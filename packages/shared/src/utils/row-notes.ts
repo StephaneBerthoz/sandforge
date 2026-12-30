@@ -61,6 +61,15 @@ const UNANSWERED = 'The call was sent and its answer never came back: ';
 
 const NOTES: readonly Note[] = [
   {
+    key: 'common.rowNote.emailNobodyDeletes',
+    said: ending(
+      'Nobody can delete the email (?<email>\\w+), nor the case, the contact or the account it ' +
+        'is on: it names a task that is not in this org, most often one of the org it was ' +
+        'copied from, and Salesforce lets no one change that\\. Only Salesforce Support can ' +
+        'delete it \\(UNKNOWN_EXCEPTION\\)\\.',
+    ),
+  },
+  {
     key: 'common.rowNote.stillLocked',
     said: ending(
       `sent again (?:once|(?<count>\\d+) times), (?:waiting longer each time: )?${LOCKED}\\.?`,

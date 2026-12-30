@@ -11,6 +11,7 @@ import {
 } from '../common/governorLimit.js';
 import { notSentAloneNote, sentAloneInVainNote } from '../common/rowsSentAlone.js';
 import { CHANGED_EACH_TIME } from '../common/updateUnlessChanged.js';
+import { emailNobodyDeletes } from '../removal/undeletableEmails.js';
 import { sentAgainNotes } from '../../modules/forge/stages/BatchWriter.js';
 import {
   readByItsWordsNote,
@@ -157,6 +158,7 @@ const LINES: readonly Line[] = [
 /** The notes a function or a constant writes whole: what the panel calls each, and what it holds. */
 const SAID: ReadonlyArray<readonly [string, string, Record<string, string | number>]> = [
   ['relayed', RELAYED_DUPLICATE_NOTE, {}],
+  ['emailNobodyDeletes', emailNobodyDeletes('02s1'), { email: '02s1' }],
   ['notLinked', notLinkedNote('Phone'), { field: 'Phone' }],
   ['notLinkedContact', notLinkedNote('Phone', 'contact-point'), { field: 'Phone' }],
   ['notAloneRows', notSentAloneNote('rows'), { max: 200 }],

@@ -108,7 +108,7 @@ export interface ArticleRemovalOptions {
 export function withArticleRemoval(org: RemovalOrg, options: ArticleRemovalOptions): RemovalOrg {
   const bulkDestroy = org.bulkDestroy?.bind(org);
   return {
-    query: (soql) => org.query(soql),
+    query: (...asked) => org.query(...asked),
     queryDeleted: (soql) => org.queryDeleted(soql),
     update: (objectApiName, records, condition) => org.update(objectApiName, records, condition),
     serverTime: () => org.serverTime(),

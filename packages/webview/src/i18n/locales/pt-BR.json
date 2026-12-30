@@ -363,6 +363,7 @@
       "more": "A aba Backups do DataOps diz o que ficou como estava, ou não pôde ser lido de novo, e por quê."
     },
     "rowNote": {
+      "emailNobodyDeletes": "Ninguém pode excluir o e-mail {{email}}, nem o caso, o contato ou a conta a que ele pertence: ele aponta para uma tarefa que não está nesta org, quase sempre uma da org de onde foi copiado, e o Salesforce não deixa ninguém mudar isso. Só o suporte da Salesforce pode excluí-lo (UNKNOWN_EXCEPTION).",
       "stillLocked_one": "Reenviado uma vez, após uma espera: o destino ainda não conseguiu bloquear um registro de que a gravação precisava.",
       "stillLocked_other": "Reenviado {{count}} vezes, com uma espera cada vez maior: o destino ainda não conseguiu bloquear um registro de que a gravação precisava.",
       "without": "Reenviado sem {{fields}}, após esta recusa: {{why}}",
@@ -15737,6 +15738,7 @@
     "hangsUnsaid": "Mantidos: a org não informou o que depende dos registros de {{object}} ({{why}}), e um que deve ficar poderia ser excluído com eles. Execute de novo para que seja lido outra vez.",
     "heldByLeft": "Mantidos: registros {{names}} que ficam dependem deles, e a org os excluiria junto.",
     "aboveUnread": "Mantidos: a org não informou de que dependem os registros {{object}} que ficam nela ({{why}}), e excluir estes poderia excluí-los também. Execute o mesmo de novo para que seja lido outra vez.",
+    "emailsNobodyDeletes": "Ninguém pode excluir {{formatted}} e-mails, nem os casos, os contatos ou as contas a que eles pertencem: {{emails}}. Cada um aponta para uma tarefa que não está nesta org, quase sempre uma da org de onde foi copiado, e o Salesforce não deixa ninguém mudar isso. Só o suporte da Salesforce pode excluí-los (UNKNOWN_EXCEPTION).",
     "recordNoId": "A org retornou um registro sem o seu Id.",
     "hangsUnchecked": "Não verificado: o que depende deles por {{names}}, que a org exclui junto mas não deixa ler a partir do registro de que depende.",
     "notCounted": "Não contado: quantos deles são excluídos sob registros de {{object}} de outra parte da execução alterados desde então, cujas alterações não puderam ser lidas.",

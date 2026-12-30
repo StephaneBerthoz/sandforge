@@ -126,6 +126,9 @@ export interface RefusedRecord {
 /** The most records a reason is said with: `--json` names them all. */
 const NAMED_RECORDS = 3;
 
+/** How much of a reason is said: enough for why nobody can delete an email. */
+const REASON_LENGTH = 320;
+
 /** The code of a delete the target refused for what depends on the record, or by its automation. */
 const TARGET_KEPT = 'DELETE_FAILED';
 
@@ -138,7 +141,7 @@ export function refusedLines(refused: readonly RefusedRecord[], maxReasons: numb
   const lines = [...byReason].slice(0, maxReasons).map(([reason, ids]) => {
     const more = ids.length - NAMED_RECORDS;
     const named = ids.slice(0, NAMED_RECORDS).join(', ');
-    return `      ${named}${more > 0 ? ` and ${more} more` : ''}: ${reason.slice(0, 200)}`;
+    return `      ${named}${more > 0 ? ` and ${more} more` : ''}: ${reason.slice(0, REASON_LENGTH)}`;
   });
   return refused.some(({ code }) => code === TARGET_KEPT)
     ? [

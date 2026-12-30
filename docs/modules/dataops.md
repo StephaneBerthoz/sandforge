@@ -3097,6 +3097,12 @@ nothing more is deleted. What someone changes in the second or two between that
 read and the delete goes to the recycle bin with the record
 ([what it can tell](../forge-reference.md#read-again-right-before-each-delete)).
 
+An email that names a task the org does not hold cannot be deleted by anyone, nor
+the case, the contact or the account it is on, and Salesforce refuses with it every
+other record of its call (`UNKNOWN_EXCEPTION`). The delete of a cleanup, like that of
+an erasure, sends the others again without it, by up to 500 calls more, and names the
+email that holds each record left: [how to find such emails](../upgrading.md#to-1960).
+
 A delete takes **at most 1,000 records at a time** (stale records the oldest
 first); run it again for the rest. An export takes 1,000 at a time too, and
 **Export the next 1,000** carries on past the records the last one took, in the

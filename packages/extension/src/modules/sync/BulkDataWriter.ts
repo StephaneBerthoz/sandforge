@@ -69,6 +69,12 @@ import {
   sentAloneInVainNote,
 } from '../../core/common/rowsSentAlone.js';
 import { refusedOnNoField } from '../../core/common/refusedFields.js';
+import {
+  emailNobodyDeletes,
+  refusedForAnUnknown,
+  sentApart,
+  undeletableEmailsOf,
+} from '../../core/removal/undeletableEmails.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { LeavesToTarget } from './lateEdits.js';
 import type { PauseGate } from './PauseGate.js';
@@ -1280,7 +1286,63 @@ export class BulkDataWriter {
     // A record another write held is looked at first: that one may have changed it.
     const again = { firstSentAt, wentOnAt: firstSentAt };
     const destroyAgain = (batch: string[]) => sentSince(again, () => destroy(batch));
-    return this.locksAgain('delete', objectName, recordIds, outcomes, destroyAgain, failure);
+    return this.apartFromEmails(
+      objectName,
+      recordIds,
+      await this.locksAgain('delete', objectName, recordIds, outcomes, destroyAgain, failure),
+      (batch) =>
+        this.executeRestBatches('delete', objectName, batch, REST_CALL_MAX, destroyAgain, failure),
+    );
+  }
+
+  /**
+   * The outcomes of a delete, the records an unknown exception refused sent
+   * again apart from the one it may be for, a call's worth at a time and out
+   * of the smaller calls the writer allows itself (`undeletableEmails.ts`):
+   * one email that names a task of another org had 199 more refused.
+   */
+  private async apartFromEmails(
+    objectName: string,
+    recordIds: readonly string[],
+    outcomes: readonly OperationOutcome[],
+    send: (ids: string[]) => Promise<OperationOutcome[]>,
+  ): Promise<OperationOutcome[]> {
+    const unknown = ({ success, errors }: OperationOutcome): boolean =>
+      !success && errors.some(refusedForAnUnknown);
+    const told = [...outcomes];
+    const refused = outcomes.flatMap((outcome, at) => (unknown(outcome) ? [at] : []));
+    const key = callKeyOf(objectName, 'delete');
+    for (let from = 0; from < refused.length; from += REST_CALL_MAX) {
+      const places = refused.slice(from, from + REST_CALL_MAX);
+      const { answers, emails } = await sentApart(
+        places.map((at) => recordIds[at]),
+        places.map((at) => outcomes[at]),
+        {
+          unknown,
+          send,
+          emailsOf: (ids) =>
+            undeletableEmailsOf(
+              async (soql, options) =>
+                options?.scanAll
+                  ? this.deps.connection.query(soql, { scanAll: true })
+                  : this.deps.connection.query(soql),
+              objectName,
+              ids,
+            ),
+          mayCall: () =>
+            this.deps.signal?.aborted !== true &&
+            this.lineRefused === undefined &&
+            this.splitting.allowance.take(key, 1) === 1,
+        },
+      );
+      places.forEach((at, index) => {
+        const email = emails.get(recordIds[at]);
+        const answer = answers[index];
+        told[at] =
+          email === undefined ? answer : { ...answer, errors: [emailNobodyDeletes(email)] };
+      });
+    }
+    return told;
   }
 
   /** Whether as many rows of the operation go as a Bulk API job of either kind. */

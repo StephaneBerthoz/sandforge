@@ -10,6 +10,13 @@ import {
 } from '../../core/common/soqlValidator.js';
 import { formatSaveError, saveErrorDetail } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import {
+  emailNobodyDeletes,
+  refusedForAnUnknown,
+  sentApart,
+  undeletableEmailsOf,
+  type ApartHooks,
+} from '../../core/removal/undeletableEmails.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import {
   conditionHeaders,
@@ -353,6 +360,17 @@ export interface WriteCounts {
  */
 const GONE = 'ENTITY_IS_DELETED';
 
+/** The calls a delete sends again so, at most: those an object may take for a limit. */
+const CALLS_APART = 500;
+
+/** What the org says of a record it refused to write or delete; nothing of one it took. */
+function refusalOf(row: unknown): string | undefined {
+  const parsed = saveResultSchema.safeParse(row);
+  if (parsed.success && parsed.data.success) return undefined;
+  const first = parsed.success ? parsed.data.errors?.[0] : undefined;
+  return first === undefined ? undefined : formatSaveError(first);
+}
+
 /**
  * Count the rows of a write's answer, keeping a sample of what the org
  * refused. A row refused names no record: `ids`, those sent, in the order the
@@ -430,25 +448,62 @@ export async function updateRecords(
  * Delete `ids`, {@link RECORDS_PER_CALL} at a time. The org sends them to its
  * recycle bin, and deletes along with them what cascades from them.
  *
+ * A call the org refuses for an unknown exception goes again apart from the
+ * record it may be for, most often an email nobody can delete
+ * (`undeletableEmails.ts`), in {@link CALLS_APART} calls more at most.
+ *
  * @param signal - A cancel, honoured before each call: what the calls before
  *   it deleted is counted, the rest stays in the org.
- * @param onAnswer - Told what the org answered of the records of each call.
+ * @param onAnswer - Told what the org answered of the records of each call,
+ *   in the end for those that went again.
  */
 export async function deleteRecords(
-  conn: Pick<OrgSession, 'destroy'>,
+  conn: Pick<OrgSession, 'destroy' | 'query'>,
   objectApiName: string,
   ids: readonly string[],
   signal?: AbortSignal,
   onAnswer?: (ids: readonly string[], rows: readonly unknown[]) => void,
 ): Promise<WriteCounts> {
   const counts: WriteCounts = { done: 0, failed: 0, errors: [] };
+  let apart = 0;
+  /** The records of a call sent apart that threw, and what it threw: those of the calls before it hold their answers. */
+  let broken: { ids: ReadonlySet<string>; message: string } | undefined;
+  const send = async (part: string[]): Promise<unknown[]> => {
+    const answer = await conn.destroy(objectApiName, part);
+    return Array.isArray(answer) ? answer : [answer];
+  };
+  const hooks: ApartHooks<unknown> = {
+    unknown: (row) => refusedForAnUnknown(refusalOf(row) ?? ''),
+    send: async (part) => {
+      try {
+        return await send(part);
+      } catch (err: unknown) {
+        broken = { ids: new Set(part), message: extractErrorMessage(err) };
+        return [];
+      }
+    },
+    emailsOf: (part) =>
+      undeletableEmailsOf((...asked) => conn.query(...asked), objectApiName, part),
+    mayCall: () => signal?.aborted !== true && broken === undefined && apart++ < CALLS_APART,
+  };
   for (let at = 0; at < ids.length; at += RECORDS_PER_CALL) {
     if (signal?.aborted) break;
     const batch = ids.slice(at, at + RECORDS_PER_CALL);
+    broken = undefined;
     try {
-      const answer = await conn.destroy(objectApiName, [...batch]);
-      countAnswer(answer, objectApiName, counts, batch, true);
-      onAnswer?.(batch, Array.isArray(answer) ? answer : [answer]);
+      const { answers, emails } = await sentApart(batch, await send([...batch]), hooks);
+      const rows = answers.map((row, index) => {
+        const email = emails.get(batch[index]);
+        const message =
+          email !== undefined
+            ? emailNobodyDeletes(email)
+            : broken?.ids.has(batch[index])
+              ? broken.message
+              : undefined;
+        return message === undefined ? row : { success: false, errors: [{ message }] };
+      });
+      countAnswer(rows, objectApiName, counts, batch, true);
+      onAnswer?.(batch, rows);
     } catch (err: unknown) {
       counts.failed += batch.length;
       if (counts.errors.length < ERROR_SAMPLE_LIMIT) {

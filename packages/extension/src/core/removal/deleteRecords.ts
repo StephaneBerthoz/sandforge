@@ -38,6 +38,13 @@ import {
   type LimitSplitting,
 } from '../common/governorLimit.js';
 import { standardPriceIds, type SoqlQuery } from '../common/platformRecords.js';
+import {
+  emailNobodyDeletes,
+  refusedForAnUnknown,
+  sentApart,
+  undeletableEmailsOf,
+  type ApartHooks,
+} from './undeletableEmails.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { BulkApiExecutor, openedJobId, type BulkApiConnection } from '../engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../engine/BulkApiManager.js';
@@ -454,6 +461,12 @@ export type DeleteOutcome = (
        * hangs from waits for it, whose delete would take it along.
        */
       unlooked?: true;
+      /**
+       * Refused for an email nobody can delete, the record itself or one it
+       * holds, which `reason` names (`undeletableEmails.ts`): sent on its own
+       * already, it is never sent again.
+       */
+      undeletable?: true;
     }
 ) & { lockResends?: number };
 
@@ -951,6 +964,8 @@ export interface LimitedDeletes {
   settle: (sent: readonly string[], outcomes: readonly DeleteOutcome[]) => void;
   /** Waits before a record the org could not lock goes again: see {@link LockResends.wait}. */
   wait?: (ms: number) => Promise<void>;
+  /** Set when what the org refuses goes once more later: see {@link ApartHooks.triedLater}. */
+  triedLater?: boolean;
 }
 
 /**
@@ -962,7 +977,9 @@ export interface LimitedDeletes {
  * twice: sent again, a record deleted since answers that it is gone. A call
  * the org refused whole — what threw, which `deleteBatch` reads as a refusal
  * of each record — is read as its words say: one that names a limit goes
- * again smaller, as one answered record by record does.
+ * again smaller, as one answered record by record does. One the org refuses
+ * for an unknown exception goes again apart from the record it may be for,
+ * out of the same smaller calls (`sentApart`).
  *
  * @returns Whether a stop came before one of the calls: what it held, and
  *   what came after it, is left unsettled.
@@ -978,12 +995,23 @@ export async function deleteSplittingOnLimits(
     stopped: hooks.stopped,
     ...(hooks.wait ? { wait: hooks.wait } : {}),
   };
+  const key = deleteKey(objectApiName);
+  const apart: ApartHooks<DeleteOutcome> = {
+    unknown: (outcome) => outcome.kind === 'refused' && refusedForAnUnknown(outcome.reason),
+    send: (part) => deleteBatch(org, objectApiName, part, lockResends),
+    emailsOf: (part) => undeletableEmailsOf((...asked) => org.query(...asked), objectApiName, part),
+    mayCall: () => !hooks.stopped() && splitting.allowance.take(key, 1) === 1,
+    ...(hooks.triedLater ? { triedLater: true } : {}),
+  };
   const { stopped } = await sendSplittingOnLimits<string, DeleteOutcome>(ids, {
-    key: deleteKey(objectApiName),
+    key,
     sizes: splitting.sizes,
     allowance: splitting.allowance,
     beforeEachSend: () => (hooks.stopped() ? 'stop' : undefined),
-    send: async (part) => ({ answers: await deleteBatch(org, objectApiName, part, lockResends) }),
+    send: async (part) => {
+      const { answers, emails } = await sentApart(part, await apart.send([...part]), apart);
+      return { answers: answers.map((outcome, at) => heldByEmail(outcome, emails.get(part[at]))) };
+    },
     limited: (outcome) =>
       outcome?.kind === 'refused' ? limitCauseOf([outcome.reason]) : undefined,
     settle: (part, answers, again, notes) => {
@@ -1008,6 +1036,42 @@ export async function deleteSplittingOnLimits(
     },
   });
   return stopped !== undefined;
+}
+
+/** What a delete did to a record: refused for `email`, which nobody can delete, when it is or holds it. */
+function heldByEmail(outcome: DeleteOutcome, email: string | undefined): DeleteOutcome {
+  return email === undefined || outcome.kind !== 'refused'
+    ? outcome
+    : { ...outcome, reason: emailNobodyDeletes(email), undeletable: true };
+}
+
+/**
+ * What a job answered of its records (`outcomes`), those an unknown exception
+ * refused with an email nobody can delete known for some of them: these are
+ * said so, and the others go again (`again`). With none known, the records
+ * stay refused as the org answered them.
+ */
+async function apartFromEmails(
+  org: Pick<DeletionOrg, 'query'>,
+  objectApiName: string,
+  ids: readonly string[],
+  outcomes: readonly DeleteOutcome[],
+): Promise<{ settled: string[]; outcomes: DeleteOutcome[]; again: string[] }> {
+  const unknown = (outcome: DeleteOutcome | undefined): boolean =>
+    outcome?.kind === 'refused' && refusedForAnUnknown(outcome.reason);
+  const refused = ids.filter((_, at) => unknown(outcomes[at]));
+  const emails =
+    refused.length === 0
+      ? new Map<string, string>()
+      : await undeletableEmailsOf((...asked) => org.query(...asked), objectApiName, refused);
+  const again = emails.size === 0 ? [] : refused.filter((id) => !emails.has(id));
+  const waiting = new Set(again);
+  const settled = ids.flatMap((id, at) => (waiting.has(id) ? [] : [{ id, outcome: outcomes[at] }]));
+  return {
+    settled: settled.map(({ id }) => id),
+    outcomes: settled.map(({ id, outcome }) => heldByEmail(outcome, emails.get(id))),
+    again,
+  };
 }
 
 /**
@@ -1084,6 +1148,8 @@ export interface SendHooks {
   settle: (sent: readonly string[], outcomes: readonly DeleteOutcome[]) => void;
   /** Waits before a record the org could not lock goes again: see {@link LockResends.wait}. */
   wait?: (ms: number) => Promise<void>;
+  /** Set when what the org refuses goes once more later: see {@link ApartHooks.triedLater}. */
+  triedLater?: boolean;
 }
 
 /** How {@link sendDeletes} ended. */
@@ -1137,6 +1203,7 @@ export async function sendDeletes(
         {
           stopped: hooks.stopped,
           settle: hooks.settle,
+          ...(hooks.triedLater ? { triedLater: true } : {}),
           ...wait,
         },
       );
@@ -1154,7 +1221,12 @@ export async function sendDeletes(
       continue;
     }
     if (!Array.isArray(answer)) return { stopped: true, hardRefused: answer.hardRefused };
-    hooks.settle(batch, answer);
+    const { settled, outcomes, again } = await apartFromEmails(org, objectApiName, batch, answer);
+    if (settled.length > 0) hooks.settle(settled, outcomes);
+    // Those a record beside them had refused: once more, without it.
+    if (again.length > 0) {
+      queue.unshift(...(mode === 'hard' ? [{ ids: again, byJob: true }] : callsOf(again)));
+    }
   }
   return { stopped: false };
 }

@@ -52,7 +52,7 @@ function outcomesNamed(params: RemovalReasonWords['params'], t: Translate): stri
   return listWords(said, t);
 }
 
-/** What an org runs as a record is made, those not named counted at the end. */
+/** What an org runs as a record is made, or emails, those not named counted at the end. */
 function runsNamed(said: string, t: Translate): string {
   const more = / and (?<more>\d+) more$/.exec(said)?.groups?.more;
   if (more === undefined) return said;
@@ -68,6 +68,7 @@ const WRITTEN: Readonly<Record<string, (held: string, t: Translate) => string>> 
   names: (held, t) => listWords(held.split(', '), t),
   relations: relationsNamed,
   runs: runsNamed,
+  emails: runsNamed,
   // An object to add, where the rewind knows the one that holds the record.
   of: (held, t) => (/^\w+$/.test(held) ? held : t('removalReasons.rewind.unpicked.object')),
   // To the second: asked again within the minute it names, a wait is not over.

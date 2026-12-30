@@ -363,6 +363,7 @@
       "more": "Der Tab „Sicherungen“ von DataOps sagt, was unverändert blieb oder nicht erneut gelesen werden konnte und warum."
     },
     "rowNote": {
+      "emailNobodyDeletes": "Niemand kann die E-Mail {{email}} löschen, ebenso wenig den Kundenvorgang, den Kontakt oder den Account, zu dem sie gehört: Sie verweist auf eine Aufgabe, die es in dieser Org nicht gibt, meist eine der Org, aus der sie kopiert wurde, und Salesforce lässt das niemanden ändern. Nur der Salesforce-Support kann sie löschen (UNKNOWN_EXCEPTION).",
       "stillLocked_one": "Einmal nach einer Wartezeit erneut gesendet: Das Ziel konnte einen Datensatz, den das Schreiben brauchte, weiterhin nicht sperren.",
       "stillLocked_other": "{{count}}-mal erneut gesendet, jedes Mal nach längerer Wartezeit: Das Ziel konnte einen Datensatz, den das Schreiben brauchte, weiterhin nicht sperren.",
       "without": "Ohne {{fields}} erneut gesendet, nach dieser Ablehnung: {{why}}",
@@ -15737,6 +15738,7 @@
     "hangsUnsaid": "Behalten: Die Org hat nicht mitgeteilt, was von {{object}}-Datensätzen abhängt ({{why}}), und ein Datensatz, der bleiben muss, könnte mit ihnen gelöscht werden. Starten Sie denselben Vorgang erneut, damit es noch einmal gelesen wird.",
     "heldByLeft": "Behalten: Datensätze von {{names}}, die bleiben, hängen von ihnen ab, und die Org löscht solche Datensätze mit.",
     "aboveUnread": "Behalten: Die Org hat nicht mitgeteilt, wovon die {{object}}-Datensätze abhängen, die in ihr bleiben ({{why}}), und das Löschen dieser Datensätze könnte sie mitlöschen. Starten Sie denselben Vorgang erneut, damit es noch einmal gelesen wird.",
+    "emailsNobodyDeletes": "Niemand kann {{formatted}} E-Mails löschen, ebenso wenig die Kundenvorgänge, Kontakte oder Accounts, zu denen sie gehören: {{emails}}. Jede verweist auf eine Aufgabe, die es in dieser Org nicht gibt, meist eine der Org, aus der sie kopiert wurde, und Salesforce lässt das niemanden ändern. Nur der Salesforce-Support kann sie löschen (UNKNOWN_EXCEPTION).",
     "recordNoId": "Die Org hat einen Datensatz ohne seine Id geliefert.",
     "hangsUnchecked": "Nicht geprüft: was über {{names}} von ihnen abhängt. Die Org löscht es mit, lässt es aber nicht über den Datensatz lesen, von dem es abhängt.",
     "notCounted": "Nicht gezählt: wie viele von ihnen unter Datensätzen von {{object}} eines anderen Teils des Laufs gelöscht werden, die seither geändert wurden und deren Änderungen nicht gelesen werden konnten.",

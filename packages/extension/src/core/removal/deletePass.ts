@@ -38,6 +38,7 @@ import {
 } from './deleteRecords.js';
 import type { AskedBetweenJobs } from './changedBetweenJobs.js';
 import { KeptAbove, type AboveOrg } from './keptAbove.js';
+import { emailsSaidOnce } from './undeletableEmails.js';
 import { backToDraft, namedDraftNote, putBackStatuses, type Drafted } from './recordsToDraft.js';
 import { readyRelatedAccounts, type AccountHolder } from './relatedAccounts.js';
 import type { LookBefore } from './unlessChanged.js';
@@ -147,7 +148,7 @@ interface PassRefusal {
   reason: string;
   /** Refused for records still hanging from it: tried while a round takes something more. */
   dependency: boolean;
-  /** Worth a second try: neither refused for a limit, nor never sendable, nor left for a change. */
+  /** Worth a second try: neither refused for a limit or an email nobody deletes, nor never sendable, nor left for a change. */
   again: boolean;
 }
 
@@ -197,6 +198,7 @@ class PassLedger {
         again:
           outcome.limit === undefined &&
           outcome.changed === undefined &&
+          outcome.undeletable === undefined &&
           outcome.reason !== FILE_NOT_FOR_GOOD,
       });
     });
@@ -260,7 +262,7 @@ class PassLedger {
       gone: this.gone,
       refused,
       ...(cancelled && this.planned > settled ? { notReached: this.planned - settled } : {}),
-      reasons: [...new Set(reasons)].slice(0, REASON_LIMIT),
+      reasons: emailsSaidOnce([...new Set(reasons)]).slice(0, REASON_LIMIT),
     };
   }
 }
@@ -348,15 +350,16 @@ export async function deletePass(
       if (reason !== undefined) ledger.keep(id, reason);
       return reason === undefined;
     });
-    const ended = await sendTheRest(ledger, ids);
+    const ended = await sendTheRest(ledger, ids, again);
     const left = leftChanged;
     leftChanged = [];
     if (left.length > 0) await kept?.leave(ledger.objectApiName, left);
     return ended;
   };
-  const sendTheRest = (ledger: PassLedger, ids: string[]): Promise<DeletesEnd> =>
+  const sendTheRest = (ledger: PassLedger, ids: string[], again: boolean): Promise<DeletesEnd> =>
     sendDeletes(org, ledger.objectApiName, ids, {
       mode,
+      triedLater: !again,
       stopped,
       splitting,
       ...(options.signal ? { signal: options.signal } : {}),

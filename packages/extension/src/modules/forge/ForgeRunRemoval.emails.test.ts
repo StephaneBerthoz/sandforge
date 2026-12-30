@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ForgeRunObjectRecords } from '@sandforge/shared';
 import { removeRunRecords, type RunRemovalOptions } from './ForgeRunRemoval.js';
-import { MEMORY_ORG_USER, MemoryRemovalOrg, type MemoryRow } from '../../test/memoryRemovalOrg.js';
+import { emailNobodyDeletes } from '../../core/removal/undeletableEmails.js';
+import {
+  MEMORY_ORG_USER,
+  MemoryRemovalOrg,
+  type MemoryChild,
+  type MemoryRow,
+} from '../../test/memoryRemovalOrg.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -45,9 +51,35 @@ class EmailOrg extends MemoryRemovalOrg {
   }
 }
 
+/** A task of the org the emails were copied from. */
+const ELSEWHERE = fakeId('00T', 99);
+
+/** The same, refusing any call that would delete an email naming a task it never held. */
+class RefusingOrg extends EmailOrg {
+  readonly calls: Array<[objectApiName: string, ids: string[]]> = [];
+
+  override async destroy(objectApiName: string, ids: string[]): Promise<unknown> {
+    this.calls.push([objectApiName, ids]);
+    const beyond = this.all('EmailMessage').filter(
+      (row) =>
+        row.ActivityId === ELSEWHERE &&
+        (ids.includes(row.Id) || ids.includes(String(row.ParentId))),
+    );
+    if (beyond.length === 0) return super.destroy(objectApiName, ids);
+    const refusal = {
+      statusCode: 'UNKNOWN_EXCEPTION',
+      message: 'An unknown exception has occurred.',
+    };
+    return ids.map(() => ({ success: false, errors: [refusal] }));
+  }
+}
+
 /** A case of the run, ten minutes old, its two emails and the task each names, which goes with it. */
-function emailsOfTheRun(changed: Record<string, unknown> = {}): MemoryRemovalOrg {
-  const org = new EmailOrg({
+function emailsOfTheRun<Org extends MemoryRemovalOrg = EmailOrg>(
+  changed: Record<string, unknown> = {},
+  Of: new (relationships: Record<string, MemoryChild[]>) => Org = EmailOrg as never,
+): Org {
+  const org = new Of({
     Case: [
       { childSObject: 'EmailMessage', field: 'ParentId', cascadeDelete: true },
       { childSObject: 'Task', field: 'WhatId', cascadeDelete: true },
@@ -110,5 +142,40 @@ describe('the emails of a run whose task someone changed since', () => {
     const { objects } = await removeRunRecords(org, PLAN, OPTIONS);
 
     expect(saidOf(objects, 'EmailMessage')).toMatchObject({ deleted: 2, keptDependents: 0 });
+  });
+});
+
+describe('an email of a run that names a task of another org', () => {
+  it('stays, named with why, and the emails its call had refused go', async () => {
+    const org = emailsOfTheRun({}, RefusingOrg);
+    org.add(
+      'EmailMessage',
+      { Id: email(3), ParentId: CASE, ActivityId: ELSEWHERE },
+      minutesAgo(10),
+    );
+    const plan = PLAN.map((object) =>
+      object.objectApiName === 'EmailMessage'
+        ? { ...object, ids: [email(2), email(3), email(1)] }
+        : object,
+    );
+
+    const { objects } = await removeRunRecords(org, plan, OPTIONS);
+
+    expect(saidOf(objects, 'EmailMessage')).toMatchObject({
+      deleted: 2,
+      refused: 1,
+      reasons: [emailNobodyDeletes(email(3))],
+    });
+    // Its case stays for it, and is said so.
+    expect(saidOf(objects, 'Case')).toMatchObject({
+      deleted: 0,
+      keptDependents: 1,
+      heldBy: ['EmailMessage'],
+    });
+    expect([idsOf(org, 'EmailMessage'), idsOf(org, 'Case')]).toEqual([[email(3)], [CASE]]);
+    // Refused on its own once, it is not sent again.
+    expect(org.calls.filter(([object]) => object === 'EmailMessage').map(([, ids]) => ids)).toEqual(
+      [[email(2), email(3), email(1)], [email(2), email(1)], [email(3)]],
+    );
   });
 });

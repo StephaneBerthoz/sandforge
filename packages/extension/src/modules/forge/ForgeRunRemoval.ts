@@ -82,6 +82,7 @@ import { recycleBinOf } from '../../core/removal/recycleBin.js';
 import { alwaysRefused } from '../../core/removal/refusingCascades.js';
 import { unlessChanged, type Looked } from '../../core/removal/unlessChanged.js';
 import type { ChangesAhead } from '../../core/removal/changesAhead.js';
+import { emailsSaidOnce } from '../../core/removal/undeletableEmails.js';
 import { OTHER_VERSIONS_KEPT, versionsKeptOf, withArticleRemoval } from '../seed/articleRemoval.js';
 import {
   QUOTE_OBJECT,
@@ -1768,9 +1769,9 @@ interface Refusal {
   /**
    * Refused for a Salesforce limit the target's automation hit: sent on its
    * own already, kept from smaller calls because records of its object sent
-   * on their own were refused too, or by the removal's allowance. The second
-   * try does not send it again, which would be refused the same; the next
-   * removal of the run does.
+   * on their own were refused too, or by the removal's allowance; or for an
+   * email nobody can delete. The second try does not send it again, which
+   * would be refused the same; the next removal of the run does.
    */
   limit?: true;
 }
@@ -2112,7 +2113,7 @@ class ObjectRemoval {
       ...(this.unread ? [this.unread.reason] : []),
       ...[...this.refused.values()].map((r) => r.reason),
     ];
-    this.result.reasons = [...new Set(reasons)].slice(0, REASON_LIMIT);
+    this.result.reasons = emailsSaidOnce([...new Set(reasons)]).slice(0, REASON_LIMIT);
     if (this.filesLeft.size > 0) {
       this.result.filesLeft = {
         count: this.filesLeft.size,
@@ -2316,7 +2317,7 @@ export async function removeRunRecords(
   let runsAs: Promise<string> | undefined;
   const bulkDestroy = org.bulkDestroy?.bind(org);
   const counted: RemovalOrg = {
-    query: (soql) => org.query(soql),
+    query: (...asked) => org.query(...asked),
     destroy: (objectApiName, ids) => {
       writes();
       const destroy = () => org.destroy(objectApiName, ids);
@@ -4317,7 +4318,7 @@ async function removeCandidates(
           reason: result.reason,
           dependency: result.dependency,
           sent: true,
-          ...(result.limit ? { limit: true as const } : {}),
+          ...(result.limit || result.undeletable ? { limit: true as const } : {}),
         });
         return;
       }
@@ -4349,6 +4350,8 @@ async function removeCandidates(
     sendDeletes(org, objectApiName, ids, {
       stopped: hooks.stopped,
       splitting: hooks.splitting,
+      // At its object's turn, before the second try.
+      triedLater: hooks.placeOf !== undefined,
       // Named before the delete: a file seen through its record may be out of
       // the session's reach once the record is gone.
       prepare: async (batch) => {

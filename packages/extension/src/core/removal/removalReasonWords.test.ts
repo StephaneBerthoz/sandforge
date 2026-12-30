@@ -17,6 +17,7 @@ import { notSplitNote, smallerCallsNote, type SmallerCalls } from '../common/gov
 import { HELD_TO_THE_STANDARD_PRICE } from '../common/standardPriceAmounts.js';
 import { lockResendNote } from './deleteRecords.js';
 import { KEPT_IN_BIN_WORDS, NOT_UNDELETABLE_WORDS } from './recycleBin.js';
+import { emailNobodyDeletes, emailsSaidOnce } from './undeletableEmails.js';
 
 /** What a limit refused a call of 116 for, `more` of it changed. */
 const limit = (more: Partial<SmallerCalls> = {}): SmallerCalls =>
@@ -92,6 +93,11 @@ const WRITTEN: ReadonlyArray<readonly [said: string, key: string, params: object
   [dependentsUnsaidWords('Contact', 'reset'), 'hangsUnsaid', { object: 'Contact', why: 'reset' }],
   [OTHER_VERSIONS_KEPT, 'otherVersions', {}],
   [SETS_TAKEN_AFTER, 'setsAfter', {}],
+  [
+    emailsSaidOnce(['02s1', '02s2'].map(emailNobodyDeletes))[0],
+    'emailsNobodyDeletes',
+    { count: 2, emails: '02s1, 02s2' },
+  ],
   [KEPT_IN_BIN_WORDS, 'keptInBinWith', {}],
   [NOT_UNDELETABLE_WORDS, 'neverAlone', {}],
   [

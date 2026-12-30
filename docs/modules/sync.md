@@ -820,6 +820,13 @@ Before execution, the Review step shows:
   (`keptChanged`). An insert whose answer was lost goes once: the target may
   hold its records, and each says so. One whose connection failed before it was
   sent goes again too: the target never had it
+- **An email nobody can delete** -- one that names a task the target does not
+  hold, as an email a run of 1.95.1 or before copied without its task, stays,
+  with the case, the contact and the account it is on, whoever deletes them.
+  Salesforce refuses with it every other record of the call
+  (`UNKNOWN_EXCEPTION`): the deletes a run or a session carries, and those of
+  a removal, go again without it, and each record left is counted refused, its
+  reason naming the email ([how to find them](../upgrading.md#to-1960))
 - Per object, the records refused grouped by reason -- the status code and the fields it named, and under one code what the error catalogue explains apart, such as a lock a trigger's update met apart from the trigger failing, how many records, one example in the org's words, and what it means and what to do; a run keeps the refusals of the first 1,000 records refused per object, its history entry the first 50, and both say when they kept fewer than were refused
 - **A run the network cuts** -- one that could not reach an org before it
   wrote anything is queued, and run again once the org answers. One that had

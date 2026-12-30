@@ -363,6 +363,7 @@
       "more": "The Backups tab of DataOps says what is left as it was, or could not be read back, and why."
     },
     "rowNote": {
+      "emailNobodyDeletes": "Nobody can delete the email {{email}}, nor the case, the contact or the account it is on: it names a task that is not in this org, most often one of the org it was copied from, and Salesforce lets no one change that. Only Salesforce Support can delete it (UNKNOWN_EXCEPTION).",
       "stillLocked_one": "Sent again once, after a wait: the target still could not lock a record the write needed.",
       "stillLocked_other": "Sent again {{count}} times, waiting longer each time: the target still could not lock a record the write needed.",
       "without": "Sent again without {{fields}}, after this refusal: {{why}}",
@@ -15737,6 +15738,7 @@
     "hangsUnsaid": "Kept: the org did not say what hangs from {{object}} records ({{why}}), and one that must stay could go with them. Run the same again to have it read again.",
     "heldByLeft": "Kept: {{names}} records that stay hang from them, and the org deletes such records along.",
     "aboveUnread": "Kept: the org did not say what the {{object}} records that stay in it hang from ({{why}}), and deleting these could delete them too. Run the same again to have it read again.",
+    "emailsNobodyDeletes": "Nobody can delete {{formatted}} emails, nor the cases, the contacts or the accounts they are on: {{emails}}. Each names a task that is not in this org, most often one of the org it was copied from, and Salesforce lets no one change that. Only Salesforce Support can delete them (UNKNOWN_EXCEPTION).",
     "recordNoId": "The org gave a record without its Id.",
     "hangsUnchecked": "Not checked: what hangs from them through {{names}}, which the org deletes along but does not let be read by the record it hangs from.",
     "notCounted": "Not counted: how many of them go from under {{object}} records of another part of the run changed since it, whose changes could not be read.",

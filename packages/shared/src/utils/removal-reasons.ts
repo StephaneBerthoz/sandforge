@@ -181,6 +181,14 @@ const REASONS: readonly SaidReason[] = [
     'Kept: the org did not say what the {{object}} records that stay in it hang from ({{why}}), ' +
       'and deleting these could delete them too. Run the same again to have it read again.',
   ],
+  // One email so is said as a row's note is (`row-notes.ts`).
+  [
+    'removalReasons.emailsNobodyDeletes',
+    'Nobody can delete {{count}} emails, nor the cases, the contacts or the accounts they are on: ' +
+      '{{emails}}. Each names a task that is not in this org, most often one of the org it was ' +
+      'copied from, and Salesforce lets no one change that. Only Salesforce Support can delete ' +
+      'them (UNKNOWN_EXCEPTION).',
+  ],
   ['removalReasons.recordNoId', 'The org gave a record without its Id.'],
   [
     'removalReasons.hangsUnchecked',

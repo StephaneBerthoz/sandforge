@@ -77,6 +77,15 @@ import { isArticleVersionObject } from '../src/core/common/articleReads.js';
 import { leftWithWhatItHangsFrom } from '../src/core/common/changedSinceSent.js';
 import { refusalWords } from '../src/core/common/refusalWords.js';
 import { KeptAbove } from '../src/core/removal/keptAbove.js';
+import {
+  emailNobodyDeletes,
+  emailsSaidOnce,
+  refusedForAnUnknown,
+  sentApart,
+  undeletableEmailsOf,
+  UNKNOWN_EXCEPTION,
+  type ApartHooks,
+} from '../src/core/removal/undeletableEmails.js';
 import { unlessChanged, whenAndWho } from '../src/core/removal/unlessChanged.js';
 import { ARTICLES_NOT_CLEANED } from '../src/modules/seed/articleRemoval.js';
 import { CallsOut } from '../src/modules/sync/callsOut.js';
@@ -402,6 +411,12 @@ export interface CleanupObject extends HeldRecords {
 
 /** The most records one delete request takes: Salesforce refuses more. */
 const DELETES_PER_CALL = 200;
+
+/**
+ * The calls an object's records go again in, at most, apart from an email
+ * nobody can delete: one had the 199 others of its call refused.
+ */
+const CALLS_APART = 500;
 
 /** Why a delete stopped, in the target's words, and what it left unknown or unsent. */
 function stoppedWords(err: unknown, outcome: CleanupObject): string {
@@ -737,6 +752,43 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   ): Promise<void> {
     const refused: RefusedRecord[] = [];
     const held = new Set<string>();
+    const send = async (part: string[]): Promise<DeleteAnswer[]> => {
+      const answer = await looked.destroy(objectName, part);
+      return (Array.isArray(answer) ? answer : [answer]) as DeleteAnswer[];
+    };
+    let callsApart = 0;
+    /** A call sent apart that threw, which ends the object's delete as any other does. */
+    let broken: { ids: ReadonlySet<string>; err: unknown } | undefined;
+    const apart: ApartHooks<DeleteAnswer> = {
+      unknown: ({ success, errors = [] }) =>
+        !success &&
+        errors.some((error) =>
+          refusedForAnUnknown(
+            typeof error === 'string' ? error : `${error.statusCode ?? ''}: ${error.message ?? ''}`,
+          ),
+        ),
+      send: async (part) => {
+        try {
+          return await send(part);
+        } catch (err: unknown) {
+          broken = { ids: new Set(part), err };
+          return [];
+        }
+      },
+      emailsOf: (part) =>
+        undeletableEmailsOf(
+          async (soql, options) => (options ? conn.query(soql, { ...options }) : conn.query(soql)),
+          objectName,
+          part,
+        ),
+      mayCall: () => broken === undefined && callsApart++ < CALLS_APART,
+    };
+    /** The object's delete ends on a call that threw: the next would most likely meet the same end. */
+    const endOn = (err: unknown, sent: number, left: number): void => {
+      if (whatTheWriteLeft(err) === 'may-have-written') outcome.unconfirmed = sent;
+      if (left > 0) outcome.notSent = left;
+      outcome.error = stoppedWords(err, outcome);
+    };
     for (let at = 0; at < ids.length && outcome.error === undefined; at += DELETES_PER_CALL) {
       const next = ids.slice(at, at + DELETES_PER_CALL);
       const part = next.filter((id) => above.reasonOf(id) === undefined);
@@ -745,29 +797,35 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         for (const id of next) held.add(above.reasonOf(id) ?? '');
         if (part.length === 0) continue;
       }
+      const left = ids.length - at - next.length;
       try {
-        const answer = await looked.destroy(objectName, part);
-        const answers = (Array.isArray(answer) ? answer : [answer]) as DeleteAnswer[];
+        const { answers, emails } = await sentApart(part, await send(part), apart);
         answers.forEach((each, i) => {
           if (each.success) outcome.deleted++;
-          else refused.push(refusedRecord(part[i], each));
+          if (each.success || broken?.ids.has(part[i])) return;
+          const email = emails.get(part[i]);
+          refused.push(
+            email === undefined
+              ? refusedRecord(part[i], each)
+              : { id: part[i], code: UNKNOWN_EXCEPTION, reason: emailNobodyDeletes(email) },
+          );
         });
+        if (broken) endOn(broken.err, broken.ids.size, left);
         await above.leave(
           objectName,
           part.filter((_, index) => leftWithWhatItHangsFrom(answers[index]?.errors)),
         );
       } catch (err: unknown) {
-        // The object's delete ends there: the next call would most likely
-        // meet the same end. What went before it stays counted.
-        if (whatTheWriteLeft(err) === 'may-have-written') outcome.unconfirmed = part.length;
-        const left = ids.length - at - next.length;
-        if (left > 0) outcome.notSent = left;
-        outcome.error = stoppedWords(err, outcome);
+        // What went before it stays counted.
+        endOn(err, part.length, left);
       }
     }
     outcome.failed = refused.length;
     held.delete('');
-    const reasons = [...new Set(refused.map(({ reason }) => reason))].slice(0, MAX_REASONS);
+    const reasons = emailsSaidOnce([...new Set(refused.map(({ reason }) => reason))]).slice(
+      0,
+      MAX_REASONS,
+    );
     if (refused.length > 0) outcome.refusedRecords = refused;
     if (reasons.length + held.size > 0) outcome.reasons = [...reasons, ...held];
     const failTag =

@@ -363,6 +363,7 @@
       "more": "La pestaña Respaldos de DataOps dice qué quedó como estaba, o no se pudo leer de nuevo, y por qué."
     },
     "rowNote": {
+      "emailNobodyDeletes": "Nadie puede eliminar el correo electrónico {{email}}, ni el caso, el contacto o la cuenta a los que pertenece: apunta a una tarea que no está en esta org, casi siempre una de la org de la que se copió, y Salesforce no deja que nadie lo cambie. Solo el soporte de Salesforce puede eliminarlo (UNKNOWN_EXCEPTION).",
       "stillLocked_one": "Reenviado una vez, tras una espera: el destino siguió sin poder bloquear un registro que la escritura necesitaba.",
       "stillLocked_other": "Reenviado {{count}} veces, con una espera cada vez más larga: el destino siguió sin poder bloquear un registro que la escritura necesitaba.",
       "without": "Reenviado sin {{fields}}, tras este rechazo: {{why}}",
@@ -15737,6 +15738,7 @@
     "hangsUnsaid": "Conservados: la org no indicó qué depende de los registros {{object}} ({{why}}), y uno que debe quedarse podría eliminarse con ellos. Vuelva a ejecutar lo mismo para que se lea de nuevo.",
     "heldByLeft": "Conservados: dependen de ellos registros {{names}} que se quedan, y la org los eliminaría con ellos.",
     "aboveUnread": "Conservados: la org no indicó de qué dependen los registros {{object}} que se quedan en ella ({{why}}), y eliminar estos podría eliminarlos también. Vuelva a ejecutar lo mismo para que se lea de nuevo.",
+    "emailsNobodyDeletes": "Nadie puede eliminar {{formatted}} correos electrónicos, ni los casos, los contactos o las cuentas a los que pertenecen: {{emails}}. Cada uno apunta a una tarea que no está en esta org, casi siempre una de la org de la que se copió, y Salesforce no deja que nadie lo cambie. Solo el soporte de Salesforce puede eliminarlos (UNKNOWN_EXCEPTION).",
     "recordNoId": "La org devolvió un registro sin su Id.",
     "hangsUnchecked": "Sin comprobar: lo que depende de ellos por {{names}}, que la org elimina con ellos pero no deja leer a partir del registro del que depende.",
     "notCounted": "Sin contar: cuántos de ellos se eliminan bajo registros de {{object}} de otra parte de la ejecución modificados desde entonces, cuyos cambios no se pudieron leer.",

@@ -363,6 +363,7 @@
       "more": "L'onglet Sauvegardes de DataOps dit ce qui est resté tel quel, ou n'a pas pu être relu, et pourquoi."
     },
     "rowNote": {
+      "emailNobodyDeletes": "Personne ne peut supprimer l'e-mail {{email}}, ni la requête, le contact ou le compte dont il relève : il pointe vers une tâche qui n'est pas dans cette org, le plus souvent une tâche de l'org d'où il a été copié, et Salesforce ne laisse personne changer cela. Seul le support Salesforce peut le supprimer (UNKNOWN_EXCEPTION).",
       "stillLocked_one": "Renvoyé une fois, après une attente : la cible n'a toujours pas pu verrouiller un enregistrement dont l'écriture avait besoin.",
       "stillLocked_other": "Renvoyé {{count}} fois, après une attente chaque fois plus longue : la cible n'a toujours pas pu verrouiller un enregistrement dont l'écriture avait besoin.",
       "without": "Renvoyé sans {{fields}}, après ce refus : {{why}}",
@@ -15737,6 +15738,7 @@
     "hangsUnsaid": "Gardés : l'org n'a pas dit ce qui dépend des enregistrements {{object}} ({{why}}), et un enregistrement qui doit rester pourrait être supprimé avec eux. Relancez la même opération pour que ce soit relu.",
     "heldByLeft": "Gardés : des enregistrements {{names}} qui restent en dépendent, et l'org les supprimerait avec eux.",
     "aboveUnread": "Gardés : l'org n'a pas dit de quoi dépendent les enregistrements {{object}} qui y restent ({{why}}), et la suppression de ceux-ci pourrait les supprimer aussi. Relancez la même opération pour que ce soit relu.",
+    "emailsNobodyDeletes": "Personne ne peut supprimer {{formatted}} e-mails, ni les requêtes, les contacts ou les comptes dont ils relèvent : {{emails}}. Chacun pointe vers une tâche qui n'est pas dans cette org, le plus souvent une tâche de l'org d'où il a été copié, et Salesforce ne laisse personne changer cela. Seul le support Salesforce peut les supprimer (UNKNOWN_EXCEPTION).",
     "recordNoId": "L'org a donné un enregistrement sans son Id.",
     "hangsUnchecked": "Non vérifié : ce qui dépend d'eux par {{names}}, que l'org supprime avec eux mais ne laisse pas lire à partir de l'enregistrement dont il dépend.",
     "notCounted": "Non compté : combien d'entre eux sont supprimés sous des enregistrements {{object}} d'une autre partie de l'exécution, modifiés depuis, dont les modifications n'ont pas pu être lues.",

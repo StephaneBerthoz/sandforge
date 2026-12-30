@@ -326,7 +326,7 @@ function erasureRules(objectApiName: string, erased: readonly ErasedField[]): Ru
 
 /** Delete `ids`, but what a record left as someone changed it hangs from: counted refused, with why. */
 async function deletedUnlessAbove(
-  conn: Pick<OrgSession, 'destroy'>,
+  conn: Pick<OrgSession, 'destroy' | 'query'>,
   above: KeptAbove,
   objectApiName: string,
   ids: readonly string[],

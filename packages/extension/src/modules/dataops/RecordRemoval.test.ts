@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { Connection } from 'jsforce';
 
+import { emailNobodyDeletes } from '../../core/removal/undeletableEmails.js';
 import { archivingOrg } from '../../test/archivingOrg.js';
 import type { DescribedObject } from './DataQualityScanner.js';
 import {
@@ -18,6 +19,12 @@ import {
   workedObjects,
   writeStatus,
 } from './RecordRemoval.js';
+
+/** An org asked nothing. */
+const query = async (): Promise<{ totalSize: number; records: unknown[] }> => ({
+  totalSize: 0,
+  records: [],
+});
 
 /** Ids that look like a contact's. */
 function contactIds(count: number): string[] {
@@ -213,7 +220,11 @@ describe('record removal', () => {
       ),
     );
 
-    const counts = await deleteRecords({ destroy }, 'Contact', contactIds(RECORDS_PER_CALL + 2));
+    const counts = await deleteRecords(
+      { destroy, query },
+      'Contact',
+      contactIds(RECORDS_PER_CALL + 2),
+    );
 
     expect(destroy).toHaveBeenCalledTimes(2);
     expect(counts.done).toBe(RECORDS_PER_CALL);
@@ -229,6 +240,76 @@ describe('record removal', () => {
     ]);
   });
 
+  it('deletes the emails of a call one of them had refused, and names that one', async () => {
+    const [first, beyond, third] = [1, 2, 3].map((n) => `02s${String(n).padStart(12, '0')}AAA`);
+    const unknown = {
+      statusCode: 'UNKNOWN_EXCEPTION',
+      message: 'An unknown exception',
+      fields: [],
+    };
+    const destroy = vi.fn(async (_name: string, ids: string[]) =>
+      ids.map((id) =>
+        ids.includes(beyond) ? { success: false, errors: [unknown] } : { success: true, id },
+      ),
+    );
+    const asked = vi.fn(async (soql: string) => ({
+      totalSize: 1,
+      records: soql.includes('FROM EmailMessage')
+        ? [{ Id: beyond, ActivityId: '00T000000000009AAA' }]
+        : [],
+    }));
+    const answered = vi.fn();
+
+    const counts = await deleteRecords(
+      { destroy, query: asked },
+      'EmailMessage',
+      [first, beyond, third],
+      undefined,
+      answered,
+    );
+
+    expect(destroy.mock.calls.map(([, ids]) => ids)).toEqual([
+      [first, beyond, third],
+      [first, third],
+      [beyond],
+    ]);
+    expect(counts).toEqual({
+      done: 2,
+      failed: 1,
+      errors: [
+        {
+          objectApiName: 'EmailMessage',
+          message: emailNobodyDeletes(beyond),
+          recordId: beyond,
+        },
+      ],
+    });
+    // Told once of each record, as it ended.
+    expect(answered).toHaveBeenCalledTimes(1);
+    expect(answered.mock.calls[0][1]).toMatchObject([{ success: true }, {}, { success: true }]);
+  });
+
+  it('counts what went apart from an email when the last of its calls gets no answer', async () => {
+    const [first, beyond, third] = [1, 2, 3].map((n) => `02s${String(n).padStart(12, '0')}AAA`);
+    const unknown = { statusCode: 'UNKNOWN_EXCEPTION', message: 'An unknown exception' };
+    const destroy = vi.fn(async (_name: string, ids: string[]) => {
+      if (ids.length === 1) throw new Error('ECONNRESET');
+      return ids.map((id) =>
+        ids.includes(beyond) ? { success: false, errors: [unknown] } : { success: true, id },
+      );
+    });
+    const asked = async (soql: string) => ({
+      totalSize: 1,
+      records: soql.includes('FROM EmailMessage')
+        ? [{ Id: beyond, ActivityId: '00T000000000009AAA' }]
+        : [],
+    });
+
+    expect(
+      await deleteRecords({ destroy, query: asked }, 'EmailMessage', [first, beyond, third]),
+    ).toMatchObject({ done: 2, failed: 1 });
+  });
+
   it('counts deleted a record the org says is gone, as a copy of an event goes with it', async () => {
     const gone = { statusCode: 'ENTITY_IS_DELETED', message: 'entity is deleted', fields: [] };
     const destroy = vi.fn(async (_name: string, ids: string[]) =>
@@ -239,7 +320,7 @@ describe('record removal', () => {
     );
     const [first, second] = contactIds(2);
 
-    expect(await deleteRecords({ destroy }, 'Event', [first, second])).toEqual({
+    expect(await deleteRecords({ destroy, query }, 'Event', [first, second])).toEqual({
       done: 2,
       failed: 0,
       errors: [],
@@ -260,7 +341,7 @@ describe('record removal', () => {
     });
 
     const deleted = await deleteRecords(
-      { destroy },
+      { destroy, query },
       'Contact',
       contactIds(RECORDS_PER_CALL * 2 + 1),
       cancel.signal,

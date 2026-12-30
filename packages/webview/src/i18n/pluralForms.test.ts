@@ -201,6 +201,7 @@ const MORE_THAN_ONE: Record<string, readonly string[]> = {
     'monitor.insight.failuresDetail',
     'monitor.liveOps.part.sharedKey',
     'monitor.storage.listed',
+    'removalReasons.emailsNobodyDeletes',
     'removalReasons.limitRefusedAlone_one',
     'runNotes.forge.limit.refusedAlone_one',
     'runNotes.row.ruleMatchedSeveral',

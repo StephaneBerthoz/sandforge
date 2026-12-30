@@ -100,6 +100,7 @@ import { lockResendNote } from '../../core/removal/deleteRecords.js';
 import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { ChangesAhead } from '../../core/removal/changesAhead.js';
 import { unlessChanged } from '../../core/removal/unlessChanged.js';
+import { emailsSaidOnce } from '../../core/removal/undeletableEmails.js';
 import { describedObjectSchema, type DescribedObject } from '../dataops/DataQualityScanner.js';
 import { archivedAsked } from '../dataops/archivedActivities.js';
 import { idLists, readRecordsById, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
@@ -2891,7 +2892,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       }
       if (outcome.kind === 'refused' && !outcome.changed) {
         sweep.refused.set(id, outcome.reason);
-        if (outcome.limit) sweep.limited.add(id);
+        if (outcome.limit || outcome.undeletable) sweep.limited.add(id);
         // Whether someone changed it is not known: what it hangs from waits.
         if (outcome.unlooked) staying.set(id, sweep.result.objectApiName);
         return;
@@ -3101,7 +3102,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
     const objects = sweeps.map(({ result, refused, lockResent }) => {
       result.refused = refused.size;
       const unread = unreadWhy.get(result.objectApiName);
-      result.reasons = [
+      result.reasons = emailsSaidOnce([
         ...new Set([
           ...(unread !== undefined && (result.heldUnread ?? 0) > 0 ? [unread] : []),
           ...deleteLimitNotes(result.objectApiName, splitting),
@@ -3110,7 +3111,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
           ...lockResendNote(lockResent.values()),
           ...refused.values(),
         ]),
-      ].slice(0, REASON_LIMIT);
+      ]).slice(0, REASON_LIMIT);
       return result;
     });
     const waiting = sweeps.some((sweep) => sweep.later.length > 0);

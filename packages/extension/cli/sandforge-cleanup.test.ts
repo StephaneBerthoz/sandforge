@@ -57,6 +57,7 @@ import { tiedTargetOrg, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js'
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { callsOutIn } from '../src/modules/sync/callsOut.js';
 import { MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
+import { emailNobodyDeletes } from '../src/core/removal/undeletableEmails.js';
 
 const mockAskSf = vi.mocked(askSf);
 
@@ -303,6 +304,83 @@ describe('sandforge-cleanup', () => {
       },
     );
 
+    describe('a case that holds an email nobody can delete', () => {
+      const cases = [1, 2, 3, 4].map((n) => `50000000000000${n}AAA`);
+      const email = '02s000000000007AAA';
+      const unknown = {
+        statusCode: 'UNKNOWN_EXCEPTION',
+        message: 'An unknown exception has occurred.',
+      };
+      /** The org answers a call that takes the third case so, for every record of it. */
+      const refusing = (ids: string[]) =>
+        ids.map((id) =>
+          ids.includes(cases[2])
+            ? { id, success: false, errors: [unknown] }
+            : { id, success: true, errors: [] },
+        );
+      const holding = (soql: string) =>
+        soql.includes('FROM EmailMessage')
+          ? [{ Id: email, ActivityId: '00T000000000009AAA', ParentId: cases[2] }]
+          : soql.includes('FROM Task')
+            ? []
+            : undefined;
+
+      it('stays alone, named with the email, and exits 3', async () => {
+        const { destroyed } = org({ IsSandbox: true }, refusing, cases, holding);
+        const beside: string[] = [];
+        vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
+          beside.push(String(line));
+        });
+
+        await run(argv('--objects', 'Case', '--json'));
+
+        expect(process.exitCode).toBe(3);
+        process.exitCode = undefined;
+        expect(destroyed.mock.calls.map(([ids]) => ids)).toEqual([
+          cases,
+          [cases[0], cases[1], cases[3]],
+          [cases[2]],
+        ]);
+        expect((JSON.parse(stdout) as { objects: CleanupObject[] }).objects[0]).toEqual({
+          objectApiName: 'Case',
+          found: 4,
+          deleted: 3,
+          failed: 1,
+          reasons: [emailNobodyDeletes(email)],
+          refusedRecords: [
+            { id: cases[2], code: 'UNKNOWN_EXCEPTION', reason: emailNobodyDeletes(email) },
+          ],
+        });
+        // The way out is the end of the sentence.
+        expect(beside.join('\n')).toContain(emailNobodyDeletes(email));
+      });
+
+      it('counts what went when the call of the others breaks', async () => {
+        org(
+          { IsSandbox: true },
+          (ids) => {
+            if (ids.length === 1) throw new Error('ECONNRESET');
+            return refusing(ids);
+          },
+          cases,
+          holding,
+        );
+
+        await run(argv('--objects', 'Case', '--json'));
+
+        expect(process.exitCode).toBe(1);
+        process.exitCode = undefined;
+        expect((JSON.parse(stdout) as { objects: CleanupObject[] }).objects[0]).toEqual({
+          objectApiName: 'Case',
+          found: 4,
+          deleted: 3,
+          failed: 0,
+          unconfirmed: 1,
+          error: 'ECONNRESET; the 1 record(s) of that call may have been deleted all the same',
+        });
+      });
+    });
+
     it('says how many records it never sent once a call failed', async () => {
       const ids = Array.from({ length: 450 }, (_, i) => `500${String(i).padStart(12, '0')}AAA`);
       org(
@@ -342,6 +420,7 @@ describe('sandforge-cleanup', () => {
       destroy: (ids: string[]) => unknown = (ids) =>
         ids.map((id) => ({ id, success: true, errors: [] })),
       cases: string[] = ['500000000000001AAA', '500000000000002AAA'],
+      answers: (soql: string) => unknown[] | undefined = () => undefined,
     ) {
       const asked: string[] = [];
       const destroyed = vi.fn(async (ids: string[]) => destroy(ids));
@@ -352,6 +431,8 @@ describe('sandforge-cleanup', () => {
           if (soql.includes('FROM Organization')) {
             return { records: [{ Id: '00D000000000001AAA', ...kind }] };
           }
+          const told = answers(soql);
+          if (told) return { records: told, done: true };
           if (soql.includes('FROM Lead')) throw new Error("INVALID_TYPE: sObject type 'Lead'");
           if (soql.includes('FROM Asset')) throw new Error('REQUEST_LIMIT_EXCEEDED: TotalRequests');
           return { records: cases.map((Id) => ({ Id })), done: true };
