@@ -525,7 +525,7 @@ export function checkpointOfJournal(
       ...(head.left !== undefined ? { left: Math.max(0, head.left - done) } : {}),
       ...(head.namesGiven !== undefined ? { namesGiven: head.namesGiven } : {}),
       ...(head.rules ? { rules: head.rules } : {}),
-      ...(pending ? { history: { purge: true as const, pending } } : {}),
+      ...(pending ? { history: { ...head.history, purge: true as const, pending } } : {}),
     },
   };
 }

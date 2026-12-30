@@ -1,12 +1,16 @@
 /**
- * Field history and an erasure in place: what the history keeps of the
+ * Field history, the feed and an erasure in place: what they keep of the
  * fields an erasure overwrites for the person's records, said in its review,
- * and the lines deleted once it has written, when its box was ticked — as a
- * masking says and deletes them (`maskingHistory`).
+ * and the lines and posts deleted once it has written, when its box was
+ * ticked — as a masking says and deletes them (`maskingHistory`).
  */
 
+import type { Connection } from 'jsforce';
+
 import type { ObjectFieldDefinitions } from '../../core/precheck/fieldDefinitions.js';
-import type { HistoryPurge, HistoryTarget } from './maskingHistory.js';
+import type { HistoryPurge } from './historyPurge.js';
+import type { HistoryTarget } from './maskingHistory.js';
+import { updatesOutOfFeed } from './maskingFeed.js';
 import type { OrgSession } from './RecordRemoval.js';
 import type { PreparedErasure } from './SubjectErasure.js';
 
@@ -37,6 +41,33 @@ export function erasureDefinitions(
       object.definitions ? [[object.objectApiName, object.definitions] as const] : [],
     ),
   );
+}
+
+/** The describes of a connection, each object asked once; one refused is asked again. */
+export function describedOnce(
+  conn: Pick<Connection, 'describe'>,
+): (objectApiName: string) => Promise<unknown> {
+  const asked = new Map<string, Promise<unknown>>();
+  return (objectApiName) => {
+    const answer = asked.get(objectApiName) ?? conn.describe(objectApiName);
+    asked.set(objectApiName, answer);
+    answer.catch(() => asked.delete(objectApiName));
+    return answer;
+  };
+}
+
+/**
+ * The session an erasure in place writes through, its updates asking for no
+ * post in the feed of the records: what it overwrites is said there otherwise.
+ */
+export function outOfFeedSession(
+  session: OrgSession,
+  conn: Connection,
+  describe: (objectApiName: string) => Promise<unknown>,
+  log: (line: string) => void,
+): OrgSession {
+  const updates = updatesOutOfFeed(conn, describe, log);
+  return { ...session, update: (name, records) => updates.update(name, records) };
 }
 
 /** Whether a row of a write's answer says the org saved its record. */

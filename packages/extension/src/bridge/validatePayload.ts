@@ -1169,8 +1169,10 @@ export const dataOpsAnonymizePayloadSchema = z
     abandon: z.boolean().optional(),
     // Which one: matched against those kept, never read as anything else.
     abandonRun: opaqueIdSchema.optional(),
-    // Delete, as the run goes, the field history of what it masks.
+    // Delete, as the run goes, the field history and the feed posts of what it masks.
     purgeHistory: z.boolean().optional(),
+    // With it, the feed posts people commented on too, their comments with them.
+    purgeCommentedPosts: z.boolean().optional(),
     ...dataOpsWriteAccordShape,
     ...dataOpsAskedFromShape,
   })
@@ -1196,6 +1198,10 @@ export const dataOpsAnonymizePayloadSchema = z
     message: 'A bound on requests stops a run in slices between two of them: give slices too',
     path: ['maxRequests'],
   })
+  .refine((payload) => payload.purgeCommentedPosts !== true || payload.purgeHistory === true, {
+    message: 'The posts people commented on are deleted with the field history: give purgeHistory',
+    path: ['purgeCommentedPosts'],
+  })
   // Giving a set up masks nothing: it goes alone.
   .refine(
     (payload) =>
@@ -1203,7 +1209,8 @@ export const dataOpsAnonymizePayloadSchema = z
       (payload.resumeFrom === undefined &&
         payload.snapshot !== true &&
         payload.maxRequests === undefined &&
-        payload.purgeHistory !== true),
+        payload.purgeHistory !== true &&
+        payload.purgeCommentedPosts !== true),
     {
       message: 'Giving up a masking run masks nothing: it takes no resume, snapshot or bound',
       path: ['abandon'],
@@ -1390,8 +1397,10 @@ export const dataOpsSubjectErasePayloadSchema = dataOpsSubjectRequestPayloadSche
       { message: 'Each object may be named once per request' },
     ),
   dryRun: z.boolean(),
-  // In place: delete the field history of what it overwrites.
+  // In place: delete the field history, and the feed posts, of what it overwrites.
   purgeHistory: z.boolean().optional(),
+  // With it, the feed posts people commented on too, their comments with them.
+  purgeCommentedPosts: z.boolean().optional(),
   ...dataOpsWriteAccordShape,
 });
 

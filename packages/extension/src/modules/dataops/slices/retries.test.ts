@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { HistoryPurge } from '../maskingHistory.js';
+import type { HistoryPurge } from '../historyPurge.js';
 import type { BackupSetObject, BackupSlice } from './backupSet.js';
 import { aheadOf, keepRetries, toLastCheck } from './retries.js';
 import { END_OF_OBJECT_REQUESTS, LAST_CHECK_REQUESTS, lateReadsOf } from './slicePlan.js';

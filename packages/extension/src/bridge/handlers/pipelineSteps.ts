@@ -61,7 +61,7 @@ import {
 import type { HealthSignal } from '../../modules/monitor/HealthCheck.js';
 import type { HealthSignalName } from '../../modules/monitor/MonitorOpsFactory.js';
 import { notesWords } from '../../modules/dataops/backupNotes.js';
-import { historyRunSentence } from '../../modules/dataops/maskingHistory.js';
+import { historyRunSentence } from '../../modules/dataops/historyPurge.js';
 import { attestationOf } from '../../modules/dataops/maskingAttestation.js';
 import { syncFilesProblem, syncModeWords } from './pipelineSyncMode.js';
 import { historyStillHeld, pipelineMaskingAsked, verificationWords } from './anonymizePipeline.js';

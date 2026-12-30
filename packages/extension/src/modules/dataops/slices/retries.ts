@@ -10,7 +10,7 @@
  */
 
 import { TOOLING_REQUEST_WEIGHT } from '../../../core/precheck/orgKindLive.js';
-import type { HistoryPurge } from '../maskingHistory.js';
+import type { HistoryPurge } from '../historyPurge.js';
 import type { MaskingTally } from '../maskingTally.js';
 import type { BackupSet, BackupSetObject } from './backupSet.js';
 import { lateReadsIn } from './lateRows.js';

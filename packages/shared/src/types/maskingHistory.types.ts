@@ -10,15 +10,32 @@
  * is on and the user holds the permission "Delete From Field History"; the
  * describe of the history object then says it is `deletable`.
  *
- * Counts, object and field names only: never a value a line holds.
+ * The feed of a record keeps the same, as posts: Salesforce follows the name of
+ * a contact in its feed as it delivers an org, and a masking read there "First
+ * name: the real one → the made-up one". What the posts hold is said, counted
+ * and deleted beside the lines of history, by the same choice (`feed`).
+ *
+ * Counts, object and field names only: never a value a line or a post holds.
  */
 
 /** What field history keeps of the fields a run writes, on one object it writes. */
 export interface MaskingHistoryObject {
   objectApiName: string;
-  /** Its history object, as its describe names it: `ContactHistory`, `X__History`. */
+  /**
+   * Its history object, as its describe names it: `ContactHistory`,
+   * `X__History`; of a feed, `ContactFeed`.
+   */
   historyObject: string;
-  /** The fields the run writes whose changes the history keeps now, values with them, by API name. */
+  /**
+   * Set of the object's feed, in place of its field history: `rows` then
+   * counts posts, each the changes of one save, and the run adds none, for it
+   * asks Salesforce to make none of what it writes.
+   */
+  feed?: true;
+  /**
+   * The fields the run writes whose changes the history keeps now, values with
+   * them, by API name; of a feed, those its posts already hold a value of.
+   */
   trackedFields: string[];
   /**
    * The fields the run writes whose changes the history tracks without their
@@ -35,6 +52,13 @@ export interface MaskingHistoryObject {
   rows?: number;
   /** Counted on the first records the run is for alone: there are at least `rows`. */
   atLeast?: true;
+  /** Of the posts of a feed, those people commented on: kept unless asked. Absent when none is. */
+  commented?: number;
+  /**
+   * Of the posts of a feed, those that say a change of a field the run does
+   * not write as well, which goes with them. Absent when none does.
+   */
+  withOtherFields?: number;
   /** Whether the user may delete those lines: the org's preference and the permission. */
   deletable: boolean;
   /** What the org would not say, in its words: the tracking or the count is then unknown. */
@@ -45,6 +69,8 @@ export interface MaskingHistoryObject {
 export interface MaskingHistoryRunObject {
   objectApiName: string;
   historyObject: string;
+  /** Set of the object's feed: what is counted is posts. */
+  feed?: true;
   /** The fields it wrote whose changes the history keeps, by API name. */
   trackedFields: string[];
   /** Lines it deleted for good; absent when it was not asked to delete any. */
@@ -53,6 +79,12 @@ export interface MaskingHistoryRunObject {
   refused?: number;
   /** Lines still holding a value of a field it wrote, for the records it wrote, counted after. */
   left?: number;
+  /** Counted on the first records it wrote alone: there are at least `left`. */
+  atLeast?: true;
+  /** Of the posts left, those kept because people commented on them. */
+  commented?: number;
+  /** Comments of people deleted with the posts they were written under, when asked. */
+  commentsDeleted?: number;
   /**
    * Records it wrote whose history it did not reach: a cancel, the org's day
    * or an error stopped it first. A resume deletes it.
@@ -64,7 +96,10 @@ export interface MaskingHistoryRunObject {
 
 /** What a run says of field history at its end. */
 export interface MaskingHistoryRun {
-  /** Whether it was asked to delete the field history of what it wrote. */
+  /**
+   * Whether it was asked to delete the field history of what it wrote, and the
+   * posts of its feed. When not, `objects` says what the feed still holds.
+   */
   purge: boolean;
   objects: MaskingHistoryRunObject[];
 }

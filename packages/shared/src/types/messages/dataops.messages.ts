@@ -552,7 +552,8 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
     /**
      * Of each object the run writes whose history keeps a field it writes:
      * those fields, the lines that already hold their values, and whether
-     * the user may delete them. Absent when no object keeps any.
+     * the user may delete them; and of each whose feed holds a value of one,
+     * the posts that do (`feed`). Absent when no object keeps any.
      */
     history?: MaskingHistoryObject[];
     /**
@@ -905,10 +906,16 @@ export interface DataOpsAnonymizeRequest extends BaseMessage {
     abandonRun?: string;
     /**
      * Delete, as the run goes, the lines of field history of the fields it
-     * masks for the records it masks: for good. Refused before anything is
-     * written (`HISTORY_NOT_DELETABLE`) where the user may not delete them.
+     * masks for the records it masks, and the posts of their feed that hold a
+     * value of them: for good. Refused before anything is written
+     * (`HISTORY_NOT_DELETABLE`) where the user may not delete them.
      */
     purgeHistory?: boolean;
+    /**
+     * With `purgeHistory`, delete the posts people commented on too, their
+     * comments with them. Without it those are kept, and counted.
+     */
+    purgeCommentedPosts?: boolean;
   } & DataOpsWriteAccord &
     DataOpsAskedFrom;
 }
@@ -1317,7 +1324,11 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
      * having masked every record they left, with the same rules.
      */
     covered?: MaskingWaiting[];
-    /** What it did with the field history of what it masked; absent when it read none. */
+    /**
+     * What it did with the field history and the feed of what it masked; or,
+     * not asked to delete them, the posts of the feed that still hold a value
+     * of it. Absent when there is nothing to say.
+     */
     history?: MaskingHistoryRun;
   };
 }
@@ -1392,9 +1403,12 @@ export interface DataOpsSubjectEraseRequest extends BaseMessage {
     dryRun: boolean;
     /**
      * In place: delete the lines of field history of the fields it overwrites
-     * for the records it overwrites, once they are written over, for good.
+     * for the records it overwrites, and the posts of their feed that hold a
+     * value of them, once they are written over, for good.
      */
     purgeHistory?: boolean;
+    /** With `purgeHistory`, delete the posts people commented on too, their comments with them. */
+    purgeCommentedPosts?: boolean;
   } & DataOpsWriteAccord;
 }
 
@@ -1423,11 +1437,12 @@ export interface DataOpsSubjectEraseResponse extends BaseMessage {
      */
     duplicates?: MaskingDuplicatesWritten;
     /**
-     * An erasure in place's dry run: what field history keeps of the fields
-     * it overwrites, for the person's records. Absent when it keeps none.
+     * An erasure in place's dry run: what field history, and the feed, keep of
+     * the fields it overwrites, for the person's records. Absent when neither
+     * keeps any.
      */
     history?: MaskingHistoryObject[];
-    /** An erasure in place's: what it did with that history once it wrote. */
+    /** An erasure in place's: what it did with them once it wrote, or the posts it left. */
     historyRun?: MaskingHistoryRun;
   };
 }

@@ -150,7 +150,14 @@ function startOf(
     savedAt,
     objects: run.objects.map((objectApiName) => ({ objectApiName, done: false, refused: [] })),
     ...(run.rules ? { rules: run.rules } : {}),
-    ...(run.purge ? { history: { purge: true as const, pending: [] } } : {}),
+    ...(run.purge
+      ? {
+          history: {
+            ...{ purge: true as const, pending: [] },
+            ...(run.commentedPosts ? { commentedPosts: true as const } : {}),
+          },
+        }
+      : {}),
   };
 }
 

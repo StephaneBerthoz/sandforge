@@ -248,6 +248,8 @@ export const maskingRunSchema = z.object({
   snapshot: z.boolean(),
   /** Set when it deletes the field history of what it masks. */
   purge: z.literal(true).optional(),
+  /** Set when it deletes the feed posts people commented on too. */
+  commentedPosts: z.literal(true).optional(),
   rules: drawnRulesSchema.optional(),
   /** What it was asked for, its line among it: absent from one an earlier version kept. */
   asked: maskingAskedSchema.optional(),
@@ -342,6 +344,8 @@ export const checkpointSchema = z.object({
           }),
         )
         .max(200),
+      /** Set when it deletes the feed posts people commented on too. */
+      commentedPosts: z.literal(true).optional(),
     })
     .optional(),
 });

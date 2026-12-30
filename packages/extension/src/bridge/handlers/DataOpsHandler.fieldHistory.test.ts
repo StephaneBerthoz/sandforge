@@ -16,6 +16,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { stoppingPointOf } from '../../test/keptMaskings.js';
+import { followInFeed, type FollowedOptions } from '../../test/followedOrg.js';
 
 // What the org runs as a masking writes its records: nothing.
 vi.mock('../../modules/forge/TargetAutomationReader.js', () => ({
@@ -231,8 +232,29 @@ function orgOf(
     soap: { undelete: vi.fn(async () => []) },
   };
   vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
-  return { statements, lines, update, destroy, toolingQuery };
+  return { conn, statements, lines, update, destroy, toolingQuery };
 }
+
+/** The same org, which follows the name of a contact in the feed of its record. */
+function followedOrgOf(
+  rows: Array<Record<string, unknown>>,
+  options: Partial<FollowedOptions> = {},
+) {
+  const org = orgOf(rows, { deletable: true });
+  const feed = followInFeed(org.conn, {
+    objectApiName: 'Contact',
+    fields: ['FirstName', 'LastName', 'Department'],
+    recordOf: (id) => rows.find((row) => row.Id === id),
+    ...options,
+  });
+  return { ...org, feed };
+}
+
+/** A post of a name changed before any run: what an org copied from another holds. */
+const nameChanged = (id: string, was: string) => ({
+  ParentId: id,
+  changes: [{ FieldName: 'Contact.LastName', OldValue: was, NewValue: `${was} Lee` }],
+});
 
 describe('DataOpsHandler — field history of what a masking writes', () => {
   let deps: HandlerDeps;
@@ -605,5 +627,127 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
         expect(kept).not.toContain(String(row.Id));
       }
     });
+  });
+
+  it('leaves no post of the names it masks in the feed, where the org follows them', async () => {
+    const rows = contactsOf(5, 3);
+    const { feed, update } = followedOrgOf(rows);
+
+    await send('dataops:anonymize', scope, 'run-feed');
+
+    expect(last('dataops:anonymize:response')?.payload.recordsProcessed).toBe(3);
+    // As many calls as through REST, and the values of the org are masked.
+    expect(feed.soapCalls).toHaveLength(1);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(rows.slice(0, 3).some((r) => /^(?:Scoped|First)\d/.test(String(r.LastName)))).toBe(
+      false,
+    );
+    expect(feed.posts).toEqual([]);
+    expect(last('dataops:anonymize:response')?.payload.history).toBeUndefined();
+  });
+
+  it('says before a run the posts that already hold a value of what it writes, and of whose comments', async () => {
+    const { feed } = followedOrgOf(contactsOf(5, 3));
+    feed.post(nameChanged(contactId(1), 'Real'));
+    feed.post({ ...nameChanged(contactId(2), 'Real'), CommentCount: 3 });
+    feed.post({ ParentId: contactId(2), Type: 'TextPost' });
+    feed.post(nameChanged(contactId(5), 'Real'));
+
+    await send('dataops:anonymize:coverage', scope);
+
+    const said = last('dataops:anonymize:coverage:response')?.payload.history as unknown[];
+    expect(said[1]).toEqual({
+      ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true },
+      ...{ trackedFields: ['LastName'], rows: 2, commented: 1, deletable: true },
+    });
+    expect(JSON.stringify(said)).not.toContain('Real');
+  });
+
+  it('counts as it ends the posts of before it that a run not asked to delete them leaves', async () => {
+    const { feed, destroy } = followedOrgOf(contactsOf(5, 3));
+    feed.post(nameChanged(contactId(1), 'Real'));
+    feed.post(nameChanged(contactId(5), 'Real'));
+
+    await send('dataops:anonymize', scope, 'run-left');
+
+    const answer = last('dataops:anonymize:response')?.payload;
+    expect(answer?.history).toEqual({
+      purge: false,
+      objects: [
+        {
+          ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true },
+          ...{ trackedFields: ['LastName'], left: 1 },
+        },
+      ],
+    });
+    expect(String(answer?.message)).toContain(
+      'Feed: 1 post(s) of the masked records still hold a value of a masked field',
+    );
+    expect(destroy).not.toHaveBeenCalled();
+    expect(feed.posts).toHaveLength(2);
+    expect(new AuditTrailStore(store).list().entries[0]).toMatchObject({
+      details: { postsLeft: 1 },
+    });
+  });
+
+  it('deletes the posts with the history, those of before the run too, and none a person wrote or commented on', async () => {
+    const { feed } = followedOrgOf(contactsOf(5, 3));
+    feed.post(nameChanged(contactId(1), 'Real'));
+    const commented = feed.post({ ...nameChanged(contactId(2), 'Real'), CommentCount: 1 });
+    const written = feed.post({ ParentId: contactId(2), Type: 'TextPost' });
+    const beside = feed.post(nameChanged(contactId(5), 'Real'));
+    const notMasked = feed.post({
+      ParentId: contactId(1),
+      changes: [{ FieldName: 'Contact.Department', OldValue: 'a', NewValue: 'b' }],
+    });
+
+    await send('dataops:anonymize', { ...scope, purgeHistory: true }, 'run-posts');
+
+    expect(feed.posts).toEqual([commented, written, beside, notMasked]);
+    const answer = last('dataops:anonymize:response')?.payload;
+    const { objects } = answer?.history as { objects: unknown[] };
+    expect(objects[1]).toMatchObject({ feed: true, deleted: 1, refused: 0, left: 1, commented: 1 });
+    expect(String(answer?.message)).toContain('Feed: 1 post(s) deleted for good (ContactFeed 1)');
+
+    await send(
+      'dataops:anonymize',
+      { ...scope, where: undefined, purgeHistory: true, purgeCommentedPosts: true },
+      'run-comments',
+    );
+    expect(feed.posts).toEqual([written, notMasked]);
+  });
+
+  it('deletes the posts its own updates made, where the org takes no call that asks for none', async () => {
+    const rows = contactsOf(5, 3);
+    const { feed } = followedOrgOf(rows, { soap: false });
+
+    await send('dataops:anonymize', { ...scope, purgeHistory: true }, 'run-rest');
+
+    expect(last('dataops:anonymize:response')?.payload.recordsProcessed).toBe(3);
+    expect(feed.soapCalls).toHaveLength(1);
+    const { objects } = last('dataops:anonymize:response')?.payload.history as {
+      objects: unknown[];
+    };
+    expect(objects[1]).toMatchObject({ feed: true, deleted: 3, left: 0 });
+    expect(feed.posts).toEqual([]);
+  });
+
+  it('says the posts the org refuses to delete, and what it takes', async () => {
+    const { feed } = followedOrgOf(contactsOf(5, 3), { refuses: () => true });
+    feed.post(nameChanged(contactId(1), 'Real'));
+
+    await send('dataops:anonymize', { ...scope, purgeHistory: true }, 'run-refused');
+
+    const answer = last('dataops:anonymize:response')?.payload;
+    expect(answer?.status).toBe('success');
+    expect(String(answer?.message)).toContain('1 refused by the org, 1 left');
+    expect(String(answer?.message)).toContain('"Moderate Chatter"');
+  });
+
+  it('refuses the comments’ choice without the history’s', async () => {
+    const { update } = orgOf(contactsOf(5, 3), { deletable: true });
+    await send('dataops:anonymize', { ...scope, purgeCommentedPosts: true }, 'run-alone');
+    expect(String(last('dataops:error')?.payload.message)).toContain('give purgeHistory');
+    expect(update).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,232 @@
+import { describe, expect, it } from 'vitest';
+
+import { HistoryPurge, historyPurgeOf, historyRunSentence } from './historyPurge.js';
+import { C1, C2, fakeOrg, idOf, LINES, POSTS } from './maskingHistory.fixtures.js';
+import { HISTORY_COUNT_RECORDS, readMaskingHistory } from './maskingHistory.js';
+
+describe('HistoryPurge', () => {
+  it('deletes the lines of the records handed over at each flush, and keeps what a stop left for a resume', async () => {
+    const org = fakeOrg({ lines: LINES, deletable: true, tracked: ['Email'] });
+    const [contact] = await readMaskingHistory(
+      org,
+      [{ objectApiName: 'Contact', fields: ['Email', 'Phone'], records: { all: true } }],
+      { count: false },
+    );
+    const purge = new HistoryPurge(org, [contact!]);
+    expect(purge.covers('contact')).toBe(true);
+    expect(purge.covers('Lead')).toBe(false);
+    purge.add('Contact', [C1]);
+    purge.add('Lead', [idOf('00Q', 1)]);
+    await purge.flush('Contact');
+    purge.add('Contact', [C2]);
+    await purge.flush('Contact', () => true);
+    expect(purge.pending()).toEqual([{ objectApiName: 'Contact', ids: [C2] }]);
+    expect(purge.result()).toEqual([
+      {
+        objectApiName: 'Contact',
+        historyObject: 'ContactHistory',
+        trackedFields: ['Email'],
+        deleted: 2,
+        refused: 0,
+        left: 0,
+        notReached: 1,
+      },
+    ]);
+    await purge.flushAll();
+    expect(purge.pending()).toEqual([]);
+    expect(purge.result()[0]).toMatchObject({ deleted: 3 });
+  });
+
+  it('says about what the lines of more records take, as many as the most it saw, and nothing of an object it deletes none of', async () => {
+    const parents = Array.from({ length: 200 }, (_, i) => idOf('003', i + 1));
+    const lines = Array.from({ length: 450 }, (_, i) => ({
+      Id: idOf('017', i + 1),
+      parent: parents[i % 200]!,
+      Field: 'Email',
+    }));
+    const org = fakeOrg({ lines, deletable: true, tracked: ['Email'] });
+    const [contact] = await readMaskingHistory(
+      org,
+      [{ objectApiName: 'Contact', fields: ['Email'], records: { all: true } }],
+      { count: false },
+    );
+    const purge = new HistoryPurge(org, [contact!]);
+
+    // Nothing deleted yet: the lines read, a delete, and the count of what is left.
+    expect(purge.requestsFor('Contact', 2)).toBe(6);
+    purge.add('Contact', parents);
+    await purge.flushAll();
+    expect(purge.requestsFor('Contact', 2)).toBe(10);
+    expect(purge.requestsFor('Lead', 2)).toBe(0);
+  });
+});
+
+describe('HistoryPurge over a feed', () => {
+  const names = { objectApiName: 'Contact', fields: ['FirstName', 'LastName', 'Email'] };
+  const target = { ...names, records: { all: true as const } };
+
+  it('deletes the posts beside the lines of the records handed over, by the same call', async () => {
+    const org = fakeOrg({ lines: LINES, tracked: ['Email'], followed: true, posts: POSTS });
+    const read = await readMaskingHistory(org, [target], { count: false });
+    const purge = historyPurgeOf(org, read, { deletes: true })!;
+    purge.add('Contact', [C1, C2]);
+    expect(purge.kept()).toEqual({
+      history: { purge: true, pending: [{ objectApiName: 'Contact', ids: [C1, C2] }] },
+    });
+    await purge.flush('Contact');
+    expect(purge.said()).toEqual({
+      history: {
+        purge: true,
+        objects: [
+          expect.objectContaining({ historyObject: 'ContactHistory', deleted: 2, left: 0 }),
+          {
+            ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true },
+            ...{ trackedFields: ['FirstName', 'LastName'], deleted: 2, refused: 0 },
+            ...{ left: 1, commented: 1 },
+          },
+        ],
+      },
+    });
+    expect(purge.counts()).toEqual({
+      ...{ historyDeleted: 2, historyRefused: 0, historyLeft: 0 },
+      ...{ postsDeleted: 2, postsRefused: 0, postsLeft: 1 },
+    });
+    expect(purge.pending()).toEqual([]);
+  });
+
+  it('takes up what the run it resumes had left, and whether it deletes the posts commented on', async () => {
+    const org = fakeOrg({ followed: true, posts: POSTS });
+    const read = await readMaskingHistory(org, [target], { count: false });
+    const pending = [{ objectApiName: 'Contact', ids: [C2] }];
+    const purge = historyPurgeOf(org, read, {
+      deletes: true,
+      resumed: { purge: true, pending, commentedPosts: true },
+    })!;
+    expect(purge.kept().history).toEqual({ purge: true, pending, commentedPosts: true });
+    expect(purge.run()).toEqual({ purge: true, commentedPosts: true });
+    await purge.flushAll();
+    expect(purge.result()).toEqual([
+      expect.objectContaining({ feed: true, deleted: 2, commentsDeleted: 2, left: 0 }),
+    ]);
+  });
+
+  it('counts the posts left of what it masked when it is not asked to delete them, and deletes none', async () => {
+    const org = fakeOrg({ lines: LINES, tracked: ['Email'], followed: true, posts: POSTS });
+    const read = await readMaskingHistory(org, [target], { count: false, feedsOnly: true });
+    // The describe the run has read says the feed: nothing is asked of the org.
+    expect(org.statements).toEqual([]);
+    const purge = historyPurgeOf(org, read, { deletes: false })!;
+    expect(purge.deletes).toBe(false);
+    purge.add('Contact', [C1, C2]);
+    await purge.flush('Contact');
+    expect(org.statements).toEqual([]);
+    await purge.flushAll();
+    expect(purge.said()).toEqual({
+      history: {
+        purge: false,
+        objects: [
+          {
+            ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true },
+            ...{ trackedFields: ['FirstName', 'LastName'], left: 3, commented: 1 },
+          },
+        ],
+      },
+    });
+    expect(purge.counts()).toEqual({ postsLeft: 3 });
+    // It leaves nothing to a resume.
+    expect([purge.pending(), purge.kept(), purge.run(), purge.requestsFor('Contact', 3)]).toEqual([
+      ...[[], {}, {}, 0],
+    ]);
+    expect(org.deletes).toEqual([]);
+  });
+
+  it('counts them for the first records it masked, and says at least past them', async () => {
+    const parents = Array.from({ length: HISTORY_COUNT_RECORDS + 10 }, (_, i) =>
+      idOf('003', i + 1),
+    );
+    const org = fakeOrg({ followed: true, posts: POSTS });
+    const read = await readMaskingHistory(org, [target], { count: false, feedsOnly: true });
+    const purge = historyPurgeOf(org, read, { deletes: false })!;
+    purge.add('Contact', parents);
+    await purge.flushAll();
+    expect(purge.result()[0]).toMatchObject({ left: 4, atLeast: true });
+    expect(org.statements).toHaveLength(HISTORY_COUNT_RECORDS / 200);
+  });
+
+  it('says nothing where no post holds a value, and why where they could not be counted', async () => {
+    const quiet = fakeOrg({ followed: true });
+    const read = await readMaskingHistory(quiet, [target], { count: false, feedsOnly: true });
+    const none = historyPurgeOf(quiet, read, { deletes: false })!;
+    none.add('Contact', [C1]);
+    await none.flushAll();
+    expect([none.said(), none.sentence()]).toEqual([{}, '']);
+
+    const closed = fakeOrg({ followed: true, feedRefused: 'no access to Chatter' });
+    const unread = historyPurgeOf(closed, read, { deletes: false })!;
+    unread.add('Contact', [C1]);
+    await unread.flushAll();
+    expect(unread.sentence()).toContain('is not known. The org said: its posts were not counted');
+
+    const stopped = historyPurgeOf(quiet, read, { deletes: false })!;
+    stopped.add('Contact', [C1]);
+    await stopped.flushAll(() => true);
+    expect(stopped.result()[0]).toMatchObject({ left: 0, atLeast: true });
+  });
+
+  it('is nothing for a run that deletes none and writes nothing the org follows', () => {
+    expect(historyPurgeOf(fakeOrg(), [], { deletes: false })).toBeUndefined();
+    expect(historyPurgeOf(fakeOrg(), [], { deletes: true })?.result()).toEqual([]);
+  });
+});
+
+describe('historyRunSentence', () => {
+  it('says the lines deleted, refused, left and not reached, and nothing when none was asked', () => {
+    expect(historyRunSentence([])).toBe('');
+    expect(
+      historyRunSentence([
+        {
+          objectApiName: 'Contact',
+          historyObject: 'ContactHistory',
+          trackedFields: ['Email'],
+          deleted: 4,
+          refused: 1,
+          left: 1,
+          notReached: 3,
+        },
+      ]),
+    ).toBe(
+      'Field history: 4 line(s) deleted for good (ContactHistory 4), 1 refused by the org, 1 left ' +
+        'holding a value of a masked field. The history of 3 masked record(s) was not reached ' +
+        'before the run stopped.',
+    );
+  });
+
+  const feed = { objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true as const };
+
+  it('says the posts deleted, the comments with them, and those kept because people commented on them', () => {
+    const purged = { ...feed, trackedFields: [], deleted: 5, refused: 0, left: 2, commented: 2 };
+    expect(historyRunSentence([purged])).toBe(
+      'Feed: 5 post(s) deleted for good (ContactFeed 5), 0 refused by the org, 2 left holding a ' +
+        'value of a masked field, 2 of them because people commented on them.',
+    );
+    expect(historyRunSentence([{ ...purged, commented: 0, left: 0, commentsDeleted: 3 }])).toBe(
+      'Feed: 5 post(s) deleted for good (ContactFeed 5), 3 comment(s) with them, 0 refused by ' +
+        'the org, 0 left holding a value of a masked field.',
+    );
+  });
+
+  it('names what it takes to delete them when the org refused some', () => {
+    const refused = { ...feed, trackedFields: [], deleted: 0, refused: 1, left: 1, unread: 'no' };
+    expect(historyRunSentence([refused])).toContain(
+      'takes the "Modify All Data" permission, or "Moderate Chatter". The org said: no',
+    );
+  });
+
+  it('says the posts a run left, and what deletes them', () => {
+    expect(historyRunSentence([{ ...feed, trackedFields: ['LastName'], left: 4 }])).toBe(
+      'Feed: 4 post(s) of the masked records still hold a value of a masked field (ContactFeed ' +
+        '4): they say changes made before the run. A run asked to delete the field history ' +
+        'deletes them too.',
+    );
+  });
+});

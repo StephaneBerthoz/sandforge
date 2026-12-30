@@ -2,178 +2,20 @@ import { describe, expect, it } from 'vitest';
 
 import {
   HISTORY_COUNT_RECORDS,
-  HistoryPurge,
+  countFeedLeft,
   countHistoryLeft,
   countHistoryLines,
   historyFieldNames,
   historyNotDeletableMessage,
   historyOf,
-  historyRunSentence,
+  historyOrgOf,
   notDeletable,
   purgeHistoryLines,
   readMaskingHistory,
-  type HistoryOrg,
+  saidOfHistory,
 } from './maskingHistory.js';
 import { historyHoldsValues } from '@sandforge/shared';
-
-/** A record id of the org, fake but shaped like one: `003` and a number. */
-function idOf(prefix: string, n: number): string {
-  return `${prefix}${String(n).padStart(15, '0')}`;
-}
-
-interface Line {
-  Id: string;
-  parent: string;
-  Field: string;
-}
-
-interface FakeOrgOptions {
-  /** Fields of Contact whose history is tracked, as FieldDefinition says. */
-  tracked?: string[];
-  /** Whether the user may delete lines of ContactHistory. */
-  deletable?: boolean;
-  /** FieldDefinition refused, in these words. */
-  toolingRefused?: string;
-  /** Lines of ContactHistory. */
-  lines?: Line[];
-  /** Contacts the org holds, by Id, with a flag a condition selects. */
-  contacts?: Array<{ Id: string; Selected: boolean }>;
-  /** Lines the org refuses to delete. */
-  undeletable?: string[];
-  /** Whether Contact has no history at all. */
-  noHistory?: boolean;
-}
-
-/**
- * An org with Contact and its ContactHistory, answering the statements the
- * history read and its deletes send as Salesforce does: `SELECT COUNT()` and
- * `SELECT Id` with `Field IN (…)` and `ContactId IN (…)`; a `SELECT Id FROM
- * Contact WHERE Selected = true ORDER BY Id LIMIT n`; FieldDefinition on
- * Tooling; and a composite delete answering each line.
- */
-function fakeOrg(options: FakeOrgOptions = {}): HistoryOrg & {
-  statements: string[];
-  lines: Line[];
-  deletes: string[][];
-} {
-  const statements: string[] = [];
-  const deletes: string[][] = [];
-  const lines = [...(options.lines ?? [])];
-  const contacts = options.contacts ?? [];
-  const select = (soql: string): Line[] => {
-    const fields = /Field IN \(([^)]*)\)/.exec(soql)?.[1] ?? '';
-    const names = fields.split(',').map((f) => f.trim().replace(/'/g, ''));
-    const parents = /ContactId IN \(([^)]*)\)/.exec(soql)?.[1];
-    const ids = parents?.split(',').map((p) => p.trim().replace(/'/g, ''));
-    return lines.filter(
-      (line) => names.includes(line.Field) && (ids === undefined || ids.includes(line.parent)),
-    );
-  };
-  return {
-    statements,
-    lines,
-    deletes,
-    describe: async (name) => {
-      if (name === 'Contact') {
-        return {
-          name,
-          fields: [
-            { name: 'Email' },
-            { name: 'Phone' },
-            { name: 'FirstName', compoundFieldName: 'Name' },
-            { name: 'MailingStreet', compoundFieldName: 'MailingAddress' },
-            // A long text and a rich text, whose changes the org tracks without their value.
-            {
-              name: 'Description',
-              type: 'textarea',
-              length: 32000,
-              extraTypeInfo: 'plaintextarea',
-            },
-            { name: 'Notes__c', type: 'textarea', length: 32768, extraTypeInfo: 'richtextarea' },
-            { name: 'Short__c', type: 'textarea', length: 255, extraTypeInfo: 'plaintextarea' },
-          ],
-          childRelationships: options.noHistory
-            ? []
-            : [
-                { childSObject: 'Task', field: 'WhoId', relationshipName: 'Tasks' },
-                {
-                  childSObject: 'ContactHistory',
-                  field: 'ContactId',
-                  relationshipName: 'Histories',
-                },
-              ],
-        };
-      }
-      if (name === 'ContactHistory') return { name, deletable: options.deletable === true };
-      throw new Error(`INVALID_TYPE: ${name}`);
-    },
-    count: async (soql) => {
-      statements.push(soql);
-      return select(soql).length;
-    },
-    ids: async (soql) => {
-      statements.push(soql);
-      if (soql.startsWith('SELECT Id FROM Contact ')) {
-        const limit = Number(/LIMIT (\d+)/.exec(soql)?.[1] ?? '0');
-        return contacts
-          .filter((c) => c.Selected)
-          .map((c) => c.Id)
-          .slice(0, limit);
-      }
-      return select(soql).map((line) => line.Id);
-    },
-    destroy: async (objectApiName, ids) => {
-      deletes.push([objectApiName, ...ids]);
-      if (ids.length > 200) throw new Error('EXCEEDED_ID_LIMIT');
-      return ids.map((id) => {
-        if (options.undeletable?.includes(id)) {
-          return { id, success: false, errors: [{ message: 'insufficient access rights' }] };
-        }
-        const at = lines.findIndex((line) => line.Id === id);
-        if (at >= 0) lines.splice(at, 1);
-        return { id, success: true, errors: [] };
-      });
-    },
-    tooling: {
-      query: async (soql) => {
-        statements.push(soql);
-        if (options.toolingRefused) throw new Error(options.toolingRefused);
-        if (!soql.includes("'Contact'")) return { done: true, records: [] };
-        return {
-          done: true,
-          records: [
-            'Email',
-            'Phone',
-            'Name',
-            'MailingAddress',
-            'Department',
-            'Description',
-            'Notes__c',
-            'Short__c',
-          ].map((field) => ({
-            QualifiedApiName: field,
-            IsFieldHistoryTracked: options.tracked?.includes(field) === true,
-          })),
-        };
-      },
-    },
-  };
-}
-
-const C1 = idOf('003', 1);
-const C2 = idOf('003', 2);
-const C3 = idOf('003', 3);
-
-/** Two contacts whose Email and Phone were changed, and a third left alone. */
-const LINES: Line[] = [
-  { Id: idOf('017', 1), parent: C1, Field: 'created' },
-  { Id: idOf('017', 2), parent: C1, Field: 'Email' },
-  { Id: idOf('017', 3), parent: C1, Field: 'Phone' },
-  { Id: idOf('017', 4), parent: C2, Field: 'created' },
-  { Id: idOf('017', 5), parent: C2, Field: 'Email' },
-  { Id: idOf('017', 6), parent: C3, Field: 'Email' },
-  { Id: idOf('017', 7), parent: C1, Field: 'Department' },
-];
+import { C1, C2, C3, fakeOrg, idOf, LINES, POSTS, type Line } from './maskingHistory.fixtures.js';
 
 describe('historyOf', () => {
   it('finds the history object and its field naming the record by the child relationship Histories', () => {
@@ -353,6 +195,112 @@ describe('readMaskingHistory', () => {
   });
 });
 
+describe('readMaskingHistory over a feed', () => {
+  const name = {
+    ...{ objectApiName: 'Contact', fields: ['FirstName', 'LastName'] },
+    records: { all: true as const },
+  };
+
+  it('says the posts that already hold a value of what the run writes, though no history tracks it', async () => {
+    const org = fakeOrg({ tracked: [], followed: true, posts: POSTS });
+    expect(await readMaskingHistory(org, [name], { count: true })).toEqual([
+      expect.objectContaining({
+        ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true },
+        ...{ trackedFields: ['FirstName', 'LastName'], rows: 4, commented: 1 },
+        ...{ withOtherFields: 1, deletable: true },
+      }),
+    ]);
+  });
+
+  it('counts them for the records a condition selects, whose ids it reads once with those of the history', async () => {
+    const org = fakeOrg({
+      ...{ tracked: ['Email'], lines: LINES, followed: true, posts: POSTS },
+      contacts: [C1, C2].map((Id) => ({ Id, Selected: true })),
+    });
+    const read = await readMaskingHistory(
+      org,
+      [
+        {
+          objectApiName: 'Contact',
+          fields: ['Email', 'LastName'],
+          records: { where: 'Selected = true' },
+        },
+      ],
+      { count: true },
+    );
+    expect(read.map((o) => [o.historyObject, o.rows])).toEqual([
+      ['ContactHistory', 2],
+      ['ContactFeed', 2],
+    ]);
+    expect(org.statements.filter((s) => s.startsWith('SELECT Id FROM Contact '))).toHaveLength(1);
+  });
+
+  it('leaves out a feed that holds none, and says one it could not read', async () => {
+    const none = fakeOrg({ followed: true, posts: [] });
+    expect(await readMaskingHistory(none, [name], { count: true })).toEqual([]);
+    const closed = fakeOrg({ followed: true, feedRefused: 'no access to Chatter' });
+    const [read] = await readMaskingHistory(closed, [name], { count: true });
+    expect(read).toMatchObject({ unread: 'its posts were not counted: no access to Chatter' });
+    expect(historyHoldsValues(read!)).toBe(true);
+  });
+
+  it('gives the page and the command line no part of a statement', async () => {
+    const org = fakeOrg({ followed: true, posts: POSTS });
+    const [read] = await readMaskingHistory(org, [name], { count: true });
+    expect(Object.keys(saidOfHistory(read!)).sort()).toEqual([
+      ...['commented', 'deletable', 'feed', 'historyObject', 'objectApiName', 'rows'],
+      ...['trackedFields', 'withOtherFields'],
+    ]);
+  });
+});
+
+describe('countFeedLeft', () => {
+  it('counts the posts that hold a value of the fields for the records given', async () => {
+    const org = fakeOrg({ followed: true, posts: POSTS });
+    expect(await countFeedLeft(org, 'Contact', ['FirstName'], [C1, C2])).toEqual({
+      ...{ historyObject: 'ContactFeed', left: 2, commented: 1 },
+    });
+  });
+
+  it('says none where the org does not follow the object, and what it said when it would not tell', async () => {
+    expect(await countFeedLeft(fakeOrg(), 'Contact', ['FirstName'], [C1])).toEqual({ none: true });
+    const closed = fakeOrg({ followed: true, feedRefused: 'no access to Chatter' });
+    expect(await countFeedLeft(closed, 'Contact', ['FirstName'], [C1])).toEqual({
+      unread: 'no access to Chatter',
+    });
+  });
+});
+
+describe('historyOrgOf', () => {
+  it('follows the pages of a statement and those of a sub-select under a row', async () => {
+    const pages: Record<string, unknown> = {
+      '/more': { done: true, records: [{ Id: 'b', Under: null }] },
+      '/under': { done: true, records: [{ n: 2 }] },
+    };
+    const asked: string[] = [];
+    const conn = {
+      query: async () => ({
+        ...{ done: false, nextRecordsUrl: '/more' },
+        records: [
+          { Id: 'a', Under: { done: false, nextRecordsUrl: '/under', records: [{ n: 1 }] } },
+        ],
+      }),
+      queryMore: async (url: string) => {
+        asked.push(url);
+        return pages[url];
+      },
+    };
+    const sent: string[] = [];
+    const org = historyOrgOf(conn as never, (what) => sent.push(what));
+    expect(await org.rows('SELECT Id, (SELECT n FROM Under) FROM X')).toEqual([
+      { Id: 'a', Under: { done: true, nextRecordsUrl: '/under', records: [{ n: 1 }, { n: 2 }] } },
+      { Id: 'b', Under: null },
+    ]);
+    expect(asked).toEqual(['/more', '/under']);
+    expect(sent).toHaveLength(3);
+  });
+});
+
 describe('a field tracked without its value', () => {
   // On a scratch org whose cases track Description, a change of it wrote
   // {"Field":"Description","DataType":"StringPlusClob","OldValue":null,"NewValue":null};
@@ -491,63 +439,6 @@ describe('purgeHistoryLines', () => {
   });
 });
 
-describe('HistoryPurge', () => {
-  it('deletes the lines of the records handed over at each flush, and keeps what a stop left for a resume', async () => {
-    const org = fakeOrg({ lines: LINES, deletable: true, tracked: ['Email'] });
-    const [contact] = await readMaskingHistory(
-      org,
-      [{ objectApiName: 'Contact', fields: ['Email', 'Phone'], records: { all: true } }],
-      { count: false },
-    );
-    const purge = new HistoryPurge(org, [contact!]);
-    expect(purge.covers('contact')).toBe(true);
-    expect(purge.covers('Lead')).toBe(false);
-    purge.add('Contact', [C1]);
-    purge.add('Lead', [idOf('00Q', 1)]);
-    await purge.flush('Contact');
-    purge.add('Contact', [C2]);
-    await purge.flush('Contact', () => true);
-    expect(purge.pending()).toEqual([{ objectApiName: 'Contact', ids: [C2] }]);
-    expect(purge.result()).toEqual([
-      {
-        objectApiName: 'Contact',
-        historyObject: 'ContactHistory',
-        trackedFields: ['Email'],
-        deleted: 2,
-        refused: 0,
-        left: 0,
-        notReached: 1,
-      },
-    ]);
-    await purge.flushAll();
-    expect(purge.pending()).toEqual([]);
-    expect(purge.result()[0]).toMatchObject({ deleted: 3 });
-  });
-
-  it('says about what the lines of more records take, as many as the most it saw, and nothing of an object it deletes none of', async () => {
-    const parents = Array.from({ length: 200 }, (_, i) => idOf('003', i + 1));
-    const lines = Array.from({ length: 450 }, (_, i) => ({
-      Id: idOf('017', i + 1),
-      parent: parents[i % 200]!,
-      Field: 'Email',
-    }));
-    const org = fakeOrg({ lines, deletable: true, tracked: ['Email'] });
-    const [contact] = await readMaskingHistory(
-      org,
-      [{ objectApiName: 'Contact', fields: ['Email'], records: { all: true } }],
-      { count: false },
-    );
-    const purge = new HistoryPurge(org, [contact!]);
-
-    // Nothing deleted yet: the lines read, a delete, and the count of what is left.
-    expect(purge.requestsFor('Contact', 2)).toBe(6);
-    purge.add('Contact', parents);
-    await purge.flushAll();
-    expect(purge.requestsFor('Contact', 2)).toBe(10);
-    expect(purge.requestsFor('Lead', 2)).toBe(0);
-  });
-});
-
 describe('countHistoryLeft', () => {
   it('counts the lines still holding a value of the fields for the records given', async () => {
     const org = fakeOrg({ lines: LINES });
@@ -596,26 +487,20 @@ describe('the sentences', () => {
     expect(message).toContain('Enable Delete from Field History');
     expect(message).toContain('Delete From Field History');
     expect(message).toMatch(/^Nothing was written/);
+    expect(message).not.toContain('Chatter');
   });
 
-  it('says the lines deleted, refused, left and not reached, and nothing when none was asked', () => {
-    expect(historyRunSentence([])).toBe('');
-    expect(
-      historyRunSentence([
-        {
-          objectApiName: 'Contact',
-          historyObject: 'ContactHistory',
-          trackedFields: ['Email'],
-          deleted: 4,
-          refused: 1,
-          left: 1,
-          notReached: 3,
-        },
-      ]),
-    ).toBe(
-      'Field history: 4 line(s) deleted for good (ContactHistory 4), 1 refused by the org, 1 left ' +
-        'holding a value of a masked field. The history of 3 masked record(s) was not reached ' +
-        'before the run stopped.',
+  it('names the feeds it may not delete from, and what it takes', () => {
+    const feed = {
+      ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true as const },
+      ...{ trackedFields: ['LastName'], rows: 3, deletable: false },
+    };
+    const message = historyNotDeletableMessage([feed]);
+    expect(message).toBe(
+      'Nothing was written: this user cannot delete the posts of its feed (ContactFeed). The ' +
+        'posts of a feed are deleted by a user who has access to Chatter. Deleting a post ' +
+        'someone else made takes the "Modify All Data" permission, or "Moderate Chatter". Or ' +
+        'run it without deleting the history.',
     );
   });
 });

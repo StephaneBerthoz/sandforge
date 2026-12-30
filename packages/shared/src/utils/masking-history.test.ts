@@ -11,4 +11,12 @@ describe('historyHoldsValues', () => {
   it('holds none where the only fields tracked are tracked without their value', () => {
     expect(historyHoldsValues({ trackedFields: [] })).toBe(false);
   });
+
+  it('says one of a feed that a post was counted in, or whose posts were not all read', () => {
+    const feed = { trackedFields: [], feed: true as const };
+    expect(historyHoldsValues({ ...feed, rows: 2 })).toBe(true);
+    expect(historyHoldsValues(feed)).toBe(true);
+    expect(historyHoldsValues({ ...feed, rows: 0, atLeast: true })).toBe(true);
+    expect(historyHoldsValues({ ...feed, rows: 0 })).toBe(false);
+  });
 });

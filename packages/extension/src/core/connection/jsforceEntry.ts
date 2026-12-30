@@ -20,3 +20,6 @@ export { default as jsforce } from 'jsforce';
 // The transport a connection that goes around the proxy jsforce took from the
 // environment is given (`proxiedConnection.ts`): jsforce exports it nowhere else.
 export { HttpProxyTransport } from 'jsforce/lib/transport';
+// The client of the SOAP API, whose calls alone can ask for no post in the feed
+// of what they update (`updateWithoutPost.ts`).
+export { SOAP } from 'jsforce/lib/soap';

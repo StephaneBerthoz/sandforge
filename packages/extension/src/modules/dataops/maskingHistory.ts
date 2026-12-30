@@ -25,15 +25,18 @@
  * person account whose `PersonEmail` changed, with `Contact.Email` tracked
  * and Account's history off, wrote no line anywhere.
  *
- * Chatter's feed tracking (`FeedTrackedChange`) and Field Audit Trail
- * (`FieldHistoryArchive`) are not read: neither is reached by these deletes.
+ * The feed of a record keeps the same changes as posts, which `maskingFeed.ts`
+ * reads and deletes: what a run says, counts and deletes of its history, it
+ * says, counts and deletes of the feed beside it, by the same choice. Field
+ * Audit Trail (`FieldHistoryArchive`) is not read: these deletes do not reach
+ * it.
  *
- * Counts, object and field names only: never a value a line holds.
+ * Counts, object and field names only: never a value a line or a post holds.
  */
 
 import type { Connection } from 'jsforce';
 import * as z from 'zod';
-import type { MaskingHistoryObject, MaskingHistoryRunObject } from '@sandforge/shared';
+import type { MaskingHistoryObject } from '@sandforge/shared';
 import { historyHoldsValues } from '@sandforge/shared';
 
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
@@ -45,6 +48,14 @@ import {
   type ObjectFieldDefinitions,
   type ToolingRead,
 } from '../../core/precheck/fieldDefinitions.js';
+import {
+  countTrackedPosts,
+  FEED_DELETE_RIGHT,
+  FEED_POSTS,
+  feedFieldNames,
+  feedOf,
+  type FeedOrg,
+} from './maskingFeed.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from './RecordRemoval.js';
 
 /** The code a run asked to delete field history is refused under, where the user may not. */
@@ -54,6 +65,9 @@ export const HISTORY_NOT_DELETABLE = 'HISTORY_NOT_DELETABLE';
 export const HISTORY_SETUP_WAY =
   'In Setup, turn on "Enable Delete from Field History" (User Interface), then give the user ' +
   'the "Delete From Field History" permission in a permission set.';
+
+/** What lets a user the org says may not delete the posts of a feed do it. */
+export const FEED_SETUP_WAY = `The posts of a feed are deleted by a user who has access to Chatter. ${FEED_DELETE_RIGHT}`;
 
 /**
  * The most records of a run held to a condition whose lines are counted
@@ -66,17 +80,23 @@ export const HISTORY_COUNT_RECORDS = 2_000;
 const API_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
 
 /** What the history read and its deletes ask of an org. */
-export interface HistoryOrg {
+export interface HistoryOrg extends FeedOrg {
   describe(objectApiName: string): Promise<unknown>;
   /** The number a `SELECT COUNT()` answers. */
   count(soql: string): Promise<number>;
   /** The `Id` of every row a statement selects, its pages followed. */
   ids(soql: string): Promise<string[]>;
-  /** Delete up to two hundred rows of one object, each on its own: the org's answer per row. */
-  destroy(objectApiName: string, ids: string[]): Promise<unknown>;
   /** The Tooling reads `FieldDefinition` is asked through. */
   tooling: ToolingRead;
 }
+
+/** A page of rows, as the org answers one: a statement's, or a sub-select's under a row. */
+const pageOfRows = z.object({
+  done: z.boolean().optional(),
+  nextRecordsUrl: z.string().optional(),
+  records: z.array(z.record(z.string(), z.unknown())),
+});
+type PageOfRows = z.infer<typeof pageOfRows>;
 
 /**
  * The history reads and deletes over a jsforce connection.
@@ -92,8 +112,33 @@ export function historyOrgOf(
   describe: (objectApiName: string) => Promise<unknown> = (name) => conn.describe(name),
 ): HistoryOrg {
   const reads = articleReads(conn);
+  /** The rows of a page and of those after it. */
+  const pagesFrom = async (first: PageOfRows): Promise<Array<Record<string, unknown>>> => {
+    const rows = [...first.records];
+    let page = first;
+    while (page.done === false && page.nextRecordsUrl) {
+      page = await reads.queryMore<Record<string, unknown>>(page.nextRecordsUrl);
+      onRequest('feed read');
+      for (const row of page.records) rows.push(row);
+    }
+    return rows;
+  };
   return {
     describe,
+    rows: async (soql) => {
+      const first = await reads.query<Record<string, unknown>>(soql);
+      onRequest('feed read');
+      const rows = await pagesFrom(first);
+      // A sub-select that holds more than a page of its own ends in the next.
+      for (const row of rows) {
+        for (const [name, value] of Object.entries(row)) {
+          const under = pageOfRows.safeParse(value);
+          if (!under.success || under.data.done !== false) continue;
+          row[name] = { ...under.data, done: true, records: await pagesFrom(under.data) };
+        }
+      }
+      return rows;
+    },
     count: async (soql) => {
       const answer = await conn.query(soql);
       onRequest('history count');
@@ -252,10 +297,10 @@ export interface HistoryTarget {
   records: HistoryRecords;
 }
 
-/** What a run needs of an object's history to count and delete its lines. */
+/** What a run needs of an object's history, or of its feed, to count and delete what it holds. */
 export interface HistoryOfObject extends MaskingHistoryObject {
   parentField: string;
-  /** The names the history writes the run's fields under: its `Field IN (…)`. */
+  /** The names the history, or the feed, says the run's fields under. */
   names: string[];
 }
 
@@ -267,6 +312,26 @@ function quoted(names: readonly string[]): string {
 /** The lines of `of` that hold a value of its fields: its statement from `FROM` on. */
 function linesOf(of: Pick<HistoryOfObject, 'historyObject' | 'parentField' | 'names'>): string {
   return `FROM ${of.historyObject} WHERE Field IN (${quoted(of.names)})`;
+}
+
+/**
+ * The records a count is for, by Id: none for every record of the object;
+ * the first {@link HISTORY_COUNT_RECORDS} a condition selects, and whether it
+ * selects more; or those given.
+ */
+async function idsToCount(
+  org: Pick<HistoryOrg, 'ids'>,
+  objectApiName: string,
+  records: HistoryRecords,
+): Promise<{ ids?: string[]; atLeast: boolean }> {
+  if ('all' in records) return { atLeast: false };
+  if ('ids' in records) return { ids: records.ids.filter(isRecordId), atLeast: false };
+  if (!API_NAME.test(objectApiName)) throw new Error(`Not an object name: ${objectApiName}`);
+  const ids = await org.ids(
+    `SELECT Id FROM ${objectApiName} WHERE ${records.where} ORDER BY Id ` +
+      `LIMIT ${HISTORY_COUNT_RECORDS + 1}`,
+  );
+  return { ids: ids.slice(0, HISTORY_COUNT_RECORDS), atLeast: ids.length > HISTORY_COUNT_RECORDS };
 }
 
 /**
@@ -283,27 +348,36 @@ export async function countHistoryLines(
   records: HistoryRecords,
 ): Promise<{ rows: number; atLeast?: true }> {
   if (of.names.length === 0) return { rows: 0 };
-  if ('all' in records) return { rows: await org.count(`SELECT COUNT() ${linesOf(of)}`) };
-  let ids: string[];
-  let atLeast = false;
-  if ('where' in records) {
-    if (!API_NAME.test(objectApiName)) throw new Error(`Not an object name: ${objectApiName}`);
-    ids = await org.ids(
-      `SELECT Id FROM ${objectApiName} WHERE ${records.where} ORDER BY Id ` +
-        `LIMIT ${HISTORY_COUNT_RECORDS + 1}`,
-    );
-    if (ids.length > HISTORY_COUNT_RECORDS) {
-      ids = ids.slice(0, HISTORY_COUNT_RECORDS);
-      atLeast = true;
-    }
-  } else {
-    ids = records.ids.filter(isRecordId);
-  }
+  const { ids, atLeast } = await idsToCount(org, objectApiName, records);
+  if (ids === undefined) return { rows: await org.count(`SELECT COUNT() ${linesOf(of)}`) };
   let rows = 0;
   for (const list of idLists(ids)) {
     rows += await org.count(`SELECT COUNT() ${linesOf(of)} AND ${of.parentField} IN (${list})`);
   }
   return atLeast ? { rows, atLeast: true } : { rows };
+}
+
+/** What of its history a run asks for. */
+export interface HistoryRead {
+  /** Whether to count the lines and the posts; a run that only deletes them, or counts what is left, does not. */
+  count: boolean;
+  /** Only the feeds, which the describes a run has read already say: nothing more is asked of the org. */
+  feedsOnly?: boolean;
+  /**
+   * What `FieldDefinition` already answered for some of the objects, by
+   * object name, its refusal included: those are not asked again. A caller
+   * that read the classification gives it: one statement per object, not two.
+   */
+  definitions?: ReadonlyMap<string, ObjectFieldDefinitions>;
+}
+
+/** What the page and the command line are told of an object's history: no statement's parts. */
+export function saidOfHistory({
+  parentField: _parent,
+  names: _names,
+  ...said
+}: HistoryOfObject): MaskingHistoryObject {
+  return said;
 }
 
 /**
@@ -317,20 +391,19 @@ export async function countHistoryLines(
  * View Setup) is kept, its lines counted, with what the org said under
  * `unread`. Nothing here stops a run: a read the org refuses is said.
  *
- * @param count - Whether to count the lines; a run that only needs to know
- *   whether it may delete them does not.
- * @param definitions - What `FieldDefinition` already answered for some of
- *   the objects, by object name, its refusal included: those are not asked
- *   again. A caller that read the classification gives it: one statement per
- *   object, not two.
+ * The feed of an object the org follows is one more entry, `feed`, after its
+ * history: the posts that hold a value of the fields written. Counted, a feed
+ * with none is left out: a run adds no post to it.
+
  */
 export async function readMaskingHistory(
   org: HistoryOrg,
   targets: readonly HistoryTarget[],
-  options: { count: boolean; definitions?: ReadonlyMap<string, ObjectFieldDefinitions> },
+  options: HistoryRead,
 ): Promise<HistoryOfObject[]> {
   const wanted = targets.filter((t) => t.fields.length > 0 && API_NAME.test(t.objectApiName));
   if (wanted.length === 0) return [];
+  if (options.feedsOnly) return feedsWritten(wanted, (name) => org.describe(name));
   const given = (objectApiName: string): ObjectFieldDefinitions | undefined =>
     [...(options.definitions ?? [])].find(
       ([name]) => name.toLowerCase() === objectApiName.toLowerCase(),
@@ -345,7 +418,6 @@ export async function readMaskingHistory(
   );
   const found: HistoryOfObject[] = [];
   for (const target of wanted) {
-    const defs = definitions.get(target.objectApiName);
     let described: unknown;
     try {
       described = await org.describe(target.objectApiName);
@@ -353,52 +425,143 @@ export async function readMaskingHistory(
       // The run itself reads this describe, and says why it cannot.
       continue;
     }
-    const history = historyOf(described);
-    if (!history) continue;
-    const parsed = describedSchema.safeParse(described);
-    const compoundOf = (field: string): string | undefined =>
-      (parsed.success ? (parsed.data.fields ?? []) : []).find(
-        (f) => f.name.toLowerCase() === field.toLowerCase(),
-      )?.compoundFieldName ?? undefined;
-    const tracked = (name: string | undefined): boolean =>
-      name !== undefined && defs?.fields.get(name.toLowerCase())?.historyTracked === true;
-    const valueless = fieldsTrackedWithoutValue(target.fields, described);
-    const allTracked = target.fields.filter((f) => tracked(f) || tracked(compoundOf(f)));
-    const trackedFields = allTracked.filter((f) => !valueless.includes(f));
-    const withoutValue = allTracked.filter((f) => valueless.includes(f));
-    if (defs?.refused === undefined && allTracked.length === 0) continue;
-    const entry: HistoryOfObject = {
-      objectApiName: target.objectApiName,
-      historyObject: history.historyObject,
-      parentField: history.parentField,
-      names: historyFieldNames(target.objectApiName, target.fields, described),
-      trackedFields,
-      ...(withoutValue.length > 0 ? { withoutValue } : {}),
-      deletable: false,
-      ...(defs?.refused !== undefined
-        ? { unread: `which fields its history tracks was not read: ${defs.refused}` }
-        : {}),
-    };
-    try {
-      const own = describedSchema.parse(await org.describe(history.historyObject));
-      entry.deletable = own.deletable === true;
-    } catch (err: unknown) {
-      entry.unread = `${history.historyObject} was not read: ${extractErrorMessage(err)}`;
-      found.push(entry);
-      continue;
-    }
-    if (options.count) {
-      try {
-        const counted = await countHistoryLines(org, target.objectApiName, entry, target.records);
-        entry.rows = counted.rows;
-        if (counted.atLeast) entry.atLeast = true;
-      } catch (err: unknown) {
-        entry.unread = `its lines were not counted: ${extractErrorMessage(err)}`;
-      }
-    }
-    found.push(entry);
+    const reads = idsReadOnce(org);
+    const defs = definitions.get(target.objectApiName);
+    const history = await historyEntry(reads, target, described, defs, options);
+    if (history) found.push(history);
+    const feed = await feedEntry(reads, target, described, options);
+    if (feed) found.push(feed);
   }
   return found;
+}
+
+/** The reads of `org`, a statement that selects ids asked once: the history and the feed read the same. */
+function idsReadOnce(org: HistoryOrg): HistoryOrg {
+  const asked = new Map<string, Promise<string[]>>();
+  return {
+    describe: (name) => org.describe(name),
+    count: (soql) => org.count(soql),
+    rows: (soql) => org.rows(soql),
+    destroy: (objectApiName, ids) => org.destroy(objectApiName, ids),
+    tooling: org.tooling,
+    ids: (soql) => {
+      const answer = asked.get(soql) ?? org.ids(soql);
+      asked.set(soql, answer);
+      return answer;
+    },
+  };
+}
+
+/** The history of one object a run writes, as {@link readMaskingHistory} says it; or nothing. */
+async function historyEntry(
+  org: HistoryOrg,
+  target: HistoryTarget,
+  described: unknown,
+  defs: ObjectFieldDefinitions | undefined,
+  options: { count: boolean },
+): Promise<HistoryOfObject | undefined> {
+  const history = historyOf(described);
+  if (!history) return undefined;
+  const parsed = describedSchema.safeParse(described);
+  const compoundOf = (field: string): string | undefined =>
+    (parsed.success ? (parsed.data.fields ?? []) : []).find(
+      (f) => f.name.toLowerCase() === field.toLowerCase(),
+    )?.compoundFieldName ?? undefined;
+  const tracked = (name: string | undefined): boolean =>
+    name !== undefined && defs?.fields.get(name.toLowerCase())?.historyTracked === true;
+  const valueless = fieldsTrackedWithoutValue(target.fields, described);
+  const allTracked = target.fields.filter((f) => tracked(f) || tracked(compoundOf(f)));
+  const trackedFields = allTracked.filter((f) => !valueless.includes(f));
+  const withoutValue = allTracked.filter((f) => valueless.includes(f));
+  if (defs?.refused === undefined && allTracked.length === 0) return undefined;
+  const entry: HistoryOfObject = {
+    objectApiName: target.objectApiName,
+    historyObject: history.historyObject,
+    parentField: history.parentField,
+    names: historyFieldNames(target.objectApiName, target.fields, described),
+    trackedFields,
+    ...(withoutValue.length > 0 ? { withoutValue } : {}),
+    deletable: false,
+    ...(defs?.refused !== undefined
+      ? { unread: `which fields its history tracks was not read: ${defs.refused}` }
+      : {}),
+  };
+  try {
+    const own = describedSchema.parse(await org.describe(history.historyObject));
+    entry.deletable = own.deletable === true;
+  } catch (err: unknown) {
+    entry.unread = `${history.historyObject} was not read: ${extractErrorMessage(err)}`;
+    return entry;
+  }
+  if (options.count) {
+    try {
+      const counted = await countHistoryLines(org, target.objectApiName, entry, target.records);
+      entry.rows = counted.rows;
+      if (counted.atLeast) entry.atLeast = true;
+    } catch (err: unknown) {
+      entry.unread = `its lines were not counted: ${extractErrorMessage(err)}`;
+    }
+  }
+  return entry;
+}
+
+/** The feed of one object a run writes, as {@link readMaskingHistory} says it; or nothing. */
+async function feedEntry(
+  org: HistoryOrg,
+  target: HistoryTarget,
+  described: unknown,
+  options: { count: boolean },
+): Promise<HistoryOfObject | undefined> {
+  const entry = feedWritten(target, described);
+  if (!entry) return undefined;
+  try {
+    entry.deletable = describedSchema.parse(await org.describe(FEED_POSTS)).deletable === true;
+  } catch (err: unknown) {
+    entry.unread = `${FEED_POSTS} was not read: ${extractErrorMessage(err)}`;
+    return entry;
+  }
+  if (!options.count) return entry;
+  try {
+    const { ids, atLeast } = await idsToCount(org, target.objectApiName, target.records);
+    const counted = await countTrackedPosts(org, entry, ids);
+    if (counted.rows === 0 && !counted.atLeast && !atLeast) return undefined;
+    entry.rows = counted.rows;
+    entry.trackedFields = counted.fields;
+    if (counted.atLeast || atLeast) entry.atLeast = true;
+    if (counted.commented > 0) entry.commented = counted.commented;
+    if (counted.withOtherFields > 0) entry.withOtherFields = counted.withOtherFields;
+  } catch (err: unknown) {
+    entry.unread = `its posts were not counted: ${extractErrorMessage(err)}`;
+  }
+  return entry;
+}
+
+/** The feed of an object a run writes, when the org follows it, from its describe alone. */
+function feedWritten(
+  { objectApiName, fields }: Pick<HistoryTarget, 'objectApiName' | 'fields'>,
+  described: unknown,
+): HistoryOfObject | undefined {
+  const feed = feedOf(described);
+  if (feed === undefined) return undefined;
+  const history = historyFieldNames(objectApiName, fields, described);
+  const names = feedFieldNames(objectApiName, history, fields);
+  if (names.length === 0) return undefined;
+  const of = { objectApiName, historyObject: feed, feed: true as const, parentField: 'ParentId' };
+  return { ...of, names, trackedFields: [], deletable: false };
+}
+
+/** The feeds of the objects a run writes, each from its describe: one refused is left out. */
+async function feedsWritten(
+  targets: readonly HistoryTarget[],
+  describe: (objectApiName: string) => Promise<unknown>,
+): Promise<HistoryOfObject[]> {
+  const feeds: HistoryOfObject[] = [];
+  for (const target of targets) {
+    const described = await describe(target.objectApiName).catch(() => undefined);
+    const feed = feedWritten(target, described);
+    if (feed) feeds.push(feed);
+  }
+  return feeds;
 }
 
 /** What one delete of lines of history did. */
@@ -532,148 +695,52 @@ export async function countHistoryLeft(
 }
 
 /**
- * The deletes of field history a run makes as it goes: the records it masked
- * are handed over as each write is answered, and their lines deleted once
- * the write is over (`flush`). What a stop left undeleted is kept
- * (`pending`), for a resume.
+ * The posts of the feed still holding a value of `fields` for the records
+ * `ids` lists, on one object: what a proof of a masking says of the feed,
+ * without a value. `none` where the org does not follow the object.
  */
-export class HistoryPurge {
-  private readonly waiting = new Map<string, string[]>();
-  private readonly done = new Map<string, Omit<HistoryPurged, 'notReached' | 'mostPerCall'>>();
-  /** The most requests two hundred records of an object took: their lines read, one delete, a count. */
-  private readonly perCall = new Map<string, number>();
-
-  /**
-   * @param org - The org.
-   * @param of - The objects whose history the run deletes, as
-   *   {@link readMaskingHistory} found them: each deletable.
-   */
-  constructor(
-    private readonly org: HistoryOrg,
-    private readonly of: readonly HistoryOfObject[],
-  ) {}
-
-  private historyOf(objectApiName: string): HistoryOfObject | undefined {
-    return this.of.find((o) => o.objectApiName.toLowerCase() === objectApiName.toLowerCase());
-  }
-
-  /** Whether the run deletes the history of this object. */
-  covers(objectApiName: string): boolean {
-    return this.historyOf(objectApiName) !== undefined;
-  }
-
-  /** Records of an object the run masked: their lines are deleted at the next `flush`. */
-  add(objectApiName: string, ids: readonly string[]): void {
-    const of = this.historyOf(objectApiName);
-    if (!of) return;
-    const list = this.waiting.get(of.objectApiName) ?? [];
-    for (const id of ids) if (isRecordId(id) && !list.includes(id)) list.push(id);
-    this.waiting.set(of.objectApiName, list);
-  }
-
-  /**
-   * Delete the lines of the records of an object handed over so far. A stop
-   * keeps the records it did not reach for the next flush, or for a resume.
-   */
-  async flush(objectApiName: string, stop: () => boolean = () => false): Promise<void> {
-    const of = this.historyOf(objectApiName);
-    if (!of) return;
-    const ids = this.waiting.get(of.objectApiName) ?? [];
-    if (ids.length === 0) return;
-    const purged = await purgeHistoryLines(this.org, of, ids, stop);
-    if (purged.notReached.length > 0) this.waiting.set(of.objectApiName, purged.notReached);
-    else this.waiting.delete(of.objectApiName);
-    const most = Math.max(this.perCall.get(of.objectApiName) ?? 0, purged.mostPerCall);
-    this.perCall.set(of.objectApiName, most);
-    const sum = this.done.get(of.objectApiName) ?? { deleted: 0, refused: 0, left: 0, errors: [] };
-    sum.deleted += purged.deleted;
-    sum.refused += purged.refused;
-    sum.left += purged.left;
-    for (const error of purged.errors) if (!sum.errors.includes(error)) sum.errors.push(error);
-    this.done.set(of.objectApiName, sum);
-  }
-
-  /** Flush every object. */
-  async flushAll(stop: () => boolean = () => false): Promise<void> {
-    for (const objectApiName of [...this.waiting.keys()]) await this.flush(objectApiName, stop);
-  }
-
-  /** The records whose lines were not deleted yet, per object: what a resume deletes. */
-  pending(): Array<{ objectApiName: string; ids: string[] }> {
-    return [...this.waiting]
-      .filter(([, ids]) => ids.length > 0)
-      .map(([objectApiName, ids]) => ({ objectApiName, ids: [...ids] }));
-  }
-
-  /**
-   * What deleting the lines of `calls` times two hundred records of an object
-   * more sends, about: as many as the most it took so far.
-   */
-  requestsFor(objectApiName: string, calls: number): number {
-    const of = this.historyOf(objectApiName);
-    return of ? calls * (this.perCall.get(of.objectApiName) || 3) : 0;
-  }
-
-  /** What the run's end says of the history of each object it deletes from. */
-  result(): MaskingHistoryRunObject[] {
-    return this.of.map((of) => {
-      const sum = this.done.get(of.objectApiName) ?? {
-        deleted: 0,
-        refused: 0,
-        left: 0,
-        errors: [],
-      };
-      const notReached = this.waiting.get(of.objectApiName)?.length ?? 0;
-      return {
-        objectApiName: of.objectApiName,
-        historyObject: of.historyObject,
-        trackedFields: [...of.trackedFields],
-        deleted: sum.deleted,
-        refused: sum.refused,
-        left: sum.left,
-        ...(notReached > 0 ? { notReached } : {}),
-        ...(sum.errors.length > 0 ? { unread: sum.errors.join(' ') } : {}),
-      };
-    });
+export async function countFeedLeft(
+  org: Pick<HistoryOrg, 'describe' | 'rows'>,
+  objectApiName: string,
+  fields: readonly string[],
+  ids: readonly string[],
+): Promise<
+  { historyObject: string; left: number; commented: number } | { none: true } | { unread: string }
+> {
+  try {
+    const feed = feedWritten({ objectApiName, fields }, await org.describe(objectApiName));
+    if (!feed) return { none: true };
+    const { rows, commented } = await countTrackedPosts(org, feed, ids);
+    return { historyObject: feed.historyObject, left: rows, commented };
+  } catch (err: unknown) {
+    return { unread: extractErrorMessage(err) };
   }
 }
 
-/** The objects whose history a run may not delete, among those it keeps lines on. */
+/** The objects whose history, or feed, a run may not delete, among those it keeps lines on. */
 export function notDeletable(objects: readonly MaskingHistoryObject[]): MaskingHistoryObject[] {
   // A history that keeps no value of what the run writes has nothing to delete.
   return objects.filter((o) => historyHoldsValues(o) && !o.deletable);
 }
 
 /**
- * Why a run asked to delete field history is refused before it writes: the
- * history objects the user may not delete from, and the two gestures in
- * Setup that let them.
+ * Why a run asked to delete field history and feed posts is refused before
+ * it writes: the history objects the user may not delete from, with the two
+ * gestures in Setup that let them, and the feeds, with the access it takes.
  */
 export function historyNotDeletableMessage(objects: readonly MaskingHistoryObject[]): string {
-  const named = objects.map((o) => o.historyObject || o.objectApiName).join(', ');
+  const named = (of: readonly MaskingHistoryObject[]): string =>
+    of.map((o) => o.historyObject || o.objectApiName).join(', ');
+  const lines = objects.filter((o) => !o.feed);
+  const feeds = objects.filter((o) => o.feed === true);
+  const what = [
+    ...(lines.length > 0 ? [`the field history of what the run writes (${named(lines)})`] : []),
+    ...(feeds.length > 0 ? [`the posts of its feed (${named(feeds)})`] : []),
+  ].join(' and ');
   return (
-    `Nothing was written: the field history of what the run writes cannot be deleted by this ` +
-    `user (${named}). ${HISTORY_SETUP_WAY} Or run it without deleting the history.`
-  );
-}
-
-/**
- * What a run's end says of the field history it deleted, in one sentence; or
- * nothing when it was not asked to delete any.
- */
-export function historyRunSentence(objects: readonly MaskingHistoryRunObject[]): string {
-  if (objects.length === 0) return '';
-  const sum = (key: 'deleted' | 'refused' | 'left' | 'notReached'): number =>
-    objects.reduce((total, o) => total + (o[key] ?? 0), 0);
-  const each = objects.map((o) => `${o.historyObject} ${o.deleted ?? 0}`).join(', ');
-  const notReached = sum('notReached');
-  const unread = objects.find((o) => o.unread !== undefined)?.unread;
-  return (
-    `Field history: ${sum('deleted')} line(s) deleted for good (${each}), ${sum('refused')} ` +
-    `refused by the org, ${sum('left')} left holding a value of a masked field.` +
-    (notReached > 0
-      ? ` The history of ${notReached} masked record(s) was not reached before the run stopped.`
-      : '') +
-    (unread !== undefined ? ` The org said: ${unread}` : '')
+    `Nothing was written: this user cannot delete ${what}. ` +
+    (lines.length > 0 ? `${HISTORY_SETUP_WAY} ` : '') +
+    (feeds.length > 0 ? `${FEED_SETUP_WAY} ` : '') +
+    `Or run it without deleting the history.`
   );
 }

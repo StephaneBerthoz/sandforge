@@ -487,6 +487,8 @@ export interface EndedMasking {
     rules: readonly AnonymizationTemplateRule[];
     objects: readonly string[];
     purged?: boolean;
+    /** Whether it deleted the feed posts people commented on too. */
+    commentedPosts?: boolean;
   };
 }
 
@@ -549,6 +551,7 @@ function isCovered(
   if (!checkpoint || set || objects.length === 0) return false;
   const { history } = checkpoint;
   if (history && !run.purged) return false;
+  if (history?.commentedPosts && !run.commentedPosts) return false;
   if (history?.pending.some(({ ids }) => ids.length > 0)) return false;
   const masked = new Set(run.objects.map((name) => name.toLowerCase()));
   if (!objects.every((name) => masked.has(name.toLowerCase()))) return false;

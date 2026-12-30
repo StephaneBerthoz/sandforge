@@ -7,12 +7,7 @@ import type {
   SubjectIdentifiers,
   SubjectSearchResult,
 } from '@sandforge/shared';
-import {
-  guardTierOf,
-  historyHoldsValues,
-  SUBJECT_SEARCH_LIMIT,
-  orgDisplayName,
-} from '@sandforge/shared';
+import { guardTierOf, SUBJECT_SEARCH_LIMIT, orgDisplayName } from '@sandforge/shared';
 
 import type { DomainHandler, HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { buildResponse, sendHandlerError, sendNotification } from './HandlerTypes.js';
@@ -78,18 +73,21 @@ import { writesNoted } from '../../modules/sync/sessionCallsOut.js';
 import { searchSubject } from '../../modules/dataops/SubjectSearch.js';
 import {
   HISTORY_NOT_DELETABLE,
-  HistoryPurge,
   historyNotDeletableMessage,
   historyOrgOf,
   notDeletable,
   readMaskingHistory,
+  saidOfHistory,
   type HistoryOfObject,
 } from '../../modules/dataops/maskingHistory.js';
 import {
+  describedOnce,
   erasureDefinitions,
   erasureHistoryTargets,
   historyWrittenSession,
+  outOfFeedSession,
 } from '../../modules/dataops/erasureHistory.js';
+import { historyPurgeOf } from '../../modules/dataops/historyPurge.js';
 
 /** How long the read of what the org runs may take before an erasure: Seed's and Forge's bound. */
 const AUTOMATION_TIMEOUT_MS = 60_000;
@@ -545,11 +543,16 @@ export class DataOpsComplianceHandler implements DomainHandler {
       // it, whose automation the platform does not run: what fires is read
       // on it, here and by the confirmation.
       const written = erasureWrittenOf(plan);
-      // What field history keeps of the fields an erasure in place overwrites
-      // for the person: said in its review, read again before a delete of it.
+      // What field history and the feed keep of the fields an erasure in place
+      // overwrites for the person: said in its review, read again before a
+      // delete of it; without one, the feeds whose posts are counted after.
+      const purges = parsed.purgeHistory === true;
       const history =
-        mode === 'anonymize' && (dryRun || parsed.purgeHistory === true)
-          ? await this.erasureHistory(orgId, prepared, dryRun)
+        mode === 'anonymize'
+          ? await this.erasureHistory(orgId, prepared, {
+              count: dryRun,
+              feedsOnly: !dryRun && !purges,
+            })
           : [];
       if (dryRun) {
         const response = buildResponse(this.deps, msg, 'dataops:dsr:erase:response', {
@@ -558,11 +561,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
           dryRun,
           plan,
           written,
-          ...(history.length > 0
-            ? {
-                history: history.map(({ parentField: _p, names: _n, ...said }) => said),
-              }
-            : {}),
+          ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),
         });
         this.deps.broker.postToWebview(response);
         this.deps.log(`[TX] ${response.type} id=${response.id} plan objects=${plan.length}`);
@@ -582,7 +581,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
 
       // Asked to delete the field history of what it overwrites, an erasure
       // where the user may not writes nothing, and says the two gestures.
-      const blocked = notDeletable(history);
+      const blocked = purges ? notDeletable(history) : [];
       if (blocked.length > 0) {
         const operationId = crypto.randomUUID();
         recordWriteRun(this.deps, {
@@ -732,13 +731,19 @@ export class DataOpsComplianceHandler implements DomainHandler {
         leased ? { mutedAutomation: given.back ?? leased.outcome } : {};
 
       const engine = new AnonymizationEngine(undefined, this.maskingKey);
-      // The field history of what it overwrites, deleted once it has written.
+      // The field history and the feed posts of what it overwrites, deleted
+      // once it has written; or the posts left, counted.
+      const describe = describedOnce(conn);
       const purge =
-        parsed.purgeHistory === true && mode === 'anonymize' && history.length > 0
-          ? new HistoryPurge(historyOrgOf(conn), history.filter(historyHoldsValues))
+        mode === 'anonymize' && history.length > 0
+          ? historyPurgeOf(historyOrgOf(conn, undefined, describe), history, {
+              deletes: purges,
+              commentedPosts: parsed.purgeCommentedPosts,
+            })
           : undefined;
+      const quiet = outOfFeedSession(session, conn, describe, this.deps.log);
       // A rewind of the org waits for a call of it no answer came of.
-      const writing = writesNoted(watch ? watchedSession(session, watch) : session, {
+      const writing = writesNoted(watch ? watchedSession(quiet, watch) : quiet, {
         by: 'erasure',
         runId: requestId,
         orgId: async () => runOrgIdOf(orgId, this.deps.orgManager),
@@ -849,6 +854,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
         });
         return;
       }
+      const historyRun = purge?.said().history;
       const response = buildResponse(this.deps, msg, 'dataops:dsr:erase:response', {
         requestId,
         mode,
@@ -857,7 +863,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
         outcome: result.outcome,
         ...muteSaid(),
         ...(duplicates ? { duplicates } : {}),
-        ...(purge ? { historyRun: { purge: true, objects: purge.result() } } : {}),
+        ...(historyRun ? { historyRun } : {}),
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(
@@ -881,12 +887,13 @@ export class DataOpsComplianceHandler implements DomainHandler {
    * for the person's records (`readMaskingHistory`). A read the org refuses
    * is logged, and said as none.
    *
-   * @param count - Whether to count the lines: its review does.
+   * @param read - Whether to count the lines and the posts, as its review
+   *   does, and whether the feeds are all it needs to know.
    */
   private async erasureHistory(
     orgId: string,
     prepared: Parameters<typeof erasureHistoryTargets>[0],
-    count: boolean,
+    read: { count: boolean; feedsOnly: boolean },
   ): Promise<HistoryOfObject[]> {
     const targets = erasureHistoryTargets(prepared);
     if (targets.length === 0) return [];
@@ -894,7 +901,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
       const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
       // Read with the classification already: FieldDefinition is asked once per object.
       return await readMaskingHistory(historyOrgOf(conn), targets, {
-        count,
+        ...read,
         definitions: erasureDefinitions(prepared),
       });
     } catch (err: unknown) {

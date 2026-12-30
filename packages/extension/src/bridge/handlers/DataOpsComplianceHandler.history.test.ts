@@ -11,6 +11,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import type { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { followInFeed, type FollowedOptions } from '../../test/followedOrg.js';
 
 // What the org runs as an erasure writes over the person's records: nothing.
 vi.mock('../../modules/forge/TargetAutomationReader.js', () => ({
@@ -163,7 +164,22 @@ function janeOrg(deletable: boolean) {
     conn.tooling.query.mock.calls.filter(
       ([soql]) => soql.includes('FROM FieldDefinition') && soql.includes(`'${object}'`),
     ).length;
-  return { lines, update, destroy, definitionReads };
+  return { conn, lines, update, destroy, definitionReads };
+}
+
+/** Jane's org, which follows her name in the feed of her record, and a post of a change of it. */
+function followedJaneOrg(options: Partial<FollowedOptions> = {}) {
+  const org = janeOrg(true);
+  const feed = followInFeed(org.conn, {
+    ...{ objectApiName: 'Contact', fields: ['FirstName', 'LastName'], recordOf: () => janeRecord },
+    ...options,
+  });
+  const post = feed.post({
+    ParentId: JANE_ID,
+    changes: [{ FieldName: 'Contact.LastName', OldValue: 'Roe', NewValue: 'Doe' }],
+  });
+  const written = feed.post({ ParentId: JANE_ID, Type: 'TextPost' });
+  return { ...org, feed, post, written };
 }
 
 function createDeps(): HandlerDeps {
@@ -304,6 +320,50 @@ describe('DataOpsComplianceHandler — field history of an erasure in place', ()
     expect(
       answer<{ historyRun?: unknown }>('dataops:dsr:erase:response').historyRun,
     ).toBeUndefined();
+    expect(destroy).not.toHaveBeenCalled();
+  });
+
+  it('says in its review the posts of the person’s feed that hold a value of what it overwrites', async () => {
+    followedJaneOrg();
+
+    await eraseJane({ dryRun: true });
+
+    const { history } = answer<{ history: unknown[] }>('dataops:dsr:erase:response');
+    expect(history[1]).toEqual({
+      ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true },
+      ...{ trackedFields: ['LastName'], rows: 1, deletable: true },
+    });
+    expect(JSON.stringify(history)).not.toContain('Roe');
+  });
+
+  it('overwrites the person without a post in the feed, and deletes those of before with the history', async () => {
+    const { feed, written } = followedJaneOrg();
+
+    await eraseJane({ dryRun: false, purgeHistory: true });
+
+    expect(feed.soapCalls).toHaveLength(1);
+    expect(feed.posts).toEqual([written]);
+    const { historyRun } = answer<{ historyRun: { objects: unknown[] } }>(
+      'dataops:dsr:erase:response',
+    );
+    expect(historyRun.objects[1]).toMatchObject({ feed: true, deleted: 1, refused: 0, left: 0 });
+  });
+
+  it('counts the posts it leaves when it is not asked to delete them', async () => {
+    const { feed, post, written, destroy } = followedJaneOrg();
+
+    await eraseJane({ dryRun: false });
+
+    expect(answer<{ historyRun?: unknown }>('dataops:dsr:erase:response').historyRun).toEqual({
+      purge: false,
+      objects: [
+        {
+          ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true },
+          ...{ trackedFields: ['LastName'], left: 1 },
+        },
+      ],
+    });
+    expect(feed.posts).toEqual([post, written]);
     expect(destroy).not.toHaveBeenCalled();
   });
 });
