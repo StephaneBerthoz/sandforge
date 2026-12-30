@@ -118,7 +118,20 @@ function session() {
   /** What the target has yet to run of a call whose connection broke. */
   let cut: (() => void) | undefined;
   let breaking = false;
+  /** What the target answers the next call in place of taking it, and what someone does then. */
+  let refusing: (() => void) | undefined;
   const upsert = async (rows: Array<Record<string, unknown>>) => {
+    if (refusing) {
+      const meanwhile = refusing;
+      refusing = undefined;
+      meanwhile();
+      return rows.map(() => ({
+        success: false,
+        errors: [
+          { statusCode: 'UNABLE_TO_LOCK_ROW', message: 'unable to obtain exclusive access' },
+        ],
+      }));
+    }
     if (breaking) {
       cut = () => void runs(rows);
       throw new Error('socket hang up');
@@ -146,6 +159,7 @@ function session() {
     bulkExecutor: { shouldUseBulkApi: () => false } as unknown as BulkApiExecutor,
     bulkManager: {} as unknown as BulkApiManager,
     retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+    wait: async () => undefined,
     onProgress: vi.fn(),
     log: vi.fn(),
     calls: run.calls,
@@ -177,6 +191,15 @@ function session() {
     /** Write the leads under `keys` as the source holds them at `minute`. */
     burst: async (minute: number, keys: readonly number[]) => {
       at(minute);
+      await write(
+        LEAD,
+        keys.map((key) => ({ Ext__c: `K${key}`, Title: `At ${minute}` })),
+      );
+    },
+    /** The same, the first call refused for a lock, and `meanwhile` done before it goes again. */
+    burstRefused: async (minute: number, keys: readonly number[], meanwhile: () => void) => {
+      at(minute);
+      refusing = meanwhile;
       await write(
         LEAD,
         keys.map((key) => ({ Ext__c: `K${key}`, Title: `At ${minute}` })),
@@ -511,6 +534,21 @@ describe('taking back what a session created', () => {
       expect(org.all('Lead')).toEqual([expect.objectContaining({ Id: HELD, Title: 'By hand' })]);
       at(0);
     }
+  });
+
+  it('gives back what someone typed before the call that wrote over it, one before having been refused', async () => {
+    const { org, burst, burstRefused, stop, remove } = session();
+    await burstRefused(1, [0], () => {
+      org.edit('Lead', HELD, { Title: 'Typed' }, COLLEAGUE);
+    });
+    expect(org.all('Lead')).toEqual([expect.objectContaining({ Id: HELD, Title: 'At 1' })]);
+    await burst(10, [0]);
+    await stop(20);
+    at(30);
+
+    await remove();
+
+    expect(org.all('Lead')).toEqual([expect.objectContaining({ Id: HELD, Title: 'Typed' })]);
   });
 
   it('gives back a record it wrote over, and wrote again', async () => {

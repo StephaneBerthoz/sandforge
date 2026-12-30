@@ -61,6 +61,7 @@ import { redatedAlso } from '../forge/changedWhileWriting.js';
 import { CLOCK_LEEWAY_MS, whoChangedUnread, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { SyncRunOverwritten } from './SyncRunCreations.js';
 import { changedSinceRead, type ChangedSince, type ReadRecord } from './changedSinceRead.js';
+import { laterStands } from './keptLines.js';
 import type { OverwriteBackup } from './syncOverwrites.js';
 import { callOfRecord, countUnderway, type CallStillRunning } from './unansweredCalls.js';
 import { byAPerson, type WrittenOverChanges } from './writtenOverChanges.js';
@@ -135,6 +136,13 @@ export interface SyncRestoreInput {
    * (`syncOverwriteKeeper`); the next one is tried all the same.
    */
   keep?: OverwriteBackup['keep'];
+  /**
+   * Give back the last value kept of a field, not the first: what a Sync run
+   * keeps twice of a record is what someone wrote in it between a call the
+   * target refused and the one that went (`keptLines`). Not a rewind's, which
+   * writes a record again over its own values.
+   */
+  lastKept?: true;
   /** Put back the records changed since the run too. */
   includeChanged: boolean;
   /**
@@ -568,8 +576,8 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     const allowed = input.fields ? allowedFieldsOf(input.fields, objectApiName) : undefined;
 
     // The values from before, as the run kept them: each field once, as it
-    // was before the run first wrote it — of the fields that may be written
-    // back, when they are named: a checkpoint's row holds the org's
+    // was before the run first wrote it (`lastKept`) — of the fields that may
+    // be written back, when they are named: a checkpoint's row holds the org's
     // `attributes` and its stamps beside its values, and a restore that took
     // every key of it read them and wrote them.
     const before = new Map<string, Record<string, unknown>>();
@@ -581,10 +589,11 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         for (const record of batch) {
           if (typeof record.Id !== 'string' || !wanted.has(recordKey(record.Id))) continue;
           const values = before.get(recordKey(record.Id)) ?? {};
+          const stands = input.lastKept === true && laterStands(record);
           for (const [key, value] of Object.entries(record)) {
             if (key === 'Id') continue;
             const field = allowed ? allowed.get(key.toLowerCase()) : key;
-            if (field !== undefined && !(field in values)) values[field] = value;
+            if (field !== undefined && (stands || !(field in values))) values[field] = value;
           }
           if (allowed && Object.keys(values).length === 0) {
             noneAllowed.add(recordKey(record.Id));

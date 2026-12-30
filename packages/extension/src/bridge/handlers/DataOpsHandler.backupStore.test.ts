@@ -1554,19 +1554,18 @@ describe('DataOpsHandler backup record storage', () => {
       const BACKUP = 'sync-before-run-1';
 
       /**
-       * Two contacts an update wrote over, then the first again by the pass
-       * that sets lookups: kept before each call, the first in two lines, its
-       * second holding what the run had written.
+       * Two contacts an update wrote over, the first by a second call, the
+       * target having refused it in the one before: kept before each call, it
+       * is in two lines, its second holding what someone had typed meanwhile,
+       * which the run then wrote over.
        */
       async function keptByTheRun(harness: Harness): Promise<void> {
         await harness.files.store.begin(BACKUP, 'Contact');
         await harness.files.store.append(BACKUP, 'Contact', [
-          { Id: C1, Name: 'Before 1' },
+          { Id: C1, Name: 'Before the call refused' },
           { Id: C2, Name: 'Before 2' },
         ]);
-        await harness.files.store.append(BACKUP, 'Contact', [
-          { Id: C1, Name: 'Written by the run' },
-        ]);
+        await harness.files.store.append(BACKUP, 'Contact', [{ Id: C1, Name: 'Before 1' }]);
         keepMeta(
           harness.config,
           BACKUP,
@@ -1882,10 +1881,11 @@ describe('DataOpsHandler backup record storage', () => {
 
           await harness.handler.handle(rollbackMsg(BACKUP));
 
-          // Its lines as they come, less the one the org holds already.
+          // Its lines as they come, both of the first contact's among them.
           expect(upsert.mock.calls.flatMap(([batch]) => batch)).toEqual([
-            { Id: C1, Name: 'Before 1' },
+            { Id: C1, Name: 'Before the call refused' },
             { Id: C2, Name: 'Before 2' },
+            { Id: C1, Name: 'Before 1' },
           ]);
           expect(answerOf(harness)).not.toHaveProperty('keptChanged');
         });

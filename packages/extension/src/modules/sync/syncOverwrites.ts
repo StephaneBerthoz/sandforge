@@ -19,7 +19,10 @@
  * upsert creates, nor those the run created itself, which its removal
  * deletes — each field of a record once, as it was before the run first wrote
  * it. A call writing a record again — the lookups a second pass sets — keeps
- * only the fields the first did not write. A field holding a file's content
+ * only the fields the first did not write. The rows of a call the target
+ * refused go again: of a record someone changed meanwhile, what it holds by
+ * then is kept too, in a line after, which is the one given back
+ * (`keptLines`). A field holding a file's content
  * (base64), which a query of several records does not return, is not kept.
  */
 
@@ -34,7 +37,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { monotonicNow } from '../../core/common/monotonic.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { UnmatchedWrites } from './unmatchedWrites.js';
-import type { LeavesToTarget } from './lateEdits.js';
+import { same, type LeavesToTarget } from './lateEdits.js';
 import type { HeldStamp, SyncCreationRecorder } from './SyncRunCreations.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 import { ENCRYPTED_FIELD_TYPE, type ViewsEncrypted } from './encryptedFields.js';
@@ -481,11 +484,11 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
   /** Per object, per record, the fields whose values from before are kept, and written over. */
   const kept = new Map<string, Map<string, Set<string>>>();
   /**
-   * Per object, per record, the fields the backup holds the values of: those
-   * a call the target then refused kept too, which its rows sent again find
-   * there, unchanged, and do not add a second time.
+   * Per object, of each record a call the target refused was to write, the
+   * values the backup holds: its rows sent again find them there, and add only
+   * what the record holds otherwise by then. Let go once the record is written.
    */
-  const inBackup = new Map<string, Map<string, Set<string>>>();
+  const inBackup = new Map<string, Map<string, Map<string, unknown>>>();
   /** The records the run created, by key: its removal deletes them, so nothing of them is kept. */
   const created = new Set<string>();
   /**
@@ -561,6 +564,9 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
   };
   const broke = (objectName: string): void => {
     const named = inItsFile(objectName);
+    for (const key of calls.get(objectName)?.added.keys() ?? []) {
+      inBackup.get(objectName)?.delete(key);
+    }
     calls.delete(objectName);
     if (named) deps.recorder.overwriteBroke?.(objectName);
   };
@@ -704,18 +710,21 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
         // On disk before the call goes: the values in the backup — but
         // those it holds already — and the records it names in the run's file.
         const records = [...keeping.values()];
-        const stored = inBackup.get(objectName) ?? new Map<string, Set<string>>();
+        const stored = inBackup.get(objectName) ?? new Map<string, Map<string, unknown>>();
         const toKeep = records.flatMap((record) => {
           const known = stored.get(recordKey(record.Id as string));
           const fresh = Object.entries(record).filter(
-            ([field]) => field === 'Id' || !known?.has(field),
+            ([field, value]) =>
+              field === 'Id' || !known?.has(field) || !same(known.get(field), value),
           );
           return fresh.length > 1 ? [Object.fromEntries(fresh)] : [];
         });
         if (toKeep.length > 0) await deps.backup.keep(objectName, toKeep);
         for (const record of toKeep) {
-          const known = stored.get(recordKey(record.Id as string)) ?? new Set<string>();
-          for (const field of Object.keys(record)) if (field !== 'Id') known.add(field);
+          const known = stored.get(recordKey(record.Id as string)) ?? new Map<string, unknown>();
+          for (const [field, value] of Object.entries(record)) {
+            if (field !== 'Id') known.set(field, value);
+          }
           stored.set(recordKey(record.Id as string), known);
         }
         inBackup.set(objectName, stored);
@@ -800,6 +809,7 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
         const known = ofObject?.get(recordKey(id));
         for (const field of call.added.get(recordKey(id)) ?? []) known?.delete(field);
       }
+      for (const key of written) inBackup.get(objectName)?.delete(key);
       deps.recorder.overwrote?.(objectName, notWritten);
     },
   };

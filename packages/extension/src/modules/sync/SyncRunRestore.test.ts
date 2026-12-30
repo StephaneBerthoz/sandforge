@@ -142,6 +142,45 @@ describe('restoreOverwrites', () => {
     });
   });
 
+  /** A phone the first call, refused, found empty, and one typed before the call that wrote it. */
+  const TWICE = {
+    Account: [
+      { Id: A1, Name: 'Before 1', Phone: null },
+      { Id: A1, Phone: 'typed' },
+    ],
+  };
+
+  it('gives back the last value kept of a field a run kept twice', async () => {
+    const plan = [{ objectApiName: 'Account', backup: BACKUP, ids: [A1] }];
+    org.edit('Account', A1, { Phone: 'run' });
+
+    await restoreOverwrites({
+      org,
+      plan,
+      backups: backups(TWICE),
+      lastWriteAt: minutesAgo(-1),
+      lastKept: true,
+      includeChanged: false,
+    });
+
+    expect(org.all('Account')[0]).toMatchObject({ Name: 'Before 1', Phone: 'typed' });
+  });
+
+  it('gives back the first where the later lines hold its caller’s own writes, as a rewind’s do', async () => {
+    const plan = [{ objectApiName: 'Account', backup: BACKUP, ids: [A1] }];
+    org.edit('Account', A1, { Phone: 'run' });
+
+    await restoreOverwrites({
+      org,
+      plan,
+      backups: backups(TWICE),
+      lastWriteAt: minutesAgo(-1),
+      includeChanged: false,
+    });
+
+    expect(org.all('Account')[0]).toMatchObject({ Name: 'Before 1', Phone: null });
+  });
+
   it('leaves out one after the other the values the org refuses one at a time, and names the records each is missing on by their Ids', async () => {
     const ids = [fakeId('001', 9), fakeId('001', 10), fakeId('001', 11)];
     for (const Id of ids) {

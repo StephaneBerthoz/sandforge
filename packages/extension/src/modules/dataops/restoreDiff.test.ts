@@ -396,28 +396,29 @@ describe('mergedById', () => {
     return batches;
   }
 
-  it('holds each record once, each field as the first line that holds it kept it', async () => {
-    // An update kept the name and the title; the pass that set a lookup kept
-    // the account and the name again, as the update had written it.
+  it('holds each record once, each field as the last line that holds it kept it', async () => {
+    // The target refused the first call, and someone gave the contact a phone
+    // before the one that wrote it; the pass that set a lookup kept the account.
     const merged = mergedById(
       linesOf(
-        [{ Id: contactId(1), Name: 'Before', Title: 'Buyer' }],
-        [{ Id: contactId(1).slice(0, 15), Name: 'Written by the run', AccountId: null }],
+        [{ Id: contactId(1), Name: 'Before', Phone: null }],
+        [{ Id: contactId(1).slice(0, 15), Phone: 'typed' }],
+        [{ Id: contactId(1), AccountId: null }],
       ),
       200,
     );
 
     expect(await passOf(merged.batches)).toEqual([
-      [{ Id: contactId(1), Name: 'Before', Title: 'Buyer', AccountId: null }],
+      [{ Id: contactId(1), Name: 'Before', Phone: 'typed', AccountId: null }],
     ]);
-    expect(merged.lines()).toBe(2);
+    expect(merged.lines()).toBe(3);
   });
 
   it('hands the records on a batch of the size asked at a time, and as often as asked', async () => {
     const merged = mergedById(
       linesOf(
         [1, 2, 3].map((n) => ({ Id: contactId(n), Name: `Before ${n}` })),
-        [{ Id: contactId(2), Name: 'Again' }],
+        [{ Id: contactId(2), Title: 'Buyer' }],
       ),
       2,
     );

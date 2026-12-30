@@ -639,6 +639,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
               backups,
               ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
               ...(orgAheadMs !== undefined ? { orgAheadMs } : {}),
+              lastKept: true,
               includeChanged,
               ...(own !== undefined ? { readAgainBut: [own] } : {}),
               ...(wroteOver ? { meanwhile: wroteOver } : {}),

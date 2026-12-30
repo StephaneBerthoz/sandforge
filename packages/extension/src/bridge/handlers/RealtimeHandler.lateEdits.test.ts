@@ -435,6 +435,22 @@ describe('RealtimeHandler: what someone types between the reading of a record an
     expect(session.kept).toEqual([{ Id: TARGET_LEAD, Phone: '0999' }]);
   });
 
+  it('is kept for the removal of the session where merge writes the source’s value over it', async () => {
+    const session = await running('merge');
+    session.target.arriving = (call) => {
+      if (call === 1) session.target.edit(TARGET_LEAD, { Phone: '0999' });
+    };
+
+    await session.hears('UPDATE', { Phone: '0100', Company: 'Globex' });
+
+    expect(session.target.held(TARGET_LEAD)).toMatchObject({ Phone: '0100', Company: 'Globex' });
+    // As the first call, refused, found the record, then what was typed.
+    expect(session.kept).toEqual([
+      { Id: TARGET_LEAD, Phone: null, Company: 'Acme' },
+      { Id: TARGET_LEAD, Phone: '0999' },
+    ]);
+  });
+
   it('is held to the date of the reading, by an update of the record by its Id', async () => {
     const session = await running('target_wins');
 

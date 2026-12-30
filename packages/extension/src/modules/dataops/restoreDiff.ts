@@ -18,6 +18,7 @@
 import { encryptedViewWords } from '@sandforge/shared';
 
 import { mayBeMaskOf, type MaskedFieldsOf } from '../sync/encryptedFields.js';
+import { laterStands } from '../sync/keptLines.js';
 import {
   byAPerson,
   WHO_CHANGED_COLUMNS,
@@ -505,17 +506,18 @@ export interface MergedRows {
 
 /**
  * A backup's rows of one object, each record once: the lines it was kept in
- * merged, each field as the first line holding it kept it.
+ * merged, each field as the last line holding it kept it.
  *
  * A Sync run keeps, before each call that writes over records, the values of
  * the fields that call writes (`syncOverwrites`): a record two calls wrote —
- * an update, then the pass that sets its lookups — is kept in two lines, the
- * first holding a field as it was before the run, the second as the run had
- * left it. Restored as they came, two lines of one record went in one upsert,
- * which the org refuses for the Id it names twice; in two, the second wrote
- * the run's value back. The removal of the run reads them the same way
- * (`SyncRunRestore`). The object's rows are held while they are merged: a Sync
- * run's backup holds what it wrote over, which its removal reads whole too.
+ * an update, then the pass that sets its lookups — is kept in two lines, each
+ * with the fields its call wrote first, and one it kept a value twice of was
+ * changed by someone between a call the target refused and the next
+ * (`keptLines`). Restored as they came, two lines of one record went in one
+ * upsert, which the org refuses for the Id it names twice. The removal of the
+ * run reads them the same way (`SyncRunRestore`). The object's rows are held
+ * while they are merged: a Sync run's backup holds what it wrote over, which
+ * its removal reads whole too.
  *
  * @param rows - The backup's rows of the object, read from the start each
  *   time they are gone through.
@@ -544,8 +546,9 @@ export function mergedById(
               merged.set(keyOf(row.Id), { ...row });
               continue;
             }
+            const stands = laterStands(row);
             for (const [field, value] of Object.entries(row)) {
-              if (!(field in kept)) kept[field] = value;
+              if (field !== 'Id' && (stands || !(field in kept))) kept[field] = value;
             }
           }
         }

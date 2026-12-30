@@ -242,6 +242,31 @@ describe('syncOverwriteKeeper', () => {
     ]);
   });
 
+  it('keeps too what someone wrote between a refused call and the one that wrote the record', async () => {
+    const held: Record<string, unknown> = { ...HELD[0], Name: 'Before 1', Phone: null };
+    const { kept, backup, recorder } = keeping();
+    const keeper = syncOverwriteKeeper({ query: async () => [{ ...held }], backup, recorder });
+    const writes = async (answer: { success: boolean }): Promise<void> => {
+      await keeper.before('Account', 'update', [{ Id: A1, Name: 'After 1', Phone: '+1' }]);
+      keeper.answered('Account', 'update', [{ id: A1, errors: [], ...answer }]);
+    };
+
+    await writes({ success: false });
+    held.Phone = 'typed';
+    await writes({ success: false });
+    held.Phone = 'typed again';
+    await writes({ success: true });
+    // Written, what it holds is the run's: nothing more of it is kept.
+    Object.assign(held, { Name: 'After 1', Phone: '+1' });
+    await writes({ success: true });
+
+    expect(kept.map((entry) => entry.records)).toEqual([
+      [{ Id: A1, Name: 'Before 1', Phone: null }],
+      [{ Id: A1, Phone: 'typed' }],
+      [{ Id: A1, Phone: 'typed again' }],
+    ]);
+  });
+
   it('keeps nothing of a record the run created itself, which its removal deletes, and names it written again', async () => {
     const { query } = target();
     const { kept, backup, recorder } = keeping();
