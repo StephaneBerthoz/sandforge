@@ -1006,16 +1006,20 @@ email's addresses. Take the contact or the lead into the run to have it tied.
 A relation whose address the target's email does not hold is not written, and
 is not in the target: Salesforce takes no new address on an email already saved,
 whatever its contact, lead or user has for `Email`, and refuses every relation of
-a call for that one. It is looked for before the write and left out. That is so
-when `EmailMessage.ToAddress` or another address is left out of the run, when the
-user of the run may not read or write it, and when the target holds the email
-already with other addresses: a run that makes the addresses unreachable ties no
-email the target holds with the ones people read. Leave no address of the emails
-or of their relations out (`FromAddress`, `ToAddress`, `CcAddress`, `BccAddress`,
-`RelationAddress`), give the run's user the right to them, delete that email from
-the target, then run again. A dry run may not count them all, the emails not
-being in the target yet. A call Salesforce refuses all the same for one address
-goes again in halves, and the relation at fault fails alone.
+a call for that one. It is looked for before the write and left out. The email
+lacks the address for one of three reasons:
+
+- the address was left out of the run: `FromAddress`, `ToAddress`, `CcAddress` or
+  `BccAddress` of the email, or `RelationAddress` of the relation;
+- the run's user may not read it in the source, or write it in the target;
+- the target held the email before, with other addresses: a run that makes the
+  addresses unreachable ties no email the target holds with the ones people read.
+
+Put that right, delete that email from the target, then run again. A dry run may
+not count them all, the emails not being in the target yet. An address of the
+email the target does not show the run's user is not said to be missing: the
+relation is sent, and Salesforce answers. A call it refuses for one address goes
+again in halves, and the relation at fault fails alone.
 
 A relation read without its own address, `RelationAddress` being left out of the
 run or emptied by a dataset's rule, goes by the `Email` of the contact, the lead

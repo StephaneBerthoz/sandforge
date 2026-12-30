@@ -406,11 +406,12 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
   const from = why.rows.from ? `, from ${why.rows.from}` : '';
   const [its, them] = count === 1 ? ['its', 'it'] : ['their', 'them'];
   if (why.untied === 'address') {
+    const emails = count === 1 ? 'that email' : 'those emails';
     return (
       `${count} ${why.rows.noun}${count === 1 ? '' : 's'} not written: ${its} email in the target ` +
       `does not hold ${its} address, and Salesforce takes no new one on an email already saved — ` +
-      'leave no address of the emails or of their relations out of the run or of the dataset, ' +
-      `let its user read them, delete ${count === 1 ? 'that email' : 'those emails'} from the ` +
+      "the address was left out of the run or of the dataset, the run's user may not read or " +
+      `write it, or the target held ${emails} before; put that right, delete ${emails} from the ` +
       'target, then run again'
     );
   }
@@ -460,9 +461,10 @@ export function leftToThePlatformReason(why: LeftToThePlatform): string {
   if (why.untied === 'address') {
     return (
       `Not written: the email in the target does not hold the address of the ${why.rows.noun}, ` +
-      'and Salesforce takes no new one on an email already saved. Leave no address of the emails ' +
-      '(FromAddress, ToAddress, CcAddress, BccAddress) or of their relations (RelationAddress) ' +
-      'out of the run, let its user read them, delete that email from the target, then run again.'
+      'and Salesforce takes no new one on an email already saved. The address (FromAddress, ' +
+      'ToAddress, CcAddress or BccAddress of the email, RelationAddress of the relation) was left ' +
+      "out of the run, the run's user may not read or write it, or the target held that email " +
+      'before. Put that right, delete that email from the target, then run again.'
     );
   }
   if (why.untied) {

@@ -298,9 +298,10 @@ describe('the relations of an email a clone writes', () => {
       expect(line).toContain('1 succeeded, 0 failed');
       expect(line).toContain(
         '2 email relations not written: their email in the target does not hold their address, ' +
-          'and Salesforce takes no new one on an email already saved — leave no address of the ' +
-          'emails or of their relations out of the run or of the dataset, let its user read ' +
-          'them, delete those emails from the target, then run again',
+          'and Salesforce takes no new one on an email already saved — the address was left out ' +
+          "of the run or of the dataset, the run's user may not read or write it, or the target " +
+          'held those emails before; put that right, delete those emails from the target, then ' +
+          'run again',
       );
       // Under no form are they in the target: the platform writes one for each address of the email.
       expect(
@@ -429,10 +430,10 @@ describe('the relations of an email a clone writes', () => {
         ),
       ).toContain(
         'Not written: the email in the target does not hold the address of the email relation, ' +
-          'and Salesforce takes no new one on an email already saved. Leave no address of the ' +
-          'emails (FromAddress, ToAddress, CcAddress, BccAddress) or of their relations ' +
-          '(RelationAddress) out of the run, let its user read them, delete that email from the ' +
-          'target, then run again.',
+          'and Salesforce takes no new one on an email already saved. The address (FromAddress, ' +
+          'ToAddress, CcAddress or BccAddress of the email, RelationAddress of the relation) was ' +
+          "left out of the run, the run's user may not read or write it, or the target held that " +
+          'email before. Put that right, delete that email from the target, then run again.',
       );
     });
   });

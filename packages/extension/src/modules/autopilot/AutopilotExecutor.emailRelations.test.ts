@@ -211,9 +211,9 @@ describe('AutopilotExecutor — the relations of an email', () => {
         expect(said).toEqual([
           BY_ADDRESS,
           '1 email relation not written: its email in the target does not hold its address, and ' +
-            'Salesforce takes no new one on an email already saved — leave no address of the emails or of ' +
-            'their relations out of the run or of the dataset, let its user read them, delete that email ' +
-            'from the target, then run again',
+            'Salesforce takes no new one on an email already saved — the address was left out of the run ' +
+            "or of the dataset, the run's user may not read or write it, or the target held that email " +
+            'before; put that right, delete that email from the target, then run again',
         ]);
         expect(result.objectOutcomes?.['EmailMessageRelation']).toMatchObject({
           written: 1,

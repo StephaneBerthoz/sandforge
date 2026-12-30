@@ -169,9 +169,9 @@ const UNTIED =
   "and the platform writes it, from the email's addresses";
 const NOT_WRITTEN =
   '1 email relation not written: its email in the target does not hold its address, and ' +
-  'Salesforce takes no new one on an email already saved — leave no address of the emails or of ' +
-  'their relations out of the run or of the dataset, let its user read them, delete that email ' +
-  'from the target, then run again';
+  'Salesforce takes no new one on an email already saved — the address was left out of the run or ' +
+  "of the dataset, the run's user may not read or write it, or the target held that email before; " +
+  'put that right, delete that email from the target, then run again';
 
 describe('SyncOrchestrator — the relations of an email', () => {
   it('ties the email to the contact the run wrote, and says the one it cannot tie', async () => {

@@ -960,7 +960,8 @@ describe('ControlPanel node detail — what the node came to', () => {
     expect(screen.queryByTestId('node-left-to-the-platform')).toBeNull();
     expect(screen.getByTestId('node-email-relations-without-address').textContent).toBe(
       'Email relations not written, their email in the target not holding their address, and Salesforce taking no new one on an email already saved: 1. ' +
-        'Leave no address of the emails or of their relations out of the run or of the dataset, let its user read them, delete those emails from the target, then run again.',
+        "The address was left out of the run or of the dataset, the run's user may not read or write it, or the target held those emails before. " +
+        'Put that right, delete those emails from the target, then run again.',
     );
   });
 

@@ -3266,8 +3266,8 @@
     "emailRelationsUnread": "The relations the target holds of these emails were not looked up, so each goes as read, and the target may refuse one of an address its email does not hold: {{why}}",
     "emailRelationsNoMatch_one": "{{count}} email relation tied to nobody: no match was found in the target for the contact, lead or user it names. The platform writes it, from the email's addresses.",
     "emailRelationsNoMatch_other": "{{count}} email relations tied to nobody: no match was found in the target for the contact, lead or user each names. The platform writes them, from the email's addresses.",
-    "emailRelationsNoAddress_one": "{{count}} email relation not written: its email in the target does not hold its address, and Salesforce takes no new one on an email already saved. Leave no address of the emails or of their relations out of the run or of the dataset, let its user read them, delete that email from the target, then run again.",
-    "emailRelationsNoAddress_other": "{{count}} email relations not written: their email in the target does not hold their address, and Salesforce takes no new one on an email already saved. Leave no address of the emails or of their relations out of the run or of the dataset, let its user read them, delete those emails from the target, then run again.",
+    "emailRelationsNoAddress_one": "{{count}} email relation not written: its email in the target does not hold its address, and Salesforce takes no new one on an email already saved. The address was left out of the run or of the dataset, the run's user may not read or write it, or the target held that email before. Put that right, delete that email from the target, then run again.",
+    "emailRelationsNoAddress_other": "{{count}} email relations not written: their email in the target does not hold their address, and Salesforce takes no new one on an email already saved. The address was left out of the run or of the dataset, the run's user may not read or write it, or the target held those emails before. Put that right, delete those emails from the target, then run again.",
     "underTrackedChanges_one": "{{count}} record left out: {{field}} names a tracked change, which the platform writes itself.",
     "underTrackedChanges_other": "{{count}} records left out: {{field}} names a tracked change, which the platform writes itself.",
     "emptyUpsertKey_one": "{{count}} record carries no value in {{field}}: an upsert matches on it, and the target refuses a record without one.",
@@ -10155,7 +10155,7 @@
       "target": "Of them, email relations tied to nobody, no match being found in the target for their contact, lead or user: {{count}}",
       "dataset": "Of them, email relations tied to nobody, their contact, lead or user not being in the dataset: {{count}}",
       "type": "Of them, email relations tied to nobody, the dataset not carrying their type: {{count}}. Extract it again with rules that keep EmailMessageRelation.RelationType.",
-      "address": "Email relations not written, their email in the target not holding their address, and Salesforce taking no new one on an email already saved: {{count}}. Leave no address of the emails or of their relations out of the run or of the dataset, let its user read them, delete those emails from the target, then run again."
+      "address": "Email relations not written, their email in the target not holding their address, and Salesforce taking no new one on an email already saved: {{count}}. The address was left out of the run or of the dataset, the run's user may not read or write it, or the target held those emails before. Put that right, delete those emails from the target, then run again."
     },
     "currencies": {
       "title": "Written in another currency",

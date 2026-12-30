@@ -397,9 +397,10 @@ const SENTENCES: readonly Wording[] = [
   wording(
     'syncNotes.emailRelationsNoAddress',
     '{{count}} email relation[|s] not written: [its|their] email in the target does not hold ' +
-      '[its|their] address, and Salesforce takes no new one on an email already saved — leave no ' +
-      'address of the emails or of their relations out of the run or of the dataset, let its user ' +
-      'read them, delete [that email|those emails] from the target, then run again',
+      '[its|their] address, and Salesforce takes no new one on an email already saved — the ' +
+      "address was left out of the run or of the dataset, the run's user may not read or write " +
+      'it, or the target held [that email|those emails] before; put that right, delete [that ' +
+      'email|those emails] from the target, then run again',
   ),
   wording(
     'syncNotes.underTrackedChanges',

@@ -1324,22 +1324,23 @@ describe('RowsLeftToThePlatform', () => {
 
     expect([1, 2].map((count) => leftToThePlatformNote(count, why))).toEqual([
       '1 email relation not written: its email in the target does not hold its address, and ' +
-        'Salesforce takes no new one on an email already saved — leave no address of the emails ' +
-        'or of their relations out of the run or of the dataset, let its user read them, delete ' +
-        'that email from the target, then run again',
+        'Salesforce takes no new one on an email already saved — the address was left out of the ' +
+        "run or of the dataset, the run's user may not read or write it, or the target held that " +
+        'email before; put that right, delete that email from the target, then run again',
       '2 email relations not written: their email in the target does not hold their address, and ' +
-        'Salesforce takes no new one on an email already saved — leave no address of the emails ' +
-        'or of their relations out of the run or of the dataset, let its user read them, delete ' +
-        'those emails from the target, then run again',
+        'Salesforce takes no new one on an email already saved — the address was left out of the ' +
+        "run or of the dataset, the run's user may not read or write it, or the target held " +
+        'those emails before; put that right, delete those emails from the target, then run again',
     ]);
     expect(leftToThePlatformSummary(1, why)).toBe(
       'RelationAddress not held by the email in the target (1 record)',
     );
     expect(leftToThePlatformReason(why)).toBe(
       'Not written: the email in the target does not hold the address of the email relation, and ' +
-        'Salesforce takes no new one on an email already saved. Leave no address of the emails ' +
-        '(FromAddress, ToAddress, CcAddress, BccAddress) or of their relations (RelationAddress) ' +
-        'out of the run, let its user read them, delete that email from the target, then run again.',
+        'Salesforce takes no new one on an email already saved. The address (FromAddress, ' +
+        'ToAddress, CcAddress or BccAddress of the email, RelationAddress of the relation) was ' +
+        "left out of the run, the run's user may not read or write it, or the target held that " +
+        'email before. Put that right, delete that email from the target, then run again.',
     );
   });
 
