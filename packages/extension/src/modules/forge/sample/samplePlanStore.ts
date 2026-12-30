@@ -41,6 +41,7 @@ import {
 } from '@sandforge/shared';
 import { CHECKPOINT_FILE_MODE, makePrivateDir } from '../../checkpoint/OrgCheckpointStore.js';
 import { IdSpool, IdSpoolWriter, idsFileOf } from '../../checkpoint/spooledRunRecords.js';
+import { sameOrg } from '../../sync/runOrganization.js';
 import { compareIds } from './sampleRank.js';
 
 /** How long a dry run's plan is taken up by the run after it, and kept. */
@@ -70,8 +71,10 @@ export type WholeOrgSampleDrawn = Omit<WholeOrgSample, 'plan'>;
 /** What a plan says of itself beside its ids. */
 export interface SamplePlanManifest {
   version: 1;
-  /** The org the ids are of. */
+  /** The org the ids are of, by the name the run gave it. */
   sourceOrgId: string;
+  /** That org's own id, when the run named it by an alias. */
+  sourceOrganizationId?: string;
   /** The fingerprint of the setup it was drawn for (`forgeRunFingerprint`). */
   fingerprint: string;
   /** When it was drawn, an ISO date. */
@@ -120,6 +123,8 @@ export interface SamplePlanCounts {
 /** A plan to keep: see {@link keepSamplePlan}. */
 export interface SamplePlanToKeep {
   sourceOrgId: string;
+  /** See {@link SamplePlanManifest.sourceOrganizationId}. */
+  sourceOrganizationId?: string;
   fingerprint: string;
   drawnAt: Date;
   drawnBy: 'run' | 'dryRun';
@@ -361,6 +366,7 @@ const countsSchema = z.object({
 const manifestSchema = z.object({
   version: z.literal(1),
   sourceOrgId: z.string().min(1),
+  sourceOrganizationId: z.string().regex(RECORD_ID).optional(),
   fingerprint: z.string().regex(FOLDER_NAME),
   drawnAt: z.iso.datetime(),
   drawnBy: z.enum(['run', 'dryRun']),
@@ -492,6 +498,11 @@ export class SamplePlan {
   /**
    * The plan in `dir`, read back whole, and held to what is asked of it.
    *
+   * @param expected.sourceOrganizationId - The own id of the org the run
+   *   names `sourceOrgId`: another alias of the org the plan was drawn of is
+   *   that org.
+   * @param expected.fingerprint - The setup it was drawn for; asked of the
+   *   name the plan gives its source, where the setup holds that name.
    * @throws {SamplePlanError} `gone` when it is not there; `changed` when its
    *   manifest does not read as one, or a file of its ids is not as the
    *   manifest says; `otherOrg`, `otherSetup` or `otherSha` when it was drawn
@@ -500,7 +511,12 @@ export class SamplePlan {
    */
   static async open(
     dir: string,
-    expected: { sourceOrgId?: string; fingerprint?: string; sha256?: string } = {},
+    expected: {
+      sourceOrgId?: string;
+      sourceOrganizationId?: string;
+      fingerprint?: string | ((sourceOrgId: string) => string);
+      sha256?: string;
+    } = {},
   ): Promise<SamplePlan> {
     let raw: unknown;
     try {
@@ -523,10 +539,16 @@ export class SamplePlan {
       throw new SamplePlanError('changed', 'The ids of this sample are not as they were written.');
     }
     await SamplePlan.holdToManifest(dir, manifest, spool);
-    if (expected.sourceOrgId !== undefined && expected.sourceOrgId !== manifest.sourceOrgId) {
-      throw new SamplePlanError('otherOrg', 'This plan was drawn of another org.');
+    const { sourceOrgId: name, sourceOrganizationId: id } = manifest;
+    if (expected.sourceOrgId !== undefined) {
+      const source = { name: expected.sourceOrgId, id: expected.sourceOrganizationId };
+      if (!sameOrg(source, { name, id })) {
+        throw new SamplePlanError('otherOrg', 'This plan was drawn of another org.');
+      }
     }
-    if (expected.fingerprint !== undefined && expected.fingerprint !== manifest.fingerprint) {
+    const asked = expected.fingerprint;
+    const fingerprint = typeof asked === 'function' ? asked(name) : asked;
+    if (fingerprint !== undefined && fingerprint !== manifest.fingerprint) {
       throw new SamplePlanError('otherSetup', 'This plan was drawn for another setup of the run.');
     }
     if (expected.sha256 !== undefined && expected.sha256 !== manifest.sha256) {
@@ -587,6 +609,9 @@ export class SamplePlan {
       const manifest: SamplePlanManifest = {
         version: 1,
         sourceOrgId: plan.sourceOrgId,
+        ...(plan.sourceOrganizationId !== undefined
+          ? { sourceOrganizationId: plan.sourceOrganizationId }
+          : {}),
         fingerprint: plan.fingerprint,
         drawnAt: plan.drawnAt.toISOString(),
         drawnBy: plan.drawnBy,

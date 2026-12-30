@@ -262,9 +262,10 @@ function sourceConn(
   org: SampleSourceOrg,
   limits: Record<string, unknown> = LIMITS,
   describes: Record<string, DescribeSObjectResult> = DESCRIBES,
+  organizationId = SOURCE_ORG,
 ) {
   const answer = async (soql: string, all: boolean) => {
-    const organization = organizationOf(soql, SOURCE_ORG);
+    const organization = organizationOf(soql, organizationId);
     if (organization) return organization;
     try {
       return all ? await org.queryAll(soql) : await org.query(soql);
@@ -415,15 +416,21 @@ function withFakeOrgs(
     sourceLimits?: Record<string, unknown>;
     /** What the source describes, its objects' as both orgs describe them unless given. */
     sourceDescribes?: Record<string, DescribeSObjectResult>;
+    /** The org the source says it is. */
+    sourceOrg?: string;
     target?: Parameters<typeof targetConn>[0];
   } = {},
 ) {
   const source = options.source ?? sourceOf();
   const target = targetConn(options.target);
-  const conns = {
-    SRC: sourceConn(source, options.sourceLimits, options.sourceDescribes),
-    TGT: target.conn,
-  };
+  const reached = sourceConn(
+    source,
+    options.sourceLimits,
+    options.sourceDescribes,
+    options.sourceOrg,
+  );
+  // The source under two of its aliases.
+  const conns = { SRC: reached, 'src-of-a-colleague': reached, TGT: target.conn };
   vi.mocked(loadOrg).mockImplementation(async (alias) => ({
     alias,
     username: '',
@@ -1572,6 +1579,43 @@ describe('sandforge-clone --depth all --fit share, run whole', () => {
     expect(orgs.target.creates).toEqual([]);
     // Still there, for the run of its own setup.
     expect(existsSync(dry.plan.path)).toBe(true);
+  });
+
+  it('writes with --fit-plan, from another alias of the source, the records of the plan its dry run drew', async () => {
+    withFakeOrgs({ target: { limits: DEVELOPER_EDITION } });
+    const sample = ['--fit', 'share', '--max-total', '60'];
+    expect(await run(argv(...sample, '--dry-run', '--json'))).toBeUndefined();
+    const dry = (JSON.parse(stdout.join('')) as DryRunJson).wholeOrg.sample;
+    const planned = await namesOfThePlan(dry.plan.path);
+
+    stdout = [];
+    const orgs = withFakeOrgs({ target: { limits: DEVELOPER_EDITION } });
+    const line = argv(...sample, '--fit-plan', dry.plan.path, '--yes', '--json');
+    line[line.indexOf('SRC')] = 'src-of-a-colleague';
+    expect(await run(line)).toBeUndefined();
+
+    expect((JSON.parse(stdout.join('')) as RunJson).sample.plan.sha256).toBe(dry.plan.sha256);
+    expect(sorted(sentIds(orgs.target.creates))).toEqual(sorted(planned));
+  });
+
+  it('is refused SAMPLE_PLAN_MISMATCH, nothing written, for a --fit-plan drawn when the alias named another org', async () => {
+    withFakeOrgs({ target: { limits: DEVELOPER_EDITION } });
+    expect(await run(argv('--fit', 'share', '--dry-run', '--json'))).toBeUndefined();
+    const dry = (JSON.parse(stdout.join('')) as DryRunJson).wholeOrg.sample;
+
+    stdout = [];
+    const orgs = withFakeOrgs({
+      target: { limits: DEVELOPER_EDITION },
+      sourceOrg: '00D000000000003AAA',
+    });
+    expect(await run(argv('--fit', 'share', '--fit-plan', dry.plan.path, '--yes', '--json'))).toBe(
+      2,
+    );
+
+    const answer = JSON.parse(stdout.join('')) as RefusedJson;
+    expect(answer.refused.code).toBe('SAMPLE_PLAN_MISMATCH');
+    expect(answer.refused.message).toContain('was drawn of another org than the source');
+    expect(orgs.target.creates).toEqual([]);
   });
 
   it('puts the plan of --fit-plan back where it was given when its run writes nothing', async () => {

@@ -135,6 +135,18 @@ describe('a plan of roots given to a run', () => {
     expect(rootPlanRefusal(plan, ours)).toBeUndefined();
   });
 
+  it('is of the same source by its own id, whatever alias names it', () => {
+    const org = '00D000000000001AAA';
+    const kept = { ...plan, sourceOrganizationId: org };
+
+    expect(
+      rootPlanRefusal(kept, { ...ours, sourceOrgId: 'src-bis', sourceOrganizationId: org }),
+    ).toBeUndefined();
+    expect(rootPlanRefusal(kept, { ...ours, sourceOrganizationId: '00D000000000003AAA' })).toBe(
+      'otherOrg',
+    );
+  });
+
   it('is refused read of another org, by another query or of other ids, or changed since', () => {
     expect(rootPlanRefusal(plan, { ...ours, sourceOrgId: 'other' })).toBe('otherOrg');
     expect(rootPlanRefusal(plan, { ...ours, objectApiName: 'Contact' })).toBe('otherQuery');

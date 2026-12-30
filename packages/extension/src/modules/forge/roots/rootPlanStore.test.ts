@@ -62,6 +62,15 @@ describe('the roots a dry run keeps', () => {
     expect(await openRootPlan(file)).toEqual(kept);
   });
 
+  it('say which org they were read of, beside the alias it was named by', async () => {
+    const file = dryRunRootPlanPathOf(storage(), 'a'.repeat(64));
+    await keepRootPlan(file, toKeep({ sourceOrganizationId: '00D000000000001AAA' }));
+    expect(await openRootPlan(file)).toMatchObject({
+      sourceOrgId: 'src',
+      sourceOrganizationId: '00D000000000001AAA',
+    });
+  });
+
   it('are their owner’s alone, in a folder of their own', async () => {
     const root = storage();
     const file = dryRunRootPlanPathOf(root, 'a'.repeat(64));

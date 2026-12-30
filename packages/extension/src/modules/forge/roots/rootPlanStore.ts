@@ -39,8 +39,10 @@ const FILE_NAME = /^[A-Za-z0-9_-]{1,128}$/;
 /** The roots a run read, as a plan keeps them. */
 export interface RootPlan {
   version: 1;
-  /** The org the ids are of. */
+  /** The org the ids are of, by the name the run gave it. */
   sourceOrgId: string;
+  /** That org's own id, when the run named it by an alias. */
+  sourceOrganizationId?: string;
   /** The fingerprint of the setup they were read for (`forgeRunFingerprint`); empty when none was given. */
   fingerprint: string;
   /** The object the roots are records of. */
@@ -112,6 +114,10 @@ const querySchema = z.strictObject({
 const planSchema = z.strictObject({
   version: z.literal(1),
   sourceOrgId: z.string().min(1).max(128),
+  sourceOrganizationId: z
+    .string()
+    .regex(/^00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/)
+    .optional(),
   fingerprint: z.string().max(128),
   objectApiName: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/),
   query: querySchema.optional(),
@@ -157,6 +163,9 @@ export async function keepRootPlan(file: string, plan: RootPlanToKeep): Promise<
   const kept: RootPlan = {
     version: 1,
     sourceOrgId: plan.sourceOrgId,
+    ...(plan.sourceOrganizationId !== undefined
+      ? { sourceOrganizationId: plan.sourceOrganizationId }
+      : {}),
     fingerprint: plan.fingerprint,
     objectApiName: plan.objectApiName,
     ...(plan.query !== undefined ? { query: { ...plan.query } } : {}),

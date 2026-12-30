@@ -412,6 +412,23 @@ describe('the plan of a sample', () => {
     expect(await refusalOf(dir)).toBe('gone');
   });
 
+  it('is of the org the run reads by its own id, whatever alias either names it by', async () => {
+    const dir = dryRunPlanDirOf(storage, FINGERPRINT);
+    const org = '00D000000000001AAA';
+    await keepSamplePlan(dir, planOf({ sourceOrgId: 'SRC', sourceOrganizationId: org }));
+
+    const other = { sourceOrgId: 'src-bis', sourceOrganizationId: org };
+    expect(await refusalOf(dir, other)).toBeUndefined();
+    // Asked the setup of the name the plan was drawn under.
+    const setupOf = (source: string): string => (source === 'SRC' ? FINGERPRINT : 'beef');
+    expect(await refusalOf(dir, { ...other, fingerprint: setupOf })).toBeUndefined();
+    const refreshed = { sourceOrgId: 'SRC', sourceOrganizationId: '00D000000000003AAA' };
+    expect(await refusalOf(dir, refreshed)).toBe('otherOrg');
+    // An id known of one side alone tells nothing: by the names, as before.
+    expect(await refusalOf(dir, { sourceOrgId: 'SRC' })).toBeUndefined();
+    expect(await refusalOf(dir, { sourceOrgId: 'src-bis' })).toBe('otherOrg');
+  });
+
   it('puts a new plan in the place of the last one of the same setup, whole', async () => {
     const dir = dryRunPlanDirOf(storage, FINGERPRINT);
     await keepSamplePlan(dir, planOf());

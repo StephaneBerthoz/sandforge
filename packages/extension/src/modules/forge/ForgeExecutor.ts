@@ -1117,6 +1117,8 @@ export interface ForgeSampleStream {
   keepAt: string;
   /** The fingerprint of the setup the plan is drawn for (`forgeRunFingerprint`), kept in its manifest. */
   fingerprint: string;
+  /** The source's own id, when the run names it by an alias, kept there too. */
+  sourceOrganizationId?: string;
   /**
    * A plan a dry run drew that the run writes rather than draw its own — the
    * command line's `--fit-plan`, the panel's last Simulate — opened, held to
@@ -7733,6 +7735,7 @@ export class ForgeExecutor {
     if (plan) {
       const refusal = rootPlanRefusal(plan, {
         sourceOrgId,
+        sourceOrganizationId: asked.sourceOrganizationId,
         objectApiName,
         ...(asked.query ? { query: asked.query } : {}),
         ...(asked.ids ? { ids: asked.ids } : {}),
@@ -7820,6 +7823,7 @@ export class ForgeExecutor {
     if (asked.keepAt !== undefined) {
       await keepRootPlan(asked.keepAt, {
         sourceOrgId,
+        sourceOrganizationId: asked.sourceOrganizationId,
         fingerprint: asked.fingerprint ?? '',
         objectApiName,
         ...(asked.query ? { query: asked.query } : {}),
@@ -8214,6 +8218,7 @@ export class ForgeExecutor {
     const report = sampleReportOf({ ...drawing, cut }, options, terms.budget);
     return keepSamplePlan(sample.keepAt, {
       sourceOrgId,
+      sourceOrganizationId: sample.sourceOrganizationId,
       fingerprint: sample.fingerprint,
       drawnAt: new Date(),
       drawnBy: config.dryRun ? 'dryRun' : 'run',

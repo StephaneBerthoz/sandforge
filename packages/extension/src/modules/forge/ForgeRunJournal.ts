@@ -194,7 +194,7 @@ const resumeSchema = z.object({
   /**
    * The source's own id, as Salesforce gives it, when the run knew it: what
    * the next clone between the two orgs finds this one by, whatever name of
-   * the source it is given.
+   * the source it is given, and what a line that takes the run up is held to.
    */
   sourceSalesforceOrgId: idSchema.optional(),
   fingerprint: z.string().regex(/^[a-f0-9]{64}$/),

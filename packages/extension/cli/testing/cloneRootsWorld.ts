@@ -233,11 +233,16 @@ type SourceRequest =
  * object it does not hold answered empty. Each statement and each next page
  * goes through its `request`, as jsforce's do: what counts a connection's
  * requests (`countRequests`) counts them. `describes` is what it describes:
- * the objects of this world unless a test has its own.
+ * the objects of this world unless a test has its own; `organizationId` the
+ * org it says it is.
  */
-export function sourceConn(org: SampleSourceOrg, describes: Describes = DESCRIBES): Connection {
+export function sourceConn(
+  org: SampleSourceOrg,
+  describes: Describes = DESCRIBES,
+  organizationId = SOURCE_ORG,
+): Connection {
   const answer = async (soql: string, all: boolean) => {
-    const organization = organizationOf(soql, SOURCE_ORG);
+    const organization = organizationOf(soql, organizationId);
     if (organization) return organization;
     try {
       return all ? await org.queryAll(soql) : await org.query(soql);

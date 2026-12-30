@@ -39,6 +39,7 @@ import {
   type SoqlRootIssue,
 } from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
+import { sameOrg } from '../../sync/runOrganization.js';
 import { compareIds, idKey } from '../sample/sampleRank.js';
 import {
   formatMB,
@@ -118,6 +119,8 @@ export interface ForgeRootsOptions {
   keepAt?: string;
   /** The fingerprint of the setup, kept in the plan (`forgeRunFingerprint`). */
   fingerprint?: string;
+  /** The source's own id, when the run names it by an alias: kept in the plan, and held to the one of `plan`. */
+  sourceOrganizationId?: string;
 }
 
 /**
@@ -348,12 +351,15 @@ export function rootPlanRefusal(
   plan: RootPlan,
   run: {
     sourceOrgId: string;
+    /** The source's own id, when `sourceOrgId` is an alias. */
+    sourceOrganizationId?: string;
     objectApiName: string;
     query?: ForgeRootsQuery;
     ids?: readonly string[];
   },
 ): Exclude<RootsGatePlanRefusal, 'gone'> | undefined {
-  if (plan.sourceOrgId !== run.sourceOrgId) return 'otherOrg';
+  const read = { name: plan.sourceOrgId, id: plan.sourceOrganizationId };
+  if (!sameOrg(read, { name: run.sourceOrgId, id: run.sourceOrganizationId })) return 'otherOrg';
   if (plan.objectApiName.toLowerCase() !== run.objectApiName.toLowerCase()) return 'otherQuery';
   if (run.query !== undefined && !sameRootsQuery(plan.query, run.query)) return 'otherQuery';
   if (run.ids !== undefined && rootsSha256(run.ids) !== plan.sha256) return 'otherQuery';

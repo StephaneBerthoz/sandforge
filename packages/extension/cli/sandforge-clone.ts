@@ -573,6 +573,7 @@ import { sentAgainForALockLines } from '../src/modules/forge/stages/lockedSends.
 import { recordNotThereStop } from '../src/modules/forge/stages/RootsRead.js';
 import { rowsInWords, startInstead } from '../src/modules/forge/stages/rootsNotCloned.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
+import { namedAsKept, otherSourceRefusal, type CloneSource } from './clone/sourceOfRun.js';
 import {
   QuestionInterrupted,
   stagedCloneQuestion,
@@ -1259,7 +1260,9 @@ export function cliRunSetup(
 export async function resumeRefusal(
   journals: ForgeRunJournal,
   journalPath: string,
-  run: {
+  line: {
+    /** The source, and which org it is: see `namedAsKept`. */
+    source?: CloneSource;
     target: string;
     targetOrgId: string;
     graph: ForgeGraph;
@@ -1305,6 +1308,9 @@ export async function resumeRefusal(
   }
   const removed = await resumeRemovedRefusal(journals, journalPath);
   if (removed) return removed;
+  const otherSource = otherSourceRefusal(head.resume, line.source, journalPath);
+  if (otherSource) return otherSource;
+  const run = namedAsKept(line, head.resume, line.source);
   if (head.targetOrgId.slice(0, 15) !== run.targetOrgId.slice(0, 15)) {
     return {
       code: 'RESUME_TARGET_CHANGED',
@@ -4221,6 +4227,8 @@ export interface RootsHanded {
   keepAt?: string;
   sourceRequestsLeft?: number;
   chosen?: { ids: readonly string[]; readAt: string };
+  /** The source's own id, which the plan a dry run keeps says, and the one a run takes is held to. */
+  sourceOrganizationId?: string;
 }
 
 /**
@@ -4248,6 +4256,9 @@ export function rootsOptionsOf(
       : {}),
     ...(handed.plan ? { plan: handed.plan } : {}),
     ...(handed.keepAt !== undefined ? { keepAt: handed.keepAt } : {}),
+    ...(handed.sourceOrganizationId !== undefined
+      ? { sourceOrganizationId: handed.sourceOrganizationId }
+      : {}),
     ...(handed.chosen && roots.query ? { chosen: handed.chosen } : {}),
   };
 }
@@ -6163,7 +6174,10 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       try {
         replayed = await SamplePlan.open(planDir, {
           sourceOrgId: args.source,
-          fingerprint: drawFingerprint,
+          sourceOrganizationId: sourceSalesforceId,
+          // Drawn under another alias of the source, its setup names that one.
+          fingerprint: (source) =>
+            forgeRunFingerprint(graph, cliRunSetup({ ...args, source }, sampleTarget, sampleSetup)),
         });
         if (replayed.ageMs(new Date()) >= SAMPLE_PLAN_MAX_AGE_MS) {
           throw new SamplePlanError('gone', 'The plan of this sample is a day old or more.');
@@ -6228,6 +6242,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     interrupts.journalLock = held.lock;
     const resumedOrg = targetOrgId;
     const refusal = await resumeRefusal(journals, journalPath, {
+      source: { alias: args.source, organizationId: sourceOrgId },
       target: args.target,
       targetOrgId,
       graph,
@@ -6832,6 +6847,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
     if (rootsPlan) rootsHanded.plan = rootsPlan;
     if (rootsChosen) rootsHanded.chosen = rootsChosen;
+    if (args.roots.plan !== undefined) {
+      rootsHanded.sourceOrganizationId = (await typeSource().catch(() => undefined))?.id;
+    }
     if (args.dryRun && args.roots.plan !== undefined) {
       rmSync(args.roots.plan, { force: true });
       rootsHanded.keepAt = args.roots.plan;
@@ -8144,6 +8162,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           ? dryRunPlanDirOf(storagePath, drawFingerprint)
           : runPlanDirOf(storagePath, journalId),
       fingerprint: drawFingerprint,
+      sourceOrganizationId: sourceSalesforceId,
       ...(plan ? { plan } : {}),
       ...(sourceBudget && 'remaining' in sourceBudget
         ? { sourceRequestsLeft: sourceBudget.remaining }
