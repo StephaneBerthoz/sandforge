@@ -284,6 +284,31 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
     expect(org.all('Account')).toEqual([]);
   });
 
+  it.each([
+    { who: 'a colleague', by: COLLEAGUE },
+    { who: 'the user it deletes as', by: MEMORY_ORG_USER },
+  ])(
+    'keeps the account $who corrected between a removal cut part way and the next, and refuses the reload over it',
+    async ({ by }) => {
+      org.beforeDelete = () => registry.abort('req-frozen:remove');
+      expect((await remove()).status).toBe('cancelled');
+      expect(org.all('Account')).toHaveLength(3);
+      org.beforeDelete = undefined;
+      org.edit('Account', ACCOUNTS[0], { Description: 'Typed' }, by);
+
+      await handler.handle(buildMsg('frozen:load', { targetOrgId: TARGET_ORG, reload: true }));
+      expect(lastOf<{ code: string }>('frozen:load:error')?.code).toBe('REPLACE_LEAVES_RECORDS');
+
+      const again = await remove();
+
+      expect(again.status).toBe('partial');
+      expect(of(again, 'Account')).toMatchObject({ deleted: 2, keptChanged: 1 });
+      expect(org.all('Account')).toEqual([
+        expect.objectContaining({ Id: ACCOUNTS[0], Description: 'Typed' }),
+      ]);
+    },
+  );
+
   it('refuses the reload that would leave the colleague’s contact beside what it writes, not one an integration dated', async () => {
     const reload = async () => {
       vi.mocked(deps.broker.postToWebview).mockClear();

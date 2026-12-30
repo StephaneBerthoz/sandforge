@@ -9,6 +9,7 @@ import type {
   ForgeExecutorDeps,
   ForgeProgressEvent,
 } from './ForgeExecutor.js';
+import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -502,5 +503,53 @@ describe('ForgeExecutor, run again with --upsert, over an activated contract', (
     await clone(graph, rooted);
 
     expect(held('Contract')).toMatchObject([{ Status: 'Activated' }]);
+  });
+});
+
+describe('ForgeExecutor, with --upsert, cut once it wrote over a record and taken up', () => {
+  const fields = {
+    Account: [idField, text('Name'), text('Phone'), key()],
+    Contract: [idField, text('Description'), key(), lookup('AccountId', 'Account')],
+  };
+  const account = idOf('Account', 'S', 1);
+  const source = {
+    Account: [{ Id: account, Name: 'Acme', Phone: '1', Ext__c: 'A-1' }],
+    Contract: [
+      { Id: idOf('Contract', 'S', 1), Description: 'c', Ext__c: 'C-1', AccountId: account },
+    ],
+  };
+  const graph = graphOf([node('Account'), node('Contract', 1)], [under('Account', 'Contract')]);
+
+  it.each<[string, ExecuteOptions]>([
+    ['from a record', { rootRecordId: account, rootObjectApiName: 'Account' }],
+    ['of whole tables', {}],
+  ])('leaves what someone typed on it in between, read %s', async (_, options) => {
+    const { deps, clone, held, upserted } = twoOrgs(fields, source);
+    // The target holds the account before the run, which writes over it.
+    await deps.upsertRecords?.('tgt', 'Account', 'Ext__c', [
+      { Name: 'Old', Phone: '0', Ext__c: 'A-1' },
+    ]);
+    const { upsertRecords } = deps;
+    deps.upsertRecords = async (org, object, field, rows) => {
+      if (object === 'Contract')
+        throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+      return (await upsertRecords?.(org, object, field, rows)) ?? [];
+    };
+    const file = memoryRunFile();
+    await clone(graph, { ...options, stream: { store: ForgeRunStore.open(file) } });
+    expect(held('Account')).toMatchObject([{ Name: 'Acme', Phone: '1' }]);
+
+    held('Account')[0]['Phone'] = 'typed';
+    deps.upsertRecords = upsertRecords;
+    upserted.length = 0;
+    const store = ForgeRunStore.open(file);
+    store.beginPart(new Date());
+    await clone(graph, { ...options, stream: { store } });
+
+    expect(upserted.map(({ object }) => object)).toEqual(['Contract']);
+    expect(held('Account')).toMatchObject([{ Name: 'Acme', Phone: 'typed' }]);
+    expect(held('Contract')).toMatchObject([
+      { Description: 'c', AccountId: held('Account')[0]['Id'] },
+    ]);
   });
 });

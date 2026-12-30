@@ -667,6 +667,41 @@ describe('runErasure', () => {
     expect(conn.destroy).not.toHaveBeenCalled();
     expect(done).toEqual([]);
   });
+
+  it('asked again once stopped, reads the records again and erases what someone typed on them in between', async () => {
+    const [jane, john] = targets[0].ids;
+    const held = new Map(found.map((row) => [row.Id, { ...row }]));
+    const conn = org();
+    conn.query.mockImplementation((async (soql: string) => {
+      const records = [...held.values()].filter(({ Id }) => soql.includes(Id));
+      return { totalSize: records.length, records };
+    }) as never);
+    const cancel = new AbortController();
+    conn.update.mockImplementation(async (_name, records) => {
+      for (const { Id, ...sent } of records) Object.assign(held.get(String(Id)) ?? {}, sent);
+      cancel.abort();
+      return records.map(({ Id }) => ({ success: true, id: Id }));
+    });
+    const erase = async (signal?: AbortSignal) => {
+      const prepared = await prepareErasure(
+        conn,
+        new PIIDetector(),
+        'anonymize',
+        [jane, john].map((id) => ({ objectApiName: 'Contact', ids: [id] })),
+      );
+      return runErasure(conn, new AnonymizationEngine(undefined, 'k'), prepared, undefined, signal);
+    };
+    await erase(cancel.signal);
+    expect(conn.update).toHaveBeenCalledTimes(1);
+    expect(held.get(john)?.Email).toBe('jane.doe@example.com');
+
+    Object.assign(held.get(jane) ?? {}, { Email: 'jane.typed@example.com' });
+    const done = await erase();
+
+    // The person asked for it gone: nothing typed since is spared, nor kept.
+    expect(done.map(({ counts }) => counts.done)).toEqual([1, 1]);
+    for (const { Email } of held.values()) expect(Email).not.toMatch(/^jane/);
+  });
 });
 
 describe('erasureWrittenOf', () => {
