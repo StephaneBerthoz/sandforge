@@ -121,6 +121,7 @@ const runRemovalsSchema = z.object({
       keptChanged: z.number().int().nonnegative(),
       keptChangedDuring: z.number().int().nonnegative().optional(),
       refused: z.number().int().nonnegative(),
+      notRead: z.number().int().positive().optional().catch(undefined),
       lastModified: lastModifiedSchema.optional().catch(undefined),
     })
     .optional(),

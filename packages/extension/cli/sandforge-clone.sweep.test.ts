@@ -969,6 +969,20 @@ describe('what takes what a sweep kept, as a line relayed by sandforge-env says 
     vi.unstubAllEnvs();
   });
 
+  it('says what to run again when the network kept it from looking at an object, and only then', () => {
+    vi.stubEnv(RELAYED_BY_VARIABLE, '');
+    const link = { objectApiName: 'ContentDocumentLink', reason: 'It keeps no creator.' };
+    const cut = { objectApiName: 'Note', reason: 'socket hang up', mayPass: true as const };
+
+    expect(sweepLines({ ...LEFT, unread: [link] }).join('\n')).not.toMatch(/run the same command/);
+    const lines = sweepLines({ ...LEFT, status: 'partial', unread: [link, cut] });
+    expect(lines).toContain('  not looked at: Note: socket hang up');
+    expect(lines.at(-1)).toBe(
+      '  what was not looked at may hold records the target made for the run: run the same ' +
+        'command again once the org answers, and the sweep looks at it again',
+    );
+  });
+
   it('names the option on the script’s own output', () => {
     vi.stubEnv(RELAYED_BY_VARIABLE, '');
 

@@ -256,6 +256,21 @@ describe('useSweepLeft', () => {
     expect(result.current.left).toBe(0);
   });
 
+  it('says a sweep that could not read all it looks at, until one that did', () => {
+    const { result, rerender } = card();
+    expect(result.current.notAllRead).toBe(false);
+    const unread = [{ objectApiName: 'Note', reason: 'x', mayPass: true as const }];
+    rerender({ runId: 'run-1', removed: answered({ status: 'partial', unread }) });
+    expect(result.current).toMatchObject({ left: 0, notAllRead: true });
+
+    // What the org refuses each time is no read another sweep makes.
+    rerender({
+      runId: 'run-1',
+      removed: answered({ unread: [{ objectApiName: 'Note', reason: 'refused' }] }),
+    });
+    expect(result.current.notAllRead).toBe(false);
+  });
+
   it('counts, after a sweep that took a part, what it left alone', () => {
     const { result, rerender } = card();
     act(() => result.current.note({ found }));
@@ -1516,6 +1531,66 @@ describe('ForgeRunSweepResult', () => {
     );
   });
 
+  it('says first that it could not read everything when that alone kept it from success, and what to do', () => {
+    const unread: ForgeSweepResult['unread'] = [
+      {
+        objectApiName: 'EmailMessage',
+        reason: 'request to https://org.invalid/ failed, reason: socket hang up',
+        code: 'notAnswered',
+        said: 'socket hang up',
+        mayPass: true,
+      },
+      {
+        objectApiName: 'Contact',
+        reason: 'x',
+        code: 'childrenUnread',
+        said: 'socket hang up',
+        mayPass: true,
+      },
+      {
+        objectApiName: 'Contact',
+        reason: 'x',
+        code: 'tieUnread',
+        said: 'timed out',
+        mayPass: true,
+      },
+    ];
+    const [task] = RESULT.objects;
+    const { rerender } = render(
+      <ForgeRunSweepResult
+        result={{ ...RESULT, objects: [{ ...task, deleted: 3, keptChanged: 0 }], unread }}
+        org="DEV-SANDBOX"
+      />,
+    );
+
+    expect(screen.getByRole('heading').textContent).toBe(
+      'The sweep could not read everything in DEV-SANDBOX: what it did not look at is named below.',
+    );
+    expect(screen.getByTestId('forge-sweep-unread-EmailMessage').textContent).toBe(
+      'Not looked at, EmailMessage: No answer came to the read of its records (socket hang up): ' +
+        'what it holds is not known.',
+    );
+    expect(screen.getAllByTestId('forge-sweep-unread-Contact')).toHaveLength(2);
+    expect(screen.getByTestId('forge-sweep-read-again').textContent).toContain(
+      'once DEV-SANDBOX answers, ask for the deletion with its sweep again',
+    );
+
+    // Records left too: the title says so, and what was not read is said all the same.
+    rerender(<ForgeRunSweepResult result={{ ...RESULT, unread }} org="DEV-SANDBOX" />);
+    expect(screen.getByRole('heading').textContent).toContain('the others stay, as listed');
+    expect(screen.getByTestId('forge-sweep-read-again')).toBeTruthy();
+  });
+
+  it('asks for no sweep again over an object the org always refuses to read', () => {
+    render(
+      <ForgeRunSweepResult
+        result={{ ...RESULT, unread: [{ objectApiName: 'Note', reason: 'INSUFFICIENT_ACCESS' }] }}
+        org="DEV-SANDBOX"
+      />,
+    );
+    expect(screen.queryByTestId('forge-sweep-read-again')).toBeNull();
+  });
+
   it('says what it found and left, by class, and what takes it: a success that leaves records says so first', () => {
     render(
       <ForgeRunSweepResult
@@ -1838,6 +1913,23 @@ describe('ForgeRunSweepMark', () => {
     );
     expect(screen.getByTestId('forge-sweep-mark').textContent).toMatch(
       /^What the sweep did on 2026-10-15 \d\d:30: 36 deleted · 1 refused$/,
+    );
+  });
+
+  it('says how many objects the last sweep could not read', () => {
+    render(
+      <ForgeRunSweepMark
+        mark={{
+          sweptAt: '2026-10-15T09:30:00.000Z',
+          deleted: 2,
+          keptChanged: 0,
+          refused: 0,
+          notRead: 4,
+        }}
+      />,
+    );
+    expect(screen.getByTestId('forge-sweep-mark').textContent).toMatch(
+      /2 deleted · 4 objects the last sweep could not read$/,
     );
   });
 });

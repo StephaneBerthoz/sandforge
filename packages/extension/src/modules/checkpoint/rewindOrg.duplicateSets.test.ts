@@ -295,6 +295,24 @@ describe('a rewind and the duplicate record sets made since its checkpoint', () 
     });
   });
 
+  it('ends partial when the network cut its read of the sets, and says why the set stays', async () => {
+    const { t, diff } = await afterTheRun();
+    const query = t.org.query.bind(t.org);
+    t.org.query = async (soql, options) => {
+      if (/ FROM DuplicateRecordSet WHERE CreatedDate /.test(soql)) {
+        throw new Error('socket hang up');
+      }
+      return query(soql, options);
+    };
+
+    const result = resultOf(await rewound(t, diff.previewId, { request: { acceptOutside: true } }));
+
+    expect(liveIds(t, 'Contact')).not.toContain(contact(5));
+    expect(liveIds(t, SET)).toEqual([set(1)]);
+    expect(result.status).toBe('partial');
+    expect(result.unread).toEqual([{ objectApiName: SET, reason: 'socket hang up' }]);
+  });
+
   it('says, once through, a set its preview named that no pass found to take and that reports nothing any more', async () => {
     // Its items gone since the preview, the set names no record the rewind
     // deletes: the rewind does not take it, and says it is left.

@@ -855,7 +855,11 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
     timeoutMs: REMOVAL_TIMEOUT_MS,
   });
   /** What its sweep's last list showed that no removal has taken, offered while nothing else is. */
-  const { left: sweepLeft, note: noteListing } = useSweepLeft(runId, removal.data?.result);
+  const {
+    left: sweepLeft,
+    notAllRead: sweepUnread,
+    note: noteListing,
+  } = useSweepLeft(runId, removal.data?.result);
   const takeListing = useCallback(
     (listing: ForgeSweepListing | null, settled: boolean): void => {
       setSweepListing(listing);
@@ -938,9 +942,9 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       org={org}
     />
   );
-  /** Nothing of the run left but what the sweep's last list showed. */
+  /** Nothing of the run left but what the sweep's last list showed, or its last sweep could not read. */
   const sweepAlone =
-    sweepLeft > 0 &&
+    (sweepLeft > 0 || sweepUnread) &&
     !kept.sweepRefused &&
     removing.length + putBack.length + bringBack.length === 0 &&
     !callNamed;
@@ -1144,7 +1148,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
           {t('runResults.rewound.undoneAfterRemoval', { date: undoneOn })}
         </p>
       )}
-      {sweepAlone && !kept.refusal && (
+      {sweepAlone && sweepLeft > 0 && !kept.refusal && (
         <p className="text-[11px] text-status-warning" data-testid="sync-removal-sweep-left">
           {t('runRemoval.sweep.left', {
             count: sweepLeft,

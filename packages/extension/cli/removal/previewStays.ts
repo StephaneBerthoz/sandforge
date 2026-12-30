@@ -77,9 +77,17 @@ function sweepClauses(sweep: ForgeSweepWouldEnd | undefined, its: string): strin
         .join(', '),
   );
   const count = kept.reduce((sum, object) => sum + staying(object), 0);
-  return count > 0
-    ? clause(count, `${its} finds would stay`, words)
-    : [`${its} would not take all it is asked to`];
+  const { notRead = [] } = sweep;
+  const more = notRead.length - OBJECTS_NAMED;
+  const unread =
+    notRead.length > 0
+      ? [
+          `${its} could not read all it looks at (${notRead.slice(0, OBJECTS_NAMED).join(', ')}` +
+            `${more > 0 ? `, and ${more} more` : ''}): run the same command again once the org answers`,
+        ]
+      : [];
+  if (count > 0) return [...clause(count, `${its} finds would stay`, words), ...unread];
+  return unread.length > 0 ? unread : [`${its} would not take all it is asked to`];
 }
 
 /** What a removal would leave, a clause each. */

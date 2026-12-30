@@ -145,6 +145,43 @@ describe('duplicateSetsOfRemoval', () => {
     expect((await sets.take()).note).toContain('INVALID_TYPE');
   });
 
+  it('stops the removal before its first delete when the network cut the read of the sets, never a preview', async () => {
+    const org = {
+      query: vi.fn(async () => {
+        throw new Error('socket hang up');
+      }),
+    } as unknown as RemovalOrg;
+    const created = [{ objectApiName: 'Contact', ids: [CONTACT] }];
+
+    await expect(duplicateSetsOfRemoval(org, created, { toDelete: true })).rejects.toThrow(
+      /could not be read \(socket hang up\): nothing was deleted\. Delete them again once the org answers\./,
+    );
+    expect((await duplicateSetsOfRemoval(org, created)).unread).toBe('socket hang up');
+  });
+
+  it('counts as left the sets whose items it could not read once the deletes went, and says what to do of them', async () => {
+    const { org, destroy } = orgHolding(() => [{ DuplicateRecordSetId: SET }]);
+    const sets = await duplicateSetsOfRemoval(org, [{ objectApiName: 'Contact', ids: [CONTACT] }]);
+    vi.mocked(org.query).mockRejectedValue(new Error('socket hang up'));
+
+    const emptied = await sets.take();
+
+    expect(destroy).not.toHaveBeenCalled();
+    expect(emptied.object).toMatchObject({
+      objectApiName: 'DuplicateRecordSet',
+      planned: 1,
+      deleted: 0,
+      heldUnread: 1,
+      reasons: [
+        expect.stringMatching(/socket hang up\): delete the empty ones in the org, from the/),
+      ],
+    });
+    expect(statusWithSetsTaken('success', emptied)).toBe('partial');
+    expect(setsRefusedLines(emptied, 'TGT')).toEqual([
+      expect.stringMatching(/^duplicate record sets: 1 left: Which of them the deletes left empty/),
+    ]);
+  });
+
   it('names the sets’ object before the first delete once it read one, and none of a run it read none of', async () => {
     // Named with the rest of what the removal deletes, what the target runs
     // as a set goes is read, asked about and muted with the run's records.

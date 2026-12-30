@@ -221,6 +221,7 @@ import {
   type SyncUndeleteObjectResult,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import {
   limitSplitting,
   splitAllowanceOf,
@@ -2020,6 +2021,8 @@ class Rewind {
    * no later pass's to read again.
    */
   private confirmedSets: ReadonlySet<string> = new Set();
+  /** Why the sets could not be read, before a pass's deletes or at its end, when the network cut the read. */
+  private setsUnread: string | undefined;
   /** Of those, by key, the sets a pass found that its user may not delete: left, and said. */
   private readonly setsRefused = new Set<string>();
   /** The org's clock against this machine's, as the rewind last read it: for the ledger's line. */
@@ -2511,11 +2514,11 @@ class Rewind {
     remaining: number,
   ): Promise<RewindOutcome> {
     const residual = await this.residualOf(fresh, fresh, [first], [new PassTally()]);
-    const unread = this.pickedOnly(fresh.diff.unread);
     const scope = await this.scopeOf(fresh, fresh);
     // The sets its preview named among what goes along stay with the records
     // they report, which it keeps: said all the same.
     const setsLeft = await this.setsLeft();
+    const unread = this.unreadAtTheEnd(fresh.diff.unread);
     this.ended = true;
     return {
       rewound: true,
@@ -2665,7 +2668,7 @@ class Rewind {
         : [];
     this.notes.push(...under.notes, ...(this.others?.typed.notes() ?? []));
     const writtenOver = await withUserNames(this.org, under.over, fresh.diff.userNames);
-    const unread = !cancelled && verify ? this.pickedOnly(verify.diff.unread) : [];
+    const unread = !cancelled && verify ? this.unreadAtTheEnd(verify.diff.unread) : [];
     const scope = await this.scopeOf(!cancelled ? verify : undefined, fresh);
     const did =
       tally.deleted.some((object) => object.deleted > 0) ||
@@ -2970,7 +2973,14 @@ class Rewind {
     };
   }
 
-  /** Of `entries`, those of the objects it is limited to; every one of a rewind of every object. */
+  /** What its end could not read, of the objects it is limited to, the sets its preview named among them. */
+  private unreadAtTheEnd(entries: RewindDiff['unread']): RewindDiff['unread'] {
+    const unread = this.pickedOnly(entries);
+    if (this.setsUnread === undefined) return unread;
+    return [...unread, { objectApiName: DUPLICATE_SET_OBJECT, reason: this.setsUnread }];
+  }
+
+  /** Of what names an object each, those of the objects it is limited to: every one, when it is not. */
   private pickedOnly<T extends { objectApiName: string }>(entries: readonly T[]): T[] {
     const picked = this.picked;
     return picked === undefined
@@ -3318,20 +3328,25 @@ class Rewind {
           takenAt: this.request.checkpoint.takenAt,
           readAt: new Date(this.before + ORG_DATE_GRAIN_MS).toISOString(),
         },
+        (reason) => (this.setsUnread = reason),
       )
     ).filter((set) => this.confirmedSets.has(keyOf(set.id)));
     if (sets.length === 0) return deletes;
-    const handed = new Set(sets.map((set) => keyOf(set.id)));
-    this.confirmedSets = new Set([...this.confirmedSets].filter((key) => !handed.has(key)));
     let deletable: boolean;
     try {
       const described = (await this.org.describe(DUPLICATE_SET_OBJECT)) as
         | { deletable?: unknown }
         | undefined;
       deletable = described?.deletable !== false;
-    } catch {
+    } catch (err: unknown) {
+      if (mayPassByTheNextRun(err)) {
+        this.setsUnread = extractErrorMessage(err);
+        return deletes;
+      }
       deletable = false;
     }
+    const handed = new Set(sets.map((set) => keyOf(set.id)));
+    this.confirmedSets = new Set([...this.confirmedSets].filter((key) => !handed.has(key)));
     if (!deletable) {
       for (const key of handed) this.setsRefused.add(key);
       return deletes;
@@ -3361,9 +3376,13 @@ class Rewind {
         `Whether the ${DUPLICATE_SET_OBJECT} records its preview named are still in ` +
           `${this.request.orgName} could not be read (${extractErrorMessage(err)}).`,
       );
+      if (mayPassByTheNextRun(err)) this.setsUnread = extractErrorMessage(err);
       return undefined;
     }
-    if (left.length === 0) return undefined;
+    if (left.length === 0) {
+      this.setsUnread = undefined;
+      return undefined;
+    }
     const refused = left.filter((set) => this.setsRefused.has(keyOf(set.id))).length;
     const reporting = left.filter(
       (set) => !this.setsRefused.has(keyOf(set.id)) && set.items >= 2,

@@ -994,6 +994,40 @@ describe('SeedRunRemoval', () => {
     );
   });
 
+  it('goes on offering the sweep of a run whose sweep the network kept from reading all it looks at', () => {
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });
+    confirmRemoval();
+    answer('seed:remove', 'seed:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        sweep: {
+          status: 'partial',
+          objects: [],
+          unread: [
+            {
+              objectApiName: 'Note',
+              reason: 'socket hang up',
+              code: 'notAnswered',
+              said: 'socket hang up',
+              mayPass: true,
+            },
+          ],
+          handWork: [],
+        },
+      },
+    });
+    answer('seed:removal:info', 'seed:removal:info:response', { info: { ...KEPT, left: [] } });
+
+    expect(screen.getByTestId('forge-sweep-read-again')).toBeTruthy();
+    expect(screen.queryByTestId('seed-removal-sweep-left')).toBeNull();
+    fireEvent.click(screen.getByTestId('seed-removal-remove'));
+    expect((screen.getByTestId('seed-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
+      true,
+    );
+  });
+
   it('says a call no sweep looked through, and one the sweep settled', () => {
     render(<SeedRunRemoval runId="op-1" />);
     answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });

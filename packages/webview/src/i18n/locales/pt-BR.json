@@ -10299,7 +10299,10 @@
         "noSuchObject": "a org não tem esse objeto.",
         "tieUnread": "não foi possível ler para o que o campo {{field}} aponta entre os registros encontrados ({{said}}): o que só ele vincula fica como sem vínculo.",
         "tieUnreadAll": "não foi possível ler para o que os campos de pesquisa dele apontam entre os registros encontrados ({{said}}): o que só eles vinculam fica como sem vínculo.",
-        "overBound": "mais de {{bound}} registros criados pelo usuário da execução na janela: nenhum é excluído, porque são mais do que uma execução provoca."
+        "overBound": "mais de {{bound}} registros criados pelo usuário da execução na janela: nenhum é excluído, porque são mais do que uma execução provoca.",
+        "notAnswered": "a leitura dos registros dele ficou sem resposta ({{said}}): não se sabe o que ele contém.",
+        "childrenUnread": "não foi possível ler quais objetos dependem dos registros dele ({{said}}): eles não são examinados.",
+        "automatedUserUnread": "não foi possível ler o usuário Automated Process da org ({{said}}): o que ele criou não é examinado."
       },
       "refusalReason": {
         "undatedRun": "o destino não datou as gravações desta execução: não se sabe em que janela a automação dele gravou, e a varredura não exclui nada.",
@@ -10408,6 +10411,10 @@
       "resultAfterRemovalUnder_other": "{{formatted}} deles ao fim da remoção: a org não os tinha excluído junto com os registros da execução dos quais dependiam",
       "resultSuccessLeft": "O que a varredura excluiu não está mais em {{org}}; o que ela deixou continua lá, como dito abaixo.",
       "resultTookNothing": "A varredura não excluiu nada em {{org}}: o que ela encontrou continua lá, como dito abaixo.",
+      "resultNotAllRead": "A varredura não conseguiu ler tudo em {{org}}: o que ela não examinou está indicado abaixo.",
+      "readAgain": "O que não foi examinado pode conter registros que o destino criou para esta execução: quando {{org}} responder, peça de novo a exclusão com a varredura, que vai examiná-lo.",
+      "markNotRead_one": "{{formatted}} objeto que a última varredura não conseguiu ler",
+      "markNotRead_other": "{{formatted}} objetos que a última varredura não conseguiu ler",
       "leftLate_one": "{{formatted}} registro que chegou tarde ficou ({{objects}}).",
       "leftLate_other": "{{formatted}} registros que chegaram tarde ficaram ({{objects}}).",
       "leftUntied_one": "{{formatted}} registro sem vínculo com a execução ficou ({{objects}}).",

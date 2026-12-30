@@ -10299,7 +10299,10 @@
         "noSuchObject": "l'org n'a pas cet objet.",
         "tieUnread": "impossible de lire ce que son champ {{field}} désigne parmi les enregistrements trouvés ({{said}}) : ce que lui seul relie est laissé comme sans lien.",
         "tieUnreadAll": "impossible de lire ce que ses champs de référence désignent parmi les enregistrements trouvés ({{said}}) : ce qu'eux seuls relient est laissé comme sans lien.",
-        "overBound": "plus de {{bound}} enregistrements créés par l'utilisateur de l'exécution dans la plage horaire de celle-ci : aucun n'est supprimé, car c'est plus que ce que l'exécution entraîne d'ordinaire."
+        "overBound": "plus de {{bound}} enregistrements créés par l'utilisateur de l'exécution dans la plage horaire de celle-ci : aucun n'est supprimé, car c'est plus que ce que l'exécution entraîne d'ordinaire.",
+        "notAnswered": "la lecture de ses enregistrements est restée sans réponse ({{said}}) : ce qu'il contient n'est pas connu.",
+        "childrenUnread": "impossible de lire quels objets dépendent de ses enregistrements ({{said}}) : ils ne sont pas examinés.",
+        "automatedUserUnread": "impossible de lire l'utilisateur Automated Process de l'org ({{said}}) : ce qu'il a créé n'est pas examiné."
       },
       "refusalReason": {
         "undatedRun": "la cible n'a pas daté les écritures de cette exécution : la plage horaire où son automatisation a écrit est inconnue, et le balayage ne supprime rien.",
@@ -10408,6 +10411,10 @@
       "resultAfterRemovalUnder_other": "{{formatted}} d'entre eux une fois la suppression de l'exécution terminée : l'org ne les avait pas supprimés avec les enregistrements de l'exécution dont ils dépendaient",
       "resultSuccessLeft": "Ce que le balayage a supprimé n'est plus dans {{org}} ; ce qu'il a laissé reste, comme dit ci-dessous.",
       "resultTookNothing": "Le balayage n'a rien supprimé dans {{org}} : ce qu'il a trouvé y reste, comme dit ci-dessous.",
+      "resultNotAllRead": "Le balayage n'a pas pu tout lire dans {{org}} : ce qu'il n'a pas examiné est nommé ci-dessous.",
+      "readAgain": "Ce qui n'a pas été examiné peut contenir des enregistrements que la cible a créés pour cette exécution : quand {{org}} répondra, demandez de nouveau la suppression avec son balayage, qui l'examinera.",
+      "markNotRead_one": "{{formatted}} objet que le dernier balayage n'a pas pu lire",
+      "markNotRead_other": "{{formatted}} objets que le dernier balayage n'a pas pu lire",
       "leftLate_one": "{{formatted}} enregistrement arrivé tard reste ({{objects}}).",
       "leftLate_other": "{{formatted}} enregistrements arrivés tard restent ({{objects}}).",
       "leftUntied_one": "{{formatted}} enregistrement sans lien avec l'exécution reste ({{objects}}).",

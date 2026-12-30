@@ -26,6 +26,8 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { isArticleVersionObject } from '../../core/common/articleReads.js';
 import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { networkFailureOf } from '../../core/common/isNetworkError.js';
+import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import { limitSplitting, type LimitSplitting } from '../../core/common/governorLimit.js';
 import { OrgClock, secondOf } from '../../core/common/orgClock.js';
 import {
@@ -143,6 +145,7 @@ import {
 import {
   DUPLICATE_SET_OBJECT,
   duplicateSetsRead,
+  stopUnlessSetsRead,
   modifiedOf,
   type DuplicateSetRead,
 } from './duplicateRecordSets.js';
@@ -2512,7 +2515,7 @@ export async function removeRunRecords(
     if (
       sets.length > 0 &&
       !records.objects.some((object) => object.objectApiName === DUPLICATE_SET_OBJECT) &&
-      (await deletable(session, DUPLICATE_SET_OBJECT))
+      (await deletable(session, DUPLICATE_SET_OBJECT, stopUnlessSetsRead))
     ) {
       copies.push({ objectApiName: DUPLICATE_SET_OBJECT, copies: sets });
       for (const set of sets) {
@@ -4503,7 +4506,13 @@ async function setsOfParts(
   const sets = new Map<string, SetOfThePart>();
   const written = writtenIn(spans);
   for (const made of written) {
-    const run = { has: (key: string) => records.has(key), start: made.start, end: made.end, user };
+    const run = {
+      has: (key: string) => records.has(key),
+      start: made.start,
+      end: made.end,
+      user,
+      unread: stopUnlessSetsRead,
+    };
     for (const set of await duplicateSetsRead(org, run)) {
       if (sets.has(set.id)) continue;
       let during = made;
@@ -4585,12 +4594,17 @@ async function platformCopiesOf(
   return taken;
 }
 
-/** Whether the describe of an object says the user may delete its records; not described, no. */
-async function deletable(org: RemovalOrg, objectApiName: string): Promise<boolean> {
+/** Whether the describe of an object says the user may delete its records; not described, no, `unread` told why. */
+async function deletable(
+  org: RemovalOrg,
+  objectApiName: string,
+  unread?: (err: unknown) => void,
+): Promise<boolean> {
   try {
     const described = describedObjectSchema.safeParse(await org.describe(objectApiName));
     return described.success && described.data.deletable !== false;
-  } catch {
+  } catch (err: unknown) {
+    unread?.(err);
     return false;
   }
 }
@@ -6072,6 +6086,8 @@ class DependentsCheck {
       ...(relationship.personContacts ? [PERSON_ACCOUNT_FLAG, ACCOUNT_DATED] : []),
     ]);
     let tried = this.datesKept.get(child) ?? DATES_KEPT_FROM.get(child) ?? 0;
+    /** What the last read failed with, when the next one may be answered. */
+    let cut: unknown;
     while (tried < DEPENDENT_DATE_COLUMNS.length) {
       // Each once, a post being told the run's by a date it is read with
       // anyway: the org refuses a read that names a column twice.
@@ -6083,6 +6099,9 @@ class DependentsCheck {
             `WHERE ${field} IN (${list}) LIMIT ${DEPENDENTS_READ_LIMIT}`,
         );
       } catch (err: unknown) {
+        cut = mayPassByTheNextRun(err) ? err : undefined;
+        // The network lost, no fewer columns are read either.
+        if (networkFailureOf(err) !== undefined) break;
         // Told without its account's date: judged by the contact's own.
         if (columns.delete(ACCOUNT_DATED)) continue;
         // What people answered a post with, refused: told without it.
@@ -6143,7 +6162,19 @@ class DependentsCheck {
       goes: [],
       inPlace: [],
       contactChanged: [],
-      unchecked: !relationship.restricted,
+      // The org never lets some relationships be read by the record, a file's
+      // sharing among them, and the records go all the same. A read the
+      // network cut says nothing of the relationship: what a person hung
+      // from the records since would go along unseen, and they are kept.
+      ...(cut === undefined
+        ? { unchecked: !relationship.restricted }
+        : {
+            unchecked: false,
+            unread: {
+              keys: chunk.map(recordKey),
+              reason: dependentsUnreadWords(child, extractErrorMessage(cut)),
+            },
+          }),
     };
   }
 
@@ -6724,8 +6755,8 @@ class DependentsCheck {
    * "Deleting an EmailMessage record automatically deletes the associated
    * Task" (Salesforce Help, knowledge article 000384885), the one the email
    * names, and no relationship lists it. A task someone changed since the run
-   * was kept, and went with its email all the same. Unread, the emails are
-   * sent.
+   * was kept, and went with its email all the same. Refused the read, the
+   * emails are sent; cut by the network, they are kept, their tasks unknown.
    */
   private async emailsOfTasksHeld(
     candidates: readonly string[],
@@ -6750,8 +6781,10 @@ class DependentsCheck {
         this.holdByRun(verdict, recordKey(email), recordKey(String(task.Id)));
         verdict.holders.add(TASK);
       }
-    } catch {
-      // Unread: see above.
+    } catch (err: unknown) {
+      if (!mayPassByTheNextRun(err)) return;
+      for (const id of candidates) this.holdUnread(verdict, recordKey(id));
+      verdict.reason ??= dependentsUnreadWords(TASK, extractErrorMessage(err));
     }
   }
 

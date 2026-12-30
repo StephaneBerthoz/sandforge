@@ -1326,7 +1326,7 @@ export class SeedRemovalHandler implements DomainHandler {
       await sweepParts?.ask();
       const org = dates.watching(removalOrg(conn, 'seed:remove'));
       // Read before the first delete: the items that name them go with the records.
-      const duplicateSets = await duplicateSetsOfRemoval(org, run.created);
+      const duplicateSets = await duplicateSetsOfRemoval(org, run.created, { toDelete: true });
       // Asked to mute, the removal reads what its deletes fire, what the sweep
       // deletes among them, plans the mute from it, and takes the lease before
       // its first delete; it is given back as the removal ends, whatever it

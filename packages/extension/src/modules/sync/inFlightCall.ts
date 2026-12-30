@@ -577,6 +577,9 @@ const UNREAD_AS: Readonly<Record<ForgeSweepUnreadCode, 'never' | 'failed' | 'rea
   flagUnread: 'failed',
   tieUnread: 'read',
   overBound: 'read',
+  notAnswered: 'failed',
+  childrenUnread: 'read',
+  automatedUserUnread: 'read',
 };
 
 /** The entry of `object` among those a sweep could not look at, when it stands for `as`. */

@@ -45,16 +45,12 @@ import { notesFileOf, storageWrittenDirIn } from '../../src/modules/forge/storag
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
 import { handWorkCounts } from '../../src/modules/forge/handWorkOfCalls.js';
 import { openWritesOfClone } from '../../src/modules/forge/clonesBeside.js';
-import {
-  spansMeet,
-  withLastCall,
-  type Span,
-  type UnansweredWrite,
-} from '../../src/modules/forge/runsBesideCalls.js';
+import { spansMeet, withLastCall, type Span, type UnansweredWrite } from '../../src/modules/forge/runsBesideCalls.js';
 import { filesNotRead, keptRunsRead, runNotRead } from '../../src/modules/forge/runsNotRead.js';
 import { runsBesideWords } from '../../src/modules/forge/runsBesideWords.js';
 import { callRecordLines, callWindowLines, recordLines, recordNamed } from './recordLines.js';
 import { actionOfRun, openWritesOf } from '../../src/modules/sync/openWrites.js';
+import { unfinishedWords } from '../../src/modules/forge/sweepReads.js';
 import {
   SWEEP_LEAD_MS,
   SWEEP_LOOK_BOUND,
@@ -780,12 +776,20 @@ function sweepGapLines(listing: Pick<ForgeSweepListing, 'automationGaps'>): stri
   ];
 }
 
-/** What a sweep could not look at, the hand work that refuses it, and what it leaves whatever it is asked. */
+/**
+ * What a sweep could not look at, with what to do when another may, the hand
+ * work that refuses it, and what it leaves whatever it is asked.
+ */
 function sweepNoteLines(
-  listing: Pick<ForgeSweepListing, 'unread' | 'handWork' | 'leftInPlace'>,
+  listing: Pick<
+    ForgeSweepListing,
+    'unread' | 'handWork' | 'leftInPlace' | 'refusal' | 'automationGaps'
+  >,
 ): string[] {
+  const unfinished = unfinishedWords(listing);
   return [
     ...listing.unread.map((unread) => `  not looked at: ${unread.objectApiName}: ${unread.reason}`),
+    ...(unfinished !== undefined ? [`  ${unfinished}`] : []),
     ...listing.handWork.map(
       (count) =>
         "  created by the run's user in the window, tied to nothing of the run: " +

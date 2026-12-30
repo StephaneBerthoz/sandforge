@@ -2298,7 +2298,13 @@ export type ForgeSweepUnreadCode =
   | 'flagUnread'
   | 'noSuchObject'
   | 'tieUnread'
-  | 'overBound';
+  | 'overBound'
+  /** No answer came to its read, or none that stays: `said` is what was said in its place. */
+  | 'notAnswered'
+  /** Which objects hang from its records could not be read: none of them is looked at. */
+  | 'childrenUnread'
+  /** Which user the org's asynchronous automation runs as could not be read. */
+  | 'automatedUserUnread';
 
 /** An object a sweep could not look at, and why, in the org's words or the sweep's. */
 export interface ForgeSweepUnread {
@@ -2314,8 +2320,14 @@ export interface ForgeSweepUnread {
    * every lookup of the object, its describe unread.
    */
   field?: string;
-  /** What the org answered as `tieUnread` was read. */
+  /** What the org, or the network, answered as it was read; absent of a reason that quotes none. */
   said?: string;
+  /**
+   * Set when the read failed for a reason that may pass, a connection cut
+   * among them: what the object holds is not known, and the sweep is not
+   * finished (`ForgeSweepResult.status` is no success then).
+   */
+  mayPass?: true;
   /**
    * Of `tieUnread`, the objects of which a record found may be the run's by
    * the lookup it names: the object that lookup points at, and those whose
@@ -2412,6 +2424,11 @@ export interface ForgeSweepAutomationGaps {
   triggers: number;
   /** Why the target's automation could not be read at all, when it could not. */
   error?: string;
+  /**
+   * Set when that is for a reason that may pass, a connection cut among them:
+   * another sweep may read it, and this one is not finished.
+   */
+  mayPass?: true;
 }
 
 /**
@@ -2566,6 +2583,12 @@ export interface ForgeSweepWouldEnd {
     > &
       Partial<Pick<ForgeSweepObjectResult, 'refused'>>
   >;
+  /**
+   * What the sweep could not read for a reason that may pass
+   * (`ForgeSweepUnread.mayPass`): the objects, and the target's automation in
+   * words. Another read may tell of them. Absent when none.
+   */
+  notRead?: string[];
 }
 
 /**
@@ -2771,6 +2794,12 @@ export interface ForgeSweepMark {
   keptChangedDuring?: number;
   /** Records the org refused the last sweep. */
   refused: number;
+  /**
+   * How many objects the last sweep could not read for a reason that may
+   * pass, a connection cut among them, the target's automation counted as
+   * one: a sweep again may find records in them. Absent when there were none.
+   */
+  notRead?: number;
   /**
    * Who was the last to modify what the first of them found, counted before
    * it took any: what is left is what the sweeps kept, or were refused, and

@@ -37,6 +37,8 @@
  * the contact and the removal the account: neither read it as its own.
  */
 
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { isPassingFailure, mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import type { PlatformCopy } from './quoteSyncCopies.js';
@@ -109,6 +111,13 @@ export interface DuplicateSetsRun {
    * org at the checkpoint, which never holds one.
    */
   madeFrom?: number;
+  /**
+   * Told what the read of the sets, or of their items, failed with, when the
+   * next one may be answered. Not told of an org without duplicate
+   * management, nor of a user who may not read them: none is found then, and
+   * none ever would. What it throws, the read throws.
+   */
+  unread?: (err: unknown) => void;
 }
 
 /** A set of the run, as read: when it was made and last modified, and by whom. */
@@ -126,6 +135,22 @@ export interface DuplicateSetRead {
    * restamps a set as it reports a record into it. Absent when it holds none.
    */
   itemsMade?: number;
+}
+
+/**
+ * Stop a removal that has written nothing yet when the network, or an org
+ * that is unavailable for a while, cut its read of the sets: once its records
+ * are deleted, the sets they left are told by nothing but who last modified
+ * them, and it would end a success with them in the org. Asked again, it
+ * reads them. Any other failure tells none: the removal goes without them.
+ */
+export function stopUnlessSetsRead(err: unknown): void {
+  if (!isPassingFailure(err)) return;
+  throw new Error(
+    'What the duplicate rules of the target reported of these records could not be read ' +
+      `(${extractErrorMessage(err)}): nothing was deleted. Delete them again once the org answers.`,
+    { cause: err },
+  );
 }
 
 /**
@@ -158,6 +183,10 @@ export async function duplicateSetsRead(
   ) {
     return [];
   }
+  const none = (err: unknown): DuplicateSetRead[] => {
+    if (mayPassByTheNextRun(err)) run.unread?.(err);
+    return [];
+  };
   let sets: Array<Record<string, unknown>>;
   try {
     sets = await everyRowOf(
@@ -166,9 +195,9 @@ export async function duplicateSetsRead(
         `WHERE CreatedDate >= ${soqlDate(madeFrom)} ` +
         `AND CreatedDate <= ${soqlDate(run.end + MADE_WITHIN_MS)} LIMIT ${READ_LIMIT}`,
     );
-  } catch {
+  } catch (err: unknown) {
     // An org without duplicate management, or a user who may not read them.
-    return [];
+    return none(err);
   }
   const ids = sets.flatMap((row) => (typeof row.Id === 'string' ? [row.Id] : []));
   if (ids.length === 0) return [];
@@ -205,8 +234,8 @@ export async function duplicateSetsRead(
         }
       }
     }
-  } catch {
-    return [];
+  } catch (err: unknown) {
+    return none(err);
   }
   const user = run.user !== undefined ? recordKey(run.user) : undefined;
   /**

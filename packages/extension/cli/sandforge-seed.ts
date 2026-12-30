@@ -4031,7 +4031,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // and so are those its deletes leave empty, whoever the run wrote as: read
   // before the first delete, the items that name them going with the records.
   const removalTarget = givenBackHere(dates.watching(removalOrg(conn, 'sandforge seed --remove')));
-  const duplicateSets = await duplicateSetsOfRemoval(removalTarget, run.created);
+  const duplicateSets = await duplicateSetsOfRemoval(removalTarget, run.created, {
+    toDelete: true,
+  });
   const removed = [...new Set(plan.map(({ objectApiName }) => objectApiName))];
   const steps: ForgeRemovalSteps = removalStepsWithSweep(
     {

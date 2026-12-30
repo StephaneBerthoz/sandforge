@@ -36,6 +36,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RewindDiff } from '@sandforge/shared';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   DUPLICATE_SET_OBJECT,
   duplicateSetsRead,
@@ -81,11 +82,13 @@ export interface SetsOrg {
  * them, read now: none when the org would not say.
  *
  * @param span - The checkpoint's end (T1), and the read the rewind acts on (Tr).
+ * @param unread - Told why they could not be read, when the next read may be answered.
  */
 export async function rewindDuplicateSets(
   org: SetsOrg,
   deleting: { has(key: string): boolean },
   span: { takenAt: string; readAt: string },
+  unread: (reason: string) => void,
 ): Promise<DuplicateSetRead[]> {
   const t1 = Date.parse(span.takenAt);
   const tr = Date.parse(span.readAt);
@@ -96,6 +99,7 @@ export async function rewindDuplicateSets(
     start: madeFrom,
     end: tr,
     madeFrom,
+    unread: (err) => unread(extractErrorMessage(err)),
   });
 }
 
@@ -107,13 +111,14 @@ export async function rewindDuplicateSets(
  *
  * A set names a record through an item, made with the set: read only of the
  * objects under whose records to delete the diff found items created since
- * ({@link ITEM_OBJECT}). Of the others, nothing is asked of the org.
+ * ({@link ITEM_OBJECT}). Of the others, nothing is asked of the org. A read
+ * the network cut names the sets unread, as an object of the checkpoint is.
  *
  * @returns How many sets it named.
  */
 export async function nameDuplicateSets(
   org: SetsOrg,
-  diff: Pick<RewindDiff, 'objects' | 'readAt'>,
+  diff: Pick<RewindDiff, 'objects' | 'readAt' | 'unread'>,
   previewDir: string,
   takenAt: string,
 ): Promise<number> {
@@ -135,6 +140,7 @@ export async function nameDuplicateSets(
     org,
     { has: (key) => [...keys.values()].some((held) => held.has(key)) },
     { takenAt, readAt: diff.readAt },
+    (reason) => diff.unread.push({ objectApiName: DUPLICATE_SET_OBJECT, reason }),
   );
   if (sets.length === 0) return 0;
   for (const object of diff.objects) {

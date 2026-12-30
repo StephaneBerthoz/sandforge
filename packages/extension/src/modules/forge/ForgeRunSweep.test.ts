@@ -300,8 +300,9 @@ describe('sweepAutomationOf', () => {
   it('says why when the automation could not be read at all', () => {
     expect(sweepAutomationOf({ error: 'REQUEST_LIMIT_EXCEEDED' })).toEqual({
       creates: [],
-      gaps: { flowsNotRead: 0, triggers: 0, error: 'REQUEST_LIMIT_EXCEEDED' },
+      gaps: { flowsNotRead: 0, triggers: 0, error: 'REQUEST_LIMIT_EXCEEDED', mayPass: true },
     });
+    expect(sweepAutomationOf({ error: 'INSUFFICIENT_ACCESS' }).gaps).not.toHaveProperty('mayPass');
   });
 });
 
@@ -1770,6 +1771,7 @@ describe('listSweep', () => {
         '(UNKNOWN_EXCEPTION: Contact): what only they tie is left as tied to nothing.',
       code: 'tieUnread',
       said: 'UNKNOWN_EXCEPTION: Contact',
+      mayPass: true,
       mayTie: expect.arrayContaining(['Lead']),
     });
   });
@@ -2195,6 +2197,173 @@ describe('sweepRunRecords', () => {
         bound: SWEEP_OBJECT_BOUND,
       },
     ]);
+  });
+});
+
+describe('a sweep whose reads the network cuts', () => {
+  /** What node-fetch throws of a connection closed before its answer. */
+  const hangUp = () =>
+    Object.assign(new Error('request to https://org.invalid/ failed, reason: socket hang up'), {
+      code: 'ECONNRESET',
+    });
+
+  /** The org after a run, with an email and a note its automation made on the run's case. */
+  function withEmailAndNote(): TiedOrg {
+    const org = orgAfterRun();
+    org.shape('EmailMessage', { references: { ParentId: ['Case'] } });
+    org.shape('Note', { references: { ParentId: ['Case'] } });
+    org.add('EmailMessage', {
+      ...rec(id('02s', 1), 'Case received', RUN_USER, DURING),
+      ParentId: id('500', 1),
+    });
+    org.add('Note', {
+      ...rec(id('002', 1), 'Follow up', RUN_USER, DURING),
+      ParentId: id('500', 1),
+    });
+    return org;
+  }
+
+  it('reads the objects whose count was lost with the call it went in, and takes what they hold', async () => {
+    const org = withEmailAndNote();
+    org.counts = async (statements) =>
+      statements.map((soql) =>
+        /FROM (EmailMessage|Note) /.test(soql)
+          ? { reason: 'socket hang up', mayPass: true }
+          : org.answer(soql).totalSize,
+      );
+
+    const result = await sweepRunRecords(org, input(), NO_SPANS);
+
+    expect(org.ids('EmailMessage')).toEqual([]);
+    expect(org.ids('Note')).toEqual([]);
+    expect(result).toMatchObject({ status: 'success', unread: [] });
+  });
+
+  it('reads once more, after the others, an object whose read was cut, and takes what it holds', async () => {
+    const org = withEmailAndNote();
+    const query = org.query.bind(org);
+    let cuts = 1;
+    org.query = async (soql) => {
+      if (/^SELECT Id,.* FROM EmailMessage /.test(soql) && cuts-- > 0) throw hangUp();
+      return query(soql);
+    };
+
+    const result = await sweepRunRecords(org, input(), NO_SPANS);
+
+    expect(org.ids('EmailMessage')).toEqual([]);
+    expect(result).toMatchObject({ status: 'success', unread: [] });
+  });
+
+  it('ends partial, never a success, while an object it could not read may hold records of the run', async () => {
+    const org = withEmailAndNote();
+    const query = org.query.bind(org);
+    const asked: string[] = [];
+    org.query = async (soql) => {
+      const cut = /^SELECT Id,.* FROM (EmailMessage|Note) /.exec(soql);
+      if (cut) {
+        asked.push(cut[1]);
+        throw hangUp();
+      }
+      return query(soql);
+    };
+
+    const listing = await listSweep(org, input(), [], {});
+    const seen = asked.splice(0);
+    const result = await sweepRunRecords(org, input(), NO_SPANS);
+
+    const notAnswered = {
+      reason: expect.stringContaining('socket hang up'),
+      code: 'notAnswered',
+      said: 'socket hang up',
+      mayPass: true,
+    };
+    const unread = [
+      { objectApiName: 'EmailMessage', ...notAnswered },
+      { objectApiName: 'Note', ...notAnswered },
+    ];
+    expect(listing.unread).toEqual(unread);
+    expect(listing.wouldEnd).toEqual({ status: 'partial', notRead: ['EmailMessage', 'Note'] });
+    expect(result).toMatchObject({ status: 'partial', unread });
+    // Once the network did not answer the first of them again, the other is not asked.
+    expect(seen).toEqual(['EmailMessage', 'Note', 'EmailMessage']);
+    expect(sweepMarkOf(result, '2026-07-20T10:00:00.000Z')).toMatchObject({ notRead: 2 });
+  });
+
+  it('ends a success with an object the org refuses to read, which no other sweep would', async () => {
+    const org = withEmailAndNote();
+    const describe = org.describe.bind(org);
+    org.describe = async (name) => {
+      if (name === 'EmailMessage') throw new Error('INSUFFICIENT_ACCESS: EmailMessage');
+      return describe(name);
+    };
+
+    const result = await sweepRunRecords(org, input(), NO_SPANS);
+
+    expect(result).toMatchObject({
+      status: 'success',
+      unread: [{ objectApiName: 'EmailMessage', reason: 'INSUFFICIENT_ACCESS: EmailMessage' }],
+    });
+    expect(sweepMarkOf(result, '2026-07-20T10:00:00.000Z')).not.toHaveProperty('notRead');
+  });
+
+  it('says the objects under a record of the run it could not list, and ends partial', async () => {
+    const org = orgAfterRun();
+    const describe = org.describe.bind(org);
+    let cuts = 1;
+    org.describe = async (name) => {
+      if (name === 'Contact' && cuts-- > 0) throw hangUp();
+      return describe(name);
+    };
+
+    const result = await sweepRunRecords(org, input(), NO_SPANS);
+
+    expect(result).toMatchObject({
+      status: 'partial',
+      unread: [{ objectApiName: 'Contact', code: 'childrenUnread', mayPass: true }],
+    });
+  });
+
+  it('says it when it could not read which user the automation runs as, and ends partial', async () => {
+    const org = orgAfterRun();
+    const query = org.query.bind(org);
+    org.query = async (soql) => {
+      if (soql.includes("UserType = 'AutomatedProcess'")) throw hangUp();
+      return query(soql);
+    };
+
+    expect(await sweepRunRecords(org, input(), NO_SPANS)).toMatchObject({
+      status: 'partial',
+      unread: [{ objectApiName: 'User', code: 'automatedUserUnread', mayPass: true }],
+    });
+  });
+
+  it('says the duplicate record sets of what it took when their read was cut, and ends partial', async () => {
+    const org = orgAfterRun();
+    org.add('Task', onCase(1, 'Welcome call'));
+    const query = org.query.bind(org);
+    org.query = async (soql) => {
+      if (soql.includes('FROM DuplicateRecordSet')) throw hangUp();
+      return query(soql);
+    };
+
+    expect(await sweepRunRecords(org, input(), NO_SPANS)).toMatchObject({
+      status: 'partial',
+      objects: [{ objectApiName: 'Task', deleted: 1 }],
+      unread: [{ objectApiName: 'DuplicateRecordSet', code: 'notAnswered', mayPass: true }],
+    });
+  });
+
+  it('ends partial when what the target runs could not be read for the network', async () => {
+    const { creates, gaps } = sweepAutomationOf({ error: 'socket hang up' });
+    expect(gaps).toMatchObject({ error: 'socket hang up', mayPass: true });
+
+    const result = await sweepRunRecords(
+      orgAfterRun(),
+      input({ automation: { creates, ...(gaps ? { gaps } : {}) } }),
+      NO_SPANS,
+    );
+
+    expect(result.status).toBe('partial');
   });
 });
 

@@ -440,7 +440,7 @@ export function compositeReader(
         describes.unshift(...asks);
         return;
       }
-      const reason = new Error(extractErrorMessage(err));
+      const reason = new Error(extractErrorMessage(err), { cause: err });
       for (const lane of queries) answerLane(lane, reason);
       for (const ask of asks) ask.settle.reject(reason);
       return;
@@ -504,7 +504,7 @@ export function compositeReader(
             : await conn.queryMore(ask.path);
         answerLane(lane, pageOf(page) ?? new Error('The org answered a query with no page'));
       } catch (err: unknown) {
-        answerLane(lane, new Error(extractErrorMessage(err)));
+        answerLane(lane, new Error(extractErrorMessage(err), { cause: err }));
       }
     }
     for (const ask of asks) {
@@ -521,7 +521,7 @@ export function compositeReader(
           (body === undefined || body === null || body === '');
         ask.settle.resolve(unchanged ? { notModified: true } : { body });
       } catch (err: unknown) {
-        ask.settle.reject(new Error(extractErrorMessage(err)));
+        ask.settle.reject(new Error(extractErrorMessage(err), { cause: err }));
       }
     }
   };
@@ -536,7 +536,7 @@ export function compositeReader(
       else await sendAlone(queries, asks);
     } catch (err: unknown) {
       // Nothing was sent: the call could not even be written.
-      const reason = new Error(extractErrorMessage(err));
+      const reason = new Error(extractErrorMessage(err), { cause: err });
       for (const lane of queries) if (lane.state === 'sent') answerLane(lane, reason);
       for (const ask of asks) ask.settle.reject(reason);
     } finally {
@@ -670,7 +670,7 @@ export function compositeReader(
           url: `/services/data/v${conn.version}/tooling/query?q=${encodeURIComponent(soql)}`,
         });
       } catch (err: unknown) {
-        throw new Error(extractErrorMessage(err));
+        throw new Error(extractErrorMessage(err), { cause: err });
       }
       const page = pageOf(body);
       if (!page) throw new Error('The org answered a Tooling API query with no page');

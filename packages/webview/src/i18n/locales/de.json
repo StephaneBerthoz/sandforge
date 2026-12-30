@@ -10299,7 +10299,10 @@
         "noSuchObject": "Die Org hat kein solches Objekt.",
         "tieUnread": "Worauf sein Feld {{field}} unter den gefundenen Datensätzen verweist, konnte nicht gelesen werden ({{said}}): Was nur dieses Feld verbindet, bleibt als unverbunden stehen.",
         "tieUnreadAll": "Worauf seine Nachschlagefelder unter den gefundenen Datensätzen verweisen, konnte nicht gelesen werden ({{said}}): Was nur diese Felder verbinden, bleibt als unverbunden stehen.",
-        "overBound": "Mehr als {{bound}} Datensätze, die der Benutzer des Laufs im Zeitfenster erstellt hat: Keiner wird gelöscht, denn so viele Nebenwirkungen hat ein Lauf nicht."
+        "overBound": "Mehr als {{bound}} Datensätze, die der Benutzer des Laufs im Zeitfenster erstellt hat: Keiner wird gelöscht, denn so viele Nebenwirkungen hat ein Lauf nicht.",
+        "notAnswered": "Das Lesen seiner Datensätze blieb ohne Antwort ({{said}}): Was es enthält, ist nicht bekannt.",
+        "childrenUnread": "Welche Objekte an seinen Datensätzen hängen, konnte nicht gelesen werden ({{said}}): Sie werden nicht angesehen.",
+        "automatedUserUnread": "Der Benutzer Automated Process der Org konnte nicht gelesen werden ({{said}}): Was er erstellt hat, wird nicht angesehen."
       },
       "refusalReason": {
         "undatedRun": "Das Ziel hat die Schreibvorgänge dieses Laufs nicht datiert: Das Zeitfenster, in dem seine Automatisierung geschrieben hat, ist unbekannt, und das Aufräumen löscht nichts.",
@@ -10408,6 +10411,10 @@
       "resultAfterRemovalUnder_other": "{{formatted}} davon nach dem Entfernen: die Org hatte sie nicht mit den Datensätzen des Laufs mitgelöscht, an denen sie hingen",
       "resultSuccessLeft": "Was das Aufräumen gelöscht hat, ist nicht mehr in {{org}}; was es gelassen hat, bleibt, wie unten angegeben.",
       "resultTookNothing": "Das Aufräumen hat in {{org}} nichts gelöscht: Was es gefunden hat, bleibt, wie unten angegeben.",
+      "resultNotAllRead": "Das Aufräumen konnte in {{org}} nicht alles lesen: Was es nicht angesehen hat, ist unten genannt.",
+      "readAgain": "Was nicht angesehen wurde, kann Datensätze enthalten, die das Ziel für diesen Lauf erstellt hat: Sobald {{org}} antwortet, starten Sie das Löschen mit dem Aufräumen erneut, dann wird es angesehen.",
+      "markNotRead_one": "{{formatted}} Objekt, das das letzte Aufräumen nicht lesen konnte",
+      "markNotRead_other": "{{formatted}} Objekte, die das letzte Aufräumen nicht lesen konnte",
       "leftLate_one": "{{formatted}} spät gekommener Datensatz bleibt ({{objects}}).",
       "leftLate_other": "{{formatted}} spät gekommene Datensätze bleiben ({{objects}}).",
       "leftUntied_one": "{{formatted}} Datensatz ohne Verbindung zum Lauf bleibt ({{objects}}).",

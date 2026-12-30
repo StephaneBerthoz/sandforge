@@ -138,6 +138,18 @@ describe('sweepListLeaves', () => {
     expect(sweepListStaysLine({ ...LISTING, wouldEnd: { status: 'success' } })).toBeUndefined();
   });
 
+  it('is true of one that could not read all it looks at, and says what to do', () => {
+    const cut: ForgeSweepListing = {
+      ...LISTING,
+      wouldEnd: { status: 'partial', notRead: ['EmailMessage', 'Note'] },
+    };
+    expect(sweepListLeaves(cut)).toBe(true);
+    expect(sweepListStaysLine(cut)).toBe(
+      'a sweep asked so would end partial, exit 3: it could not read all it looks at ' +
+        '(EmailMessage, Note): run the same command again once the org answers',
+    );
+  });
+
   it('is true of one that would keep some, and says so; of one refused, whose list said why', () => {
     const keeps: ForgeSweepListing = {
       ...LISTING,

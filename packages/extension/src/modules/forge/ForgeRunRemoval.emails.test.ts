@@ -135,6 +135,24 @@ describe('the emails of a run whose task someone changed since', () => {
     expect([...org.all('Task'), ...org.all('EmailMessage'), ...org.all('Case')]).toEqual([]);
   });
 
+  it('stay when the network cuts the read of the tasks they name', async () => {
+    const org = emailsOfTheRun(CHANGED);
+    const query = org.query.bind(org);
+    org.query = async (soql) => {
+      if (/^SELECT Id, ActivityId FROM EmailMessage/.test(soql)) throw new Error('socket hang up');
+      return query(soql);
+    };
+
+    const { objects } = await removeRunRecords(org, PLAN, OPTIONS);
+
+    expect(saidOf(objects, 'EmailMessage')).toMatchObject({
+      deleted: 0,
+      keptDependents: 2,
+      heldUnread: 2,
+    });
+    expect(idsOf(org, 'Task')).toEqual([task(1)]);
+  });
+
   it('go where the org does not say which task they name', async () => {
     const org = emailsOfTheRun();
     org.missingFields.set('EmailMessage', new Set(['ActivityId']));

@@ -632,6 +632,40 @@ describe('SyncRunRemoval', () => {
     expect(screen.getByTestId('sync-removal-remove')).toBeTruthy();
   });
 
+  it('goes on offering the sweep of a run whose sweep the network kept from reading all it looks at', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });
+    confirmRemoval();
+    answer('sync:remove', 'sync:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        sweep: {
+          status: 'partial',
+          objects: [],
+          unread: [
+            {
+              objectApiName: 'Note',
+              reason: 'socket hang up',
+              code: 'notAnswered',
+              said: 'socket hang up',
+              mayPass: true,
+            },
+          ],
+          handWork: [],
+        },
+      },
+    });
+    answer('sync:removal:info', 'sync:removal:info:response', { info: { ...KEPT, left: [] } });
+
+    expect(screen.getByTestId('forge-sweep-read-again')).toBeTruthy();
+    expect(screen.queryByTestId('sync-removal-sweep-left')).toBeNull();
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+    expect((screen.getByTestId('sync-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
+      true,
+    );
+  });
+
   it('says no record created is left when only a value it could not give back is', () => {
     render(<SyncRunRemoval runId="run-1" />);
     answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });

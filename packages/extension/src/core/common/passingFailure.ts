@@ -24,6 +24,9 @@ export function isExpiredCursor(err: unknown): boolean {
   );
 }
 
+/** What an org that is unavailable for a while answers with; jsforce names an answer with no body by its status. */
+const UNAVAILABLE = ['SERVER_UNAVAILABLE', 'ERROR_HTTP_502', 'ERROR_HTTP_503', 'ERROR_HTTP_504'];
+
 /**
  * Whether a read failed for a reason that may be gone a moment later: the
  * connection dropped or timed out (`isNetworkError`), or the org said it was
@@ -32,7 +35,7 @@ export function isExpiredCursor(err: unknown): boolean {
 export function isPassingFailure(err: unknown): boolean {
   if (isNetworkError(err)) return true;
   const { errorCode, statusCode } = (err ?? {}) as { errorCode?: unknown; statusCode?: unknown };
-  if (errorCode === 'SERVER_UNAVAILABLE') return true;
+  if (typeof errorCode === 'string' && UNAVAILABLE.includes(errorCode)) return true;
   if (statusCode === 502 || statusCode === 503 || statusCode === 504) return true;
   return extractErrorMessage(err).includes('SERVER_UNAVAILABLE');
 }

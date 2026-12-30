@@ -57,7 +57,7 @@ import {
   type RemovalOrg,
   type RemovalPreviewObject,
 } from '../forge/ForgeRunRemoval.js';
-import { DUPLICATE_SET_OBJECT } from '../forge/duplicateRecordSets.js';
+import { DUPLICATE_SET_OBJECT, stopUnlessSetsRead } from '../forge/duplicateRecordSets.js';
 import { aheadAt, type ClockReading } from '../sync/clockReadings.js';
 import {
   SWEEP_LEAD_MS,
@@ -292,10 +292,15 @@ export type RecordGoes = 'goes' | 'may' | 'stays';
  * taken once the lease was given back, and read on the run's objects alone
  * for a run that kept no user, a trigger on the sets ran on each, unasked
  * and unmuted.
+ *
+ * @param options.toDelete - Whether the deletes follow, not a preview or a
+ *   question: a read the network cut then stops the removal before the first
+ *   (`stopUnlessSetsRead`), the items that name the sets going with its records.
  */
 export async function duplicateSetsOfRemoval(
   org: RemovalOrg,
   created: Created,
+  { toDelete = false }: { toDelete?: boolean } = {},
 ): Promise<DuplicateSetsOfRemoval> {
   const unread = (err: unknown): EmptyDuplicateSets => ({
     note:
@@ -316,6 +321,7 @@ export async function duplicateSetsOfRemoval(
       }
     }
   } catch (err: unknown) {
+    if (toDelete) stopUnlessSetsRead(err);
     const why = extractErrorMessage(err);
     return {
       objects: [],
@@ -371,7 +377,27 @@ export async function duplicateSetsOfRemoval(
           for (const item of items) held.add(String(item.DuplicateRecordSetId));
         }
       } catch (err: unknown) {
-        return unread(err);
+        // Which of them the deletes emptied is not known: every one stays,
+        // and is said so, with what to do of it.
+        return {
+          object: {
+            objectApiName: DUPLICATE_SET_OBJECT,
+            planned: left.length,
+            deleted: 0,
+            alreadyGone: 0,
+            keptChanged: 0,
+            keptDependents: left.length,
+            refused: 0,
+            heldBy: [],
+            heldUnread: left.length,
+            unchecked: [],
+            reasons: [
+              'Which of them the deletes left empty could not be read ' +
+                `(${extractErrorMessage(err)}): delete the empty ones in the org, from the ` +
+                'Duplicate Record Sets tab.',
+            ],
+          },
+        };
       }
       const empty = left.filter((set) => !held.has(set));
       if (empty.length === 0) return {};
@@ -425,27 +451,32 @@ export function objectsRemovedWithSets(
 /**
  * A removal's status once the pass after its deletes took the sets they left
  * empty: partial when the org refused one, as it is when it refuses a record
- * of the run. Run for real, a flow before the sets' delete refused it, and
+ * of the run, and when which of them are empty could not be read. Run for real, a flow before the sets' delete refused it, and
  * the removal said success and exited 0, the refusal in its JSON alone.
  */
 export function statusWithSetsTaken(
   status: ForgeUndoStatus,
   emptied: Pick<EmptyDuplicateSets, 'object'>,
 ): ForgeUndoStatus {
-  return status === 'success' && (emptied.object?.refused ?? 0) > 0 ? 'partial' : status;
+  const left = (emptied.object?.refused ?? 0) + (emptied.object?.heldUnread ?? 0);
+  return status === 'success' && left > 0 ? 'partial' : status;
 }
 
 /**
  * What the command line says of the sets the org refused to delete once the
- * removal's deletes left them empty, with the org's answer: nothing when it
- * refused none.
+ * removal's deletes left them empty, with the org's answer, and of those it
+ * left for the network cut the read of their items: nothing of neither.
  */
 export function setsRefusedLines(
   emptied: Pick<EmptyDuplicateSets, 'object'>,
   target: string,
 ): string[] {
   const object = emptied.object;
-  if (!object || object.refused === 0) return [];
+  if (!object) return [];
+  if ((object.heldUnread ?? 0) > 0) {
+    return [`duplicate record sets: ${object.heldUnread} left: ${object.reasons.join('; ')}`];
+  }
+  if (object.refused === 0) return [];
   return [
     `duplicate record sets: ${target} refused to delete ${object.refused} of the ` +
       `${object.planned} the removal's deletes left empty: ${object.reasons.join('; ')}`,

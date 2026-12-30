@@ -10299,7 +10299,10 @@
         "noSuchObject": "la org no tiene ese objeto.",
         "tieUnread": "no se pudo leer a qué apunta su campo {{field}} entre los registros encontrados ({{said}}): lo que solo él vincula se deja como sin vínculo.",
         "tieUnreadAll": "no se pudo leer a qué apuntan sus campos de búsqueda entre los registros encontrados ({{said}}): lo que solo ellos vinculan se deja como sin vínculo.",
-        "overBound": "más de {{bound}} registros creados por el usuario de la ejecución en la ventana: ninguno se barre, porque son más de los que una ejecución provoca."
+        "overBound": "más de {{bound}} registros creados por el usuario de la ejecución en la ventana: ninguno se barre, porque son más de los que una ejecución provoca.",
+        "notAnswered": "la lectura de sus registros quedó sin respuesta ({{said}}): no se sabe qué contiene.",
+        "childrenUnread": "no se pudo leer qué objetos dependen de sus registros ({{said}}): no se examinan.",
+        "automatedUserUnread": "no se pudo leer el usuario Automated Process de la org ({{said}}): lo que creó no se examina."
       },
       "refusalReason": {
         "undatedRun": "el destino no fechó las escrituras de esta ejecución: no se sabe en qué ventana escribió su automatización, y no se barre nada.",
@@ -10408,6 +10411,10 @@
       "resultAfterRemovalUnder_other": "{{formatted}} de ellos al terminar la eliminación: la org no los había eliminado con los registros de la ejecución de los que dependían",
       "resultSuccessLeft": "Lo que eliminó el barrido ya no está en {{org}}; lo que dejó sigue ahí, como se indica abajo.",
       "resultTookNothing": "El barrido no eliminó nada en {{org}}: lo que encontró sigue ahí, como se indica abajo.",
+      "resultNotAllRead": "El barrido no pudo leer todo en {{org}}: lo que no examinó se nombra abajo.",
+      "readAgain": "Lo que no se examinó puede contener registros que el destino creó para esta ejecución: cuando {{org}} responda, vuelva a pedir la eliminación con su barrido, que lo examinará.",
+      "markNotRead_one": "{{formatted}} objeto que el último barrido no pudo leer",
+      "markNotRead_other": "{{formatted}} objetos que el último barrido no pudo leer",
       "leftLate_one": "Queda {{formatted}} registro que llegó tarde ({{objects}}).",
       "leftLate_other": "Quedan {{formatted}} registros que llegaron tarde ({{objects}}).",
       "leftUntied_one": "Queda {{formatted}} registro sin vínculo con la ejecución ({{objects}}).",

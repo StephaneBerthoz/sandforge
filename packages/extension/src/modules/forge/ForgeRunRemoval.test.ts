@@ -1138,6 +1138,32 @@ describe('removeRunRecords', () => {
     expect(org.queries.filter((q) => q.includes('FROM Task WHERE'))).toHaveLength(4);
   });
 
+  it('keeps the records whose relationship the network cut the read of: what hangs from them is not known', async () => {
+    const { org, plan } = accountWithContacts();
+    const query = org.query.bind(org);
+    let asked = 0;
+    org.query = async (soql) => {
+      if (soql.includes('FROM Task WHERE')) {
+        asked++;
+        throw new Error('request to https://org.invalid/ failed, reason: socket hang up');
+      }
+      return query(soql);
+    };
+
+    const outcome = await removeRunRecords(org, plan, options());
+
+    expect(outcome.objects[1]).toMatchObject({
+      deleted: 0,
+      keptDependents: 1,
+      heldUnread: 1,
+      unchecked: [],
+      reasons: [expect.stringMatching(/^Kept: the org did not give all the Task records/)],
+    });
+    expect(org.has('Account', id('001', 1))).toBe(true);
+    // The network lost, the read is not sent again with fewer columns.
+    expect(asked).toBe(1);
+  });
+
   it('reads a relationship without the usual dates by its system stamp', async () => {
     // A file's link to a record keeps no CreatedDate and no LastModifiedDate.
     const { org, plan } = accountWithContacts();
@@ -4153,6 +4179,30 @@ describe('removeRunRecords', () => {
       expect(org.has('Opportunity', opportunity)).toBe(true);
     });
   });
+
+  it.each(['DuplicateRecordSet', 'DuplicateRecordItem'])(
+    'deletes nothing when the network cuts its read of %s: once the records are gone, nothing tells their sets',
+    async (object) => {
+      const { org, plan } = accountWithContacts();
+      org.add('DuplicateRecordSet', {
+        Id: id('0GK', 1),
+        CreatedDate: DURING_RUN,
+        LastModifiedDate: DURING_RUN,
+        LastModifiedById: USER,
+      });
+      const query = org.query.bind(org);
+      const cut = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+      org.query = async (soql) => {
+        if (soql.includes(`FROM ${object} `)) throw cut;
+        return query(soql);
+      };
+
+      await expect(removeRunRecords(org, plan, options({ runUserId: USER }))).rejects.toThrow(
+        /duplicate rules of the target reported .* \(socket hang up\): nothing was deleted\. Delete them again/,
+      );
+      expect(org.has('Account', id('001', 1))).toBe(true);
+    },
+  );
 
   it('lets a duplicate rule report on a run record go with it, whenever the platform wrote it', async () => {
     // The rule matched the cloned account with accounts the org held and

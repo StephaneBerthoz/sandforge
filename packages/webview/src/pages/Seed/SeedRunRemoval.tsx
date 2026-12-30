@@ -242,7 +242,11 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
     timeoutMs: REMOVAL_TIMEOUT_MS,
   });
   /** What its sweep's last list showed that no removal has taken, offered while nothing else is. */
-  const { left: sweepLeft, note: noteListing } = useSweepLeft(runId, removal.data?.result);
+  const {
+    left: sweepLeft,
+    notAllRead: sweepUnread,
+    note: noteListing,
+  } = useSweepLeft(runId, removal.data?.result);
   const takeListing = useCallback(
     (listing: ForgeSweepListing | null, settled: boolean): void => {
       setSweepListing(listing);
@@ -352,8 +356,9 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
   const callNamed = kept.inFlight !== undefined && kept.inFlight.job !== true;
   /** What that sweep leaves of the call to delete by hand, for an object people fill by hand. */
   const handWork = kept.inFlight && callHandWorkSaid(t, kept.inFlight, kept.startedAt);
-  /** Nothing of the seed left but what the sweep's last list showed. */
-  const sweepAlone = sweepLeft > 0 && !again && kept.left.length === 0 && !callNamed;
+  /** Nothing of the seed left but what the sweep's last list showed, or its last sweep could not read. */
+  const sweepAlone =
+    (sweepLeft > 0 || sweepUnread) && !again && kept.left.length === 0 && !callNamed;
   const offered = again || kept.left.length > 0 || callNamed || sweepAlone;
 
   let action: React.ReactNode = null;
@@ -495,7 +500,7 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
           {handWork !== undefined && ` ${handWork}`}
         </p>
       )}
-      {sweepAlone && !kept.refusal && (
+      {sweepAlone && sweepLeft > 0 && !kept.refusal && (
         <p className="text-[11px] text-status-warning" data-testid="seed-removal-sweep-left">
           {t('runRemoval.sweep.left', {
             count: sweepLeft,

@@ -26,7 +26,8 @@ const NETWORK_ERROR_CODES: readonly string[] = [
  * Matches Node system errors (`err.code`), the engine's own `TimeoutError`
  * (name-based), undici fetch failures (`TypeError: fetch failed` wrapping the
  * real system error in `cause`, matched recursively) and, as a fallback, the
- * well-known codes / "timed out" wording inside the error message.
+ * well-known codes / "timed out" / "socket hang up" wording inside the error
+ * message.
  *
  * A proxy that refused the call, or a certificate, is none of them: connected
  * again, it is refused again, and a write queued to go later would go unasked
@@ -59,7 +60,7 @@ export function isNetworkError(err: unknown): boolean {
   if (message.includes('fetch failed')) {
     return true;
   }
-  return /\btimed out\b/i.test(message);
+  return /\btimed out\b|\bsocket hang up\b/i.test(message);
 }
 
 /**

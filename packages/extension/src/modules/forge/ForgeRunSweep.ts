@@ -82,6 +82,8 @@ import { HAND_WORK_OBJECTS, notAllRead } from '@sandforge/shared';
 
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { networkFailureOf } from '../../core/common/isNetworkError.js';
+import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import {
   ACCOUNT_CONTACT_RELATION,
   isPersonAccountRow,
@@ -134,6 +136,7 @@ import { rowsOfCalls, type PrintedCall } from './callRowsRecognized.js';
 import { handWorkCounted, handWorkFound, type UnansweredRows } from './handWorkOfCalls.js';
 import { refusedRecordsOf } from './refusedRecords.js';
 import { callSpan, mayHaveWritten, type OtherRun } from './runsBesideCalls.js';
+import { failedRead, leftOut, notReadYet, objectNotRead, readsUnfinished, type FailedRead } from './sweepReads.js';
 import { sweepRefusalOf, type SweepRefusal, type SweepRefusalReason } from './sweepRefusals.js';
 import {
   LATE_WITHIN_MS,
@@ -322,7 +325,11 @@ export function sweepAutomationOf(
   automation: ForgeTargetAutomation | { error: string },
 ): SweepAutomation {
   if ('error' in automation) {
-    return { creates: [], gaps: { flowsNotRead: 0, triggers: 0, error: automation.error } };
+    const { reason: error, mayPass } = failedRead(automation.error);
+    return {
+      creates: [],
+      gaps: { flowsNotRead: 0, triggers: 0, error, ...(mayPass ? { mayPass } : {}) },
+    };
   }
   const creates: string[] = [];
   let flowsNotRead = 0;
@@ -340,9 +347,11 @@ export function sweepAutomationOf(
       trigger.events.some((event) => event !== 'beforeDelete' && event !== 'afterDelete'),
     ).length;
   }
-  const refused = automation.unread
-    .filter((part) => CREATING_PARTS.has(part.part))
-    .map((part) => part.reason);
+  const parts = automation.unread.filter((part) => CREATING_PARTS.has(part.part));
+  const refused = parts.map((part) => part.reason);
+  const mayPass = parts.some(
+    (part) => part.unreachable !== undefined || mayPassByTheNextRun(part.reason),
+  );
   if (flowsNotRead === 0 && triggers === 0 && refused.length === 0) return { creates };
   return {
     creates,
@@ -350,6 +359,7 @@ export function sweepAutomationOf(
       flowsNotRead,
       triggers,
       ...(refused.length > 0 ? { error: [...new Set(refused)].join('; ') } : {}),
+      ...(mayPass ? { mayPass } : {}),
     },
   };
 }
@@ -551,11 +561,11 @@ export interface SweepInput {
 export type SweepOrg = RemovalOrg & {
   /**
    * The answers of `SELECT COUNT()` statements, in their order: each the
-   * count, or why the org refused it. Five go in one composite, which costs
+   * count, or why it could not be read. Five go in one composite, which costs
    * the org one request of its day as one query does
    * ({@link sweepCountsOf}). Absent, each goes in a call of its own.
    */
-  counts?(statements: readonly string[]): Promise<Array<number | { reason: string }>>;
+  counts?(statements: readonly string[]): Promise<Array<number | FailedRead>>;
 };
 
 /**
@@ -568,14 +578,14 @@ export function sweepCountsOf(
 ): NonNullable<SweepOrg['counts']> {
   return (statements) =>
     Promise.all(
-      statements.map(async (statement): Promise<number | { reason: string }> => {
+      statements.map(async (statement): Promise<number | FailedRead> => {
         const lane = reader.lane({ oneRow: true });
         try {
           const { soql, options } = archivedAsked(statement);
           const page = await lane.query(soql, options);
           return page.totalSize ?? page.records.length;
         } catch (err: unknown) {
-          return { reason: extractErrorMessage(err) };
+          return failedRead(err);
         } finally {
           lane.close();
         }
@@ -790,7 +800,7 @@ async function sweptObjectOf(
   try {
     described = await describeOf(objectApiName);
   } catch (err: unknown) {
-    return { reason: extractErrorMessage(err) };
+    return objectNotRead(failedRead(err));
   }
   if (described.queryable === false) {
     return { reason: 'The org does not let it be queried.', code: 'notQueryable' };
@@ -1060,17 +1070,17 @@ async function countsOf(
   org: SweepOrg,
   statements: readonly string[],
   stopped: () => boolean,
-): Promise<Array<number | { reason: string } | undefined>> {
+): Promise<Array<number | FailedRead | undefined>> {
   if (statements.length === 0) return [];
   if (org.counts) {
     try {
       return await org.counts(statements);
     } catch (err: unknown) {
-      const reason = extractErrorMessage(err);
-      return statements.map(() => ({ reason }));
+      const failed = failedRead(err);
+      return statements.map(() => failed);
     }
   }
-  const answers: Array<number | { reason: string } | undefined> = [];
+  const answers: Array<number | FailedRead | undefined> = [];
   for (const statement of statements) {
     if (stopped()) {
       answers.push(undefined);
@@ -1079,20 +1089,29 @@ async function countsOf(
     try {
       answers.push((await org.query(statement)).totalSize);
     } catch (err: unknown) {
-      answers.push({ reason: extractErrorMessage(err) });
+      answers.push(failedRead(err));
     }
   }
   return answers;
 }
 
-/** The ids of the org's Automated Process users, which its asynchronous automation may run as. */
-async function automatedProcessUsers(org: RemovalOrg): Promise<string[]> {
+/**
+ * The ids of the org's Automated Process users, which its asynchronous
+ * automation may run as; none when the org would not say, which `listing`
+ * says when it may the next time.
+ */
+async function automatedProcessUsers(
+  org: RemovalOrg,
+  listing: ForgeSweepListing,
+): Promise<string[]> {
   try {
     const answer = await org.query("SELECT Id FROM User WHERE UserType = 'AutomatedProcess'");
     return answer.records
       .map((row) => (row as { Id?: unknown } | null)?.Id)
       .filter((value): value is string => typeof value === 'string' && SF_ID_RE.test(value));
-  } catch {
+  } catch (err: unknown) {
+    const failed = failedRead(err);
+    if (failed.mayPass) listing.unread.push(leftOut('User', 'automatedUserUnread', failed));
     return [];
   }
 }
@@ -1112,7 +1131,7 @@ async function readTiedRows(
   excluded: (key: string) => boolean,
   stopped: () => boolean,
   runsChange: (post: TiedRow) => boolean = () => false,
-): Promise<{ rows: TiedRow[]; overBound: boolean; stopped: boolean } | { reason: string }> {
+): Promise<{ rows: TiedRow[]; overBound: boolean; stopped: boolean } | FailedRead> {
   const name = assertSoqlIdentifier(object.name);
   const columns = [
     ...new Set(
@@ -1150,7 +1169,7 @@ async function readTiedRows(
       const wide = wideStatement(soql);
       page = wide ? await readOtherColumns(await read(wide.first), wide, read) : await read(soql);
     } catch (err: unknown) {
-      return { reason: extractErrorMessage(err) };
+      return failedRead(err);
     }
     for (const row of page) {
       if (typeof row.Id !== 'string') continue;
@@ -1207,7 +1226,7 @@ interface Anchor extends SweepAnchor {
   id: string;
 }
 
-/** The describes a sweep reads, each once. */
+/** The describes a sweep reads, each once, but one no answer came to: asked again when it is needed again. */
 interface Describes {
   /** The describe, or the org's refusal. */
   of(objectApiName: string): Promise<DescribedObject>;
@@ -1228,9 +1247,11 @@ function describesOf(org: RemovalOrg): Describes {
     let described = held.get(key);
     if (!described) {
       described = (async () => describedObjectSchema.parse(await org.describe(name)))();
-      // Asked again, it fails again: no unhandled refusal in between.
-      described.catch(() => undefined);
       held.set(key, described);
+      // Asked again, it fails again: no unhandled refusal in between.
+      described.catch((err: unknown) => {
+        if (mayPassByTheNextRun(err)) held.delete(key);
+      });
     }
     return described;
   };
@@ -1309,7 +1330,14 @@ async function objectsToCount(
   for (const name of HAND_WORK_OBJECTS) look(name, false);
   for (const name of new Set([...anchorObjects, ...told])) {
     if (stopped()) return undefined;
-    for (const relation of (await describes.now(name))?.childRelationships ?? []) {
+    let described: DescribedObject | undefined;
+    try {
+      described = await describes.of(name);
+    } catch (err: unknown) {
+      const failed = failedRead(err);
+      if (failed.mayPass) listing.unread.push(leftOut(name, 'childrenUnread', failed));
+    }
+    for (const relation of described?.childRelationships ?? []) {
       const child = inOrg(relation.childSObject);
       if (child && childLookedAt(child) && !has(child.name)) look(child.name, false);
     }
@@ -1340,7 +1368,7 @@ async function pointersOf(
     try {
       described = await describes.of(anchorObject);
     } catch (err: unknown) {
-      const refused = extractErrorMessage(err);
+      const { reason: refused, mayPass } = failedRead(err);
       const entry: ForgeSweepUnread = {
         objectApiName: anchorObject,
         reason:
@@ -1348,6 +1376,7 @@ async function pointersOf(
           'what only they tie is left as tied to nothing.',
         code: 'tieUnread',
         said: refused,
+        ...(mayPass ? { mayPass } : {}),
       };
       listing.unread.push(entry);
       unread.push({ entry });
@@ -1373,7 +1402,7 @@ async function pointersOf(
                 `WHERE ${lookup} IN (${list})`,
             );
           } catch (err: unknown) {
-            const refused = extractErrorMessage(err);
+            const { reason: refused, mayPass } = failedRead(err);
             const entry: ForgeSweepUnread = {
               objectApiName: anchorObject,
               reason:
@@ -1382,6 +1411,7 @@ async function pointersOf(
               code: 'tieUnread',
               field: field.name,
               said: refused,
+              ...(mayPass ? { mayPass } : {}),
             };
             listing.unread.push(entry);
             unread.push({ entry, target });
@@ -1796,7 +1826,7 @@ async function findTied(
   // own write.
   const runsChange = runsChangeOf(anchors, runSpan, recordKey(user));
 
-  const ap = await automatedProcessUsers(org);
+  const ap = await automatedProcessUsers(org, listing);
   const creators = new Map<string, string>([[recordKey(user), user]]);
   for (const id of ap) if (!creators.has(recordKey(id))) creators.set(recordKey(id), id);
   const automatedProcess = new Set(ap.map(recordKey).filter((key) => key !== recordKey(user)));
@@ -1835,11 +1865,14 @@ async function findTied(
   if (stopped()) return halt();
   const found = new Map<string, TiedRow[]>();
   const overBound: ForgeSweepFound[] = [];
-  for (const [at, objectApiName] of looked.entries()) {
-    const count = counted[at];
-    if (count === undefined) return halt();
-    if (count === 0) continue;
-    if (stopped()) return halt();
+  /**
+   * Read the records of one object: `false` once a stop came, and why, when
+   * no answer that stays came to a read of it.
+   */
+  const look = async (
+    objectApiName: string,
+    count: number | FailedRead,
+  ): Promise<boolean | (FailedRead & { mayPass: true })> => {
     // An object the org would not count is said in the sweep's words when its
     // describe tells why — no creator to tell what the run's user created —,
     // in the org's otherwise. One that keeps no creator by its nature is no
@@ -1847,21 +1880,24 @@ async function findTied(
     // named ContentDocumentLink both looked at and not, whatever the run.
     const swept = await sweptObjectOf(objectApiName, describes.of, input.calledObjects);
     if ('reason' in swept) {
+      if (swept.mayPass) return { reason: swept.reason, mayPass: swept.mayPass };
       listing.unread.push({ objectApiName, ...swept });
       if (swept.undated) listing.looked = listing.looked.filter((name) => name !== objectApiName);
-      continue;
+      return true;
     }
-    if (typeof count === 'object') {
+    // A count no answer came to says nothing of the object: its records are read.
+    if (typeof count === 'object' && !count.mayPass) {
       listing.unread.push({ objectApiName, reason: count.reason });
-      continue;
+      return true;
     }
     const spanRead = spanOf(objectApiName);
     const read = await readTiedRows(org, swept, creators, spanRead, excluded, stopped, runsChange);
     if ('reason' in read) {
+      if (read.mayPass) return { reason: read.reason, mayPass: read.mayPass };
       listing.unread.push({ objectApiName, reason: read.reason });
-      continue;
+      return true;
     }
-    if (read.stopped) return halt();
+    if (read.stopped) return false;
     if (read.overBound) {
       overBound.push({
         objectApiName,
@@ -1872,6 +1908,29 @@ async function findTied(
     } else if (read.rows.length > 0) {
       found.set(objectApiName, read.rows);
     }
+    return true;
+  };
+  const notAnswered: Array<{ objectApiName: string; count: number | FailedRead }> = [];
+  for (const [at, objectApiName] of looked.entries()) {
+    const count = counted[at];
+    if (count === undefined) return halt();
+    if (count === 0) continue;
+    if (stopped()) return halt();
+    const told = await look(objectApiName, count);
+    if (told === false) return halt();
+    if (told !== true) notAnswered.push({ objectApiName, count });
+  }
+  // Read once more after the others: the connection a read was cut with may be
+  // back by then. While it is not, each object waits as long as the one
+  // before, and none is asked after the first the network did not reach.
+  let cut: FailedRead | undefined;
+  for (const { objectApiName, count } of notAnswered) {
+    if (stopped()) return halt();
+    const told: boolean | FailedRead = cut ?? (await look(objectApiName, count));
+    if (told === false) return halt();
+    if (told === true) continue;
+    listing.unread.push({ objectApiName, ...objectNotRead(told) });
+    if (networkFailureOf(told.reason) !== undefined) cut = told;
   }
 
   // What hangs from a record of another part of the run, and from none of
@@ -2112,7 +2171,8 @@ const CLASS_RANK: Readonly<Record<SweepClass, number>> = {
  * the run's user last modified within a minute of the latest record it
  * reports is no change since the run. A set whose items name only the run's
  * records is the removal's, and none of an object the org would not let be
- * read or deleted is taken: it is said unread. A read that fails finds none.
+ * read or deleted is taken: it is said unread. A read that fails finds none,
+ * and is said when it may be answered the next time.
  */
 async function setsOfWhatItTakes(
   org: SweepOrg,
@@ -2137,6 +2197,11 @@ async function setsOfWhatItTakes(
       start: run.span.from,
       end: run.span.to,
       user: run.user,
+      unread: (err) =>
+        findings.listing.unread.push({
+          objectApiName: DUPLICATE_SET_OBJECT,
+          ...objectNotRead(failedRead(err)),
+        }),
     })
   ).filter((set) => !run.isRun(recordKey(set.id)) && set.names.some((key) => swept.has(key)));
   if (sets.length === 0) return;
@@ -2351,7 +2416,8 @@ export function sweepEndWith(
 function endOfSweep({
   status,
   objects,
-}: Pick<ForgeSweepResult, 'status' | 'objects'>): ForgeSweepWouldEnd {
+  ...reads
+}: Pick<ForgeSweepResult, 'status' | 'objects' | 'unread' | 'automationGaps'>): ForgeSweepWouldEnd {
   const kept = objects
     .filter((object) => object.keptChanged + (object.keptDependents ?? 0) + object.refused > 0)
     .map((object) => ({
@@ -2363,7 +2429,12 @@ function endOfSweep({
       ...(object.heldUnread ? { heldUnread: object.heldUnread } : {}),
       ...(object.refused > 0 ? { refused: object.refused } : {}),
     }));
-  return { status, ...(kept.length > 0 ? { kept } : {}) };
+  const notRead = status === 'refused' ? [] : notReadYet(reads);
+  return {
+    status,
+    ...(kept.length > 0 ? { kept } : {}),
+    ...(notRead.length > 0 ? { notRead } : {}),
+  };
 }
 
 /** `read`, made once however often it is asked. */
@@ -2819,8 +2890,12 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       return result;
     });
     return endOfSweep({
-      status: sweepStatus(objects, false, false, askedAndLeft({ left }, options)),
+      status: sweepStatus(objects, false, {
+        classLeft: askedAndLeft({ left }, options),
+        unfinished: readsUnfinished(base),
+      }),
       objects,
+      ...base,
     });
   };
 
@@ -3116,7 +3191,11 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
     });
     const waiting = sweeps.some((sweep) => sweep.later.length > 0);
     return {
-      status: sweepStatus(objects, state === 'cancelled', waiting, askedAndLeft(base, options)),
+      status: sweepStatus(objects, state === 'cancelled', {
+        waiting,
+        classLeft: askedAndLeft(base, options),
+        unfinished: readsUnfinished(base),
+      }),
       objects,
       ...base,
     };
@@ -3302,7 +3381,10 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       });
       const foretold = { ...rest, ...(leftClasses.length > 0 ? { left: leftClasses } : {}) };
       return {
-        status: sweepStatus(objects, false, false, askedAndLeft(foretold, options)),
+        status: sweepStatus(objects, false, {
+          classLeft: askedAndLeft(foretold, options),
+          unfinished: readsUnfinished(foretold),
+        }),
         objects,
         ...foretold,
       };
@@ -3336,20 +3418,22 @@ export async function sweepRunRecords(
  * Records still waiting for the run's own are left, and so is a class it was
  * asked to take and did not (`askedAndLeft`): a refused --sweep-untied ended
  * a success, exit 0, above the thirty tasks it left, where the help says a
- * sweep that did not take all it was asked to exits 3.
+ * sweep that did not take all it was asked to exits 3. Nor is it a success
+ * while what an object holds is not known, its read cut (`readsUnfinished`):
+ * live, the network lost for six seconds as a sweep read left emails, notes
+ * and comments not looked at, and it ended a success, exit 0.
  */
 function sweepStatus(
   objects: readonly ForgeSweepObjectResult[],
   cancelled: boolean,
-  waiting = false,
-  classLeft = false,
+  { waiting = false, classLeft = false, unfinished = false },
 ): ForgeUndoStatus {
   if (cancelled) return 'cancelled';
   const left =
     waiting ||
     classLeft ||
     objects.some((object) => keptAgainstTheEnd(object) + object.refused > 0);
-  if (!left) return 'success';
+  if (!left) return unfinished ? 'partial' : 'success';
   return objects.some((object) => object.deleted > 0) ? 'partial' : 'failure';
 }
 
@@ -3372,8 +3456,8 @@ function askedAndLeft(
 
 /**
  * The sweep as the run it followed keeps it: when it ended, what every sweep
- * of the run deleted, and what the last one kept and had refused. Nothing for
- * a sweep that would not run: it leaves the run as it found it.
+ * of the run deleted, and what the last one kept, had refused and could not
+ * read. Nothing for a sweep that would not run: it leaves the run as it found it.
  *
  * @param earlier - The mark the sweeps before this one left on the run.
  * @param counted - What it counted of what it found (`SweepParts.counted`),
@@ -3389,6 +3473,7 @@ export function sweepMarkOf(
   const sum = (count: (object: ForgeSweepObjectResult) => number): number =>
     result.objects.reduce((total, object) => total + count(object), 0);
   const during = sum((object) => object.keptChangedDuring ?? 0);
+  const notRead = notReadYet(result).length;
   const lastModified = earlier?.lastModified ?? counted;
   return {
     sweptAt,
@@ -3396,6 +3481,7 @@ export function sweepMarkOf(
     keptChanged: sum((object) => object.keptChanged),
     ...(during > 0 ? { keptChangedDuring: during } : {}),
     refused: sum((object) => object.refused),
+    ...(notRead > 0 ? { notRead } : {}),
     ...(lastModified ? { lastModified } : {}),
   };
 }

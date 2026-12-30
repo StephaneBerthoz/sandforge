@@ -38,6 +38,13 @@ function setOf(org: MemoryRemovalOrg, n: number, at: string, named: readonly str
   });
 }
 
+/** Why the sets could not be read, as the reads of a test told it. */
+const told: string[] = [];
+const unread = (reason: string): void => void told.push(reason);
+afterEach(() => {
+  told.length = 0;
+});
+
 const deleting = (...ids: string[]) => ({
   has: (key: string) => ids.some((one) => one.slice(0, 15) === key),
 });
@@ -48,7 +55,7 @@ describe('rewindDuplicateSets', () => {
     setOf(org, 1, '2026-11-17T09:45:19.000Z', [contact(1), contact(2)]);
     setOf(org, 2, '2026-11-17T09:45:20.000Z', [contact(1), contact(2)]);
 
-    const sets = await rewindDuplicateSets(org, deleting(contact(1), contact(2)), SPAN);
+    const sets = await rewindDuplicateSets(org, deleting(contact(1), contact(2)), SPAN, unread);
 
     expect(sets.map((read) => read.id)).toEqual([set(2)]);
   });
@@ -59,7 +66,7 @@ describe('rewindDuplicateSets', () => {
     setOf(org, 1, at, [contact(1), contact(8)]);
     setOf(org, 2, at, [contact(2), contact(8), contact(9)]);
 
-    const sets = await rewindDuplicateSets(org, deleting(contact(1), contact(2)), SPAN);
+    const sets = await rewindDuplicateSets(org, deleting(contact(1), contact(2)), SPAN, unread);
 
     expect(sets.map((read) => ({ id: read.id, names: read.names }))).toEqual([
       { id: set(1), names: [contact(1).slice(0, 15)] },
@@ -70,7 +77,7 @@ describe('rewindDuplicateSets', () => {
     const org = new MemoryRemovalOrg();
     org.add(DUPLICATE_SET_OBJECT, { Id: set(1) }, '2026-11-17T09:50:00.000Z');
 
-    expect(await rewindDuplicateSets(org, deleting(contact(1)), SPAN)).toEqual([]);
+    expect(await rewindDuplicateSets(org, deleting(contact(1)), SPAN, unread)).toEqual([]);
   });
 
   it('reads none of an org that will not say, and none for dates it cannot read', async () => {
@@ -78,13 +85,26 @@ describe('rewindDuplicateSets', () => {
       query: () => Promise.reject(new Error("sObject type 'DuplicateRecordSet' is not supported.")),
     };
 
-    expect(await rewindDuplicateSets(refusing, deleting(contact(1)), SPAN)).toEqual([]);
+    expect(await rewindDuplicateSets(refusing, deleting(contact(1)), SPAN, unread)).toEqual([]);
     expect(
-      await rewindDuplicateSets(new MemoryRemovalOrg(), deleting(contact(1)), {
-        takenAt: 'not a date',
-        readAt: READ_AT,
-      }),
+      await rewindDuplicateSets(
+        new MemoryRemovalOrg(),
+        deleting(contact(1)),
+        {
+          takenAt: 'not a date',
+          readAt: READ_AT,
+        },
+        unread,
+      ),
     ).toEqual([]);
+    expect(told).toEqual([]);
+  });
+
+  it('says why when the network cut the read: the sets may be there', async () => {
+    const cut = { query: () => Promise.reject(new Error('socket hang up')) };
+
+    expect(await rewindDuplicateSets(cut, deleting(contact(1)), SPAN, unread)).toEqual([]);
+    expect(told).toEqual(['socket hang up']);
   });
 });
 
@@ -122,7 +142,7 @@ describe('nameDuplicateSets', () => {
     const org = new MemoryRemovalOrg();
     setOf(org, 1, '2026-11-17T09:50:00.000Z', [contact(1), contact(2)]);
     const contacts = toDelete('Contact', [contact(1), contact(2), contact(3)]);
-    const diff = { objects: [contacts], readAt: READ_AT };
+    const diff = { objects: [contacts], readAt: READ_AT, unread: [] };
 
     expect(await confirmedDuplicateSets(dir, () => true)).toEqual(new Set());
     expect(await nameDuplicateSets(org, diff, dir, TAKEN_AT)).toBe(1);
@@ -147,6 +167,20 @@ describe('nameDuplicateSets', () => {
       expect(statSync(join(dir, 'duplicate-record-sets.ids')).mode & 0o777).toBe(0o600);
   });
 
+  it('names the sets unread when the network cut their read, as an object of the checkpoint is', async () => {
+    const cut = { query: () => Promise.reject(new Error('socket hang up')) };
+    const diff = {
+      objects: [toDelete('Contact', [contact(1), contact(2)])],
+      readAt: READ_AT,
+      unread: [],
+    };
+
+    expect(await nameDuplicateSets(cut, diff, dir, TAKEN_AT)).toBe(0);
+    expect(diff.unread).toEqual([
+      { objectApiName: DUPLICATE_SET_OBJECT, reason: 'socket hang up' },
+    ]);
+  });
+
   it('reads nothing of an org when nothing is to be deleted, or no item of a set hangs from it, and keeps no list', async () => {
     const queries: string[] = [];
     const org = {
@@ -155,10 +189,11 @@ describe('nameDuplicateSets', () => {
         return Promise.resolve({ records: [] });
       },
     };
-    const none = { objects: [toDelete('Contact', [])], readAt: READ_AT };
+    const none = { objects: [toDelete('Contact', [])], readAt: READ_AT, unread: [] };
     const noItem = {
       objects: [{ ...toDelete('Account', [id('001', 1)]), platformRows: [] }],
       readAt: READ_AT,
+      unread: [],
     };
 
     expect(await nameDuplicateSets(org, none, dir, TAKEN_AT)).toBe(0);

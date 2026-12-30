@@ -1603,7 +1603,7 @@ export class SyncRemovalHandler implements DomainHandler {
       const org = dates.watching(removalOrg(conn, 'sync:remove'));
       // Read before the first delete, as Seed's removal reads them: the items
       // that name them go with the records.
-      const duplicateSets = await duplicateSetsOfRemoval(org, run.created);
+      const duplicateSets = await duplicateSetsOfRemoval(org, run.created, { toDelete: true });
       // Asked to mute, the removal reads what its writes fire, what the sweep
       // deletes among them, plans the mute from it, and takes the lease before
       // its first write; it is given back as the removal ends, whatever it

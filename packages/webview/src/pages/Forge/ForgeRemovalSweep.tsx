@@ -306,6 +306,8 @@ function leftBySweep(before: LeftByObject, swept: ForgeSweepResult): LeftByObjec
 export interface SweepLeft {
   /** The records a sweep can still take, by the last list read of the run or the last sweep of it. */
   left: number;
+  /** Whether the last sweep left something unread that another may read: what it holds is not known. */
+  notAllRead: boolean;
   /** Told each list, as it is read. */
   note: (listing: SweepListed) => void;
 }
@@ -327,7 +329,11 @@ export function useSweepLeft(
   runId: string,
   removed: { runId: string; sweep?: ForgeSweepResult } | undefined,
 ): SweepLeft {
-  const [last, setLast] = useState<{ runId: string; left: LeftByObject } | null>(null);
+  const [last, setLast] = useState<{
+    runId: string;
+    left: LeftByObject;
+    notAllRead?: boolean;
+  } | null>(null);
   const note = useCallback(
     (listing: SweepListed) => setLast({ runId, left: leftToTake(listing) }),
     [runId],
@@ -338,11 +344,13 @@ export function useSweepLeft(
     setLast((before) => ({
       runId,
       left: leftBySweep(before?.runId === runId ? before.left : {}, swept),
+      notAllRead: swept.status !== 'refused' && sweepNotAllRead(swept),
     }));
   }, [removed, runId]);
   return {
     left:
       last?.runId === runId ? Object.values(last.left).reduce((sum, count) => sum + count, 0) : 0,
+    notAllRead: last?.runId === runId && last.notAllRead === true,
     note,
   };
 }
@@ -372,7 +380,22 @@ const UNREAD_REASONS: Record<ForgeSweepUnreadCode, string> = {
   noSuchObject: 'runRemoval.sweep.unreadReason.noSuchObject',
   tieUnread: 'runRemoval.sweep.unreadReason.tieUnread',
   overBound: 'runRemoval.sweep.unreadReason.overBound',
+  notAnswered: 'runRemoval.sweep.unreadReason.notAnswered',
+  childrenUnread: 'runRemoval.sweep.unreadReason.childrenUnread',
+  automatedUserUnread: 'runRemoval.sweep.unreadReason.automatedUserUnread',
 };
+
+/**
+ * Whether a sweep left something unread that another may read — the network
+ * cut its read, or the org could not answer it then —: it is not finished,
+ * and what is there is not known.
+ */
+export function sweepNotAllRead({
+  unread,
+  automationGaps,
+}: Pick<ForgeSweepResult, 'unread' | 'automationGaps'>): boolean {
+  return automationGaps?.mayPass === true || unread.some((one) => one.mayPass === true);
+}
 
 /**
  * Why a sweep did not look at an object, in the page's language: the sweep's
@@ -685,7 +708,7 @@ const SweepNotes: React.FC<{
       )}
       {notes.unread.map((unread) => (
         <p
-          key={unread.objectApiName}
+          key={[unread.objectApiName, unread.code, unread.field].join(' ')}
           data-testid={`forge-sweep-unread-${unread.objectApiName}`}
           className="text-text-secondary wrap-break-word"
         >
@@ -1146,7 +1169,9 @@ export interface ForgeRunSweepResultProps {
  * org's words —, what it found and left, by class, and what it could not look
  * at, or why it was refused. A sweep that took all it was asked to and left
  * what came late, is tied to nothing, or may be hand work, is a success: its
- * first line no longer says that nothing it found is left.
+ * first line no longer says that nothing it found is left. One whose reads
+ * were cut is none: it says so first when that alone made it partial, and
+ * what to do once the org answers.
  */
 export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({
   result,
@@ -1157,13 +1182,22 @@ export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({
   const headingId = useId();
   const heading = useOutcomeFocus<HTMLHeadingElement>(result);
   const left = result.left ?? [];
+  const notAllRead = result.status !== 'refused' && sweepNotAllRead(result);
+  // Partial for what it could not read alone: none of what it found stays.
+  const partialForReads =
+    notAllRead &&
+    result.status === 'partial' &&
+    left.length === 0 &&
+    result.objects.every((object) => object.deleted + object.alreadyGone >= object.found);
   const title =
     result.status === 'success' &&
     (left.length > 0 || result.handWork.length > 0 || (result.leftInPlace ?? []).length > 0)
       ? result.objects.some((object) => object.deleted + object.alreadyGone > 0)
         ? 'runRemoval.sweep.resultSuccessLeft'
         : 'runRemoval.sweep.resultTookNothing'
-      : RESULT_TITLE_KEYS[result.status];
+      : partialForReads
+        ? 'runRemoval.sweep.resultNotAllRead'
+        : RESULT_TITLE_KEYS[result.status];
   return (
     <section
       aria-labelledby={headingId}
@@ -1235,6 +1269,11 @@ export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({
         </p>
       ))}
       <SweepNotes notes={result} />
+      {notAllRead && (
+        <p data-testid="forge-sweep-read-again" className="text-status-warning wrap-break-word">
+          {t('runRemoval.sweep.readAgain', { org })}
+        </p>
+      )}
     </section>
   );
 };
@@ -1244,13 +1283,14 @@ export interface ForgeRunSweepMarkProps {
   mark: ForgeSweepMark;
 }
 
-/** The line a run that was swept carries: when, what every sweep deleted, what the last one left. */
+/** The line a run that was swept carries: when, what every sweep deleted, what the last one left or could not read. */
 export const ForgeRunSweepMark: React.FC<ForgeRunSweepMarkProps> = ({ mark }) => {
   const { t } = useTranslation();
   const parts = [
     counted(t, 'runRemoval.resultDeleted', mark.deleted),
     ...keptChangedParts(t, mark),
     mark.refused > 0 ? counted(t, 'runRemoval.resultRefused', mark.refused) : '',
+    (mark.notRead ?? 0) > 0 ? counted(t, 'runRemoval.sweep.markNotRead', mark.notRead ?? 0) : '',
   ].filter(Boolean);
   return (
     <p data-testid="forge-sweep-mark" className="text-[10px] text-text-secondary">

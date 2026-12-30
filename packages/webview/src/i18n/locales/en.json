@@ -10299,7 +10299,10 @@
         "noSuchObject": "The org has no such object.",
         "tieUnread": "What its {{field}} points at among the records found could not be read ({{said}}): what only it ties is left as tied to nothing.",
         "tieUnreadAll": "What its lookups point at among the records found could not be read ({{said}}): what only they tie is left as tied to nothing.",
-        "overBound": "More than {{bound}} records created by the run's user in the window: none is deleted, as that many are more than the run's side effects come to."
+        "overBound": "More than {{bound}} records created by the run's user in the window: none is deleted, as that many are more than the run's side effects come to.",
+        "notAnswered": "No answer came to the read of its records ({{said}}): what it holds is not known.",
+        "childrenUnread": "Which objects hang from its records could not be read ({{said}}): they are not looked at.",
+        "automatedUserUnread": "The org's Automated Process user could not be read ({{said}}): what it created is not looked at."
       },
       "refusalReason": {
         "undatedRun": "The target did not date this run's writes: the window its automation wrote in cannot be told, and the sweep deletes nothing.",
@@ -10408,6 +10411,10 @@
       "resultAfterRemovalUnder_other": "{{formatted}} of them once the removal was through: the org had not deleted them with the records of the run they hung from",
       "resultSuccessLeft": "What the sweep deleted is gone from {{org}}; what it left stays, as said below.",
       "resultTookNothing": "The sweep deleted nothing in {{org}}: what it found stays, as said below.",
+      "resultNotAllRead": "The sweep could not read everything in {{org}}: what it did not look at is named below.",
+      "readAgain": "What was not looked at may hold records the target created for this run: once {{org}} answers, ask for the deletion with its sweep again, and it is looked at.",
+      "markNotRead_one": "{{formatted}} object the last sweep could not read",
+      "markNotRead_other": "{{formatted}} objects the last sweep could not read",
       "leftLate_one": "{{formatted}} record that came late stays ({{objects}}).",
       "leftLate_other": "{{formatted}} records that came late stay ({{objects}}).",
       "leftUntied_one": "{{formatted}} record tied to nothing of the run stays ({{objects}}).",

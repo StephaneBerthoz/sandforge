@@ -4542,7 +4542,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const removalTarget = dates.watching(removalOrg(conn, 'sandforge sync --remove'));
   // Read before the first delete, as Seed's removal reads them: the items
   // that name them go with the records.
-  const duplicateSets = await duplicateSetsOfRemoval(removalTarget, run.created);
+  const duplicateSets = await duplicateSetsOfRemoval(removalTarget, run.created, {
+    toDelete: true,
+  });
   const steps: ForgeRemovalSteps = removalStepsWithSweep(
     {
       ...bringBackSteps(bringBack),
