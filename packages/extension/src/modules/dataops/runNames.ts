@@ -256,6 +256,8 @@ interface Looked {
   readonly goesOn: Set<string>;
   /** Those of them with a name of several words, by the words of the two names: the others are told by their letters. */
   readonly together: Map<string, Whole>;
+  /** The names of several words as an address or a file writes them, "jean|levorlatin", each with what `people` has them by. */
+  readonly inOneWord: Map<string, string>;
 }
 
 /** A name one field holds whole, as its two names are looked for. */
@@ -514,10 +516,12 @@ const lookedForNoOne = (): Looked => ({
   begins: new Map(),
   goesOn: new Set(),
   together: new Map(),
+  inOneWord: new Map(),
 });
 
 /** Have a text read for the names that begin with the first word of each of the two. */
-function beginWith({ begins, goesOn, together }: Looked, { firsts, lasts }: Whole): void {
+function beginWith(looked: Looked, { firsts, lasts }: Whole): void {
+  const { begins, goesOn, together, inOneWord } = looked;
   const add = (word: string, bit: number): void => {
     const bits = begins.get(word) ?? 0;
     if ((bits & bit) === 0) begins.set(word, bits | bit);
@@ -533,6 +537,17 @@ function beginWith({ begins, goesOn, together }: Looked, { firsts, lasts }: Whol
   for (const word of [two.first + two.last, two.last + two.first]) {
     add(word, TOGETHER);
     if (!isOfTwoWords) together.set(word, { firsts, lasts });
+  }
+  if (isOfTwoWords) return;
+  const key = keyOf(firsts, lasts);
+  for (const first of [firsts, [two.first]]) {
+    for (const last of [lasts, [two.last]]) {
+      const written = keyOf(first, last);
+      if (written === key || inOneWord.has(written)) continue;
+      inOneWord.set(written, key);
+      add(first[0], 1 << (first.length - 1));
+      add(last[0], 1 << (FIRST_WORDS + last.length - 1));
+    }
   }
 }
 
@@ -1662,13 +1677,17 @@ function eachLast(
  * they are, or whoever it is where they are one initial.
  */
 function person(
-  { people }: Looked,
+  { people, inOneWord }: Looked,
   key: string,
   about: ReadonlySet<string>,
   between?: string,
 ): Kept | undefined {
   let first: Kept | undefined;
-  for (let kept = people.get(key); kept !== undefined; kept = kept.next) {
+  for (
+    let kept = people.get(key) ?? people.get(inOneWord.get(key) ?? '');
+    kept !== undefined;
+    kept = kept.next
+  ) {
     if (between !== undefined && between.length > 1 && kept.middle !== between) continue;
     if (about.has(idKey(kept.id))) return kept;
     first ??= kept;

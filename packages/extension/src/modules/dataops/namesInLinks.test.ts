@@ -7,6 +7,7 @@ const PEOPLE = [
   ['Rémi', 'Lefèvre', 'Hugo', "O'Dell"],
   ['Mark', 'Stone', 'Ines', 'Marchetti'],
   ['Jean-Pierre', 'Vasseur', 'Hugo', 'Marchetti'],
+  ['Jean-Élie', 'Le Vorlatin', 'Otto', 'Ashfield'],
 ];
 
 const names = new RunNames();
@@ -70,6 +71,34 @@ describe('the names the links of a text hold', () => {
     const said = read(`Form: ${link} sent today.`);
     expect(said.text).toBe(`Form: ${written} sent today.`);
     expect(said.names).toBe(1);
+  });
+
+  it.each([
+    ['https://people.example/in/jean-elie-levorlatin', 'https://people.example/in/Otto-Ashfield'],
+    ['https://people.example/in/jeanelie-le-vorlatin', 'https://people.example/in/Otto-Ashfield'],
+    ['https://people.example/levorlatin/jeanelie', 'https://people.example/Ashfield/Otto'],
+    ['CV_JeanElie_LeVorlatin.pdf', 'CV_Otto_Ashfield.pdf'],
+    ['jean-elie.levorlatin', 'Otto.Ashfield'],
+    ['jean-elie levorlatin', 'Otto Ashfield'],
+  ])('are found where one of several words is written in one: %s', (written, made) => {
+    expect(read(`Profile: ${written} seen today.`)).toEqual({
+      text: `Profile: ${made} seen today.`,
+      names: 1,
+    });
+  });
+
+  it('are those of the one who has the name in one word, before one of several', () => {
+    names.addPerson({ id: '003000000000021AAA', first: 'Paul', last: 'De Roy' }, () => ({
+      first: 'Hugo',
+      last: 'Ashfield',
+    }));
+    names.addPerson({ id: '003000000000022AAA', first: 'Paul', last: 'Deroy' }, () => ({
+      first: 'Hugo',
+      last: 'Keller',
+    }));
+    expect(read('https://people.example/in/paul-deroy').text).toBe(
+      'https://people.example/in/Hugo-Keller',
+    );
   });
 
   it('are read through their escapes, and written so that the link still holds together', () => {
