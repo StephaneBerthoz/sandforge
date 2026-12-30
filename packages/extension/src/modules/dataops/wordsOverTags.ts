@@ -11,7 +11,7 @@
 import { maySpellASign } from './disguisedAddresses.js';
 import { isAParticle } from './commonLastNames.js';
 import { BESIDE_REACH, folded } from './firstNameAlone.js';
-import { PiecesRead, type Change, type Piece } from './textReading.js';
+import { countUpTo, PiecesRead, type Change, type Piece } from './textReading.js';
 import { UNSEEN_SIGN } from './wordsCut.js';
 
 /** What a line of a rich text reads without its tags, about those that may cut a name. */
@@ -370,22 +370,11 @@ function without(stretches: readonly Stretch[], others: readonly Stretch[]): Str
   return left;
 }
 
-/** How many of the first `count` of some in order, looked at by their place, are before a point. */
-function countBefore(count: number, isBefore: (at: number) => boolean): number {
-  let from = 0;
-  for (let past = count; from < past;) {
-    const middle = (from + past) >> 1;
-    if (isBefore(middle)) from = middle + 1;
-    else past = middle;
-  }
-  return from;
-}
-
 /** The parts of a stretch of a line between its tags, as the text writes them. */
 function partsOf({ from, read, tags }: LineOverTags, start: number, end: number): Stretch[] {
   const [first, last] = [read.startOf(start), read.endOf(end)];
   // A line may hold a hundred thousand tags, and as many names: only those within are looked at.
-  let at = countBefore(tags.length, (tag) => tags[tag].end <= first);
+  let at = countUpTo(tags, (tag) => tag.end <= first);
   const within: Piece[] = [];
   for (; at < tags.length && tags[at].start < last; at++) within.push(tags[at]);
   return without([{ start: first, end: last }], within).map((part) => ({
@@ -464,7 +453,7 @@ function changesOverATag(
   const free: number[] = [];
   const most = [0];
   for (const [at, one] of all.entries()) {
-    const before = countBefore(at, (other) => endOf(all[other]) <= one.parts[0].start);
+    const before = countUpTo(all, (other) => endOf(other) <= one.parts[0].start);
     free.push(before);
     most.push(Math.max(most[at], most[before] + one.change.end - one.change.start));
   }

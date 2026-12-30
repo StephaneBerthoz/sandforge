@@ -8,7 +8,7 @@
  * Pure: a text in, what it reads without its cuts out.
  */
 
-import { PiecesRead, type Change } from './textReading.js';
+import { overlapping, PiecesRead, type Change } from './textReading.js';
 
 /**
  * Signs nobody sees: a soft hyphen, a zero-width space, the two joiners, the
@@ -48,9 +48,6 @@ export function joinedRead(text: string): PiecesRead | undefined {
   return pieces.length === 0 ? undefined : new PiecesRead(text, pieces);
 }
 
-const overlaps = (one: Change, other: Change): boolean =>
-  one.start < other.end && other.start < one.end;
-
 /** Whether some changes, in order, leave no letter nor digit of a stretch of a text. */
 function coverAll(text: string, { start, end }: Change, changes: readonly Change[]): boolean {
   let at = start;
@@ -88,21 +85,19 @@ export function withWordsCut(
     read.runsOverACut(start, end) || isFree(written[at]);
   if (!all.some(isOfItsOwn)) return changes;
   const taken = new Set(
-    written.filter(
-      (change, at) =>
-        !coverAll(
-          text,
-          change,
-          changes.filter((other) => overlaps(change, other)),
-        ) &&
-        (read.runsOverACut(all[at].start, all[at].end) ||
-          !changes.some((other) => overlaps(change, other))),
-    ),
+    written.filter((change, at) => {
+      const others = overlapping(changes, change);
+      return (
+        !coverAll(text, change, others) &&
+        (read.runsOverACut(all[at].start, all[at].end) || others.length === 0)
+      );
+    }),
   );
   const kept = changes.filter((change) => {
-    if (![...taken].some((other) => overlaps(change, other))) return true;
+    const others = overlapping(written, change);
+    if (!others.some((other) => taken.has(other))) return true;
     // What it replaced besides is what the text reads there without its cuts.
-    for (const other of written) if (overlaps(change, other)) taken.add(other);
+    for (const other of others) taken.add(other);
     return false;
   });
   return [...kept, ...taken].sort((a, b) => a.start - b.start);

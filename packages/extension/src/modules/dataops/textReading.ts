@@ -33,13 +33,13 @@ export interface Piece {
   reads: string;
 }
 
-/** How many of numbers in order come before the first one that is past a bound. */
-function countUpTo(numbers: readonly number[], isWithin: (value: number) => boolean): number {
+/** How many of some in order come before the first one that is past a bound. */
+export function countUpTo<T>(all: readonly T[], isWithin: (value: T) => boolean): number {
   let low = 0;
-  let high = numbers.length;
+  let high = all.length;
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (isWithin(numbers[middle])) low = middle + 1;
+    if (isWithin(all[middle])) low = middle + 1;
     else high = middle;
   }
   return low;
@@ -106,6 +106,17 @@ export class PiecesRead implements Reading {
       return { start: from, end: to, replacement: this.encoded(replacement, stretch, from) };
     });
   }
+}
+
+/** Those of some changes that are over a stretch of their text: they are in order, none over another. */
+export function overlapping(
+  changes: readonly Change[],
+  { start, end }: Pick<Change, 'start' | 'end'>,
+): Change[] {
+  const first = countUpTo(changes, (change) => change.end <= start);
+  let past = first;
+  while (past < changes.length && changes[past].start < end) past++;
+  return changes.slice(first, past);
 }
 
 /** A text through several readings, each of what the one before it reads; undefined where it reads as written. */

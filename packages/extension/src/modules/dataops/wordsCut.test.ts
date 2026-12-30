@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { cpuTimer } from '../../test/cpuTime.js';
 import { RunNames } from './runNames.js';
 import { redactShortText } from './shortTextRedaction.js';
 import { redactText, type KnownValue } from './textRedaction.js';
-import { isWithinAWord, joinedRead } from './wordsCut.js';
+import { changed } from './textReading.js';
+import { isWithinAWord, joinedRead, withWordsCut } from './wordsCut.js';
 
 const KNOWN: readonly KnownValue[] = [
   { original: 'Zélmirande', masked: 'Grace', field: 'FirstName' },
@@ -105,6 +107,28 @@ describe('joinedRead', () => {
     expect(read?.back([{ start: 5, end: 9, replacement: 'X' }])).toEqual([
       { start: 6, end: 12, replacement: 'X' },
     ]);
+  });
+});
+
+describe('withWordsCut', () => {
+  it('costs no more a name however many a text of half a million characters cuts', () => {
+    const text = 'Quor\u00advath '.repeat(50_000);
+    const read = joinedRead(text)!;
+    const all = [...read.text.matchAll(/Quorvath/g)].map(({ index }) => ({
+      start: index,
+      end: index + 8,
+      replacement: 'Ashfield',
+    }));
+    // The text as it is gave each half of them something of its own.
+    const halves = [...text.matchAll(/Quor|vath/g)].map(({ index }) => ({
+      start: index,
+      end: index + 3,
+      replacement: '-',
+    }));
+    const worked = cpuTimer();
+    const written = withWordsCut(text, halves, read, all);
+    expect(worked()).toBeLessThan(2_000);
+    expect(changed(text, written)).toBe('Ashfield '.repeat(50_000));
   });
 });
 

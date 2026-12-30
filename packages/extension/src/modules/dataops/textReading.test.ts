@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { changed, PiecesRead, readThrough, shifted, type Reading } from './textReading.js';
+import {
+  changed,
+  overlapping,
+  PiecesRead,
+  readThrough,
+  shifted,
+  type Reading,
+} from './textReading.js';
 
 /** A text with each `%XX` of ASCII read, and a change written back so where it was. */
 function escapes(text: string): Reading | undefined {
@@ -86,5 +93,19 @@ describe('changed', () => {
   it('makes each change where a part of the text stands', () => {
     const changes = shifted([{ start: 0, end: 1, replacement: 'X' }], 2);
     expect(changed('abcd', changes)).toBe('abXd');
+  });
+});
+
+describe('overlapping', () => {
+  it('gives the changes over a stretch, and none that only touches it', () => {
+    const changes = [
+      { start: 0, end: 4, replacement: 'a' },
+      { start: 4, end: 6, replacement: 'b' },
+      { start: 9, end: 12, replacement: 'c' },
+    ];
+    expect(overlapping(changes, { start: 4, end: 9 })).toEqual([changes[1]]);
+    expect(overlapping(changes, { start: 3, end: 10 })).toEqual(changes);
+    expect(overlapping(changes, { start: 6, end: 9 })).toEqual([]);
+    expect(overlapping([], { start: 0, end: 9 })).toEqual([]);
   });
 });
