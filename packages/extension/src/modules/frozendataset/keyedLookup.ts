@@ -36,10 +36,10 @@ export interface KeyAsHeld {
 }
 
 /** A record with what the source held of its key, where the dataset holds something else. */
-export function withKeyAsHeld<R extends KeyedRecord>(
-  record: R,
+function withKeyAsHeld(
+  record: KeyedRecord,
   asHeld: ReadonlyMap<string, KeyAsHeld> | undefined,
-): R {
+): KeyedRecord {
   const held = asHeld?.get(record.referenceId);
   return held === undefined ? record : { ...record, fields: { ...record.fields, ...held.fields } };
 }
@@ -53,7 +53,7 @@ export function withKeyAsHeld<R extends KeyedRecord>(
  * replay linked by email found none of the contacts the target holds, their
  * addresses made unreachable first, and created every one again.
  */
-export function lookupsOf(
+function lookupsOf(
   records: readonly KeyedRecord[],
   asHeld: ReadonlyMap<string, KeyAsHeld> | undefined,
 ): KeyedRecord[][] {
@@ -62,6 +62,33 @@ export function lookupsOf(
     records.map((record) => withKeyAsHeld(record, asHeld)),
     ...(again.length > 0 ? [again] : []),
   ];
+}
+
+/**
+ * Of the records of an object a load is about to write, those its lookup by
+ * the values the dataset holds did not ask about: each that leaves a key
+ * field empty there, as it is written, and each whose key names a record the
+ * load had not matched (`by.unasked`), under the key that lookup would have
+ * asked. One asked about and not found is not asked about again.
+ *
+ * @param aligned - The records as the load writes them.
+ * @param held - The same as the dataset holds them.
+ */
+export function leftToAsk(
+  aligned: readonly KeyedRecord[],
+  held: readonly KeyedRecord[],
+  keyFields: readonly string[],
+  { unasked, asHeld }: Pick<KeyedLookupBy, 'unasked' | 'asHeld'>,
+): KeyedRecord[] {
+  const heldBy = new Map(held.map((r) => [r.referenceId, withKeyAsHeld(r, asHeld).fields]));
+  return aligned.flatMap((r) => {
+    const fields = heldBy.get(r.referenceId) ?? {};
+    if (unasked?.has(r.referenceId)) {
+      const key = Object.fromEntries(keyFields.map((f) => [f, fields[f]]));
+      return [{ ...r, fields: { ...r.fields, ...key } }];
+    }
+    return keyFields.some((f) => leftEmpty(fields[f])) ? [r] : [];
+  });
 }
 
 /** Field types whose value no statement compares as the dataset writes it. */
@@ -258,6 +285,8 @@ export interface KeyedLookupBy {
    * from the catalog or by what a default fills, they can be looked up then.
    */
   unasked?: Set<string>;
+  /** By referenceId, what the source held of a key the dataset holds otherwise. */
+  asHeld?: ReadonlyMap<string, KeyAsHeld>;
 }
 
 /** Whether a field of a record holds no value. */
@@ -285,6 +314,9 @@ export function leftEmpty(value: unknown): boolean {
  * first, and the one kept was no longer named as the load's. Linked to that
  * one record before, those now go in: counted in `shared`, per object.
  *
+ * A record whose key the dataset holds otherwise than its source did
+ * (`by.asHeld`) is asked about under the source's value first: {@link lookupsOf}.
+ *
  * @param described - The target's describe of the object; without it, or
  *   where it does not name a field, a value is written by its own type, and
  *   the read says what the target refuses. See {@link uncomparableKey}.
@@ -297,6 +329,32 @@ export async function findByKeys(
   records: readonly KeyedRecord[],
   mapping: ReadonlyMap<string, string>,
   by: KeyedLookupBy = {},
+): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  for (const asked of lookupsOf(records, by.asHeld)) {
+    const matched = await findAsked(
+      reads,
+      described,
+      objectApiName,
+      keyFields,
+      found.size > 0 ? asked.filter(({ referenceId }) => !found.has(referenceId)) : asked,
+      found.size > 0 ? new Map([...mapping, ...found]) : mapping,
+      by,
+    );
+    for (const [referenceId, realId] of matched) found.set(referenceId, realId);
+  }
+  return found;
+}
+
+/** One lookup of {@link findByKeys}: `records` under the values they hold. */
+async function findAsked(
+  reads: KeyedLookupReads,
+  described: TargetObjectDescribe | undefined,
+  objectApiName: string,
+  keyFields: readonly string[],
+  records: readonly KeyedRecord[],
+  mapping: ReadonlyMap<string, string>,
+  by: KeyedLookupBy,
 ): Promise<Map<string, string>> {
   const { earlier = new Map<string, string>(), shared, unasked } = by;
   const found = new Map<string, string>();
