@@ -288,7 +288,7 @@ import {
 } from './stages/DraftStatuses.js';
 import { owedAsRead } from './stages/LookupsAsRead.js';
 import { leftAsSetIn, valueSetByOthersNote } from './stages/LookupsLeftOwed.js';
-import { nameLookupsLeft } from './stages/lookupsAtTheStop.js';
+import { isToBeSet, nameLookupsLeft } from './stages/lookupsAtTheStop.js';
 import type { LookedAtIn } from './stages/RetriedRows.js';
 import { withoutThoseFilledInSince } from './stages/InsertOnlyLookups.js';
 import { oweLookupsOfRowsWrittenBefore, owedToThePass } from './stages/LookupsOwedAgain.js';
@@ -6241,7 +6241,7 @@ export class ForgeExecutor {
       // Dated by the target first: removing what it created goes by those dates.
       await this.readWrittenBetween(state);
       this.reportDraftsLeft(state);
-      nameLookupsLeft(state, (owed) => this.isToBeSet(state, owed));
+      nameLookupsLeft(state, (owed) => isToBeSet(state, owed, this.objectPointedAt(state, owed)));
       store?.settleReads();
       keepPartialSummary(err, this.summaryOf(state));
       throw err;
@@ -18259,22 +18259,6 @@ export class ForgeExecutor {
       leftEmpty.set(update.objectApiName, groups);
     }
     return owed;
-  }
-
-  /**
-   * Whether the run that takes this one up sets a lookup it leaves empty as it
-   * stops: its record is in, or is still to be written. One the run left out,
-   * or the target refused, is written by neither (`sayLookupsOutsideTheClone`).
-   */
-  private isToBeSet(state: ExecutionState, owed: PendingFkUpdate): boolean {
-    const { sourceRefId } = owed;
-    if (state.remapper.get(sourceRefId)) return true;
-    // A clone of records reads them all before it writes one.
-    if (!state.secondPassInStore && !state.idsRead.has(sourceRefId)) return false;
-    const parent = this.objectPointedAt(state, owed);
-    if (parent !== undefined && (state.notCreatable.has(parent) || state.notInTarget.has(parent)))
-      return false;
-    return state.notWritten.leftEmptyAt(owed, parent) === undefined;
   }
 
   /** Say, once per object, the lookups written empty for a record outside the clone. */

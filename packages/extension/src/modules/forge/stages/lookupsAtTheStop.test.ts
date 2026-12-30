@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { ExecutionObjectError } from '../ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
-import { CANCELLED_BEFORE_THEM, STOPPED_BEFORE_THEM, nameLookupsLeft } from './lookupsAtTheStop.js';
+import {
+  CANCELLED_BEFORE_THEM,
+  STOPPED_BEFORE_THEM,
+  isToBeSet,
+  nameLookupsLeft,
+  type RecordsOfTheRun,
+} from './lookupsAtTheStop.js';
 import { lookupsOwedIn } from './lookupsOwed.js';
 
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -165,5 +171,36 @@ describe('nameLookupsLeft', () => {
     nameLookupsLeft(run, every);
     nameLookupsLeft({ ...run, store: undefined, pendingFkUpdates: [reportsTo(1, 9)] }, every);
     expect(run.errors).toEqual([]);
+  });
+});
+
+describe('isToBeSet', () => {
+  const run = (more: Partial<RecordsOfTheRun> = {}): RecordsOfTheRun => ({
+    remapper: { get: () => undefined },
+    secondPassInStore: false,
+    idsRead: new Set([id('003', 9)]),
+    notCreatable: new Set<string>(),
+    notInTarget: new Set<string>(),
+    notWritten: { leftEmptyAt: () => undefined },
+    ...more,
+  });
+  const owed = reportsTo(1, 9);
+
+  it('is, of a record that is in, or that the run had read and still had to write', () => {
+    expect(isToBeSet(run(), owed, 'Contact')).toBe(true);
+    const there = { get: () => 'there' };
+    expect(isToBeSet(run({ remapper: there, idsRead: new Set() }), owed, 'Contact')).toBe(true);
+    // A clone of whole tables has not read all it is to write.
+    expect(isToBeSet(run({ secondPassInStore: true, idsRead: new Set() }), owed, undefined)).toBe(
+      true,
+    );
+  });
+
+  it('is not, of a record out of the clone, of an object the target does not take, or one it refused', () => {
+    expect(isToBeSet(run({ idsRead: new Set() }), owed, 'Contact')).toBe(false);
+    expect(isToBeSet(run({ notCreatable: new Set(['Contact']) }), owed, 'Contact')).toBe(false);
+    expect(isToBeSet(run({ notInTarget: new Set(['Contact']) }), owed, 'Contact')).toBe(false);
+    const refused = { leftEmptyAt: () => ['refused by the target'] };
+    expect(isToBeSet(run({ notWritten: refused }), owed, 'Contact')).toBe(false);
   });
 });

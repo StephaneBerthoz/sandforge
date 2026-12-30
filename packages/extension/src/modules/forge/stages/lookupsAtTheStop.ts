@@ -13,6 +13,7 @@ import type { ExecutionObjectError } from '../ForgeExecutor.js';
 import type { ForgeRunStore } from '../ForgeRunStore.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
 import { LookupsOwed, lookupsSetSinceIn, recordsOwing } from './lookupsOwed.js';
+import type { RecordsNotWritten } from './recordsNotWritten.js';
 
 /** The lookups of a run read from its journal at a time. */
 const OWED_PAGE = 2_000;
@@ -35,6 +36,38 @@ export interface RunStopping {
   readonly owedToRowsWrittenBefore: readonly PendingFkUpdate[];
   readonly remapper: { get(sourceId: string): string | undefined };
   readonly errors: ExecutionObjectError[];
+}
+
+/** What a run that stops knows of the records its lookups name. */
+export interface RecordsOfTheRun {
+  readonly remapper: { get(sourceId: string): string | undefined };
+  /** Whether it reads its tables as it writes them, and owes its lookups to the end. */
+  readonly secondPassInStore: boolean;
+  readonly idsRead: { has(id: string): boolean };
+  readonly notCreatable: ReadonlySet<string>;
+  readonly notInTarget: ReadonlySet<string>;
+  readonly notWritten: Pick<RecordsNotWritten, 'leftEmptyAt'>;
+}
+
+/**
+ * Whether the run that takes `run` up sets a lookup it leaves empty as it
+ * stops: its record is in, or is still to be written. One the run left out,
+ * or the target refused, is written by neither (`sayLookupsOutsideTheClone`).
+ *
+ * @param parent - The object of the record named, when the run can tell it.
+ */
+export function isToBeSet(
+  run: RecordsOfTheRun,
+  owed: PendingFkUpdate,
+  parent: string | undefined,
+): boolean {
+  const { sourceRefId } = owed;
+  if (run.remapper.get(sourceRefId)) return true;
+  // A clone of records reads them all before it writes one.
+  if (!run.secondPassInStore && !run.idsRead.has(sourceRefId)) return false;
+  if (parent !== undefined && (run.notCreatable.has(parent) || run.notInTarget.has(parent)))
+    return false;
+  return run.notWritten.leftEmptyAt(owed, parent) === undefined;
 }
 
 /**
