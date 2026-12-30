@@ -945,6 +945,14 @@ mask:
   (`NOTHING_TO_RESUME`), as it would leave unmasked what the run had masked
   before it stopped, and Apply, or the same line without `--resume`, masks
   every record; a run in slices is given up first
+- **It goes on with the objects its run began with.** Records added or deleted
+  since, a field the org classified since, change neither its objects nor its
+  rules. Person accounts turned on since the run began are left as they are:
+  the resume names their fields before it is confirmed and as it ends
+  (`recognizedSince` in `--json`), and Apply, or the same line without
+  `--resume`, masks them. When the run masks the person accounts and the org no
+  longer shows them to the user, the resume is refused (`NOTHING_TO_RESUME`)
+  until the user has access to Account again
 - **Several may wait.** Masking something else ends none of them: see
   [Several maskings may wait](#several-maskings-may-wait)
 - **One masking of an org at a time, on a machine.** A masking notes that it

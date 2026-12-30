@@ -22,6 +22,7 @@ import {
   type UnconfirmedRow,
 } from './MaskingCheckpointStore.js';
 import type { MaskingReading } from './maskingWriteAhead.js';
+import type { RecognizedSince } from './recognizedSince.js';
 import type { BackupSet } from './slices/backupSet.js';
 
 /** Why a resume is refused: the code it ends under, and its words. */
@@ -34,6 +35,15 @@ export interface ResumeRefused {
   gone?: true;
 }
 
+/**
+ * The objects a run began with when the org showed its person accounts
+ * otherwise than now, and what a resume of it leaves, or why there is none.
+ */
+export interface BegunOtherwise {
+  objects: readonly string[];
+  says: () => Promise<{ leaves: RecognizedSince } | { refused: ResumeRefused }>;
+}
+
 /** What a resume is asked for, as its run is. */
 export interface ResumeAsked {
   orgId: string;
@@ -41,6 +51,7 @@ export interface ResumeAsked {
   /** The rules it masks with, and the objects it addresses. */
   rules: readonly AnonymizationTemplateRule[];
   objects: readonly string[];
+  otherwise?: BegunOtherwise;
   where?: string;
   /** The set of slices of the template left open, which it carries on. */
   openSet?: BackupSet;
@@ -53,7 +64,10 @@ export interface ResumeOfferReads {
   /** Why what the run kept of the values gives them back no more. */
   lost: (checkpoint: MaskingCheckpoint) => Promise<ResumeRefused | undefined>;
   /** Why the run it would be is refused before it writes: a field hidden, or not to be edited. */
-  stopped: (objects: readonly MaskingResumeObject[]) => Promise<ResumeRefused | undefined>;
+  stopped: (
+    objects: readonly MaskingResumeObject[],
+    planned: readonly string[],
+  ) => Promise<ResumeRefused | undefined>;
   /** The records of an object past a row, as the run counts them. */
   countPast: (objectApiName: string, afterId: string | undefined) => Promise<number | null>;
   /** Of the rows of the call it stopped during, those the org holds as sent. */
@@ -80,10 +94,12 @@ export async function offerResume(
   asked: ResumeAsked,
   reads: ResumeOfferReads,
 ): Promise<ResumeOffer> {
-  const { orgId, templateId, rules, objects, where, openSet } = asked;
+  const { orgId, templateId, rules, where, openSet, otherwise } = asked;
   const { checkpoints, refusal } = reads.reading;
-  const load = (size?: number): MaskingCheckpoint | undefined =>
+  const loadOf = (objects: readonly string[], size?: number): MaskingCheckpoint | undefined =>
     checkpoints.load(orgId, templateId, maskingFingerprint(rules, objects, where, size));
+  const load = (size?: number): MaskingCheckpoint | undefined =>
+    loadOf(asked.objects, size) ?? (otherwise && loadOf(otherwise.objects, size));
   // A run in slices is found by its set's size; one of whole objects, of others, may wait beside it.
   const inSlices = openSet ? load(openSet.size) : undefined;
   const checkpoint = inSlices ?? load();
@@ -105,9 +121,13 @@ export async function offerResume(
   });
   const lost = await reads.lost(checkpoint);
   if (lost) return refused(lost);
+  const size = inSlices ? openSet?.size : undefined;
+  const begun = otherwise && !loadOf(asked.objects, size) ? otherwise : undefined;
+  const said = await begun?.says();
+  if (said && 'refused' in said) return refused(said.refused);
   // What the resume reads back, read now as it will read it, so both say the same number.
   const set = inSlices ? openSet : undefined;
   const offered = await resumeSaidOf(checkpoint, reads.countPast, reads.heldOf, set);
-  const stopped = await reads.stopped(offered.objects);
-  return stopped ? refused(stopped) : { checkpoint: offered };
+  const stopped = await reads.stopped(offered.objects, begun?.objects ?? asked.objects);
+  return stopped ? refused(stopped) : { checkpoint: { ...offered, ...said?.leaves } };
 }

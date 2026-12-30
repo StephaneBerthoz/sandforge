@@ -123,6 +123,11 @@ const REFUSALS: readonly Wording[] = [
     `${HEAD}: its snapshot {{snapshotId}} no longer gives back the values of the records left ` +
       'to mask ({{why}}), and nothing could give them back once written over.',
   ),
+  wording(
+    'dataops.noResume.personAccountsUnseen',
+    `${HEAD}: it masks the person accounts of Account too, which the org does not show this ` +
+      'user now. Give the user access to Account back, then resume again.',
+  ),
   // Of a sandbox refreshed since, or a name another org took.
   wording(
     'dataops.noResume.otherOrgSet',

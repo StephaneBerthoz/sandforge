@@ -158,6 +158,11 @@ import {
 } from '../../modules/dataops/backupErrors.js';
 import { fieldsToBackUp } from '../../modules/dataops/backupFields.js';
 import {
+  begunOtherwise,
+  joinRecognizedSince,
+  leavingPersonAccounts,
+} from '../../modules/dataops/personAccountsSince.js';
+import {
   keepRecognizedSince,
   recognizedSinceSentence,
   type RecognizedSince,
@@ -384,6 +389,7 @@ import { RowRefusals, wroteNothing } from '../../modules/dataops/rowRefusals.js'
 import {
   NOTHING_TO_RESUME,
   offerResume,
+  type BegunOtherwise,
   type ResumeOffer,
   type ResumeRefused,
 } from '../../modules/dataops/resumeOffer.js';
@@ -5588,18 +5594,23 @@ export class DataOpsHandler implements DomainHandler {
       // What it writes over is said in no post of a feed, where it can be kept from it.
       const updates = updatesOutOfFeed(conn, (name) => described.describe(name), this.deps.log);
       if (withPersons && (await orgHasPersonAccounts(described, this.deps.log))) {
-        plannedObjects = withPersons;
-        fingerprint = fingerprintOf(withPersons, sliceSize);
+        // A resume goes on with the objects its run began with, and says what it leaves.
+        if (resumed?.fingerprint === fingerprint) {
+          since = await leavingPersonAccounts(since, rulesOfRun, described);
+        } else {
+          plannedObjects = withPersons;
+          fingerprint = fingerprintOf(withPersons, sliceSize);
+        }
       }
       const another = resumed && this.maskedAnotherOrg(resumed, openSet, replies.voice);
       if (another) {
         refuseResume(another.message);
         return;
       }
-      // The run resumed planned other objects than the org now gives: its
-      // person accounts came or went since.
+      // The run resumed masks the person accounts too, which the org no longer shows.
       if (resumed && resumed.fingerprint !== fingerprint) {
-        refuseResume();
+        const of = { orgId, templateId, apply: this.applyWord() };
+        refuseResume(resumes.resumeRefusals.personAccountsUnseen(of));
         return;
       }
 
@@ -7789,31 +7800,30 @@ export class DataOpsHandler implements DomainHandler {
     const { template, plan } = by;
     const planned = await this.plannedObjectsIn(described, asked, template);
     const where = filterOf(asked);
+    const otherwise = await this.begunOtherwiseThan(described, asked, template);
     const offer = await offerResume(
       {
         ...asked,
         rules: template.rules,
         objects: planned,
+        ...(otherwise ? { otherwise } : {}),
         ...(where !== undefined ? { where } : {}),
         ...(openSet ? { openSet } : {}),
       },
       {
         reading: this.journals.reading(asked.orgId, asked.templateId, [
           maskingLineOf(planned, where),
+          ...(otherwise ? [maskingLineOf(otherwise.objects, where)] : []),
         ]),
         lost: async (checkpoint) =>
           this.maskedAnotherOrg(checkpoint, openSet, this.onCommandLine ? undefined : 'page') ??
           this.valuesLost(checkpoint, openSet),
         // An org that would not say of a field says it to the resume itself.
-        stopped: (objects) =>
-          this.resumeStopped(described, template, planned, objects, openSet).catch(
-            (err: unknown) => {
-              this.deps.log(
-                `[WARN] dataops: a resume was not checked: ${extractErrorMessage(err)}`,
-              );
-              return undefined;
-            },
-          ),
+        stopped: (objects, begun) =>
+          this.resumeStopped(described, template, begun, objects, openSet).catch((err: unknown) => {
+            this.deps.log(`[WARN] dataops: a resume was not checked: ${extractErrorMessage(err)}`);
+            return undefined;
+          }),
         // Past where it stopped, the rows a resume reads, counted as the run counts them.
         countPast: (name, after) =>
           this.countRows(conn, name, after, whereOfObject(asked, template, name)).catch(() => null),
@@ -7822,7 +7832,21 @@ export class DataOpsHandler implements DomainHandler {
     );
     if (!offer.checkpoint || !plan) return offer;
     const since = await this.automaticPlans.since(asked.orgId, asked.objects, { template, plan });
-    return { ...offer, checkpoint: { ...offer.checkpoint, automatic: plan, ...since } };
+    const leaves = joinRecognizedSince(offer.checkpoint, since);
+    return { ...offer, checkpoint: { ...offer.checkpoint, automatic: plan, ...leaves } };
+  }
+
+  /** The other plan the run a resume carries on may have begun with, its person accounts deciding. */
+  private async begunOtherwiseThan(
+    conn: Pick<ReturnType<typeof describedOnce>, 'describe'>,
+    asked: { orgId: string; templateId: string; objects?: string[] },
+    template: ListedAnonymizationTemplate,
+  ): Promise<BegunOtherwise | undefined> {
+    if (!personRowsOnly(asked, template, ACCOUNT)) return undefined;
+    const shown = await orgHasPersonAccounts(conn, this.deps.log);
+    const objects = plannedAnonymizeObjects(asked, template, !shown);
+    const of = { orgId: asked.orgId, templateId: asked.templateId, apply: this.applyWord() };
+    return begunOtherwise(shown, objects, template.rules, conn, of);
   }
 
   /** Why no resume carries a run on, for what it kept: a snapshot, a slice's or its key, lost. */

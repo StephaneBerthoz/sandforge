@@ -4935,6 +4935,7 @@
       "snapshotEmpty": "Its snapshot {{snapshotId}} no longer gives back the values of the records left to mask: its file holds no {{apiName}} of the {{of}} it kept. Nothing could give them back once written over.",
       "snapshotShort": "Its snapshot {{snapshotId}} no longer gives back the values of the records left to mask: its file holds {{done}} {{apiName}} of the {{of}} it kept. Nothing could give them back once written over.",
       "snapshotDamaged": "Its snapshot {{snapshotId}} no longer gives back the values of the records left to mask ({{why}}): nothing could give them back once written over.",
+      "personAccountsUnseen": "It masks the person accounts of Account too, which the org does not show you now. Get access to Account back, then resume again.",
       "otherOrg": "Run {{runId}} masked org {{was}}, and this one is org {{now}}: a sandbox refreshed since, or another org under the same name. A resume would go on past records that hold their values here.",
       "otherOrgSet": "Run {{setId}} masked org {{was}}, and this one is org {{now}}: a sandbox refreshed since, or another org under the same name. A resume would go on past records that hold their values here. Abandon gives the run up, and a new run masks every record of its objects.",
       "sliceKeyLost": "The key its slices were masked with is not kept here: masked with another, the same address and the same record would be given other values. Abandon gives the run up, and a new run masks again; Restore lists its slices and puts their values back if you want them.",

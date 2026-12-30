@@ -102,9 +102,33 @@ describe('what a coverage offers of the last run', () => {
       resumeRefusedRun: 'run-1',
       resumeRefusedGaps: gaps,
     });
-    // Asked of the objects its resume writes.
-    expect(stopped).toHaveBeenCalledWith([
-      expect.objectContaining({ objectApiName: 'Contact', toRetry: 2 }),
-    ]);
+    // Asked of the objects its resume writes, over the plan its run began with.
+    expect(stopped).toHaveBeenCalledWith(
+      [expect.objectContaining({ objectApiName: 'Contact', toRetry: 2 })],
+      ASKED.objects,
+    );
+  });
+
+  it('offers the run that began with the objects the org gave then, and says what it leaves', async () => {
+    const stopped = vi.fn(async () => undefined);
+    const leaves = { recognizedSince: ['Account.PersonEmail'] };
+    const otherwise = { objects: ASKED.objects, says: async () => ({ leaves }) };
+    const asked = { ...ASKED, objects: [...ASKED.objects, 'Account'], otherwise };
+
+    const offered = await offerResume(asked, reads({ stopped }));
+
+    expect(offered.checkpoint).toMatchObject({ id: 'run-1', ...leaves });
+    expect(stopped).toHaveBeenCalledWith(expect.anything(), ASKED.objects);
+  });
+
+  it('says why that run waits for the org to show again what it masks', async () => {
+    const refused = { code: 'NOTHING_TO_RESUME', message: 'Not shown now.' };
+    const otherwise = { objects: ASKED.objects, says: async () => ({ refused }) };
+
+    expect(await offerResume({ ...ASKED, objects: ['Lead'], otherwise }, reads())).toEqual({
+      resumeRefused: 'Not shown now.',
+      resumeRefusedCode: 'NOTHING_TO_RESUME',
+      resumeRefusedRun: 'run-1',
+    });
   });
 });

@@ -221,6 +221,14 @@ export const resumeRefusals = {
     `${noResume(run)}: its snapshot ${snapshotId} no longer gives back the values of the records ` +
     `left to mask (${why}), and nothing could give them back once written over. ${wholeAgain(run)}`,
   /**
+   * The run masks the person accounts too, which the org does not show the
+   * user now: a run of every record would leave them out, and is not offered.
+   */
+  personAccountsUnseen: (run: MaskedRun): string =>
+    `${noResume(run)}: it masks the person accounts of Account too, which the org does not show ` +
+    'this user now. Give the user access to Account back, then resume again. The resume masked ' +
+    'nothing.',
+  /**
    * The org is not the one the run masked: a sandbox refreshed since, or an
    * alias signed in to another. The records it had gone past hold their values.
    */

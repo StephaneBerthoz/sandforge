@@ -780,11 +780,16 @@ describe('DataOps masking asked for no object, on an org with person accounts or
       ],
       Lead: [{ Id: '00Q000000000001AAA', Email: 'lead@mail.test', Phone: '(555) 010-3030' }],
     };
-    const accountFields = personAccounts
-      ? DESCRIBED
-      : DESCRIBED.filter((f) => !f.personOnly && f.name !== 'IsPersonAccount');
+    /** Whether Account shows its person accounts: turned on, or hidden, as a test goes. */
+    const shows = { personAccounts };
+    /** Ids whose write the org refuses. */
+    const refused = new Set<string>();
+    const accountFields = (): FakeField[] =>
+      shows.personAccounts
+        ? DESCRIBED
+        : DESCRIBED.filter((f) => !f.personOnly && f.name !== 'IsPersonAccount');
     const fieldsOf = (object: string): FakeField[] =>
-      object === 'Account' ? accountFields : object === 'Contact' ? CONTACT_FIELDS : LEAD_FIELDS;
+      object === 'Account' ? accountFields() : object === 'Contact' ? CONTACT_FIELDS : LEAD_FIELDS;
     const statements: string[] = [];
     const query = vi.fn(async (soql: string) => {
       statements.push(soql);
@@ -834,8 +839,12 @@ describe('DataOps masking asked for no object, on an org with person accounts or
             sent.push({ object, record });
             const row = rows[object]?.find((r) => r.Id === record.Id);
             if (!row) return { success: false, errors: [{ message: 'ENTITY_IS_DELETED' }] };
-            const refused = object === 'Account' ? refusal(row, record) : undefined;
-            if (refused) return { success: false, errors: [{ message: refused }] };
+            const why = refused.has(String(record.Id))
+              ? 'FIELD_CUSTOM_VALIDATION_EXCEPTION'
+              : object === 'Account'
+                ? refusal(row, record)
+                : undefined;
+            if (why) return { success: false, errors: [{ message: why }] };
             Object.assign(row, record);
             return { success: true, id: record.Id };
           }),
@@ -844,7 +853,7 @@ describe('DataOps masking asked for no object, on an org with person accounts or
       soap: { undelete: vi.fn(async () => []) },
     };
     vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
-    return { rows, sent, statements };
+    return { rows, sent, statements, refused, shows };
   }
 
   beforeEach(() => {
@@ -873,9 +882,9 @@ describe('DataOps masking asked for no object, on an org with person accounts or
     handler.setBackupRecordStore(memoryBackups());
   });
 
-  async function send(type: string, payload: Record<string, unknown>) {
+  async function send(type: string, payload: Record<string, unknown>, id = `req-${type}`) {
     await handler.handle(
-      inboundRequest({ id: `req-${type}`, type, timestamp: Date.now(), payload } as BaseMessage),
+      inboundRequest({ id, type, timestamp: Date.now(), payload } as BaseMessage),
     );
   }
 
@@ -945,6 +954,83 @@ describe('DataOps masking asked for no object, on an org with person accounts or
     expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
     expect(sent.some((s) => s.object === 'Account')).toBe(false);
     expect(rows.Account[0]).toMatchObject({ Name: 'Birchwood Dental' });
+  });
+
+  describe('a run that stopped, and what the org shows of its person accounts since', () => {
+    const scope = { orgId: 'org-1', templateId: 'tpl-ccpa-california' };
+    const LEAD = '00Q000000000001AAA';
+
+    /** A run whose one lead the org refused, which its checkpoint keeps to resume. */
+    async function stoppedRun(personAccounts: boolean) {
+      const org = orgWith(personAccounts);
+      org.refused.add(LEAD);
+      await send('dataops:anonymize', { ...scope, snapshot: true });
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({ recordsFailed: 1 });
+      org.refused.clear();
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      return org;
+    }
+
+    it('goes on with the objects it began with once person accounts are turned on, and names what it leaves of them', async () => {
+      const { rows, shows, sent } = await stoppedRun(false);
+      const contact = { ...rows.Contact[0] };
+      shows.personAccounts = true;
+      rows.Account.push(accounts()[1]);
+      const person = { ...rows.Account[1] };
+      sent.length = 0;
+
+      await send('dataops:anonymize:coverage', { ...scope, resume: true });
+      const covered = last('dataops:anonymize:coverage:response')?.payload ?? {};
+      expect(covered).not.toHaveProperty('stoppedRun');
+      const checkpoint = covered.checkpoint as { id: string; recognizedSince: string[] };
+      expect(checkpoint.recognizedSince).toEqual(
+        expect.arrayContaining(['Account.LastName', 'Account.PersonEmail']),
+      );
+
+      await send('dataops:anonymize', { ...scope, resumeFrom: checkpoint.id }, 'req-resume');
+
+      expect(last('dataops:error')).toBeUndefined();
+      const done = last('dataops:anonymize:response')?.payload ?? {};
+      expect(done).toMatchObject({ status: 'success', recordsProcessed: 1 });
+      expect(done.recognizedSince).toEqual(checkpoint.recognizedSince);
+      expect(done.message).toContain('Account.PersonEmail');
+      expect(rows.Lead[0].Email).not.toBe('lead@mail.test');
+      expect(rows.Contact[0]).toEqual(contact);
+      expect(rows.Account[1]).toEqual(person);
+
+      // The way out it names: a run asked for whole masks them.
+      await send('dataops:anonymize', { ...scope, snapshot: true }, 'req-whole');
+      expect(rows.Account[1].PersonEmail).not.toBe(person.PersonEmail);
+    });
+
+    it('is refused for what it is when the org no longer shows the person accounts it masks, and resumes once it does', async () => {
+      const { rows, shows } = await stoppedRun(true);
+      shows.personAccounts = false;
+
+      await send('dataops:anonymize:coverage', { ...scope, resume: true });
+      const covered = last('dataops:anonymize:coverage:response')?.payload ?? {};
+      const why = expect.stringMatching(
+        /it masks the person accounts of Account too, which the org does not show this user now/,
+      );
+      expect(covered).toMatchObject({
+        resumeRefused: why,
+        resumeRefusedCode: 'NOTHING_TO_RESUME',
+      });
+      expect(covered).not.toHaveProperty('stoppedRun');
+      const resumeFrom = covered.resumeRefusedRun as string;
+
+      await send('dataops:anonymize', { ...scope, resumeFrom });
+      expect(last('dataops:error')?.payload).toMatchObject({
+        code: 'NOTHING_TO_RESUME',
+        message: why,
+      });
+      expect(rows.Lead[0].Email).toBe('lead@mail.test');
+
+      shows.personAccounts = true;
+      await send('dataops:anonymize', { ...scope, resumeFrom }, 'req-again');
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+      expect(rows.Lead[0].Email).not.toBe('lead@mail.test');
+    });
   });
 
   it('names Account among the objects the Backup tab reads for the CCPA template, as the masking run plans it', async () => {

@@ -79,6 +79,7 @@ const REFUSED: Record<keyof typeof resumeRefusals, ReadonlyArray<readonly [strin
     ],
     [resumeRefusals.snapshotDamaged(RUN, 'm1-snapshot', 'bad decrypt'), 'snapshotDamaged'],
   ],
+  personAccountsUnseen: [[resumeRefusals.personAccountsUnseen(RUN), 'personAccountsUnseen']],
   otherOrg: [
     [resumeRefusals.otherOrg(RUN, REFRESHED), 'otherOrg'],
     [resumeRefusals.otherOrg(RUN, { ...REFRESHED, setId: 'set-1' }), 'otherOrgSet'],
