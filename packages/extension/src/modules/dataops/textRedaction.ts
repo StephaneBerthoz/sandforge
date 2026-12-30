@@ -1756,6 +1756,9 @@ interface CutAtItsTags {
 /** The end of a number, of two digits or more, right before a tag. */
 const DIGITS_BEFORE = /(?:\d[ .-]*){2,}$/;
 
+/** The code of a country right before a tag, which the record's field may write as a zero: "+33". */
+const CODE_BEFORE = /\+\d{1,3}[ .-]*$/;
+
 /** Where a name of the run, a value or a phone of the record may begin in the words before a tag, and go on after it. */
 function lastBeginningOf({ names, phones, words: values }: Known): LastBeginning {
   const several = values.filter(({ words }) => words.several);
@@ -1768,6 +1771,7 @@ function lastBeginningOf({ names, phones, words: values }: Known): LastBeginning
       const plain = withoutAccents(text);
       if (several.some((value) => value.words.mayStandIn(plain))) return words.length - 1;
     }
+    if (phones.size > 0 && CODE_BEFORE.test(text)) return words.length - 1;
     const digits = phones.size === 0 ? undefined : DIGITS_BEFORE.exec(text)?.[0];
     if (digits === undefined) return -1;
     const isTheirs = [...phones].some(([key, { prefix }]) =>

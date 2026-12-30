@@ -37,6 +37,10 @@ const WORD_AFTER = new RegExp(
   'u',
 );
 
+/** Digits and their signs on both sides of a tag, "2026</b>-12-01": a number, and no name nor address. */
+const NUMBER_BEFORE = /(?:^|[^\p{L}\p{N}@._;-])[\d.-]+$/u;
+const NUMBER_AFTER = /^[\d.-]+(?:$|[^\p{L}\p{N}@._&-])/u;
+
 /** What may stand between two words of a name, on either side of a tag. */
 const BETWEEN = String.raw`(?:\s|&nbsp;|&#160;|[.,'\u2019-])`;
 const BETWEEN_BEFORE = new RegExp(`${BETWEEN}{0,8}$`);
@@ -62,7 +66,10 @@ function sidesOf(line: string, place: number): 'within' | 'between' | undefined 
   if (endsAWord && startsAWord) return last === SPACE || first === SPACE ? 'between' : 'within';
   const before = line.slice(Math.max(0, place - NEAR), place);
   const after = line.slice(place, place + NEAR);
-  if (WORD_AFTER.test(after) && WORD_BEFORE.test(before)) return 'within';
+  if (WORD_AFTER.test(after) && WORD_BEFORE.test(before)) {
+    // A phone of the record is looked for as what begins before the tag is.
+    return NUMBER_BEFORE.test(before) && NUMBER_AFTER.test(after) ? 'between' : 'within';
+  }
   if (!WORD_AFTER.test(after.replace(BETWEEN_AFTER, ''))) return undefined;
   return WORD_BEFORE.test(before.replace(BETWEEN_BEFORE, '')) ? 'between' : undefined;
 }

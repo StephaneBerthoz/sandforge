@@ -63,6 +63,9 @@ describe('a name the tags of a rich text cut', () => {
     ['zq@acme<b>.example</b> hier', 'grace@example.invalid<b></b> hier'],
     ['<b>zed</b>@acme.example', '<b>redacted-aaaaaaaa@example.invalid</b>'],
     ['Au 06 12 <b>34 56 78</b> ce soir', 'Au +33639981234<b></b> ce soir'],
+    ['Au 06.12.<b>34.56</b>.78 ce soir', 'Au +33639981234<b></b> ce soir'],
+    ['Au +33 <b>6 12 34 56 78</b> ce soir', 'Au +33639981234<b></b> ce soir'],
+    ['Au +33<b>612345678</b> ce soir', 'Au +33639981234<b></b> ce soir'],
     ['12 rue <b>des Vorlatins</b>', '[REDACTED]<b></b>'],
   ])('is found for the record of the text: %s', (text, expected) => {
     expect(redacted(text)).toBe(expected);
@@ -118,6 +121,11 @@ describe('linesOverTags', () => {
   it('reads none where nothing goes on over a tag', () => {
     expect(read('<p>Vu <b>Ada</b>.</p><p><b>Lo</b></p>', () => -1)).toEqual([]);
     expect(read('Vu <b>Ada</b> Lo', () => -1)).toEqual([]);
+  });
+
+  it('reads no number over a tag, but where one may begin', () => {
+    expect(read('Le 2026<b>-12-01</b>, <b>34</b>,50 EUR', () => -1)).toEqual([]);
+    expect(read('Vu zq12<b>34@acme.example</b>', () => -1)).toEqual(['Vu zq1234@acme.example']);
   });
 
   it('asks where a name may begin in the words before a tag, each word once', () => {
