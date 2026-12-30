@@ -177,11 +177,15 @@ function orgOf(
       deletable: true,
       queryable: true,
       fields: (TIED_TO_CONTACTS.includes(object)
-        ? ['Id', 'Subject', 'Description', 'SuppliedEmail', 'ToAddress']
+        ? [
+            ...['Id', 'Subject', 'Description', 'SuppliedEmail', 'ToAddress'],
+            ...(object === 'Task' ? ['WhoId'] : []),
+          ]
         : CONTACT_FIELDS
       ).map((name) => ({
         name,
         label: name,
+        ...(name === 'WhoId' ? { referenceTo: ['Contact', 'Lead'] } : {}),
         type:
           name === 'Id'
             ? 'id'
@@ -189,7 +193,9 @@ function orgOf(
               ? 'email'
               : name === 'Description'
                 ? 'textarea'
-                : 'string',
+                : name === 'WhoId'
+                  ? 'reference'
+                  : 'string',
         createable: name !== 'Id' && name !== 'CreatedDate',
         updateable: name !== 'Id' && name !== 'CreatedDate',
         permissionable: name !== 'Id' && name !== 'CreatedDate',
@@ -581,6 +587,37 @@ describe('sandforge dataops verify', () => {
     for (const text of [String(first!.Email), 'Prenom1', '00T000000000001']) {
       expect(attested).not.toContain(text);
     }
+  });
+
+  it('finds, in the tasks of someone masked, their last name alone, and after a title in those of anyone', async () => {
+    const people = contactsOf(2);
+    Object.assign(people[0]!, { FirstName: 'Astrid', LastName: 'Lindqvist' });
+    Object.assign(people[1]!, { FirstName: 'Marta', LastName: 'Okafor' });
+    const [astrid, marta] = people.map((row) => row.Id);
+    const task = (n: number, WhoId: unknown, Description: string) => ({
+      Id: `00T00000000000${n}`,
+      WhoId,
+      Description,
+    });
+    orgOf(
+      people,
+      {},
+      {
+        Task: [
+          task(1, astrid, 'Lindqvist signale un colis perdu'),
+          task(2, marta, 'Rappeler Mme Lindqvist'),
+          task(3, marta, 'Commande de cinq bancs'),
+        ],
+      },
+    );
+    const snapshot = await maskAll();
+    stdout = '';
+
+    expect(await run('verify', '--org', 'ORG', '--backup', snapshot)).toBeUndefined();
+
+    expect(stdout).toContain(
+      "Description (person's name) on 2 record(s) — 00T000000000001, 00T000000000002",
+    );
   });
 
   it('ends 1 on a value a flow wrote back, and writes an attestation with no value and no Id', async () => {
