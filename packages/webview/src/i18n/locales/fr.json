@@ -11739,6 +11739,13 @@
       "noInsert": "l'exécution ne crée rien.",
       "noDelete": "l'exécution ne supprime rien.",
       "heldUnsaid": "la cible n'a pas dit ce qu'elle contenait."
+    },
+    "autopilot": {
+      "leftOut": "(de l'enregistrement source, l'exécution a laissé de côté ce que la cible n'accepte pas : {{changes}})",
+      "replaced": "(de l'enregistrement source, l'exécution a remplacé ce que la cible n'accepte pas : {{changes}})",
+      "leftOutAndReplaced": "(de l'enregistrement source, l'exécution a laissé de côté ce que la cible n'accepte pas : {{changes}} ; elle a remplacé : {{replaced}})",
+      "valueChanged": "{{field}} : {{text}} — {{reason}}, {{outcome}}",
+      "valueChangedNotShown": "{{field}} : une adresse ou un numéro de téléphone, non affiché ici — {{reason}}, {{outcome}}"
     }
   },
   "grappe": {

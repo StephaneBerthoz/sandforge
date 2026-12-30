@@ -10613,6 +10613,13 @@
       "noInsert": "この実行は何も作成しません。",
       "noDelete": "この実行は何も削除しません。",
       "heldUnsaid": "ターゲットはその内容を返しませんでした。"
+    },
+    "autopilot": {
+      "leftOut": "(この実行は、ソースレコードの値のうちターゲットが受け付けないものを書き込みませんでした: {{changes}})",
+      "replaced": "(この実行は、ソースレコードの値のうちターゲットが受け付けないものを置き換えました: {{changes}})",
+      "leftOutAndReplaced": "(この実行は、ソースレコードの値のうちターゲットが受け付けないものを書き込みませんでした: {{changes}}；次のものは置き換えました: {{replaced}})",
+      "valueChanged": "{{field}}: {{text}} — {{reason}}、{{outcome}}",
+      "valueChangedNotShown": "{{field}}: メールアドレスまたは電話番号（ここには表示しません） — {{reason}}、{{outcome}}"
     }
   },
   "grappe": {

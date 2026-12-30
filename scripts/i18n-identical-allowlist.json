@@ -52,6 +52,7 @@
     "reports.context.decisionCount",
     "reports.detailLine",
     "runNotes.and",
+    "runNotes.autopilot.valueChanged",
     "runReaction.jobErrors_one",
     "seed.automation.entry",
     "seed.csv.mapper.incompatible",

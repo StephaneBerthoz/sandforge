@@ -11739,6 +11739,13 @@
       "noInsert": "the run creates nothing.",
       "noDelete": "the run deletes nothing.",
       "heldUnsaid": "the target did not say what it held."
+    },
+    "autopilot": {
+      "leftOut": "(of the source record, the run left out what the target does not take: {{changes}})",
+      "replaced": "(of the source record, the run replaced what the target does not take: {{changes}})",
+      "leftOutAndReplaced": "(of the source record, the run left out what the target does not take: {{changes}}; it replaced: {{replaced}})",
+      "valueChanged": "{{field}}: {{text}} — {{reason}}, {{outcome}}",
+      "valueChangedNotShown": "{{field}}: an address or a phone number, not shown here — {{reason}}, {{outcome}}"
     }
   },
   "grappe": {

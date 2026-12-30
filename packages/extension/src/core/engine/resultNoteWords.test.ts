@@ -1,7 +1,14 @@
-import type { FieldRule, SeedObjectConfig, SeedRelation, SeedTemplate } from '@sandforge/shared';
+import type {
+  FieldRule,
+  ForgePicklistValuesChanged,
+  SeedObjectConfig,
+  SeedRelation,
+  SeedTemplate,
+} from '@sandforge/shared';
 import { runNoteWords } from '@sandforge/shared';
 import { describe, expect, it } from 'vitest';
 
+import { describePicklistChange } from '../../modules/forge/stages/RecordTypePicklists.js';
 import { personContactsOfTheClone } from '../../modules/seed/clonePersonAccounts.js';
 import { recordParentsRefusals } from '../../modules/seed/existingParents.js';
 import { SeedValidator, refusalText } from '../../modules/seed/SeedValidator.js';
@@ -449,6 +456,93 @@ describe('what a result says of the records it did not send, as the panel is tol
     expect(runNoteWords(line)).toEqual({
       before: 'The disk is full (ENOSPC). ',
       words: [{ key: 'runNotes.stopped.notReached', params: { names: 'Contact, Case' } }],
+      after: '',
+    });
+  });
+
+  it('words a value the run left out or replaced, after the refusal of its record', () => {
+    const change = (over: Partial<ForgePicklistValuesChanged>): string =>
+      describePicklistChange({
+        objectApiName: 'Case',
+        field: 'Level__c',
+        reason: 'not-in-target',
+        rows: 1,
+        values: ['Urgent'],
+        ...over,
+      }).replace(' on 1 row:', ':');
+    const does = "the source's record what the target does not take: ";
+    const refused = 'REQUIRED_FIELD_MISSING: Required fields are missing: [Level__c] ';
+    const read = (line: string): unknown => runNoteWords(`${refused}${line}`);
+    const left = { key: 'runResults.picklists.leftOut', params: {} };
+    const notInTarget = { key: 'runResults.picklists.notInTarget', params: {} };
+    const changed = (outcome: object, reason: object = notInTarget): object => ({
+      key: 'runNotes.autopilot.valueChanged',
+      params: { field: 'Level__c', text: '"Urgent"', reason: [reason], outcome: [outcome] },
+    });
+
+    expect(read(`(the run left out of ${does}${change({})})`)).toEqual({
+      before: refused,
+      words: [{ key: 'runNotes.autopilot.leftOut', params: { changes: [changed(left)] } }],
+      after: '',
+    });
+    expect(
+      read(
+        `(the run left out of ${does}${change({ reason: 'record-type', recordType: 'Web, new' })}` +
+          `; ${change({ values: [], reason: 'controlling-value', controllingField: 'Type' })}` +
+          `; it replaced in ${does}${change({ replacedBy: 'High', replacement: 'first' })})`,
+      ),
+    ).toEqual({
+      before: refused,
+      words: [
+        {
+          key: 'runNotes.autopilot.leftOutAndReplaced',
+          params: {
+            changes: [
+              changed(left, {
+                key: 'runResults.picklists.recordType',
+                params: { recordType: 'Web, new' },
+              }),
+              {
+                key: 'runNotes.autopilot.valueChangedNotShown',
+                params: {
+                  field: 'Level__c',
+                  reason: [
+                    { key: 'runResults.picklists.controllingValue', params: { field: 'Type' } },
+                  ],
+                  outcome: [left],
+                },
+              },
+            ],
+            replaced: [
+              changed({
+                key: 'runResults.picklists.replacedFirstOfList',
+                params: { value: 'High' },
+              }),
+            ],
+          },
+        },
+      ],
+      after: '',
+    });
+    expect(
+      read(
+        `(the run replaced in ${does}${change({ replacedBy: 'High', replacement: 'first', recordType: 'Web' })})`,
+      ),
+    ).toEqual({
+      before: refused,
+      words: [
+        {
+          key: 'runNotes.autopilot.replaced',
+          params: {
+            changes: [
+              changed({
+                key: 'runResults.picklists.replacedFirst',
+                params: { value: 'High', recordType: 'Web' },
+              }),
+            ],
+          },
+        },
+      ],
       after: '',
     });
   });

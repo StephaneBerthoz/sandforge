@@ -24,6 +24,8 @@ const GOES_WITH_ITS_ACCOUNT =
   'Salesforce creates it with its account and takes no copy of it alone. ';
 const COPY_AGAIN =
   'Correct that, click [Delete|Remove] what this run created, then run the clone again.';
+/** What a run did of a record before the target refused it, said in brackets after the refusal. */
+const FROM_THE_SOURCE = "the source's record what the target does not take: ";
 const WITH_ITS_ACCOUNT = "Not written: a person account's contact goes in with its account, which ";
 
 /** The lists a result's sentence holds, each item said by a key of its own. */
@@ -47,7 +49,61 @@ export const RESULT_LISTS: WordingLists = {
     wording('runNotes.verdict.noneOf', '{{apiName}} ({{number}} not loaded)'),
     wording('runNotes.verdict.outOf', '{{apiName}} ({{number}} of {{of}})'),
   ],
+  /** The picklist values of a record written otherwise than read. */
+  valuesChanged: [
+    wording(
+      'runNotes.autopilot.valueChangedNotShown',
+      '{{field}}: an address or a phone number, not shown here, {{reason:valueReasons}}, ' +
+        '{{outcome:valueOutcomes}}',
+    ),
+    wording(
+      'runNotes.autopilot.valueChanged',
+      '{{field}}: {{text}} {{reason:valueReasons}}, {{outcome:valueOutcomes}}',
+    ),
+  ],
+  /** Why the target does not take a value, as the list of the values changed says it. */
+  valueReasons: [
+    wording('runResults.picklists.notInTarget', 'not a value of the field in the target'),
+    wording('runResults.picklists.recordType', 'not allowed for record type {{recordType}}'),
+    wording('runResults.picklists.controllingValue', 'not allowed with the value of {{field}}'),
+  ],
+  /** What was written instead of it. */
+  valueOutcomes: [
+    wording('runResults.picklists.leftOut', 'left out'),
+    wording(
+      'runResults.picklists.replacedFirstOfList',
+      'replaced by "{{value}}", the first value of its list: the field is required and has no ' +
+        'default there',
+    ),
+    wording(
+      'runResults.picklists.replacedFirst',
+      'replaced by "{{value}}", the first value record type {{recordType}} allows: the field is ' +
+        'required and has no default there',
+    ),
+    wording(
+      'runResults.picklists.replacedDefault',
+      'replaced by "{{value}}", the default of record type {{recordType}}',
+    ),
+  ],
 };
+
+/** What an Autopilot run had changed of a record the target refused all the same. */
+const CHANGED_SENTENCES: readonly Wording[] = [
+  // The longer first: the shorter would take the second list in.
+  wording(
+    'runNotes.autopilot.leftOutAndReplaced',
+    `(the run left out of ${FROM_THE_SOURCE}{{changes:valuesChanged}}; it replaced in ` +
+      `${FROM_THE_SOURCE}{{replaced:valuesChanged}})`,
+  ),
+  wording(
+    'runNotes.autopilot.leftOut',
+    `(the run left out of ${FROM_THE_SOURCE}{{changes:valuesChanged}})`,
+  ),
+  wording(
+    'runNotes.autopilot.replaced',
+    `(the run replaced in ${FROM_THE_SOURCE}{{changes:valuesChanged}})`,
+  ),
+];
 
 /** Why a seed's template was refused, nothing written: a rule, a relation, objects in a circle. */
 const TEMPLATE_SENTENCES: readonly Wording[] = [
@@ -452,6 +508,7 @@ export const RESULT_SENTENCES: readonly Wording[] = [
   ...SELECTION_SENTENCES,
   ...SCENARIO_SENTENCES,
   ...EMAIL_TASK_SENTENCES,
+  ...CHANGED_SENTENCES,
 ];
 
 const FOR_SOME_FIELDS =

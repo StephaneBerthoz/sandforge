@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ApiName, AutopilotEdge, ExecutionPlan } from '@sandforge/shared';
+import { runNoteWords } from '@sandforge/shared';
 import {
   AutopilotExecutor,
   type AutopilotExecutorDeps,
@@ -10,7 +11,7 @@ import { targetFieldInfosOf, type DescribedTargetField } from './autopilotPickli
 import { autopilotRunStatus } from './autopilotRunStatus.js';
 import { RecordIdRemapper } from './RecordIdRemapper.js';
 import type { SmartAnonymizer } from './SmartAnonymizer.js';
-import { RestrictedLists } from '../../test/emailTarget.js';
+import { RestrictedLists, type Inserted } from '../../test/emailTarget.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -300,6 +301,51 @@ describe('AutopilotExecutor — the picklist values a target does not take', () 
     expect(refused?.refusals[0].message).toMatch(
       /High \(the run replaced in the source's record what the target does not take: Level__c: "Urgent" not a value of the field in the target, replaced by "High", the first value of its list: the field is required and has no default there\)$/,
     );
+    // And the panel is told it, to say it in its own language.
+    expect(runNoteWords(refused?.refusals[0].message ?? '')?.words.map(({ key }) => key)).toEqual([
+      'runNotes.autopilot.replaced',
+    ]);
+  });
+
+  it('says under one refusal the value it left out and the one it replaced, for the panel to say both', async () => {
+    /** A trigger of the target that takes no such case, on the two fields at once. */
+    class Closed extends RestrictedLists {
+      protected override add(): Inserted {
+        const message = 'No case of that level';
+        const fields = ['Level__c', 'Tier__c'];
+        const statusCode = 'FIELD_INTEGRITY_EXCEPTION';
+        return {
+          id: '',
+          success: false,
+          errors: [`${statusCode}: ${message}`],
+          errorDetails: [{ statusCode, message, fields }],
+        };
+      }
+    }
+    const { result } = await copy(
+      ['Case'],
+      new Closed({}),
+      {
+        Case: [
+          field('Subject'),
+          field('Level__c', 'picklist', list([], { nillable: false })),
+          field('Tier__c', 'picklist', list(['High'], { nillable: false })),
+        ],
+      },
+      { Case: [{ Id: CASE, Subject: 'Broken', Level__c: 'Urgent', Tier__c: 'Gold' }] },
+    );
+
+    const said = runNoteWords(result.objectOutcomes?.['Case']?.refusals[0].message ?? '');
+    expect(said?.before).toBe('No case of that level ');
+    expect(said?.words).toMatchObject([
+      {
+        key: 'runNotes.autopilot.leftOutAndReplaced',
+        params: {
+          changes: [{ params: { field: 'Level__c', text: '"Urgent"' } }],
+          replaced: [{ params: { field: 'Tier__c', text: '"Gold"' } }],
+        },
+      },
+    ]);
   });
 
   it('gives a record its record type default for a value the type does not take', async () => {

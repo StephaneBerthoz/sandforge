@@ -261,6 +261,24 @@ describe('runNoteText', () => {
     );
   });
 
+  it("says what the run had changed of a record, after the target's refusal of it", async () => {
+    const line =
+      "REQUIRED_FIELD_MISSING: Niveau manquant (the run left out of the source's record what the " +
+      'target does not take: Level__c: "Urgent" not a value of the field in the target, left out; ' +
+      'it replaced in the source\'s record what the target does not take: Tier__c: "Or" not ' +
+      'allowed for record type Web, replaced by "Argent", the first value record type Web allows: ' +
+      'the field is required and has no default there)';
+    await i18n.changeLanguage('fr');
+    expect(runNoteText(i18n.t, line)).toBe(
+      "REQUIRED_FIELD_MISSING: Niveau manquant (de l'enregistrement source, l'exécution a laissé " +
+        'de côté ce que la cible n\'accepte pas : Level__c : "Urgent" — pas une valeur du champ ' +
+        'dans l\'org cible, laissée de côté ; elle a remplacé : Tier__c : "Or" — non autorisée ' +
+        "pour le type d'enregistrement Web, remplacée par Argent, la première valeur qu'autorise " +
+        "le type d'enregistrement Web : le champ est obligatoire et ce type d'enregistrement ne " +
+        'lui donne pas de valeur par défaut)',
+    );
+  });
+
   it('gives back any other line as it came', async () => {
     await i18n.changeLanguage('fr');
     expect(runNoteText(i18n.t, REFUSAL)).toBe(REFUSAL);

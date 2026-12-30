@@ -11739,6 +11739,13 @@
       "noInsert": "der Lauf erstellt nichts.",
       "noDelete": "der Lauf löscht nichts.",
       "heldUnsaid": "das Ziel hat nicht gesagt, was sie enthielt."
+    },
+    "autopilot": {
+      "leftOut": "(vom Quelldatensatz hat der Lauf weggelassen, was das Ziel nicht zulässt: {{changes}})",
+      "replaced": "(vom Quelldatensatz hat der Lauf ersetzt, was das Ziel nicht zulässt: {{changes}})",
+      "leftOutAndReplaced": "(vom Quelldatensatz hat der Lauf weggelassen, was das Ziel nicht zulässt: {{changes}}; ersetzt hat er: {{replaced}})",
+      "valueChanged": "{{field}}: {{text}} — {{reason}}, {{outcome}}",
+      "valueChangedNotShown": "{{field}}: eine Adresse oder eine Telefonnummer, hier nicht angezeigt — {{reason}}, {{outcome}}"
     }
   },
   "grappe": {

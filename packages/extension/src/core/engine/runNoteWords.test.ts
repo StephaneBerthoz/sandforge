@@ -95,6 +95,8 @@ const JOINED = [
   ' not sent in smaller calls: what the org has left today allowed the run none.',
   ': at least ',
   ' were synced.',
+  // `AutopilotExecutor.picklists.test.ts` has a run write both.
+  "; it replaced in the source's record what the target does not take: ",
   ' deep brings ',
   ' deep, with a higher cap on its objects, brings ',
   // `resultNoteWords.test.ts` has a Sync write each of these.

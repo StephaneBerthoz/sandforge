@@ -11739,6 +11739,13 @@
       "noInsert": "la ejecución no crea nada.",
       "noDelete": "la ejecución no elimina nada.",
       "heldUnsaid": "el destino no dijo lo que tenía."
+    },
+    "autopilot": {
+      "leftOut": "(del registro de origen, la ejecución dejó fuera lo que el destino no admite: {{changes}})",
+      "replaced": "(del registro de origen, la ejecución sustituyó lo que el destino no admite: {{changes}})",
+      "leftOutAndReplaced": "(del registro de origen, la ejecución dejó fuera lo que el destino no admite: {{changes}}; sustituyó: {{replaced}})",
+      "valueChanged": "{{field}}: {{text}} — {{reason}}, {{outcome}}",
+      "valueChangedNotShown": "{{field}}: una dirección o un número de teléfono, que no se muestra aquí — {{reason}}, {{outcome}}"
     }
   },
   "grappe": {
