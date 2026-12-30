@@ -33,7 +33,11 @@ import {
 import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { DescribedField } from './DataQualityScanner.js';
 import { isCustomAddressPart } from './everyPersonalField.js';
-import { detectPersonalData, erasureMethodOf } from './personalDataFields.js';
+import {
+  detectPersonalData,
+  erasureMethodOf,
+  type PersonalDataField,
+} from './personalDataFields.js';
 
 /** The flag of an account that tells a person account's row, read with the rows a run masks. */
 export const PERSON_ACCOUNT_FLAG = 'IsPersonAccount';
@@ -184,27 +188,9 @@ export function personAccountMasking(input: {
     if (taken.has(field.name.toLowerCase())) continue;
     add(rule, field);
   }
-  // Put to the detector under the contact's names, so it names on a person
-  // account what it names on a contact: its patterns read `MailingStreet`,
-  // and `PersonMailingStreet` runs the words together. A custom address is
-  // left to the rules: the detector would take it for one by its label alone.
-  const candidates = input.fields.filter(
-    (f) =>
-      isPersonAccountField(f.name) &&
-      !isCustomAddressPart(f.name) &&
-      f.updateable === true &&
-      f.calculated !== true &&
-      !taken.has(f.name.toLowerCase()),
-  );
-  const asContact = new Map<string, MaskableField>();
-  const described: DescribedField[] = candidates.map((f) => {
-    const name = contactFieldOf(f.name);
-    asContact.set(name, f);
-    return { ...f, name, label: f.label ?? f.name, type: f.type ?? 'string' };
-  });
-  for (const found of detectPersonalData(input.detector, CONTACT, described)) {
-    const field = asContact.get(found.field.name);
-    if (!field || taken.has(field.name.toLowerCase())) continue;
+  const left = input.fields.filter((f) => !taken.has(f.name.toLowerCase()));
+  for (const { found, field } of detectedAsContact(input.detector, left)) {
+    if (taken.has(field.name.toLowerCase())) continue;
     add(
       {
         objectApiName: ACCOUNT,
@@ -216,6 +202,53 @@ export function personAccountMasking(input: {
     );
   }
   return { rules, personOnly, unseen };
+}
+
+/**
+ * The fields only a person account holds that the detector names and an
+ * update can set. They are put to it under the contact's names, so it names on
+ * a person account what it names on a contact: its patterns read
+ * `MailingStreet`, and `PersonMailingStreet` runs the words together. A custom
+ * address is left to the rules: the detector would take it for one by its
+ * label alone.
+ */
+function detectedAsContact(
+  detector: Pick<PIIDetector, 'detectPII'>,
+  fields: readonly MaskableField[],
+): Array<{ found: PersonalDataField; field: MaskableField }> {
+  const asContact = new Map<string, MaskableField>();
+  const described: DescribedField[] = fields
+    .filter(
+      (f) =>
+        isPersonAccountField(f.name) &&
+        !isCustomAddressPart(f.name) &&
+        f.updateable === true &&
+        f.calculated !== true,
+    )
+    .map((f) => {
+      const name = contactFieldOf(f.name);
+      asContact.set(name, f);
+      return { ...f, name, label: f.label ?? f.name, type: f.type ?? 'string' };
+    });
+  return detectPersonalData(detector, CONTACT, described).flatMap((found) => {
+    const field = asContact.get(found.field.name);
+    return field ? [{ found, field }] : [];
+  });
+}
+
+/**
+ * The fields of a person account a masking overwrites whatever its template
+ * says, by API name in lower case ({@link personAccountMasking}): what a
+ * template is not said to leave.
+ *
+ * @param detector - The personal data detector.
+ * @param fields - Account's described fields.
+ */
+export function detectedOnPersonAccounts(
+  detector: Pick<PIIDetector, 'detectPII'>,
+  fields: readonly MaskableField[],
+): ReadonlySet<string> {
+  return new Set(detectedAsContact(detector, fields).map(({ field }) => field.name.toLowerCase()));
 }
 
 /**

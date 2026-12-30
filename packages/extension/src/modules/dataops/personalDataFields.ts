@@ -4,6 +4,7 @@ import {
   type ErasureMethod,
   type HiddenClassifiedField,
   type OrgFieldClassification,
+  type PersonalNumberKind,
   type PiiClassification,
   type PiiDetectionMethod,
   type SubjectIdentifierKind,
@@ -205,16 +206,25 @@ export function withOrgClassification(
   return listed;
 }
 
+/** The detector's pattern for each number of a person a field of numbers holds. */
+const NUMBER_PATTERN: Readonly<Record<PersonalNumberKind, string>> = {
+  phone: 'phone',
+  identity: 'national_id',
+  account: 'bank_account',
+};
+
 /**
  * The fields the detector names, and after them those the words of an API name
  * alone give to a person: a text for a phone number or an email address,
  * `Tel__c`, and a field of numbers that holds a phone or a number identifying
  * someone, `Mobile__c`, `NIR__c`, by the rules a clone reads them by
- * (`contactPointOf`, `personalNumberOf`). The detector reads labels, and names
- * neither: an erasure left both on the record it was asked to erase, and its
- * plan did not say so. One the detector names by its values alone is said
- * named: an erasure does not take a run of digits in any text at its word
- * ({@link planErasure}), and does in `SMS_Number__c`.
+ * (`contactPointOf`, `personalNumberOf`), each under the detector's pattern
+ * for what it holds. The detector reads labels, and names neither: an erasure
+ * left both on the record it was asked to erase, and its plan did not say so;
+ * then it wrote over them, and the inventory shown before it did not list
+ * them. One the detector names by its values alone is said named: an erasure
+ * does not take a run of digits in any text at its word ({@link planErasure}),
+ * and does in `SMS_Number__c`.
  *
  * @param detected - What the detector named (`detectPersonalData`).
  * @param fields - The object's described fields.
@@ -229,7 +239,7 @@ export function withFieldsNamedForAPerson(
   const added = fields.flatMap((field): PersonalDataField[] => {
     if (named.has(field.name) || !holdsValue(field)) return [];
     const number = personalNumberOf(field.name, field.type, field);
-    const pattern = number ?? contactPointOf(field.name, field.type);
+    const pattern = number ? NUMBER_PATTERN[number] : contactPointOf(field.name, field.type);
     if (pattern === undefined) return [];
     const classification = number === 'account' ? 'PCI' : 'PII';
     return [{ field, classification, detectedBy: 'name', pattern }];

@@ -1544,7 +1544,9 @@ mask:
   [Personal data](#personal-data-gdprccpa)) over the objects the template
   masks -- Account too, in an org with person accounts, when its Contact rules
   mask a person account's fields, as a run plans it -- and names, object by
-  object, the personal fields no rule of it masks: those the detector finds,
+  object, the personal fields no rule of it masks: those the detector finds, a
+  text or a Number field named for someone's phone, address or number
+  (`Tel__c`, `Mobile__c`), a checkbox that says something of a person,
   the parts of an address, down to its state, country and coordinates, and
   those the org classifies in Setup, whatever their names. A field the
   org classifies that field-level security hides from you is named apart,
@@ -1554,7 +1556,8 @@ mask:
   classification, that is said, and what is named comes from the detector
   alone. A field a person account holds that its
   Contact rules mask there, or that the run's own detection overwrites, is
-  not named. It is a read: a describe and the last 200 records of each
+  not named; that detection reads neither the words of an API name alone nor
+  the classification, so a `Tel__pc` no rule masks is. It is a read: a describe and the last 200 records of each
   object, at most 10 objects, and the Tooling read of the classification,
   the requests counted; Preview runs it
   too, and Apply never does: Apply masks what the rules name. **Add them to a
@@ -1578,7 +1581,7 @@ mask:
   IBAN, a bank account), or Mask, every character, in a field shorter than the
   39 characters a digest takes; Redact for a long text, the personal data it
   holds replaced and the rest kept; Nullify for a state or a country, a date,
-  a number, a picked value, a special category (a gender, a religion…) and
+  a number, a checkbox, which it unticks, a picked value, a special category (a gender, a religion…) and
   health data, a long text of them too, which is personal as a whole and
   which Redact would leave. Nothing is saved before the editor's Save: read
   each method, name the template and save it.
@@ -2676,11 +2679,16 @@ one person's records, export them, and erase them.
   a case's subject is neither
 - Of the emails it says that a rule on their fields masks the drafts alone, as
   Salesforce lets no one change an email sent or received
-- Checkboxes and lookups are left out (they hold a flag or a pointer, not a
-  value), and so are the values the org writes itself, such as a photo URL.
-  In the mode `everything`, the checkboxes that say something of a person,
-  those Recognized personal fields unticks, are listed too, counted as filled
-  where they are ticked
+- What an erasure in place writes over for the words of an API name alone is
+  listed too, whatever the sample holds: a text named for a phone number or an
+  email address, `Tel__c` or `Telefono__c`, and a Number field that holds a
+  person's number, `Mobile__c` or `NIR__c` ([which
+  ones](../forge-reference.md#recognized-personal-fields))
+- So are the checkboxes that say something of a person, a disability declared,
+  which an erasure unticks: they count as filled where they are ticked. The
+  other checkboxes and the lookups are left out (they hold a flag or a
+  pointer, not a value), and so are the values the org writes itself, such as
+  a photo URL
 - **The org's own classification** is read too: how an admin classified each
   field in Setup, its **Compliance Categorization** and its **Data
   Sensitivity Level** (the Tooling API's `FieldDefinition`, one request for
@@ -2747,8 +2755,8 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     name, by type, or by an email address or social security number in their
     values; a text its API name gives to a phone number or an email address,
     `Tel__c`, and a Number field that holds a person's number, `Mobile__c` or
-    `NIR__c` ([which ones](../forge-reference.md#recognized-personal-fields)),
-    whether the inventory lists it or not; and those the org classifies as
+    `NIR__c`, as the inventory lists them; the checkboxes that say something of
+    them, unticked; and those the org classifies as
     personal, as the inventory reads them — and the person's name (the name
     field where it can be written, an account's; else first, middle and last
     name). The review names the fields

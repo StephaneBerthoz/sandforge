@@ -242,6 +242,47 @@ describe('readTemplateGaps', () => {
     expect(uncoveredOf(gaps).Account).not.toContain('Second_Address__pc');
   });
 
+  it('names on a person account what an erasure writes over and the run leaves: a text, a number, a checkbox, a field the org alone classifies', async () => {
+    const known = describes(true);
+    (known.Account as { fields: unknown[] }).fields.push(
+      field('Tel__pc', 'string', { label: 'Tel' }),
+      field('Telefono__pc', 'string', { label: 'Teléfono' }),
+      // The detector reads a NIR in a text, not in a number.
+      field('NIR__pc', 'double', { label: 'NIR', precision: 18, scale: 0 }),
+      field('Has_Disability__pc', 'boolean', { label: 'Has Disability' }),
+      field('Badge__pc', 'string', { label: 'Badge' }),
+      field('SSN__pc', 'string', { label: 'SSN' }),
+    );
+    const tooling: ToolingRead = {
+      // A person account's classification is its contact's.
+      query: vi.fn(async (soql: string) => ({
+        done: true,
+        records: soql.includes("'Contact'")
+          ? [{ QualifiedApiName: 'Badge__c', ComplianceGroup: 'GDPR' }]
+          : [{ QualifiedApiName: 'Badge__pc' }],
+      })),
+    };
+    const gaps = await readTemplateGaps(
+      { describe: vi.fn(async (name: string) => known[name]), query: org(true).query },
+      new PIIDetector(),
+      { orgId: 'org-1', template: CCPA, objects: ['Account'] },
+      undefined,
+      tooling,
+    );
+
+    expect(uncoveredOf(gaps).Account).toEqual(
+      expect.arrayContaining([
+        'Tel__pc',
+        'Telefono__pc',
+        'NIR__pc',
+        'Has_Disability__pc',
+        'Badge__pc',
+      ]),
+    );
+    // Overwritten by the run's own detection.
+    expect(uncoveredOf(gaps).Account).not.toContain('SSN__pc');
+  });
+
   it('leaves Account out of a template of contacts in an org without person accounts', async () => {
     const gaps = await readTemplateGaps(org(false), new PIIDetector(), {
       orgId: 'org-1',

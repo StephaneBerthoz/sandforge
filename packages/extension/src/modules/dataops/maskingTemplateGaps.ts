@@ -22,17 +22,16 @@ import type {
   MaskingTemplateGaps,
   PiiInventoryObjectScan,
 } from '@sandforge/shared';
-import { COMPLIANCE_MAX_OBJECTS, isPersonAccountField } from '@sandforge/shared';
+import { COMPLIANCE_MAX_OBJECTS } from '@sandforge/shared';
 
-import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
-import { isAddressPartNamed, isCustomAddressPart } from './everyPersonalField.js';
+import { ACCOUNT } from '../../core/common/platformRecords.js';
+import { describedObjectSchema } from './DataQualityScanner.js';
 import { inventoryPersonalData, type InventoryDetector } from './PersonalDataInventory.js';
 import {
   PERSON_ACCOUNT_FLAG,
-  contactFieldHeldIn,
+  detectedOnPersonAccounts,
   personAccountRules,
 } from './personAccountMasking.js';
-import { detectPersonalData } from './personalDataFields.js';
 import type { OrgSession } from './RecordRemoval.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 
@@ -114,27 +113,12 @@ async function hasPersonAccounts(session: Pick<OrgSession, 'describe'>): Promise
   }
 }
 
-/**
- * Whether a field of a person account is a part of its address the run's own
- * detection leaves (`personAccountMasking`): one of a custom address, or one
- * the detector does not name on the contact, `Home_City__pc`.
- */
-function addressTheRunLeaves(
-  detector: InventoryDetector,
-  { fieldApiName, label, pattern }: PiiInventoryObjectScan['fields'][number],
-): boolean {
-  if (isCustomAddressPart(fieldApiName)) return true;
-  if (pattern !== 'address' || !isAddressPartNamed(fieldApiName)) return false;
-  const name = contactFieldHeldIn(fieldApiName) ?? fieldApiName;
-  return detectPersonalData(detector, CONTACT, [{ name, label, type: 'string' }]).length === 0;
-}
-
 /** The fields of one object the template leaves, and the rules a copy adds for them. */
 function gapsOf(
   object: PiiInventoryObjectScan,
   rules: readonly AnonymizationTemplateRule[],
   personAccounts: boolean,
-  detector: InventoryDetector,
+  detectedThere: ReadonlySet<string>,
 ): {
   uncovered: PiiInventoryObjectScan['fields'];
   proposed: MaskingTemplateFileRule[];
@@ -147,14 +131,13 @@ function gapsOf(
   }
   const uncovered = object.fields.filter((field) => {
     if (covered.has(field.fieldApiName.toLowerCase())) return false;
-    // Overwritten by the run's own reading of a person account's fields,
-    // which names them from their names and types — but for the parts of its
-    // address, which this read alone adds.
+    // Overwritten by the run's own reading of a person account's fields. It
+    // reads the detector alone: the parts of its address, a text or a number
+    // its API name gives to a phone, `Tel__pc`, a checkbox and what the org
+    // classifies are named by this read, and left by the run.
     return !(
       onPersons &&
-      !addressTheRunLeaves(detector, field) &&
-      isPersonAccountField(field.fieldApiName) &&
-      field.detectedBy !== 'content' &&
+      detectedThere.has(field.fieldApiName.toLowerCase()) &&
       field.suggestedRule !== undefined
     );
   });
@@ -232,10 +215,24 @@ export async function readTemplateGaps(
     tooling,
   );
 
+  // What a run overwrites of the person accounts by itself, read of the
+  // describe the inventory has just read.
+  const readsPersons =
+    personAccounts &&
+    inventory.objects.some(
+      (o) => o.status === 'scanned' && o.objectApiName.toLowerCase() === ACCOUNT.toLowerCase(),
+    );
+  const detectedThere = readsPersons
+    ? detectedOnPersonAccounts(
+        detector,
+        describedObjectSchema.parse(await session.describe(ACCOUNT)).fields,
+      )
+    : new Set<string>();
+
   const proposed: MaskingTemplateFileRule[] = [];
   const objects: MaskingTemplateGaps['objects'] = inventory.objects.map((object) => {
     if (object.status === 'failed') return object;
-    const gaps = gapsOf(object, rules, personAccounts, detector);
+    const gaps = gapsOf(object, rules, personAccounts, detectedThere);
     proposed.push(...gaps.proposed);
     return {
       status: 'scanned',

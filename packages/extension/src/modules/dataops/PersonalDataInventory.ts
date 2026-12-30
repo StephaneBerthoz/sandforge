@@ -38,7 +38,9 @@ import {
   hiddenClassifiedFields,
   subjectNameField,
   untickedFieldsOf,
+  withFieldsNamedForAPerson,
   withOrgClassification,
+  type PersonalDataField,
 } from './personalDataFields.js';
 
 /** What an inventory needs of the detector: its verdict, and the patterns it reads values with, their checks included. */
@@ -141,8 +143,17 @@ async function inventoryObject(
 
   // Named from their names and types first: the sample reads those, and every
   // text field people write, whose values may give away what their names do not.
-  const byNameAndType = detectPersonalData(detector, objectApiName, described.fields);
+  // What an erasure writes over by the words of an API name alone, `Tel__c` or
+  // a `Mobile__c` of type Number, is listed with what the detector names; the
+  // mode `everything` reads those words for itself, and says which hold a number.
+  const detect = (records?: Array<Record<string, unknown>>): PersonalDataField[] => {
+    const found = detectPersonalData(detector, objectApiName, described.fields, records);
+    return everything ? found : withFieldsNamedForAPerson(found, described.fields);
+  };
+  const byNameAndType = detect();
   const classified = orgClassification?.fields;
+  // The checkboxes that say something of a person, which an erasure unticks too.
+  const unticked = untickedFieldsOf(objectApiName, described.fields, classified);
   // The fields the org classifies are sampled too: how many records fill
   // them is said of them as of the others.
   const named = new Set([
@@ -151,9 +162,7 @@ async function inventoryObject(
     ...(addressParts
       ? addressPartsOf(objectApiName, described.fields, byNameAndType).map((d) => d.field.name)
       : []),
-    ...(everything
-      ? untickedFieldsOf(objectApiName, described.fields, classified).map((d) => d.field.name)
-      : []),
+    ...unticked.map((d) => d.field.name),
   ]);
   const sampled = described.fields.filter(
     (f) => (holdsText(f) && isWrittenByPeople(f)) || named.has(f.name),
@@ -168,17 +177,17 @@ async function inventoryObject(
   }
 
   const nameOrOrg = withOrgClassification(
-    sampleError
-      ? byNameAndType
-      : detectPersonalData(detector, objectApiName, described.fields, sample),
+    sampleError ? byNameAndType : detect(sample),
     described.fields,
     classified,
   );
   const detected = everything
     ? everyPersonalField(objectApiName, described.fields, nameOrOrg, classified)
-    : addressParts
-      ? [...nameOrOrg, ...addressPartsOf(objectApiName, described.fields, nameOrOrg)]
-      : nameOrOrg;
+    : [
+        ...nameOrOrg,
+        ...unticked,
+        ...(addressParts ? addressPartsOf(objectApiName, described.fields, nameOrOrg) : []),
+      ];
   // On an object the user may not edit, no text is read to be written back.
   const oneLine =
     everything && described.updateable !== false
@@ -257,7 +266,9 @@ async function inventoryObject(
  * {@link PII_SAMPLE_SIZE} records of each object by Id — to see which of those
  * fields actually hold values, and hands the sample's text values to the same
  * detector, which names the fields whose values look like an email, a phone,
- * a card or a bank number whatever they are called. Given the org's Tooling
+ * a card or a bank number whatever they are called. What an erasure writes
+ * over besides is listed too: a text or a number its API name alone gives to a
+ * person, and a checkbox that says something of them. Given the org's Tooling
  * reads, it also lists the fields an admin classified in Setup — Compliance
  * Categorization, Data Sensitivity Level — whether the detector names them or
  * not (`readOrgClassification`: one request for up to ten objects, counted). What comes

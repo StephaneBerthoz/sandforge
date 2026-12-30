@@ -3593,7 +3593,8 @@
         "companyIdentifier": "会社の識別子 (証券コード、D-U-N-S)",
         "website": "Web サイトまたは SNS のプロフィール",
         "freeText": "自由記述のテキスト",
-        "classified": "組織が個人データとして分類したデータ"
+        "classified": "組織が個人データとして分類したデータ",
+        "checkbox": "チェックボックスが示す個人に関する情報"
       },
       "searchedFor": {
         "email": "メールアドレス",

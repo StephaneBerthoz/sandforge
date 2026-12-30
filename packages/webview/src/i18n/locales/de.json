@@ -4013,7 +4013,8 @@
         "companyIdentifier": "eine Firmenkennung (Börsenkürzel, D-U-N-S)",
         "website": "eine Website oder ein Social-Media-Profil",
         "freeText": "einen Freitext",
-        "classified": "Daten, die die Org als personenbezogen klassifiziert"
+        "classified": "Daten, die die Org als personenbezogen klassifiziert",
+        "checkbox": "was ein Kontrollkästchen über eine Person aussagt"
       },
       "searchedFor": {
         "email": "einer E-Mail-Adresse",

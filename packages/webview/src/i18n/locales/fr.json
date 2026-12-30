@@ -4013,7 +4013,8 @@
         "companyIdentifier": "un identifiant de société (sigle boursier, D-U-N-S)",
         "website": "un site web ou un profil social",
         "freeText": "un texte libre",
-        "classified": "des données que l'org classe comme personnelles"
+        "classified": "des données que l'org classe comme personnelles",
+        "checkbox": "ce qu'une case à cocher dit d'une personne"
       },
       "searchedFor": {
         "email": "une adresse e-mail",

@@ -309,6 +309,10 @@ describe('CompliancePanel', () => {
     expect(holdsLabel(t, 'mobile_phone')).toBe('a phone number');
     expect(holdsLabel(t, 'iban_content')).toBe('a card or bank account number');
     expect(holdsLabel(t, 'person_name')).toBe("a person's name");
+    // What an erasure writes over by the words of a field's name alone, and unticks.
+    expect(holdsLabel(t, 'national_id')).toBe('an identity number');
+    expect(holdsLabel(t, 'bank_account')).toBe('a card or bank account number');
+    expect(holdsLabel(t, 'personal_checkbox')).toBe('what a checkbox says of a person');
     expect(holdsLabel(t, 'something_new')).toBe('something_new');
   });
 

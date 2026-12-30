@@ -4013,7 +4013,8 @@
         "companyIdentifier": "a company’s identifier (stock ticker, D-U-N-S)",
         "website": "a website or a social profile",
         "freeText": "a free text",
-        "classified": "data the org classifies as personal"
+        "classified": "data the org classifies as personal",
+        "checkbox": "what a checkbox says of a person"
       },
       "searchedFor": {
         "email": "an email address",

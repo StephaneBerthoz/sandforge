@@ -8,6 +8,7 @@ import { describesNoField } from '../../core/metadata/describesNoField.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingPage, ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { inventoryPersonalData, SAMPLE_FIELDS_PER_QUERY } from './PersonalDataInventory.js';
+import { prepareErasure } from './SubjectErasure.js';
 
 /** A contact describe: an email, a phone, a text field, a flag, a lookup. */
 const contactDescribe = {
@@ -119,6 +120,71 @@ describe('inventoryPersonalData', () => {
     expect(byName.Suffix.suggestedRule).toEqual({ ruleType: 'fake' });
     expect(byName.MailingCity.suggestedRule).toEqual({ ruleType: 'fake' });
     expect(byName.Notes__c.suggestedRule).toEqual({ ruleType: 'redact' });
+  });
+
+  it('lists, asked for nothing more, every field an erasure of the same records writes over', async () => {
+    const written = { updateable: true, createable: true, nillable: true };
+    const whole = { type: 'double', precision: 18, scale: 0, ...written };
+    const fields = [
+      ...contactDescribe.fields,
+      { name: 'LastName', label: 'Last Name', type: 'string', updateable: true },
+      { name: 'Mobile__c', label: 'Mobile', ...whole },
+      { name: 'NIR__c', label: 'NIR', ...whole },
+      { name: 'Compte_Bancaire__c', label: 'Compte bancaire', ...whole },
+      { name: 'Tel__c', label: 'Tel', type: 'string', length: 40, ...written },
+      { name: 'Telefono__c', label: 'Teléfono', type: 'string', length: 40, ...written },
+      { name: 'Has_Disability__c', label: 'Has Disability', type: 'boolean', updateable: true },
+      { name: 'Mobile_Usage__c', label: 'Mobile Usage', ...whole },
+      { name: 'Handy_Tip__c', label: 'Handy Tip', type: 'string', length: 40, ...written },
+    ];
+    const records = [
+      {
+        Id: '003000000000002AAA',
+        Email: 'a@example.com',
+        Mobile__c: 33612345678,
+        NIR__c: null,
+        Tel__c: 'see Mrs Martin',
+        Has_Disability__c: true,
+      },
+      { Id: '003000000000001AAA', Mobile__c: 33612345679, NIR__c: null, Has_Disability__c: false },
+    ];
+    const described = { ...contactDescribe, updateable: true, fields };
+    const conn = {
+      describe: vi.fn(async () => described),
+      describeGlobal: vi.fn(async () => ({ sobjects: [] })),
+      query: vi.fn(async (_soql: string) => ({ totalSize: records.length, records })),
+    };
+    const detector = new PIIDetector();
+
+    const { objects } = await inventoryPersonalData(conn, detector, {
+      orgId: 'org-1',
+      objects: ['Contact'],
+    });
+    const listed = Object.fromEntries(
+      (objects[0] as PiiInventoryObjectScan).fields.map((f) => [f.fieldApiName, f]),
+    );
+
+    const erasure = await prepareErasure(conn, detector, 'anonymize', [
+      { objectApiName: 'Contact', ids: records.map((r) => r.Id) },
+    ]);
+    const overwritten = erasure.flatMap((o) => (o.erased ?? []).map(({ field }) => field.name));
+    expect(overwritten).toEqual(
+      expect.arrayContaining(['Mobile__c', 'NIR__c', 'Tel__c', 'Has_Disability__c']),
+    );
+    expect(Object.keys(listed)).toEqual(expect.arrayContaining(overwritten));
+
+    expect(listed.Mobile__c).toMatchObject({ pattern: 'phone', detectedBy: 'name', filled: 2 });
+    expect(listed.NIR__c).toMatchObject({ pattern: 'national_id', filled: 0 });
+    expect(listed.Compte_Bancaire__c).toMatchObject({ pattern: 'bank_account' });
+    expect(listed.Tel__c).toMatchObject({ pattern: 'phone', filled: 1 });
+    expect(listed.Telefono__c).toMatchObject({ pattern: 'phone', filled: 0 });
+    expect(listed.Has_Disability__c).toMatchObject({ pattern: 'personal_checkbox', filled: 1 });
+    expect(Object.keys(listed)).not.toContain('Handy_Tip__c');
+    expect(Object.keys(listed)).not.toContain('Mobile_Usage__c');
+    // The rule a template drawn from it gives each.
+    expect(listed.Mobile__c.suggestedRule).toEqual({ ruleType: 'nullify' });
+    expect(listed.Tel__c.suggestedRule).toEqual({ ruleType: 'preserve_format' });
+    expect(listed.Has_Disability__c.suggestedRule).toEqual({ ruleType: 'nullify' });
   });
 
   it('names the fields the detector finds and counts how many sampled records fill them', async () => {
@@ -397,12 +463,12 @@ describe('inventoryPersonalData', () => {
           sensitivityLevel: 'Restricted',
         },
       });
-      // A flag holds no one's data, whatever the org's classification.
-      expect(byName.Flagged__c).toBeUndefined();
+      // An erasure in place unticks it.
+      expect(byName.Flagged__c).toMatchObject({ detectedBy: 'classification' });
       expect(contact.classificationError).toBeUndefined();
     });
 
-    it('lists, asked for everything, a checkbox the org classifies, how many records tick it and the rule that unticks it', async () => {
+    it('lists a checkbox the org classifies, how many records tick it and the rule that unticks it, asked for everything or not', async () => {
       const ticked = records.map((r, i) => ({ ...r, Flagged__c: i === 0 }));
       const org = classifiedOrg();
       org.query.mockResolvedValue({ totalSize: ticked.length, records: ticked });
@@ -420,12 +486,13 @@ describe('inventoryPersonalData', () => {
           ? object.fields.find((f) => f.fieldApiName === 'Flagged__c')
           : undefined;
       };
-      expect(await flagged(true)).toMatchObject({
-        detectedBy: 'classification',
-        filled: 1,
-        suggestedRule: { ruleType: 'nullify' },
-      });
-      expect(await flagged(false)).toBeUndefined();
+      for (const everything of [true, false]) {
+        expect(await flagged(everything), String(everything)).toMatchObject({
+          detectedBy: 'classification',
+          filled: 1,
+          suggestedRule: { ruleType: 'nullify' },
+        });
+      }
     });
 
     it('says the org refused the read, and lists what the detector names alone', async () => {
