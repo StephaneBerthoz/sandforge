@@ -252,9 +252,10 @@ function classCounts(
     ForgeRemovalLeftCount[]
   >;
   const ofCalls: ForgeRemovalLeftCount[] = [];
-  for (const { objectApiName, classes, ofCalls } of listing.found) {
+  for (const one of listing.found) {
+    const { objectApiName, classes } = one;
     if (!classes) continue;
-    const most = mostOfCalls({ classes, ofCalls });
+    const most = mostOfCalls(one);
     let left = most;
     const found = {
       made: classes.made + classes.madeOver,
