@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { WHOSE_NOT_KNOWN } from '../../core/common/fillWhereLeft.js';
 import { COLLEAGUE, datedTargetOrg, RUN_USER, type Meanwhile } from '../../test/datedTargetOrg.js';
@@ -97,12 +97,12 @@ const named = (org: Org, n: number) =>
   org.rowsOf('Contact').find((row) => row['LastName'] === `Contact ${String(n)}`) ?? {};
 const idOf = (org: Org, n: number): string => String(named(org, n)['Id']);
 
-/** What a colleague does once the contacts are in: gives the second another manager. */
+/** What a colleague does once the contacts are in, or the automation of the target as `by`: gives the second another manager. */
 const givesAManager =
-  (org: () => Org): NonNullable<Meanwhile['inserted']> =>
+  (org: () => Org, by = COLLEAGUE): NonNullable<Meanwhile['inserted']> =>
   (objectApiName, ids) => {
     if (objectApiName !== 'Contact') return;
-    org().edit('Contact', ids[1], { ReportsToId: OF_THE_COLLEAGUE });
+    org().edit('Contact', ids[1], { ReportsToId: OF_THE_COLLEAGUE }, by);
   };
 
 /** The note a run ends with on the manager someone gave the contact `n`. */
@@ -212,6 +212,24 @@ describe.each(READS)('ForgeExecutor, a clone %s whose contacts report to one ano
 
     expect(named(org, 2)['ReportsToId']).toBe(idOf(org, 3));
     expect(summary.errors).toEqual([]);
+  });
+
+  it("leaves the one the target's own automation gave seconds later, as the user the clone writes as", async () => {
+    const now = performance.now.bind(performance);
+    let passed = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + passed);
+    onTestFinished(() => clock.mockRestore());
+    const org: Org = orgWith({
+      inserted: (...args) => {
+        passed += 2_000;
+        givesAManager(() => org, RUN_USER)(...args);
+      },
+    });
+
+    const { summary } = await clone(org, how);
+
+    expect(named(org, 2)['ReportsToId']).toBe(OF_THE_COLLEAGUE);
+    expect(summary.errors).toEqual([leftAsSet(org, 2)]);
   });
 
   it('owes no more, to the part that takes the run up, the lookup someone set', async () => {
