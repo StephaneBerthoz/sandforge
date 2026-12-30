@@ -49,6 +49,9 @@ interface Looked extends NamedInText {
 /** The last names a text is looked up for, by their first word. */
 export type LastNamesLooked = ReadonlyMap<string, readonly Looked[]>;
 
+/** The same, others put among them as a text names them. */
+export type LastNamesSoFar = Map<string, Looked[]>;
+
 /** A text read word by word, as these names are looked for in it. */
 export interface TextRead {
   readonly count: number;
@@ -102,9 +105,11 @@ function look(looked: Map<string, Looked[]>, of: LastName): void {
   for (const part of partsOf(words)) add([part]);
 }
 
-/** Last names as a text is looked up for them. */
-export function lookedUp(lasts: Iterable<LastName>): LastNamesLooked {
-  const looked = new Map<string, Looked[]>();
+/** Last names as a text is looked up for them, put among others or by themselves. */
+export function lookedUp(
+  lasts: Iterable<LastName>,
+  looked: LastNamesSoFar = new Map(),
+): LastNamesLooked {
   for (const last of lasts) look(looked, last);
   return looked;
 }

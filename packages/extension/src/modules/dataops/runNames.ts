@@ -81,7 +81,9 @@ import {
   SURELY,
   type LastName,
   type LastNameFound,
+  type LastNamesLooked,
 } from './lastNamesOfTheRun.js';
+import { byFirstWord, NamedSoFar, type ByFirstWord } from './namedSoFar.js';
 import { saysAPerson } from './nameOfAPerson.js';
 import { isAWordOfNobody, isNamedByTheirAddress } from './senderNames.js';
 import {
@@ -247,6 +249,20 @@ interface Sender extends Whole {
 interface Alone {
   last: LastName;
   called?: Called;
+}
+
+/** What the texts of a record are read for: worked out once for all of them, and for all the parts of each. */
+interface LookedAround {
+  /** The records it points at, and itself, by the first fifteen characters of their ids. */
+  readonly about: ReadonlySet<string>;
+  /** Whoever wrote in about it. */
+  readonly wrote: Looked | undefined;
+  /** The first names looked for alone, and the last names. */
+  readonly called: ByFirstWord;
+  readonly lasts: readonly LastName[];
+  readonly looked: LastNamesLooked;
+  /** Whom each text named so far, by the list its caller holds. */
+  readonly named: WeakMap<NamedInText[], NamedSoFar>;
 }
 
 /** A name found at a word of a text: the word past its end, what takes its place. */
@@ -489,6 +505,9 @@ export class RunNames {
 
   private kept = 0;
 
+  /** How many times someone was taken, or looked for in more texts. */
+  private taken = 0;
+
   /** Of these, the other first names of someone it holds. */
   private others = 0;
 
@@ -529,6 +548,7 @@ export class RunNames {
    *   taken. One the run writes as read is no one to look for.
    */
   addPerson(person: PersonOfTheRun, written: () => NameWritten): void {
+    this.taken++;
     const { first, last } = person;
     if (typeof last !== 'string' || isPlaceholder(last)) return;
     const lasts = lastNameWords(last);
@@ -568,6 +588,7 @@ export class RunNames {
    * record are about them as well: each of their names is looked for alone there.
    */
   addWhole(id: string, name: unknown, written: () => string | null): void {
+    this.taken++;
     const about = idKey(id);
     const read = wholeName(name);
     for (const one of this.othersOf(name, read, written)) {
@@ -665,6 +686,7 @@ export class RunNames {
     written: () => string | null,
     address?: unknown,
   ): void {
+    this.taken++;
     const sender = this.senderOf(name, written);
     const others = this.othersOfASender(name, written);
     if (!sender && others.length === 0) return;
@@ -729,6 +751,19 @@ export class RunNames {
       if (sender && !this.everywhere.people.has(keyOf(sender.firsts, sender.lasts))) apart++;
     }
     return apart;
+  }
+
+  /** What the texts about some records are read for. */
+  private lookedAround(about: ReadonlySet<string>): LookedAround {
+    const lasts = this.lastsAbout(about);
+    return {
+      about,
+      wrote: this.sendersOf(about),
+      called: byFirstWord(this.calledAbout(about)),
+      lasts,
+      looked: lookedUp(lasts),
+      named: new WeakMap(),
+    };
   }
 
   /** The senders of the messages about records, as they are looked for; undefined for none. */
@@ -884,9 +919,17 @@ export class RunNames {
       if (field === 'Id') continue;
       for (const tied of this.ties.get(key) ?? []) through.add(tied);
     }
+    // Worked out at the first text, and again once it holds other people.
+    let looked: LookedAround | undefined;
+    let takenThen = -1;
     return {
       companies: [...new Set([...direct, ...through])],
-      foundIn: (text, apart, named, ahead) => this.foundIn(text, apart, about, named, ahead),
+      foundIn: (text, apart, named, ahead) => {
+        if (this.kept === 0) return [];
+        if (!looked || takenThen !== this.taken) looked = this.lookedAround(about);
+        takenThen = this.taken;
+        return this.read(text, apart, looked, named, ahead);
+      },
     };
   }
 
@@ -912,20 +955,22 @@ export class RunNames {
     named: NamedInText[] = [],
     ahead = '',
   ): NameFound[] {
+    return this.kept === 0 ? [] : this.read(text, apart, this.lookedAround(about), named, ahead);
+  }
+
+  /** {@link foundIn}, of a record whose texts are read for `around`. */
+  private read(
+    text: string,
+    apart: ReadonlyArray<readonly [number, number]>,
+    around: LookedAround,
+    named: NamedInText[] = [],
+    ahead = '',
+  ): NameFound[] {
     const found: NameFound[] = [];
-    if (this.kept === 0) return found;
     const read = new WordsOfText(text, ahead, apart);
-    const wrote = this.sendersOf(about);
-    const called = this.calledAbout(about);
-    const theirLasts = this.lastsAbout(about);
-    const lasts = lookedUp(theirLasts);
-    const known = new Set(named.map(whomOf));
-    const name = (whom: NamedInText): void => {
-      const key = whomOf(whom);
-      if (known.has(key)) return;
-      known.add(key);
-      named.push(whom);
-    };
+    const { about, wrote, called, looked: lasts } = around;
+    const soFar = around.named.get(named) ?? new NamedSoFar(named, called);
+    around.named.set(named, soFar);
     const take = (at: number, match: Match | undefined, isFree: IsFree): number => {
       if (!match) return at;
       const start = read.starts[at];
@@ -934,9 +979,9 @@ export class RunNames {
       if (match.replacement === text.slice(start, end)) return at;
       const { alone, last, until } = match;
       if (last && !last.titled) {
-        name({ words: last.last.split(' '), written: last.written, last: true });
+        soFar.add({ words: last.last.split(' '), written: last.written, last: true });
       }
-      if (match.called) name(match.called);
+      if (match.called) soFar.add(match.called);
       if (until === undefined) {
         found.push({ start, end, replacement: match.replacement, ...(alone ? { alone } : {}) });
         const joined = alone ? undefined : read.joinedTo(at, match.end);
@@ -970,8 +1015,8 @@ export class RunNames {
         isFree,
       );
     }
-    if (named.length > 0) this.takeAgain(read, named, called, found, take);
-    this.takeInJapanese(read.plain, about, theirLasts, found);
+    if (!soFar.isEmpty) this.takeAgain(read, soFar, found, take);
+    this.takeInJapanese(read.plain, about, around.lasts, found);
     // "marie_dupont" is both of her names, whichever of them stands alone in it.
     if (found.some(({ alone, last, beside }) => !alone && !last && !beside)) return found;
     const whole = this.wholeText(read, text, about);
@@ -993,10 +1038,8 @@ export class RunNames {
   doubtsIn(text: string, record: Readonly<Record<string, unknown>> = {}): NameFound[] {
     if (this.kept === 0) return [];
     const read = new WordsOfText(text);
-    const about = pointedAtBy(record);
-    const wrote = this.sendersOf(about);
-    const called = this.calledAbout(about);
-    const lasts = lookedUp(this.lastsAbout(about));
+    const around = this.lookedAround(pointedAtBy(record));
+    const { about, wrote, called, looked: lasts } = around;
     const wide: NameFound[] = [];
     for (let at = 0; at < read.count; at++) {
       const match =
@@ -1018,7 +1061,7 @@ export class RunNames {
       at = end - 1;
     }
     if (wide.length === 0) return wide;
-    const sure = this.foundIn(text, [], about);
+    const sure = this.read(text, [], around);
     return wide.filter(({ start, end }) => !sure.some((it) => it.start < end && start < it.end));
   }
 
@@ -1069,29 +1112,15 @@ export class RunNames {
    * file.", and a last name that is no word, "Mme Lindqvist called. Lindqvist
    * will call back."
    *
-   * @param called - Those the text's record is about; of another, a first
-   *   name before another last name is not theirs.
    * @param found - What was found already, first to last; those are put among it.
    */
   private takeAgain(
     read: WordsOfText,
-    named: readonly NamedInText[],
-    called: readonly NamedInText[],
+    { theirs, others, lasts }: NamedSoFar,
     found: NameFound[],
     take: (at: number, match: Match | undefined, isFree: IsFree) => number,
   ): void {
     const held = [...found];
-    const firsts = new Set(called.map(({ words }) => words.join(' ')));
-    const theirs: NamedInText[] = [];
-    const others: NamedInText[] = [];
-    const lasts: LastName[] = [];
-    for (const one of named) {
-      const words = one.words.join(' ');
-      if (one.last) lasts.push({ last: words, written: one.written });
-      else if (firsts.has(words)) theirs.push(one);
-      else others.push(one);
-    }
-    const looked = lookedUp(lasts);
     let next = 0;
     let past = 0;
     // Between the name found already before a word and the one after it.
@@ -1105,7 +1134,7 @@ export class RunNames {
         at,
         read.calledAt(at, theirs, namesThemAgain) ??
           read.calledAt(at, others, namesNoOther) ??
-          matchOf(lastNameAgainAt(read, at, looked)),
+          matchOf(lastNameAgainAt(read, at, lasts)),
         isFree,
       );
       if (found.length > held.length) past = found[found.length - 1].end;
@@ -1352,9 +1381,6 @@ function partsBeside(text: string, start: number, end: number, initials = ''): P
   return [...(others.length > 0 ? namesJoinedTo(text, start, end, true) : joined), ...others];
 }
 
-/** Whom a text named, told from the others: a first name is no last name, though of the same words. */
-const whomOf = ({ words, last }: NamedInText): string => `${last ? '|' : ''}${words.join(' ')}`;
-
 /** A last name found alone, as any match is. */
 function matchOf(found: LastNameFound | undefined): Match | undefined {
   if (!found) return undefined;
@@ -1488,13 +1514,13 @@ class WordsOfText {
    */
   calledAt(
     at: number,
-    called: readonly NamedInText[],
+    called: ByFirstWord,
     namesThem: (text: string, start: number, end: number) => boolean,
   ): Match | undefined {
     let best: Match | undefined;
-    for (const one of called) {
+    for (const one of called.get(this.words[at]) ?? []) {
       const { words, written } = one;
-      if (words[0] !== this.words[at] || (best && at + words.length <= best.end)) continue;
+      if (best && at + words.length <= best.end) continue;
       const alone = words.join(' ');
       const end = at + words.length;
       if (this.name(at, words.length) !== alone) continue;
