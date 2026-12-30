@@ -188,8 +188,9 @@ export function personAccountMasking(input: {
     if (taken.has(field.name.toLowerCase())) continue;
     add(rule, field);
   }
-  const left = input.fields.filter((f) => !taken.has(f.name.toLowerCase()));
-  for (const { found, field } of detectedAsContact(input.detector, left)) {
+  // Every field is put to the detector, those a rule has taken too: a name
+  // beside it is what makes a NIF, or a `Nom__pc`, someone's.
+  for (const { found, field } of detectedAsContact(input.detector, input.fields)) {
     if (taken.has(field.name.toLowerCase())) continue;
     add(
       {

@@ -5,6 +5,7 @@ import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { ANONYMIZATION_TEMPLATES } from '../../bridge/templates/anonymizationTemplates.js';
 import {
   contactFieldHeldIn,
+  detectedOnPersonAccounts,
   personAccountFieldOf,
   personAccountMasking,
   personAccountRules,
@@ -240,6 +241,62 @@ describe('personAccountMasking', () => {
     expect(byField.has('Fax')).toBe(false);
     expect(byField.has('PersonContactId')).toBe(false);
     expect([...(masking?.personOnly ?? [])]).toEqual(masking?.rules.map((r) => r.fieldApiName));
+  });
+
+  describe('on a field only the one beside it tells', () => {
+    const text = (name: string): MaskableField => ({
+      ...{ name, label: name.replace(/__pc$/, ''), type: 'string' },
+      ...{ updateable: true, nillable: true },
+    });
+    const maskedBy = (rules: Parameters<typeof personAccountRules>[0], fields: MaskableField[]) =>
+      personAccountMasking({
+        objectApiName: 'Account',
+        fields,
+        kept: [],
+        derived: personAccountRules(rules).map(({ fieldPattern, ruleType }) =>
+          rule(
+            fieldPattern.replace('Account.', ''),
+            ruleType as DataOpsAnonymizationRule['method'],
+          ),
+        ),
+        detector,
+      })!.rules.map((r) => r.fieldApiName);
+
+    it.each([
+      'tpl-gdpr-standard',
+      'tpl-ccpa-california',
+      'tpl-hipaa-health',
+      'tpl-sandbox-scrub',
+      'tpl-gdpr-complete',
+    ])('masks the tax number beside a name %s has a rule for', (id) => {
+      const fields = [...PERSON_ACCOUNT_ORG, text('NIF__pc')];
+      const masked = maskedBy(shipped(id).rules, fields);
+      expect(masked).toContain('NIF__pc');
+      // What the run masks is what the read of the fields a template leaves passes over.
+      for (const field of detectedOnPersonAccounts(detector, fields)) {
+        expect(masked.map((name) => name.toLowerCase())).toContain(field);
+      }
+    });
+
+    it('masks the last name beside a first name a rule names, and each once', () => {
+      const fields = [...PERSON_ACCOUNT_ORG, text('Prenom__pc'), text('Nom__pc')];
+      const masked = maskedBy(
+        [
+          { fieldPattern: 'Contact.LastName', ruleType: 'fake', description: '' },
+          { fieldPattern: 'Contact.Prenom__c', ruleType: 'fake', description: '' },
+        ],
+        fields,
+      );
+      expect(masked).toContain('Nom__pc');
+      expect(new Set(masked).size).toBe(masked.length);
+    });
+
+    it('leaves the same two where nothing beside them says whose they are', () => {
+      const fields = PERSON_ACCOUNT_ORG.filter(({ name }) => !/^(?:First|Last)Name$/.test(name));
+      const masked = maskedBy([], [...fields, text('NIF__pc'), text('Nom__pc')]);
+      expect(masked).not.toContain('NIF__pc');
+      expect(masked).not.toContain('Nom__pc');
+    });
   });
 
   it("leaves to the rules the address of a contact's own, which the detector names by its label alone", () => {
