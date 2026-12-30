@@ -705,7 +705,8 @@ Options:
                          first and last names of people among them) and those
                          the org classifies, account and company names, an
                          assistant's name, a name in a field such as
-                         Spouse_Name__c, websites, the rest of most addresses
+                         Spouse_Name__c, websites, the rest of most addresses,
+                         a person's number in a Number field such as Mobile__c
                          and a birthdate under a name such as DOB__c, and the
                          texts, redacted where they stand, the full names of
                          the run's other people and of those its records point

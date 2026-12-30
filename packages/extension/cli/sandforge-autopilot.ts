@@ -316,7 +316,8 @@ Options:
                          people among them) and those the org classifies, and
                          account and company names, an assistant's name, a
                          name in a field such as Spouse_Name__c, websites, the
-                         rest of most addresses and a birthdate under a name
+                         rest of most addresses, a person's number in a Number
+                         field such as Mobile__c and a birthdate under a name
                          such as DOB__c, and the long texts, replaced whole. It
                          unticks a checkbox that says something of a person,
                          such as Disability__c, which the others copy and the

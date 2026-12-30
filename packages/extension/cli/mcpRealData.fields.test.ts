@@ -94,6 +94,9 @@ const BIRTHDATES = {
 /** One that no mode reads, its name saying nothing of a birth; and a date that is no one's. */
 const OTHER_DATES = { Anniversaire__c: 'date', Startdatum__c: 'date' };
 
+/** A mobile and an identity number an admin keeps in Number fields, and a count named for a phone. */
+const NUMBERS = { Mobile__c: 'double', NIR__c: 'double', Phone_Count__c: 'double' };
+
 /** The compound a field is a part of, as the platform names it: an address's, a name's, an admin's own. */
 function compoundOf(field: string): string | null {
   const custom = /^(.+)__\w+__s$/.exec(field);
@@ -122,6 +125,7 @@ function describedAsReal(name: string, keyPrefix: string): DescribeSObjectResult
             ...NO_ONES_NAMES,
             ...BIRTHDATES,
             ...OTHER_DATES,
+            ...NUMBERS,
           }).map(([part, type]) => [part, [type, 'create', 'update']]),
         )
       : {}),
@@ -141,6 +145,7 @@ function describedAsReal(name: string, keyPrefix: string): DescribeSObjectResult
         updateable: flags.includes('update'),
         nillable: true,
         length: type === 'textarea' ? 32_000 : 255,
+        ...(field in NUMBERS && { precision: 18, scale: 0 }),
         referenceTo: to ? [to[0]] : [],
         relationshipName: to ? to[1] : null,
         compoundFieldName: compoundOf(field),
@@ -193,6 +198,9 @@ const VALUES: Record<string, unknown> = {
   Fecha_Nacimiento__c: '1984-02-09',
   Geburtsdatum__c: '1984-02-09',
   Anniversaire__c: '1984-02-09',
+  Mobile__c: 33612345678,
+  NIR__c: 184027511600112,
+  Phone_Count__c: 3,
   // On a quote and an email: who it is for, who wrote and who was written to.
   QuoteToName: 'Quentin Lemaire',
   BillingName: 'Quentin Lemaire',
@@ -470,6 +478,8 @@ const WITH_EVERYTHING = {
     ...Object.keys(CUSTOM_ADDRESS),
     ...Object.keys(NAMES_OF_THE_ADMIN),
     ...REST_OF('Mailing'),
+    'Mobile__c',
+    'NIR__c',
     ...REST_OF('Other'),
     'OtherStreet',
   ].sort(),
@@ -515,7 +525,7 @@ const STILL_NAMES_SOMEONE = {
 
 /** Who can be read in a value of the source: a name, a number, an address, a birthdate. */
 const SOMEONE =
-  /Quentin|Lemaire|Marchand|Renaudin|06 12 34 56 78|quai de la Loire|1984-02-09|9\/2\/1984/i;
+  /Quentin|Lemaire|Marchand|Renaudin|06 12 34 56 78|quai de la Loire|1984-02-09|9\/2\/1984|33612345678|184027511600112/i;
 
 /** A part of an address, by its field's name, the custom ones' suffix aside. */
 const ADDRESS_PART =
@@ -535,6 +545,8 @@ const LEFT: Record<'standard' | 'everything', Record<string, RegExp>> = {
       /(?:Street|City|State|StateCode|PostalCode|Country|CountryCode|Latitude|Longitude)(?:__s)?$/,
     'a birthdate in a field such as DOB__c':
       /^Contact\.(?:DOB|Date_de_naissance|Fecha_Nacimiento|Geburtsdatum)__c$/,
+    'a phone or an identity number in most Number fields, Mobile__c among them':
+      /^Contact\.(?:Mobile|NIR)__c$/,
     'every text whatever it holds': /\.(?:Description|Comments|Headers|HtmlBody|TextBody|Subject)$/,
     'any field SandForge does not recognize': /^Contact\.\w+__c$/,
   },
@@ -659,8 +671,8 @@ describe('what a clone an agent starts from a production org sends the target, f
       personalFieldsCopied: { Account, Case, Contact: [...Contact].sort() },
     });
     expect(stderr.join('')).toContain(
-      'copies as SRC holds them 52 field(s) of 3 object(s) it recognizes as personal: ' +
-        'Contact 30, Account 19, Case 3 (--json names each); --anonymize-everything replaces them too',
+      'copies as SRC holds them 54 field(s) of 3 object(s) it recognizes as personal: ' +
+        'Contact 32, Account 19, Case 3 (--json names each); --anonymize-everything replaces them too',
     );
 
     await clone(CASE, { anonymizeEverything: true });

@@ -56,15 +56,18 @@ describe('anonymizationWords', () => {
         'company names, ' +
         'their websites, ticker symbols and D-U-N-S numbers, the name of an ' +
         "assistant, of an email's sender or on a quote, a name in a field such as Spouse_Name__c, " +
-        'the rest of the addresses, a birthdate in a field such as DOB__c, every text whatever it ' +
-        'holds, and any field SandForge does not recognize. anonymizeEverything: true replaces most of those too.',
+        'the rest of the addresses, a birthdate in a field such as DOB__c, the words typed in a ' +
+        'phone field, such as "see Mrs Martin", a phone or an identity number in most Number ' +
+        'fields, Mobile__c among them, every text whatever it holds, and any field SandForge does not recognize. anonymizeEverything: true replaces most of those too.',
     );
   });
 
   it('offers nothing more to a run in the mode everything, says what stays and has the texts read', () => {
     expect(anonymizationWords('everything', 'anonymizeEverything: true')).toBe(
       'Replaced in the fields SandForge recognizes: the names of people and accounts, emails, ' +
-        'phone numbers, birthdates, addresses, websites, what the source org classifies as personal, and, ' +
+        'phone numbers, the words typed in a phone field, birthdates, addresses, websites, a ' +
+        'phone, a social security, a passport, a card or a bank account number held in a Number ' +
+        'field, what the source org classifies as personal, and, ' +
         "in texts, emails, phone numbers, the IP addresses of the long ones, the record's own " +
         'names, the full names of the other people the run copies or its records point at and the ' +
         'company the record is tied to. ' +

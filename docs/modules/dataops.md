@@ -1400,11 +1400,15 @@ mask:
   every part of
   an address (street, city, state, postal code, country, its coordinates),
   a birthdate under another name, the long texts and, since 1.96.0, the subject
-  of a task, an event or a case. Each field gets the method the product
-  gives a personal field, the one a template drawn from the org gives it: a
-  name, an email or an address made up, a postal code kept to its first two
-  characters, a state, a country, a date or a number emptied, an identifier
-  hashed, a long text redacted. An address an admin added to a contact, a
+  of a task, an event or a case, and a phone, a social security, a passport, a
+  card or a bank account number held in a Number field ([which
+  fields](../forge-reference.md#recognized-personal-fields)). Each field gets the
+  method the product gives a personal field, the one a template drawn from the
+  org gives it: a name, an email or an address made up, a postal code kept to
+  its first two characters, a state, a country, a date or a number emptied, a
+  person's number in a Number field made up, or emptied where the org takes each
+  value once and does not require one, an identifier hashed, a long text
+  redacted. A restore of the backup gives the number back as it was. An address an admin added to a contact, a
   lead or a person account, `Home__c`, takes the made-up address of that
   person as their mailing one does, and is looked for in their texts. A
   checkbox that says something of a person by its name, its label or the

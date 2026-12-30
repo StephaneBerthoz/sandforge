@@ -277,7 +277,7 @@ describe('ReviewAnonymizationTab', () => {
       const said = screen.getByTestId('anonymization-everything').textContent;
       expect(said).toContain(
         'account and company names, an assistant’s name, websites, the rest of most addresses, a ' +
-          'birthdate under a name such as DOB__c and texts',
+          'person’s number in a Number field such as Mobile__c, a birthdate under a name such as DOB__c and texts',
       );
       expect(said).toContain(
         'The first or last name alone of someone the record is not about (but for a last name ' +

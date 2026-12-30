@@ -182,6 +182,22 @@ describe('the Apex test class of a record of an org', () => {
     expect(result.cls).not.toMatch(/612345678|9021984|Garnier|\(1984,/);
   });
 
+  it("makes up a person's number held as a number by the name of its field, whoever else holds it", async () => {
+    const result = written(
+      await classOf(
+        caseWithFields([
+          [field('Mobile__c', { type: 'double', precision: 18, scale: 0 }), 33788776655],
+          [field('NIR__c', { type: 'double', precision: 18, scale: 0 }), 285077512345678],
+          [field('Phone_Count__c', { type: 'double', precision: 18, scale: 0 }), 12],
+        ]),
+      ),
+    );
+    expect(result.cls).toMatch(/Mobile__c = 3363998\d{4}\.0/);
+    expect(result.cls).toMatch(/NIR__c = [1-9]\d{14}\.0/);
+    expect(result.cls).not.toMatch(/33788776655|285077512345678/);
+    expect(result.cls).toContain('Phone_Count__c = 12.0');
+  });
+
   it('writes 0 for such a number the record cannot go without, and keeps such a list value to be read', async () => {
     const required = { nillable: false };
     const result = written(
