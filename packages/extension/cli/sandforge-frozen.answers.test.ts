@@ -418,6 +418,10 @@ describe('the --json answer of each step, as an environment reads it', () => {
       );
 
       expect(answer.objects).toEqual(writtenPerObject);
+      // How it ended, and the file a removal reads to delete those: an error
+      // said neither, where a cancel said both.
+      expect(answer.status).toBe(code === 'LOAD_CANCELLED' ? 'cancelled' : 'failure');
+      expect(answer.mapping).toBe(join(sasDir, `referenceid-mapping.${ORG_ID}.json`));
     }
     // Refused before it wrote, it has no objects to say.
     expect(

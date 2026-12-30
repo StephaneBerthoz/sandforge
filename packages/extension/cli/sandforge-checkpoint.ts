@@ -793,7 +793,9 @@ JSON (--json), one value on stdout:
                      {fields, at, givenBack?}, erasedSince?: {objects, at}, erasedInTarget?:
                      {objects, at}, refusal?: {code, message}}, refusal until it is accepted;
                      objects, status, verdict and refusals as a Frozen step gives them; error,
-                     {code, message}, why a dry run that nothing refused came to no plan
+                     {code, message}, why a dry run that nothing refused came to no plan, or
+                     what ended a replay once it had created records: status is failure
+                     then, objects what it had written of each
   replays            [{checkpointId, checkpointName?, sourceOrganizationId, takenAt?, target:
                       {organizationId, name?}, choices?, replayedAt?, inPlace, inPlaceByObject,
                       removed?, removeWith}]

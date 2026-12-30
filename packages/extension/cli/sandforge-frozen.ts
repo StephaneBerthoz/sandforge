@@ -1980,6 +1980,17 @@ function writtenBeforeStopLines(
 }
 
 /**
+ * Whether a load ended on an error once it had created records: those are in
+ * the target, named in the mapping, and a removal deletes them. One a stop
+ * ended says so on its own line. Exported for `checkpointReplay.ts`.
+ */
+export function brokeAfterCreating(message: Posted): boolean {
+  if (message.type !== 'frozen:load:error' || stoppedAnswer(message)) return false;
+  const written = message.payload?.writtenPerObject as FrozenWrittenBeforeStop[] | undefined;
+  return (written ?? []).some(({ inserted, placeholders }) => inserted + placeholders > 0);
+}
+
+/**
  * One line per thing the panel would have shown, for a person reading along.
  * Exported so it can be tested.
  *
@@ -3131,19 +3142,18 @@ export async function frozenAnswer(
         }));
       }
       if (report) answer.status = report.status;
-      // A load stopped — Ctrl-C, a SIGTERM — says so, and the mapping a
-      // removal reads: its answer carried neither, its code in `posted` alone.
-      if (!report && last('frozen:load:error')?.code === 'LOAD_CANCELLED') {
-        answer.status = 'cancelled';
-        if (mapping) answer.mapping = mapping;
-      }
       // What a load a cancel or a failure stopped wrote per object before
       // it: no report follows it, and its English message alone said it.
-      const writtenBeforeStop = report
-        ? undefined
-        : (last('frozen:load:error')?.writtenPerObject as FrozenWrittenBeforeStop[] | undefined);
-      if (writtenBeforeStop && writtenBeforeStop.length > 0) {
+      const error = report ? undefined : last('frozen:load:error');
+      const writtenBeforeStop = (error?.writtenPerObject ?? []) as FrozenWrittenBeforeStop[];
+      if (writtenBeforeStop.length > 0) {
         answer.objects = writtenBeforeStop.map((object) => ({ ...object }));
+      }
+      // How it ended, and the mapping a removal reads: a load stopped — Ctrl-C,
+      // a SIGTERM —, or one an error ended once it had written.
+      if (error?.code === 'LOAD_CANCELLED' || writtenBeforeStop.length > 0) {
+        answer.status = error?.code === 'LOAD_CANCELLED' ? 'cancelled' : 'failure';
+        if (mapping) answer.mapping = mapping;
       }
       const verdict = last('frozen:verify:result')?.verdict as FrozenVerifyVerdict | undefined;
       if (verdict) answer.verdict = verdictAnswer(verdict);
@@ -4788,6 +4798,10 @@ export async function runFrozen(
         // The calls this load left without an answer: its report counts their
         // rows as refused, and the target may hold them.
         await sayLoadCalls(await lastLoadInto(targetOrgId));
+        // A replay's own line is said with its error (`checkpointReplay.ts`).
+        if (!replay && posted.some(brokeAfterCreating)) {
+          log(`To delete what it created: ${removalLine()}`);
+        }
         break;
       }
       case 'verify':

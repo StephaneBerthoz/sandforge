@@ -920,6 +920,62 @@ describe('sandforge checkpoint replay', () => {
     );
   });
 
+  describe('whose other org ends its session at the last call', () => {
+    /** The world, its contacts refused by a session the other org ended. */
+    async function cutAtTheContacts(): Promise<ReplayWorld> {
+      const world = await made();
+      const { target } = world;
+      const writer = target.writer.bind(target);
+      vi.spyOn(target, 'writer').mockImplementation(() => {
+        const own = writer();
+        return {
+          ...own,
+          insert: async (orgId, objectApiName, ...rest) => {
+            if (objectApiName === 'Contact') {
+              throw Object.assign(new Error('Session expired or invalid'), {
+                errorCode: 'INVALID_SESSION_ID',
+              });
+            }
+            return own.insert(orgId, objectApiName, ...rest);
+          },
+        };
+      });
+      return world;
+    }
+
+    it('says per object what it had created, and how to delete it: exit 1', async () => {
+      const world = await cutAtTheContacts();
+
+      expect(await run(world, ...of(world, '--yes'))).toBe(1);
+
+      expect(held(world)).toEqual({ accounts: 3, contacts: 0 });
+      const said = stdout + stderr;
+      expect(said).toContain('before the replay ended, it had written this:');
+      expect(said).toContain('  Account: 3 inserted');
+      expect(said).toContain(
+        `replay --checkpoint ${world.checkpoint.checkpointId} --target DEV2 --remove`,
+      );
+    });
+
+    it('answers with --json the same counts, how it ended, why, and the line that deletes them', async () => {
+      const world = await cutAtTheContacts();
+
+      expect(await run(world, ...of(world, '--yes', '--json'))).toBe(1);
+
+      const answer = JSON.parse(stdout) as Record<string, unknown>;
+      expect(answer).toMatchObject({
+        action: 'replay',
+        status: 'failure',
+        objects: [{ objectApiName: 'Account', inserted: 3 }],
+        error: { code: 'LOAD_ERROR', message: expect.stringContaining('Session expired') },
+        removeWith: expect.stringContaining('--remove'),
+        exit: 1,
+      });
+      expect(await run(world, ...of(world, '--remove', '--yes'))).toBe(0);
+      expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+    });
+  });
+
   it('refuses a replay past --max-records without a word of a change, then goes with the bound its refusal asks for: exit 1, then 0', async () => {
     const world = await made();
 

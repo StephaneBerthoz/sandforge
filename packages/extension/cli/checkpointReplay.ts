@@ -96,6 +96,7 @@ import { environmentWaysOut, relayedBy, relayedByAnEnvironment } from './relayWo
 import type { RunRefusal } from './runRefused.js';
 import { SWEEP_CLASS_FLAGS, sweepClassArgsOf } from './sandforge-clone.js';
 import {
+  brokeAfterCreating,
   runFrozen,
   type FrozenAnswer,
   type FrozenCliArgs,
@@ -1529,9 +1530,11 @@ function replayInfoIn(message: FrozenPosted): FrozenReplayInfo | undefined {
  * that does not go across as it was; after it ran, how to take it back.
  */
 function replayLinesOf(message: FrozenPosted, lines: string[], said: Said): string[] {
+  const { again } = said;
+  const toDelete = `To delete what it created: ${again} --remove`;
+  if (brokeAfterCreating(message)) return [...lines, toDelete];
   const info = replayInfoIn(message);
   if (info === undefined) return lines;
-  const { again } = said;
   const target = info.target.name;
   const files =
     info.filesLeft.length > 0
@@ -1549,7 +1552,7 @@ function replayLinesOf(message: FrozenPosted, lines: string[], said: Said): stri
     ];
   }
   if (message.type === 'frozen:load:response') {
-    return [...lines, `To delete what it created: ${again} --remove`];
+    return [...lines, toDelete];
   }
   return lines;
 }
@@ -1619,16 +1622,22 @@ const FROZEN_ANSWER_OWN: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Why a dry run came to no plan while nothing refused it: a read of the other
- * org that failed, or did not end in time, by the handler's code, each record
- * id in it said as a count.
+ * Why a dry run came to no plan while nothing refused it — a read of the other
+ * org that failed, or did not end in time —, or what ended a replay once it had
+ * created records, by the handler's code, each record id in it said as a count.
  */
-function failureOf(posted: FrozenAnswer['posted']): RunRefusal | undefined {
-  const payload = lastOf(posted, 'frozen:load:preview:error');
-  if (payload === undefined) return undefined;
+function failureOf(
+  posted: FrozenAnswer['posted'],
+  action: ReplayAsked['action'],
+): RunRefusal | undefined {
+  const error =
+    action === 'dryRun'
+      ? posted.filter(({ type }) => type === 'frozen:load:preview:error').at(-1)
+      : posted.find(brokeAfterCreating);
+  if (error === undefined) return undefined;
   return {
-    code: String(payload.code ?? 'PREVIEW_ERROR'),
-    message: withoutRecordIds(String(payload.message || 'a read of the other org failed')),
+    code: String(error.payload?.code ?? (action === 'dryRun' ? 'PREVIEW_ERROR' : 'LOAD_ERROR')),
+    message: withoutRecordIds(String(error.payload?.message || 'a read of the other org failed')),
   };
 }
 
@@ -1658,10 +1667,8 @@ function replayAnswer(
   );
   const first = answer.checkpoint;
   const failure =
-    asked.action === 'dryRun' &&
-    ending.refused === undefined &&
-    (answer.refusals ?? []).length === 0
-      ? failureOf(answer.posted)
+    ending.refused === undefined && (answer.refusals ?? []).length === 0
+      ? failureOf(answer.posted, asked.action)
       : undefined;
   const organizationId = info?.target.organizationId ?? ending.targetOrgId;
   return {
