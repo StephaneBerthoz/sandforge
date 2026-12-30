@@ -76,6 +76,12 @@ export interface EarlierRuns {
   pathOf(runId: string): string;
   /** The target, by the names the run's own file gives it: what an earlier run's is matched with. */
   target: Pick<SyncRunKept, 'targetOrgId' | 'targetOrganizationId'>;
+  /**
+   * The source's Organization id, when known: beside the name the run gives
+   * its source, what tells that an earlier run read the same org under
+   * another alias (`sameSourceOrg`).
+   */
+  sourceOrganizationId?: string;
   /** Whether a run is under way in this process: one being written is never open. */
   running?(runId: string): boolean;
   /**

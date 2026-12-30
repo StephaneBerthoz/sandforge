@@ -35,12 +35,15 @@ import type { TypedTarget } from './targetKind.js';
  * @param alias - The alias `--target` was given.
  * @param store - The folder this run's saved configuration is kept in, which
  *   is theirs, for it to be told what a removal of them deletes.
+ * @param sourceOrganizationId - The source's own id, when its session says it:
+ *   the runs given it by another alias are known by it.
  */
 export function cliEarlierRuns(
   kept: Pick<SyncRunCreations, 'list' | 'pathOf'> | undefined,
   typed: Pick<TypedTarget, 'id'> | undefined,
   alias: string,
   store?: string,
+  sourceOrganizationId?: string,
 ): EarlierRuns {
   const runs = kept ?? nodeSyncRunCreations(journalDirOf());
   return {
@@ -50,6 +53,7 @@ export function cliEarlierRuns(
       targetOrgId: typed?.id ?? alias,
       ...(typed ? { targetOrganizationId: typed.id } : {}),
     },
+    ...(sourceOrganizationId !== undefined ? { sourceOrganizationId } : {}),
     wayOut: (file, whys, _ended, calls = []) => {
       const removal =
         `${commandOf('sync')} --remove ${typedWord(file)} --target ${typedWord(alias)}` +

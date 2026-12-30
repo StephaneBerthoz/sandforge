@@ -45,6 +45,7 @@ import {
   type SyncRunKept,
 } from './SyncRunCreations.js';
 import { MatchKeyReadCancelled, keyPartOf, resolveMatchKeys } from './syncMatchKeys.js';
+import { sameSourceOrg } from './runOrganization.js';
 import { keyBatches } from './SyncSimulation.js';
 import {
   matchKeyFieldsOf,
@@ -201,12 +202,15 @@ export class EarlierKeys {
   /** The runs between the two orgs, the first one first; none when their folder cannot be read. */
   private runs(): Promise<readonly SyncRunKept[]> {
     const { runs } = this.reads;
+    const { sourceOrganizationId } = runs;
+    const source = {
+      sourceOrgId: this.config.sourceOrgId,
+      ...(sourceOrganizationId !== undefined ? { sourceOrganizationId } : {}),
+    };
     return (this.listed ??= runs.list().then(
       (kept) =>
         kept
-          .filter(
-            (run) => run.sourceOrgId === this.config.sourceOrgId && sameTargetOrg(runs.target, run),
-          )
+          .filter((run) => sameSourceOrg(source, run) && sameTargetOrg(runs.target, run))
           .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt)),
       (): SyncRunKept[] => [],
     ));

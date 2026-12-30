@@ -63,7 +63,7 @@ vi.mock('../src/modules/sync/SyncOrchestrator.js', () => ({
   }),
 }));
 
-import { makeConn } from './sfSession.js';
+import { loadOrg, makeConn } from './sfSession.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 import { main, runFileOf, savedConfigStore } from './sandforge-sync.js';
@@ -389,6 +389,34 @@ describe('the file a run of sandforge-sync keeps', () => {
     const kept = (name: string) => readRunFile(readFileSync(join(runsDir(), name), 'utf8'));
     expect(kept(first)).not.toHaveProperty('keepContactPoints');
     expect(kept(second)?.keepContactPoints).toBe(true);
+  });
+
+  it('names its source by its Organization Id beside the alias it was given, and reads the runs before it by it', async () => {
+    // The same org under another alias copied the same records.
+    const SOURCE_ID = '00D000000000009AAA';
+    const session = vi.mocked(loadOrg);
+    const plain = session.getMockImplementation();
+    const read: unknown[] = [];
+    engine.run = async (deps, config) => {
+      read.push(deps.earlierRuns?.sourceOrganizationId);
+      deps.creations?.note('Account', [A1]);
+      return answered(config);
+    };
+    session.mockImplementation(async (alias) => ({
+      alias,
+      username: '',
+      instanceUrl: '',
+      ...(alias === 'TGT' ? {} : { orgId: SOURCE_ID }),
+    }));
+    try {
+      await main(argv('--source', 'SRC', '--target', 'TGT', '--object', 'Account'));
+    } finally {
+      if (plain) session.mockImplementation(plain);
+    }
+
+    const kept = readRunFile(readFileSync(join(runsDir(), runFiles()[0]), 'utf8'));
+    expect(kept).toMatchObject({ sourceOrgId: 'SRC', sourceOrganizationId: SOURCE_ID });
+    expect(read).toEqual([SOURCE_ID]);
   });
 
   it('keeps it once its target says, past the run’s first line', async () => {

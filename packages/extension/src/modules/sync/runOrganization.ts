@@ -1,5 +1,5 @@
 /**
- * The org a run's file says the run wrote to, by its Organization Id.
+ * The orgs a run's file says the run wrote to and read, by Organization Id.
  *
  * A run of the command line keeps the Id beside the alias it was given
  * (`targetOrganizationId`). A run of the page names its org by the
@@ -22,4 +22,28 @@ export function organizationIdOfRun(
     run.targetOrganizationId ??
     (ORGANIZATION_ID.test(run.targetOrgId) ? run.targetOrgId : undefined)
   );
+}
+
+/** A run's source, by the names its file gives it. */
+type RunSource = Pick<SyncRunKept, 'sourceOrgId' | 'sourceOrganizationId'>;
+
+/** The source's Organization Id: the one the file keeps, or the registry's id of a run of the page. */
+function sourceOrganizationIdOf(run: RunSource): string | undefined {
+  return (
+    run.sourceOrganizationId ??
+    (ORGANIZATION_ID.test(run.sourceOrgId) ? run.sourceOrgId : undefined)
+  );
+}
+
+/**
+ * Whether two runs read the same org: by its Organization Id when both say
+ * it; by the name they give it otherwise. The records a run copied from an
+ * org under one alias are those another run reads from it under a second one,
+ * and an alias of a sandbox refreshed since names another org.
+ */
+export function sameSourceOrg(a: RunSource, b: RunSource): boolean {
+  const [first, second] = [sourceOrganizationIdOf(a), sourceOrganizationIdOf(b)];
+  return first !== undefined && second !== undefined
+    ? first.slice(0, 15) === second.slice(0, 15)
+    : a.sourceOrgId === b.sourceOrgId;
 }

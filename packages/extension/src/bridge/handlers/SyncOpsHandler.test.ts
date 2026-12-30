@@ -2160,6 +2160,45 @@ describe('SyncOpsHandler', () => {
       expect(handler.isRunning('sync-earlier-1')).toBe(false);
     });
 
+    it('names the source by its Organization Id, in the run’s file and to what reads the runs before it', async () => {
+      const SOURCE_ID = '00D000000000009AAA';
+      handler.setRunCreations(creations);
+      (deps.orgManager.getOrg as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+        (id: string) => ({ orgType: 'Sandbox', ...(id === 'src-org' ? { orgId: SOURCE_ID } : {}) }),
+      );
+      const seen: { earlier?: EarlierRuns } = {};
+      deps.services = {
+        getSandforgeSetting: vi.fn(() => 200),
+        syncOrchestrator: vi.fn(function (d: {
+          creations?: SyncCreationRecorder;
+          earlierRuns?: EarlierRuns;
+        }) {
+          return {
+            execute: vi.fn(async () => {
+              seen.earlier = d.earlierRuns;
+              d.creations?.note('Account', [CREATED]);
+              return { status: 'success', objectResults: [] };
+            }),
+          };
+        }),
+      } as unknown as HandlerDeps['services'];
+
+      await handler.handle(
+        inboundRequest({
+          id: 'sync-source-1',
+          type: 'sync:execute',
+          timestamp: Date.now(),
+          payload: { config: validSyncConfig() },
+        } as BaseMessage),
+      );
+
+      expect(seen.earlier?.sourceOrganizationId).toBe(SOURCE_ID);
+      expect(await creations.get('sync-source-1')).toMatchObject({
+        sourceOrgId: 'src-org',
+        sourceOrganizationId: SOURCE_ID,
+      });
+    });
+
     it('keeps each call of a write as it goes and as it answers, before the object is done', async () => {
       handler.setRunCreations(creations);
       /** What the run had kept while its first call was under way, and once it answered. */

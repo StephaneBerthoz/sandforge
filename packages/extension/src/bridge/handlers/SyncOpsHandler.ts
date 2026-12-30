@@ -1173,6 +1173,12 @@ export class SyncOpsHandler implements DomainHandler {
     );
   }
 
+  /** The source's Organization Id, when its registration says it, as a run's file keeps it. */
+  private sourceNamed({ sourceOrgId }: SyncConfig): { sourceOrganizationId?: string } {
+    const sourceOrganizationId = this.deps.orgManager.getOrg(sourceOrgId)?.orgId;
+    return sourceOrganizationId ? { sourceOrganizationId } : {};
+  }
+
   /**
    * The runs this window keeps, as a run of `config` reads them before its
    * first write (`earlierRunOpen`): its target by the names a run's file
@@ -1190,6 +1196,7 @@ export class SyncOpsHandler implements DomainHandler {
         targetOrgId: config.targetOrgId,
         ...(organizationId ? { targetOrganizationId: organizationId } : {}),
       },
+      ...this.sourceNamed(config),
       running: (runId) => this.isRunning(runId),
       wayOut: panelWayOut,
     };
@@ -2908,6 +2915,7 @@ export class SyncOpsHandler implements DomainHandler {
       configId: config.id,
       configName: config.name ?? '',
       sourceOrgId: config.sourceOrgId,
+      ...this.sourceNamed(config),
       targetOrgId: config.targetOrgId,
       ...(targetOrganizationId ? { targetOrganizationId } : {}),
       // The key each object matched on, written as read: its verification
