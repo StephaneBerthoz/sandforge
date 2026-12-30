@@ -9,7 +9,7 @@ import {
   type SyncNoteWords,
 } from '@sandforge/shared';
 
-import { fieldsLeftOutNote } from '../common/refusedFields.js';
+import { WHAT_REFUSED_IT, fieldsLeftOutNote } from '../common/refusedFields.js';
 import type { SmallerCalls } from '../common/governorLimit.js';
 import {
   leftToThePlatformReason,
@@ -216,6 +216,14 @@ const SAID: ReadonlyArray<readonly [said: string, keys: readonly string[]]> = [
     } as never),
     ['left.records', 'left.without', 'left.with'],
   ],
+  // Whatever refused a field: a kind of refusal added is worded with the others.
+  ...Object.keys(WHAT_REFUSED_IT).map((refusedBy): [string, string[]] => [
+    fieldsLeftOutNote({
+      rows: 1,
+      fields: [{ field: 'Email', refusedBy, rows: 1, reason: 'refused' }],
+    } as never),
+    ['left.records', 'left.without'],
+  ]),
   [
     "Contact: The target's automation hit a Salesforce limit on a call of 150.",
     ['forge.limit.hit'],

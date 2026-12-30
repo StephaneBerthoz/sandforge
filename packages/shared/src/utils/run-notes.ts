@@ -13,6 +13,7 @@
  * where it is written is changed here with it.
  */
 
+import type { ForgeFieldRefusal } from '../types/forge.types.js';
 import { FORGE_LISTS, FORGE_SENTENCES, FORGE_WORDS_BEFORE_THE_ORGS } from './forge-notes.js';
 import { RESULT_LISTS, RESULT_SENTENCES, RESULT_WORDS_BEFORE_THE_ORGS } from './result-notes.js';
 import {
@@ -709,21 +710,43 @@ const IN_THE_ORGS_WORDS: readonly Wording[] = [
   wording('runNotes.seed.caseNotLinkedWhy', 'Not linked: {{why}}'),
 ];
 
+/** What refused a field in the run's words, and what a results page calls it. */
+const FIELD_REFUSED_BY: Readonly<Record<ForgeFieldRefusal, readonly [said: string, key: string]>> =
+  {
+    'validation-rule': [
+      'a validation rule of the target refused it',
+      'runResults.writtenWithoutFields.byValidationRule',
+    ],
+    'restricted-picklist': [
+      'a restricted picklist of the target refused its value',
+      'runResults.writtenWithoutFields.byRestrictedPicklist',
+    ],
+    'lookup-filter': [
+      'a lookup filter of the target refused the record it names',
+      'runResults.writtenWithoutFields.byLookupFilter',
+    ],
+    'inactive-owner': [
+      'the target holds the owner it names inactive',
+      'runResults.writtenWithoutFields.byInactiveOwner',
+    ],
+    'invalid-email': [
+      'the target does not take its value as an email address',
+      'runResults.writtenWithoutFields.byInvalidEmail',
+    ],
+  };
+const REFUSED_BY: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.values(FIELD_REFUSED_BY),
+);
+
 /** The fields written again without, one sentence for the records and one for each field. */
 const FIELDS_LEFT_OUT =
   /^(?<number>\d+) record\(s\) written again without the fields the target refused them on(?<said>, [\s\S]+)$/;
-const FIELD_LEFT_OUT =
-  /, (?<number>\d+) written (?:without (?<without>[\w.]+)|with (?<given>[\w.]+) set to "(?<value>[^"]*)"): (?<refusedBy>a validation rule of the target refused it|a restricted picklist of the target refused its value|a lookup filter of the target refused the record it names|the target holds the owner it names inactive), (?<why>[\s\S]+?)(?=, \d+ written with|$)/g;
-
-/** What a results page calls each refusal of a field, as it is said in the run's words. */
-const REFUSED_BY: Readonly<Record<string, string>> = {
-  'a validation rule of the target refused it': 'runResults.writtenWithoutFields.byValidationRule',
-  'a restricted picklist of the target refused its value':
-    'runResults.writtenWithoutFields.byRestrictedPicklist',
-  'a lookup filter of the target refused the record it names':
-    'runResults.writtenWithoutFields.byLookupFilter',
-  'the target holds the owner it names inactive': 'runResults.writtenWithoutFields.byInactiveOwner',
-};
+const FIELD_LEFT_OUT = new RegExp(
+  ', (?<number>\\d+) written (?:without (?<without>[\\w.]+)|with (?<given>[\\w.]+) set to ' +
+    `"(?<value>[^"]*)"): (?<refusedBy>${Object.keys(REFUSED_BY).join('|')}), ` +
+    '(?<why>[\\s\\S]+?)(?=, \\d+ written with|$)',
+  'g',
+);
 
 /** The records written again without the fields the target refused, field by field. */
 function fieldsLeftOut(text: string): SyncNoteWords[] | undefined {
