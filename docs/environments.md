@@ -484,7 +484,7 @@ state: none on this machine
            masking is one-way: each run first takes a snapshot of the values it writes over, kept on this machine in /home/dev/.sandforge/env/00Dxx0000001gPLEAY/uat-masked/dataops/customers, and destroy never puts them back: it deletes the snapshots. Putting them back is your own act, before a destroy: pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org uat --restore <the snapshot its run names> --store /home/dev/.sandforge/env/00Dxx0000001gPLEAY/uat-masked/dataops/customers
            its runs are not verified: verify: true reads the records each run masked again by Id against its snapshot once it ended, and makes the run partial on a value left
 totals: 1 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 24, 14000 left
+API requests: about 7, 14000 left
 data storage: about 0 MB, 5 MB left
 
 Plan: nothing was written to uat.
@@ -508,7 +508,7 @@ state: none on this machine
            masking is one-way: each run first takes a snapshot of the values it writes over, kept on this machine in /home/dev/.sandforge/env/00Dxx0000001gPLEAY/uat-masked/dataops/customers, and destroy never puts them back: it deletes the snapshots. Putting them back is your own act, before a destroy: pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org uat --restore <the snapshot its run names> --store /home/dev/.sandforge/env/00Dxx0000001gPLEAY/uat-masked/dataops/customers
            its runs are not verified: verify: true reads the records each run masked again by Id against its snapshot once it ended, and makes the run partial on a value left
 totals: 1 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 24, 14000 left
+API requests: about 7, 14000 left
 data storage: about 0 MB, 5 MB left
 warning: this machine keeps no state of uat-masked on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
 customers: run 1 (create)
@@ -568,7 +568,7 @@ state: kept on this machine, serial 2
            masking is one-way: each run first takes a snapshot of the values it writes over, kept on this machine in /home/dev/.sandforge/env/00Dxx0000001gPLEAY/uat-masked/dataops/customers, and destroy never puts them back: it deletes the snapshots. Putting them back is your own act, before a destroy: pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org uat --restore <the snapshot its run names> --store /home/dev/.sandforge/env/00Dxx0000001gPLEAY/uat-masked/dataops/customers
            its runs are not verified: verify: true reads the records each run masked again by Id against its snapshot once it ended, and makes the run partial on a value left
 totals: 0 to create, 1 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 24, 14000 left
+API requests: about 7, 14000 left
 data storage: about 0 MB, 5 MB left
 customers: run 2 (replace)
 
@@ -631,7 +631,7 @@ state: kept on this machine, serial 8
            its runs are not verified: verify: true reads the records each run masked again by Id against its snapshot once it ended, and makes the run partial on a value left
            refused: its own dry run says a real run would be refused: Contact.Nickname__c: the org has no such field, or field-level security hides it from this user — a run is refused and masks nothing (give the user read and edit access to it, or take it out of the template)
 totals: 0 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 1 blocked
-API requests: about 24, 14000 left
+API requests: about 7, 14000 left
 data storage: about 0 MB, 5 MB left
 an apply now would be refused (MASKING_FIELDS_UNSEEN): A resource is blocked, and the apply refuses before its first write: customers (its own dry run says a real run would be refused: Contact.Nickname__c: the org has no such field, or field-level security hides it from this user — a run is refused and masks nothing (give the user read and edit access to it, or take it out of the template))
 
@@ -1637,7 +1637,7 @@ state: none for this Organization Id; uat was refreshed since the last apply, wh
   create   test-data  Account 2 to write; Contact 2 to write
            not applied to this org yet
 totals: 3 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 104, 14000 left
+API requests: about 87, 14000 left
 data storage: about 0.01 MB, 5 MB left
 emails to people: 2, which the line accepts with --accept-user-emails
 checkpoint once applied: 'uat-baseline', about 11 records, 19 API requests, 6 s, 0.01 MB on this machine
@@ -1674,7 +1674,7 @@ state: none for this Organization Id; uat was refreshed since the last apply, wh
   create   test-data  Account 2 to write; Contact 2 to write
            not applied to this org yet
 totals: 3 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 104, 14000 left
+API requests: about 87, 14000 left
 data storage: about 0.01 MB, 5 MB left
 emails to people: 2, accepted by the line (--accept-user-emails)
 checkpoint once applied: 'uat-baseline', about 11 records, 19 API requests, 6 s, 0.01 MB on this machine
