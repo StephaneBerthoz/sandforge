@@ -37,6 +37,13 @@ describe('selectRows', () => {
     ).toEqual(['003A', '003C']);
   });
 
+  it('refuses a list of nothing, as the org does', () => {
+    expect(() => ids('SELECT Id FROM Contact WHERE Id IN ()')).toThrow(/MALFORMED_QUERY/);
+    expect(() => ids('SELECT Id FROM Contact WHERE AccountId NOT IN ()')).toThrow(
+      /MALFORMED_QUERY/,
+    );
+  });
+
   it('reads a bare literal and stops at the LIMIT', () => {
     expect(ids('SELECT Id FROM Pricebook2 WHERE IsStandard = true LIMIT 1')).toEqual(['01sS']);
     expect(ids("SELECT Id FROM Contact WHERE OwnerId = '005A' LIMIT 1")).toEqual(['003A']);

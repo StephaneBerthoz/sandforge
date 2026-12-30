@@ -61,6 +61,12 @@ const FIELDS: Record<string, FieldInfo[]> = {
     lookup('ContactId', 'Contact', true),
   ],
   Case: [idField, text('Subject'), lookup('ContactId', 'Contact')],
+  Agreement__c: [
+    idField,
+    text('Name'),
+    lookup('Account__c', 'Account'),
+    lookup('Signer__c', 'Contact'),
+  ],
   Project__c: [idField, text('Name')],
   Assignment__c: [
     idField,
@@ -99,6 +105,9 @@ function sourceRows(): Record<string, FakeRow[]> {
       { Id: '07k000000000003AAA', Roles: 'R3', AccountId: ACCOUNT_A, ContactId: PARTNER },
     ],
     Case: [{ Id: '500000000000001AAA', Subject: 'case of the partner', ContactId: PARTNER }],
+    Agreement__c: [
+      { Id: 'a0G000000000001AAA', Name: 'G1', Account__c: ACCOUNT_A, Signer__c: PARTNER },
+    ],
     Project__c: [
       { Id: PROJECT_1, Name: 'P1' },
       { Id: PROJECT_2, Name: 'P2' },
@@ -413,6 +422,102 @@ describe('ForgeExecutor, the records a clone leaves out for a parent outside it'
     });
 
     expect(notes('AccountContactRelation')[0]).toMatch(/^1 AccountContactRelation record /);
+  });
+});
+
+describe('ForgeExecutor, a clone whose filter on an object keeps the parents of its rows out', () => {
+  const NO_CONTACT: ExecuteOptions = {
+    ...FROM_THE_ACCOUNT,
+    objectSoqlFilters: { Contact: "Name = 'nobody'" },
+  };
+  const RELATIONS = () => graphOf('Account', 'Contact', 'AccountContactRelation');
+  const LEFT_OUT =
+    '2 AccountContactRelation records under the records cloned were left out: each names, in ' +
+    'ContactId, a record outside the clone, which it cannot be written without. A clone that ' +
+    'starts from those Contact records brings them. The filter on Contact may be what keeps ' +
+    'those records out.';
+
+  it('leaves out and counts the relations of the account when the filter keeps no contact, and sends none', async () => {
+    const { inserted, notes, summary, asked } = await clone(RELATIONS(), NO_CONTACT);
+
+    expect(Object.keys(inserted)).toEqual(['Account']);
+    expect(notes('AccountContactRelation')).toEqual([LEFT_OUT]);
+    expect(summary.failedCount).toBe(0);
+    expect(finishedRunStatus(summary)).toBe('success');
+    expect(asked.join(' | ')).not.toContain('IN ()');
+  });
+
+  it('says the same in a dry run', async () => {
+    const { notes, summary } = await clone(RELATIONS(), { ...NO_CONTACT, dryRun: true });
+
+    expect(notes('AccountContactRelation')).toEqual([LEFT_OUT]);
+    expect(summary.wouldInsertCount).toBe(1);
+    expect(summary.failedCount).toBe(0);
+  });
+
+  it('leaves them out all the same when another record names one of those contacts', async () => {
+    const { inserted, notes } = await clone(
+      graphOf('Account', 'Contact', 'Agreement__c', 'AccountContactRelation'),
+      NO_CONTACT,
+    );
+
+    expect(Object.keys(inserted).sort()).toEqual(['Account', 'Agreement__c']);
+    expect(notes('AccountContactRelation')).toEqual([LEFT_OUT]);
+  });
+
+  it('says once, without a filter, why the relation of an account that has no contact of its own is not written, and never that it was left out', async () => {
+    const tables = sourceRows();
+    tables.Contact = tables.Contact.filter((contact) => contact['Id'] === PARTNER);
+    tables.AccountContactRelation = [tables.AccountContactRelation[2]];
+    const { names, notes, asked } = await clone(RELATIONS(), FROM_THE_ACCOUNT, { tables });
+
+    expect(names('Contact')).toEqual([]);
+    expect(notes('AccountContactRelation')).toEqual([
+      expect.stringMatching(/^Not written: its contact is outside the clone and so is the account/),
+    ]);
+    expect(asked.join(' | ')).not.toContain('IN ()');
+  });
+
+  it('says of the relation a run that fetches parents cannot write that it was not written, never that it was left out', async () => {
+    const { names, notes } = await clone(RELATIONS(), { ...NO_CONTACT, expandOrphanParents: true });
+
+    // The contact of another account stays where it is: the target would refuse its relation.
+    expect(names('Contact')).toEqual(['own']);
+    expect(names('AccountContactRelation')).toEqual(['R1']);
+    expect(notes('AccountContactRelation')).toEqual([
+      expect.stringMatching(/^Not written: its contact is outside the clone and so is the account/),
+    ]);
+  });
+
+  it('leaves out the roles of a contact cloned when the filter keeps no deal', async () => {
+    const { names, inserted, notes } = await clone(
+      graphOf('Account', 'Opportunity', 'Contact', 'OpportunityContactRole'),
+      { ...FROM_THE_ACCOUNT, objectSoqlFilters: { Opportunity: "Name = 'none'" } },
+    );
+
+    expect(names('Contact')).toEqual(['own']);
+    expect(inserted).not.toHaveProperty('OpportunityContactRole');
+    expect(notes('OpportunityContactRole')[0]).toMatch(
+      /^2 OpportunityContactRole records .* in OpportunityId, a record outside the clone/,
+    );
+  });
+
+  it('holds back, and says why, what is under the root itself and needs a record the filter keeps out', async () => {
+    const filtered = { objectSoqlFilters: { Project__c: "Name = 'P2'" } };
+    const graph = () => graphOf('Account', 'Project__c', 'Assignment__c');
+    const { names, notes, summary } = await clone(graph(), { ...FROM_THE_ACCOUNT, ...filtered });
+
+    // Sent without its project, J1 was refused for want of it.
+    expect(names('Assignment__c')).toEqual(['J2']);
+    expect(summary.failedCount).toBe(1);
+    expect(notes('Assignment__c')).toEqual([
+      'Not written: Project__c may not be left empty, and the Project__c it points at was not ' +
+        'written by this run.',
+      `Project__c ${PROJECT_1}: the filter on Project__c keeps it out of the clone.`,
+    ]);
+    const dry = await clone(graph(), { ...FROM_THE_ACCOUNT, ...filtered, dryRun: true });
+    expect(dry.summary.failedCount).toBe(1);
+    expect(dry.notes('Assignment__c')).toEqual(notes('Assignment__c'));
   });
 });
 

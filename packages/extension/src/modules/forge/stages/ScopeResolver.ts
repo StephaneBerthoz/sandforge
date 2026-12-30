@@ -34,7 +34,7 @@ import {
   type LeftOutRows,
   type ScopedSoqlBuilder,
 } from '../ScopedSoqlBuilder.js';
-import { lookupsBroughtById } from './ParentsBrought.js';
+import { lookupsBroughtById, lookupsHeldToTheRead } from './ParentsBrought.js';
 import { costOfOrder, withCyclesWeighed, type WeighedLookup } from './cycleOrder.js';
 import { isHeldOnceRead, type HeldOnceRead } from './usersInLookups.js';
 
@@ -793,6 +793,11 @@ export interface NodeQueryInput {
    */
   usersToo?: boolean;
   /**
+   * The objects a filter of the user's keeps records of out of the run (scoped
+   * mode, `objectsFiltered`). Left off, the run brings whatever a row needs.
+   */
+  filtered?: ReadonlySet<string>;
+  /**
    * The root's object is read a second time (scoped mode). See
    * `ScopedSoqlBuildOpts.rootReadAgain`.
    */
@@ -934,6 +939,7 @@ export function buildNodeQuery(input: NodeQueryInput): NodeQueryResult {
       rootReadAgain: input.rootReadAgain,
       under: input.under,
       usersToo: input.usersToo,
+      heldToTheRead: lookupsHeldToTheRead(input.node.objectApiName, scopeFields, input),
     });
     if (!scopeResult.scoped) {
       return { kind: 'skip', reason: scopeResult.reason };

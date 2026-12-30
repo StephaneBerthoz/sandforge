@@ -851,6 +851,18 @@ contacts, the count takes several requests. When the source refuses one, or the
 counts would take more than fifty requests for one object, the note says that
 those records could not be counted, and that any of them was left out.
 
+A filter on the object of that parent leaves out what the clone cannot write
+without it. Cloned with a filter on Contact that keeps none of its contacts, an
+account goes in without the relations it has with them: none is sent, a dry run
+says the same, and the note ends on `The filter on Contact may be what keeps
+those records out.` Under the root itself, a row that needs a record the filter
+on another object keeps out is not sent either: it is held back, counted as
+failed, and its object says why: `Project__c a01…: the filter on Project__c keeps
+it out of the clone.` With `--expand-orphans`, the clone copies such a parent
+whatever the filter says, and the rows that name it are written on it, but for
+the relation of a contact whose own account is outside the clone: neither goes
+in, and the results say why.
+
 A lookup that can name a user as well as a record of the clone — the member of a
 case team is a contact or a user — holds a record to the contacts of the clone
 alone under `--owners me`, the default: a user cannot be written, and the note

@@ -20,7 +20,8 @@ import {
   type LeftOutRows,
 } from '../ScopedSoqlBuilder.js';
 import type { ForgeStageConfig } from './ForgeStageConfig.js';
-import { scopeOfTheRun, type ScopeOfARun } from './ParentsBrought.js';
+import { objectsFiltered, scopeOfTheRun, type ScopeOfARun } from './ParentsBrought.js';
+import type { RecordsNotWritten } from './recordsNotWritten.js';
 import { CATALOG_OBJECTS, buildNodeQuery } from './ScopeResolver.js';
 
 /** One object's rows: what its read left out, and what the run holds of it. */
@@ -32,6 +33,8 @@ export interface LeftOutInput {
   records: readonly Record<string, unknown>[];
   /** The user's filter on the object: a row it keeps out was not left out for its parent. */
   filter?: string;
+  /** The objects a filter of the user's keeps records of out of the clone. */
+  filtered?: ReadonlySet<string>;
   /** Counts the rows a `SELECT COUNT()` statement selects in the source. */
   count: (soql: string) => Promise<number>;
 }
@@ -72,10 +75,15 @@ const MAX_PARENT_COUNTS = 50;
 export async function leftOutForAParent(
   input: LeftOutInput,
 ): Promise<ExecutionObjectError | undefined> {
-  const { objectApiName, leftOut, records, filter, count } = input;
+  const { objectApiName, leftOut, records, filter, filtered, count } = input;
   if (!leftOut) return undefined;
   const fields = leftOut.held.map((term) => term.field).join(' or ');
-  const objects = [...new Set(leftOut.held.flatMap((term) => term.objects))].join(' or ');
+  const named = [...new Set(leftOut.held.flatMap((term) => term.objects))];
+  const objects = named.join(' or ');
+  // The record outside may be one under those cloned, which a filter leaves out.
+  const kept = named.filter((object) => filtered?.has(object)).join(' or ');
+  const byTheFilter = (which: 'that record' | 'those records'): string =>
+    kept === '' ? '' : ` The filter on ${kept} may be what keeps ${which} out.`;
   // A record of a clone names no user of the source: a team member that is one
   // is brought by the owners kept, never by a clone of contacts.
   const usersKept = leftOut.held.some((term) => term.namesUsersToo)
@@ -109,6 +117,7 @@ export async function leftOutForAParent(
       `The ${objectApiName} records under the records cloned that name, in ${fields}, a record ` +
         `outside the clone could not be counted: any such record was left out, as it cannot be ` +
         `written without it. A clone that starts from those ${objects} records brings them.` +
+        byTheFilter('those records') +
         usersKept,
     );
   }
@@ -127,6 +136,7 @@ export async function leftOutForAParent(
       `${fields}, a record outside the clone, which it cannot be written without. A clone that ` +
       `starts from ${one ? 'that' : 'those'} ${objects} ` +
       `${one ? 'record brings it' : 'records brings them'}.` +
+      byTheFilter(one ? 'that record' : 'those records') +
       usersKept,
   );
 }
@@ -215,6 +225,43 @@ export interface RowsRead extends ScopeOfARun {
     { readonly fieldInfos: FieldInfo[]; readonly records: readonly Record<string, unknown>[] }
   >;
   readonly errors: ExecutionObjectError[];
+  /** The records asked by id for the rows that need them, per object. */
+  readonly askedForRowsThatNeedThem: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly idsRead: { has(id: string): boolean };
+  /** The objects a read stopped at the cap on each object. */
+  readonly cappedObjects: ReadonlySet<string>;
+  readonly notWritten: Pick<RecordsNotWritten, 'noteOne'>;
+}
+
+/**
+ * Note the records a filter of the user's keeps out of the clone, which a row
+ * read names: the rows that cannot be written without one are held back, and
+ * say so (`rowsThatNeedOne`). A deal's roles whose contacts the filter keeps
+ * out were sent without them, each refused for its missing contact.
+ */
+export function noteWhatFiltersKeepOut(run: RowsRead): void {
+  const { config, scopeCache, idsRead, notWritten } = run;
+  for (const object of objectsFiltered(config) ?? []) {
+    // The root's object is read by the root's id alone, and one mapped by name
+    // says what it did not match: no filter is what kept their records out.
+    if (
+      object === config.rootObjectApiName ||
+      config.referenceDataObjects.has(object) ||
+      run.failedObjects.has(object) ||
+      run.cappedObjects.has(object)
+    ) {
+      continue;
+    }
+    const named = [
+      ...(scopeCache?.get(object) ?? []),
+      ...(run.askedForRowsThatNeedThem.get(object) ?? []),
+    ];
+    for (const id of named) {
+      if (!idsRead.has(id)) {
+        notWritten.noteOne(id, `the filter on ${object} keeps it out of the clone.`);
+      }
+    }
+  }
 }
 
 /**
@@ -226,6 +273,7 @@ export async function sayWhatIsLeftOut(
   countRecords: ForgeExecutorDeps['countRecords'],
 ): Promise<void> {
   const { config } = run;
+  noteWhatFiltersKeepOut(run);
   if (!run.scopeCache || !countRecords) return;
   const count = (soql: string): Promise<number> => countRecords(run.sourceOrgId, soql);
   for (const node of run.graph.nodes) {
@@ -242,7 +290,8 @@ export async function sayWhatIsLeftOut(
     const leftOut = query.kind === 'query' ? query.leftOut : undefined;
     const { records } = read;
     const about = { objectApiName, records, filter, count };
-    const notes = [await leftOutForAParent({ ...about, leftOut })];
+    const filtered = objectsFiltered(config);
+    const notes = [await leftOutForAParent({ ...about, leftOut, filtered })];
     // The catalog is read by what the records name, never by what is under it.
     const atItself = CATALOG_OBJECTS.has(objectApiName)
       ? []

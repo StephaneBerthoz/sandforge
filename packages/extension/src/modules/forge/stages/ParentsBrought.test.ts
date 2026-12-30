@@ -4,7 +4,9 @@ import { RecordScopeCache } from '../RecordScopeCache.js';
 import {
   bringsItsParentAlone,
   lookupsBroughtById,
+  lookupsHeldToTheRead,
   objectsBroughtById,
+  objectsFiltered,
   scopeOfTheRun,
   type ReadsOfARun,
 } from './ParentsBrought.js';
@@ -156,8 +158,62 @@ describe('scopeOfTheRun', () => {
       catalog: CATALOG,
       broughtById: new Set(['Contact']),
       usersToo: false,
+      filtered: new Set(),
     });
     // Found again in the target, the users of a run that keeps the owners.
     expect(scopeOf('same').usersToo).toBe(true);
+  });
+});
+
+describe('objectsFiltered', () => {
+  const config = {
+    ...run().config,
+    objectSoqlFilters: { Contact: "LastName = 'Lee'", Case: '' },
+  };
+
+  it('names the objects with a filter, for a run that brings none of what it keeps out', () => {
+    expect(objectsFiltered(config)).toEqual(new Set(['Contact']));
+    expect(objectsFiltered(run().config)).toEqual(new Set());
+  });
+
+  it('is told of no run that copies the parents its rows miss, nor of one that keeps the ids of the source', () => {
+    expect(objectsFiltered({ ...config, expandOrphanParents: true })).toBeUndefined();
+    expect(objectsFiltered({ ...config, referenceFallback: 'keep' })).toBeUndefined();
+  });
+});
+
+describe('lookupsHeldToTheRead', () => {
+  const objects = {
+    readObjects: new Set(['Account', 'Contact', 'Opportunity', 'Product2']),
+    catalog: CATALOG,
+  };
+  const ROLE = [
+    { name: 'OpportunityId', referenceTo: ['Opportunity'] },
+    { name: 'ContactId', referenceTo: ['Contact'] },
+    { name: 'Product__c', referenceTo: ['Product2'] },
+    { name: 'CreatedById', referenceTo: ['User'] },
+  ];
+
+  it('holds a lookup at an object whose records a filter keeps out, but one of the catalog', () => {
+    const filtered = new Set(['Contact', 'Product2', 'User']);
+    expect(lookupsHeldToTheRead('OpportunityContactRole', ROLE, { ...objects, filtered })).toEqual(
+      new Set(['ContactId']),
+    );
+  });
+
+  it('holds none of an object without a filter, whose other records are read by id for the rows that need them', () => {
+    const filtered = new Set(['Case']);
+    expect(lookupsHeldToTheRead('OpportunityContactRole', ROLE, { ...objects, filtered })).toEqual(
+      new Set(),
+    );
+  });
+
+  it('holds one that names several objects of the run when each is filtered, and none of a run no filter is told of', () => {
+    const attached = [{ name: 'ParentId', referenceTo: ['Account', 'Contact', 'Lead'] }];
+    const held = (...filtered: string[]) =>
+      lookupsHeldToTheRead('Note__c', attached, { ...objects, filtered: new Set(filtered) });
+    expect(held('Contact')).toEqual(new Set());
+    expect(held('Contact', 'Account')).toEqual(new Set(['ParentId']));
+    expect(lookupsHeldToTheRead('OpportunityContactRole', ROLE, objects)).toEqual(new Set());
   });
 });

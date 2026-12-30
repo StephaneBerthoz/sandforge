@@ -944,7 +944,9 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          Lets BAs narrow a clone to a subset without changing
                          graph topology. Filter is appended via AND (...) to
                          the scope-derived clause. Max 512 chars per filter,
-                         max 50 filters total.
+                         max 50 filters total. What cannot be written
+                         without a record it keeps out is left out too,
+                         and counted in the summary.
   --map <obj.src=tgt>    per-object source→target field rename (repeatable)
                          e.g. --map Account.Region__c=Region__pc
                          Handles schema drift between source and target

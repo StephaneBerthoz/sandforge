@@ -28,9 +28,15 @@ export interface ReadsOfARun {
   readonly notCreatable: ReadonlySet<string>;
 }
 
+/** Of a run's configuration, what tells which records its filters keep out of it. */
+type FiltersOfARun = Pick<ForgeStageConfig, 'referenceFallback'> &
+  Partial<Pick<ForgeStageConfig, 'objectSoqlFilters' | 'expandOrphanParents'>>;
+
 /** Of a run's state, what every scoped read of it is built from. */
 export interface ScopeOfARun extends ReadsOfARun {
-  readonly config: ReadsOfARun['config'] & Pick<ForgeStageConfig, 'rootRecordId' | 'owners'>;
+  readonly config: ReadsOfARun['config'] &
+    Pick<ForgeStageConfig, 'rootRecordId' | 'owners'> &
+    FiltersOfARun;
   readonly graph: Pick<ForgeGraph, 'edges'>;
   readonly scopedBuilder: ScopedSoqlBuilder | null;
   readonly scopeCache: RecordScopeCache | null;
@@ -80,7 +86,56 @@ export function scopeOfTheRun(run: ScopeOfARun, catalog: ReadonlySet<string>) {
     catalog,
     broughtById: objectsBroughtById(run, catalog),
     usersToo: run.config.owners === 'same',
+    filtered: objectsFiltered(run.config),
   };
+}
+
+/**
+ * The objects a filter of the user's keeps records of out of a run, where it
+ * brings none of those all the same: undefined of a run that copies the
+ * parents its rows miss (`expandOrphanParents`), whatever the filters, and of
+ * one whose lookups keep the ids of the source.
+ */
+export function objectsFiltered({
+  referenceFallback,
+  objectSoqlFilters,
+  expandOrphanParents,
+}: FiltersOfARun): ReadonlySet<string> | undefined {
+  if (expandOrphanParents || referenceFallback !== 'nullify') return undefined;
+  return new Set(
+    Object.entries(objectSoqlFilters ?? {}).flatMap(([object, filter]) => (filter ? [object] : [])),
+  );
+}
+
+/** Of what a scoped read is built from, what {@link lookupsHeldToTheRead} goes by. */
+interface FilteredReads {
+  readonly filtered?: ReadonlySet<string>;
+  readonly readObjects?: ReadonlySet<string>;
+  readonly catalog?: ReadonlySet<string>;
+}
+
+/**
+ * The lookups of `objectApiName` whose rows are held to the records the run
+ * read of their object, be that none (`ScopedSoqlBuildOpts.heldToTheRead`): of
+ * an object a filter keeps records of out, whose others no read by id brings.
+ *
+ * An account whose contacts a filter all kept out had its relations read, and
+ * sent without their contact, for the target to refuse.
+ */
+export function lookupsHeldToTheRead(
+  objectApiName: string,
+  lookups: readonly { readonly name: string; readonly referenceTo: readonly string[] }[],
+  { filtered, readObjects, catalog }: FilteredReads,
+): ReadonlySet<string> {
+  const held = new Set<string>();
+  if (!filtered) return held;
+  for (const { name, referenceTo } of lookups) {
+    const targets = referenceTo.filter((target) => readObjects?.has(target));
+    const isHeld = (target: string): boolean =>
+      filtered.has(target) && target !== objectApiName && !catalog?.has(target);
+    if (targets.length > 0 && targets.every(isHeld)) held.add(name);
+  }
+  return held;
 }
 
 /**

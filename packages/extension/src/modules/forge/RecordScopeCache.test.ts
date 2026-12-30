@@ -60,6 +60,22 @@ describe('RecordScopeCache', () => {
     expect(cache.has('Account')).toBe(false);
   });
 
+  it('tells the rows the reads of an object returned from the ids they asked for', () => {
+    const cache = new RecordScopeCache();
+    cache.add('Contact', ['003KEPTOUT']);
+    expect(cache.takenOf('Contact')).toBeUndefined();
+
+    cache.addRead('Contact', ['003READ']);
+    cache.add('Contact', ['003NAMEDSINCE']);
+    cache.addReadAgain('Contact', ['003READLATE']);
+    expect(cache.takenOf('Contact')).toEqual(new Set(['003READ', '003READLATE']));
+
+    cache.addRead('Case', []);
+    expect(cache.takenOf('Case')).toEqual(new Set());
+    cache.clear();
+    expect(cache.takenOf('Contact')).toBeUndefined();
+  });
+
   it('scopes an object still to be read by every id cached for it', () => {
     const cache = new RecordScopeCache();
     cache.add('Contact', ['003A']);

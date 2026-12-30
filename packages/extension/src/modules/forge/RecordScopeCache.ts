@@ -16,6 +16,9 @@ export class RecordScopeCache {
   /** Per object already read, the IDs its scope held once the read was done. */
   private readonly readScopes = new Map<string, ReadonlySet<string>>();
 
+  /** Per object already read, the IDs of the rows its reads returned; see {@link takenOf}. */
+  private readonly taken = new Map<string, Set<string>>();
+
   /** Per object, the IDs of the rows the run reached from above; see {@link addReached}. */
   private readonly reached = new Map<string, Set<string>>();
 
@@ -47,8 +50,16 @@ export class RecordScopeCache {
    * wrote.
    */
   addRead(objectApiName: string, ids: Iterable<string>): void {
-    this.add(objectApiName, ids);
+    const read = [...ids].filter((id) => id);
+    this.add(objectApiName, read);
     this.readScopes.set(objectApiName, new Set(this.map.get(objectApiName)));
+    this.take(objectApiName, read);
+  }
+
+  private take(objectApiName: string, ids: readonly string[]): void {
+    const taken = this.taken.get(objectApiName) ?? new Set<string>();
+    for (const id of ids) taken.add(id);
+    this.taken.set(objectApiName, taken);
   }
 
   /**
@@ -66,6 +77,7 @@ export class RecordScopeCache {
       objectApiName,
       new Set([...(this.readScopes.get(objectApiName) ?? []), ...read]),
     );
+    this.take(objectApiName, read);
   }
 
   /**
@@ -91,6 +103,16 @@ export class RecordScopeCache {
    */
   scopeOf(objectApiName: string): ReadonlySet<string> | undefined {
     return this.readScopes.get(objectApiName) ?? this.map.get(objectApiName);
+  }
+
+  /**
+   * The IDs of the object's rows its reads returned, or undefined while it is
+   * still to be read. Its scope ({@link scopeOf}) holds, with them, the IDs
+   * its read asked for and did not get back: a contact an account names and
+   * the filter on contacts keeps out.
+   */
+  takenOf(objectApiName: string): ReadonlySet<string> | undefined {
+    return this.taken.get(objectApiName);
   }
 
   /** Whether `objectApiName` has been read ({@link addRead}): its scope is settled. */
@@ -158,6 +180,7 @@ export class RecordScopeCache {
   clear(): void {
     this.map.clear();
     this.readScopes.clear();
+    this.taken.clear();
     this.reached.clear();
   }
 }

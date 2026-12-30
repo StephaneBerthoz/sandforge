@@ -204,6 +204,17 @@ export interface ScopedSoqlBuildOpts {
    * records of the run alone, as it cannot be written for a user.
    */
   usersToo?: boolean;
+  /**
+   * The required lookups held to the rows the reads of their object took, once
+   * it is read, be that none (`lookupsHeldToTheRead`): the run brings no other
+   * record of it for the rows that name one. Any other lookup is held to every
+   * id met of its object, and holds no row where none was met: the record such
+   * a row names is read by its id.
+   *
+   * Left alone too, the relations of an account whose contacts the filter on
+   * contacts all kept out were read, and sent without their contact.
+   */
+  heldToTheRead?: ReadonlySet<string>;
 }
 
 /**
@@ -350,8 +361,15 @@ export class ScopedSoqlBuilder {
       );
       if (fkFields.length === 0) continue;
 
+      const taken = opts.cache.takenOf(edge.sourceObject);
       for (const fk of fkFields) {
-        const clause = { field: assertSoqlIdentifier(fk.name), ids: parentIds };
+        // Under a record its read did not get back, a row held to those it did is held out.
+        const ids =
+          taken && opts.heldToTheRead?.has(fk.name)
+            ? new Set([...parentIds].filter((id) => taken.has(id)))
+            : parentIds;
+        if (ids.size === 0) continue;
+        const clause = { field: assertSoqlIdentifier(fk.name), ids };
         fkClauses.push(clause);
         if (edge.sourceObject === opts.rootObjectApiName) underTheRoot.add(clause);
       }
@@ -373,8 +391,9 @@ export class ScopedSoqlBuilder {
      *
      * So each lookup the platform will not let the row omit, whose target
      * this run reads, is required to land inside what the run has of it.
-     * A target with nothing cached is left alone: there is nothing to
-     * restrict against, and an empty IN list would select no rows at all.
+     * A target with nothing cached is left alone, unless it was read and the
+     * run brings no other record of it (`heldToTheRead`): there is nothing to
+     * restrict against, and the record a row names is read by its id.
      * Only the rows found through a parent are narrowed — the root must be
      * read whatever it points at, and cached ids came from a row that was
      * read, which needs the row they name whatever that row points at.
@@ -401,15 +420,24 @@ export class ScopedSoqlBuilder {
     const heldAtTheCatalog: InClause[] = [];
     for (const field of opts.fields) {
       if (field.type !== 'reference' || field.nillable !== false) continue;
+      const targets = field.referenceTo.filter((target) => opts.readObjects?.has(target));
+      // Held to the rows read of its objects, each read: to none, when that is none.
+      const toTheRead =
+        opts.heldToTheRead?.has(field.name) === true &&
+        targets.length > 0 &&
+        targets.every((target) => opts.cache.isRead(target));
       const ids = new Set<string>();
-      for (const target of field.referenceTo) {
-        if (!opts.readObjects?.has(target)) continue;
+      for (const target of targets) {
         const catalogTarget = opts.catalog?.has(target) === true;
         if (catalogTarget && !opts.cache.isRead(target)) continue;
-        const held = catalogTarget ? opts.cache.scopeOf(target) : opts.cache.get(target);
+        const held = catalogTarget
+          ? opts.cache.scopeOf(target)
+          : toTheRead
+            ? opts.cache.takenOf(target)
+            : opts.cache.get(target);
         if (held) for (const id of held) ids.add(id);
       }
-      if (ids.size === 0) continue;
+      if (ids.size === 0 && !toTheRead) continue;
       const term = { field: assertSoqlIdentifier(field.name), ids };
       const canNameUsers = canNameAUserToo(field.referenceTo);
       if (canNameUsers && opts.usersToo) heldOnceRead.push(term);
@@ -419,7 +447,9 @@ export class ScopedSoqlBuilder {
       );
       if (objects.length === 0) heldAtTheCatalog.push(term);
       else {
-        const inScope = objects.flatMap((object) => [...(opts.cache.scopeOf(object) ?? [])]);
+        const inScope = objects.flatMap((object) => [
+          ...((toTheRead ? opts.cache.takenOf(object) : opts.cache.scopeOf(object)) ?? []),
+        ]);
         held.push({
           field: term.field,
           ids: new Set(inScope),
@@ -456,8 +486,11 @@ export class ScopedSoqlBuilder {
     });
     const viaReason = `via ${parentObjectsUsed.join(', ')}${reasonSuffix}${requiredReason}`;
     if (ownCount === 0) {
+      // Every row held out: one statement that selects none, for its read to be over.
+      const none = requiredTerms.find((term) => term.ids.size === 0);
       return {
-        statements: fkStatements,
+        statements:
+          fkStatements.length > 0 || !none ? fkStatements : [`${prefix}${none.field} = null`],
         scoped: true,
         scope: 'parent-fk',
         reason: viaReason,
@@ -645,8 +678,12 @@ function narrowingTerm(term: InClause, ids: Iterable<string>): string {
   return ` AND (${term.field} IN (${values}))`;
 }
 
-/** `field NOT IN (...)` for one lookup held to its ids. */
+/**
+ * `field NOT IN (...)` for one lookup held to its ids. Held to none, every row
+ * that names a record names one outside: Salesforce refuses `NOT IN ()`.
+ */
 function notInTerm(term: InClause): string {
+  if (term.ids.size === 0) return `${term.field} != null`;
   const values = [...term.ids].map((id) => `'${sanitizeSoqlValue(id)}'`).join(', ');
   return `${term.field} NOT IN (${values})`;
 }
@@ -717,6 +754,7 @@ function narrowingSuffixes(
  * clauses still need is cut into lists that fit, and they are read under each
  * combination of those lists. The rows are those of the single statement that
  * no URI could carry; a row two statements return is kept once by the caller.
+ * None where a lookup of `narrowing` has no id to land among.
  *
  * @throws Error when the fixed part of a statement leaves no room for a
  *   single Id — measured against its first group of columns, only a filter
@@ -727,6 +765,8 @@ function narrowedStatements(
   clauses: readonly InClause[],
   narrowing: readonly InClause[],
 ): string[] {
+  // Held to no record at all: no row is one of those, and none is asked for.
+  if (narrowing.some((term) => term.ids.size === 0)) return [];
   const pack = (suffix: string, packed: readonly InClause[]): string[] =>
     // Wrap the clauses in parens only when something is appended, so a read
     // with nothing to add keeps the statement it always had.

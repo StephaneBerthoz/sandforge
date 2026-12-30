@@ -1238,6 +1238,71 @@ describe('ScopedSoqlBuilder', () => {
       ]);
     });
 
+    it('reads no row held to an object whose read took none, and counts them all left out', () => {
+      const A = '001000000000001AAA';
+      const cache = new RecordScopeCache();
+      cache.addRead('Account', [A]);
+      // One the account names, and the filter on contacts keeps out.
+      cache.add('Contact', ['003000000000009AAA']);
+      cache.addRead('Contact', []);
+      const build = (heldToTheRead?: ReadonlySet<string>) =>
+        new ScopedSoqlBuilder().build({
+          node: makeNode('AccountContactRelation'),
+          fields: [required('AccountId', 'Account'), required('ContactId', 'Contact')],
+          selectFields: ['Id'],
+          edges: [
+            childOf('Account', 'AccountContactRelation'),
+            childOf('Contact', 'AccountContactRelation'),
+          ],
+          cache,
+          rootObjectApiName: 'Account',
+          rootRecordId: A,
+          everyEdge: true,
+          readObjects: new Set(['Account', 'Contact', 'AccountContactRelation']),
+          heldToTheRead,
+        });
+
+      const held = build(new Set(['ContactId']));
+      expect(held.statements).toEqual([
+        'SELECT Id FROM AccountContactRelation WHERE ContactId = null',
+      ]);
+      const relations = [
+        { Id: '07k1', AccountId: A, ContactId: '003000000000001AAA' },
+        { Id: '07k2', AccountId: A, ContactId: '003000000000009AAA' },
+        { Id: '07k3', AccountId: '001000000000002AAA', ContactId: '003000000000009AAA' },
+      ];
+      const tables = { AccountContactRelation: relations };
+      expect(readAll(tables, held.statements).size).toBe(0);
+      const counted = leftOutStatements('AccountContactRelation', held.leftOut as LeftOutRows);
+      expect(counted).toEqual([
+        `SELECT COUNT() FROM AccountContactRelation WHERE (AccountId IN ('${A}')) AND (ContactId != null)`,
+      ]);
+      expect(selectRows(tables, counted[0]).map((row) => row['Id'])).toEqual(['07k1', '07k2']);
+
+      // Not held to that read, the rows are, and the ones it left out are none.
+      expect(readAll(tables, build().statements)).toEqual(new Set(['07k2']));
+    });
+
+    it('counts every row under a lookup left out when the ids in scope of another are too many to write out', () => {
+      const accounts = Array.from({ length: 900 }, (_, i) => `001${String(i).padStart(15, '0')}`);
+      const under = { field: 'AccountId', ids: new Set(accounts) };
+      const relations: LeftOutRows = {
+        under: [under],
+        held: [
+          { ...under, objects: ['Account'] },
+          { field: 'ContactId', ids: new Set(), objects: ['Contact'] },
+        ],
+        catalog: [],
+      };
+
+      const { parts, disjoint } = leftOutCounts('AccountContactRelation', relations);
+
+      expect(disjoint).toBe(true);
+      const statements = parts.flatMap(({ plus, minus }) => [...plus, ...minus]);
+      expect(statements.every((soql) => soql.endsWith('AND (ContactId != null)'))).toBe(true);
+      expect(statements.length).toBeGreaterThan(1);
+    });
+
     it('tells the rows it leaves out by the lookups that hold them, the catalog’s apart', () => {
       const cache = new RecordScopeCache();
       cache.addRead('Account', ['001000000000001AAA']);

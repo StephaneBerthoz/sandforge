@@ -2,11 +2,14 @@ import { describe, it, expect, vi } from 'vitest';
 import { runNoteWords } from '@sandforge/shared';
 import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../../core/common/wideRead.js';
 import { selectRows, type FakeRow } from '../../../test/fakeSoql.js';
+import { RecordScopeCache } from '../RecordScopeCache.js';
 import type { LeftOutRows } from '../ScopedSoqlBuilder.js';
 import {
   leftOutForAParent,
   leftOutUnderItself,
+  noteWhatFiltersKeepOut,
   type LeftOutInput,
+  type RowsRead,
   type UnderItselfInput,
 } from './LeftOutOfScope.js';
 
@@ -57,6 +60,35 @@ describe('leftOutForAParent', () => {
         ],
       },
     ]);
+  });
+
+  it('names the filter that may keep the record outside, and counts every row where the clone holds none', async () => {
+    const asked: string[] = [];
+    const none: LeftOutRows = {
+      ...leftOut,
+      held: [{ field: 'AccountId', ids: new Set(), objects: ['Account'] }],
+    };
+    const filtered = new Set(['Account', 'Case']);
+    const said = await note({
+      leftOut: none,
+      filtered,
+      count: async (soql) => {
+        asked.push(soql);
+        return 2;
+      },
+    });
+
+    expect(asked).toEqual([
+      "SELECT COUNT() FROM AccountContactRelation WHERE (ContactId IN ('003A', '003B')) " +
+        'AND (AccountId != null)',
+    ]);
+    expect(said?.samples[0].messages[0]).toMatch(
+      /Account records brings them\. The filter on Account may be what keeps those records out\.$/,
+    );
+    const one = await note({ filtered });
+    expect(one?.samples[0].messages[0]).toMatch(/may be what keeps that record out\.$/);
+    const uncounted = await note({ filtered, count: () => Promise.reject(new Error('refused')) });
+    expect(uncounted?.samples[0].messages[0]).toMatch(/may be what keeps those records out\.$/);
   });
 
   it('says that a record which can name a user comes for one when the clone keeps the same owners', async () => {
@@ -304,5 +336,48 @@ describe('leftOutUnderItself', () => {
 
     expect(count).toHaveBeenCalledTimes(10);
     expect(note?.samples[0].recordSummary).toBe('Case: at least 10 left out under ParentId');
+  });
+});
+
+describe('noteWhatFiltersKeepOut', () => {
+  /** The records noted as not written, of a run that filters contacts, accounts and regions. */
+  const noted = (overrides: Partial<Record<keyof RowsRead, unknown>> = {}, config = {}) => {
+    const scopeCache = new RecordScopeCache();
+    scopeCache.add('Contact', ['003NAMED', '003READ']);
+    scopeCache.add('Account', ['001OTHER']);
+    scopeCache.add('Region__c', ['a0R1']);
+    scopeCache.add('Case', ['500NAMED']);
+    const why: Record<string, string | undefined> = {};
+    noteWhatFiltersKeepOut({
+      config: {
+        rootObjectApiName: 'Account',
+        referenceFallback: 'nullify',
+        referenceDataObjects: new Set(['Region__c']),
+        objectSoqlFilters: { Account: 'x', Contact: 'y', Region__c: 'z' },
+        ...config,
+      },
+      scopeCache,
+      failedObjects: new Set(),
+      cappedObjects: new Set(),
+      askedForRowsThatNeedThem: new Map([['Contact', new Set(['003ASKED'])]]),
+      idsRead: new Set(['003READ']),
+      notWritten: { noteOne: (id: string, reason?: string) => (why[id] = reason) },
+      ...overrides,
+    } as unknown as RowsRead);
+    return why;
+  };
+
+  it('notes the records named or asked by id that a filter kept out, with the filter to change', () => {
+    const why = 'the filter on Contact keeps it out of the clone.';
+    expect(noted()).toEqual({ '003NAMED': why, '003ASKED': why });
+  });
+
+  it('notes none of an object that failed or that the cap on each object cut, where another reason holds', () => {
+    expect(noted({ cappedObjects: new Set(['Contact']) })).toEqual({});
+    expect(noted({ failedObjects: new Set(['Contact']) })).toEqual({});
+  });
+
+  it('notes none of a run that copies the parents its rows miss', () => {
+    expect(noted({}, { expandOrphanParents: true })).toEqual({});
   });
 });

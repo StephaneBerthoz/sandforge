@@ -18,6 +18,8 @@
  * column the object does not have, one it will not filter by — is refused in
  * the org's words, unless the reader is told to survey.
  *
+ * `IN ()` and `NOT IN ()` are refused, as the org refuses them.
+ *
  * An integer past 2,147,483,647 written bare is refused as the org refuses it
  * (`refuseBareIntegers`).
  *
@@ -99,6 +101,9 @@ export function selectRows(
         if (token === 'SELECT') values.push(...idsSelected());
         else if (token !== ',') values.push(literal(token));
       }
+      // As the org does: a list of ids that came out empty never passes for a condition.
+      if (tokens[at - 2] === '(')
+        throw new Error(`MALFORMED_QUERY: unexpected token: ')': ${soql}`);
     } else if (operator === '>=' && !negated) {
       const since = Date.parse(literal(take()));
       if (Number.isNaN(since)) throw new Error(`Not a date after >=: ${soql}`);
