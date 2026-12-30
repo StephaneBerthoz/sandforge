@@ -139,6 +139,7 @@ import {
 import { ownerOfAParent } from './stages/parentOwner.js';
 import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js';
 import { sayWhatFiltersLeftOut } from './stages/LeftOutByFilter.js';
+import { sayPeopleNotInThePlan } from './peopleNotInThePlan.js';
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { RowsNoStatusNeeds, noteReadUnder, sayWhatIsPastTheGraph } from './stages/PastTheGraph.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
@@ -5660,6 +5661,7 @@ export class ForgeExecutor {
     const keys = keyTextsOf?.(objectApiName, read, rename, write.targetFields) ?? [];
     if (selected.length + texts.length + keys.length === 0) return rows;
     state.anonymizedAsWritten.note(objectApiName, selected, texts, rename, rows, write);
+    sayPeopleNotInThePlan(state, anonymization, objectApiName, selected, fieldInfos);
     const as = anonymizedAs(anonymization, objectApiName, selected, fieldInfos, rename, write);
     const names = state.names?.of(as, sources);
     return state.anonymize({

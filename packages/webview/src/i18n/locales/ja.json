@@ -10914,7 +10914,8 @@
         "deleted_other": "{{count}} 件を削除しました。再試行した実行がすでに書き込んでいたためです。",
         "twice_other": "{{count}} 件は、再試行した実行が書き込んだ ToDo と重複しています。手動で削除してください ({{ids}}): {{why}}",
         "unread": "すべては検索できませんでした。再試行した実行が書き込んだ ToDo と重複しているものがある場合があります。{{why}}"
-      }
+      },
+      "peopleNotInThePlan": "{{object}} の Name は個人の氏名として置き換えます。これはプランには示されていませんでした。このオブジェクトには名、姓、生年月日、または個人のメールアドレスや電話番号の項目があり、レコードが人を表していることがわかります。そこに入力された番号も置き換えます。"
     },
     "title": {
       "wholeObject": "(オブジェクト全体)",
@@ -11001,7 +11002,8 @@
         "atLeast_other": "{{apiName}}: グラフの先にある {{count}} 件以上を対象外にしました",
         "counted_other": "{{apiName}}: グラフの先にある {{count}} 件を対象外にしました",
         "notCounted": "{{apiName}}: グラフの先にあるため対象外にしました (件数は不明)"
-      }
+      },
+      "peopleNotInThePlan": "{{apiName}}: 個人の氏名としての Name"
     },
     "template": {
       "placeOfEntry": "{{apiName}} ({{number}} 番目の指定).{{field}}:",

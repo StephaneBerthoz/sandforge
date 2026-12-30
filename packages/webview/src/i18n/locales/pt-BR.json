@@ -12116,7 +12116,8 @@
         "twice_one": "{{count}} está ao lado da que a execução repetida gravou; exclua-a você mesmo ({{ids}}): {{why}}",
         "twice_other": "{{count}} estão ao lado das que a execução repetida gravou; exclua-as você mesmo ({{ids}}): {{why}}",
         "unread": "Nem todas foram procuradas: algumas podem estar ao lado das que a execução repetida gravou. {{why}}"
-      }
+      },
+      "peopleNotInThePlan": "O Name de {{object}} é substituído como o nome de uma pessoa, o que o plano não dizia: o objeto tem um nome, um sobrenome, uma data de nascimento ou um e-mail ou telefone pessoal, o que diz que seus registros são pessoas. Um número digitado ali também é substituído."
     },
     "title": {
       "wholeObject": "(o objeto inteiro)",
@@ -12240,7 +12241,8 @@
         "counted_one": "{{apiName}}: {{count}} deixado de fora, além do grafo",
         "counted_other": "{{apiName}}: {{count}} deixados de fora, além do grafo",
         "notCounted": "{{apiName}}: deixados de fora, além do grafo, não contados"
-      }
+      },
+      "peopleNotInThePlan": "{{apiName}}: seu Name, como o de uma pessoa"
     },
     "template": {
       "placeOfEntry": "{{apiName}} (entrada {{number}}).{{field}}:",

@@ -544,6 +544,12 @@ const OBJECT_SENTENCES: readonly Wording[] = [
       'the object out.',
   ),
   wording(
+    'runNotes.forge.peopleNotInThePlan',
+    "The Name of {{object}} is replaced as a person's name, which the plan did not say: the " +
+      'object has a first or last name, a birthdate or a personal email or phone, which says its ' +
+      'records are people. A number typed there is replaced too.',
+  ),
+  wording(
     'runNotes.forge.leftOut.uncounted',
     'The {{object}} records under the records cloned that name, in {{fields}}, a record outside ' +
       `the clone ${NOT_COUNTED}such record was left out, as it cannot be written without it. A ` +

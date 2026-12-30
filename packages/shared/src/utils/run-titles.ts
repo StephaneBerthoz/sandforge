@@ -55,6 +55,8 @@ const TITLES: readonly Wording[] = [
   wording('runNotes.title.readForItsOwn', '(more rows, named by its own records read before them)'),
   wording('runNotes.title.readForCatalog', '(more rows, for what the catalog read again brought)'),
 
+  wording('runNotes.title.peopleNotInThePlan', "{{apiName}}: its Name, as a person's"),
+
   // What the platform writes itself, and what is asked of the target for it.
   wording('runNotes.title.standardBook', '(standard price book lookup)'),
   wording('runNotes.title.standardPrices', '(standard price book entries)'),

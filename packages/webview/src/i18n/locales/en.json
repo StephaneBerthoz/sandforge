@@ -12116,7 +12116,8 @@
         "twice_one": "{{count}} stands beside the one the run retried wrote, for you to delete ({{ids}}): {{why}}",
         "twice_other": "{{count}} stand beside those the run retried wrote, for you to delete ({{ids}}): {{why}}",
         "unread": "Not all looked up: some may stand beside those the run retried wrote. {{why}}"
-      }
+      },
+      "peopleNotInThePlan": "The Name of {{object}} is replaced as a person's name, which the plan did not say: the object has a first or last name, a birthdate or a personal email or phone, which says its records are people. A number typed there is replaced too."
     },
     "title": {
       "wholeObject": "(the whole object)",
@@ -12240,7 +12241,8 @@
         "counted_one": "{{apiName}}: {{count}} left out, past the graph",
         "counted_other": "{{apiName}}: {{count}} left out, past the graph",
         "notCounted": "{{apiName}}: left out, past the graph, not counted"
-      }
+      },
+      "peopleNotInThePlan": "{{apiName}}: its Name, as a person's"
     },
     "template": {
       "placeOfEntry": "{{apiName}} (entry {{number}}).{{field}}:",

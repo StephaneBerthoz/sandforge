@@ -1106,7 +1106,9 @@ mask:
   So does the `Name` of an object whose field says someone else, a project's
   `Owner_First_Name__c`. The plan and the results name each object taken so
   (`personObjects` in `--json`): untick the field in a clone's details, or
-  leave the object out, to keep one
+  leave the object out, to keep one. A parent a clone meets only as it reads,
+  which its plan could not name, is among the notes of its results, and of its
+  simulation
 - **GDPR Complete.** GDPR Standard masks a contact's and a lead's names,
   email, phone and mailing address, and an account's billing street and
   phone. GDPR Complete masks the same, the same way, and the other standard

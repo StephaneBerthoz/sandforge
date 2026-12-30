@@ -96,6 +96,8 @@ const JOINED = [
   ') — last: ',
   ' not sent in smaller calls: what the org has left today allowed the run none.',
   ': at least ',
+  // `peopleNotInThePlan.test.ts` has a run write it after the object it names.
+  ": its Name, as a person's",
   ' were synced.',
   // `AutopilotExecutor.picklists.test.ts` has a run write both.
   "; it replaced in the source's record what the target does not take: ",

@@ -12116,7 +12116,8 @@
         "twice_one": "{{count}} steht neben der, die der wiederholte Lauf geschrieben hat; bitte löschen Sie sie selbst ({{ids}}): {{why}}",
         "twice_other": "{{count}} stehen neben denen, die der wiederholte Lauf geschrieben hat; bitte löschen Sie sie selbst ({{ids}}): {{why}}",
         "unread": "Nicht alle gesucht: Einige stehen möglicherweise neben denen, die der wiederholte Lauf geschrieben hat. {{why}}"
-      }
+      },
+      "peopleNotInThePlan": "Der Name von {{object}} wird als Name einer Person ersetzt, was der Plan nicht sagte: Das Objekt hat einen Vor- oder Nachnamen, ein Geburtsdatum oder eine private E-Mail-Adresse oder Telefonnummer; seine Datensätze sind also Personen. Eine dort eingegebene Nummer wird ebenfalls ersetzt."
     },
     "title": {
       "wholeObject": "(das gesamte Objekt)",
@@ -12240,7 +12241,8 @@
         "counted_one": "{{apiName}}: {{count}} ausgelassen, jenseits des Graphen",
         "counted_other": "{{apiName}}: {{count}} ausgelassen, jenseits des Graphen",
         "notCounted": "{{apiName}}: ausgelassen, jenseits des Graphen, nicht gezählt"
-      }
+      },
+      "peopleNotInThePlan": "{{apiName}}: sein Name, als der einer Person"
     },
     "template": {
       "placeOfEntry": "{{apiName}} (Eintrag {{number}}).{{field}}:",

@@ -251,7 +251,10 @@ describe('ForgeExecutor, a personal field the target requires', () => {
           }),
         );
 
-        expect(summary.errors).toEqual([]);
+        // The patient, met as the visit is read, is said to have its Name replaced as a person's.
+        expect(summary.errors.map((e) => [e.objectApiName, e.failedCount])).toEqual(
+          mode === 'everything' ? [['Patient__c', 0]] : [],
+        );
         expect(inserted['Visit__c']).toEqual([
           expect.objectContaining({ Patient__c: 'Patient__c-0', Address__c: 'Address__c-0' }),
         ]);
