@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SyncObjectResult } from '@sandforge/shared';
 import { emailRelationUntied } from '../../core/common/emailRelations.js';
+import { EmailsAsSent } from '../../core/common/emailsAsSent.js';
 import { RowsLeftToThePlatform, leftToThePlatformNote } from '../../core/common/platformRecords.js';
 import {
   emailRelationNotes,
@@ -111,8 +112,8 @@ describe('tieEmailRelations', () => {
     expect(said).toEqual({ linked: 1 });
   });
 
-  it('leaves to the platform the one of an address its email in the target does not hold, but not in a simulation', async () => {
-    const tied = async (simulated: boolean) => {
+  it('leaves to the platform the one of an address its email does not hold, in the target or as a simulation would send it', async () => {
+    const tied = async (asSent?: EmailsAsSent) => {
       const leftOut = new RowsLeftToThePlatform();
       const { prepared } = await tieEmailRelations({
         config: INSERT,
@@ -123,16 +124,22 @@ describe('tieEmailRelations', () => {
           soql.includes('FROM EmailMessage ')
             ? [{ Id: EMAIL_COPY, ToAddress: 'x@example.com' }]
             : [],
-        simulated,
+        ...(asSent ? { asSent } : {}),
       });
       return { sent: prepared.records.length, left: leftOut.counts() };
     };
 
-    expect(await tied(false)).toEqual({
+    const left = {
       sent: 0,
       left: [expect.objectContaining({ why: emailRelationUntied('address'), count: 1 })],
-    });
-    expect(await tied(true)).toEqual({ sent: 1, left: [] });
+    };
+    expect(await tied()).toEqual(left);
+    expect(await tied(new EmailsAsSent())).toEqual(left);
+    const sent = new EmailsAsSent();
+    sent.note('EmailMessage', EMAIL_COPY, { Subject: 'Without its recipients' });
+    expect(await tied(sent)).toEqual(left);
+    sent.note('EmailMessage', EMAIL_COPY, { ToAddress: 'kim@example.com' });
+    expect(await tied(sent)).toEqual({ sent: 1, left: [] });
   });
 
   it('leaves to an upsert the relation it finds by its own id', async () => {

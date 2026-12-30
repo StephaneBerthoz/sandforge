@@ -9,11 +9,13 @@ import {
   EMAIL_RELATION,
   TIED_TO,
   emailRelationUntied,
+  goesInWithoutItsAddress,
   hasTheListOf,
 } from '../../core/common/emailRelations.js';
-import type {
-  LeftToThePlatform,
-  RowsLeftToThePlatform,
+import {
+  EMAIL_MESSAGE,
+  type LeftToThePlatform,
+  type RowsLeftToThePlatform,
 } from '../../core/common/platformRecords.js';
 
 /** Where a relation taken out is noted, and counted for what is said of it. */
@@ -69,6 +71,42 @@ export function relationsWithoutAddress(
     .filter(({ objectApiName }) => objectApiName === EMAIL_RELATION)
     .flatMap(({ records }) => records)
     .filter(({ fields }) => holds(fields[TIED_TO]) && !holds(fields[RELATION_ADDRESS])).length;
+}
+
+/**
+ * The relations of emails, by referenceId, a load would leave out as the email
+ * it inserts goes in without their address: the rules emptied it, or the target
+ * lets the load write none. One that gives no address goes by that of whom it
+ * names. Of an email or somebody the target holds already, the load asks it.
+ *
+ * @param records - The records as the load would send them, by object.
+ * @param reused - Those it links to what the target holds.
+ */
+export function relationsLeftWithoutAddress(
+  records: ReadonlyMap<string, readonly DatasetRecord[]>,
+  reused: { has(referenceId: string): boolean },
+): ReadonlySet<string> {
+  const sent = (...objects: string[]): Map<string, Record<string, unknown>> =>
+    new Map(
+      objects
+        .flatMap((name) => records.get(name) ?? [])
+        .filter(({ referenceId }) => !reused.has(referenceId))
+        .map(({ referenceId, fields }) => [referenceId, fields]),
+    );
+  const emails = sent(EMAIL_MESSAGE);
+  const people = sent('Contact', 'Lead');
+  const left = new Set<string>();
+  for (const [referenceId, fields] of sent(EMAIL_RELATION)) {
+    const email = emails.get(String(fields['EmailMessageId']));
+    const named = people.get(String(fields[TIED_TO]));
+    const gives = holds(fields[RELATION_ADDRESS]);
+    if (email === undefined || (!gives && named === undefined)) continue;
+    const address = gives ? fields[RELATION_ADDRESS] : named?.['Email'];
+    if (goesInWithoutItsAddress({ ...fields, [RELATION_ADDRESS]: address }, email)) {
+      left.add(referenceId);
+    }
+  }
+  return left;
 }
 
 /**

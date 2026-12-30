@@ -18570,6 +18570,7 @@ export class ForgeExecutor {
       }
       tally.successCount++;
       state.contactPoints?.wrote(objectApiName, built.cleaned, { sent: payload });
+      state.batchWriter.emailRelations.wrote(objectApiName, id, payload);
       for (const { field, key } of keys) simulated.hold(objectApiName, field, key, id);
       // Created without a record type, as a real run would send it.
       if (createdWithoutType && !carriesRecordTypeId(round.records[index] ?? {})) {
@@ -20137,6 +20138,7 @@ export class ForgeExecutor {
               written,
               fieldInfos,
               (await state.batchWriter.directRelations.simulated(node, round, state)) ??
+                (await state.batchWriter.emailRelations.simulated(node, round, state)) ??
                 (await state.simulatedPrices.linked(node, round, simulation, onProgress)),
             );
             continue;

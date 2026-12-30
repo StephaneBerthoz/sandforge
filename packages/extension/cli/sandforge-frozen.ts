@@ -301,7 +301,13 @@ import {
   worstExit,
 } from './exitCodes.js';
 import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
-import { TASK, linkedWithoutNote, writtenWithWords } from '../src/core/common/platformRecords.js';
+import { emailRelationUntied } from '../src/core/common/emailRelations.js';
+import {
+  TASK,
+  leftToThePlatformNote,
+  linkedWithoutNote,
+  writtenWithWords,
+} from '../src/core/common/platformRecords.js';
 import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
 import { pricesAtStandardLines } from '../src/core/common/standardPriceAmounts.js';
 import { commandLineSaltKeeper } from '../src/modules/frozendataset/FrozenSalt.js';
@@ -2565,6 +2571,7 @@ export function messageLines(
           fieldsDropped: number;
           picklistsRewritten: number;
           notSent: number;
+          emailRelationsWithoutAddress?: number;
           toPurge: number;
           toDeactivate: number;
           validationRules?: Array<{ name: string; message: string; field?: string }>;
@@ -2637,6 +2644,10 @@ export function messageLines(
         }
         for (const line of listPricesLeftOutLines(o.listPricesLeftOut)) lines.push(`      ${line}`);
         for (const line of pricesAtStandardLines(o.pricesAtStandard)) lines.push(`      ${line}`);
+        if (o.emailRelationsWithoutAddress) {
+          const why = emailRelationUntied('address');
+          lines.push(`      ${leftToThePlatformNote(o.emailRelationsWithoutAddress, why)}`);
+        }
       }
       for (const excluded of plan.excludedObjects) {
         lines.push(`  ${excluded.objectApiName}: not ${words.done} — ${excluded.reason}`);

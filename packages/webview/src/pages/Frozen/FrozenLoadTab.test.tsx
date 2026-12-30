@@ -1241,6 +1241,32 @@ describe('FrozenLoadTab', () => {
       expect(previewRows().find((row) => row[0] === 'OpportunityContactRole')?.[2]).toBe('0');
     });
 
+    it('counts apart the relations of emails of an address their email goes in without', () => {
+      answers['frozen:load:preview'] = {
+        data: {
+          plan: {
+            ...PLAN,
+            perObject: [
+              {
+                ...PLAN.perObject[0],
+                objectApiName: 'EmailMessageRelation',
+                fromFiles: 10,
+                toInsert: 5,
+                notSent: 5,
+                emailRelationsWithoutAddress: 5,
+              },
+            ],
+          },
+        },
+      };
+
+      render(tab());
+
+      expect(
+        screen.getByTestId('frozen-preview-email-relations-without-address').textContent,
+      ).toMatch(/^Email relations not written, .*: 5\. /);
+    });
+
     it('says what the load would give the relations the target makes with their contact, and what it gave them', () => {
       // Ended with errors for a role the target refused, a load whose report
       // named none left the reader to look for it.

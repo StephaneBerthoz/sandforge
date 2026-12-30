@@ -190,6 +190,7 @@ import {
   type SyncLateTiesSettled,
 } from './syncLateTies.js';
 import { mayHaveWrittenOf } from '../../core/engine/brokenCall.js';
+import { EmailsAsSent } from '../../core/common/emailsAsSent.js';
 import { relationsOfEmails } from '../../core/common/emailTasks.js';
 import { TIED_TO } from '../../core/common/emailRelations.js';
 import type { TargetByKeyFn } from './targetByKey.js';
@@ -814,6 +815,8 @@ interface RunContext {
   stoodFor?: RecordsStoodFor;
   /** Of a simulation, what the target holds of the prices the run would create. */
   pricesHeld?: PricesHeld;
+  /** Of a simulation, the addresses of the emails and the people the run would create. */
+  emailsAsSent?: EmailsAsSent;
   /**
    * What a call of a write that can create adds to the run's file and to the
    * configuration's pairs as it answers, each record by its source id
@@ -5399,6 +5402,7 @@ export class SyncOrchestrator {
         ? { stoodFor: new RecordsStoodFor(this.deps.queryTargetRows) }
         : {}),
       ...(pricesHeld ? { pricesHeld } : {}),
+      emailsAsSent: new EmailsAsSent(),
       ...(config.propagateDeletes === true ? { deletions: new DeletionsSimulated() } : {}),
       account: accountWrittenBy(ordered),
       ...(emailTasks
@@ -5756,7 +5760,6 @@ export class SyncOrchestrator {
       persons.prepared,
       run,
       leftOut,
-      true,
     );
     if (writesEmailRelations(objectConfig)) run.emailTasks?.noteTied(emails.prepared.sources);
     // The emails an earlier run copied that they tie, whose tasks the platform writes again.
@@ -6109,6 +6112,9 @@ export class SyncOrchestrator {
           const copy = found && 'found' in found ? found.found : (priceAt.get(k) ?? id);
           run.links.noteWritten(id, copy);
           if (simulated[k] === 'insert' && !linkedAt.has(k)) run.pricesHeld?.noteMade(id);
+          if (simulated[k] === 'insert') {
+            run.emailsAsSent?.note(objectConfig.objectApiName, copy, rows.payloads[k] ?? {});
+          }
           // A price it links stays at the amount the target holds it at.
           if (!linkedAt.has(k)) {
             run.links.prices.noteWritten(objectConfig.objectApiName, copy, rows.payloads[k]);
@@ -7415,7 +7421,6 @@ export class SyncOrchestrator {
     prepared: PreparedObject,
     run: RunContext,
     leftOut: RowsLeftToThePlatform,
-    simulated = false,
   ): ReturnType<typeof tieEmailRelations<PreparedObject>> {
     const { describeTargetFields, queryTargetRows: query } = this.deps;
     const target =
@@ -7427,7 +7432,7 @@ export class SyncOrchestrator {
       prepared,
       links: run.links,
       leftOut,
-      simulated,
+      ...(run.emailsAsSent ? { asSent: run.emailsAsSent } : {}),
       delta: mode === 'delta',
       target: target && target.creatable.size > 0 ? target : null,
       ...(query ? { query } : {}),

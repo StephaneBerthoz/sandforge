@@ -395,6 +395,29 @@ describe('the relations of an email a clone writes', () => {
       expect(line).toContain('1 email relation not written: its email in the target');
     });
 
+    it.each([
+      ['the run leaves it out', { options: { fieldExclusions: { EmailMessage: ['CcAddress'] } } }],
+      ['the source does not show it', { hidden: ['CcAddress'] }],
+      ['the target does not let the run write it', { unwritable: ['CcAddress'] }],
+      ['no email leaves it out', {}],
+    ])('are counted by a dry run as the run counts them: %s', async (_, kept) => {
+      const relationsRead = ({ readByObject }: Awaited<ReturnType<typeof run>>['summary']) =>
+        readByObject.find(({ objectApiName }) => objectApiName === 'EmailMessageRelation');
+      const target = new EmailTarget();
+      const options = 'options' in kept ? kept.options : {};
+
+      const dry = await run({ ...kept, target, options: { ...options, dryRun: true } });
+      expect(target.sent).toEqual({});
+      const real = await run({ ...kept, target });
+
+      const written = target.sent['EmailMessageRelation'].length;
+      expect(dry.line).toContain(`${written} would be inserted`);
+      expect(real.line).toContain(`${written} succeeded, 0 failed`);
+      expect(dry.line.includes('1 email relation not written')).toBe(written === 1);
+      expect(real.line.includes('1 email relation not written')).toBe(written === 1);
+      expect(relationsRead(dry.summary)).toEqual(relationsRead(real.summary));
+    });
+
     it('are sent where the target does not show the address to the user, and refused alone', async () => {
       const target = new EmailTarget();
       target.hidden = ['CcAddress'];

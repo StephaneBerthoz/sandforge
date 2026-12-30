@@ -1231,6 +1231,41 @@ describe('messageLines', () => {
     ]);
   });
 
+  it('says which relations of emails a dry run would leave out for want of their address', () => {
+    const lines = messageLines({
+      type: 'frozen:load:preview:response',
+      payload: {
+        plan: {
+          mode: { pilot: false, reload: false },
+          perObject: [
+            {
+              objectApiName: 'EmailMessageRelation',
+              fromFiles: 10,
+              toInsert: 5,
+              reusedByKeys: 0,
+              reusedFromCatalog: 0,
+              fieldsDropped: 0,
+              picklistsRewritten: 0,
+              notSent: 5,
+              emailRelationsWithoutAddress: 5,
+              toPurge: 0,
+              toDeactivate: 0,
+            },
+          ],
+          excludedObjects: [],
+          removals: [],
+          placeholders: [],
+          requiredDefaults: [],
+          personContacts: 0,
+          earlierLoads: 0,
+        },
+      },
+    });
+
+    expect(lines[1]).toBe('  EmailMessageRelation: 5 to insert, 5 not sent of 10');
+    expect(lines[2]).toMatch(/^ {6}5 email relations not written: their email in the target does/);
+  });
+
   it("says in a load's dry run the data storage with what the target's automation creates under its records, as a clone's and a seed's say it", () => {
     // Run for real: "data storage: about 17.8 MB of the 5 MB the target has
     // left of 5 MB", its records alone, beside a flow that opens a task under

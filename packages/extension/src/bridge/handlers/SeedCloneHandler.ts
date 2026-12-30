@@ -90,6 +90,7 @@ import {
   addWrittenWithoutFields,
   type WrittenWithoutFields,
 } from '../../core/common/refusedFields.js';
+import { emailListsLeftOut, relationsOfLists } from '../../modules/seed/cloneEmailRelations.js';
 import { insertCopies } from '../../modules/seed/cloneInsert.js';
 import { lookupsPreviewed } from '../../modules/seed/cloneLookupsPreview.js';
 import {
@@ -906,6 +907,25 @@ export class SeedCloneHandler implements DomainHandler {
             );
           if (taken) sends.push(ofNoSeries);
         }
+        // The relations of an address the clone's emails go in without: the
+        // target takes none of them, and the run sends none.
+        const lists =
+          objectConfig.objectApiName === EMAIL_RELATION && copied.has(EMAIL_MESSAGE)
+            ? emailListsLeftOut(
+                sourceDescribes.get(EMAIL_MESSAGE)?.fields ?? [],
+                describeMap.get(EMAIL_MESSAGE)?.fields ?? [],
+              )
+            : [];
+        const emailRelationsWithoutAddress =
+          lists.length === 0
+            ? 0
+            : await fetcher
+                .countRecords(conn, objectConfig.objectApiName, objectConfig.whereClause, [
+                  ...sends,
+                  relationsOfLists(lists),
+                ])
+                .catch(() => 0);
+        if (emailRelationsWithoutAddress > 0) sends.push(relationsOfLists(lists, true));
         sendsOf.set(objectConfig.objectApiName, sends);
         // The records the run holds back for their record type: counted among
         // those to clone, they were announced here and failed by the run.
@@ -937,7 +957,8 @@ export class SeedCloneHandler implements DomainHandler {
                 .catch((err: unknown) => extractErrorMessage(err))
             : new Map<string, number>(),
         ]);
-        const leftToThePlatform = matched === undefined ? 0 : matched - sendable;
+        const leftToThePlatform =
+          matched === undefined ? 0 : matched - sendable - emailRelationsWithoutAddress;
         const heldBack =
           typeof byType === 'string'
             ? undefined
@@ -960,6 +981,7 @@ export class SeedCloneHandler implements DomainHandler {
           objectApiName: objectConfig.objectApiName,
           recordCount,
           ...(leftToThePlatform > 0 ? { leftToThePlatform } : {}),
+          ...(emailRelationsWithoutAddress > 0 ? { emailRelationsWithoutAddress } : {}),
           ...(heldBack ? { heldBack } : {}),
           ...(typeof byType === 'string' ? { recordTypesUnread: byType } : {}),
           sampleRecords: sampleRecords.map((r) => trimSampleRecord(r, PREVIEW_SAMPLE_MAX_FIELDS)),

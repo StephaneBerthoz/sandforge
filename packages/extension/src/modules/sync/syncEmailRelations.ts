@@ -16,6 +16,7 @@ import {
   settleEmailRelations,
   untiedRelations,
 } from '../../core/common/emailRelations.js';
+import type { EmailsAsSent } from '../../core/common/emailsAsSent.js';
 import type {
   LeftToThePlatform,
   RowsLeftToThePlatform,
@@ -70,8 +71,8 @@ export function leavesOutTheirAddress(
  * go with the address as the target's email holds it, which the platform then
  * ties; one whose address it does not hold is not sent, noted in `leftOut`.
  *
- * @param input.simulated - Set when nothing is written: what the target's
- *   emails hold is not known before they are.
+ * @param input.asSent - Of a simulation, the emails and the people it would
+ *   write: the target holds none of them.
  * @param input.delta - Set when the configuration reads only what its source
  *   changed, whatever this run reads: what is said of a relation not sent has
  *   the next one read everything.
@@ -86,7 +87,7 @@ export async function tieEmailRelations<P extends PreparedRows>(input: {
   target?: Pick<TargetWriteFields, 'creatable' | 'fields'> | null;
   query?: (soql: string) => Promise<readonly unknown[]>;
   contactPoints?: ContactPointNeutralizer;
-  simulated?: boolean;
+  asSent?: EmailsAsSent;
   delta?: boolean;
 }): Promise<{ prepared: P; linked: Map<string, string>; said?: EmailRelationsSaid }> {
   const { config, prepared, links, leftOut, target, contactPoints } = input;
@@ -132,7 +133,7 @@ export async function tieEmailRelations<P extends PreparedRows>(input: {
       const settled = await settleEmailRelations(
         query,
         places.map((at) => sent[at]),
-        input.simulated,
+        input.asSent,
       );
       for (const [k, why] of settled.untied) {
         leave(places[k], input.delta ? { ...why, again: 'full' } : why);

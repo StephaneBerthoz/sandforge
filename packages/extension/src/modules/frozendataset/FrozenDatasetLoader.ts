@@ -216,7 +216,12 @@ import {
 } from './requiredFills.js';
 import { journalCallsOf, updateCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';
-import { leaveOutUntypedRelation, tiesToSend, takeAsSettled } from './datasetEmailRelations.js';
+import {
+  leaveOutUntypedRelation,
+  relationsLeftWithoutAddress,
+  tiesToSend,
+  takeAsSettled,
+} from './datasetEmailRelations.js';
 import { tasksOfTheTied } from '../../core/common/emailTaskLinks.js';
 import type { LookBefore } from '../../core/removal/unlessChanged.js';
 import {
@@ -6780,6 +6785,8 @@ function loadPlanOf(
   const withTheirRecord = withTheirRecordOf(sent, reused, withTheirAccount, (id) =>
     prepared.refIndex.get(id),
   );
+  // The relations of emails of an address their email goes in without: not sent.
+  const withoutAddress = relationsLeftWithoutAddress(sent, reused);
   const perObject: FrozenLoadPlanObject[] = [];
   for (const objectApiName of order) {
     const fromFiles =
@@ -6793,7 +6800,10 @@ function loadPlanOf(
       aligned ?? loading.objects.find((o) => o.objectApiName === objectApiName)?.records ?? [];
     const linked = considered.filter((r) => reused.has(r.referenceId));
     const byKeys = linked.filter((r) => reusedByKeys.has(r.referenceId)).length;
-    const toWrite = (sent.get(objectApiName) ?? []).filter((r) => !reused.has(r.referenceId));
+    const toWrite = (sent.get(objectApiName) ?? []).filter(
+      (r) => !reused.has(r.referenceId) && !withoutAddress.has(r.referenceId),
+    );
+    const lacking = objectApiName === EMAIL_RELATION ? withoutAddress.size : 0;
     const ofTheirAccount = toWrite.filter((r) => withTheirAccount.has(r.referenceId)).length;
     personContacts += ofTheirAccount;
     const ofThePlatform = toWrite.filter(
@@ -6829,7 +6839,8 @@ function loadPlanOf(
       fieldsDropped: alignment.removals.filter((r) => r.objectApiName === objectApiName).length,
       picklistsRewritten: alignment.adjustments.filter((a) => a.objectApiName === objectApiName)
         .length,
-      notSent: fromFiles - (aligned ? aligned.length : linked.length),
+      notSent: fromFiles - (aligned ? aligned.length : linked.length) + lacking,
+      ...(lacking > 0 ? { emailRelationsWithoutAddress: lacking } : {}),
       toPurge: deactivates ? 0 : purged,
       toDeactivate: deactivates ? purged : 0,
       ...(lookupFilters.length > 0 ? { lookupFilters } : {}),

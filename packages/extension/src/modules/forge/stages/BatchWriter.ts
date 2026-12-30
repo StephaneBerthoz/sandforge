@@ -145,6 +145,7 @@ import {
 } from './refusingRules.js';
 import { refusalReadsIn } from './refusalReads.js';
 import { DirectRelations, type RelationsToLink } from './DirectRelations.js';
+import { SimulatedEmailRelations } from './EmailRelationsTied.js';
 import { RelationUpdates } from './RelationUpdates.js';
 import { LockedSends, type LockedRowAnswer } from './lockedSends.js';
 import type { OwedAtInsert } from '../ForgeRunStore.js';
@@ -1341,6 +1342,8 @@ export class BatchWriter {
 
   /** The relations of contacts with their own accounts the run links, and what it gives them. */
   readonly directRelations: DirectRelations;
+  /** Of a simulation: the emails it would write, and what it says of their relations. */
+  readonly emailRelations: SimulatedEmailRelations;
   /** What gives the tasks Salesforce wrote with the run's emails their fields: see `EmailTasks`. */
   readonly taskUpdates: RelationUpdates;
 
@@ -1385,6 +1388,7 @@ export class BatchWriter {
     this.ruledRows = new RuledRowsSent(splitting.allowance);
     const through = { splitting, wait, lockedSends: this.lockedSends };
     this.directRelations = new DirectRelations(deps, through);
+    this.emailRelations = new SimulatedEmailRelations(deps.queryRecords);
     this.taskUpdates = new RelationUpdates(through, TASK);
   }
 

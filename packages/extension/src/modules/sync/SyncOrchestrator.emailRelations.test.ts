@@ -307,10 +307,10 @@ describe('SyncOrchestrator — the relations of an email', () => {
         // Nor does the platform write it: the email's own relations are those of its addresses.
         expect(JSON.stringify(target.tables['EmailMessageRelation'])).not.toContain('lee@');
         expect(result.status).toBe('success');
-        // The simulation has no email of the target to look at, and says nothing of it.
-        expect(
-          simulation.objects.find((o) => o.objectApiName === 'EmailMessageRelation'),
-        ).toMatchObject({ insert: 2, refused: 0 });
+        // The simulation said so of the emails the run was to send.
+        const said = simulation.objects.find((o) => o.objectApiName === 'EmailMessageRelation');
+        expect(said).toMatchObject({ insert: 1, refused: 0 });
+        expect(said?.notes).toEqual(expect.arrayContaining([UNTIED, NOT_WRITTEN]));
 
         // The way out it names: the address is left in, the email deleted, and the sync runs again.
         target.tables['EmailMessage'].length = 0;
@@ -327,15 +327,20 @@ describe('SyncOrchestrator — the relations of an email', () => {
       const email = DESCRIBES['EmailMessage'];
       const creatable = new Set([...email.creatable].filter((name) => name !== 'CcAddress'));
 
-      const result = await orchestrator(target, rows, {
+      const closed: Parameters<typeof orchestrator>[2] = {
         describeTargetFields: async (object) =>
           object === 'EmailMessage' ? { ...email, creatable } : DESCRIBES[object],
-      }).execute(CONFIG);
+      };
+      const simulation = await orchestrator(target, rows, closed).simulate(CONFIG);
+      const result = await orchestrator(target, rows, closed).execute(CONFIG);
 
       expect(target.tables['EmailMessage'][0]).not.toHaveProperty('CcAddress');
       expect(target.tied()).toHaveLength(1);
       expect(relationsOf(result)).toMatchObject({ success: 1, failed: 0 });
       expect(relationsOf(result)?.errors).toContain(NOT_WRITTEN);
+      const said = simulation.objects.find((o) => o.objectApiName === 'EmailMessageRelation');
+      expect(said).toMatchObject({ insert: 1, refused: 0 });
+      expect(said?.notes).toContain(NOT_WRITTEN);
     });
   });
 

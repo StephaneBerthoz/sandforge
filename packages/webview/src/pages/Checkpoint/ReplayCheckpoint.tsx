@@ -64,6 +64,7 @@ import {
 } from './replayFacts';
 import { ReplayOwners } from './ReplayOwners';
 import { ReplayWrittenWithoutFields } from './ReplayWrittenWithoutFields';
+import { EmailRelationsUntied } from '../shared/EmailRelationsUntied';
 import { SmallerCallsList } from '../shared/SmallerCallsList';
 import { WrittenBeforeStop } from '../shared/WrittenBeforeStop';
 import { useReplayBridge, type ReplayErrorPayload } from './useReplayBridge';
@@ -1097,16 +1098,22 @@ const ObjectsTable: React.FC<{ plan: FrozenLoadPlanInfo }> = ({ plan }) => {
         </tbody>
       </table>
       {plan.perObject.map((object) => (
-        <ForgeDirectRelations
-          key={object.objectApiName}
-          said={
-            object.relationsToGive && {
-              records: object.writtenByThePlatform ?? 0,
-              given: 0,
-              wouldGive: object.relationsToGive,
+        <React.Fragment key={object.objectApiName}>
+          <ForgeDirectRelations
+            said={
+              object.relationsToGive && {
+                records: object.writtenByThePlatform ?? 0,
+                given: 0,
+                wouldGive: object.relationsToGive,
+              }
             }
-          }
-        />
+          />
+          <EmailRelationsUntied
+            count={object.emailRelationsWithoutAddress}
+            missing="address"
+            testId="checkpoint-replay-plan-email-relations"
+          />
+        </React.Fragment>
       ))}
     </div>
   );

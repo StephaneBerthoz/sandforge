@@ -551,6 +551,25 @@ describe('ReplayCheckpoint', () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
+  it('says which relations of emails it would leave out, their email going in without their address', () => {
+    renderReplay();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    const plan = planAnswer();
+    plan.plan.perObject.push({
+      ...plan.plan.perObject[0],
+      objectApiName: 'EmailMessageRelation',
+      fromFiles: 3,
+      toInsert: 1,
+      notSent: 2,
+      emailRelationsWithoutAddress: 2,
+    });
+    answerPlan(plan);
+
+    expect(screen.getByTestId('checkpoint-replay-plan-email-relations').textContent).toMatch(
+      /^Email relations not written, .*: 2\. /,
+    );
+  });
+
   it('says what the replay would give the relations the other org makes with their contact, and what it refused', () => {
     // Ended with errors for a role the other org refused, a replay whose
     // table counted no refusal named none.

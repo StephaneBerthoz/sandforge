@@ -4,6 +4,7 @@ import { RowsLeftToThePlatform, leftToThePlatformNote } from '../../core/common/
 import {
   leaveOutUntiedRelations,
   leaveOutUntypedRelation,
+  relationsLeftWithoutAddress,
   tiesToSend,
   relationsWithoutAddress,
   takeAsSettled,
@@ -52,6 +53,69 @@ describe('leaveOutUntiedRelations', () => {
     const left = new RowsLeftToThePlatform();
     leaveOutUntiedRelations(new Map([['Contact', new Map([['c1', {}]])]]), left);
     expect(left.counts()).toEqual([]);
+  });
+});
+
+describe('relationsLeftWithoutAddress', () => {
+  const relation = (n: number, fields: Record<string, unknown>) => ({
+    referenceId: `${RELATION}-00000${n}`,
+    fields: { EmailMessageId: 'EmailMessage-000001', RelationType: 'ToAddress', ...fields },
+  });
+  const email = (n: number, fields: Record<string, unknown>) => ({
+    referenceId: `EmailMessage-00000${n}`,
+    fields,
+  });
+  const contacts = [
+    { referenceId: 'Contact-000001', fields: { Email: 'kim@example.com' } },
+    { referenceId: 'Contact-000002', fields: { LastName: 'Lee' } },
+  ];
+  const left = (
+    relations: ReturnType<typeof relation>[],
+    emails: ReturnType<typeof email>[],
+    reused: string[] = [],
+  ) => [
+    ...relationsLeftWithoutAddress(
+      new Map([
+        [RELATION, relations],
+        ['EmailMessage', emails],
+        ['Contact', contacts],
+      ]),
+      new Set(reused),
+    ),
+  ];
+  const kim = { RelationId: 'Contact-000001', RelationAddress: 'kim@example.com' };
+
+  it('names those of an address their email goes in without, each by its own email', () => {
+    const emails = [
+      email(1, { CcAddress: 'kim@example.com' }),
+      email(2, { ToAddress: 'Kim <kim@example.com>' }),
+    ];
+
+    expect(
+      left(
+        [relation(1, kim), relation(2, { ...kim, EmailMessageId: 'EmailMessage-000002' })],
+        emails,
+      ),
+    ).toEqual([`${RELATION}-000001`]);
+  });
+
+  it('goes by whom one names when it gives no address', () => {
+    const emails = [email(1, { ToAddress: 'kim@example.com' })];
+    const without = (contact: string) => ({ RelationId: contact, RelationAddress: null });
+
+    expect(
+      left(
+        [relation(1, without('Contact-000001')), relation(2, without('Contact-000002'))],
+        emails,
+      ),
+    ).toEqual([`${RELATION}-000002`]);
+  });
+
+  it('names none of an email the target holds, nor of a kind no list holds', () => {
+    const emails = [email(1, {})];
+
+    expect(left([relation(1, kim)], emails, ['EmailMessage-000001'])).toEqual([]);
+    expect(left([relation(1, { ...kim, RelationType: 'OtherAddress' })], emails)).toEqual([]);
   });
 });
 

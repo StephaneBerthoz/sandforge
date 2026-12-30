@@ -3,7 +3,7 @@
  * they are tied to, into a target that takes them as a real one does.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { BaseMessage, CloneExecutionResult } from '@sandforge/shared';
+import type { BaseMessage, CloneExecutionResult, ClonePreviewResult } from '@sandforge/shared';
 import { SeedCloneHandler } from './SeedCloneHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { EmailTarget, OWN_SENDER } from '../../test/emailTarget.js';
@@ -113,6 +113,7 @@ describe('SeedCloneHandler — the relations of an email', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    fetcher.countRecords.mockImplementation(async () => 1);
     target = new EmailTarget();
     vi.mocked(getJsforceConnection).mockResolvedValue({
       describe: vi.fn(async (name: string) => ({
@@ -183,6 +184,46 @@ describe('SeedCloneHandler — the relations of an email', () => {
   }
   const relationsOf = (result: CloneExecutionResult) =>
     result.objectResults.find((o) => o.objectApiName === 'EmailMessageRelation');
+
+  it('leaves out of its preview the relations of a list the target closes to it, as the copy does', async () => {
+    const connection = await getJsforceConnection({} as never, {} as never, {} as never);
+    const describe = vi.mocked(connection.describe).getMockImplementation();
+    vi.mocked(connection.describe).mockImplementation((async (name: string) => {
+      const described = (await describe?.(name)) as { fields: Array<{ name: string }> };
+      return {
+        ...described,
+        fields: described.fields.map((each) =>
+          each.name === 'ToAddress' ? { ...each, createable: false } : each,
+        ),
+      };
+    }) as never);
+    // Of the three relations, one names nobody, and one of the others is of that
+    // list. The org shows no BccAddress either.
+    fetcher.countRecords.mockImplementation((async (
+      _conn: unknown,
+      name: string,
+      _where?: string,
+      sends: string[] = [],
+    ) => {
+      if (name !== 'EmailMessageRelation') return 1;
+      const conditions = sends.join(' AND ');
+      if (conditions === '') return 3;
+      return conditions.includes("('ToAddress', 'BccAddress')") ? 1 : 2;
+    }) as never);
+
+    const result = await clone(['EmailMessageRelation', 'EmailMessage', 'Contact']);
+
+    const preview = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: ClonePreviewResult })
+      .find(({ type }) => type === 'seed:clone:preview:response')?.payload;
+    expect(preview?.objects.find((o) => o.objectApiName === 'EmailMessageRelation')).toMatchObject({
+      recordCount: 1,
+      leftToThePlatform: 1,
+      emailRelationsWithoutAddress: 1,
+    });
+    expect(relationsOf(result)).toMatchObject({ emailRelationsWithoutAddress: 1 });
+  });
 
   it.each([
     ['made unreachable', {}, 'kim@example.com.invalid'],

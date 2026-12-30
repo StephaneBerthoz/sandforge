@@ -6,14 +6,17 @@
 import {
   EMAIL_RELATION,
   TIED_TO,
+  settleEmailRelations,
   untiedRelations,
   type RelationToTie,
 } from '../../../core/common/emailRelations.js';
+import { EmailsAsSent } from '../../../core/common/emailsAsSent.js';
 import type {
   LeftToThePlatform,
   RowsLeftToThePlatform,
   SoqlQuery,
 } from '../../../core/common/platformRecords.js';
+import type { ForgeExecutorDeps } from '../ForgeExecutor.js';
 import type { OwnersInTarget } from '../ownersInTarget.js';
 import type { CleanedRecord } from './RecordCleaner.js';
 
@@ -121,6 +124,41 @@ export function leaveUntiedOfTheRound(
   run: RelationsLeft,
 ): void {
   leaveOut(round.cleaned, [round.cleaned, round.records], untied, run);
+}
+
+/** Of a simulation: the emails it would write, and what the run would do of the relations of each. */
+export class SimulatedEmailRelations {
+  private readonly emails = new EmailsAsSent();
+
+  constructor(private readonly query?: ForgeExecutorDeps['queryRecords']) {}
+
+  /** Remember the addresses of a record the run would create: see `EmailsAsSent.note`. */
+  wrote(...record: Parameters<EmailsAsSent['note']>): void {
+    this.emails.note(...record);
+  }
+
+  /**
+   * Take out of a round the relations the run would leave out as it writes
+   * them, by what it would send of their emails: see
+   * {@link leaveUntiedOfTheRound}.
+   *
+   * @returns The relations the target holds already of an email it has, by the
+   *   index of each in the round once those are out: the run links them.
+   */
+  async simulated(
+    { objectApiName }: { readonly objectApiName: string },
+    round: { readonly records: Record<string, unknown>[]; readonly cleaned: CleanedRecord[] },
+    run: RelationsLeft & { readonly targetOrgId: string },
+  ): Promise<ReadonlyMap<number, 'held'> | undefined> {
+    if (objectApiName !== EMAIL_RELATION) return undefined;
+    const query: SoqlQuery = async (soql) => (await this.query?.(run.targetOrgId, soql)) ?? [];
+    const { held, untied } = await settleEmailRelations(query, round.records, this.emails);
+    const linked = new Set([...held.keys()].map((index) => round.records[index]));
+    leaveUntiedOfTheRound(round, untied, run);
+    return new Map(
+      round.records.flatMap((row, index) => (linked.has(row) ? [[index, 'held'] as const] : [])),
+    );
+  }
 }
 
 /** Leave to the platform the relations of `untied`, say why, and take them out of `lists`, aligned with `rows`. */

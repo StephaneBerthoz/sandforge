@@ -13,6 +13,7 @@ import {
   settlingReads,
   untiedRelations,
 } from './emailRelations.js';
+import { EmailsAsSent } from './emailsAsSent.js';
 import type { SoqlQuery } from './platformRecords.js';
 
 const EMAIL = '02s000000000001AAA';
@@ -284,13 +285,6 @@ describe('settleEmailRelations', () => {
       expect(other['RelationAddress']).toBe('elsewhere@example.com');
       expect(query).toHaveBeenCalledTimes(1);
     });
-
-    it('says nothing of it in a simulation, whose emails the target does not hold yet', async () => {
-      const query = holding();
-
-      expect((await settleEmailRelations(query, [elsewhere()], true)).untied.size).toBe(0);
-      expect(query).toHaveBeenCalledTimes(1);
-    });
   });
 
   describe('of a relation that gives no address, its field out of the run', () => {
@@ -370,12 +364,14 @@ describe('settleEmailRelations', () => {
       expect(row).toEqual(without());
     });
 
-    it('asks nobody’s address of one the target ties already, nor in a simulation', async () => {
+    it('asks nobody’s address of one the target ties already, nor of one a dry run would write', async () => {
       const tiedAlready = vi.fn<SoqlQuery>(async () => [{ ...relation(), Id: '0CZ1' }]);
-      const query = holding([], {});
+      const query = holding(['kim@example.com'], {});
 
       const { held } = await settleEmailRelations(tiedAlready, [without()]);
-      const { untied } = await settleEmailRelations(query, [without()], true);
+      const sent = new EmailsAsSent();
+      sent.note('Contact', CONTACT, { Email: 'kim@example.com' });
+      const { untied } = await settleEmailRelations(query, [without()], sent);
 
       expect(held).toEqual(new Map([[0, '0CZ1']]));
       expect(untied.size).toBe(0);

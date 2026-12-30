@@ -400,6 +400,13 @@ export interface ClonePreviewResult {
      */
     leftToThePlatform?: number;
     /**
+     * The relations of emails matching the filter the clone will not write for
+     * want of an address: the emails go in without the list theirs is of, hidden
+     * from the user of the source or closed to that of the target. Counted in
+     * neither `recordCount` nor `leftToThePlatform`. Absent when there are none.
+     */
+    emailRelationsWithoutAddress?: number;
+    /**
      * Records matching the filter the clone will not write for the record
      * types they carry: ones the target has none of, or, `wholeObject`, one
      * closed to the user there, which holds back the object whole. Counted

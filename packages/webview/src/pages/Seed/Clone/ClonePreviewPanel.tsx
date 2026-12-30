@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CopiedAsHeldNotice } from '../../shared/CopiedAsHeldNotice';
+import { EmailRelationsUntied } from '../../shared/EmailRelationsUntied';
 import type { ClonePreviewResult } from '@sandforge/shared';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -298,6 +299,15 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
                   )}
                 </div>
               </div>
+            ))}
+            {previewResult.objects.map((obj) => (
+              <EmailRelationsUntied
+                key={obj.objectApiName}
+                count={obj.emailRelationsWithoutAddress}
+                missing="address"
+                testId="clone-preview-email-relations-without-address"
+                className="px-2 py-1 text-xs text-text-secondary"
+              />
             ))}
             <div className="flex items-center justify-between text-xs px-2 py-2 border-t border-(--sf-border) font-semibold">
               <span className="text-(--sf-text-primary)">{t('seed.totalRecords')}</span>

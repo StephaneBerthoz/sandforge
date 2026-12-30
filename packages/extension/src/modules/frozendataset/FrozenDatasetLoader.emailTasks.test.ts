@@ -418,6 +418,13 @@ describe('FrozenDatasetLoader — the tasks of an email tied to its contacts', (
     const report = await loader.load(options());
 
     expect(ofObject(plan.perObject, 'Task')).toMatchObject({ toInsert: 2 });
+    // None of its relations is sent, and the plan says so beside the one tied to nobody.
+    expect(ofObject(plan.perObject, 'EmailMessageRelation')).toMatchObject({
+      fromFiles: 3,
+      toInsert: 0,
+      notSent: 3,
+      emailRelationsWithoutAddress: 2,
+    });
     expect(target.tied()).toEqual([]);
     expect(ofObject(report.perObject, 'EmailMessageRelation')).toMatchObject({ failed: [] });
     expect(report.leftToThePlatform).toContainEqual(
@@ -427,6 +434,19 @@ describe('FrozenDatasetLoader — the tasks of an email tied to its contacts', (
     expect(target.tables.EmailMessage[0].ActivityId).toBe(target.tables.Task[0].Id);
     expect(ofObject(report.perObject, 'Task')).toMatchObject({ inserted: 2, reused: 0 });
     expect(tasksHeld(target)).toEqual(HELD_AS_IN_THE_SOURCE);
+  });
+
+  it('plans to insert the relations of an email that goes in with the address of each', async () => {
+    const target = new EmailTarget();
+    const { loader, options } = setup(datasetOf(tiedEmail()), target);
+
+    const relations = ofObject(
+      (await loader.planLoad(options())).perObject,
+      'EmailMessageRelation',
+    );
+
+    expect(relations).toMatchObject({ toInsert: 2, notSent: 1 });
+    expect(relations).not.toHaveProperty('emailRelationsWithoutAddress');
   });
 
   it('stops on a refusal of the guard, as before any other write', async () => {

@@ -1370,6 +1370,13 @@ export interface FrozenLoadPlanObject {
    * `FrozenLoadPlanInfo.personContacts`.
    */
   notSent: number;
+  /**
+   * Of those, the relations of emails (`EmailMessageRelation`) of an address
+   * their email goes in without: the rules emptied it, or the user of the load
+   * may not write it in the target, which takes no new one on an email saved.
+   * Absent when none.
+   */
+  emailRelationsWithoutAddress?: number;
   /** On a reload, records earlier loads created that its purge would delete. */
   toPurge: number;
   /** On a reload, records earlier loads created that its purge would deactivate, undeletable. */

@@ -1113,8 +1113,11 @@ lacks the address for one of three reasons:
 Put that right, delete that email from the target, then run again. A Sync set to
 delta reads only what changed, so it reads neither the email nor its relations
 again: have its next run read everything, with **Run full next time** on the
-**Saved** tab, or with its mode set to full in its file. A dry run may not count
-them all, the emails not being in the target yet. An address of the email the
+**Saved** tab, or with its mode set to full in its file. A dry run counts them as
+the run does, a clone's, a Sync's, a Frozen load's or a replay's, by the
+addresses the run would send with each email, without those it leaves out or may
+not write; of an email the target holds already, it asks the target. The preview
+of a Seed copy counts those of a list its emails go in without. An address of the email the
 target does not show the run's user is not said to be missing: the relation is
 sent, and Salesforce answers. A call it refuses for one address goes again in
 halves, and the relation at fault fails alone.

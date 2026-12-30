@@ -1516,16 +1516,23 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 </p>
               )}
               {plan.perObject.map((o) => (
-                <ForgeDirectRelations
-                  key={o.objectApiName}
-                  said={
-                    o.relationsToGive && {
-                      records: o.writtenByThePlatform ?? 0,
-                      given: 0,
-                      wouldGive: o.relationsToGive,
+                <React.Fragment key={o.objectApiName}>
+                  <ForgeDirectRelations
+                    said={
+                      o.relationsToGive && {
+                        records: o.writtenByThePlatform ?? 0,
+                        given: 0,
+                        wouldGive: o.relationsToGive,
+                      }
                     }
-                  }
-                />
+                  />
+                  <EmailRelationsUntied
+                    count={o.emailRelationsWithoutAddress}
+                    missing="address"
+                    testId="frozen-preview-email-relations-without-address"
+                    className="text-[11px] text-text-secondary"
+                  />
+                </React.Fragment>
               ))}
               {plan.perObject.map((o) => (
                 <ListPricesLeftOutLine
