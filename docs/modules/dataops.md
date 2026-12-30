@@ -2049,9 +2049,15 @@ those values. It writes nothing.
   every object: that of each person the masking anonymized -- a first and a
   last name it masked on one record, or a name whole it masked (the name a
   web form supplied, the name an email was sent from, an assistant's) --,
-  read from the values it kept, on this machine, with no request more to the
-  org. Since 1.96.0 it is found as a copy that anonymizes everything finds
-  one: in either order, "MARTINEZ Jeanne", with or without its accents, a
+  read from the values it kept, on this machine. Of a masking by the
+  recognized personal fields (automatic), since 1.96.0, the verification also
+  looks for the people its records point at and it did not mask, the contact
+  of a case masked without the contacts, the user who owns it, in the texts
+  the masking wrote alone: it reads their names in the org, in requests
+  counted with its others, and ends incomplete, saying how many and of which
+  object, where the org does not give some. Of a masking by any other
+  template, it reads nobody more. Since 1.96.0 a full name is found as a copy
+  that anonymizes everything finds one: in either order, "MARTINEZ Jeanne", with or without its accents, a
   hyphen or a space between the words of a compound name, "Jean Pierre Roy"
   for Jean-Pierre Roy; past 200,000 people, in its own order and spelling
   alone. A first or a last name alone is looked for in the records of its
@@ -2072,8 +2078,15 @@ those values. It writes nothing.
   org composes of its first and last name. A generic contact's name --
   "Customer Service" -- found in another record's title is counted: the
   verdict says left, and the field and the count say where, for you to
-  judge. The name of someone the masking did not anonymize is found by
-  nothing
+  judge. What it does not find: the name of someone no record of the masking
+  points at; under any template but the automatic one, that of anyone the
+  masking did not anonymize; and, under every template, the real name of
+  someone an earlier run masked. Their record holds a made-up name by then,
+  and the masking of the records that point at them, run after, has no real
+  one to look for in their texts, nor has its verification, which may say no
+  value left: mask the people and the records that point at them in one run,
+  or restore the backup of the run that masked the people, then mask both
+  together
 - **To read again.** The words that may be a name of someone the masking
   anonymized and that the masking leaves, because a sentence says them as well:
   "please mark stone as delivered" where a contact is named Mark Stone, "la luz
