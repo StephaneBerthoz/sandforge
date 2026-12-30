@@ -3686,7 +3686,7 @@
     "restoreKeptChanged": "Deixados como estão, alterados ou excluídos desde a execução do Sync: {{objects}}. Eles também voltam ao restaurar de novo com “Restaurar também os registros alterados ou excluídos desde a execução” marcado.",
     "restoreNotHeld": "Regravados, mas a org guarda outros valores ao ler de novo: a automação dela (um Flow antes de salvar, um gatilho Apex, uma atualização de campo de fluxo de trabalho) os definiu de novo. Não contados como restaurados: {{objects}}.",
     "restoreValuesRefused": "A org recusou estes valores do backup. Os registros abaixo mantêm o que o campo contém agora, e os demais campos foram restaurados. Preencha esse campo à mão com um valor que a org aceite: o backup guarda o anterior.",
-    "restoreValuesLeftOut": "A restauração não grava estes campos: os registros abaixo mantêm neles o que a org contém, e os demais campos voltaram.",
+    "restoreValuesLeftOut": "A restauração não grava estes campos, nem os considera ao contar um registro como já igual ao backup: os registros abaixo mantêm neles o que a org contém.",
     "restoreLeftOut": {
       "notWritable": "O usuário com que o SandForge se conecta não pode gravar este campo: o próprio Salesforce o preenche, ou esse usuário não tem acesso de edição a ele. Se ele é preenchido à mão, dê acesso de edição a esse usuário e restaure o mesmo backup de novo.",
       "notInOrg": "A org não tem mais este campo, ou o oculta do usuário com que o SandForge se conecta. O backup guarda os valores dele.",

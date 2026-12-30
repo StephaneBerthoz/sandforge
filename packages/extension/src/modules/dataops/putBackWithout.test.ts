@@ -228,9 +228,9 @@ describe('ValuesNotPutBack', () => {
       `; 1 left short of a value the org no longer takes, their other fields put back — ` +
         `Contact.Email: ${id(1)} (${REASON}). They keep what that field held: give it a value ` +
         'the org takes by hand, the backup keeps the one from before' +
-        '; 1 keep what the org holds in a field this restore does not write, their other fields ' +
-        `put back — Contact.Rating__c: ${id(1)} (no edit access). The backup keeps the values: ` +
-        'once that user may edit a field people fill in, the same restore puts it back',
+        `; 1 keep what the org holds in a field this restore does not write — Contact.Rating__c: ` +
+        `${id(1)} (no edit access). The backup keeps the values: once that user may edit a field ` +
+        'people fill in, the same restore puts it back',
     );
   });
 });

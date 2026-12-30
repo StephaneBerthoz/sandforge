@@ -259,14 +259,16 @@ export class ValuesNotPutBack {
     const left = this.left.list();
     return (
       (refused.length > 0
-        ? `; ${this.values.total()} left short of a value the org no longer takes, their other ` +
-          `fields put back — ${said(refused)}. They keep what that field held: give it a value ` +
-          'the org takes by hand, the backup keeps the one from before'
+        ? `; ${this.values.total()} left short of a value the org no longer takes` +
+          // Asked again, a restore finds them with their other fields back already.
+          `${this.nothingElse < this.values.total() ? ', their other fields put back' : ''} — ` +
+          `${said(refused)}. They keep what that field held: give it a value the org takes by ` +
+          'hand, the backup keeps the one from before'
         : '') +
       (left.length > 0
-        ? `; ${this.left.total()} keep what the org holds in a field this restore does not write, ` +
-          `their other fields put back — ${said(left)}. The backup keeps the values: once that ` +
-          `user may edit a field people fill in, ${this.again} puts it back`
+        ? `; ${this.left.total()} keep what the org holds in a field this restore does not write ` +
+          `— ${said(left)}. The backup keeps the values: once that user may edit a field people ` +
+          `fill in, ${this.again} puts it back`
         : '')
     );
   }

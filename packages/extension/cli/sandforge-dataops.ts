@@ -519,9 +519,10 @@ read: a new run masks those) — of a run in slices, slices it did not reach, st
 slice masked —, or could not tell whether any were created during it, or keep
 with its snapshot what it left, or the
 restore left values as they are (rows the org refused, a value of them it no
-longer takes, their other fields put back and each named by its Id, a snapshot
-that holds part of the records, or records of a Sync run's snapshot changed
-since the run, held back without --include-changed); 130 Ctrl-C
+longer takes or a field the user may not write that holds another value, each
+record named by its Id, a snapshot that holds part of the records, or records of
+a Sync run's snapshot changed since the run, held back without
+--include-changed); 130 Ctrl-C
 stopped the run, 143 a SIGTERM, 129 a SIGHUP; one that comes once every record
 was looked at cuts nothing, and the run ends with the code of its work, unless
 --verify was still to make: the line that makes it is then said.

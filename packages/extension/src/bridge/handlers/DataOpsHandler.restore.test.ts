@@ -509,11 +509,32 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       });
       expect(answer()?.message).toContain(
         `Rollback partial: 1 records restored; 1 keep what the org holds in a field this restore ` +
-          `does not write, their other fields put back — Case.ClosedDate: ${ID} (the user`,
+          `does not write — Case.ClosedDate: ${ID} (the user`,
+      );
+      expect(answer()?.message).toContain(
+        "; 1 already held the backup's values in every field this restore writes and were not written",
       );
       expect(answer()?.message).not.toContain('2026-02-28');
       expect(last('notification')).toMatchObject({ level: 'warning' });
       expect(org.sent.flatMap((call) => call.rows.map((sent) => sent.Id))).toEqual([ID]);
+    });
+
+    it('are named, and nothing said written, when they alone differ from the backup', async () => {
+      const { of, row } = everyFieldOf('Case');
+      const org = new RestoreOrg([of]);
+      await send('backup:execute', { objects: ['Case'] }, 'bk-1');
+      row.ClosedDate = '2026-02-28T10:00:00.000+0000';
+
+      await restore();
+
+      expect(org.sent).toEqual([]);
+      expect(answer()).toMatchObject({ status: 'partial', totalRestored: 0, totalUnchanged: 1 });
+      const said = String(answer()?.message);
+      expect(said).toContain('Rollback partial: 0 records restored; 1 keep what the org holds');
+      expect(said).not.toContain('put back —');
+      expect(said).toContain(
+        "1 already held the backup's values in every field this restore writes and were not written",
+      );
     });
 
     it('are compared once every object is back: Salesforce counts again as the records below come back', async () => {

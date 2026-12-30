@@ -53,6 +53,8 @@ describe('the values a restore could not put back', () => {
     const said = screen.getByTestId('restore-values-left-out');
     expect(said.textContent).toContain(en.dataops.restoreValuesLeftOut);
     expect(said.textContent).not.toContain(english);
+    // The restore may have had nothing to write of these records.
+    expect(said.textContent).not.toContain('other fields');
     const ids = `${idOf(1)}, ${idOf(2)}`;
     expect(
       within(said)

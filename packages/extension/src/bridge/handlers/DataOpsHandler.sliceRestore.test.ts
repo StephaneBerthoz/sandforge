@@ -562,6 +562,7 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
         valuesRefused: { total: 2, nothingElse: 2, fields: [{ ids: [idOf(5), idOf(107)] }] },
         maskingCounts: { fields: ['Contact.Email'], refused: ['Contact.Email'] },
       });
+      expect(String(answer()?.message)).not.toContain('their other fields put back');
 
       org.notTaken.clear();
       await restore('rb-3');

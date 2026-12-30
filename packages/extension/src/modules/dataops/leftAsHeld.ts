@@ -117,6 +117,17 @@ export class LeftAsHeld<P extends Part> {
     );
   }
 
+  /**
+   * What is added to "already held the backup's values" of the records the
+   * restore did not write: compared in the fields it writes alone, one may be
+   * named for another. Empty when none is short of a value, nor left to compare.
+   */
+  inWhichFields(): string {
+    return this.values.total() > 0 || this.parts.size > 0
+      ? ' in every field this restore writes'
+      : '';
+  }
+
   /** Name every record that holds another value than its backup in one of them. */
   async compare(reads: LeftAsHeldReads<P>): Promise<void> {
     for (const [part, fields] of this.parts) {

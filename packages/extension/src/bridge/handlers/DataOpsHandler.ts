@@ -4544,8 +4544,8 @@ export class DataOpsHandler implements DomainHandler {
         notHeld.sentence() +
         notTaken.sentence() +
         (totalUnchanged > 0
-          ? `; ${totalUnchanged} already held the backup's values and were not written` +
-            fromTheBin.unwrittenWords()
+          ? `; ${totalUnchanged} already held the backup's values${leftAsHeld.inWhichFields()} ` +
+            `and were not written${fromTheBin.unwrittenWords()}`
           : '') +
         (totalKeptChanged > 0
           ? `; ${totalKeptChanged} changed or deleted since the Sync run were left as they are ` +
