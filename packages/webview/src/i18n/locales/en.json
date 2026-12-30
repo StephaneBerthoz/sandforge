@@ -9152,8 +9152,8 @@
       "fileContent_other": "{{formatted}} fields holding a file's content were left empty. Listed below.",
       "filesLeftOut_one": "{{formatted}} file was not copied. Listed below.",
       "filesLeftOut_other": "{{formatted}} files were not copied. Listed below.",
-      "picklistLeftOut_one": "{{formatted}} picklist value was left out of the records written: the target would have refused it. Listed under “What the run did, in detail”.",
-      "picklistLeftOut_other": "{{formatted}} picklist values were left out of the records written: the target would have refused them. Listed under “What the run did, in detail”.",
+      "picklistLeftOut_one": "{{formatted}} picklist value was left out of the records written: the target does not list it for that record. Listed under “What the run did, in detail”.",
+      "picklistLeftOut_other": "{{formatted}} picklist values were left out of the records written: the target does not list them for those records. Listed under “What the run did, in detail”.",
       "userLookupsLeftEmpty_one": "{{formatted}} lookup at a user went in empty: the target holds no matching user. Listed under “What the run did, in detail”.",
       "userLookupsLeftEmpty_other": "{{formatted}} lookups at a user went in empty: the target holds no matching user. Listed under “What the run did, in detail”.",
       "userLookupsGivenUp_one": "{{formatted}} lookup at a user other than the owner is left empty: the run gives its records to the user it writes as. To keep that user, choose Keep the same user or queue the target org holds on Review → Controls.",
@@ -11590,7 +11590,7 @@
     "targetWords": "The target's words:",
     "picklists": {
       "title": "Picklist values not written as read",
-      "hint": "The target org would have refused these values. Each was replaced by the record type's default for the field — for a required field it sets no default for, by the first value it allows — or left out.",
+      "hint": "The target org does not list these values for these records. Each was replaced by the record type's default for the field — for a required field it sets no default for, by the first value it allows — or left out.",
       "rows_one": "{{count}} row",
       "rows_other": "{{count}} rows",
       "notInTarget": "not a value of the field in the target org",
@@ -11602,7 +11602,7 @@
       "leftOut": "left out",
       "notShown": "an address or a phone number, not shown here",
       "plannedTitle": "Picklist values this run will not write as read",
-      "plannedHint": "{{target}} does not take these values. Each is replaced by the record type's default for the field — for a required field it sets no default for, by the first value it allows — or left out."
+      "plannedHint": "{{target}} does not list these values for these records. Each is replaced by the record type's default for the field — for a required field it sets no default for, by the first value it allows — or left out."
     },
     "deletedSince": {
       "whole": "The records this run created were deleted on {{date}}: what follows is what the run did, no longer what the org holds.",

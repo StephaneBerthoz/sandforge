@@ -9152,8 +9152,8 @@
       "fileContent_other": "{{formatted}} Felder mit dem Inhalt einer Datei blieben leer. Details unten.",
       "filesLeftOut_one": "{{formatted}} Datei wurde nicht kopiert. Details unten.",
       "filesLeftOut_other": "{{formatted}} Dateien wurden nicht kopiert. Details unten.",
-      "picklistLeftOut_one": "{{formatted}} Auswahllistenwert wurde in den geschriebenen Datensätzen ausgelassen: Das Ziel hätte ihn abgelehnt. Details unter „Was der Lauf getan hat, im Detail“.",
-      "picklistLeftOut_other": "{{formatted}} Auswahllistenwerte wurden in den geschriebenen Datensätzen ausgelassen: Das Ziel hätte sie abgelehnt. Details unter „Was der Lauf getan hat, im Detail“.",
+      "picklistLeftOut_one": "{{formatted}} Auswahllistenwert wurde in den geschriebenen Datensätzen ausgelassen: Das Ziel führt ihn für diesen Datensatz nicht auf. Details unter „Was der Lauf getan hat, im Detail“.",
+      "picklistLeftOut_other": "{{formatted}} Auswahllistenwerte wurden in den geschriebenen Datensätzen ausgelassen: Das Ziel führt sie für diese Datensätze nicht auf. Details unter „Was der Lauf getan hat, im Detail“.",
       "userLookupsLeftEmpty_one": "{{formatted}} Nachschlagefeld auf einen Benutzer kam leer an: Das Ziel hat keinen passenden Benutzer. Details unter „Was der Lauf getan hat, im Detail“.",
       "userLookupsLeftEmpty_other": "{{formatted}} Nachschlagefelder auf einen Benutzer kamen leer an: Das Ziel hat keinen passenden Benutzer. Details unter „Was der Lauf getan hat, im Detail“.",
       "userLookupsGivenUp_one": "{{formatted}} Nachschlagefeld auf einen anderen Benutzer als den Inhaber bleibt leer: Der Lauf gibt seine Datensätze dem Benutzer, als der er schreibt. Um diesen Benutzer zu behalten, wählen Sie unter Überprüfung → Einstellungen „Denselben Benutzer oder dieselbe Warteschlange der Ziel-Org behalten“.",
@@ -11590,7 +11590,7 @@
     "targetWords": "Die Worte des Ziels:",
     "picklists": {
       "title": "Auswahllistenwerte, die nicht wie gelesen geschrieben wurden",
-      "hint": "Die Ziel-Org hätte diese Werte abgelehnt. Jeder wurde durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen.",
+      "hint": "Die Ziel-Org führt diese Werte für diese Datensätze nicht auf. Jeder wurde durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen.",
       "rows_one": "{{count}} Zeile",
       "rows_other": "{{count}} Zeilen",
       "notInTarget": "kein Wert des Felds in der Ziel-Org",
@@ -11602,7 +11602,7 @@
       "leftOut": "weggelassen",
       "notShown": "eine Adresse oder eine Telefonnummer, hier nicht angezeigt",
       "plannedTitle": "Auswahllistenwerte, die dieser Lauf nicht wie gelesen schreibt",
-      "plannedHint": "{{target}} lässt diese Werte nicht zu. Jeder wird durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen."
+      "plannedHint": "{{target}} führt diese Werte für diese Datensätze nicht auf. Jeder wird durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen."
     },
     "deletedSince": {
       "whole": "Die Datensätze, die dieser Lauf erstellt hat, wurden am {{date}} gelöscht: Was folgt, ist, was der Lauf getan hat, nicht mehr, was die Org enthält.",

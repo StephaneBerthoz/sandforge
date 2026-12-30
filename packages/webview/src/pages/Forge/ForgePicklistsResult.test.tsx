@@ -97,7 +97,7 @@ describe('ForgePicklistsResult', () => {
     expect(
       screen.getByRole('heading', { name: 'Picklist values this run will not write as read' }),
     ).toBeDefined();
-    expect(screen.getByText(/^QA does not take these values/)).toBeDefined();
+    expect(screen.getByText(/^QA does not list these values/)).toBeDefined();
     expect(screen.getByTestId('forge-results-picklists-row').textContent).toBe(
       'Case.Contact_By__c — 2 rows: an address or a phone number, not shown here — not a value of the field in the target org, left out',
     );

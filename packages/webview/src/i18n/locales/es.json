@@ -9152,8 +9152,8 @@
       "fileContent_other": "{{formatted}} campos con el contenido de un archivo se dejaron vacíos. Detalle más abajo.",
       "filesLeftOut_one": "{{formatted}} archivo no se copió. Detalle más abajo.",
       "filesLeftOut_other": "{{formatted}} archivos no se copiaron. Detalle más abajo.",
-      "picklistLeftOut_one": "{{formatted}} valor de lista de selección se dejó fuera de los registros escritos: el destino lo habría rechazado. Detalle en «Lo que hizo la ejecución, en detalle».",
-      "picklistLeftOut_other": "{{formatted}} valores de lista de selección se dejaron fuera de los registros escritos: el destino los habría rechazado. Detalle en «Lo que hizo la ejecución, en detalle».",
+      "picklistLeftOut_one": "{{formatted}} valor de lista de selección se dejó fuera de los registros escritos: el destino no lo incluye para ese registro. Detalle en «Lo que hizo la ejecución, en detalle».",
+      "picklistLeftOut_other": "{{formatted}} valores de lista de selección se dejaron fuera de los registros escritos: el destino no los incluye para esos registros. Detalle en «Lo que hizo la ejecución, en detalle».",
       "userLookupsLeftEmpty_one": "{{formatted}} campo de búsqueda hacia un usuario llegó vacío: el destino no tiene ningún usuario equivalente. Detalle en «Lo que hizo la ejecución, en detalle».",
       "userLookupsLeftEmpty_other": "{{formatted}} campos de búsqueda hacia un usuario llegaron vacíos: el destino no tiene ningún usuario equivalente. Detalle en «Lo que hizo la ejecución, en detalle».",
       "userLookupsGivenUp_one": "{{formatted}} campo de búsqueda hacia un usuario distinto del propietario queda vacío: la ejecución da sus registros al usuario con el que escribe. Para conservar ese usuario, elija Conservar el mismo usuario o la misma cola que tiene la org de destino en Revisión → Ajustes.",
@@ -11590,7 +11590,7 @@
     "targetWords": "Las palabras del destino:",
     "picklists": {
       "title": "Valores de lista de selección no escritos tal como se leyeron",
-      "hint": "La org de destino habría rechazado estos valores. Cada uno se sustituyó por el valor predeterminado del tipo de registro para el campo — en un campo obligatorio sin valor predeterminado, por el primer valor que el tipo de registro permite — o se dejó fuera.",
+      "hint": "La org de destino no incluye estos valores para estos registros. Cada uno se sustituyó por el valor predeterminado del tipo de registro para el campo — en un campo obligatorio sin valor predeterminado, por el primer valor que el tipo de registro permite — o se dejó fuera.",
       "rows_one": "{{count}} fila",
       "rows_other": "{{count}} filas",
       "notInTarget": "no es un valor del campo en la org de destino",
@@ -11602,7 +11602,7 @@
       "leftOut": "dejado fuera",
       "notShown": "una dirección o un número de teléfono, que no se muestra aquí",
       "plannedTitle": "Valores de lista de selección que esta ejecución no escribirá tal como se leyeron",
-      "plannedHint": "{{target}} no admite estos valores. Cada uno se sustituye por el valor predeterminado del tipo de registro para el campo — en un campo obligatorio sin valor predeterminado, por el primer valor que el tipo de registro permite — o se deja fuera."
+      "plannedHint": "{{target}} no incluye estos valores para estos registros. Cada uno se sustituye por el valor predeterminado del tipo de registro para el campo — en un campo obligatorio sin valor predeterminado, por el primer valor que el tipo de registro permite — o se deja fuera."
     },
     "deletedSince": {
       "whole": "Los registros que creó esta ejecución se eliminaron el {{date}}: lo que sigue es lo que hizo la ejecución, no lo que contiene la org ahora.",

@@ -390,15 +390,17 @@ dependent one against those its controlling value allows, as that value is
 written. The target's UI API answers both for every picklist field of a record
 type in one request (`ui-api/object-info/{object}/picklist-values/{recordTypeId}`),
 made once a run per object and record type, and only when a row of it holds a
-value in a restricted picklist it is written with. A value the target would
-refuse is replaced by the record type's default for the field; in a field the
-target requires and the record type sets no default for, by the first value the
-record type allows, since the row cannot go in without one; and otherwise it is
-left out. A multi-select value keeps the values of its selection the record type
-allows, and is replaced or left out only when none is left. Any other value of a
+value in a restricted picklist it is written with, or a stage or an order status
+the field does not list. A value the target would refuse is replaced by the
+record type's default for the field; in a field the target requires and the
+record type sets no default for, by the first value the record type allows,
+since the row cannot go in without one; and otherwise it is left out. A
+multi-select value keeps the values of its selection the record type allows,
+and is replaced or left out only when none is left. Any other value of a
 restricted picklist — the row's record type not mapped, or the field left out of
 the record type's answer — is checked against the field's active values, one
-value of a selection at a time, and left out when it is not one of them; so is a
+value of a selection at a time, and when it is not one of them left out, or
+replaced by the first of them in a field the target requires; so is a
 value of a field whose describe does not say whether it is restricted. An
 unrestricted picklist, single or multi-select, and a combobox keep the value
 read: "The API doesn't enforce the list of values for advisory (unrestricted)
@@ -411,8 +413,12 @@ the statuses whose values carry a category the platform acts on — an order's,
 a work order's, a work order line item's, a service appointment's — and a
 campaign member's, one of its campaign's statuses, are checked as a
 restricted picklist is all the same: the describe calls them
-unrestricted, and whether the API takes a value they do not hold is documented
-nowhere, where left out the value takes the target's default. A record type
+unrestricted and the API takes a value they do not hold, but no record says
+what such a value does — whether it closes the case, the probability it gives.
+Left out, the value takes the target's default. An opportunity's stage and an
+order's status have none, and the target requires them: a value it does not list
+is replaced by the first the row's record type keeps, or the first of the field's
+list on an object without record types. A record type
 whose values could not be read is said once, in a `scope` report of the object
 that counts no row, and its rows are checked against the fields' values; so is a
 field its answer leaves out that its rows hold a value in. What a write did not

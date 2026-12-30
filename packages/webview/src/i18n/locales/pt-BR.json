@@ -9152,8 +9152,8 @@
       "fileContent_other": "{{formatted}} campos com o conteúdo de um arquivo foram deixados vazios. Detalhes abaixo.",
       "filesLeftOut_one": "{{formatted}} arquivo não foi copiado. Detalhes abaixo.",
       "filesLeftOut_other": "{{formatted}} arquivos não foram copiados. Detalhes abaixo.",
-      "picklistLeftOut_one": "{{formatted}} valor de lista de opções foi deixado de fora dos registros gravados: o destino o teria recusado. Detalhes em “O que a execução fez, em detalhe”.",
-      "picklistLeftOut_other": "{{formatted}} valores de lista de opções foram deixados de fora dos registros gravados: o destino os teria recusado. Detalhes em “O que a execução fez, em detalhe”.",
+      "picklistLeftOut_one": "{{formatted}} valor de lista de opções foi deixado de fora dos registros gravados: o destino não o lista para esse registro. Detalhes em “O que a execução fez, em detalhe”.",
+      "picklistLeftOut_other": "{{formatted}} valores de lista de opções foram deixados de fora dos registros gravados: o destino não os lista para esses registros. Detalhes em “O que a execução fez, em detalhe”.",
       "userLookupsLeftEmpty_one": "{{formatted}} referência a um usuário chegou vazia: o destino não tem nenhum usuário correspondente. Detalhes em “O que a execução fez, em detalhe”.",
       "userLookupsLeftEmpty_other": "{{formatted}} referências a um usuário chegaram vazias: o destino não tem nenhum usuário correspondente. Detalhes em “O que a execução fez, em detalhe”.",
       "userLookupsGivenUp_one": "{{formatted}} referência a um usuário que não é o proprietário fica vazia: a execução dá seus registros ao usuário com que ela grava. Para manter esse usuário, escolha Manter o mesmo usuário ou a mesma fila que a org de destino tem em Revisão → Ajustes.",
@@ -11590,7 +11590,7 @@
     "targetWords": "Resposta do destino:",
     "picklists": {
       "title": "Valores de lista de opções não gravados como foram lidos",
-      "hint": "A org de destino teria recusado estes valores. Cada um foi substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo primeiro valor que o tipo de registro permite — ou deixado de fora.",
+      "hint": "A org de destino não lista estes valores para estes registros. Cada um foi substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo primeiro valor que o tipo de registro permite — ou deixado de fora.",
       "rows_one": "{{count}} linha",
       "rows_other": "{{count}} linhas",
       "notInTarget": "não é um valor do campo na org de destino",
@@ -11602,7 +11602,7 @@
       "leftOut": "deixado de fora",
       "notShown": "um endereço ou um número de telefone, não exibido aqui",
       "plannedTitle": "Valores de lista de opções que esta execução não gravará como foram lidos",
-      "plannedHint": "{{target}} não aceita estes valores. Cada um é substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo primeiro valor que o tipo de registro permite — ou deixado de fora."
+      "plannedHint": "{{target}} não lista estes valores para estes registros. Cada um é substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo primeiro valor que o tipo de registro permite — ou deixado de fora."
     },
     "deletedSince": {
       "whole": "Os registros que esta execução criou foram excluídos em {{date}}: o que segue é o que a execução fez, não mais o que a org contém.",

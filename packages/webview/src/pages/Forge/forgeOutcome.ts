@@ -10,7 +10,7 @@ import { isDraftsReport, isPassReport } from './forgeResultsExport';
  * bound or Records per object stopped, the fields the target took none of
  * the values of, the records written again without a field the target
  * refused, the fields left out as masked or holding a file, the files not
- * copied, the picklist values left out as the target would have refused
+ * copied, the picklist values left out as the target does not list
  * them, the lookups at a user and the phone numbers left empty, the names no
  * text was read for. A status of "success" ignores the reads stopped at a bound.
  */

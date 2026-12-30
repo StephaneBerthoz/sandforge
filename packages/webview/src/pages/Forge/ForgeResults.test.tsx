@@ -4714,7 +4714,7 @@ describe('ForgeResults', () => {
           ],
         },
         'forge-results-short-picklistLeftOut',
-        '4 picklist values were left out of the records written: the target would have refused them. Listed under “What the run did, in detail”.',
+        '4 picklist values were left out of the records written: the target does not list them for those records. Listed under “What the run did, in detail”.',
       ],
       [
         'lookups at a user left empty',
