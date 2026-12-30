@@ -217,6 +217,10 @@ describe('a number a tag cuts', () => {
     ['tel <b>07 11</b> 22 33 44', 'tel <b>+33639981530</b>'],
     ['tel 07 1<b>1 22 33 44</b>', 'tel +33639981530<b></b>'],
     ['+<b>33 7 11 22 33 44</b>', '+33639981530<b></b>'],
+    // One a tag raises some digits of, which is no note.
+    ['tel 07 1<sup>1 22 33 44</sup>', 'tel +33639981530<sup></sup>'],
+    ['tel 07 1<sup>1</sup> 22 33 44', 'tel +33639981530<sup></sup>'],
+    ['carte 4111 1111 1<sup>111</sup> 1111', 'carte [CARD NUMBER]<sup></sup>'],
     // One a tag alone parts from a word, or from another number.
     ['<b>Contact</b>07 1<i>1 22 33 44</i>', '<b>Contact</b>+33639981530<i></i>'],
     ['Mme Lind<b>qvist</b>07 11<i> 22 33 44</i>', 'Mme Keller<b></b>+33639981530<i></i>'],
@@ -235,10 +239,15 @@ describe('a number a tag cuts', () => {
     isReplaced(text, text);
   });
 
-  it('leaves the note a tag raises after a number', () => {
-    expect(redactShortText('12 500 000<sup>2</sup>', OPTIONS)).toBe('12 500 000<sup>2</sup>');
-    expect(redactText('07 11 22 33 44<sup>2</sup>', OPTIONS)).toBe('+33639981530<sup>2</sup>');
-  });
+  it.each(['2', '12', '1, 2', '<a href="#n2">2</a>'])(
+    'leaves the note a tag raises after a number: %s',
+    (note) => {
+      const amount = `12 500 000<sup>${note}</sup>`;
+      expect(redactShortText(amount, OPTIONS)).toBe(amount);
+      isReplaced(`07 11 22 33 44<sup>${note}</sup>`, `+33639981530<sup>${note}</sup>`);
+      isReplaced(`07 11 22 33 44<sub>${note}</sub> le 12`, `+33639981530<sub>${note}</sub> le 12`);
+    },
+  );
 });
 
 describe('what a plain text is replaced for, whatever its tags', () => {
@@ -261,7 +270,7 @@ describe('what a plain text is replaced for, whatever its tags', () => {
     ...['https://x.example/in/astrid-lindqvist', 'CV_Astrid_Lindqvist.pdf'],
   ];
   const WORDS = ['Bonjour', 'le', 'colis', '12', 'a dit', 'Contact', 'hier,', 'Ref 12', '(urgent)'];
-  const TAGS = ['b', 'i', 'span', 'a', 'label', 'x-foo', 'font', 'button'];
+  const TAGS = ['b', 'i', 'span', 'a', 'label', 'x-foo', 'font', 'button', 'sup'];
   const REAL =
     /astrid|lindqvist|waters|quorvath|zélmirande|acme|\d{2} \d{2} \d{2}|1111|3456|006 084/i;
 

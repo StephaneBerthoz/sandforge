@@ -17,14 +17,23 @@ import { UNSEEN_SIGN } from './wordsCut.js';
 import {
   goesOnInLowerCase,
   isANumberAfterAWord,
+  isCutByOne,
   PARTED,
   readWithin,
   SIGN_BEFORE_ONE,
   type ReadsWithin,
 } from './wordsParted.js';
 
-/** A tag that raises or lowers what it holds: "12 500 000<sup>2</sup>" is a number and its note. */
-const RAISES = /^<su[bp](?![a-z0-9])/i;
+/** A tag that raises or lowers what it holds, and the one that ends it. */
+const RAISES = /^<su[bp](?![\w:-])/i;
+const RAISES_NO_MORE = /^<\/su[bp](?![\w:-])/i;
+
+/** What a note says after a number, "12 500 000<sup>2</sup>", and more digits past it, which a note ends. */
+const A_NOTE = /^\d{1,3}(?:, ?\d{1,3})*$/;
+const MORE_DIGITS = /^[\s.-]*\d/;
+
+/** The most tags of a note, a link to what it says among them. */
+const NOTE_TAGS = 6;
 
 /** What a line of a rich text reads without its tags, about those that may cut a name. */
 export interface LineOverTags {
@@ -251,6 +260,35 @@ function withLinksGoingOn(line: CutLine): CutLine[] {
 }
 
 /**
+ * A line whose notes are parted from the number each is raised or lowered
+ * after, "07 11 22 33 44<sup>2</sup>". One raised in the middle of a number, or
+ * the end of one that proves what it is, is no note: "07 1<sup>1</sup> 22 33 44".
+ */
+function withNotesApart(line: CutLine): CutLine {
+  const { written, tags, entities } = line;
+  const isOne = (tag: Piece | undefined, as: RegExp): boolean =>
+    tag !== undefined && as.test(written.slice(tag.start, tag.start + 6));
+  if (!tags.some((tag) => isOne(tag, RAISES))) return line;
+  const { read, places } = lineRead(written, tags, entities);
+  const isANote = (at: number): boolean => {
+    const place = places[at];
+    if (!isOne(tags[at], RAISES) || !/\d/.test(read.text.charAt(place - 1))) return false;
+    let past = at + 1;
+    while (past - at < NOTE_TAGS && past < tags.length && !isOne(tags[past], RAISES_NO_MORE)) {
+      past++;
+    }
+    const end = places[past] ?? read.text.length;
+    if (!A_NOTE.test(read.text.slice(place, Math.min(end, place + NEAR)))) return false;
+    if (MORE_DIGITS.test(read.text.slice(end, end + NEAR))) return false;
+    return !isCutByOne(read.text, place, end);
+  };
+  return {
+    ...line,
+    tags: tags.map((tag, at) => (isANote(at) ? { ...tag, reads: PARTED } : tag)),
+  };
+}
+
+/**
  * The lines of a rich text, each with the tags within it.
  *
  * @param tags - In order, those the text is cut at.
@@ -274,7 +312,7 @@ function cutLinesOf(
     }
   };
   const endAt = (end: number): void => {
-    lines.push({ from, written: text.slice(from, end), tags: cuts, entities: own });
+    lines.push(withNotesApart({ from, written: text.slice(from, end), tags: cuts, entities: own }));
   };
   for (const tag of tags) {
     const { index, found } = tag;
@@ -283,10 +321,7 @@ function cutLinesOf(
     // Those a tag holds are its own.
     while (next < entities.length && entities[next].start < end) next++;
     if (endsNoLine(found)) {
-      const isANote =
-        RAISES.test(found) && /\d/.test(text.charAt(index - 1)) && /\d/.test(text.charAt(end));
-      const reads = isANote ? PARTED : readsAs(tag, text, from);
-      cuts.push({ start: index - from, end: end - from, reads });
+      cuts.push({ start: index - from, end: end - from, reads: readsAs(tag, text, from) });
     } else {
       endAt(index);
       [from, cuts, own] = [end, [], []];

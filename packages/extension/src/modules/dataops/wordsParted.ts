@@ -137,6 +137,17 @@ export const isANumberAfterAWord = (line: string, place: number): boolean =>
   isSaid(line, place - 1) && STARTS_A_NUMBER.test(line.slice(place, place + 4));
 
 /**
+ * Whether what stands on both sides of a place of a line is one number that
+ * proves what it is, up to an end, and what stands before it is none.
+ */
+export function isCutByOne(line: string, place: number, end: number): boolean {
+  const from = Math.max(0, place - NUMBER_REACH);
+  const endsAt = (at: number): boolean =>
+    provenNumbersIn(line.slice(from, at)).some((each) => each.end === at - from);
+  return endsAt(end) && !endsAt(place);
+}
+
+/**
  * The number that proves what it is about a place of a line: one that begins
  * there, ends there or goes on over it.
  *
