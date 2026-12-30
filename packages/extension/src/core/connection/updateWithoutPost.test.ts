@@ -87,6 +87,9 @@ function orgAnswering(
     if (url.includes('/query?q=')) {
       return json({ records: reads(decodeURIComponent(url.split('?q=')[1])) });
     }
+    if (url.endsWith('/services/data/v66.0/')) {
+      return json({ identity: 'https://login.example.com/id/00D000000000001/005000000000001' });
+    }
     if (fails) throw Object.assign(new Error(fails.message ?? 'cut'), fails);
     const { records } = JSON.parse(request.body) as { records: Array<{ id: string }> };
     return json(

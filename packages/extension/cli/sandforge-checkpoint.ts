@@ -574,9 +574,11 @@ is left as they made it, and said. Just before its first write it asks the org w
 since, so what the user it writes as changed while it waited for the alias is left too, and
 listed as changed since the preview, exit 3, or 1 when that leaves nothing to rewind; what that
 user changes after that first write is taken for the rewind's own, and rewound, but for what they
-change of a record while a call of the rewind on it waits for the connection to come back: rewind
-and undo leave it, and rewind says it changed during it, exit 4. undo says what it
-undoes and asks the same before it writes. It leaves what anyone changed since the rewind, but
+change of a record, whichever field, while a call of the rewind on it waits for the connection to
+come back: rewind and undo leave it, and rewind says it changed during it, exit 4. When the org had
+taken that call and only its answer was lost, what that user changed before the connection broke or
+in the second after, or in one go on every record of the call, is still taken for the rewind's own.
+undo says what it undoes and asks the same before it writes. It leaves what anyone changed since the rewind, but
 takes a change made less than 10 seconds after the rewind's last write, by the user it wrote as,
 for the rewind's own, and undoes it with it: change the record again before undo to keep it. A
 take, a rewind or an undo of the org under way on this machine, in the editor or in another command

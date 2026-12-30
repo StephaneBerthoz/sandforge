@@ -50,7 +50,12 @@ export interface Touched {
   readonly by: unknown;
   /** Whether it may be the sender's own, when its user made it. */
   readonly own: boolean;
+  /** Whether it may be what a send whose answer was lost did, when its user made it: dated before that send broke. */
+  readonly landed: boolean;
 }
+
+/** What the org dates the rows of one call within, in milliseconds. */
+const TOGETHER_MS = 1_000;
 
 /**
  * The records `ids` of `type` the org dates a change of since the send of
@@ -66,7 +71,7 @@ export async function touchedSince(
   org: Org,
   type: string,
   ids: readonly string[],
-  { firstSentAt, wentOnAt }: SentBefore,
+  { firstSentAt, wentOnAt, answerLost, lostAt = Infinity }: SentBefore,
   stamped = false,
 ): Promise<ReadonlyMap<string, Touched>> {
   const datedBy = (...fields: string[]): Promise<RowsRead | undefined> =>
@@ -84,20 +89,56 @@ export async function touchedSince(
   const from = datedFrom(firstSentAt, ahead);
   const after = firstSentAt + ahead.most;
   const wentOn = wentOnAt === undefined ? Infinity : datedFrom(wentOnAt, ahead);
+  const broke = answerLost ? lostAt + ahead.most : -Infinity;
   for (const { Id, LastModifiedDate, LastModifiedById: by, SystemModstamp } of rows) {
     const at = Date.parse(String(LastModifiedDate));
     const stamp = Date.parse(String(SystemModstamp));
-    if (at >= from) touched.set(keyOf(Id), { at, by, own: at < after || at >= wentOn });
-    else if (stamped && stamp >= after && stamp < wentOn) {
-      touched.set(keyOf(Id), { at: stamp, by: undefined, own: false });
+    if (at >= from) {
+      const own = at < after || at >= wentOn;
+      touched.set(keyOf(Id), { at, by, own, landed: at < broke });
+    } else if (stamped && stamp >= after && stamp < wentOn) {
+      touched.set(keyOf(Id), { at: stamp, by: undefined, own: false, landed: false });
     }
   }
   return touched;
 }
 
-/** Tells whether a change is the sender's own: its user is read once, and only when it says so. */
-export function ownTo(org: Org): (touched: Touched | undefined) => Promise<boolean> {
+/**
+ * Tells whether a change is the sender's own: its user is read once, and only
+ * when `may` says that it may be, as {@link Touched.own} does unless told.
+ */
+export function ownTo(org: Org): (touched: Touched | undefined, may?: boolean) => Promise<boolean> {
   let user: Promise<string | undefined> | undefined;
-  return async (touched) =>
-    touched?.own === true && keyOf(touched.by) === (await (user ??= userOf(org)));
+  return async (touched, may = touched?.own === true) =>
+    may && keyOf(touched?.by) === (await (user ??= userOf(org)));
+}
+
+/**
+ * Of the records of a call that hold what it sent, those someone changed all
+ * the same, in a field it does not carry: `changes` gives each its last change.
+ * One by the user it is sent as may be what the org did of it, once the answer
+ * of a send was lost: up to when the connection broke, or later when the org was
+ * still at it. It then dates its records together, and none before.
+ */
+export async function changedBeside<Of>(
+  changes: ReadonlyMap<Of, Touched>,
+  own: ReturnType<typeof ownTo>,
+  { answerLost }: Pick<SentBefore, 'answerLost'>,
+): Promise<Of[]> {
+  const theirs: Of[] = [];
+  const byItsUser: Array<[Of, Touched]> = [];
+  for (const [of, change] of changes) {
+    // Of an object that names nobody, the date alone tells.
+    const may = typeof change.by !== 'string' || (await own(change, true));
+    if (may) byItsUser.push([of, change]);
+    else theirs.push(of);
+  }
+  const wroteBy = Math.min(...byItsUser.map(([, { at }]) => at)) + TOGETHER_MS;
+  const together = byItsUser.filter(([, { at }]) => at <= wroteBy);
+  const stillAtIt =
+    answerLost && together.length > 1 && together.every(([, { landed }]) => !landed);
+  for (const [of, { at, own: itsOwn, landed }] of byItsUser) {
+    if (!itsOwn && !landed && !(stillAtIt && at <= wroteBy)) theirs.push(of);
+  }
+  return theirs;
 }

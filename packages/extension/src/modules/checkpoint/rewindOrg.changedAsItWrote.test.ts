@@ -11,6 +11,14 @@ import {
 } from '../../core/common/changedSinceSent.js';
 import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
 import { inItsOwnRun } from '../../core/engine/runStop.js';
+import {
+  changedOn,
+  connectionTo,
+  DroppingOrg,
+  LATER,
+  RUN_USER,
+  shortWaits,
+} from '../../test/droppingOrg.js';
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
 import {
   account,
@@ -49,7 +57,10 @@ const accounts = (org: RewindTestOrg): void => {
 beforeEach(() => {
   clock.now = T0;
 });
-afterEach(removeTaken);
+afterEach(() => {
+  vi.unstubAllGlobals();
+  removeTaken();
+});
 
 const industries = (org: RewindTestOrg): Record<string, unknown> =>
   Object.fromEntries(org.all('Account').map((row) => [String(row.Id), row.Industry]));
@@ -80,6 +91,33 @@ function updateCut(org: RewindTestOrg, industry: string | null): void {
     return records.map(({ Id }, at) =>
       Id === THEIRS ? refused(MAY_BE_WRITTEN_THEN_CHANGED) : answers[at],
     );
+  };
+}
+
+/**
+ * Sends the first update of `org` over a connection of the product, which has
+ * its answer lost, and the rewind's user names {@link THEIRS} before it goes
+ * again: a field no call of the rewind carries by then.
+ */
+function updateCutOnTheWay(org: RewindTestOrg): void {
+  const update = org.update.bind(org);
+  org.update = async (objectApiName, records, condition) => {
+    org.update = update;
+    vi.stubGlobal('setTimeout', shortWaits());
+    const there = new DroppingOrg(...records.map(({ Id }) => ({ Id })));
+    there.drops = ['after'];
+    there.meanwhile = (held) => {
+      held.set(THEIRS, { ...held.get(THEIRS), Name: 'By hand', ...changedOn(LATER, RUN_USER) });
+      clock.now += 2_000;
+      org.edit('Account', THEIRS, { Name: 'By hand' }, MEMORY_ORG_USER);
+    };
+    const { conn, close } = await connectionTo(there);
+    try {
+      await update(objectApiName, records, condition);
+      return await conn.sobject(objectApiName).update(records as Array<{ Id: string }>);
+    } finally {
+      close();
+    }
   };
 }
 
@@ -166,6 +204,28 @@ describe('a rewind whose own user changes a record while a call of it waits for 
       ]);
       expect(industries(t.org)).toEqual({ ...all(OTHERS, 'Since'), [THEIRS]: null });
     }
+  });
+
+  it('leaves a name they typed on a record whose update the org had taken, its second pass and its undo too', async () => {
+    const t = await taken(accounts);
+    clock.now = SINCE;
+    for (const Id of IDS) t.org.edit('Account', Id, { Industry: 'Since' }, COLLEAGUE);
+    updateCutOnTheWay(t.org);
+    const theirs = (): unknown => t.org.all('Account').find(({ Id }) => Id === THEIRS);
+
+    const result = await rewind(t);
+
+    expect(industries(t.org)).toEqual(all(IDS, 'Energy'));
+    expect(theirs()).toMatchObject({ Name: 'By hand' });
+    expect(result.status).toBe('unstable');
+    expect(result.residual).toEqual([AS_IT_RAN]);
+
+    const undo = await undone(t, result.rewindId);
+
+    expect(undo.restored).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', restored: 5, keptChanged: 1 }),
+    ]);
+    expect(theirs()).toMatchObject({ Name: 'By hand', Industry: 'Energy' });
   });
 
   it('leaves an account made since the checkpoint that they worked on as its delete waited', async () => {

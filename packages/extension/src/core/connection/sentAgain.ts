@@ -18,8 +18,10 @@
  * writes over. It is looked at before it goes again: one the org holds as it
  * was sent took the first send, whose answer was lost, and is answered so; one
  * someone changed is left as it is, and its row says it, and whether it may
- * hold what was sent under that change (`changedSince.ts`), and what keeps the
- * run is told of it (`changedAsItWrote.ts`); the others go. A
+ * hold what was sent under that change (`changedSince.ts`); the others go. What
+ * keeps the run is told of each record someone changed (`changedAsItWrote.ts`),
+ * one that holds what it was sent included: they changed another field of it,
+ * which the next act on the run would write over, or delete with it. A
  * delete and an undelete are looked at so too: `deletedAgain.ts`. What the send
  * whose answer was lost did of the other calls: `doneBefore.ts`.
  */
@@ -45,10 +47,12 @@ import {
 import {
   MAY_HOLD_THE_VALUES,
   NOT_WRITTEN_OVER,
+  changedBeside,
   notSentWithIt,
   ownTo,
   refused,
   touchedSince,
+  type Touched,
 } from './changedSince.js';
 import { deletedAgain, isUndelete, undeletedAgain } from './deletedAgain.js';
 import { readsByPost } from './writeTaken.js';
@@ -209,6 +213,7 @@ async function settledSince(
   }
   let cameThrough = false;
   let mayHaveCome = false;
+  const asSent = new Map<number, Touched>();
   const lacking = new Map<number, { readonly emptyOnly: boolean }>();
   for (const at of places) {
     const { id, values } = rows[at];
@@ -219,20 +224,25 @@ async function settledSince(
     );
     mayHaveCome ||= given.some((field) => !(field in now) || !differs.includes(field));
     cameThrough ||= given.some((field) => !isEmpty(values[field]) && !differs.includes(field));
-    if (differs.length === 0) settled.set(at, 'taken');
-    else {
+    const change = touched.get(keyOf(id));
+    if (differs.length === 0) {
+      settled.set(at, 'taken');
+      if (change) asSent.set(at, change);
+    } else {
       lacking.set(at, {
         emptyOnly: differs.every((field) => field in now && isEmpty(now[field])),
       });
     }
   }
   const own = ownTo(org);
+  const theirs = await changedBeside(asSent, own, before);
   for (const [at, { emptyOnly }] of lacking) {
     const { id } = rows[at];
     if (emptyOnly && !cameThrough && fillsIn(id)) continue;
-    if (!(await own(touched.get(keyOf(id))))) settled.set(at, 'changed');
+    if (await own(touched.get(keyOf(id)))) continue;
+    settled.set(at, 'changed');
+    theirs.push(at);
   }
-  const theirs = [...settled].flatMap(([at, became]) => (became === 'changed' ? [at] : []));
   changedAsItWrote(
     type,
     theirs.map((at) => rows[at].id),

@@ -40,6 +40,8 @@ export interface SentBefore {
   readonly answerLost: boolean;
   /** When the first one went, on this machine's clock, in epoch milliseconds. */
   readonly firstSentAt: number;
+  /** When the last one whose answer was lost broke, by that clock; nothing when its sender alone knows of one. */
+  readonly lostAt?: number;
   /** Whether the call went before at all, in these sends or in those of its sender's: see {@link sentSince}. */
   readonly went: boolean;
   /** As {@link EarlierSends.wentOnAt}. */
@@ -249,11 +251,13 @@ export async function sendUntilAnswered<T>(
   const earlier = earlierSends.getStore();
   const firstSentAt = earlier?.firstSentAt ?? Date.now();
   let lost: { error: unknown } | undefined;
+  let lostAt: number | undefined;
   for (let resends = 0; ; resends++) {
     const before: SentBefore = {
       resends,
       answerLost: lost !== undefined || earlier?.answerLost === true,
       firstSentAt,
+      ...(lostAt !== undefined ? { lostAt } : {}),
       went: resends > 0 || earlier !== undefined,
       ...(earlier?.wentOnAt !== undefined ? { wentOnAt: earlier.wentOnAt } : {}),
     };
@@ -261,7 +265,10 @@ export async function sendUntilAnswered<T>(
       return await underWay.run(before, () => send(before));
     } catch (err: unknown) {
       const left = whatTheWriteLeft(err);
-      if (left === 'may-have-written') lost ??= { error: err };
+      if (left === 'may-have-written') {
+        lost ??= { error: err };
+        lostAt = Date.now();
+      }
       const goes =
         (left === 'not-received' && !refusedForGood(err)) ||
         (how.sameTwice && left === 'may-have-written');

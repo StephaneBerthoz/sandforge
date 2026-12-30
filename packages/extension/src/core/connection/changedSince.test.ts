@@ -62,6 +62,18 @@ describe('what someone changed between two sends', () => {
     }
   });
 
+  it('may be what the send did whose answer was lost, up to when it broke, and never of one that did not leave', async () => {
+    const { org } = reading([changed(A, '10:00:13'), changed(B, '10:00:20')]);
+    const landedOf = async (over: object): Promise<boolean[]> =>
+      [...(await touchedSince(org, 'Account', [A, B], { ...before, ...over })).values()].map(
+        ({ landed }) => landed,
+      );
+    expect(await landedOf({ lostAt: SENT + 5_000 })).toEqual([true, false]);
+    // Its sender alone knows of the send, and not when it broke.
+    expect(await landedOf({})).toEqual([true, true]);
+    expect(await landedOf({ answerLost: false })).toEqual([false, false]);
+  });
+
   it('counts a record the org stamped alone when asked to, as one brought back', async () => {
     const back = { ...changed(A, '09:00:00'), SystemModstamp: '2026-12-30T10:00:20.000+0000' };
     const { org } = reading([back]);
@@ -80,11 +92,12 @@ describe('what someone changed between two sends', () => {
   it('asks who the sender is only for a change that may be its own, and once', async () => {
     const { org, asked } = reading([]);
     const own = ownTo(org);
-    expect(await own({ at: SENT, by: USER, own: false })).toBe(false);
+    const change = { at: SENT, by: USER, landed: false };
+    expect(await own({ ...change, own: false })).toBe(false);
     expect(await own(undefined)).toBe(false);
     expect(asked).toHaveLength(0);
-    expect(await own({ at: SENT, by: USER, own: true })).toBe(true);
-    expect(await own({ at: SENT, by: '005000000000002AAA', own: true })).toBe(false);
+    expect(await own({ ...change, own: true })).toBe(true);
+    expect(await own({ ...change, by: '005000000000002AAA', own: true })).toBe(false);
     expect(asked).toHaveLength(1);
   });
 });

@@ -129,6 +129,94 @@ describe('an update or a delete the network breaks', () => {
     expect([...another]).toEqual([]);
   });
 
+  describe('told of the records of a send whose answer was lost that the org holds as they were sent', () => {
+    const NAMED = { Name: 'By the run' };
+    /** The records told of an update of `ids` once `meanwhile` came between its two sends. */
+    async function toldOf(
+      ids: string[],
+      meanwhile: (records: Map<string, Row>) => void,
+      { drop = 'after', lacking = [] }: { drop?: Drop; lacking?: string[] } = {},
+    ): Promise<string[]> {
+      const org = new DroppingOrg(...ids.map((Id) => ({ Id, Name: 'Old' })));
+      org.drops = [drop];
+      org.lacking = lacking;
+      org.meanwhile = meanwhile;
+      const conn = await connectedTo(org);
+      const told: string[] = [];
+      const answers = await inItsOwnRun(async () => {
+        listensForChanges((_, theirs) => told.push(...theirs));
+        return accounts(conn).update(ids.map((Id) => ({ Id, ...NAMED })));
+      });
+      close?.();
+      close = undefined;
+      // Told or not, the record holds what it was sent, and is written no second time.
+      expect(answers.map(({ success }) => success)).toEqual(ids.map(() => true));
+      expect(ids.map((id) => org.records.get(id)?.['Name'])).toEqual(ids.map(() => NAMED.Name));
+      return told;
+    }
+    /** Someone gives `id` a value the call does not carry, `ms` from now. */
+    const phones =
+      (id: string, user: string, ms = LATER) =>
+      (records: Map<string, Row>) =>
+        void records.set(id, { ...records.get(id), Phone: 'By hand', ...changedOn(ms, user) });
+
+    it.each([
+      ['the user the run writes as', RUN_USER],
+      ['a colleague', COLLEAGUE],
+    ])('names the one %s gave another field meanwhile, and no other', async (_, user) => {
+      expect(await toldOf([A, B], phones(B, user))).toEqual([B]);
+      expect(await toldOf([B], phones(B, user))).toEqual([B]);
+    });
+
+    it('names a colleague’s whenever it came', async () => {
+      expect(await toldOf([A, B], phones(B, COLLEAGUE, 0))).toEqual([B]);
+    });
+
+    it('names none the org dates as it took the send', async () => {
+      expect(await toldOf([A, B], () => undefined)).toEqual([]);
+      expect(await toldOf([A], () => undefined, { lacking: ['LastModifiedById'] })).toEqual([]);
+    });
+
+    it('names none the org wrote together, still at it once the connection had broken, and the one changed after', async () => {
+      const itself = (ms: number) => (records: Map<string, Row>) => {
+        const later = changedOn(ms, RUN_USER);
+        for (const id of [A, B]) records.set(id, { ...records.get(id), ...later });
+      };
+      expect(await toldOf([A, B], itself(10_000))).toEqual([]);
+      const another = '001000000000003AAA';
+      const thenBy = (records: Map<string, Row>) => {
+        itself(10_000)(records);
+        phones(another, RUN_USER)(records);
+      };
+      expect(await toldOf([A, B, another], thenBy)).toEqual([another]);
+    });
+
+    it('names the one changed since where the org does not say by whom', async () => {
+      const lacking = ['LastModifiedById'];
+      expect(await toldOf([A, B], phones(B, RUN_USER), { lacking })).toEqual([B]);
+    });
+
+    it('names those someone gave the very values of the call, which never left', async () => {
+      const org = new DroppingOrg();
+      const conn = await connectedTo(org);
+      const sentAfter = (ms: number) =>
+        inItsOwnRun(async () => {
+          for (const Id of [A, B])
+            org.records.set(Id, { Id, ...NAMED, ...changedOn(ms, RUN_USER) });
+          const told: string[] = [];
+          listensForChanges((_, theirs) => told.push(...theirs));
+          const rows = [A, B].map((Id) => ({ Id, ...NAMED }));
+          await sentSince({ firstSentAt: Date.now() }, () => accounts(conn).update(rows));
+          expect(org.calls.filter((call) => call.startsWith('PATCH'))).toEqual([]);
+          return told;
+        });
+
+      // Of the very second it went, it may be the run's own, which made the records just before.
+      expect(await sentAfter(0)).toEqual([]);
+      expect(await sentAfter(LATER)).toEqual([A, B]);
+    });
+  });
+
   it('refuses one record someone changed, sent alone, under the same codes', async () => {
     const org = new DroppingOrg({ Id: A, Name: 'Acme' });
     org.drops = ['before'];

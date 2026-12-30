@@ -39,10 +39,13 @@ describe('a call the network broke', () => {
 
     await expect(sendUntilAnswered(send, { sameTwice: true, wait })).resolves.toBe('answered');
 
+    // When the one whose answer was lost broke, not the one that never left.
+    const { lostAt } = before[1];
+    expect(lostAt).toBeGreaterThanOrEqual(before[0].firstSentAt);
     expect(before).toEqual([
       { resends: 0, answerLost: false, firstSentAt: expect.any(Number), went: false },
-      { resends: 1, answerLost: true, firstSentAt: before[0].firstSentAt, went: true },
-      { resends: 2, answerLost: true, firstSentAt: before[0].firstSentAt, went: true },
+      { resends: 1, answerLost: true, firstSentAt: before[0].firstSentAt, lostAt, went: true },
+      { resends: 2, answerLost: true, firstSentAt: before[0].firstSentAt, lostAt, went: true },
     ]);
     expect(waited).toHaveLength(2);
     expect(waited[0]).toBeLessThanOrEqual(2_000);
@@ -56,7 +59,7 @@ describe('a call the network broke', () => {
     );
     expect(before).toMatchObject([
       { resends: 0, answerLost: false, firstSentAt: 1_000, went: true },
-      { resends: 1, answerLost: true, firstSentAt: 1_000, went: true },
+      { resends: 1, answerLost: true, firstSentAt: 1_000, lostAt: expect.any(Number), went: true },
     ]);
   });
 

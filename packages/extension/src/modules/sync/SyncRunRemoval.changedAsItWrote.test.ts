@@ -47,8 +47,11 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** A run of `rows`, whose first update drops as `drop` says, and what its own user does to B meanwhile. */
-async function cutRun(drop: Drop, byHand: Row) {
+/**
+ * A run of `rows`, whose first update drops as `drop` says, and what its own
+ * user does to B meanwhile; `took` says whether the run holds B written.
+ */
+async function cutRun(drop: Drop, byHand: Row, took = false) {
   const org = new DroppingOrg(...HELD);
   org.drops = [drop];
   org.meanwhile = (records) =>
@@ -83,7 +86,7 @@ async function cutRun(drop: Drop, byHand: Row) {
       [A, B].map((Id) => ({ Id, Phone: 'from the source', Description: 'New' })),
       200,
     );
-    expect(outcomes.map(({ success }) => success)).toEqual([true, false]);
+    expect(outcomes.map(({ success }) => success)).toEqual([true, took]);
     await recorder.end({ status: 'partial' });
     await recorder.flush();
   });
@@ -145,6 +148,27 @@ describe('the removal of a run cut as its own user edited what it wrote over', (
 
     expect([values(A), values(B)]).toEqual([BEFORE, BEFORE]);
     expect(result.restored).toMatchObject([{ restored: 2, keptChanged: 0 }]);
+  });
+
+  it('leaves one it wrote over whose fax they typed since, a field no call of the run carried', async () => {
+    const { run, target, values } = await cutRun('after', { Fax: 'By hand' }, true);
+    expect(run.changedAsItWrote).toEqual([B]);
+
+    const { result } = await removeSyncRun({
+      run,
+      org: target,
+      includeChanged: false,
+      runUserId: RUN_USER,
+      backups,
+      store: nodeSyncRunCreations(dir),
+    });
+
+    expect([values(A), values(B)]).toEqual([
+      BEFORE,
+      { Phone: 'from the source', Description: 'New' },
+    ]);
+    expect(result.status).toBe('partial');
+    expect(result.restored).toMatchObject([{ restored: 1, keptChanged: 1 }]);
   });
 
   it('says so before it writes anything', async () => {
