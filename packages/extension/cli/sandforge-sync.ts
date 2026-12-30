@@ -282,6 +282,7 @@ import {
 } from './stopSignals.js';
 import { dryRunExit, endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { lostSessionFirst } from './lostSession.js';
+import { syncCreatedJson, syncStoppedLines } from './syncDoneBefore.js';
 import { syncEndLines } from './syncEndLines.js';
 import { syncForGoodLines } from './syncForGoodLines.js';
 import {
@@ -440,7 +441,7 @@ import {
   type RunMute,
 } from '../src/modules/forge/AutomationMuteLease.js';
 import { removalStepsWithSweep, removalStepsWrites, type MutedAutomation } from '@sandforge/shared';
-import { SyncRunRefused } from '../src/modules/sync/SyncRunFailure.js';
+import { SyncRunFailure, SyncRunRefused } from '../src/modules/sync/SyncRunFailure.js';
 import {
   SWEEP_CLASS_FLAGS,
   automationHeldLines,
@@ -3460,12 +3461,22 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     if (!(err instanceof SyncRunRefused)) {
       await runFile?.end(ending);
       noteWritten();
-      if (runFilePath !== undefined && existsSync(runFilePath)) {
-        process.stderr.write(
-          `the run stopped on an error; what it created is kept in ${runFilePath}, and ` +
-            `--remove ${typedWord(runFilePath)} deletes it, and gives back what it wrote over\n`,
-        );
-      }
+      const stopped = syncStoppedLines(
+        kept,
+        {
+          source: args.source,
+          target: args.target,
+          ...(typed ? { targetOrgId: typed.id } : {}),
+          ...(saved ? { configId: config.id } : {}),
+          startedAt,
+          finishedAt: new Date().toISOString(),
+          ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}),
+          matchFields: syncMatchFieldsOf(config.objects),
+          runFile: runFilePath !== undefined && existsSync(runFilePath) ? runFilePath : undefined,
+        },
+        err instanceof SyncRunFailure ? err.result : undefined,
+      );
+      for (const line of stopped) process.stderr.write(`${saidLine(line)}\n`);
       throw err;
     }
     noteWritten();
@@ -3520,11 +3531,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   const lastWrittenAt = kept.lastWrittenAt();
   const firstWrittenAt = kept.firstWrittenAt();
   const lastWriteAt = kept.lastWriteAt();
-  const pauses = kept.pauses();
   const overwritten = kept.overwritten();
   const deleted = kept.deletions();
-  const lost = kept.broughtBackNoMore();
-  const relationsKept = kept.keptRelations();
   // The org's own id, so --remove takes the run back from it and no other,
   // whatever alias names it then.
   const targetOrgId =
@@ -3614,33 +3622,10 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
           ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}),
           // Its requests: what its gate priced, and what it sent.
           apiRequests: syncApiRequestsJson(gateCheck?.apiRequests, requestsSent()),
-          created: {
-            runId: kept.runId,
-            ...(lastWrittenAt ? { lastWrittenAt } : {}),
-            // When it first and last wrote, by this machine's clock: where
-            // the sweep of its removal starts and stops looking.
-            ...(firstWrittenAt ? { firstWrittenAt } : {}),
-            ...(lastWriteAt ? { lastWriteAt } : {}),
-            // When it was not writing since its last creation: --remove keeps
-            // what was changed then, and takes back what it wrote again.
-            ...(pauses ? { pauses } : {}),
-            // Its file, which --remove takes it back from too.
-            ...(keptInFile ? { runFile: keptInFile } : {}),
-            // The key each object matched on, written as read: --verify
-            // counts no address of it as one the run should have hidden.
+          created: syncCreatedJson(kept, {
             matchFields: syncMatchFieldsOf(config.objects),
-            objects: created,
-            // What it wrote over, by id, and the backup its values went to.
-            ...(overwritten.length > 0 ? { overwritten } : {}),
-            // Of all of them, those someone changed as it wrote: --remove keeps them.
-            ...kept.theirs(),
-            // What it deleted as the source had, by id: what --remove brings
-            // back from the recycle bin, and which of those it no longer can.
-            ...(deleted.length > 0 ? { deleted } : {}),
-            ...(lost.length > 0 ? { notComingBack: lost } : {}),
-            // Of relations of contacts among them, those it can make again.
-            ...(relationsKept ? { relationsKept } : {}),
-          },
+            runFile: keptInFile,
+          }),
           elapsedMs,
         },
         null,

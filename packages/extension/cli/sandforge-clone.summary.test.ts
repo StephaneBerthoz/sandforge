@@ -37,9 +37,12 @@ import { keepBesideItsJournal } from './clone/remove.js';
 import { runOfSummary } from './removal/sweepCli.js';
 import { interruptedLine, uncertainRetryAt } from './cloneTakeUp.js';
 import { ForgeRunStore, memoryRunFile } from '../src/modules/forge/ForgeRunStore.js';
+import { ForgeExecutor } from '../src/modules/forge/ForgeExecutor.js';
+import { keepPartialSummary } from '../src/modules/forge/interruptedRun.js';
 import { ForgeStops } from '../src/modules/forge/ForgeStops.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
 import { commandOf, typedWord } from './invocation.js';
+import { failureAnswer } from './jsonFailure.js';
 import { bulkJobSeconds } from '../src/core/engine/bulkJobCost.js';
 import type { InFlightJobUnderway } from '../src/modules/forge/ForgeInFlight.js';
 
@@ -506,6 +509,43 @@ describe('sandforge-clone --summary', () => {
     expect(kept.interrupted).toBe(true);
     expect(createdIn(kept)).toEqual(['Account']);
     expect(process.listenerCount('SIGTERM')).toBe(listening);
+  });
+
+  it('says what a clone an error ended had written, object by object, and what deletes it, on stderr and in its answer', async () => {
+    // Its journal was named as the run began, then the error under its stack:
+    // neither how much was in the target, nor what deleted it.
+    withOrgs();
+    const execute = ForgeExecutor.prototype.execute;
+    vi.spyOn(ForgeExecutor.prototype, 'execute').mockImplementation(async function (
+      this: ForgeExecutor,
+      ...args: Parameters<ForgeExecutor['execute']>
+    ) {
+      const done = await execute.apply(this, args);
+      const failed = new Error('SRC stopped answering');
+      keepPartialSummary(failed, done);
+      throw failed;
+    });
+    const path = join(dir, 'clone-summary.json');
+
+    await expect(main(argv('--json', '--summary', path))).rejects.toThrow('SRC stopped answering');
+
+    const said = printed.join('\n');
+    expect(said).toMatch(/Account.*\n(?:.*\n)*.*the clone stopped on an error; what it created/);
+    expect(said).toContain(`--remove ${typedWord(path)} deletes it; the same line with --resume `);
+    const answer = failureAnswer({ tool: 'sandforge-clone', exitCode: 1, stderr: said });
+    expect(answer.refused.code).toBe('FAILED');
+    expect(answer).toMatchObject({
+      error: 'SRC stopped answering',
+      result: { status: 'failure', successCount: 2 },
+      journal: expect.any(String),
+    });
+    expect(createdIn(answer)).toEqual(['Account', 'Contact']);
+    // The answer saved is what --remove reads, as the summary beside it is.
+    const read = parseRunSummary(JSON.stringify(answer));
+    expect('summary' in read && removalPlan(read.summary).map((o) => o.objectApiName)).toEqual([
+      'Contact',
+      'Account',
+    ]);
   });
 
   it('refuses --dry-run=true, the way a pipeline writes --dry-run=$DRY_RUN, before any org is reached', async () => {

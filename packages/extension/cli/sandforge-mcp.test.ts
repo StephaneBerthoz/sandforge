@@ -1484,6 +1484,55 @@ describe("sandforge-mcp: a script's answer", () => {
     await c.close();
   });
 
+  it('says how to take back a seed an error ended once it had written, and nothing of one that wrote nothing', async () => {
+    const failure = {
+      tool: 'sandforge-seed',
+      exitCode: 1,
+      refused: { code: 'FAILED', message: 'ENOSPC: no space left on device' },
+    };
+    const seed = async (answer: object) => {
+      const { run } = scripts(() => ({
+        code: 1,
+        stdout: JSON.stringify(answer),
+        stderr: 'ENOSPC: no space left on device\n',
+      }));
+      const c = client(run);
+      await c.initialized();
+      const seeded = await c.call('seed_run', {
+        org: 'DEV',
+        template: 'prebuilt-crm-starter',
+        dryRun: false,
+        confirm: 'DEV',
+      });
+      await c.close();
+      return seeded;
+    };
+    const result = {
+      status: 'failure',
+      objectResults: [{ objectApiName: 'Account', recordsCreated: 2 }],
+      totalRecordsCreated: 2,
+    };
+
+    const wrote = await seed({
+      ...failure,
+      target: 'DEV',
+      dryRun: false,
+      result,
+      runFile: '/j/seed-runs/r1.ndjson',
+    });
+
+    expect(wrote.isError).toBe(true);
+    expect(wrote.structuredContent).toMatchObject({
+      exitCode: 1,
+      refused: failure.refused,
+      answer: { result },
+    });
+    expect(textOf(wrote)).toContain(
+      'run_remove with module "seed" and run "/j/seed-runs/r1.ndjson" deletes what this run created.',
+    );
+    expect(textOf(await seed(failure))).not.toContain('run_remove');
+  });
+
   it('says how to take back a clone whose target went away part way, which exits as a failure', async () => {
     const { run } = scripts(() => ({
       code: 1,

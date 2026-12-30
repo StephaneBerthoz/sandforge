@@ -90,6 +90,7 @@ import {
   leftToTakeUp,
   setSinceLines,
   stoppedByJournal,
+  stoppedOnAnErrorLine,
   targetLostLine,
   uncertainRetryAt,
 } from './cloneTakeUp.js';
@@ -625,7 +626,7 @@ import { windowToVerify } from './clone/windowToVerify.js';
 import { writtenByThePlatform } from './clone/writtenByThePlatform.js';
 import { zeroObjectsFold } from './clone/zeroObjects.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
-import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
+import { noteDoneBefore, noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
 import { cloneErrorLines, sayPartialClone } from './clone/errorLines.js';
 import { orphanParentsCopiedLines } from './clone/orphanParentsCopiedLines.js';
 import { parentsLeftAloneLines } from './clone/parentsLeftAloneLines.js';
@@ -8474,7 +8475,14 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // kept for --remove before the failure is said.
     if (partial) {
       const said = { error: extractErrorMessage(err) };
-      keepSummary(runDocument(withRecordTypeCalls(partial), new Date(), said, 'failure'));
+      const document = runDocument(withRecordTypeCalls(partial), new Date(), said, 'failure');
+      keepSummary(document);
+      if (wrote && !args.dryRun) {
+        noteDoneBefore(document);
+        for (const line of summaryLines(partial, false, args.readCeiling)) say(line);
+        for (const line of leftAtTheStop(partial, args.target)) say(line);
+        say(stoppedOnAnErrorLine(args.summary, keptJournal()));
+      }
     }
     throw err;
   }

@@ -14,6 +14,7 @@ import {
   leftToTakeUp,
   removalNotKept,
   stoppedByJournal,
+  stoppedOnAnErrorLine,
   targetLostLine,
   type UnkeptSaid,
 } from './cloneTakeUp.js';
@@ -169,6 +170,25 @@ describe('how a clone whose rows were not all sent goes on', () => {
   it('leaves nothing to a run whose drafts stay so as it was asked, or that was refused records', () => {
     const errors = [{ ...orders, leftDraftAsAsked: true }, orders];
     expect(leftToTakeUp({ errors }, 'TGT', journal)).toEqual([]);
+  });
+});
+
+describe('a clone an error ended once it had written', () => {
+  it('names what deletes what it created, its summary when it keeps one, and what takes it up', () => {
+    const journal = '/runs/my clones/run-1.ndjson';
+
+    expect(stoppedOnAnErrorLine(undefined, journal)).toBe(
+      `the clone stopped on an error; what it created is kept in ${journal}, and --remove ` +
+        `${typedWord(journal)} deletes it; the same line with --resume ${typedWord(journal)} ` +
+        'writes what is left, and nothing twice',
+    );
+    expect(stoppedOnAnErrorLine('/tmp/clone.json', undefined)).toBe(
+      'the clone stopped on an error; what it created is kept in /tmp/clone.json, and --remove ' +
+        '/tmp/clone.json deletes it',
+    );
+    expect(stoppedOnAnErrorLine(undefined, undefined)).toContain(
+      'given that summary saved to a file (--json)',
+    );
   });
 });
 

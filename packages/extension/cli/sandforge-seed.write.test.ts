@@ -35,7 +35,14 @@ import {
   noteStorageWritten,
   uncountedWritesOf,
 } from '../src/modules/forge/storageWritten.js';
-import { main, seedInterruptedLine, seedWritePathOf } from './sandforge-seed.js';
+import {
+  main,
+  readRunSummary,
+  runOfSummary,
+  seedInterruptedLine,
+  seedWritePathOf,
+} from './sandforge-seed.js';
+import { failureAnswer } from './jsonFailure.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { ORG_REACTION_MOST } from '../src/modules/audit/orgReaction.js';
 import { SeedOrchestrator } from '../src/modules/seed/SeedOrchestrator.js';
@@ -859,7 +866,27 @@ describe('a seed from the command line', () => {
 
       await expect(main(argv(100, '--batch-size', '50', '--json'))).rejects.toThrow('ENOSPC');
 
-      expect(stderr.join('')).toContain('the seed stopped on an error');
+      const said = stderr.join('');
+      expect(said).toMatch(
+        /^ {2}Asset: 100 created\nthe seed stopped on an error; .* deletes it$/m,
+      );
+      // Under --json too, object by object, with the file its removal reads:
+      // the answer of the failure gave the error alone.
+      const answer = failureAnswer({ tool: 'sandforge-seed', exitCode: 1, stderr: said });
+      expect(answer).toMatchObject({
+        target: 'TGT',
+        targetOrgId: ORG_ID,
+        result: {
+          status: 'failure',
+          objectResults: [{ objectApiName: 'Asset', recordsCreated: 100 }],
+          totalRecordsCreated: 100,
+        },
+      });
+      // Saved, it is what --remove reads, as the summary of a run that ended is.
+      const read = readRunSummary(JSON.stringify(answer));
+      expect('summary' in read && runOfSummary(read.summary).created).toEqual([
+        { objectApiName: 'Asset', ids: expect.arrayContaining([expect.any(String)]) },
+      ]);
       expect(uncountedWritesOf(ORG_ID, 150, bytesOf)).toEqual({
         mb: (100 * 2) / 1024,
         runs: 1,

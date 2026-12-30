@@ -126,6 +126,7 @@ import type { AcceptedArgs } from './unreadCalls.js';
 import { runFileOf } from './runFileOf.js';
 import { removalRefusal, removalSummaryLines } from './syncRemovalLines.js';
 import { loadOrg, makeConn } from './sfSession.js';
+import { seedStoppedLines } from './seedDoneBefore.js';
 import { nothingToFill, optionalRules, rulesFromDescribe } from './seedObjectRules.js';
 export { rulesFromDescribe } from './seedObjectRules.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
@@ -3050,8 +3051,8 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
       .catch(keepFailed);
     // And is noted for the next storage gate of the target, as its file
     // keeps it: noted at the end alone, it was in the org and noted nowhere.
+    const created = (await runs?.get(runId).catch(() => undefined))?.created ?? [];
     if (!args.dryRun && storageOrgId !== undefined) {
-      const created = (await runs?.get(runId).catch(() => undefined))?.created ?? [];
       const ended: WriteRun = {
         action: 'seed_execute',
         module: 'seed',
@@ -3071,10 +3072,17 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
     // its lease refused after the take among them.
     await settleCheckpoint();
     if (runFilePath !== undefined && existsSync(runFilePath)) {
-      process.stderr.write(
-        `the seed stopped on an error; what it created is kept in ${runFilePath}, and ` +
-          `--remove ${typedWord(runFilePath)} deletes it\n`,
-      );
+      const run = {
+        target: args.target,
+        targetOrgId: storageOrgId,
+        seed,
+        startedAt,
+        ...theirs.kept,
+      };
+      const stopped = { ...run, finishedAt: new Date().toISOString(), runFile: runFilePath };
+      for (const line of seedStoppedLines(runId, stopped, created)) {
+        process.stderr.write(`${saidLine(line)}\n`);
+      }
     }
     throw err;
   }

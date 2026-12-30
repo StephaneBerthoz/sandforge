@@ -82,7 +82,7 @@ import {
 } from './scriptRunner.js';
 import { STOP_SIGNALS, onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
 import { holdOutputWhole } from './wholeOutput.js';
-import { refusalOfFailure } from './jsonFailureRead.js';
+import { refusalOfFailure, wroteBeforeAnError } from './jsonFailureRead.js';
 import { commandOf, nameOf, typedWord } from './invocation.js';
 import { journalDirOf } from './journalDir.js';
 import { CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY } from './relayWords.js';
@@ -4696,7 +4696,7 @@ function resultPartsOf(
     added.push(`${flag}, named above, ${typeof line === 'function' ? line(text) : line}`);
   }
   if (isAnswer) added.push(...after(answer));
-  else if (STOPPED.has(ran.code) || (journalOfAnswer(answer) && objectOf(answer).error)) {
+  else if (STOPPED.has(ran.code) || wroteBeforeAnError(answer)) {
     const back = after(answer);
     if (back.length > 0) {
       added.push(

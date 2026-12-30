@@ -33,4 +33,22 @@ describe('a failure’s answer read back', () => {
     expect(refusalOfFailure({ ...answer, exitCode: 1, refused, elapsedMs: 3 })).toEqual(refused);
     expect(refusalOfFailure({ ...answer, exitCode: 1, refused, result: {} })).toBeUndefined();
   });
+
+  it('gives that of a run an error ended once it had written, which says what it wrote beside', () => {
+    const refused = { code: 'FAILED', message: 'TotalRequests Limit exceeded.' };
+    const done = {
+      source: 'SRC',
+      target: 'DEV',
+      result: { status: 'failure', objectResults: [] },
+      created: { runFile: '/home/ci/.sandforge/sync-runs/a.ndjson', objects: [] },
+    };
+    const answer = failureAnswer(
+      { tool: 'sandforge-sync', exitCode: 1, stderr: `${refused.message}\n` },
+      [],
+      done,
+    );
+
+    expect(answer).toEqual({ tool: 'sandforge-sync', exitCode: 1, refused, ...done });
+    expect(refusalOfFailure(JSON.parse(JSON.stringify(answer)))).toEqual(refused);
+  });
 });

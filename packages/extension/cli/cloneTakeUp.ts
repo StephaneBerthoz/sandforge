@@ -210,6 +210,31 @@ export function interruptedLine(summaryPath: string | undefined): string {
         'created, and --remove deletes it, given that summary saved to a file (--json)';
 }
 
+/**
+ * The line of a clone an error ended once it had written: what deletes what it
+ * created, and what takes it up. The error alone was said, under its stack,
+ * and the journal was named only as the run began.
+ */
+export function stoppedOnAnErrorLine(
+  summaryPath: string | undefined,
+  journal: string | undefined,
+): string {
+  const kept = summaryPath ?? journal;
+  if (kept === undefined) {
+    return (
+      'the clone stopped on an error; the summary above says what it created, and --remove ' +
+      'deletes it, given that summary saved to a file (--json)'
+    );
+  }
+  return (
+    `the clone stopped on an error; what it created is kept in ${kept}, and ` +
+    `--remove ${typedWord(kept)} deletes it` +
+    (journal === undefined
+      ? ''
+      : `; the same line with --resume ${typedWord(journal)} writes what is left, and nothing twice`)
+  );
+}
+
 /** What there is to do in a terminal before a run stopped by `lost` goes on. */
 function firstOf(lost: unknown, target: string): string {
   const signIn = `"${signInLine(typedWord(target))}" signs in again, ${SANDBOX_HOST_WORDS}.`;

@@ -834,9 +834,31 @@ describe.skipIf(process.platform === 'win32')(
           /the run stopped on an error; what it created is kept in \S+, and --remove \S+ deletes it/,
         );
         expect(ran.stderr).not.toContain('refused (');
-        const { refused } = JSON.parse(ran.stdout) as {
+        const { refused, ...answer } = JSON.parse(ran.stdout) as {
           refused: { code: string; message: string };
+          created: { runFile: string };
         };
+        // What it had written, object by object, under the keys of a run's own
+        // summary, on stdout as on stderr: the answer named the reason alone,
+        // and a pipeline had to open the run's file to learn a record was in.
+        expect(answer).toMatchObject({
+          tool: 'sandforge-sync',
+          exitCode: 1,
+          targetOrgId: '00D000000000002AAA',
+          result: {
+            status: 'failure',
+            objectResults: [
+              { objectApiName: 'Account', processed: 1, success: 1, failed: 0 },
+              { objectApiName: 'Contact', success: 0, failed: 1 },
+            ],
+            totalSuccess: 1,
+          },
+          created: { objects: [{ objectApiName: 'Account', ids: ['001000000000009AAA'] }] },
+        });
+        expect(ran.stderr).toMatch(
+          /^ {2}Account: 1 processed, 1 succeeded, 0 failed, 0 skipped\n {2}Contact: 0 processed, 0 succeeded, 1 failed, 0 skipped\nthe run stopped on an error/m,
+        );
+        expect(ran.stderr).toContain(`--remove ${answer.created.runFile} deletes it`);
         expect(refused.code).toBe('FAILED');
         expect(refused.message).toMatch(
           /^SRC stopped taking the session this command was using: .* "sf org login web --alias SRC/,

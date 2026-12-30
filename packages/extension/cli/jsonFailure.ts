@@ -42,6 +42,10 @@
  * `at process.processTicksAndRejections (node:internal/…)`; on another stack,
  * the file the package ran from, under the user's home.
  *
+ * A run an error ended once it had written says beside it what it wrote, under
+ * the keys of its own summary (`noteDoneBefore`): the answer named the reason
+ * alone, and what was in the org had to be read from the run's file.
+ *
  * Every script and the dispatcher load this file as they start: it imports
  * nothing but Node's own modules and files that load no package either. The
  * answer is read back by `jsonFailureRead.ts`, which loads zod.
@@ -96,12 +100,22 @@ export type NotedCode =
   | RefusedOnTheWay
   | typeof ORG_TEMPORARILY_UNREACHABLE;
 
+/**
+ * What a run had done when an error ended it, each part under the key the
+ * summary of a run that went to its end says it under: its orgs, `result` with
+ * its counts object by object, and what its removal reads of what it created.
+ * Saved to a file, the answer is given to `--remove` as that summary is.
+ */
+export type DoneBefore = Readonly<Record<string, unknown>>;
+
 /** What stdout carries of a failure the command printed no JSON for. */
 export interface JsonFailure {
   /** The script, as the summaries of its runs name it: `sandforge-seed`. */
   tool: string;
   exitCode: number;
   refused: { code: string; message: string };
+  /** The parts of {@link DoneBefore}, of a run that had written. */
+  [part: string]: unknown;
 }
 
 /** A refusal a common helper noted: its code, and the words that show it was said. */
@@ -130,6 +144,14 @@ const notes: NotedRefusal[] = [];
 export function noteRefusal(code: NotedCode, message: string, ...alsoSaidAs: string[]): void {
   notes.push({ code, words: [message, ...alsoSaidAs] });
   if (notes.length > NOTES_KEPT) notes.shift();
+}
+
+/** What the run of this process had done when an error ended it; nothing of one that wrote nothing. */
+let doneBefore: DoneBefore | undefined;
+
+/** Note what a run had done, as an error ends it: its answer carries it beside the reason. */
+export function noteDoneBefore(done: DoneBefore): void {
+  doneBefore = done;
 }
 
 /** A refused line, as `refusedLine` writes it. */
@@ -280,16 +302,19 @@ function refusalOf(
  *
  * @param stderr - What the run said on stderr, its end at least.
  * @param noted - The refusals noted, the last one last; this process's own by default.
+ * @param done - What the run had done; this process's own by default.
  */
 export function failureAnswer(
   run: { tool: string; exitCode: number; stderr: string },
   noted: readonly NotedRefusal[] = notes,
+  done: DoneBefore | undefined = doneBefore,
 ): JsonFailure {
   const { code, message } = refusalOf(run.exitCode, run.stderr, noted);
   return {
     tool: run.tool,
     exitCode: run.exitCode,
     refused: { code, message: withoutRecordIds(message).replace(LOCAL_PATH, A_LOCAL_PATH) },
+    ...done,
   };
 }
 
