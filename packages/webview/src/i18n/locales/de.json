@@ -7057,6 +7057,7 @@
       "retryRest": "Rest schreiben",
       "retryHint": "Führt diesen Klon erneut in dieselbe Org aus: Was er nicht geschrieben hat, wird geschrieben und mit dem verknüpft, was er geschrieben hat; das wird kein zweites Mal geschrieben",
       "retryAsDefault": "Aufgezeichnet, bevor Läufe die Auswahl neben ihrer Konfiguration behielten: Von hier aus wiederholt, kopiert er keine Datei, schaltet keine Automatisierung stumm und ersetzt personenbezogene Daten mit den Standardmethoden.",
+      "retryAsDefaultAsIs": "Aufgezeichnet, bevor Läufe die Auswahl neben ihrer Konfiguration behielten: Von hier aus wiederholt, kopiert er keine Datei und schaltet keine Automatisierung stumm. Personenbezogene Daten kopiert er so, wie die Quelle sie enthält, wie beim ersten Mal.",
       "retryOrgGone": "Die Org, aus der dieser Lauf gelesen hat, oder die, in die er geschrieben hat, ist nicht mehr registriert: Fügen Sie sie auf der Seite Organisationen erneut hinzu, um den Rest auszuführen.",
       "reuseHint": "Füllt das Formular mit den Einstellungen dieses Laufs. Orgs werden nicht wiederhergestellt — wählen Sie sie aus und starten Sie dann die Ermittlung.",
       "noConfig": "Vor der Speicherung von Konfigurationen aufgezeichnet — es gibt nichts zu übernehmen.",

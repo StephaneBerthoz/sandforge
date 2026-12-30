@@ -7057,6 +7057,7 @@
       "retryRest": "Gravar o restante",
       "retryHint": "Executa este clone de novo na mesma org: o que ele não gravou é gravado, vinculado ao que ele gravou, que não é gravado uma segunda vez",
       "retryAsDefault": "Registrada antes de as execuções guardarem as escolhas feitas ao lado da configuração: executada de novo daqui, ela não copia nenhum arquivo, não silencia nenhuma automação e substitui os dados pessoais pelos métodos padrão.",
+      "retryAsDefaultAsIs": "Registrada antes de as execuções guardarem as escolhas feitas ao lado da configuração: executada de novo daqui, ela não copia nenhum arquivo e não silencia nenhuma automação. Ela copia os dados pessoais como a origem os guarda, como da primeira vez.",
       "retryOrgGone": "A org que esta execução leu, ou a em que ela gravou, não está mais registrada: adicione-a de novo na página Organizações para executar o que falta.",
       "reuseHint": "Preenche o formulário com os ajustes desta execução. As orgs não são restauradas — escolha-as e inicie a descoberta.",
       "noConfig": "Registrada antes de as configurações serem guardadas — não há nada a preencher.",

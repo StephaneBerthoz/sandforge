@@ -677,7 +677,13 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
                 data-testid={retryHintId}
                 className="text-[10px] text-text-secondary"
               >
-                {t(orgsHere ? 'forge.history.retryAsDefault' : 'forge.history.retryOrgGone')}
+                {t(
+                  !orgsHere
+                    ? 'forge.history.retryOrgGone'
+                    : entry.config?.anonymizePII
+                      ? 'forge.history.retryAsDefault'
+                      : 'forge.history.retryAsDefaultAsIs',
+                )}
               </p>
             )}
             {rewoundOf(entry)}

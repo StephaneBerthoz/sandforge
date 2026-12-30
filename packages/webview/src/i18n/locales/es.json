@@ -7057,6 +7057,7 @@
       "retryRest": "Escribir el resto",
       "retryHint": "Vuelve a ejecutar este clon en la misma org: lo que no escribió se escribe, vinculado a lo que sí escribió, que no se escribe una segunda vez",
       "retryAsDefault": "Registrada antes de que las ejecuciones guardaran lo elegido junto a su configuración: ejecutada de nuevo desde aquí, no copia ningún archivo, no silencia ninguna automatización y sustituye los datos personales con los métodos predeterminados.",
+      "retryAsDefaultAsIs": "Registrada antes de que las ejecuciones guardaran lo elegido junto a su configuración: ejecutada de nuevo desde aquí, no copia ningún archivo ni silencia ninguna automatización. Copia los datos personales tal como los tiene el origen, igual que la primera vez.",
       "retryOrgGone": "La org que leyó esta ejecución, o aquella en la que escribió, ya no está registrada: vuelva a añadirla en la página Organizaciones para ejecutar lo que queda.",
       "reuseHint": "Rellena el formulario con los ajustes de esta ejecución. Las orgs no se restauran: elíjalas y luego inicie el descubrimiento.",
       "noConfig": "Registrada antes de que se guardaran las configuraciones: no hay nada que rellenar.",

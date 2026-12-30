@@ -7057,6 +7057,7 @@
       "retryRest": "Write the rest",
       "retryHint": "Runs this clone again into the same org: what it did not write is written, linked to what it did write, which is not written a second time",
       "retryAsDefault": "Recorded before runs kept the choices made beside their configuration: run again from here, it copies no file, mutes no automation and replaces personal data by the default methods.",
+      "retryAsDefaultAsIs": "Recorded before runs kept the choices made beside their configuration: run again from here, it copies no file and mutes no automation. It copies personal data as the source holds it, as the run did.",
       "retryOrgGone": "The org this run read, or the one it wrote to, is no longer registered: add it again on the Organizations page to run what is left of it.",
       "reuseHint": "Refills the form with this run's settings. Orgs are not restored — pick them, then start discovery.",
       "noConfig": "Recorded before run configurations were kept — nothing to refill.",

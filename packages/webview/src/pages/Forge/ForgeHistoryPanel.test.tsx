@@ -2108,12 +2108,33 @@ describe('ForgeHistoryPanel — running the failures of a run again', () => {
     expect(retry()?.textContent).toBe('Write the rest');
   });
 
-  it('says what the retry of a run recorded without its choices goes without', () => {
-    show([{ ...PARTIAL, choices: undefined }]);
-    const hint = screen.getByTestId('forge-history-retry-hint-forge-record');
-    expect(hint.textContent).toContain('copies no file, mutes no automation');
-    expect(retry()?.getAttribute('aria-describedby')).toBe(hint.id);
-  });
+  // The retry goes with the run's own Anonymize box: said of every run, the
+  // default methods were promised over names and emails it then copied.
+  it.each([
+    [
+      true,
+      'it copies no file, mutes no automation and replaces personal data by the default methods.',
+    ],
+    [
+      false,
+      'it copies no file and mutes no automation. It copies personal data as the source holds ' +
+        'it, as the run did.',
+    ],
+  ])(
+    'says what the retry of a run recorded without its choices does, anonymized: %s',
+    (anonymizePII, does) => {
+      const config = { ...PARTIAL.config!, anonymizePII };
+      show([{ ...PARTIAL, config, choices: undefined }]);
+      const hint = screen.getByTestId('forge-history-retry-hint-forge-record');
+      expect(hint.textContent).toBe(
+        'Recorded before runs kept the choices made beside their configuration: run again from ' +
+          `here, ${does}`,
+      );
+      expect(retry()?.getAttribute('aria-describedby')).toBe(hint.id);
+      fireEvent.click(retry()!);
+      expect(sent('forge:execute')?.payload).toMatchObject({ config: { anonymizePII } });
+    },
+  );
 
   it('says why there is none while an org of the run is not registered', () => {
     useOrgStore.getState().setOrgs([developerOrg({ id: 'src-org', alias: 'SRC' })]);
