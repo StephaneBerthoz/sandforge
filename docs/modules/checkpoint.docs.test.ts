@@ -40,6 +40,9 @@ const CLI = source('packages/extension/cli/sandforge-checkpoint.ts');
 const PANEL_HOST = source('packages/extension/cli/panelHost.ts');
 const BEFORE_RUN_CLI = source('packages/extension/cli/beforeRunCheckpoint.ts');
 const SETTLED_JOBS = source('packages/extension/src/modules/sync/settledJobs.ts');
+const UNREAD_CLASSIFICATION = source(
+  'packages/extension/src/core/precheck/unreadClassification.ts',
+);
 const BEFORE_RUN = source('packages/extension/src/modules/checkpoint/beforeRunCheckpoint.ts');
 const DEFAULTS = source('packages/shared/src/constants/defaults.ts');
 const STORE = source(`${MODULE_DIR}/OrgCheckpointStore.ts`);
@@ -128,6 +131,10 @@ function flagsRead(): Set<string> {
   // Shared with every command that takes a person's word on a job, and named by its constant.
   const job = /export const ACCEPT_UNREAD_JOB = '(--[a-z-]+)';/.exec(SETTLED_JOBS)?.[1];
   if (job && table.includes('ACCEPT_UNREAD_JOB')) read.add(job);
+  const unread = /export const ACCEPT_UNREAD_CLASSIFICATION = '(--[a-z-]+)';/.exec(
+    UNREAD_CLASSIFICATION,
+  )?.[1];
+  if (unread && table.includes('ACCEPT_UNREAD_CLASSIFICATION')) read.add(unread);
   // `--help` is read before the table, by every command and none.
   if (CLI.includes("if (args.includes('--help') || args.includes('-h')) {")) read.add('--help');
   return read;

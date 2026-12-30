@@ -938,7 +938,8 @@ JSON (--json), one value on stdout:
 replay ends as a Frozen load ends: 0 its dry run said, or the replay done and verified; 1 refused
 before it wrote (REPLAY_SAME_ORG, REPLAY_REAL_DATA, REPLAY_COPY_UNKNOWN, REPLAY_TOO_MANY,
 REPLAY_NOTHING, a target refused, what it runs or sends unanswered, what DataOps masked or erased
-since not accepted: REWIND_PREDATES_ERASURE; with --yes, a sandbox marked Staging without
+since not accepted: REWIND_PREDATES_ERASURE, objects it masks whose classification no org gave:
+CLASSIFICATION_UNREAD; with --yes, a sandbox marked Staging without
 --accept-staging: STAGING_UNCONFIRMED; with --again, records of the replays before it
 someone changed since: REPLACE_LEAVES_RECORDS) or failed; 2 a bad line or a question with no
 terminal; 3 done with records refused or left, or its verification PARTIAL.

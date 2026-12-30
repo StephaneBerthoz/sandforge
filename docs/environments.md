@@ -2151,7 +2151,9 @@ or an exported file whose key the variable keyEnv names. The plan resolves it to
 of this machine, which the replay writes from; one it does not find blocks the apply.
 A checkpoint DataOps masked or erased its org after blocks it too, as does a person it erased from
 the org the replay goes into, the fields and objects named, unless the resource's
-accept: { unmask: true } or accept: { erased: true } takes it, reviewed.
+accept: { unmask: true } or accept: { erased: true } takes it, reviewed. So does an object it masks
+although neither the checkpoint nor the org it goes into says how its fields are classified in
+Setup, unless accept: { unreadClassification: [Contact] } names it.
 
 A seed relation may draw its parents from the records another resource created:
 parents: { from: <resource>.<Object> }. They are read from that resource's own run, handed to
