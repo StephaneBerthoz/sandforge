@@ -12,6 +12,7 @@ import { SeedCloneHandler } from './SeedCloneHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../../modules/sync/DataSync.js';
+import { callsOutIn } from '../../modules/sync/callsOut.js';
 import {
   SEED_RUNS_DIR,
   nodeSeedRunCreations,
@@ -1242,6 +1243,29 @@ describe('SeedCloneHandler — the second pass', () => {
         .map((line) => JSON.parse(line) as Record<string, unknown>);
       expect(lines.at(-2)).toMatchObject({ object: 'Account', created: [inTarget(ACME)] });
       expect(lines.at(-1)).toHaveProperty('end');
+    });
+
+    it('notes the update of the second pass while it is out, for a rewind of the org to wait for', async () => {
+      orgWithAccountsAndContacts();
+      const rows = {
+        Account: [{ Id: ACME, Name: 'Acme', Key_Contact__c: DOE }],
+        Contact: [{ Id: DOE, LastName: 'Doe', AccountId: ACME }],
+      };
+      sourceRows(rows);
+      targetGivesIds(rows);
+      let seen: unknown[] = [];
+      targetUpdate.mockImplementation(async () => {
+        seen = callsOutIn('tgt-org');
+        throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+      });
+
+      await previewed(ACCOUNTS_AND_CONTACTS);
+      await handler.handle(runOf(ACCOUNTS_AND_CONTACTS));
+
+      const update = { by: 'seed', doing: 'update', objectApiName: 'Account', rows: 1 };
+      expect(seen).toEqual([expect.objectContaining(update)]);
+      // No answer says what the org did of it: the org may run it still.
+      expect(callsOutIn('tgt-org')).toEqual([expect.objectContaining(update)]);
     });
 
     it('keeps none of the records the clone linked to, the target holding them before', async () => {

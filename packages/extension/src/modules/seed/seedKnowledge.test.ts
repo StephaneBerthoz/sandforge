@@ -29,6 +29,7 @@ import {
   type KnowledgeOrg,
   type SeedKnowledgeDeps,
 } from './seedKnowledge';
+import { callsOutIn } from '../sync/callsOut';
 import { removeSyncRun } from '../sync/SyncRunRemoval';
 import { RULE_WORDS, RULE_WORDS_SAID } from '../../test/refusalSaid';
 import {
@@ -302,6 +303,37 @@ describe('seedKnowledge', () => {
       })
       .sort();
     expect(linked).toEqual(expected);
+  });
+
+  it('notes each publication and each call of links while it is out, for a rewind of the org to wait for', async () => {
+    const org = scenarioOrg();
+    const compiled = await compiledFor(org);
+    const seen = new Set<string>();
+    const noting =
+      <Args extends unknown[], Answer>(call: (...args: Args) => Answer) =>
+      (...args: Args): Answer => {
+        for (const { by, doing, objectApiName, rows } of callsOutIn('tgt-org')) {
+          seen.add(`${by} ${doing} ${objectApiName} ${rows}`);
+        }
+        return call(...args);
+      };
+    const slow = slowly(org);
+    const watched: KnowledgeOrg = {
+      query: (soql) => slow.query(soql),
+      request: noting((request: Parameters<KnowledgeOrg['request']>[0]) => slow.request(request)),
+      sobject: (name) => {
+        const { create } = slow.sobject(name);
+        return { create: noting(create) };
+      },
+    };
+
+    await seeded(org, compiled, { org: watched });
+
+    expect([...seen]).toEqual([
+      `seed update ${ARTICLE_VERSION_OBJECT} 1`,
+      `seed insert ${CASE_ARTICLE} 20`,
+    ]);
+    expect(callsOutIn('tgt-org')).toEqual([]);
   });
 
   it('leaves nothing of the run in the org once removed, the links going with their cases, though publishing and linking dated the articles after the last insert', async () => {

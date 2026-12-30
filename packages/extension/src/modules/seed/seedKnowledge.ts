@@ -49,6 +49,7 @@ import { onOneLine } from '../../core/common/onOneLine.js';
 import { refusalWords } from '../../core/common/refusalWords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
+import { sendNoted } from '../sync/callsOut.js';
 import type { SeedRowsWritten } from './SeedOrchestrator.js';
 import type { SeedRunRecorder } from './SeedRunCreations.js';
 
@@ -169,10 +170,10 @@ export interface SeedKnowledgeDeps {
   org: KnowledgeOrg;
   plan: SeedKnowledgePlan;
   /**
-   * Where the run keeps what it writes: each call dated as one of its writes.
-   * Without it, as for a run nothing keeps, the calls are made all the same.
+   * Where the run keeps what it writes: each call dated as one of its writes,
+   * and noted while it is out. Without it, as for a run nothing keeps, the calls are made all the same.
    */
-  journal?: Pick<SeedRunRecorder, 'wroteAgain'>;
+  journal?: Pick<SeedRunRecorder, 'wroteAgain' | 'callsOut'>;
   /** The run's cancel: looked at before each call, what is left unsent then named. */
   signal?: AbortSignal;
 }
@@ -267,7 +268,11 @@ async function publish(
       continue;
     }
     try {
-      await publishArticleVersion(deps.org, versionId);
+      await sendNoted(
+        deps.journal?.callsOut,
+        { doing: 'update', objectApiName: ARTICLE_VERSION_OBJECT, rows: 1 },
+        () => publishArticleVersion(deps.org, versionId),
+      );
       step.done++;
     } catch (err: unknown) {
       step.notDone.push({ key, reason: `Left a draft: ${extractErrorMessage(err)}` });
@@ -344,9 +349,17 @@ async function link(
     }
     let answer: unknown;
     try {
-      answer = await deps.org.sobject(CASE_ARTICLE).create(
-        call.map(({ caseId, articleId }) => ({ CaseId: caseId, KnowledgeArticleId: articleId })),
-        { headers: recordWriteHeaders() },
+      answer = await sendNoted(
+        deps.journal?.callsOut,
+        { doing: 'insert', objectApiName: CASE_ARTICLE, rows: call.length },
+        () =>
+          deps.org.sobject(CASE_ARTICLE).create(
+            call.map(({ caseId, articleId }) => ({
+              CaseId: caseId,
+              KnowledgeArticleId: articleId,
+            })),
+            { headers: recordWriteHeaders() },
+          ),
       );
     } catch (err: unknown) {
       const reason = `Not linked: ${extractErrorMessage(err)}`;

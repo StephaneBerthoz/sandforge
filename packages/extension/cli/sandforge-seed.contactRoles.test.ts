@@ -21,6 +21,7 @@ vi.mock('./sandforge-clone.js', async (original) => ({
 import { makeConn } from './sfSession.js';
 import { main } from './sandforge-seed.js';
 import { readSeedDryRun, seedDryRunCount } from './env/kinds/seed.js';
+import { callsOutIn, type CallOut } from '../src/modules/sync/callsOut.js';
 import { MADE_BY_THE_RUN, answerContactRoles } from '../src/test/contactRoleReads.js';
 
 /*
@@ -31,6 +32,8 @@ import { MADE_BY_THE_RUN, answerContactRoles } from '../src/test/contactRoleRead
  * primary, with no role. Before the run linked the role it generated to it,
  * the opportunity held the role of its contact twice.
  */
+
+const TARGET_ORG = '00D000000000002AAA';
 
 const field = (name: string, type = 'string', extra: Record<string, unknown> = {}) => ({
   name,
@@ -87,6 +90,8 @@ function roleWritingSandbox() {
   const held: Array<{ objectApiName: string; record: Row }> = [];
   const sent: Array<{ objectApiName: string; records: Array<Record<string, unknown>> }> = [];
   const updated: Array<Record<string, unknown>> = [];
+  /** The calls noted as out while each update ran. */
+  const outAtUpdate: CallOut[][] = [];
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
   const idOf = (objectApiName: string) =>
     `${PREFIX[objectApiName] ?? 'a0X'}${String(made++).padStart(12, '0')}AAA`;
@@ -122,6 +127,7 @@ function roleWritingSandbox() {
       },
       update: async (records: Array<Record<string, unknown>>) => {
         updated.push(...records);
+        outAtUpdate.push(callsOutIn(TARGET_ORG));
         return records.map((record) => {
           const found = held.find((h) => h.record.Id === record['Id']);
           if (found) Object.assign(found.record, record);
@@ -135,7 +141,7 @@ function roleWritingSandbox() {
     }),
     query: async (soql: string) => {
       if (soql.includes('FROM Organization')) {
-        return page([{ Id: '00D000000000002AAA', IsSandbox: true }]);
+        return page([{ Id: TARGET_ORG, IsSandbox: true }]);
       }
       const roles = answerContactRoles(
         soql,
@@ -152,7 +158,7 @@ function roleWritingSandbox() {
   };
   vi.mocked(makeConn).mockReturnValue(conn as unknown as Connection);
   const rolesHeld = () => held.filter((h) => h.objectApiName === 'OpportunityContactRole');
-  return { sent, updated, rolesHeld };
+  return { sent, updated, outAtUpdate, rolesHeld };
 }
 
 const rule = (fieldApiName: string, ruleType: string, config: Record<string, unknown>) => ({
@@ -269,6 +275,16 @@ describe('sandforge-seed and the contact role the platform writes with an opport
       IsPrimary: true,
     });
     expect(sandbox.sent.map((call) => call.objectApiName)).toEqual(['Contact', 'Opportunity']);
+    // Noted while it is out, as its inserts are: a rewind of the org waits for it.
+    expect(sandbox.outAtUpdate).toEqual([
+      [
+        expect.objectContaining({
+          by: 'seed',
+          doing: 'update',
+          objectApiName: 'OpportunityContactRole',
+        }),
+      ],
+    ]);
     expect(sandbox.updated).toEqual([
       { Id: sandbox.rolesHeld()[0].record.Id, Role: 'Decision Maker' },
     ]);

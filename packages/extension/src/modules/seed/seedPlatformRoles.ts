@@ -37,6 +37,7 @@ import {
   type SaveErrorDetail,
 } from '../../core/common/existingRecordMatch.js';
 import { refusalReadsOf, type RefusalReads } from '../forge/stages/refusalReads.js';
+import { sendNoted, type CallsOut } from '../sync/callsOut.js';
 import { relationsOfADryRun } from './seedDirectRelations.js';
 import type { Connection } from 'jsforce';
 import type { InsertResult } from './SeedOrchestrator';
@@ -384,8 +385,14 @@ export function writtenByThePlatformLine(
  * The target's reads and update, as a seed's run asks them of `conn`, the
  * panel's connection or the command line's: a read of every page, what a
  * refused row has it asked, an update that answers record by record.
+ *
+ * @param callsOut - The run's calls while they are out: each update is noted
+ *   as its inserts are.
  */
-export function seedTargetOf(conn: Connection): {
+export function seedTargetOf(
+  conn: Connection,
+  callsOut?: CallsOut,
+): {
   readTarget: SoqlQuery;
   refusalReads: RefusalReads;
   update: UpdateFn;
@@ -396,9 +403,14 @@ export function seedTargetOf(conn: Connection): {
     update: async (_orgId, objectApiName, records) => {
       // With the headers of every write of a seed: duplicate rules waived,
       // the target's assignment rules off.
-      const answered: unknown = await conn
-        .sobject(objectApiName)
-        .update(records, { allOrNone: false, headers: recordWriteHeaders() });
+      const answered: unknown = await sendNoted(
+        callsOut,
+        { doing: 'update', objectApiName, rows: records.length },
+        () =>
+          conn
+            .sobject(objectApiName)
+            .update(records, { allOrNone: false, headers: recordWriteHeaders() }),
+      );
       const answers = (Array.isArray(answered) ? answered : [answered]) as Array<
         { success?: boolean; errors?: unknown[] } | undefined
       >;

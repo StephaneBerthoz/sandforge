@@ -2884,7 +2884,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
             return dryRoles.update(orgId, objectApiName, records);
           },
         }
-      : seedTargetOf(conn)),
+      : seedTargetOf(conn, kept?.callsOut)),
     seed,
     locale,
     signal: stop.signal,

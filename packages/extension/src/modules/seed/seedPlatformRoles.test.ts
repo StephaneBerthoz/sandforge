@@ -12,6 +12,7 @@ import {
   madeWithItsOpportunity,
   rolesMadeAlikeWords,
 } from '../../core/common/platformRecords.js';
+import { CallsOut, callsOutIn } from '../sync/callsOut.js';
 import { MADE_BY_THE_RUN, RUN_USER, secondsAfterItWentIn } from '../../test/contactRoleReads.js';
 
 const OPP = '006000000000001AAA';
@@ -318,5 +319,30 @@ describe('seedTargetOf', () => {
     expect(answers[1].success).toBe(false);
     expect(answers[1].error).toContain('FIELD_CUSTOM_VALIDATION_EXCEPTION');
     expect(answers[1].error).toContain('A role is set by the account team.');
+  });
+
+  it('notes each update while it is out, for a rewind of the org to wait for', async () => {
+    const orgId = '00D000000000001AAA';
+    let seen: unknown[] = [];
+    const update = async (records: unknown[]) => {
+      seen = callsOutIn(orgId);
+      return records.map(() => ({ success: true }));
+    };
+    const target = seedTargetOf(
+      { sobject: () => ({ update }) } as unknown as Connection,
+      new CallsOut({ orgId, runId: 'run', by: 'seed' }),
+    );
+
+    await target.update(orgId, 'OpportunityContactRole', [{ Id: PLATFORM_ROLE, Role: 'Champion' }]);
+
+    expect(seen).toEqual([
+      expect.objectContaining({
+        by: 'seed',
+        doing: 'update',
+        objectApiName: 'OpportunityContactRole',
+        rows: 1,
+      }),
+    ]);
+    expect(callsOutIn(orgId)).toEqual([]);
   });
 });

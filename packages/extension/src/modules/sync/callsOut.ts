@@ -249,6 +249,15 @@ export interface CallNoted {
   answered(): void;
 }
 
+/** Send a call, noted in `callsOut` while it is out, for a run that notes its calls. */
+export function sendNoted<Answer>(
+  callsOut: CallsOut | undefined,
+  call: CallGoing,
+  send: () => Promise<Answer>,
+): Promise<Answer> {
+  return callsOut ? callsOut.through(call, send) : send();
+}
+
 /**
  * The calls of one run, noted as they go. A note that cannot be written is
  * said once in the log, and the run goes on: what waits for the call then

@@ -65,8 +65,8 @@ describe('writesNotedIn', () => {
     ],
     [
       'publishArticle',
-      [ORG, 'an id'],
-      { doing: 'update', objectApiName: 'KnowledgeArticleVersion', rows: 1 },
+      [ORG, 'Knowledge__kav', { Id: 'an id' }],
+      { doing: 'update', objectApiName: 'Knowledge__kav', rows: 1 },
     ],
     [
       'bulkWriteRecords',

@@ -1,10 +1,15 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { SeedOpsHandler } from './SeedOpsHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import type { SeedExecutionResult } from '@sandforge/shared';
 import { DEFAULT_ROBUSTNESS_CONFIG } from '@sandforge/shared';
 import type { SeedOrchestratorDependencies } from '../../modules/seed/SeedOrchestrator.js';
 import { contactRolesSoql } from '../../core/common/platformRecords.js';
+import { nodeSeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
+import { callsOutIn } from '../../modules/sync/callsOut.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -15,6 +20,9 @@ import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 
 const mockGetConn = vi.mocked(getJsforceConnection);
+
+/** Where the runs are kept. */
+let storage: string;
 
 /*
  * The panel's seed reads the contact roles the platform writes with the
@@ -111,7 +119,9 @@ async function captureDeps(deps: HandlerDeps): Promise<SeedOrchestratorDependenc
     timestamp: Date.now(),
     payload: { orgId: 'org-1', template: seedTemplate(), dryRun: false },
   });
-  await new SeedOpsHandler(deps).handle(msg);
+  const handler = new SeedOpsHandler(deps);
+  handler.setRunCreations(nodeSeedRunCreations(storage));
+  await handler.handle(msg);
   if (!captured) throw new Error('seed:execute never reached the orchestrator factory');
   return captured;
 }
@@ -119,12 +129,20 @@ async function captureDeps(deps: HandlerDeps): Promise<SeedOrchestratorDependenc
 describe('SeedOpsHandler — the contact roles the platform writes with the opportunities', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    storage = mkdtempSync(join(tmpdir(), 'sandforge-seed-roles-'));
+  });
+  afterEach(() => {
+    rmSync(storage, { recursive: true, force: true });
   });
 
   it('reads the roles through the target and updates the one linked record by record', async () => {
     const role = { Id: '00K000000000001AAA', OpportunityId: '006000000000001AAA' };
     const query = vi.fn(async () => ({ done: true, totalSize: 1, records: [role] }));
-    const update = vi.fn(async () => [{ success: true, id: role.Id }]);
+    let out: unknown[] = [];
+    const update = vi.fn(async () => {
+      out = callsOutIn('org-1');
+      return [{ success: true, id: role.Id }];
+    });
     const create = vi.fn();
     mockGetConn.mockResolvedValue({
       query,
@@ -146,5 +164,14 @@ describe('SeedOpsHandler — the contact roles the platform writes with the oppo
       allOrNone: false,
       headers: { 'Sforce-Duplicate-Rule-Header': 'allowSave=true', 'Sforce-Auto-Assign': 'FALSE' },
     });
+    // Noted while it is out, as its inserts are: a rewind of the org waits for it.
+    expect(out).toEqual([
+      expect.objectContaining({
+        by: 'seed',
+        doing: 'update',
+        objectApiName: 'OpportunityContactRole',
+      }),
+    ]);
+    expect(callsOutIn('org-1')).toEqual([]);
   });
 });

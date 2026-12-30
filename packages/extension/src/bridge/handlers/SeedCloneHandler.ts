@@ -66,6 +66,7 @@ import {
   objectsToOffer,
   type CloneListedObject,
 } from '../../modules/seed/cloneFields.js';
+import { sendNoted, type CallsOut } from '../../modules/sync/callsOut.js';
 import { keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import { CloneReferenceLinker } from '../../modules/seed/CloneReferenceLinker.js';
@@ -2826,6 +2827,7 @@ export class SeedCloneHandler implements DomainHandler {
               targetConn,
               targetOrgId: parsed.targetOrgId,
               splitting,
+              callsOut: kept?.callsOut,
               stopped: () => abortController.signal.aborted,
               report: (step) => {
                 sendOperationProgress(
@@ -3438,6 +3440,8 @@ function leaveForTheSecondPass(
  * @param input.splitting - The clone's sizes and smaller calls, which its
  *   records went by: a call a limit of the target's automation refuses goes
  *   again smaller.
+ * @param input.callsOut - The clone's calls while they are out: each update is
+ *   noted as its inserts are, for a rewind of the org to wait for.
  * @param input.stopped - Whether the clone was cancelled, asked before each
  *   call: the pass sends none after it, and counts what it left.
  */
@@ -3447,6 +3451,7 @@ async function fillOwedLookups(input: {
   targetConn: Awaited<ReturnType<typeof getJsforceConnection>>;
   targetOrgId: string;
   splitting: LimitSplitting;
+  callsOut: CallsOut | undefined;
   stopped: () => boolean;
   report: (step: string) => void;
 }): Promise<CloneSecondPass> {
@@ -3456,12 +3461,15 @@ async function fillOwedLookups(input: {
     pendingFkUpdates: owed,
     remapper: input.idMap,
     updateRecords: async (_orgId, objectApiName, records) => {
-      const answer = await targetConn
-        .sobject(objectApiName)
-        .update(records as unknown as Array<{ Id: string }>, {
-          allowRecursive: true,
-          headers: recordWriteHeaders(),
-        });
+      const answer = await sendNoted(
+        input.callsOut,
+        { doing: 'update', objectApiName, rows: records.length },
+        () =>
+          targetConn.sobject(objectApiName).update(records as unknown as Array<{ Id: string }>, {
+            allowRecursive: true,
+            headers: recordWriteHeaders(),
+          }),
+      );
       return (Array.isArray(answer) ? answer : [answer]).map((result, index) => {
         const id = records[index]?.['Id'];
         return {

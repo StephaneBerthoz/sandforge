@@ -12,9 +12,6 @@
 import type { BulkWriteRecordsOptions } from '../forge/ForgeExecutor.js';
 import type { CallDoing, CallGoing, CallsOut } from './callsOut.js';
 
-/** The object an article is published through. */
-const ARTICLE_VERSION = 'KnowledgeArticleVersion';
-
 /** A write sent as `(orgId, objectApiName, rows)`. */
 const rowsSent =
   (doing: CallDoing) =>
@@ -24,23 +21,22 @@ const rowsSent =
     rows: (rows as readonly unknown[]).length,
   });
 
+/** A write of one record, sent as `(orgId, objectApiName, record)`. */
+const rowSent =
+  (doing: CallDoing) =>
+  ([, objectApiName]: readonly unknown[]): CallGoing => ({
+    doing,
+    objectApiName: objectApiName as string,
+    rows: 1,
+  });
+
 /** What each write does to the records it is sent; the Bulk API jobs are {@link jobNoted}'s. */
 const DOES: ReadonlyMap<PropertyKey, (args: readonly unknown[]) => CallGoing> = new Map([
   ['insertRecords', rowsSent('insert')],
   ['updateRecords', rowsSent('update')],
   ['deleteRecords', rowsSent('delete')],
-  [
-    'insertFile',
-    ([, objectApiName]: readonly unknown[]): CallGoing => ({
-      doing: 'insert',
-      objectApiName: objectApiName as string,
-      rows: 1,
-    }),
-  ],
-  [
-    'publishArticle',
-    (): CallGoing => ({ doing: 'update', objectApiName: ARTICLE_VERSION, rows: 1 }),
-  ],
+  ['insertFile', rowSent('insert')],
+  ['publishArticle', rowSent('update')],
 ]);
 
 /** A write of the run, whose first argument names its org. */
