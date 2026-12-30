@@ -12761,8 +12761,8 @@
       "action": "Removed from SandForge only: add the same org again on the Organizations page, then resume — the run checks it is the org it wrote to. Refreshed or replaced, it holds none of what the run wrote: run the clone again from Review into the org as it is now."
     },
     "resumeChanged": {
-      "explanation": "This run would now be set up otherwise than the part it resumes: the clone on the page, or the sandforge.forge.maxRecordsPerObject setting, changed since it stopped. Nothing was written.",
-      "action": "Put the setting back, or retry the run instead: a retry reads the clone again and links what this run wrote."
+      "explanation": "This run would now be set up otherwise than the part it resumes: the clone on the page, or the sandforge.forge.maxRecordsPerObject setting, changed since it stopped, or the org it reads was refreshed or replaced since. Nothing was written.",
+      "action": "Put the setting back, or retry the run instead: a retry reads the clone again and links what this run wrote. With the org it reads refreshed or replaced, delete the records this run created, in History, then run the clone again."
     },
     "resumeTargetUnread": {
       "explanation": "The target could not be read for the insert calls the run had under way when it stopped: taken up without them, the run would write those calls' records a second time. Nothing was written.",

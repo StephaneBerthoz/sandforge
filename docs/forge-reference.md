@@ -544,8 +544,8 @@ journal names, not by when it began — a record whose creation date the run
 copied from its source, older than the run, by its system stamp — or, later,
 by when a Bulk API job it had
 closed as it stopped ended, as the org dated it: the job wrote after the run. Resume is refused, writing nothing, when the org the run wrote to was
-refreshed or replaced since, or is no longer registered; when the clone on
-the page, or `sandforge.forge.maxRecordsPerObject`, changed since it stopped;
+refreshed or replaced since, or is no longer registered; when the org it
+reads was refreshed or replaced since; when the clone on the page, or `sandforge.forge.maxRecordsPerObject`, changed since it stopped;
 and when its records were deleted, or it was resumed already. Each part is a
 run of the history of its own, with what it created and its own removal; what
 one part's removal makes the org date anew among the other parts' records —

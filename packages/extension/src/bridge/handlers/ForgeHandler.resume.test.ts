@@ -1040,6 +1040,57 @@ describe('a run taken up where it stopped', () => {
     });
   });
 
+  describe('from a sandbox refreshed since', () => {
+    /** What the panel saw of the refresh: at `detectedAt`, the source answered as another org. */
+    const refreshedAt = (detectedAt: string) =>
+      ({
+        organizationIdOf: (id: string) => (id === 'src-org' ? REFRESHED_ORG : undefined),
+        refreshesOf: (id: string) =>
+          id === 'src-org' ? [{ detectedAt, organizationId: REFRESHED_ORG }] : [],
+      }) as unknown as HandlerDeps['sandboxRefreshes'];
+
+    it('refuses to take up the run, which would write on from another org than it read', async () => {
+      const { stopped } = await cancelledRun();
+      const { handler, execute } = windowRunning(async () => DONE);
+
+      deps.sandboxRefreshes = refreshedAt(new Date(Date.now() + 60_000).toISOString());
+      await send(handler, 'wv-source', 'forge:resume-run', { forgeId: stopped.forgeId });
+
+      expect(execute).not.toHaveBeenCalled();
+      expect(refusal('wv-source')).toMatchObject({ code: 'RESUME_CHANGED' });
+      expect(refusal('wv-source')?.message).toContain('UAT is no longer the org this run read');
+      expect(refusal('wv-source')?.message).toContain(
+        'delete the records it created (Forge → History), then run the clone again',
+      );
+    });
+
+    it('takes up a run begun since, whose journal names the Id the source answers with', async () => {
+      deps.sandboxRefreshes = refreshedAt('2026-01-01T00:00:00.000Z');
+      const { stopped } = await cancelledRun();
+      expect([...files.values()].join('')).toContain(`"sourceSalesforceOrgId":"${REFRESHED_ORG}"`);
+      const { handler, execute } = windowRunning(async () => DONE);
+
+      await send(handler, 'wv-since', 'forge:resume-run', { forgeId: stopped.forgeId });
+
+      await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+      expect(refusal('wv-since')).toBeUndefined();
+    });
+
+    it('takes up a run whose journal, of an earlier version, does not say which org it read', async () => {
+      const { stopped } = await cancelledRun();
+      for (const [file, text] of files) {
+        files.set(file, text.replace(/"sourceSalesforceOrgId":"[^"]*",/, ''));
+      }
+      const { handler, execute } = windowRunning(async () => DONE);
+
+      deps.sandboxRefreshes = refreshedAt(new Date(Date.now() + 60_000).toISOString());
+      await send(handler, 'wv-earlier', 'forge:resume-run', { forgeId: stopped.forgeId });
+
+      await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+      expect(refusal('wv-earlier')).toBeUndefined();
+    });
+  });
+
   it('refuses to take it up set up otherwise: another read ceiling, or another clone on the page', async () => {
     const { stopped } = await cancelledRun();
     const { handler, execute } = windowRunning(async () => DONE);

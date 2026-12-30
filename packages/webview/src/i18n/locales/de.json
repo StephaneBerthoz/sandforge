@@ -12761,8 +12761,8 @@
       "action": "Nur aus SandForge entfernt: Fügen Sie dieselbe Org auf der Seite Organisationen erneut hinzu und setzen Sie dann fort — der Lauf prüft, dass es die Org ist, in die er geschrieben hat. Aktualisiert oder ersetzt, enthält sie nichts von dem, was der Lauf geschrieben hat: Führen Sie den Klon erneut über die Überprüfung in die Org aus, wie sie jetzt ist."
     },
     "resumeChanged": {
-      "explanation": "Dieser Lauf wäre jetzt anders eingerichtet als der Teil, den er fortsetzt: Der Klon auf der Seite oder die Einstellung sandforge.forge.maxRecordsPerObject hat sich geändert, seit er stoppte. Es wurde nichts geschrieben.",
-      "action": "Setzen Sie die Einstellung zurück, oder wiederholen Sie den Lauf stattdessen: Eine Wiederholung liest den Klon erneut und verknüpft, was dieser Lauf geschrieben hat."
+      "explanation": "Dieser Lauf wäre jetzt anders eingerichtet als der Teil, den er fortsetzt: Der Klon auf der Seite oder die Einstellung sandforge.forge.maxRecordsPerObject hat sich geändert, seit er stoppte, oder die Org, aus der er liest, wurde seitdem aktualisiert oder ersetzt. Es wurde nichts geschrieben.",
+      "action": "Setzen Sie die Einstellung zurück, oder wiederholen Sie den Lauf stattdessen: Eine Wiederholung liest den Klon erneut und verknüpft, was dieser Lauf geschrieben hat. Wurde die Org, aus der er liest, aktualisiert oder ersetzt, löschen Sie unter Verlauf die von diesem Lauf erstellten Datensätze und führen Sie dann den Klon erneut aus."
     },
     "resumeTargetUnread": {
       "explanation": "Die Ziel-Org konnte nicht nach den Einfügeaufrufen gelesen werden, die der Lauf beim Stopp offen hatte: Ohne sie fortgesetzt, würde der Lauf die Datensätze dieser Aufrufe ein zweites Mal schreiben. Es wurde nichts geschrieben.",

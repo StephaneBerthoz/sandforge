@@ -12761,8 +12761,8 @@
       "action": "Seulement retirée de SandForge : ajoutez de nouveau la même org depuis la page Organisations, puis reprenez — l'exécution vérifie que c'est bien l'org où elle a écrit. Rafraîchie ou remplacée, elle ne contient rien de ce que l'exécution a écrit : relancez le clonage depuis la revue dans l'org telle qu'elle est aujourd'hui."
     },
     "resumeChanged": {
-      "explanation": "Cette exécution serait maintenant configurée autrement que la partie qu'elle reprend : le clonage affiché sur la page, ou le paramètre sandforge.forge.maxRecordsPerObject, a changé depuis son arrêt. Rien n'a été écrit.",
-      "action": "Remettez le paramètre, ou relancez plutôt l'exécution : une relance relit le clonage et rattache ce que cette exécution a écrit."
+      "explanation": "Cette exécution serait maintenant configurée autrement que la partie qu'elle reprend : le clonage affiché sur la page, ou le paramètre sandforge.forge.maxRecordsPerObject, a changé depuis son arrêt, ou l'org qu'elle lit a été rafraîchie ou remplacée depuis. Rien n'a été écrit.",
+      "action": "Remettez le paramètre, ou relancez plutôt l'exécution : une relance relit le clonage et rattache ce que cette exécution a écrit. Si l'org qu'elle lit a été rafraîchie ou remplacée, supprimez, dans l'Historique, les enregistrements créés par cette exécution, puis relancez le clonage."
     },
     "resumeTargetUnread": {
       "explanation": "L'org cible n'a pas pu être lue pour les appels d'insertion que l'exécution avait en cours à son arrêt : reprise sans eux, l'exécution écrirait une seconde fois les enregistrements de ces appels. Rien n'a été écrit.",

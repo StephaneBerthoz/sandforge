@@ -7125,6 +7125,20 @@ export class ForgeHandler implements DomainHandler {
       );
       return;
     }
+    // The org it reads, held to the same: refreshed since, it answers with
+    // other records than those the run copied the first part of.
+    const { sourceOrgId, sourceSalesforceOrgId } = head;
+    const read = { keptId: sourceSalesforceOrgId, startedAt: found.startedAt };
+    if (wroteToAnotherOrg(this.deps, sourceOrgId, read)) {
+      const source = orgDisplayName(this.deps.orgManager.getOrg(sourceOrgId), sourceOrgId);
+      refuse(
+        RESUME_CHANGED,
+        `${source} is no longer the org this run read — refreshed or replaced since: the rest would ` +
+          `come from another org than what it wrote; ${RERUN_INSTEAD}`,
+        targetOrgId,
+      );
+      return;
+    }
     const { graph, config, anonymizationRules } = head.startedWith;
     // Held to the rule of a clone of the whole org before anything else is
     // asked of it, and refused on the record as every other resume is: the
@@ -7197,8 +7211,10 @@ export class ForgeHandler implements DomainHandler {
     ceiling: number,
   ): ForgeRunResumeHead {
     const targetSalesforceOrgId = organizationIdNowOf(this.deps, config.targetOrgId);
+    const sourceSalesforceOrgId = organizationIdNowOf(this.deps, config.sourceOrgId);
     return {
       sourceOrgId: config.sourceOrgId,
+      ...(sourceSalesforceOrgId ? { sourceSalesforceOrgId } : {}),
       fingerprint: this.setupFingerprintOf(graph, config, anonymizationRules, ceiling),
       ...(targetSalesforceOrgId ? { targetSalesforceOrgId } : {}),
       startedWith: { graph, config, ...(anonymizationRules ? { anonymizationRules } : {}) },

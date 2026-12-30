@@ -12761,8 +12761,8 @@
       "action": "Só removida do SandForge: adicione de novo a mesma org na página Organizações e retome — a execução confere que é a org em que gravou. Atualizada ou substituída, ela não contém nada do que a execução gravou: execute a clonagem de novo a partir da revisão na org como ela está agora."
     },
     "resumeChanged": {
-      "explanation": "Esta execução ficaria agora configurada de outra forma que a parte que ela retoma: a clonagem da página, ou a configuração sandforge.forge.maxRecordsPerObject, mudou desde que ela parou. Nada foi gravado.",
-      "action": "Restaure a configuração, ou repita a execução: uma repetição lê a clonagem de novo e vincula o que esta execução gravou."
+      "explanation": "Esta execução ficaria agora configurada de outra forma que a parte que ela retoma: a clonagem da página, ou a configuração sandforge.forge.maxRecordsPerObject, mudou desde que ela parou, ou a org que ela lê foi atualizada ou substituída desde então. Nada foi gravado.",
+      "action": "Restaure a configuração, ou repita a execução: uma repetição lê a clonagem de novo e vincula o que esta execução gravou. Se a org que ela lê foi atualizada ou substituída, exclua em Histórico os registros que esta execução criou e execute a clonagem de novo."
     },
     "resumeTargetUnread": {
       "explanation": "Não foi possível ler a org de destino para as chamadas de inserção que a execução tinha em andamento quando parou: retomada sem elas, a execução gravaria pela segunda vez os registros dessas chamadas. Nada foi gravado.",
