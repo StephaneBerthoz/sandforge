@@ -488,7 +488,10 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
       }
     };
     if (args.store === undefined) {
-      configurationUnknown = mappingsUnknownWords(run, ownOptionWords('--store'));
+      configurationUnknown = mappingsUnknownWords(
+        { run, runFile: file },
+        ownOptionWords('--store'),
+      );
       if (beside) await pairsAt(beside, 'VS Code');
     } else {
       const config = new SyncConfigStore(

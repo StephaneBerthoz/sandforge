@@ -284,6 +284,24 @@ describe('sandforge-sync --remove of a run of the Sync page, given its file', ()
     expect(stderr).not.toContain('--store');
   });
 
+  it("sends to no page of a pipeline's run an earlier version made in a terminal, whose file names its org as a page's does", async () => {
+    const journal = process.env['SANDFORGE_JOURNAL_DIR'] ?? '';
+    const made = await keepPageSyncRun(journal, {
+      runId: 'pipeline-1',
+      sourceOrgId: fakeId('00D', 1),
+      targetOrgId: ORG_ID,
+      created: { Contact: [MADE] },
+    });
+
+    await run('--remove', made.file, '--target', 'TGT', '--json');
+
+    expect(exited).toBe(0);
+    expect(stderr).toContain('its store was not given');
+    expect(stderr).not.toContain('Sync page');
+    rmSync(made.file, { force: true });
+    rmSync(made.file.replace('.ndjson', '.removal.json'), { force: true });
+  });
+
   it('says before it writes that a masking stopped in VS Code is not told, in its preview too', async () => {
     const said = 'a masking of TGT left stopped in VS Code is not told of the values given back';
     await run('--remove', file, '--target', 'TGT', '--preview', '--json');

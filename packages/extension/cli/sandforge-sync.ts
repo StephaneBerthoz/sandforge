@@ -4135,9 +4135,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       ? savedConfigStore(args.store)
       : undefined;
     if (!configs?.isSaved(subject.configId)) {
-      process.stderr.write(
-        `${saidLine(notInStoreLine(subject.run, subject.configId, args.store))}\n`,
-      );
+      process.stderr.write(`${saidLine(notInStoreLine(subject, subject.configId, args.store))}\n`);
       process.exit(2);
     }
   }
@@ -4189,7 +4187,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             org: target,
           }),
         changedWords: (objects) => [
-          ...maskingsUntoldLines(run, kept.kept, args.target),
+          ...maskingsUntoldLines(subject, kept.kept, args.target),
           ...again,
           ...notToldApartLines(subject, { objects }, args, argv.slice(2)),
         ],
@@ -4457,7 +4455,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     org: dates.reading(removalOrg(conn, 'sandforge sync --remove')),
   });
   for (const line of maskingsAheadLines(maskingsAhead, args.target)) say(line);
-  for (const line of maskingsUntoldLines(run, kept.kept, args.target)) say(line);
+  for (const line of maskingsUntoldLines(subject, kept.kept, args.target)) say(line);
   if (args.sweep) {
     say(
       "before them, a sweep deletes what the target's automation made for the run, as the " +
@@ -4716,7 +4714,11 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   }
   const took = outcome.result.objects.some((o) => o.deleted + o.alreadyGone > 0);
   if (subject.configId !== undefined && !configs && took) {
-    const untoldStore = configurationUntoldLine(run, subject.configId, ownOptionWords('--store'));
+    const untoldStore = configurationUntoldLine(
+      subject,
+      subject.configId,
+      ownOptionWords('--store'),
+    );
     if (untoldStore !== undefined) process.stderr.write(`${saidLine(untoldStore)}\n`);
   }
   const { readWhole, filesForgotten } = outcome.result;
