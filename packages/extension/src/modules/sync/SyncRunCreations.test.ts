@@ -1026,6 +1026,32 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
       expect((await store.list()).map((run) => run.runId)).toEqual(['new', 'old-kept']);
     });
 
+    it('tells of a run removed with nothing left before the soft bound drops it, its file still there', async () => {
+      const { files, deps } = memoryDisk();
+      const seeding = new SyncRunCreations(deps);
+      await seedRun(seeding, 'old-settled', '2026-10-01T00:00:00.000Z', 40, true);
+      await seedRun(seeding, 'old-kept', '2026-10-02T00:00:00.000Z', 40, false);
+      const told: Array<{ runId: string; filed: boolean }> = [];
+      const onDropped = vi.fn();
+      const store = new SyncRunCreations({
+        ...deps,
+        maxBytes: 1_500,
+        hardMaxBytes: 100_000,
+        onDropped,
+        onSettled: async ({ runId }) => {
+          told.push({ runId, filed: [...files.keys()].some((file) => file.includes(runId)) });
+        },
+      });
+
+      const recorder = store.recorder(start('new', '2026-10-14T00:00:00.000Z'));
+      recorder.note('Account', [fakeId('001', 1)]);
+      await recorder.flush();
+
+      expect(told).toEqual([{ runId: 'old-settled', filed: true }]);
+      expect(onDropped).not.toHaveBeenCalled();
+      expect((await store.list()).map((run) => run.runId)).toEqual(['new', 'old-kept']);
+    });
+
     it('drops the oldest runs whatever they hold past the hard bound, never the one beginning', async () => {
       const { deps } = memoryDisk();
       const seeding = new SyncRunCreations(deps);

@@ -110,6 +110,7 @@ describe('the Seed runs the bound on their files dropped', () => {
 
     expect((await index.find('op-1'))?.runId).toBe('op-1');
     expect((await index.find('op-2'))?.runId).toBe('op-2');
+    expect((await index.all()).map((entry) => entry.runId)).toEqual(['op-1', 'op-2']);
   });
 
   it('reads past a line it cannot read, and the latest line of a run noted twice', async () => {

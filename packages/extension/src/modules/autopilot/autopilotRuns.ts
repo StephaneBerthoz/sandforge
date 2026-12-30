@@ -24,8 +24,14 @@ import { leftOfRun } from '../sync/syncEarlierCopies.js';
 import {
   nodeSyncRunCreations,
   type SyncRunCreations,
+  type SyncRunCreationsDeps,
   type SyncRunKept,
 } from '../sync/SyncRunCreations.js';
+import {
+  autopilotRunDropped,
+  autopilotRunsDropped,
+  type AutopilotRunDropped,
+} from './autopilotRunsDropped.js';
 
 /** The directory, under the extension's storage or the command line's, that the runs' files go in. */
 export const AUTOPILOT_RUNS_DIR = 'autopilot-runs';
@@ -33,9 +39,30 @@ export const AUTOPILOT_RUNS_DIR = 'autopilot-runs';
 /** Who a run's file says ran it, where a Sync run names its configuration. */
 export const AUTOPILOT_RUN = 'sandforge-autopilot';
 
-/** The runs kept under `storagePath`. */
-export function autopilotRuns(storagePath: string): SyncRunCreations {
-  return nodeSyncRunCreations(storagePath, AUTOPILOT_RUNS_DIR);
+/**
+ * The runs kept under `storagePath`. One the bound on their files drops is
+ * named in the index of the dropped runs, with what it left.
+ *
+ * @param onDropped - Told of a run dropped while the org still holds records of it.
+ * @param bounds - The bounds of the files, unless they are a Sync store's.
+ */
+export function autopilotRuns(
+  storagePath: string,
+  onDropped?: (dropped: AutopilotRunDropped) => void,
+  bounds: Pick<SyncRunCreationsDeps, 'maxBytes' | 'hardMaxBytes'> = {},
+): SyncRunCreations {
+  const index = autopilotRunsDropped(storagePath);
+  return nodeSyncRunCreations(
+    storagePath,
+    AUTOPILOT_RUNS_DIR,
+    (run) => {
+      void index.note(run);
+      const dropped = autopilotRunDropped(run);
+      if (dropped) onDropped?.(dropped);
+    },
+    undefined,
+    { ...bounds, onSettled: (run) => index.note(run) },
+  );
 }
 
 /** An Autopilot run as it begins. */

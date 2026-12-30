@@ -763,6 +763,11 @@ export class ExtensionHandlers {
     this.autopilotHandler.setStorage(store.storagePath);
   }
 
+  /** Who is told of an Autopilot run whose file was dropped, its records still in its org. */
+  setAutopilotRunDropped(onDropped: Parameters<AutopilotHandler['setRunDropped']>[0]): void {
+    this.autopilotHandler.setRunDropped(onDropped);
+  }
+
   /**
    * Inject the file-backed store of what each Seed run created, kept whole
    * for its removal from the run's results or the list of earlier seeds — the

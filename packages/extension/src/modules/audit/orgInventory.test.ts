@@ -1916,6 +1916,34 @@ describe('readOrgInventory: the Autopilot copies', () => {
     expect(rows).toEqual([]);
     expect(notTracked).toHaveLength(1);
   });
+
+  it('leaves out one whose file went once its records were deleted, and names what is left of one dropped before', async () => {
+    const line = (runId: string, left: object[]): string =>
+      `${JSON.stringify({
+        runId,
+        targetOrgId: ORG,
+        startedAt: '2026-12-03T15:00:00.000Z',
+        droppedAt: '2026-12-20T15:00:00.000Z',
+        left,
+      })}\n`;
+    writeFileSync(
+      join(journal, 'autopilot-runs-dropped.ndjson'),
+      line('settled', []) + line('held', [{ objectApiName: 'Contact', count: 2 }]),
+    );
+    const objects = ['Account', 'Contact'].map((objectApiName) => ({
+      objectApiName,
+      created: 3,
+      updated: 0,
+      deleted: 0,
+      failed: 0,
+    }));
+    const settled = autopilotEntry({ operationId: 'settled' });
+    const held = autopilotEntry({ id: 'b', operationId: 'held', objects });
+
+    const { notTracked } = await read({ trail: [settled, held] });
+
+    expect(notTracked).toMatchObject([{ objects: [{ objectApiName: 'Contact', created: 3 }] }]);
+  });
 });
 
 describe('readOrgInventory: what no store keeps, and what does not read', () => {

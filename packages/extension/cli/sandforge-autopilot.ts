@@ -59,6 +59,7 @@ import {
   type SecondCopyArgs,
 } from './secondCopyAsk.js';
 import { countInTargetOver } from '../src/core/common/earlierCopies.js';
+import { autopilotRunDroppedWords } from '../src/modules/autopilot/autopilotRunsDropped.js';
 import {
   AutopilotRunKeeper,
   autopilotRuns,
@@ -1527,7 +1528,9 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   // The records the last run between the two orgs copied that are still in the
   // target, which this one makes again: said nowhere, the same line given
   // twice left two of each.
-  const runs = autopilotRuns(journalDirOf());
+  const runs = autopilotRuns(journalDirOf(), (dropped) =>
+    log(autopilotRunDroppedWords(dropped, commandOf('cleanup'))),
+  );
   const sourceOrgId = sourceSession.orgId ?? args.source;
   const { earlierCopies, earlierRunsUnread } = await earlierAutopilotCopies(
     runs,

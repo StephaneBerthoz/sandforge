@@ -373,6 +373,11 @@ export class AutopilotHandler implements DomainHandler {
     this.again.setStorage(storagePath);
   }
 
+  /** Who is told of a run whose file was dropped though its org still holds records of it. */
+  setRunDropped(onDropped: NonNullable<AutopilotSecondRun['onDropped']>): void {
+    this.again.onDropped = onDropped;
+  }
+
   /**
    * Another reader of the target's automation than the handler's own: a run's
    * gate counts the emails the target's flows send as the plan's records go in.

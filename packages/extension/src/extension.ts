@@ -51,7 +51,7 @@ import {
   registerTokenBudgetReset,
   wireBudgetReporting,
 } from './composition/aiComposition';
-import { applyLateServices } from './composition/lateServices';
+import { applyLateServices, type LateServices } from './composition/lateServices';
 import { registerModuleCommands } from './composition/commandsComposition';
 import { registerLinkHandler } from './composition/linkHandler';
 import { bringsWhatsNew, homeOnSidePanelShown, openOnStartup } from './composition/startupOpen';
@@ -371,6 +371,19 @@ export function activate(context: vscode.ExtensionContext): void {
       logger.warn(message);
       void vscode.window.showWarningMessage(message);
     };
+  /** The same of an Autopilot run, whose store the handlers make. */
+  const autopilotRunDropped: LateServices['autopilotRunDropped'] = (dropped) => {
+    const target = orgManager.getOrg(dropped.targetOrgId);
+    const message = vscode.l10n.t(
+      'SandForge: the record of an Autopilot run started {0} in {1}, whose {2} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. What it left is kept without its ids: this line lists every record created there since that day, its own among them, and deletes nothing: {3}',
+      dropped.startedAt,
+      orgDisplayName(target, dropped.targetOrgId),
+      dropped.left.reduce((sum, { count }) => sum + count, 0),
+      panelCleanupLine(dropped, target),
+    );
+    logger.warn(message);
+    void vscode.window.showWarningMessage(message);
+  };
   // What each Sync run creates, kept beside them as the run writes it.
   const syncRunCreations = nodeSyncRunCreations(
     context.globalStorageUri.fsPath,
@@ -407,6 +420,7 @@ export function activate(context: vscode.ExtensionContext): void {
     backupRecordStore,
     syncRunCreations,
     seedRunCreations,
+    autopilotRunDropped,
   });
   // Replays operations queued on transport failure once connectivity returns
   // (the queue drains on the offline→online probe transition).

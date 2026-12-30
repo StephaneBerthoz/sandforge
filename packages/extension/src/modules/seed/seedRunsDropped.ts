@@ -117,6 +117,12 @@ export class SeedRunsDropped {
     return (await this.read()).reverse().find((entry) => entry.runId === runId);
   }
 
+  /** Every run it names, the latest last, once the writes under way are done. */
+  async all(): Promise<SeedRunDropped[]> {
+    await this.writes;
+    return this.read();
+  }
+
   private async read(): Promise<SeedRunDropped[]> {
     let text: string;
     try {

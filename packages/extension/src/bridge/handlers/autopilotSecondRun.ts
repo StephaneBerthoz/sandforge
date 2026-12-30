@@ -13,6 +13,10 @@ import {
   earlierAutopilotCopies,
   type EarlierRunsTold,
 } from '../../modules/autopilot/autopilotRuns.js';
+import {
+  autopilotRunDroppedWords,
+  type AutopilotRunDropped,
+} from '../../modules/autopilot/autopilotRunsDropped.js';
 import type { SchemaScanResult } from '../../modules/autopilot/SchemaScanner.js';
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import type { HandlerDeps } from './HandlerTypes.js';
@@ -37,6 +41,9 @@ export class AutopilotSecondRun {
   private storagePath: string | undefined;
   private store: SyncRunCreations | undefined;
 
+  /** Told of a run whose file the bound dropped though the org still holds records of it; the log is, whoever else is. */
+  onDropped?: (dropped: AutopilotRunDropped) => void;
+
   constructor(private readonly deps: Pick<HandlerDeps, 'log' | 'orgManager' | 'orgRegistry'>) {}
 
   /** The folder the extension keeps its runs under: without it, none is kept or looked for. */
@@ -47,7 +54,10 @@ export class AutopilotSecondRun {
 
   private get runs(): SyncRunCreations | undefined {
     if (this.storagePath === undefined) return undefined;
-    this.store ??= autopilotRuns(this.storagePath);
+    this.store ??= autopilotRuns(this.storagePath, (dropped) => {
+      this.deps.log(`[WARN] ${autopilotRunDroppedWords(dropped, 'npx sandforge cleanup')}`);
+      this.onDropped?.(dropped);
+    });
     return this.store;
   }
 

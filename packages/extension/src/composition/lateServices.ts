@@ -64,6 +64,8 @@ export interface LateServices {
    * be taken back after the window that ran it was reloaded.
    */
   seedRunCreations?: SeedRunCreations;
+  /** Told of an Autopilot run whose file was dropped, its records still in its org. */
+  autopilotRunDropped?: Parameters<ExtensionHandlers['setAutopilotRunDropped']>[0];
 }
 
 /**
@@ -82,4 +84,5 @@ export function applyLateServices(handlers: ExtensionHandlers, late: LateService
   handlers.setBackupRecordStore(late.backupRecordStore);
   if (late.syncRunCreations) handlers.setSyncRunCreations(late.syncRunCreations);
   if (late.seedRunCreations) handlers.setSeedRunCreations(late.seedRunCreations);
+  if (late.autopilotRunDropped) handlers.setAutopilotRunDropped(late.autopilotRunDropped);
 }

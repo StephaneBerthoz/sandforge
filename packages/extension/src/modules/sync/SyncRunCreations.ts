@@ -142,6 +142,12 @@ export interface SyncRunCreationsDeps {
    */
   onDropped?: (run: SyncRunKept) => void;
   /**
+   * Told of a run the soft bound is about to drop, its removals having left
+   * nothing of it, before its file goes: a run named by another history too
+   * reads there, once its file is gone, as one nothing was ever kept of.
+   */
+  onSettled?: (run: SyncRunKept) => Promise<void> | void;
+  /**
    * The folder every run recorded here keeps its saved configuration in, as
    * an absolute path, when they all keep it in one: a pipeline's runs from
    * the command line, in its store. Named in the head of each
@@ -168,6 +174,7 @@ export interface SyncRunCreationsDeps {
  * and is never shut: only the files written there are their owner's alone.
  *
  * @param onDropped - See {@link SyncRunCreationsDeps.onDropped}.
+ * @param more - The bounds of the runs' files, and who is told of a run dropped with nothing left.
  * @param configStore - See {@link SyncRunCreationsDeps.configStore}.
  */
 export function nodeSyncRunCreations(
@@ -175,6 +182,7 @@ export function nodeSyncRunCreations(
   runsDir?: string,
   onDropped?: (run: SyncRunKept) => void,
   configStore?: string,
+  more: Pick<SyncRunCreationsDeps, 'maxBytes' | 'hardMaxBytes' | 'onSettled'> = {},
 ): SyncRunCreations {
   const ownFolder = (dirPath: string): boolean =>
     path.resolve(dirPath) !== path.resolve(storagePath);
@@ -183,6 +191,7 @@ export function nodeSyncRunCreations(
     ...(runsDir !== undefined ? { runsDir } : {}),
     ...(onDropped ? { onDropped } : {}),
     ...(configStore !== undefined ? { configStore } : {}),
+    ...more,
     callsOut: (run) => new CallsOut(run, { log: (line) => logger.warn(line) }),
     readFile: (filePath) => readFile(filePath, 'utf8'),
     writeFile: (filePath, content) =>
@@ -3230,7 +3239,9 @@ export class SyncRunCreations {
     };
     for (const run of runs) {
       if (total <= this.maxBytes) return;
-      if (settled(run)) await drop(run);
+      if (!settled(run)) continue;
+      await this.deps.onSettled?.(run);
+      await drop(run);
     }
     for (const run of runs) {
       if (total <= this.hardMaxBytes) return;

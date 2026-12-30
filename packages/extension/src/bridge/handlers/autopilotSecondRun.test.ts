@@ -235,6 +235,25 @@ describe('AutopilotHandler, a second run between the same two orgs', () => {
     expect(executePlan).toHaveBeenCalledTimes(2);
   });
 
+  it('tells of a run whose file the bound dropped though its records are still in their org', async () => {
+    const onDropped = vi.fn();
+    handler.setRunDropped(onDropped);
+    await run('first');
+    // Past the hard bound of the runs' files.
+    const file = join(dir, 'autopilot-runs', 'run-first.ndjson');
+    const id = `001${'0'.repeat(12)}AAA`;
+    const ids = JSON.stringify(Array.from({ length: 5_000 }, () => id));
+    const line = `{"object":"Account","created":${ids}}\n`;
+    writeFileSync(file, line.repeat(Math.ceil((64 * 1024 * 1024) / line.length)), { flag: 'a' });
+
+    await run('second');
+
+    expect(onDropped).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run-first' }));
+    expect(deps.log).toHaveBeenCalledWith(
+      expect.stringContaining('the record of the Autopilot run run-first, started '),
+    );
+  });
+
   it('keeps what a run created with the org it is in, and how it ended', async () => {
     await run('first');
 

@@ -66,6 +66,7 @@ import {
   type OrgInventory,
 } from '@sandforge/shared';
 import { AUTOPILOT_RUNS_DIR } from '../autopilot/autopilotRuns.js';
+import { autopilotRunsDropped } from '../autopilot/autopilotRunsDropped.js';
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
 import { NAMED_STORE_REPLAYS_FOLDER, REPLAYS_FOLDER } from '../checkpoint/replay/replayStore.js';
 import { peekMuteLeases } from '../forge/AutomationMuteLease.js';
@@ -569,20 +570,32 @@ async function withItsConfiguration(
   };
 }
 
+/** What this machine knows of the Autopilot runs, by their ids. */
+interface AutopilotRunsKnown {
+  /** Those that have a file, listed by it or with nothing left. */
+  autopilotKept: Set<string>;
+  /** Those whose file the bound dropped, with the objects they still had records of. */
+  autopilotDropped: Map<string, ReadonlySet<string>>;
+}
+
 /**
  * The Seed, Sync and Autopilot runs of one root: the panel's storage, or the
  * journal folder. The Autopilot runs that have a file are noted in
- * `context.autopilotKept`, whatever is left of them.
+ * `context.autopilotKept`, whatever is left of them, and those whose file the
+ * bound dropped in `context.autopilotDropped`, with the objects they left.
  */
 async function runFileRows(
   root: string,
   panel: boolean,
   org: InventoryOrg,
-  context: Parameters<typeof runFileRow>[5] & { autopilotKept: Set<string> },
+  context: Parameters<typeof runFileRow>[5] & AutopilotRunsKnown,
   unread: InventoryUnread[],
   configurations: Configurations,
 ): Promise<HeldRow[]> {
   const rows: HeldRow[] = [];
+  for (const { runId, left } of await autopilotRunsDropped(root).all()) {
+    context.autopilotDropped.set(runId, new Set(left.map(({ objectApiName }) => objectApiName)));
+  }
   for (const [dir, module] of [
     [SEED_RUNS_DIR, 'seed'],
     [SYNC_RUNS_DIR, 'sync'],
@@ -1577,21 +1590,22 @@ function wroteTo(entry: AuditLogEntry, org: InventoryOrg): boolean {
  * The runs of the trail that created records no store of this machine keeps
  * the ids of: an Autopilot copy with no run file, made before 1.96.0, which
  * kept none, or whose file is gone. Each with the dry run of the cleanup of
- * what was created since its day.
- *
- * @param kept - The Autopilot runs that have a file, listed by it or with nothing left.
+ * what was created since its day. One whose file the bound dropped once its
+ * removal had left nothing is none of them; of one it dropped before that,
+ * the objects it left.
  */
 function notTrackedOf(
   trail: readonly AuditLogEntry[],
   org: InventoryOrg,
-  kept: ReadonlySet<string>,
+  { autopilotKept, autopilotDropped }: AutopilotRunsKnown,
 ): InventoryNotTracked[] {
   return trail.flatMap((entry): InventoryNotTracked[] => {
     if (entry.action !== 'autopilot_execute' || entry.outcome === 'stopped') return [];
-    if (entry.operationId !== undefined && kept.has(entry.operationId)) return [];
+    if (entry.operationId !== undefined && autopilotKept.has(entry.operationId)) return [];
+    const left = autopilotDropped.get(entry.operationId ?? '');
     if (!ofTheOrg(entry, org) && !byName(org, entry.orgAlias)) return [];
     const objects = (entry.objects ?? [])
-      .filter((object) => (object.created ?? 0) > 0)
+      .filter(({ created = 0, objectApiName }) => created > 0 && left?.has(objectApiName) !== false)
       .map((object) => ({ objectApiName: object.objectApiName, created: object.created ?? 0 }));
     if (objects.length === 0) return [];
     return [
@@ -1654,6 +1668,7 @@ export async function readOrgInventory(
     self: places.self ?? THIS_HOST,
     checks: places.checks ?? {},
     autopilotKept: new Set<string>(),
+    autopilotDropped: new Map<string, Set<string>>(),
   };
   // One that is not there holds none; one that does not read is noted: the
   // line of its runs has no `--store`, and nothing said why.
@@ -1744,7 +1759,7 @@ export async function readOrgInventory(
     readAt: new Date(places.now?.() ?? Date.now()).toISOString(),
     rows,
     ...(places.localCopies ? { localCopies: localCopiesOf(places.localCopies) } : {}),
-    notTracked: notTrackedOf(places.trail, org, context.autopilotKept),
+    notTracked: notTrackedOf(places.trail, org, context),
     unread: [
       ...unread,
       ...(places.localCopies?.unread ?? []).map(({ folder, reason }) => ({
