@@ -92,12 +92,22 @@ export class WrittenBefore implements Iterable<[string, string]> {
     return this.left?.lookupsFilledIn !== true;
   }
 
+  /** Whether some were written by a run this one retries: see {@link byTheRunRetried}. */
+  get ofARunRetried(): boolean {
+    return this.given.size > 0 || this.left !== undefined || this.store?.handedRecordsOver === true;
+  }
+
+  /** Whether some may be of a run no longer in the history: see {@link perhapsOfARunGone}. */
+  get someOfARunGone(): boolean {
+    return this.left?.lineCut === true;
+  }
+
   /**
    * Whether `sourceId` is linked to as one the target held before, though a
    * run no longer in the history may have written it (`RunRetried.lineCut`).
    */
   perhapsOfARunGone(sourceId: string): boolean {
-    return this.left?.lineCut === true && this.heldBefore.has(sourceId);
+    return this.someOfARunGone && this.heldBefore.has(sourceId);
   }
 
   get(sourceId: string): string | undefined {

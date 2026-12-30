@@ -53,6 +53,38 @@ export function owedToThePass(run: OwingToThePass): (owed: PendingFkUpdate) => v
   };
 }
 
+/** A lookup {@link oweLookupsOfRowsWrittenBefore} may owe the rows of an object. */
+export interface LookupLookedAtAgain {
+  field: LookupsOwedAgain['fieldInfos'][number];
+  /** The objects of the run it can name. */
+  names: readonly string[];
+  /** Set when only an insert sets it. */
+  insertOnly: boolean;
+}
+
+/** The lookups of an object, at objects of the run, that its rows written before may be owed. */
+export function lookupsLookedAtAgain({
+  config,
+  graph,
+  objectApiName,
+  fieldInfos,
+  updatable,
+  creatable,
+}: Pick<LookupsOwedAgain, 'graph' | 'objectApiName' | 'fieldInfos' | 'updatable' | 'creatable'> & {
+  config: Pick<LookupsOwedAgain['config'], 'fieldExclusions' | 'fieldMappings'>;
+}): LookupLookedAtAgain[] {
+  const written = new Set(graph.nodes.filter((n) => n.included).map((n) => n.objectApiName));
+  const excluded = new Set(config.fieldExclusions[objectApiName] ?? []);
+  const rename = config.fieldMappings[objectApiName] ?? {};
+  return fieldInfos.flatMap((field) => {
+    if (!field.isReference || field.name === 'RecordTypeId' || excluded.has(field.name)) return [];
+    const updated = updatableInTarget(field, updatable, rename[field.name]);
+    if (!updated && creatable?.has(rename[field.name] ?? field.name) !== true) return [];
+    const names = (field.referenceTo ?? []).filter((object) => written.has(object));
+    return names.length > 0 ? [{ field, names, insertOnly: !updated }] : [];
+  });
+}
+
 /**
  * Owe again the lookups the run retried left empty on the rows it wrote:
  * those naming a record it never wrote, at an object this run writes. Its
@@ -88,19 +120,17 @@ export async function oweLookupsOfRowsWrittenBefore({
   owe,
   errors,
 }: LookupsOwedAgain): Promise<void> {
-  const written = new Set(graph.nodes.filter((n) => n.included).map((n) => n.objectApiName));
+  const lookups = lookupsLookedAtAgain({
+    config,
+    graph,
+    objectApiName,
+    fieldInfos,
+    updatable,
+    creatable,
+  }).map(({ field }) => field);
+  if (lookups.length === 0) return;
   const excluded = new Set(config.fieldExclusions[objectApiName] ?? []);
   const rename = config.fieldMappings[objectApiName] ?? {};
-  const lookups = fieldInfos.filter(
-    (f) =>
-      f.isReference &&
-      f.name !== 'RecordTypeId' &&
-      !excluded.has(f.name) &&
-      (updatableInTarget(f, updatable, rename[f.name]) ||
-        creatable?.has(rename[f.name] ?? f.name) === true) &&
-      (f.referenceTo ?? []).some((object) => written.has(object)),
-  );
-  if (lookups.length === 0) return;
   // As the row was written: owed too, the name's own lookup went over the one mapped there.
   const replaced = ownValueReplaced(fieldInfos, { excluded, renamed: rename, upserts: false });
   /** The lookups the target is asked about first. */

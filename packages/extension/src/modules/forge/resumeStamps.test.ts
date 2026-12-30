@@ -407,6 +407,18 @@ describe('what a part that takes a run up keeps of how its writes find and leave
     expect(await stamps.readsAroundACall(['Order'], 200)).toBe(1 + 2 + 2 + (1 + 4));
     // Nothing of what no part before created.
     expect(await stamps.readsAroundACall(['Region__c'], 200)).toBe(0);
+    // No more of an object than those parts wrote: two accounts, whatever the orders.
+    const wrote = new Map([['Account', 2]]);
+    const counted = journal({
+      createdBefore: before,
+      earlierRecordsOf: (object) => wrote.get(object) ?? 1_000,
+    });
+    await stamps.begin(counted, describing, TARGET);
+    expect(await stamps.readsAroundACall(['Order'], 200)).toBe(1 + 1 + 1 + (1 + 1));
+    // Those the runs retried created among them.
+    const ids = Array.from({ length: 199 }, (_, at) => id('001', 500 + at));
+    await stamps.begin(counted, describing, TARGET, [{ objectApiName: 'Account', ids }]);
+    expect(await stamps.readsAroundACall(['Order'], 200)).toBe(1 + 2 + 2 + (1 + 2));
     expect(stamps.objectsOf([ORDER, ACCOUNT, id('003', 9)])).toEqual(new Set(['Order', 'Account']));
 
     await stamps.begin(journal({ createdBefore: new Set() }), describing, TARGET);

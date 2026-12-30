@@ -730,6 +730,8 @@ export class ForgeRunStore {
   private readonly counts = new Map<string, { created: number; linked: number; updated: number }>();
   /** Per object, the records earlier parts mapped with it. */
   private readonly earlierByObject = new Map<string, number>();
+  /** Whether earlier parts were handed records of a run they retried, which a journal names no object of. */
+  handedRecordsOver = false;
   /** Per object, those of them mapped after the object's last checkpoint. */
   private readonly earlierPastCheckpoint = new Map<string, number>();
   private readonly checkpointsByObject = new Map<string, StoredCheckpoint>();
@@ -1827,6 +1829,11 @@ export class ForgeRunStore {
     return this.foundOwingUntold.has(sourceId);
   }
 
+  /** How many rows a call under way when the run stopped had written, and how many of them owe it untold. */
+  get foundSinceTheStop(): { rows: number; untold: number } {
+    return { rows: this.foundAfterStop.size, untold: this.foundOwingUntold.size };
+  }
+
   /* ---- the file ---- */
 
   /** Write every line held. */
@@ -2053,7 +2060,10 @@ export class ForgeRunStore {
     if (code === CREATED) this.indexCreated(String(value[2] ?? ''), line.offset, line.length);
     if (!wasMapped) this.mappedCount++;
     const objectApiName = String(value[3] ?? '');
-    if (!objectApiName) return;
+    if (!objectApiName) {
+      this.handedRecordsOver = true;
+      return;
+    }
     if (code === CREATED) this.createdBefore.add(objectApiName);
     this.earlierByObject.set(objectApiName, (this.earlierByObject.get(objectApiName) ?? 0) + 1);
     this.earlierPastCheckpoint.set(

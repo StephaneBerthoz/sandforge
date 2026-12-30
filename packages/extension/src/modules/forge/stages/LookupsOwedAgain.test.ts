@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ExecutionObjectError, FieldInfo } from '../ForgeExecutor.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
 import { WrittenBefore } from './ForgeStageConfig.js';
-import { oweLookupsOfRowsWrittenBefore, type LookupsOwedAgain } from './LookupsOwedAgain.js';
+import {
+  lookupsLookedAtAgain,
+  oweLookupsOfRowsWrittenBefore,
+  type LookupsOwedAgain,
+} from './LookupsOwedAgain.js';
 
 const OPPORTUNITY = '006SRC000000001AAA';
 const lookup = (name: string, to: string, updateable = true): FieldInfo =>
@@ -94,5 +98,33 @@ describe('oweLookupsOfRowsWrittenBefore', () => {
         },
       }),
     ).toEqual([]);
+  });
+});
+
+describe('lookupsLookedAtAgain', () => {
+  it('names the lookups at objects of the run, by the objects each may name, none left out of the write', () => {
+    const fieldInfos = [
+      lookup('Pricebook2Id', 'Pricebook2'),
+      lookup('ContactId', 'Contact', false),
+      lookup('OwnerId', 'User'),
+      lookup('Left__c', 'Contact'),
+      lookup('Gone__c', 'Contact'),
+    ];
+    const kept = lookupsLookedAtAgain({
+      config: {
+        fieldExclusions: { Opportunity: ['Left__c'] },
+        fieldMappings: { Opportunity: { Pricebook2Id: 'Book__c' } },
+      },
+      graph: graphOf('Opportunity', 'Pricebook2', 'Contact'),
+      objectApiName: 'Opportunity',
+      fieldInfos,
+      // The target takes `Gone__c` neither way.
+      updatable: new Set(['Book__c', 'Left__c']),
+      creatable: new Set(['Book__c', 'ContactId', 'Left__c']),
+    });
+    expect(kept.map(({ field, names, insertOnly }) => [field.name, names, insertOnly])).toEqual([
+      ['Pricebook2Id', ['Pricebook2'], false],
+      ['ContactId', ['Contact'], true],
+    ]);
   });
 });

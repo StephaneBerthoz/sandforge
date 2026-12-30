@@ -96,6 +96,25 @@ export async function lookupsNotSetSince(
   return settled.size === 0 ? owed : owed.filter((update) => !settled.has(update));
 }
 
+/**
+ * `owed` in two, for a pass that sends what it can and leaves the rest to one
+ * to come: those whose record is in, and those whose record is not in yet or
+ * that only an insert sets. The target is asked of the first alone: asked of
+ * all at each object written, five hundred contacts took three reads an object.
+ */
+export function sentNowOrLater(
+  owed: readonly PendingFkUpdate[],
+  remapper: { get(sourceId: string): string | undefined },
+): { now: PendingFkUpdate[]; later: PendingFkUpdate[] } {
+  const now: PendingFkUpdate[] = [];
+  const later: PendingFkUpdate[] = [];
+  for (const update of owed) {
+    const waits = update.insertOnly || remapper.get(update.sourceRefId) === undefined;
+    (waits ? later : now).push(update);
+  }
+  return { now, later };
+}
+
 /** What the target holds of updates whose call had no answer. */
 export interface LostUpdates {
   /** Of each, the lookups still empty; whole, one whose record is no longer there: its refusal says so. */

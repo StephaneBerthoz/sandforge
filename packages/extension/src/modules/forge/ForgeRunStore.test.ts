@@ -753,6 +753,17 @@ describe('ForgeRunStore', () => {
         false,
       ]);
       expect([1, 2, 3].map((n) => store.owesUntold(src('003', n)))).toEqual([true, false, false]);
+      expect(store.foundSinceTheStop).toEqual({ rows: 2, untold: 1 });
+    });
+
+    it('says whether a part was handed the records of a run it retried', () => {
+      const { store, file } = freshStore();
+      store.setMapping('created', src('001', 1), tgt('001', 1), 'Account');
+      store.flush();
+      expect(ForgeRunStore.open(file).handedRecordsOver).toBe(false);
+      store.setMapping('existing', src('001', 2), tgt('001', 2));
+      store.flush();
+      expect(ForgeRunStore.open(file).handedRecordsOver).toBe(true);
     });
 
     it('writes the job a call went as at once, and the records a job wrote that no row was matched to, none of them a mapping', () => {

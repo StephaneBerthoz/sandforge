@@ -77,12 +77,18 @@ export interface ResumedJournal {
   readonly createdBefore: ReadonlySet<string>;
   /** The object of a record an earlier part created; undefined for any other. */
   createdEarlier(targetId: string): string | undefined;
+  /** How many records of an object earlier parts wrote, at least those they created; absent, not known. */
+  earlierRecordsOf?(objectApiName: string): number;
   /**
    * Keep a line, written at once: the write it is about may be the last. One
    * said `first`, before what it is of goes, throws when it cannot be written.
    */
   keepStamps(line: string, first?: true): void;
 }
+
+/** How many records of an object the parts before `journal`'s may have created: any number where it does not say. */
+const earlierRecordsIn = (journal: ResumedJournal, objectApiName: string): number =>
+  journal.earlierRecordsOf?.(objectApiName) ?? Number.POSITIVE_INFINITY;
 
 /**
  * `journal` as that of a part whose run follows others: `before`, the records
@@ -98,9 +104,15 @@ function withRunsBefore(
   const objects = new Map(
     before.flatMap(({ objectApiName, ids }) => ids.map((id) => [keyOf(id), objectApiName])),
   );
+  const created = new Map<string, number>();
+  for (const objectApiName of objects.values()) {
+    created.set(objectApiName, (created.get(objectApiName) ?? 0) + 1);
+  }
   return {
     createdBefore: new Set([...journal.createdBefore, ...objects.values()]),
     createdEarlier: (id) => journal.createdEarlier(id) ?? objects.get(keyOf(id)),
+    earlierRecordsOf: (objectApiName) =>
+      (created.get(objectApiName) ?? 0) + earlierRecordsIn(journal, objectApiName),
     keepStamps: (line) => journal.keepStamps(line),
   };
 }
@@ -345,8 +357,9 @@ export class ResumeStamps {
   /**
    * The reads one call of the part under way takes of those dates, before it
    * goes and after its answer, at most: of the records of the parts before its
-   * rows name, and of those they hang from in turn, for a gate to count. None
-   * of a part that takes nothing up.
+   * rows name, and of those they hang from in turn, for a gate to count: no
+   * more of an object than those parts wrote, two hundred contacts of one
+   * account reading one. None of a part that takes nothing up.
    *
    * @param named - The object of the records each lookup of a row names, once a lookup.
    * @param rows - How many rows the call takes, each naming records of its own.
@@ -359,7 +372,10 @@ export class ResumeStamps {
       if (!createdBefore.has(objectApiName)) return;
       to.set(objectApiName, (to.get(objectApiName) ?? 0) + times);
     };
-    const statements = (times: number): number => Math.ceil((rows * times) / RECORDS_PER_CALL);
+    const statements = (objectApiName: string, times: number): number =>
+      Math.ceil(
+        Math.min(rows * times, earlierRecordsIn(part.journal, objectApiName)) / RECORDS_PER_CALL,
+      );
     let reads = 0;
     /** Per object, through how many paths a row reaches it: a read a level before the call, all at once after. */
     const reached = new Map<string, number>();
@@ -368,7 +384,7 @@ export class ResumeStamps {
     for (let at = 1; at <= LEVELS_READ; at++) {
       const above = new Map<string, number>();
       for (const [objectApiName, times] of level) {
-        reads += statements(times);
+        reads += statements(objectApiName, times);
         add(reached, objectApiName, times);
         if (at === LEVELS_READ) continue;
         for (const { referenceTo = [] } of await this.lookupsKept(part, objectApiName)) {
@@ -377,7 +393,7 @@ export class ResumeStamps {
       }
       level = above;
     }
-    for (const times of reached.values()) reads += statements(times);
+    for (const [objectApiName, times] of reached) reads += statements(objectApiName, times);
     return reads;
   }
 

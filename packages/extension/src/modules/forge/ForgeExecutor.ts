@@ -271,7 +271,12 @@ import {
   type StatusOrg,
   type StatusOwed,
 } from './stages/DraftStatuses.js';
-import { leftOwedIn, lookupsNotSetSince, lostUpdatesIn } from './stages/LookupsLeftOwed.js';
+import {
+  leftOwedIn,
+  lookupsNotSetSince,
+  lostUpdatesIn,
+  sentNowOrLater,
+} from './stages/LookupsLeftOwed.js';
 import { withoutThoseFilledInSince } from './stages/InsertOnlyLookups.js';
 import { oweLookupsOfRowsWrittenBefore, owedToThePass } from './stages/LookupsOwedAgain.js';
 import {
@@ -4267,6 +4272,18 @@ function heldRowNamedBy(
   return undefined;
 }
 
+/** Whether `update` is the quote an opportunity syncs with, in a clone of the whole org: see `withoutSyncedQuotes`. */
+function leavesTheSyncedQuote(
+  { config }: Pick<ExecutionState, 'config'>,
+  { objectApiName, fieldName }: PendingFkUpdate,
+): boolean {
+  return (
+    config.stream?.everything === true &&
+    objectApiName === OPPORTUNITY_OBJECT &&
+    fieldName === SYNCED_QUOTE_FIELD
+  );
+}
+
 /**
  * How the line of an object held back whole begins: nothing of it written,
  * and how many of its rows failed, as the run's totals and its audit entry
@@ -7060,13 +7077,12 @@ export class ForgeExecutor {
         // insert, and its line items are refused for want of it — waiting
         // until the end of the run is waiting until after they were written.
         if (state.pendingFkUpdates.length > 0 && !config.dryRun) {
-          const stillPending: PendingFkUpdate[] = [];
-          // One an earlier of these passes sent to no answer is looked at first.
-          const owed = await this.notSetSince(
-            state,
+          const { now, later: stillPending } = sentNowOrLater(
             state.pendingFkUpdates.splice(0, state.pendingFkUpdates.length),
-            stillPending,
+            state.remapper,
           );
+          // One an earlier of these passes sent to no answer is looked at first.
+          const owed = await this.notSetSince(state, now, stillPending);
           const settled = await patchCycleFkUpdates({
             pendingFkUpdates: owed,
             remapper: state.remapper,
@@ -7326,14 +7342,18 @@ export class ForgeExecutor {
     wholeOrg?: WholeOrgSent,
   ): Promise<LeftToFinish> {
     const { describeFields, orgTime, publishArticle } = this.deps;
+    const { stream } = state.config;
     return requestsLeftToFinish(state, objects, {
       stamps: this.stamps,
       targetSetsOf: (name) =>
         state.preread.get(name)?.targetSetsPending ??
         settledTargetFieldSets(describeFields, state.targetOrgId, name),
-      filledInByNone: (owed) => this.withoutSyncedQuotes(state, [owed]).length === 0,
+      fieldsOf: (name) => describeFields(state.sourceOrgId, name).catch(() => []),
+      filledInByNone: (owed) => leavesTheSyncedQuote(state, owed),
       articles: () => (publishArticle ? articlesLeftToPublish(state) : new Map()),
       clock: orgTime !== undefined && (state.config.dryRun || state.store !== undefined),
+      rowsAPage: stream?.writeWindow ?? stream?.pageSize,
+      owedAPage: stream?.secondPassPageSize ?? SECOND_PASS_PAGE,
       ...(wholeOrg ? { wholeOrg } : {}),
     });
   }
@@ -17880,11 +17900,7 @@ export class ForgeExecutor {
     state: ExecutionState,
     updates: readonly PendingFkUpdate[],
   ): readonly PendingFkUpdate[] {
-    if (state.config.stream?.everything !== true) return updates;
-    const kept = updates.filter(
-      (update) =>
-        update.objectApiName !== OPPORTUNITY_OBJECT || update.fieldName !== SYNCED_QUOTE_FIELD,
-    );
+    const kept = updates.filter((update) => !leavesTheSyncedQuote(state, update));
     state.syncedQuotesLeft += updates.length - kept.length;
     return kept.length === updates.length ? updates : kept;
   }

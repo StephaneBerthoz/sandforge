@@ -10,6 +10,7 @@ import {
   type RunTakenUp,
 } from './leftToFinish.js';
 import type { ForgeWriteBoundary } from './ForgeExecutor.js';
+import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import type { PendingFkUpdate } from './stages/BatchWriter.js';
 import type { FileToCopy } from './stages/FileCopier.js';
 import { WrittenBefore } from './stages/ForgeStageConfig.js';
@@ -48,6 +49,7 @@ function runOf(
     graph,
     remapper: { get: (sourceId: string) => writtenBefore[sourceId] },
     preread: new Map(),
+    counted: new Map(),
     pendingFkUpdates: [],
     secondPassInStore: false,
     fileRequests: 0,
@@ -62,6 +64,9 @@ const storeOf = (more: Partial<NonNullable<RunTakenUp['store']>> = {}) => ({
   wasPatched: () => false,
   wasLeftOwed: () => false,
   owesUntold: () => false,
+  wasFoundAfterStop: () => false,
+  foundSinceTheStop: { rows: 0, untold: 0 },
+  earlierRecordsOf: () => 0,
   countsByObject: () => [],
   createdBefore: new Set<string>(),
   ...more,
@@ -69,6 +74,8 @@ const storeOf = (more: Partial<NonNullable<RunTakenUp['store']>> = {}) => ({
 
 const asked = (more: Partial<AskedOfTheRunTakenUp> = {}): AskedOfTheRunTakenUp => ({
   stamps,
+  fieldsOf: async () => [],
+  owedAPage: 2_000,
   targetSetsOf: async () => ({ ok: false, error: new Error('not described') }),
   filledInByNone: () => false,
   articles: () => new Map(),
@@ -145,8 +152,9 @@ describe('what a run taken up sends to finish what the one before left', () => {
     const run = runOf({ pendingFkUpdates }, { '003S': '003T' });
     const objects = [{ objectApiName: 'Contact', rows: [{ Id: '003W' }] }];
 
-    // One call for both; the accounts it goes to and the contact each of two lookups names, read twice.
-    expect(await requestsOf(run, objects, asked())).toBe(1 + 2 * 3);
+    // One call for the two lookups of an account whose contact is there, one more once the other
+    // contact is in; the accounts it goes to and the contact each of two lookups names, read twice.
+    expect(await requestsOf(run, objects, asked())).toBe(2 * (1 + 2 * 3));
   });
 
   it('counts the look at a lookup an earlier part sent and had no answer of, before it goes again', async () => {
@@ -241,8 +249,8 @@ describe('what a run taken up sends to finish what the one before left', () => {
       { preread: new Map([['AccountContactRelation', { records, fieldInfos: [idField] }]]) },
       { '07kA': '07kT', '07kB': '07kU' },
     );
-    // The read that finds it, and the update that may give it what it lacks.
-    expect(await requestsOf(run, none, asked())).toBe(2);
+    // The account of its contact, the read that finds it, and the update that may give it what it lacks.
+    expect(await requestsOf(run, none, asked())).toBe(3);
   });
 
   it('counts each article still to publish on its own', async () => {
@@ -293,9 +301,8 @@ describe('what a run taken up sends to finish what the one before left', () => {
     const wholeOrg = sentOfTheWholeOrg({ files: { count: 10, bytes: 40 } });
 
     expect(await requestsOf(run, objects, asked({ wholeOrg }))).toBe(
-      // One call for the two accounts left, read before and after;
-      1 +
-        2 +
+      // One call for the account left of each page, read before and after;
+      2 * (1 + 2) +
         // two reads a file, of the record it hangs on;
         10 * 2 +
         // and the dates of the accounts, none of which it writes.
@@ -303,6 +310,124 @@ describe('what a run taken up sends to finish what the one before left', () => {
     );
     expect(sentOfTheWholeOrg()).toBeUndefined();
     expect(sentOfTheWholeOrg({ files: { unmeasured: true } })).toEqual({ bulk: {}, files: 0 });
+  });
+});
+
+/** The journal of a run stopped once an account was in, opened by the part that takes it up. */
+function journalOfAPart(): ForgeRunStore {
+  const file = memoryRunFile();
+  const store = ForgeRunStore.open(file);
+  store.beginPart(new Date('2026-10-14T08:00:00.000Z'));
+  store.setMapping('created', '001SRC', '001TGT', 'Account');
+  store.flush();
+  return ForgeRunStore.open(file);
+}
+
+describe('what a run read page by page sends to finish what the one before left', () => {
+  const FIELDS = {
+    Contact: [idField, lookupField('AccountId', 'Account'), lookupField('ReportsToId', 'Contact')],
+    Account: [idField, textField('Name')],
+    Order: [idField, textField('Status')],
+    AccountContactRelation: [
+      idField,
+      lookupField('AccountId', 'Account'),
+      lookupField('ContactId', 'Contact'),
+    ],
+  };
+  const pagedGraph = graphOf(
+    ['Account', 'Contact', 'AccountContactRelation', 'Order', 'OrderItem'].map((name) =>
+      graphNode(name),
+    ),
+    [],
+  );
+  /** Of an object, the rows the run before wrote and those left to write. */
+  const object = (
+    objectApiName: string,
+    writtenBefore: number,
+    left = 0,
+  ): ForgeWriteBoundary['objects'][number] => ({
+    objectApiName,
+    rows: [],
+    counted: { rows: left },
+    leftOut: { writtenBefore },
+  });
+  /** A retry, or a part that takes a run stopped up; the rows read of each object, two hundred a page. */
+  const paged = (
+    objects: ForgeWriteBoundary['objects'],
+    more: { retried?: boolean; lookupsFilledIn?: boolean; run?: Partial<RunTakenUp> } = {},
+  ): Promise<number> => {
+    const { retried = true, lookupsFilledIn = true, run = {} } = more;
+    const base = runOf({ graph: pagedGraph, store: storeOf(), secondPassInStore: true, ...run });
+    const writtenBefore = retried
+      ? new WrittenBefore(new Map([['001SRC', '001TGT']]), undefined, { lookupsFilledIn })
+      : new WrittenBefore(new Map(), journalOfAPart());
+    const counted = new Map(
+      objects.map(({ objectApiName, leftOut, counted: rows }) => [
+        objectApiName,
+        (leftOut?.writtenBefore ?? 0) + (rows?.rows ?? 0),
+      ]),
+    );
+    return requestsOf(
+      { ...base, config: { ...base.config, writtenBefore }, counted },
+      objects,
+      asked({
+        stamps: noStamps,
+        rowsAPage: 200,
+        fieldsOf: async (name) => FIELDS[name as keyof typeof FIELDS] ?? [],
+        targetSetsOf: async (name) => {
+          const fields = FIELDS[name as keyof typeof FIELDS] ?? [];
+          const names = new Set(fields.map((field) => field.name));
+          return {
+            ok: true,
+            sets: {
+              creatable: names,
+              updateable: names,
+              picklistValuesByField: null,
+              picklistFields: new Map(),
+              fields,
+            },
+          };
+        },
+      }),
+    );
+  };
+
+  it('counts the relations of contacts gone over again, and the account of each, two hundred at a time', async () => {
+    // Fifteen pages: the account of their contacts, the relations found, and their update.
+    expect(await paged([object('AccountContactRelation', 3_000)])).toBe(15 * 3);
+    expect(await paged([object('AccountContactRelation', 0, 3_000)])).toBe(15);
+  });
+
+  it('counts the lookups the run retried may have left empty: read, looked at again, and filled in', async () => {
+    const contacts = [object('Contact', 1_000)];
+    // Ten a page of the journal more: a page of it begins where the lookups before it end.
+    expect(await paged(contacts, { lookupsFilledIn: false })).toBe(5 + 6 + 6);
+    // All filled in, and nothing written they may name: none is asked about.
+    expect(await paged(contacts)).toBe(0);
+  });
+
+  it('counts the lookups at an object the run writes rows of, whatever the run before filled in', async () => {
+    const accounts = object('Account', 1, 1);
+    expect(await paged([accounts, object('Contact', 1_000)])).toBe(6 + 6);
+    // None of a run whose journal holds what its rows are owed, but of the rows of its last call.
+    expect(await paged([accounts, object('Contact', 1_000)], { retried: false })).toBe(6 + 6);
+    expect(
+      await paged([object('Contact', 1_000)], {
+        retried: false,
+        run: { store: storeOf({ foundSinceTheStop: { rows: 7, untold: 5 } }) },
+      }),
+    ).toBe(2 + 2);
+  });
+
+  it('counts the orders set back to a draft for the items they were refused, and given their status again', async () => {
+    const orders = object('Order', 450);
+    // The lifecycle; then, of three calls of orders, which are past their status, and the update.
+    expect(await paged([orders])).toBe(1 + 3 * 2);
+    // And, a page of five of items, which orders are past Draft, and the update that sets them back.
+    expect(await paged([orders, object('OrderItem', 450, 450)])).toBe(1 + 3 * 2 + 5 * 2);
+    // Of a run stopped, those of its last calls alone, looked for in each page they may be of.
+    const store = storeOf({ foundSinceTheStop: { rows: 7, untold: 0 } });
+    expect(await paged([orders], { retried: false, run: { store } })).toBe(1 + 3 + 1);
   });
 });
 

@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ExecutionObjectError } from '../ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
-import { leftOwedIn, lookupsNotSetSince, lostUpdatesIn } from './LookupsLeftOwed.js';
+import {
+  leftOwedIn,
+  lookupsNotSetSince,
+  lostUpdatesIn,
+  sentNowOrLater,
+} from './LookupsLeftOwed.js';
 
 const CHILD = '001T00000000001AAA';
 const OTHER_CHILD = '001T00000000002AAA';
@@ -163,4 +168,14 @@ it('looks at the lookup a pass handed back, in a run that keeps no journal', asy
     owing(OTHER_CHILD),
   ]);
   expect(errors).toHaveLength(1);
+});
+
+it('keeps for a pass to come the lookups whose record is not in, and those only an insert sets', () => {
+  const { remapper } = run();
+  const waiting = { ...owing(OTHER_CHILD), sourceRefId: '001S00000000008AAA' };
+  const inserted = { ...owing(OTHER_CHILD), insertOnly: true as const };
+  expect(sentNowOrLater([owing(CHILD), waiting, inserted], remapper)).toEqual({
+    now: [owing(CHILD)],
+    later: [waiting, inserted],
+  });
 });

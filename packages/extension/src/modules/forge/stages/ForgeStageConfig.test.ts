@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { resolveStageConfig } from './ForgeStageConfig.js';
+import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
+import { resolveStageConfig, WrittenBefore } from './ForgeStageConfig.js';
 
 describe('resolveStageConfig', () => {
   it('applies legacy defaults when no options are given', () => {
@@ -186,6 +187,21 @@ describe('resolveStageConfig', () => {
       writtenBefore: { '001000000000001SRC': '001000000000001TGT' },
     });
     expect([...config.writtenBefore]).toEqual([['001000000000001SRC', '001000000000001TGT']]);
+  });
+
+  it('knows whether a run retried wrote some of it, and whether one of its line is gone', () => {
+    const none = new WrittenBefore(new Map());
+    expect([none.ofARunRetried, none.someOfARunGone]).toEqual([false, false]);
+    expect(new WrittenBefore(new Map([['001S', '001T']])).ofARunRetried).toBe(true);
+    // Of a retry taken up, what its line left, or its journal alone.
+    const left = new WrittenBefore(new Map(), undefined, { lineCut: true });
+    expect([left.ofARunRetried, left.someOfARunGone]).toEqual([true, true]);
+    const file = memoryRunFile();
+    const store = ForgeRunStore.open(file);
+    store.beginPart(new Date('2026-10-14T08:00:00.000Z'));
+    store.setMapping('existing', '001S', '001T');
+    store.flush();
+    expect(new WrittenBefore(new Map(), ForgeRunStore.open(file)).ofARunRetried).toBe(true);
   });
 
   it('copies no file unless asked', () => {
