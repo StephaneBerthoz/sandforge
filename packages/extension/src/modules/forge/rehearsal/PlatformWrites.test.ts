@@ -6,6 +6,7 @@ import {
   existingActivityRelations,
   tasksWrittenWithEmails,
 } from '../../../core/common/platformRecords.js';
+import { cpuTimer } from '../../../test/cpuTime.js';
 import { quoteLinesUnder } from '../stages/SyncedQuoteLines.js';
 import { PlatformWrites } from './PlatformWrites.js';
 import { plainStatementOf } from './plainStatements.js';
@@ -70,6 +71,21 @@ describe('what the platform writes with the rows of a rehearsal', () => {
     ]);
     // The same record, asked again.
     expect(await directRelationsOfContacts(query, [kim], ['Roles'], true)).toEqual(relations);
+  });
+
+  it('answers the reads of the relations of many contacts by those each names, not by all of them each time', async () => {
+    const { create, query } = rehearsed();
+    const account = create('Account', { Name: 'Acme' });
+    const contacts = Array.from({ length: 120_000 }, () =>
+      create('Contact', { AccountId: account }),
+    );
+    const worked = cpuTimer();
+
+    // Two hundred contacts a read, all their relations direct.
+    const relations = await directRelationsOfContacts(query, contacts, ['Roles']);
+
+    expect(relations).toHaveLength(contacts.length);
+    expect(worked()).toBeLessThan(5_000);
   });
 
   it('relates a contact to the account an update gives it, by the one relation it has', async () => {

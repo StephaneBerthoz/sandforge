@@ -103,23 +103,41 @@ class RecordsHeld {
     this.add(Object.assign(row, fields));
   }
 
-  /** The records a field of holds one of some values, as {@link comparedAs} compares them. */
-  holding(field: string, values: Iterable<string>): Row[] {
+  /** The records by the value `field` holds in each, as {@link comparedAs} compares them. */
+  private byValueOf(field: string): Map<string, Set<Row>> {
     let records = this.by.get(field);
     if (!records) {
       records = new Map();
       for (const row of this.all) put(records, row, field);
       this.by.set(field, records);
     }
+    return records;
+  }
+
+  /** The records a field of holds one of some values, as {@link comparedAs} compares them. */
+  holding(field: string, values: Iterable<string>): Row[] {
+    const records = this.byValueOf(field);
     return [...values].flatMap((value) => [...(records.get(value) ?? [])]);
   }
 
-  /** The records a statement selects. */
+  /**
+   * The records a statement selects: of those the condition that leaves the
+   * fewest does, the ones that meet the others. The direct relations of a list
+   * of contacts are found by the contacts: by `IsDirect`, every read of a list
+   * went through all the relations there are.
+   */
   selected({ conditions }: PlainStatement): Row[] {
-    const listed = conditions.find((condition) => 'oneOf' in condition);
-    const among =
-      listed && 'oneOf' in listed ? this.holding(listed.field, listed.oneOf) : [...this.all];
-    return among.filter((row) => conditions.every((condition) => meets(row, condition)));
+    let among: { field: string; oneOf: ReadonlySet<string>; rows: number } | undefined;
+    for (const condition of conditions) {
+      if (!('oneOf' in condition)) continue;
+      const records = this.byValueOf(condition.field);
+      let rows = 0;
+      for (const value of condition.oneOf) rows += records.get(value)?.size ?? 0;
+      if (!among || rows < among.rows) among = { ...condition, rows };
+    }
+    return (among ? this.holding(among.field, among.oneOf) : [...this.all]).filter((row) =>
+      conditions.every((condition) => meets(row, condition)),
+    );
   }
 }
 
