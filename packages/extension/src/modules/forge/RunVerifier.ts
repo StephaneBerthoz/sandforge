@@ -10,7 +10,9 @@
  *     set from a record it mapped — one whose value in the source names a row
  *     of the run's id map — is read in the target and compared with the id
  *     that row got there; one the run leaves empty on every record, and
- *     says so, found empty is counted apart, never as broken;
+ *     says so, found empty is counted apart, never as broken; the task an
+ *     email names, which Salesforce chooses, is right when it is one of that
+ *     email's (`emailsOwnTasks.ts`);
  *   - **changes since the run**: each record's `LastModifiedDate` against the
  *     target's date of the run's last stamp, as the removal of the run's
  *     records reads it to keep a record changed since;
@@ -51,10 +53,12 @@ import { idLists, orgSession, readRecordsById } from '../dataops/RecordRemoval.j
 import {
   ACTIVITY_OF_RELATION,
   RECORD_CREATED_POST,
+  lookupsThePlatformFills,
   rowsNotThePlatforms,
 } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { articleStatusFilters } from '../seed/articleRemoval.js';
+import { emailsOwnTasks, namesATask } from './emailsOwnTasks.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
 import { evenlyKept } from './fitBudget.js';
 import { leavesPartial } from './partialReasons.js';
@@ -314,6 +318,12 @@ interface Explaining {
    * where the org dated it.
    */
   counted?: { from: number; to: number };
+}
+
+/** A lookup found elsewhere than the run set it, and who created its record. */
+interface LinkFound {
+  link: ForgeVerificationLink;
+  createdBy: unknown;
 }
 
 /** One lookup of one record of one object, whichever length its id is written in. */
@@ -639,7 +649,7 @@ export class RunVerifier {
    * lookups, they made the verdict partial. The others are broken.
    */
   private async setByAutomation(
-    candidates: ReadonlyArray<{ link: ForgeVerificationLink; createdBy: unknown }>,
+    candidates: readonly LinkFound[],
     plan: LinkPlan,
     explaining: Explaining,
   ): Promise<{ explained: ForgeVerificationLink[]; broken: ForgeVerificationLink[] }> {
@@ -787,8 +797,10 @@ export class RunVerifier {
         const targetId = sourceId ? targetOf.get(recordKey(sourceId)) : undefined;
         if (!targetId) continue;
         const links: ExpectedLink[] = [];
+        // Salesforce fills these in itself: the run sent none.
+        const filled = lookupsThePlatformFills(name, row);
         for (const { from, to } of pairs) {
-          if (replaced(from, row)) continue;
+          if (replaced(from, row) || filled.includes(from)) continue;
           const value = row[from];
           const parent = typeof value === 'string' ? targetOf.get(recordKey(value)) : undefined;
           if (parent) links.push({ field: to, expected: parent });
@@ -922,7 +934,7 @@ export class RunVerifier {
     reading: ObjectReading,
     runStartedAt: number,
   ): Promise<void> {
-    const elsewhere: Array<{ link: ForgeVerificationLink; createdBy: unknown }> = [];
+    const elsewhere: LinkFound[] = [];
     const outside: Array<{ link: ForgeVerificationLink; createdBy: unknown; field: string }> = [];
     for (const row of rows) {
       const id = idOf(row);
@@ -961,11 +973,50 @@ export class RunVerifier {
         elsewhere.push(candidate);
       }
     }
-    if (elsewhere.length > 0) {
-      const { explained, broken } = await this.setByAutomation(elsewhere, plan, explaining);
-      reading.explained.push(...explained);
-      reading.broken.push(...broken);
+    await this.judgeElsewhere(elsewhere, plan, explaining, reading);
+  }
+
+  /**
+   * The lookups found elsewhere than the run set them: broken, but for the
+   * tasks of its emails Salesforce chose ({@link emailsOwnTasks}) and what
+   * the target's automation set ({@link setByAutomation}). Where whose tasks
+   * they are cannot be read, the object's lookups are not said right or wrong
+   * for it: the reading says why.
+   */
+  private async judgeElsewhere(
+    found: readonly LinkFound[],
+    plan: LinkPlan,
+    explaining: Explaining,
+    reading: ObjectReading,
+  ): Promise<void> {
+    const ofATask = found.filter(({ link }) => namesATask(reading.objectApiName, link.field));
+    const elsewhere = found.filter((each) => !ofATask.includes(each));
+    if (ofATask.length > 0) {
+      try {
+        const { tied, nameTheirs } = await emailsOwnTasks(
+          this.deps.target,
+          ofATask.map(({ link }) => ({ email: link.recordId, task: link.found })),
+        );
+        for (const each of ofATask) {
+          const email = recordKey(each.link.recordId);
+          if (nameTheirs.has(email)) continue;
+          // Tied, and naming none: Salesforce fills the field, the run did not.
+          if (each.link.found === null && tied.has(email)) reading.linksChecked--;
+          else elsewhere.push(each);
+        }
+      } catch (err: unknown) {
+        reading.linksChecked -= ofATask.length;
+        reading.linksUnchecked = extractErrorMessage(err);
+      }
     }
+    reading.broken.push(
+      ...elsewhere.filter(({ link }) => link.found === null).map(({ link }) => link),
+    );
+    const pointing = elsewhere.filter(({ link }) => link.found !== null);
+    if (pointing.length === 0) return;
+    const { explained, broken } = await this.setByAutomation(pointing, plan, explaining);
+    reading.explained.push(...explained);
+    reading.broken.push(...broken);
   }
 
   /**
@@ -1290,7 +1341,7 @@ export class RunVerifier {
         }
         const leftOut = new Set(run.writtenWithout?.[name] ?? []);
         /** Pointing elsewhere: broken, unless the target's automation set it. */
-        const elsewhere: Array<{ link: ForgeVerificationLink; createdBy: unknown }> = [];
+        const elsewhere: LinkFound[] = [];
         for (const row of sampled) {
           const id = idOf(row);
           if (!id) continue;
@@ -1327,15 +1378,11 @@ export class RunVerifier {
             if (found === null && leftOut.has(field)) continue;
             reading.linksChecked++;
             const link: ForgeVerificationLink = { recordId: id, field, expected, found };
-            if (found === null) reading.broken.push(link);
+            if (found === null && !namesATask(name, field)) reading.broken.push(link);
             else elsewhere.push({ link, createdBy: row[CREATED_BY] });
           }
         }
-        if (elsewhere.length > 0) {
-          const { explained, broken } = await this.setByAutomation(elsewhere, plan, explaining);
-          reading.explained.push(...explained);
-          reading.broken.push(...broken);
-        }
+        await this.judgeElsewhere(elsewhere, plan, explaining, reading);
       } catch (err: unknown) {
         reading.linksUnchecked = extractErrorMessage(err);
       }
