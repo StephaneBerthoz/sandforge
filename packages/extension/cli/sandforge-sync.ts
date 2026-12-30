@@ -3468,7 +3468,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       for (const line of stopped) process.stderr.write(`${saidLine(line)}\n`);
       if (stopped.length > 0) {
         const done = err instanceof SyncRunFailure ? err.result.objectResults : [];
-        for (const line of [...leftToSetLines(done), wayOn()]) process.stderr.write(`${line}\n`);
+        for (const line of [...leftToSetLines(done), wayOn()])
+          process.stderr.write(`${saidLine(line)}\n`);
       }
       throw err;
     }

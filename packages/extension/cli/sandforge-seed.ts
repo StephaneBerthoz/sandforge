@@ -3091,7 +3091,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
         process.stderr.write(`${saidLine(line)}\n`);
       }
       const left = seedLeftLines(leftOfCreated(template.objects, created));
-      process.stderr.write(left.map((line) => `${line}\n`).join(''));
+      process.stderr.write(left.map((line) => `${saidLine(line)}\n`).join(''));
     }
     throw err;
   }
@@ -3238,7 +3238,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
     if (fileStop)
       process.stderr.write(
         seedLeftLines(left)
-          .map((line) => `${line}\n`)
+          .map((line) => `${saidLine(line)}\n`)
           .join(''),
       );
     if (stoppedBy === undefined) return;
