@@ -914,7 +914,7 @@ export class RunNames {
   ): NameFound[] {
     const found: NameFound[] = [];
     if (this.kept === 0) return found;
-    const read = new WordsOfText(text, ahead);
+    const read = new WordsOfText(text, ahead, apart);
     const wrote = this.sendersOf(about);
     const called = this.calledAbout(about);
     const theirLasts = this.lastsAbout(about);
@@ -1379,10 +1379,17 @@ class WordsOfText {
   readonly ends: number[] = [];
   readonly plain: string;
 
-  /** @param ahead - What stands right before the text on its line, of a part of a rich text. */
+  /** The words an address or a link starts right after, or ends with: no name runs over its edge. */
+  private readonly edges = new Set<number>();
+
+  /**
+   * @param ahead - What stands right before the text on its line, of a part of a rich text.
+   * @param apart - What no name is looked for in, start and end: an address, a link.
+   */
   constructor(
     private readonly text: string,
     readonly ahead = '',
+    apart: ReadonlyArray<readonly [number, number]> = [],
   ) {
     this.plain = withPlainSeparators(text);
     for (const match of this.plain.matchAll(pieceOf(this.plain))) {
@@ -1391,6 +1398,19 @@ class WordsOfText {
       this.starts.push(match.index);
       this.ends.push(match.index + match[0].length);
     }
+    for (const edge of apart.flat()) this.edges.add(this.wordsBefore(edge) - 1);
+  }
+
+  /** How many words of the text end at one of its places or before it. */
+  private wordsBefore(place: number): number {
+    let low = 0;
+    let high = this.count;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.ends[middle] <= place) low = middle + 1;
+      else high = middle;
+    }
+    return low;
   }
 
   get count(): number {
@@ -1403,9 +1423,9 @@ class WordsOfText {
     return this.words[at].length === 1 ? between.replace(DOTTED, ' ') : between;
   }
 
-  /** How a word is joined to the next one: undefined before the first and after the last. */
+  /** How a word is joined to the next one: undefined before the first, after the last, and at the edge of an address. */
   joinAfter(at: number): Join {
-    if (at < 0 || at + 1 >= this.count) return undefined;
+    if (at < 0 || at + 1 >= this.count || this.edges.has(at)) return undefined;
     const between = this.plain.slice(this.ends[at], this.starts[at + 1]);
     if (between === ' ' || SPACED.test(between)) return 'space';
     // An initial's dot joins two names as a space does; another ends a word

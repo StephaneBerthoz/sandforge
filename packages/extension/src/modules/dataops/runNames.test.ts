@@ -159,6 +159,19 @@ describe('RunNames, the people of a run in a text', () => {
     expect(text).toBe(`redacted-${'a'.repeat(8)}@example.invalid, Alex Ashbury`);
   });
 
+  it('takes a last name right beside an address or a link that begins or ends with a name', () => {
+    const names = naming('Marie', 'Dupont');
+    const address = `redacted-${'a'.repeat(8)}@example.invalid`;
+    for (const [text, written] of [
+      ['Rappeler M. Dupont marie.dupont@acme.example', `Rappeler M. Ashbury ${address}`],
+      ['marie.dupont@acme.example Dupont a rappelé', `${address} Ashbury a rappelé`],
+      ['Dupont marie.dupont@acme.example', `Ashbury ${address}`],
+      ['Dupont www.marie-dupont.example', 'Ashbury www.marie-dupont.example'],
+    ]) {
+      expect(read(names, text, { ContactId: CONTACT }), text).toBe(written);
+    }
+  });
+
   it.each([
     ['Service', 'Client', 'Appeler le service client'],
     ['Main', 'Contact', 'the main contact is out'],
