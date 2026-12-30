@@ -13,7 +13,6 @@ import { formatNumber, uiLocale } from '../../../utils/formatters';
 import { CompliancePicker } from './CompliancePicker';
 import { AutomationMuteBox } from '../../../components/ui/AutomationMuteBox';
 import { CheckpointFirstOption } from '../../../components/ui/CheckpointFirstOption';
-import { EarlierCopiesNotice } from '../../../components/ui/EarlierCopiesNotice';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
@@ -21,7 +20,7 @@ import { AutopilotFitSection, type AutopilotFitSectionProps } from './AutopilotF
 import { OneLineTextsReview } from '../OneLineTexts';
 import { FRAMEWORK_LABEL_KEYS } from '../compliance';
 import { DuplicateRules } from '../DuplicateRules';
-import { PlanPicklists } from './PlanPicklists';
+import { PlanNotesPart } from './PlanNotesPart';
 import { RequiredInTarget } from './RequiredInTarget';
 import { ValidationRulesReview } from './ValidationRulesReview';
 import { orgDisplayName } from '@sandforge/shared';
@@ -378,20 +377,12 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
           )}
         </div>
       )}
-      {/* What the last run left of these records, which this one makes again. */}
-      {earlierCopies && (
-        <EarlierCopiesNotice
-          copies={earlierCopies}
-          run="autopilot"
-          target={targetName}
-          testId="step4-earlier-copies"
-        />
-      )}
+      {/* What the last run left of these records, which this one makes again,
+          and the picklist values the target does not take. */}
+      <PlanNotesPart earlierCopies={earlierCopies} picklists={picklistValues} target={targetName} />
       {/* What the target requires that the run does not write, and all that
           stays out for it. */}
       {requiredInTarget && <RequiredInTarget required={requiredInTarget} target={targetName} />}
-      {/* The picklist values it does not take, which the run leaves out. */}
-      {picklistValues && <PlanPicklists picklists={picklistValues} target={targetName} />}
       {oneLineTexts && <OneLineTextsReview texts={oneLineTexts} />}
       {/* The target's rules that may refuse the inserts, and what lifts each
           for the user SandForge writes as: named before Run, never evaluated. */}

@@ -2969,10 +2969,6 @@
         "notSet": "the target org refused setting it; the next run tries again",
         "notReached": "the run was stopped before setting it; the next run sets it"
       },
-      "withoutFields_one": "{{count}} record written again without the fields the target org refused it on:",
-      "withoutFields_other": "{{count}} records written again without the fields the target org refused them on:",
-      "withoutField_one": "{{field}}, left out of {{count}} record: {{refusedBy}}.",
-      "withoutField_other": "{{field}}, left out of {{count}} records: {{refusedBy}}.",
       "withFirstOfList_one": "{{field}}, written with “{{value}}”, the first value of its list, on {{count}} record: {{refusedBy}}.",
       "withFirstOfList_other": "{{field}}, written with “{{value}}”, the first value of its list, on {{count}} records: {{refusedBy}}.",
       "createOnlyKept_one": "{{count}} updated record keeps the target org's own value of {{fields}}, which differs from the source's: the target org takes it only when a record is created.",
@@ -7724,19 +7720,6 @@
         "unclassifiedBecause": "left out of what the target shows the user the run writes as; hidden there or missing, its FieldDefinition could not tell ({{reason}})"
       }
     },
-    "picklists": {
-      "title": "Picklist values not written as read",
-      "hint": "The target org would have refused these values. Each was replaced by the record type's default for the field — for a required field it sets no default for, by the first value it allows — or left out.",
-      "rows_one": "{{count}} row",
-      "rows_other": "{{count}} rows",
-      "notInTarget": "not a value of the field in the target org",
-      "recordType": "not allowed for record type {{recordType}}",
-      "controllingValue": "not allowed with the value of {{field}}",
-      "replacedDefault": "replaced by {{value}}, the default of record type {{recordType}}",
-      "replacedFirst": "replaced by {{value}}, the first value record type {{recordType}} allows: the field is required and has no default there",
-      "leftOut": "left out",
-      "address": "the address read"
-    },
     "existingRecords": {
       "title": "Already in the target org",
       "hint": "The target refused these records because it already holds them. Where Salesforce named the record, the clone links to it and never changes it.",
@@ -8615,8 +8598,6 @@
       "notRead": "{{target}} would not describe {{object}} ({{reason}}): what it requires of its records is not known."
     },
     "picklists": {
-      "title": "Picklist values this run will not write as read",
-      "hint": "{{target}} does not take these values. Each is replaced by the record type's default for the field — for a required field it sets no default for, by the first value it allows — or left out.",
       "notRead": "The picklist values of {{object}} could not be told ({{reason}}): the run checks each record as it goes."
     },
     "duplicates": {
@@ -10535,6 +10516,10 @@
     "encryptedLeftOut": "{{fields}}: encrypted fields the user SandForge reads the source org as sees masked, lacking View Encrypted Data. Left out of every record written, rather than copied as masks.",
     "encryptedLeftOutUnread": "{{fields}}: encrypted fields. Whether the user SandForge reads the source org as has View Encrypted Data could not be read ({{reason}}): left out of every record written, as they may be masks. Run it again once the org answers.",
     "writtenWithoutFields": {
+      "rows_one": "{{count}} record written again without the fields the target org refused it on:",
+      "rows_other": "{{count}} records written again without the fields the target org refused them on:",
+      "field_one": "{{field}}, left out of {{count}} record: {{refusedBy}}.",
+      "field_other": "{{field}}, left out of {{count}} records: {{refusedBy}}.",
       "title": "Written without a field the target org refused",
       "hint": "The target org refused these records on the fields it named, or that the validation rule refusing them reads: a validation rule of its own, a restricted picklist that does not take the value for the record's record type — one never given values of a field takes none, which nothing read before the write tells — or the lookup filter of a lookup it lets be empty, which does not take the record the lookup names. The clone wrote each record again without those fields: the record is in the target org, without the value the source holds for them. A record the target refused for its owner, inactive there, was written again without it: the user the clone writes as owns it. A record with an email address the target org does not take went in without that address.",
       "byValidationRule": "a validation rule refused it",
@@ -10744,7 +10729,22 @@
       "wayOut": "They are not whole. Settle first why the missing records were left out; then, in the target org, set each one back to a draft, add what it lacks and give it its status again.",
       "wayOutClone": "They are not whole. Settle first why the missing records were left out. Then delete what this clone created and clone again; or, in the target org, set each one back to a draft, add what it lacks and give it its status again."
     },
-    "targetWords": "The target's words:"
+    "targetWords": "The target's words:",
+    "picklists": {
+      "title": "Picklist values not written as read",
+      "hint": "The target org would have refused these values. Each was replaced by the record type's default for the field — for a required field it sets no default for, by the first value it allows — or left out.",
+      "rows_one": "{{count}} row",
+      "rows_other": "{{count}} rows",
+      "notInTarget": "not a value of the field in the target org",
+      "recordType": "not allowed for record type {{recordType}}",
+      "controllingValue": "not allowed with the value of {{field}}",
+      "replacedDefault": "replaced by {{value}}, the default of record type {{recordType}}",
+      "replacedFirst": "replaced by {{value}}, the first value record type {{recordType}} allows: the field is required and has no default there",
+      "leftOut": "left out",
+      "address": "the address read",
+      "plannedTitle": "Picklist values this run will not write as read",
+      "plannedHint": "{{target}} does not take these values. Each is replaced by the record type's default for the field — for a required field it sets no default for, by the first value it allows — or left out."
+    }
   },
   "grappe": {
     "active": "Grappe",

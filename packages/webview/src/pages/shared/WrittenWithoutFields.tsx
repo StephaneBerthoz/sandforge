@@ -31,15 +31,15 @@ export const WrittenWithoutFields: React.FC<WrittenWithoutFieldsProps> = ({ writ
   const { t } = useTranslation();
   return (
     <>
-      {t('sync.written.withoutFields', { count: written.rows })}
+      {t('runResults.writtenWithoutFields.rows', { count: written.rows })}
       <ul className="mt-0.5 flex flex-col gap-0.5 pl-3">
         {written.fields.map(
           ({ field, rows, refusedBy = 'validation-rule', reason, replacedWith }) => (
             <li key={`${field}:${reason}:${replacedWith ?? ''}`} data-testid={`${testId}-${field}`}>
               {t(
                 replacedWith === undefined
-                  ? 'sync.written.withoutField'
-                  : 'sync.written.withFirstOfList',
+                  ? 'runResults.writtenWithoutFields.field'
+                  : 'runResults.writtenWithoutFields.fieldFirstOfList',
                 {
                   count: rows,
                   field,

@@ -359,7 +359,7 @@ describe('SyncWrittenLines', () => {
     );
   });
 
-  it('says the records written again without the fields the target refused, each with what refused it and its words', () => {
+  it('says the records written again without the fields the target refused, each with what refused it and its words', async () => {
     const result = {
       writtenWithoutFields: {
         rows: 2,
@@ -382,6 +382,7 @@ describe('SyncWrittenLines', () => {
     render(<SyncWrittenLines result={result} testId="lines" />);
 
     expect(hasWrittenLines(result)).toBe(true);
+    await screen.findByTestId('lines-withoutFields-Phone');
     expect(screen.getByTestId('lines-withoutFields').firstChild?.textContent).toBe(
       '2 records written again without the fields the target org refused them on:',
     );

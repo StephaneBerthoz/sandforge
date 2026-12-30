@@ -2969,10 +2969,6 @@
         "notSet": "Die Ziel-Org hat das Setzen abgelehnt; der nächste Lauf versucht es erneut",
         "notReached": "Der Lauf wurde angehalten, bevor es gesetzt wurde; der nächste Lauf setzt es"
       },
-      "withoutFields_one": "{{count}} Datensatz erneut ohne die Felder geschrieben, die die Ziel-Org abgelehnt hat:",
-      "withoutFields_other": "{{count}} Datensätze erneut ohne die Felder geschrieben, die die Ziel-Org abgelehnt hat:",
-      "withoutField_one": "{{field}}, bei {{count}} Datensatz weggelassen: {{refusedBy}}.",
-      "withoutField_other": "{{field}}, bei {{count}} Datensätzen weggelassen: {{refusedBy}}.",
       "withFirstOfList_one": "{{field}}, in {{count}} Datensatz mit „{{value}}“, dem ersten Wert seiner Liste, geschrieben: {{refusedBy}}.",
       "withFirstOfList_other": "{{field}}, in {{count}} Datensätzen mit „{{value}}“, dem ersten Wert seiner Liste, geschrieben: {{refusedBy}}.",
       "createOnlyKept_one": "{{count}} aktualisierter Datensatz behält den eigenen Wert der Ziel-Org für {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org nimmt ihn nur beim Erstellen eines Datensatzes an.",
@@ -7724,19 +7720,6 @@
         "unclassifiedBecause": "nicht unter dem, was das Ziel dem Benutzer zeigt, mit dem der Lauf schreibt; verborgen oder nicht vorhanden – seine FieldDefinition konnte es nicht sagen ({{reason}})"
       }
     },
-    "picklists": {
-      "title": "Auswahllistenwerte, die nicht wie gelesen geschrieben wurden",
-      "hint": "Die Ziel-Org hätte diese Werte abgelehnt. Jeder wurde durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen.",
-      "rows_one": "{{count}} Zeile",
-      "rows_other": "{{count}} Zeilen",
-      "notInTarget": "kein Wert des Felds in der Ziel-Org",
-      "recordType": "für den Datensatztyp {{recordType}} nicht zulässig",
-      "controllingValue": "mit dem Wert von {{field}} nicht zulässig",
-      "replacedDefault": "ersetzt durch {{value}}, den Standardwert des Datensatztyps {{recordType}}",
-      "replacedFirst": "ersetzt durch {{value}}, den ersten Wert, den der Datensatztyp {{recordType}} zulässt: Das Feld ist ein Pflichtfeld und hat dort keinen Standardwert",
-      "leftOut": "weggelassen",
-      "address": "die gelesene Adresse"
-    },
     "existingRecords": {
       "title": "Bereits in der Ziel-Org",
       "hint": "Die Ziel-Org hat diese Datensätze abgelehnt, weil sie sie bereits enthält. Wo Salesforce den Datensatz benannt hat, verknüpft der Klon damit und ändert ihn nie.",
@@ -8615,8 +8598,6 @@
       "notRead": "{{target}} wollte {{object}} nicht beschreiben ({{reason}}): Was die Org von diesen Datensätzen verlangt, ist nicht bekannt."
     },
     "picklists": {
-      "title": "Auswahllistenwerte, die dieser Lauf nicht wie gelesen schreibt",
-      "hint": "{{target}} lässt diese Werte nicht zu. Jeder wird durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen.",
       "notRead": "Die Auswahllistenwerte von {{object}} konnten nicht geprüft werden ({{reason}}): Der Lauf prüft jeden Datensatz beim Schreiben."
     },
     "duplicates": {
@@ -10535,6 +10516,10 @@
     "encryptedLeftOut": "{{fields}}: verschlüsselte Felder, die der Benutzer, mit dem SandForge die Quell-Org liest, ohne die Berechtigung „Verschlüsselte Daten anzeigen“ (View Encrypted Data) maskiert sieht. Aus jedem geschriebenen Datensatz weggelassen, statt maskiert kopiert.",
     "encryptedLeftOutUnread": "{{fields}}: verschlüsselte Felder. SandForge konnte nicht lesen, ob der Benutzer, mit dem es die Quell-Org liest, die Berechtigung „Verschlüsselte Daten anzeigen“ (View Encrypted Data) hat ({{reason}}): aus jedem geschriebenen Datensatz weggelassen, da es Masken sein können. Führen Sie es erneut aus, sobald die Org antwortet.",
     "writtenWithoutFields": {
+      "rows_one": "{{count}} Datensatz erneut ohne die Felder geschrieben, die die Ziel-Org abgelehnt hat:",
+      "rows_other": "{{count}} Datensätze erneut ohne die Felder geschrieben, die die Ziel-Org abgelehnt hat:",
+      "field_one": "{{field}}, bei {{count}} Datensatz weggelassen: {{refusedBy}}.",
+      "field_other": "{{field}}, bei {{count}} Datensätzen weggelassen: {{refusedBy}}.",
       "title": "Ohne ein Feld geschrieben, das die Ziel-Org abgelehnt hat",
       "hint": "Die Ziel-Org hat diese Datensätze wegen der von ihr genannten Felder abgelehnt, oder wegen der Felder, die die ablehnende Validierungsregel liest: eine ihrer Validierungsregeln, eine eingeschränkte Auswahlliste, die den Wert für den Datensatztyp des Datensatzes nicht annimmt — ein Datensatztyp, dem nie Werte des Felds zugewiesen wurden, nimmt keinen davon an, und nichts, was vor dem Schreiben gelesen wird, verrät das —, oder der Nachschlagefilter eines Nachschlagefelds, das leer bleiben darf, der den genannten Datensatz nicht annimmt. Der Klon hat jeden Datensatz ohne diese Felder erneut geschrieben: Der Datensatz ist in der Ziel-Org, ohne den Wert, den die Quelle für diese Felder enthält. Ein Datensatz, den die Ziel-Org wegen seines dort inaktiven Inhabers abgelehnt hat, wurde ohne ihn erneut geschrieben: Er gehört dem Benutzer, unter dem der Klon schreibt. Ein Datensatz mit einer E-Mail-Adresse, die die Ziel-Org nicht annimmt, wurde ohne diese Adresse geschrieben.",
       "byValidationRule": "von einer Validierungsregel abgelehnt",
@@ -10744,7 +10729,22 @@
       "wayOut": "Sie sind nicht vollständig. Klären Sie zuerst, warum die fehlenden Datensätze ausgelassen wurden; setzen Sie dann in der Ziel-Org jeden auf Entwurf zurück, ergänzen Sie, was fehlt, und geben Sie ihm seinen Status wieder.",
       "wayOutClone": "Sie sind nicht vollständig. Klären Sie zuerst, warum die fehlenden Datensätze ausgelassen wurden. Löschen Sie dann, was dieser Klon erstellt hat, und klonen Sie erneut; oder setzen Sie in der Ziel-Org jeden auf Entwurf zurück, ergänzen Sie, was fehlt, und geben Sie ihm seinen Status wieder."
     },
-    "targetWords": "Die Worte des Ziels:"
+    "targetWords": "Die Worte des Ziels:",
+    "picklists": {
+      "title": "Auswahllistenwerte, die nicht wie gelesen geschrieben wurden",
+      "hint": "Die Ziel-Org hätte diese Werte abgelehnt. Jeder wurde durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen.",
+      "rows_one": "{{count}} Zeile",
+      "rows_other": "{{count}} Zeilen",
+      "notInTarget": "kein Wert des Felds in der Ziel-Org",
+      "recordType": "für den Datensatztyp {{recordType}} nicht zulässig",
+      "controllingValue": "mit dem Wert von {{field}} nicht zulässig",
+      "replacedDefault": "ersetzt durch {{value}}, den Standardwert des Datensatztyps {{recordType}}",
+      "replacedFirst": "ersetzt durch {{value}}, den ersten Wert, den der Datensatztyp {{recordType}} zulässt: Das Feld ist ein Pflichtfeld und hat dort keinen Standardwert",
+      "leftOut": "weggelassen",
+      "address": "die gelesene Adresse",
+      "plannedTitle": "Auswahllistenwerte, die dieser Lauf nicht wie gelesen schreibt",
+      "plannedHint": "{{target}} lässt diese Werte nicht zu. Jeder wird durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen."
+    }
   },
   "grappe": {
     "active": "Grappe",

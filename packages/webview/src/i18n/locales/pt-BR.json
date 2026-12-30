@@ -2969,10 +2969,6 @@
         "notSet": "a org de destino recusou preenchê-lo; a próxima execução tenta de novo",
         "notReached": "a execução foi interrompida antes de preenchê-lo; a próxima execução o preenche"
       },
-      "withoutFields_one": "{{count}} registro gravado novamente sem os campos que a org de destino recusou:",
-      "withoutFields_other": "{{count}} registros gravados novamente sem os campos que a org de destino recusou:",
-      "withoutField_one": "{{field}}, omitido em {{count}} registro: {{refusedBy}}.",
-      "withoutField_other": "{{field}}, omitido em {{count}} registros: {{refusedBy}}.",
       "withFirstOfList_one": "{{field}}, gravado com “{{value}}”, o primeiro valor da lista, em {{count}} registro: {{refusedBy}}.",
       "withFirstOfList_other": "{{field}}, gravado com “{{value}}”, o primeiro valor da lista, em {{count}} registros: {{refusedBy}}.",
       "createOnlyKept_one": "{{count}} registro atualizado mantém o valor próprio da org de destino em {{fields}}, diferente do da origem: a org de destino só o aceita na criação de um registro.",
@@ -7724,19 +7720,6 @@
         "unclassifiedBecause": "fora do que o destino mostra ao usuário com que a execução grava; oculto ou ausente, seu FieldDefinition não pôde dizer ({{reason}})"
       }
     },
-    "picklists": {
-      "title": "Valores de lista de opções não gravados como foram lidos",
-      "hint": "A org de destino teria recusado estes valores. Cada um foi substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo primeiro valor que o tipo de registro permite — ou deixado de fora.",
-      "rows_one": "{{count}} linha",
-      "rows_other": "{{count}} linhas",
-      "notInTarget": "não é um valor do campo na org de destino",
-      "recordType": "não permitido para o tipo de registro {{recordType}}",
-      "controllingValue": "não permitido com o valor de {{field}}",
-      "replacedDefault": "substituído por {{value}}, o valor padrão do tipo de registro {{recordType}}",
-      "replacedFirst": "substituído por {{value}}, o primeiro valor que o tipo de registro {{recordType}} permite: o campo é obrigatório e esse tipo de registro não lhe atribui um valor padrão",
-      "leftOut": "deixado de fora",
-      "address": "o endereço lido"
-    },
     "existingRecords": {
       "title": "Já na org de destino",
       "hint": "A org de destino recusou estes registros porque já os contém. Quando o Salesforce indicou o registro, o clone se vincula a ele e nunca o altera.",
@@ -8615,8 +8598,6 @@
       "notRead": "{{target}} não quis descrever {{object}} ({{reason}}): não se sabe o que a org exige dos registros dele."
     },
     "picklists": {
-      "title": "Valores de lista de opções que esta execução não gravará como foram lidos",
-      "hint": "{{target}} não aceita estes valores. Cada um é substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo primeiro valor que o tipo de registro permite — ou deixado de fora.",
       "notRead": "Não foi possível verificar os valores de lista de opções de {{object}} ({{reason}}): a execução verifica cada registro ao gravá-lo."
     },
     "duplicates": {
@@ -10535,6 +10516,10 @@
     "encryptedLeftOut": "{{fields}}: campos criptografados que o usuário com que o SandForge lê a org de origem vê mascarados, por não ter a permissão Ver dados criptografados. Deixados de fora de cada registro gravado, em vez de copiados mascarados.",
     "encryptedLeftOutUnread": "{{fields}}: campos criptografados. O SandForge não conseguiu ler se o usuário com que lê a org de origem tem a permissão Ver dados criptografados ({{reason}}): deixados de fora de cada registro gravado, pois podem ser máscaras. Execute de novo quando a org responder.",
     "writtenWithoutFields": {
+      "rows_one": "{{count}} registro gravado novamente sem os campos que a org de destino recusou:",
+      "rows_other": "{{count}} registros gravados novamente sem os campos que a org de destino recusou:",
+      "field_one": "{{field}}, omitido em {{count}} registro: {{refusedBy}}.",
+      "field_other": "{{field}}, omitido em {{count}} registros: {{refusedBy}}.",
       "title": "Gravados sem um campo recusado pela org de destino",
       "hint": "A org de destino recusou estes registros pelos campos que indicou, ou pelos que lê a regra de validação que os recusou: uma de suas regras de validação, uma lista de opções restrita que não aceita o valor para o tipo de registro do registro — um tipo de registro ao qual nunca foram dados valores do campo não aceita nenhum, o que nada do que é lido antes da gravação indica —, ou o filtro de pesquisa de um campo de pesquisa que ela permite deixar vazio, que não aceita o registro indicado. O clone gravou cada registro de novo sem esses campos: o registro está na org de destino, sem o valor que a origem tem para eles. Um registro que a org de destino recusou por seu proprietário, inativo nela, foi gravado de novo sem ele: pertence ao usuário com que o clone grava. Um registro com um endereço de e-mail que a org de destino não aceita foi gravado sem esse endereço.",
       "byValidationRule": "recusado por uma regra de validação",
@@ -10744,7 +10729,22 @@
       "wayOut": "Eles não estão completos. Resolva primeiro por que os registros que faltam ficaram de fora; depois, na org de destino, volte cada um para rascunho, adicione o que falta e devolva o status dele.",
       "wayOutClone": "Eles não estão completos. Resolva primeiro por que os registros que faltam ficaram de fora. Depois exclua o que esta clonagem criou e clone de novo; ou, na org de destino, volte cada um para rascunho, adicione o que falta e devolva o status dele."
     },
-    "targetWords": "Resposta do destino:"
+    "targetWords": "Resposta do destino:",
+    "picklists": {
+      "title": "Valores de lista de opções não gravados como foram lidos",
+      "hint": "A org de destino teria recusado estes valores. Cada um foi substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo primeiro valor que o tipo de registro permite — ou deixado de fora.",
+      "rows_one": "{{count}} linha",
+      "rows_other": "{{count}} linhas",
+      "notInTarget": "não é um valor do campo na org de destino",
+      "recordType": "não permitido para o tipo de registro {{recordType}}",
+      "controllingValue": "não permitido com o valor de {{field}}",
+      "replacedDefault": "substituído por {{value}}, o valor padrão do tipo de registro {{recordType}}",
+      "replacedFirst": "substituído por {{value}}, o primeiro valor que o tipo de registro {{recordType}} permite: o campo é obrigatório e esse tipo de registro não lhe atribui um valor padrão",
+      "leftOut": "deixado de fora",
+      "address": "o endereço lido",
+      "plannedTitle": "Valores de lista de opções que esta execução não gravará como foram lidos",
+      "plannedHint": "{{target}} não aceita estes valores. Cada um é substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo primeiro valor que o tipo de registro permite — ou deixado de fora."
+    }
   },
   "grappe": {
     "active": "Grappe",

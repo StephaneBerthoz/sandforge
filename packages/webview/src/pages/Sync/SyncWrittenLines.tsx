@@ -11,9 +11,23 @@ import { SyncCreateOnlyKeptLine } from './SyncCreateOnlyKeptLine';
 import { LinkedWithoutLines } from '../../components/ui/LinkedWithoutLines';
 import { ListPricesLeftOutLine } from '../shared/ListPricesLeftOutLine';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
-import { WrittenWithoutFields } from '../shared/WrittenWithoutFields';
+import { PartBoundary } from '../../components/ui/PartBoundary';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+import { withEnglish } from '../../i18n/englishNamespaces';
+import { lazyPart } from '../../utils/loadOnce';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { runTimeText } from '../../utils/runTime';
+
+/*
+ * The records written again without a field, loaded once a run has some: the
+ * page's first screen, held to the files it may fetch, draws none of it. Its
+ * words are the page's.
+ */
+const WrittenWithoutFields = lazyPart(() =>
+  withEnglish(() => import('../shared/WrittenWithoutFields'), [])().then((module) => ({
+    default: module.WrittenWithoutFields,
+  })),
+);
 
 /** The object linked to the ones the platform writes for the run's emails. */
 const TASK = 'Task';
@@ -311,7 +325,11 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
       ))}
       {without && (
         <li data-testid={`${testId}-withoutFields`}>
-          <WrittenWithoutFields written={without} testId={`${testId}-withoutFields`} />
+          <PartBoundary>
+            <PartSuspense fallback={null}>
+              <WrittenWithoutFields written={without} testId={`${testId}-withoutFields`} />
+            </PartSuspense>
+          </PartBoundary>
         </li>
       )}
       {/* The type the target gave the records created without one, as they

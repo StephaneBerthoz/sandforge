@@ -4,9 +4,9 @@ import type { ForgePicklistRefusal, ForgePicklistValuesChanged } from '@sandforg
 
 /** Why the target would have refused the values, in the user's words. */
 const REASON_KEYS: Record<ForgePicklistRefusal, string> = {
-  'not-in-target': 'forgeRun.picklists.notInTarget',
-  'record-type': 'forgeRun.picklists.recordType',
-  'controlling-value': 'forgeRun.picklists.controllingValue',
+  'not-in-target': 'runResults.picklists.notInTarget',
+  'record-type': 'runResults.picklists.recordType',
+  'controlling-value': 'runResults.picklists.controllingValue',
 };
 
 /** Props for {@link ForgePicklistsResult}. */
@@ -38,12 +38,16 @@ export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({
       className="rounded-sm border border-subtle px-4 py-2 text-xs text-text-secondary"
     >
       <h3 id={headingId} className="font-medium text-text-primary">
-        {t(plannedInto === undefined ? 'forgeRun.picklists.title' : 'autopilot.picklists.title')}
+        {t(
+          plannedInto === undefined
+            ? 'runResults.picklists.title'
+            : 'runResults.picklists.plannedTitle',
+        )}
       </h3>
       <p className="mt-0.5">
         {plannedInto === undefined
-          ? t('forgeRun.picklists.hint')
-          : t('autopilot.picklists.hint', { target: plannedInto })}
+          ? t('runResults.picklists.hint')
+          : t('runResults.picklists.plannedHint', { target: plannedInto })}
       </p>
       <ul className="mt-1 space-y-0.5">
         {changes.map((change) => {
@@ -61,22 +65,22 @@ export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({
               data-testid="forge-results-picklists-row"
             >
               <span className="font-mono text-text-primary">{`${change.objectApiName}.${change.field}`}</span>
-              {` — ${t('forgeRun.picklists.rows', { count: change.rows })}: `}
+              {` — ${t('runResults.picklists.rows', { count: change.rows })}: `}
               {change.values.length > 0 ? (
                 <span className="font-mono">{change.values.join(', ')}</span>
               ) : (
-                t('forgeRun.picklists.address')
+                t('runResults.picklists.address')
               )}
               {` — ${t(REASON_KEYS[change.reason], {
                 recordType,
                 field: change.controllingField ?? '',
               })}, `}
               {change.replacedBy === undefined
-                ? t('forgeRun.picklists.leftOut')
+                ? t('runResults.picklists.leftOut')
                 : t(
                     change.replacement === 'first'
-                      ? 'forgeRun.picklists.replacedFirst'
-                      : 'forgeRun.picklists.replacedDefault',
+                      ? 'runResults.picklists.replacedFirst'
+                      : 'runResults.picklists.replacedDefault',
                     { value: change.replacedBy, recordType },
                   )}
             </li>
