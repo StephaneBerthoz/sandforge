@@ -1412,6 +1412,12 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       writes = kept.then(() => undefined);
       return kept;
     };
+    /** Between two calls, their file goes: kept while the journal still says one is out. */
+    const letPrintsGo = (): void => {
+      writes = writes.then(async () => {
+        if (failure === undefined && prints.letGo()) await dropLoadPrints(printsFile);
+      });
+    };
     const retire = async (): Promise<void> => {
       await writes;
       retired = true;
@@ -1479,6 +1485,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
           // its line, it would be read as the call a killed load had under way.
           if (answering && OBJECT_NAME.test(objectApiName)) {
             void append({ at: this.now().toISOString(), object: objectApiName, created: [] });
+            letPrintsGo();
           }
           return;
         }
@@ -1491,6 +1498,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
             created: valid.slice(from, from + 10_000),
           });
         }
+        letPrintsGo();
       },
       unanswered: () => calls.ofAnEndedLoad().unanswered ?? [],
       flush: async () => {

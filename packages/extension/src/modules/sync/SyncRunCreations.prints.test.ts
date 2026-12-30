@@ -3,7 +3,7 @@
  * before the line of their call, gone once nothing is left to know by them,
  * and never in what is said of the run.
  */
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -102,6 +102,60 @@ describe('SyncRunCreations — what tells the records of a call no answer came f
     expect(files()).toEqual(['run-1.ndjson']);
   });
 
+  it('is gone between two calls, so that a run killed there leaves none', async () => {
+    const recorder = start();
+    await recorder.sending('Contact', 2, { sent: rows() });
+    recorder.answered('Contact', [fakeId('003', 1), fakeId('003', 2)]);
+    await recorder.flush();
+    expect(files()).toEqual(['run-1.ndjson']);
+
+    // The next call has its own again.
+    await recorder.sending('Contact', 1, { sent: rows(['Mill Lane Surgery']) });
+    expect(files()).toEqual(['run-1.ndjson', 'run-1.prints.json']);
+    expect(await printsKept()).toHaveLength(1);
+  });
+
+  it('stays while the call of another object is out, and when the line of an answer is refused', async () => {
+    const recorder = start();
+    await recorder.sending('Contact', 2, { sent: rows() });
+    await recorder.sending('Account', 1, { sent: [{ Name: 'Riverside Clinic' }] });
+    recorder.answered('Contact', [fakeId('003', 1), fakeId('003', 2)]);
+    await recorder.flush();
+    expect(files()).toEqual(['run-1.ndjson', 'run-1.prints.json']);
+
+    const { deps } = store as unknown as { deps: { appendFile: () => Promise<void> } };
+    vi.spyOn(deps, 'appendFile').mockRejectedValue(new Error('ENOSPC'));
+    recorder.answered('Account', [fakeId('001', 1)]);
+    await recorder.flush();
+    // Its file still says the call is out: what tells its records is needed.
+    expect((await printsKept()).map(({ objectApiName }) => objectApiName)).toContain('Account');
+  });
+
+  it.each([
+    ['is gone with the removal of a run killed between two calls', true, ['run-1.removal.json']],
+    [
+      'outlives the removal of a run killed during a call, which is still to settle',
+      false,
+      ['run-1.prints.json', 'run-1.removal.json'],
+    ],
+  ])('%s', async (_what, answered, kept) => {
+    const recorder = start();
+    await recorder.sending('Contact', 2, { sent: rows() });
+    const printed = join(folder(), 'run-1.prints.json');
+    const text = readFileSync(printed, 'utf8');
+    if (answered) recorder.answered('Contact', [fakeId('003', 1), fakeId('003', 2)]);
+    await recorder.flush();
+    // Killed once the answer's line was on the disk, before the prints went.
+    writeFileSync(printed, text);
+
+    await store.updateRemoval(RUN, (state) => ({
+      ...state,
+      undo: { removedAt: '2026-10-14T09:00:00.000Z', status: 'success' } as never,
+    }));
+
+    expect(files()).toEqual(['run-1.ndjson', ...kept]);
+  });
+
   it('keeps those of a call that broke once out until that call is settled', async () => {
     const recorder = start();
     await recorder.sending('Contact', 2, { sent: rows() });
@@ -182,7 +236,6 @@ describe('SyncRunCreations — what tells the records of a call no answer came f
   });
 
   it('reads as holding none a file cut short or written by hand', async () => {
-    const { writeFileSync } = await import('node:fs');
     await start().sending('Contact', 2, { sent: rows() });
     writeFileSync(join(folder(), 'run-1.prints.json'), '{"version":1,"key":"abc","ca');
     expect((await store.get(RUN))?.inFlight).toMatchObject({ rows: 2 });

@@ -1836,6 +1836,31 @@ describe('SasReferenceIdMappingStore', () => {
       await journal.close();
     });
 
+    it.each([
+      ['named what it created', [['Account-000002', ACCOUNT]] as const],
+      ['created nothing', [] as const],
+    ])(
+      'has the prints of a call that %s go once its answer is written, a load killed then leaving none',
+      async (_what, created) => {
+        const dir = makeTmpDir();
+        const journal = storeOf(dir).journal(KILLED);
+        const prints = () => fs.readdirSync(dir).filter((name) => name.endsWith('.prints.json'));
+
+        await journal.sending('Account', 1, undefined, [{ Name: 'Riverside Clinic' }]);
+        expect(prints()).toHaveLength(1);
+        journal.created('Account', created);
+        await journal.flush();
+        expect(prints()).toEqual([]);
+
+        // One that broke once out keeps its own, until it is settled.
+        await journal.sending('Account', 1, undefined, [{ Name: 'Harbour School' }]);
+        journal.broken?.('Account', 1);
+        await journal.flush();
+        await journal.close();
+        expect(prints()).toHaveLength(1);
+      },
+    );
+
     it("hands back, for each call said, the promise of its line, resolved once the line is in the journal's file", async () => {
       // Put in the queue and left there, the line could still be on its way
       // to the disk as the call went: a load killed then named no call.

@@ -50,6 +50,25 @@ describe('the prints of the calls of a run', () => {
     expect(named(prints.ended() as string)).toEqual([`Account@${LATER}`]);
   });
 
+  it('may go between two calls, once for each file, while none is out and none broke', () => {
+    const prints = new CallPrintsOfRun();
+    expect(prints.letGo()).toBe(false);
+    prints.sending('Account', AT, [{ Name: 'Acme' }]);
+    prints.sending('Contact', AT, [{ LastName: 'Doe' }]);
+    prints.answered('Account');
+    expect(prints.letGo()).toBe(false);
+    prints.answered('Contact');
+    expect(prints.letGo()).toBe(true);
+    expect(prints.letGo()).toBe(false);
+    expect(prints.ended()).toBeUndefined();
+
+    // The next call has a file again, under the same key; one that broke keeps it.
+    prints.sending('Account', LATER, [{ Name: 'Globex' }]);
+    prints.broke('Account');
+    expect(prints.letGo()).toBe(false);
+    expect(named(prints.ended() as string)).toEqual([`Account@${LATER}`]);
+  });
+
   it('are none of a Bulk API job, which is read back by its id', () => {
     const prints = new CallPrintsOfRun();
     expect(prints.sending('Account', AT)).toBeUndefined();

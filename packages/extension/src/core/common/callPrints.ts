@@ -129,7 +129,7 @@ export class CallPrintsOfRun {
   private readonly underWay = new Map<string, CallPrints>();
   /** Those that broke once out, whose answer never came back. */
   private readonly broken: CallPrints[] = [];
-  /** Whether a file was asked for: none is left to take away otherwise. */
+  /** Whether a file was asked for since the last went: none is left to take away otherwise. */
   private asked = false;
 
   /**
@@ -164,6 +164,17 @@ export class CallPrintsOfRun {
   /** The call under way of `objectApiName` answered: its records are named by their ids. */
   answered(objectApiName: string): void {
     this.underWay.delete(objectApiName.toLowerCase());
+  }
+
+  /**
+   * Whether the file may go between two calls: none is out, and none broke.
+   * Asked once the line of an answer is on the disk, and true once for each
+   * file: a run killed there leaves neither its key nor its prints.
+   */
+  letGo(): boolean {
+    if (!this.asked || this.underWay.size > 0 || this.broken.length > 0) return false;
+    this.asked = false;
+    return true;
   }
 
   /**

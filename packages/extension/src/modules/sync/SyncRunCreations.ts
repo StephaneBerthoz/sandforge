@@ -2861,6 +2861,10 @@ export class SyncRunCreations {
           ...(job !== undefined ? { job } : {}),
         });
         inLines(objectApiName, valid, at, IDS_PER_LINE);
+        // Kept while the file still says the call is out.
+        writes = writes.then(async () => {
+          if (failure === undefined && prints.letGo()) await this.dropPrints(start.runId);
+        });
       },
       writing: (objectApiName, rows, answered) => {
         if (rows <= 0 || !objectSchema.safeParse(objectApiName).success) return undefined;
@@ -3257,6 +3261,8 @@ export class SyncRunCreations {
       await this.deps.mkdir(this.dir);
       await this.deps.writeFile(written, JSON.stringify({ version: 1, ...state }));
       await this.deps.rename(written, file);
+      // Of a run killed once its last call answered, before they went.
+      await this.dropPrintsDone(runId);
     });
     this.queue = next.catch(() => undefined);
     return next;
@@ -3359,8 +3365,11 @@ export class SyncRunCreations {
     return added;
   }
 
-  /** Drop the prints of a run once the last of its calls is settled: they tell nothing more. */
+  /** Drop the prints of a run once none of its calls is left to settle: they tell nothing more. */
   private async dropPrintsDone(runId: string): Promise<void> {
+    // Most runs have none, and a run's file may name a million records.
+    const prints = await this.deps.readFile(this.printsPathOf(runId)).catch(() => undefined);
+    if (prints === undefined) return;
     const run = await this.get(runId);
     if (run && !needsPrints(run)) await this.dropPrints(runId);
   }
