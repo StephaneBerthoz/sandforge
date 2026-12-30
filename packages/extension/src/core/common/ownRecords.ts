@@ -7,6 +7,7 @@
  */
 
 import type { ForgeLookupsOwed } from '@sandforge/shared';
+import { ChangedBefore } from '../../modules/forge/changedBefore.js';
 import { LookupsOwed } from '../../modules/forge/stages/lookupsOwed.js';
 import { extractErrorMessage } from './extractErrorMessage.js';
 import {
@@ -71,9 +72,18 @@ export class OwnRecords {
    * @param clock - That org's: without its time, an update is held to its read alone.
    * @param user - The Id of the user the run writes as, asked where an upsert
    *   matched a record of the org's.
+   * @param before - Keeps, for a removal of the run, those someone else had
+   *   changed before it writes to them again.
    */
-  constructor(query: SoqlQuery, clock: OrgClock, user?: () => Promise<string | undefined>) {
-    this.org = new OrgToFill(query, clock, user);
+  constructor(
+    query: SoqlQuery,
+    clock: OrgClock,
+    user?: () => Promise<string | undefined>,
+    readonly before = new ChangedBefore(new Date()),
+  ) {
+    this.org = new OrgToFill(query, clock, user, (objectApiName, records) =>
+      before.found(objectApiName, records),
+    );
   }
 
   /**

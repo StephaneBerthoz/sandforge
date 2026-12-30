@@ -47,10 +47,11 @@
  * a part of the records only, or a run of a few, leaves records that stay
  * until the removal is told to take what changed. It errs the other way for a
  * colleague who changed nearly every record of the run before it ended, and
- * for a change something wrote over since: the org keeps the last alone. How
- * many objects a run wrote does not tell a person from a machine: asked for
- * three, a clone of an account and its cases, each dated anew eleven seconds
- * after, kept them all.
+ * for a change something else than the run wrote over since: the org keeps the
+ * last alone. What the run itself found changed as it wrote to its records
+ * again is kept with the count (`changedBefore`). How many objects a run wrote
+ * does not tell a person from a machine: asked for three, a clone of an
+ * account and its cases, each dated anew eleven seconds after, kept them all.
  *
  * How many records each user was the last to modify is counted by the run
  * itself as it ends, in the dates it reads back anyway, and kept in its
@@ -110,6 +111,8 @@ export const PLATFORM_USER_TYPES: ReadonlySet<string> = new Set([
 /** The tag of the line that keeps who last modified the records of a part, as it ended. */
 const LAST_MODIFIED_TAG = 'y';
 
+const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
+
 /** Who last modified the records of a run, as its summary, its plan and its journal keep it. */
 export const lastModifiedSchema = z.array(
   z.object({
@@ -123,6 +126,10 @@ export const lastModifiedSchema = z.array(
         late: z.number().int().nonnegative().optional(),
       }),
     ),
+    before: z
+      .array(z.object({ id: z.string().regex(RECORD_ID), at: z.string(), by: z.string() }))
+      .optional()
+      .catch(undefined),
   }),
 );
 
@@ -197,11 +204,11 @@ export function lastChangeOf(row: Readonly<Record<string, unknown>>): LastChange
 }
 
 /** Whether a change came within `ms` of the record's creation. */
-const within = ({ created, modified }: LastChange, ms: number): boolean =>
+export const within = ({ created, modified }: LastChange, ms: number): boolean =>
   modified >= created && modified <= created + ms;
 
 /** Whether the user who created a record was the last to modify it, as far as the org says. */
-const byItsCreator = ({ modifier, creator }: LastChange): boolean =>
+export const byItsCreator = ({ modifier, creator }: LastChange): boolean =>
   modifier === undefined || creator === undefined || keyOf(modifier) === keyOf(creator);
 
 /** Of one object, what a user was the last to modify: as the run wrote, and once it had ended. */

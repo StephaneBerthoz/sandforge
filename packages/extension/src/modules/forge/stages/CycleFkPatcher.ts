@@ -68,7 +68,6 @@ import {
   fillWhereLeft,
   notSaidWhy,
   whatIsLeftToFill,
-  type ChangeFound,
   type OrgToFill,
   type WhereLeft,
 } from '../../../core/common/fillWhereLeft.js';
@@ -170,11 +169,6 @@ export interface CycleFkPatchInput {
   onSetSince?: (note: ExecutionObjectError) => void;
   /** Told of each such lookup as it is read, by the update that would have set it: the run owes it no more. */
   onLeftAsSet?: (objectApiName: string, update: Readonly<Record<string, unknown>>) => void;
-  /**
-   * Told of each record someone else had changed, before the pass writes to
-   * it: the org then names the run as the last to have modified it.
-   */
-  onChangedBefore?: (objectApiName: string, recordId: string, change: ChangeFound) => void;
   /**
    * Told of each lookup of an update a lookup filter of the target refused,
    * which stays empty: the record, by its id in the target, and the field.
@@ -801,7 +795,6 @@ export class CycleFkPass {
   /** What tells the lookups of an object still empty from those someone set, and what the pass does of each. */
   private whereEmpty(objectApiName: string): WhereLeft {
     const { input } = this;
-    const { onChangedBefore } = input;
     return {
       matched: ({ Id }) => !this.sending.created(String(Id)),
       already: ({ Id, ...values }, field) =>
@@ -811,9 +804,6 @@ export class CycleFkPass {
         this.resolvedCount--;
         input.onLeftAsSet?.(objectApiName, { Id, [field]: values[field] });
       },
-      ...(onChangedBefore
-        ? { changed: ({ Id }, change) => onChangedBefore(objectApiName, String(Id), change) }
-        : {}),
     };
   }
 

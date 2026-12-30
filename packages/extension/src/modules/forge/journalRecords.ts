@@ -1,4 +1,10 @@
-import type { ForgeRelationFilled, ForgeRelationWrites, IdMapRow } from '@sandforge/shared';
+import type {
+  ForgeLastModified,
+  ForgeRelationFilled,
+  ForgeRelationWrites,
+  IdMapRow,
+} from '@sandforge/shared';
+import { lastModifiedOf } from './changedWhileWriting.js';
 import type { RecordKeys, RunRecords } from './ForgeRunRemoval.js';
 import {
   FILLED_TAG,
@@ -333,6 +339,8 @@ export class JournalPart {
     private readonly firstInPart: LinePlaces,
     /** The part's lines naming records a job wrote that no row was matched to. */
     private readonly unattributed: LinePlaces,
+    /** What the part found changed of its records before it wrote to them again (`changedBefore`). */
+    private readonly changedBefore: readonly ForgeLastModified[],
   ) {}
 
   /**
@@ -347,6 +355,7 @@ export class JournalPart {
     const mine = new SourceIdIndex(sourceAt);
     const firstInPart = new LinePlaces();
     const unattributed = new LinePlaces();
+    const changedBefore: ForgeLastModified[] = [];
     let head = false;
     let current = -1;
     for (const line of journalLines(file)) {
@@ -364,6 +373,11 @@ export class JournalPart {
         unattributed.push(line.offset, line.length);
         continue;
       }
+      const modified = current === part ? lastModifiedOf(line.text) : undefined;
+      if (modified) {
+        changedBefore.push(...modified.filter(({ before }) => before !== undefined));
+        continue;
+      }
       const mapping = mappingOf(line.text);
       if (!mapping) continue;
       const a = hashA(mapping.sourceId);
@@ -375,7 +389,9 @@ export class JournalPart {
       const created = mapping.tag === 'c' && mapping.object !== '';
       mine.put(found, a, b, line.offset, line.length, created ? 1 : 0);
     }
-    return head ? new JournalPart(file, all, mine, firstInPart, unattributed) : undefined;
+    return head
+      ? new JournalPart(file, all, mine, firstInPart, unattributed, changedBefore)
+      : undefined;
   }
 
   /** The mapping of the line at `offset`. */
@@ -505,8 +521,10 @@ export class JournalPart {
     const unattributedMember = (key: string): boolean =>
       unattributed.size > 0 && unattributed.has(key) && (!left || left.has(key));
 
+    const { changedBefore } = this;
     return {
       objects,
+      ...(changedBefore.length > 0 ? { changedBefore } : {}),
       pages: async function* (objectApiName) {
         const places = byObject.get(objectApiName);
         let page: string[] = [];

@@ -3796,6 +3796,22 @@ export interface ForgeLastModified {
    * records each modified since are left out, and said apart (`late`).
    */
   by: Array<{ userId: string; records: number; soon: number; late?: number }>;
+  /**
+   * Of the records the run wrote to again, those someone else had changed
+   * since it created them, as it found each right before: the org names the
+   * run as the last to have modified them since.
+   */
+  before?: ForgeChangeBefore[];
+}
+
+/** A change someone else than the run had made to a record of its own, which it wrote to again after. */
+export interface ForgeChangeBefore {
+  /** The record, by its Id in the target. */
+  id: string;
+  /** When the target dated it, ISO 8601. */
+  at: string;
+  /** The user, by Id. */
+  by: string;
 }
 
 /**

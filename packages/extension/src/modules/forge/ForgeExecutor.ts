@@ -462,6 +462,7 @@ import { TargetWatch } from './targetWatch.js';
 import { ForgeAbortedError, ForgeJournalRefusedError } from './forgeAborted.js';
 import { requestsOfTheRun, smallerCallsReports } from './callsOfTheRun.js';
 import { UnreachedCalls, UPDATES_ALONE } from './unreachedCalls.js';
+import { ChangedBefore } from './changedBefore.js';
 import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
 import { changedAsItWroteLine } from './journalChanges.js';
 import { targetClock } from './journalClock.js';
@@ -6443,6 +6444,7 @@ export class ForgeExecutor {
     let first = Number.POSITIVE_INFINITY;
     let last = Number.NEGATIVE_INFINITY;
     const counted = new LastModifiedCount();
+    const { before } = this.ownRecords(state);
     for (const { objectApiName, sourceIds } of state.remapper.createdByObject()) {
       const ids = sourceIds.flatMap((id) => {
         const target = state.remapper.get(id);
@@ -6454,7 +6456,7 @@ export class ForgeExecutor {
         const rows = await this.writtenDatesOf(state.targetOrgId, objectApiName, list);
         if (!rows) return;
         for (const row of rows) {
-          counted.row(objectApiName, row, state.startedAt.getTime() - JOURNAL_LAST_WRITE_SLACK_MS);
+          counted.row(objectApiName, before.asFound(objectApiName, row), before.since);
           // A record whose own date is not the org's, or that keeps none, is
           // dated by its system stamp.
           const stamp = epochOf(row['SystemModstamp']);
@@ -6473,7 +6475,7 @@ export class ForgeExecutor {
       state.writtenBetween = {
         first: new Date(first).toISOString(),
         last: new Date(Math.max(first, last)).toISOString(),
-        ...counted.kept,
+        ...before.with(counted.kept.lastModified),
       };
     }
     // Who last modified them, for a removal by the journal: see `changedWhileWriting`.
@@ -6553,6 +6555,7 @@ export class ForgeExecutor {
       state.writtenBetween = {
         first: new Date(first).toISOString(),
         last: new Date(Math.max(first, last)).toISOString(),
+        ...this.ownRecords(state).before.with(),
       };
     }
   }
@@ -18011,6 +18014,7 @@ export class ForgeExecutor {
       rowsHeldBy(deps, targetOrgId),
       new OrgClock(orgTime ? { serverTime: () => orgTime(targetOrgId) } : {}),
       () => this.writesAs(state),
+      new ChangedBefore(state.startedAt, state.store, state.config.stream?.summaryBound),
     );
     return state.own;
   }

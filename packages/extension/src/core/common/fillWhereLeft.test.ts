@@ -5,6 +5,7 @@ import {
   asThePlatformMade,
   FILLED_PER_CALL,
   fillWhereLeft,
+  OrgToFill,
   whatIsLeftToFill,
   type RowToFill,
   type WhereLeft,
@@ -12,11 +13,11 @@ import {
 
 const owing = (...ids: number[]): RowToFill[] =>
   ids.map((n) => ({ Id: idOf(n), ReportsToId: manager(n) }));
-const fill = (org: SharedOrg, rows: RowToFill[], left: WhereLeft = {}) =>
+const fill = (org: SharedOrg, rows: RowToFill[], left: WhereLeft = {}, read = org.org) =>
   fillWhereLeft({
     objectApiName: org.objectApiName,
     rows,
-    org: org.org,
+    org: read,
     send: org.send,
     ...left,
   });
@@ -65,18 +66,23 @@ describe('the values a run gives the records it made', () => {
     expect(kept).toHaveBeenCalledTimes(1);
   });
 
-  it('go beside what someone typed in another field of the record, and tell who had changed it', async () => {
-    const org = new SharedOrg(1);
+  it('go beside what someone typed in another field of the record, told of as it was before', async () => {
+    const org = new SharedOrg(2);
     org.edit(idOf(1), { Title: 'Head of sales' });
-    const changed = vi.fn();
-    const [row] = owing(1);
-    await fill(org, [row], { changed });
+    const writesOver = vi.fn();
+    const told = new OrgToFill(org.query, org.clock, org.user, writesOver);
+    const rows = owing(1, 2);
+    await fill(org, rows, { matched: ({ Id }) => Id === idOf(2) }, told);
 
     expect(org.records.get(idOf(1))).toMatchObject({
       Title: 'Head of sales',
       ReportsToId: manager(1),
     });
-    expect(changed.mock.lastCall).toEqual([row, { at: dated(NINE), by: COLLEAGUE }]);
+    // Read again where the org dates the change with the second of the call.
+    expect(writesOver.mock.lastCall).toEqual([
+      'Contact',
+      [expect.objectContaining({ Id: idOf(1), LastModifiedById: COLLEAGUE })],
+    ]);
   });
 
   it('give of a record only the fields nobody set', async () => {

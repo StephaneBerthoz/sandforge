@@ -61,14 +61,6 @@ const DATED_BY: ReadonlyArray<readonly string[]> = [
   [],
 ];
 
-/** The change someone else than the user who made it was the last to make to a record. */
-export interface ChangeFound {
-  /** When, as the org dates it. */
-  readonly at: string;
-  /** The user, by Id. */
-  readonly by: string;
-}
-
 /** Whether `held` is what the run left in `field` of the record of `row`. */
 export type AsLeft = (held: unknown, field: string, row: RowToFill) => boolean;
 
@@ -82,8 +74,6 @@ export interface WhereLeft {
   kept?: (row: RowToFill, field: string, held: unknown) => void;
   /** Told of each field that holds the run's value already: taken out of its row, nothing left to send. */
   already?: (row: RowToFill, field: string) => void;
-  /** Told of each record someone else had changed, each time it is read before the run writes to it. */
-  changed?: (row: RowToFill, change: ChangeFound) => void;
 }
 
 /** What a run says of a field someone gave a value since the run wrote its record: that value stays. */
@@ -143,15 +133,6 @@ function asMade(record: Readonly<Record<string, unknown>>): boolean {
   return !isEmpty(made) && at === made && (isEmpty(by) || same(by, CreatedById));
 }
 
-/** The last change of a record, when another than `writer`, the user who wrote it for the run, is its author. */
-function changeFound(
-  { LastModifiedDate: at, LastModifiedById: by }: Readonly<Record<string, unknown>>,
-  writer: unknown,
-): ChangeFound | undefined {
-  if (typeof at !== 'string' || typeof by !== 'string' || isEmpty(writer)) return undefined;
-  return same(by, writer) ? undefined : { at, by };
-}
-
 /** Whether an org refused a read for a column of {@link DATED_BY} its object does not have. */
 function lacksADate(err: unknown): boolean {
   const { errorCode } = (err ?? {}) as { errorCode?: unknown };
@@ -168,11 +149,20 @@ export class OrgToFill {
   private readonly datedBy = new Map<string, number>();
   private userRead: Promise<string | undefined> | undefined;
 
-  /** @param user - Reads the Id of the user the run writes as; absent, it is not known. */
+  /**
+   * @param user - Reads the Id of the user the run writes as; absent, it is not known.
+   * @param writesOver - Told of the records of a call the run made itself, as
+   *   read, with their dates, right before it writes to them: the org then
+   *   names the run as the last to have modified each.
+   */
   constructor(
     private readonly query: SoqlQuery,
     readonly clock: OrgClock,
     private readonly user?: () => Promise<string | undefined>,
+    readonly writesOver?: (
+      objectApiName: string,
+      records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+    ) => void,
   ) {}
 
   /** The user the run writes as, asked once; undefined when the org does not say. */
@@ -218,14 +208,13 @@ async function leaveWhatWasSet(
   row: RowToFill,
   record: Readonly<Record<string, unknown>>,
   org: OrgToFill,
-  { asLeft = isEmpty, matched, kept, already, changed }: WhereLeft,
+  { asLeft = isEmpty, matched, kept, already }: WhereLeft,
 ): Promise<boolean> {
   const held = fieldsOf(row).filter((field) => !asLeft(record[field], field, row));
   const others = held.filter((field) => !same(record[field], row[field]));
   const wasThere = matched?.(row) === true;
   // Asked only where it settles something: most records are as the run made them.
-  const writer =
-    wasThere && (others.length > 0 || changed) ? await org.writesAs() : record['CreatedById'];
+  const writer = wasThere && others.length > 0 ? await org.writesAs() : undefined;
   const untouched = wasThere
     ? !isEmpty(writer) && same(record['LastModifiedById'], writer)
     : asMade(record);
@@ -235,10 +224,22 @@ async function leaveWhatWasSet(
     else kept?.(row, field, record[field]);
     delete row[field];
   }
-  if (fieldsOf(row).length === 0) return false;
-  const change = changed && changeFound(record, writer);
-  if (change) changed(row, change);
-  return true;
+  return fieldsOf(row).length > 0;
+}
+
+/** Tell `org` of the records of `rows` the run made and is about to write to: see {@link OrgToFill.writesOver}. */
+function tellWrittenOver(
+  objectApiName: string,
+  rows: readonly RowToFill[],
+  read: ReadonlyMap<string, Record<string, unknown>>,
+  org: OrgToFill,
+  { matched }: WhereLeft,
+): void {
+  const records = rows.flatMap((row) => {
+    const record = matched?.(row) === true ? undefined : read.get(keyOf(row['Id']));
+    return record ? [record] : [];
+  });
+  if (records.length > 0) org.writesOver?.(objectApiName, records);
 }
 
 /**
@@ -298,15 +299,18 @@ export async function fillWhereLeft<A>({
           these.flatMap(fieldsOf),
         );
         const found = new Map<RowToFill, RecordRead<'nothing left'>>();
+        const sent: RowToFill[] = [];
         for (const row of these) {
           const record = read.get(keyOf(row['Id']));
           if (!record) continue;
           const some = await leaveWhatWasSet(row, record, org, left);
+          if (some) sent.push(row);
           found.set(row, {
             at: Date.parse(String(record['LastModifiedDate'] ?? '')),
             ...(some ? {} : { theirs: 'nothing left' }),
           });
         }
+        tellWrittenOver(objectApiName, sent, read, org, left);
         return found;
       }),
     send: async (these, condition) => {
@@ -369,6 +373,7 @@ export async function whatIsLeftToFill({
   let why: unknown;
   for (const [at, page] of pages.entries()) {
     const read = came[at];
+    const before = toSend.length;
     for (const row of page) {
       if (!(read instanceof Map)) {
         unread.push(row);
@@ -379,6 +384,7 @@ export async function whatIsLeftToFill({
       const some = !record || (await leaveWhatWasSet(row, record, org, left));
       (some ? toSend : nothingLeft).push(row);
     }
+    if (read instanceof Map) tellWrittenOver(objectApiName, toSend.slice(before), read, org, left);
   }
   return { toSend, nothingLeft, unread, ...(unread.length > 0 ? { why } : {}) };
 }

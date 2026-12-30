@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Connection } from 'jsforce';
 import type {
   ForgeFoundAtResume,
+  ForgeChangeBefore,
   ForgeLastModified,
   ForgeRedatedByAutomation,
   ForgeRelationsGivenBack,
@@ -102,7 +103,9 @@ import {
   type LaterPart,
   type ModifiedLater,
 } from './changedAtResume.js';
+import { asItWas, changesBefore } from './changedBefore.js';
 import {
+  byItsCreator,
   ChangesWhileWriting,
   countedRecords,
   countsTelling,
@@ -286,6 +289,8 @@ export interface RunRecords {
   pages(objectApiName: string): AsyncIterable<readonly string[]>;
   /** Whether a record, by its key — the first fifteen characters of its id — is one of them. */
   has(key: string): boolean;
+  /** What someone had changed of them before the run wrote to them again, where they are read from its journal. */
+  readonly changedBefore?: readonly ForgeLastModified[];
 }
 
 /** The records of a plan held in memory, as a removal reads them: each object one page. */
@@ -1490,6 +1495,8 @@ function snapshotOfParts(
       if (snapshot.changes) {
         (whole.changes ??= new PlaceChanges()).set(at, snapshot.changes.at(place, modified));
       }
+      const before = snapshot.before?.get(place);
+      if (before) (whole.before ??= new Map()).set(at, before);
       whole.modified.set(at++, modified);
     }
     for (const key of snapshot.missing) whole.missing.add(key);
@@ -1780,6 +1787,11 @@ interface ObjectSnapshot {
   modifiedColumn?: string;
   /** By place too, who created and last modified each; absent unless asked, or for an object that keeps neither. */
   changes?: PlaceChanges;
+  /**
+   * By place, what someone had changed of those the run wrote to again after,
+   * as it found each: `changes` names the run for them since. See `changedBefore`.
+   */
+  before?: Map<number, readonly ForgeChangeBefore[]>;
   /** Why who last modified them could not be read, when it was asked and one was since its creation. */
   changesUnread?: string;
   /** The earliest `CreatedDate` among them; NaN when none could be read. */
@@ -2343,6 +2355,10 @@ async function recordsRemoved(
       if (!objectsIn(part.records).includes(objectApiName)) continue;
       const snapshot = emptySnapshot();
       part.snapshots.set(objectApiName, snapshot);
+      const before = changesBefore([
+        ...(part.span.lastModified ?? []),
+        ...(part.records.changedBefore ?? []),
+      ]).get(objectApiName);
       let at = 0;
       for await (const page of part.records.pages(objectApiName)) {
         if (stopped()) return untouched();
@@ -2361,6 +2377,10 @@ async function recordsRemoved(
           snapshot,
           options.readWhoChanged,
         );
+        page.forEach((id, n) => {
+          const found = snapshot.changes && before?.get(recordKey(id));
+          if (found) (snapshot.before ??= new Map()).set(place + n, found);
+        });
         if (snapshot.error !== undefined || missing.length === 0) continue;
         if (stopped()) return untouched();
         const bin = await recycleBinOf(org, objectApiName, missing);
@@ -2641,6 +2661,8 @@ async function recordsRemoved(
   const redated = new Set<string>();
   /** Of those, the ones someone else changed while the run was still writing. */
   const during = new Set<string>();
+  /** Of those, the change the run wrote over since: the org names the run's for the last. */
+  const writtenOver = new Map<string, LastChange>();
   /** By object, those taken for what the target's automation dated anew: see `ForgeUndoObjectResult.redatedByAutomation`. */
   const byAutomation = new Map<string, ForgeRedatedByAutomation>();
   const automations = (
@@ -2672,17 +2694,29 @@ async function recordsRemoved(
         if (snapshot.missing.has(key)) continue;
         const part = partOf(key);
         const { end: ownEnd, stoppedAt, landed, pauses } = spans[part];
-        const told = toldChanged.has(key);
-        if (!told && modified <= (stampedBefore.get(key) ?? Number.NaN)) continue;
         const change = snapshot.changes?.at(place - 1, modified);
         const wroteAs = wroteUntil(spans[part], ownEnd);
-        if (told) {
+        /** What someone else had changed of it before the run wrote to it again. */
+        const before = (snapshot.before?.get(place - 1) ?? []).map((found) => {
+          const was = asItWas(change, found);
+          return { was, whose: changes?.whose(was, objectApiName, wroteAs) };
+        });
+        const theirs = before.find(({ whose }) => whose === 'someone')?.was;
+        if (theirs) {
+          changed.add(key);
+          during.add(key);
+          writtenOver.set(key, theirs);
+          modifiedSince?.push(id);
+          continue;
+        }
+        if (toldChanged.has(key)) {
           changed.add(key);
           modifiedSince?.push(id);
           const byAnother = change && changes?.whose(change, objectApiName, wroteAs) === 'someone';
           if (byAnother && modified <= ownEnd) during.add(key);
           continue;
         }
+        if (modified <= (stampedBefore.get(key) ?? Number.NaN)) continue;
         const stoppedBefore =
           stoppedAt !== undefined && modified > stoppedAt && !partOfCopy.has(key);
         // What an automation of the target dates anew right after the run
@@ -2705,7 +2739,9 @@ async function recordsRemoved(
           }
           const paused = withinAPause(pauses, modified) ? 'paused' : 'run';
           const whose = change ? changes?.whose(change, objectApiName, wroteAs) : paused;
+          const [first] = before.filter((found) => found.whose === 'automation');
           if (change && whose === 'automation') automations(objectApiName, change, false);
+          else if (first && whose === 'run') automations(objectApiName, first.was, false);
           if (whose !== 'someone' && whose !== 'paused') continue;
           changed.add(key);
           if (whose === 'someone') during.add(key);
@@ -3310,8 +3346,12 @@ async function recordsRemoved(
           removal.result.keptChanged++;
           const wasAt = readAt.get(key) ?? place;
           const modified = snapshot.modified.at(wasAt);
-          const by = snapshot.changes?.at(wasAt, modified).modifier;
-          options.onKept?.(objectApiName, id, { ...(by ? { by } : {}), at: modified });
+          const last = writtenOver.get(key) ?? snapshot.changes?.at(wasAt, modified);
+          const by = last?.modifier;
+          options.onKept?.(objectApiName, id, {
+            ...(by ? { by } : {}),
+            at: last?.modified ?? modified,
+          });
           if (redated.has(key)) {
             removal.result.keptRedated = (removal.result.keptRedated ?? 0) + 1;
           }
@@ -4807,18 +4847,25 @@ async function changesWhileWriting(
     takesChanged: boolean;
   },
 ): Promise<{ changes: ChangesWhileWriting; counted?: ForgeRemovalCount }> {
-  /** Each record of the parts taken, or of those `among` holds, with who last modified it. */
-  const read = function* (
-    among: readonly PartRead[] = parts,
-  ): Generator<[LastChange, string, PartSpan]> {
+  /**
+   * Each record of the parts taken with who last modified it, and what the run
+   * found changed of it before it wrote to it again; of those `among` holds,
+   * once each: what the run found, where its own write is the last.
+   */
+  const read = function* (among?: readonly PartRead[]): Generator<[LastChange, string, PartSpan]> {
     for (const [n, part] of parts.entries()) {
-      if (!among.includes(part)) continue;
+      if (among && !among.includes(part)) continue;
       const { records, snapshots } = part;
       for (const { objectApiName, count } of records.objects) {
-        const { changes, modified } = snapshots.get(objectApiName) ?? {};
+        const { changes, modified, before } = snapshots.get(objectApiName) ?? {};
         if (!changes || !modified) continue;
         for (let place = 0; place < count; place++) {
-          yield [changes.at(place, modified.at(place)), objectApiName, spans[n]];
+          const last = changes.at(place, modified.at(place));
+          const found = (before?.get(place) ?? []).map((change) => asItWas(last, change));
+          const once = byItsCreator(last) ? (found.at(-1) ?? last) : last;
+          for (const change of among ? [once] : [last, ...found]) {
+            yield [change, objectApiName, spans[n]];
+          }
         }
       }
     }

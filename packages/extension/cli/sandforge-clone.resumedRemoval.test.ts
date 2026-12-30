@@ -3942,6 +3942,81 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       });
     });
 
+    describe('the clone then writing to the record they changed', () => {
+      /** The clone gives each order its status at `second`, as the target takes it: its user the last to modify it. */
+      function statusesGiven(second: number, found: readonly string[]): void {
+        const before = found.flatMap((id) => {
+          const row = org.all('Order').find(({ Id }) => Id === id);
+          const { LastModifiedDate, LastModifiedById } = row ?? {};
+          return [{ id, at: String(LastModifiedDate), by: String(LastModifiedById) }];
+        });
+        lines.push(
+          JSON.parse(lastModifiedLine([{ objectApiName: 'Order', records: 0, by: [], before }])),
+        );
+        for (const order of ORDERS) {
+          edited('Order', order, sec(second), { Status: 'Activated' }, MEMORY_ORG_USER);
+          lines.push(['g', 'Order', order.target, 'Activated']);
+        }
+      }
+      const tasks: Rows = TASKS.map((task, n) => [
+        task,
+        { ...inAccount, WhatId: ORDERS[n]?.target ?? null },
+      ]);
+      async function clonedWithStatuses(changes: Meanwhile, found: readonly string[]) {
+        await begin(sec(0));
+        await step('Account', 1, [[ACCOUNT, { Name: 'A' }]], changes);
+        await step('Order', 5, orders, changes);
+        await step('Task', 40, tasks, changes);
+        statusesGiven(56, found);
+      }
+
+      it.each([
+        ['by its journal', () => ended('success', 60)],
+        ['by the journal of one killed', () => {}],
+        [
+          'by its summary, which names its journal for its ids',
+          () => {
+            ended('success', 60);
+            keepJournal();
+            keepSummary();
+            const summary = JSON.parse(readFileSync(given, 'utf8')) as { result: object };
+            Object.assign(summary.result, {
+              remapInJournal: true,
+              writtenBetween: { first: at(sec(1)), last: at(sec(56)) },
+            });
+            writeFileSync(given, JSON.stringify(summary), 'utf8');
+          },
+        ],
+      ])('keeps the order a colleague had changed, removed %s', async (_what, end) => {
+        await clonedWithStatuses(orderChanged(20), [ORDERS[1].target]);
+        end();
+        if (given === journal) keepJournal();
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual(ITS_ORDER_LEFT);
+        expect(removed.objects[1]?.keptChangedDuring).toBe(1);
+        expect(removed.exit).toBe(3);
+        // Asked again, it is still theirs; told to take it, the removal does.
+        await remove('10:06:00');
+        expect(left()).toEqual({ Account: 1, Order: 1 });
+        await remove('10:07:00', '--include-changed');
+        expect(left()).toEqual({});
+      });
+
+      it('takes those an integration had changed, as all it was given, and says whose they are', async () => {
+        const given = ORDERS.map(({ target }) => target);
+        await clonedWithStatuses(integrated(12), given);
+        ended('success', 60);
+        keepJournal();
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual(NOTHING_LEFT);
+        expect(removed.objects[1]?.redatedByAutomation).toEqual({ count: 3, users: [INTEGRATION] });
+      });
+    });
+
     it('leaves the account it linked to as a colleague changed it while the clone wrote under it', async () => {
       setClock(at('09:00:00'));
       org.add('Account', {

@@ -67,6 +67,7 @@ import {
 import { datesIn } from '../../src/modules/forge/movedDates.js';
 import { automationNames } from '../../src/modules/forge/changedWhileWriting.js';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
+import { runPartsSaid } from '../../src/modules/forge/runParts.js';
 import {
   removalAuditObjects,
   removalAuditOutcome,
@@ -960,14 +961,28 @@ function outOfReachOf(summary: RunSummary, reconciled: InFlightReconciliation | 
  * up does, by the lines it wrote in its journal ({@link spanToTakeOf}), and
  * the calls it was killed during by when they landed: what someone changed
  * since stays.
+ *
+ * With who last modified its records, and what someone had changed of those it
+ * wrote to again: where the summary keeps neither, as its journal says them.
  */
 async function spanOfTheRun(
-  summary: Pick<RunSummary, 'journal' | 'elapsedMs' | 'finishedAt' | 'result'>,
+  summary: Pick<RunSummary, 'journal' | 'part' | 'elapsedMs' | 'finishedAt' | 'result'>,
   journals: ForgeRunJournal = nodeRunJournal(journalDirOf()),
 ): Promise<RunPartTaken['span']> {
   const { journal, finishedAt } = summary;
-  const { writtenBetween, changedAsItWrote } = summary.result;
-  if (writtenBetween) return spanDatedOf(writtenBetween);
+  const { writtenBetween, remapInJournal, changedAsItWrote } = summary.result;
+  const said =
+    (!writtenBetween || remapInJournal) && journal !== undefined && existsSync(journal)
+      ? await runPartsSaid(journals.linesAt(journal)).catch(() => [])
+      : [];
+  const own = said.length === 1 ? said[0] : said.find(({ part }) => part === summary.part);
+  const counted = writtenBetween?.lastModified;
+  const lastModified = [
+    ...(counted ?? []),
+    ...(own?.lastModified ?? []).filter(({ before }) => !counted || before !== undefined),
+  ];
+  const modified = lastModified.length > 0 ? { lastModified } : {};
+  if (writtenBetween) return { ...spanDatedOf(writtenBetween), ...modified };
   if (journal !== undefined && existsSync(journal)) {
     const end = await journals.lastEndAt(journal);
     const parts = !end || end.status === 'interrupted' ? await runPartsOf(journal, journals) : [];
@@ -979,6 +994,7 @@ async function spanOfTheRun(
     ...(finishedAt ? { runRecordedAt: new Date(finishedAt) } : {}),
     ...recordedAhead(summary, journals),
     ...(changedAsItWrote ? { changedAsItWrote } : {}),
+    ...modified,
   };
 }
 

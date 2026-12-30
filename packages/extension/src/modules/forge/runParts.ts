@@ -202,7 +202,7 @@ export async function runPartsSaid(
     if (current.filled.take(line)) continue;
     const lastModified = lastModifiedOf(line);
     if (lastModified) {
-      current.lastModified = lastModified;
+      (current.lastModified ??= []).push(...lastModified);
       continue;
     }
     const theirs = changedAsItWroteOf(line);
