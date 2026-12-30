@@ -18,6 +18,7 @@ import {
   type DescribedContactPoint,
 } from '../stages/ContactPointNeutralizer.js';
 import { holdsSomethingUnreachable } from '../stages/contactPointForms.js';
+import { RefusingRules } from '../stages/refusingRules.js';
 import { recordTypesNamed, withSameDeveloperName } from '../stages/SimulationGaps.js';
 import {
   NO_KEY_PREFIX,
@@ -55,8 +56,10 @@ import { foundByTheirKey, leaveTheListPriceOfLinkedPrices } from './heldByAKey.j
 import { leftToThePlatform } from './leftToThePlatform.js';
 import {
   RESTRICTED_PICKLIST_REFUSAL,
+  contactPointsOf,
   linkOfRefused,
   rehearsalGaps,
+  rulesOfRefusal,
   type ContactPointsOfTheRun,
   type RefusedRow,
   type TargetPicklist,
@@ -142,8 +145,9 @@ export interface RehearsalDeps {
   /**
    * Ask the target: the price it holds of a product in a price book, or the
    * selling model of the same terms, which it refuses another of without
-   * naming it, and which the run links to. Optional: without it, such a row
-   * is said refused.
+   * naming it, and which the run links to; and whether it holds an address or
+   * a number a refusal is on, which the run then sends no more. Optional:
+   * without it, the first is said refused, the second sent again.
    */
   queryTarget?: SoqlQuery;
   /**
@@ -317,6 +321,42 @@ async function contactPointsRefused(
     points.set(objectApiName, unreachableFieldsOf(contactPointFieldInfos(described), {}, true));
   }
   return points;
+}
+
+/**
+ * `refused`, each row told of its refusals on an address or a number the
+ * target already holds, in the words of none of `rules`: a duplicate check's
+ * may be worded so, and the run, which asks the same, then sends the row no
+ * more (`RefusingRules.heldFor`). A run that keeps its addresses and numbers
+ * as read asks nothing, and goes without the field.
+ */
+async function onWhatTheTargetHolds(
+  refused: readonly RefusedRow[],
+  rules: readonly TargetValidationRule[],
+  contactPoints: ContactPointsOfTheRun,
+  deps: Pick<RehearsalDeps, 'queryTarget' | 'targetFields'>,
+): Promise<readonly RefusedRow[]> {
+  const { queryTarget: records, targetFields: describe } = deps;
+  if (contactPoints === null || !records) return refused;
+  const target = new RefusingRules({ records, ...(describe ? { describe } : {}) });
+  const rows = refused.map(({ row, errors, onUpdate }) => ({
+    objectApiName: row.objectApiName,
+    payload: row.fields,
+    fieldOf: contactPointsOf(row, contactPoints),
+    details: errors.filter(
+      (error) =>
+        !onUpdate &&
+        error.fields.length > 0 &&
+        rulesOfRefusal(row.objectApiName, error, rules).length === 0,
+    ),
+  }));
+  await target.load(rows);
+  return refused.map((entry, i) => {
+    const onHeld = rows[i].details.filter(
+      (detail) => typeof target.heldFor(rows[i], detail) === 'object',
+    );
+    return onHeld.length > 0 ? { ...entry, onHeld } : entry;
+  });
 }
 
 /**
@@ -889,14 +929,15 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
     why.set(key, (why.get(key) ?? 0) + 1);
   }
   const rules = await rulesRefusing(refused, deps);
+  const contactPoints = await contactPointsRefused(refused, rules, deps);
   return {
     gaps: await withTheirRecordTypesNamed(
       rehearsalGaps(
-        refused,
+        await onWhatTheTargetHolds(refused, rules, contactPoints, deps),
         deps.recordTypeNames,
         await picklistsRefused(refused, deps),
         rules,
-        await contactPointsRefused(refused, rules, deps),
+        contactPoints,
       ),
       deps,
     ),

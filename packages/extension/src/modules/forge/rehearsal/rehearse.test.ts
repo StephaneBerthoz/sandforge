@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ForgeRehearsalProgress } from '@sandforge/shared';
 import { forgeGapId, ignoredGapEntry } from '@sandforge/shared';
 import { canonicalRecordId } from '../../../core/common/existingRecordMatch.js';
+import { parseSoql, selectFrom, type SoqlRow } from '../../../test/memorySoql.js';
 import type { CompositeRequestBody } from './compositeCalls.js';
 import {
   RehearsalCancelledError,
@@ -469,6 +470,68 @@ describe('a rehearsal', () => {
     const [text] = (await refusedOn('Note__c').result).gaps;
     expect(text).toMatchObject({ field: 'Note__c', defaultDecision: 'leave_empty' });
     expect(text.detail).not.toHaveProperty('otherFormsFirst');
+  });
+
+  describe('a number a trigger refused in words of its own', () => {
+    const PHONE = '+33639981234';
+    const message = 'A contact with this phone already exists';
+    const rehearsed = async (held: readonly SoqlRow[], over: Partial<RehearsalDeps> = {}) => {
+      const target = fakeTarget((type) =>
+        type === 'Contact'
+          ? { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message, fields: ['Phone'] }
+          : undefined,
+      );
+      const queryTarget = vi.fn(async (soql: string) => selectFrom(held, parseSoql(soql)));
+      const { gaps } = await rehearse(
+        deps({
+          prepare: preparing([{ object: 'Contact', rows: [{ LastName: 'B', Phone: PHONE }] }]),
+          composite: target.composite,
+          queryTarget,
+          ...over,
+        }),
+      );
+      return { gap: gaps[0], queryTarget };
+    };
+    const HOLDER = { Id: '003000000000777AAA', Phone: PHONE };
+
+    it('blocks when the target holds it already, for the run then sends the row no more', async () => {
+      const { gap, queryTarget } = await rehearsed([HOLDER]);
+
+      expect(queryTarget).toHaveBeenCalledTimes(1);
+      expect(gap).toMatchObject({ field: 'Phone', severity: 'blocking', detail: { message } });
+      expect(gap).not.toHaveProperty('defaultDecision');
+      expect(gap.detail).not.toHaveProperty('otherFormsFirst');
+      expect(gap.detail).not.toHaveProperty('writtenWithoutTheField');
+    });
+
+    it('goes in another form first when the target holds it nowhere, will not say, or the words are those of a rule', async () => {
+      const rule = { objectApiName: 'Contact', name: 'Phone_Format', message };
+      const [nowhere, unread, ofARule] = [
+        await rehearsed([]),
+        await rehearsed([HOLDER], {
+          queryTarget: async () => {
+            throw new Error('INSUFFICIENT_ACCESS');
+          },
+        }),
+        await rehearsed([HOLDER], { validationRules: async () => [rule] }),
+      ];
+
+      for (const { gap } of [nowhere, unread, ofARule]) {
+        expect(gap).toMatchObject({ severity: 'warning', detail: { otherFormsFirst: true } });
+      }
+      expect(ofARule.queryTarget).not.toHaveBeenCalled();
+    });
+
+    it('is asked of no target by a run that keeps its numbers as read, which goes without it', async () => {
+      const { gap, queryTarget } = await rehearsed([HOLDER], { keepsContactPoints: true });
+
+      expect(queryTarget).not.toHaveBeenCalled();
+      expect(gap).toMatchObject({
+        severity: 'warning',
+        defaultDecision: 'leave_empty',
+        detail: { writtenWithoutTheField: true },
+      });
+    });
   });
 
   describe('the updates the run makes after its inserts', () => {

@@ -132,7 +132,7 @@ function fakeOrg({
   partnerRecordType?: string;
   /** The target refuses the contact's Level__c, as a record type that does not select it does. */
   refuseLevel?: boolean;
-  /** The address the org's contact holds, which a validation rule of the target refuses. */
+  /** The address the org's contact holds; as a target, the org refuses the address of any contact. */
   refusedEmail?: string;
   /**
    * The target commits the call: each row saved under an id of its object,
@@ -436,8 +436,10 @@ describe('sandforge-clone --rehearse', () => {
   ])(
     'says what the run does with an address under .invalid in the source that a rule refuses: %j',
     async (flags, words, defaultDecision) => {
-      const holding = () => fakeOrg({ refusedEmail: 'jane@acme.com.invalid' });
-      withOrgs(holding(), holding());
+      withOrgs(
+        fakeOrg({ refusedEmail: 'joe@acme.com.invalid' }),
+        fakeOrg({ refusedEmail: 'jane@acme.com.invalid' }),
+      );
 
       expect(await run(argv('--rehearse', '--skip-preflight', ...flags))).toBeUndefined();
       expect(printed.find((line) => line.startsWith('  refused  Contact.Email'))).toContain(words);
@@ -447,6 +449,16 @@ describe('sandforge-clone --rehearse', () => {
       expect(rehearsal.gaps).toMatchObject([{ field: 'Email', defaultDecision }]);
     },
   );
+
+  it('says refused, with nothing tried again, a contact whose address the target holds already', async () => {
+    const holding = () => fakeOrg({ refusedEmail: 'jane@acme.com.invalid' });
+    withOrgs(holding(), holding());
+
+    expect(await run(argv('--rehearse', '--skip-preflight'))).toBeUndefined();
+    expect(printed).toContain(
+      '  REFUSED  Contact.Email: FIELD_CUSTOM_VALIDATION_EXCEPTION, 1 row(s)',
+    );
+  });
 
   it('sends nothing to a target that runs automation on insert without --accept-automation', async () => {
     withOrgs(fakeOrg({ flows: true }));

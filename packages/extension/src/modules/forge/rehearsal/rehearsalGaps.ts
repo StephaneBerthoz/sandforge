@@ -180,7 +180,7 @@ function readsOf(gap: ForgeGap): string[] {
  * object whose message is the refusal's, compared as the run compares them,
  * and whose field, when both name one, is the refusal's.
  */
-function rulesOfRefusal(
+export function rulesOfRefusal(
   objectApiName: string,
   error: SaveErrorDetail,
   rules: readonly TargetValidationRule[],
@@ -217,7 +217,7 @@ export type ContactPointsOfTheRun = TargetContactPoints | null;
  * What the target says of each field of a row, for an address or a number: of
  * an object it did not describe, the value says what it is.
  */
-function contactPointsOf(
+export function contactPointsOf(
   row: RehearsedRow,
   contactPoints: TargetContactPoints,
 ): (field: string) => UnreachableField | undefined {
@@ -231,15 +231,17 @@ function contactPointsOf(
 
 /**
  * Whether the run writes a row again without the field a refusal names. Not
- * when the refusal's words quote a duplicate, as a trigger relays one under a
- * rule's code: without the field, or with another form of it, the row would go
- * past that check, and the run leaves it out (`refusedFields`).
+ * when the refusal is taken for a duplicate check's, its words quoting one, as
+ * a trigger relays it under a rule's code, or the target holding the value it
+ * is on: without the field, or with another form of it, the row would go past
+ * that check, and the run leaves it out (`refusedFields`, `goesAgainWith`).
  */
-function goesWithoutTheField(error: SaveErrorDetail): boolean {
+function goesWithoutTheField({ onHeld }: RefusedRow, error: SaveErrorDetail): boolean {
   return (
     WRITTEN_AGAIN_WITHOUT_THE_FIELD.has(error.statusCode) &&
     error.fields.length > 0 &&
-    !quotesADuplicate(error.message)
+    !quotesADuplicate(error.message) &&
+    onHeld?.includes(error) !== true
   );
 }
 
@@ -357,6 +359,11 @@ export interface RefusedRow {
   onUpdate?: true;
   /** Set when the run's writer links the row, or may: see {@link linkOfRefused}. */
   link?: LinkOfRefused;
+  /**
+   * Of `errors`, those on an address or a number the target already holds,
+   * where the run looks for it: see `onWhatTheTargetHolds` in `rehearse.ts`.
+   */
+  onHeld?: readonly SaveErrorDetail[];
 }
 
 /**
@@ -512,7 +519,7 @@ function gapsOfError(
         : {}),
       // The run writes a row again without the field refused; an update
       // refused is counted, and sent no more.
-      ...(goesWithoutTheField(error) && field !== undefined && !refused.onUpdate
+      ...(goesWithoutTheField(refused, error) && field !== undefined && !refused.onUpdate
         ? {
             ...(goesInAnotherForm(row, error, field, contactPoints)
               ? { otherFormsFirst: true }
@@ -576,9 +583,9 @@ function gapsOfError(
     });
   }
   const field = error.fields[0];
-  const writtenAgain = goesWithoutTheField(error);
-  // On a field all the same, one that quotes a duplicate leaves the row out: a
-  // gap of its own, beside the one of the rows written again without the field.
+  const writtenAgain = goesWithoutTheField(refused, error);
+  // On a field all the same, a duplicate check's leaves the row out: a gap of
+  // its own, beside the one of the rows written again without the field.
   const leftOut = !writtenAgain && field !== undefined && WRITTEN_AGAIN_WITHOUT_THE_FIELD.has(code);
   // Read by its words, the rule says what the run tries another way: a gap of
   // its own, for another refusal on no field leaves the row out.
