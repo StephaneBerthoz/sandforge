@@ -385,6 +385,8 @@ function fakeOrg() {
         }),
       ),
     })),
+    // An org whose Setup classifies no field.
+    tooling: { query: vi.fn(async () => ({ done: true, records: [] })) },
   };
   return { records, sent, locked, connection };
 }

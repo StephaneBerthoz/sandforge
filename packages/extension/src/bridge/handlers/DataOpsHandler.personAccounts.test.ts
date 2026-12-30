@@ -279,6 +279,8 @@ function orgOf(rows: Array<Record<string, unknown>>, described: readonly FakeFie
     })),
     sobject: vi.fn(() => ({ update, upsert })),
     soap: { undelete: vi.fn(async () => []) },
+    // An org whose Setup classifies no field.
+    tooling: { query: vi.fn(async () => ({ done: true, records: [] })) },
   };
   vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
   return { update, upsert };

@@ -131,6 +131,8 @@ class CasesAndContacts {
         }),
       };
     };
+    // An org whose Setup classifies no field.
+    connection.tooling = { query: async () => ({ done: true, records: [] }) };
     Object.defineProperty(connection, 'limitInfo', { get: () => this.usage });
     return connection;
   }
