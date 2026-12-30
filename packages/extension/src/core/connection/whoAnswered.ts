@@ -87,11 +87,13 @@ let hearing = false;
  * Fail the connection to a proxy that ends while its agent still waits for it
  * to say yes or no, as later versions of the agent do: this one goes on
  * waiting. The agent alone reads the connection until then; the call over it
- * reads it later, and sees its end by itself.
+ * reads it later, and sees its end by itself. VS Code's hears that end before
+ * this does, and no longer listens for an error, which nobody would catch.
  */
 function failOnceHungUp(socket: Socket): void {
   socket.once('end', () => {
     if (socket.listenerCount('readable') === 0) return;
+    socket.once('error', () => undefined);
     // The code of a connection never made: the org had nothing of the call.
     socket.destroy(Object.assign(new Error(PROXY_HUNG_UP_WORDS), { code: 'ECONNREFUSED' }));
   });

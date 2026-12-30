@@ -20,9 +20,21 @@ async function tunnelled(proxy: Socket, host: string): Promise<{ open: boolean; 
   let said = Buffer.alloc(0);
   proxy.write(`CONNECT ${host} HTTP/1.1\r\nHost: ${host}\r\nProxy-Connection: close\r\n\r\n`);
   const head = await new Promise<string>((resolve, reject) => {
-    const ended = (): void => {
-      reject(new Error('Proxy connection ended before receiving CONNECT response'));
+    // As the agent does, it leaves nothing of its own on the connection once it knows.
+    const settle = (told: () => void): void => {
+      proxy.off('end', ended);
+      proxy.off('error', failed);
+      proxy.off('readable', read);
+      told();
     };
+    const ended = (): void =>
+      settle(() => {
+        reject(new Error('Proxy connection ended before receiving CONNECT response'));
+      });
+    const failed = (err: Error): void =>
+      settle(() => {
+        reject(err);
+      });
     const read = (): void => {
       const part = proxy.read() as Buffer | null;
       if (part) said = Buffer.concat([said, part]);
@@ -31,12 +43,12 @@ async function tunnelled(proxy: Socket, host: string): Promise<{ open: boolean; 
         proxy.once('readable', read);
         return;
       }
-      proxy.off('end', ended);
-      proxy.off('error', reject);
-      resolve(said.subarray(0, end).toString('ascii'));
+      settle(() => {
+        resolve(said.subarray(0, end).toString('ascii'));
+      });
     };
-    proxy.once('error', reject);
-    proxy.once('end', ended);
+    proxy.on('error', failed);
+    proxy.on('end', ended);
     read();
   });
   return { open: / 200(?: |$)/.test(head.split('\r\n')[0]), said };
