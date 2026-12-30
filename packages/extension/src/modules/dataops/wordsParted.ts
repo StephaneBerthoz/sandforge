@@ -136,6 +136,26 @@ const isSaid = (line: string, place: number): boolean => /[\p{L}\p{N}]/u.test(li
 export const isANumberAfterAWord = (line: string, place: number): boolean =>
   isSaid(line, place - 1) && STARTS_A_NUMBER.test(line.slice(place, place + 4));
 
+/** Whether a number that proves what it is begins at a place of a line. */
+export const beginsANumber = (line: string, place: number): boolean =>
+  provenNumbersIn(line.slice(place, place + NUMBER_REACH)).some(({ start }) => start === 0);
+
+/** Digits right before a tag, or right after one, spaces between. */
+const DIGITS_BEFORE = /\d[^\S\r\n]{0,3}$/;
+const DIGITS_AFTER = /^[^\S\r\n]{0,3}(?=[+(\dA-Z])/;
+
+/**
+ * Whether a number that proves what it is begins right after a tag that stands
+ * after another one: "<b>75011</b> 01 23 45 67 89", "12 m<sup>2</sup> 06 12 34
+ * 56 78". Read as one, the first went with the phone.
+ */
+export function isBeforeANumberOfItsOwn(line: string, place: number): boolean {
+  if (!DIGITS_BEFORE.test(line.slice(Math.max(0, place - 4), place))) return false;
+  const spaces = DIGITS_AFTER.exec(line.slice(place, place + 5))?.[0].length;
+  if (spaces === undefined) return false;
+  return beginsANumber(line, place + spaces);
+}
+
 /**
  * Whether what stands on both sides of a place of a line is one number that
  * proves what it is, up to an end, and what stands before it is none.
@@ -211,7 +231,10 @@ function readBesideNumbers(
       ends.unshift(places[next]);
     }
     const found = ends.length > MOST_PARTS ? undefined : provenAbout(line, place, from, ends);
-    if (!found) continue;
+    if (!found) {
+      if (isBeforeANumberOfItsOwn(line, place)) reads.set(place, { reads: PARTED, isSure: true });
+      continue;
+    }
     if (found.start === place) parts(place);
     for (const within of ends) {
       if (within > found.start && within < found.end) reads.set(within, AS_NOTHING);

@@ -16,7 +16,9 @@ import { linksOf } from './webAddresses.js';
 import { UNSEEN_SIGN } from './wordsCut.js';
 import {
   goesOnInLowerCase,
+  beginsANumber,
   isANumberAfterAWord,
+  isBeforeANumberOfItsOwn,
   isCutByOne,
   PARTED,
   readWithin,
@@ -236,7 +238,10 @@ function waysToRead(
 ): Array<readonly Piece[]> {
   const { read, places } = lineRead(written, tags, entities);
   const within = [...new Set(places)].filter(
-    (place) => sidesOf(read.text, place) === 'within' || isANumberAfterAWord(read.text, place),
+    (place) =>
+      sidesOf(read.text, place) === 'within' ||
+      isANumberAfterAWord(read.text, place) ||
+      isBeforeANumberOfItsOwn(read.text, place),
   );
   if (within.length === 0) return [tags];
   const reads = readWithin(read.text, within, isOfAName);
@@ -261,7 +266,8 @@ function withLinksGoingOn(line: CutLine): CutLine[] {
 
 /**
  * A line whose notes are parted from the number each is raised or lowered
- * after, "07 11 22 33 44<sup>2</sup>". One raised in the middle of a number, or
+ * after, "07 11 22 33 44<sup>2</sup>", or before, "12 m<sup>2</sup> 612 345
+ * 678". One raised in the middle of a number, or
  * the end of one that proves what it is, is no note: "07 1<sup>1</sup> 22 33 44".
  */
 function withNotesApart(line: CutLine): CutLine {
@@ -270,21 +276,29 @@ function withNotesApart(line: CutLine): CutLine {
     tag !== undefined && as.test(written.slice(tag.start, tag.start + 6));
   if (!tags.some((tag) => isOne(tag, RAISES))) return line;
   const { read, places } = lineRead(written, tags, entities);
-  const isANote = (at: number): boolean => {
-    const place = places[at];
-    if (!isOne(tags[at], RAISES) || !/\d/.test(read.text.charAt(place - 1))) return false;
+  const { text } = read;
+  /** The tags a note is parted at: where it begins after a number, and where it ends before one. */
+  const apart = new Set<number>();
+  for (const [at, place] of places.entries()) {
+    if (!isOne(tags[at], RAISES)) continue;
     let past = at + 1;
     while (past - at < NOTE_TAGS && past < tags.length && !isOne(tags[past], RAISES_NO_MORE)) {
       past++;
     }
-    const end = places[past] ?? read.text.length;
-    if (!A_NOTE.test(read.text.slice(place, Math.min(end, place + NEAR)))) return false;
-    if (MORE_DIGITS.test(read.text.slice(end, end + NEAR))) return false;
-    return !isCutByOne(read.text, place, end);
-  };
+    const end = places[past] ?? text.length;
+    if (!A_NOTE.test(text.slice(place, Math.min(end, place + NEAR)))) continue;
+    const goesOn = MORE_DIGITS.test(text.slice(end, end + NEAR));
+    if (/\d/.test(text.charAt(place - 1))) {
+      if (!goesOn && !isCutByOne(text, place, end)) apart.add(at);
+    } else if (goesOn && /\p{L}/u.test(text.charAt(place - 1)) && !beginsANumber(text, place)) {
+      // "CO<sub>2</sub> 612 345 678": the word goes on in what is lowered, and the number begins past it.
+      apart.add(past);
+    }
+  }
+  if (apart.size === 0) return line;
   return {
     ...line,
-    tags: tags.map((tag, at) => (isANote(at) ? { ...tag, reads: PARTED } : tag)),
+    tags: tags.map((tag, at) => (apart.has(at) ? { ...tag, reads: PARTED } : tag)),
   };
 }
 

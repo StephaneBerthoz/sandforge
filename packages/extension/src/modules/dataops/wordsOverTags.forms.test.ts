@@ -187,6 +187,39 @@ describe('a form of a plain text a tag touches', () => {
   });
 });
 
+describe('a number that stands before a phone or a card, a tag between them', () => {
+  const PHONE = '07 11 22 33 44';
+  const [MADE] = /\+\d+/.exec(redactText(PHONE, OPTIONS))!;
+  it.each([
+    ['a square metre', '12 m<sup>2</sup> @'],
+    ['a note after a word', 'Garantie<sup>1</sup> @'],
+    ['a count in bold', 'Dossier <b>12</b> @'],
+    ['a count right after its word', 'Dossier<b>12</b> @'],
+    ['a count with its space', 'Dossier <b>12 </b>@'],
+    ['a postal code', '<b>75011</b> @'],
+    ['a date', 'le <b>12/03/2026</b> @'],
+    ['a count right before it', 'Ref <b>12</b>@'],
+  ])('stays: %s', (_, text) => {
+    isReplaced(text.replace('@', PHONE), text.replace('@', MADE));
+  });
+
+  it('stays, the last name before a note replaced', () => {
+    isReplaced(`Mme Waters<sup>1</sup> ${PHONE}`, `Mme Ashbury<sup>1</sup> ${MADE}`);
+  });
+
+  it('stays after a word, raised, before a number that proves nothing', () => {
+    expect(redactText('CO<sub>2</sub> 612 345 678', OPTIONS)).toMatch(/^CO<sub>2<\/sub> \+\d+$/);
+  });
+
+  it.each([
+    'Tel <b>07</b> 11 22 33 44',
+    'Tel <b>+33</b> 7 11 22 33 44',
+    'Tel<sup>07</sup> 11 22 33 44',
+  ])('is replaced with it where it begins it: %s', (text) => {
+    for (const said of bothOf(text)) expect(said).not.toMatch(/11|22/);
+  });
+});
+
 describe('what a part of a rich text holds beside a name a tag cuts', () => {
   const PHONE = '07 11 22 33 44';
   const [MADE] = /\+\d+/.exec(redactText(PHONE, OPTIONS))!;
