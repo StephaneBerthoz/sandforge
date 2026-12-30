@@ -724,6 +724,67 @@ describe('RunNames, the people of a run in a text', () => {
   });
 });
 
+describe('RunNames, two names in a row', () => {
+  /** Pierre and Marie Waters, Marie and Paul Martin, Will Rose, each written with names of their own. */
+  function people(): RunNames {
+    const names = new RunNames();
+    const lasts: Record<string, string> = {
+      Waters: 'Ashfield',
+      Martin: 'Hartley',
+      Rose: 'Penrose',
+    };
+    const firsts: Record<string, string> = {
+      Pierre: 'Alex',
+      Marie: 'Robin',
+      Paul: 'Casey',
+      Will: 'Drew',
+    };
+    for (const [n, name] of [
+      'Pierre Waters',
+      'Marie Waters',
+      'Marie Martin',
+      'Paul Martin',
+      'Will Rose',
+    ].entries()) {
+      const [first, last] = name.split(' ') as [string, string];
+      names.addPerson({ id: `00300000000001${n}AAA`, first, last }, () => ({
+        first: firsts[first]!,
+        last: lasts[last]!,
+      }));
+    }
+    return names;
+  }
+
+  it.each([
+    // A line that ends on the last name of the one the next line names.
+    ['Bonjour Waters\nPierre Waters', 'Bonjour Ashfield\nAlex Ashfield'],
+    ['Bonjour Waters\nPierre Waters\nBuyer', 'Bonjour Ashfield\nAlex Ashfield\nBuyer'],
+    ['Marie Waters Marie', 'Robin Ashfield Robin'],
+    ['Will\nROSE WILL', 'Drew\nPenrose Drew'],
+    // The last name of someone else ends the line: the next line says who it names.
+    ['Seen with Waters\nMarie Martin', 'Seen with Waters\nRobin Hartley'],
+    ['Waters, Marie Martin', 'Waters, Robin Hartley'],
+    ['Pierre Waters\nMarie Martin', 'Alex Ashfield\nRobin Hartley'],
+    ['MARTIN Marie\nPaul Martin', 'Hartley Robin\nCasey Hartley'],
+  ])(
+    'replaces what is said again right after a name, and the name a line says: %j',
+    (text, out) => {
+      expect(read(people(), text)).toBe(out);
+    },
+  );
+
+  it.each([
+    ['Will Rose. Will you call back?', 'Drew Penrose. Will you call back?'],
+    ['Will Rose will call back', 'Drew Penrose will call back'],
+    ['Pierre Waters waters the plants', 'Alex Ashfield waters the plants'],
+    ['WATERS PIERRE-MARIE', 'WATERS PIERRE-MARIE'],
+    ['Waters, Marie', 'Ashfield, Robin'],
+    ['Waters\nMarie', 'Ashfield\nRobin'],
+  ])('leaves a word that says something else after a name: %j', (text, out) => {
+    expect(read(people(), text)).toBe(out);
+  });
+});
+
 describe('RunNames, the companies a record is tied to', () => {
   function acme(name = 'Acme'): RunNames {
     const names = new RunNames();

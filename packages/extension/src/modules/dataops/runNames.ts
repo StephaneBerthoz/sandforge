@@ -1133,6 +1133,11 @@ export class RunNames {
           ...(alone ? { alone } : {}),
           ...(match.together ? { together: match.together } : {}),
         });
+        const again = this.saidAgain(read, match, held, about);
+        if (again && !apart.some(([from, to]) => from < again.end && again.start < to)) {
+          found.push(again);
+          return read.pastOf(match.end, again.end) - 1;
+        }
         const joined = alone ? undefined : read.joinedTo(at, match.end);
         if (!joined || apart.some(([from, to]) => from < joined.end && joined.start < to)) {
           return match.end - 1;
@@ -1198,6 +1203,41 @@ export class RunNames {
       read.starts[at] === start &&
       held.some((names) => names.matchAt(names.everywhere, read, at, about, { everyForm }))
     );
+  }
+
+  /**
+   * One of the two names of someone right after both of them, theirs or that
+   * of someone who has it too: "Bonjour Waters\nPierre Waters", read
+   * "WATERS Pierre", then "Waters", a word as often, which stayed beside a
+   * made-up first name. None where another full name starts there, "Marie
+   * Dupont\nMarie Martin"; nor a first name a sentence goes on after, "Will
+   * Müller. Will you call".
+   */
+  private saidAgain(
+    read: WordsOfText,
+    { end: at, last, called, alone }: Match,
+    held: readonly RunNames[],
+    about: ReadonlySet<string>,
+  ): NameFound | undefined {
+    if (!last || alone !== undefined || read.joinAfter(at - 1) !== 'space') return undefined;
+    if (!read.isCapital(at)) return undefined;
+    const lasts = last.last.split(' ');
+    const isLast = read.name(at, lasts.length) === last.last;
+    const words = isLast ? lasts : (called?.words ?? []);
+    const end = at + words.length;
+    if (words.length === 0 || read.name(at, words.length) !== words.join(' ')) return undefined;
+    if (read.joinAfter(end - 1) === 'hyphen') return undefined;
+    if (!isLast && !read.endsThere(end)) return undefined;
+    if (firstOf(held, (names) => names.matchAt(names.everywhere, read, at, about))) {
+      return undefined;
+    }
+    const written = isLast ? last.written : called?.written;
+    return {
+      start: read.starts[at],
+      end: read.ends[end - 1],
+      replacement: written || REDACTED_VALUE_TOKEN,
+      ...(isLast ? { last: last.last } : { alone: words.join(' ') }),
+    };
   }
 
   /**
@@ -1439,6 +1479,10 @@ export class RunNames {
         const first = read.name(from, length);
         const kept = first === undefined ? undefined : person(looked, `${first}|${last}`, about);
         if (!kept || !isName(from, length, at, from + length, kept)) continue;
+        // "Dupont, Marie Martin" is Marie Martin's, after someone else.
+        const goesOn = join === 'space' && !read.endsThere(from);
+        const key = `${first}|${last}`;
+        if (!goesOn && isWithAnotherLast(looked, read, from + length, key, about)) continue;
         let end = from + length;
         const aList = join === 'comma' && isFirstNameToo(last) && read.goesOnAsAList(end);
         if (aList && !doubtful) continue;
@@ -1459,6 +1503,28 @@ export class RunNames {
     if (best || !everyForm || (bits & TOGETHER) === 0) return best;
     return togetherAt(looked, read, at, about);
   }
+}
+
+/**
+ * Whether a first name that ends before a word has another last name of the
+ * run right after it: "Marie Martin" after "Dupont,".
+ *
+ * @param key - The name it would make with the last name before it, "marie|dupont".
+ */
+function isWithAnotherLast(
+  looked: Looked,
+  read: WordsOfText,
+  at: number,
+  key: string,
+  about: ReadonlySet<string>,
+): boolean {
+  if (read.joinAfter(at - 1) !== 'space') return false;
+  const first = key.slice(0, key.indexOf('|') + 1);
+  let isWith = false;
+  eachLast(looked, read, at, (last) => {
+    isWith ||= first + last !== key && person(looked, first + last, about) !== undefined;
+  });
+  return isWith;
 }
 
 /** What the first of those asked that has an answer gives. */
@@ -1814,8 +1880,14 @@ class WordsOfText {
     return best;
   }
 
+  /** Whether no word of the sentence goes on at a word, past the one before it. */
+  endsThere(at: number): boolean {
+    if (this.joinAfter(at - 1) !== 'space') return true;
+    return /[\r\n]/.test(this.plain.slice(this.ends[at - 1], this.starts[at]));
+  }
+
   /** Whether a word is written with a capital. */
-  private isCapital(at: number): boolean {
+  isCapital(at: number): boolean {
     return /^\p{Lu}/u.test(this.text.slice(this.starts[at], this.ends[at]));
   }
 
