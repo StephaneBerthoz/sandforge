@@ -181,6 +181,9 @@ const journalClockSchema = z.object({ clock: clockReadingSchema });
 /** One line of a journal: records someone changed while a call of the load waited to go again. */
 const journalChangedSchema = z.object({ changedAsItWrote: z.array(z.string().regex(RECORD_ID)) });
 
+/** Records of the load someone else had changed before it wrote to them again: see {@link LoadJournal.changedBefore}. */
+const journalChangedBeforeSchema = z.object({ changedBefore: lastModifiedSchema.element });
+
 /** The last line a load writes in a journal it leaves behind: the load is over, though its process may go on. */
 const journalEndedSchema = z.object({ loadEnded: z.string().min(1).max(40) });
 
@@ -267,6 +270,7 @@ function readJournal(text: string): JournalRead | undefined {
   let unknownLine = false;
   const clock: ClockReading[] = [];
   const theirs = new ChangedAsItWrote();
+  const changedBefore: ForgeLastModified[] = [];
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     let value: unknown;
@@ -313,6 +317,11 @@ function readJournal(text: string): JournalRead | undefined {
     const changed = journalChangedSchema.safeParse(value);
     if (changed.success) {
       theirs.tell('', changed.data.changedAsItWrote);
+      continue;
+    }
+    const found = journalChangedBeforeSchema.safeParse(value);
+    if (found.success) {
+      changedBefore.push(found.data.changedBefore);
       continue;
     }
     const over = journalEndedSchema.safeParse(value);
@@ -379,6 +388,7 @@ function readJournal(text: string): JournalRead | undefined {
       // the answer of its last call that created records.
       calls: { first: firstSent ?? head.startedAt, last },
       ...(clock.length > 0 ? { clock } : {}),
+      ...(changedBefore.length > 0 ? { changedBefore } : {}),
       ...(head.runUserId ? { runUserId: head.runUserId } : {}),
       ...theirs.kept,
       // Kept with the load once a mapping holds it: its journal then goes,
@@ -736,6 +746,12 @@ interface LoadPayload {
    */
   clock?: ClockReading[];
   /**
+   * The records of the load someone else had changed before it wrote to them
+   * again, a lookup or a status: the target says the load changed them last.
+   * Absent when it found none, and from files written before it was kept.
+   */
+  changedBefore?: ForgeLastModified[];
+  /**
    * Once a Bulk API job of the load was read back by its id: when the org
    * dated its end. The load wrote until then, whatever stopped it before.
    */
@@ -846,6 +862,7 @@ const PARTS_APART: Readonly<Record<string, z.ZodType>> = {
   lateEarlier: z.array(recordIdSchema),
   countedEarlier: lastModifiedSchema,
   clock: z.array(clockReadingSchema).nonempty(),
+  changedBefore: lastModifiedSchema,
 };
 
 /** The parts of the loads of a file their schemas do not read, each by where it is and why. */
@@ -905,6 +922,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
   const unanswered = readAs(z.array(journalCallSchema).nonempty(), raw.unanswered);
   const calls = readAs(callsSpanSchema, raw.calls);
   const clock = readAs(z.array(clockReadingSchema).nonempty(), raw.clock);
+  const changedBefore = readAs(lastModifiedSchema, raw.changedBefore);
   const jobEndedAt = readAs(z.string().min(1).max(40), raw.jobEndedAt);
   const takenOverAt = readAs(z.string().min(1).max(40), raw.takenOverAt);
   return {
@@ -929,6 +947,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
     ...(unanswered ? { unanswered } : {}),
     ...(calls ? { calls } : {}),
     ...(clock ? { clock } : {}),
+    ...(changedBefore ? { changedBefore } : {}),
     ...(jobEndedAt !== undefined ? { jobEndedAt } : {}),
   };
 }
@@ -1087,6 +1106,8 @@ export interface RecordedLoad extends WithCallPrints {
   calls?: LoadCallsSpan;
   /** How far the target's clock stood ahead as the load began to write: see `LoadPayload.clock`. */
   clock?: readonly ClockReading[];
+  /** Those someone else had changed before the load wrote to them again: see `LoadPayload.changedBefore`. */
+  changedBefore?: readonly ForgeLastModified[];
   /** When the org dated the end of a Bulk API job of the load read back since: it wrote until then. */
   jobEndedAt?: string;
   /**
@@ -1251,9 +1272,14 @@ function withoutRecords(load: LoadPayload, keys: ReadonlySet<string>): LoadPaylo
     Object.entries(load.removalStamps ?? {}).filter(([id]) => !keys.has(recordKey(id))),
   );
   const changed = load.changedAsItWrote?.filter((id) => !keys.has(recordKey(id))) ?? [];
+  const changedBefore = load.changedBefore?.flatMap((found) => {
+    const before = found.before?.filter(({ id }) => !keys.has(recordKey(id))) ?? [];
+    return before.length > 0 ? [{ ...found, before }] : [];
+  });
   // Copied, then the parts set afresh: a stamp of a record that went, spread
   // from the file as it was, would outlive the record.
   const next: LoadPayload = { ...load, mapping };
+  delete next.changedBefore;
   delete next.removalStamps;
   delete next.changedAsItWrote;
   delete next.personContacts;
@@ -1261,6 +1287,7 @@ function withoutRecords(load: LoadPayload, keys: ReadonlySet<string>): LoadPaylo
   return {
     ...next,
     ...(created ? { created } : {}),
+    ...(changedBefore?.length ? { changedBefore } : {}),
     ...(Object.keys(stamps).length > 0 ? { removalStamps: stamps } : {}),
     ...(changed.length > 0 ? { changedAsItWrote: changed } : {}),
     ...(Object.keys(personContacts).length > 0 ? { personContacts } : {}),
@@ -1391,10 +1418,10 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   /** The journals being retired once their load's mapping was written, by path. */
   private readonly retiring = new Map<string, () => Promise<void>>();
 
-  /** What the load of each journal being written leaves unanswered, by path, for its mapping to keep. */
-  private readonly leftUnanswered = new Map<
+  /** What each journal being written says that its load's mapping is to keep, by path: its calls unanswered, what it found changed. */
+  private readonly leftByJournal = new Map<
     string,
-    () => CallsUnanswered & Pick<LoadPayload, 'calls' | 'clock'>
+    () => CallsUnanswered & Pick<LoadPayload, 'calls' | 'clock' | 'changedBefore'>
   >();
 
   /** The records someone changed as the load of each journal being written wrote, by path. */
@@ -1485,12 +1512,15 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     this.retiring.set(file, retire);
     const theirs = ChangedAsItWrote.heard((_, ids) => void append({ changedAsItWrote: ids }));
     this.changedAsTheyWrote.set(file, theirs);
-    this.leftUnanswered.set(file, () => {
+    const changedBefore: ForgeLastModified[] = [];
+    this.leftByJournal.set(file, () => {
       const left = calls.ofAnEndedLoad();
-      if (!left.unanswered) return {};
+      const changed = changedBefore.length > 0 ? { changedBefore } : {};
+      if (!left.unanswered) return changed;
       const first = calls.firstSentAt ?? startedAt.toISOString();
       return {
         ...left,
+        ...changed,
         calls: { first, last: lastCreatedAt ?? first },
         ...(clock ? { clock: [clock] } : {}),
       };
@@ -1498,6 +1528,12 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     return {
       writtenAs: (userId) => {
         if (RECORD_ID.test(userId)) runUserId = userId;
+      },
+      changedBefore: (found) => {
+        // Before it created one, it writes to records of the loads before it.
+        if (!createdSome) return;
+        changedBefore.push(found);
+        void append({ changedBefore: found });
       },
       sending: (objectApiName, rows, jobId, sent) => {
         if (!OBJECT_NAME.test(objectApiName) || !Number.isInteger(rows) || rows <= 0) {
@@ -1570,7 +1606,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         theirs.stop();
         await writes;
         this.retiring.delete(file);
-        this.leftUnanswered.delete(file);
+        this.leftByJournal.delete(file);
         // The records of every call that answered are named by their ids: those
         // of the calls that broke alone are left to know by their prints.
         const printed = prints.ended();
@@ -2152,6 +2188,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...(load.unanswered ? { unanswered: load.unanswered } : {}),
       ...(load.calls ? { calls: load.calls } : {}),
       ...(load.clock ? { clock: load.clock } : {}),
+      ...(load.changedBefore ? { changedBefore: load.changedBefore } : {}),
       ...(load.jobEndedAt !== undefined ? { jobEndedAt: load.jobEndedAt } : {}),
       ...(load.removal ? { removal: load.removal } : {}),
       removalStamps: load.removalStamps ?? {},
@@ -2475,8 +2512,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
             ...(load.runUserId ? { runUserId: load.runUserId } : {}),
             // The calls no answer came for go on with the load: let go with
             // its journal, what the org took of them was named nowhere, and
-            // the next load wrote it a second time.
-            ...this.leftUnanswered.get(this.journalPath(load.startedAt))?.(),
+            // the next load wrote it a second time. So do the records it
+            // found changed, which its last write to them hides.
+            ...this.leftByJournal.get(this.journalPath(load.startedAt))?.(),
           }
         : {}),
       ...(kept.length > 0 ? { earlier: kept.map((one) => withChanged(one, changed)) } : {}),

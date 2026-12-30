@@ -35,7 +35,9 @@ const THE_LOAD = 'load';
  * A record someone else changed while the load was still writing is kept
  * (`readWhoChanged`), told by all the load created: as long as no removal
  * took any, since the mapping forgets what one takes. What the first of them
- * counted is kept with when it ran, and read by the next.
+ * counted is kept with when it ran, and read by the next. One someone changed
+ * before the load wrote to it again is kept too: the target says the load
+ * changed it last, and the load that it was not (`changedBefore`).
  */
 export function removalSpanOf(
   load: RecordedLoad,
@@ -51,6 +53,7 @@ export function removalSpanOf(
   | 'removalSpans'
   | 'runUserId'
   | 'readWhoChanged'
+  | 'lastModified'
   | 'changedAsItWrote'
   | 'ofPart'
 > {
@@ -75,6 +78,7 @@ export function removalSpanOf(
     removalSpans: load.removalSpans,
     ...(load.runUserId ? { runUserId: load.runUserId } : {}),
     readWhoChanged: true,
+    ...(load.changedBefore ? { lastModified: load.changedBefore } : {}),
     ...(load.changedAsItWrote ? { changedAsItWrote: load.changedAsItWrote } : {}),
     ofPart: {
       part: THE_LOAD,

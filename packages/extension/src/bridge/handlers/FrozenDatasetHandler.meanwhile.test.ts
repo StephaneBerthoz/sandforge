@@ -8,6 +8,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type {
   BaseMessage,
+  ForgeLastModified,
   FrozenProjectConfig,
   FrozenRemovalPreview,
   FrozenRemovalResult,
@@ -126,8 +127,14 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
 
   const keys = (prefix: string, ids: string[]): Array<[string, string]> =>
     ids.map((record, i) => [`${prefix}-${String(i + 1).padStart(6, '0')}`, record]);
-  /** The load, its connection having told it that someone changed the contacts `told`. */
-  const loaded = async (...told: string[]): Promise<void> => {
+  /**
+   * The load, its connection having told it that someone changed the contacts
+   * `told`, or itself having `found` some changed before it wrote to them again.
+   */
+  const loaded = async ({
+    told = [],
+    found,
+  }: { told?: string[]; found?: ForgeLastModified } = {}): Promise<void> => {
     const accounts = keys('Account', ACCOUNTS);
     const contacts = keys('Contact', CONTACTS);
     const store = new SasReferenceIdMappingStore(sasDir, {
@@ -138,6 +145,10 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
     await inItsOwnRun(async () => {
       const journal = store.journal(new Date(LOAD_STARTED));
       changedAsItWrote('Contact', told);
+      if (found) {
+        journal.created('Contact', contacts);
+        journal.changedBefore?.(found);
+      }
       await store.persist(new Map([...accounts, ...contacts]), {
         created: [
           { objectApiName: 'Account', referenceIds: accounts.map(([key]) => key) },
@@ -269,7 +280,7 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
 
   it('keeps the contact the load’s own user changed while a call of it waited, with its account, twice, and takes it once told to', async () => {
     changed('Contact', CONTACTS[0], '10:04:00', MEMORY_ORG_USER);
-    await loaded(CONTACTS[0]);
+    await loaded({ told: [CONTACTS[0]] });
 
     const first = await remove();
 
@@ -282,6 +293,32 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
     await remove({ includeChanged: true });
     expect(org.all('Contact')).toEqual([]);
     expect(org.all('Account')).toEqual([]);
+  });
+
+  it('keeps the contact a colleague changed before the load gave it its manager, the load the last to change it', async () => {
+    const [contact] = CONTACTS;
+    changed('Contact', contact, '10:04:30', MEMORY_ORG_USER);
+    await loaded({
+      found: {
+        objectApiName: 'Contact',
+        records: 0,
+        by: [],
+        before: [{ id: contact, at: at('10:04:00'), by: COLLEAGUE }],
+      },
+    });
+
+    await handler.handle(buildMsg('frozen:remove:preview', named));
+    const preview = lastOf<{ preview: FrozenRemovalPreview }>('frozen:remove:preview:response');
+    expect(of(preview?.preview ?? { objects: [] }, 'Contact')).toMatchObject({
+      toDelete: 5,
+      keptChangedDuring: 1,
+    });
+
+    // Twice: the load still says it, once a removal took the others.
+    for (const deleted of [5, 0]) {
+      expect(of(await remove(), 'Contact')).toMatchObject({ deleted, keptChangedDuring: 1 });
+    }
+    expect(org.all('Contact').map((row) => row.Id)).toEqual([contact]);
   });
 
   it('takes everything of an org whose integration writes to each record it is given, and names it', async () => {

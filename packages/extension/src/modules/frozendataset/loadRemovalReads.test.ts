@@ -66,6 +66,22 @@ describe('removalSpanOf', () => {
   });
 });
 
+describe('removalSpanOf, of a load that wrote to records someone else had changed', () => {
+  it('hands the removal what the load found of them', () => {
+    const changedBefore = [
+      {
+        objectApiName: 'Contact',
+        records: 0,
+        by: [],
+        before: [{ id: fakeId('003', 1), at: '2026-09-20T10:02:00.000Z', by: fakeId('005', 2) }],
+      },
+    ];
+
+    expect(removalSpanOf({ ...LOAD, changedBefore }).lastModified).toEqual(changedBefore);
+    expect(removalSpanOf(LOAD)).not.toHaveProperty('lastModified');
+  });
+});
+
 describe('previewedObjects', () => {
   it('says what someone changed as the load wrote, and what the automation dated, only when there is some', () => {
     const read: RemovalPreviewObject = {

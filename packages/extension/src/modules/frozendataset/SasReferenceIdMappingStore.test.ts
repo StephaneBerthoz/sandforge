@@ -1719,6 +1719,53 @@ describe('SasReferenceIdMappingStore', () => {
       ]);
     });
 
+    it('keeps with the load, ended or killed, the records someone changed before it wrote to them again', async () => {
+      const dir = makeTmpDir();
+      const store = storeOf(dir);
+      const found = (n: number) => ({
+        objectApiName: 'Contact',
+        records: 0,
+        by: [],
+        before: [{ id: CONTACTS[n], at: '2026-09-24T11:00:05.000Z', by: '005XX000001SvwXYAW' }],
+      });
+      const [first, second] = [found(0), found(1)];
+      const journal = store.journal(KILLED);
+      // One of a load before it, whose status it gives back: not its own.
+      journal.changedBefore?.(first);
+      journal.created('Contact', [
+        ['Contact-000002', CONTACTS[0]],
+        ['Contact-000003', CONTACTS[1]],
+      ]);
+      journal.changedBefore?.(first);
+      journal.changedBefore?.(second);
+      await journal.flush();
+
+      const [file = ''] = fs.readdirSync(dir).filter((name) => name.endsWith('.ndjson'));
+      const read = loadOfJournal(fs.readFileSync(path.join(dir, file), 'utf8'));
+      expect(read?.load.changedBefore).toEqual([first, second]);
+
+      await store.persist(
+        new Map([
+          ['Contact-000002', CONTACTS[0]],
+          ['Contact-000003', CONTACTS[1]],
+        ]),
+        {
+          created: [
+            { objectApiName: 'Contact', referenceIds: ['Contact-000002', 'Contact-000003'] },
+          ],
+          startedAt: KILLED,
+        },
+      );
+      await journal.close();
+      const [ended] = await storeOf(dir).recordedLoads();
+      expect(ended?.changedBefore).toEqual([first, second]);
+
+      // One a removal took is said no more.
+      await storeOf(dir).recordRemoval(ended?.endedAt ?? '', { gone: [CONTACTS[0]], stamps: {} });
+      const [left] = await storeOf(dir).recordedLoads();
+      expect(left?.changedBefore).toEqual([second]);
+    });
+
     it('keeps beside the file the one whose clock of the target does not read, which dates the calls of the load', async () => {
       const dir = makeTmpDir();
       const store = storeOf(dir);

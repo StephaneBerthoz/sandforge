@@ -59,6 +59,7 @@ import {
   picklistValuesRewritten,
 } from '@sandforge/shared';
 import type {
+  ForgeLastModified,
   ForgeWrittenBetween,
   FrozenKeysLeftEmpty,
   FrozenLeftToThePlatform,
@@ -108,6 +109,7 @@ import {
   addWrittenWithoutFields,
   writtenWithoutFieldsNote,
 } from '../../core/common/refusedFields.js';
+import { ChangedBefore } from '../forge/changedBefore.js';
 import type { RefusalReads } from '../forge/stages/refusalReads.js';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
 import {
@@ -2346,6 +2348,7 @@ export class FrozenDatasetLoader {
     this.lockResent = lockResent;
     this.own = undefined;
     this.targetClock = new OrgClock({ serverTime: this.deps.serverTime });
+    this.ownRecords(orgId, startedAt);
 
     const prepared = await this.prepare(options, emit, running);
     const {
@@ -4982,9 +4985,15 @@ export class FrozenDatasetLoader {
     );
   }
 
-  /** What the load under way updates its own records through. */
-  private ownRecords(orgId: string): OwnRecords {
-    this.own ??= new OwnRecords((soql) => this.deps.orgAccess.query(orgId, soql), this.targetClock);
+  /** What the load under way, begun at `startedAt`, updates its own records through. */
+  private ownRecords(orgId: string, startedAt = new Date()): OwnRecords {
+    const keep = (found: ForgeLastModified): void => this.journal?.changedBefore?.(found);
+    this.own ??= new OwnRecords(
+      (soql) => this.deps.orgAccess.query(orgId, soql),
+      this.targetClock,
+      undefined,
+      new ChangedBefore(startedAt, keep, 0),
+    );
     return this.own;
   }
 

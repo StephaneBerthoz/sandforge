@@ -18,6 +18,7 @@
  */
 
 import type {
+  ForgeLastModified,
   ForgeWrittenBetween,
   FrozenArchivedActivities,
   FrozenExclusionCost,
@@ -480,6 +481,13 @@ export interface LoadJournal {
    * part way is read back with it, as one that ended keeps it with its mapping.
    */
   writtenAs(userId: string): void;
+  /**
+   * Records of the load someone else had changed as it is about to write to
+   * them again: the target then says the load changed them last, and its
+   * removal, which keeps what someone changed, knows it from here alone.
+   * Never throws, as {@link created}.
+   */
+  changedBefore?(found: ForgeLastModified): void;
   /** The calls of the load no answer has come for so far, a Bulk API job among them: each may have written. */
   unanswered(): JournalCall[];
   /** Waits for what was appended to be written; says why some could not be, once. */
