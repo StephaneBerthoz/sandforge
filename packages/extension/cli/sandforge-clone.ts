@@ -5538,6 +5538,15 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   let typedTarget: TypedOrg | undefined = dryTarget?.org;
   /** The source typed once, for the run's audit and for whether it anonymizes. */
   const typeSource = typedOnce(() => typeOrg(conns.get(args.source)!));
+  /** Why a run that writes to `target` is refused, its line planned between two other orgs. */
+  const movedFor = async (target: TypedOrg): Promise<RunRefusal | undefined> =>
+    args.plannedOrgs &&
+    movedSincePlanned(args.plannedOrgs, {
+      source: { alias: args.source, id: (await typeSource()).id },
+      target: { alias: args.target, id: target.id },
+    });
+  const movedOfDryRun = dryTarget && (await movedFor(dryTarget.org));
+  if (movedOfDryRun) say(`  ${wouldBeRefusedLine(movedOfDryRun)}`);
   if (!args.dryRun && !args.listObjects) {
     const target = await typeCloneTarget(conns.get(args.target)!, args.target, asked);
     typedTarget = target;
@@ -5556,12 +5565,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       process.stderr.write(`${saidLine(refusal)}\n`);
       process.exit(1);
     }
-    const moved =
-      args.plannedOrgs &&
-      movedSincePlanned(args.plannedOrgs, {
-        source: { alias: args.source, id: (await typeSource()).id },
-        target: { alias: args.target, id: target.id },
-      });
+    const moved = await movedFor(target);
     if (moved) {
       recordClone({ outcome: 'stopped', code: moved.code, context: runAudit().context() });
       process.stderr.write(`${refusedLine(moved)}\n`);
@@ -6613,6 +6617,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
    */
   const dryRunRefusals: RunRefusal[] = [
     ...(dryTarget?.production !== undefined ? [dryTarget.production] : []),
+    ...(movedOfDryRun ? [movedOfDryRun] : []),
     ...namesRefused,
     ...(muteRefused !== undefined ? [muteRefused] : []),
   ];

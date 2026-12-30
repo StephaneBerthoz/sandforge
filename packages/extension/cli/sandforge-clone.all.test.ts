@@ -953,6 +953,31 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       expect(same.TGT.creates).not.toEqual([]);
     });
 
+    it('says on a dry run given --planned-orgs that its real run would be refused, and says nothing between the orgs planned', async () => {
+      const ids = `${SOURCE_ORG},${TARGET_ORG}`;
+      const dryRun = async () => {
+        stdout = [];
+        stderr = [];
+        const code = await run(argv('--planned-orgs', ids, '--dry-run', '--json'));
+        return { code, answer: JSON.parse(stdout.join('')) as Record<string, unknown> };
+      };
+
+      withFakeOrgs({ target: { id: '00D000000000003AAA' } });
+      const moved = await dryRun();
+      expect(moved.answer['wouldBeRefusedCodes']).toEqual(['ORG_MOVED']);
+      expect(moved.answer['wouldBeRefused']).toEqual([
+        expect.stringMatching(/^TGT answers as org 00D000000000003AAA, and the target planned was/),
+      ]);
+      expect(stderr.join('')).toMatch(/would be refused \(ORG_MOVED\): TGT answers as org/);
+      expect(moved.code).toBe(1);
+
+      withFakeOrgs();
+      const same = await dryRun();
+      expect(same.answer).not.toHaveProperty('wouldBeRefusedCodes');
+      expect(stderr.join('')).not.toContain('ORG_MOVED');
+      expect(same.code).toBeUndefined();
+    });
+
     it('refuses --planned-orgs that names no two orgs', async () => {
       withFakeOrgs();
       expect(await run(argv('--planned-orgs', 'SRC,TGT', '--dry-run'))).toBe(2);

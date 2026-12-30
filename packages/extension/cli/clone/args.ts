@@ -797,7 +797,9 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          gives them (sourceOrgId, targetOrgId): another org
                          behind either alias, and nothing is read or written
                          (ORG_MOVED, exit 1). For a run that comes well after
-                         its dry run, a sandbox being refreshed meanwhile.
+                         its dry run, a sandbox being refreshed meanwhile. A
+                         dry run given it reads the orgs the aliases name now,
+                         and says its run would be refused, exit 1.
   --max-records-per-object <n>
                          most records one read of an object takes
                                                                 (default: 50000)
