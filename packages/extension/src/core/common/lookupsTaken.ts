@@ -19,6 +19,18 @@ const EMAIL = 'emailmessage';
 /** The lookup of an email at its case, which the target checks. */
 const ITS_CASE = 'parentid';
 
+/**
+ * The lookups of an email Salesforce describes, its case aside: what goes only
+ * at a record known to be held, where no describe says which fields are
+ * lookups.
+ */
+export const EMAIL_LOOKUPS_HELD_ONLY = [
+  'ActivityId',
+  'RelatedToId',
+  'ReplyToEmailMessageId',
+  'EmailTemplateId',
+] as const;
+
 /** Whether the target takes a record of `objectApiName` with lookups that name nothing it holds. */
 export function takesLookupsUnchecked(objectApiName: string): boolean {
   return objectApiName.toLowerCase() === EMAIL;

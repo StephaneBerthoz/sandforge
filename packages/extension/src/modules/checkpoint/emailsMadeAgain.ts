@@ -14,6 +14,12 @@
  * tasks last. What Salesforce wrote is taken for the checkpoint's, as any
  * record made again is, and gets the values the checkpoint holds. An email on
  * a case that is tied to nobody still names its task, which goes in before it.
+ *
+ * Such an email whose task is gone from the org, and that the pass does not
+ * make again — the checkpoint holds no tasks — goes in without it: Salesforce
+ * takes the id of a task it does not hold, and nobody can then delete the
+ * email, nor its case. Its other lookups go by the same rule
+ * (`lookupsTaken.ts`).
  */
 
 import type { LinkedWithoutField } from '@sandforge/shared';
@@ -26,6 +32,8 @@ import {
 import type { FirstTasks, TaskToWrite } from '../../core/common/emailTaskLinks.js';
 import { EMAIL_TASK_FIELD, emailsToTie, isTiedTo } from '../../core/common/emailTasks.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { standardObjectOfId } from '../../core/common/keyPrefixes.js';
+import { EMAIL_LOOKUPS_HELD_ONLY } from '../../core/common/lookupsTaken.js';
 import type { OrgClock } from '../../core/common/orgClock.js';
 import {
   EMAIL_MESSAGE,
@@ -33,6 +41,7 @@ import {
   emailOnACase,
   lookupsThePlatformFills,
 } from '../../core/common/platformRecords.js';
+import { askedWithArchived } from '../dataops/archivedActivities.js';
 import type { OrgRow } from './compositeQueries.js';
 import type { CheckpointFolder } from './OrgCheckpointStore.js';
 import {
@@ -75,7 +84,9 @@ const keyOf = (id: unknown): string => (typeof id === 'string' ? id.slice(0, 15)
 
 /** What the emails are read from, and what the pass makes. */
 export interface EmailsMadeAgainInput {
-  org: PlatformRecordsOrg;
+  org: PlatformRecordsOrg & {
+    query(soql: string, options?: { scanAll?: boolean }): ReturnType<PlatformRecordsOrg['query']>;
+  };
   folder: CheckpointFolder;
   /** The checkpoint's snapshot, and the objects it holds. */
   checkpoint: { snapshotId: string };
@@ -111,6 +122,8 @@ export class EmailsMadeAgain implements EmailsHeld {
   private readonly waitingRelations = new Set<string>();
   /** The emails, by key, that name no task once made again, and named one. */
   private readonly withoutTheirTask = new Set<string>();
+  /** Per email, by key, the lookups it goes in without: the org does not say it holds what they name. */
+  private readonly namingNothing = new Map<string, Set<string>>();
   private readonly firsts: FirstTasks = new Map();
   /** When the first of the emails made again went in, and the first of this pass, on the org's clock. */
   private dated: Promise<{ first: number; now: number } | undefined> | undefined;
@@ -145,9 +158,21 @@ export class EmailsMadeAgain implements EmailsHeld {
       // Whom they name could not be asked: a task written before its email is tied would be lost.
       toTie = new Set(naming.map(({ EmailMessageId }) => EmailMessageId));
     }
+    /** By the object it is of, the ids the emails name that the pass does not make again. */
+    const named = new Map<string, Map<string, Array<{ key: string; field: string }>>>();
     for await (const { key, row } of this.held(EMAIL_MESSAGE, spool.pages(EMAIL_MESSAGE))) {
       if (lookupsThePlatformFills(EMAIL_MESSAGE, row, toTie.has(key)).length > 0) {
         this.untasked.add(key);
+      }
+      for (const field of EMAIL_LOOKUPS_HELD_ONLY) {
+        const id = row[field];
+        if (typeof id !== 'string' || id === '' || planned.has(this.heldKeyOf(id))) continue;
+        if (field === EMAIL_TASK_FIELD && this.untasked.has(key)) continue;
+        // One of an object its id does not tell, a custom one, goes as it was read.
+        const object = field === EMAIL_TASK_FIELD ? TASK : standardObjectOfId(id);
+        if (object === undefined) continue;
+        const ids = named.get(object) ?? new Map<string, Array<{ key: string; field: string }>>();
+        named.set(object, ids.set(id, [...(ids.get(id) ?? []), { key, field }]));
       }
       const task = this.heldKeyOf(row[EMAIL_TASK_FIELD]);
       if (task === '') continue;
@@ -158,6 +183,40 @@ export class EmailsMadeAgain implements EmailsHeld {
     }
     for (const { key, EmailMessageId } of relations) {
       if (this.waiting.has(EmailMessageId)) this.waitingRelations.add(key);
+    }
+    for (const [object, ids] of named) {
+      const there = await this.heldInTheOrg(object, ids.keys());
+      for (const [id, emails] of ids) {
+        if (there.has(keyOf(id))) continue;
+        for (const { key, field } of emails) {
+          this.namingNothing.set(key, (this.namingNothing.get(key) ?? new Set()).add(field));
+        }
+      }
+    }
+  }
+
+  /** The keys of the records of `ids` the org says it holds, an archived task among them. */
+  private async heldInTheOrg(
+    objectApiName: string,
+    ids: Iterable<string>,
+  ): Promise<ReadonlySet<string>> {
+    const { org } = this.input;
+    const live = askedWithArchived((soql, options) =>
+      allRowsOf({
+        query: (statement) => org.query(statement, options),
+        queryMore: (next) => org.queryMore(next),
+      })(soql),
+    );
+    try {
+      const rows = await byIds(
+        live,
+        ids,
+        (list) => `SELECT Id FROM ${objectApiName} WHERE Id IN (${list})`,
+      );
+      return new Set(rows.map(({ Id: id }) => keyOf(id)));
+    } catch {
+      // Not said to be there: none of them is taken for held.
+      return new Set();
     }
   }
 
@@ -250,11 +309,14 @@ export class EmailsMadeAgain implements EmailsHeld {
     ].filter(({ count }) => count > 0);
   }
 
-  /** Leave out of an email about to go the task Salesforce refuses, or would delete. */
-  withoutTask(objectApiName: string, from: string, written: Record<string, unknown>): void {
-    if (objectApiName === EMAIL_MESSAGE && this.untasked.has(keyOf(from))) {
-      delete written[EMAIL_TASK_FIELD];
-    }
+  /**
+   * Leave out of an email about to go the task Salesforce refuses, or would
+   * delete, and the lookups at a record the org is not known to hold.
+   */
+  leaveOut(objectApiName: string, from: string, written: Record<string, unknown>): void {
+    if (objectApiName !== EMAIL_MESSAGE) return;
+    if (this.untasked.has(keyOf(from))) delete written[EMAIL_TASK_FIELD];
+    for (const field of this.namingNothing.get(keyOf(from)) ?? []) delete written[field];
   }
 
   /**
@@ -345,13 +407,28 @@ export class EmailsMadeAgain implements EmailsHeld {
     return { first: earliest(rows), now: earliest(rows.filter((row) => isNew(String(row.Id)))) };
   }
 
-  /** What is to be said of the emails `made` that name no task and named one. */
+  /** What is to be said of the emails `made` that name no task and named one, or go without a lookup. */
   notes(made: Recreated): string[] {
+    const without = new Map<string, number>();
+    for (const [email, fields] of this.namingNothing) {
+      if (made.currentOf(email) === undefined) continue;
+      for (const field of fields) without.set(field, (without.get(field) ?? 0) + 1);
+    }
+    const said = [...without].map(
+      ([field, emails]) =>
+        `${emails} email(s) made again go without ${field}: the record it named is not in the ` +
+        'org any more, or the org would not say.' +
+        (field === EMAIL_TASK_FIELD
+          ? ' Salesforce takes an email that names a task it does not hold, and nobody can ' +
+            'then delete that email.'
+          : ''),
+    );
     const count = [...this.withoutTheirTask].filter(
       (email) => made.currentOf(email) !== undefined,
     ).length;
-    if (count === 0) return [];
+    if (count === 0) return said;
     return [
+      ...said,
       `${count} email(s) made again do not name the task they named: Salesforce sets that field ` +
         'itself as it ties an email to its contacts, and lets no one change it. The tasks ' +
         'themselves are as the checkpoint holds them.',

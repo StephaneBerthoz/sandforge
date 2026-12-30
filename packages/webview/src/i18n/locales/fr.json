@@ -1847,7 +1847,8 @@
           "number": "Écrivez le nombre avec un point et sans espace : 1234.56",
           "date": "Écrivez la date sous la forme année-mois-jour : 2026-12-31",
           "datetime": "Écrivez la date et l’heure comme dans 2026-12-31T14:30:00Z",
-          "checkbox": "Écrivez true ou false"
+          "checkbox": "Écrivez true ou false",
+          "heldRecord": "Écrivez l’Id d’un enregistrement que l’org cible a, ou laissez la cellule vide"
         },
         "problem": {
           "empty": "{{field}} demande une valeur, et cette cellule n'en donne aucune",

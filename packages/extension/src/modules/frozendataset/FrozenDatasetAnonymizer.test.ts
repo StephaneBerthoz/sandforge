@@ -259,6 +259,49 @@ describe('FrozenDatasetAnonymizer', () => {
     expect(account.fields.OwnerId).toBe('');
   });
 
+  it('keeps the task an email names when the dataset holds it, and none of the source otherwise', () => {
+    // Loaded with the task of the source, a target would take the email, and
+    // nobody could delete it afterwards.
+    const EMAIL_ID = to18('02sA000000mmmmM');
+    const TASK_ID = to18('00TA000000kkkkK');
+    const firstOf = (objectApiName: string): string => `${objectApiName}-000001`;
+    const extracted = (withTask: boolean): ExtractedDataset => ({
+      ...makeExtracted(),
+      objects: [
+        {
+          objectApiName: 'EmailMessage',
+          records: [
+            {
+              referenceId: firstOf('EmailMessage'),
+              sourceId: EMAIL_ID,
+              fields: { Id: EMAIL_ID, ActivityId: TASK_ID },
+            },
+          ],
+        },
+        ...(withTask
+          ? [
+              {
+                objectApiName: 'Task',
+                records: [
+                  { referenceId: firstOf('Task'), sourceId: TASK_ID, fields: { Id: TASK_ID } },
+                ],
+              },
+            ]
+          : []),
+      ],
+    });
+    const taskNamed = (withTask: boolean): unknown =>
+      anonymizer.anonymize({
+        extracted: extracted(withTask),
+        rules,
+        pseudonymizer,
+        datasetVersion: '1.0.0',
+      }).objects[0].records[0].fields['ActivityId'];
+
+    expect(taskNamed(true)).toBe(firstOf('Task'));
+    expect(taskNamed(false)).toBe('');
+  });
+
   it('dead-ID sweep empties checksum-valid IDs even under an approved keep rule', () => {
     const keepRules = parsePseudonymRules({
       rulesVersion: '1.0.0',

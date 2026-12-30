@@ -97,6 +97,7 @@ import type { AutopilotRunFit, FitHold } from './autopilotFit.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { atInsertDeps, orderWithinGroup, waveGroupsOf } from '../../core/common/insertionOrder.js';
 import { LookupPatchSet } from '../../core/common/lookupPatches.js';
+import { EMAIL_LOOKUPS_HELD_ONLY, takesLookupsUnchecked } from '../../core/common/lookupsTaken.js';
 import { OrgClock } from '../../core/common/orgClock.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
@@ -3209,7 +3210,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     rows.forEach((record, index) => {
       if (underTheSameId.has(record)) record[TIED_TO] = whom[index];
     });
-    await this.leaveToDefault(objectApiName, rows, state);
+    await this.leaveToDefault(objectApiName, rows, edges, state);
 
     // With the fields the target will take. `Id` and `attributes` stay: the
     // insert function strips them itself, and `Id` is what maps the record.
@@ -4086,18 +4087,29 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * refused over an `OwnerId`. Left out, the platform fills the field in:
    * `OwnerId` becomes the running user, a custom lookup at a user is empty.
    * `RecordTypeId` has its own translation, by name.
+   *
+   * Where no describe says which fields are lookups, the ones no edge of the
+   * plan stands for are carried, for the target to refuse, but an email's: it
+   * takes one with the task of another org, which nobody can delete after
+   * (`lookupsTaken.ts`).
    */
   private async leaveToDefault(
     objectApiName: string,
     rows: Record<string, unknown>[],
+    edges: readonly AutopilotEdge[],
     state: ObjectState,
   ): Promise<void> {
     const lookups = await this.lookupsOf(objectApiName);
-    if (!lookups) return;
-    const fields = lookupsAtObjectsLeftOut(
-      lookups.filter((lookup) => lookup.name !== 'RecordTypeId'),
-      (target) => !this.planned.has(target),
+    if (!lookups && !takesLookupsUnchecked(objectApiName)) return;
+    const remapped = new Set(
+      edges.filter((edge) => edge.to === objectApiName).map((edge) => edge.fieldApiName),
     );
+    const fields = lookups
+      ? lookupsAtObjectsLeftOut(
+          lookups.filter((lookup) => lookup.name !== 'RecordTypeId'),
+          (target) => !this.planned.has(target),
+        )
+      : new Set<string>(EMAIL_LOOKUPS_HELD_ONLY.filter((field) => !remapped.has(field)));
     if (fields.size === 0) return;
     const writable = await this.creatableFieldsOf(objectApiName);
     for (const record of rows) {

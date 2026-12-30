@@ -564,8 +564,12 @@ export interface CsvImportConfig {
   keepContactPoints?: boolean;
 }
 
-/** The form a field takes its cells in: a dot for a decimal, an ISO date, `true` or `false`. */
-export type CsvCellForm = 'number' | 'date' | 'datetime' | 'checkbox';
+/**
+ * The form a field takes its cells in: a dot for a decimal, an ISO date, `true`
+ * or `false`; and, of the lookups of an email, which the org takes unchecked,
+ * the Id of a record it holds.
+ */
+export type CsvCellForm = 'number' | 'date' | 'datetime' | 'checkbox' | 'heldRecord';
 
 /** A row an import did not send, for a cell its field could not read. */
 export interface CsvRowNotSent {

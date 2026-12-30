@@ -145,6 +145,23 @@ it('has the task of each contact once in the other org, with what was typed on i
   expect(report.status).toBe('completed');
 });
 
+it('leaves an email without its task when the checkpoint holds none, unless the other org holds it under its Id', async () => {
+  // Sent with the checkpoint's, the other org would take it, and nobody could
+  // delete the email afterwards, nor its case.
+  const source = Object.fromEntries(
+    Object.entries(tiedEmail()).filter(
+      ([name]) => name !== 'Task' && name !== 'EmailMessageRelation',
+    ),
+  );
+
+  const { target, report } = await replayed(source);
+
+  expect(target.tables['EmailMessage']).toHaveLength(1);
+  expect(target.sent['EmailMessage'][0]).not.toHaveProperty('ActivityId');
+  expect(target.beyondDelete()).toEqual([]);
+  expect(report.status).toBe('completed');
+});
+
 it('ties an email to every contact but one of an address the checkpoint does not hold of it, which it says', async () => {
   const source = tiedEmail();
   delete source['EmailMessage'][0]['CcAddress'];

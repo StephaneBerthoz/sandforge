@@ -52,6 +52,13 @@ const refsOf = (source: Record<string, FakeRow[]>): Map<string, string> =>
     ),
   );
 
+/** The rows of a source, less those of some objects. */
+const without = (
+  source: Record<string, FakeRow[]>,
+  ...objects: string[]
+): Record<string, FakeRow[]> =>
+  Object.fromEntries(Object.entries(source).filter(([name]) => !objects.includes(name)));
+
 /** The rows of a source as a dataset carries them: its lookups by reference, no empty value. */
 function datasetOf(source: Record<string, FakeRow[]>): FrozenDataset {
   const refs = refsOf(source);
@@ -218,6 +225,43 @@ describe('FrozenDatasetLoader — the tasks of an email tied to its contacts', (
     await loader.load(options());
 
     expect(journaled.sort()).toEqual(target.tables['Task'].map(({ Id }) => Id).sort());
+  });
+
+  it('holds back an email whose task the target refused, never sent with a task that is not there', async () => {
+    const source = without(tiedEmail(), 'EmailMessageRelation');
+    const target = new EmailTarget();
+    const { loader, options, deps } = setup(datasetOf(source), target);
+    const insert = deps.writer.insert;
+    deps.writer.insert = vi.fn(async (org: string, objectApiName: string, records: FakeRow[]) =>
+      objectApiName === 'Task'
+        ? records.map(() => ({ id: '', success: false, errors: ['INVALID_OPERATION: no'] }))
+        : insert(org, objectApiName, records),
+    );
+
+    const report = await loader.load(options());
+
+    expect(target.tables['EmailMessage']).toEqual([]);
+    expect(ofObject(report.perObject, 'EmailMessage')?.failed[0].errors).toEqual([
+      expect.stringMatching(/^PARENT_REFUSED: the Task record its ActivityId names was refused/),
+    ]);
+    expect(report.status).toBe('completed-with-errors');
+  });
+
+  it('writes without a task an email of a dataset that holds none', async () => {
+    const source = without(tiedEmail(), 'EmailMessageRelation', 'Task');
+    const target = new EmailTarget();
+    const data = datasetOf(source);
+    // As the anonymization leaves a lookup at a record out of the dataset.
+    for (const { objectApiName, records } of data.objects) {
+      if (objectApiName === 'EmailMessage') records[0].fields['ActivityId'] = '';
+    }
+    const { loader, options } = setup(data, target);
+
+    const report = await loader.load(options());
+
+    expect(target.tables['EmailMessage']).toHaveLength(1);
+    expect(target.beyondDelete()).toEqual([]);
+    expect(report.status).toBe('completed');
   });
 
   it('plans them as written by the platform, and inserts none', async () => {

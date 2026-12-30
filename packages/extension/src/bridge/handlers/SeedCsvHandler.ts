@@ -77,6 +77,9 @@ import {
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import { CsvValidator } from '../../modules/seed/CsvValidator.js';
 import { csvCellValue, csvRowsToSend } from '../../modules/seed/csvCells.js';
+import { withoutEmailsNamingNothing } from '../../modules/seed/csvEmailRows.js';
+import { withArchivedActivities } from '../../modules/dataops/archivedActivities.js';
+import { queryAll } from '../../core/common/soqlQueryHelper.js';
 import type { DescribeField } from '../../modules/seed/describeField.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { splitAllowanceAnswerOf } from '../../core/common/governorLimit.js';
@@ -392,10 +395,7 @@ export class SeedCsvHandler implements DomainHandler {
     // A row the check found a misread cell in, sent on with Proceed Anyway, is
     // refused here on its own, and counted with those the org refuses. The
     // others alone are weighed, asked about and announced.
-    const { rows: sentRows, refused: notSent } = csvRowsToSend(
-      parsed.records,
-      parsed.columnMappings,
-    );
+    let { rows: sentRows, refused: notSent } = csvRowsToSend(parsed.records, parsed.columnMappings);
     const operationId = msg.id;
     const failure: OperationFailureContext = {
       module: 'seed',
@@ -515,6 +515,17 @@ export class SeedCsvHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
+      // An email that names a task the org does not hold is kept back too: it
+      // would go in, and nobody could delete it.
+      ({ rows: sentRows, refused: notSent } = await withoutEmailsNamingNothing(
+        { rows: sentRows, refused: notSent },
+        {
+          objectApiName: parsed.objectApiName,
+          records: parsed.records,
+          mappings: parsed.columnMappings,
+          query: (soql) => queryAll(withArchivedActivities(conn), soql),
+        },
+      ));
       const targetName = orgDisplayName(targetOrg, parsed.orgId);
       /** Refuse the import before it is announced, nothing written, under its code. */
       const refuse = (code: string, message: string, checkpointRefusal?: string): void => {

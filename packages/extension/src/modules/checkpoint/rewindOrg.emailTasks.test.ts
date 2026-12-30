@@ -303,6 +303,42 @@ describe('an email tied to nobody, made again', () => {
     expect(t.org.lost).toEqual([]);
   });
 
+  describe('whose task is gone from the org, of a checkpoint that holds no tasks', () => {
+    /** Its email deleted since and purged, its task with it or not. */
+    async function lostWithoutTasks(gone: string[]): Promise<EmailTaken> {
+      const t = await taken(
+        (org) => anEmail(org, { people: 0 }),
+        new EmailOrg(),
+        EMAIL_OBJECTS.filter((name) => name !== 'Task'),
+      );
+      clock.now = SINCE;
+      goneForGood(t, [RELATION, EMAIL, ...gone]);
+      return t as EmailTaken;
+    }
+    const named = (t: EmailTaken) => t.org.all(EMAIL).map((row) => row.ActivityId ?? null);
+    const WITHOUT = /^1 email\(s\) made again go without ActivityId: .*nobody can then delete/;
+
+    it('names none, and the rewind says so: nobody could delete it with the task that is gone', async () => {
+      const t = await lostWithoutTasks(['Task']);
+
+      const outcome = await rewound(t, (await previewed(t)).previewId, RECREATE);
+
+      expect(t.org.all(EMAIL)).toHaveLength(1);
+      expect(named(t)).toEqual([null]);
+      expect(outcome).toMatchObject({ notes: [expect.stringMatching(WITHOUT)] });
+    });
+
+    it('names it still when the org holds it', async () => {
+      const t = await lostWithoutTasks([]);
+      const [{ Id: held }] = t.org.all('Task');
+
+      const outcome = await rewound(t, (await previewed(t)).previewId, RECREATE);
+
+      expect(named(t)).toEqual([held]);
+      expect(JSON.stringify(outcome)).not.toContain('go without ActivityId');
+    });
+  });
+
   it('is given its task by Salesforce on another record, with what was typed on it', async () => {
     const t = await emailLost({ on: opportunity(1), people: 0 });
 

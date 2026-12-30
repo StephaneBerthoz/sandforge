@@ -13,6 +13,7 @@ export const CELL_FORM_WORDS: Readonly<Record<CsvCellForm, string>> = {
   date: 'a date as year-month-day, such as 2026-12-31',
   datetime: 'a date and time such as 2026-12-31T14:30:00Z',
   checkbox: 'true or false',
+  heldRecord: 'the Id of a record the org holds',
 };
 
 /** The field types whose cells are sent as numbers. */
@@ -97,6 +98,21 @@ export interface CsvRowsToSend {
   refused: { success: false; errors: string[]; notSent: Omit<CsvRowNotSent, 'said'> }[];
 }
 
+/** The outcome of the row at `index` of a file, not sent for its cell of `column`. */
+export function rowNotSent(
+  index: number,
+  column: string,
+  expected: CsvCellForm,
+): CsvRowsToSend['refused'][number] {
+  return {
+    success: false,
+    errors: [
+      `Row ${index + 1} was not sent: its column "${column}" takes ${CELL_FORM_WORDS[expected]}.`,
+    ],
+    notSent: { row: index + 1, column, expected },
+  };
+}
+
 /**
  * Keep back the rows with a cell its field could not read. The org may refuse
  * a whole call for one of them, and the good rows sent beside it with it.
@@ -113,14 +129,7 @@ export function csvRowsToSend(
       if (!sfFieldApiName || cell === '' || cell === 'null') continue;
       const expected = misreadCsvCell(cell, sfFieldType);
       if (!expected) continue;
-      refused.push({
-        success: false,
-        errors: [
-          `Row ${index + 1} was not sent: its column "${csvHeader}" takes ` +
-            `${CELL_FORM_WORDS[expected]}.`,
-        ],
-        notSent: { row: index + 1, column: csvHeader, expected },
-      });
+      refused.push(rowNotSent(index, csvHeader, expected));
       return;
     }
     rows.push(record);

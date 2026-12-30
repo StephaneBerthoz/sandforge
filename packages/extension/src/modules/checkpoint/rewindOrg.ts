@@ -3784,7 +3784,7 @@ class Rewind {
           const records = batch.map((row, place) => {
             const written = rowToWriteBack(objectApiName, row, insert.fields);
             delete written.Id;
-            emails.withoutTask(objectApiName, from[place], written);
+            emails.leaveOut(objectApiName, from[place], written);
             Object.assign(
               written,
               madeUpFor(objectApiName, row, insert.required, this.maskedAside),

@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { leftOutUnlessHeld, takesLookupsUnchecked } from './lookupsTaken.js';
+import {
+  EMAIL_LOOKUPS_HELD_ONLY,
+  leftOutUnlessHeld,
+  takesLookupsUnchecked,
+} from './lookupsTaken.js';
 
 describe('leftOutUnlessHeld', () => {
   it('holds back the lookups of an email the target does not check: its task first', () => {
-    expect(leftOutUnlessHeld('EmailMessage', 'ActivityId')).toBe(true);
-    expect(leftOutUnlessHeld('EmailMessage', 'ReplyToEmailMessageId')).toBe(true);
-    expect(leftOutUnlessHeld('EmailMessage', 'RelatedToId')).toBe(true);
+    expect(EMAIL_LOOKUPS_HELD_ONLY[0]).toBe('ActivityId');
+    for (const field of EMAIL_LOOKUPS_HELD_ONLY) {
+      expect(leftOutUnlessHeld('EmailMessage', field)).toBe(true);
+    }
   });
 
   it('leaves to the target what it checks: the case of an email, the lookups of other objects', () => {

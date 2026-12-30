@@ -133,7 +133,7 @@ describe('the turns of a pass that makes emails again', () => {
   });
 });
 
-describe('withoutTask', () => {
+describe('leaveOut', () => {
   it.each([
     [2, {}],
     [0, { ActivityId: task(1) }],
@@ -141,7 +141,7 @@ describe('withoutTask', () => {
     const emails = await made(await emailOf(people), ALL);
     const written = { ActivityId: task(1) };
 
-    emails.withoutTask(EMAIL, email(1), written);
+    emails.leaveOut(EMAIL, email(1), written);
 
     expect(written).toEqual(left);
   });
@@ -191,6 +191,49 @@ describe('the tasks Salesforce wrote with an email made again', () => {
     const theirs = await emails.recordsOf('Task', batch, before, () => false);
     expect(theirs?.others(batch.records)).toEqual(batch.records);
     expect(theirs?.unread).toContain('No answer');
+  });
+});
+
+describe('the lookups of an email at a record the org does not hold', () => {
+  const REPLIED = '02s000000000009AAA';
+  const ASKED = [ALL[EMAIL], ALL[RELATION]] as const;
+  /** The email of `t`, made again without its task, as the insert would send it. */
+  async function sent(t: Taken, row: Record<string, unknown>) {
+    const emails = await made(t, { [EMAIL]: ASKED[0], [RELATION]: ASKED[1] });
+    const written = { ...row };
+    emails.leaveOut(EMAIL, email(1), written);
+    return written;
+  }
+  const ROW = { Subject: 'Your request', ActivityId: task(1), RelatedToId: kase(1) };
+
+  it('go when the org holds the record, an archived task among them', async () => {
+    const t = await emailOf(0);
+    const query = vi.spyOn(t.org, 'query');
+
+    expect(await sent(t, ROW)).toEqual(ROW);
+    expect(query.mock.calls).toContainEqual([
+      `SELECT Id FROM Task WHERE (Id IN ('${task(1)}')) AND IsDeleted = false`,
+      { scanAll: true },
+    ]);
+  });
+
+  it('are left out when it does not, and when it would not say', async () => {
+    const t = await emailOf(0);
+    t.org.edit(EMAIL, email(1), { ReplyToEmailMessageId: REPLIED });
+    t.org.trash('Task', task(1), 'x');
+
+    expect(await sent(t, ROW)).toEqual({ Subject: ROW.Subject, RelatedToId: kase(1) });
+    vi.spyOn(t.org, 'query').mockRejectedValue(new Error('QUERY_TIMEOUT'));
+    expect(await sent(t, ROW)).toEqual({ Subject: ROW.Subject });
+  });
+
+  it('are left as they are on another object', async () => {
+    const emails = await made(await emailOf(0), { [EMAIL]: ALL[EMAIL] });
+    const relationSent = { RelatedToId: kase(9) };
+
+    emails.leaveOut(RELATION, email(1), relationSent);
+
+    expect(relationSent).toEqual({ RelatedToId: kase(9) });
   });
 });
 

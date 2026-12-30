@@ -1847,7 +1847,8 @@
           "number": "Escreva o número com ponto e sem espaços: 1234.56",
           "date": "Escreva a data como ano-mês-dia: 2026-12-31",
           "datetime": "Escreva a data e a hora como em 2026-12-31T14:30:00Z",
-          "checkbox": "Escreva true ou false"
+          "checkbox": "Escreva true ou false",
+          "heldRecord": "Escreva o Id de um registro que a org de destino tenha, ou deixe a célula vazia"
         },
         "problem": {
           "empty": "{{field}} precisa de um valor, e esta célula não dá nenhum",

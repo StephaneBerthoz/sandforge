@@ -40,6 +40,7 @@ export const EXPECTED_KEYS: Record<CsvCellForm, string> = {
   date: 'seed.csv.validation.expected.date',
   datetime: 'seed.csv.validation.expected.datetime',
   checkbox: 'seed.csv.validation.expected.checkbox',
+  heldRecord: 'seed.csv.validation.expected.heldRecord',
 };
 
 /**

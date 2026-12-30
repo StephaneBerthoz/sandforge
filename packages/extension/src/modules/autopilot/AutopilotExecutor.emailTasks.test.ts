@@ -116,7 +116,7 @@ async function copy(
   };
   const result = await new AutopilotExecutor(deps).execute(
     planOf(objects),
-    EDGES,
+    EDGES.filter(({ from, to }) => objects.includes(from) && objects.includes(to)),
     [],
     new Map(objects.map((name) => [name, rows[name].length])),
   );
@@ -213,6 +213,35 @@ describe('AutopilotExecutor — the tasks of an email tied to its contacts', () 
       expect(result.lookups?.['EmailMessage']).toBeUndefined();
     },
   );
+
+  describe('of a plan that leaves the tasks out', () => {
+    const objects = WAVES.filter((name) => name !== 'Task');
+    const lookups = [
+      { name: 'ParentId', referenceTo: ['Case'], createable: true, updateable: false },
+      { name: 'ActivityId', referenceTo: ['Task'], createable: true, updateable: false },
+    ];
+
+    it.each([
+      ['the target describes', { describeLookups: async () => lookups }],
+      ['no describe gives', {}],
+      [
+        'the target would not describe',
+        { describeLookups: async () => Promise.reject(new Error('REQUEST_LIMIT_EXCEEDED')) },
+      ],
+    ])('writes the email without the task it names, a lookup %s', async (_, deps) => {
+      // Sent with the source's, the target took it, and nobody could delete
+      // the email afterwards, nor its case.
+      const { target, result } = await copy({ objects, deps });
+
+      expect(target.tables['EmailMessage']).toHaveLength(1);
+      expect(target.sent['EmailMessage'][0]).not.toHaveProperty('ActivityId');
+      expect(target.sent['EmailMessage'][0]['ParentId']).toBe(target.tables['Case'][0]['Id']);
+      expect(target.beyondDelete()).toEqual([]);
+      expect(result.objectOutcomes?.['EmailMessage']?.leftToDefault).toEqual([
+        { field: 'ActivityId', count: 1 },
+      ]);
+    });
+  });
 
   it('sends the tasks of an email whose relations the target refused, and says the email has none', async () => {
     const target = new EmailTarget();

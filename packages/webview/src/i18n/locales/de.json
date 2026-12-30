@@ -1847,7 +1847,8 @@
           "number": "Schreiben Sie die Zahl mit einem Punkt und ohne Leerzeichen: 1234.56",
           "date": "Schreiben Sie das Datum als Jahr-Monat-Tag: 2026-12-31",
           "datetime": "Schreiben Sie Datum und Uhrzeit wie in 2026-12-31T14:30:00Z",
-          "checkbox": "Schreiben Sie true oder false"
+          "checkbox": "Schreiben Sie true oder false",
+          "heldRecord": "Schreiben Sie die Id eines Datensatzes, den die Ziel-Org enthält, oder lassen Sie die Zelle leer"
         },
         "problem": {
           "empty": "{{field}} braucht einen Wert, und diese Zelle enthält keinen",
