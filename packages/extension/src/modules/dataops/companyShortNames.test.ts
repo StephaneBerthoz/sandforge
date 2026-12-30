@@ -132,7 +132,8 @@ describe('shortNamesIn', () => {
 
   it.each([
     'une lumiere fictive',
-    'LUMIERE FICTIVE',
+    'LUMIERE fictive',
+    'LUMIERES FICTIVES',
     'Lumiere fictive',
     'Lumiere Fictivement',
     'Fictive Lumiere',
@@ -140,6 +141,30 @@ describe('shortNamesIn', () => {
     'SAS',
   ])('leaves what is written otherwise: %s', (text) => {
     expect(without(text, 'Lumiere Fictive SAS')).toBe(text);
+  });
+
+  it('finds a name of several words in a text in capitals, its accents there or not', () => {
+    for (const [name, text, expected] of [
+      ['Lumiere Fictive SAS', 'DEVIS LUMIERE FICTIVE', 'DEVIS X'],
+      ['Lumiere Fictive SAS', 'LUMIERE FICTIVE S.A.S. - 2026', 'X - 2026'],
+      ['Société Zélande SARL', 'SOCIETE ZÉLANDE, LYON', 'X, LYON'],
+      ['A. Quenneville + Fils SA', 'A. QUENNEVILLE + FILS', 'X'],
+      // The signature of an email, on its own line.
+      ['Quorvath Reliures SARL', 'Cordialement,\nQUORVATH RELIURES', 'Cordialement,\nX'],
+    ]) {
+      expect(without(text, name), text).toBe(expected);
+    }
+  });
+
+  it('leaves a word alone in a text in capitals, which writes any word so', () => {
+    for (const [name, text] of [
+      ['Matelas SARL', 'LIVRAISON MATELAS'],
+      ['Acme SAS', 'ACME'],
+      // Words of work: such a name has no short one, in capitals or not.
+      ['Service Client SARL', 'SERVICE CLIENT'],
+    ]) {
+      expect(without(text, name)).toBe(text);
+    }
   });
 
   it('takes with it no word that only begins as a legal form', () => {

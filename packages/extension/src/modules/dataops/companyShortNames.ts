@@ -14,7 +14,10 @@
  *   words are not all words a sales or a support team writes: "New Order",
  *   "Service Client";
  * - it is written with its capitals as in the name, one at least: "acme" is
- *   no "Acme". A word alone after a title, "M. Dupont", is a person.
+ *   no "Acme". A word alone after a title, "M. Dupont", is a person;
+ * - a name of several words is found all in capitals too, with its accents or
+ *   without, as a signature or a subject writes it: "LUMIERE FICTIVE". One of
+ *   a word alone is not: in a text in capitals, any word is written so.
  *
  * A legal form written after it in a text goes with it, whichever it is:
  * "Lumiere Fictive S.A.S." leaves no "S.A.S." behind the name written there.
@@ -323,6 +326,19 @@ function pastItsLegalForm(text: string, end: number): number {
   }
 }
 
+/** A character as a pattern reads it, and no more than it. */
+const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A word as a text in capitals writes it, each accent there or left out. */
+const inCapitals = (word: string): string =>
+  [...word.normalize('NFC')]
+    .map((letter) => {
+      const capital = letter.toUpperCase();
+      const plain = capital.normalize('NFD').replace(/\p{M}/gu, '');
+      return plain === capital ? literal(capital) : `(?:${literal(capital)}|${literal(plain)})`;
+    })
+    .join('');
+
 /**
  * Where a text names a company by its short name, start and end, a legal form
  * written after it included, in order.
@@ -331,17 +347,20 @@ function pastItsLegalForm(text: string, end: number): number {
  * @param short - The company's, by {@link shortNameOf}.
  */
 export function shortNamesIn(text: string, short: string): Array<[number, number]> {
-  const [head, ...others] = short.split(/\s+/);
+  const words = short.split(/\s+/);
+  const alone = words.length === 1;
   // Its capitals are its own: most texts are told without it by their letters alone.
-  if (!text.includes(head)) return [];
-  const words = [head, ...others].map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!text.includes(words[0]) && (alone || !new RegExp(inCapitals(words[0]), 'u').test(text))) {
+    return [];
+  }
+  const written = [words.map(literal), ...(alone ? [] : [words.map(inCapitals)])];
   const pattern = new RegExp(
-    String.raw`(?<![\p{L}\p{M}\p{N}])${words.join(String.raw`\s+`)}(?![\p{L}\p{M}\p{N}])`,
+    String.raw`(?<![\p{L}\p{M}\p{N}])(?:${written.map((each) => each.join(String.raw`\s+`)).join('|')})(?![\p{L}\p{M}\p{N}])`,
     'gu',
   );
   const found: Array<[number, number]> = [];
   for (const { index, 0: name } of text.matchAll(pattern)) {
-    if (others.length === 0 && AFTER_A_TITLE.test(text.slice(Math.max(0, index - 16), index))) {
+    if (alone && AFTER_A_TITLE.test(text.slice(Math.max(0, index - 16), index))) {
       continue;
     }
     found.push([index, pastItsLegalForm(text, index + name.length)]);
