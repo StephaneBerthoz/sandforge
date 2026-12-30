@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
+import { neverLeft } from '../src/core/common/orgNotReached.js';
 import {
   answerFailuresInJson,
   failureAnswer,
@@ -254,6 +255,14 @@ describe('the code and the words of a failure', () => {
         message: line,
       });
     }
+    // In the words of the call itself, lost as its connection was being made.
+    const cut = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    const url = 'https://acme.my.salesforce.com/services/data';
+    const lost = (neverLeft(cut, url, undefined) as Error).message;
+    expect(answer(1, `FATAL: ${lost}\n`)).toEqual({
+      code: 'ORG_TEMPORARILY_UNREACHABLE',
+      message: `FATAL: ${lost}`,
+    });
     // A refusal under a code of its own keeps it, and a stopped run is stopped.
     expect(answer(1, `refused (ORG_UNTYPED): DEV was not reached. ${down}\n`)).toMatchObject({
       code: 'ORG_UNTYPED',

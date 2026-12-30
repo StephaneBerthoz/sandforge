@@ -45,7 +45,7 @@
  */
 
 import { basename, extname } from 'node:path';
-import { PROXY_REFUSED } from '../src/core/common/orgNotReached.js';
+import { NEVER_LEFT_WORDS, PROXY_REFUSED } from '../src/core/common/orgNotReached.js';
 import { withoutWebPage } from '../src/core/common/webPage.js';
 import { saysWhy } from './reasonLine.js';
 import { withoutRecordIds } from './relayedLines.js';
@@ -151,6 +151,7 @@ const NO_WAY_OUT = new RegExp(
     '\\bconnect E(?:CONNREFUSED|TIMEDOUT|NETUNREACH|HOSTUNREACH|HOSTDOWN|NETDOWN)\\b',
     '\\bdid not answer \\(E[A-Z_]+\\)',
     '\\bhung up without an answer\\b',
+    `\\b${NEVER_LEFT_WORDS}\\b`,
     '\\bwas not called: the user or the password in its address\\b',
   ].join('|'),
 );
