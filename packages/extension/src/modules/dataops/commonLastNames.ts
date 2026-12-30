@@ -219,6 +219,21 @@ const NO_ONE = setOf(`
   utilisateur vendas vendor ventas vente ventes vertrieb verwaltung website zentrale xxx
 `);
 
+/**
+ * What a text says right after someone, of a number of theirs or of what it is
+ * about: "M. Martin Tel 06 12 34 56 78", "M. Martin Dossier 12". None is a last
+ * name, but for "Port" and its like, which are left out.
+ */
+const LABEL = setOf(`
+  tel tels tlf tfno telephone telephones telefon telefono telefone telefoon gsm fax mob movil celular
+  portable whatsapp ref refs reference references num numero no nr id ticket tickets dossier dossiers
+  fichier facture factures devis contrat contrats commande commandes relance relances rappel rappels
+  incident incidents reclamation reclamations livraison livraisons demande demandes panne rdv sav
+  objet sujet betreff asunto assunto urgent suite adresse adresses address courriel correo iban rib
+  bic siret siren tva nir ssn invoice invoices rechnung angebot vertrag mahnung factura presupuesto
+  contrato pedido fatura fattura cordialement bonjour hello hallo hola
+`);
+
 /** Months and seasons, and the days: a date where a number or a preposition stands beside them. */
 const CALENDAR = setOf(`
   january march april may june july august march mai mars avril juin juillet aout janvier marz maerz
@@ -276,6 +291,11 @@ export function isNoOnesName(lasts: readonly string[]): boolean {
 /** Whether a word names no one, a service or a role a text says all day. */
 export function isAWordOfWork(word: string): boolean {
   return NO_ONE.has(word);
+}
+
+/** Whether a word is what a text says right after someone, and no last name: "Tel", "Dossier". */
+export function isALabel(word: string): boolean {
+  return LABEL.has(word);
 }
 
 /** Whether a last name is a month, a day or a season as well. */

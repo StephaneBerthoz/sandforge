@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isALabel,
   isAGermanWord,
   isAParticle,
   isAWordOfWork,
@@ -52,6 +53,17 @@ describe('what a last name field holds that is no name', () => {
     expect(isAWordOfWork('lindqvist')).toBe(false);
     for (const word of each('de la van der dos')) expect(isAParticle(word), word).toBe(true);
     expect(isAParticle('tour')).toBe(false);
+  });
+
+  it('knows the words a text says of its subject right after someone, which none is called', () => {
+    for (const word of each(
+      'tel ref fax dossier facture relance urgent rechnung factura invoice',
+    )) {
+      expect(isALabel(word), word).toBe(true);
+    }
+    for (const word of each('dubois lutz martin port klein petit jour')) {
+      expect(isALabel(word), word).toBe(false);
+    }
   });
 
   it('knows the months and the nouns of German', () => {

@@ -86,6 +86,19 @@ describe('saysAfterACivility', () => {
   });
 });
 
+describe('a last name that is a first name too, after a civility and before a label', () => {
+  it.each(['M. Martin Tel 06', 'M. Martin Tél: 06', 'M. Martin Réf 12', 'M. Martin Dossier 12'])(
+    'is no start of another name: %s',
+    (text) => {
+      expect(saysAfterACivility(there(text, 'Martin'), false)).toBe('person');
+    },
+  );
+
+  it.each(['M. Martin Lutz', 'M. Martin Dubois Tel'])('is one before a name: %s', (text) => {
+    expect(saysAfterACivility(there(text, 'Martin'), false)).toBeUndefined();
+  });
+});
+
 describe('saysTheirWord', () => {
   const says = (text: string, last: string): boolean => {
     const { start, end } = there(text, last);

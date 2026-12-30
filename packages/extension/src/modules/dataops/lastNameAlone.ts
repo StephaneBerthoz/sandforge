@@ -32,6 +32,7 @@ import type { SaysThere } from './besideAWordName.js';
 import { civilityBefore, isHonorificAfter, type Civility } from './civilities.js';
 import {
   isAGermanWord,
+  isALabel,
   isAWordOfWork,
   isOfTheCalendar,
   readsAs,
@@ -232,7 +233,8 @@ function goesOnAsAnotherName(words: readonly string[], after: string): boolean {
   const next = CAPITAL_AFTER.exec(after)?.[1];
   if (next === undefined || words.length > 1) return false;
   if (!isFirstNameToo(words[0]) && readsAs(words[0]) !== 'small') return false;
-  return readsAs(folded(next)) === 'name' && !isAWordOfWork(folded(next));
+  const word = folded(next);
+  return readsAs(word) === 'name' && !isAWordOfWork(word) && !isALabel(word);
 }
 
 /** The dot of a civility cut short, "Sr. " or "D.ª ". */
