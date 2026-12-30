@@ -599,7 +599,7 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
   const family = familyOf(rows, rowOf, contactOf);
   const rowOfSeq = (seq: number): RehearsedRow | undefined => family.bySeq.get(seq);
   const unnamed = namingThePlatforms(rows, family, writer);
-  const sample = sampleOf(rows);
+  const sample = sampleOf(rows, unnamed);
   const updateSample = sampleOfUpdates(
     writer.updated.flatMap((update) => {
       const sendable = sendableOf(update, rowOf, contactOf);

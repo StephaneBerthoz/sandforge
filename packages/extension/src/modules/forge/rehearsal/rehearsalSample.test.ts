@@ -60,6 +60,21 @@ describe('the sample a rehearsal judges', () => {
     expect(sample.standsFor.get(0)).toBe(5);
     expect(sample.standsFor.get(1)).toBe(245);
   });
+
+  it('takes, past 200, a row of the shape a call can carry, and one it cannot for a shape that has no other', () => {
+    const rows = Array.from({ length: 250 }, (_, i) =>
+      row(i, 'Contact', i % 50 === 0 ? { LastName: 'x', Email: 'y' } : { LastName: 'x' }),
+    );
+    const cannotGo = new Set([0, 1, 2, 50, 100, 150, 200]);
+    const sample = sampleOf(rows, cannotGo);
+    expect(sample.rows.map((r) => r.seq)).toEqual([0, 3]);
+    expect(sample.standsFor).toEqual(
+      new Map([
+        [0, 5],
+        [3, 245],
+      ]),
+    );
+  });
 });
 
 describe('how the rows name one another', () => {

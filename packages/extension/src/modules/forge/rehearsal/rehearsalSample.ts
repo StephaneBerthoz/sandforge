@@ -46,26 +46,36 @@ export interface RehearsalSample {
 
 /**
  * The rows to rehearse: every row when the run creates {@link EVERY_ROW_UP_TO}
- * or fewer, one row per shape ({@link shapeOf}) otherwise — the first the run
- * would create, which the rows after it are most like in what they name.
+ * or fewer, one row per shape ({@link shapeOf}) otherwise — the first a call
+ * can carry, which the rows after it are most like in what they name.
+ *
+ * @param cannotGo - By `seq`, the rows no call can carry. One stands for its
+ *   shape when the shape has no other: picked as the first of it, it left the
+ *   rows a call can carry without a verdict.
  */
-export function sampleOf(rows: readonly RehearsedRow[]): RehearsalSample {
+export function sampleOf(
+  rows: readonly RehearsedRow[],
+  cannotGo: ReadonlySet<number> = new Set(),
+): RehearsalSample {
   if (rows.length <= EVERY_ROW_UP_TO) {
     return { rows: [...rows], standsFor: new Map(rows.map((row) => [row.seq, 1])) };
   }
-  const firstOfShape = new Map<string, RehearsedRow>();
-  const standsFor = new Map<number, number>();
+  const shapes = new Map<string, { row: RehearsedRow; rows: number }>();
   for (const row of rows) {
     const shape = shapeOf(row);
-    const first = firstOfShape.get(shape);
-    if (first) {
-      standsFor.set(first.seq, (standsFor.get(first.seq) ?? 1) + 1);
+    const chosen = shapes.get(shape);
+    if (!chosen) {
+      shapes.set(shape, { row, rows: 1 });
       continue;
     }
-    firstOfShape.set(shape, row);
-    standsFor.set(row.seq, 1);
+    chosen.rows++;
+    if (cannotGo.has(chosen.row.seq) && !cannotGo.has(row.seq)) chosen.row = row;
   }
-  return { rows: [...firstOfShape.values()], standsFor };
+  const chosen = [...shapes.values()];
+  return {
+    rows: chosen.map(({ row }) => row),
+    standsFor: new Map(chosen.map((shape) => [shape.row.seq, shape.rows])),
+  };
 }
 
 /**

@@ -1139,6 +1139,41 @@ describe('a rehearsal of rows that name a record the platform writes itself', ()
     expect(JSON.stringify(target.calls)).not.toMatch(/Relation__c|RHZ/);
   });
 
+  it('judges another row of the shape, past 200 rows, when the first of it names one', async () => {
+    const target = fakeTarget((object) =>
+      object === 'Note__c' ? 'REQUIRED_FIELD_MISSING' : undefined,
+    );
+    const result = await rehearse(
+      deps({
+        prepare: async (writer) => {
+          const [contact] = await writer.insertRecords('target', 'Contact', [
+            { LastName: 'B', AccountId: idOf('001000000000009') },
+          ]);
+          const [relation] = await writer.guardQueries(async () => [])(
+            'target',
+            `SELECT Id FROM AccountContactRelation WHERE ContactId IN ('${contact.id}')`,
+          );
+          await writer.insertRecords('target', 'Note__c', [
+            { Relation__c: relation['Id'] },
+            ...Array.from({ length: 205 }, () => ({ Relation__c: idOf('07k000000000009') })),
+            // A shape no other row has.
+            { Relation__c: relation['Id'], Name: 'Alone' },
+          ]);
+          return undefined;
+        },
+        composite: target.composite,
+      }),
+    );
+
+    expect(result).toMatchObject({ rows: 208, sampled: 3, judged: 2, passed: 1, notJudged: 1 });
+    expect(result.notJudgedWhy).toEqual([
+      { objectApiName: 'Note__c', rows: 1, reason: 'platform_record' },
+    ]);
+    expect(result.gaps).toMatchObject([
+      { objectApiName: 'Note__c', detail: { rowsOfTheRun: 206 } },
+    ]);
+  });
+
   it('says nothing of the platform for a run that leaves it no record', async () => {
     const result = await rehearse(
       deps({
