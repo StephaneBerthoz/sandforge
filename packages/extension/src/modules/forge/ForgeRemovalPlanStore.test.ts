@@ -373,6 +373,37 @@ describe('ForgeRemovalPlanStore', () => {
     expect(await store.get('forge-bad-id')).toBeUndefined();
   });
 
+  it.each(['put', 'putIfAbsent'] as const)(
+    'keeps by %s the plan of a run beside one of it that does not read, which stays in the file',
+    async (keep) => {
+      const disk = memoryDisk();
+      const unread = { ...plan('forge-1', 3), status: 'settled' };
+      disk.files.set(FILE, JSON.stringify({ version: 1, plans: [unread, plan('forge-0', 1)] }));
+      const store = new ForgeRemovalPlanStore(disk.deps);
+
+      await store[keep](plan('forge-1'));
+
+      expect(await store.get('forge-1')).toEqual(plan('forge-1'));
+      expect((await store.list()).map(({ forgeId }) => forgeId).sort()).toEqual([
+        'forge-0',
+        'forge-1',
+      ]);
+      const kept = JSON.parse(disk.files.get(FILE) ?? '{}') as { plans: unknown[] };
+      expect(kept.plans).toHaveLength(3);
+      expect(kept.plans).toContainEqual(unread);
+    },
+  );
+
+  it('lists a run once, by the plan its removals updated since, when one that did not read then reads', async () => {
+    const disk = memoryDisk();
+    disk.files.set(
+      FILE,
+      JSON.stringify({ version: 1, plans: [plan('forge-1'), plan('forge-1', 3)] }),
+    );
+    const store = new ForgeRemovalPlanStore(disk.deps);
+    expect(await store.list()).toEqual([plan('forge-1')]);
+  });
+
   it('does not read whole while a file set aside, whose plans are not known, stands beside the new one', async () => {
     const disk = memoryDisk();
     const store = new ForgeRemovalPlanStore(disk.deps);

@@ -738,6 +738,37 @@ describe('a run taken up where it stopped', () => {
     }
   });
 
+  it('lists a run whose journal says nothing of its setup beside a plan of it that does not read, which stays', async () => {
+    const said = vi.fn();
+    sayUnreadThrough(said);
+    try {
+      // What the 1.50 journal of a run holds: how it was set up is not in it.
+      const journalPath = await closedUnderARun((text) => text.replace('"resume":{', '"before":{'));
+      const forgeId = path.basename(journalPath, '.ndjson');
+      const unread = { forgeId, targetOrgId: 'tgt-org', status: 'settled' };
+      files.set(PLANS, JSON.stringify({ version: 1, plans: [unread] }));
+
+      const { handler } = windowRunning(async () => DONE, journalOnMemory(files), plansOnMemory());
+      await history(handler);
+
+      expect(olderRuns()).toEqual([
+        expect.objectContaining({
+          forgeId,
+          objects: [expect.objectContaining({ objectApiName: 'Contact', ids: [NEW_CONTACT] })],
+        }),
+      ]);
+      expect(files.has(journalPath)).toBe(false);
+      expect(JSON.parse(files.get(PLANS) ?? '{}')).toMatchObject({
+        plans: [{ forgeId, status: 'partial' }, unread],
+      });
+      expect(said).toHaveBeenCalledWith(
+        expect.stringMatching(/^The removal plan of the run .* is kept, and does not read: /),
+      );
+    } finally {
+      sayUnreadThrough();
+    }
+  });
+
   it('says why a run cannot be taken up from a journal that does not read, never that it was taken up already', async () => {
     const { stopped } = await cancelledRun();
     const { handler, execute } = windowRunning(async () => DONE);

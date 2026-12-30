@@ -262,29 +262,25 @@ export class ForgeRemovalPlanStore {
     return (await this.list()).find((plan) => plan.forgeId === forgeId);
   }
 
-  /** Keep a run's plan first, in place of one kept for the same run. */
+  /** Keep a run's plan first, in place of one that reads kept for the same run. */
   put(plan: ForgeRemovalPlan): Promise<void> {
     return this.enqueue(async () => {
       const kept = await this.read();
       const plans = kept.plans.filter(({ forgeId }) => forgeId !== plan.forgeId);
-      await this.write([plan, ...plans], {
-        ...kept,
-        unread: kept.unread.filter((other) => forgeIdOf(other) !== plan.forgeId),
-      });
+      await this.write([plan, ...plans], kept);
     });
   }
 
   /**
-   * Keep a run's plan when none is kept for it yet, in the order of the runs'
-   * dates: a plan kept already is the one every removal of the run updated.
+   * Keep a run's plan when none that reads is kept for it yet, in the order of
+   * the runs' dates: a plan kept already is the one every removal of the run
+   * updated. One of the run that does not read stays beside it: without the
+   * plan, the run was removable from nothing.
    */
   putIfAbsent(plan: ForgeRemovalPlan): Promise<void> {
     return this.enqueue(async () => {
       const kept = await this.read();
-      const { forgeId } = plan;
-      // One of the run that does not read is left the run's: it may say what removals took.
-      if (kept.plans.some((other) => other.forgeId === forgeId)) return;
-      if (kept.unread.some((other) => forgeIdOf(other) === forgeId)) return;
+      if (kept.plans.some(({ forgeId }) => forgeId === plan.forgeId)) return;
       await this.write([...kept.plans, plan], kept);
     });
   }
@@ -466,7 +462,11 @@ export class ForgeRemovalPlanStore {
     for (const entry of entries) {
       const read = planSchema.safeParse(entry);
       if (read.success) {
-        kept.plans.push(read.data);
+        // A run has two once one that did not read then reads again, by the
+        // version that wrote it: the first is the one its removals updated since.
+        if (!kept.plans.some(({ forgeId }) => forgeId === read.data.forgeId)) {
+          kept.plans.push(read.data);
+        }
         continue;
       }
       kept.unread.push(entry);
