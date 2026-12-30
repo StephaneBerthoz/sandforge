@@ -7892,7 +7892,7 @@
           "notInSource": "a origem não tem esse campo",
           "notCreateableInSource": "a origem não permite preencher esse campo",
           "excluded": "a execução deixa o campo de fora ou o grava com outro nome",
-          "requiredCycle": "o destino exige uma pesquisa entre os dois objetos nos dois sentidos, e nenhuma ordem grava os dois"
+          "requiredCycle": "o destino exige um relacionamento de pesquisa entre os dois objetos nos dois sentidos, e nenhuma ordem grava os dois"
         }
       },
       "detailSentence": {
@@ -8555,7 +8555,7 @@
       "personalDataNone": "Nenhum: copiados como na origem",
       "durationMinutes": "~{{minutes}} min",
       "copyInto": "Copiar para {{target}}",
-      "checkpointRecommended": "Uma execução do Autopilot não pode ser removida depois nesta página: marque Primeiro um ponto de verificação para poder retrocedê-la.",
+      "checkpointRecommended": "Uma execução do Autopilot não pode ser removida depois nesta página: marque Primeiro um ponto de verificação para poder retroceder a ele.",
       "orgClassified_one": "{{formatted}} campo que a org de origem classifica como pessoal na Configuração também é anonimizado, embora o detector não o identifique.",
       "orgClassified_other": "{{formatted}} campos que a org de origem classifica como pessoais na Configuração também são anonimizados, embora o detector não os identifique.",
       "orgClassificationRefused": "Não foi possível ler como a org de origem classifica os campos de {{objects}}, então seus campos ficam como o detector os identifica: {{message}}",
@@ -8587,7 +8587,7 @@
       "notInSource": "A origem não tem nenhum campo com esse nome ou o oculta do usuário com o qual o SandForge lê.",
       "emptied": "O framework de conformidade deste plano o esvazia.",
       "valueNotInTarget": "Registros com um valor que a lista não aceita lá: {{formatted}}. Adicione-o à lista; caso contrário, eles ficam de fora.",
-      "requiredCycle": "Os registros para os quais aponta não podem ser gravados antes: {{target}} exige também uma pesquisa no sentido contrário, e nenhuma ordem grava os dois.",
+      "requiredCycle": "Os registros para os quais aponta não podem ser gravados antes: {{target}} exige também um campo de pesquisa no sentido contrário, e nenhuma ordem grava os dois.",
       "personAccounts": "Exigido apenas das contas pessoais.",
       "leftOut": "Ficam fora da execução",
       "records": "{{object}}: até {{formatted}}",
@@ -10624,7 +10624,7 @@
       "moreObjects_other": "mais {{formatted}} objetos",
       "besideRemoval": "Remover esta execução exclui o que ela criou e devolve os valores ao que ela sobrescreveu, e nada mais. Retroceder a antes desta execução devolve {{objects}} de {{org}} a como estavam em {{time}}: o que qualquer pessoa, e as automações do destino, fizeram ali desde então também é desfeito. Leia primeiro a pré-visualização.",
       "besideLoadRemoval": "Remover esta carga exclui o que ela criou, e nada mais. Retroceder a antes desta carga devolve {{objects}} de {{org}} a como estavam em {{time}}: o que qualquer pessoa, e as automações do destino, fizeram ali desde então também é desfeito. Leia primeiro a pré-visualização.",
-      "noRemoval": "Uma execução do Autopilot não pode ser removida aqui: retroceder a este ponto de verificação é o caminho de volta. Ele devolve {{objects}} de {{org}} a como estavam em {{time}}: o que qualquer pessoa, e as automações do destino, fizeram ali desde então também vai embora, e o que o ponto de verificação não contém da execução fica. Leia primeiro a pré-visualização.",
+      "noRemoval": "Uma execução do Autopilot não pode ser removida aqui: retroceder a este ponto de verificação é o caminho de volta. Ele devolve {{objects}} de {{org}} a como estavam em {{time}}: o que qualquer pessoa, e as automações do destino, fizeram ali desde então também é desfeito, e o que o ponto de verificação não contém da execução fica. Leia primeiro a pré-visualização.",
       "notHeld": "Fora do ponto de verificação, que retroceder deixa como estão: {{objects}}.",
       "deleted": "O ponto de verificação criado antes da execução foi excluído: a execução não gravou nada.",
       "deletedLoad": "O ponto de verificação criado antes da carga foi excluído: a carga não gravou nada.",

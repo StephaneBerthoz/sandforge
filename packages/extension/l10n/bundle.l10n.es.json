@@ -486,5 +486,5 @@
   "Counted from what that run kept: {0} could not be asked which are still there ({1}).": "Contado según lo que guardó esa ejecución: no se pudo preguntar a {0} cuáles siguen ahí ({1}).",
   "What an earlier Autopilot run created could not be read, in {0} ({1}): whether one already copied these records is not known. If one did, this run inserts them again, and each is then there twice.": "No se pudo leer lo que creó una ejecución anterior de Autopilot, en {0} ({1}): no se sabe si alguna ya copió estos registros. Si es así, esta los inserta de nuevo y cada uno queda entonces por duplicado.",
   "To leave no second copy, cancel, then remove that run from Results or the history, which deletes the records it created.": "Para no dejar una segunda copia, cancele y quite esa ejecución desde Resultados o el historial, lo que elimina los registros que creó.",
-  "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}": "Para no dejar una segunda copia, cancele y elimine los registros de esa ejecución desde un terminal: {0}"
+  "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}": "Para no dejar una segunda copia, cancele y elimine los registros de esa ejecución desde una terminal: {0}"
 }

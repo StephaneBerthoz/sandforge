@@ -5857,7 +5857,7 @@
         "seed": "Exécutions de Seed",
         "sync": "Exécutions de Sync",
         "realtime": "Sessions temps réel",
-        "autopilot": "Runs d'Autopilot",
+        "autopilot": "Exécutions d'Autopilot",
         "forge": "Clones Forge",
         "frozen": "Chargements du jeu de données figé",
         "users": "Exécutions de sandforge users",
@@ -7892,7 +7892,7 @@
           "notInSource": "la source n'a pas ce champ",
           "notCreateableInSource": "la source ne permet pas de renseigner ce champ",
           "excluded": "l'exécution laisse le champ de côté ou l'écrit sous un autre nom",
-          "requiredCycle": "la cible exige une relation entre les deux objets dans les deux sens, et aucun ordre n'écrit les deux"
+          "requiredCycle": "la cible exige une relation de recherche entre les deux objets dans les deux sens, et aucun ordre n'écrit les deux"
         }
       },
       "detailSentence": {
@@ -8555,7 +8555,7 @@
       "personalDataNone": "Aucune : copiées telles que dans la source",
       "durationMinutes": "~{{minutes}} min",
       "copyInto": "Copier dans {{target}}",
-      "checkpointRecommended": "Une exécution Autopilot ne se supprime pas ensuite depuis cette page : cochez Point de contrôle d'abord pour pouvoir revenir en arrière.",
+      "checkpointRecommended": "Une exécution Autopilot ne se supprime pas ensuite depuis cette page : cochez « Point de contrôle d'abord » pour pouvoir revenir en arrière.",
       "orgClassified_one": "{{formatted}} champ que l'org source classe comme personnel dans la Configuration est anonymisé aussi, bien que le détecteur ne le repère pas.",
       "orgClassified_other": "{{formatted}} champs que l'org source classe comme personnels dans la Configuration sont anonymisés aussi, bien que le détecteur ne les repère pas.",
       "orgClassificationRefused": "La classification des champs de {{objects}} par l'org source n'a pas pu être lue, donc leurs champs restent ceux que repère le détecteur : {{message}}",
@@ -8587,7 +8587,7 @@
       "notInSource": "La source n'a aucun champ de ce nom, ou le masque à l'utilisateur avec lequel SandForge la lit.",
       "emptied": "Le cadre de conformité de ce plan le vide.",
       "valueNotInTarget": "Les enregistrements portent une valeur que sa liste n'accepte pas dans cette org : {{formatted}}. Ajoutez-la à la liste, sinon ils restent de côté.",
-      "requiredCycle": "Les enregistrements qu'il désigne ne peuvent pas être écrits avant : {{target}} exige aussi une relation dans l'autre sens, et aucun ordre n'écrit les deux.",
+      "requiredCycle": "Les enregistrements qu'il désigne ne peuvent pas être écrits avant : {{target}} exige aussi un champ de référence dans l'autre sens, et aucun ordre n'écrit les deux.",
       "personAccounts": "Exigé des seuls comptes personnels.",
       "leftOut": "Laissés hors de l'exécution",
       "records": "{{object}} : jusqu'à {{formatted}}",
@@ -8597,7 +8597,7 @@
       "notRead": "{{target}} n'a pas voulu décrire {{object}} ({{reason}}) : ce que l'org exige de ses enregistrements n'est pas connu."
     },
     "picklists": {
-      "notRead": "Les valeurs de liste de sélection de {{object}} n'ont pas pu être vérifiées ({{reason}}) : le run vérifie chaque enregistrement au moment de l'écrire."
+      "notRead": "Les valeurs de liste de sélection de {{object}} n'ont pas pu être vérifiées ({{reason}}) : l'exécution vérifie chaque enregistrement au moment de l'écrire."
     },
     "duplicates": {
       "title": "Règles de duplication de {{target}} actives sur ce que cette exécution écrit",
@@ -10389,7 +10389,7 @@
       "autopilotUnread": "Impossible de lire ce qu'une exécution Autopilot précédente a créé, dans {{path}} ({{reason}}) : on ne sait pas si l'une d'elles a déjà copié ces enregistrements. Si c'est le cas, ce plan les insère à nouveau : chacun y sera alors en double.",
       "clone": "Le dernier clonage de ces enregistrements entre ces deux orgs, démarré le {{date}}, a créé des enregistrements encore présents dans {{target}} : {{objects}}. Une exécution les insère à nouveau : chacun y sera alors en double.",
       "unread": "Compté d'après ce que cette exécution a conservé : impossible de demander à {{target}} lesquels y sont encore ({{reason}}).",
-      "deleteFirst": "Pour ne pas laisser de seconde copie, retirez d'abord cette exécution depuis l'historique, ce qui supprime les enregistrements qu'elle a créés.",
+      "deleteFirst": "Pour ne pas laisser de seconde copie, supprimez d'abord, depuis l'historique, les enregistrements que cette exécution a créés.",
       "deleteFirstFromTerminal": "Pour ne pas laisser de seconde copie, supprimez d'abord les enregistrements de cette exécution, depuis un terminal :"
     },
     "listPricesLeftOut_one": "{{count}} produit de commande est écrit sans le prix catalogue lu : il prend le montant du prix vers lequel il pointe dans l'org cible, comme Salesforce l'exige.",
@@ -10624,7 +10624,7 @@
       "moreObjects_other": "{{formatted}} autres objets",
       "besideRemoval": "La suppression ne concerne que cette exécution : elle supprime ce que l'exécution a créé et rend leurs valeurs aux enregistrements qu'elle a écrasés. Revenir à l'état d'avant cette exécution ramène {{objects}} de {{org}} à ce qu'ils étaient le {{time}} : ce que quiconque, et les automatisations de la cible, y ont fait depuis est perdu aussi. Lisez d'abord son aperçu.",
       "besideLoadRemoval": "La suppression ne concerne que ce que le chargement a créé. Revenir à l'état d'avant ce chargement ramène {{objects}} de {{org}} à ce qu'ils étaient le {{time}} : ce que quiconque, et les automatisations de la cible, y ont fait depuis est perdu aussi. Lisez d'abord son aperçu.",
-      "noRemoval": "Une exécution Autopilot ne se supprime pas ici : revenir à ce point de contrôle est le moyen de revenir en arrière. Il ramène {{objects}} de {{org}} à ce qu'ils étaient le {{time}} : ce que quiconque, et les automatisations de la cible, y ont fait depuis part aussi, et ce que le point de contrôle ne tient pas de l'exécution reste. Lisez d'abord son aperçu.",
+      "noRemoval": "Ce qu'une exécution Autopilot a écrit ne se supprime pas ici : c'est en revenant à ce point de contrôle qu'on l'annule. Ce retour arrière ramène {{objects}} de {{org}} à ce qu'ils étaient le {{time}} : ce que quiconque, et les automatisations de la cible, y ont fait depuis est perdu aussi, et ce que le point de contrôle ne contient pas de l'exécution reste. Lisez d'abord son aperçu.",
       "notHeld": "Hors du point de contrôle, laissés tels quels par un retour arrière : {{objects}}.",
       "deleted": "Le point de contrôle pris avant l'exécution a été supprimé : l'exécution n'a rien écrit.",
       "deletedLoad": "Le point de contrôle pris avant le chargement a été supprimé : le chargement n'a rien écrit.",
@@ -10745,7 +10745,7 @@
       "replacedFirstOfList": "remplacée par {{value}}, la première valeur de la liste : le champ est obligatoire et n'y a pas de valeur par défaut",
       "leftOut": "laissée de côté",
       "notShown": "une adresse ou un numéro de téléphone, non affiché ici",
-      "plannedTitle": "Valeurs de liste de sélection que ce run n'écrira pas telles que lues",
+      "plannedTitle": "Valeurs de liste de sélection que cette exécution n'écrira pas telles que lues",
       "plannedHint": "{{target}} n'accepte pas ces valeurs. Chacune est remplacée par la valeur par défaut du type d'enregistrement pour le champ — pour un champ obligatoire sans valeur par défaut, par la première valeur qu'autorise le type d'enregistrement — ou laissée de côté."
     }
   },

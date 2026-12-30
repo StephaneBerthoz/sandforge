@@ -7892,7 +7892,7 @@
           "notInSource": "el origen no tiene ese campo",
           "notCreateableInSource": "el origen no permite rellenar ese campo",
           "excluded": "la ejecución deja el campo fuera o lo escribe con otro nombre",
-          "requiredCycle": "el destino exige una búsqueda entre los dos objetos en ambos sentidos, y ningún orden escribe los dos"
+          "requiredCycle": "el destino exige una relación de búsqueda entre los dos objetos en ambos sentidos, y ningún orden escribe los dos"
         }
       },
       "detailSentence": {
@@ -8555,7 +8555,7 @@
       "personalDataNone": "Ninguno: se copian como en el origen",
       "durationMinutes": "~{{minutes}} min",
       "copyInto": "Copiar en {{target}}",
-      "checkpointRecommended": "Una ejecución de Autopilot no se puede eliminar después desde esta página: marque Primero un punto de control para poder retrocederla.",
+      "checkpointRecommended": "Una ejecución de Autopilot no se puede quitar después desde esta página: marque Primero un punto de control para poder deshacerla.",
       "orgClassified_one": "{{formatted}} campo que la org de origen clasifica como personal en Configuración también se anonimiza, aunque el detector no lo identifique.",
       "orgClassified_other": "{{formatted}} campos que la org de origen clasifica como personales en Configuración también se anonimizan, aunque el detector no los identifique.",
       "orgClassificationRefused": "No se pudo leer cómo clasifica la org de origen los campos de {{objects}}, así que sus campos quedan como los identifica el detector: {{message}}",
@@ -8587,7 +8587,7 @@
       "notInSource": "El origen no tiene ningún campo con ese nombre, o lo oculta al usuario con el que lee SandForge.",
       "emptied": "El marco de este plan lo vacía.",
       "valueNotInTarget": "Registros con un valor que su lista no admite allí: {{formatted}}. Añádalo a la lista; de lo contrario, quedan fuera.",
-      "requiredCycle": "Los registros a los que apunta no pueden escribirse antes: {{target}} exige también una búsqueda en sentido contrario, y ningún orden escribe los dos.",
+      "requiredCycle": "Los registros a los que apunta no pueden escribirse antes: {{target}} exige también un campo de búsqueda en sentido contrario, y ningún orden escribe los dos.",
       "personAccounts": "Exigido solo a las cuentas personales.",
       "leftOut": "Quedan fuera de la ejecución",
       "records": "{{object}}: hasta {{formatted}}",
@@ -10390,7 +10390,7 @@
       "clone": "La última clonación de estos registros entre estas dos orgs, iniciada el {{date}}, creó registros que siguen en {{target}}: {{objects}}. Una ejecución los inserta de nuevo y cada uno queda entonces por duplicado.",
       "unread": "Contado según lo que guardó esa ejecución: no se pudo preguntar a {{target}} cuáles siguen ahí ({{reason}}).",
       "deleteFirst": "Para no dejar una segunda copia, quite primero esa ejecución desde el historial, lo que elimina los registros que creó.",
-      "deleteFirstFromTerminal": "Para no dejar una segunda copia, elimine primero los registros de esa ejecución desde un terminal:"
+      "deleteFirstFromTerminal": "Para no dejar una segunda copia, elimine primero los registros de esa ejecución desde una terminal:"
     },
     "listPricesLeftOut_one": "{{count}} producto de pedido se escribe sin el precio de lista leído: toma el importe del precio al que apunta en la org de destino, como exige Salesforce.",
     "listPricesLeftOut_other": "{{count}} productos de pedido se escriben sin el precio de lista leído: cada uno toma el importe del precio al que apunta en la org de destino, como exige Salesforce.",
@@ -10624,7 +10624,7 @@
       "moreObjects_other": "{{formatted}} objetos más",
       "besideRemoval": "Quitar esta ejecución elimina lo que creó y devuelve los valores anteriores a lo que sobrescribió, y nada más. Retroceder a antes de esta ejecución devuelve {{objects}} de {{org}} a como estaban el {{time}}: lo que cualquiera, y las automatizaciones del destino, hicieron allí desde entonces también se deshace. Lea primero su vista previa.",
       "besideLoadRemoval": "Quitar esta carga elimina lo que creó la carga, y nada más. Retroceder a antes de esta carga devuelve {{objects}} de {{org}} a como estaban el {{time}}: lo que cualquiera, y las automatizaciones del destino, hicieron allí desde entonces también se deshace. Lea primero su vista previa.",
-      "noRemoval": "Una ejecución de Autopilot no se puede eliminar aquí: retroceder a este punto de control es el camino de vuelta. Devuelve {{objects}} de {{org}} a como estaban el {{time}}: lo que cualquiera, y las automatizaciones del destino, hicieron allí desde entonces también se va, y lo que el punto de control no contiene de la ejecución se queda. Lea primero su vista previa.",
+      "noRemoval": "Una ejecución de Autopilot no se puede quitar aquí: la forma de volver atrás es retroceder a este punto de control. Devuelve {{objects}} de {{org}} a como estaban el {{time}}: lo que cualquiera, y las automatizaciones del destino, hicieron allí desde entonces también se deshace, y lo que el punto de control no contiene de la ejecución se queda. Lea primero su vista previa.",
       "notHeld": "Fuera del punto de control, que retroceder deja como están: {{objects}}.",
       "deleted": "El punto de control tomado antes de la ejecución se eliminó: la ejecución no escribió nada.",
       "deletedLoad": "El punto de control tomado antes de la carga se eliminó: la carga no escribió nada.",
