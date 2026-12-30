@@ -231,7 +231,8 @@ const REFUSALS: ReadonlyArray<{
     severity: 'warning',
   },
   {
-    message: 'The records of this run are being removed already.',
+    message:
+      'The records of this run are being deleted already: its result shows under the run once it ends.',
     code: 'REMOVAL_RUNNING',
     hint: 'removalRunning',
     severity: 'info',
@@ -583,7 +584,10 @@ describe('translateError in Forge', () => {
       forge('This run is no longer in the Forge history.', 'RUN_NOT_IN_HISTORY')?.actionKey,
     ).toBe('errors.runNotInHistory.action');
     expect(
-      forge('The records of this run are being removed already.', 'REMOVAL_RUNNING')?.actionKey,
+      forge(
+        'The records of this run are being deleted already: its result shows under the run once it ends.',
+        'REMOVAL_RUNNING',
+      )?.actionKey,
     ).not.toBe('errors.duplicateRun.action');
   });
 

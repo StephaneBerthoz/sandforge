@@ -304,8 +304,9 @@ export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, ou
           count: outcome.done,
           formatted: number(outcome.done),
         })}
+        {/* An erased record the org refused a field of is overwritten but for that field. */}
         {outcome.failed > 0 &&
-          ` ${t('dataops.removal.refusedByOrg', {
+          ` ${t(mode === 'delete' ? 'dataops.removal.refusedByOrg' : 'dataops.removal.notWhole', {
             count: outcome.failed,
             formatted: number(outcome.failed),
           })}`}

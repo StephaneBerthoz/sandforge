@@ -257,6 +257,10 @@ const REFUSALS: readonly Wording[] = [
   ),
   wording('dataops.refused.historyLeft', 'Or run it without deleting the history.'),
   wording(
+    'dataops.refused.pastRequests',
+    'not sent: it would go past the {{limit}} requests the run was given',
+  ),
+  wording(
     'dataops.refused.tooManySlices',
     'Nothing was masked: {{names}} would take more than the {{max}} slices a set holds, at ' +
       '{{number}} records a slice. Raise sandforge.backup.maxRecordsPerObject in Settings, up ' +

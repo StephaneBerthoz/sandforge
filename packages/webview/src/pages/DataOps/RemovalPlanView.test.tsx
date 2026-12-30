@@ -407,6 +407,35 @@ describe('RemovalOutcomeView', () => {
     expect(screen.queryByTestId('removal-outcome-kept')).toBeNull();
   });
 
+  it('never says a record an erasure overwrote but for one field was left as it was', () => {
+    render(
+      <RemovalOutcomeView
+        mode="anonymize"
+        outcome={{
+          status: 'partial',
+          done: 2,
+          failed: 1,
+          objects: [{ objectApiName: 'Contact', done: 2, failed: 1 }],
+          errors: [
+            {
+              objectApiName: 'Contact',
+              recordId: '003xx',
+              message:
+                '003xx still holds its LastName: the org took no other value there. The rest of ' +
+                'the record is erased. Let the org take an empty value, or another one, in that ' +
+                'field, then erase it again, or delete the record.',
+            },
+          ],
+        }}
+      />,
+    );
+    const said = screen.getByRole('status').textContent;
+    expect(said).toContain(
+      '2 records overwritten. 1 not fully overwritten: the org refused it, or some of its fields.',
+    );
+    expect(said).not.toContain('left as it was');
+  });
+
   it('says in the interface language which field an erasure left a value in', async () => {
     const said =
       '003xx still holds its LastName: the org took no other value there. The rest of the record ' +

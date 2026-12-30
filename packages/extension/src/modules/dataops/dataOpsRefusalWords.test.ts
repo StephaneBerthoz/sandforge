@@ -13,6 +13,7 @@ import {
   type SyncNoteWords,
 } from '@sandforge/shared';
 
+import { RequestBoundError } from '../../core/connection/requestTally.js';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { ARTICLES_NOT_CLEANED } from '../seed/articleRemoval.js';
 import { CALLS_OUT_FOLDER } from '../sync/callsOut.js';
@@ -311,6 +312,11 @@ const KEPT = {
 /** Each refusal a function of the extension writes, with the keys the panel says it by. */
 type Written = readonly [string, () => string | Promise<string>, readonly string[]];
 const WRITTEN: readonly Written[] = [
+  [
+    'a call past the requests a run was given',
+    () => new RequestBoundError(40).message,
+    ['pastRequests'],
+  ],
   [
     'a backup taken whole, asked by slice',
     () => restoreRefused({ slices: [1] }, undefined, {}),
