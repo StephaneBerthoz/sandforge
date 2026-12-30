@@ -4,6 +4,7 @@ import type { SeedLimitCost } from '@sandforge/shared';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { limitTriggerOrg, type LimitTriggerOrg } from '../../test/limitTriggerOrg.js';
 import { createBulkDmlWriter } from './BulkDmlWriterAdapter.js';
+import { callsOutIn } from '../sync/callsOut.js';
 import { loadWriters, smallerCallsOf } from './loadWriters.js';
 
 /** The writers of a load over `org`, and what they logged. */
@@ -41,6 +42,65 @@ function accounts(count: number): Array<Record<string, unknown>> {
 function contacts(count: number): Array<Record<string, unknown>> {
   return Array.from({ length: count }, (_, i) => ({ LastName: `Acme ${i}` }));
 }
+
+describe('loadWriters, the calls noted while they are out', () => {
+  const ORG = '00D000000000001AAA';
+  const ID = '003000000000001AAA';
+
+  /** An org whose calls are answered once what is noted as they run is seen, or whose answer is lost. */
+  function watched(lost = false) {
+    const seen: string[][] = [];
+    const answer = async (rows: readonly unknown[]): Promise<unknown[]> => {
+      seen.push(
+        callsOutIn(ORG).map(({ by, doing, objectApiName, rows: sent }) =>
+          [by, doing, objectApiName, sent].join(' '),
+        ),
+      );
+      if (lost) throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+      return rows.map(() => ({ id: ID, success: true, errors: [] }));
+    };
+    const connection = { sobject: () => ({ create: answer, update: answer, destroy: answer }) };
+    const writers = loadWriters({
+      connection: connection as unknown as Connection,
+      orgId: ORG,
+      threshold: 2_000,
+      bulkManager: new BulkApiManager(1),
+      retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+      signal: new AbortController().signal,
+      log: () => undefined,
+    });
+    return { seen, writers, load: createBulkDmlWriter(writers.writer, undefined, writers.unkept) };
+  }
+
+  it('are the updates and the deletes of both writers, and an insert no journal keeps', async () => {
+    const { seen, writers, load } = watched();
+    const row = { Id: ID, Status: 'Draft' };
+
+    await load.update(ORG, 'Order', [row]);
+    await load.delete(ORG, 'Contact', [ID]);
+    await createBulkDmlWriter(writers.restoring).update(ORG, 'Contract', [row]);
+    await load.insert(ORG, 'Task', [{ Subject: 'Example' }]);
+    // Kept by the load's journal, which notes it.
+    await load.insert(ORG, 'Account', [{ Name: 'Example' }], () => undefined);
+
+    expect(seen).toEqual([
+      ['load update Order 1'],
+      ['load delete Contact 1'],
+      ['load update Contract 1'],
+      ['load insert Task 1'],
+      [],
+    ]);
+    expect(callsOutIn(ORG)).toEqual([]);
+  });
+
+  it('stay noted when no answer came of them', async () => {
+    const { load } = watched(true);
+    await load.update(ORG, 'Order', [{ Id: ID, Status: 'Draft' }]);
+    expect(callsOutIn(ORG)).toEqual([
+      expect.objectContaining({ by: 'load', doing: 'update', objectApiName: 'Order' }),
+    ]);
+  });
+});
 
 describe('loadWriters', () => {
   it('writes every record of a load whose target’s trigger passes a limit on a call of 200, a Bulk API job’s included, and says what it cost', async () => {

@@ -8,7 +8,12 @@ import type { SeedInsertCalls } from '../seed/seedInsert.js';
 import { seedInsertCalls, seedWriterCalls } from '../seed/seedRunCalls.js';
 import { nodeSeedRunCreations } from '../seed/SeedRunCreations.js';
 import { CallsOut, callsOutIn, type CallOut } from './callsOut.js';
-import { insertCallsNoted, writerCallsNoted } from './writerCallsOut.js';
+import {
+  changesNoted,
+  everyCallNoted,
+  insertCallsNoted,
+  writerCallsNoted,
+} from './writerCallsOut.js';
 import { syncWriterCalls, type WriterCalls } from './BulkDataWriter.js';
 import { nodeSyncRunCreations } from './SyncRunCreations.js';
 
@@ -61,6 +66,44 @@ describe('the calls of a writer', () => {
     expect(inner.sending).toHaveBeenCalledWith('Contact', operation, 200, ['a']);
     expect(inner.opened).toHaveBeenCalledWith('Contact', operation, 200, JOB);
     expect(inner.answered).toHaveBeenCalledWith('Contact', operation, [], [1]);
+  });
+
+  it('are its updates and its deletes alone, of a run whose journal notes its inserts', () => {
+    const calls = changesNoted(callsOut);
+    const told = (operation: 'insert' | 'update' | 'delete'): Array<Partial<CallOut>> => {
+      calls.sending('Contact', operation, 2);
+      calls.opened?.('Contact', operation, 2, JOB);
+      const out = left();
+      calls.answered('Contact', operation, []);
+      return out;
+    };
+
+    expect(told('insert')).toEqual([]);
+    expect(told('update')).toEqual([
+      { doing: 'update', objectApiName: 'Contact', rows: 2, job: JOB },
+    ]);
+    expect(told('delete')).toEqual([
+      { doing: 'delete', objectApiName: 'Contact', rows: 2, job: JOB },
+    ]);
+    expect(left()).toEqual([]);
+
+    // What becomes of an insert says nothing of the update beside it.
+    calls.sending('Contact', 'update', 2);
+    calls.unsent?.('Contact', 'insert');
+    calls.broken?.('Contact', 'insert', 2);
+    calls.answered('Contact', 'insert', []);
+    expect(left()).toHaveLength(1);
+    calls.broken?.('Contact', 'update', 2);
+    calls.answered('Contact', 'update', []);
+    expect(left()).toHaveLength(1);
+  });
+
+  it('are all of them, where no file of the run keeps any', () => {
+    const calls = everyCallNoted(callsOut);
+    calls.sending('Task', 'insert', 1);
+    expect(left()).toEqual([{ doing: 'insert', objectApiName: 'Task', rows: 1 }]);
+    calls.answered('Task', 'insert', []);
+    expect(left()).toEqual([]);
   });
 
   it('are noted once the run’s own file has their line, never when the disk refused it', async () => {

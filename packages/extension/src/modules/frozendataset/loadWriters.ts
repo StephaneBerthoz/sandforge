@@ -12,8 +12,13 @@
  * operation, as one run (`splitting`): the gate of the load bounds them by
  * what the target's daily API requests leave past it (`limitBy`), and its
  * report says what they cost (`smallerCallsPart`).
+ *
+ * Their updates and deletes are noted while they are out, as the load's
+ * inserts are from its journal: killed during one, a rewind of the org waits
+ * for it.
  */
 
+import { randomUUID } from 'node:crypto';
 import type { Connection } from 'jsforce';
 import type { FrozenLoadReportInfo, FrozenSmallerCalls } from '@sandforge/shared';
 import { limitSplitting } from '../../core/common/governorLimit.js';
@@ -22,7 +27,9 @@ import type { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import type { RetryConfig } from '../../core/engine/RetryStrategy.js';
 import { removalOrg } from '../forge/ForgeRunRemoval.js';
 import { datesIn, type MovedDates } from '../forge/movedDates.js';
-import { BulkDataWriter } from '../sync/BulkDataWriter.js';
+import { BulkDataWriter, type WriterCalls } from '../sync/BulkDataWriter.js';
+import { CallsOut } from '../sync/callsOut.js';
+import { changesNoted, everyCallNoted } from '../sync/writerCallsOut.js';
 
 /** What the writers of a load are built over. */
 export interface LoadWritersDeps {
@@ -44,6 +51,8 @@ export interface LoadWriters {
   writer: BulkDataWriter;
   /** The writer that gives back the statuses a reload's purge set aside: no cancel stops it. */
   restoring: BulkDataWriter;
+  /** Told of an insert the load's journal keeps no call of: the task of an email tied after the others. */
+  unkept: WriterCalls;
   /** The dates both move, which a reload's sweeps read and count with them. */
   dates: MovedDates;
   /**
@@ -82,6 +91,8 @@ export function loadWriters(deps: LoadWritersDeps): LoadWriters {
   const splitting = limitSplitting();
   const dates = datesIn(deps.orgId);
   const org = removalOrg(deps.connection, 'frozen:load');
+  const callsOut = (): CallsOut =>
+    new CallsOut({ orgId: deps.orgId, runId: randomUUID(), by: 'load' });
   const writerStoppedBy = (signal: AbortSignal | undefined): BulkDataWriter =>
     dates.writing(
       org,
@@ -95,12 +106,14 @@ export function loadWriters(deps: LoadWritersDeps): LoadWriters {
         log: deps.log,
         splitOnLimits: true,
         splitting,
+        calls: changesNoted(callsOut()),
       }),
     );
   const writer = writerStoppedBy(deps.signal);
   return {
     writer,
     restoring: writerStoppedBy(undefined),
+    unkept: everyCallNoted(callsOut()),
     dates,
     // One allowance for both: limiting the one limits the other.
     limitBy: (check) => writer.limitSmallerCallsBy(check),

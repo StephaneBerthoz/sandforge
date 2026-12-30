@@ -17,10 +17,16 @@ import type { FrozenDmlWriter } from './loadTypes.js';
 /** Default REST batch size delegated to the writer. */
 export const DEFAULT_FROZEN_LOAD_BATCH_SIZE = 200;
 
-/** Adapt a {@link BulkDataWriter} to the frozen-load DML interface. */
+/**
+ * Adapt a {@link BulkDataWriter} to the frozen-load DML interface.
+ *
+ * @param unkept - Told of the calls of an insert given no hook of its own,
+ *   which the load's journal does not keep.
+ */
 export function createBulkDmlWriter(
   writer: BulkDataWriter,
   batchSize: number = DEFAULT_FROZEN_LOAD_BATCH_SIZE,
+  unkept?: WriterCalls,
 ): FrozenDmlWriter {
   return {
     insert: (_orgId, objectApiName, records, onAnswered, onSending, onUnanswered) =>
@@ -29,7 +35,7 @@ export function createBulkDmlWriter(
           objectApiName,
           records,
           batchSize,
-          callsOf(onAnswered, onSending, onUnanswered),
+          callsOf(onAnswered, onSending, onUnanswered) ?? unkept,
         ),
       ),
     update: (_orgId, objectApiName, records) =>

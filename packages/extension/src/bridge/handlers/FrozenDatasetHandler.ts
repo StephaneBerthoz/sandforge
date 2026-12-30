@@ -4378,7 +4378,7 @@ export class FrozenDatasetHandler implements DomainHandler {
 
       const loader = new FrozenDatasetLoader({
         orgAccess,
-        writer: createBulkDmlWriter(writers.writer),
+        writer: createBulkDmlWriter(writers.writer, undefined, writers.unkept),
         // The statuses a reload's purge set to Draft are given back on its
         // way out, whatever stopped it: through the writer above, the cancel
         // that stopped the reload would stop that write too.

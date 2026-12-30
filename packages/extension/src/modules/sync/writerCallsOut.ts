@@ -54,6 +54,34 @@ export function writerCallsNoted(calls: WriterCalls, callsOut: CallsOut | undefi
   };
 }
 
+/** What a writer tells of its calls where no file of the run keeps them: each is noted while it is out. */
+export function everyCallNoted(callsOut: CallsOut): WriterCalls {
+  return writerCallsNoted({ sending: () => undefined, answered: () => undefined }, callsOut);
+}
+
+/**
+ * The updates and the deletes of a writer whose run notes its inserts itself,
+ * as its own journal keeps them: a Frozen load's.
+ */
+export function changesNoted(callsOut: CallsOut): WriterCalls {
+  const noted = everyCallNoted(callsOut);
+  return {
+    sending: (objectApiName, operation, rows, ids) =>
+      operation === 'insert' ? undefined : noted.sending(objectApiName, operation, rows, ids),
+    opened: (objectApiName, operation, rows, jobId) =>
+      operation === 'insert' ? undefined : noted.opened?.(objectApiName, operation, rows, jobId),
+    broken: (objectApiName, operation, rows) => {
+      if (operation !== 'insert') noted.broken?.(objectApiName, operation, rows);
+    },
+    unsent: (objectApiName, operation) => {
+      if (operation !== 'insert') noted.unsent?.(objectApiName, operation);
+    },
+    answered: (objectApiName, operation, ...answer) => {
+      if (operation !== 'insert') noted.answered(objectApiName, operation, ...answer);
+    },
+  };
+}
+
 /** The calls of a seed's own insert, noted the same way: a job is said again with its id once open. */
 export function insertCallsNoted(
   calls: SeedInsertCalls,
