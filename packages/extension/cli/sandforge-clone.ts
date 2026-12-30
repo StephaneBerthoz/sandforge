@@ -109,6 +109,7 @@ import { asApexMain } from './clone/asApex.js';
 import * as chosenMasking from './clone/anonymizationChoices.js';
 import { cloneClassificationRefusal } from './clone/classificationRefusal.js';
 import * as fieldsTakenUp from './clone/fieldsTakenUp.js';
+import { rootsChosenWords, windowWords } from './clone/rootsChosenWords.js';
 import { callsLookedFor, resumeHeld } from './clone/callsBeforeResume.js';
 
 import type {
@@ -128,7 +129,6 @@ import type {
   ForgeOrphanParentsCapped,
   ForgePlan,
   ForgeSampleOptions,
-  ForgeSampleWindow,
   ForgeSamplingProgress,
   ForgeTargetAutomation,
   ForgeReadRecords,
@@ -3519,47 +3519,6 @@ function drawWords(sample: Pick<WholeOrgSample, 'seed' | 'draw'>): string {
     case 'uniform':
       return `seed ${sample.seed}, spread over the org`;
   }
-}
-
-/**
- * A sample's window, as its lines say it: what dates the roots, from and to
- * when, in UTC; of the last days, those days and the instant they started
- * at when it was drawn.
- */
-function windowWords(window: ForgeSampleWindow): string {
-  const made = window.field === 'LastModifiedDate' ? 'last modified' : 'created';
-  if (window.lastDays !== undefined) {
-    return (
-      `roots ${made} in the last ${window.lastDays} day(s)` +
-      (window.from !== undefined ? `, from ${window.from}` : '')
-    );
-  }
-  const from = window.from !== undefined ? ` from ${window.from}` : '';
-  const to = window.to !== undefined ? ` to before ${window.to}` : '';
-  return `roots ${made}${from}${to}`;
-}
-
-/**
- * How a sample chose its roots, as its lines and its question say it: the
- * window, the filter on each object's roots without the values it compares with, and the
- * objects stratified, each with its field and the values it was counted to
- * hold. Nothing of a draw among every root.
- */
-function rootsChosenWords(roots: {
-  window?: ForgeSampleWindow;
-  where?: ReadonlyArray<{ objectApiName: string; where: string }>;
-  strata?: ReadonlyArray<{ objectApiName: string; field: string; values: number }>;
-}): string[] {
-  return [
-    ...(roots.window ? [windowWords(roots.window)] : []),
-    ...(roots.where ?? []).map(
-      ({ objectApiName, where }) => `${objectApiName} where ${filterInWords(where)}`,
-    ),
-    ...(roots.strata ?? []).map(
-      ({ objectApiName, field, values }) =>
-        `${objectApiName} stratified by ${field} (${values} value(s))`,
-    ),
-  ];
 }
 
 /** The values each object of a sample's strata was counted to hold, the ones beyond those listed too. */
