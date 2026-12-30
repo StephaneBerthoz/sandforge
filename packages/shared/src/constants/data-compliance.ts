@@ -4,8 +4,6 @@
  * refuses a request past them.
  */
 
-import { plainDigits } from '../utils/plain-digits.js';
-
 /**
  * Objects one personal-data inventory, subject search or cleanup scan reads.
  * The same ten a quality scan reads, for the same reason: each object costs a
@@ -55,18 +53,15 @@ export const CLEANUP_ACTION_LIMIT = 1000;
  */
 export const ORPHAN_FILL_THRESHOLD = 0.9;
 
-/** The digits of a phone number, whatever it is written with, and in whatever script: written 0 to 9. */
-export function phoneDigits(value: string): string {
-  return plainDigits(value).replace(/\D/g, '');
-}
-
 /**
- * Whether a subject search may use this phone number: enough digits to single
- * out a line rather than a thousand of them.
+ * Whether a subject search may use this phone number: enough digits, of any
+ * script, to single out a line rather than a thousand of them. Counted here
+ * and not read by `phoneDigits`: every page that shows a limit of this file
+ * would fetch what reads them before it paints.
  */
 export function isSubjectPhone(value: string): boolean {
-  const digits = phoneDigits(value);
-  return digits.length >= SUBJECT_PHONE_MIN_DIGITS && digits.length <= 20 && value.length <= 40;
+  const digits = (value.match(/\p{Nd}/gu) ?? []).length;
+  return digits >= SUBJECT_PHONE_MIN_DIGITS && digits <= 20 && value.length <= 40;
 }
 
 /**

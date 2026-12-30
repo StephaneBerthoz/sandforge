@@ -137,3 +137,8 @@ export function replaceInPlainDigits(
   }
   return from === 0 && out === '' ? written : out + written.slice(from);
 }
+
+/** The digits of a phone number, whatever it is written with, and in whatever script: written 0 to 9. */
+export function phoneDigits(value: string): string {
+  return plainDigits(value).replace(/\D/g, '');
+}

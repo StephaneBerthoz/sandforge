@@ -5,7 +5,6 @@ import {
   isSubjectName,
   isSubjectPhone,
   ORPHAN_FILL_THRESHOLD,
-  phoneDigits,
   SUBJECT_NAME_MAX_LENGTH,
   SUBJECT_PHONE_MATCH_DIGITS,
   SUBJECT_PHONE_MIN_DIGITS,
@@ -20,10 +19,8 @@ describe('data subject identifiers', () => {
   });
 
   it('takes a phone number however it is punctuated, with enough digits to single out a line', () => {
-    expect(phoneDigits('+33 (0)1 23.45-67 89')).toBe('330123456789');
     expect(isSubjectPhone('+33 1 23 45 67 89')).toBe(true);
     expect(isSubjectPhone('12 34')).toBe(false);
-    expect(phoneDigits('٠٥٠ ١٢٣ ٤٥٦٧')).toBe('0501234567');
     expect(isSubjectPhone('٠٥٠ ١٢٣ ٤٥٦٧')).toBe(true);
     expect(isSubjectPhone('١٢ ٣٤')).toBe(false);
     expect(isSubjectPhone('1'.repeat(SUBJECT_PHONE_MIN_DIGITS))).toBe(true);

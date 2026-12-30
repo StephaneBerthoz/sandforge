@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  phoneDigits,
   plainDigits,
   plainDigitsInPlace,
   readInPlainDigits,
@@ -108,5 +109,13 @@ describe('replaceInPlainDigits', () => {
   it('gives the text itself when nothing in it is replaced', () => {
     expect(replaceInPlainDigits('٣ عقود', /\d{3}/g, () => 'x')).toBe('٣ عقود');
     expect(replaceInPlainDigits('123', /\d{3}/g, () => '')).toBe('');
+  });
+});
+
+describe('phoneDigits', () => {
+  it('gives the digits of a number however it is punctuated, written 0 to 9', () => {
+    expect(phoneDigits('+33 (0)1 23.45-67 89')).toBe('330123456789');
+    expect(phoneDigits('٠٥٠ ١٢٣ ٤٥٦٧')).toBe('0501234567');
+    expect(phoneDigits('（０３）１２３４－５６７８')).toBe('0312345678');
   });
 });
