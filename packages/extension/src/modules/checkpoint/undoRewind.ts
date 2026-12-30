@@ -86,7 +86,11 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { valuesRefusedOf } from '../../core/common/fieldsRefused.js';
 import { OrgClock } from '../../core/common/orgClock.js';
 import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
-import { ACCOUNT_CONTACT_RELATION, EMAIL_MESSAGE, TASK } from '../../core/common/platformRecords.js';
+import {
+  ACCOUNT_CONTACT_RELATION,
+  EMAIL_MESSAGE,
+  TASK,
+} from '../../core/common/platformRecords.js';
 import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
