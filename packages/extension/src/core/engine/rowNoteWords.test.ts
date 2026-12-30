@@ -19,6 +19,7 @@ import {
   type RefusingRules,
 } from '../../modules/forge/stages/refusingRules.js';
 import { notSaidWhy, WHOSE_NOT_KNOWN } from '../common/fillWhereLeft.js';
+import { RequiredLists } from '../../modules/forge/stages/requiredLists.js';
 import { notLinkedNote } from '../../modules/forge/uniquePersonalFields.js';
 import {
   errorsOfTheRefused,
@@ -463,10 +464,15 @@ describe('what a run writes under a row the target refused, as the panel is told
   });
 
   it('recognizes the notes other writers borrow, on their own or after the refusal', () => {
-    const left = { field: 'Phone', reason: 'refused', refusedBy: 'value' } as never;
-    expect(rowNoteWords(sentAgainNotes([{ leftOut: [left], errors: [WHY] }])[0])).toEqual({
+    const left = { field: 'Phone', reason: 'refused', refusedBy: 'value' };
+    expect(rowNoteWords(sentAgainNotes([{ leftOut: [left as never], errors: [WHY] }])[0])).toEqual({
       key: 'common.rowNote.without',
       params: { fields: 'Phone', why: WHY },
+    });
+    const given = { ...left, field: 'Kind__c', replacedWith: 'Low' } as never;
+    expect(rowNoteWords(sentAgainNotes([{ leftOut: [given], errors: [WHY] }])[0])).toEqual({
+      key: 'common.rowNote.with',
+      params: { values: 'Kind__c set to "Low"', why: WHY },
     });
     expect(rowNoteWords(withStillLockedNote(LOCKED, 3))).toEqual({
       key: 'common.rowNote.stillLocked',
@@ -523,6 +529,8 @@ describe('what a run writes under a row the target refused, as the panel is told
         rules: RULES({}),
         fields: async () => [],
         picklistRuleFor: () => ({ action: 'keep' }) as never,
+        lists: new RequiredLists(),
+        firstSent: () => undefined,
       });
       return failed[0]?.errors[0] ?? '';
     };

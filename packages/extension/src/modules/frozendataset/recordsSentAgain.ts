@@ -16,6 +16,9 @@
  * number the dataset holds unreachable as long as it has a form left. A record
  * refused for a picklist's value, then, sent without it, for another's or for
  * its price, was left out, and what hangs from it with it.
+ *
+ * Refused then for want of a field whose list had refused its value, it goes
+ * with one its record type takes there (`requiredLists.ts`), once.
  */
 
 import type { FrozenRefusedField } from '@sandforge/shared';
@@ -43,6 +46,12 @@ import {
   type RefusedRow,
   type RefusingRules,
 } from '../forge/stages/refusingRules.js';
+import {
+  asLastLeft,
+  givenIn,
+  type RefusedForAList,
+  type RequiredLists,
+} from '../forge/stages/requiredLists.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import type { PicklistRule, TargetFieldDescribe } from './loadTypes.js';
 
@@ -87,6 +96,10 @@ export interface RecordsSentAgainInput {
    */
   readonly fields: () => Promise<readonly TargetFieldDescribe[]>;
   readonly picklistRuleFor: (field: string) => PicklistRule;
+  /** What the record types of the target take of the lists it requires a value of. */
+  readonly lists: RequiredLists;
+  /** The value a record was first sent in a field. */
+  readonly firstSent: (referenceId: string, field: string) => unknown;
 }
 
 /** How a record went again, as its failure says it: `without Phone and with Tier__c set to "Silver"`. */
@@ -125,7 +138,7 @@ export function errorsOfTheRefused(
  */
 export async function recordsSentAgain(
   refused: readonly RecordRefused[],
-  { objectApiName, rules, fields, picklistRuleFor }: RecordsSentAgainInput,
+  { objectApiName, rules, fields, picklistRuleFor, ...input }: RecordsSentAgainInput,
 ): Promise<{
   again: RecordSentAgain[];
   failed: Array<{ referenceId: string; errors: string[] }>;
@@ -141,11 +154,31 @@ export async function recordsSentAgain(
     fieldOf,
   });
   await rules.load(refused.map(asRefused));
+  const forAList = ({ payload, outcome, sent }: RecordRefused): RefusedForAList => ({
+    details: outcome.errorDetails,
+    payload,
+    left: sent?.fields ?? [],
+  });
+  await input.lists.load(objectApiName, refused.map(forAList));
 
   const again: RecordSentAgain[] = [];
   const failed: Array<{ referenceId: string; errors: string[] }> = [];
   for (const record of refused) {
     const { referenceId, payload, outcome, sent } = record;
+    // Refused for want of a value it went without: with one its type takes.
+    const given = input.lists.inTheirPlace(objectApiName, forAList(record), (field) =>
+      input.firstSent(referenceId, field),
+    );
+    if (sent && given) {
+      const now = given.map((field): FieldRefused => ({ ...field, firstOfList: true }));
+      again.push({
+        ...sent,
+        payload: { ...payload, ...givenIn(given) },
+        fields: asLastLeft([...sent.fields, ...now]),
+        errors: errorsOfTheRefused(record),
+      });
+      continue;
+    }
     const before: FormsTried = sent?.tried ?? new Map();
     const tried: FormsTried = new Map(before);
     const row = asRefused(record);
@@ -160,7 +193,11 @@ export async function recordsSentAgain(
     };
     const others = step?.leftOut.filter(isOther) ?? [];
     const spent = kindSpent(others, sent?.othersLeft ?? []);
-    if (!step || spent) {
+    // The value its list gave it is refused too: it goes nowhere without one.
+    const refusedAgain = step?.leftOut.some(({ field }) =>
+      sent?.fields.some((each) => each.field === field && each.firstOfList),
+    );
+    if (!step || spent || refusedAgain) {
       const why = spent && sentSoOften(spent);
       const read = readByItsWordsNote(row, { tried: before, rules, ...(why ? { why } : {}) });
       const alone = why && !read?.includes(why) && `A${why.slice(1)}, it was not sent again.`;

@@ -1,0 +1,237 @@
+/**
+ * What a record goes in with in a picklist the target requires, once its
+ * restricted list has refused the record's own value: the first value the
+ * record type it goes in with takes.
+ *
+ * What a list takes is read before a write where a run reads it, and checked
+ * then (`RecordTypePicklists.ts`). What gets past that is told by the refusal
+ * alone: a value of the field's list the record's type does not keep, of a
+ * type the run did not read or a record that names none. Such a value was
+ * left out, as one of a field that may be empty is, and the record refused
+ * for want of it, with what hangs from it; or it was given the first value of
+ * the field's list, which its type may refuse as it did the first one. So the
+ * target is asked, once a run for each record type a refusal is of, what that
+ * type keeps.
+ *
+ * Every engine that writes records decides it here: Clone, Sync and Real-Time,
+ * Seed's copy, Autopilot, a frozen load and a checkpoint's replay.
+ */
+
+import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
+import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
+import type { FieldToLeaveOut } from '../../../core/common/refusedFields.js';
+import type {
+  RecordTypePicklist,
+  RecordTypePicklists,
+} from '../../../core/metadata/recordTypePicklists.js';
+import { logger } from '../../../logger.js';
+import type { RefusalReads } from './refusalReads.js';
+
+/** The code a target refuses a record with for a field it requires and was sent none of. */
+const REQUIRED_MISSING = 'REQUIRED_FIELD_MISSING';
+
+/** A field of the target, as far as its list goes: described by the org, or as a run holds it. */
+export interface ListedField {
+  readonly name: string;
+  /** The values it lists, those in use alone or each with whether it is. */
+  readonly picklistValues?: ReadonlyArray<
+    string | { readonly value: string; readonly active?: boolean }
+  > | null;
+  /** The field whose value decides which of them a record may hold. */
+  readonly controllerName?: string | null;
+}
+
+/** A field a record went without, a list of the target having refused its value. */
+export type LeftOut = FieldToLeaveOut;
+
+const isSame = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * Of a record refused for want of fields the target requires, those it went
+ * without for a value their list refused: what it may go again with a value
+ * in. Nothing when it lacks any other field, or was refused one given already.
+ */
+export function wantedOfALeftOut(
+  details: readonly SaveErrorDetail[] | undefined,
+  left: readonly LeftOut[],
+): LeftOut[] | undefined {
+  if (!details || details.length === 0) return undefined;
+  if (details.some(({ statusCode }) => statusCode !== REQUIRED_MISSING)) return undefined;
+  const wanted = new Map<string, LeftOut>();
+  for (const named of details.flatMap(({ fields }) => fields)) {
+    const mine = left.find(({ field }) => isSame(field, named));
+    if (mine?.refusedBy !== 'restricted-picklist' || isGiven(left, named)) return undefined;
+    wanted.set(mine.field, mine);
+  }
+  return wanted.size > 0 ? [...wanted.values()] : undefined;
+}
+
+/** The values a field lists that are in use, in the order its admin gave them. */
+function listedOf(field: ListedField | undefined): string[] {
+  return (field?.picklistValues ?? []).flatMap((each) =>
+    typeof each === 'string' ? [each] : each.active === false ? [] : [each.value],
+  );
+}
+
+/** The id of the record type a record names; none for one the target gives its default. */
+function recordTypeOf(payload: Readonly<Record<string, unknown>>): string | undefined {
+  const id = payload['RecordTypeId'];
+  return typeof id === 'string' && id !== '' ? id : undefined;
+}
+
+/** A record the target refused, as what it goes again with is decided on. */
+export interface RefusedForAList {
+  /** Every error the target refused it with. */
+  readonly details: readonly SaveErrorDetail[] | undefined;
+  /** The record as it was last sent. */
+  readonly payload: Readonly<Record<string, unknown>>;
+  /** The fields it went without, as each refusal had it go. */
+  readonly left: readonly LeftOut[];
+}
+
+/** Each field a record went without, once, as the last refusal on it left it. */
+export function asLastLeft<T extends { readonly field: string }>(left: readonly T[]): T[] {
+  return [...new Map(left.map((each) => [each.field, each])).values()];
+}
+
+/** Whether a record was given a value in `field` already: refused with that one too, it stays so. */
+export function isGiven(left: readonly LeftOut[], field: string): boolean {
+  return left.some((each) => isSame(each.field, field) && each.replacedWith !== undefined);
+}
+
+/** The value each of these fields went in with in place of its own; none went without. */
+export function givenIn(left: readonly LeftOut[]): Record<string, string> {
+  return Object.fromEntries(
+    left.flatMap(({ field, replacedWith }) =>
+      replacedWith === undefined ? [] : [[field, replacedWith]],
+    ),
+  );
+}
+
+/** What the record types of the target take of its lists, read as refusals ask for it. */
+export class RequiredLists {
+  private readonly read = new Map<string, Promise<RecordTypePicklists | undefined>>();
+  private readonly kept = new Map<string, RecordTypePicklists>();
+  private readonly fields = new Map<string, readonly ListedField[]>();
+
+  constructor(
+    private readonly reads: Pick<RefusalReads, 'describe' | 'recordTypePicklists'> = {},
+  ) {}
+
+  /**
+   * Read, each once, what the record types take of the records refused for
+   * want of a value a list refused: before {@link inTheirPlace} of them. A
+   * read the target will not answer leaves the field's own list to say it, and
+   * never stops a write.
+   *
+   * @param fields - The object's fields, when the caller holds them; else described.
+   */
+  async load(
+    objectApiName: string,
+    refused: readonly RefusedForAList[],
+    fields?: readonly ListedField[],
+  ): Promise<void> {
+    const wanting = refused.filter(({ details, left }) => wantedOfALeftOut(details, left));
+    await this.readFor(
+      objectApiName,
+      wanting.map(({ payload }) => payload),
+      fields,
+    );
+  }
+
+  /**
+   * What a record refused for want of a value a list refused goes again with:
+   * each field, with the value in the place of its own. Nothing when it was
+   * refused for anything else, or when one of them has no value to give.
+   *
+   * @param refusedIn - The value the list of a field refused.
+   */
+  inTheirPlace(
+    objectApiName: string,
+    { details, payload, left }: RefusedForAList,
+    refusedIn: (field: string) => unknown,
+  ): LeftOut[] | undefined {
+    const given: LeftOut[] = [];
+    for (const each of wantedOfALeftOut(details, left) ?? []) {
+      const sent = { ...payload, ...givenIn(given) };
+      const value = this.valueFor(objectApiName, sent, each.field, refusedIn(each.field));
+      if (value === undefined) return undefined;
+      given.push({ ...each, replacedWith: value });
+    }
+    return given.length > 0 ? given : undefined;
+  }
+
+  /** Read what the record types of `payloads` take, each once. */
+  async readFor(
+    objectApiName: string,
+    payloads: readonly Readonly<Record<string, unknown>>[],
+    fields?: readonly ListedField[],
+  ): Promise<void> {
+    if (payloads.length === 0) return;
+    if (!this.fields.has(objectApiName)) {
+      const described =
+        fields ?? (await this.reads.describe?.(objectApiName).catch(() => undefined));
+      this.fields.set(objectApiName, described ?? []);
+    }
+    for (const type of new Set(payloads.map(recordTypeOf))) {
+      const key = this.keyOf(objectApiName, type);
+      if (!this.read.has(key)) this.read.set(key, this.ask(objectApiName, type));
+      const answer = await this.read.get(key);
+      if (answer) this.kept.set(key, answer);
+    }
+  }
+
+  /**
+   * The value a record goes in with in `field`, in place of `refused`: the
+   * first its record type takes, or the first of the field's list where the
+   * target did not say. Of a field another controls, one the value it holds
+   * there allows. Nothing when there is none but the one refused.
+   */
+  valueFor(
+    objectApiName: string,
+    payload: Readonly<Record<string, unknown>>,
+    field: string,
+    refused: unknown,
+  ): string | undefined {
+    const described = this.fields.get(objectApiName)?.find(({ name }) => isSame(name, field));
+    const listed = listedOf(described);
+    const typed = this.kept.get(this.keyOf(objectApiName, recordTypeOf(payload)));
+    const ofItsType = typed && [...typed].find(([name]) => isSame(name, field))?.[1];
+    const takes = ofItsType ? takenOf(ofItsType, described, payload) : listed;
+    const not = new Set(typeof refused === 'string' ? refused.split(';') : []);
+    return takes.find(
+      (value) => !not.has(value) && (listed.length === 0 || listed.includes(value)),
+    );
+  }
+
+  private keyOf(objectApiName: string, recordTypeId: string | undefined): string {
+    return `${objectApiName}\u0000${recordTypeId ?? ''}`;
+  }
+
+  private async ask(
+    objectApiName: string,
+    recordTypeId: string | undefined,
+  ): Promise<RecordTypePicklists | undefined> {
+    try {
+      return await this.reads.recordTypePicklists?.(objectApiName, recordTypeId);
+    } catch (err: unknown) {
+      logger.warn('The picklist values of a record type could not be read in the target', {
+        objectApiName,
+        error: extractErrorMessage(err),
+      });
+      return undefined;
+    }
+  }
+}
+
+/** The values a record type takes of a field, for the value a record holds in the one that controls it. */
+function takenOf(
+  { values, allowedByControllingValue }: RecordTypePicklist,
+  described: ListedField | undefined,
+  payload: Readonly<Record<string, unknown>>,
+): readonly string[] {
+  const controller = described?.controllerName;
+  if (!allowedByControllingValue || !controller) return values;
+  const allowed = allowedByControllingValue.get(String(payload[controller] ?? ''));
+  return values.filter((value) => allowed?.has(value));
+}

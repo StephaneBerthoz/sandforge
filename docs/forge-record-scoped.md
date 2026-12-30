@@ -438,7 +438,8 @@ the field's every value for it; the record type's metadata (Tooling API
 `RecordType.Metadata.picklistValues`) is no surer, holding no entry at all for a
 field whose values a record type takes as well as for one it takes none of. No
 read before the write tells the two apart: the answer to the write does, and
-the row is written again without the field (below).
+the row is written again without the field, or, where the target requires it,
+with a value its record type takes there (below).
 
 Once the run has written, it reads back from the target the `CreatedDate` and
 `LastModifiedDate` of every record it created — the `SystemModstamp` of an
@@ -1351,7 +1352,14 @@ round of its own. Each kind of refusal has its own rounds, whichever comes
 first: three at most for the rules, three for the lookup filters, and twenty
 each for the restricted picklists and the addresses, of which the target names
 one at a time. Refused otherwise, or past those, it fails with the last
-refusal, its sample saying what each before was. A cancel before such a call,
+refusal, its sample saying what each before was. A row then refused for want of
+a picklist it went without (`REQUIRED_FIELD_MISSING`), which the target requires
+of a row it creates, goes once more with the first value its record type takes
+there: the target is asked for it then, once a run for each record type, the one
+it gives a row that names none included, and the first value of the field's list
+stands in when it does not answer. The result names it (`replacedWith` in the
+field's entry, `written with "Low", the first value of its list` on the command
+line); refused with that one too, the row fails. A cancel before such a call,
 or a call that throws — of the first write or of these — leaves the rows it
 would have sent failed with their last refusal, saying why they were not
 written again.

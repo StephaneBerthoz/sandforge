@@ -2134,9 +2134,13 @@ export function summaryLines(
       `written again without a field the target refused (${withoutFields.length} object(s)):`,
     );
     for (const { objectApiName, fields } of withoutFields) {
-      for (const { field, refusedBy = 'validation-rule', reason, rows } of fields) {
+      for (const { field, refusedBy = 'validation-rule', reason, rows, replacedWith } of fields) {
+        const now =
+          replacedWith === undefined
+            ? ''
+            : ` — written with "${replacedWith}", the first value of its list`;
         lines.push(
-          `  ${objectApiName}.${field}  ${rows} record(s) — ${REFUSED_IT[refusedBy]} — ${reason}`,
+          `  ${objectApiName}.${field}  ${rows} record(s) — ${REFUSED_IT[refusedBy]}${now} — ${reason}`,
         );
       }
     }

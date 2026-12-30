@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
 import type { SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
 import { REFUSALS, REFUSED_VALUES, answersInTurn, ordersOf } from '../../test/refusesInTurn.js';
+import { RequiredLists } from '../forge/stages/requiredLists.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import {
   errorsOfTheRefused,
@@ -40,8 +41,19 @@ const refusal = (
   },
 });
 
+interface DecideOptions {
+  /** What the target answers of the lists of its record types. */
+  lists?: ConstructorParameters<typeof RequiredLists>[0];
+  /** What the record was sent first. */
+  firstSent?: Record<string, unknown>;
+}
+
 /** Decide on `refused` in an org that holds one rule, which reads the address. */
-async function decide(refused: RecordRefused[], rule: PicklistRule = { action: 'clear' }) {
+async function decide(
+  refused: RecordRefused[],
+  rule: PicklistRule = { action: 'clear' },
+  { lists = {}, firstSent = {} }: DecideOptions = {},
+) {
   const org = new ValidationRulesOrg([
     { object: 'Account', name: 'Ours', message: 'Not so', formula: 'ISBLANK(Email__c)' },
   ]);
@@ -51,6 +63,8 @@ async function decide(refused: RecordRefused[], rule: PicklistRule = { action: '
     rules: new RefusingRules(org.reads()),
     fields,
     picklistRuleFor: () => rule,
+    lists: new RequiredLists(lists),
+    firstSent: (_referenceId, field) => firstSent[field],
   });
   return { ...decided, fields, org };
 }
@@ -252,6 +266,59 @@ describe('recordsSentAgain', () => {
         'the fields the validation rules of the target refused, the most a load does, it was ' +
         'not sent again.',
     );
+  });
+
+  describe('refused then for want of a value its list had refused', () => {
+    const MISSING: SaveErrorDetail = {
+      statusCode: 'REQUIRED_FIELD_MISSING',
+      message: 'Required fields are missing: [Tier__c]',
+      fields: ['Tier__c'],
+    };
+    const payload = { Name: 'A', Tier__c: 'Gold' };
+    const lists = {
+      describe: async () => [{ name: 'Tier__c', picklistValues: ['Bronze', 'Silver', 'Gold'] }],
+      recordTypePicklists: async () =>
+        new Map([['Tier__c', { values: ['Silver', 'Gold'], defaultValue: null }]]),
+    };
+    /** The record once it went without its tier, refused for want of one. */
+    const wanting = async (): Promise<RecordRefused> => {
+      const [sent] = (await decide([refusal(payload, GOLD)])).again;
+      return { ...refusal(sent.payload, MISSING), sent };
+    };
+
+    it('goes with the first value its record type takes, and says it is the first of the list', async () => {
+      const { again, failed } = await decide(
+        [await wanting()],
+        { action: 'clear' },
+        { lists, firstSent: payload },
+      );
+
+      expect(failed).toEqual([]);
+      expect(again[0].payload).toEqual({ Name: 'A', Tier__c: 'Silver' });
+      expect(again[0].fields).toEqual([
+        {
+          field: 'Tier__c',
+          refusedBy: 'restricted-picklist',
+          reason: `${GOLD.statusCode}: ${GOLD.message}`,
+          replacedWith: 'Silver',
+          firstOfList: true,
+        },
+      ]);
+
+      // Refused with that one too, it stays so.
+      const last = await decide([{ ...refusal(again[0].payload, GOLD), sent: again[0] }]);
+      expect(last.again).toEqual([]);
+      expect(last.failed[0].errors.at(-1)).toMatch(
+        /^Sent again with Tier__c set to "Silver" after the first refusal: /,
+      );
+    });
+
+    it('stays refused where the target names no value it takes', async () => {
+      const { again, failed } = await decide([await wanting()], undefined, { firstSent: payload });
+
+      expect(again).toEqual([]);
+      expect(failed[0].errors[0]).toContain('REQUIRED_FIELD_MISSING');
+    });
   });
 
   it("leaves refused a record for any other error, its words the target's own", async () => {

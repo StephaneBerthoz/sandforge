@@ -794,7 +794,12 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
         ? t('frozen.report.writtenWithoutFields.otherForm')
         : f.replacedWith === undefined
           ? t('frozen.report.writtenWithoutFields.leftOut')
-          : t('frozen.report.writtenWithoutFields.replacedWith', { value: f.replacedWith }),
+          : t(
+              f.firstOfList
+                ? 'runResults.writtenWithoutFields.withFirstOfList'
+                : 'frozen.report.writtenWithoutFields.replacedWith',
+              { value: f.replacedWith },
+            ),
       reason: f.reason,
       rows: f.rows,
     })),

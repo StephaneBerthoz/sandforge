@@ -145,6 +145,13 @@ import {
   type RefusedRow as RefusedContactPoints,
 } from './refusingRules.js';
 import { refusalReadsIn } from './refusalReads.js';
+import {
+  RequiredLists,
+  asLastLeft,
+  givenIn,
+  isGiven,
+  type RefusedForAList,
+} from './requiredLists.js';
 import { DirectRelations, type RelationsToLink } from './DirectRelations.js';
 import { SimulatedEmailRelations } from './EmailRelationsTied.js';
 import { RelationUpdates } from './RelationUpdates.js';
@@ -748,9 +755,15 @@ interface RefusedRow {
   readonly errors: readonly string[];
 }
 
-/** Every field a row went again without, in the order its refusals named them. */
-function leftOutOf(row: RowToWrite): FieldToLeaveOut[] {
-  return row.refusals.flatMap((refusal) => refusal.leftOut);
+/**
+ * Every field a row went again without, in the order its refusals named them,
+ * as the last of them left it: without, or with the value given in place of
+ * its own (`requiredLists.ts`).
+ *
+ * @param before - Those it was first sent without, to count them too.
+ */
+function leftOutOf(row: RowToWrite, before: readonly FieldToLeaveOut[] = []): FieldToLeaveOut[] {
+  return asLastLeft([...before, ...row.refusals.flatMap((refusal) => refusal.leftOut)]);
 }
 
 /** The source id of the record a row was cleaned from. */
@@ -802,11 +815,21 @@ export function carriesRecordTypeId(payload: Readonly<Record<string, unknown>>):
 
 /**
  * What a row is sent as now: the payload first sent, without each field
- * refused since, and with the other form of each field given one.
+ * refused since, or with the value given in its place, and with the other form
+ * of each field given one.
  */
 function sentAs(row: RowToWrite): Record<string, unknown> {
-  const sent = row.refusals.length === 0 ? row.payload : without(row.payload, leftOutOf(row));
+  const left = leftOutOf(row);
+  const sent =
+    left.length === 0 ? row.payload : { ...without(row.payload, left), ...givenIn(left) };
   return row.forms ? { ...sent, ...row.forms } : sent;
+}
+
+/** A row the target refused, as what its lists give it is decided on; none for one it took. */
+function refusedForAList(row: RowToWrite, answer: InsertResult | undefined): RefusedForAList[] {
+  if (!answer || answer.success || answer.errorDetails?.length !== answer.errors.length) return [];
+  const left = [...row.before, ...row.refusals.flatMap((refusal) => refusal.leftOut)];
+  return [{ details: answer.errorDetails, payload: sentAs(row), left }];
 }
 
 /** One node's write as its calls are answered: where each answer is counted. */
@@ -1105,6 +1128,11 @@ const NTH_REFUSAL: readonly string[] = [
 export function sentAgainNotes(refusals: readonly RefusalOnFields[]): string[] {
   return refusals.map(({ leftOut, errors, formed }, round) => {
     const nth = NTH_REFUSAL[round] ?? `${round + 1}th`;
+    const given = Object.entries(givenIn(leftOut));
+    if (given.length > 0) {
+      const values = given.map(([field, value]) => `${field} set to "${value}"`).join(', ');
+      return `Sent again with ${values} after the ${nth} refusal: ${errors.join('; ')}`;
+    }
     if (formed !== undefined) {
       const also = leftOut.length > 0 ? ` and without ${fieldList(leftOut)}` : '';
       return (
@@ -1335,6 +1363,9 @@ export class BatchWriter {
 
   /** The validation rules of each target that refused a row without naming a field. */
   private readonly refusingRules = new Map<string, RefusingRules>();
+
+  /** What the record types of each target take of the lists it requires a value of. */
+  private readonly requiredLists = new Map<string, RequiredLists>();
 
   /** The rows the run sent again on their own, or is to, and what pays for them: see `rowsSentAlone.ts`. */
   readonly ruledRows: RuledRowsSent;
@@ -2393,6 +2424,10 @@ export class BatchWriter {
     }
     await this.readNamesOfTheNumbers(write, rows, answers);
     await this.readRulesOfTheRefusals(write, rows, answers);
+    await this.listsOf(write).load(
+      write.objectApiName,
+      rows.flatMap((row, i) => (again.has(i) ? [] : refusedForAList(row, answers[i]))),
+    );
     rows.forEach((row, i) => {
       if (again.has(i)) return;
       const answer = answers[i];
@@ -2511,6 +2546,15 @@ export class BatchWriter {
     const rules = new RefusingRules(refusalReadsIn(this.deps, write.targetOrgId));
     this.refusingRules.set(write.targetOrgId, rules);
     return rules;
+  }
+
+  /** What the record types of the target take of its required lists, as refusals ask for it. */
+  private listsOf(write: NodeWrite): RequiredLists {
+    const known = this.requiredLists.get(write.targetOrgId);
+    if (known) return known;
+    const lists = new RequiredLists(refusalReadsIn(this.deps, write.targetOrgId));
+    this.requiredLists.set(write.targetOrgId, lists);
+    return lists;
   }
 
   /**
@@ -2757,7 +2801,7 @@ export class BatchWriter {
       else this.owe(write, tally, owed);
       // Counted the same whether the target refused the value of this row or
       // of one before it: either way the row is in, short of the value.
-      const leftOut = [...before, ...leftOutOf(row)];
+      const leftOut = leftOutOf(row, before);
       if (leftOut.length > 0) {
         tally.writtenWithoutFields = addWrittenWithoutFields(tally.writtenWithoutFields, {
           rows: 1,
@@ -2851,6 +2895,25 @@ export class BatchWriter {
       write.locked.push({ row, errors: result.errors });
       return;
     }
+    // Refused for want of a field it went without, whose list had refused its
+    // value: the target requires it of a row it creates, and the row goes
+    // again with a value its record type takes there (`requiredLists.ts`).
+    const [forAList] = refusedForAList(row, result);
+    const given =
+      forAList &&
+      this.listsOf(write).inTheirPlace(
+        objectApiName,
+        forAList,
+        (field) => built?.cleaned[field] ?? row.payload[field],
+      );
+    if (given) {
+      lockAnswer('goes-on');
+      write.refusedOnTheirFields.push({
+        ...row,
+        refusals: [...row.refusals, { errors: result.errors, leftOut: given, formed: [] }],
+      });
+      return;
+    }
     // Refused on fields a validation rule named — a phone the target wants
     // in another format — on a restricted picklist's value its record type
     // does not take, on a lookup its filter refuses the record of, on an email
@@ -2910,7 +2973,9 @@ export class BatchWriter {
         leftOut,
         row.refusals.flatMap((refusal) => (refusal.formed === undefined ? [refusal.leftOut] : [])),
       );
-    if (leftOut && !spent) {
+    // Refused with the value its list gave it too, it goes nowhere without one.
+    const givenOne = leftOut?.some(({ field }) => isGiven(forAList?.left ?? [], field)) === true;
+    if (leftOut && !spent && !givenOne) {
       const leaving = new Set(leftOut.map(({ field }) => field));
       lockAnswer('goes-on');
       write.refusedOnTheirFields.push({
@@ -3329,7 +3394,7 @@ export class BatchWriter {
         progress: 100,
         message:
           `Writing ${rows.length} ${write.objectApiName} record${rows.length === 1 ? '' : 's'} ` +
-          `again without the fields ${whatRefused(rows.flatMap(leftOutOf))} refused` +
+          `again without the fields ${whatRefused(rows.flatMap((row) => leftOutOf(row)))} refused` +
           (rows.some((row) => row.forms && Object.keys(row.forms).length > 0)
             ? ', or with another form of an address or a number that reaches no one...'
             : '...'),

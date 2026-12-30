@@ -93,6 +93,7 @@ export const writtenWithoutFieldsSchema = z.array(
         refusedBy: z.enum(REFUSALS).optional(),
         reason: z.string().optional(),
         rows: countSchema.optional(),
+        replacedWith: z.string().optional(),
       }),
     ),
   }),
@@ -133,10 +134,15 @@ export function fieldsLeftEmptyNotes(left: FieldsLeftEmpty, dryRun: boolean): st
       leftOutEncrypted(encryptedUnread),
   );
   const refused = new Map<string, { said: string; rows: number; why: string }>();
-  const at = (objectApiName: string, field: string, refusedBy: ForgeFieldRefusal) => {
-    const key = `${objectApiName}.${field} ${refusedBy}`;
+  const at = (
+    objectApiName: string,
+    field: string,
+    refusedBy: ForgeFieldRefusal,
+    how = `written without ${field}`,
+  ) => {
+    const key = `${objectApiName}.${how} ${refusedBy}`;
     const entry = refused.get(key) ?? {
-      said: `${objectApiName}: written without ${field}`,
+      said: `${objectApiName}: ${how}`,
       rows: 0,
       why: REFUSED_IT[refusedBy],
     };
@@ -144,8 +150,13 @@ export function fieldsLeftEmptyNotes(left: FieldsLeftEmpty, dryRun: boolean): st
     return entry;
   };
   for (const { objectApiName, fields } of left.writtenWithoutFields ?? []) {
-    for (const { field, refusedBy = 'validation-rule', reason, rows = 0 } of fields) {
-      const entry = at(objectApiName, field, refusedBy);
+    for (const refusal of fields) {
+      const { field, refusedBy = 'validation-rule', reason, rows = 0, replacedWith } = refusal;
+      const how =
+        replacedWith === undefined
+          ? undefined
+          : `written with the first value of its list in ${field}`;
+      const entry = at(objectApiName, field, refusedBy, how);
       entry.rows += rows;
       if (reason !== undefined) {
         entry.why = `${REFUSED_IT[refusedBy]}; --json gives the org's message`;

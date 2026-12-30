@@ -1755,6 +1755,54 @@ describe('OrphanExpander', () => {
       expect(expander.buildErrorReport()).toBeNull();
     });
 
+    it('writes a parent with the first value its record type takes in a field the target requires, its own refused', async () => {
+      const refusedFor = (statusCode: string) =>
+        toSaveOutcome(
+          { success: false, errors: [{ statusCode, message: 'Not so', fields: ['Tier__c'] }] },
+          'Account',
+        );
+      const insertRecords = vi
+        .fn<ExpanderDeps['insertRecords']>()
+        .mockResolvedValueOnce([refusedFor('INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST')])
+        .mockResolvedValueOnce([refusedFor('REQUIRED_FIELD_MISSING')])
+        .mockResolvedValueOnce([{ id: '001NEW', success: true, errors: [] }]);
+      const recordTypePicklists = vi.fn(
+        async (): Promise<RecordTypePicklists> =>
+          new Map([['Tier__c', { values: ['Gold', 'Silver'], defaultValue: null }]]),
+      );
+      const deps = { ...parentDeps(insertRecords), recordTypePicklists };
+      const written: WrittenWithoutFields[] = [];
+      const { input } = makeInput(deps, {
+        onWrittenWithoutFields: (_object, without) => written.push(without),
+      });
+      const expander = new OrphanExpander(deps);
+
+      await expander.expandForNode(input);
+
+      expect(insertRecords.mock.calls.map(([, , rows]) => rows[0]['Tier__c'])).toEqual([
+        'Gold',
+        undefined,
+        'Silver',
+      ]);
+      expect(recordTypePicklists.mock.calls).toEqual([['tgt', 'Account', SOURCE_RETAIL]]);
+      expect(input.remapper.get(ORPHAN_ID)).toBe('001NEW');
+      expect(written).toEqual([
+        {
+          rows: 1,
+          fields: [
+            {
+              field: 'Tier__c',
+              refusedBy: 'restricted-picklist',
+              reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: Not so',
+              rows: 1,
+              replacedWith: 'Silver',
+            },
+          ],
+        },
+      ]);
+      expect(expander.buildErrorReport()).toBeNull();
+    });
+
     it('fails a parent refused again, never sent a third time, with both refusals', async () => {
       const insertRecords = vi
         .fn<ExpanderDeps['insertRecords']>()

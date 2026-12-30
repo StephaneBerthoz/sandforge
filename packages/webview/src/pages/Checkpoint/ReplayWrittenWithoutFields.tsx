@@ -43,7 +43,16 @@ export const ReplayWrittenWithoutFields: React.FC<ReplayWrittenWithoutFieldsProp
       </h4>
       <ul className="mt-0.5 flex flex-col gap-0.5">
         {refused.map(
-          ({ objectApiName, field, rows, refusedBy, reason, replacedWith, otherForm }) => (
+          ({
+            objectApiName,
+            field,
+            rows,
+            refusedBy,
+            reason,
+            replacedWith,
+            firstOfList,
+            otherForm,
+          }) => (
             <li
               key={`${objectApiName}.${field}|${reason}|${replacedWith ?? ''}`}
               data-testid="checkpoint-replay-result-written-without-row"
@@ -54,7 +63,12 @@ export const ReplayWrittenWithoutFields: React.FC<ReplayWrittenWithoutFieldsProp
                   ? t('frozen.report.writtenWithoutFields.otherForm')
                   : replacedWith === undefined
                     ? t('frozen.report.writtenWithoutFields.leftOut')
-                    : t('frozen.report.writtenWithoutFields.replacedWith', { value: replacedWith })
+                    : t(
+                        firstOfList
+                          ? 'runResults.writtenWithoutFields.withFirstOfList'
+                          : 'frozen.report.writtenWithoutFields.replacedWith',
+                        { value: replacedWith },
+                      )
               } — ${reason}`}
             </li>
           ),

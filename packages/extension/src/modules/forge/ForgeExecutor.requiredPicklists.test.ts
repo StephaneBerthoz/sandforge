@@ -163,6 +163,64 @@ const OPTIONS: ExecuteOptions = {
   ],
 };
 
+/**
+ * The same orgs, the target's list one that refuses a stage off it, and the
+ * record type it gives an opportunity that names none taking `takes` alone,
+ * which only its refusal tells.
+ */
+function refusingOffItsType(stage: string, takes: readonly string[]) {
+  const orgs = fakeOrgs(stage);
+  const { describeFields, insertRecords } = orgs.deps;
+  const errorOf = (statusCode: string, message: string): InsertResult => ({
+    id: '',
+    success: false,
+    errors: [`${statusCode}: ${message}`],
+    errorDetails: [{ statusCode, message, fields: ['StageName'] }],
+  });
+  const given = {
+    recordTypeId: TARGET_RETAIL,
+    developerName: 'Retail',
+    name: 'Retail',
+    available: true,
+    active: true,
+    master: false,
+    defaultRecordTypeMapping: true,
+  };
+  const deps = {
+    ...orgs.deps,
+    describeFields: vi.fn(async (org: string, object: string) =>
+      (await describeFields(org, object)).map((each) =>
+        each.name === 'StageName' ? { ...each, restrictedPicklist: true } : each,
+      ),
+    ),
+    describeObject: vi.fn(async (_org: string, object: string): Promise<TargetObjectInfo> => ({
+      keyPrefix: object === 'Opportunity' ? '006' : 'a01',
+      recordTypes: object === 'Opportunity' ? [given] : [],
+    })),
+    recordTypePicklists: vi.fn(
+      async (): Promise<RecordTypePicklists> =>
+        new Map([['StageName', { values: ['Qualification', 'Closed Won'], defaultValue: null }]]),
+    ),
+    insertRecords: vi.fn(async (org: string, object: string, rows: Record<string, unknown>[]) => {
+      const answers = await insertRecords(org, object, rows);
+      return rows.map((row, i): InsertResult => {
+        if (object !== 'Opportunity') return answers[i];
+        const { StageName } = row;
+        if (StageName === undefined) {
+          return errorOf('REQUIRED_FIELD_MISSING', 'Required fields are missing: [StageName]');
+        }
+        return takes.includes(String(StageName))
+          ? answers[i]
+          : errorOf(
+              'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+              `bad value for restricted picklist field: ${String(StageName)}`,
+            );
+      });
+    }),
+  } satisfies ForgeExecutorDeps;
+  return { deps, sent: orgs.sent };
+}
+
 async function run(deps: ForgeExecutorDeps, options: ExecuteOptions = {}) {
   const events: ForgeProgressEvent[] = [];
   const summary = await new ForgeExecutor(deps).execute(
@@ -248,6 +306,55 @@ describe('ForgeExecutor, a value a list the target requires does not hold', () =
         to: 'Closed Won',
         rows: 1,
       },
+    ]);
+  });
+
+  it('writes the record again with the first value its record type takes when the target alone tells its own is not one', async () => {
+    const { deps, sent } = refusingOffItsType('Prospecting', ['Qualification', 'Closed Won']);
+
+    const { summary } = await run(deps);
+
+    expect(sent.map((row) => row['StageName'])).toEqual([
+      'Prospecting',
+      undefined,
+      'Qualification',
+      undefined,
+    ]);
+    expect(sent.at(-1)).toMatchObject({ Name: 'V-1', Deal__c: id('006', 900) });
+    expect(summary).toMatchObject({ successCount: 2, failedCount: 0, errors: [] });
+    expect(summary.writtenWithoutFields).toEqual([
+      {
+        objectApiName: 'Opportunity',
+        rows: 1,
+        fields: [
+          {
+            field: 'StageName',
+            refusedBy: 'restricted-picklist',
+            reason:
+              'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Prospecting',
+            rows: 1,
+            replacedWith: 'Qualification',
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('leaves the record refused, and says each way it went, when that value is refused too', async () => {
+    const { deps, sent } = refusingOffItsType('Prospecting', []);
+
+    const { summary } = await run(deps);
+
+    expect(sent.filter((row) => row['Name'] === 'Fleet renewal')).toHaveLength(3);
+    expect(summary).toMatchObject({ successCount: 0, failedCount: 2 });
+    expect(summary.writtenWithoutFields).toBeUndefined();
+    const refusal =
+      'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field:';
+    expect(summary.errors[0]?.samples[0].messages).toEqual([
+      `${refusal} Qualification`,
+      `Sent again without StageName after the first refusal: ${refusal} Prospecting`,
+      'Sent again with StageName set to "Qualification" after the second refusal: ' +
+        'REQUIRED_FIELD_MISSING: Required fields are missing: [StageName]',
     ]);
   });
 

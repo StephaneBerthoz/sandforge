@@ -143,7 +143,7 @@ describe('targetWriteFieldsOf', () => {
   });
 });
 
-describe('the first value of a list the target requires', () => {
+describe('the lists the target requires a value of', () => {
   const list = {
     name: 'Kind__c',
     type: 'picklist',
@@ -157,19 +157,27 @@ describe('the first value of a list the target requires', () => {
       { value: 'High', active: true },
     ],
   };
-  const firstOf = (
+  const requiredLists = (
     field: Partial<Omit<typeof list, 'picklistValues'>> & {
       picklistValues?: Array<string | { value: string; active: boolean }>;
+      controllerName?: string;
     },
-  ) =>
-    targetWriteFieldsOf({ name: 'Asset__c', fields: [{ ...list, ...field }] }).firstOfRequiredList;
+  ) => targetWriteFieldsOf({ name: 'Asset__c', fields: [{ ...list, ...field }] }).requiredLists;
+  const kind = (picklistValues: string[], controllerName?: string) =>
+    new Map([
+      [
+        'Kind__c',
+        { name: 'Kind__c', picklistValues, ...(controllerName ? { controllerName } : {}) },
+      ],
+    ]);
 
-  it('is the first a record may take, the retired ones aside', () => {
-    expect(firstOf({})).toEqual(new Map([['Kind__c', 'Low']]));
-    expect(firstOf({ picklistValues: ['High', 'Low'] })).toEqual(new Map([['Kind__c', 'High']]));
+  it('come with the values a record may take, in their order, the retired ones aside', () => {
+    expect(requiredLists({})).toEqual(kind(['Low', 'High']));
+    expect(requiredLists({ picklistValues: ['High', 'Low'] })).toEqual(kind(['High', 'Low']));
+    expect(requiredLists({ controllerName: 'Tier__c' })).toEqual(kind(['Low', 'High'], 'Tier__c'));
   });
 
-  it('comes with the values in use of every restricted list the user may set, required or not', () => {
+  it('come with the values in use of every restricted list the user may set, required or not', () => {
     const listed = (field: Partial<typeof list>) =>
       targetWriteFieldsOf({ name: 'Asset__c', fields: [{ ...list, ...field }] }).listedValues;
 
@@ -184,8 +192,8 @@ describe('the first value of a list the target requires', () => {
     ['takes any value', { restrictedPicklist: false }],
     ['the user may not set', { createable: false }],
     ['lists no value in use', { picklistValues: [{ value: 'Retired', active: false }] }],
-  ])('is none for a field that %s', (_what, field) => {
-    expect(firstOf(field)).toBeUndefined();
+  ])('are none for a field that %s', (_what, field) => {
+    expect(requiredLists(field)).toBeUndefined();
   });
 });
 

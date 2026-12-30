@@ -72,6 +72,13 @@ import {
   type RefusedRow,
 } from '../forge/stages/refusingRules.js';
 import type { RefusalReads } from '../forge/stages/refusalReads.js';
+import {
+  RequiredLists,
+  givenIn,
+  isGiven,
+  type ListedField,
+  type RefusedForAList,
+} from '../forge/stages/requiredLists.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import type { WriterCalls } from './BulkDataWriter.js';
 import { callsAtPlaces } from './callPlaces.js';
@@ -415,6 +422,8 @@ export class DataSync {
 
   /** The amounts the target holds its standard prices at, for the prices that use them. */
   private readonly standardAmounts: StandardAmounts;
+  /** What the record types of the target take of the lists it requires a value of. */
+  private readonly lists: RequiredLists;
 
   constructor(deps: DataSyncDeps) {
     this.deps = deps;
@@ -423,6 +432,7 @@ export class DataSync {
       query: deps.refusalReads?.records,
       ...(deps.runningUser ? { runningUser: deps.runningUser } : {}),
     });
+    this.lists = new RequiredLists(deps.refusalReads);
   }
 
   /**
@@ -980,7 +990,7 @@ export class DataSync {
         : undefined,
       config.operation === 'upsert' && target ? createOnlyFieldsOf(target) : undefined,
       leftBefore,
-      target?.firstOfRequiredList,
+      target?.requiredLists,
     );
     if (run) for (const owner of retried.ownersRefused) run.links.noteOwnerRefused(owner);
     for (const place of retried.withoutCreateOnly) {
@@ -1387,9 +1397,8 @@ export class DataSync {
    * the target names one restricted picklist of those it refuses, so the row
    * goes again as many times as it names another. One it is then refused for
    * the want of, required of a record it creates, goes in with the first value
-   * of its list (`firstOfRequiredList`), and the result says which. That one
-   * refused too — by its record type, which takes none of the field — the row
-   * stays refused.
+   * its record type takes (`requiredLists.ts`), and the result says which. That
+   * one refused too, the row stays refused.
    *
    * The target names one refusal at a time: run against a target with a phone
    * rule, a contact refused for its phone went again without it, and was then
@@ -1451,7 +1460,7 @@ export class DataSync {
     },
     createOnly: ReadonlySet<string> = new Set(),
     leftBefore: ReadonlyMap<number, LookupsLeftBefore> = new Map(),
-    firstOfRequiredList: ReadonlyMap<string, string> = new Map(),
+    requiredLists: ReadonlyMap<string, ListedField> = new Map(),
   ): Promise<{
     outcomes: OperationOutcome[];
     notes: string[];
@@ -1502,6 +1511,14 @@ export class DataSync {
           outcome.success ? [] : (asRefused(outcome, index) ?? []),
         ),
       );
+      const forAList = (outcome: OperationOutcome, index: number): RefusedForAList => ({
+        details: outcome.errorDetails,
+        payload: current[index],
+        left: fieldsLeft[index],
+      });
+      await this.lists.load(config.objectApiName, merged.map(forAList), [
+        ...requiredLists.values(),
+      ]);
       const failedAt: number[] = [];
       const again: Record<string, unknown>[] = [];
       /** For each row sent again, why: the fields a refusal named, or which of the other two kinds. */
@@ -1557,10 +1574,14 @@ export class DataSync {
           why.push('lookup');
           return;
         }
-        const wanted = firstOfListsWanted(outcome, fieldsLeft[index], firstOfRequiredList);
-        if (wanted) {
+        const given = this.lists.inTheirPlace(
+          config.objectApiName,
+          forAList(outcome, index),
+          (field) => records[index][field],
+        );
+        if (given) {
           failedAt.push(index);
-          again.push({ ...record, ...wanted });
+          again.push({ ...record, ...givenIn(given) });
           why.push('firstOfList');
           return;
         }
@@ -1579,7 +1600,7 @@ export class DataSync {
         byItsWords[index] = refused && !step ? readByItsWordsNote(refused, tries) : undefined;
         if (!step) return;
         // The first of its list, given in place of a value refused, is refused too.
-        if (step.leftOut.some(({ field }) => isReplaced(fieldsLeft[index], field))) return;
+        if (step.leftOut.some(({ field }) => isGiven(fieldsLeft[index], field))) return;
         // Each kind of refusal the target names in its turn has its own count,
         // for the fields the run did not make unreachable; those it did go as
         // long as one has a form left.
@@ -1804,40 +1825,6 @@ const NOT_WRITABLE_CODE = 'INVALID_FIELD_FOR_INSERT_UPDATE';
  * the row's own.
  */
 type SentAgainFor = FieldToLeaveOut[] | 'lookup' | 'createOnly' | 'firstOfList';
-
-/** The code a target refuses a record with for a field it requires and was sent none of. */
-const REQUIRED_MISSING = 'REQUIRED_FIELD_MISSING';
-
-/** Whether a row already holds the first of the list in `field`, in place of a value refused. */
-function isReplaced(left: readonly FieldToLeaveOut[], field: string): boolean {
-  return left.some((each) => each.field === field && each.replacedWith !== undefined);
-}
-
-/**
- * The values a row refused for want of required fields goes again with: the
- * first of each field's list, when the row went without them all for a value
- * that list refused. Nothing when it lacks another field, or a list holds none.
- */
-function firstOfListsWanted(
-  outcome: OperationOutcome,
-  left: readonly FieldToLeaveOut[],
-  firstOfRequiredList: ReadonlyMap<string, string>,
-): Record<string, string> | undefined {
-  const details = outcome.errorDetails ?? [];
-  if (details.length === 0 || details.some((d) => d.statusCode !== REQUIRED_MISSING)) {
-    return undefined;
-  }
-  const given: Record<string, string> = {};
-  for (const field of details.flatMap(({ fields }) => fields)) {
-    const value = firstOfRequiredList.get(field);
-    const refused = left.some(
-      (each) => each.field === field && each.refusedBy === 'restricted-picklist',
-    );
-    if (value === undefined || !refused || isReplaced(left, field)) return undefined;
-    given[field] = value;
-  }
-  return Object.keys(given).length > 0 ? given : undefined;
-}
 
 /** The owner a row carries from the source. */
 const OWNER_FIELD = 'OwnerId';

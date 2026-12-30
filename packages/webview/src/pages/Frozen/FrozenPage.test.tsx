@@ -1539,6 +1539,14 @@ describe('FrozenPage', () => {
                   reason: 'INVALID_EMAIL_ADDRESS: invalid email address: <value>',
                   rows: 1,
                 },
+                {
+                  field: 'Kind__c',
+                  refusedBy: 'restricted-picklist',
+                  reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Odd',
+                  rows: 1,
+                  replacedWith: 'Low',
+                  firstOfList: true,
+                },
               ],
             },
           },
@@ -1594,6 +1602,13 @@ describe('FrozenPage', () => {
         'the target org does not take its value as an email address',
         'without the field',
         'INVALID_EMAIL_ADDRESS: invalid email address: <value>',
+        '1',
+      ],
+      [
+        'Account.Kind__c',
+        'a restricted picklist refused its value',
+        'written with “Low”, the first value of its list',
+        'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Odd',
         '1',
       ],
     ]);

@@ -3421,9 +3421,9 @@ export interface ForgeRefusedField {
    */
   rows: number;
   /**
-   * The value the rows went in with in place of the one refused: the first of
-   * the field's list, for one the target requires. Absent when they went
-   * without the field, as a clone's rows do.
+   * The value the rows went in with in place of the one refused: the first
+   * their record type takes of the field's list, for one the target requires.
+   * Absent when they went without the field.
    */
   replacedWith?: string;
 }

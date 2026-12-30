@@ -323,8 +323,11 @@ describe('DataSync — the run a write is part of', () => {
       }
       return { id: '003000000000901AAA', success: true, errors: [] };
     };
-    /** A Sync into a target with `lists`, each row it sends answered by `answer`. */
-    const into = (lists: readonly string[], answer = answerOf) => {
+    /**
+     * A Sync into a target with `lists`, each row it sends answered by
+     * `answer`; asked what a record type takes of its lists, it says `takes`.
+     */
+    const into = (lists: readonly string[], answer = answerOf, takes?: readonly string[]) => {
       const sent: Record<string, unknown>[][] = [];
       const insert = vi.fn(async (_object: string, rows: Record<string, unknown>[]) => {
         sent.push(rows.map((row) => ({ ...row })));
@@ -348,9 +351,17 @@ describe('DataSync — the run a write is part of', () => {
           })),
         ],
       });
+      const asked = vi.fn(
+        async () => new Map([[REQUIRED, { values: takes ?? LISTED, defaultValue: null }]]),
+      );
       return {
         sent,
-        sync: new DataSync({ ...deps(insert), describeTargetFields: async () => target }),
+        asked,
+        sync: new DataSync({
+          ...deps(insert),
+          describeTargetFields: async () => target,
+          ...(takes ? { refusalReads: { recordTypePicklists: asked } } : {}),
+        }),
       };
     };
     const leftOut = (field: string, rows = 1) => ({
@@ -410,6 +421,35 @@ describe('DataSync — the run a write is part of', () => {
         rows: 1,
         fields: [leftOut('Tier__c'), { ...leftOut(REQUIRED), replacedWith: 'Low' }],
       });
+    });
+
+    it('writes the first value the record type takes there, not the first of the list, read once', async () => {
+      // The type takes the second of the list alone: given the first, which it
+      // refuses as it did the row's own, the row stayed out.
+      const { sent, asked, sync } = into(
+        [REQUIRED],
+        (row, lists) =>
+          row[REQUIRED] === 'Low'
+            ? refusal(LIST, 'not for this record type: Low', REQUIRED)
+            : answerOf(row, lists),
+        ['High'],
+      );
+
+      const result = await sync.sync(objectConfig(), [
+        { LastName: 'Roe', [REQUIRED]: 'Low' },
+        { LastName: 'Poe', [REQUIRED]: 'Unheard of' },
+      ]);
+
+      expect(result).toMatchObject({ success: 2, failed: 0, errors: [] });
+      expect(sent.at(-1)).toEqual([
+        { LastName: 'Roe', [REQUIRED]: 'High' },
+        { LastName: 'Poe', [REQUIRED]: 'High' },
+      ]);
+      expect(asked.mock.calls).toEqual([['Contact', undefined]]);
+      expect(result.writtenWithoutFields?.fields.map((f) => [f.rows, f.replacedWith])).toEqual([
+        [1, 'High'],
+        [1, 'High'],
+      ]);
     });
 
     it('leaves refused, in the target’s last words, a row it takes with no value of the list, nor without one', async () => {

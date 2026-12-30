@@ -53,6 +53,25 @@ describe('the fields a clone’s records went without, in lines', () => {
     expect(notes.join()).not.toMatch(/Private|005/);
   });
 
+  it('tells a field that went in with the first value of its list from one left empty', () => {
+    const writtenWithoutFields = writtenWithoutFieldsSchema.parse([
+      {
+        objectApiName: 'Account',
+        rows: 5,
+        fields: [
+          { ...refused('Kind__c', 'restricted-picklist', 2, 'Private'), replacedWith: 'Low' },
+          { ...refused('Kind__c', 'restricted-picklist', 1, 'Private'), replacedWith: 'High' },
+          refused('Tier__c', 'restricted-picklist', 2, 'Private'),
+        ],
+      },
+    ]);
+
+    expect(fieldsLeftEmptyNotes({ writtenWithoutFields }, false)).toEqual([
+      `Account: written with the first value of its list in Kind__c on 3 rows: a restricted picklist refused its value${MESSAGE}`,
+      `Account: written without Tier__c on 2 rows: a restricted picklist refused its value${MESSAGE}`,
+    ]);
+  });
+
   it('names a lookup once when a filter refused some of its rows as they went in, and others once every record was there', () => {
     const left = {
       writtenWithoutFields: writtenWithoutFieldsSchema.parse([

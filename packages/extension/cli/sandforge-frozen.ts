@@ -2294,6 +2294,7 @@ export function messageLines(
               reason: string;
               rows: number;
               replacedWith?: string;
+              firstOfList?: true;
               otherForm?: true;
             }>;
           };
@@ -2432,12 +2433,16 @@ export function messageLines(
           `written again ${how} a field the target refused (${written.length} object(s)):`,
         );
         for (const { objectApiName, fields } of written) {
-          for (const { field, refusedBy, reason, rows, replacedWith, otherForm } of fields) {
+          for (const refused of fields) {
+            const { field, refusedBy, reason, rows, replacedWith, otherForm } = refused;
             const instead = otherForm
               ? ' — written in another form that reaches no one'
               : replacedWith === undefined
                 ? ''
-                : ` — written with "${replacedWith}", as its picklist rule declares`;
+                : ` — written with "${replacedWith}", ` +
+                  (refused.firstOfList
+                    ? 'the first value of its list'
+                    : 'as its picklist rule declares');
             lines.push(
               `  ${objectApiName}.${field}  ${rows} record(s) — ${REFUSED_IT[refusedBy ?? 'validation-rule']}${instead} — ${reason}`,
             );

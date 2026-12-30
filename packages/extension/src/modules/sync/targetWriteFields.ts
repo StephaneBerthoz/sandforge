@@ -19,6 +19,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { KeyPrefixesRead } from '../../core/common/keyPrefixes.js';
 import { checkboxLabelOf } from '../forge/describeBounds.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
+import type { ListedField } from '../forge/stages/requiredLists.js';
 import { isNotFound } from '../forge/ForgeMetadataDiff.js';
 import { selectedFieldsOf } from '../migration/sfdmuQuery.js';
 import { MOVES_ITS_SOURCE } from './FieldMapping.js';
@@ -102,11 +103,12 @@ export interface TargetWriteFields {
    */
   undeletable?: false;
   /**
-   * Of each restricted picklist the target requires of a record it creates and
-   * gives no value of itself, the first value its list takes: what a record
-   * goes in with when the list refuses its own. Absent when there is none.
+   * Each restricted picklist the target requires of a record it creates and
+   * gives no value of itself, with the values its list takes: a record whose
+   * own the list refuses goes in with one of them (`requiredLists.ts`). Absent
+   * when there is none.
    */
-  firstOfRequiredList?: ReadonlyMap<string, string>;
+  requiredLists?: ReadonlyMap<string, ListedField>;
   /**
    * Of each restricted picklist the target may be sent, the values its list
    * takes: a value it holds in another case is sent as it spells it. Absent
@@ -145,6 +147,7 @@ interface DescribedField {
   restrictedPicklist?: boolean;
   /** As the org describes them, or the values in use alone, as a `FieldInfo` holds them. */
   picklistValues?: ReadonlyArray<string | { value: string; active?: boolean }> | null;
+  controllerName?: string | null;
 }
 
 /** A count the describe gives, when it gives a positive one. */
@@ -185,12 +188,12 @@ function fieldInfoOf(field: DescribedField, set: boolean): FieldInfo {
   };
 }
 
-/** See {@link TargetWriteFields.listedValues} and {@link TargetWriteFields.firstOfRequiredList}. */
+/** See {@link TargetWriteFields.listedValues} and {@link TargetWriteFields.requiredLists}. */
 function restrictedListsOf(
   fields: readonly DescribedField[],
-): Pick<TargetWriteFields, 'firstOfRequiredList' | 'listedValues'> {
+): Pick<TargetWriteFields, 'requiredLists' | 'listedValues'> {
   const lists = new Map<string, ReadonlySet<string>>();
-  const first = new Map<string, string>();
+  const required = new Map<string, ListedField>();
   for (const field of fields) {
     if (field.restrictedPicklist !== true) continue;
     if (field.createable !== true && field.updateable !== true) continue;
@@ -200,11 +203,17 @@ function restrictedListsOf(
     if (listed.length === 0) continue;
     lists.set(field.name, new Set(listed));
     if (field.createable !== true || field.nillable !== false) continue;
-    if (field.defaultedOnCreate !== true) first.set(field.name, listed[0]);
+    if (field.defaultedOnCreate === true) continue;
+    const { name, controllerName } = field;
+    required.set(name, {
+      name,
+      picklistValues: listed,
+      ...(controllerName ? { controllerName } : {}),
+    });
   }
   return {
     ...(lists.size > 0 ? { listedValues: lists } : {}),
-    ...(first.size > 0 ? { firstOfRequiredList: first } : {}),
+    ...(required.size > 0 ? { requiredLists: required } : {}),
   };
 }
 

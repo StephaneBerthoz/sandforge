@@ -112,6 +112,7 @@ import {
   type RefusedRow,
 } from './refusingRules.js';
 import { refusalReadsIn } from './refusalReads.js';
+import { RequiredLists, asLastLeft, givenIn, type RefusedForAList } from './requiredLists.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import {
   contactPointsDrawn,
@@ -445,6 +446,9 @@ export class OrphanExpander {
 
   /** The validation rules of the target that refused a parent on none of its contact points. */
   private refusingRules: RefusingRules | undefined;
+
+  /** What the record types of the target take of the lists it requires a value of. */
+  private requiredLists: RequiredLists | undefined;
 
   constructor(
     private readonly deps: Pick<
@@ -911,7 +915,7 @@ export class OrphanExpander {
       ...(input.contactPoints ? { fieldOf: unreachableFieldsOf(fields, rename) } : {}),
       required: requiredFieldsOf(targetSets?.fields ?? []),
     });
-    const leftOut = refusals.flatMap((refusal) => refusal.leftOut);
+    const leftOut = asLastLeft(refusals.flatMap((refusal) => refusal.leftOut));
     if (!written) {
       if (refusals.length === 0) return null;
       return { refused: ['No result returned for record', ...sentAgainNotes(refusals)] };
@@ -1117,6 +1121,24 @@ export class OrphanExpander {
     let note: string | undefined;
     while (answer.written && !answer.written.success) {
       const { inactiveOwner, mayBeEmpty } = how;
+      // Refused for want of a value it went without: with one its record type
+      // takes, as a row of the run goes (`requiredLists.ts`).
+      const left = refusals.flatMap(({ leftOut }) => leftOut);
+      const { errors, errorDetails } = answer.written;
+      const forAList: RefusedForAList = {
+        details: errorDetails?.length === errors.length ? errorDetails : undefined,
+        payload: sent,
+        left,
+      };
+      this.requiredLists ??= new RequiredLists(refusalReadsIn(this.deps, input.targetOrgId));
+      await this.requiredLists.load(objectName, [forAList]);
+      const given = this.requiredLists.inTheirPlace(objectName, forAList, (f) => payload[f]);
+      if (given) {
+        refusals.push({ errors, leftOut: given, formed: [] });
+        sent = { ...sent, ...givenIn(given) };
+        answer = await this.insertParent(input, objectName, sourceRecordId, sent);
+        continue;
+      }
       const refused = await this.asRefused(
         input.targetOrgId,
         objectName,
@@ -1160,11 +1182,7 @@ export class OrphanExpander {
       answer = await this.insertParent(input, objectName, sourceRecordId, sent);
     }
     const forms = how.fieldOf
-      ? formsOutcome(
-          tried,
-          refusals.flatMap(({ leftOut }) => leftOut),
-          how.fieldOf,
-        )
+      ? formsOutcome(tried, asLastLeft(refusals.flatMap(({ leftOut }) => leftOut)), how.fieldOf)
       : [];
     return { ...answer, sent, refusals, forms, ...(note !== undefined ? { note } : {}) };
   }

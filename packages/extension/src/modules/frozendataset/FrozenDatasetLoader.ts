@@ -112,6 +112,7 @@ import {
 import { ChangedBefore } from '../forge/changedBefore.js';
 import type { RefusalReads } from '../forge/stages/refusalReads.js';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
+import { RequiredLists } from '../forge/stages/requiredLists.js';
 import {
   errorsOfTheRefused,
   howSentAgain,
@@ -1421,6 +1422,7 @@ export class FrozenDatasetLoader {
   private readonly config: FrozenLoadConfig;
   /** The validation rules of the target that refuse the load's records, read when one does. */
   private readonly refusingRules: RefusingRules;
+  private readonly requiredLists: RequiredLists;
   private readonly sasGuard: SasPathGuard;
   /**
    * Where the load under way keeps what it creates, a batch at a time, until
@@ -1443,6 +1445,7 @@ export class FrozenDatasetLoader {
   constructor(private readonly deps: FrozenDatasetLoaderDeps) {
     this.config = deps.config ?? {};
     this.refusingRules = new RefusingRules(deps.refusalReads);
+    this.requiredLists = new RequiredLists(deps.refusalReads);
     this.sasGuard = deps.sasGuard ?? new SasPathGuard();
   }
 
@@ -5665,6 +5668,7 @@ export class FrozenDatasetLoader {
         });
       }
     };
+    const firstSent = new Map(refused.map((row) => [row.referenceId, row.payload]));
     // A write a round, until each record is in or has nothing left to go again with.
     while (refused.length > 0) {
       const { again, failed } = await recordsSentAgain(refused, {
@@ -5673,6 +5677,8 @@ export class FrozenDatasetLoader {
         fields: async () =>
           (await this.deps.orgAccess.describe(options.orgId, objectApiName)).fields,
         picklistRuleFor: (field) => this.picklistRuleFor(objectApiName, field),
+        lists: this.requiredLists,
+        firstSent: (referenceId, field) => firstSent.get(referenceId)?.[field],
       });
       result.failed.push(...failed.map((record) => ({ objectApiName, ...record })));
       refused = [];

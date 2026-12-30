@@ -2908,6 +2908,14 @@ describe('messageLines', () => {
                     reason: 'INVALID_EMAIL_ADDRESS: invalid email address: <value>',
                     rows: 1,
                   },
+                  {
+                    field: 'Kind__c',
+                    refusedBy: 'restricted-picklist',
+                    reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Odd',
+                    rows: 1,
+                    replacedWith: 'Low',
+                    firstOfList: true,
+                  },
                 ],
               },
             },
@@ -2934,6 +2942,8 @@ describe('messageLines', () => {
         '"Silver", as its picklist rule declares — INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Gold',
       '  Account.Email__c  1 record(s) — a validation rule refused it — written in another form ' +
         'that reaches no one — FIELD_CUSTOM_VALIDATION_EXCEPTION: Not this address',
+      '  Account.Kind__c  1 record(s) — a restricted picklist refused its value — written with ' +
+        '"Low", the first value of its list — INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Odd',
       'pass 2: 0 resolved, 0 unresolved',
     ]);
   });

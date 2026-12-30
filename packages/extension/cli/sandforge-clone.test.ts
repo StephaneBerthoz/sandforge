@@ -1655,6 +1655,13 @@ describe('sandforge-clone summary', () => {
           },
           // Recorded before a picklist's refusal was written again: a rule's.
           { field: 'Email', reason: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Bad mail', rows: 1 },
+          {
+            field: 'Kind__c',
+            refusedBy: 'restricted-picklist' as const,
+            reason: 'bad value for restricted picklist field: Odd',
+            rows: 1,
+            replacedWith: 'Low',
+          },
         ],
       },
     ];
@@ -1670,6 +1677,8 @@ describe('sandforge-clone summary', () => {
         '  Contact.Preferred_Account__c  1 record(s) — a lookup filter refused the record it ' +
           'names — FIELD_FILTER_VALIDATION_EXCEPTION: Value does not exist',
         '  Contact.Email  1 record(s) — a validation rule refused it — FIELD_CUSTOM_VALIDATION_EXCEPTION: Bad mail',
+        '  Contact.Kind__c  1 record(s) — a restricted picklist refused its value — written with ' +
+          '"Low", the first value of its list — bad value for restricted picklist field: Odd',
       ]),
     );
     expect(jsonResult(summary({ writtenWithoutFields })).writtenWithoutFields).toEqual(

@@ -793,11 +793,22 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
         '|--------|-------|---------|------------|---------|',
       );
       for (const { objectApiName, fields } of writtenWithoutFields) {
-        for (const { field, refusedBy = 'validation-rule', reason, rows: count } of fields) {
+        for (const refused of fields) {
+          const {
+            field,
+            refusedBy = 'validation-rule',
+            reason,
+            rows: count,
+            replacedWith,
+          } = refused;
+          const said =
+            replacedWith === undefined
+              ? field
+              : `${field}, written with "${replacedWith}", the first value of its list`;
           lines.push(
             // The refusal is the org's message: a line break or a `|` in it
             // broke the row.
-            `| ${objectApiName} | ${field} | ${String(count)} | ${REFUSED_BY_REPORT[refusedBy]} | ${reportCell(reason)} |`,
+            `| ${objectApiName} | ${reportCell(said)} | ${String(count)} | ${REFUSED_BY_REPORT[refusedBy]} | ${reportCell(reason)} |`,
           );
         }
       }
@@ -2055,16 +2066,20 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             <p className="mt-0.5">{t('runResults.writtenWithoutFields.hint')}</p>
             <ul className="mt-1 space-y-0.5">
               {writtenWithoutFields.flatMap(({ objectApiName, fields }) =>
-                fields.map(({ field, refusedBy = 'validation-rule', reason, rows }) => (
-                  <li
-                    key={`${objectApiName}.${field}\u0000${reason}`}
-                    data-testid="forge-results-written-without-row"
-                  >
-                    <span className="font-mono text-text-primary">{`${objectApiName}.${field}`}</span>
-                    {` — ${t('common.recordCount', { count: rows })} — ${t(REFUSED_BY_KEYS[refusedBy])} — `}
-                    <span className="font-mono">{reason}</span>
-                  </li>
-                )),
+                fields.map(
+                  ({ field, refusedBy = 'validation-rule', reason, rows, replacedWith }) => (
+                    <li
+                      key={`${objectApiName}.${field}\u0000${reason}\u0000${replacedWith ?? ''}`}
+                      data-testid="forge-results-written-without-row"
+                    >
+                      <span className="font-mono text-text-primary">{`${objectApiName}.${field}`}</span>
+                      {` — ${t('common.recordCount', { count: rows })} — ${t(REFUSED_BY_KEYS[refusedBy])} — `}
+                      {replacedWith !== undefined &&
+                        `${t('runResults.writtenWithoutFields.withFirstOfList', { value: replacedWith })} — `}
+                      <span className="font-mono">{reason}</span>
+                    </li>
+                  ),
+                ),
               )}
             </ul>
           </div>
