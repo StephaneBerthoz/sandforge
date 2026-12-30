@@ -1568,6 +1568,48 @@ describe('DataOpsComplianceHandler', () => {
     });
   });
 
+  it('answers, of each object, what it deleted before the org ended its session at the last call', async () => {
+    const CASE = '500000000000001AAA';
+    org.conn.describe = vi.fn(async (name = 'Contact') => ({ ...contactDescribe, name }));
+    org.query.mockImplementation(async (soql) => ({
+      totalSize: 1,
+      records: [soql.includes(' FROM Case') ? { ...janeRecord, Id: CASE } : janeRecord],
+    }));
+    await handler.handle(
+      request('dataops:dsr:search', { orgId: 'org-1', objects: ['Case', 'Contact'], email: JANE }),
+    );
+    const { requestId } = answer<SubjectSearchResult>('dataops:dsr:search:response');
+    const taken = org.destroy.getMockImplementation()!;
+    org.destroy
+      .mockImplementationOnce(taken)
+      .mockRejectedValue(new Error('INVALID_SESSION_ID: Session expired or invalid'));
+
+    await handler.handle(
+      request('dataops:dsr:erase', {
+        orgId: 'org-1',
+        requestId,
+        mode: 'delete',
+        records: [
+          { objectApiName: 'Case', ids: [CASE] },
+          { objectApiName: 'Contact', ids: [janeRecord.Id] },
+        ],
+        dryRun: false,
+      }),
+    );
+
+    expect(posted().some((message) => message.type === 'dataops:error')).toBe(false);
+    expect(answer<{ outcome: unknown }>('dataops:dsr:erase:response').outcome).toMatchObject({
+      status: 'partial',
+      done: 1,
+      failed: 1,
+      objects: [
+        { objectApiName: 'Case', done: 1, failed: 0 },
+        { objectApiName: 'Contact', done: 0, failed: 1 },
+      ],
+      errors: [{ objectApiName: 'Contact', message: expect.stringContaining('Session expired') }],
+    });
+  });
+
   it('lists the log, the newest request first', async () => {
     const first = await searchJane();
     const second = await searchJane();

@@ -251,6 +251,34 @@ describe('DataOpsCleanupHandler', () => {
     });
   });
 
+  it('answers with what it had deleted when the org ends its session at the last call', async () => {
+    const LONG_AGO = { LastModifiedDate: '2020-01-01T08:00:00.000+0000', LastModifiedById: USER };
+    const many = Array.from({ length: 250 }, (_, at) => `001${String(at).padStart(12, '0')}AAA`);
+    const answers = org.query.getMockImplementation()!;
+    org.query.mockImplementation(async (soql) => {
+      if (soql.startsWith('SELECT Id, LastModifiedDate')) {
+        const asked = many.filter((id) => !soql.includes(' IN ') || soql.includes(id));
+        return { totalSize: asked.length, records: asked.map((Id) => ({ Id, ...LONG_AGO })) };
+      }
+      return answers(soql);
+    });
+    const taken = org.destroy.getMockImplementation()!;
+    org.destroy
+      .mockImplementationOnce(taken)
+      .mockRejectedValue(new Error('INVALID_SESSION_ID: Session expired or invalid'));
+
+    await handler.handle(deleteStale(false));
+
+    expect(org.destroy.mock.calls.map(([ids]) => ids.length)).toEqual([200, 50]);
+    expect(answer('dataops:error')).toBeUndefined();
+    expect(answer<{ outcome: unknown }>('dataops:cleanup:delete:response').outcome).toMatchObject({
+      status: 'partial',
+      done: 200,
+      failed: 50,
+      errors: [{ objectApiName: 'Account', message: expect.stringContaining('Session expired') }],
+    });
+  });
+
   it('leaves a record someone edited since the recommendation was read, and says so', async () => {
     org.edited.by = COLLEAGUE;
 
