@@ -214,6 +214,28 @@ describe('DatasetNames', () => {
     expect(descriptionOf(held).text).toMatch(/^\[REDACTED\].* called\.$/);
   });
 
+  it('writes over two words that are a name as often, and leaves them where the sentence says the words', () => {
+    const naming = (FirstName: string, LastName: string): PeopleOfADataset => ({
+      named: [{ objectApiName: 'Contact', rows: [{ Id: ROSE, FirstName, LastName }] }],
+      notRead: [],
+    });
+    for (const [first, last, text] of [
+      ['Sandy', 'Fields', 'Complaint against sandy fields'],
+      ['Heather', 'Brooks', 'when heather brooks the manager called, we agreed'],
+      ['Rose', 'Waters', 'Attendees: John Smith, waters rose, Paul Roy'],
+      ['Rose', 'Waters', '<p>Rose waters, directrice</p>'],
+    ]) {
+      const said = descriptionOf(datasetOf({ Case: [aCase(text)] }, naming(first, last)));
+      expect(said.text, text).not.toMatch(new RegExp(`${first} ${last}|${last} ${first}`, 'i'));
+      expect(said.report.passed, text).toBe(true);
+    }
+    for (const text of ['the waters rose by 3 cm', '<p>the waters rose</p>']) {
+      const said = descriptionOf(datasetOf({ Case: [aCase(text)] }, naming('Rose', 'Waters')));
+      expect(said.text).toBe(text);
+      expect(said.report.passed, text).toBe(true);
+    }
+  });
+
   it('makes up a name for someone it does not hold, the same wherever the salt meets it, unless the rules keep theirs', () => {
     const extracted = datasetOf({ Case: [aCase('Parcel of Astrid Lindqvist.')] }, LEFT_OUT);
     const first = String(pseudonymizer.pseudonymize('firstName', 'Astrid'));

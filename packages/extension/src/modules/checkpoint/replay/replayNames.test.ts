@@ -63,6 +63,20 @@ describe('replayNamesOf', () => {
     );
   });
 
+  it('finds two words that are a name as often, but where the sentence says the words', () => {
+    const rose = (FirstName: string, LastName: string): ReplayNamed => ({
+      ...CONTACT,
+      records: [{ referenceId: key('Contact', fakeId('003', 2)), fields: { FirstName, LastName } }],
+    });
+    const found = (first: string, last: string, text: string): string[] => {
+      const names = replayNamesOf(anonymizer, [NOTE, rose(first, last)])(NOTE)(0);
+      return (names?.foundIn(text, []) ?? []).map(({ start, end }) => text.slice(start, end));
+    };
+    expect(found('Rose', 'Waters', 'the waters rose by 3 cm')).toEqual([]);
+    expect(found('Rose', 'Waters', 'New customer waters rose')).toEqual(['waters rose']);
+    expect(found('Sandy', 'Fields', 'Complaint against sandy fields')).toEqual(['sandy fields']);
+  });
+
   it('finds a last name alone in the text of a record that points at its person, and after a title in any', () => {
     const found = (object: ReplayNamed, text: string): string[] =>
       (namesOf(object)(0)?.foundIn(text, []) ?? []).map(({ start, end }) => text.slice(start, end));
