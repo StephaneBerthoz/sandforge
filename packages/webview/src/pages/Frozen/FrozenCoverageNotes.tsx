@@ -9,8 +9,8 @@ import type {
   FrozenRootsNotRead,
   FrozenValuesNotKept,
 } from '@sandforge/shared';
-import { isCalendarObject } from '../../utils/calendarRows';
 import { formatNumber } from '../../utils/formatters';
+import { isOfACalendar } from './calendarLeftOut';
 import { fieldsCounted } from './fieldsCounted';
 
 /** Props for {@link FrozenCoverageNotes}. */
@@ -140,7 +140,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
       )}
       {(['leftToThePlatform', 'calendarLeftOut'] as const).map((key) => {
         const left = leftToThePlatform.filter(
-          (l) => isCalendarObject(l.objectApiName) === (key === 'calendarLeftOut'),
+          (l) => isOfACalendar(l) === (key === 'calendarLeftOut'),
         );
         return left.length > 0 ? (
           <li key={key} className="text-[11px] text-text-secondary">

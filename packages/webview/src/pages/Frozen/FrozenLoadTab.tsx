@@ -62,7 +62,7 @@ import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { AdminCopy } from '../../components/ui/AdminCopy';
 import { objectAdminText, type ObjectAdminStep } from '../../utils/objectAdminText';
 import { FrozenLoadEmails } from './FrozenLoadEmails';
-import { isCalendarObject } from '../../utils/calendarRows';
+import { isOfACalendar } from './calendarLeftOut';
 import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
 import { FrozenLoadAutomation } from './FrozenLoadAutomation';
 import { FrozenKeptUnderDeactivated } from './FrozenKeptUnderDeactivated';
@@ -821,11 +821,9 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   const lostWithTheirRecord = unresolved.filter((link) => link.cause === 'record-not-loaded');
   /** Of the records left out, but for the relations of emails whose address their email does not hold, which nothing writes. */
   const writtenByThePlatform = (loadReport?.leftToThePlatform ?? []).filter(
-    ({ untied, objectApiName }) => untied !== 'address' && !isCalendarObject(objectApiName),
+    (left) => left.untied !== 'address' && !isOfACalendar(left),
   );
-  const calendarLeftOut = (loadReport?.leftToThePlatform ?? []).filter(({ objectApiName }) =>
-    isCalendarObject(objectApiName),
-  );
+  const calendarLeftOut = (loadReport?.leftToThePlatform ?? []).filter(isOfACalendar);
 
   const reasonColumns = [
     { key: 'object', header: t('frozen.control.object'), sortable: true },
