@@ -2,6 +2,7 @@ import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink } from 'lucide-react';
 import {
+  AUTO_PERSONAL_TEMPLATE_ID,
   FIELDS_NOT_RECORDED,
   NOT_ON_THIS_MACHINE,
   type DataOpsAnonymizeVerifyExportResponse,
@@ -143,16 +144,14 @@ export const VerificationResult: React.FC<{
         data-testid="masking-verify-verdict"
         data-verdict={found.verdict}
       >
-        {clone
-          ? t(
-              // Whose name a text keeps was looked for nowhere: a user's is said apart.
-              found.verdict === 'clean' && found.ownersKept
-                ? 'dataops.verify.clone.verdict.cleanOwnersKept'
-                : `dataops.verify.clone.verdict.${found.verdict}`,
-            )
-          : found.verdict === 'clean' && resumeLeft
-            ? t('dataops.verify.verdict.cleanMasked')
-            : t(`dataops.verify.verdict.${found.verdict}`)}
+        {/* Whose name a text keeps was looked for nowhere: a user's is said apart. */}
+        {clone && found.verdict === 'clean' && found.ownersKept
+          ? t('dataops.verify.clone.verdict.cleanOwnersKept')
+          : clone
+            ? t(`dataops.verify.clone.verdict.${found.verdict}`)
+            : found.verdict === 'clean' && resumeLeft
+              ? t('dataops.verify.verdict.cleanMasked')
+              : t(`dataops.verify.verdict.${found.verdict}`)}
       </p>
       {found.recognizedSince && (
         <p className="text-status-warning" data-testid="masking-verify-not-masked">
@@ -167,7 +166,9 @@ export const VerificationResult: React.FC<{
       <p className="text-text-secondary" data-testid="masking-verify-cannot-see">
         {t(
           !clone
-            ? 'dataops.verify.cannotSee'
+            ? found.template?.id === AUTO_PERSONAL_TEMPLATE_ID
+              ? 'dataops.verify.cannotSeeAutomatic'
+              : 'dataops.verify.cannotSee'
             : found.anonymizationMode === 'everything'
               ? 'dataops.verify.clone.cannotSee'
               : 'dataops.verify.clone.cannotSeeStandard',

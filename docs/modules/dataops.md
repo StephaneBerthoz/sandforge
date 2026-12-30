@@ -2142,7 +2142,8 @@ those values. It writes nothing.
   all it left. Every value compared still there says the run wrote nothing, or
   the backup was restored since. Whatever the verdict, a line beside it says
   what a verification cannot see: in a text, the name of someone the masking
-  did not mask, and a first or a last name alone of someone the record is not
+  did not mask -- and, of the automatic template, that no record it masked
+  points at --, and a first or a last name alone of someone the record is not
   about, "Roy called" on another customer's case, but for a last name after a
   title
 - **Bounded, and said.** A verification sends at most 1,000 requests, or

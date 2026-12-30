@@ -365,8 +365,15 @@ describe('cannotSeeWords', () => {
     );
     expect(cannotSeeWords({ from: 'slices' })).toBe(cannotSeeWords({ from: 'snapshot' }));
     const copied = 'the name of someone the run did not copy.';
+    // Whom the records point at is looked for by the automatic template, and in the mode everything.
+    const template = { id: 'tpl-auto-personal', name: 'Recognized personal fields (automatic)' };
+    expect(cannotSeeWords({ from: 'snapshot', template })).toBe(
+      `This verification cannot see, in a text, ${alone}the name of someone this masking did not ` +
+        'mask and no record it masked points at.',
+    );
     expect(cannotSeeWords({ from: 'clone', anonymizationMode: 'everything' })).toBe(
-      `This verification cannot see, in a text, ${alone}${copied}`,
+      `This verification cannot see, in a text, ${alone}the name of someone the run did not copy ` +
+        'and no record it copied points at.',
     );
     for (const anonymizationMode of ['standard', undefined] as const) {
       expect(cannotSeeWords({ from: 'clone', anonymizationMode })).toBe(

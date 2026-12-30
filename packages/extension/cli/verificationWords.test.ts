@@ -237,7 +237,8 @@ describe('a verification read back', () => {
       'a first or a last name alone of someone the record is not about (but for a last name ' +
       'after a title), nor ';
     expect(verificationLines({ ...clone, anonymizationMode: 'everything' }).at(-2)).toBe(
-      `  This verification cannot see, in a text, ${alone}${unseen}`,
+      `  This verification cannot see, in a text, ${alone}the name of someone the run did not copy ` +
+        'and no record it copied points at.',
     );
     expect(verificationLines(VERIFICATION).at(-2)).toBe(
       `  This verification cannot see, in a text, ${alone}the name of someone this masking did not mask.`,

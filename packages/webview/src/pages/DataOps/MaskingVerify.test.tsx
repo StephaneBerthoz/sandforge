@@ -141,6 +141,16 @@ describe('MaskingVerify', () => {
     );
   });
 
+  it('says that the automatic template’s verification looks for the people the masked records point at', () => {
+    const template = { id: 'tpl-auto-personal', name: 'Recognized personal fields (automatic)' };
+    verify = { ...idle(), data: found({ verdict: 'clean', template }) };
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    expect(screen.getByTestId('masking-verify-cannot-see').textContent).toMatch(
+      / nor the name of someone this masking did not mask and no record it masked points at\.$/,
+    );
+  });
+
   it('lists the words that may be a name under a clean verdict, why, and opens the records', () => {
     const task = '00T000000000001AAA';
     verify = {

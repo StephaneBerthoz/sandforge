@@ -280,20 +280,30 @@ export function verdictWordsOf(
  * copy keeps a personal value" was attested of copies whose texts named
  * someone the run did not copy, or called someone else's contact by their last
  * name alone, which is looked for after a title and in the texts about them;
- * in the mode `standard`, anyone so.
+ * in the mode `standard`, anyone so. Of a run in the mode `everything` and of
+ * a masking by the automatic template, the people the records point at are
+ * looked for too, copied or masked or not.
  */
 export function cannotSeeWords({
   from,
   anonymizationMode,
-}: Pick<MaskingVerification, 'from' | 'anonymizationMode'>): string {
+  template,
+}: Pick<MaskingVerification, 'from' | 'anonymizationMode'> &
+  Partial<Pick<MaskingVerification, 'template'>>): string {
   const clone = from === 'clone';
+  const [who, itsRecords] = clone
+    ? ['the run did not copy', 'copied']
+    : ['this masking did not mask', 'masked'];
+  const readsWhomTheyPointAt = clone
+    ? anonymizationMode === 'everything'
+    : template?.id === AUTO_PERSONAL_TEMPLATE_ID;
   const whose =
     clone && anonymizationMode !== 'everything'
       ? ''
       : ' of someone the record is not about (but for a last name after a title)';
   return (
     `This verification cannot see, in a text, a first or a last name alone${whose}, nor the name ` +
-    `of someone ${clone ? 'the run did not copy' : 'this masking did not mask'}.`
+    `of someone ${who}${readsWhomTheyPointAt ? ` and no record it ${itsRecords} points at` : ''}.`
   );
 }
 
