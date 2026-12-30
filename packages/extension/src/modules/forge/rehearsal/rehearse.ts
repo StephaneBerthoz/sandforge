@@ -18,8 +18,10 @@ import {
   unreachableFieldsOf,
   type DescribedContactPoint,
 } from '../stages/ContactPointNeutralizer.js';
-import { holdsSomethingUnreachable } from '../stages/contactPointForms.js';
+import { holdsSomethingUnreachable, requiredFieldsOf } from '../stages/contactPointForms.js';
+import type { RefusalReads } from '../stages/refusalReads.js';
 import { RefusingRules } from '../stages/refusingRules.js';
+import { RequiredLists } from '../stages/requiredLists.js';
 import { recordTypesNamed, withSameDeveloperName } from '../stages/SimulationGaps.js';
 import {
   NO_KEY_PREFIX,
@@ -138,15 +140,21 @@ export interface RehearsalDeps {
   /**
    * The target's fields of an object, from the describe the run holds: what
    * says why a restricted picklist refused a value — the field does not hold
-   * it, or the record type does not select it — and whether a record a rule
-   * refused for an address goes in without it. Optional: without it, the
-   * refusal says neither.
+   * it, or the record type does not select it —, whether the field is one the
+   * target requires, and whether a record a rule refused for an address goes
+   * in without it. Optional: without it, the refusal says none of these.
    */
   targetFields?: (
     objectApiName: string,
   ) => Promise<
     ReadonlyArray<DescribedContactPoint & { picklistValues?: string[]; controllerName?: string }>
   >;
+  /**
+   * What a record type of the target takes of an object's lists: the value the
+   * run writes in a field the target requires, in place of one it refused.
+   * Optional: without it, the first of the field's own list.
+   */
+  recordTypePicklists?: RefusalReads['recordTypePicklists'];
   /**
    * Ask the target: the price it holds of a product in a price book, or the
    * selling model of the same terms, which it refuses another of without
@@ -254,15 +262,18 @@ async function rulesRefusing(
  */
 async function picklistsRefused(
   refused: readonly RefusedRow[],
-  deps: Pick<RehearsalDeps, 'targetFields'>,
+  deps: Pick<RehearsalDeps, 'targetFields' | 'recordTypePicklists'>,
 ): Promise<TargetPicklists> {
   const named = new Map<string, Set<string>>();
+  const rowsOf = new Map<string, Array<Readonly<Record<string, unknown>>>>();
+  const lists = new RequiredLists(deps);
   for (const { row, errors, onUpdate } of refused) {
     if (onUpdate) continue;
     for (const error of errors) {
       const field = error.fields[0];
       if (error.statusCode !== RESTRICTED_PICKLIST_REFUSAL || field === undefined) continue;
       named.set(row.objectApiName, (named.get(row.objectApiName) ?? new Set()).add(field));
+      rowsOf.set(row.objectApiName, [...(rowsOf.get(row.objectApiName) ?? []), row.fields]);
     }
   }
   const picklists = new Map<string, Map<string, TargetPicklist>>();
@@ -276,11 +287,19 @@ async function picklistsRefused(
       continue;
     }
     const ofObject = new Map<string, TargetPicklist>();
+    const required = requiredFieldsOf(described);
+    if ([...fields].some((name) => required.has(name.toLowerCase()))) {
+      await lists.readFor(objectApiName, rowsOf.get(objectApiName) ?? [], described);
+    }
     for (const field of described) {
-      if (!fields.has(field.name) || !field.picklistValues) continue;
-      ofObject.set(field.name, {
+      const { name } = field;
+      if (!fields.has(name) || !field.picklistValues) continue;
+      ofObject.set(name, {
         values: field.picklistValues,
         ...(field.controllerName ? { controllerName: field.controllerName } : {}),
+        ...(required.has(name.toLowerCase())
+          ? { insteadIn: (row) => lists.valueFor(objectApiName, row, name, row[name]) }
+          : {}),
       });
     }
     picklists.set(objectApiName, ofObject);

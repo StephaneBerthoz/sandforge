@@ -316,6 +316,12 @@ function fieldsIn(gap: ForgeGap): string[] {
 export interface TargetPicklist {
   values: readonly string[];
   controllerName?: string;
+  /**
+   * Set of a field the target requires of a record it creates: what a run
+   * writes there in place of the value the target refused of a row
+   * (`requiredLists.ts`), undefined when its record type takes no other.
+   */
+  insteadIn?: (fields: Readonly<Record<string, unknown>>) => string | undefined;
 }
 
 /** The target's picklist fields an object's refused rows name, by object then field. */
@@ -489,6 +495,32 @@ function linkedGapOf(
   };
 }
 
+/**
+ * What the gap of a value a list refused is in a field the target requires:
+ * no record goes in without one, so the run writes the first value the
+ * record's type takes there, as a simulation says it, or the row stays out.
+ */
+function inARequiredField(
+  { writtenWithoutTheField: _never, ...detail }: NonNullable<ForgeGap['detail']>,
+  reason: string | undefined,
+  replacement: string | undefined,
+): Pick<ForgeGap, 'severity' | 'detail' | 'decisions' | 'defaultDecision'> {
+  const said = { ...detail, ...(reason !== undefined ? { reason } : {}) };
+  return replacement !== undefined
+    ? {
+        severity: 'warning',
+        detail: { ...said, replacement },
+        decisions: ['map_value', 'ignore'],
+        defaultDecision: 'map_value',
+      }
+    : {
+        severity: 'blocking',
+        detail: said,
+        decisions: ['map_value', 'exclude_object'],
+        defaultDecision: undefined,
+      };
+}
+
 /** One gap of one error of one row: rows 1, merged with the others' afterwards. */
 function gapsOfError(
   refused: RefusedRow,
@@ -562,10 +594,8 @@ function gapsOfError(
       const picklist = known.kind === 'picklist_value_refused';
       const recordType = picklist ? recordTypeOf(row, recordTypeNames) : undefined;
       const picked = picklist && typeof value === 'string' ? value : undefined;
-      const reason =
-        picked !== undefined
-          ? refusalReasonOf(picklists.get(row.objectApiName)?.get(field), picked, recordType)
-          : undefined;
+      const list = picklist ? picklists.get(row.objectApiName)?.get(field) : undefined;
+      const reason = picked !== undefined ? refusalReasonOf(list, picked, recordType) : undefined;
       return {
         id: forgeGapId(known.kind, row.objectApiName, field, recordType, picked),
         kind: known.kind,
@@ -579,6 +609,13 @@ function gapsOfError(
         detail: { ...detail(field), ...(reason !== undefined ? { reason } : {}) },
         decisions: [...known.decisions],
         ...(known.severity === 'warning' ? { defaultDecision: 'leave_empty' as const } : {}),
+        ...(list?.insteadIn
+          ? inARequiredField(
+              detail(field),
+              reason,
+              goesWithoutTheField(refused, error) ? list.insteadIn(row.fields) : undefined,
+            )
+          : {}),
       };
     });
   }

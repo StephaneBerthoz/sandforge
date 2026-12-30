@@ -1156,6 +1156,59 @@ describe('a rehearsal', () => {
   });
 });
 
+describe('a rehearsal of a value the list of a field the target requires refuses', () => {
+  const RETAIL = idOf('012000000000201');
+  const refusing: Rule = (type, record) =>
+    type === 'Account' && record['Industry'] === 'Old'
+      ? {
+          statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+          message: 'bad value for restricted picklist field: Old',
+          fields: ['Industry'],
+        }
+      : undefined;
+
+  it.each([
+    ['the target requires', { nillable: false, defaultedOnCreate: false }, 'map_value', 'New'],
+    [
+      'the target gives a default',
+      { nillable: false, defaultedOnCreate: true },
+      'leave_empty',
+      undefined,
+    ],
+    ['may be empty', { nillable: true }, 'leave_empty', undefined],
+  ])(
+    'says what a run writes there, read of its record type, for a field %s',
+    async (_field, described, defaultDecision, replacement) => {
+      const recordTypePicklists = vi.fn(
+        async () => new Map([['Industry', { values: ['New', 'Older'], defaultValue: null }]]),
+      );
+
+      const { gaps } = await rehearse(
+        deps({
+          prepare: preparing([
+            { object: 'Account', rows: [{ Name: 'A', Industry: 'Old', RecordTypeId: RETAIL }] },
+          ]),
+          composite: fakeTarget(refusing).composite,
+          targetFields: async () => [
+            {
+              name: 'Industry',
+              type: 'picklist',
+              picklistValues: ['Old', 'Older', 'New'],
+              ...described,
+            },
+          ],
+          recordTypePicklists,
+        }),
+      );
+
+      const [gap] = gaps;
+      expect(gap.defaultDecision).toBe(defaultDecision);
+      expect(gap.detail?.['replacement']).toBe(replacement);
+      expect(recordTypePicklists.mock.calls).toEqual(replacement ? [['Account', RETAIL]] : []);
+    },
+  );
+});
+
 describe("a rehearsal's refusal of a package's record type", () => {
   // The target holds its own Retail and a package's ns__Retail: a bare
   // `Retail` names its own, as the run reads a bare name, and the run applies

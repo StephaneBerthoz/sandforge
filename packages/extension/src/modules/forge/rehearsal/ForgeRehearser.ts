@@ -12,6 +12,7 @@ import type { GraphDiscoveryService } from '../GraphDiscoveryService.js';
 import type { ClassifyMet } from '../objectsMet.js';
 import type { ForgeAnonymizationMethods } from '../ForgeAnonymizer.js';
 import type { RecordTypeMapping } from '../../sync/RecordTypeMapper.js';
+import { refusalReadsIn } from '../stages/refusalReads.js';
 import { rehearsalExecutorDeps, type RehearsalWriter } from './RehearsalWriter.js';
 import { RehearsalCancelledError, rehearse, type RehearsalPlan } from './rehearse.js';
 import type { CompositeRequestBody } from './compositeCalls.js';
@@ -141,6 +142,7 @@ export class ForgeRehearser {
       recordTypeNames,
       targetRecordTypes,
       targetFields: (objectApiName) => this.deps.reads.describeFields(targetOrgId, objectApiName),
+      recordTypePicklists: refusalReadsIn(this.deps.reads, targetOrgId).recordTypePicklists,
       queryTarget: (soql) => this.deps.reads.queryRecords(targetOrgId, soql),
       ...(validationRules
         ? { validationRules: (objects) => validationRules(targetOrgId, objects) }

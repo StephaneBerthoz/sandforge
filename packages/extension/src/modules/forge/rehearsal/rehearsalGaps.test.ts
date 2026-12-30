@@ -436,6 +436,35 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
           fields: ['Origin'],
         },
       ]);
+    it('says the value a run writes in a field the target requires, and never offers to leave it empty', () => {
+      const listed = (insteadIn: () => string | undefined) =>
+        rehearsalGaps(
+          [faxRefused(onSupport)],
+          support,
+          new Map([
+            ['Case', new Map([['Origin', { values: ['Phone', 'Fax', 'Web'], insteadIn }]])],
+          ]),
+        );
+
+      const [written] = listed(() => 'Web');
+      expect(written).toMatchObject({
+        severity: 'warning',
+        detail: { reason: 'record-type', replacement: 'Web' },
+        decisions: ['map_value', 'ignore'],
+        defaultDecision: 'map_value',
+      });
+      expect(written.detail).not.toHaveProperty('writtenWithoutTheField');
+
+      // Its type takes no other: the run has nothing to write, and the row stays out.
+      const [refusedOnce] = listed(() => undefined);
+      expect(refusedOnce).toMatchObject({
+        severity: 'blocking',
+        decisions: ['map_value', 'exclude_object'],
+      });
+      expect(refusedOnce.defaultDecision).toBeUndefined();
+      expect(refusedOnce.detail).not.toHaveProperty('replacement');
+    });
+
     const support = new Map([['012000000000777', 'Support']]);
     const onSupport = { Origin: 'Fax', RecordTypeId: '012000000000777AAA' };
 

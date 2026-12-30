@@ -518,6 +518,7 @@ import {
 } from './runRefused.js';
 import { rehearsalExecutorDeps } from '../src/modules/forge/rehearsal/RehearsalWriter.js';
 import { targetRecordTypesOf } from '../src/modules/forge/rehearsal/ForgeRehearser.js';
+import { refusalReadsIn } from '../src/modules/forge/stages/refusalReads.js';
 import {
   validationRulesOf,
   writesValuesOfItsOwn,
@@ -6917,6 +6918,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         targetRecordTypes: targetRecordTypesOf(executorDeps, args.target),
         // Why a restricted picklist refused a value, as the target's describe says it.
         targetFields: (name) => executorDeps.describeFields(args.target, name),
+        recordTypePicklists: refusalReadsIn(executorDeps, args.target).recordTypePicklists,
         // The price the target holds of a product, which its refusal of another does not name.
         queryTarget: (soql) => executorDeps.queryRecords(args.target, soql),
         // The rule a validation refusal is of, from the rules the read of the
