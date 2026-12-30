@@ -407,7 +407,7 @@ describe('ForgeExecutor, an opportunity with Team Selling and Splits on', () => 
       },
     ]);
     expect(said.map((event) => event.message)).toContain(
-      'Completed OpportunityTeamMember: 0 succeeded, 1 written by the platform with their opportunity, for its owner, 1 failed, 1 of them held back for want of their parent, ' +
+      'Completed OpportunityTeamMember: 0 succeeded, 1 written by the platform with their opportunity, for its owner, 1 failed, 1 of them held back, naming a user the target has nobody for (--owners same finds one of the same username, --owner-map gives another), ' +
         "1 linked without the source's OpportunityAccessLevel: the target's record keeps its own",
     );
   });
