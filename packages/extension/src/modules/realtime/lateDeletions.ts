@@ -16,13 +16,16 @@
  * The date alone tells, no value of a record to delete being read. The
  * platform dates a record anew as the session deletes what hangs from it (a
  * roll-up), by the user the session writes as: from the first call that
- * deleted, a change by that user is taken for one of those. A date the
- * session's own write left hides the edit that write went over, which tells.
+ * deleted, a change by that user is taken for one of those. So what a call may
+ * date anew among the records still to be deleted ({@link datedAnewBy}) is read
+ * before it too: the account someone had edited went once its case had. A date
+ * the session's own write left hides the edit that write went over, which tells.
  */
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { Say } from '../../core/common/say.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { datedAnewBy, tiesOnce } from '../../core/removal/changesAhead.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import type { DestroyCall, JsforceResult } from '../sync/BulkDataWriter.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
@@ -35,6 +38,10 @@ export interface LateDeletionsDeps {
   query: (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>;
   /** When each record had last been edited as it was read, by Id: one without is deleted whatever changed. */
   readAt: ReadonlyMap<string, number>;
+  /** All the session deletes in this send, by object: those of the call going and those after it. */
+  wanted?: ReadonlyMap<string, readonly string[]>;
+  /** What tells the records a delete dates anew: absent, all those still to go are read before each call. */
+  describe?: (objectApiName: string) => Promise<unknown>;
   /** The user the session writes as; undefined when the target did not say. */
   user?: () => Promise<string | undefined>;
   /** When someone else last edited a record so dated, the session's own writes set aside (`OwnWriteLedger`). */
@@ -57,9 +64,13 @@ export class LateDeletions {
   private readonly since = new Map<string, number>();
   /** Whether a call deleted something, or may have. */
   private deleted = false;
+  /** What the calls deleted, by key. */
+  private readonly gone = new Set<string>();
+  private readonly tiesOf;
 
   constructor(private readonly deps: LateDeletionsDeps) {
     this.readAt = new Map([...deps.readAt].map(([id, at]) => [idKey(id), at]));
+    this.tiesOf = tiesOnce(deps.describe);
   }
 
   /** When someone edited a record since it was read, in epoch milliseconds; undefined when nobody did. */
@@ -81,6 +92,7 @@ export class LateDeletions {
         throw err;
       }
       this.deleted ||= answers.some(({ success }) => success);
+      sent.forEach((id, at) => answers[at]?.success && this.gone.add(idKey(id)));
       const answerOf = new Map(sent.map((id, at) => [id, answers[at]]));
       const all: JsforceResult[] = [];
       for (const id of ids) {
@@ -98,34 +110,71 @@ export class LateDeletions {
     objectApiName: string,
     ids: readonly string[],
   ): Promise<Map<string, JsforceResult>> {
-    const { say, user, editedByAnother } = this.deps;
-    const asked = ids.filter((id) => this.readAt.has(idKey(id)) && !this.since.has(idKey(id)));
-    let unread: string | undefined;
-    try {
-      const now = await this.stampsOf(objectApiName, asked);
-      for (const id of asked) {
-        const key = idKey(id);
-        const { at, by } = now.get(key) ?? { at: 0 };
-        const readAt = this.readAt.get(key) ?? 0;
-        if (at <= readAt) continue;
-        const session = by === undefined ? undefined : await user?.();
-        const itsOwn = session !== undefined && by === idKey(session);
-        if (itsOwn && this.deleted) continue;
-        const another = session !== undefined && by !== undefined && !itsOwn;
-        const edited = another ? at : (editedByAnother?.(id, at) ?? at);
-        if (edited > readAt) this.since.set(key, edited);
-      }
-    } catch (err: unknown) {
-      unread = say(SESSION_TEXTS.unreadBeforeDeleted, { reason: extractErrorMessage(err) });
-    }
+    /** Why nothing of the call goes, or nothing of what was read to be deleted unless edited. */
+    let unread: { reason: string; all: boolean } | undefined;
+    const failed = (all: boolean) => (err: unknown) => {
+      const reason = this.deps.say(SESSION_TEXTS.unreadBeforeDeleted, {
+        reason: extractErrorMessage(err),
+      });
+      unread = { reason, all };
+    };
+    await this.look(objectApiName, ids).catch(failed(false));
+    // Sent without that reading, the call would hide what someone edited of them.
+    if (!unread) await this.lookAhead(objectApiName, ids).catch(failed(true));
     const left = new Map<string, JsforceResult>();
     for (const id of ids) {
       if (this.since.has(idKey(id))) left.set(id, { success: false, errors: [] });
-      else if (unread !== undefined && this.readAt.has(idKey(id))) {
-        left.set(id, { success: false, errors: [{ message: unread }] });
+      else if (unread && (unread.all || this.readAt.has(idKey(id)))) {
+        left.set(id, { success: false, errors: [{ message: unread.reason }] });
       }
     }
     return left;
+  }
+
+  /** Keep, of `ids`, those someone edited since they were read. */
+  private async look(objectApiName: string, ids: readonly string[]): Promise<void> {
+    const { user, editedByAnother } = this.deps;
+    const asked = ids.filter((id) => this.readAt.has(idKey(id)) && !this.since.has(idKey(id)));
+    const now = await this.stampsOf(objectApiName, asked);
+    for (const id of asked) {
+      const key = idKey(id);
+      const { at, by } = now.get(key) ?? { at: 0 };
+      const readAt = this.readAt.get(key) ?? 0;
+      if (at <= readAt) continue;
+      const session = by === undefined ? undefined : await user?.();
+      const itsOwn = session !== undefined && by === idKey(session);
+      if (itsOwn && this.deleted) continue;
+      const another = session !== undefined && by !== undefined && !itsOwn;
+      const edited = another ? at : (editedByAnother?.(id, at) ?? at);
+      if (edited > readAt) this.since.set(key, edited);
+    }
+  }
+
+  /** {@link look} at what the delete of `ids` may date anew among those still to go after them. */
+  private async lookAhead(objectApiName: string, ids: readonly string[]): Promise<void> {
+    const going = new Set(ids.map(idKey));
+    const after = new Map(
+      [...(this.deps.wanted ?? [])].map(([name, all]) => [
+        name,
+        all.filter((id) => !this.gone.has(idKey(id)) && !going.has(idKey(id))),
+      ]),
+    );
+    const toGo = new Map(
+      [...after].flatMap(([name, { length }]) => {
+        const count = length + (name === objectApiName ? ids.length : 0);
+        return count > 0 ? [[name, count] as const] : [];
+      }),
+    );
+    const { through, byDate, naming } = await datedAnewBy(
+      objectApiName,
+      ids.length,
+      toGo,
+      this.tiesOf,
+    );
+    const names = [...through.map((to) => to.objectApiName), ...byDate];
+    for (const name of new Set(naming ? [...names, objectApiName] : names)) {
+      await this.look(name, after.get(name) ?? []);
+    }
   }
 
   /** When each record was last edited, and by whom where the object says it. */

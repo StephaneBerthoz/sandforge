@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MemoryRemovalOrg, type MemoryChild } from '../../test/memoryRemovalOrg.js';
+import {
+  MEMORY_ORG_USER,
+  MemoryRemovalOrg,
+  type MemoryChild,
+} from '../../test/memoryRemovalOrg.js';
 import { fakeId } from '../../test/sampleSource.js';
 import type { DestroyCall, JsforceResult } from '../sync/BulkDataWriter.js';
 import type { OrgReader, TargetWrite } from './RealtimeApplier.js';
@@ -18,6 +22,7 @@ const [A1, A2] = [fakeId('001', 1), fakeId('001', 2)];
 const [C1, C2] = [fakeId('003', 1), fakeId('003', 2)];
 const K1 = fakeId('500', 1);
 const R1 = fakeId('07k', 1);
+const COLLEAGUE = fakeId('005', 2);
 
 /** Two accounts, with a contact each, and the session's way of deleting there. */
 function deleting(
@@ -55,6 +60,7 @@ function deleting(
     target: reader,
     write,
     ...(objects ? { objects } : {}),
+    user: async () => MEMORY_ORG_USER,
     note: (notes) => said.push(notes),
     record: {
       stamps: async (_name, ids) => ids.map((id) => ({ id, at: '2026-10-13T09:00:00.000Z' })),
@@ -189,6 +195,38 @@ describe('SessionDeletions', () => {
       undefined,
       undefined,
     ]);
+  });
+
+  it('leaves an account someone edits before its case goes, whose delete dates it anew as the session’s user', async () => {
+    const { org, deletions, sent } = deleting(['Account', 'Case']);
+    const K2 = fakeId('500', 2);
+    const at = '2026-10-13T09:00:00.000Z';
+    org.datesAbove.set('Case', ['AccountId']);
+    org.add('Case', { Id: K1, AccountId: A1 });
+    org.add('Case', { Id: K2, AccountId: A2 });
+    for (const id of [A1, A2]) org.touch('Account', id, at);
+    for (const id of [K1, K2]) org.touch('Case', id, at);
+    const query = org.query.bind(org);
+    let edited = false;
+    org.query = async (soql, options) => {
+      if (!edited && soql.includes('LastModifiedDate') && soql.includes(' FROM Case ')) {
+        edited = true;
+        org.edit('Account', A1, { Name: 'Theirs' }, COLLEAGUE);
+      }
+      return query(soql, options);
+    };
+
+    const { answerOf, editedAt } = await deletions.send(
+      new Map([
+        ['Account', [A1, A2]],
+        ['Case', [K1, K2]],
+      ]),
+      new Map([A1, A2, K1, K2].map((id) => [id, Date.parse(at)])),
+    );
+
+    expect(sent()).toEqual([`Case ${K1},${K2}`, `Account ${A2}`]);
+    expect([A1, A2, K1, K2].map((id) => answerOf(id).success)).toEqual([false, true, true, true]);
+    expect(editedAt(A1)).toBeGreaterThan(Date.parse(at));
   });
 
   it('gives the target’s refusal of a record it keeps', async () => {

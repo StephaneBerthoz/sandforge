@@ -150,6 +150,52 @@ describe('LateDeletions', () => {
     expect(late.editedAt(A1)).toBeUndefined();
   });
 
+  describe('of the records it dates anew by deleting others', () => {
+    const K1 = fakeId('500', 1);
+    const wanted = new Map([
+      ['Case', [K1]],
+      ['Account', [A1, A2, A3]],
+    ]);
+
+    it('leaves the one someone edited before, whoever the target names once the delete dated it', async () => {
+      const { stamps, late, send, sent } = deleting({
+        wanted,
+        describe: async () => ({
+          fields: [{ name: 'AccountId', type: 'reference', referenceTo: ['Account'] }],
+        }),
+      });
+      stamps.set(A1, { date: LATER, by: COLLEAGUE });
+      await send('Case', [K1]);
+      for (const id of [A1, A2]) stamps.set(id, { date: LATER, by: SESSION_USER });
+
+      await send('Account', [A1, A2, A3]);
+
+      expect(sent()).toEqual([[K1], [A2, A3]]);
+      expect(late.editedAt(A1)).toBe(at(LATER));
+    });
+
+    it('sends nothing of a call where they could not be read, whatever changed of its own', async () => {
+      const query = vi.fn(async () => Promise.reject(new Error('REQUEST_LIMIT_EXCEEDED')));
+      const { send, destroy } = deleting({ query, wanted });
+
+      const [answer] = await send('Case', [K1]);
+
+      expect(answer).toMatchObject({ success: false });
+      expect(answer.errors?.[0]?.message).toContain('(REQUEST_LIMIT_EXCEEDED)');
+      expect(destroy).not.toHaveBeenCalled();
+    });
+
+    it('asks nothing of those deleted already', async () => {
+      const { query, send } = deleting({ wanted });
+      await send('Account', [A1, A2, A3]);
+      query.mockClear();
+
+      await send('Case', [K1]);
+
+      expect(query).not.toHaveBeenCalled();
+    });
+  });
+
   it('gives the answers of a call that answered of fewer records in the order asked for', async () => {
     const { stamps, late } = deleting();
     stamps.set(A1, { date: LATER, by: COLLEAGUE });

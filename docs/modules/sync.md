@@ -548,8 +548,10 @@ Before execution, the Review step shows:
   deleted with the one it hangs from goes with it, whoever edited it. The
   platform dates a record anew as what hangs from it is deleted: once a call has
   deleted something, a date left by the session's own user is not taken for an
-  edit. When the target would not say the dates, the records are not deleted,
-  and the change says why.
+  edit. So what a call may date anew of the records still to be deleted is read
+  before that call too: an account someone edited before its case went stays.
+  When the target would not say the dates, the records are not deleted, and the
+  change says why.
 - **A held change edited again** -- A decision is taken on what Conflicts shows.
   When someone gives a field it writes another value in the target before it is
   written, the decision writes nothing, a notification says so, and the change is

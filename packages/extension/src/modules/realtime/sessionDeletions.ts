@@ -92,6 +92,8 @@ export class SessionDeletions {
     const late = new LateDeletions({
       query: (soql) => target.query(soql),
       readAt,
+      wanted,
+      describe: (name) => target.describe(name),
       ...(user ? { user } : {}),
       ...(ownWrites ? { editedByAnother: (id, at) => ownWrites.editedAt(id, at) } : {}),
       say,
@@ -120,7 +122,7 @@ export class SessionDeletions {
           undefined,
           undefined,
           // Around each of its calls, so that the dates are read right before it.
-          ids.some((id) => readAt.has(id)) ? late.over : undefined,
+          readAt.size > 0 ? late.over : undefined,
         ),
       ...(record ? { creations: record.creations } : {}),
       ...(record?.keepRelations ? { keepRelations: record.keepRelations } : {}),
