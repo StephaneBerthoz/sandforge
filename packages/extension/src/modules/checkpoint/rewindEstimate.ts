@@ -976,11 +976,11 @@ export function restoreCost(records: number, fields: readonly string[]): Cost {
 /**
  * What a rewind's bring back costs beyond its own for the `records` records
  * of one object of the checkpoint that come back with a parent it brings
- * back: their describe when the read it acts on gave none, then, as each
- * batch of what it brings back is named, the records the bin holds under
- * them through each of the object's `cascades`, five a call, 200 of them at
- * a time — at most a part-full read per batch it brings back
- * (`topBatches`), and one per 200 of them. Under records outside the
+ * back: as each batch of what it brings back is named, the records the bin
+ * holds under them through each of the object's `cascades`, five a call, 200
+ * of them at a time — at most a part-full read per batch it brings back
+ * (`topBatches`), and one per 200 of them; of `emails`, what names the tasks
+ * that come back with them, read as often. Under records outside the
  * checkpoint that come back with a parent, what the bin holds is read as it
  * is found, and not counted.
  */
