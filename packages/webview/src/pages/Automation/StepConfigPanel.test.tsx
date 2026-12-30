@@ -205,6 +205,60 @@ describe('StepConfigPanel', () => {
     expect(screen.getByTestId('config-masking-note').textContent).toContain('snapshot');
   });
 
+  it('clears an Anonymize step’s object with its condition when every object is chosen again', () => {
+    const onUpdate = vi.fn();
+    const anonymize: PipelineStep = {
+      ...{ id: 'step-m', name: 'Mask', type: 'anonymize', continueOnError: false },
+      config: { orgId: 'org-1', templateId: 'tpl', object: 'Contact', where: "Email != ''" },
+    };
+    render(<StepConfigPanel step={anonymize} onUpdate={onUpdate} />);
+    fireEvent.change(screen.getByTestId('config-masking-object'), { target: { value: '' } });
+    // One change: a second, from the config on screen, gave the object back.
+    expect(onUpdate.mock.calls).toEqual([
+      ['step-m', { config: { orgId: 'org-1', templateId: 'tpl' } }],
+    ]);
+  });
+
+  it('clears the objects a Checkpoint step picked when everything is chosen again', () => {
+    const onUpdate = vi.fn();
+    const checkpoint: PipelineStep = {
+      ...{ id: 'step-c', name: 'Take', type: 'checkpoint', continueOnError: false },
+      config: { orgId: 'org-1', mode: 'picked', objects: ['Account'] },
+    };
+    render(<StepConfigPanel step={checkpoint} onUpdate={onUpdate} />);
+    fireEvent.change(screen.getByTestId('config-checkpoint-mode'), {
+      target: { value: 'everything' },
+    });
+    expect(onUpdate.mock.calls).toEqual([
+      ['step-c', { config: { orgId: 'org-1', mode: 'everything' } }],
+    ]);
+  });
+
+  it('offers the posts people commented on under the field history, and drops them with it', () => {
+    const onUpdate = vi.fn();
+    const base = { orgId: 'org-1', templateId: 'tpl' };
+    const anonymize = (config: Record<string, unknown>): PipelineStep => ({
+      ...{ id: 'step-m', name: 'Mask', type: 'anonymize', continueOnError: false },
+      config: { ...base, ...config },
+    });
+    const { rerender } = render(<StepConfigPanel step={anonymize({})} onUpdate={onUpdate} />);
+    expect(screen.queryByTestId('config-purgeCommentedPosts')).toBeNull();
+    expect(screen.getByTestId('config-purgeHistory').closest('label')?.textContent).toContain(
+      'the posts of its feed',
+    );
+    rerender(<StepConfigPanel step={anonymize({ purgeHistory: true })} onUpdate={onUpdate} />);
+    const commented = screen.getByTestId('config-purgeCommentedPosts') as HTMLInputElement;
+    expect(commented.checked).toBe(false);
+    fireEvent.click(commented);
+    const both = { purgeHistory: true, purgeCommentedPosts: true };
+    expect(onUpdate).toHaveBeenLastCalledWith('step-m', { config: { ...base, ...both } });
+    rerender(<StepConfigPanel step={anonymize(both)} onUpdate={onUpdate} />);
+    fireEvent.click(screen.getByTestId('config-purgeHistory'));
+    expect(onUpdate).toHaveBeenLastCalledWith('step-m', {
+      config: { ...base, purgeHistory: false },
+    });
+  });
+
   it('offers an Anonymize step what it accepts of the org’s automation, folded and each off until ticked', () => {
     const onUpdate = vi.fn();
     const anonymize: PipelineStep = {

@@ -42,6 +42,9 @@ import {
 } from './conditionPresets';
 import { stepTypeLabel } from './stepTypeLabel';
 
+/** Sets one key of a step's config, and with it those that follow from it; `undefined` drops a key. */
+type StepConfigChange = (key: string, value: unknown, also?: Record<string, unknown>) => void;
+
 /** StepConfigPanel props. */
 export interface StepConfigPanelProps {
   step?: PipelineStep;
@@ -503,7 +506,7 @@ const MASKING_ACCEPTANCES = ['muteAutomation', 'acceptAutomation', 'acceptEmails
 /** Props of {@link RewindAcceptances}. */
 interface RewindAcceptancesProps {
   config: Record<string, unknown>;
-  onConfig: (key: string, value: unknown) => void;
+  onConfig: StepConfigChange;
   /** The acceptances, and the group of `automation` their labels are in: a Rewind step's unless said. */
   keys?: readonly string[];
   labels?: 'rewindAccept' | 'maskingAccept';
@@ -568,7 +571,7 @@ interface AnonymizeFieldsProps {
   stepId: string;
   config: Record<string, unknown>;
   templates: readonly PipelineMaskingTemplateInfo[] | undefined;
-  onConfig: (key: string, value: unknown) => void;
+  onConfig: StepConfigChange;
 }
 
 /**
@@ -576,7 +579,8 @@ interface AnonymizeFieldsProps {
  * its rules name — every one of them when none is chosen — and, with an
  * object, a SOQL condition its rows are held to, as on the DataOps page; then
  * what it does after the masking — delete the field history of what it
- * masked, verify the masking —, then what it accepts of what the org runs as
+ * masked and the posts of its feed, those people commented on when asked too,
+ * verify the masking —, then what it accepts of what the org runs as
  * it masks, each off by default. The two after the masking stand apart from
  * the acceptances: they widen nothing the org runs.
  */
@@ -612,9 +616,9 @@ const AnonymizeFields: React.FC<AnonymizeFieldsProps> = ({
         options={objectOptions}
         value={object}
         onChange={(e) => {
-          onConfig('object', e.target.value === '' ? undefined : e.target.value);
+          if (e.target.value !== '') onConfig('object', e.target.value);
           // A condition holds the rows of the object it was written for.
-          if (e.target.value === '') onConfig('where', undefined);
+          else onConfig('object', undefined, { where: undefined });
         }}
         className="text-xs"
         data-testid="config-masking-object"
@@ -640,8 +644,19 @@ const AnonymizeFields: React.FC<AnonymizeFieldsProps> = ({
         label={t('automation.maskingPurgeHistory')}
         testId="config-purgeHistory"
         checked={config['purgeHistory'] === true}
-        onChange={(checked) => onConfig('purgeHistory', checked)}
+        onChange={(checked) => {
+          // The posts people commented on are deleted with the rest, never alone.
+          onConfig('purgeHistory', checked, checked ? {} : { purgeCommentedPosts: undefined });
+        }}
       />
+      {config['purgeHistory'] === true && (
+        <CheckField
+          label={t('automation.maskingPurgeCommentedPosts')}
+          testId="config-purgeCommentedPosts"
+          checked={config['purgeCommentedPosts'] === true}
+          onChange={(checked) => onConfig('purgeCommentedPosts', checked)}
+        />
+      )}
       <CheckField
         label={t('automation.maskingVerify')}
         testId="config-verify"
@@ -664,7 +679,7 @@ const AnonymizeFields: React.FC<AnonymizeFieldsProps> = ({
 interface CheckpointFieldsProps {
   stepId: string;
   config: Record<string, unknown>;
-  onConfig: (key: string, value: unknown) => void;
+  onConfig: StepConfigChange;
 }
 
 /**
@@ -686,8 +701,8 @@ const CheckpointFields: React.FC<CheckpointFieldsProps> = ({ stepId, config, onC
         ]}
         value={mode}
         onChange={(e) => {
-          onConfig('mode', e.target.value);
-          if (e.target.value !== 'picked') onConfig('objects', undefined);
+          const picked = e.target.value === 'picked';
+          onConfig('mode', e.target.value, picked ? {} : { objects: undefined });
         }}
         className="text-xs"
         data-testid="config-checkpoint-mode"
@@ -750,7 +765,7 @@ interface RewindFieldsProps {
   config: Record<string, unknown>;
   orgs: SalesforceOrg[];
   rewind: RewindConfirmation | undefined;
-  onConfig: (key: string, value: unknown) => void;
+  onConfig: StepConfigChange;
 }
 
 /**
@@ -943,11 +958,14 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({
     onUpdate?.(step.id, updates);
   };
 
-  /** Set one key of the step's config; `undefined` removes it. */
-  const handleConfigUpdate = (key: string, value: unknown) => {
-    const next: Record<string, unknown> = { ...config, [key]: value };
-    if (value === undefined) delete next[key];
-    onUpdate?.(step.id, { config: next });
+  /**
+   * Set one key of the step's config, and in the same change those that follow
+   * from it (`also`); `undefined` drops a key. Two changes one after the other
+   * would each start from the config on screen: the second undid the first.
+   */
+  const handleConfigUpdate: StepConfigChange = (key, value, also = {}) => {
+    const changed = Object.entries({ ...config, [key]: value, ...also });
+    onUpdate?.(step.id, { config: Object.fromEntries(changed.filter(([, v]) => v !== undefined)) });
   };
 
   /** The checks a Pre-check holds that it can run; any other name is dropped on the next change. */
