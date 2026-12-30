@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BACKUP_MAX_RECORDS_PER_OBJECT, historyHoldsValues } from '@sandforge/shared';
+import { BACKUP_MAX_RECORDS_PER_OBJECT } from '@sandforge/shared';
 import type {
   AnonymizationTemplateImportResponse,
   AnonymizationTemplateRule,
@@ -39,6 +39,7 @@ import { DeleteQuestion } from './DeleteQuestion';
 import { objectReasonWords } from './dataOpsRefusal';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
+import { historyAskedFor, NOTHING_DELETED, type FieldHistoryChoice } from './fieldHistoryChoice';
 import { CreatedByRunUser, type CreatedByRunUserSaid } from './CreatedByRunUser';
 import { MaskingObjectNotes, type MaskingObjectNotesSaid } from './MaskingObjectNotes';
 import { NeverChanged } from './NeverChanged';
@@ -116,8 +117,10 @@ export interface AnonymizePanelProps {
       snapshot: boolean;
       slices?: true;
       accord?: DataOpsAutomationAccord;
-      /** Delete, once written, the field history of what it masks. */
+      /** Delete, once written, the field history of what it masks, and the posts of its feed. */
       purgeHistory?: true;
+      /** With them, the posts people commented on. */
+      purgeCommentedPosts?: true;
     },
   ) => void;
   /**
@@ -199,7 +202,7 @@ export interface AnonymizePanelProps {
   snapshotRefusedFields?: readonly string[];
   /** Why the org would not say whether that user reads them in clear, when it would not. */
   snapshotRefusedUnread?: string;
-  /** What the last run did with the field history of what it masked, when it deleted any. */
+  /** What the last run did with the field history of what it masked and the posts of its feed, or left there. */
   historyRun?: MaskingHistoryRun | null;
   /** How the last masking of this org ended; null before one. */
   ended?: MaskingEndedSaid | null;
@@ -811,11 +814,11 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   const [keepValues, setKeepValues] = useState(true);
   const keepHintId = useId();
   /**
-   * Whether Apply deletes the field history of what it masks once written:
+   * What Apply deletes, once written, of what keeps the values it masks:
    * offered only where the user may delete every line, ticked by nobody but
    * the user, and asked again at each confirmation — it cannot be undone.
    */
-  const [purgeHistory, setPurgeHistory] = useState(false);
+  const [purgeHistory, setPurgeHistory] = useState<FieldHistoryChoice>(NOTHING_DELETED);
   /** What the confirmation's read of the org's automation lets through and mutes. */
   const [accord, setAccord] = useState<DataOpsAutomationAccord>(NO_ACCORD);
   /** Why the confirmation waits on that read, if it does. */
@@ -926,10 +929,6 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   const confirmedRules = selectedTemplate?.automatic
     ? ((confirming === 'resume' ? keptRules : drawn)?.rules ?? [])
     : (selectedTemplate?.rules ?? []);
-  /** Whether every line of field history the run would add to can be deleted: the box is offered then. */
-  const historyDeletable = (selectedCoverage?.history ?? []).every(
-    (o) => !historyHoldsValues(o) || o.deletable,
-  );
 
   // The editor closes when a save it sent lands, and stays open, with what was
   // typed, when the host refuses it.
@@ -1394,7 +1393,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 setConfirming(null);
                 setAccord(NO_ACCORD);
                 setInSlices(false);
-                setPurgeHistory(false);
+                setPurgeHistory(NOTHING_DELETED);
               }}
               onConfirm={() => {
                 const resumeFrom = confirming === 'resume' ? checkpoint?.id : undefined;
@@ -1402,11 +1401,11 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 // fires is accepted, the emails as their box says.
                 const given = orgId ? accord : undefined;
                 const slices = asksSlices && inSlices;
-                const purge = purgeHistory && historyDeletable;
+                const purge = historyAskedFor(purgeHistory, selectedCoverage?.history);
                 setConfirming(null);
                 setAccord(NO_ACCORD);
                 setInSlices(false);
-                setPurgeHistory(false);
+                setPurgeHistory(NOTHING_DELETED);
                 if (resumeFrom !== undefined) {
                   // A run in slices resumes its set: its next slice is backed
                   // up before it is masked, as the run's were.
@@ -1419,7 +1418,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     snapshot: keepValues,
                     ...(slices ? { slices: true as const } : {}),
                     ...(given ? { accord: given } : {}),
-                    ...(purge ? { purgeHistory: true as const } : {}),
+                    ...purge,
                   });
                 }
               }}

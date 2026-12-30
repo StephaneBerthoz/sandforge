@@ -1123,6 +1123,7 @@ export const DataOpsPage: React.FC = () => {
       slices?: true;
       accord?: DataOpsAutomationAccord;
       purgeHistory?: true;
+      purgeCommentedPosts?: true;
     },
   ) => {
     if (!currentOrg) return;
@@ -1141,6 +1142,7 @@ export const DataOpsPage: React.FC = () => {
       slices?: true;
       accord?: DataOpsAutomationAccord;
       purgeHistory?: true;
+      purgeCommentedPosts?: true;
     },
   ) => {
     if (!currentOrg) return;
@@ -1155,6 +1157,7 @@ export const DataOpsPage: React.FC = () => {
       // In slices, each backed up just before it is masked: a slice is a snapshot.
       ...(options.snapshot && options.slices ? { slices: true } : {}),
       ...(options.purgeHistory ? { purgeHistory: true } : {}),
+      ...(options.purgeCommentedPosts ? { purgeCommentedPosts: true } : {}),
       ...accordPayloadOf(options.accord),
       ...ASKED_FROM_PAGE,
     });

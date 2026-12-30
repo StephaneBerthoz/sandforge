@@ -14,7 +14,9 @@ import { hostColours, vscodeTheme } from '../src/styles/testing/vscodeThemes';
  * DataOps and field history: what the history keeps of the fields a template
  * masks, said beside the template and where Apply is confirmed; the box that
  * deletes it once written, offered where the user may, the two gestures in
- * Setup where not; and what the run deleted. The extension's side is played
+ * Setup where not; and what the run deleted. And the posts of their feed that
+ * say the same, deleted by the same box, those people commented on by a second
+ * one. The extension's side is played
  * as the bridge carries it, and each state is scanned with axe under VS
  * Code's default themes and the two they replaced.
  */
@@ -113,8 +115,19 @@ const TEMPLATES = [
   },
 ];
 
-/** The coverage of an org whose contacts' history tracks Email. */
-function coverage(deletable: boolean): Record<string, unknown> {
+/** What the feed of the contacts holds: posts Salesforce made as their name changed. */
+const POSTS = {
+  objectApiName: 'Contact',
+  historyObject: 'ContactFeed',
+  feed: true,
+  trackedFields: ['FirstName', 'LastName'],
+  rows: 80,
+  commented: 2,
+  deletable: true,
+};
+
+/** The coverage of an org whose contacts' history tracks Email, and whose feed holds `posts`. */
+function coverage(deletable: boolean, posts: object[] = []): Record<string, unknown> {
   return {
     templateId: 'tpl-gdpr',
     objects: [{ objectApiName: 'Contact', count: 40, backedUp: 0, truncated: false }],
@@ -126,11 +139,17 @@ function coverage(deletable: boolean): Record<string, unknown> {
         rows: 12,
         deletable,
       },
+      ...posts,
     ],
   };
 }
 
-async function openMasking(page: Page, theme: Theme, deletable: boolean): Promise<void> {
+async function openMasking(
+  page: Page,
+  theme: Theme,
+  deletable: boolean,
+  posts: object[] = [],
+): Promise<void> {
   const bridge = new MockBridge();
   await bridge.setup(page);
   await paintHostTheme(page, theme);
@@ -153,7 +172,7 @@ async function openMasking(page: Page, theme: Theme, deletable: boolean): Promis
     page,
     'dataops:anonymize:coverage',
     'dataops:anonymize:coverage:response',
-    coverage(deletable),
+    coverage(deletable, posts),
   );
 }
 
@@ -217,6 +236,57 @@ for (const theme of THEMES) {
         'Masking of DevSandbox ended: 40 records processed.',
       );
       await expectOutcomeFocused(page.getByTestId('anonymize-ended'));
+      await passesAxe(page);
+    });
+
+    test('says the posts of the feed, deletes them with the history, those people commented on by a second box, and says what it left, passing axe', async ({
+      page,
+    }) => {
+      await openMasking(page, theme, true, [POSTS]);
+      await expect(page.getByTestId('anonymize-history-Contact-feed')).toContainText(
+        '80 posts already hold their values for these records. 2 of them have comments of people.',
+      );
+      await page.getByTestId('apply-btn').click();
+      await answerAll(page, 'dataops:automation', 'dataops:automation:response', NOTHING_FIRES);
+      const box = page.getByTestId('confirm-history-purge');
+      await expect(box).toHaveAccessibleName(
+        'Then delete the field history of what this run masks, and the posts of its feed ' +
+          '(cannot be undone)',
+      );
+      await expect(page.getByTestId('confirm-history-purge-commented')).toHaveCount(0);
+      await box.check();
+      const commented = page.getByTestId('confirm-history-purge-commented');
+      await expect(commented).not.toBeChecked();
+      await passesAxe(page);
+      await page.getByTestId('danger-input').fill('DevSandbox');
+      await page.getByTestId('danger-confirm-btn').click();
+      const [run] = await outgoing(page, 'dataops:anonymize');
+      expect(run.payload).toMatchObject({ purgeHistory: true });
+      expect(run.payload).not.toHaveProperty('purgeCommentedPosts');
+
+      await sendExtensionMessage(page, {
+        type: 'dataops:anonymize:response',
+        id: 'resp-run',
+        correlationId: String(run.id),
+        payload: {
+          ...{ templateId: 'tpl-gdpr', status: 'success', objects: [], errors: [] },
+          ...{ recordsProcessed: 40, recordsFailed: 0, recordsNotMasked: 0 },
+          message: 'Anonymization completed: 40 records processed.',
+          history: {
+            purge: true,
+            objects: [
+              {
+                ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true },
+                ...{ trackedFields: ['LastName'], deleted: 78, refused: 0, left: 2, commented: 2 },
+              },
+            ],
+          },
+        },
+      });
+      await expect(page.getByTestId('anonymize-history-result-Contact-feed')).toContainText(
+        'ContactFeed: 78 deleted, 0 refused by the org, 2 left holding a value',
+        { timeout: 10_000 },
+      );
       await passesAxe(page);
     });
 

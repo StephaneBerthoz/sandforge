@@ -1,0 +1,132 @@
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import type { MaskingHistoryObject, MaskingHistoryRunObject } from '@sandforge/shared';
+import { formatNumber } from '../../utils/formatters';
+
+/** Props for {@link RecordFeedNotice}. */
+export interface RecordFeedNoticeProps {
+  /** The feeds that hold a value of a field the act writes. */
+  feeds: readonly MaskingHistoryObject[];
+  testId: string;
+}
+
+/**
+ * What the feed of the records an act writes over keeps of them: per object,
+ * the fields whose change Salesforce made a post of, how many posts already
+ * hold a value of them, those people commented on and those that say another
+ * field too; and that the act adds none. Read on an org whose contacts had
+ * been masked, the feed of each said the real name beside the made-up one.
+ */
+export const RecordFeedNotice: React.FC<RecordFeedNoticeProps> = ({ feeds, testId }) => {
+  const { t } = useTranslation();
+  if (feeds.length === 0) return null;
+  const counted = (key: 'rows' | 'commented' | 'otherFields', n: number, atLeast = false): string =>
+    t(
+      key === 'rows' && atLeast
+        ? 'dataops.history.feed.rowsAtLeast'
+        : (`dataops.history.feed.${key}` as const),
+      { count: n, formatted: formatNumber(n) },
+    );
+  return (
+    <>
+      <span className="font-medium">{t('dataops.history.feed.title')}</span>
+      <ul className="list-disc pl-4 text-text-secondary">
+        {feeds.map((o) => (
+          <li key={o.objectApiName} data-testid={`${testId}-${o.objectApiName}-feed`}>
+            {t(
+              o.trackedFields.length > 0
+                ? 'dataops.history.feed.keeps'
+                : 'dataops.history.feed.unknown',
+              {
+                object: o.objectApiName,
+                feed: o.historyObject,
+                fields: o.trackedFields.join(', '),
+              },
+            )}{' '}
+            {(o.rows ?? 0) > 0 && `${counted('rows', o.rows ?? 0, o.atLeast)} `}
+            {(o.commented ?? 0) > 0 && `${counted('commented', o.commented ?? 0)} `}
+            {(o.withOtherFields ?? 0) > 0 && `${counted('otherFields', o.withOtherFields ?? 0)} `}
+            {t('dataops.history.feed.noPost')}
+            {o.unread !== undefined && (
+              <span className="block">{t('dataops.history.unread', { reason: o.unread })}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+};
+
+/** Props for {@link RecordFeedResult}. */
+export interface RecordFeedResultProps {
+  /** What the act did with the posts of each feed, or what it left there. */
+  feeds: readonly MaskingHistoryRunObject[];
+  testId: string;
+}
+
+/** What is said of the posts of one feed the act deleted from. */
+const PostsDeleted: React.FC<{ feed: MaskingHistoryRunObject }> = ({ feed: o }) => {
+  const { t } = useTranslation();
+  const line = (key: 'keptCommented' | 'commentsDeleted' | 'notReached', n = 0) =>
+    n > 0 && (
+      <span className="block">
+        {t(`dataops.history.feed.${key}`, { count: n, formatted: formatNumber(n) })}
+      </span>
+    );
+  return (
+    <>
+      {t('dataops.history.feed.result', {
+        feed: o.historyObject,
+        deleted: formatNumber(o.deleted ?? 0),
+        refused: formatNumber(o.refused ?? 0),
+        left: formatNumber(o.left ?? 0),
+      })}
+      {line('commentsDeleted', o.commentsDeleted)}
+      {line('keptCommented', o.commented)}
+      {line('notReached', o.notReached)}
+      {(o.refused ?? 0) > 0 && (
+        <span className="block">{t('dataops.history.feed.notDeletable')}</span>
+      )}
+    </>
+  );
+};
+
+/**
+ * What an act did with the posts of the feed that held a value it wrote over:
+ * those deleted, refused by the org, kept because people commented on them and
+ * left; or, of an act that deleted none, those that still hold one.
+ */
+export const RecordFeedResult: React.FC<RecordFeedResultProps> = ({ feeds, testId }) => {
+  const { t } = useTranslation();
+  if (feeds.length === 0) return null;
+  const deleted = feeds.some((o) => o.deleted !== undefined);
+  return (
+    <>
+      <span className="font-medium">
+        {t(deleted ? 'dataops.history.feed.resultTitle' : 'dataops.history.feed.leftTitle')}
+      </span>
+      <ul className="list-disc pl-4">
+        {feeds.map((o) => (
+          <li key={o.objectApiName} data-testid={`${testId}-${o.objectApiName}-feed`}>
+            {o.deleted !== undefined ? (
+              <PostsDeleted feed={o} />
+            ) : (o.left ?? 0) > 0 ? (
+              t(o.atLeast ? 'dataops.history.feed.leftAtLeast' : 'dataops.history.feed.left', {
+                count: o.left,
+                formatted: formatNumber(o.left ?? 0),
+                feed: o.historyObject,
+              })
+            ) : (
+              t('dataops.history.feed.leftUnknown', { feed: o.historyObject })
+            )}
+            {o.unread !== undefined && (
+              <span className="block text-text-secondary">
+                {t('dataops.history.unread', { reason: o.unread })}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+};

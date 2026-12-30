@@ -84,6 +84,36 @@ describe('AnonymizePanel — field history', () => {
     expect((screen.getByTestId('confirm-history-purge') as HTMLInputElement).checked).toBe(false);
   });
 
+  it('deletes the posts of the feed with the history, and those people commented on only by their own box', () => {
+    const onApply = vi.fn();
+    const posts: MaskingHistoryObject = {
+      ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true },
+      ...{ trackedFields: ['LastName'], rows: 2, commented: 1, deletable: true },
+    };
+    render(
+      <AnonymizePanel
+        orgName="dev1"
+        templates={templates}
+        selectedTemplateId="tpl-1"
+        coverage={coverageWith([posts])}
+        onApply={onApply}
+      />,
+    );
+    expect(screen.getByTestId('anonymize-history-Contact-feed').textContent).toContain('2 posts');
+    confirmApply();
+    fireEvent.click(screen.getByTestId('confirm-history-purge'));
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    expect(onApply).toHaveBeenLastCalledWith('tpl-1', { snapshot: true, purgeHistory: true });
+
+    confirmApply();
+    fireEvent.click(screen.getByTestId('confirm-history-purge'));
+    fireEvent.click(screen.getByTestId('confirm-history-purge-commented'));
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    expect(onApply).toHaveBeenLastCalledWith('tpl-1', {
+      ...{ snapshot: true, purgeHistory: true, purgeCommentedPosts: true },
+    });
+  });
+
   it('offers no box where the user may not delete the lines, and says the two gestures in Setup', () => {
     const onApply = vi.fn();
     render(

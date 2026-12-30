@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import type { MaskingHistoryObject, MaskingHistoryRunObject } from '@sandforge/shared';
+import '../../i18n';
+import { FieldHistoryResult } from './FieldHistory';
+import { RecordFeedNotice, RecordFeedResult } from './RecordFeed';
+
+const posts: MaskingHistoryObject = {
+  objectApiName: 'Contact',
+  historyObject: 'ContactFeed',
+  feed: true,
+  trackedFields: ['FirstName', 'LastName'],
+  rows: 2000,
+  deletable: true,
+};
+const run: MaskingHistoryRunObject = {
+  objectApiName: 'Contact',
+  historyObject: 'ContactFeed',
+  feed: true,
+  trackedFields: ['LastName'],
+};
+const text = (id: string): string => screen.getByTestId(id).textContent ?? '';
+
+describe('RecordFeedNotice', () => {
+  it('says at least past the posts read, those people commented on, and those of another field too', () => {
+    render(
+      <RecordFeedNotice
+        feeds={[{ ...posts, atLeast: true, commented: 12, withOtherFields: 1 }]}
+        testId="f"
+      />,
+    );
+    expect(text('f-Contact-feed')).toContain('At least 2,000 posts already hold their values');
+    expect(text('f-Contact-feed')).toContain('12 of them have comments of people.');
+    expect(text('f-Contact-feed')).toContain('1 of them also says the change of a field');
+  });
+
+  it('says a feed not read, with what the org said', () => {
+    const unread = { ...posts, trackedFields: [], rows: undefined, unread: 'no access to Chatter' };
+    render(<RecordFeedNotice feeds={[unread]} testId="f" />);
+    expect(text('f-Contact-feed')).toContain('hold values of what is written is not known');
+    expect(text('f-Contact-feed')).toContain('The org said: no access to Chatter');
+  });
+});
+
+describe('RecordFeedResult', () => {
+  it('says the posts deleted with their comments, kept for them, refused with the right it takes, and not reached', () => {
+    render(
+      <RecordFeedResult
+        feeds={[
+          {
+            ...run,
+            ...{ deleted: 9, refused: 1, left: 3, commented: 2, commentsDeleted: 1, notReached: 5 },
+          },
+        ]}
+        testId="r"
+      />,
+    );
+    const said = text('r-Contact-feed');
+    expect(said).toContain('ContactFeed: 9 deleted, 1 refused by the org, 3 left holding a value');
+    expect(said).toContain('1 comment was deleted with its post.');
+    expect(said).toContain('2 of those left are kept because people commented on them');
+    expect(said).toContain('The feed of 5 masked records was not reached');
+    expect(said).toContain('Moderate Chatter');
+  });
+
+  it('says of an act that deleted none the posts it left, and the box that deletes them', () => {
+    render(
+      <FieldHistoryResult run={{ purge: false, objects: [{ ...run, left: 3 }] }} testId="r" />,
+    );
+    expect(screen.getByRole('status').textContent).toBe(
+      'Posts of the feed leftContactFeed: 3 posts still hold a value of a field just written ' +
+        'over, from changes made before. The box that deletes the field history deletes them too.',
+    );
+  });
+
+  it('says at least past the records it counted, and what it could not tell', () => {
+    const { rerender } = render(
+      <RecordFeedResult feeds={[{ ...run, left: 1, atLeast: true }]} testId="r" />,
+    );
+    expect(text('r-Contact-feed')).toContain('at least 1 post still holds a value');
+    rerender(<RecordFeedResult feeds={[{ ...run, unread: 'closed' }]} testId="r" />);
+    expect(text('r-Contact-feed')).toContain('is not known');
+    expect(text('r-Contact-feed')).toContain('The org said: closed');
+  });
+});

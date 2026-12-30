@@ -149,6 +149,28 @@ describe('SubjectRequestSection — field history', () => {
     );
   });
 
+  it('says the posts of the person’s feed, and deletes them, those commented on by their own box', () => {
+    reviewed(true);
+    const review = states.review.data as { history: unknown[] };
+    review.history.push({
+      ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true },
+      ...{ trackedFields: ['LastName'], rows: 2, commented: 1, deletable: true },
+    });
+    section();
+    expect(screen.getByTestId('dsr-history-Contact-feed').textContent).toContain('2 posts');
+    fireEvent.click(screen.getByTestId('dsr-erase-btn'));
+    expect(
+      screen.getByText(/what this erasure overwrites, and the posts of its feed/),
+    ).toBeDefined();
+    fireEvent.click(screen.getByTestId('dsr-confirm-history-purge'));
+    fireEvent.click(screen.getByTestId('dsr-confirm-history-purge-commented'));
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev1' } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    expect(states.erase.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ purgeHistory: true, purgeCommentedPosts: true }),
+    );
+  });
+
   it('offers no box where the user may not delete the lines, and sends no delete', () => {
     reviewed(false);
     section();

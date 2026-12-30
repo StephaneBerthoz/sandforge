@@ -1,7 +1,6 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  historyHoldsValues,
   isSubjectEmail,
   isSubjectName,
   isSubjectPhone,
@@ -38,6 +37,7 @@ import { RemovalOutcomeView, RemovalPlanView, plannedRecords } from './RemovalPl
 import { objectReasonWords } from './dataOpsRefusal';
 import { LocalCopiesBefore } from './LocalCopiesBefore';
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
+import { historyAskedFor, NOTHING_DELETED, type FieldHistoryChoice } from './fieldHistoryChoice';
 import {
   accordPayloadOf,
   DataOpsAutomation,
@@ -209,8 +209,8 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
   const [accord, setAccord] = useState<DataOpsAutomationAccord>(NO_ACCORD);
   /** Why the confirmation waits on that read, if it does. */
   const [automationHeld, setAutomationHeld] = useState<string | undefined>(undefined);
-  /** Whether the erasure deletes the field history of what it overwrites: asked at each confirmation. */
-  const [purgeHistory, setPurgeHistory] = useState(false);
+  /** What the erasure deletes of what keeps the values it overwrites: asked at each confirmation. */
+  const [purgeHistory, setPurgeHistory] = useState<FieldHistoryChoice>(NOTHING_DELETED);
   /** What the mute of an erasure that failed, or was cancelled, did, as its failure says it. */
   const [stoppedMute, setStoppedMute] = useState<
     { requestId: string; muted: MutedAutomation } | undefined
@@ -359,11 +359,8 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
     const given = accord;
     setAccord(NO_ACCORD);
     // Only where every line it would leave can be deleted: the box is offered then.
-    const purge =
-      purgeHistory &&
-      mode === 'anonymize' &&
-      (plannedHistory ?? []).every((o) => !historyHoldsValues(o) || o.deletable);
-    setPurgeHistory(false);
+    const purge = mode === 'anonymize' ? historyAskedFor(purgeHistory, plannedHistory) : {};
+    setPurgeHistory(NOTHING_DELETED);
     if (!result || targets.length === 0) return;
     setErasing(targets);
     // Confirmed once what the org runs as the records are written was
@@ -374,7 +371,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
       mode,
       records: targets,
       dryRun: false,
-      ...(purge ? { purgeHistory: true } : {}),
+      ...purge,
       ...accordPayloadOf(given),
     });
     review.reset();
@@ -636,7 +633,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
             onClose={() => {
               setConfirmOpen(false);
               setAccord(NO_ACCORD);
-              setPurgeHistory(false);
+              setPurgeHistory(NOTHING_DELETED);
             }}
             onConfirm={confirmErase}
             title={t('dataops.dsr.confirmTitle', { count: toErase, formatted: number(toErase) })}

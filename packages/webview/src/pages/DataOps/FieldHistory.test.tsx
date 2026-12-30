@@ -65,7 +65,7 @@ describe('FieldHistoryNotice', () => {
     expect(box.checked).toBe(false);
     expect(screen.getByLabelText(/Then delete the field history of what this run masks/)).toBe(box);
     fireEvent.click(box);
-    expect(onPurgeChange).toHaveBeenCalledWith(true);
+    expect(onPurgeChange).toHaveBeenCalledWith({ history: true, commentedPosts: false });
     expect(screen.queryByTestId('h-not-deletable')).toBeNull();
   });
 
@@ -135,6 +135,105 @@ describe('FieldHistoryNotice', () => {
   it('shows nothing where no object keeps history of what is written', () => {
     const { container } = render(<FieldHistoryNotice history={[]} testId="h" />);
     expect(container.textContent).toBe('');
+  });
+});
+
+describe('FieldHistoryNotice, of the feed', () => {
+  const feed: MaskingHistoryObject = {
+    objectApiName: 'Contact',
+    historyObject: 'ContactFeed',
+    feed: true,
+    trackedFields: ['LastName'],
+    rows: 4,
+    deletable: true,
+  };
+  const HISTORY = { history: true, commentedPosts: false };
+
+  it('says the posts beside the lines, and one box deletes both, its hint saying what stays', () => {
+    render(
+      <FieldHistoryNotice
+        history={[contact, feed]}
+        onPurgeChange={vi.fn()}
+        act="masking"
+        testId="h"
+      />,
+    );
+    expect(screen.getByTestId('h-Contact').textContent).toContain('ContactHistory');
+    expect(screen.getByTestId('h-Contact-feed').textContent).toBe(
+      'Contact: Salesforce made posts in its feed (ContactFeed) as LastName changed, each with ' +
+        'the value before and the one after. 4 posts already hold their values for these ' +
+        'records. What is written adds none: Salesforce is asked to make no post of it.',
+    );
+    const box = screen.getByLabelText(/what this run masks, and the posts of its feed/);
+    expect(box).toBe(screen.getByTestId('h-purge'));
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)?.textContent).toContain(
+      'A post a person wrote stays, with its comments and its files.',
+    );
+  });
+
+  it('says nothing of a feed that holds no value, and leaves the box as it was', () => {
+    render(
+      <FieldHistoryNotice
+        history={[contact, { ...feed, rows: 0, trackedFields: [], deletable: false }]}
+        onPurgeChange={vi.fn()}
+        testId="h"
+      />,
+    );
+    expect(screen.queryByTestId('h-Contact-feed')).toBeNull();
+    expect(screen.getByLabelText(/^Then delete the field history of what this run masks \(/)).toBe(
+      screen.getByTestId('h-purge'),
+    );
+    const { container } = render(
+      <FieldHistoryNotice history={[{ ...feed, rows: 0 }]} testId="none" />,
+    );
+    expect(container.textContent).toBe('');
+  });
+
+  it('asks apart for the posts people commented on, once the first box is ticked, and drops it with the first', () => {
+    const onPurgeChange = vi.fn();
+    const talked = [contact, { ...feed, commented: 1 }];
+    const { rerender } = render(
+      <FieldHistoryNotice history={talked} onPurgeChange={onPurgeChange} testId="h" />,
+    );
+    expect(screen.getByTestId('h-Contact-feed').textContent).toContain(
+      '1 of them has comments of people.',
+    );
+    expect(screen.queryByTestId('h-purge-commented')).toBeNull();
+    rerender(
+      <FieldHistoryNotice
+        history={talked}
+        purge={HISTORY}
+        onPurgeChange={onPurgeChange}
+        testId="h"
+      />,
+    );
+    const second = screen.getByLabelText(/posts people commented on as well/) as HTMLInputElement;
+    expect(second.checked).toBe(false);
+    fireEvent.click(second);
+    expect(onPurgeChange).toHaveBeenLastCalledWith({ history: true, commentedPosts: true });
+    rerender(
+      <FieldHistoryNotice
+        history={talked}
+        purge={{ history: true, commentedPosts: true }}
+        onPurgeChange={onPurgeChange}
+        testId="h"
+      />,
+    );
+    fireEvent.click(screen.getByTestId('h-purge'));
+    expect(onPurgeChange).toHaveBeenLastCalledWith({ history: false, commentedPosts: false });
+  });
+
+  it('names the access and the permission it takes where the user may not delete a post, and offers no box', () => {
+    render(
+      <FieldHistoryNotice
+        history={[contact, { ...feed, deletable: false }]}
+        onPurgeChange={vi.fn()}
+        testId="h"
+      />,
+    );
+    expect(screen.queryByTestId('h-purge')).toBeNull();
+    expect(screen.queryByTestId('h-not-deletable')).toBeNull();
+    expect(screen.getByTestId('h-feed-not-deletable').textContent).toContain('Moderate Chatter');
   });
 });
 

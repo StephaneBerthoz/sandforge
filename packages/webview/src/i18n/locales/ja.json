@@ -3821,7 +3821,13 @@
         "left_other": "{{object}}: 項目履歴 ({{history}}) の {{formatted}} 行に、マスクした項目の値がまだ残っています。",
         "none": "{{object}}: 項目履歴 ({{history}}) に、マスクした項目の値を持つ行はありません。",
         "notTracked": "{{object}}: 項目履歴を保持していません。",
-        "unread": "{{object}}: 項目履歴を読み取れませんでした ({{code}})。"
+        "unread": "{{object}}: 項目履歴を読み取れませんでした ({{code}})。",
+        "feed": {
+          "left_other": "{{object}}: フィード ({{feed}}) の {{formatted}} 件の投稿に、マスクした項目の値がまだ残っています。項目履歴を削除する実行で、これらも削除されます。",
+          "commented_other": "そのうち {{formatted}} 件には人のコメントがあり、その実行の 2 つ目のチェックボックスでのみ削除されます。",
+          "none": "{{object}}: フィード ({{feed}}) に、マスクした項目の値を持つ投稿はありません。",
+          "unread": "{{object}}: フィードを読み取れませんでした ({{code}})。"
+        }
       },
       "clone": {
         "verdict": {
@@ -3894,6 +3900,31 @@
       "resultTitle": "削除した項目履歴",
       "result": "{{history}}: 削除 {{deleted}} 行、組織が拒否 {{refused}} 行、値を保持したまま残る {{left}} 行",
       "notReached_other": "マスキングした {{formatted}} 件のレコードの履歴は、実行が止まる前に処理されませんでした: 「再開」で削除されます。",
+      "feed": {
+        "title": "フィードの投稿",
+        "keeps": "{{object}}: {{fields}} が変更されたとき、Salesforce はフィード ({{feed}}) に投稿を作成しました。各投稿には変更前の値と変更後の値が含まれます。",
+        "unknown": "{{object}}: フィード ({{feed}}) の投稿が、書き込む項目の値を保持しているかどうかは不明です。",
+        "rows_other": "これらのレコードについて、すでに {{formatted}} 件の投稿がその値を保持しています。",
+        "rowsAtLeast_other": "これらのレコードについて、すでに少なくとも {{formatted}} 件の投稿がその値を保持しています。",
+        "commented_other": "そのうち {{formatted}} 件には人のコメントがあります。",
+        "otherFields_other": "そのうち {{formatted}} 件は、書き込まない項目の変更も示しており、それも投稿とともに削除されます。",
+        "noPost": "書き込みによって投稿は増えません。Salesforce に投稿を作成しないよう求めます。",
+        "notDeletable": "このユーザーはこれらの投稿を削除できません。Chatter へのアクセスと、ほかの人の投稿には「Modify All Data」または「Moderate Chatter」権限が必要です。",
+        "purge": "続けて、この実行がマスキングするものの項目履歴と、そのフィードの投稿を削除する (元に戻せません)",
+        "purgeErasure": "続けて、この消去が上書きするものの項目履歴と、そのフィードの投稿を削除する (元に戻せません)",
+        "purgeHint": "これらの項目の変更について Salesforce が作成した投稿も、以前のものを含めて削除され、元に戻す方法はありません。人が書いた投稿は、コメントやファイルとともに残ります。",
+        "purgeCommented": "人がコメントした投稿も、コメントとともに削除する (元に戻せません)",
+        "purgeCommentedHint": "チェックしない場合、それらの投稿は残り、値を示し続けます。",
+        "resultTitle": "削除したフィードの投稿",
+        "result": "{{feed}}: 削除 {{deleted}} 件、組織が拒否 {{refused}} 件、値を保持したまま残る {{left}} 件",
+        "keptCommented_other": "残ったもののうち {{formatted}} 件は、人がコメントしたため残されています。削除するのは実行時の 2 つ目のチェックボックスだけです。",
+        "commentsDeleted_other": "{{formatted}} 件のコメントが投稿とともに削除されました。",
+        "notReached_other": "マスキングした {{formatted}} 件のレコードのフィードは、実行が止まる前に処理されませんでした: 「再開」で投稿が削除されます。",
+        "leftTitle": "残っているフィードの投稿",
+        "left_other": "{{feed}}: {{formatted}} 件の投稿に、上書きしたばかりの項目の値が以前の変更から残っています。項目履歴を削除するチェックボックスで、これらも削除されます。",
+        "leftAtLeast_other": "{{feed}}: 少なくとも {{formatted}} 件の投稿に、上書きしたばかりの項目の値が以前の変更から残っています。項目履歴を削除するチェックボックスで、これらも削除されます。",
+        "leftUnknown": "{{feed}}: 投稿に、上書きしたばかりの項目の値が残っているかどうかは不明です。"
+      },
       "notRead": "{{apiName}} を読み取れませんでした: {{why}}",
       "linesNotCounted": "履歴の行数を数えられませんでした: {{why}}"
     },
@@ -4601,7 +4632,8 @@
     "stepConfigMaskingWhere": "条件（SOQL、WHERE なし）",
     "maskingWherePlaceholder": "Title = 'QA'",
     "maskingStepNote": "条件で絞り込まない限り、読み取るオブジェクトのすべての行をマスクします。実行のたびに、上書きする値のスナップショットが平文でこのマシンに保持され、DataOps ページで削除されるまで残ります。",
-    "maskingPurgeHistory": "続けて、マスキングするものの項目履歴を完全に削除する (元に戻せません)。組織またはユーザーが許可しない場合は、書き込む前に拒否されます",
+    "maskingPurgeHistory": "続けて、マスキングするものの項目履歴とそのフィードの投稿を完全に削除する (元に戻せません)。組織またはユーザーが許可しない場合は、書き込む前に拒否されます",
+    "maskingPurgeCommentedPosts": "人がコメントした投稿も、コメントとともに削除する (元に戻せません)。チェックしない場合、それらの投稿は残り、ステップは失敗します",
     "maskingVerify": "続けて、スナップショットに照らしてマスキングを検証する。マスキングしたレコードを読み直し、値が残っていればステップは失敗します",
     "stepConfigCheckpointMode": "保存する対象",
     "checkpointModeEverything": "ユーザーが作業するすべてのオブジェクト",
