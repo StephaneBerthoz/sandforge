@@ -87,6 +87,24 @@ describe('readForgeClassification', () => {
     expect(result.objects.map((o) => o.objectApiName)).toEqual(['Contact']);
   });
 
+  it('keeps the fields a refused object says it classifies, and says it refused once', async () => {
+    const d = deps();
+    const account = new Map([['reference__c', { name: 'Reference__c', classification: gdpr }]]);
+    d.readFieldClassification.mockResolvedValue({
+      requests: 2,
+      objects: new Map([['Account', { fields: account, refused: 'REQUEST_LIMIT_EXCEEDED' }]]),
+    });
+    const refused = [{ objectApiName: 'Account', message: 'REQUEST_LIMIT_EXCEEDED' }];
+
+    expect(await readForgeClassification(d, 'src', ['Account'])).toEqual({
+      objects: [{ objectApiName: 'Account', fields: { Reference__c: gdpr } }],
+      requests: 2,
+      refused,
+    });
+    d.describeObject = vi.fn(async () => Promise.reject(new Error('socket hang up')));
+    expect((await readForgeClassification(d, 'src', ['Account'])).refused).toEqual(refused);
+  });
+
   it('names apart a classified field the describe does not show: not read, so not copied', async () => {
     const d = deps();
     d.describeObject = vi.fn(async () => ({ fields: [field('Reference__c', 'string')] }));

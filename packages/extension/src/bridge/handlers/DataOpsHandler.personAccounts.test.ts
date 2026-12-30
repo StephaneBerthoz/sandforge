@@ -14,7 +14,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
-import { noFieldClassified } from '../../test/noFieldClassified.js';
+import { noFieldClassified, unclassifiedRow } from '../../test/noFieldClassified.js';
 
 // What the org runs as a masking or a restore writes its records: nothing,
 // as an org without flows or triggers on them answers. The gate reads it
@@ -625,6 +625,38 @@ describe('DataOps masking of the accounts of an org with person accounts', () =>
       expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
       expect(rows[1]).toMatchObject(HELD);
     });
+  });
+
+  it('writes nothing while the org refuses what it classifies of a contact, whose fields a person account holds, until Account is accepted', async () => {
+    const rows = accounts();
+    const { update } = orgOf(rows);
+    const conn = await getJsforceConnection({} as never, {} as never);
+    Object.assign(conn, {
+      tooling: {
+        query: async (soql: string) => {
+          if (soql.includes("'Contact'")) throw new Error('INSUFFICIENT_ACCESS: no access');
+          const answer = noFieldClassified(soql);
+          return {
+            ...answer,
+            records: [...answer.records, unclassifiedRow('Account', 'PersonEmail')],
+          };
+        },
+      },
+    });
+    const asked = { orgId: 'org-1', templateId: 'tpl-auto-personal', objects: ['Account'] };
+
+    await send('dataops:anonymize', asked);
+
+    const refused = last('dataops:error')?.payload;
+    expect(refused?.code).toBe('CLASSIFICATION_UNREAD');
+    expect(refused?.message).toContain('the fields of Account (INSUFFICIENT_ACCESS: no access)');
+    expect(refused?.message).toContain('--accept-unread-classification Account.');
+    expect(update).not.toHaveBeenCalled();
+    expect(rows).toEqual(accounts());
+
+    await send('dataops:anonymize', { ...asked, acceptUnreadClassification: ['Account'] }, 'again');
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+    expect(rows[1].LastName).not.toBe(accounts()[1].LastName);
   });
 
   it("previews a person account's fields as Apply masks them, and a business account's as they stay", async () => {

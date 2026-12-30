@@ -10,7 +10,11 @@ import { readFieldDefinitions } from './fieldDefinitions.js';
 export interface ObjectClassification {
   /** The fields its classification designates as personal, by API name in lower case. */
   fields: Map<string, ClassifiedField>;
-  /** The org's answer when it refused the read: nothing may be concluded from the fields' absence. */
+  /**
+   * The org's answer when it refused the read: nothing may be concluded from the
+   * fields' absence. Account, whose people's fields Contact classifies, keeps
+   * beside it those classified on Account itself.
+   */
   refused?: string;
 }
 
@@ -43,7 +47,8 @@ export function refusedAll(objects: readonly string[], message: string): OrgClas
  * a person account's fields, whose classification is Contact's, Contact is
  * read too — one request more, counted — unless it was asked for already.
  *
- * A refusal is kept per object, and the others are read all the same.
+ * A refusal is kept per object, and the others are read all the same. That of
+ * Contact is Account's too in an org with person accounts.
  *
  * @param read - The org's Tooling reads; absent, every object stands refused.
  * @param objectApiNames - The objects to read.
@@ -65,11 +70,12 @@ export async function readOrgClassification(
   }
   const accountName = asked.find((o) => o.toLowerCase() === 'account');
   const account = accountName !== undefined ? definitions.get(accountName) : undefined;
+  const ofPeople = account !== undefined && holdsPersonAccountFields(account);
   let contact = asked
     .filter((o) => o.toLowerCase() === 'contact')
     .map((o) => definitions.get(o))
     .find((d) => d !== undefined);
-  if (account !== undefined && contact === undefined && holdsPersonAccountFields(account)) {
+  if (ofPeople && contact === undefined) {
     const behind = await readFieldDefinitions(read, ['Contact']);
     requests += behind.requests;
     contact = behind.objects.get('Contact');
@@ -84,12 +90,16 @@ export async function readOrgClassification(
       });
       continue;
     }
+    // The fields of its people are classified on Contact alone: without
+    // Contact's answer, what Account says of them is no answer.
+    const unsaid = ofPeople && defs === account ? contact?.refused : undefined;
     objects.set(objectApiName, {
       fields: classifiedFieldsOf(
         objectApiName,
         defs,
         contact?.refused === undefined ? contact : undefined,
       ),
+      ...(unsaid !== undefined ? { refused: unsaid } : {}),
     });
   }
   return { objects, requests, definitions };

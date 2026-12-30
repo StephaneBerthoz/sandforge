@@ -1352,6 +1352,27 @@ describe('SyncRunAnonymizer', () => {
     expect(run.report(true).saltFingerprint).not.toBe(fingerprintOf(SALT));
   });
 
+  it('anonymizes the fields the source classifies on an object whose answer is not whole', async () => {
+    const { objects } = classificationRead();
+    // Account says its own fields, and not those a person account takes from its contact.
+    const own = objects.get('Contact')?.fields ?? new Map();
+    const run = await SyncRunAnonymizer.begin(
+      {
+        mode: 'everything',
+        salt: async () => ({ salt: SALT, source: 'file' }),
+        readClassification: async () => ({
+          objects: new Map([['Contact', { fields: own, refused: 'INSUFFICIENT_ACCESS' }]]),
+          requests: 1,
+        }),
+      },
+      ['Contact'],
+    );
+    const written = rows();
+    run.anonymize(contactConfig(), CONTACT, 'Ext_Email__c', written);
+
+    expect(written[0].Badge__c).not.toBe('B-1234');
+  });
+
   it('anonymizes the fields the source classifies, and names the objects whose classification was not read', async () => {
     const readClassification = vi.fn(async () => classificationRead());
     const run = await SyncRunAnonymizer.begin(

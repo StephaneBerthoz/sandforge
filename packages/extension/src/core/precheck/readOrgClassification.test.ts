@@ -90,6 +90,39 @@ describe('readOrgClassification', () => {
     expect(result.objects.get('Account')?.fields.has('personemail')).toBe(true);
   });
 
+  it("stands Account refused with Contact's answer when the fields of its people are classified there", async () => {
+    const refusal = new Error('REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.');
+    const pages = {
+      Account: page(
+        { QualifiedApiName: 'Badge__pc' },
+        { QualifiedApiName: 'Vat__c', ComplianceGroup: 'PII' },
+      ),
+      Contact: refusal,
+      Lead: page({ QualifiedApiName: 'Company' }),
+    };
+
+    const alone = await readOrgClassification(readerOf(pages), ['Account', 'Lead']);
+    const beside = await readOrgClassification(readerOf(pages), ['Contact', 'Account']);
+
+    for (const { objects } of [alone, beside]) {
+      expect(objects.get('Account')?.refused).toBe(refusal.message);
+      // What Account classifies itself is still taken once Account is accepted.
+      expect([...(objects.get('Account')?.fields.keys() ?? [])]).toEqual(['vat__c']);
+    }
+    expect(alone.objects.get('Lead')?.refused).toBeUndefined();
+    expect(alone.objects.has('Contact')).toBe(false);
+  });
+
+  it('leaves Account answered when it holds no field of a person, Contact refused beside it', async () => {
+    const read = readerOf({
+      Account: page({ QualifiedApiName: 'Name' }),
+      Contact: new Error('REQUEST_LIMIT_EXCEEDED'),
+    });
+    const { objects } = await readOrgClassification(read, ['Account', 'Contact']);
+    expect(objects.get('Account')).toEqual({ fields: new Map() });
+    expect(objects.get('Contact')?.refused).toBe('REQUEST_LIMIT_EXCEEDED');
+  });
+
   it('reads no Contact for an Account with no person account field', async () => {
     const read = readerOf({ Account: page({ QualifiedApiName: 'Name' }) });
     const result = await readOrgClassification(read, ['Account']);

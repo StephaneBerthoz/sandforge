@@ -195,6 +195,20 @@ describe('the classification a replay masks by', () => {
     });
   });
 
+  it('keeps the fields the other org says it classifies of an object it refused the rest of', () => {
+    const fields = new Map([['card__c', { name: 'Card__c', classification: PCI }]]);
+    const read = replayClassificationOf(
+      ['Account'],
+      undefined,
+      new Map([['Account', { fields, refused: 'REQUEST_LIMIT_EXCEEDED' }]]),
+    );
+    expect(read.get('Account')).toEqual({
+      from: 'none',
+      fields: new Map([['card__c', PCI]]),
+      reason: 'REQUEST_LIMIT_EXCEEDED',
+    });
+  });
+
   it('gives the take’s refusal when the other org was not asked', () => {
     const read = replayClassificationOf(['Case'], kept, undefined);
     expect(read.get('Case')?.reason).toBe('insufficient access rights on object id');

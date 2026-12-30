@@ -102,14 +102,16 @@ async function readGroup(
         objectApiName,
         message: classification?.refused ?? 'The org did not answer for this object.',
       });
-      continue;
     }
-    if (classification.fields.size === 0) continue;
+    // Refused, Account still says which of its own fields it classifies.
+    if (classification === undefined || classification.fields.size === 0) continue;
     let describe: Pick<ObjectDescribe, 'fields'>;
     try {
       describe = await deps.describeObject(sourceOrgId, objectApiName, signal);
     } catch (err: unknown) {
-      result.refused.push({ objectApiName, message: extractErrorMessage(err) });
+      if (classification.refused === undefined) {
+        result.refused.push({ objectApiName, message: extractErrorMessage(err) });
+      }
       continue;
     }
     const fields: Record<string, OrgFieldClassification> = {};

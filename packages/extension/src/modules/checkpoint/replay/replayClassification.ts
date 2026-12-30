@@ -183,7 +183,8 @@ export function replayClassificationOf(
     }
     out.set(name, {
       from: 'none',
-      fields: new Map(),
+      // Refused, Account still says which of its own fields it classifies.
+      fields: new Map([...(there?.fields ?? [])].map(([key, each]) => [key, each.classification])),
       reason: there?.refused ?? refusedAtTake.get(name.toLowerCase()) ?? NOT_READ,
     });
   }

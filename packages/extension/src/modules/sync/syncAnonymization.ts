@@ -1282,10 +1282,9 @@ export class SyncRunAnonymizer {
     }
     const read = this.classification?.objects.get(objectConfig.objectApiName);
     const classified = new Map<string, PiiClassification>();
-    if (read && read.refused === undefined) {
-      for (const [name, field] of read.fields) {
-        classified.set(name, field.classification.classification);
-      }
+    // Refused, Account still says which of its own fields it classifies.
+    for (const [name, field] of read?.fields ?? []) {
+      classified.set(name, field.classification.classification);
     }
     return syncAnonymizedFieldsOf(
       objectConfig,
