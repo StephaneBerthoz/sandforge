@@ -170,6 +170,7 @@ export const AutomationPage: React.FC = () => {
   // under Add a step, and into view: below the list and a note of ninety words it
   // started under the fold, and a click on a step seemed to do nothing.
   const selectedStep = pipeline?.steps.find((s) => s.id === selectedStepId);
+  const generateButton = useRef<HTMLButtonElement>(null);
   const stepConfigRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (selectedStepId === '') return;
@@ -495,6 +496,7 @@ export const AutomationPage: React.FC = () => {
                   saved pipeline, and is marked where it sits. */}
               <div className="flex items-center gap-(--sf-space-2)">
                 <Button
+                  ref={generateButton}
                   variant="secondary"
                   size="sm"
                   onClick={handleGeneratePipeline}
@@ -510,7 +512,11 @@ export const AutomationPage: React.FC = () => {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={pipelineGen.stop}
+                    onClick={() => {
+                      // Stop goes with the wait it ends: the button that asked has the keyboard back.
+                      generateButton.current?.focus();
+                      pipelineGen.stop();
+                    }}
                     data-testid="generate-pipeline-stop"
                   >
                     {t('ai.stop')}

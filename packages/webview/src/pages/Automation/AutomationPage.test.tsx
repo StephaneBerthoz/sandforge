@@ -6,6 +6,7 @@ import type { SalesforceOrg } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { AutomationPage } from './AutomationPage';
 import { loadStepRules } from './stepRulesLoader';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 // The rules of pipeline steps load on their own, once the page has painted
 // (stepRulesLoader.ts): these tests read the verdicts with them loaded.
@@ -180,7 +181,7 @@ describe('AutomationPage', () => {
     mockGenerateMutationState.requestId = 'gen-7';
     render(<AutomationPage />);
 
-    fireEvent.click(screen.getByTestId('generate-pipeline-stop'));
+    pressFromTheKeyboard(screen.getByTestId('generate-pipeline-stop'));
 
     const sent = mockPostMessage.mock.calls.map(
       ([envelope]) => (envelope as { payload: { type: string; payload?: unknown } }).payload,
@@ -189,6 +190,8 @@ describe('AutomationPage', () => {
       expect.objectContaining({ type: 'ai:tool:cancel', payload: { requestId: 'gen-7' } }),
     );
     expect(mockGenerateMutationState.reset).toHaveBeenCalledTimes(1);
+    // Stop goes with the wait: the button that asked has the keyboard back.
+    expect(keyboardOn()).toBe('generate-pipeline-btn');
   });
 
   it('offers no Stop while no draft is being written', () => {

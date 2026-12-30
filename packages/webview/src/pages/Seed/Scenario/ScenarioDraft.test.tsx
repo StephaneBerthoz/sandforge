@@ -16,6 +16,7 @@ vi.mock('../../../hooks/useVSCodeApi', () => ({
 }));
 
 import { ScenarioDraft } from './ScenarioDraft';
+import { keyboardOn, pressFromTheKeyboard } from '../../../test/keyboardFocus';
 import { useAppStore } from '../../../stores/useAppStore';
 
 function sent(type: string): Array<BaseMessage & { payload: Record<string, unknown> }> {
@@ -158,5 +159,51 @@ describe('ScenarioDraft', () => {
       pack: RETAIL_ORDERS_PACK,
     });
     expect(onDrafted).toHaveBeenCalledWith(RETAIL_ORDERS_PACK);
+  });
+
+  it('keeps the keyboard on what says it drafts, on Stop once pressed, then on what says it stopped, and the same resumed', () => {
+    render(<ScenarioDraft orgs={[DEV]} onDrafted={vi.fn()} onBack={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('scenario-draft-text'), { target: { value: 'A shop' } });
+    const { topics, ...rest } = RETAIL_ORDERS_PACK;
+
+    // Start goes while it drafts, up to a quarter of an hour, and Stop with its end.
+    for (const button of ['btn-scenario-draft-start', 'btn-scenario-draft-resume']) {
+      pressFromTheKeyboard(screen.getByTestId(button));
+      expect(keyboardOn()).toBe('scenario-draft-busy');
+
+      pressFromTheKeyboard(screen.getByTestId('btn-scenario-draft-stop'));
+      expect(keyboardOn()).toBe('btn-scenario-draft-stop');
+      answer('ai:scenario-draft', 'ai:scenario-draft:response', {
+        success: false,
+        code: 'CANCELLED',
+        draft: { ...rest, topics },
+      });
+      expect(keyboardOn()).toBe('scenario-draft-stopped');
+    }
+  });
+
+  it.each([
+    ['why it failed', { success: false, error: 'overloaded' }, 'scenario-draft-failure'],
+    [
+      'the key it needs',
+      { success: false, code: 'AI_NOT_CONFIGURED' },
+      'scenario-draft-not-configured',
+    ],
+  ])('hands the keyboard to %s, where the draft goes no further', (_what, payload, said) => {
+    render(<ScenarioDraft orgs={[DEV]} onDrafted={vi.fn()} onBack={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('scenario-draft-text'), { target: { value: 'A shop' } });
+    pressFromTheKeyboard(screen.getByTestId('btn-scenario-draft-start'));
+    answer('ai:scenario-draft', 'ai:scenario-draft:response', payload);
+    expect(keyboardOn()).toBe(said);
+  });
+
+  it('leaves the keyboard to a person who went on typing while it drafts', () => {
+    render(<ScenarioDraft orgs={[DEV]} onDrafted={vi.fn()} onBack={vi.fn()} />);
+    const text = screen.getByTestId('scenario-draft-text');
+    fireEvent.change(text, { target: { value: 'A shop' } });
+    pressFromTheKeyboard(screen.getByTestId('btn-scenario-draft-start'));
+    act(() => text.focus());
+    answer('ai:scenario-draft', 'ai:scenario-draft:response', { success: false, error: 'late' });
+    expect(keyboardOn()).toBe('scenario-draft-text');
   });
 });

@@ -8,6 +8,7 @@ import type {
   SeedScenarioAgentsResponse,
 } from '@sandforge/shared';
 import { useBridgeQuery } from '../../../hooks/useBridgeQuery';
+import { actStarted, useOutcomeFocus, useWorkFocus } from '../../../hooks/useOutcomeFocus';
 import { useAppStore } from '../../../stores/useAppStore';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -81,7 +82,9 @@ export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, o
         })),
       }
     : undefined;
-  const ask = (resume: boolean): void =>
+  const ask = (resume: boolean): void => {
+    // Start and Resume go while the model writes, up to a quarter of an hour.
+    actStarted();
     draft.draft({
       text,
       language,
@@ -89,6 +92,16 @@ export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, o
       ...(told ? { agent: told } : {}),
       resume,
     });
+  };
+  /** Stop goes with the answer it asked for: what says it stopped has the keyboard then. */
+  const stop = (): void => {
+    actStarted();
+    draft.stop();
+  };
+  const drafting = useWorkFocus<HTMLParagraphElement>(draft.busy ? 'drafting' : null);
+  const stoppedLine = useOutcomeFocus<HTMLParagraphElement>(draft.stopped ? 'stopped' : null);
+  const failed = useOutcomeFocus<HTMLDivElement>(draft.failure?.error);
+  const keyNeeded = useOutcomeFocus<HTMLDivElement>(draft.notConfigured ? 'key' : null);
   const canDraft = text.trim().length > 0 && !draft.busy;
 
   return (
@@ -167,7 +180,12 @@ export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, o
           )}
 
           {draft.notConfigured && (
-            <div className="flex flex-col gap-2" data-testid="scenario-draft-not-configured">
+            <div
+              ref={keyNeeded}
+              tabIndex={-1}
+              className="flex flex-col gap-2 focus:outline-hidden"
+              data-testid="scenario-draft-not-configured"
+            >
               <p className="text-status-warning">{t('seed.scenario.draft.notConfigured')}</p>
               <div>
                 <Button
@@ -189,7 +207,13 @@ export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, o
             />
           )}
           {draft.failure && (
-            <div role="alert" className="text-status-error" data-testid="scenario-draft-failure">
+            <div
+              ref={failed}
+              role="alert"
+              tabIndex={-1}
+              className="text-status-error focus:outline-hidden"
+              data-testid="scenario-draft-failure"
+            >
               <p>{t('seed.scenario.draft.failed', { error: draft.failure.error })}</p>
               {draft.failure.issues.length > 0 && (
                 <ul className="list-disc pl-4">
@@ -203,7 +227,13 @@ export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, o
             </div>
           )}
           {draft.stopped && (
-            <p role="status" data-testid="scenario-draft-stopped">
+            <p
+              ref={stoppedLine}
+              role="status"
+              tabIndex={-1}
+              className="focus:outline-hidden"
+              data-testid="scenario-draft-stopped"
+            >
               {t('seed.scenario.draft.stopped')}
             </p>
           )}
@@ -225,7 +255,14 @@ export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, o
             </div>
           )}
           {draft.busy && (
-            <p aria-busy="true" role="status" data-testid="scenario-draft-busy">
+            <p
+              ref={drafting}
+              aria-busy="true"
+              role="status"
+              tabIndex={-1}
+              className="focus:outline-hidden"
+              data-testid="scenario-draft-busy"
+            >
               {t('seed.scenario.draft.busy')}
             </p>
           )}
@@ -244,7 +281,7 @@ export const ScenarioDraft: React.FC<ScenarioDraftProps> = ({ orgs, onDrafted, o
                 variant="danger"
                 size="sm"
                 icon={<Square className="w-3 h-3" aria-hidden="true" />}
-                onClick={draft.stop}
+                onClick={stop}
                 data-testid="btn-scenario-draft-stop"
               >
                 {t('seed.scenario.draft.stop')}
