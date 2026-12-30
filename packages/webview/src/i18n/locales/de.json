@@ -9295,7 +9295,7 @@
         "placeholder_other": "{{count}} technische Platzhalter, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), gingen allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} erstellt."
       },
       "writtenWithoutFields": {
-        "title": "Erneut ohne ein von der Ziel-Org abgelehntes Feld geschrieben",
+        "title": "Von der Ziel-Org wegen eines Feldes abgelehnt, dann erneut geschrieben",
         "hint": "Die Ziel-Org hat diese Datensätze wegen der von ihr genannten Felder abgelehnt, oder wegen der Felder, die die ablehnende Validierungsregel liest: eine ihrer Validierungsregeln oder eine eingeschränkte Auswahlliste, die den Wert für den Datensatztyp des Datensatzes nicht annimmt — einer, dem nie Werte des Felds zugewiesen wurden, nimmt keinen davon an, und nichts, was vor dem Schreiben gelesen wird, verrät das. Der Ladevorgang hat jeden Datensatz ohne diese Felder erneut geschrieben, mit einer anderen Form einer E-Mail-Adresse oder Telefonnummer, die niemanden erreicht, oder mit dem Wert, den die Auswahllistenregel des Felds festlegt: Der Datensatz ist in der Ziel-Org, ohne den Wert, den das eingefrorene Dataset für diese Felder enthält. Ein Datensatz mit einer E-Mail-Adresse, die die Ziel-Org nicht annimmt, wurde ohne diese Adresse geschrieben.",
         "refusedBy": "Abgelehnt von",
         "written": "Geschrieben",

@@ -27,6 +27,7 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { onOneLine } from '../../core/common/onOneLine.js';
 import { NEVER_BY_ITS_OWN_UNDELETE } from '../../core/removal/recycleBin.js';
+import { refusalWords } from '../../core/common/refusalWords.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { orgAheadOf, stampsWritten, writerOnce } from './SyncRunRestore.js';
@@ -122,7 +123,7 @@ function reasonOf(answer: UndeleteAnswer): string {
   if (error === undefined) return 'The org gave no reason.';
   if (typeof error === 'string') return onOneLine(error);
   const code = error.statusCode ?? '';
-  const message = onOneLine(error.message ?? '');
+  const message = refusalWords(error.message ?? '');
   return code && message ? `${code}: ${message}` : code || message || 'The org gave no reason.';
 }
 

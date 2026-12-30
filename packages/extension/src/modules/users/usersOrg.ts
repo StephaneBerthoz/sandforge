@@ -24,6 +24,7 @@ import { recordWriteHeaders } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { onOneLine } from '../../core/common/onOneLine.js';
 import type { TellsTime } from '../../core/common/orgClock.js';
+import { refusalWords } from '../../core/common/refusalWords.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { conditionHeaders, type WriteCondition } from '../../core/common/updateUnlessChanged.js';
@@ -177,7 +178,8 @@ function savedOf(answer: unknown): UsersSaveResult {
         : typeof error.errorCode === 'string'
           ? error.errorCode
           : 'UNKNOWN_ERROR',
-    message: typeof error.message === 'string' ? onOneLine(error.message) : 'the org gave no words',
+    message:
+      typeof error.message === 'string' ? refusalWords(error.message) : 'the org gave no words',
     fields: Array.isArray(error.fields) ? error.fields.filter((f) => typeof f === 'string') : [],
   }));
   const success = row.success === true;

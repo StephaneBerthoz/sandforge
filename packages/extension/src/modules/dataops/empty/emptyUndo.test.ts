@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MemoryEmptyOrg, SALES, emptySalesSpecs, fakeId } from '../../../test/memoryEmptyOrg.js';
+import { RULE_WORDS, RULE_WORDS_SAID } from '../../../test/refusalSaid.js';
 import {
   EmptyJournalStore,
   JOURNAL_FILE,
@@ -234,6 +235,24 @@ describe('undoEmpty', () => {
     expect(outcome.status).toBe('cancelled');
     expect(outcome.objects.find((o) => o.objectApiName === 'Contact')?.notReached).toBe(3);
     expect(org.live('Opportunity')).toHaveLength(2);
+  });
+
+  it('says why the org kept a record in the bin in the words the author of its rule wrote', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const journal = await journalOf(org, [{ objectApiName: 'Contact', records: 3 }]);
+    await emptyPasses({ org: { deletion: org, ids: org }, journal, resumed: false });
+    const errors = [{ statusCode: 'UNDELETE_FAILED', message: RULE_WORDS_SAID }];
+
+    const outcome = await undoEmpty({
+      org,
+      undelete: async (ids) => ids.map(() => ({ success: false, errors })),
+      journal,
+    });
+
+    expect(outcome.objects[0]).toMatchObject({
+      undeleted: 0,
+      reasons: [`UNDELETE_FAILED: ${RULE_WORDS}`],
+    });
   });
 
   it('counts a record no read finds, in the bin or out, as not in the bin', async () => {

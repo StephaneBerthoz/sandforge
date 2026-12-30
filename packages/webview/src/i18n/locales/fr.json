@@ -9295,7 +9295,7 @@
         "placeholder_other": "{{count}} enregistrements de substitution que l'org cible a refusés, faute de pouvoir verrouiller un enregistrement dont leur écriture avait besoin (UNABLE_TO_LOCK_ROW), sont repartis seuls, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Créés : {{written}}."
       },
       "writtenWithoutFields": {
-        "title": "Écrits de nouveau sans un champ refusé par l'org cible",
+        "title": "Refusés par l'org cible sur un champ, puis écrits de nouveau",
         "hint": "L'org cible a refusé ces enregistrements sur les champs qu'elle désignait, ou que lit la règle de validation qui les a refusés : une de ses règles de validation, ou une liste de sélection restreinte qui n'accepte pas la valeur pour le type d'enregistrement de l'enregistrement — un type d'enregistrement auquel aucune valeur du champ n'a jamais été donnée n'en accepte aucune, ce que rien de ce qui est lu avant l'écriture ne dit. Le chargement a écrit de nouveau chaque enregistrement sans ces champs, avec une autre forme d'un e-mail ou d'un numéro de téléphone qui n'atteint personne, ou avec la valeur que déclare la règle de liste de sélection du champ : l'enregistrement est dans l'org cible, sans la valeur que lui donne le jeu de données. Un enregistrement dont l'org cible n'accepte pas l'adresse e-mail a été écrit sans cette adresse.",
         "refusedBy": "Refusé par",
         "written": "Écrit",

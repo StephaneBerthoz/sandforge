@@ -2320,26 +2320,29 @@ export function messageLines(
         lines.push(`  ${left.objectApiName}: ${left.note}`);
       }
       // Refused on the fields the target named, by a validation rule or a
-      // restricted picklist of its own among others, and written again without them —
-      // with the value the declared picklist rule gives, or with another form
-      // of an address or a number: in the target, each short of a value the
-      // dataset held. Each field says which refused it.
-      const withoutFields = r.perObject.filter(
-        (o) => (o.writtenWithoutFields?.fields.length ?? 0) > 0,
-      );
-      if (withoutFields.length > 0) {
+      // restricted picklist of its own among others, and in the target once
+      // written again: without them, short of a value the dataset held, or
+      // with another one -- the declared picklist rule's, or another form of
+      // an address or a number -- short of none. Under one title, a record
+      // that holds its field was said to lack it. Each field says which
+      // refused it.
+      for (const [how, another] of [
+        ['without', false],
+        ['with another value of', true],
+      ] as const) {
+        const written = r.perObject.flatMap(({ objectApiName, writtenWithoutFields }) => {
+          const fields = (writtenWithoutFields?.fields ?? []).filter(
+            ({ otherForm, replacedWith }) =>
+              (otherForm === true || replacedWith !== undefined) === another,
+          );
+          return fields.length > 0 ? [{ objectApiName, fields }] : [];
+        });
+        if (written.length === 0) continue;
         lines.push(
-          `written again without a field the target refused (${withoutFields.length} object(s)):`,
+          `written again ${how} a field the target refused (${written.length} object(s)):`,
         );
-        for (const { objectApiName, writtenWithoutFields } of withoutFields) {
-          for (const {
-            field,
-            refusedBy,
-            reason,
-            rows,
-            replacedWith,
-            otherForm,
-          } of writtenWithoutFields?.fields ?? []) {
+        for (const { objectApiName, fields } of written) {
+          for (const { field, refusedBy, reason, rows, replacedWith, otherForm } of fields) {
             const instead = otherForm
               ? ' — written in another form that reaches no one'
               : replacedWith === undefined

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { RULE_WORDS, RULE_WORDS_SAID } from '../../test/refusalSaid.js';
 import { saveAnswersOf } from './saveAnswers.js';
 
 describe('saveAnswersOf', () => {
@@ -26,6 +27,13 @@ describe('saveAnswersOf', () => {
         error:
           'FIELD_INTEGRITY_EXCEPTION: only one of unit price or total price may be specified; REQUIRED_FIELD_MISSING',
       },
+    ]);
+  });
+
+  it('gives the words of a rule as its author wrote them', () => {
+    const errors = [{ statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: RULE_WORDS_SAID }];
+    expect(saveAnswersOf({ success: false, errors })).toEqual([
+      { success: false, error: `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${RULE_WORDS}` },
     ]);
   });
 

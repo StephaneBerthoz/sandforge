@@ -66,6 +66,7 @@ import {
   targetAutomationQueries,
 } from '../src/modules/forge/TargetAutomationReader.js';
 import { isArticleVersionObject } from '../src/core/common/articleReads.js';
+import { refusalWords } from '../src/core/common/refusalWords.js';
 import { ARTICLES_NOT_CLEANED } from '../src/modules/seed/articleRemoval.js';
 import { CallsOut } from '../src/modules/sync/callsOut.js';
 import { auditCleanupRun } from './cleanupAudit.js';
@@ -399,7 +400,7 @@ function reasonsOf(answers: readonly DeleteAnswer[]): string[] {
   for (const answer of answers) {
     if (answer.success) continue;
     for (const error of answer.errors ?? []) {
-      reasons.add(typeof error === 'string' ? error : (error.message ?? 'refused'));
+      reasons.add(typeof error === 'string' ? error : refusalWords(error.message ?? 'refused'));
     }
   }
   return [...reasons].slice(0, MAX_REASONS);

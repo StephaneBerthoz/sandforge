@@ -1,4 +1,5 @@
 import { onOneLine } from './onOneLine.js';
+import { withoutEntities } from './refusalWords.js';
 import { withoutSecrets } from './withoutSecrets.js';
 import { withoutWebPage } from './webPage.js';
 
@@ -111,7 +112,7 @@ function errorLines(data: unknown): string | undefined {
   for (const entry of data) {
     if (typeof entry !== 'object' || entry === null) continue;
     const { message, errorCode } = entry as { message?: unknown; errorCode?: unknown };
-    const text = typeof message === 'string' ? orgWords(message.trim()) : '';
+    const text = typeof message === 'string' ? orgWords(withoutEntities(message.trim())) : '';
     const code = typeof errorCode === 'string' && errorCode.length > 0 ? errorCode : '';
     const line =
       text.length === 0 ? code : code === '' || text.includes(code) ? text : `${code}: ${text}`;
@@ -124,17 +125,23 @@ function errorLines(data: unknown): string | undefined {
 }
 
 /**
- * Read the raw text of a thrown value: `message` for an `Error`, and also for
- * a plain Salesforce error object (`{ errorCode, message }`), which `String()`
- * would flatten to "[object Object]".
+ * The text of a thrown value: `message` for an `Error`, and also for a plain
+ * Salesforce error object (`{ errorCode, message }`), which `String()` would
+ * flatten to "[object Object]".
+ *
+ * The words of the org are read as their author wrote them where the error is
+ * the org's answer itself: one jsforce throws keeps it on `data`. An error
+ * made of words read before keeps none, and is not read twice.
  */
-function readRawMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  if (typeof err === 'object' && err !== null) {
-    const { message } = err as { message?: unknown };
-    if (typeof message === 'string') return message;
-  }
-  return String(err);
+export function messageThrown(err: unknown): string {
+  if (typeof err !== 'object' || err === null) return String(err);
+  const { message, data, errorCode } = err as Record<'message' | 'data' | 'errorCode', unknown>;
+  if (typeof message !== 'string') return String(err);
+  const answered =
+    err instanceof Error
+      ? (data as { message?: unknown } | null | undefined)?.message === message
+      : typeof errorCode === 'string';
+  return answered ? withoutEntities(message) : message;
 }
 
 /**
@@ -175,7 +182,7 @@ function errorText(err: unknown): string {
   const aggregated = readAggregatedApiErrors(err);
   if (aggregated !== undefined) return aggregated;
 
-  const raw = readRawMessage(err);
+  const raw = messageThrown(err);
   const message = raw.trim();
   const inBody = readErrorsInBody(message);
   if (inBody !== undefined) return inBody;

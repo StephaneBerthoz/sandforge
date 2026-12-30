@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { extractErrorMessage, extractErrorCode } from './extractErrorMessage.js';
+import { extractErrorMessage, extractErrorCode, messageThrown } from './extractErrorMessage.js';
+import { RULE_WORDS, RULE_WORDS_SAID } from '../../test/refusalSaid.js';
 
 describe('extractErrorMessage', () => {
   it('returns the message from an Error instance', () => {
@@ -190,6 +191,27 @@ describe('extractErrorMessage', () => {
         'REQUIRED_FIELD_MISSING: Required fields are missing: [Name]',
       );
     });
+  });
+});
+
+describe('the words of a rule, thrown by a write of one record', () => {
+  const code = 'FIELD_CUSTOM_VALIDATION_EXCEPTION';
+  const data = { errorCode: code, message: RULE_WORDS_SAID, fields: [] };
+  const thrown = Object.assign(new Error(RULE_WORDS_SAID), { name: code, errorCode: code, data });
+
+  it('read as their author wrote them, however often the error is read', () => {
+    expect(extractErrorMessage(thrown)).toBe(`${code}: ${RULE_WORDS}`);
+    expect(extractErrorMessage(thrown)).toBe(`${code}: ${RULE_WORDS}`);
+    expect(extractErrorMessage(data)).toBe(`${code}: ${RULE_WORDS}`);
+    expect(messageThrown(thrown)).toBe(RULE_WORDS);
+    const several = Object.assign(new Error('Multiple errors returned.'), { data: [data] });
+    expect(extractErrorMessage(several)).toBe(`${code}: ${RULE_WORDS}`);
+  });
+
+  it('are not read again from an error made of them', () => {
+    const made = Object.assign(new Error(extractErrorMessage(thrown)), { errorCode: code });
+    expect(extractErrorMessage(made)).toBe(`${code}: ${RULE_WORDS}`);
+    expect(messageThrown(made)).toBe(`${code}: ${RULE_WORDS}`);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
+import { saveErrorDetail, type SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
 import { refusedFields } from '../../../core/common/refusedFields.js';
 import { ValidationRulesOrg, type OrgRule } from '../../../test/validationRulesOrg.js';
 import type { FormsTried, UnreachableField } from './contactPointForms.js';
@@ -36,8 +36,9 @@ const ROW = {
 const rowWithout = (...fields: string[]): Record<string, unknown> =>
   Object.fromEntries(Object.entries(ROW).filter(([field]) => !fields.includes(field)));
 
+/** A refusal by a rule's message, as a write reads what the org answered. */
 const at = (message: string, ...fields: string[]): SaveErrorDetail =>
-  ValidationRulesOrg.refusal(message, fields);
+  saveErrorDetail(ValidationRulesOrg.refusal(message, fields));
 
 function row(details: readonly SaveErrorDetail[], over: Partial<RefusedRow> = {}): RefusedRow {
   return {
@@ -127,20 +128,21 @@ describe('RefusingRules', () => {
 
   it('knows a rule by its words whatever the lines and entities either comes with', async () => {
     const org = new ValidationRulesOrg([{ ...RULE, message: 'An address\r\n  must be "real" ' }]);
-    // As the org gives it in a refusal: `An address must be &quot;real&quot;`.
-    const refusal = at('An address must be "real"');
+    const words = 'An address must be "real"';
+    const refusal = at(words);
     const rules = await rulesFor(org, row([refusal]));
 
-    expect(refusal.message).toContain('&quot;real&quot;');
+    expect(ValidationRulesOrg.refusal(words).message).toContain('&quot;real&quot;');
     expect(rules.of('emailmessage', refusal.message)?.reads).toEqual(['ToAddress']);
   });
 
   it('knows a rule whose author wrote an entity in its message, which a refusal carries as an entity of its own', async () => {
     const org = new ValidationRulesOrg([{ ...RULE, message: 'Write &quot;R&amp;D&quot; in full' }]);
-    const refusal = at('Write &quot;R&amp;D&quot; in full');
+    const words = 'Write &quot;R&amp;D&quot; in full';
+    const refusal = at(words);
     const rules = await rulesFor(org, row([refusal]));
 
-    expect(refusal.message).toContain('&amp;quot;R&amp;amp;D');
+    expect(ValidationRulesOrg.refusal(words).message).toContain('&amp;quot;R&amp;amp;D');
     expect(rules.of('emailmessage', refusal.message)?.reads).toEqual(['ToAddress']);
     // Not the rule of another message, which reads the same once shown on a page.
     expect(rules.of('emailmessage', at('Write "R&D" in full').message)).toBeUndefined();

@@ -3,16 +3,19 @@ import {
   bulkSaveErrorDetail,
   canonicalRecordId,
   codeAndMessage,
+  detailLine,
   duplicateRuleMatchIds,
   duplicateRuleMatchOf,
   existingRecordOf,
   formatSaveError,
+  recordErrorText,
   recordIdInDuplicateValue,
   relaysADuplicate,
   saveErrorDetail,
   toSaveOutcome,
   toSaveOutcomes,
 } from './existingRecordMatch.js';
+import { RULE_WORDS, RULE_WORDS_SAID } from '../../test/refusalSaid.js';
 
 /** A fake Account id, in both forms (the checksum is the real algorithm's). */
 const ACCOUNT_15 = '001Fk00000AbCdE';
@@ -209,6 +212,15 @@ describe('saveErrorDetail', () => {
     });
     expect(saveErrorDetail(null).statusCode).toBe('UNKNOWN_ERROR');
   });
+
+  it('gives the words of a rule as its author wrote them, and those read before as they are', () => {
+    const said = { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: RULE_WORDS_SAID };
+    const detail = saveErrorDetail(said);
+    expect(detail.message).toBe(RULE_WORDS);
+    // The line written of it, handed on as text and read again.
+    expect(saveErrorDetail(formatSaveError(said)).message).toBe(codeAndMessage(detail));
+    expect(formatSaveError(formatSaveError(said))).toBe(formatSaveError(said));
+  });
 });
 
 describe('bulkSaveErrorDetail', () => {
@@ -277,6 +289,23 @@ describe('formatSaveError', () => {
     expect(
       formatSaveError({ errorCode: 'DUPLICATE_VALUE', message: 'duplicate value found' }),
     ).toBe('DUPLICATE_VALUE: duplicate value found');
+  });
+
+  it('gives the words of a rule as its author wrote them, whichever path hands the refusal on', () => {
+    const error = {
+      statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+      message: RULE_WORDS_SAID,
+      fields: ['Email'],
+    };
+    const line = `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${RULE_WORDS} [Email]`;
+    expect(formatSaveError(error)).toBe(line);
+    expect(recordErrorText([error])).toBe(line);
+    expect(toSaveOutcome({ success: false, errors: [error] }, 'Contact')).toMatchObject({
+      errors: [line],
+      errorDetails: [{ message: RULE_WORDS }],
+    });
+    // A refusal read already is written as it is: a job's rows are read as they come.
+    expect(detailLine(saveErrorDetail(error))).toBe(line);
   });
 
   it('keeps a bare message, and a string, as they are', () => {

@@ -27,6 +27,7 @@ import {
   isDuplicateRuleError,
 } from '@sandforge/shared';
 import { onOneLine } from './onOneLine.js';
+import { refusalWords } from './refusalWords.js';
 import { isValidSalesforceId18, to18 } from './salesforceId.js';
 
 /** One save error as the platform gave it: its code, its message, the fields it named. */
@@ -186,6 +187,9 @@ export const NO_STATUS_CODE = 'UNKNOWN_ERROR';
  * One save error with its code and the fields it named. The code is what a
  * caller decides on; the fields say where to look, which the message alone
  * often does not: "invalid cross reference id" names no field.
+ *
+ * An error is the org's answer, its words read here as their author wrote
+ * them ({@link refusalWords}); a text was read already, and stays as it is.
  */
 export function saveErrorDetail(error: unknown): SaveErrorDetail {
   if (typeof error === 'string') {
@@ -195,7 +199,7 @@ export function saveErrorDetail(error: unknown): SaveErrorDetail {
   if (!parsed.success) return { statusCode: NO_STATUS_CODE, message: 'Unknown error', fields: [] };
   return {
     statusCode: parsed.data.statusCode ?? parsed.data.errorCode ?? NO_STATUS_CODE,
-    message: onOneLine(parsed.data.message ?? ''),
+    message: refusalWords(parsed.data.message ?? ''),
     fields: (parsed.data.fields ?? []).filter((f): f is string => typeof f === 'string'),
   };
 }
@@ -217,7 +221,8 @@ const BULK_ERROR_RE = /^([A-Z][A-Z0-9_]*):([\s\S]*):([A-Za-z0-9_]+(?: [A-Za-z0-9
  * of `sf__Error` — the only form that path gives it in. Nothing for a text that
  * is not exactly one error: a row refused for several reasons is written in a
  * form no run has shown, and read as one it would name the fields of another
- * error than its code's.
+ * error than its code's. Its words stay as they come: the text is read as its
+ * author wrote it with the results of the job (`normalizeBulkJobResults`).
  */
 export function bulkSaveErrorDetail(sfError: string): SaveErrorDetail | undefined {
   const text = sfError.trim();
@@ -308,15 +313,14 @@ export function codeAndMessage(detail: Pick<SaveErrorDetail, 'statusCode' | 'mes
  * first, and the message after it.
  */
 export function formatSaveError(error: unknown): string {
-  if (typeof error === 'string') return onOneLine(error);
-  const parsed = saveErrorSchema.safeParse(error);
-  if (!parsed.success) return 'Unknown error';
-  const code = parsed.data.statusCode ?? parsed.data.errorCode;
-  const message = onOneLine(parsed.data.message ?? '');
-  const line = code ? `${code}: ${message}` : message;
-  const fields = (parsed.data.fields ?? []).filter((f): f is string => typeof f === 'string');
-  if (fields.length === 0) return line;
-  const named = `[${fields.join(', ')}]`;
+  return detailLine(saveErrorDetail(error));
+}
+
+/** The line {@link formatSaveError} writes of an error, of one read already. */
+export function detailLine(detail: SaveErrorDetail): string {
+  const line = codeAndMessage(detail);
+  if (detail.fields.length === 0) return line;
+  const named = `[${detail.fields.join(', ')}]`;
   if (line.includes(named)) return line;
   return line ? `${line} ${named}` : named;
 }

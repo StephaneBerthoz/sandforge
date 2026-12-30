@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { RULE_WORDS, RULE_WORDS_SAID } from '../../test/refusalSaid.js';
 import { ACME, acmeSetup, usersTestOrg } from './usersOrg.fixtures.js';
 import {
   USERS_COLLECTION_ROWS,
@@ -185,7 +186,10 @@ describe('the writes', () => {
           {
             id: 'x',
             success: false,
-            errors: [{ errorCode: 'ENTITY_IS_DELETED', message: 'entity is deleted' }],
+            errors: [
+              { errorCode: 'ENTITY_IS_DELETED', message: 'entity is deleted' },
+              { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: RULE_WORDS_SAID },
+            ],
           },
         ],
       }),
@@ -195,6 +199,8 @@ describe('the writes', () => {
 
     expect(answer.errors).toEqual([
       { code: 'ENTITY_IS_DELETED', message: 'entity is deleted', fields: [] },
+      // In the words its author wrote.
+      { code: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: RULE_WORDS, fields: [] },
     ]);
   });
 

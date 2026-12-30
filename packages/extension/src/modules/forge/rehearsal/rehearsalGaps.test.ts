@@ -8,6 +8,7 @@ import {
   type RefusedRow,
   type TargetContactPoints,
 } from './rehearsalGaps.js';
+import { saveErrorDetail } from '../../../core/common/existingRecordMatch.js';
 import { ROWS_SENT_ALONE } from '../../../core/common/rowsSentAlone.js';
 import { collisionGapOf } from '../uniquePersonalFields.js';
 import { ValidationRulesOrg } from '../../../test/validationRulesOrg.js';
@@ -357,7 +358,7 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     ['two lines', 'No "fake" domain:\r\nsee the page of addresses'],
     ['an entity its author wrote', 'Write "R&amp;D", not "R&D"'],
   ])('know the rule a refusal is of by a message that holds %s', (_, message) => {
-    const refusal = ValidationRulesOrg.refusal(message);
+    const refusal = saveErrorDetail(ValidationRulesOrg.refusal(message));
     const [gap] = rehearsalGaps(
       [refused('Contact', { LastName: 'Doe', Email: 'jane@acme.com.invalid' }, [refusal])],
       new Map(),

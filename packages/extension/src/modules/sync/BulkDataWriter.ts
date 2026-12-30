@@ -56,7 +56,7 @@ import {
 import { recordsBehindRefusals } from '../../core/common/recordsBehindRefusals.js';
 import { withZeroKeysTaken } from '../../core/common/zeroKeys.js';
 import { refusedForWantOfAnAddress } from '../../core/common/emailRelations.js';
-import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { extractErrorMessage, messageThrown } from '../../core/common/extractErrorMessage.js';
 import { createAlone, type CreatesOne } from '../../core/common/insertAlone.js';
 import { monotonicNow } from '../../core/common/monotonic.js';
 import { OrgClock } from '../../core/common/orgClock.js';
@@ -2107,7 +2107,7 @@ export class BulkDataWriter {
         // Each row says so, as a seed's does: its error alone read as a row
         // the org refused, which nothing wrote.
         thrown = retryResult.error ?? new Error(failureMessage);
-        const words = retryResult.error?.message ?? failureMessage;
+        const words = retryResult.error ? messageThrown(retryResult.error) : failureMessage;
         const broke = whatTheWriteLeft(retryResult.error) === 'may-have-written';
         if (broke) calls?.broken?.(objectName, operation, batch.length);
         answered.push(

@@ -5,6 +5,7 @@ import { connectionTo, DroppingOrg, shortWaits } from '../../test/droppingOrg';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg';
 import type { CallGoing } from './callsOut';
 import type { NotedCall } from './sessionCallsOut';
+import { RULE_WORDS, RULE_WORDS_SAID } from '../../test/refusalSaid';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -91,7 +92,7 @@ describe('undeleteRunDeletions', () => {
           id === C2
             ? {
                 success: false,
-                errors: [{ statusCode: 'UNDELETE_FAILED', message: 'a parent is deleted' }],
+                errors: [{ statusCode: 'UNDELETE_FAILED', message: RULE_WORDS_SAID }],
               }
             : { success: true },
         ),
@@ -100,7 +101,7 @@ describe('undeleteRunDeletions', () => {
     expect(outcome.objects[0]).toMatchObject({
       undeleted: 1,
       refused: 1,
-      reasons: ['UNDELETE_FAILED: a parent is deleted'],
+      reasons: [`UNDELETE_FAILED: ${RULE_WORDS}`],
     });
     expect(outcome.left).toEqual([C2]);
   });

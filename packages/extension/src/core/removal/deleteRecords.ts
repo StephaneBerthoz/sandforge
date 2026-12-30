@@ -25,6 +25,7 @@ import { isPricebookEntry, limitCauseOf } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { onOneLine } from '../common/onOneLine.js';
+import { refusalWords } from '../common/refusalWords.js';
 import {
   GOVERNOR_LIMIT_ALONE,
   GOVERNOR_LIMIT_KEPT_WHOLE,
@@ -393,7 +394,7 @@ function refusedForTheLock(
 export function describeError(error: WriteError): string {
   if (typeof error === 'string') return onOneLine(error);
   const code = codeOf(error);
-  const message = onOneLine(error.message ?? '');
+  const message = refusalWords(error.message ?? '');
   return code && message ? `${code}: ${message}` : code || message || 'The org gave no reason.';
 }
 

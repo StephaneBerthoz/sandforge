@@ -101,33 +101,14 @@ const API_NAME_RE = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
 /** A 15- or 18-character Salesforce id, as a rule's must be before it goes in a query. */
 const SF_ID_RE = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 
-/** What an API may write in place of a character of a message. */
-const ENTITIES: ReadonlyMap<string, string> = new Map([
-  ['&quot;', '"'],
-  ['&#39;', "'"],
-  ['&lt;', '<'],
-  ['&gt;', '>'],
-  ['&amp;', '&'],
-]);
-
 /**
- * A rule's message as its author wrote it, as it is compared: its words,
- * whatever the lines it came with.
+ * A rule's message as it is compared, whatever the lines it came with. One a
+ * refusal carries has its entities read as it came in (`saveErrorDetail`), and
+ * the Tooling API gives a rule's as its author wrote it: read here again, an
+ * entity the author wrote would match another rule's quote.
  */
 export function wordsOfARule(message: string): string {
   return message.replace(/\s+/g, ' ').trim();
-}
-
-/**
- * A refusal's message as it is compared with a rule's. An org writes `"`, `&`,
- * `<` and `>` of the rule's as entities when it refuses a row, by REST and by
- * the Bulk API alike, and as they are when its rules are read: read back in
- * the refusal alone, an entity the author wrote stays one.
- */
-export function ruleWordsOfARefusal(message: string): string {
-  return wordsOfARule(
-    message.replace(/&(?:quot|#39|lt|gt|amp);/g, (entity) => ENTITIES.get(entity) ?? entity),
-  );
 }
 
 /** A rule of an object as listed, and its formula's fields once a refusal had them read. */
@@ -188,7 +169,7 @@ export class RefusingRules {
         if (statusCode !== VALIDATION_RULE_REFUSAL) continue;
         const key = row.objectApiName.toLowerCase();
         const known = wanted.get(key) ?? { objectApiName: row.objectApiName, words: new Set() };
-        known.words.add(ruleWordsOfARefusal(message));
+        known.words.add(wordsOfARule(message));
         wanted.set(key, known);
       }
     }
@@ -258,7 +239,7 @@ export class RefusingRules {
 
   /** Read the rules of an object one of `messages` is of: what {@link of} then tells. */
   async read(objectApiName: string, messages: Iterable<string>): Promise<void> {
-    await this.met(objectApiName, new Set([...messages].map(ruleWordsOfARefusal)));
+    await this.met(objectApiName, new Set([...messages].map(wordsOfARule)));
   }
 
   /**
@@ -268,7 +249,7 @@ export class RefusingRules {
    */
   readsFor(objectApiName: string, messages: Iterable<string>): number {
     const key = objectApiName.toLowerCase();
-    const words = new Set([...messages].map(ruleWordsOfARefusal));
+    const words = new Set([...messages].map(wordsOfARule));
     if (!this.reads.tooling || (words.size === 0 && !this.listed.has(key))) return 0;
     const listed = this.rules.get(key);
     const formulas = listed
@@ -287,7 +268,7 @@ export class RefusingRules {
 
   /** The rules read of an object whose message is `message`; nothing when none is. */
   of(objectApiName: string, message: string): RuleMet | undefined {
-    const words = ruleWordsOfARefusal(message);
+    const words = wordsOfARule(message);
     const met = (this.rules.get(objectApiName.toLowerCase()) ?? []).filter(
       (rule) => rule.words === words,
     );

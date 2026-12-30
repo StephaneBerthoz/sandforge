@@ -69,6 +69,7 @@ import type {
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { onOneLine } from '../../../core/common/onOneLine.js';
 import type { TellsTime } from '../../../core/common/orgClock.js';
+import { refusalWords } from '../../../core/common/refusalWords.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { idLists, readRecordsById, RECORDS_PER_CALL } from '../RecordRemoval.js';
 import type { NotedCall } from '../../sync/sessionCallsOut.js';
@@ -182,7 +183,7 @@ function reasonOf(answer: UndeleteAnswer | undefined): string {
   if (error === undefined) return 'The org gave no reason.';
   if (typeof error === 'string') return onOneLine(error);
   const code = error.statusCode ?? '';
-  const message = onOneLine(error.message ?? '');
+  const message = refusalWords(error.message ?? '');
   return code && message ? `${code}: ${message}` : code || message || 'The org gave no reason.';
 }
 

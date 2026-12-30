@@ -59,7 +59,7 @@ import {
 } from '../../core/engine/ingestJobRead.js';
 import { trackedBulkConnection } from '../../core/engine/trackedBulkConnection.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { bulkSaveErrorDetail, formatSaveError } from '../../core/common/existingRecordMatch.js';
+import { bulkSaveErrorDetail, detailLine } from '../../core/common/existingRecordMatch.js';
 import type { InsertResult } from './ForgeExecutor.js';
 
 /** What became of one row of a write sent as a job. */
@@ -408,7 +408,7 @@ function rowOf(
   return {
     state: 'answered',
     answer: detail
-      ? { id: '', success: false, errors: [formatSaveError(detail)], errorDetails: [detail] }
+      ? { id: '', success: false, errors: [detailLine(detail)], errorDetails: [detail] }
       : { id: '', success: false, errors: [error] },
   };
 }

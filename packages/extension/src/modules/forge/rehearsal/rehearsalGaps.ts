@@ -28,7 +28,7 @@ import {
   nextFormOf,
   type UnreachableField,
 } from '../stages/contactPointForms.js';
-import { ruleWordsOfARefusal, wordsOfARule } from '../stages/refusingRules.js';
+import { wordsOfARule } from '../stages/refusingRules.js';
 import { fieldQuotedIn } from '../uniqueRefusal.js';
 
 /** The code a save error carries when Salesforce gave none. */
@@ -185,7 +185,7 @@ export function rulesOfRefusal(
   error: SaveErrorDetail,
   rules: readonly TargetValidationRule[],
 ): TargetValidationRule[] {
-  const words = ruleWordsOfARefusal(error.message);
+  const words = wordsOfARule(error.message);
   if (error.statusCode !== VALIDATION_RULE_REFUSAL || words === '') return [];
   const field = error.fields[0]?.toLowerCase();
   return rules.filter(

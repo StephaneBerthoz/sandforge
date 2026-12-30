@@ -1462,7 +1462,7 @@ describe('FrozenPage', () => {
                 {
                   field: 'Phone',
                   refusedBy: 'validation-rule',
-                  reason: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33…',
+                  reason: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Write "+33" & <b>no</b> 0',
                   rows: 1,
                 },
                 {
@@ -1494,6 +1494,8 @@ describe('FrozenPage', () => {
 
     const section = screen.getByTestId('frozen-report-written-without-fields');
     expect(section.textContent).toContain(en.frozen.report.writtenWithoutFields.title);
+    // The words of a rule are text, whatever its author wrote in them.
+    expect(section.querySelector('b')).toBeNull();
     const rows = Array.from(section.querySelectorAll('tbody tr')).map((row) =>
       Array.from(row.querySelectorAll('td')).map((cell) => cell.textContent),
     );
@@ -1516,7 +1518,7 @@ describe('FrozenPage', () => {
         'Account.Phone',
         'a validation rule refused it',
         'without the field',
-        'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33…',
+        'FIELD_CUSTOM_VALIDATION_EXCEPTION: Write "+33" & <b>no</b> 0',
         '1',
       ],
       [

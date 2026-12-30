@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
+import { RULE_WORDS, RULE_WORDS_SAID } from '../../test/refusalSaid.js';
 import { FILE_LINK, MemoryFileOrg, SHARE_TYPE_REFUSAL, fileId } from '../../test/memoryFileOrg.js';
 import type { FileLinkLine } from './checkpointFiles.js';
 import {
@@ -79,6 +80,18 @@ describe('removeFileLinks', () => {
       errors: Array<{ statusCode: string }>;
     }>;
     expect(answer[0].errors[0].statusCode).toBe('FIELD_INTEGRITY_EXCEPTION');
+  });
+
+  it('says why the org kept one in the words the author of its rule wrote', async () => {
+    const org = orgWithFile();
+    const code = 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY';
+    org.destroy = async () => [
+      { success: false, errors: [{ statusCode: code, message: RULE_WORDS_SAID }] },
+    ];
+
+    const outcome = await removeFileLinks(org, [linkOf(org, ACCOUNT_1)]);
+
+    expect(outcome).toMatchObject({ refused: 1, reasons: [`${code}: ${RULE_WORDS}`] });
   });
 
   it('sends 200 links a call and stops before the next call once told to, leaving the rest not reached', async () => {

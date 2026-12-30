@@ -30,6 +30,7 @@ import {
   type SeedKnowledgeDeps,
 } from './seedKnowledge';
 import { removeSyncRun } from '../sync/SyncRunRemoval';
+import { RULE_WORDS, RULE_WORDS_SAID } from '../../test/refusalSaid';
 import {
   ARTICLE,
   ARTICLE_VERSION,
@@ -445,6 +446,27 @@ describe('seedKnowledge', () => {
     });
     expect(result.knowledge?.links?.done).toBe(org.all(CASE_ARTICLE).length);
     expect(org.all(CASE_ARTICLE).length).toBeGreaterThan(0);
+  });
+
+  it('says why the org linked no article to a case in the words the author of its rule wrote', async () => {
+    const org = scenarioOrg();
+    const compiled = await compiledFor(org);
+    const errors = [{ statusCode: 'CANNOT_INSERT_UPDATE', message: RULE_WORDS_SAID }];
+    const knowledge = seedKnowledge({
+      org: {
+        ...slowly(org),
+        sobject: () => ({
+          create: async (records) => records.map(() => ({ success: false, errors })),
+        }),
+      },
+      plan: { publish: false, links: compiled.closedCaseArticles },
+    });
+
+    const result = await orchestrator(org, knowledge).execute(compiled.template, 'tgt-org');
+
+    expect(result.knowledge?.links?.notDone[0]?.reason).toBe(
+      `Not linked: CANNOT_INSERT_UPDATE: ${RULE_WORDS}`,
+    );
   });
 
   it('publishes nothing more once the run is stopped, naming each article left a draft, and answers as cancelled', async () => {

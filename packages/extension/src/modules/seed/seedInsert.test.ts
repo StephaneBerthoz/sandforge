@@ -19,6 +19,7 @@ import { RetryableOperation } from '../../core/engine/RetryableOperation.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import type { BulkJobHandle, BulkJobRecordResult } from '../../core/engine/BulkApiExecutor.js';
 import { lockedParentOrg, type LockedParentOrg } from '../../test/lockedParentOrg.js';
+import { RULE_WORDS, RULE_WORDS_SAID } from '../../test/refusalSaid.js';
 
 /** `count` records of `object`, each a name of its own. */
 function records(count: number): Record<string, unknown>[] {
@@ -1524,6 +1525,15 @@ describe('the write path of a seed, a REST call that threw', () => {
       'sending Account 3',
       'answered Account 0',
     ]);
+  });
+
+  it('says why the org refused a call whole in the words the author of its rule wrote', async () => {
+    const message = RULE_WORDS_SAID;
+    const refusal = Object.assign(new Error(message), { data: { errorCode: 'X', message } });
+
+    const { errors } = await throwingOrg(refusal).insert('org', 'Account', records(1), 200);
+
+    expect(errors).toEqual([RULE_WORDS]);
   });
 
   it('says a call again before each try after its wait: a run killed during a later try names the call as of that try', async () => {

@@ -7,6 +7,7 @@ import type {
 } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import type { IngestJobResultsReading } from '../../core/engine/ingestJobRead.js';
+import { RULE_WORDS, RULE_WORDS_SAID } from '../../test/refusalSaid.js';
 import { BulkJobLostError, FORGE_BULK_JOB_ROWS, forgeBulkWrite } from './forgeBulkWrite.js';
 
 const JOB = '750000000000001AAA';
@@ -263,6 +264,33 @@ describe('forgeBulkWrite', () => {
       quick,
     );
     expect(update.uploaded()).toBe(`Id,Email\n${id(9)},\n`);
+  });
+
+  it('gives the words of a rule as its author wrote them, a refusal of several errors with them', async () => {
+    const code = 'FIELD_CUSTOM_VALIDATION_EXCEPTION';
+    const org = fakeOrg({
+      results: (rows) => ({
+        failedResults: [
+          { sf__Error: `${code}:${RULE_WORDS_SAID}:Email --`, ...rows[0] },
+          { sf__Error: `${code}:${RULE_WORDS_SAID}:F1 -- ${code}:b:F2 --`, ...rows[1] },
+        ],
+      }),
+    });
+
+    const { answers } = await forgeBulkWrite(
+      org.conn,
+      new BulkApiManager(1),
+      'Contact',
+      'insert',
+      [{ Phone: '1' }, { Phone: '2' }],
+      quick,
+    );
+
+    expect(answers[0].errors).toEqual([`${code}: ${RULE_WORDS} [Email]`]);
+    expect(answers[0].errorDetails).toEqual([
+      { statusCode: code, message: RULE_WORDS, fields: ['Email'] },
+    ]);
+    expect(answers[1].errors).toEqual([`${code}:${RULE_WORDS}:F1 -- ${code}:b:F2 --`]);
   });
 
   it('reads a refusal for its code and the fields it named when it is one error, and keeps the text of any other', async () => {

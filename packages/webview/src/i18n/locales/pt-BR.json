@@ -9295,7 +9295,7 @@
         "placeholder_other": "{{count}} marcadores técnicos que a org de destino recusou porque não conseguiu bloquear um registro de que sua gravação precisava (UNABLE_TO_LOCK_ROW) foram enviados de novo sozinhos, até 3 vezes, com uma espera mais longa a cada vez. Criados: {{written}}."
       },
       "writtenWithoutFields": {
-        "title": "Gravados de novo sem um campo recusado pela org de destino",
+        "title": "Recusados pela org de destino por um campo e gravados de novo",
         "hint": "A org de destino recusou estes registros pelos campos que indicou, ou pelos que lê a regra de validação que os recusou: uma de suas regras de validação, ou uma lista de opções restrita que não aceita o valor para o tipo de registro do registro — um tipo de registro ao qual nunca foram dados valores do campo não aceita nenhum, o que nada do que é lido antes da gravação indica. A carga gravou cada registro de novo sem esses campos, com outra forma de um e-mail ou telefone que não alcança ninguém, ou com o valor que a regra de lista de opções do campo declara: o registro está na org de destino, sem o valor que o dataset tem. Um registro com um endereço de e-mail que a org de destino não aceita foi gravado sem esse endereço.",
         "refusedBy": "Recusado por",
         "written": "Gravado",

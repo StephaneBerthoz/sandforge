@@ -105,6 +105,7 @@ import {
 } from '../../core/engine/lockedRows.js';
 import type { RetryableOperation } from '../../core/engine/RetryableOperation.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import { messageThrown } from '../../core/common/extractErrorMessage.js';
 import {
   bulkSaveErrorDetail,
   recordErrorText,
@@ -608,7 +609,9 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
           // a 180-record wipe-out read as "1 failed". It threw once its tries
           // were spent: its records carry no answer of their own, which no
           // limit is read from, and none of them goes again.
-          const failMsg = retryResult.error?.message ?? 'Insert failed after retries';
+          const failMsg = retryResult.error
+            ? messageThrown(retryResult.error)
+            : 'Insert failed after retries';
           if (whatTheWriteLeft(retryResult.error) === 'may-have-written') {
             // Sent, and its answer never came back: the org may hold any of
             // its records. Not answered "nothing created" — the run's file

@@ -52,6 +52,7 @@ import {
 } from './sandforge-cleanup';
 import { holdDataOpsMute } from '../src/modules/dataops/dataOpsAutomation.js';
 import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
+import { RULE_WORDS, RULE_WORDS_SAID } from '../src/test/refusalSaid.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { callsOutIn } from '../src/modules/sync/callsOut.js';
 
@@ -804,6 +805,17 @@ describe('sandforge-cleanup', () => {
       expect(added[0]?.details).toEqual({ since: 'yesterday' });
       expect(added[0]?.userId).toMatch(/^sha256:/);
       expect(JSON.stringify(added)).not.toContain('500000000000001AAA');
+    });
+
+    it('says why the target refused a delete in the words the author of its rule wrote', async () => {
+      org({ IsSandbox: true }, (ids) =>
+        ids.map((id) => ({ id, success: false, errors: [{ message: RULE_WORDS_SAID }] })),
+      );
+
+      await run(argv('--objects', 'Case'));
+      process.exitCode = undefined;
+
+      expect(printed.join('\n')).toContain(RULE_WORDS);
     });
 
     it('records a cleanup whose every delete the target refused as failed, and one that deleted all as a success', async () => {

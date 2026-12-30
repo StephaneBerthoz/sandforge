@@ -46,6 +46,7 @@ import {
 } from '../../core/common/articlePublication.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { onOneLine } from '../../core/common/onOneLine.js';
+import { refusalWords } from '../../core/common/refusalWords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { SeedRowsWritten } from './SeedOrchestrator.js';
@@ -203,9 +204,9 @@ function refusalOf(raw: unknown): string {
   if (error === undefined) return 'The org gave no reason.';
   const words =
     typeof error === 'string'
-      ? error
-      : [error.statusCode, error.message].filter(Boolean).join(': ');
-  return onOneLine(words) || 'The org gave no reason.';
+      ? onOneLine(error)
+      : refusalWords([error.statusCode, error.message].filter(Boolean).join(': '));
+  return words || 'The org gave no reason.';
 }
 
 /** Whether one row of a create's answer says the record was created. */
