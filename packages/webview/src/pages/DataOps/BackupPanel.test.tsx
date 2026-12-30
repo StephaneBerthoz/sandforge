@@ -1143,7 +1143,7 @@ describe('BackupPanel', () => {
         '1,204 records had changed between the backup and their masking: they hold the values they held last.',
       );
       expect(said({ latest: 0, unsure: 1 })).toMatch(
-        /^1 record held other values when it was masked, .* and an export of the backup shows the others\.$/,
+        /^1 record held other values in some fields when it was masked, .* and an export of the backup shows the others\.$/,
       );
     });
 
