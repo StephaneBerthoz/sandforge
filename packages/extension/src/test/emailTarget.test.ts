@@ -254,25 +254,19 @@ describe('EmailTarget', () => {
 
 describe('RestrictedLists', () => {
   it('refuses a value its list does not hold, one field at a time, and a record without a required one', () => {
-    const target = new RestrictedLists(
-      { 'EmailMessage.ValidatedFromAddress': ['us@example.com'], 'EmailMessage.Kind__c': [] },
-      ['Case.Level__c'],
-    );
+    const target = new RestrictedLists({ 'Case.Level__c': ['High'], 'Case.Kind__c': [] }, [
+      'Contact.Level__c',
+    ]);
     const codes = (object: string, row: Record<string, unknown>) =>
       target
         .insert(object, [row])
         .map(({ success, errorDetails }) => (success ? 'in' : errorDetails?.[0]));
 
-    expect(codes('EmailMessage', { ValidatedFromAddress: 'us@example.com' })).toEqual(['in']);
-    expect(
-      codes('EmailMessage', { ValidatedFromAddress: 'old@example.com', Kind__c: 'x' }),
-    ).toMatchObject([
-      {
-        statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
-        fields: ['ValidatedFromAddress'],
-      },
+    expect(codes('Case', { Level__c: 'High' })).toEqual(['in']);
+    expect(codes('Case', { Level__c: 'Urgent', Kind__c: 'x' })).toMatchObject([
+      { statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST', fields: ['Level__c'] },
     ]);
-    expect(codes('Case', { Subject: 'x' })).toMatchObject([
+    expect(codes('Contact', { LastName: 'Kim' })).toMatchObject([
       { statusCode: 'REQUIRED_FIELD_MISSING', fields: ['Level__c'] },
     ]);
   });

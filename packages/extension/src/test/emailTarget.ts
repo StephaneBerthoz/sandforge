@@ -415,8 +415,8 @@ export class RefusingInvalid extends EmailTarget {
 
 /**
  * {@link EmailTarget} with restricted picklists, as `Object.Field`: a value
- * none of its list holds is refused, as the address an email was sent from in
- * another org; and with fields it takes no record of an object without.
+ * none of its list holds is refused; and with fields it takes no record of an
+ * object without.
  */
 export class RestrictedLists extends EmailTarget {
   constructor(
