@@ -145,6 +145,9 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
   let answer: boolean;
   /** Whether the source org says how it classifies its fields. */
   let classifies: boolean;
+  /** The fields each object has, in both orgs, and the source's records. */
+  let fields: Readonly<Record<string, FieldInfo[]>>;
+  let source: SampleSourceOrg;
 
   beforeEach(() => {
     sent = [];
@@ -154,9 +157,10 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
     contacts = 'taken';
     files = new Map();
     locks = windowJournalLocks();
-    const source = new SampleSourceOrg();
-    for (const [object, fields] of Object.entries(FIELDS)) {
-      source.columns.set(object, ['IsDeleted', ...fields.map(({ name }) => name)]);
+    fields = FIELDS;
+    source = new SampleSourceOrg();
+    for (const [object, held] of Object.entries(FIELDS)) {
+      source.columns.set(object, ['IsDeleted', ...held.map(({ name }) => name)]);
     }
     source.add('Account', {
       Id: ACCOUNT,
@@ -206,7 +210,7 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
     const discoveryService = new GraphDiscoveryService({
       describeObject: async (_org, object) => ({
         name: object,
-        fields: (FIELDS[object] ?? []).map((f) => ({
+        fields: (fields[object] ?? []).map((f) => ({
           name: f.name,
           type: f.type ?? 'string',
           referenceTo: [...(f.referenceTo ?? [])],
@@ -229,7 +233,7 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
             : [],
       }),
       queryCount: async (_org, soql) => (await source.query(soql)).totalSize,
-      detectPII: (fields) => personalFieldsByApiName(detector, fields),
+      detectPII: (named) => personalFieldsByApiName(detector, named),
       readFieldClassification: async (_org, objects) => {
         if (!classifies) throw new Error('INVALID_SESSION_ID');
         const none = { fields: new Map<string, ClassifiedField>() };
@@ -239,7 +243,7 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
         Object.entries(PREFIX).map(([name, keyPrefix]) => ({ name, keyPrefix })),
     });
     const executor = new ForgeExecutor({
-      describeFields: async (_org, object) => FIELDS[object] ?? [],
+      describeFields: async (_org, object) => fields[object] ?? [],
       queryRecords: async (org, soql) => {
         const rows: Row[] = [];
         if (org !== 'src') return rows;
@@ -466,5 +470,52 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
     expect(asked).toEqual([]);
     expect(sent.map(({ row }) => row['LastName'])).toEqual(['Lindqvist', 'Okonedo']);
     expect(result.copiedAsReadBefore).toBeUndefined();
+  });
+
+  it('anonymizes a personal field its source got while it was stopped, once it said so', async () => {
+    contacts = 'one, then aborted';
+    await ask('forge:execute', { graph: await nothingSelected(), config: CONFIG });
+    const [run] = await history();
+    contacts = 'taken';
+    sent = [];
+    // Added to the contacts since, and filled in.
+    fields = { ...FIELDS, Contact: [...FIELDS['Contact']!, field('Email', 'email')] };
+    source.columns.set('Contact', [...source.columns.get('Contact')!, 'Email']);
+    const held = source.rows.get('Contact') ?? [];
+    source.rows.set(
+      'Contact',
+      held.map((row) => ({ ...row, Email: `${String(row['LastName'])}@example.com` })),
+    );
+
+    const { result } = await answered<{ result: ForgeExecutionResult }>(
+      'forge:resume-run',
+      { forgeId: run!.forgeId },
+      'forge:execute:response',
+    );
+
+    expect(sent.map(({ row }) => row['LastName'])).toEqual(['Okonedo']);
+    expect(sent[0]?.row['Email']).toBeDefined();
+    expect(sent[0]?.row['Email']).not.toMatch(/Okonedo@example\.com/);
+    const copied = { objects: [{ objectApiName: 'Contact', fields: ['Email'] }], unsure: true };
+    expect(writeQuestion()?.copiedAsReadBefore).toEqual(copied);
+    expect(result.copiedAsReadBefore).toEqual(copied);
+  });
+
+  it('takes a run up though a table of its source was emptied since, and says nothing was set up otherwise', async () => {
+    contacts = 'aborted';
+    await ask('forge:execute', { graph: await nothingSelected(), config: CONFIG });
+    const [run] = await history();
+    contacts = 'taken';
+    sent = [];
+    source.rows.set('Contact', []);
+
+    const { result } = await answered<{ result: ForgeExecutionResult }>(
+      'forge:resume-run',
+      { forgeId: run!.forgeId, graph: run!.graph, config: CONFIG },
+      'forge:execute:response',
+    );
+
+    expect(sent).toEqual([]);
+    expect(result.status).toBe('success');
   });
 });

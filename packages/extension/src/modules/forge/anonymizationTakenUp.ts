@@ -25,6 +25,7 @@ import {
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
 import { logger } from '../../logger.js';
+import { fieldsNamedOn } from './ForgeAnonymizer.js';
 import { lineOfRuns } from './runRetried.js';
 
 /** What the read of the personal fields asks of the source org. */
@@ -145,8 +146,10 @@ export function asItBegan(sent: ForgeGraph, entry: ForgeGraph, begun: ForgeGraph
  * The objects whose classification the source org did not give are asked about
  * before it writes: Review names them, and nobody has accepted them yet.
  *
- * One that takes up a run so marked goes on with that run's fields. One that
- * takes up any other has them read again, in its mode: a field that run's graph
+ * One that takes up a run so marked goes on with that run's fields, and with
+ * those its graph never named: added to the source since, shown to the user it
+ * is read as, or classified ({@link withFieldsSince}). One that takes up any
+ * other has them read again, in its mode: a field that run's graph
  * did not name is anonymized, and so is every one it named when it selected
  * none. Where it selected some, those it left stand in the mode `standard`; in
  * the mode `everything` nothing says whether someone left them, and they are
@@ -179,11 +182,15 @@ export async function anonymizationTakenUp(
   }
   const told = line.find((run) => run.graph.leftAsChosen === true);
   if (told) {
+    const begun: ForgeGraph = { ...withPersonalFieldsOf(graph, told.graph), leftAsChosen: true };
+    const since = await withFieldsSince(begun, config, line, reads, signal);
+    const copied = bothCopied(told.copiedAsReadBefore, since.copied);
     return {
-      graph: { ...withPersonalFieldsOf(graph, told.graph), leftAsChosen: true },
+      graph: since.graph,
       setUpWith: graph,
-      ...(told.copiedAsReadBefore ? { copied: told.copiedAsReadBefore } : {}),
-      requests: 0,
+      ...(copied ? { copied } : {}),
+      ...(since.copied ? { ask: { copiedAsReadBefore: since.copied } } : {}),
+      requests: since.requests,
     };
   }
   const read = await personalFieldsReadAgain(graph, config, reads, signal);
@@ -212,6 +219,70 @@ export async function anonymizationTakenUp(
     ...(Object.keys(ask).length > 0 ? { ask } : {}),
     requests: read.requests,
   };
+}
+
+/**
+ * `begun` with the personal fields its source names now and it never did,
+ * anonymized in what is left to write, and the objects whose records already
+ * written may hold them as read: nothing says whether they were there to copy.
+ * Those it named, selected or left, stay as they were; an object it said
+ * nothing of has its fields named as it is written.
+ */
+async function withFieldsSince(
+  begun: ForgeGraph,
+  config: ForgeConfig,
+  line: readonly ForgeExecutionResult[],
+  reads: PersonalFieldsReads,
+  signal: AbortSignal | undefined,
+): Promise<{ graph: ForgeGraph; copied?: ForgeCopiedAsRead; requests: number }> {
+  const read = await personalFieldsReadAgain(begun, config, reads, signal);
+  const now = new Map(read.graph.nodes.map((node) => [node.objectApiName, node]));
+  const added = new Map<string, string[]>();
+  const nodes = begun.nodes.map((node): ForgeGraphNode => {
+    const found = now.get(node.objectApiName);
+    if (!found || !(node.fieldCount > 0 || node.piiFields.length > 0)) return node;
+    const named = new Set(fieldsNamedOn(node));
+    const fields = found.anonymizeFields.filter((field) => !named.has(field));
+    if (fields.length === 0) return node;
+    added.set(node.objectApiName, fields);
+    const of = <T>(said: Readonly<Record<string, T>> | undefined): Record<string, T> =>
+      Object.fromEntries(Object.entries(said ?? {}).filter(([field]) => fields.includes(field)));
+    const facts = { ...node.piiFieldFacts, ...of(found.piiFieldFacts) };
+    const classified = { ...node.orgClassified, ...of(found.orgClassified) };
+    return {
+      ...node,
+      piiFields: [...node.piiFields, ...fields],
+      anonymizeFields: [...node.anonymizeFields, ...fields],
+      ...(Object.keys(facts).length > 0 ? { piiFieldFacts: facts } : {}),
+      ...(Object.keys(classified).length > 0 ? { orgClassified: classified } : {}),
+    };
+  });
+  if (added.size === 0) return { graph: begun, requests: read.requests };
+  const graph = { ...begun, nodes };
+  const none = new Set<string>();
+  const objects = byObject(
+    line
+      .flatMap((run) => copiedAsReadBy(run, graph, config, none))
+      .map(({ objectApiName, fields }) => ({
+        objectApiName,
+        fields: fields.filter((field) => added.get(objectApiName)?.includes(field)),
+      }))
+      .filter(({ fields }) => fields.length > 0),
+  );
+  return {
+    graph,
+    ...(objects.length > 0 ? { copied: { objects, unsure: true as const } } : {}),
+    requests: read.requests,
+  };
+}
+
+/** What two parts of a run left as read, said as one. */
+function bothCopied(
+  one: ForgeCopiedAsRead | undefined,
+  other: ForgeCopiedAsRead | undefined,
+): ForgeCopiedAsRead | undefined {
+  if (!one || !other) return one ?? other;
+  return { ...one, ...other, objects: byObject([...one.objects, ...other.objects]) };
 }
 
 /** `graph` with the personal fields of every object read again, those the source org classifies among them. */

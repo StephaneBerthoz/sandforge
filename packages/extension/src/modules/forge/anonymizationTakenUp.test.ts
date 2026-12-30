@@ -503,7 +503,92 @@ describe('anonymizationTakenUp', () => {
 
     const answer = await anonymizationTakenUp(NOTHING_SELECTED, CONFIG, [second, first], source);
     expect(answer).toEqual({ graph, setUpWith: NOTHING_SELECTED, copied, requests: 0 });
-    expect(source.readPersonalFields).not.toHaveBeenCalled();
+  });
+
+  describe('of a run of this version whose source moved since', () => {
+    /** What someone left of the fields its source had then: the account's website, the contact's phone. */
+    const CHOSEN: ForgeGraph = {
+      ...graphOf(
+        node('Account', { piiFields: ['Phone', 'Website'], anonymizeFields: ['Phone'] }),
+        node('Contact', { piiFields: ['Phone'], anonymizeFields: [] }),
+      ),
+      leftAsChosen: true,
+    };
+    const before = run(CHOSEN, {
+      anonymizedAsWritten: [{ objectApiName: 'Account', fields: ['Phone'] }],
+    });
+
+    it('anonymizes a field its graph never named, leaves those someone left, and asks first', async () => {
+      const answer = await anonymizationTakenUp(CHOSEN, CONFIG, [before], reads());
+
+      expect(selectedOf(answer.graph)).toEqual({
+        Account: ['Phone'],
+        Contact: ['Email', 'Full__c'],
+      });
+      // Nothing says the email was there as the contacts were written.
+      const copied = {
+        objects: [{ objectApiName: 'Contact', fields: ['Email'] }],
+        unsure: true as const,
+      };
+      expect(answer.copied).toEqual(copied);
+      expect(answer.ask).toEqual({ copiedAsReadBefore: copied });
+      expect(answer.setUpWith).toBe(CHOSEN);
+
+      // Taken up again, it was told: its entry keeps the field, and asks nothing more.
+      const second = run(answer.graph, { forgeId: 'forge-2', copiedAsReadBefore: copied });
+      const again = await anonymizationTakenUp(CHOSEN, CONFIG, [second, before], reads());
+      expect(again).toEqual({ graph: answer.graph, setUpWith: CHOSEN, copied, requests: 0 });
+    });
+
+    it('anonymizes a field the org classified since, and says it with what an earlier part left', async () => {
+      const classified: ForgeClassificationResult = {
+        objects: [{ objectApiName: 'Account', fields: { Tier__c: GDPR } }],
+        requests: 1,
+        refused: [],
+      };
+      const told = run(
+        {
+          ...graphOf(
+            node('Account', { piiFields: ['Phone', 'Website'], anonymizeFields: ['Phone'] }),
+            node('Contact', { piiFields: ['Email', 'Phone', 'Full__c'] }),
+          ),
+          leftAsChosen: true,
+        },
+        { copiedAsReadBefore: { objects: [{ objectApiName: 'Account', fields: ['Fax'] }] } },
+      );
+      const answer = await anonymizationTakenUp(told.graph, CONFIG, [told], reads({ classified }));
+
+      const [account] = answer.graph.nodes;
+      expect(account?.anonymizeFields).toEqual(['Phone', 'Tier__c']);
+      expect(account?.orgClassified).toEqual({ Tier__c: GDPR });
+      expect(answer.requests).toBe(1);
+      expect(answer.copied).toEqual({
+        objects: [{ objectApiName: 'Account', fields: ['Fax', 'Tier__c'] }],
+        unsure: true,
+      });
+      expect(answer.ask?.copiedAsReadBefore?.objects).toEqual([
+        { objectApiName: 'Account', fields: ['Tier__c'] },
+      ]);
+    });
+
+    it('keeps a field its source no longer names, and goes on as it began of an object not described', async () => {
+      const kept: ForgeGraph = {
+        ...graphOf(
+          node('Account', {
+            piiFields: ['Gone__c', 'Phone', 'Website'],
+            anonymizeFields: ['Gone__c'],
+          }),
+          node('Contact', { piiFields: ['Phone'], anonymizeFields: ['Phone'] }),
+        ),
+        leftAsChosen: true,
+      };
+      const source = reads({ refused: ['Contact'] });
+      const answer = await anonymizationTakenUp(kept, CONFIG, [run(kept)], source);
+
+      expect(selectedOf(answer.graph)).toEqual({ Account: ['Gone__c'], Contact: ['Phone'] });
+      expect(answer).not.toHaveProperty('ask');
+      expect(answer).not.toHaveProperty('copied');
+    });
   });
 
   it('adds what each part of the line left', async () => {

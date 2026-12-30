@@ -513,7 +513,12 @@ refused before the run stopped, and those held back then, are not sent again
 either: the results say how many of each object, with the codes the target gave,
 the run ends partial for them, and **Retry failed** writes them once what refused
 them is fixed. The results of the part that lost them said why. A journal kept
-before 1.96.0 does not count them. A run its journal stopped says so under
+before 1.96.0 does not count them. What moved in the source meanwhile never refuses a
+resume: the run goes on with the objects its discovery found. A table emptied
+since has nothing left to read, and an object deleted since fails its read, which
+the results name. An object whose table was empty as it was discovered stays out,
+and so does one made since: to copy them, **Discover Graph** again, for a clone of
+its own. A run its journal stopped says so under
 **History** too, with what to do first. A run its target left says what to do
 first: connect to the target org again when its session is over, or wait until it
 answers, or gives API requests, again. A call the journal names no answer
@@ -664,6 +669,8 @@ The retry also finishes the records the run wrote:
 A record the run only linked to, which the target held before it, is left as it was. So is one written by a run the history no longer holds, a retry built on several: nothing says it is the clone's any more, and the results name the lookups found empty on such records, for you to set in the target. A call the run never had an answer of is looked for in the target first ([above](#delete-what-a-run-created)). A run resumed from **History** is retried with the files, the mute and the anonymization it was begun with.
 
 A run of a version before 1.96.0 that was asked to anonymize may have copied personal fields as the source holds them ([which runs](upgrading.md#to-1960)). Retried or resumed, by the panel or by `clone --resume`, it has them read again in its mode and anonymizes them in what it still has to write. The records already written are left as they are: the confirmation before the run writes, or its lines on the command line, names by object the fields they hold as the source does, and so do its results, the copied report and `--json` (`copiedAsReadBefore`). An object of these records whose fields could not be read again is named too, whatever the first part had anonymized on it: others of its fields may have been copied. In the panel, where the source org would not say again how it classifies the fields of some objects, the confirmation names these too, with what the org answered, and so do the results: only what SandForge recognizes by itself is anonymized there, and the fields the org had said for the first part. To put those records right, delete what the run created and clone again, or mask them in DataOps. **Back to Review**, after such a run stops, reads the personal fields again too.
+
+A run asked to anonymize, taken up so in the panel, has the personal fields of its source read again each time. One the source got since the run began, added to an object, shown to the user it is read as or classified in Setup, is anonymized in what is left to write; the records already written may hold it as the source does, and the confirmation, then the results, name it. A field you had left as it is stays so, and one the run anonymized stays anonymized though the source no longer names it.
 
 The clone command has no retry: `--resume` takes up a run that stopped, whose calls failed whole or that left orders, contracts or published articles in Draft, and a run whose records the target refused is undone with `--remove`, then run again once what refused them is fixed.
 
