@@ -32,6 +32,7 @@ import {
   type ForgeRemovalRisk,
   type RunDeliverability,
   linkedPastCopies,
+  personalFieldsFirst,
 } from '@sandforge/shared';
 import { formatMB } from '../modules/forge/ForgeRunGate';
 import { UNCOUNTED_WINDOW_MINUTES } from '../modules/forge/storageWritten';
@@ -1544,8 +1545,8 @@ function copiedAsReadLines({
         )
       : vscode.l10n.t('The records already written hold these personal fields as the source does:'),
   ];
-  for (const { objectApiName, fields } of objects.slice(0, LISTED_IN_A_QUESTION)) {
-    const named = fields.slice(0, FIELDS_IN_A_QUESTION).join(', ');
+  for (const { objectApiName, fields, empty } of objects.slice(0, LISTED_IN_A_QUESTION)) {
+    const named = personalFieldsFirst(fields, empty).slice(0, FIELDS_IN_A_QUESTION).join(', ');
     const more = fields.length - FIELDS_IN_A_QUESTION;
     if (fields.length === 0) {
       lines.push(vscode.l10n.t('• {0}: its fields could not be read', objectApiName));

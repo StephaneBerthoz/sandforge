@@ -15,6 +15,7 @@
 import {
   ANONYMIZATION_ENV,
   ANONYMIZE_EVERYTHING_FLAG,
+  personalFieldsFirst,
   type RunAnonymizationMode,
 } from '@sandforge/shared';
 import { z } from 'zod';
@@ -262,6 +263,7 @@ const answerSchema = z.object({
   anonymize: z.literal(true),
   anonymizationMode: z.enum(['standard', 'everything']),
   personalFieldsCopied: z.record(z.string(), z.array(z.string())).catch({}),
+  personalFieldsEmpty: z.record(z.string(), z.array(z.string())).catch({}),
   optOuts: z.record(z.string(), z.array(z.string())).catch({}),
 });
 
@@ -270,6 +272,8 @@ export interface AnonymizationSaid {
   mode: RunAnonymizationMode;
   /** Per object it writes, the fields it copies as they are: names, never a value. */
   copied: Record<string, string[]>;
+  /** Of them, those no row it read held anything in: named last. Absent when there is none. */
+  empty?: Record<string, string[]>;
   /** Per object it writes, the checkboxes that say what a person chose, which no mode unticks. */
   optOuts: Record<string, string[]>;
 }
@@ -286,7 +290,7 @@ export function anonymizationOf(
 ): AnonymizationSaid | undefined {
   const read = answerSchema.safeParse(answer);
   if (!read.success) return undefined;
-  const { anonymizationMode, personalFieldsCopied, optOuts } = read.data;
+  const { anonymizationMode, personalFieldsCopied, personalFieldsEmpty, optOuts } = read.data;
   const ofWritten = (fields: Record<string, string[]>): Record<string, string[]> =>
     Object.fromEntries(
       Object.entries(fields).filter(([object]) => written.size === 0 || written.has(object)),
@@ -294,6 +298,9 @@ export function anonymizationOf(
   return {
     mode: anonymizationMode,
     copied: ofWritten(personalFieldsCopied),
+    ...(Object.keys(personalFieldsEmpty).length > 0
+      ? { empty: ofWritten(personalFieldsEmpty) }
+      : {}),
     optOuts: ofWritten(optOuts),
   };
 }
@@ -310,10 +317,14 @@ function named(names: readonly string[], most: number): string {
 
 /**
  * The fields a clone copies as they are, a line an object, the most fields
- * first: those SandForge recognizes, which it says, and says of none too. An
- * empty list was read as a copy that held nothing personal.
+ * first, and on each line the names, the emails and the phone numbers first:
+ * those SandForge recognizes, which it says, and says of none too. An empty
+ * list was read as a copy that held nothing personal.
  */
-function copiedLines({ mode, copied, optOuts }: AnonymizationSaid, source: string): string[] {
+function copiedLines(
+  { mode, copied, empty, optOuts }: AnonymizationSaid,
+  source: string,
+): string[] {
   const objects = Object.entries(copied).sort(
     ([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
   );
@@ -333,7 +344,10 @@ function copiedLines({ mode, copied, optOuts }: AnonymizationSaid, source: strin
       ':',
     ...objects
       .slice(0, OBJECTS_NAMED)
-      .map(([object, fields]) => `  ${object}: ${named(fields, FIELDS_NAMED)}`),
+      .map(
+        ([object, fields]) =>
+          `  ${object}: ${named(personalFieldsFirst(fields, empty?.[object]), FIELDS_NAMED)}`,
+      ),
     ...(more > 0 ? [`  and of ${more} more objects: answer.personalFieldsCopied names each.`] : []),
     ...choices,
   ];

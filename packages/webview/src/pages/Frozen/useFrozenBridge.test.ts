@@ -126,6 +126,23 @@ describe('useFrozenMutation', () => {
     });
     expect(result.current.loading).toBe(false);
   });
+
+  it('forgets why a request was refused as the next is sent, from this tab or the other', () => {
+    // A load refused, asked again and written whole kept the refusal at the
+    // head of the page, above its own report.
+    const load = renderHook(() => useFrozenMutation<{ ok: boolean }>('frozen:load'));
+    const extract = renderHook(() => useFrozenMutation<{ ok: boolean }>('frozen:extract'));
+    for (const next of [load, extract]) {
+      act(() => load.result.current.mutate({ datasetPath: '/data/set' }));
+      const calls = mockPostMessage.mock.calls;
+      loadError((calls[calls.length - 1][0] as { payload: { id: string } }).payload.id);
+      expect(useFrozenStore.getState().lastError?.message).toBe('Load failed');
+
+      act(() => next.result.current.mutate({ datasetPath: '/data/set' }));
+
+      expect(useFrozenStore.getState().lastError).toBeNull();
+    }
+  });
 });
 
 describe('useFrozenMutation, a load asked to mute that could not be', () => {

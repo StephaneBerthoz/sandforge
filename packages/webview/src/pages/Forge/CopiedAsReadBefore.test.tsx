@@ -28,6 +28,25 @@ describe('CopiedAsReadBefore', () => {
     expect(said).not.toContain('unticked');
   });
 
+  it('names the name of an account first, and last the fields the source holds nothing in', () => {
+    render(
+      <CopiedAsReadBefore
+        copied={{
+          objects: [
+            {
+              objectApiName: 'Account',
+              fields: ['BillingCity', 'BillingState', 'Fax', 'Name', 'Website'],
+              empty: ['BillingCity', 'Fax'],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByRole('listitem').textContent).toBe(
+      'Account: Name, BillingState, Website, Fax, BillingCity',
+    );
+  });
+
   it('says of an object it names fields of that the others could not be read', () => {
     render(
       <CopiedAsReadBefore

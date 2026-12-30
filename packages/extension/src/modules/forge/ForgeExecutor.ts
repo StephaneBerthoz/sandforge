@@ -1551,6 +1551,11 @@ export interface ForgeLookupLeftEmpty {
 
 /** Dependencies for ForgeExecutor, injected at construction time. */
 export interface ForgeExecutorDeps extends InsertsAlone, JudgesTheSecondPass {
+  /** Handed the source rows of an object a run that anonymizes is about to write, or would. */
+  sourcesSeen?: (
+    objectApiName: string,
+    rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  ) => void;
   /**
    * Query records from a Salesforce org.
    *
@@ -5665,6 +5670,7 @@ export class ForgeExecutor {
   ): Record<string, unknown>[] {
     const anonymization = state.config.anonymization;
     if (!state.anonymize || !anonymization) return rows;
+    this.deps.sourcesSeen?.(objectApiName, sources);
     const named = this.personalFieldsWritten(state, anonymization, objectApiName, fieldInfos);
     const key = write.upsert?.keyAsRead(named, rows, fieldInfos, rename);
     const selected = named.filter((name) => name !== key);

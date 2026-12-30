@@ -214,6 +214,13 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
     );
   }
 
+  /** The fields the source holds nothing in — see {@link GraphDiscoveryService.readFieldsEmpty}. */
+  readFieldsEmpty(
+    ...asked: Parameters<GraphDiscoveryService['readFieldsEmpty']>
+  ): Promise<string[] | undefined> {
+    return this.deps.discoveryService.readFieldsEmpty(...asked);
+  }
+
   /**
    * The texts of a run's objects that hold what reads as someone's full name
    * — see {@link GraphDiscoveryService.readTextsLikeNames}.

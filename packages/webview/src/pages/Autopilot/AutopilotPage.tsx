@@ -178,9 +178,7 @@ export const AutopilotPage: React.FC = () => {
     setStartedOver(false);
     const store = useAutopilotStore.getState();
     const plan = store.plan;
-    store.setRunEnd(null);
-    store.setRunOutcome(null);
-    store.clearNodeFinishes();
+    store.beginRun();
     store.setExecutionStatus('executing');
     store.setStep('executing');
     store.updateLiveStats({

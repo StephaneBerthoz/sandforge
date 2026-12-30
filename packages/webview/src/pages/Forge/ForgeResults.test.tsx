@@ -1854,10 +1854,9 @@ describe('ForgeResults', () => {
       expect(screen.queryByTestId('forge-resume')).toBeNull();
     });
 
-    it('marks the run a retry of these results as they stand, and forgets why the last run stopped at its gate', () => {
+    it('marks the run a retry of these results as they stand, once its request is the one on screen', () => {
       failedRun();
       const shown = mockGraph;
-      useForgeRunGateStore.getState().setStop({ code: 'AUTOMATION_DECLINED' });
       render(<ForgeResults />);
 
       fireEvent.click(screen.getByTestId('forge-retry-failed'));
@@ -1876,7 +1875,6 @@ describe('ForgeResults', () => {
       expect(mockMarkRetry.mock.invocationCallOrder[0]).toBeGreaterThan(
         mockSetExecutionRequestId.mock.invocationCallOrder[0],
       );
-      expect(useForgeRunGateStore.getState().stop).toBeNull();
     });
 
     it('says why a retry started from here stopped at its gate, above the results it retried', () => {

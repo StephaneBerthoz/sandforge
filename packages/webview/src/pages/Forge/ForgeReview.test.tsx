@@ -570,7 +570,9 @@ describe('ForgeReview', () => {
     }
   });
 
-  it('says why the last run stopped at its gate, and forgets it once the next run starts', () => {
+  // Which forgets it there: useForgeRunGateStore.test.ts, on the store itself.
+  it('says why the last run stopped at its gate, and hands the next run to the store', () => {
+    mockSetExecutionRequestId.mockClear();
     act(() => useForgeRunGateStore.getState().setStop({ code: 'WRITE_DECLINED' }));
     render(<ForgeReview />);
 
@@ -580,7 +582,8 @@ describe('ForgeReview', () => {
 
     fireEvent.click(screen.getByTestId('execute-button'));
 
-    expect(useForgeRunGateStore.getState().stop).toBeNull();
+    expect(mockSetExecutionRequestId).toHaveBeenCalledTimes(1);
+    act(() => useForgeRunGateStore.getState().clear());
     expect(screen.queryByTestId('forge-run-gate-notice')).toBeNull();
   });
 

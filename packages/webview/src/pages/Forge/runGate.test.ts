@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ForgeConfig, ForgeExecutionResult, ForgeGraph } from '@sandforge/shared';
 import { useForgeStore } from '../../stores/useForgeStore';
@@ -204,6 +206,31 @@ describe('a Forge run stopped at its gate', () => {
     startForgeRun();
 
     expect(useForgeRunGateStore.getState().stop).toBeNull();
+  });
+});
+
+describe('every button that starts a clone', () => {
+  /** The sources of the Forge page that send a run to the extension. */
+  const STARTS = /sendBridgeMessage<[^(]*>\(\s*'forge:(?:execute|resume-run)'/g;
+  const senders = readdirSync(import.meta.dirname)
+    .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
+    .map((name) => ({ name, source: readFileSync(join(import.meta.dirname, name), 'utf8') }))
+    .filter(({ source }) => source.match(STARTS));
+
+  it('is known', () => {
+    expect(senders.map(({ name }) => name).sort()).toEqual([
+      'ForgeHistoryPanel.tsx',
+      'ForgeResults.tsx',
+      'startForgeRun.ts',
+    ]);
+  });
+
+  // The store forgets there why the run before stopped: a start that kept its
+  // request anywhere else would show its results under the words of another.
+  it.each(senders)('hands its request to the store, in $name', ({ source }) => {
+    expect(source.match(/\.setExecutionRequestId\(requestId\)/g)?.length).toBe(
+      source.match(STARTS)?.length,
+    );
   });
 });
 

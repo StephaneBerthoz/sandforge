@@ -671,6 +671,13 @@ describe('what a clone an agent starts from a production org sends the target, f
       anonymizationMode: 'standard',
       personalFieldsCopied: { Account, Case, Contact: [...Contact].sort() },
     });
+    // Of these, it names apart those no record it read holds anything in.
+    const nothingIn = Object.entries({ Account, Case, Contact }).flatMap(([object, fields]) => {
+      const record = RECORDS[object as ObjectName];
+      const none = fields.filter((field) => [undefined, null, ''].includes(record[field] as never));
+      return none.length > 0 ? [[object, [...none].sort()]] : [];
+    });
+    expect(answered()['personalFieldsEmpty'] ?? {}).toEqual(Object.fromEntries(nothingIn));
     expect(stderr.join('')).toContain(
       'copies as SRC holds them 51 field(s) of 3 object(s) it recognizes as personal: ' +
         'Contact 29, Account 19, Case 3 (--json names each); --anonymize-everything replaces them too',

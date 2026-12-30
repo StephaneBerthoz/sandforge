@@ -24,6 +24,8 @@ import { PartBoundary } from '../../components/ui/PartBoundary';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { ForgePhaseSteps } from './ForgePhaseSteps';
 import { PartSuspense } from '../../components/ui/PartSuspense';
+// Listens for a run refused at its gate, whichever screen sent it: before the first one starts.
+import './runGate';
 
 /** Forge phase variants for AnimatePresence transitions. */
 const variants = pageTransition(1);

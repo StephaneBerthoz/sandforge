@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { personalFieldsFirst } from '@sandforge/shared';
 import type { ForgeCopiedAsRead } from '@sandforge/shared';
 
 /** Props for {@link CopiedAsReadBefore}. */
@@ -23,13 +24,13 @@ export const CopiedAsReadBefore: React.FC<CopiedAsReadBeforeProps> = ({ copied }
     >
       <p>{t(copied.unsure ? 'forgeRun.copiedBefore.leadUnsure' : 'forgeRun.copiedBefore.lead')}</p>
       <ul className="list-disc pl-4">
-        {copied.objects.map(({ objectApiName, fields }) => (
+        {copied.objects.map(({ objectApiName, fields, empty }) => (
           <li key={objectApiName} className="wrap-break-word">
             <span className="font-mono">{objectApiName}</span>
             {': '}
             {fields.length > 0 ? (
               <>
-                <span className="font-mono">{fields.join(', ')}</span>
+                <span className="font-mono">{personalFieldsFirst(fields, empty).join(', ')}</span>
                 {copied.notRead?.includes(objectApiName) &&
                   `; ${t('forgeRun.copiedBefore.othersNotRead')}`}
               </>

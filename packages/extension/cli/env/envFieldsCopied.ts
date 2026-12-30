@@ -11,12 +11,13 @@
  * printed, kept as its summary, and the template it was given.
  */
 
-import { forgeTemplateNamesNone } from '@sandforge/shared';
+import { forgeTemplateNamesNone, personalFieldsFirst } from '@sandforge/shared';
 import type { EnvResourceState, EnvState } from '@sandforge/shared';
 import { z } from 'zod';
 import { PIIDetector, personalFieldsByApiName } from '../../src/core/precheck/PIIDetector.js';
 import { jsonKeptAt } from '../../src/core/storage/jsonKeptAt.js';
 import { readKept } from '../../src/core/storage/unreadKept.js';
+import { fieldsEmptyIn, type FieldsQuery } from '../../src/modules/forge/fieldsHoldingNothing.js';
 import { commandOf, typedWord } from '../invocation.js';
 import type { EnvFileResource } from './envFile.js';
 import { runTemplatePathOf } from './envState.js';
@@ -168,13 +169,67 @@ export function fieldsCopiedByRuns(
 const OBJECTS_NAMED = 5;
 const FIELDS_NAMED = 4;
 
-/** What the plan says of {@link fieldsCopiedByRuns} for a resource it keeps, with the way out. */
-export function fieldsCopiedNote(copied: FieldsCopied, resource: string, org: string): string {
+/** What looking in the org for the fields that hold nothing reads. */
+export interface FieldsEmptyReads {
+  /** The records a run created, by object, as `output` reads them back; or why they cannot be told. */
+  createdBy(
+    run: EnvResourceState['runs'][number],
+  ): Promise<{ created: ReadonlyMap<string, readonly string[]> } | { refusal: string }>;
+  /** One query of the org. */
+  query: FieldsQuery;
+}
+
+/**
+ * Of {@link fieldsCopiedByRuns} for one resource, by object, the fields the
+ * org holds nothing in, on the first records the resource created there: the
+ * note names the others before them. One request for each object the note
+ * names a part of the fields of, and none for one it names whole. An object
+ * whose records are not known, or that the org refused, is left out.
+ */
+export async function fieldsEmptyOf(
+  copied: FieldsCopied,
+  resource: Pick<EnvResourceState, 'runs'>,
+  reads: FieldsEmptyReads,
+): Promise<FieldsCopied> {
+  const cut = Object.entries(copied)
+    .slice(0, OBJECTS_NAMED)
+    .filter(([, fields]) => fields.length > FIELDS_NAMED);
+  if (cut.length === 0) return {};
+  const ids = new Map<string, string[]>();
+  for (const run of resource.runs.filter((each) => each.takenBack !== true)) {
+    // A run whose files do not read is one whose records are not known.
+    const read = await reads.createdBy(run).catch(() => undefined);
+    if (read === undefined || 'refusal' in read) continue;
+    for (const [object, created] of read.created) {
+      ids.set(object, [...(ids.get(object) ?? []), ...created]);
+    }
+  }
+  const empty: Record<string, string[]> = {};
+  for (const [object, fields] of cut) {
+    const nothingIn = await fieldsEmptyIn(reads.query, object, fields, ids.get(object) ?? []);
+    if (nothingIn !== undefined && nothingIn.length > 0) empty[object] = nothingIn;
+  }
+  return empty;
+}
+
+/**
+ * What the plan says of {@link fieldsCopiedByRuns} for a resource it keeps,
+ * with the way out: the names, the emails and the phone numbers first, then
+ * the fields that hold something.
+ *
+ * @param empty - {@link fieldsEmptyOf}: nothing where the org was not read.
+ */
+export function fieldsCopiedNote(
+  copied: FieldsCopied,
+  resource: string,
+  org: string,
+  empty: FieldsCopied = {},
+): string {
   const objects = Object.entries(copied);
   const named = objects.slice(0, OBJECTS_NAMED).map(([object, fields]) => {
     if (fields.length === 0) return `${object}: fields its template does not list`;
     const more = fields.length - FIELDS_NAMED;
-    const said = fields.slice(0, FIELDS_NAMED).join(', ');
+    const said = personalFieldsFirst(fields, empty[object]).slice(0, FIELDS_NAMED).join(', ');
     return `${object}: ${said}${more > 0 ? ` and ${more} more` : ''}`;
   });
   const others = objects.length - OBJECTS_NAMED;

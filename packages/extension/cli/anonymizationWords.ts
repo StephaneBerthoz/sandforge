@@ -24,6 +24,7 @@ import {
   type EverythingCandidate,
 } from '../src/modules/dataops/everyPersonalField.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
+import { FieldsSeenEmpty } from '../src/modules/forge/fieldsHoldingNothing.js';
 import { ownOptionWords } from './relayWords.js';
 
 /** What a run in a mode replaces, and what it leaves. */
@@ -228,10 +229,29 @@ export async function cloneAnonymizationOf(
   run: CopyingRun,
 ): Promise<CloneAnonymization> {
   const optOuts = optOutsCopiedOf(graph, run);
+  const copied = await personalFieldsCopiedOf(graph, fieldsOf, run);
   return {
     mode: run.anonymizationMode,
-    copied: await personalFieldsCopiedOf(graph, fieldsOf, run),
+    copied,
+    ...(Object.keys(copied).length > 0 ? { seen: new FieldsSeenEmpty(copied) } : {}),
     ...(Object.keys(optOuts).length > 0 ? { optOuts } : {}),
+  };
+}
+
+/**
+ * What `--json` says of the fields a clone copies as they are: their names,
+ * by object, and, once the run has read its rows, those no row it read held
+ * anything in, which whoever names a few of them names last.
+ */
+export function personalFieldsCopiedJson(anonymization: CloneAnonymization | undefined): {
+  personalFieldsCopied?: CloneAnonymization['copied'];
+  personalFieldsEmpty?: Record<string, string[]>;
+} {
+  if (!anonymization) return {};
+  const personalFieldsEmpty = anonymization.seen?.empty() ?? {};
+  return {
+    personalFieldsCopied: anonymization.copied,
+    ...(Object.keys(personalFieldsEmpty).length > 0 ? { personalFieldsEmpty } : {}),
   };
 }
 
@@ -267,6 +287,8 @@ export interface CloneAnonymization {
   mode: RunAnonymizationMode;
   /** The fields it copies as they are: {@link personalFieldsCopiedOf}. */
   copied: Readonly<Record<string, readonly string[]>>;
+  /** What the rows the run read hold of them, or not: {@link personalFieldsCopiedJson}. */
+  seen?: FieldsSeenEmpty;
   /**
    * The checkboxes that say what a person chose, which no mode unticks:
    * {@link optOutsCopiedOf}. Absent when it copies none.

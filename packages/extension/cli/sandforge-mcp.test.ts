@@ -3755,7 +3755,7 @@ describe('sandforge-mcp: a production source, cloned by clone_record and clone_r
         ['clone_records', RECORDS],
       ] as const) {
         const lines = textOf(await c.call(tool, base)).split('\n');
-        expect(lines, `${tool} ${code}`).toContain('  Account: BillingCity, Name');
+        expect(lines, `${tool} ${code}`).toContain('  Account: Name, BillingCity');
         // The lead is an object the clone reaches and writes no record of.
         expect(lines.some((line) => line.includes('Company'))).toBe(false);
         expect(lines.filter((line) => line.startsWith(ASKS))).toHaveLength(1);
@@ -3774,7 +3774,7 @@ describe('sandforge-mcp: a production source, cloned by clone_record and clone_r
     const said = textOf(await c.call('clone_record', { ...RECORD, dryRun: false, confirm: 'SB' }));
 
     expect(said).toContain('Copied as they are: account and company names');
-    expect(said).toContain('  Account: BillingCity, Name');
+    expect(said).toContain('  Account: Name, BillingCity');
     expect(said).not.toContain(ASKS);
     await c.close();
   });

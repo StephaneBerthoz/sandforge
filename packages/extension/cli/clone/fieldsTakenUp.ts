@@ -16,6 +16,7 @@
  */
 import {
   orgAloneNames,
+  personalFieldsFirst,
   type ForgeConfig,
   type ForgeCopiedAsRead,
   type ForgeFieldsAnonymized,
@@ -27,6 +28,11 @@ import type {
 } from '../../src/modules/forge/ForgeRunJournal.js';
 import type { ForgeRunStore } from '../../src/modules/forge/ForgeRunStore.js';
 import { fieldsNamedOn } from '../../src/modules/forge/ForgeAnonymizer.js';
+import {
+  fieldsEmptyIn,
+  RECORDS_LOOKED_AT,
+  type FieldsQuery,
+} from '../../src/modules/forge/fieldsHoldingNothing.js';
 import { sameRunSetup } from '../../src/modules/forge/runFingerprint.js';
 import type { CloneAnonymization, FieldsSetAside } from '../anonymizationWords.js';
 import { commandOf, typedWord } from '../invocation.js';
@@ -227,21 +233,54 @@ export function copiedAsReadBefore(
   };
 }
 
-/** {@link copiedAsReadBefore} of the run whose journal is at `journal`, which is read and let go. */
+/** The most objects looked at for a value: a request each. */
+const OBJECTS_LOOKED_AT = 12;
+
+/**
+ * {@link copiedAsReadBefore} of the run whose journal is at `journal`, which
+ * is read and let go.
+ *
+ * @param query - The source org's: the fields it holds nothing in, on the
+ *   first records that part wrote, are named after the others. Absent, or
+ *   refused, the list goes by the names of the fields alone.
+ */
 export async function copiedBefore(
   journals: Pick<ForgeRunJournal, 'headAt' | 'openAt'>,
   journal: string,
   graph: ForgeGraph,
   config: Pick<ForgeConfig, 'fieldExclusions'>,
+  query?: FieldsQuery,
 ): Promise<ForgeCopiedAsRead | undefined> {
   const begun = (await journals.headAt(journal))?.resume;
   if (!begun) return undefined;
   const store = journals.openAt(journal);
   try {
-    return copiedAsReadBefore(begun, store, graph, config);
+    const copied = copiedAsReadBefore(begun, store, graph, config);
+    if (!copied || !query) return copied;
+    const objects: ForgeFieldsAnonymized[] = [];
+    for (const object of copied.objects) {
+      const { objectApiName, fields } = object;
+      const look = objects.length < OBJECTS_LOOKED_AT && fields.length > 1;
+      const empty = look
+        ? await fieldsEmptyIn(query, objectApiName, fields, firstWritten(store, objectApiName))
+        : undefined;
+      objects.push(empty && empty.length > 0 ? { ...object, empty } : object);
+    }
+    return { ...copied, objects };
   } finally {
     store.close();
   }
+}
+
+/** The source ids of the first records of an object a run wrote, by its journal. */
+function firstWritten(store: Pick<ForgeRunStore, 'mappings'>, objectApiName: string): string[] {
+  const ids: string[] = [];
+  for (const mapping of store.mappings()) {
+    if (mapping.kind === 'existing' || mapping.objectApiName !== objectApiName) continue;
+    ids.push(mapping.sourceId);
+    if (ids.length === RECORDS_LOOKED_AT) break;
+  }
+  return ids;
 }
 
 /** The lines a clone says of {@link copiedAsReadBefore}, before it reads or writes a record. */
@@ -253,7 +292,10 @@ export function copiedBeforeLines(
   return [
     `the records this run has already written to ${run.target} ${unsure ? 'may hold' : 'hold'} these ` +
       `personal fields as ${run.source} holds them; it anonymizes them in what it has left to write:`,
-    ...objects.map(({ objectApiName, fields }) => `  ${objectApiName}: ${fields.join(', ')}`),
+    ...objects.map(
+      ({ objectApiName, fields, empty }) =>
+        `  ${objectApiName}: ${personalFieldsFirst(fields, empty).join(', ')}`,
+    ),
     `to put those records right: ${commandOf('clone')} --remove ${typedWord(journal)} --target ` +
       `${typedWord(run.target)} deletes what the run created, then run the clone again; or mask ` +
       'them in place, in DataOps',
@@ -267,6 +309,8 @@ interface CloneTakingUp {
   graph: ForgeGraph;
   config: Pick<ForgeConfig, 'fieldExclusions'>;
   run: { source: string; target: string };
+  /** A query of the source: see {@link copiedBefore}. */
+  query?: FieldsQuery;
 }
 
 /**
@@ -275,11 +319,11 @@ interface CloneTakingUp {
  * none of them, or anonymizes nothing.
  */
 export async function copiedBeforeSaid(
-  { journals, journal, graph, config, run }: CloneTakingUp,
+  { journals, journal, graph, config, run, query }: CloneTakingUp,
   anonymization: CloneAnonymization | undefined,
 ): Promise<string[]> {
   if (!anonymization) return [];
-  const before = await copiedBefore(journals, journal, graph, config);
+  const before = await copiedBefore(journals, journal, graph, config, query);
   if (!before) return [];
   anonymization.copiedAsReadBefore = before;
   return copiedBeforeLines(before, run, journal);

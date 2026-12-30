@@ -63,6 +63,7 @@ import {
   fieldsNotListedLines,
   fieldsSetAsideLine,
   personalDataWords,
+  personalFieldsCopiedJson,
   type CloneAnonymization,
 } from './anonymizationWords.js';
 import { lostSessionFirst } from './lostSession.js';
@@ -452,6 +453,7 @@ import type {
   ForgeRunPartEnd,
   ForgeRunResumeHead,
 } from '../src/modules/forge/ForgeRunJournal.js';
+import type { FieldsQuery } from '../src/modules/forge/fieldsHoldingNothing.js';
 import type { ForgeRunStore } from '../src/modules/forge/ForgeRunStore.js';
 import { CallsOut } from '../src/modules/sync/callsOut.js';
 import {
@@ -966,6 +968,7 @@ export function anonymizationJson(
   anonymizedFields?: Record<string, string[]>;
   personalFieldsCopied?: CloneAnonymization['copied'];
   leftAsChosen?: true;
+  personalFieldsEmpty?: Record<string, string[]>;
   optOuts?: CloneAnonymization['optOuts'];
   fieldMappings?: Record<string, Record<string, string>>;
 } {
@@ -973,7 +976,8 @@ export function anonymizationJson(
     anonymize: args.anonymize,
     anonymizationMode: args.anonymize ? args.anonymizationMode : 'standard',
     ...(args.anonymize && graph ? { anonymizedFields: anonymizedFieldsOf(graph) } : {}),
-    ...(anonymization ? { personalFieldsCopied: anonymization.copied, leftAsChosen: true } : {}),
+    ...personalFieldsCopiedJson(anonymization),
+    ...(anonymization ? { leftAsChosen: true } : {}),
     ...(anonymization?.optOuts ? { optOuts: anonymization.optOuts } : {}),
     ...fieldsTakenUp.copiedBeforeJson(anonymization),
     ...(args.anonymize && Object.keys(args.fieldMappings).length > 0
@@ -6265,7 +6269,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       retryAt: uncertainRetryAt,
     });
     if (heldFor) refuseBeforeRead(heldFor);
-    const taken = { journals, journal: journalPath, graph, config: runConfig, run: args };
+    const query: FieldsQuery = async (soql) => conns.get(args.source)!.query(soql);
+    const taken = { journals, journal: journalPath, graph, config: runConfig, run: args, query };
     for (const line of await fieldsTakenUp.copiedBeforeSaid(taken, anonymization)) say(line);
   }
 
@@ -6639,6 +6644,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   /** What the made-up values of an upsert go over in the target: see `CloneWrittenOver`. */
   const writtenOver = CloneWrittenOver.of(connOf(conns, args.target), args, say);
   const executorDeps: ForgeExecutorDeps = {
+    sourcesSeen: (object, rows) => anonymization?.seen?.see(object, rows),
     secondPassRules: secondPassRulesOf(gapReader, () => liftedByMute),
     // A clone of the whole org writes a large object as Bulk API jobs; any
     // other run writes by REST alone, as it always did.

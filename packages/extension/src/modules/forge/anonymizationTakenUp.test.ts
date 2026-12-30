@@ -187,6 +187,45 @@ describe('anonymizationTakenUp', () => {
     expect(answer.ask).toEqual({ copiedAsReadBefore: answer.copied });
   });
 
+  it('says which of these fields the source holds nothing in, on the records the runs before it wrote', async () => {
+    const before = run(NOTHING_SELECTED, { anonymizedAsWritten: [] });
+    const readFieldsEmpty = vi.fn<NonNullable<PersonalFieldsReads['readFieldsEmpty']>>(
+      async (_org, objectApiName) => (objectApiName === 'Account' ? ['Phone'] : undefined),
+    );
+    const source = { ...reads(), readFieldsEmpty };
+    const answer = await anonymizationTakenUp(NOTHING_SELECTED, CONFIG, [before, before], source);
+
+    expect(answer.copied?.objects).toEqual([
+      { objectApiName: 'Account', fields: ['Phone', 'Website'], empty: ['Phone'] },
+      // Its records could not be looked at: nothing is said of what it holds.
+      { objectApiName: 'Contact', fields: ['Email', 'Phone'] },
+    ]);
+    expect(readFieldsEmpty.mock.calls[0]).toEqual([
+      'org-src',
+      'Account',
+      ['Phone', 'Website'],
+      ['001000000000001AAA', '001000000000001AAA'],
+    ]);
+    // Counted with what the run sent the source: a request for each object.
+    expect(answer.requests).toBe(2);
+  });
+
+  it('looks for a value in none of a single field, nor where the history keeps no id', async () => {
+    const readFieldsEmpty = vi.fn<NonNullable<PersonalFieldsReads['readFieldsEmpty']>>();
+    const one = graphOf(node('Account', { piiFields: ['Phone'] }));
+    const kept = run(NOTHING_SELECTED, { anonymizedAsWritten: [], idRemapCreated: [] });
+    const source = { ...reads(), readFieldsEmpty };
+    await anonymizationTakenUp(one, CONFIG, [run(one, { anonymizedAsWritten: [] })], {
+      ...source,
+      readPersonalFields: async (graph) => ({
+        ...graph,
+        nodes: graph.nodes.map((n) => ({ ...n, piiFields: ['Phone'], anonymizeFields: ['Phone'] })),
+      }),
+    });
+    await anonymizationTakenUp(NOTHING_SELECTED, CONFIG, [kept], source);
+    expect(readFieldsEmpty).not.toHaveBeenCalled();
+  });
+
   it('reads again an object a simulation had counted and nobody named a field of', async () => {
     const counted = graphOf(
       node('Account', { piiFields: ['Phone', 'Website'], anonymizeFields: ['Phone'] }),

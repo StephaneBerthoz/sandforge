@@ -43,7 +43,17 @@ export interface PersonalFieldsReads {
     objectApiNames: readonly string[],
     signal?: AbortSignal,
   ): Promise<ForgeClassificationResult | undefined>;
+  /** See `fieldsEmptyIn`; absent when the session reads no record. */
+  readFieldsEmpty?(
+    sourceOrgId: string,
+    objectApiName: string,
+    fields: readonly string[],
+    sourceIds: readonly string[],
+  ): Promise<string[] | undefined>;
 }
+
+/** The most objects whose fields are looked at for a value, a request each: those the question names. */
+const OBJECTS_LOOKED_AT = 12;
 
 /** What a run says in its question of the run it takes up, and of what the org did not say. */
 type SaidBeforeItWrites = Pick<WriteConfirmation, 'copiedAsReadBefore' | 'classificationNotRead'>;
@@ -196,7 +206,8 @@ export async function anonymizationTakenUp(
   const read = await personalFieldsReadAgain(graph, config, reads, signal);
   const kept = selectionTakenUp(graph, read.graph, config);
   const objects = line.flatMap((run) => copiedAsReadBy(run, kept.graph, config, read.notRead));
-  const merged = byObject(objects);
+  const looked = await withFieldsEmpty(byObject(objects), config.sourceOrgId, line, reads, signal);
+  const merged = looked.objects;
   const notRead = merged.map((object) => object.objectApiName).filter((o) => read.notRead.has(o));
   const copied: ForgeCopiedAsRead | undefined =
     objects.length === 0
@@ -217,7 +228,7 @@ export async function anonymizationTakenUp(
     setUpWith: graph,
     ...(copied ? { copied } : {}),
     ...(Object.keys(ask).length > 0 ? { ask } : {}),
-    requests: read.requests,
+    requests: read.requests + looked.requests,
   };
 }
 
@@ -269,10 +280,11 @@ async function withFieldsSince(
       }))
       .filter(({ fields }) => fields.length > 0),
   );
+  const looked = await withFieldsEmpty(objects, config.sourceOrgId, line, reads, signal);
   return {
     graph,
-    ...(objects.length > 0 ? { copied: { objects, unsure: true as const } } : {}),
-    requests: read.requests,
+    ...(objects.length > 0 ? { copied: { objects: looked.objects, unsure: true as const } } : {}),
+    requests: read.requests + looked.requests,
   };
 }
 
@@ -283,6 +295,38 @@ function bothCopied(
 ): ForgeCopiedAsRead | undefined {
   if (!one || !other) return one ?? other;
   return { ...one, ...other, objects: byObject([...one.objects, ...other.objects]) };
+}
+
+/**
+ * `objects` with, of each, the fields the source holds nothing in on the
+ * records the runs of `line` wrote: the list names them after the others. An
+ * object past those a question names is not looked at, nor one with a single
+ * field, nor one whose ids the history does not keep.
+ */
+async function withFieldsEmpty(
+  objects: readonly ForgeFieldsAnonymized[],
+  sourceOrgId: string,
+  line: readonly ForgeExecutionResult[],
+  reads: PersonalFieldsReads,
+  signal: AbortSignal | undefined,
+): Promise<{ objects: ForgeFieldsAnonymized[]; requests: number }> {
+  const written = new Map<string, string[]>();
+  for (const { objectApiName, sourceIds } of line.flatMap((run) => run.idRemapCreated ?? [])) {
+    written.set(objectApiName, [...(written.get(objectApiName) ?? []), ...sourceIds]);
+  }
+  let requests = 0;
+  const looked = await Promise.all(
+    objects.map(async (object, at): Promise<ForgeFieldsAnonymized> => {
+      const ids = written.get(object.objectApiName) ?? [];
+      if (at >= OBJECTS_LOOKED_AT || object.fields.length < 2 || ids.length === 0) return object;
+      if (!reads.readFieldsEmpty || signal?.aborted) return object;
+      requests += 1;
+      const { objectApiName, fields } = object;
+      const empty = await reads.readFieldsEmpty(sourceOrgId, objectApiName, fields, ids);
+      return empty && empty.length > 0 ? { ...object, empty } : object;
+    }),
+  );
+  return { objects: looked, requests };
 }
 
 /** `graph` with the personal fields of every object read again, those the source org classifies among them. */
@@ -475,10 +519,15 @@ function anonymizedBy(run: ForgeExecutionResult, objectApiName: string): string[
 /** The fields of each object once, as the parts of a run left them. */
 function byObject(objects: readonly ForgeFieldsAnonymized[]): ForgeFieldsAnonymized[] {
   const fields = new Map<string, Set<string>>();
-  for (const { objectApiName, fields: names } of objects) {
+  const empties = new Map<string, Set<string>>();
+  for (const { objectApiName, fields: names, empty = [] } of objects) {
     fields.set(objectApiName, new Set([...(fields.get(objectApiName) ?? []), ...names]));
+    empties.set(objectApiName, new Set([...(empties.get(objectApiName) ?? []), ...empty]));
   }
   return [...fields]
-    .map(([objectApiName, names]) => ({ objectApiName, fields: [...names].sort() }))
+    .map(([objectApiName, names]): ForgeFieldsAnonymized => {
+      const empty = [...(empties.get(objectApiName) ?? [])].sort();
+      return { objectApiName, fields: [...names].sort(), ...(empty.length > 0 ? { empty } : {}) };
+    })
     .sort((a, b) => a.objectApiName.localeCompare(b.objectApiName));
 }

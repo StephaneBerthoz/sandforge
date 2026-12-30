@@ -73,6 +73,7 @@ import {
   withoutGapDecision,
   withoutKept,
 } from '../utils/forgeGapDecisions';
+import { useForgeRunGateStore } from './useForgeRunGateStore';
 
 // Re-export shared types so existing imports from this module keep working.
 export type {
@@ -1263,6 +1264,8 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       directDiscoveryId: null,
       directDiscoveryError: null,
     });
+    // Why another run stopped at its gate is that run's.
+    useForgeRunGateStore.getState().clear();
   },
 
   keepForm(formLeft: ForgeFormLeft): void {
@@ -1397,9 +1400,11 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
   /*
    * The execution screen used to clear the log and the stop as it mounted:
    * left and come back to, it cleared those of the run it was showing. A run
-   * starts here, once.
+   * starts here, once, whichever button sent it: why the one before stopped at
+   * its gate goes with it.
    */
   setExecutionRequestId(executionRequestId: string | null): void {
+    useForgeRunGateStore.getState().clear();
     set({
       executionRequestId,
       logs: [],
@@ -2053,6 +2058,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       personalFieldsRead: null,
       // Preserve: config, templates, history, anonymizationRules, anonymizationPresetId
     });
+    useForgeRunGateStore.getState().clear();
   },
 
   /*
@@ -2090,6 +2096,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
 
   reset(): void {
     set({ ...INITIAL_STATE, templates: [], history: [], logs: [] });
+    useForgeRunGateStore.getState().clear();
   },
 }));
 

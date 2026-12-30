@@ -118,7 +118,7 @@ const defaultAutopilotState = (): Record<string, unknown> => ({
   updateLiveStats: vi.fn(),
   addError: vi.fn(),
   recordNodeFinish: vi.fn(),
-  clearNodeFinishes: vi.fn(),
+  beginRun: vi.fn(),
   nodeFinishes: {},
   setRunEnd: vi.fn(),
   runEnd: null,
@@ -297,12 +297,12 @@ describe('AutopilotPage', () => {
     const state = mockAutopilotState as {
       setExecutionStatus: ReturnType<typeof vi.fn>;
       setStep: ReturnType<typeof vi.fn>;
-      clearNodeFinishes: ReturnType<typeof vi.fn>;
+      beginRun: ReturnType<typeof vi.fn>;
     };
     expect(state.setExecutionStatus).toHaveBeenCalledWith('executing');
     expect(state.setStep).toHaveBeenCalledWith('executing');
-    // The last run's settle times go: its timeline is not this run's.
-    expect(state.clearNodeFinishes).toHaveBeenCalledTimes(1);
+    // What the last run left goes: its words, its result and its times.
+    expect(state.beginRun).toHaveBeenCalledTimes(1);
   });
 
   it('asks the run to keep emails and phone numbers as read only when the review unticked the box', () => {
@@ -414,8 +414,8 @@ describe('AutopilotPage', () => {
       render(<AutopilotPage />);
       fireEvent.click(screen.getByTestId('execute-button'));
       expect(
-        (mockAutopilotState as { setRunEnd: ReturnType<typeof vi.fn> }).setRunEnd,
-      ).toHaveBeenCalledWith(null);
+        (mockAutopilotState as { beginRun: ReturnType<typeof vi.fn> }).beginRun,
+      ).toHaveBeenCalledTimes(1);
     });
 
     it.each([

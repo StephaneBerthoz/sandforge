@@ -258,6 +258,8 @@ export interface EnvPlanInput {
    * (`fieldsCopiedByRuns`): said of one the plan keeps.
    */
   fieldsCopied?: Readonly<Record<string, FieldsCopied>>;
+  /** Of them, those the org holds nothing in (`fieldsEmptyOf`), which the note names last. */
+  fieldsEmpty?: Readonly<Record<string, FieldsCopied>>;
   /** The line that takes the environment back, records changed since included, as this one is typed. */
   destroyLine?: string;
   /** The state of the org before its refresh, kept under its former Id: said where the state is. */
@@ -1555,7 +1557,14 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
             ...(draft.leftNote !== undefined ? [draft.leftNote] : []),
           ]
         : copied !== undefined
-          ? [fieldsCopiedNote(copied, draft.resource, targetOf(input))]
+          ? [
+              fieldsCopiedNote(
+                copied,
+                draft.resource,
+                targetOf(input),
+                input.fieldsEmpty?.[draft.resource],
+              ),
+            ]
           : [];
     return {
       resource: draft.resource,

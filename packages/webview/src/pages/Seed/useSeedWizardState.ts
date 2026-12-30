@@ -270,6 +270,17 @@ export function useSeedWizardState(t: TFunction, start?: SeedWizardStart): SeedW
     }
   }, [objectSelection.describeError, error, setError]);
 
+  // And why a run was refused, or failed, goes as another is sent: seeded
+  // again and written whole, its results still said the first had failed.
+  const runFailure = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const before = runFailure.current;
+    runFailure.current = execution.executionError;
+    if (before !== undefined && execution.executionError === undefined && error === before) {
+      setError(null);
+    }
+  }, [execution.executionError, error, setError]);
+
   useEffect(() => {
     const bridgeError = objectSelection.describeError ?? execution.executionError;
     if (bridgeError) {

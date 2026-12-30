@@ -1,12 +1,12 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { EnvRun, EnvState } from '@sandforge/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { EnvRun, EnvState, EnvResourceState } from '@sandforge/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writtenBy1951 } from '../../src/test/writtenBy.js';
 import { commandOf } from '../invocation.js';
 import type { EnvFileResource } from './envFile.js';
-import { fieldsCopiedByRuns, fieldsCopiedNote } from './envFieldsCopied.js';
+import { fieldsCopiedByRuns, fieldsCopiedNote, fieldsEmptyOf } from './envFieldsCopied.js';
 
 /*
  * The personal fields the runs of a forge resource copied as the source holds
@@ -162,7 +162,49 @@ describe('fieldsCopiedByRuns', () => {
   });
 });
 
+describe('fieldsEmptyOf', () => {
+  const ADDRESS = ['BillingCity', 'BillingCountry', 'BillingState', 'Name', 'Website'];
+  const ID = '001900000000001AAA';
+  const runs = [{ n: 1 }, { n: 2, takenBack: true }] as unknown as EnvResourceState['runs'];
+
+  it('looks once, at the records the runs still there created, of an object the note names a part of', async () => {
+    const query = vi.fn(async () => ({
+      records: [{ Name: 'Harborline', BillingCity: 'Lyon', BillingCountry: null }],
+    }));
+    const createdBy = vi.fn(async () => ({ created: new Map([['Account', [ID]]]) }));
+    await expect(
+      fieldsEmptyOf({ Account: ADDRESS, Contact: ['Email'] }, { runs }, { createdBy, query }),
+    ).resolves.toEqual({ Account: ['BillingCountry', 'BillingState', 'Website'] });
+    expect(createdBy).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls).toEqual([
+      [`SELECT ${ADDRESS.join(', ')} FROM Account WHERE Id IN ('${ID}')`],
+    ]);
+  });
+
+  it('asks nothing of a note that names every field, and says nothing of records nobody can tell', async () => {
+    const query = vi.fn(async () => ({ records: [] }));
+    const createdBy = vi.fn(async () => ({ refusal: 'its files are gone' }));
+    const reads = { createdBy, query };
+    await expect(fieldsEmptyOf({ Contact: ['Email'] }, { runs }, reads)).resolves.toEqual({});
+    expect(createdBy).not.toHaveBeenCalled();
+    await expect(fieldsEmptyOf({ Account: ADDRESS }, { runs }, reads)).resolves.toEqual({});
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+
 describe('fieldsCopiedNote', () => {
+  it('names the name of an account before the parts of its address, then what holds something', () => {
+    const Account = ['BillingCity', 'BillingCountry', 'BillingState', 'Fax', 'Name', 'Website'];
+    expect(fieldsCopiedNote({ Account }, 'data', 'uat')).toContain(
+      'Account: Name, Fax, BillingCity, BillingCountry and 2 more.',
+    );
+    expect(
+      fieldsCopiedNote({ Account }, 'data', 'uat', {
+        Account: ['BillingCity', 'BillingCountry', 'BillingState', 'Fax'],
+      }),
+    ).toContain('Account: Name, Website, Fax, BillingCity and 2 more.');
+  });
+
   it('names the fields by object, the first few, and the line that clones them again', () => {
     const REPLACE = `${commandOf('env')} apply --org uat --replace data deletes`;
     const note = fieldsCopiedNote({ Account: ['Name', 'Website'], Contact: [] }, 'data', 'uat');

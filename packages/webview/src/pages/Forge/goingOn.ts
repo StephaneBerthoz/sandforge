@@ -14,7 +14,6 @@ import type {
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { actStarted } from '../../hooks/useOutcomeFocus';
 import { useForgeStore, type ForgeRetryOrigin } from '../../stores/useForgeStore';
-import { useForgeRunGateStore } from './runGate';
 import { graphAsRan } from './runLeft';
 
 /** The run the results show, and what it ran. */
@@ -46,8 +45,6 @@ function goOn(how: ForgeRetryOrigin['how'], send: (shown: Shown) => string): voi
   };
   // A new run, from the statuses up, as Review starts one.
   shown.resetNodeStatuses();
-  // Why the run before stopped at its gate is that run's: this one has its own.
-  useForgeRunGateStore.getState().clear();
   const store = useForgeStore.getState();
   actStarted();
   store.setExecutionRequestId(send({ graph: store.graph ?? graph, config, result }));

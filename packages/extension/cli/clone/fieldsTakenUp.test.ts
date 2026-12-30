@@ -303,6 +303,35 @@ describe('copiedAsReadBefore', () => {
   });
 });
 
+describe('the fields the source holds nothing in', () => {
+  it('are looked for on the records that part wrote, kept beside the list, and named after the others', async () => {
+    const then = graphOf(node('Account', []));
+    const now = graphOf(node('Account', ['BillingCity', 'Name', 'Phone']));
+    const journals = {
+      headAt: async () => ({ resume: headOf(then) }),
+      openAt: () => ({
+        mappings: () => [
+          { kind: 'existing', objectApiName: 'Account', sourceId: '001000000000009AAA' },
+          { kind: 'created', objectApiName: 'Account', sourceId: '001000000000001AAA' },
+        ],
+        close: () => {},
+      }),
+    } as unknown as Parameters<typeof copiedBefore>[0];
+    const query = vi.fn(async () => ({ records: [{ Name: 'Harborline', BillingCity: 'Lyon' }] }));
+
+    const copied = await copiedBefore(journals, 'run-1.ndjson', now, CONFIG, query);
+
+    expect(query.mock.calls).toEqual([
+      ["SELECT BillingCity, Name, Phone FROM Account WHERE Id IN ('001000000000001AAA')"],
+    ]);
+    expect(copied?.objects).toEqual([
+      { objectApiName: 'Account', fields: ['BillingCity', 'Name', 'Phone'], empty: ['Phone'] },
+    ]);
+    const lines = copiedBeforeLines(copied!, { source: 'SRC', target: 'TGT' }, 'run-1.ndjson');
+    expect(lines).toContain('  Account: Name, BillingCity, Phone');
+  });
+});
+
 describe('what a clone says of them', () => {
   const copied = { objects: [{ objectApiName: 'Account', fields: ['Name', 'Site'] }] };
   const run = { source: 'SRC', target: 'TGT' };

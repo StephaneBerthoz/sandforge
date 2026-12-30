@@ -249,7 +249,7 @@ import {
   type EnvDryRun,
   type EnvRunPreview,
 } from './env/envPlan.js';
-import { fieldsCopiedByRuns } from './env/envFieldsCopied.js';
+import { fieldsCopiedByRuns, fieldsEmptyOf, type FieldsCopied } from './env/envFieldsCopied.js';
 import { modesOfState } from './env/envModeLeft.js';
 import { envPlanVerdict } from './env/envPlanVerdict.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
@@ -2083,6 +2083,7 @@ async function planOf(
     args.acceptOtherMasking,
   );
   const maskCreatedAfter = await maskCreatedAfterOf(prepared, drafts, dryRuns);
+  const fieldsEmpty = await fieldsEmptyNow(prepared, common.fieldsCopied, running);
   const budget = await readBudget(prepared.reached.conn, prepared.target.organizationId);
   const checkpointEstimate = await estimateCheckpoints(prepared, drafts.some(writes), say, signal);
   return {
@@ -2091,6 +2092,7 @@ async function planOf(
       previews,
       dryRuns,
       budget,
+      fieldsEmpty,
       ...(Object.keys(maskCreatedAfter).length > 0 ? { maskCreatedAfter } : {}),
       ...(drift ? { drift } : {}),
       ...(checkpointEstimate ? { checkpointEstimate } : {}),
@@ -2103,6 +2105,32 @@ async function planOf(
     }),
     dryRuns,
   };
+}
+
+/**
+ * Of each resource the plan keeps with personal fields copied as the source
+ * holds them, those the org holds nothing in, by object: named last.
+ */
+async function fieldsEmptyNow(
+  { state, target, resolved, store, journalDir, reached }: Prepared,
+  fieldsCopied: Readonly<Record<string, FieldsCopied>>,
+  running: ReadonlySet<string>,
+): Promise<Record<string, FieldsCopied>> {
+  const where = {
+    organizationId: target.organizationId,
+    env: resolved.checked.file.name,
+    target: target.alias,
+  };
+  const out: Record<string, FieldsCopied> = {};
+  for (const [name, copied] of Object.entries(fieldsCopied)) {
+    const kept = state?.resources[name];
+    if (kept === undefined || running.has(name)) continue;
+    out[name] = await fieldsEmptyOf(copied, kept, {
+      createdBy: (run) => createdByRun(run, where, { store, journalDir }),
+      query: async (soql) => reached.conn.query(soql),
+    });
+  }
+  return out;
 }
 
 /**

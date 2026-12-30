@@ -1127,8 +1127,8 @@ describe('docs/modules/checkpoint.md', () => {
     );
 
     expect(section(DOC, '## Undo')).toContain(
-      'what came back with a record, a contact with its account or a product with its ' +
-        'opportunity, goes with that record, never on its own',
+      'what came back with a record, a contact with its account, a product with its opportunity ' +
+        'or a task with its email, goes with that record, never on its own',
     );
     expect(section(DOC, '## Undo')).toContain(
       'one under which someone has hung a record since stays, read below as a removal reads ' +

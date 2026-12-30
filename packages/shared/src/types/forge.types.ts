@@ -3151,6 +3151,13 @@ export interface ForgeFieldsAnonymized {
    * `fields`.
    */
   notInTarget?: string[];
+  /**
+   * Of `copiedAsReadBefore`, the fields the source holds nothing in on the
+   * records looked at, the first of those that part wrote: a list names them
+   * last (`personalFieldsFirst`). Absent when there is none, and when nobody
+   * looked.
+   */
+  empty?: string[];
 }
 
 /**

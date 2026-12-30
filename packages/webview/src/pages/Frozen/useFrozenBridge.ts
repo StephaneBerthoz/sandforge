@@ -97,8 +97,12 @@ export function useFrozenMutation<T>(
     if (requestId !== null) {
       registeredId.current = requestId;
       replaceActiveRequestId(requestType, requestId);
+      // Why the request before was refused goes as another is sent, whichever
+      // tab sent it: a load refused, then asked again and written whole, kept
+      // the refusal at the head of the page, above its own report.
+      setLastError(null);
     }
-  }, [requestId, requestType, replaceActiveRequestId, removeActiveRequestId]);
+  }, [requestId, requestType, replaceActiveRequestId, removeActiveRequestId, setLastError]);
 
   useMessageListener(`${requestType}:error`, (msg: BaseMessage) => {
     if (mutation.requestId === null || msg.correlationId !== mutation.requestId) return;

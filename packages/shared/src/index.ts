@@ -248,6 +248,7 @@ export * from './utils/seed-relations.js';
 export * from './utils/seed-objects.js';
 export * from './utils/account-kinds.js';
 export * from './utils/field-names.js';
+export * from './utils/personal-field-order.js';
 export * from './utils/masking-template-file.js';
 export * from './utils/yaml-text.js';
 export * from './utils/values-refused.js';

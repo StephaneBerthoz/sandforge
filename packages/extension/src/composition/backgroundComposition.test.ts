@@ -1537,6 +1537,32 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     expect(runQuestionDetail(write)).not.toContain('personal fields');
   });
 
+  it('names first, of the fields it cuts at eight, the names, the emails and the phone numbers, then those that hold something', () => {
+    const fields = [
+      ...['AnnualRevenue', 'BillingCity', 'BillingCountry', 'BillingPostalCode', 'BillingState'],
+      ...['BillingStreet', 'Description', 'DunsNumber', 'Fax', 'Name', 'Phone', 'Site', 'Website'],
+    ];
+    const lineOf = (empty?: string[]): string | undefined =>
+      runQuestionDetail({
+        ...write,
+        copiedAsReadBefore: {
+          objects: [{ objectApiName: 'Account', fields, ...(empty ? { empty } : {}) }],
+        },
+      })
+        .split('\n')
+        .find((line) => line.startsWith('• Account: Name'));
+    expect(lineOf()).toBe(
+      '• Account: Name, Fax, Phone, AnnualRevenue, BillingCity, BillingCountry, ' +
+        'BillingPostalCode, BillingState and 5 more',
+    );
+    expect(
+      lineOf(['BillingCountry', 'BillingPostalCode', 'BillingState', 'DunsNumber', 'Fax', 'Site']),
+    ).toBe(
+      '• Account: Name, Phone, AnnualRevenue, BillingCity, BillingStreet, Description, Website, ' +
+        'Fax and 5 more',
+    );
+  });
+
   it('names the objects whose classification by the source org a run taken up could not read, by what the org answered', () => {
     const refused = (objectApiName: string, message: string): Record<string, string> => ({
       objectApiName,

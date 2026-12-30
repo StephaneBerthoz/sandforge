@@ -2,7 +2,6 @@ import type { ForgeExecuteRequest } from '@sandforge/shared';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { filesBlockExecute } from './ReviewFilesOption';
-import { useForgeRunGateStore } from './runGate';
 
 /** How a run is started. */
 export interface StartForgeRunOptions {
@@ -53,8 +52,6 @@ export function startForgeRun(options: StartForgeRunOptions = {}): boolean {
   // Clear the previous run's node statuses first: they live as long as the
   // panel, so a run after an abort opened already half "done" and sat there.
   state.resetNodeStatuses();
-  // Why the run before stopped at its gate is that run's: this one has its own.
-  useForgeRunGateStore.getState().clear();
   const { anonymizationRules, fileCopy, muteAutomation, checkpointFirst } =
     useForgeStore.getState();
   // The methods chosen in the Anonymization tab go with the run: the fields

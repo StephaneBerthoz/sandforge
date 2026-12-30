@@ -16,6 +16,7 @@ import {
   forgeRunCreatedRecords,
   parseRecordError,
   peopleNotLookedForWords,
+  personalFieldsFirst,
 } from '@sandforge/shared';
 
 import { failuresOf } from './runLeft';
@@ -710,12 +711,12 @@ function copiedBeforeReportLines(copied: ForgeCopiedAsRead | undefined): string[
     `The records written before this part of the run ${copied.unsure ? 'may hold' : 'hold'} these ` +
       'personal fields as the source does:',
     '',
-    ...copied.objects.map(({ objectApiName, fields }) => {
+    ...copied.objects.map(({ objectApiName, fields, empty }) => {
       if (fields.length === 0) return `- ${objectApiName}: its fields could not be read`;
       const others = copied.notRead?.includes(objectApiName)
         ? '; its other fields could not be read'
         : '';
-      return `- ${objectApiName}: ${fields.join(', ')}${others}`;
+      return `- ${objectApiName}: ${personalFieldsFirst(fields, empty).join(', ')}${others}`;
     }),
     ...(copied.mayBeUnticked
       ? ['', 'Some of them may have been unticked for that part, which did not keep who left them.']

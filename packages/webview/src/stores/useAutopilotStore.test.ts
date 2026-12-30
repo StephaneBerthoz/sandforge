@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { useAutopilotStore } from './useAutopilotStore';
+import { useAutopilotStore, type AutopilotRunEnd } from './useAutopilotStore';
 import type { AutopilotGraph, AutopilotNode } from '@sandforge/shared';
 
 function createMockNode(overrides: Partial<AutopilotNode> = {}): AutopilotNode {
@@ -401,12 +401,38 @@ describe('useAutopilotStore', () => {
 
   it('forgets the last run’s settle times as a new run starts, and on reset', () => {
     getState().recordNodeFinish('Account', 'completed', 1_000);
-    getState().clearNodeFinishes();
+    getState().beginRun();
     expect(getState().nodeFinishes).toEqual({});
 
     getState().recordNodeFinish('Account', 'completed', 1_000);
     getState().reset();
     expect(getState().nodeFinishes).toEqual({});
+  });
+
+  it('starts a run on the plan alone: neither the words, the result nor the counts of the one before', () => {
+    const planned = createMockGraph();
+    getState().setGraph(planned);
+    getState().addError('The target refused the run.');
+    getState().updateNodeStatus('Account', 'failed');
+    getState().updateNodeOutcome('Account', { failureCount: 4, linkedCount: 2 });
+    getState().setRunEnd({ status: 'failed' } as unknown as AutopilotRunEnd);
+    getState().setRunOutcome({ status: 'failed' } as unknown as Parameters<
+      ReturnType<typeof getState>['setRunOutcome']
+    >[0]);
+
+    getState().beginRun();
+
+    const state = getState();
+    expect(state.errors).toEqual([]);
+    expect(state.runEnd).toBeNull();
+    expect(state.runOutcome).toBeNull();
+    expect(state.graph).toEqual(planned);
+  });
+
+  it('says nothing of a run refused once another plan is there', () => {
+    getState().addError('The target refused the run.');
+    getState().setPlan(null);
+    expect(getState().errors).toEqual([]);
   });
 
   it('keeps the review’s checkpoint first off until ticked, and the run that ended until reset', () => {

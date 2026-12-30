@@ -1074,6 +1074,23 @@ export class GraphDiscoveryService {
     return readTextsLikeNames({ describeObject, queryRows }, sourceOrgId, objectApiNames, signal);
   }
 
+  /** Of some fields of an object, those the source holds nothing in on the records named (`fieldsEmptyIn`). */
+  async readFieldsEmpty(
+    sourceOrgId: string,
+    objectApiName: string,
+    fields: readonly string[],
+    sourceIds: readonly string[],
+  ): Promise<string[] | undefined> {
+    const { queryRows } = this.deps;
+    if (queryRows === undefined) return undefined;
+    const { fieldsEmptyIn } = await import('./fieldsHoldingNothing.js');
+    const query = async (soql: string) => {
+      const { records } = await queryRows(sourceOrgId, soql);
+      return { records: records as ReadonlyArray<Readonly<Record<string, unknown>>> };
+    };
+    return fieldsEmptyIn(query, objectApiName, fields, sourceIds);
+  }
+
   /**
    * The graph with the personal fields of every node that knows none of its
    * fields read from the object's describe, and selected for anonymization

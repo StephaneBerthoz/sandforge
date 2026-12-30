@@ -155,6 +155,7 @@ const INITIAL_STATE = {
   run: null as AutopilotRunUnderWay | null,
   runOutcome: null as AutopilotCompleted['payload'] | null,
   graph: null as AutopilotGraph | null,
+  graphAsPlanned: null as AutopilotGraph | null,
   plan: null as ExecutionPlan | null,
   writeGate: null as AutopilotPlanWriteGate | null,
   validationRules: null as AutopilotPlanValidationRules | null,
@@ -219,6 +220,8 @@ export interface AutopilotState {
   runOutcome: AutopilotCompleted['payload'] | null;
   /** Dependency graph built from metadata scan */
   graph: AutopilotGraph | null;
+  /** The same as the scan or the plan gave it, no run's marks on its objects: what a run starts from. */
+  graphAsPlanned: AutopilotGraph | null;
   /** Execution plan derived from the graph */
   plan: ExecutionPlan | null;
   /**
@@ -332,8 +335,14 @@ export interface AutopilotState {
   addError: (error: string) => void;
   /** Keep when a node settled and on what, from the message that settled it. */
   recordNodeFinish: (objectName: string, status: NodeFinishStatus, at: number) => void;
-  /** Forget the settle times of the last run, as a new one starts. */
-  clearNodeFinishes: () => void;
+  /**
+   * A run starts: what the one before left goes with it, whatever ended it —
+   * its words on the review, what its result said, and what each object came
+   * to. A run refused, sent again and written whole, came back to a review
+   * that said why the first had been refused; and an object refused records
+   * in the first kept the count of them until the second settled it.
+   */
+  beginRun: () => void;
   /** Reset the store to initial state */
   reset: () => void;
   /** Back to the wizard for another run, between the same two orgs. */
@@ -417,11 +426,12 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
   },
 
   setGraph(graph: AutopilotGraph | null): void {
-    set({ graph });
+    set({ graph, graphAsPlanned: graph });
   },
 
+  // Why a run of the plan before was refused is not said of this one.
   setPlan(plan: ExecutionPlan | null): void {
-    set({ plan });
+    set({ plan, errors: [] });
   },
 
   setWriteGate(writeGate: AutopilotPlanWriteGate | null): void {
@@ -572,8 +582,14 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
     });
   },
 
-  clearNodeFinishes(): void {
-    set({ nodeFinishes: {} });
+  beginRun(): void {
+    set((state) => ({
+      errors: [],
+      runEnd: null,
+      runOutcome: null,
+      nodeFinishes: {},
+      graph: state.graphAsPlanned ?? state.graph,
+    }));
   },
 
   reset(): void {

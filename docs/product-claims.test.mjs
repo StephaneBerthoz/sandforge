@@ -5811,7 +5811,7 @@ test('the Forge reference offers a sample where ALL refuses a run past the targe
     'Records per object no longer offers a sample under ALL — re-point this gate',
   );
   assert.match(
-    read(...page, 'runGate.ts'),
+    read('packages', 'webview', 'src', 'stores', 'useForgeRunGateStore.ts'),
     /sampleOffer: stop\.code === 'STORAGE_EXCEEDED' \? run\?\.sampleOffer : undefined/,
     'a refusal for storage no longer carries the sample offer — re-point this gate',
   );

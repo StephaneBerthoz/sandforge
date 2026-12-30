@@ -19,6 +19,8 @@ const seedBridge = vi.hoisted(() => ({
   described: null as unknown,
   execute: vi.fn(),
   running: false,
+  /* why the last run was refused, as the mutation keeps it until the next */
+  refused: null as string | null,
 }));
 
 vi.mock('../../hooks/useBridgeQuery', () => ({
@@ -47,7 +49,7 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
         mutate: seedBridge.execute,
         data: null,
         loading: seedBridge.running,
-        error: null,
+        error: seedBridge.refused,
         reset: vi.fn(),
         requestId: null,
       };
@@ -113,6 +115,7 @@ describe('useSeedWizardState', () => {
     seedBridge.described = null;
     seedBridge.execute.mockClear();
     seedBridge.running = false;
+    seedBridge.refused = null;
   });
 
   it('holds the first step while a count asks for more records of an object than the host takes', () => {
@@ -196,6 +199,23 @@ describe('useSeedWizardState', () => {
       rerender();
 
       expect(result.current.canGoNext).toBe(false);
+    });
+
+    it('says no more why a run was refused once another is sent, and keeps any other error', () => {
+      // Sent again and written whole, the results kept the refusal of the first.
+      const { result, rerender } = onExecuteStep();
+      seedBridge.refused = 'Refused at the question.';
+      rerender();
+      expect(result.current.error).toBe('Refused at the question.');
+
+      seedBridge.refused = null;
+      seedBridge.running = true;
+      rerender();
+      expect(result.current.error).toBeNull();
+
+      act(() => result.current.setError('The template could not be saved.'));
+      rerender();
+      expect(result.current.error).toBe('The template could not be saved.');
     });
   });
 

@@ -230,7 +230,7 @@ describe('what the server adds to the answer of a clone', () => {
       `This clone is anonymized. ${anonymizationWords('standard')}`,
       'Fields SandForge recognizes as personal, copied as SRC holds them (one-line texts are ' +
         'copied too, and not named):',
-      '  Account: BillingCity, Name',
+      '  Account: Name, BillingCity',
       '  Contact: Description',
       'Ask the person using you before you confirm, and wait for the answer: should these fields ' +
         'be replaced too (anonymizeEverything: true in the dry run and in the clone), or copied ' +
@@ -300,13 +300,30 @@ describe('what the server adds to the answer of a clone', () => {
     expect(anonymizationLines(said, asked)).not.toContain(GIVE_IT_AGAIN);
   });
 
+  it('names the name of an account first, and last the fields no row it read held anything in', () => {
+    const personalFieldsCopied = {
+      Account: ['BillingCity', 'BillingCountry', 'BillingState', 'Name', 'Website'],
+    };
+    const linesOf = (more: object): string[] =>
+      anonymizationLines(anonymizationOf({ ...answer(), personalFieldsCopied, ...more }, WRITTEN), {
+        source: 'SRC',
+        asks: true,
+      });
+    expect(linesOf({})).toContain(
+      '  Account: Name, BillingCity, BillingCountry, BillingState, Website',
+    );
+    expect(
+      linesOf({ personalFieldsEmpty: { Account: ['BillingCity', 'BillingState'] } }),
+    ).toContain('  Account: Name, BillingCountry, Website, BillingCity, BillingState');
+  });
+
   it('says nothing of a clone that does not anonymize, or did not say, and holds a long list short', () => {
     expect(anonymizationOf({ anonymize: false, anonymizationMode: 'standard' }, WRITTEN)).toBe(
       undefined,
     );
     expect(anonymizationLines(undefined, { source: 'SRC', asks: true })).toEqual([]);
 
-    const fields = Array.from({ length: 30 }, (_, i) => `Field_${i}__c`);
+    const fields = Array.from({ length: 30 }, (_, i) => `Field_${String(i).padStart(2, '0')}__c`);
     const many = Object.fromEntries(
       Array.from({ length: 14 }, (_, i) => [`Object_${i}__c`, fields]),
     );
