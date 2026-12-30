@@ -21,6 +21,7 @@ import {
   personContactsSoql,
 } from '../../../core/common/platformRecords.js';
 import type { ForgeExecutorDeps, InsertResult, UpdateResult } from '../ForgeExecutor.js';
+import type { WrittenWith } from './leftToThePlatform.js';
 import { PlatformWrites } from './PlatformWrites.js';
 import { plainStatementOf, withoutListed } from './plainStatements.js';
 
@@ -123,11 +124,14 @@ export class RehearsalWriter {
   private readonly personContacts = new Map<string, RehearsedRow>();
   /**
    * The placeholder of each other record the platform writes itself with those
-   * the run creates, by its first 15 characters, to its object: the member and
-   * the splits of an opportunity's owner, its primary contact role, and what
-   * {@link PlatformWrites} keeps.
+   * the run creates, by its first 15 characters, to its object and the records
+   * it is written with: the member and the splits of an opportunity's owner,
+   * its primary contact role, and what {@link PlatformWrites} keeps.
    */
-  private readonly platformRecords = new Map<string, string>();
+  private readonly platformRecords = new Map<
+    string,
+    { objectApiName: string; writtenWith: readonly string[] }
+  >();
   /** What the platform writes with the rows, where the reads of it are answered. */
   private readonly platform?: PlatformWrites;
   /** The org the rows go to, known from the first. */
@@ -157,7 +161,7 @@ export class RehearsalWriter {
     this.platform = new PlatformWrites({
       idsOf: async (objectApiName) => {
         const prefix = await this.prefixOf(objectApiName);
-        return () => this.platformId(objectApiName, prefix);
+        return (writtenWith) => this.platformId(objectApiName, prefix, writtenWith);
       },
       objectOf: (id) => this.rowOf(id)?.objectApiName,
       writesAs: () => this.writingUser(),
@@ -239,7 +243,28 @@ export class RehearsalWriter {
    */
   platformRecordOf(value: unknown): string | undefined {
     if (typeof value !== 'string' || (value.length !== 15 && value.length !== 18)) return undefined;
-    return this.platformRecords.get(value.slice(0, 15));
+    return this.platformRecords.get(value.slice(0, 15))?.objectApiName;
+  }
+
+  /**
+   * The object of a record the platform writes itself, the contact of a person
+   * account included, and the rows of the run it writes it with: it writes
+   * none with a row the target refuses, or already holds. The task of an email
+   * is written with the email, and so are that task's relations.
+   */
+  writtenWith(value: string): WrittenWith | undefined {
+    const account = this.personContactOf(value);
+    if (account) return { objectApiName: CONTACT, rows: [account] };
+    const record = this.platformRecords.get(value.slice(0, 15));
+    return (
+      record && {
+        objectApiName: record.objectApiName,
+        rows: record.writtenWith.flatMap((id) => {
+          const row = this.rowOf(id);
+          return row ? [row] : (this.writtenWith(id)?.rows ?? []);
+        }),
+      }
+    );
   }
 
   /**
@@ -332,7 +357,7 @@ export class RehearsalWriter {
         return asMadeWithItsOpportunity(
           {
             ...Object.fromEntries(roles.fields.map((field) => [field, null])),
-            Id: this.platformId(OPPORTUNITY_CONTACT_ROLE, prefix),
+            Id: this.platformId(OPPORTUNITY_CONTACT_ROLE, prefix, [id]),
             OpportunityId: id,
             [CONTACT_FIELD]: contact,
             ...(roles.fields.includes('IsPrimary') ? { IsPrimary: true } : {}),
@@ -408,7 +433,7 @@ export class RehearsalWriter {
       if (owner === undefined) continue;
       for (const type of types) {
         records.push({
-          Id: this.platformId(written, prefix),
+          Id: this.platformId(written, prefix, [id]),
           OpportunityId: id,
           [userField]: owner,
           ...(type !== undefined ? { SplitTypeId: type } : {}),
@@ -440,10 +465,14 @@ export class RehearsalWriter {
     return this.writesAs;
   }
 
-  /** The placeholder of one more record the platform writes itself. */
-  private platformId(objectApiName: string, prefix: string | null): string {
+  /** The placeholder of one more record the platform writes itself, with the records named. */
+  private platformId(
+    objectApiName: string,
+    prefix: string | null,
+    writtenWith: readonly string[],
+  ): string {
     const id = placeholderId(prefix, PLATFORM_SEQ + this.platformRecords.size);
-    this.platformRecords.set(id.slice(0, 15), objectApiName);
+    this.platformRecords.set(id.slice(0, 15), { objectApiName, writtenWith });
     return id;
   }
 

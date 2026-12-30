@@ -141,6 +141,59 @@ describe('the writer a rehearsal hands the executor', () => {
     expect(await read('source', soql)).toEqual([]);
   });
 
+  it('tells the rows of the run the platform writes a record with, through the records of its own', async () => {
+    const w = writer();
+    const [contact] = await w.insertRecords('target', 'Contact', [
+      { LastName: 'B', AccountId: '001TGT000000001AAA' },
+    ]);
+    const [email] = await w.insertRecords('target', 'EmailMessage', [
+      { Subject: 'Offer', ToAddress: 'b@example.com', RelatedToId: '001TGT000000001AAA' },
+    ]);
+    const [tie] = await w.insertRecords('target', 'EmailMessageRelation', [
+      {
+        EmailMessageId: email.id,
+        RelationId: contact.id,
+        RelationType: 'ToAddress',
+        RelationAddress: 'b@example.com',
+      },
+    ]);
+    const read = w.guardQueries(async () => []);
+    const [task] = await read('target', `SELECT Id FROM Task WHERE WhoId IN ('${contact.id}')`);
+    const [relation] = await read(
+      'target',
+      `SELECT Id FROM TaskRelation WHERE TaskId IN ('${String(task['Id'])}')`,
+    );
+
+    // The task written as the email is tied to the contact, and what it relates.
+    for (const [objectApiName, record] of Object.entries({ Task: task, TaskRelation: relation })) {
+      expect(w.writtenWith(String(record['Id']))).toEqual({
+        objectApiName,
+        rows: [w.rowOf(email.id), w.rowOf(tie.id)],
+      });
+    }
+    expect(w.writtenWith(contact.id)).toBeUndefined();
+  });
+
+  it('tells the product, the opportunity and the quote a copied quote line is written with', async () => {
+    const w = writer();
+    const [deal] = await w.insertRecords('target', 'Opportunity', [{ Name: 'Deal' }]);
+    const [quote] = await w.insertRecords('target', 'Quote', [{ OpportunityId: deal.id }]);
+    await w.updateRecords('target', 'Opportunity', [{ Id: deal.id, SyncedQuoteId: quote.id }]);
+    const [product] = await w.insertRecords('target', 'OpportunityLineItem', [
+      { OpportunityId: deal.id, Quantity: 2 },
+    ]);
+
+    const [line] = await w.guardQueries(async () => [])(
+      'target',
+      `SELECT Id FROM QuoteLineItem WHERE QuoteId IN ('${quote.id}')`,
+    );
+
+    expect(w.writtenWith(String(line['Id']))).toEqual({
+      objectApiName: 'QuoteLineItem',
+      rows: [product, deal, quote].map(({ id }) => w.rowOf(id)),
+    });
+  });
+
   it('answers none of it to a caller that sets aside itself what the platform writes', async () => {
     const w = new RehearsalWriter(async () => null, undefined, { platform: false });
     const [contact] = await w.insertRecords('target', 'Contact', [
@@ -180,6 +233,10 @@ describe('the writer a rehearsal hands the executor', () => {
     ]);
     expect(String(contact).startsWith('003RHZ')).toBe(true);
     expect(w.personContactOf(contact)?.placeholderId).toBe(person.id);
+    expect(w.writtenWith(String(contact))).toEqual({
+      objectApiName: 'Contact',
+      rows: [w.rowOf(person.id)],
+    });
     expect(w.rowOf(contact)).toBeUndefined();
     // Read back later, the contact names no record of the target either.
     expect(
@@ -276,6 +333,7 @@ describe('the writer a rehearsal hands the executor', () => {
       const member = String(members[0]['Id']);
       expect(member).not.toBe(String(splits[0]['Id']));
       expect(w.rowOf(member)).toBeUndefined();
+      expect(w.writtenWith(member)?.rows).toEqual([w.rowOf(deal.id)]);
       expect(
         await guarded('target', `SELECT Id FROM OpportunityTeamMember WHERE Id = '${member}'`),
       ).toEqual([]);

@@ -1174,6 +1174,86 @@ describe('a rehearsal of rows that name a record the platform writes itself', ()
     ]);
   });
 
+  describe('the rows left to the platform with a contact the calls do not create', () => {
+    /** The run of `contacts` under an account of the target, each one's relation left to the platform. */
+    const contactsAndTheirRelations =
+      (contacts: Array<Record<string, unknown>>): RehearsalDeps['prepare'] =>
+      async (writer) => {
+        const made = await writer.insertRecords(
+          'target',
+          'Contact',
+          contacts.map((contact) => ({ ...contact, AccountId: idOf('001000000000009') })),
+        );
+        const relations = await writer.guardQueries(async () => [])(
+          'target',
+          `SELECT Id FROM AccountContactRelation WHERE ContactId IN (${made
+            .map(({ id }) => `'${id}'`)
+            .join(', ')})`,
+        );
+        return {
+          writtenByThePlatform: [
+            { objectApiName: 'AccountContactRelation', rows: relations.length },
+          ],
+          idRemapTable: Object.fromEntries([
+            ...made.map(({ id }, at) => [`contact ${at}`, id]),
+            ...relations.map(({ Id }, at) => [`relation ${at}`, String(Id)]),
+          ]) as Record<string, string>,
+        };
+      };
+    const held: Rule = (_object, record) =>
+      record['Badge__c'] === 'K-1'
+        ? {
+            statusCode: 'DUPLICATE_VALUE',
+            message: `duplicate value found: Badge__c duplicates value on record with id: ${idOf('003000000000077')}`,
+          }
+        : lastNameRequired('Contact', record, []);
+
+    it('are not judged, under the reason of each, and the others stay the platform’s', async () => {
+      const result = await rehearse(
+        deps({
+          prepare: contactsAndTheirRelations([
+            { LastName: 'Kim', Badge__c: 'K-1' },
+            { FirstName: 'Refused' },
+            { LastName: 'Lee' },
+          ]),
+          composite: fakeTarget(held).composite,
+        }),
+      );
+
+      expect(result).toMatchObject({ rows: 3, judged: 3, passed: 1, linked: 1, notJudged: 2 });
+      expect(result.notJudgedWhy).toEqual([
+        { objectApiName: 'AccountContactRelation', rows: 1, reason: 'record_linked' },
+        { objectApiName: 'AccountContactRelation', rows: 1, reason: 'parent_refused' },
+      ]);
+      expect(result.writtenByThePlatform).toEqual([
+        { objectApiName: 'AccountContactRelation', rows: 1 },
+      ]);
+    });
+
+    it('go, past 200 rows, by the contact that stands for theirs', async () => {
+      const result = await rehearse(
+        deps({
+          prepare: contactsAndTheirRelations([
+            ...Array.from({ length: 150 }, (_, at) => ({
+              LastName: 'Kim',
+              Badge__c: `K-${at + 1}`,
+            })),
+            ...Array.from({ length: 100 }, () => ({ LastName: 'Lee' })),
+          ]),
+          composite: fakeTarget(held).composite,
+        }),
+      );
+
+      expect(result).toMatchObject({ rows: 250, sampled: 2, judged: 2, linked: 1 });
+      expect(result.notJudgedWhy).toEqual([
+        { objectApiName: 'AccountContactRelation', rows: 150, reason: 'record_linked' },
+      ]);
+      expect(result.writtenByThePlatform).toEqual([
+        { objectApiName: 'AccountContactRelation', rows: 100 },
+      ]);
+    });
+  });
+
   it('says nothing of the platform for a run that leaves it no record', async () => {
     const result = await rehearse(
       deps({

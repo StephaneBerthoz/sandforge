@@ -150,8 +150,11 @@ function put(records: Map<string, Set<Row>>, row: Row, field: string): void {
 
 /** What {@link PlatformWrites} asks of the rehearsal that keeps it. */
 export interface PlatformWritesAsk {
-  /** What gives the platform's records of an object an id, each its own. */
-  readonly idsOf: (objectApiName: string) => Promise<() => string>;
+  /**
+   * What gives the platform's records of an object an id, each its own, told
+   * the records each is written with: rows of the run, or the platform's own.
+   */
+  readonly idsOf: (objectApiName: string) => Promise<(writtenWith: readonly string[]) => string>;
   /** The object of a record the run creates; undefined for any other id. */
   readonly objectOf: (id: string) => string | undefined;
   /** The user the run writes as, whose the records the platform writes with its own are. */
@@ -175,7 +178,7 @@ export class PlatformWrites {
     ].map((objectApiName) => [objectApiName, new RecordsHeld()]),
   );
   /** Per object, the records no read asked of yet: each is given an id as one does. */
-  private readonly unnamed = new Map<string, Row[]>();
+  private readonly unnamed = new Map<string, Array<{ row: Row; writtenWith: readonly string[] }>>();
   /** The email each of the platform's tasks is named by. */
   private readonly emailOf = new Map<Row, Row>();
   /** The task the platform wrote each email for each person it is tied to; for nobody, under none. */
@@ -188,7 +191,7 @@ export class PlatformWrites {
   /** Note a row the run creates. */
   created({ objectApiName, fields, placeholderId: id }: RehearsedRow): void {
     if (objectApiName === EMAIL_MESSAGE) this.email(id, fields);
-    else if (objectApiName === EMAIL_RELATION) this.tie(fields);
+    else if (objectApiName === EMAIL_RELATION) this.tie(id, fields);
     else if (objectApiName === OPPORTUNITY_LINE_OBJECT) this.copyOntoTheQuote(id, fields);
     else this.given(objectApiName, id, fields);
   }
@@ -239,11 +242,12 @@ export class PlatformWrites {
     }
   }
 
-  private write(objectApiName: string, fields: Row): Row {
+  /** Keep a record the platform writes, with the records it writes it with. */
+  private write(objectApiName: string, fields: Row, writtenWith: readonly unknown[]): Row {
     const row = this.held[objectApiName].add({ ...madeNow(), ...fields });
-    const waiting = this.unnamed.get(objectApiName);
-    if (waiting) waiting.push(row);
-    else this.unnamed.set(objectApiName, [row]);
+    const waiting = this.unnamed.get(objectApiName) ?? [];
+    waiting.push({ row, writtenWith: writtenWith.filter(filled) });
+    this.unnamed.set(objectApiName, waiting);
     return row;
   }
 
@@ -253,9 +257,9 @@ export class PlatformWrites {
     const newId = await this.ask.idsOf(objectApiName);
     const waiting = this.unnamed.get(objectApiName) ?? [];
     this.unnamed.delete(objectApiName);
-    for (const row of waiting) {
+    for (const { row, writtenWith } of waiting) {
       if (!this.held[objectApiName].has(row)) continue;
-      const id = newId();
+      const id = newId(writtenWith);
       this.held[objectApiName].set(row, { Id: id });
       if (objectApiName !== TASK) continue;
       this.relate(TASK, id, row);
@@ -275,12 +279,11 @@ export class PlatformWrites {
     const [own] = relations.holding(CONTACT_FIELD, [comparedAs(contact)]);
     if (own) relations.set(own, { [ACCOUNT_FIELD]: account });
     else {
-      this.write(ACCOUNT_CONTACT_RELATION, {
-        [CONTACT_FIELD]: contact,
-        [ACCOUNT_FIELD]: account,
-        IsDirect: true,
-        IsActive: true,
-      });
+      this.write(
+        ACCOUNT_CONTACT_RELATION,
+        { [CONTACT_FIELD]: contact, [ACCOUNT_FIELD]: account, IsDirect: true, IsActive: true },
+        [contact],
+      );
     }
   }
 
@@ -289,11 +292,15 @@ export class PlatformWrites {
     const relation = RELATION_OF[activity];
     for (const field of RELATED_TO) {
       if (!filled(fields[field])) continue;
-      this.write(relation, {
-        [ACTIVITY_OF_RELATION[relation]]: id,
-        RelationId: fields[field],
-        IsWhat: field === 'WhatId',
-      });
+      this.write(
+        relation,
+        {
+          [ACTIVITY_OF_RELATION[relation]]: id,
+          RelationId: fields[field],
+          IsWhat: field === 'WhatId',
+        },
+        [id],
+      );
     }
   }
 
@@ -308,18 +315,18 @@ export class PlatformWrites {
     for (const type of ADDRESSES) {
       const addresses = filled(fields[type]) ? addressesOf(fields[type]) : [];
       for (const address of addresses) {
-        this.write(EMAIL_RELATION, {
-          EmailMessageId: id,
-          RelationType: type,
-          [RELATION_ADDRESS]: address,
-        });
+        this.write(
+          EMAIL_RELATION,
+          { EmailMessageId: id, RelationType: type, [RELATION_ADDRESS]: address },
+          [id],
+        );
       }
     }
     const onACase = emailOnACase(
       fields,
       (related) => this.ask.objectOf(related) ?? (related.startsWith('500') ? 'Case' : undefined),
     );
-    if (!onACase && filled(fields['RelatedToId'])) this.writeTask(email, undefined);
+    if (!onACase && filled(fields['RelatedToId'])) this.writeTask(email, undefined, [id]);
   }
 
   /**
@@ -328,7 +335,7 @@ export class PlatformWrites {
    * email's tasks are written again, one a person, and the email names the
    * first (`emailTasks.ts`).
    */
-  private tie(fields: Row): void {
+  private tie(relation: string, fields: Row): void {
     const { EmailMessageId: id, [TIED_TO]: named, RelationType: type } = fields;
     const [email] = this.held[EMAIL_MESSAGE].holding('Id', [comparedAs(id)]);
     if (!email || !filled(named)) return;
@@ -344,7 +351,9 @@ export class PlatformWrites {
     if (byAddress) {
       relations.set(byAddress, { [TIED_TO]: named, SystemModstamp: madeNow()['SystemModstamp'] });
     } else {
-      this.write(EMAIL_RELATION, { EmailMessageId: id, RelationType: type, [TIED_TO]: named });
+      this.write(EMAIL_RELATION, { EmailMessageId: id, RelationType: type, [TIED_TO]: named }, [
+        relation,
+      ]);
     }
     if (!isAWho(named)) return;
     const tasks = this.tasksOf.get(email);
@@ -353,18 +362,22 @@ export class PlatformWrites {
       this.held[TASK].remove(forNobody);
       tasks?.delete(undefined);
     }
-    if (!tasks?.has(comparedAs(named))) this.writeTask(email, named);
+    if (!tasks?.has(comparedAs(named))) this.writeTask(email, named, [id, relation]);
   }
 
   /** The task the platform writes for an email, of a person or of nobody, which the email names when it is its first. */
-  private writeTask(email: Row, who: string | undefined): void {
-    const task = this.write(TASK, {
-      [TASK_SUBTYPE]: 'Email',
-      WhoId: who ?? null,
-      WhatId: email['RelatedToId'] ?? email['ParentId'] ?? null,
-      Subject: `Email: ${String(email['Subject'] ?? '')}`,
-      Status: 'Completed',
-    });
+  private writeTask(email: Row, who: string | undefined, writtenWith: readonly unknown[]): void {
+    const task = this.write(
+      TASK,
+      {
+        [TASK_SUBTYPE]: 'Email',
+        WhoId: who ?? null,
+        WhatId: email['RelatedToId'] ?? email['ParentId'] ?? null,
+        Subject: `Email: ${String(email['Subject'] ?? '')}`,
+        Status: 'Completed',
+      },
+      writtenWith,
+    );
     const tasks = this.tasksOf.get(email) ?? new Map<string | undefined, Row>();
     if (tasks.size === 0) this.emailOf.set(task, email);
     this.tasksOf.set(email, tasks.set(who === undefined ? undefined : comparedAs(who), task));
@@ -378,10 +391,14 @@ export class PlatformWrites {
   private copyOntoTheQuote(product: string, fields: Row): void {
     const quote = this.syncedWith.get(comparedAs(fields['OpportunityId']));
     if (quote === undefined) return;
-    this.write(QUOTE_LINE_OBJECT, {
-      ...Object.fromEntries(Object.entries(fields).filter(([field]) => !field.endsWith('__c'))),
-      [QUOTE_FIELD]: quote,
-      [PAIRED_PRODUCT_FIELD]: product,
-    });
+    this.write(
+      QUOTE_LINE_OBJECT,
+      {
+        ...Object.fromEntries(Object.entries(fields).filter(([field]) => !field.endsWith('__c'))),
+        [QUOTE_FIELD]: quote,
+        [PAIRED_PRODUCT_FIELD]: product,
+      },
+      [product, fields['OpportunityId'], quote],
+    );
   }
 }

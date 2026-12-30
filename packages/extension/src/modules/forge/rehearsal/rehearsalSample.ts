@@ -42,6 +42,8 @@ export interface RehearsalSample {
   rows: RehearsedRow[];
   /** By `seq`, the rows of the run of the same shape, itself included. */
   standsFor: Map<number, number>;
+  /** The `seq` of the row that stands for one of the run: itself up to {@link EVERY_ROW_UP_TO} rows. */
+  standInOf: (seq: number) => number;
 }
 
 /**
@@ -58,16 +60,19 @@ export function sampleOf(
   cannotGo: ReadonlySet<number> = new Set(),
 ): RehearsalSample {
   if (rows.length <= EVERY_ROW_UP_TO) {
-    return { rows: [...rows], standsFor: new Map(rows.map((row) => [row.seq, 1])) };
+    return {
+      rows: [...rows],
+      standsFor: new Map(rows.map((row) => [row.seq, 1])),
+      standInOf: (seq) => seq,
+    };
   }
   const shapes = new Map<string, { row: RehearsedRow; rows: number }>();
+  const shapeOfRow = new Map<number, { row: RehearsedRow }>();
   for (const row of rows) {
     const shape = shapeOf(row);
-    const chosen = shapes.get(shape);
-    if (!chosen) {
-      shapes.set(shape, { row, rows: 1 });
-      continue;
-    }
+    const chosen = shapes.get(shape) ?? { row, rows: 0 };
+    shapes.set(shape, chosen);
+    shapeOfRow.set(row.seq, chosen);
     chosen.rows++;
     if (cannotGo.has(chosen.row.seq) && !cannotGo.has(row.seq)) chosen.row = row;
   }
@@ -75,6 +80,7 @@ export function sampleOf(
   return {
     rows: chosen.map(({ row }) => row),
     standsFor: new Map(chosen.map((shape) => [shape.row.seq, shape.rows])),
+    standInOf: (seq) => shapeOfRow.get(seq)?.row.seq ?? seq,
   };
 }
 

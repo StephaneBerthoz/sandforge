@@ -6707,6 +6707,7 @@
       "linked": "Liées à un enregistrement que l'org cible contient déjà, comme l'exécution les lie : {{linked}}.",
       "linkedIfMatched": "Refusées par une règle de doublons, et liées par l'exécution seulement si la règle les a trouvées sur des valeurs écrites telles que lues : {{ifMatched}}.",
       "writtenByThePlatform": "Écrites par la plateforme avec les enregistrements que l'exécution crée, liées et jamais envoyées : {{objects}}.",
+      "besideALink": "Non jugées, l'enregistrement que chacune accompagne étant lié à un autre qui existe déjà : {{objects}}. L'exécution les lie aux lignes qu'elle y trouve, ou les envoie.",
       "nothing": "Répétition terminée : l'exécution ne crée aucune ligne, et rien n'a été envoyé.",
       "declined": "Répétition annulée à sa confirmation. Rien n'a été envoyé à la cible.",
       "error": "La répétition dans la cible n'a pas pu se faire : {{error}}",

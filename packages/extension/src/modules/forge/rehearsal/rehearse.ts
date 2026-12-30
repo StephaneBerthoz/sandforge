@@ -1,4 +1,5 @@
 import type {
+  ForgeExecutionResult,
   ForgeGap,
   ForgeRehearsal,
   ForgeRehearsalNotJudgedReason,
@@ -50,6 +51,7 @@ import {
   type RowVerdict,
 } from './compositeCalls.js';
 import { foundByTheirKey, leaveTheListPriceOfLinkedPrices } from './heldByAKey.js';
+import { leftToThePlatform } from './leftToThePlatform.js';
 import {
   RESTRICTED_PICKLIST_REFUSAL,
   linkOfRefused,
@@ -92,11 +94,11 @@ export interface RehearsalDeps {
    * Run the clone as the real run would, with `writer` in place of the
    * target's writers: every row it would create ends up in `writer.rows`, and
    * nothing reaches the target. Resolves with what the run says of the rows it
-   * leaves to the platform, when it says it.
+   * leaves to the platform, and what it links each row to, when it says it.
    */
   prepare: (
     writer: RehearsalWriter,
-  ) => Promise<Pick<ForgeRehearsal, 'writtenByThePlatform'> | undefined>;
+  ) => Promise<Pick<ForgeExecutionResult, 'writtenByThePlatform' | 'idRemapTable'> | undefined>;
   /** The target's key prefix of an object, from the describe the run holds. */
   keyPrefixOf: (objectApiName: string) => Promise<string | null>;
   /**
@@ -590,7 +592,8 @@ function plannedCallsOf(
  */
 export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
   const writer = new RehearsalWriter(deps.keyPrefixOf, deps.runningUser);
-  const { writtenByThePlatform = [] } = (await deps.prepare(writer)) ?? {};
+  const { writtenByThePlatform: counted = [], idRemapTable = {} } =
+    (await deps.prepare(writer)) ?? {};
   const rows = writer.rows;
   const rowOf = (value: unknown): RehearsedRow | undefined => writer.rowOf(value);
   // The contact the platform writes with a person account the run creates:
@@ -636,7 +639,7 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
   const updateVerdicts = new Map<number, RowVerdict>();
   // An update of a record the target held is never made: the run's writer
   // writes nothing to a record it links to.
-  const updatesNotJudged = new Map<number, ForgeRehearsalNotJudgedReason | 'record_linked'>();
+  const updatesNotJudged = new Map<number, ForgeRehearsalNotJudgedReason>();
   /** By `seq`, what each row refused for a record the target holds stands for. */
   const linked = new Map<number, LinkedTo>();
   /** The family as the calls still to come see it: a linked row is no row's parent. */
@@ -678,9 +681,7 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
   const refusedWithItsParents = (seq: number): boolean =>
     [seq, ...ancestorsOf(seq, judging)].some(refusal);
   /** Why an update can get no verdict: a row it needs was refused, or will get none. */
-  const updateBlockedBy = (
-    update: SendableUpdate,
-  ): ForgeRehearsalNotJudgedReason | 'record_linked' | undefined => {
+  const updateBlockedBy = (update: SendableUpdate): ForgeRehearsalNotJudgedReason | undefined => {
     if (linked.has(update.rowSeq)) return 'record_linked';
     for (const seq of update.needs) {
       if (refusedWithItsParents(seq)) return 'parent_refused';
@@ -844,10 +845,27 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
       onUpdate: true,
     });
   }
+  // What the platform writes nothing with after all: a row linked, or refused.
+  const { writtenByThePlatform, notJudged: leftOut } = leftToThePlatform(
+    counted,
+    idRemapTable,
+    (id) => writer.writtenWith(id),
+    ({ seq: own }) => {
+      const seq = verdicts.has(own) || notJudged.has(own) ? own : sample.standInOf(own);
+      if (linked.has(seq)) return 'record_linked';
+      return refusedWithItsParents(seq) ? 'parent_refused' : undefined;
+    },
+  );
+  const unjudged = [
+    ...[...notJudged].map(([seq, reason]) => ({
+      objectApiName: rowOfSeq(seq)?.objectApiName ?? '',
+      reason,
+    })),
+    ...leftOut,
+  ];
   const why = new Map<string, number>();
-  for (const [seq, reason] of notJudged) {
-    const object = family.bySeq.get(seq)?.objectApiName ?? '';
-    const key = `${object}|${reason}`;
+  for (const { objectApiName, reason } of unjudged) {
+    const key = `${objectApiName}|${reason}`;
     why.set(key, (why.get(key) ?? 0) + 1);
   }
   const rules = await rulesRefusing(refused, deps);
@@ -868,7 +886,7 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
     passed,
     linked: linkedRows,
     linkedIfMatchedAsRead: linkedIfMatched,
-    notJudged: notJudged.size,
+    notJudged: unjudged.length,
     notJudgedWhy: [...why].map(([key, count]) => {
       const [objectApiName, reason] = key.split('|') as [string, ForgeRehearsalNotJudgedReason];
       return { objectApiName, rows: count, reason };

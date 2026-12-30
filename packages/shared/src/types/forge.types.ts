@@ -522,20 +522,25 @@ export interface ForgeGap {
 }
 
 /**
- * Why a row sent to a rehearsal got no verdict:
- * - `parent_refused`: a record it names, which the run creates, was refused;
+ * Why a row of a rehearsal got no verdict:
+ * - `parent_refused`: a record it names, which the run creates, was refused —
+ *   or, of a row the platform writes itself, the record it writes it with;
  * - `beyond_a_call`: the records it needs before it are more, or deeper, than
  *   one transaction holds;
  * - `call_budget`: the rehearsal used the calls it said it might before the
  *   row's turn came;
  * - `platform_record`: it names a record the platform writes itself with one of
- *   the run, whose id no call knows, or hangs from one that does.
+ *   the run, whose id no call knows, or hangs from one that does;
+ * - `record_linked`: left to the platform, which writes it with a record the
+ *   run creates, while the calls showed that record linked to one that exists:
+ *   the run links it to the target's own, or sends it, and no call did.
  */
 export type ForgeRehearsalNotJudgedReason =
   | 'parent_refused'
   | 'beyond_a_call'
   | 'call_budget'
-  | 'platform_record';
+  | 'platform_record'
+  | 'record_linked';
 
 /**
  * The platform's own verdict on the rows a run would write, from a rehearsal:
@@ -568,7 +573,10 @@ export interface ForgeRehearsal {
    * `linked`, and never saved; absent from a rehearsal that counted none apart.
    */
   linkedIfMatchedAsRead?: number;
-  /** Rows sent that got no verdict. */
+  /**
+   * Rows sent that got no verdict, and the rows left to the platform with a
+   * record the calls showed refused, or linked to one that exists.
+   */
   notJudged: number;
   /** Per object, the rows that got no verdict and why. */
   notJudgedWhy: Array<{
@@ -599,7 +607,9 @@ export interface ForgeRehearsal {
    * Per object, the rows read that the run does not send, the platform writing
    * them itself with a record the run creates: counted as the run counts them
    * (`ExecutionSummary.writtenByThePlatform`), and in none of the counts
-   * above. Absent when there are none.
+   * above. One written with a record the calls showed refused, or linked to
+   * one that exists, is not among them, but among `notJudged`. Absent when
+   * there are none.
    */
   writtenByThePlatform?: Array<{ objectApiName: string; rows: number }>;
   /** Composite calls sent. */

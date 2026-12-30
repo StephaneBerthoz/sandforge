@@ -1,10 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
+import { canonicalRecordId } from '../../../core/common/existingRecordMatch.js';
 import { ForgeExecutor } from '../ForgeExecutor.js';
 import type { ExecutionSummary, FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
 import { EmailTarget, type Inserted } from '../../../test/emailTarget.js';
 import { selectRows, type FakeRow } from '../../../test/fakeSoql.js';
 import { CASE, KIM, LEE, tiedEmail } from '../../../test/tiedEmail.js';
+import type { CompositeRequestBody } from './compositeCalls.js';
+import { rehearse } from './rehearse.js';
 import { RehearsalWriter, rehearsalExecutorDeps } from './RehearsalWriter.js';
 
 vi.mock('../../../logger.js', () => ({
@@ -46,7 +49,13 @@ const fixed = { updateable: false };
 const FIELDS: Record<string, FieldInfo[]> = {
   Account: [idField, text('Name'), lookup('ParentId', ['Account'])],
   Case: [idField, text('Subject')],
-  Contact: [idField, text('LastName'), text('Email', 'email'), lookup('AccountId', ['Account'])],
+  Contact: [
+    idField,
+    text('LastName'),
+    text('Email', 'email'),
+    text('Badge__c'),
+    lookup('AccountId', ['Account']),
+  ],
   AccountContactRelation: [
     idField,
     lookup('AccountId', ['Account'], { nillable: false }),
@@ -128,7 +137,8 @@ const PREFIX: Record<string, string> = {
  * {@link EmailTarget} with what an org writes of the other records: the direct
  * relation of a contact with its account, the relation of a task and of an
  * event with its who, the line of a quote of each product of the opportunity
- * that syncs with it. A direct relation sent beside its own is refused.
+ * that syncs with it. A direct relation sent beside its own is refused, and so
+ * is a contact whose badge the target holds.
  */
 class WritingTarget extends EmailTarget {
   override insert(objectApiName: string, rows: readonly Sent[]): Inserted[] {
@@ -190,6 +200,21 @@ class WritingTarget extends EmailTarget {
     return answers;
   }
 
+  protected override add(objectApiName: string, row: Readonly<Sent>): Inserted {
+    const held = this.tables[objectApiName]?.find(
+      (each) => each['Badge__c'] && each['Badge__c'] === row['Badge__c'],
+    );
+    if (!held) return super.add(objectApiName, row);
+    const statusCode = 'DUPLICATE_VALUE';
+    const message = `duplicate value found: Badge__c duplicates value on record with id: ${String(held['Id'])}`;
+    return {
+      id: '',
+      success: false,
+      errors: [`${statusCode}: ${message}`],
+      errorDetails: [{ statusCode, message, fields: [] }],
+    };
+  }
+
   private made = 0;
 
   private hold(objectApiName: string, prefix: string, row: FakeRow): void {
@@ -241,12 +266,43 @@ function graphOf(...objects: string[]): ForgeGraph {
   };
 }
 
+const HALTED = { body: [{ errorCode: 'PROCESSING_HALTED', message: '' }], httpStatusCode: 400 };
+
+/** What a target answers a call of a rehearsal: its rows, up to the first request that refuses one. */
+function answerOf(target: WritingTarget, { compositeRequest }: CompositeRequestBody) {
+  const made = new Map<string, Inserted[]>();
+  const valueOf = (value: unknown): unknown => {
+    const [, request, at] = /^@\{(\w+)\[(\d+)\]\.id\}$/.exec(String(value)) ?? [];
+    return request ? made.get(request)?.[Number(at)]?.id : value;
+  };
+  const answers: unknown[] = compositeRequest.map(() => HALTED);
+  for (const [index, { body, referenceId }] of compositeRequest.slice(0, -1).entries()) {
+    const { records } = body as { records: Array<Sent & { attributes: { type: string } }> };
+    const saved = target.insert(
+      records[0].attributes.type,
+      records.map(({ attributes: _, ...fields }) =>
+        Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, valueOf(value)])),
+      ),
+    );
+    made.set(referenceId, saved);
+    if (saved.every(({ success }) => success)) continue;
+    answers[index] = {
+      body: saved.map(({ success, errorDetails: errors }) => ({ success, errors })),
+      httpStatusCode: 200,
+    };
+    return { compositeResponse: answers };
+  }
+  // Nothing refused: the update that ends the call fails, and takes it all back.
+  answers[answers.length - 1] = { body: [{ errorCode: 'NOT_FOUND' }], httpStatusCode: 404 };
+  return { compositeResponse: answers };
+}
+
 /** The clone of `tables` from a root, by a run, then by a rehearsal of it: what each sends, by object. */
 async function runAndRehearsal(
   tables: Record<string, FakeRow[]>,
   graph: ForgeGraph,
   [rootObjectApiName, rootRecordId]: [string, string],
-  before: FakeRow[] = [],
+  before: Record<string, FakeRow[]> = {},
 ) {
   const held = Object.fromEntries(
     Object.entries(tables).map(([object, rows]) => [
@@ -256,7 +312,9 @@ async function runAndRehearsal(
   );
   const targetOf = (): WritingTarget => {
     const target = new WritingTarget();
-    for (const row of before) (target.tables['Contact'] ??= []).push({ ...row });
+    for (const [object, rows] of Object.entries(before)) {
+      (target.tables[object] ??= []).push(...rows.map((row) => ({ ...row })));
+    }
     return target;
   };
   const depsOf = (target: WritingTarget): ForgeExecutorDeps => ({
@@ -294,14 +352,31 @@ async function runAndRehearsal(
       rows.map(() => ({ objectApiName })),
     ),
   );
-  const writer = new RehearsalWriter(
-    async (object) => PREFIX[object] ?? null,
-    async () => '005TGT000000001AAA',
-  );
   const untouched = targetOf();
-  const rehearsal = await execute(rehearsalExecutorDeps(depsOf(untouched), writer));
+  const reads = depsOf(untouched);
+  const keyPrefixOf = async (object: string): Promise<string | null> => PREFIX[object] ?? null;
+  const runningUser = async (): Promise<string> => '005TGT000000001AAA';
+  const writer = new RehearsalWriter(keyPrefixOf, runningUser);
+  const rehearsal = await execute(rehearsalExecutorDeps(reads, writer));
+  /** What the rehearsal comes to once its calls are answered, each by a target of its own. */
+  const verdicts = () =>
+    rehearse({
+      prepare: async (own) => {
+        const summary = await execute(rehearsalExecutorDeps(reads, own));
+        return {
+          writtenByThePlatform: summary.writtenByThePlatform,
+          idRemapTable: summary.remapTable,
+        };
+      },
+      keyPrefixOf,
+      runningUser,
+      composite: async (body) => answerOf(targetOf(), body),
+      apiPath: '/services/data/v66.0',
+      writeHeaders: {},
+      confirm: async () => {},
+    });
   expect(untouched.sent).toEqual({});
-  return { run, ran, writer, rehearsal, rehearsed: counted(writer.rows) };
+  return { run, ran, writer, rehearsal, rehearsed: counted(writer.rows), verdicts };
 }
 
 const ACCOUNT = '001SRC000000001AAA';
@@ -466,5 +541,61 @@ describe('a rehearsal sends the rows a run sends, and none the platform writes i
     expect(
       writer.updated.filter(({ objectApiName }) => objectApiName === 'QuoteLineItem'),
     ).toMatchObject([{ fields: { Engraving__c: 'Oak' } }]);
+  });
+});
+
+describe('what a rehearsal says of the rows left to the platform once the target has answered', () => {
+  const HELD = canonicalRecordId('003000000000077') as string;
+  const tables: Record<string, FakeRow[]> = {
+    Account: [{ Id: ACCOUNT, Name: 'Acme' }],
+    Contact: [
+      { Id: KIM, LastName: 'Kim', AccountId: ACCOUNT, Badge__c: 'K-1' },
+      { Id: LEE, LastName: 'Lee', AccountId: ACCOUNT, Badge__c: 'L-1' },
+    ],
+    AccountContactRelation: [KIM, LEE].map((ContactId, at) => ({
+      Id: `07kSRC00000000${at}AAA`,
+      AccountId: ACCOUNT,
+      ContactId,
+      IsActive: true,
+      IsDirect: true,
+      Roles: 'Buyer',
+    })),
+  };
+  const graph = graphOf('Account', 'Contact', 'AccountContactRelation');
+
+  it('counts them as the run does when the target creates every record they go with', async () => {
+    const { run, verdicts } = await runAndRehearsal(tables, graph, ['Account', ACCOUNT]);
+
+    const result = await verdicts();
+
+    expect(result).toMatchObject({ judged: 3, passed: 3, notJudged: 0 });
+    expect(result.writtenByThePlatform).toEqual([
+      { objectApiName: 'AccountContactRelation', rows: 2 },
+    ]);
+    expect(result.writtenByThePlatform).toEqual(run.writtenByThePlatform);
+  });
+
+  it('does not say the platform writes the relation of a contact the target holds, which the run sends', async () => {
+    const own = '001TGT000000009AAA';
+    const { run, ran, verdicts } = await runAndRehearsal(tables, graph, ['Account', ACCOUNT], {
+      Account: [{ Id: own, Name: 'Globex' }],
+      Contact: [{ Id: HELD, LastName: 'Kim', AccountId: own, Badge__c: 'K-1' }],
+      AccountContactRelation: [
+        { Id: '07kTGT000000009AAA', AccountId: own, ContactId: HELD, IsDirect: true },
+      ],
+    });
+    expect(run.failedCount).toBe(0);
+    expect(ran['AccountContactRelation']).toBe(1);
+    expect(run.writtenByThePlatform).toEqual([
+      { objectApiName: 'AccountContactRelation', rows: 1 },
+    ]);
+
+    const result = await verdicts();
+
+    expect(result).toMatchObject({ judged: 3, passed: 2, linked: 1, notJudged: 1 });
+    expect(result.writtenByThePlatform).toEqual(run.writtenByThePlatform);
+    expect(result.notJudgedWhy).toEqual([
+      { objectApiName: 'AccountContactRelation', rows: 1, reason: 'record_linked' },
+    ]);
   });
 });

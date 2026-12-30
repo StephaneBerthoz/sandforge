@@ -565,7 +565,7 @@ describe("a rehearsal's lines", () => {
     expect(lines).toEqual([
       'rehearsed in TGT: 2 judged, 1 would save, 1 refused, 1 not judged (1 call(s), every write rolled back)',
       '  refused  Case.Origin "Fax" (record type Support): INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST, 1 row(s), 40 in the run (a real run writes it again without the field)',
-      '  not judged  CaseComment: 1 row(s), a record it names was refused',
+      '  not judged  CaseComment: 1 row(s), a record it names, or goes with, was refused',
       '  not rehearsed: 2 of the 2 update(s) the run makes after its inserts',
     ]);
   });
@@ -620,9 +620,10 @@ describe("a rehearsal's lines", () => {
       sampled: 9,
       judged: 8,
       passed: 8,
-      notJudged: 1,
+      notJudged: 4,
       notJudgedWhy: [
         { objectApiName: 'Line_Note__c', rows: 1, reason: 'platform_record' as const },
+        { objectApiName: 'AccountContactRelation', rows: 3, reason: 'record_linked' as const },
       ],
       updates: 0,
       updatesJudged: 0,
@@ -646,6 +647,8 @@ describe("a rehearsal's lines", () => {
         '1 would be written by the platform with their email',
       '  not judged  Line_Note__c: 1 row(s), a record it names is one the platform writes, ' +
         'whose id no call knows',
+      '  not judged  AccountContactRelation: 3 row(s), the record it goes with is linked to one ' +
+        'that exists: a run links it to the row it finds there, or sends it',
     ]);
     expect(rehearsalLines(verdicts, 'TGT').join('\n')).not.toContain('by the platform');
   });

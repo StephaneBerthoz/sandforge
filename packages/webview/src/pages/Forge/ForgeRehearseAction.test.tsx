@@ -158,6 +158,23 @@ describe('ForgeRehearseAction', () => {
     expect(line).not.toContain('Linked to a record');
   });
 
+  it('says apart the rows left without a verdict as the record they go with is linked, by object', () => {
+    render(<ForgeRehearseAction />);
+    fireEvent.click(screen.getByTestId('rehearse-button'));
+    const notJudgedWhy: ForgeRehearsal['notJudgedWhy'] = [
+      { objectApiName: 'Task', rows: 1, reason: 'parent_refused' },
+      { objectApiName: 'AccountContactRelation', rows: 3, reason: 'record_linked' },
+    ];
+    fromExtension('forge:rehearse:response', {
+      rehearsal: { ...VERDICTS, notJudged: 4, notJudgedWhy },
+    });
+    expect(screen.getByTestId('forge-rehearse-status')?.textContent).toContain(
+      'not judged: 4; composite calls: 2. ' +
+        'Not judged, as the record each goes with is linked to one that already exists: ' +
+        'AccountContactRelation (3). The run links them to the rows it finds there, or sends them.',
+    );
+  });
+
   it('says the rows the platform writes itself with those of the run, by object, and nothing with none', () => {
     render(<ForgeRehearseAction />);
     fireEvent.click(screen.getByTestId('rehearse-button'));

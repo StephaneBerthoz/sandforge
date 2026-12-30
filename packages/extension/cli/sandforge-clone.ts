@@ -4397,10 +4397,13 @@ export function targetGapReader(
 /** Why a row got no verdict, as a rehearsal's lines say it. */
 const NOT_JUDGED_WORDS: Readonly<Record<ForgeRehearsal['notJudgedWhy'][number]['reason'], string>> =
   {
-    parent_refused: 'a record it names was refused',
+    parent_refused: 'a record it names, or goes with, was refused',
     beyond_a_call: 'the records it needs are more, or deeper, than one call holds',
     call_budget: 'the calls ran out before its turn',
     platform_record: 'a record it names is one the platform writes, whose id no call knows',
+    record_linked:
+      'the record it goes with is linked to one that exists: a run links it to the row it finds ' +
+      'there, or sends it',
   };
 
 /**

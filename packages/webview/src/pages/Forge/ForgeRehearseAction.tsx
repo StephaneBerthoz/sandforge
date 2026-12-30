@@ -3,6 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useForgeRehearsal, type ForgeRehearsalState } from './useForgeRehearsal';
 
+/** Rows counted by object, as a line lists them: `Task (1), Contact (2)`. */
+const listed = (objects: ReadonlyArray<{ objectApiName: string; rows: number }>): string =>
+  objects.map(({ objectApiName, rows }) => `${objectApiName} (${rows})`).join(', ');
+
 /** The line under the action: where the rehearsal stands, or what it came to. */
 function statusLine(
   t: ReturnType<typeof useTranslation>['t'],
@@ -28,6 +32,7 @@ function statusLine(
     // to: counted apart, never among the refused.
     const linked = result.linked ?? 0;
     const ifMatched = result.linkedIfMatchedAsRead ?? 0;
+    const besideALink = result.notJudgedWhy.filter(({ reason }) => reason === 'record_linked');
     const judged = t('forgeRun.rehearsal.done', {
       judged: result.judged,
       passed: result.passed,
@@ -42,11 +47,13 @@ function statusLine(
       ...(result.writtenByThePlatform?.length
         ? [
             t('forgeRun.rehearsal.writtenByThePlatform', {
-              objects: result.writtenByThePlatform
-                .map(({ objectApiName, rows }) => `${objectApiName} (${rows})`)
-                .join(', '),
+              objects: listed(result.writtenByThePlatform),
             }),
           ]
+        : []),
+      // Said with a reason of their own: no call sends them, where a run may.
+      ...(besideALink.length > 0
+        ? [t('forgeRun.rehearsal.besideALink', { objects: listed(besideALink) })]
         : []),
     ].join(' ');
     // The updates the run makes after its inserts, apart: only the command
