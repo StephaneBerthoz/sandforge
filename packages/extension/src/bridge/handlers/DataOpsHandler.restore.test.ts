@@ -195,12 +195,12 @@ class RestoreOrg {
     if (this.down) throw new Error('ECONNRESET');
     if (this.held) {
       const { held } = this;
-      return new Promise<never>(() => held(() => void this.saved(of, batch)));
+      return new Promise<never>(() => held(() => void this.saved(of, batch, condition)));
     }
-    return this.saved(of, batch);
+    return this.saved(of, batch, condition);
   }
 
-  private saved(of: RestoreObject, batch: Row[]) {
+  private saved(of: RestoreObject, batch: Row[], condition?: WriteCondition) {
     this.sent.push({ object: of.name, rows: batch.map((row) => ({ ...row })) });
     const answers = batch.map((sent) => {
       if (this.refuses !== undefined) {

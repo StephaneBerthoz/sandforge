@@ -59,10 +59,11 @@ describe('autopilotWrites', () => {
 
   it('holds an update to the date it is given, and tells the time of the target', async () => {
     const update = vi.fn().mockResolvedValue([{ id: '07kT1', success: true, errors: [] }]);
-    const writes = autopilotWrites({
+    const target = {
       sobject: () => ({ update }),
       soap: { getServerTimestamp: async () => ({ timestamp: '2026-01-05T10:00:00.000Z' }) },
-    } as unknown as Connection);
+    };
+    const writes = autopilotWrites(target as unknown as Connection, { noted });
     const rows = [{ Id: '07kT1', Roles: 'Buyer' }];
 
     await writes.update('AccountContactRelation', rows, {
@@ -74,7 +75,9 @@ describe('autopilotWrites', () => {
     });
     expect(await writes.serverTime?.()).toBe('2026-01-05T10:00:00.000Z');
     await expect(
-      autopilotWrites({ sobject: () => ({ update }) } as unknown as Connection).serverTime?.(),
+      autopilotWrites({ sobject: () => ({ update }) } as unknown as Connection, {
+        noted,
+      }).serverTime?.(),
     ).rejects.toThrow('does not tell the time');
   });
 
