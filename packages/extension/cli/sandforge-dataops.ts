@@ -80,6 +80,7 @@ import { tiedLines } from '../src/modules/dataops/tiedWords.js';
 import { withdrawnSentence } from '../src/modules/dataops/withdrawnMaskings.js';
 import { apartWords } from '../src/modules/dataops/invitedCopies.js';
 import { valuesAheadLines } from '../src/modules/dataops/maskedValueWords.js';
+import { nameTakenUnder } from '../src/modules/dataops/orgNamesKept.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 import {
@@ -2099,6 +2100,8 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   const dryRun = args.mode === 'dry-run';
   const kept = maskingStore(args.storeDir, dryRun);
   const configStore = kept.config;
+  /** The org of the line, for what the store keeps of it under another alias (`orgNamesKept.ts`). */
+  const ofOrg = { alias: args.org, organizationId: identity.orgId };
 
   // What the panel would have received, kept rather than posted; the progress
   // of a run is printed as it goes, every tenth of the way.
@@ -2369,7 +2372,8 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     };
     hold(onStopSignal(interruptRestore));
     const answer = await send('dataops:rollback', {
-      orgId: args.org,
+      // By the alias it was taken under, when that one names this org too.
+      orgId: nameTakenUnder(configStore, restoreId, ofOrg),
       operationId: restoreId,
       ...(args.rewriteAll ? { rewriteAll: true } : {}),
       ...(args.includeChanged ? { includeChanged: true } : {}),
@@ -2457,7 +2461,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       const set = sets.get(args.abandonId);
       const withdrawn = handler.waiting.withdrawn(args.org, args.abandonId);
       fail(
-        set?.kind === 'masking' && set.orgId === args.org
+        set?.kind === 'masking' && set.orgId === nameTakenUnder(configStore, args.abandonId, ofOrg)
           ? `Set ${set.setId} is not open (${set.state}): there is nothing to give up.`
           : withdrawn
             ? withdrawnSentence(withdrawn)
@@ -2605,12 +2609,14 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     fail(`Template "${template.name}" has no rule for ${object}: a run would mask nothing.`);
     return;
   }
-  const scope = {
+  const asked = {
     orgId: args.org,
     templateId: template.id,
     ...(object !== undefined ? { objects: [object] } : {}),
     ...(args.where !== undefined ? { where: args.where } : {}),
   };
+  // Under the name of the org the masking it carries on is kept by, if any is.
+  const scope = { ...asked, orgId: handler.waiting.nameFor(asked) };
   log(
     `template: ${template.name} (${template.id})  ` +
       (object !== undefined
@@ -2803,7 +2809,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     const gaps = automaticRun
       ? undefined
       : await send('dataops:anonymize:gaps', {
-          orgId: args.org,
+          orgId: scope.orgId,
           templateId: template.id,
           ...(object !== undefined ? { objects: [object] } : {}),
         });
@@ -3064,7 +3070,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       const outcome = await verifyAndSay(
         verifier,
         {
-          orgId: args.org,
+          orgId: scope.orgId,
           backupId,
           // Given a bound, what is left of it: its own thousand stopped it short of the number said.
           ...(room !== undefined ? { maxRequests: room } : {}),

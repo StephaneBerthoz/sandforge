@@ -16,7 +16,6 @@ import { join } from 'node:path';
 import type { MaskingWaiting } from '@sandforge/shared';
 import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
-import type { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
 import { AUTO_PERSONAL_TEMPLATE } from '../src/modules/dataops/automaticTemplate.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
@@ -27,13 +26,19 @@ import { runsPutBackOf } from '../src/modules/dataops/maskingsAhead.js';
 import { everyMaskingTold, type MaskingsTold } from '../src/modules/dataops/maskingsTold.js';
 import { MaskingsWaiting } from '../src/modules/dataops/maskingsWaiting.js';
 import { MaskingJournals } from '../src/modules/dataops/maskingWriteAhead.js';
-import type { RunsPutBackDeps } from '../src/modules/dataops/restoredRuns.js';
+import {
+  namesKeptOf,
+  otherNamesOf,
+  ranInAnotherOrg,
+  setsOfOrg,
+  type OrgKept,
+} from '../src/modules/dataops/orgNamesKept.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 import { defaultBackupStoreOf } from './backupStore.js';
 import { fileConfigStore } from './fileConfigStore.js';
 
 /** The org a command puts records back in. */
-export interface OrgPutBack {
+export interface OrgPutBack extends OrgKept {
   /** The alias the command names it by; absent, its Organization Id alone tells its maskings. */
   alias?: string;
   organizationId: string;
@@ -41,30 +46,6 @@ export interface OrgPutBack {
 
 /** The templates that ship: any other is one the store holds. */
 const SHIPPED = [AUTO_PERSONAL_TEMPLATE, ...ANONYMIZATION_TEMPLATES];
-
-/** Whether two Organization Ids, of 15 or 18 characters, are one org's. */
-function sameOrg(a: string, b: string): boolean {
-  return a.slice(0, 15) === b.slice(0, 15);
-}
-
-/**
- * The names the store keeps the maskings of an org under: its alias, its
- * Organization Id, and any other alias a snapshot or a set of it was taken
- * under.
- */
-function namesOf(config: ConfigStore, { alias, organizationId }: OrgPutBack): string[] {
-  const names = new Set([...(alias !== undefined ? [alias] : []), organizationId]);
-  const taken = (kept: { orgId?: unknown; organizationId?: unknown } | undefined): void => {
-    if (typeof kept?.orgId !== 'string' || typeof kept.organizationId !== 'string') return;
-    if (sameOrg(kept.organizationId, organizationId)) names.add(kept.orgId);
-  };
-  for (const key of config.getKeysByPrefix('backup:')) {
-    // `backup:<id>` is a snapshot; `backup:<id>:<object>` holds its records.
-    if (!key.slice('backup:'.length).includes(':')) taken(config.get(key));
-  }
-  for (const set of new BackupSetStore(config).list()) taken(set);
-  return [...names];
-}
 
 /**
  * The maskings left stopped on an org in the store of `sandforge dataops`,
@@ -97,31 +78,15 @@ export function maskingsOfStore(
       setOpen: (orgId, templateId) => all.openFor(orgId, templateId) !== undefined,
       writtenByOthers: () => maskingsElsewhere(org.organizationId),
     });
-    // An alias may name another org than it did, a sandbox refreshed: the set
-    // that says which org it masked is of that org alone.
-    const setsIn = (store: ConfigStore): RunsPutBackDeps['sets'] => {
-      const kept = new BackupSetStore(store);
-      return {
-        list: (orgId) =>
-          kept
-            .list(orgId)
-            .filter(
-              ({ organizationId }) =>
-                organizationId === undefined || sameOrg(organizationId, org.organizationId),
-            ),
-        get: (setId) => kept.get(setId),
-        save: (set) => kept.save(set),
-      };
-    };
     const told = everyMaskingTold(
-      namesOf(config, org).map((orgId) =>
+      namesKeptOf(config, org).map((orgId) =>
         runsPutBackOf({
           orgId,
           config,
           journals,
           templateRules: (id) =>
             (SHIPPED.find((template) => template.id === id) ?? templates.load(id))?.rules,
-          setsIn,
+          setsIn: (store) => setsOfOrg(store, org.organizationId),
           files,
         }),
       ),
@@ -182,6 +147,8 @@ export function maskingsWaitingIn(storeDir: string, org: Required<OrgPutBack>): 
     sets: () => sets,
     templateOf: (id) => SHIPPED.find((template) => template.id === id) ?? templates.load(id),
     writtenByOthers,
+    alsoNamed: () => otherNamesOf(config, org),
+    ranElsewhere: (masking) => ranInAnotherOrg(config, masking, org.organizationId)?.was,
     isKept: (backupId) => config.has(`backup:${backupId}`),
   }).saidOn(org.alias);
 }

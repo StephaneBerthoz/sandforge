@@ -4664,6 +4664,7 @@
         "templateGone": "It can no longer be resumed: its template was deleted. Abandon it, then mask these objects with another template.",
         "noPlace": "It can no longer be resumed: nothing kept of it says where it stopped. Abandon it, then mask these objects again.",
         "snapshotGone": "It can no longer be resumed: the backup its resume reads is not kept on this machine. Abandon it, then mask these objects again.",
+        "otherOrg": "It can no longer be resumed: it masked another org, a sandbox refreshed since. Abandon it, then mask these objects again.",
         "filterNotKept": "It cannot be resumed from here, its filter not being known. Abandon it, then mask these objects again."
       },
       "resume": "Resume",
@@ -4706,6 +4707,8 @@
       "snapshotEmpty": "Its snapshot {{snapshotId}} no longer gives back the values of the records left to mask: its file holds no {{apiName}} of the {{of}} it kept. Nothing could give them back once written over.",
       "snapshotShort": "Its snapshot {{snapshotId}} no longer gives back the values of the records left to mask: its file holds {{done}} {{apiName}} of the {{of}} it kept. Nothing could give them back once written over.",
       "snapshotDamaged": "Its snapshot {{snapshotId}} no longer gives back the values of the records left to mask ({{why}}): nothing could give them back once written over.",
+      "otherOrg": "Run {{runId}} masked org {{was}}, and this one is org {{now}}: a sandbox refreshed since, or another org under the same name. A resume would go on past records that hold their values here.",
+      "otherOrgSet": "Run {{setId}} masked org {{was}}, and this one is org {{now}}: a sandbox refreshed since, or another org under the same name. A resume would go on past records that hold their values here. Abandon gives the run up, and a new run masks every record of its objects.",
       "sliceKeyLost": "The key its slices were masked with is not kept here: masked with another, the same address and the same record would be given other values. Abandon gives the run up, and a new run masks again; Restore lists its slices and puts their values back if you want them.",
       "sliceEmpty": "Its slice {{at}} of {{apiName}} is not masked to its end, and its snapshot {{snapshotId}} no longer gives back what it kept (its file holds no record of the {{of}} it kept): nothing could give those values back once written over. Abandon gives the run up and keeps its slices to restore; a new run then goes over every record, each slice backed up first.",
       "sliceShort": "Its slice {{at}} of {{apiName}} is not masked to its end, and its snapshot {{snapshotId}} no longer gives back what it kept (its file holds {{done}} of the {{of}} records it kept): nothing could give those values back once written over. Abandon gives the run up and keeps its slices to restore; a new run then goes over every record, each slice backed up first.",

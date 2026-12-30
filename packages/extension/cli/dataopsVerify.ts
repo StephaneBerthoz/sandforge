@@ -41,6 +41,7 @@ import { DataOpsVerifyHandler } from '../src/bridge/handlers/DataOpsVerifyHandle
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { attestationJson, attestationMarkdown } from '../src/modules/dataops/maskingAttestation.js';
 import { VERIFY_MAX_REQUESTS } from '../src/modules/dataops/maskingVerification.js';
+import { nameTakenUnder } from '../src/modules/dataops/orgNamesKept.js';
 
 /** What `verify` reads after its command. */
 const VERIFY_FLAGS: CommandFlags = {
@@ -220,6 +221,7 @@ export async function verifyMain(argv: string[]): Promise<void> {
     orgType: orgTypeOf({ isSandbox: identity.isSandbox, edition: identity.orgType }),
     metadata: { apiVersion: '66.0', edition: identity.orgType },
   };
+  const configStore = fileConfigStore(join(args.storeDir, 'snapshots.json'));
   const verifier = new DataOpsVerifyHandler({
     log: (message: string) => {
       if (/^\[WARN\]/.test(message)) log(`  ${message}`);
@@ -232,15 +234,17 @@ export async function verifyMain(argv: string[]): Promise<void> {
         instanceUrl: session.instanceUrl,
       }),
     },
-    configStore: fileConfigStore(join(args.storeDir, 'snapshots.json')),
+    configStore,
     infraServices: { backgroundRegistry: new BackgroundOperationRegistry() },
     nextId: () => `cli-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   } as never);
   verifier.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(args.storeDir)));
+  const ofOrg = { alias: args.org, organizationId: identity.orgId };
   const { code } = await verifyAndSay(
     verifier,
     {
-      orgId: args.org,
+      // By the alias it was taken under, when that one names this org too.
+      orgId: nameTakenUnder(configStore, args.backup, ofOrg),
       backupId: args.backup,
       maxRequests: args.maxRequests ?? VERIFY_MAX_REQUESTS,
       // The org loaded and its record read: requests of the verification too.
@@ -251,8 +255,7 @@ export async function verifyMain(argv: string[]): Promise<void> {
       ...(args.out !== undefined ? { out: args.out } : {}),
       log,
       waiting: {
-        list: () =>
-          maskingsWaitingIn(args.storeDir, { alias: args.org, organizationId: identity.orgId }),
+        list: () => maskingsWaitingIn(args.storeDir, ofOrg),
         of: {
           org: args.org,
           ...(args.storeDir !== defaultBackupStoreOf() ? { store: args.storeDir } : {}),

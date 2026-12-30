@@ -123,6 +123,20 @@ const REFUSALS: readonly Wording[] = [
     `${HEAD}: its snapshot {{snapshotId}} no longer gives back the values of the records left ` +
       'to mask ({{why}}), and nothing could give them back once written over.',
   ),
+  // Of a sandbox refreshed since, or a name another org took.
+  wording(
+    'dataops.noResume.otherOrgSet',
+    `${HEAD}: set {{setId}} masked org {{was}}, and {{_}} is org {{now}}, a sandbox refreshed ` +
+      'since, or another org under the same name. A resume would go on past records that hold ' +
+      'their values here. The resume masked nothing: give the set up (Abandon), then Apply ' +
+      'masks every record of its objects.',
+  ),
+  wording(
+    'dataops.noResume.otherOrg',
+    `${HEAD}: run {{runId}} masked org {{was}}, and {{_}} is org {{now}}, a sandbox refreshed ` +
+      'since, or another org under the same name. A resume would go on past records that hold ' +
+      'their values here.',
+  ),
   // Of a run in slices: the key its slices were masked with, or one's backup.
   wording(
     'dataops.noResume.sliceKeyLost',

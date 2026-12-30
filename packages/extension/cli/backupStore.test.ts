@@ -316,4 +316,22 @@ describe('what a restore and a listing read of a set of slices, from the store a
       ]),
     );
   });
+
+  it('finds what a deletion names of the org given, under whichever alias it was taken', () => {
+    const store = fileConfigStore(join(scratch(), 'snapshots.json'));
+    const of = (id: string, orgId: string, organizationId?: string): void =>
+      store.set(`backup:${id}`, { operationId: id, orgId, organizationId, timestamp: 't' });
+    of('op-a', 'uat', '00D000000000001AAA');
+    of('op-b', 'uat-bis', '00D000000000001');
+    of('op-c', 'qa', '00D000000000002AAA');
+    of('op-d', 'old');
+
+    expect(deletionsByOrg(store, ['op-a', 'op-b', 'op-c', 'op-d', 'gone'], 'uat')).toEqual(
+      new Map([
+        // What the org does not hold is asked of it under its own name, and found there no more.
+        ['uat', ['op-a', 'op-c', 'op-d', 'gone']],
+        ['uat-bis', ['op-b']],
+      ]),
+    );
+  });
 });

@@ -186,8 +186,18 @@ import { LeftAsHeld } from '../../modules/dataops/leftAsHeld.js';
 import { runsPutBackOf } from '../../modules/dataops/maskingsAhead.js';
 import type { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { addKept, RestoreWrites } from '../../modules/dataops/restoreWrites.js';
-import { maskingsSaid } from '../../modules/dataops/maskingsTold.js';
+import {
+  maskingsSaid,
+  everyMaskingTold,
+  type MaskingsTold,
+} from '../../modules/dataops/maskingsTold.js';
 import { RefusedRows } from '../../modules/dataops/slices/refusedRows.js';
+import {
+  otherNamesOf,
+  ranInAnotherOrg,
+  type MaskingOfOrg,
+  type OtherNames,
+} from '../../modules/dataops/orgNamesKept.js';
 import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
 import { restoreOfSet, type RestorePart } from '../../modules/dataops/slices/restoreOfSet.js';
 import * as backupStops from '../../modules/dataops/slices/backupStopped.js';
@@ -1117,6 +1127,8 @@ export class DataOpsHandler implements DomainHandler {
     templateOf: (templateId) => this.findTemplate(templateId),
     slicesOn: (orgId) => this.sliceRunsOn.get(orgId),
     writtenByOthers: (orgId) => this.maskingsElsewhereOn(orgId),
+    alsoNamed: (orgId) => this.otherNamesOf(orgId),
+    ranElsewhere: (masking) => this.ranElsewhere(masking)?.was,
     isKept: (backupId) => this.deps.configStore.has(`backup:${backupId}`),
   });
 
@@ -3007,6 +3019,23 @@ export class DataOpsHandler implements DomainHandler {
     }
   }
 
+  /**
+   * The other names the store keeps an org under, on a command line, which
+   * names it by an alias (`orgNamesKept.ts`); the registry names it by one.
+   */
+  private otherNamesOf(orgId: string): OtherNames | undefined {
+    if (!this.onCommandLine) return undefined;
+    const organizationId = this.deps.orgManager.getOrg(orgId)?.orgId;
+    return otherNamesOf(this.deps.configStore, { alias: orgId, organizationId });
+  }
+
+  /** {@link runsPutBack}, of an org under each name the store keeps it by. */
+  private maskingsToldOn(orgId: string): MaskingsTold {
+    const own = this.runsPutBack(orgId);
+    const others = (this.otherNamesOf(orgId)?.names ?? []).map((name) => this.runsPutBack(name));
+    return everyMaskingTold([own, ...others]) ?? own;
+  }
+
   /** The masking runs of an org that stopped part way, for what puts records of it back. */
   runsPutBack(orgId: string): RunsPutBack {
     return runsPutBackOf({
@@ -3112,7 +3141,7 @@ export class DataOpsHandler implements DomainHandler {
     /** What it tells the maskings left stopped of the records it brings back. */
     let comingBack: RestoreTelling | undefined;
     /** The maskings of the org that stopped part way, told of each record before it is put back. */
-    const putBack = this.runsPutBack(payload.orgId);
+    const putBack = this.maskingsToldOn(payload.orgId);
     let leftAsHeld: LeftAsHeld<RestorePart> | undefined;
 
     try {
@@ -4208,6 +4237,45 @@ export class DataOpsHandler implements DomainHandler {
       kept: (name) => objects?.find((o) => o.objectApiName === name)?.recordCount,
       batches: (name) => this.kept.batches(snapshotId, name),
     };
+  }
+
+  /**
+   * The org a masking ran in and the one its name reaches now, where they are
+   * two. A command line has just read which org answers; the panel knows the
+   * one that did last, which a connection tells it each time it is checked.
+   */
+  private ranElsewhere(
+    masking: MaskingOfOrg & { orgId: string },
+  ): { was: string; now: string } | undefined {
+    const { orgId } = masking;
+    const now = this.onCommandLine
+      ? this.deps.orgManager.getOrg(orgId)?.orgId
+      : this.deps.sandboxRefreshes?.organizationIdOf(orgId);
+    return ranInAnotherOrg(this.deps.configStore, masking, now);
+  }
+
+  /** Why a masking is not resumed on the org that answers now: it ran in another one. */
+  private maskedAnotherOrg(
+    run: MaskingCheckpoint,
+    openSet: BackupSet | undefined,
+    voice: DataOpsVoice | undefined,
+  ): ResumeRefused | undefined {
+    const { id, orgId, templateId } = run;
+    const set = run.setId !== undefined ? openSet : undefined;
+    const orgs = this.ranElsewhere({ id, orgId, ...(set ? { set } : {}) });
+    if (orgs === undefined) return undefined;
+    const orgName = this.orgNameOf(orgId);
+    const message = resumes.resumeRefusals.otherOrg(
+      { orgId: orgName, templateId, apply: this.applyWord() },
+      {
+        id,
+        ...(set ? { setId: set.setId } : {}),
+        ...orgs,
+        orgName,
+        abandon: this.words.ways(voice).abandon,
+      },
+    );
+    return { code: NOTHING_TO_RESUME, message };
   }
 
   /**
@@ -5459,6 +5527,7 @@ export class DataOpsHandler implements DomainHandler {
         refuseBeforeCount(SLICE_REFUSAL.runOpen, this.words.runOpen(openSet, replies.voice));
         return;
       }
+      if (!resumed && this.onCommandLine) this.waiting.keepApart(orgId, templateId);
       /** Of a run in slices, the rows a slice holds: the set's, or the cap of a snapshot now. */
       const sliceSize =
         resumed?.setId !== undefined
@@ -5504,6 +5573,11 @@ export class DataOpsHandler implements DomainHandler {
       if (withPersons && (await orgHasPersonAccounts(described, this.deps.log))) {
         plannedObjects = withPersons;
         fingerprint = fingerprintOf(withPersons, sliceSize);
+      }
+      const another = resumed && this.maskedAnotherOrg(resumed, openSet, replies.voice);
+      if (another) {
+        refuseResume(another.message);
+        return;
       }
       // The run resumed planned other objects than the org now gives: its
       // person accounts came or went since.
@@ -5768,7 +5842,11 @@ export class DataOpsHandler implements DomainHandler {
         });
       };
       // A resume goes on: it ends what the run before it left with nothing to mask.
-      const saidWhere = saidWhereOf(replies.voice, this.onCommandLine, payload.orgId);
+      const saidWhere = saidWhereOf(
+        replies.voice,
+        this.onCommandLine,
+        this.orgNameOf(payload.orgId),
+      );
       const alone = resumed ? undefined : nothingToChange(work.map(countedOf), saidWhere);
       if (alone) {
         refuseBeforeWrite(alone.code, alone.message);
@@ -7646,7 +7724,7 @@ export class DataOpsHandler implements DomainHandler {
       if (plan) plan.verify = verify;
       const waiting = this.waiting.saidOn(parsed.orgId);
       const voice = this.onCommandLine ? undefined : 'page';
-      const said = saidWhereOf(voice, this.onCommandLine, parsed.orgId);
+      const said = saidWhereOf(voice, this.onCommandLine, this.orgNameOf(parsed.orgId));
       const alone = asResume ? undefined : nothingToChange(objects, said);
       const response = buildResponse(this.deps, msg, 'dataops:anonymize:coverage:response', {
         templateId: parsed.templateId,
@@ -7703,7 +7781,9 @@ export class DataOpsHandler implements DomainHandler {
         reading: this.journals.reading(asked.orgId, asked.templateId, [
           maskingLineOf(planned, where),
         ]),
-        lost: (checkpoint) => this.valuesLost(checkpoint, openSet),
+        lost: async (checkpoint) =>
+          this.maskedAnotherOrg(checkpoint, openSet, this.onCommandLine ? undefined : 'page') ??
+          this.valuesLost(checkpoint, openSet),
         // An org that would not say of a field says it to the resume itself.
         stopped: (objects) =>
           this.resumeStopped(described, template, planned, objects, openSet).catch(

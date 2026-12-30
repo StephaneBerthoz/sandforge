@@ -12,6 +12,14 @@ const AT = '2026-10-05T10:20:30.000Z';
 const MARK = { runId: 'run-2', orgId: 'org-1', templateId: 'tpl-1', startedAt: AT } as const;
 const WRITER = { pid: 4242, hostStartedAt: AT };
 
+const REFRESHED = {
+  id: 'm1',
+  was: '00D000000000001AAA',
+  now: '00D000000000002AAA',
+  orgName: 'UAT',
+  abandon: 'Abandon',
+};
+
 /** Each refusal as the extension writes it, with the key the panel words its reason by. */
 const REFUSED: Record<keyof typeof resumeRefusals, ReadonlyArray<readonly [string, string]>> = {
   journalUnread: [
@@ -70,6 +78,10 @@ const REFUSED: Record<keyof typeof resumeRefusals, ReadonlyArray<readonly [strin
       'snapshotShort',
     ],
     [resumeRefusals.snapshotDamaged(RUN, 'm1-snapshot', 'bad decrypt'), 'snapshotDamaged'],
+  ],
+  otherOrg: [
+    [resumeRefusals.otherOrg(RUN, REFRESHED), 'otherOrg'],
+    [resumeRefusals.otherOrg(RUN, { ...REFRESHED, setId: 'set-1' }), 'otherOrgSet'],
   ],
 };
 

@@ -406,27 +406,69 @@ export function setsOfStore(store: ConfigStore): BackupSet[] {
   return new BackupSetStore(store).list();
 }
 
+/** Whether two Organization Ids name one org: the 15-character id and its 18-character form alike. */
+function sameOrganization(a: string | undefined, b: string | undefined): boolean {
+  return a !== undefined && b !== undefined && a.length >= 15 && a.slice(0, 15) === b.slice(0, 15);
+}
+
+/**
+ * The snapshots of the org `org` names, read from the store alone: those
+ * taken under that alias, and every other one of the Organization Id one of
+ * them was taken of — the org under another alias — as `sandforge-checkpoint
+ * list` reads an org's checkpoints. A set of slices is read the same way.
+ */
+export function snapshotsOf<T extends { orgId?: string; organizationId?: string }>(
+  snapshots: readonly T[],
+  org: string,
+): T[] {
+  const ids = snapshots.flatMap((meta) =>
+    meta.orgId === org && meta.organizationId !== undefined ? [meta.organizationId] : [],
+  );
+  return snapshots.filter(
+    (meta) => meta.orgId === org || ids.some((id) => sameOrganization(id, meta.organizationId)),
+  );
+}
+
 /**
  * The ids a `--delete` names, by the org the store took each of: its snapshot,
  * a slice, or its set of slices. The id alone names what it deletes, as the
  * line `sandforge dataops copies` prints gives it, whatever alias the
  * snapshot was taken under: that line, which names no org, was refused for
  * want of one. An id the store holds nothing of is in none.
+ *
+ * @param org - The one org the line names, by any of its aliases: what
+ *   {@link snapshotsOf} finds of it, under the name it was taken by; the other
+ *   ids under `org` itself, which holds none of them.
  */
-export function deletionsByOrg(store: ConfigStore, ids: readonly string[]): Map<string, string[]> {
-  const takenOf = new Map<string, string>();
+export function deletionsByOrg(
+  store: ConfigStore,
+  ids: readonly string[],
+  org?: string,
+): Map<string, string[]> {
+  const taken: Array<{ id: string; orgId: string; organizationId?: string }> = [];
   for (const key of store.getKeysByPrefix('backup:')) {
     const keyId = key.slice('backup:'.length);
     if (keyId.includes(':')) continue;
-    const meta = store.get<{ operationId?: unknown; orgId?: unknown }>(key);
+    const meta = store.get<{ operationId?: unknown; orgId?: unknown; organizationId?: unknown }>(
+      key,
+    );
     if (typeof meta?.orgId !== 'string') continue;
-    takenOf.set(typeof meta.operationId === 'string' ? meta.operationId : keyId, meta.orgId);
+    taken.push({
+      id: typeof meta.operationId === 'string' ? meta.operationId : keyId,
+      orgId: meta.orgId,
+      ...(typeof meta.organizationId === 'string' ? { organizationId: meta.organizationId } : {}),
+    });
   }
-  for (const set of setsOfStore(store)) takenOf.set(set.setId, set.orgId);
+  for (const { setId, orgId, organizationId } of setsOfStore(store)) {
+    taken.push({ id: setId, orgId, ...(organizationId !== undefined ? { organizationId } : {}) });
+  }
+  const takenOf = new Map(
+    (org !== undefined ? snapshotsOf(taken, org) : taken).map((one) => [one.id, one.orgId]),
+  );
   const byOrg = new Map<string, string[]>();
   for (const id of ids) {
-    const org = takenOf.get(id);
-    if (org !== undefined) byOrg.set(org, [...(byOrg.get(org) ?? []), id]);
+    const name = takenOf.get(id) ?? org;
+    if (name !== undefined) byOrg.set(name, [...(byOrg.get(name) ?? []), id]);
   }
   return byOrg;
 }

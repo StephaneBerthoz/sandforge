@@ -9,7 +9,12 @@ import type { ISODateString } from './common.types.js';
  * - `snapshotGone`: the backup of what it was masking, which its resume reads,
  *   is not kept: its retention removed it, or nothing says it took one.
  */
-export type MaskingNotResumed = 'rulesChanged' | 'templateGone' | 'noPlace' | 'snapshotGone';
+export type MaskingNotResumed =
+  | 'rulesChanged'
+  | 'templateGone'
+  | 'noPlace'
+  | 'snapshotGone'
+  | 'otherOrg';
 
 /**
  * The records of the call a masking stopped during, which got no answer: the

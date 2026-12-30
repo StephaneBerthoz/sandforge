@@ -219,6 +219,9 @@ describe('the maskings that wait, each with its lines', () => {
       'the snapshot its resume reads is not kept: the same line without --resume masks every record again',
     );
     expect(giveUp).toContain('--abandon run-1');
+    expect(of({ notResumed: 'otherOrg' })[1]).toContain(
+      'it masked another org, a sandbox refreshed since: once it is given up, the same line',
+    );
     expect(of({ where: undefined, filterUnknown: true }).join('\n')).toMatch(
       /its filter not kept[^]*its own line, with --resume/,
     );

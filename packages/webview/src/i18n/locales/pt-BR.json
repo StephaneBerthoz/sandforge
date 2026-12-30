@@ -4664,6 +4664,7 @@
         "templateGone": "Não pode mais ser retomado: seu modelo foi excluído. Abandone-o e mascare estes objetos com outro modelo.",
         "noPlace": "Não pode mais ser retomado: nada do que foi guardado diz onde ele parou. Abandone-o e mascare estes objetos de novo.",
         "snapshotGone": "Não pode mais ser retomado: o backup que a retomada lê não está guardado nesta máquina. Abandone-o e mascare estes objetos de novo.",
+        "otherOrg": "Não pode mais ser retomado: mascarou outra org, uma sandbox atualizada desde então. Abandone-o e mascare estes objetos de novo.",
         "filterNotKept": "Não pode ser retomado daqui, porque seu filtro não é conhecido. Abandone-o e mascare estes objetos de novo."
       },
       "resume": "Retomar",
@@ -4706,6 +4707,8 @@
       "snapshotEmpty": "O snapshot dela, {{snapshotId}}, não devolve mais os valores dos registros que faltam mascarar: o arquivo não contém nenhum {{apiName}} dos {{of}} que ele guardou. Nada poderia devolvê-los depois de sobrescritos.",
       "snapshotShort": "O snapshot dela, {{snapshotId}}, não devolve mais os valores dos registros que faltam mascarar: o arquivo contém {{done}} {{apiName}} dos {{of}} que ele guardou. Nada poderia devolvê-los depois de sobrescritos.",
       "snapshotDamaged": "O snapshot dela, {{snapshotId}}, não devolve mais os valores dos registros que faltam mascarar ({{why}}): nada poderia devolvê-los depois de sobrescritos.",
+      "otherOrg": "A execução {{runId}} mascarou a org {{was}}, e esta é a org {{now}}: uma sandbox atualizada depois, ou outra org com o mesmo nome. Uma retomada deixaria de lado registros que aqui têm os valores deles.",
+      "otherOrgSet": "A execução {{setId}} mascarou a org {{was}}, e esta é a org {{now}}: uma sandbox atualizada depois, ou outra org com o mesmo nome. Uma retomada deixaria de lado registros que aqui têm os valores deles. Abandonar desiste da execução, e uma nova mascara cada registro dos objetos dela.",
       "sliceKeyLost": "A chave com que as partes dela foram mascaradas não está guardada aqui: com outra, o mesmo endereço e o mesmo registro receberiam outros valores. Abandonar põe fim à execução, e uma nova mascara de novo; Restaurar lista as partes dela e devolve os valores se você os quiser.",
       "sliceEmpty": "A parte {{at}} de {{apiName}} não foi mascarada até o fim, e o snapshot dela, {{snapshotId}}, não devolve mais o que guardou (o arquivo não contém nenhum dos {{of}} registros guardados): nada poderia devolver esses valores depois de sobrescritos. Abandonar põe fim à execução e mantém as partes para restaurar; uma nova execução passa então por cada registro, com o backup de cada parte feito antes.",
       "sliceShort": "A parte {{at}} de {{apiName}} não foi mascarada até o fim, e o snapshot dela, {{snapshotId}}, não devolve mais o que guardou (o arquivo contém {{done}} dos {{of}} registros guardados): nada poderia devolver esses valores depois de sobrescritos. Abandonar põe fim à execução e mantém as partes para restaurar; uma nova execução passa então por cada registro, com o backup de cada parte feito antes.",

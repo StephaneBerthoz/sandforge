@@ -41,11 +41,15 @@ import type {
   MaskingLeft,
   MaskingStopped,
 } from './maskingWriteAhead.js';
+import type { OtherNames } from './orgNamesKept.js';
 import type { BackupSet, BackupSetStore } from './slices/backupSet.js';
 import { unansweredOf } from './unansweredMasking.js';
 
 /** The code of a giving up that names none of the maskings that stopped, when there are several. */
 export const SEVERAL_MASKINGS_STOPPED = 'SEVERAL_MASKINGS_STOPPED';
+
+/** An org kept under the name it is asked by alone, as the registry names it. */
+const NO_OTHER_NAME: OtherNames = { names: [], holds: () => false };
 
 /** The most maskings a sentence names, the others counted. */
 const NAMED_AT_MOST = 3;
@@ -81,7 +85,7 @@ interface GivenTo {
 /** What the maskings that wait are read from. */
 export interface MaskingsWaitingDeps {
   checkpoints: () => Pick<MaskingCheckpointStore, 'templatesOf' | 'withdrawn'>;
-  journals: Pick<MaskingJournals, 'everyLeft' | 'giveUp' | 'templatesOf'> & {
+  journals: Pick<MaskingJournals, 'everyLeft' | 'fileUnder' | 'giveUp' | 'templatesOf'> & {
     calls: Pick<MaskingJournals['calls'], 'ofMasking'>;
   };
   sets: () => Pick<BackupSetStore, 'list' | 'openFor'>;
@@ -90,6 +94,10 @@ export interface MaskingsWaitingDeps {
   /** The set of slices a run of this window masks an org with now. */
   slicesOn?: (orgId: string) => string | undefined;
   writtenByOthers: WrittenByOthers;
+  /** The other names the store keeps an org under, on a command line, which names it by an alias. */
+  alsoNamed?: (orgId: string) => OtherNames | undefined;
+  /** The Organization Id a masking ran in, when its name reaches another org now (`orgNamesKept.ts`). */
+  ranElsewhere?: (masking: KeptMasking) => string | undefined;
   /** Whether a backup is still kept, by its id. */
   isKept: (backupId: string) => boolean;
 }
@@ -219,11 +227,46 @@ export class MaskingsWaiting {
 
   /**
    * The maskings of an org that did not end, the last to stop first: a run
-   * killed is read from its journal.
+   * killed is read from its journal. Those kept under another name of the org
+   * are among them, each with the name it is kept under.
    *
    * @param templateId - Those of one template; of every one when absent.
    */
   keptOn(orgId: string, templateId?: string): KeptMasking[] {
+    const { names, holds } = this.deps.alsoNamed?.(orgId) ?? NO_OTHER_NAME;
+    return [
+      ...this.keptUnder(orgId, templateId),
+      ...names.flatMap((name) => this.keptUnder(name, templateId).filter(holds)),
+    ].sort((a, b) => knownAt(b) - knownAt(a));
+  }
+
+  /**
+   * The name the store keeps under the masking a request carries on, or that
+   * stands in the way of a run of its template: its own, but where another
+   * name of the org keeps the one given the same objects and filter, or the
+   * set of slices of the template left open.
+   */
+  nameFor(asked: { orgId: string; templateId: string } & MaskingScope): string {
+    const kept = this.keptOn(asked.orgId, asked.templateId);
+    const one = kept.find((each) => isAsked(each, asked)) ?? kept.find(({ set }) => set);
+    return one?.orgId ?? asked.orgId;
+  }
+
+  /**
+   * Keep under the Organization Id they ran in the maskings an alias kept
+   * before it reached another org: a run there would take their place, and the
+   * org they left in part masked, reached by another alias, is still to finish.
+   */
+  keepApart(orgId: string, templateId: string): void {
+    for (const one of this.keptUnder(orgId, templateId)) {
+      const ranIn = this.deps.ranElsewhere?.(one);
+      if (ranIn === undefined || ranIn === orgId) continue;
+      this.deps.journals.fileUnder(ranIn, orgId, templateId, one.id);
+    }
+  }
+
+  /** {@link keptOn}, of what is kept under one name. */
+  private keptUnder(orgId: string, templateId?: string): KeptMasking[] {
     const open = this.deps
       .sets()
       .list(orgId)
@@ -236,21 +279,19 @@ export class MaskingsWaiting {
             ...this.deps.journals.templatesOf(orgId),
             ...open.flatMap((set) => set.templateId ?? []),
           ]);
-    return [...templates]
-      .flatMap((id) => {
-        const kept = this.deps.journals.everyLeft(orgId, id).flatMap((one): KeptMasking[] => {
-          const setId = one.checkpoint?.setId;
-          if (setId === undefined) return [{ ...one, orgId, templateId: id }];
-          // Where a run was in a set that is no longer open serves no resume.
-          const set = open.find((each) => each.setId === setId);
-          return set ? [this.ofSet(set, id, one)] : [];
-        });
-        const unplaced = open.filter(
-          (set) => set.templateId === id && !kept.some((one) => one.set?.setId === set.setId),
-        );
-        return [...kept, ...unplaced.map((set) => this.ofSet(set, id))];
-      })
-      .sort((a, b) => knownAt(b) - knownAt(a));
+    return [...templates].flatMap((id) => {
+      const kept = this.deps.journals.everyLeft(orgId, id).flatMap((one): KeptMasking[] => {
+        const setId = one.checkpoint?.setId;
+        if (setId === undefined) return [{ ...one, orgId, templateId: id }];
+        // Where a run was in a set that is no longer open serves no resume.
+        const set = open.find((each) => each.setId === setId);
+        return set ? [this.ofSet(set, id, one)] : [];
+      });
+      const unplaced = open.filter(
+        (set) => set.templateId === id && !kept.some((one) => one.set?.setId === set.setId),
+      );
+      return [...kept, ...unplaced.map((set) => this.ofSet(set, id))];
+    });
   }
 
   private ofSet(set: BackupSet, templateId: string, kept?: MaskingLeft): KeptMasking {
@@ -344,6 +385,7 @@ export class MaskingsWaiting {
     if (!one.checkpoint) return { notResumed: 'noPlace' };
     if (!template) return { notResumed: 'templateGone' };
     if (!this.hasItsSnapshot(one.checkpoint)) return { notResumed: 'snapshotGone' };
+    if (this.deps.ranElsewhere?.(one)) return { notResumed: 'otherOrg' };
     if (given) {
       const { objects, where } = given.asked;
       return {
@@ -426,7 +468,12 @@ export class MaskingsWaiting {
 
   /** When and why a masking kept once went, by its run. */
   withdrawn(orgId: string, id: string): WithdrawnMasking | undefined {
-    return this.deps.checkpoints().withdrawn.of(orgId, id);
+    const { withdrawn } = this.deps.checkpoints();
+    for (const name of [orgId, ...(this.deps.alsoNamed?.(orgId)?.names ?? [])]) {
+      const went = withdrawn.of(name, id);
+      if (went) return went;
+    }
+    return undefined;
   }
 
   /** The masking of an org a run's id, or a set's, names. */

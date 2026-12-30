@@ -144,6 +144,8 @@ function noLineWords(one: MaskingWaiting): string {
       return 'nothing kept of it says where it stopped: the same line without --resume masks every record again';
     case 'snapshotGone':
       return 'the snapshot its resume reads is not kept: the same line without --resume masks every record again';
+    case 'otherOrg':
+      return 'it masked another org, a sandbox refreshed since: once it is given up, the same line without --resume masks every record';
     default:
       return 'its own line, with --resume';
   }

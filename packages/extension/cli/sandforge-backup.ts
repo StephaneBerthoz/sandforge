@@ -44,6 +44,7 @@ import {
   setsOfStore,
   settingsOf,
   slicesNamed,
+  snapshotsOf,
   valuesOf,
 } from './backupStore.js';
 import { restoreErasureRefusal } from '../src/modules/dataops/restoreErasure.js';
@@ -85,6 +86,7 @@ import { DataOpsHandler } from '../src/bridge/handlers/DataOpsHandler.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { listedNotes, notesWords } from '../src/modules/dataops/backupNotes.js';
 import { backupMaxAgeDays } from '../src/modules/dataops/backupRetention.js';
+import { nameTakenUnder } from '../src/modules/dataops/orgNamesKept.js';
 import { backupSetSummaryOf, type BackupSet } from '../src/modules/dataops/slices/backupSet.js';
 import { fileRunKeys } from '../src/modules/dataops/slices/runKeyStore.js';
 import { isSafeSoqlWhere, SOQL_WHERE_RULE } from '../src/core/common/soqlValidator.js';
@@ -542,6 +544,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           ? `No snapshot of ${args.org} in this store.`
           : 'No snapshot in this store.',
       );
+      const others = [...new Set([...kept, ...allSets].map(({ orgId }) => orgId))];
+      if (others.length > 0) {
+        log(
+          'A listing asks no org which one it is: it goes by the aliases the store knows, ' +
+            `${others.join(', ')}.`,
+        );
+      }
     }
     for (const line of snapshots.map((meta) => snapshotLine(meta, gone))) log(line);
     if (sets.length > 0) log('sets of slices, each restored and deleted whole:');
@@ -568,9 +577,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // leaves backups no session reaches, and they are the first to go.
     // Without --org, each id is deleted as of the org the store took it of:
     // the line `sandforge dataops copies` prints names the id alone, and was
-    // refused for want of an org, the snapshot of another alias with it.
-    const byOrg =
-      args.org !== undefined ? new Map([[args.org, asked]]) : deletionsByOrg(configStore, asked);
+    // refused for want of an org, the snapshot of another alias with it. With
+    // --org, those of the org it names, as --list tells them.
+    const byOrg = deletionsByOrg(configStore, asked, args.org);
     const handler = await handlerOf(args, configStore, log, posted);
     const deleted: string[] = [];
     const refused: string[] = [];
@@ -603,6 +612,14 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           `${args.org !== undefined ? ` --org ${args.org}` : ''} --store ` +
           `${typedWord(args.storeDir)}" names those it keeps.\n`,
       );
+      // The store alone says which org each is of, by the alias it was taken under.
+      const others = args.org !== undefined ? deletionsByOrg(configStore, missing) : [];
+      for (const [alias, ids] of others) {
+        process.stderr.write(
+          `${ids.join(', ')} ${ids.length === 1 ? 'was' : 'were'} taken of ${alias}: give ` +
+            `--org ${alias}, or no --org, to delete ${ids.length === 1 ? 'it' : 'them'}.\n`,
+        );
+      }
       process.exitCode = 1;
     }
     return;
@@ -751,7 +768,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       id: `cli-restore-${Date.now()}`,
       type: 'dataops:rollback',
       payload: {
-        orgId: args.org,
+        // By the alias it was taken under, when that one names this org too.
+        orgId: nameTakenUnder(configStore, args.restoreId, {
+          alias: args.org,
+          organizationId: identity.orgId,
+        }),
         operationId: args.restoreId,
         ...(args.rewriteAll ? { rewriteAll: true } : {}),
         ...(args.includeChanged ? { includeChanged: true } : {}),
@@ -920,29 +941,6 @@ interface ListedSnapshot {
       where?: string;
     }
   >;
-}
-
-/** Whether two Organization Ids name one org: the 15-character id and its 18-character form alike. */
-function sameOrganization(a: string | undefined, b: string | undefined): boolean {
-  return a !== undefined && b !== undefined && a.length >= 15 && a.slice(0, 15) === b.slice(0, 15);
-}
-
-/**
- * The snapshots of the org `org` names, read from the store alone: those
- * taken under that alias, and every other one of the Organization Id one of
- * them was taken of — the org under another alias — as `sandforge-checkpoint
- * list` reads an org's checkpoints. A set of slices is read the same way.
- */
-function snapshotsOf<T extends { orgId?: string; organizationId?: string }>(
-  snapshots: readonly T[],
-  org: string,
-): T[] {
-  const ids = snapshots.flatMap((meta) =>
-    meta.orgId === org && meta.organizationId !== undefined ? [meta.organizationId] : [],
-  );
-  return snapshots.filter(
-    (meta) => meta.orgId === org || ids.some((id) => sameOrganization(id, meta.organizationId)),
-  );
 }
 
 /** One snapshot of the listing, as a line; `Contact:500/1234(cap)` for an object it holds part of. */

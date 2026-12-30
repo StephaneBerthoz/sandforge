@@ -48,6 +48,29 @@ describe('resumeRefusalWords', () => {
     ]);
   });
 
+  it('names the org a run or a set masked, and the one that answers now', () => {
+    const now =
+      'masked org 00D000000000001AAA, and UAT is org 00D000000000002AAA, a sandbox refreshed ' +
+      'since, or another org under the same name. A resume would go on past records that hold ' +
+      'their values here.';
+    const orgs = { was: '00D000000000001AAA', now: '00D000000000002AAA' };
+    expect(
+      resumeRefusalWords(
+        `${HEAD}: run m1 ${now} The resume masked nothing; Apply masks every record of its ` +
+          'objects again.',
+      ),
+    ).toEqual([
+      { key: 'dataops.noResume.otherOrg', params: { runId: 'm1', ...orgs } },
+      { key: 'dataops.noResume.applyAgain', params: {} },
+    ]);
+    expect(
+      resumeRefusalWords(
+        `${HEAD}: set m1 ${now} The resume masked nothing: give the set up (Abandon), then ` +
+          'Apply masks every record of its objects.',
+      ),
+    ).toEqual([{ key: 'dataops.noResume.otherOrgSet', params: { setId: 'm1', ...orgs } }]);
+  });
+
   it('says nothing of a reason it does not know, whole or in part', () => {
     expect(resumeRefusalWords('Its slice 2 is gone.')).toBeUndefined();
     expect(

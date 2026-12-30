@@ -1141,15 +1141,42 @@ export class MaskingJournals {
         );
       }
     }
-    const checkpoints = this.deps.checkpoints();
     for (const one of kept) {
-      if (one.line !== undefined) checkpoints.clearLine(orgId, templateId, { line: one.line });
-      for (const key of one.keys) checkpoints.forget(key);
-      for (const runId of one.runs) checkpoints.unmark(orgId, templateId, runId);
-      checkpoints.withdrawn.note(orgId, one.id, why);
+      this.takeOff(orgId, templateId, one);
+      this.deps.checkpoints().withdrawn.note(orgId, one.id, why);
     }
     const unplaced = kept.filter((one) => !one.checkpoint && one.named).at(-1);
     return stoppedOf(unplaced ?? stopped);
+  }
+
+  /** Take what the store keeps of a masking off it: its place, and the notes of its runs. */
+  private takeOff(orgId: string, templateId: string, one: MaskingLeftKept): void {
+    const checkpoints = this.deps.checkpoints();
+    if (one.line !== undefined) checkpoints.clearLine(orgId, templateId, { line: one.line });
+    for (const key of one.keys) checkpoints.forget(key);
+    for (const runId of one.runs) checkpoints.unmark(orgId, templateId, runId);
+  }
+
+  /**
+   * Keep the place a masking of whole objects stopped at under another name
+   * than its org's, out of the way of a run of its line there. One that goes
+   * on, or whose place nothing says, stays; and so does one whose journal the
+   * system keeps, for it would be read again under the name it was.
+   */
+  fileUnder(name: string, orgId: string, templateId: string, id: string): void {
+    const one = this.everyKept(orgId, templateId).find((kept) => kept.id === id);
+    if (!one?.checkpoint || one.goesOn !== undefined || one.checkpoint.setId !== undefined) return;
+    this.deps.checkpoints().save({ ...one.checkpoint, orgId: name });
+    try {
+      for (const file of one.files) rmSync(file, { force: true });
+    } catch (err: unknown) {
+      this.deps.log(
+        `[WARN] dataops:anonymize: the journal of run ${id} could not be deleted: ` +
+          (err instanceof Error ? err.message : String(err)),
+      );
+      return;
+    }
+    this.takeOff(orgId, templateId, one);
   }
 
   /**

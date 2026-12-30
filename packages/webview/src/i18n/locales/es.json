@@ -4664,6 +4664,7 @@
         "templateGone": "Ya no se puede reanudar: su plantilla se eliminó. Abandónelo y enmascare estos objetos con otra plantilla.",
         "noPlace": "Ya no se puede reanudar: nada de lo que se conserva dice dónde se detuvo. Abandónelo y vuelva a enmascarar estos objetos.",
         "snapshotGone": "Ya no se puede reanudar: el respaldo que lee la reanudación no se conserva en este equipo. Abandónelo y vuelva a enmascarar estos objetos.",
+        "otherOrg": "Ya no se puede reanudar: enmascaró otra org, un sandbox actualizado desde entonces. Abandónelo y vuelva a enmascarar estos objetos.",
         "filterNotKept": "No se puede reanudar desde aquí, porque no se conoce su filtro. Abandónelo y vuelva a enmascarar estos objetos."
       },
       "resume": "Reanudar",
@@ -4706,6 +4707,8 @@
       "snapshotEmpty": "Su instantánea {{snapshotId}} ya no devuelve los valores de los registros que quedan por enmascarar: su archivo no contiene ningún {{apiName}} de los {{of}} que conservó. Nada podría devolverlos una vez sobrescritos.",
       "snapshotShort": "Su instantánea {{snapshotId}} ya no devuelve los valores de los registros que quedan por enmascarar: su archivo contiene {{done}} {{apiName}} de los {{of}} que conservó. Nada podría devolverlos una vez sobrescritos.",
       "snapshotDamaged": "Su instantánea {{snapshotId}} ya no devuelve los valores de los registros que quedan por enmascarar ({{why}}): nada podría devolverlos una vez sobrescritos.",
+      "otherOrg": "La ejecución {{runId}} enmascaró la org {{was}}, y esta es la org {{now}}: un sandbox actualizado después, u otra org con el mismo nombre. Una reanudación pasaría por alto registros que aquí tienen sus valores.",
+      "otherOrgSet": "La ejecución {{setId}} enmascaró la org {{was}}, y esta es la org {{now}}: un sandbox actualizado después, u otra org con el mismo nombre. Una reanudación pasaría por alto registros que aquí tienen sus valores. Abandonar da la ejecución por perdida, y una nueva enmascara cada registro de sus objetos.",
       "sliceKeyLost": "La clave con la que se enmascararon sus tramos no se conserva aquí: con otra, la misma dirección y el mismo registro recibirían otros valores. Abandonar da la ejecución por perdida, y una nueva vuelve a enmascarar; Restaurar lista sus tramos y devuelve sus valores si los quiere.",
       "sliceEmpty": "Su tramo {{at}} de {{apiName}} no está enmascarado hasta el final, y su instantánea {{snapshotId}} ya no devuelve lo que conservó (su archivo no contiene ninguno de los {{of}} registros conservados): nada podría devolver esos valores una vez sobrescritos. Abandonar da la ejecución por perdida y conserva sus tramos para restaurarlos; una nueva ejecución recorre después cada registro, con cada tramo respaldado antes.",
       "sliceShort": "Su tramo {{at}} de {{apiName}} no está enmascarado hasta el final, y su instantánea {{snapshotId}} ya no devuelve lo que conservó (su archivo contiene {{done}} de los {{of}} registros conservados): nada podría devolver esos valores una vez sobrescritos. Abandonar da la ejecución por perdida y conserva sus tramos para restaurarlos; una nueva ejecución recorre después cada registro, con cada tramo respaldado antes.",

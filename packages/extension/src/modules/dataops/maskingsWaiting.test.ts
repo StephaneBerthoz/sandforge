@@ -158,6 +158,20 @@ function keptBefore(id: string, over: Partial<MaskingCheckpoint> = {}): void {
 
 const ids = (): string[] => waiting.saidOn('org-1').map((one) => one.id);
 
+/** The maskings of a command line's org, which the store keeps as `org-1` too. */
+function namedTwice(holds: (id: string) => boolean): MaskingsWaiting {
+  return new MaskingsWaiting({
+    checkpoints: () => checkpoints,
+    journals,
+    sets: () => new BackupSetStore(config),
+    templateOf: (id) => templates.find((t) => t.id === id),
+    writtenByOthers: () => [],
+    alsoNamed: (orgId) =>
+      orgId === 'uat-bis' ? { names: ['org-1'], holds: ({ id }) => holds(id) } : undefined,
+    isKept: () => false,
+  });
+}
+
 describe('the maskings of an org that stopped before their end', () => {
   it('are those of every template, the last to stop first, each with what it was given and left', () => {
     stopped('run-1', 10, { where: FILTER });
@@ -176,6 +190,66 @@ describe('the maskings of an org that stopped before their end', () => {
       resume: { objects: ['Contact'], where: FILTER },
     });
     expect(waiting.saidOn('org-2')).toEqual([]);
+  });
+
+  it('are found under another name of the org, those another org ran left out', () => {
+    stopped('run-1', 10, { where: FILTER });
+    stopped('run-2', 12, { object: 'Lead', templateId: 'tpl-2' });
+    const all = namedTwice(() => true);
+    expect(all.saidOn('uat-bis').map((one) => one.id)).toEqual(['run-2', 'run-1']);
+    expect(all.named('uat-bis', 'run-1')).toMatchObject({ orgId: 'org-1' });
+    expect(all.saidOn('org-2')).toEqual([]);
+
+    const some = namedTwice((id) => id !== 'run-1');
+    expect(some.saidOn('uat-bis').map((one) => one.id)).toEqual(['run-2']);
+  });
+
+  it('are not to be resumed in another org than they ran in, a sandbox refreshed since', () => {
+    stopped('run-1', 10, { where: FILTER });
+    const refreshed = new MaskingsWaiting({
+      checkpoints: () => checkpoints,
+      journals,
+      sets: () => new BackupSetStore(config),
+      templateOf: (id) => templates.find((t) => t.id === id),
+      writtenByOthers: () => [],
+      ranElsewhere: ({ id }) => (id === 'run-1' ? 'org-was' : undefined),
+      isKept: () => false,
+    });
+    expect(refreshed.saidOn('org-1')[0]).toMatchObject({ notResumed: 'otherOrg' });
+    expect(refreshed.saidOn('org-1')[0]).not.toHaveProperty('resume');
+
+    // A run of their line, of the org their name reaches now, takes no place of theirs.
+    const [kept] = refreshed.keptOn('org-1');
+    refreshed.keepApart('org-1', 'tpl-1');
+    expect(refreshed.keptOn('org-1')).toEqual([]);
+    expect(refreshed.keptOn('org-was')).toEqual([
+      {
+        ...kept,
+        orgId: 'org-was',
+        checkpoint: { ...kept?.checkpoint, orgId: 'org-was' },
+      },
+    ]);
+    expect(refreshed.withdrawn('org-1', 'run-1')).toBeUndefined();
+  });
+
+  it('keep the name they have, those of the org itself', () => {
+    stopped('run-1', 10, { where: FILTER });
+    waiting.keepApart('org-1', 'tpl-1');
+    expect(ids()).toEqual(['run-1']);
+  });
+
+  it('are carried on under the name they are kept by, a new run under the one given', () => {
+    stopped('run-1', 10, { where: FILTER });
+    const all = namedTwice(() => true);
+    const asked = { orgId: 'uat-bis', templateId: 'tpl-1', objects: ['Contact'] };
+    expect(all.nameFor({ ...asked, where: FILTER })).toBe('org-1');
+    // Of other records: nothing kept is what it asks for.
+    expect(all.nameFor(asked)).toBe('uat-bis');
+
+    // A set left open stands in the way of any run of its template.
+    setOpen('set-1');
+    expect(all.nameFor(asked)).toBe('org-1');
+    expect(namedTwice(() => false).nameFor(asked)).toBe('uat-bis');
   });
 
   it('say which records of the call one stopped during the org may mask, and whether a backup holds them', () => {

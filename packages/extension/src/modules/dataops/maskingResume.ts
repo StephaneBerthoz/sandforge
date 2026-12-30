@@ -115,6 +115,20 @@ export interface MaskedRun {
   apply: string;
 }
 
+/** A masking that ran in another org than the one that answers now: see `resumeRefusals.otherOrg`. */
+export interface MaskedOrg {
+  /** Its run, and its set of slices when it has one. */
+  id: string;
+  setId?: string;
+  /** The Organization Id it masked, and the one of the org now. */
+  was: string;
+  now: string;
+  /** The org as the user knows it. */
+  orgName: string;
+  /** How a set is given up, for whoever reads it. */
+  abandon: string;
+}
+
 /** The head every refusal of a resume of whole objects begins with. */
 function noResume(run: MaskedRun): string {
   return `No resume carries on the last masking run of ${run.templateId} on ${run.orgId}`;
@@ -206,6 +220,19 @@ export const resumeRefusals = {
   snapshotDamaged: (run: MaskedRun, snapshotId: string, why: string): string =>
     `${noResume(run)}: its snapshot ${snapshotId} no longer gives back the values of the records ` +
     `left to mask (${why}), and nothing could give them back once written over. ${wholeAgain(run)}`,
+  /**
+   * The org is not the one the run masked: a sandbox refreshed since, or an
+   * alias signed in to another. The records it had gone past hold their values.
+   */
+  otherOrg: (run: MaskedRun, masked: MaskedOrg): string =>
+    `${noResume(run)}: ${masked.setId !== undefined ? `set ${masked.setId}` : `run ${masked.id}`} ` +
+    `masked org ${masked.was}, and ${masked.orgName} is org ${masked.now}, a sandbox refreshed ` +
+    'since, or another org under the same name. A resume would go on past records that hold ' +
+    'their values here. ' +
+    (masked.setId !== undefined
+      ? `The resume masked nothing: give the set up (${masked.abandon}), then ${run.apply} masks ` +
+        'every record of its objects.'
+      : wholeAgain(run)),
 };
 
 /** What a journal tells of itself to the note of its run: that it was given up. */

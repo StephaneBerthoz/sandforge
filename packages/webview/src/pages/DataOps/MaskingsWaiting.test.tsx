@@ -441,6 +441,7 @@ describe('the maskings that stopped, on the Masking tab', () => {
         { ...unknown, id: 'run-4', objects: [], left: undefined, notResumed: 'noPlace' },
         { ...unknown, id: 'run-5', filterUnknown: true },
         { ...ofRun, id: 'run-6', notResumed: 'snapshotGone' },
+        { ...ofRun, id: 'run-7', notResumed: 'otherOrg' },
       ],
     });
     render(panel());
@@ -450,8 +451,9 @@ describe('the maskings that stopped, on the Masking tab', () => {
     expect(why[2]).toContain('nothing kept of it says where it stopped');
     expect(why[3]).toContain('its filter not being known');
     expect(why[4]).toContain('the backup its resume reads is not kept');
+    expect(why[5]).toContain('it masked another org, a sandbox refreshed since');
     expect(within(screen.getByTestId('waiting-run-4')).getByText('Objects not kept')).toBeVisible();
-    expect(screen.getAllByTestId(/^waiting-abandon-/)).toHaveLength(5);
+    expect(screen.getAllByTestId(/^waiting-abandon-/)).toHaveLength(6);
     expect(screen.queryAllByTestId(/^waiting-resume-/)).toHaveLength(0);
   });
 
