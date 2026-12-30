@@ -332,7 +332,6 @@ import { rowsSent, type CalendarRowsNotSent } from '../../core/common/calendarRo
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import type { SendTasks } from '../../core/common/emailTasks.js';
 import { asThePlatformMade } from '../../core/common/fillWhereLeft.js';
-import { OrgClock } from '../../core/common/orgClock.js';
 import { OwnRecords, takenOf } from '../../core/common/ownRecords.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { idLists } from '../dataops/RecordRemoval.js';
@@ -462,10 +461,10 @@ import { TargetWatch } from './targetWatch.js';
 import { ForgeAbortedError, ForgeJournalRefusedError } from './forgeAborted.js';
 import { requestsOfTheRun, smallerCallsReports } from './callsOfTheRun.js';
 import { UnreachedCalls, UPDATES_ALONE } from './unreachedCalls.js';
-import { ChangedBefore, linesOf } from './changedBefore.js';
 import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
 import { changedAsItWroteLine } from './journalChanges.js';
 import { targetClock } from './journalClock.js';
+import { ownRecordsOfTheRun } from './ownRecordsOfTheRun.js';
 import { emailTaskSourceReads } from './emailTasksAtTheGate.js';
 import { readsBesideFiles, requestsLeftToFinish, sentOfTheWholeOrg } from './leftToFinish.js';
 import type { LeftToFinish, WholeOrgSent } from './leftToFinish.js';
@@ -18005,18 +18004,7 @@ export class ForgeExecutor {
 
   /** What updates the run's own records, each read first where it needs to be; one a run. */
   private ownRecords(state: ExecutionState): OwnRecords {
-    const { deps } = this;
-    const { targetOrgId } = state;
-    const { orgTime } = deps;
-    state.own ??= new OwnRecords(
-      // The tasks and events it archived among them. Named by its call: what
-      // waits for a silent target hears it answer (`UnreachedCalls`).
-      rowsHeldBy(deps, targetOrgId),
-      new OrgClock(orgTime ? { serverTime: () => orgTime(targetOrgId) } : {}),
-      () => this.writesAs(state),
-      new ChangedBefore(state.startedAt, linesOf(state.store), state.config.stream?.summaryBound),
-    );
-    return state.own;
+    return (state.own ??= ownRecordsOfTheRun(this.deps, state, () => this.writesAs(state)));
   }
 
   /** The target, as what looks at the statuses of its records asks it. */
