@@ -1108,8 +1108,9 @@ ${REMOVAL_STAGING_HELP}  --accept-not-visible   settle as gone, at your word, th
                          Jobs in the org's Setup shows it ended. Waited for
                          otherwise as long as the org keeps a job, the removal
                          partial, exit 3. What it wrote is left to --sweep.
-                         Repeated for each job. Not with --preview or
-                         --sweep-list
+                         Of a job the journal of the run, here, does not wait
+                         for, exit 2, those it waits for named. Repeated for
+                         each job. Not with --preview or --sweep-list
   --preview              say what the removal would do, and do nothing: per
                          object the records it would delete, those gone
                          already, those changed since the run, or by someone

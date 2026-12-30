@@ -1432,6 +1432,29 @@ describe('sandforge-clone --remove', () => {
         expect(rest).not.toHaveProperty('unreadJobs');
       });
 
+      it('takes the word for no job but one the run waits for, naming those, before any org is read', async () => {
+        const { journal } = killedInItsJob(true);
+        const other = '750000000000077AAA';
+        const line = ['--remove', journal, '--target', 'TGT', '--accept-unread-job', other];
+
+        expect(await run(line)).toBe(2);
+
+        expect(stderr.join('')).toContain(
+          `--accept-unread-job ${other}: the run's file names no Bulk API job of that id that no ` +
+            `line of it answers (it names ${JOB}).`,
+        );
+        // Nor for one of a run whose every call was answered.
+        stderr.length = 0;
+        const ended = file(
+          `${JSON.stringify({ run: { journalId: 'e', targetOrgId: TARGET_ORG, startedAt: '2026-10-01T10:00:00.000Z' } })}\n`,
+          'ended.ndjson',
+        );
+        expect(await run(['--remove', ended, ...line.slice(2)])).toBe(2);
+        expect(stderr.join('')).toContain('(it names none)');
+        expect(loadOrg).not.toHaveBeenCalled();
+        expect(removeRunRecords).not.toHaveBeenCalled();
+      });
+
       it('says the same in its preview, on exit 3 as the removal', async () => {
         const { journal } = killedInItsJob();
 

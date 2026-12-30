@@ -216,6 +216,7 @@ import { ownOptionWords } from '../relayWords.js';
 import { jsforceBulk } from '../../src/core/engine/jsforceBulk.js';
 import { settleUnreadJobs } from '../../src/modules/sync/settledJobs.js';
 import { unreadJobsLines } from '../removal/ownJobsUnread.js';
+import { refuseJobsNotNamed } from '../unreadJobs.js';
 import { unseenIn } from '../../src/core/metadata/readAs.js';
 import { journalCopiedFrom } from './copiedJournal.js';
 import {
@@ -1528,6 +1529,13 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       if (writing) refuseBeforeAnyRead(writingRefusal(writing));
     }
     return previewRemoval(args, read.summary, say, t0, argv.slice(2));
+  }
+  if (args.acceptUnreadJobs) {
+    // A word for no job of the run settled nothing of it, and the removal said nothing of it.
+    const jobs = toHold
+      .filter((journal) => existsSync(journal))
+      .flatMap((journal) => journalsHere.openCallsAt(journal));
+    refuseJobsNotNamed(args.acceptUnreadJobs, { jobs }, true);
   }
   for (const journal of toHold) {
     const taken = lockForgeRun(journal, {
