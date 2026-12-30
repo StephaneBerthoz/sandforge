@@ -50,7 +50,7 @@ import {
 import { isFullName } from '../dataops/namesInLinks.js';
 import { loginsIn } from '../dataops/namesRunTogether.js';
 import { readingsOf, wordsJoined } from '../dataops/textAsRead.js';
-import { linesReadIn, type NameFound } from '../dataops/textRedaction.js';
+import { linesReadIn, type NameFound, type NamesAround } from '../dataops/textRedaction.js';
 import { linksOf, wordsOfLinks } from '../dataops/webAddresses.js';
 
 type Row = Readonly<Record<string, unknown>>;
@@ -78,8 +78,9 @@ const MARK = '\u0001';
 const BETWEEN = '\u0004';
 const marked = (key: string): string => MARK + key.replaceAll(' ', BETWEEN);
 
-/** The key of a first name found alone, by its folded words: no full name's (`nameKeyOf`). */
-const aloneKey = (words: string): string => `\u0002${words}`;
+/** The sign the key of a first name found alone begins with, before its folded words: no full name's (`nameKeyOf`). */
+const ALONE = '\u0002';
+const aloneKey = (words: string): string => ALONE + words;
 
 /** The key a first name is found alone by; undefined for one no text is read for so. */
 export function aloneKeyOf(first: unknown): string | undefined {
@@ -183,8 +184,8 @@ export class PeopleOfTheRun {
   }
 
   /** The ways a text of the run reads: by its lines, as the run reads it, its markup saying nothing of a name. */
-  private readingsOf(text: string): string[] {
-    return this.everyForm ? readingsOf(text) : linesReadIn(text);
+  private readingsOf(text: string, { isOfAName }: Pick<NamesAround, 'isOfAName'>): string[] {
+    return this.everyForm ? readingsOf(text, undefined, isOfAName) : linesReadIn(text);
   }
 
   /** How many names whoever wrote in gave are looked for in the texts about their message alone. */
@@ -200,6 +201,15 @@ export class PeopleOfTheRun {
   /** Whether one of them has the name of a key, a first or a last name's alone among them. */
   has(key: string): boolean {
     return this.keys.has(key);
+  }
+
+  /**
+   * Whether the texts of the run are read for a name {@link foundIn} gives, by
+   * its key: a full one said in its order alone, "Customer Service", is one no
+   * run looks for, and leaves.
+   */
+  isLookedFor(key: string): boolean {
+    return key.startsWith(ALONE) || isALastKey(key) || this.indexed.has(key);
   }
 
   /** Note the first and the last names of someone, by which they are found alone. */
@@ -298,7 +308,7 @@ export class PeopleOfTheRun {
     /** The two names of someone, side by side in words. */
     const takeBoth = (words: string): void =>
       take(keysOf(around.foundIn(words, []).filter(isFullName), words));
-    for (const lines of this.readingsOf(text)) {
+    for (const lines of this.readingsOf(text, around)) {
       const names = around.foundIn(lines, this.apart(lines), [], '', '', this.everyForm);
       take(keysOf(names, lines));
       if (!this.everyForm) continue;
@@ -329,8 +339,10 @@ export class PeopleOfTheRun {
   halvesIn(text: string, before: string, record: Row = {}): HalfName[] {
     if (!this.everything || text === before) return [];
     const { everyForm } = this;
-    const { foundIn } = this.index.around(record);
+    const around = this.index.around(record);
+    const { foundIn } = around;
     return halfNamesIn(before, text, {
+      around,
       // What the index writes for a name is its key, and no name of the text's.
       namesIn: (lines, apart) =>
         foundIn(lines, apart, [], '', '', everyForm).map((name) => ({ ...name, replacement: '' })),
@@ -350,13 +362,14 @@ export class PeopleOfTheRun {
    */
   doubtsIn(text: string, record: Row = {}): Set<string> {
     if (!this.everything) return new Set();
-    const doubts = this.readingsOf(text).flatMap((lines) =>
+    const around = this.index.around(record);
+    const doubts = this.readingsOf(text, around).flatMap((lines) =>
       keysOf(this.index.doubtsIn(lines, record, this.apart(lines), this.everyForm), lines),
     );
     const links = linksOf(text).map(([start, end]) => text.slice(start, end));
     if (links.length === 0) return new Set(doubts);
     const words = wordsOfLinks(links);
-    const inLinks = keysOf(this.index.around(record).foundIn(words, []), words);
+    const inLinks = keysOf(around.foundIn(words, []), words);
     return new Set([...doubts, ...inLinks, ...this.inOrder.foundIn(words)]);
   }
 
@@ -371,10 +384,11 @@ export class PeopleOfTheRun {
    */
   sendersApartIn(text: string, record: Row = {}): Set<string> {
     const apart = new Set<string>();
-    for (const lines of this.readingsOf(text)) {
+    const around = this.index.around(record);
+    for (const lines of this.readingsOf(text, around)) {
       const held = this.senders.foundIn(lines);
       if (held.length === 0) continue;
-      const looked = this.index.around(record).foundIn(lines, []);
+      const looked = around.foundIn(lines, []);
       const left = held.filter(
         ({ start, end }) => !looked.some((name) => name.start < end && start < name.end),
       );

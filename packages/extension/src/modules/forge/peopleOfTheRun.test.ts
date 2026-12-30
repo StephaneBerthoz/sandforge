@@ -175,6 +175,58 @@ describe('PeopleOfTheRun', () => {
     expect(people(false).halvesIn('Will Perrin called', 'Will Müller called')).toEqual([]);
   });
 
+  it('finds in a rich text what a tag cuts, or parts from a label, in each way it reads', () => {
+    const run = new PeopleOfTheRun(true);
+    run.addPerson(CONTACT, 'Isaure', 'Quillfeather');
+    for (const text of [
+      'Isaure Quill<b>feather</b><label>zq@acme.example</label>',
+      '<label>zq@acme.example</label>Isaure <b>Quillfeather</b>',
+      '<b>Contact</b><i>Isaure</i> Quill<b>feather</b>',
+      '<b>Isaure</b>&#8239;<b>Quillfeather</b>',
+      '<b>Quillfeather</b>&mdash;<b>Isaure</b>',
+      '<x-note>Isaure</x-note> Quillfeather',
+      'From: <Isaure Quillfeather>',
+    ]) {
+      expect([...run.foundIn(text)], text).toEqual([key('Isaure Quillfeather')]);
+    }
+    for (const text of [
+      '<label>Dossier 12</label>Mme Quillfeather',
+      '<b>12</b>M<sup>me</sup> Quillfeather',
+    ]) {
+      expect([...run.foundIn(text)], text).toEqual([lastKeyOf('Quillfeather')]);
+    }
+  });
+
+  it.each([
+    ['https://acme.example/in/isaure-quillfeather', 'https://acme.example/in/isaure-perrin'],
+    [
+      'https://acme.example/?name=Isaure%20Quillfeather',
+      'https://acme.example/?name=Isaure%20Perrin',
+    ],
+    ['IsaureQuillfeather', 'IsaurePerrin'],
+    ['CV_Isaure_Quillfeather.pdf', 'CV_Isaure_Perrin.pdf'],
+    ['CV_Isaure_Quillfeather.pdf', 'CV_Xavier_Quillfeather.pdf'],
+    [
+      '<a href="https://acme.example/in/isaure-quillfeather">vu</a>',
+      '<a href="https://acme.example/in/isaure-perrin">vu</a>',
+    ],
+  ])('finds the half of a name a run left where no space parts the two: %s', (before, text) => {
+    const run = new PeopleOfTheRun(true);
+    run.addPerson(CONTACT, 'Isaure', 'Quillfeather');
+    const said = halvesSay(run.halvesIn(text, before), (name) => name === key('Xavier Perrin'));
+    expect(said).toBe('name');
+  });
+
+  it('says whether the texts of the run are read for a name it found', () => {
+    const run = new PeopleOfTheRun(true);
+    run.addWhole(CONTACT, 'Customer Service');
+    run.addPerson(OTHER, 'Isaure', 'Quillfeather');
+    expect(run.isLookedFor(key('Isaure Quillfeather'))).toBe(true);
+    expect(run.isLookedFor(lastKeyOf('Quillfeather')!)).toBe(true);
+    expect(run.isLookedFor(aloneKeyOf('Isaure')!)).toBe(true);
+    expect(run.isLookedFor(key('Customer Service'))).toBe(false);
+  });
+
   it('gives apart half a name whose word is one the run draws too', () => {
     const run = new PeopleOfTheRun(true);
     run.addPerson(CONTACT, 'Robin', 'Quillfeather');

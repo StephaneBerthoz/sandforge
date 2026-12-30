@@ -30,6 +30,7 @@ function left(before: string, after: string, drawn: readonly string[] = written)
   const halves = halfNamesIn(before, after, {
     namesIn: (lines, apart) => around.foundIn(lines, apart),
     everyForm: true,
+    around,
   });
   const words = halves.filter((half) => isLeft(half, (name) => drawn.includes(name)));
   return [...new Set(words.map(({ word }) => word))];
@@ -190,6 +191,136 @@ describe('halfNamesIn', () => {
         halfNamesIn(before, after, { ...read, mayBeWritten: (word) => word === 'etcheverry' }),
       ),
     ).toBe(true);
+  });
+
+  it.each([
+    [
+      'the path of a link',
+      'https://acme.example/in/isaure-quillfeather',
+      ['https://acme.example/in/isaure-Perrin', 'isaure'],
+      ['https://acme.example/in/Xavier-quillfeather', 'quillfeather'],
+    ],
+    [
+      'what a link asks for',
+      'https://acme.example/in?name=Isaure%20Quillfeather',
+      ['https://acme.example/in?name=Isaure%20Perrin', 'Isaure'],
+      ['https://acme.example/in?name=Xavier%20Quillfeather', 'Quillfeather'],
+    ],
+    [
+      'the link of a tag',
+      '<a href="https://acme.example/in/isaure-quillfeather">vu</a>',
+      ['<a href="https://acme.example/in/isaure-Perrin">vu</a>', 'isaure'],
+      ['<a href="https://acme.example/in/Xavier-quillfeather">vu</a>', 'quillfeather'],
+    ],
+    [
+      'the name of a file',
+      'joint CV_Isaure_Quillfeather.pdf',
+      ['joint CV_Isaure_Perrin.pdf', 'Isaure'],
+      ['joint CV_Xavier_Quillfeather.pdf', 'Quillfeather'],
+    ],
+    [
+      'a name without a space',
+      'joint IsaureQuillfeather',
+      ['joint IsaurePerrin', 'Isaure'],
+      ['joint XavierQuillfeather', 'Quillfeather'],
+    ],
+    [
+      'one in lower case',
+      'dossier isaurequillfeather',
+      ['dossier isaureperrin', 'isaure'],
+      ['dossier xavierquillfeather', 'quillfeather'],
+    ],
+  ])('finds each half in %s', (_, before, ...halves) => {
+    for (const [after, word] of halves) expect(left(before, after), after).toEqual([word]);
+  });
+
+  it.each([
+    ['https://acme.example/in/isaure-quillfeather', 'https://acme.example/in/xavier-perrin'],
+    ['joint CV_Isaure_Quillfeather.pdf', 'joint CV_Xavier_Perrin.pdf'],
+    ['joint IsaureQuillfeather', 'joint XavierPerrin'],
+    ['login: iquillfeather', 'login: xperrin'],
+    // Words a link, a file and a text have besides any name.
+    ['https://acme.example/rose/will-power', 'https://acme.example/rose/will-power'],
+    ['rapport_rose_2026.pdf pour RoseFerrancourt', 'rapport_rose_2026.pdf pour HugoMarchand'],
+    ['WillPower et WillGarciaLopez', 'WillPower et JulesBarbier'],
+    // The host of a link that names someone, and the "de" of a login.
+    [
+      'https://garcia.example/in/will-garcia-lopez, WillGarciaLopez',
+      'https://garcia.example/in/jules-barbier, JulesBarbier',
+    ],
+    [
+      'login: pdelatour, https://made.example/in/rose-ferrancourt',
+      'login: lseguin, https://made.example/in/hugo-marchand',
+    ],
+    // What was written over the name of another, which one of them has too.
+    [
+      'Bonjour Isaure Quillfeather, /in/isaure-quillfeather, XavierLindqvist',
+      'Bonjour Xavier Perrin, /in/xavier-perrin, NoéGuibert',
+    ],
+  ])(
+    'leaves what a link, a file or a word without a space says after a run: %s',
+    (before, after) => {
+      expect(left(before, after)).toEqual([]);
+    },
+  );
+
+  it('finds the last name a login was made of, once it stands alone', () => {
+    expect(left('login: iquillfeather', 'login: xquillfeather')).toEqual(['quillfeather']);
+  });
+
+  it('finds each half of a Japanese name, which no space parts', () => {
+    const people = new RunNames();
+    people.addPerson({ id: '003000000000009AAA', first: '健', last: '佐藤' }, () => ({
+      first: '翔',
+      last: '高橋',
+    }));
+    const around = people.around({});
+    const of = (after: string): string[] =>
+      halfNamesIn('佐藤健様、お世話になります', after, {
+        namesIn: (lines, apart) => around.foundIn(lines, apart),
+        everyForm: true,
+        around,
+      })
+        .filter((half) => isLeft(half, (name) => name.replace(' ', '') === '高橋翔'))
+        .map(({ word }) => word);
+    expect(of('佐藤翔様、お世話になります')).toEqual(['佐藤']);
+    expect(of('高橋健様、お世話になります')).toEqual(['健']);
+    expect(of('高橋翔様、お世話になります')).toEqual([]);
+  });
+
+  it.each([
+    [
+      'words beside a name, each another',
+      (word: string) => [`Isaure Quillfeather ${word} `, `Xavier Perrin ${word} `],
+    ],
+    [
+      'words within a name, each another',
+      (word: string) => [`Isaure ${word} Quillfeather `, `Xavier ${word} Perrin `],
+    ],
+    [
+      'a half beside each of them',
+      (word: string) => [`Isaure Quillfeather ${word} `, `Isaure Perrin ${word} `],
+    ],
+    [
+      'links',
+      (word: string) => [
+        `https://x.example/in/isaure-quillfeather/${word} `,
+        `https://x.example/in/isaure-perrin/${word} `,
+      ],
+    ],
+  ])('reads a text of one line in a time in proportion to its length: %s', (_, said) => {
+    const wordOf = (at: number): string =>
+      (at * 7919 + 1000).toString(26).replace(/\d/g, (digit) => 'qrstuvwxyz'[Number(digit)]!);
+    const cost = (many: number): number => {
+      const pairs = Array.from({ length: many }, (_, at) => said(wordOf(at)));
+      const [before, after] = [0, 1].map((at) => pairs.map((pair) => pair[at]).join(''));
+      const spent = cpuTimer();
+      left(before!, after!);
+      return spent();
+    };
+    cost(500);
+    const small = cost(4_000);
+    expect(cost(16_000)).toBeLessThan(Math.max(small, 50) * 12);
   });
 
   it('reads a text in a time in proportion to its length', () => {

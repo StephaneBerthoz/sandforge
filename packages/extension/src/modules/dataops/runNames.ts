@@ -1349,7 +1349,12 @@ export class RunNames {
         firstOf(ofWhom, ({ everywhere }) => person(everywhere, `${first}|${of.last}`, about));
       if (whole) {
         const between = isInJapanese(whole.last ?? whole.whole ?? '') ? '' : ' ';
-        found.push({ start, end, replacement: composed(whole.last, between, whole.first, whole) });
+        found.push({
+          start,
+          end,
+          replacement: composed(whole.last, between, whole.first, whole),
+          ...(given ? { halves: [text.slice(start, past), text.slice(...given)] } : {}),
+        });
         continue;
       }
       found.push({
