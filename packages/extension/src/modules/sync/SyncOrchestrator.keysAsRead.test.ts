@@ -793,7 +793,11 @@ describe('SyncOrchestrator, what a run leaves as read is named', () => {
     };
     await run(byName, { onKeysToLeave });
     expect(told).toEqual([
-      { matched: { Contact: ['Ext_Id__c'], Opportunity: ['Name'] }, matchedBefore: {} },
+      {
+        matched: { Contact: ['Ext_Id__c'], Opportunity: ['Name'] },
+        matchedBefore: {},
+        unique: {},
+      },
       0,
     ]);
 

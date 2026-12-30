@@ -121,6 +121,8 @@ interface TargetShape {
    * 250, a read names them in column groups, the others by id.
    */
   wide?: number;
+  /** A field that holds a person's social security number by its name, unique in both orgs. */
+  uniqueNumber?: boolean;
   /** Each account of the source names the one before it as its parent account. */
   parents?: boolean;
   /** Called as the target creates accounts, before it answers. */
@@ -148,6 +150,7 @@ function orgs(shape: TargetShape = {}): { targetRequests: string[]; targetStatem
       ...(shape.refusesFirst
         ? [field(KEY_CONTACT, 'reference', { referenceTo: ['Contact'] })]
         : []),
+      ...(shape.uniqueNumber ? [field('Customer_SSN__c', 'string', { unique: true })] : []),
       ...(shape.parents ? [field('ParentId', 'reference', { referenceTo: ['Account'] })] : []),
       ...Array.from({ length: shape.wide ?? 0 }, (_, n) =>
         field(`Custom_Field_${String(n).padStart(3, '0')}__c`, 'string'),
@@ -158,6 +161,7 @@ function orgs(shape: TargetShape = {}): { targetRequests: string[]; targetStatem
     ...account,
     ...(shape.refusesFirst ? { [KEY_CONTACT]: `003${String(i + 1).padStart(12, '0')}AAA` } : {}),
     ...(shape.parents && i > 0 ? { ParentId: ACCOUNTS[i - 1].Id } : {}),
+    ...(shape.uniqueNumber ? { Customer_SSN__c: `123-45-${String(i + 1_000)}` } : {}),
   }));
   const held = Array.from({ length: shape.held ?? 0 }, (_, i) => ({
     Id: `001${String(i + 5_000).padStart(12, '0')}AAA`,
@@ -393,6 +397,39 @@ describe('sandforge-sync --json, its API requests', () => {
     };
     expect(standard).toMatchObject({ anonymizationMode: 'standard', anonymized: false });
     expect(said.join('')).not.toContain('anonymize:');
+  });
+
+  it('names, before it writes, the fields the target holds unique that it writes as read, once on stderr with --json', async () => {
+    const lines: string[] = [];
+    /** What had been said when the target was first asked to create an account. */
+    let before: string | undefined;
+    for (const stream of [process.stdout, process.stderr]) {
+      vi.mocked(stream.write).mockImplementation((chunk) => {
+        lines.push(String(chunk));
+        return true;
+      });
+    }
+    const line =
+      'Account.Customer_SSN__c: personal, written as read: the target holds it unique, a key a ' +
+      'write may match on\n';
+    const said = async (...flags: string[]): Promise<{ before: number; all: number }> => {
+      lines.length = 0;
+      before = undefined;
+      const onCreate = (): void => {
+        before ??= lines.join('');
+      };
+      orgs({ uniqueNumber: true, onCreate });
+      await main(argv('--anonymize-everything', ...flags));
+      const times = (text = ''): number => text.split(line).length - 1;
+      return { before: times(before), all: times(lines.join('')) };
+    };
+
+    // Said after it too without --json, with the rest of what it anonymized.
+    expect(await said()).toEqual({ before: 1, all: 2 });
+    expect(await said('--json')).toEqual({ before: 1, all: 1 });
+    // A dry run says it once, among what a run would anonymize.
+    expect(await said('--dry-run')).toEqual({ before: 0, all: 1 });
+    expect(await said('--dry-run', '--json')).toEqual({ before: 0, all: 1 });
   });
 
   it('names the personal fields a run that does not anonymize copies, a dry run and a run alike', async () => {

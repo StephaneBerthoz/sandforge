@@ -481,7 +481,7 @@ import {
 import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
 import { commandLineSaltKeeper } from '../src/modules/frozendataset/FrozenSalt.js';
 import { toolingReadOf } from '../src/core/precheck/readOrgClassification.js';
-import { keysToLeaveLines } from '../src/modules/sync/keysAsRead.js';
+import { keysAsReadLines, keysToLeaveLines } from '../src/modules/sync/keysAsRead.js';
 import { syncNamesOf } from '../src/modules/sync/syncNames.js';
 import { textsOwedSaid } from '../src/modules/sync/textsOwed.js';
 import {
@@ -574,10 +574,14 @@ Options:
                          phone numbers, addresses, birthdates, websites, the
                          fields the source classifies, and, in the texts,
                          emails, phone numbers and the full names the run's
-                         records hold; a field it does not recognize and the
-                         field the write matches on stay as read. The same
-                         value gets the same pseudonym on every object and
-                         every run with the same salt.
+                         records hold; a field it does not recognize, the
+                         field the write matches on, and one the target holds
+                         unique that its name alone tells, such as a social
+                         security number or a whole name, stay as read. The
+                         last two are named before the run writes and after,
+                         or once, on stderr, with --json. The same value gets
+                         the same pseudonym on every object and every run with
+                         the same salt.
                          ${ANONYMIZATION_ENV}=everything does the
                          same, and a configuration's anonymize (true or
                          false) wins over both; a value of the variable other
@@ -3275,6 +3279,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       // Each on its line on stderr too, as a seed's dry run says them.
       for (const refusal of wouldBeRefused) say(wouldBeRefusedLine(refusal));
       for (const line of syncForGoodLines(simulation.objects)) say(line);
+      for (const line of keysAsReadLines(simulation.anonymization ?? {})) say(`anonymize: ${line}`);
       process.stdout.write(
         `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...sfdmuJson(exported), ...anonymizationJson(simulation.anonymization), simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
       );

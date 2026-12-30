@@ -1365,6 +1365,131 @@ describe('SyncRunAnonymizer', () => {
     expect(run.report(false).values).toBeUndefined();
   });
 
+  describe('told before its first write', () => {
+    const unique = (name: string) => ({
+      name,
+      type: 'string',
+      createable: true,
+      length: 20,
+      unique: true,
+    });
+    const target = targetWriteFieldsOf({
+      name: 'Contact',
+      fields: [
+        unique('Customer_SSN__c'),
+        unique('Passport_Number__c'),
+        unique('Colour__c'),
+        { name: 'LastName', type: 'string', createable: true, length: 80 },
+      ],
+    });
+    const ofTarget = async (name: string) =>
+      name === 'Gone__c' ? Promise.reject(new Error('NOT_FOUND')) : target;
+    const ALL = ['LastName', 'customer_ssn__c', 'Passport_Number__c', 'Colour__c'];
+    const begun = (classified?: string) =>
+      SyncRunAnonymizer.begin(
+        {
+          mode: 'everything',
+          salt: async () => ({ salt: SALT, source: 'file' }),
+          readClassification: async () => ({
+            requests: 1,
+            objects: new Map([
+              [
+                'Contact',
+                {
+                  fields: new Map(
+                    classified === undefined
+                      ? []
+                      : [
+                          [
+                            classified.toLowerCase(),
+                            {
+                              name: classified,
+                              classification: {
+                                complianceGroups: ['GDPR'],
+                                classification: 'PII' as const,
+                              },
+                            },
+                          ],
+                        ],
+                  ),
+                },
+              ],
+            ]),
+          }),
+        },
+        ['Contact'],
+      );
+    /** What a run says of the unique fields it writes as read, and what it asked the source of. */
+    const told = async (
+      over: Partial<SyncObjectConfig> = {},
+      source: readonly string[] | undefined = ALL,
+      classified?: string,
+    ): Promise<{ unique: unknown; asked: number }> => {
+      const sourceFields = vi.fn(async () => source);
+      const run = await begun(classified);
+      const keys = await run.keysToLeave([contactConfig(over)], ofTarget, sourceFields);
+      return { unique: keys.unique, asked: sourceFields.mock.calls.length };
+    };
+
+    it('names the personal fields the target holds unique, and no other', async () => {
+      expect(await told()).toEqual({
+        unique: { Contact: ['Customer_SSN__c', 'Passport_Number__c'] },
+        asked: 1,
+      });
+    });
+
+    it('leaves out a field the source classifies: the run anonymizes it, unique or not', async () => {
+      expect(await told({}, ALL, 'Customer_SSN__c')).toEqual({
+        unique: { Contact: ['Passport_Number__c'] },
+        asked: 1,
+      });
+    });
+
+    it('leaves out a field the run writes nothing in: the source lacks it, or the configuration leaves it out', async () => {
+      expect((await told({}, ['LastName', 'Passport_Number__c'])).unique).toEqual({
+        Contact: ['Passport_Number__c'],
+      });
+      expect((await told({ excludedFields: ['Passport_Number__c'] })).unique).toEqual({
+        Contact: ['Customer_SSN__c'],
+      });
+      expect(
+        (await told({ query: 'SELECT LastName, Customer_SSN__c FROM Contact' })).unique,
+      ).toEqual({ Contact: ['Customer_SSN__c'] });
+    });
+
+    it('names them still when the source does not say which fields it holds', async () => {
+      const run = await begun();
+      const keys = await run.keysToLeave([contactConfig()], ofTarget, async () => undefined);
+      expect(keys.unique).toEqual({ Contact: ['Customer_SSN__c', 'Passport_Number__c'] });
+    });
+
+    it('says nothing of an object the run deletes, nor of one the target does not describe', async () => {
+      expect(await told({ operation: 'delete' })).toEqual({ unique: {}, asked: 0 });
+      expect(await told({ objectApiName: 'Gone__c' })).toEqual({ unique: {}, asked: 0 });
+    });
+  });
+
+  it('names no unique field its rows do not hold: the configuration left it out, or the source has none', async () => {
+    const target = targetWriteFieldsOf({
+      name: 'Contact',
+      fields: [
+        { name: 'Customer_SSN__c', type: 'string', createable: true, length: 11, unique: true },
+        { name: 'NIR__c', type: 'string', createable: true, length: 15, unique: true },
+        { name: 'LastName', type: 'string', createable: true, length: 80 },
+      ],
+    });
+    const run = await SyncRunAnonymizer.begin(
+      { mode: 'everything', salt: async () => ({ salt: SALT, source: 'file' }) },
+      ['Contact'],
+    );
+    // The first page's rows hold neither, and the next one's hold one.
+    run.anonymize(contactConfig(), target, 'Id', [{ LastName: 'X' }]);
+    expect(run.report(false)).not.toHaveProperty('keysAsRead');
+    run.anonymize(contactConfig(), target, 'Id', [{ LastName: 'Y', NIR__c: null }]);
+
+    expect(run.report(false).keysAsRead).toEqual({ Contact: ['NIR__c'] });
+  });
+
   it('reports by object the unique fields it wrote as read, beside the match fields', async () => {
     const target = targetWriteFieldsOf({
       name: 'Contact',

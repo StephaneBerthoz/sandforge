@@ -18,7 +18,7 @@ import { syncMatchKeyOf } from '@sandforge/shared';
 import type { PiiClassification, SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification.js';
 import { contactPointFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
-import { MOVES_ITS_SOURCE, notSentAsRead } from './FieldMapping.js';
+import { sentFromSource } from './FieldMapping.js';
 import { classifiedTargetsOf, syncAnonymizedFieldsOf, syncMatchedOn } from './syncAnonymization.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 import { withFieldsOfItsQuery } from './targetWriteFields.js';
@@ -45,27 +45,6 @@ export interface CopiedAsHeldReads {
 
 /** Objects described at once, each in both orgs. */
 const AT_ONCE = 5;
-
-/**
- * Whether the write of an object sends a target field a value of the source:
- * under its own name, or through a mapping that takes a field to it. A field
- * the target alone has is written by nothing, and names no copy.
- */
-function sentFromSource(
-  objectConfig: Pick<SyncObjectConfig, 'fieldMappings' | 'excludedFields'>,
-  source: ReadonlySet<string>,
-): (targetField: string) => boolean {
-  const moved = notSentAsRead(objectConfig.fieldMappings, objectConfig.excludedFields);
-  const mapped = new Set(
-    objectConfig.fieldMappings
-      .filter((m) => MOVES_ITS_SOURCE.has(m.type) && source.has(m.sourceField.toLowerCase()))
-      .map((m) => m.targetField.toLowerCase()),
-  );
-  return (name) => {
-    const key = name.toLowerCase();
-    return mapped.has(key) || (source.has(key) && !moved.has(key));
-  };
-}
 
 /** The personal fields of one object the run writes as the source holds them. */
 function fieldsAsHeld(

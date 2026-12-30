@@ -31,19 +31,24 @@ describe('leftAsReadOf — every field a run left as read', () => {
 });
 
 describe('keysToLeaveLines — said before the first write', () => {
-  it('names what the write matches on, and apart what an earlier run did', () => {
+  it('names what the write matches on, and apart what an earlier run did and what the target holds unique', () => {
     expect(
       keysToLeaveLines({
         matched: { Contact: ['Email'], Opportunity: ['Name'] },
         matchedBefore: { Asset: ['Name'] },
+        unique: { Contact: ['Customer_SSN__c', 'Passport_Number__c'], Lead: ['NIR__c'] },
       }),
     ).toEqual([
       'written as read, whatever they hold of a person: Contact.Email, Opportunity.Name: the ' +
         "write finds the target's records by it",
       'written as read, whatever it holds of a person: Asset.Name: an earlier run of this ' +
         'configuration matched on it',
+      'Contact.Customer_SSN__c, Contact.Passport_Number__c: personal, written as read: the ' +
+        'target holds them unique, keys a write may match on',
+      'Lead.NIR__c: personal, written as read: the target holds it unique, a key a write may ' +
+        'match on',
     ]);
-    expect(keysToLeaveLines({ matched: {}, matchedBefore: {} })).toEqual([]);
+    expect(keysToLeaveLines({ matched: {}, matchedBefore: {}, unique: {} })).toEqual([]);
   });
 });
 

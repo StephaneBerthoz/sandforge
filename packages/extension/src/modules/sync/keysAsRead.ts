@@ -23,6 +23,8 @@ export interface KeysToLeave {
   matched: FieldsByObject;
   /** The texts earlier runs of the configuration did, and this one does not. */
   matchedBefore: FieldsByObject;
+  /** The personal fields the target holds unique that the run writes. */
+  unique: FieldsByObject;
 }
 
 /** Each field under its object's name: `Opportunity.Name`. */
@@ -62,9 +64,10 @@ export function leftAsReadOf(
 
 /**
  * What a run that anonymizes says before its first write of the fields it
- * leaves as read: they are not read yet, and may hold a name or not.
+ * leaves as read: they are not read yet, and may hold a name or not. A field
+ * that is personal by its name is said as it is at the end.
  */
-export function keysToLeaveLines({ matched, matchedBefore }: KeysToLeave): string[] {
+export function keysToLeaveLines({ matched, matchedBefore, unique }: KeysToLeave): string[] {
   const line = (fields: FieldsByObject, why: string): string[] => {
     const names = namedFields(fields);
     return names.length === 0
@@ -77,6 +80,7 @@ export function keysToLeaveLines({ matched, matchedBefore }: KeysToLeave): strin
   return [
     ...line(matched, "the write finds the target's records by it"),
     ...line(matchedBefore, 'an earlier run of this configuration matched on it'),
+    ...keysAsReadLines({ keysAsRead: unique }),
   ];
 }
 
@@ -86,10 +90,9 @@ export function keysToLeaveLines({ matched, matchedBefore }: KeysToLeave): strin
  * personal data, with why it is left.
  */
 export function keysAsReadLines(
-  report: Pick<
-    SyncAnonymizationReport,
-    'matchedAsRead' | 'keysAsRead' | 'matchedBefore' | 'heldInKeys'
-  >,
+  report: Pick<SyncAnonymizationReport, 'matchedAsRead' | 'matchedBefore' | 'heldInKeys'> & {
+    keysAsRead?: FieldsByObject;
+  },
 ): string[] {
   const lines: string[] = [];
   const say = (

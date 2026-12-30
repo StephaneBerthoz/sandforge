@@ -2050,7 +2050,11 @@ export class SyncOrchestrator {
     // What it leaves as read whatever it holds, said before the first write.
     const { describeTargetFields, onKeysToLeave } = this.deps;
     if (anonymizer && describeTargetFields && onKeysToLeave) {
-      onKeysToLeave(await anonymizer.keysToLeave(sortedObjects, describeTargetFields));
+      onKeysToLeave(
+        await anonymizer.keysToLeave(sortedObjects, describeTargetFields, (name) =>
+          this.sourceFieldNames(name),
+        ),
+      );
     }
     // The records of the objects it matches and never writes, which the
     // lookups of those it writes name: found before anything is counted.

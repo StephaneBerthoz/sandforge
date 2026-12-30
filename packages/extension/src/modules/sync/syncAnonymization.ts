@@ -124,12 +124,12 @@ import {
   type FrozenSalt,
   type FrozenSaltKeeper,
 } from '../frozendataset/FrozenSalt.js';
-import { MOVES_ITS_SOURCE, fieldReadFor, notSentAsRead } from './FieldMapping.js';
+import { MOVES_ITS_SOURCE, fieldReadFor, notSentAsRead, sentFromSource } from './FieldMapping.js';
 import { keysAsReadLines, type KeysToLeave } from './keysAsRead.js';
 import type { FieldsNotAsRead } from './notAsRead.js';
 import { SyncNames, type SyncNamesSource } from './syncNames.js';
 import { targetKeyOf } from './SyncSimulation.js';
-import type { TargetWriteFields } from './targetWriteFields.js';
+import { withFieldsOfItsQuery, type TargetWriteFields } from './targetWriteFields.js';
 import { textsThatMaySayAName } from './textsLeftOut.js';
 
 /**
@@ -834,6 +834,8 @@ export class SyncRunAnonymizer {
   private readonly pseudonyms: DeterministicPseudonymizer;
   private readonly apart: ValuesApart;
   private readonly objects = new Map<string, SyncObjectAnonymization>();
+  /** By object, its unique fields left as read that its rows hold: one they do not is written by nothing. */
+  private readonly keysHeld = new Map<string, string[]>();
   private values = 0;
   private readonly names: SyncNames;
   /** By object, what earlier runs of the configuration matched on: see {@link keepMatchedBefore}. */
@@ -1048,6 +1050,7 @@ export class SyncRunAnonymizer {
     sources: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
   ): ReadonlyArray<ReadonlySet<string> | undefined> | undefined {
     const selected = this.selectionOf(objectConfig, target, matchField);
+    this.noteKeysHeld(objectConfig.objectApiName, selected.keysAsRead ?? [], rows);
     const names = this.names.of(objectConfig, selected.fields, sources);
     // Told from the texts as the source holds them, before they are redacted.
     const texts = textFieldsOf(selected);
@@ -1074,6 +1077,26 @@ export class SyncRunAnonymizer {
       );
     }
     return unsure;
+  }
+
+  /** Note which of an object's unique fields left as read its rows hold, whatever the case of a name. */
+  private noteKeysHeld(
+    objectApiName: string,
+    keys: readonly string[],
+    rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  ): void {
+    if (keys.length === 0) return;
+    const first = new Set(Object.keys(rows[0] ?? {}).map((name) => name.toLowerCase()));
+    const known = this.keysHeld.get(objectApiName) ?? [];
+    this.keysHeld.set(
+      objectApiName,
+      keys.filter(
+        (name) =>
+          known.includes(name) ||
+          first.has(name.toLowerCase()) ||
+          rows.some((row) => Object.hasOwn(row, name)),
+      ),
+    );
   }
 
   /** The short texts of an object left as read that held personal data, as they are named. */
@@ -1117,11 +1140,16 @@ export class SyncRunAnonymizer {
 
   /** What the run says of an object, in its result and in its file: its selection, less what no row carries. */
   private saidOf(objectApiName: string): SyncObjectAnonymization | undefined {
-    const selected = this.objects.get(objectApiName);
+    const chosen = this.objects.get(objectApiName);
+    // A key the source lacks, or the configuration leaves out, is written by nothing.
+    const selected = chosen?.keysAsRead && {
+      ...chosen,
+      keysAsRead: this.keysHeld.get(objectApiName) ?? [],
+    };
     const gone = this.leftOut.get(objectApiName);
-    if (!selected || !gone || gone.size === 0) return selected;
+    if (!chosen || !gone || gone.size === 0) return selected ?? chosen;
     const names = (list: readonly string[]): string[] => list.filter((name) => !gone.has(name));
-    const { fields, texts, matchedAsRead, keysAsRead, externalIds, ...rest } = selected;
+    const { fields, texts, matchedAsRead, keysAsRead, externalIds, ...rest } = selected ?? chosen;
     return {
       ...rest,
       fields: fields.filter(({ name }) => !gone.has(name)),
@@ -1134,34 +1162,47 @@ export class SyncRunAnonymizer {
 
   /**
    * What the run leaves as read whatever it holds, told before its first
-   * write: the personal fields and the texts each object is matched on, and
-   * the texts earlier runs of the configuration matched on. An object the
-   * target does not describe is told by its own refusal.
+   * write: the personal fields and the texts each object is matched on, the
+   * texts earlier runs of the configuration matched on, and the personal
+   * fields the target holds unique that the run writes. An object the target
+   * does not describe is told by its own refusal.
    *
    * @param describe - The target's describe of an object, as {@link anonymize} takes it.
+   * @param sourceFields - The source's fields of an object, asked of one that
+   *   has such a unique field alone: one it lacks is written by nothing. When
+   *   it does not say, the field is named.
    */
   async keysToLeave(
     objects: readonly SyncObjectConfig[],
-    describe: (objectApiName: string) => Promise<AnonymizedTarget | null | undefined>,
+    describe: (objectApiName: string) => Promise<TargetWriteFields | null | undefined>,
+    sourceFields: (objectApiName: string) => Promise<readonly string[] | undefined>,
   ): Promise<KeysToLeave> {
     const matched: Record<string, string[]> = {};
     const matchedBefore: Record<string, string[]> = {};
-    for (const object of objects) {
-      if (object.operation === 'delete') continue;
-      const target = await describe(object.objectApiName).catch(() => undefined);
+    const unique: Record<string, string[]> = {};
+    for (const given of objects) {
+      if (given.operation === 'delete') continue;
+      const target = await describe(given.objectApiName).catch(() => undefined);
       if (!target?.fields || target.fields.length === 0) continue;
-      const { matchedAsRead = [], keyTexts = [] } = this.choose(
-        object,
-        target,
-        syncMatchedOn(object),
-      );
+      const object = withFieldsOfItsQuery(given, target);
+      const {
+        matchedAsRead = [],
+        keyTexts = [],
+        keysAsRead = [],
+      } = this.choose(object, target, syncMatchedOn(object));
       const by = (which: SyncKeyText['by']): string[] =>
         keyTexts.filter((text) => text.by === which).map(({ name }) => name);
       const now = [...matchedAsRead, ...by('configuration')];
       if (now.length > 0) matched[object.objectApiName] = now;
       if (by('earlierRun').length > 0) matchedBefore[object.objectApiName] = by('earlierRun');
+      if (keysAsRead.length === 0) continue;
+      const source = await sourceFields(object.objectApiName);
+      const written = keysAsRead.filter(
+        sentFromSource(object, source && new Set(source.map((name) => name.toLowerCase()))),
+      );
+      if (written.length > 0) unique[object.objectApiName] = written;
     }
-    return { matched, matchedBefore };
+    return { matched, matchedBefore, unique };
   }
 
   /**

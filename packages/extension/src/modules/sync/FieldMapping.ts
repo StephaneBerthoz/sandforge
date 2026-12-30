@@ -1,4 +1,4 @@
-import type { FieldMapping, AddOnField, MappingType } from '@sandforge/shared';
+import type { FieldMapping, AddOnField, MappingType, SyncObjectConfig } from '@sandforge/shared';
 import { TransformPipeline } from './TransformPipeline.js';
 
 /**
@@ -84,6 +84,30 @@ export function notSentAsRead(
     dropped.add(nameKey(mapping.targetField));
   }
   return dropped;
+}
+
+/**
+ * Whether the write of an object sends a target field a value of the source:
+ * under its own name, or through a mapping that takes a field to it. A field
+ * the target alone has is written by nothing, and names no copy.
+ *
+ * @param source - The source's fields, in lower case; every field when it did not say.
+ */
+export function sentFromSource(
+  { fieldMappings, excludedFields }: Pick<SyncObjectConfig, 'fieldMappings' | 'excludedFields'>,
+  source?: ReadonlySet<string>,
+): (targetField: string) => boolean {
+  const held = (name: string): boolean => source?.has(name) ?? true;
+  const moved = notSentAsRead(fieldMappings, excludedFields);
+  const mapped = new Set(
+    fieldMappings
+      .filter((m) => MOVES_ITS_SOURCE.has(m.type) && held(m.sourceField.toLowerCase()))
+      .map((m) => m.targetField.toLowerCase()),
+  );
+  return (name) => {
+    const key = name.toLowerCase();
+    return mapped.has(key) || (held(key) && !moved.has(key));
+  };
 }
 
 /** The rules of a mapping, run once on the value it writes, as an object's own rules run. */
