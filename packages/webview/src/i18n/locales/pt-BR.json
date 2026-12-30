@@ -4581,6 +4581,8 @@
         "leftAtLeast_other": "{{feed}}: pelo menos {{formatted}} publicações ainda guardam um valor de um campo que acaba de ser sobrescrito.",
         "leftBox_one": "A caixa que exclui o histórico de campos também a exclui.",
         "leftBox_other": "A caixa que exclui o histórico de campos também as exclui.",
+        "leftCommented_one": "{{formatted}} delas tem comentários de pessoas: só é excluída com a segunda caixa.",
+        "leftCommented_other": "{{formatted}} delas têm comentários de pessoas: só são excluídas com a segunda caixa.",
         "made_one": "{{formatted}} delas se deve ao que acaba de ser gravado: {{why}}.",
         "made_other": "{{formatted}} delas se devem ao que acaba de ser gravado: {{why}}.",
         "notMade_one": "{{formatted}} delas diz uma mudança feita de outro modo.",

@@ -4581,6 +4581,8 @@
         "leftAtLeast_other": "{{feed}} : au moins {{formatted}} publications gardent encore une valeur d’un champ qui vient d’être écrasé.",
         "leftBox_one": "La case qui supprime l’historique des champs la supprime aussi.",
         "leftBox_other": "La case qui supprime l’historique des champs les supprime aussi.",
+        "leftCommented_one": "{{formatted}} d’entre elles porte des commentaires de personnes : elle n’est supprimée qu’avec la seconde case.",
+        "leftCommented_other": "{{formatted}} d’entre elles portent des commentaires de personnes : elles ne sont supprimées qu’avec la seconde case.",
         "made_one": "{{formatted}} d’entre elles est due à ce qui vient d’être écrit : {{why}}.",
         "made_other": "{{formatted}} d’entre elles sont dues à ce qui vient d’être écrit : {{why}}.",
         "notMade_one": "{{formatted}} d’entre elles dit un changement fait autrement.",

@@ -4581,6 +4581,8 @@
         "leftAtLeast_other": "{{feed}}: at least {{formatted}} posts still hold a value of a field just written over.",
         "leftBox_one": "The box that deletes the field history deletes it too.",
         "leftBox_other": "The box that deletes the field history deletes them too.",
+        "leftCommented_one": "{{formatted}} of them has comments of people: it goes only with the second box.",
+        "leftCommented_other": "{{formatted}} of them have comments of people: they go only with the second box.",
         "made_one": "{{formatted}} of them was made by what was just written: {{why}}.",
         "made_other": "{{formatted}} of them were made by what was just written: {{why}}.",
         "notMade_one": "{{formatted}} of them says a change made otherwise.",

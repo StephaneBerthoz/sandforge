@@ -4581,6 +4581,8 @@
         "leftAtLeast_other": "{{feed}}: al menos {{formatted}} publicaciones aún guardan un valor de un campo que se acaba de sobrescribir.",
         "leftBox_one": "La casilla que elimina el historial de campos también la elimina.",
         "leftBox_other": "La casilla que elimina el historial de campos también las elimina.",
+        "leftCommented_one": "{{formatted}} de ellas tiene comentarios de personas: solo se elimina con la segunda casilla.",
+        "leftCommented_other": "{{formatted}} de ellas tienen comentarios de personas: solo se eliminan con la segunda casilla.",
         "made_one": "{{formatted}} de ellas se debe a lo que se acaba de escribir: {{why}}.",
         "made_other": "{{formatted}} de ellas se deben a lo que se acaba de escribir: {{why}}.",
         "notMade_one": "{{formatted}} de ellas dice un cambio hecho de otro modo.",

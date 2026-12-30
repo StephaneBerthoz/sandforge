@@ -4007,6 +4007,7 @@
         "left_other": "{{feed}}: {{formatted}} 件の投稿に、上書きしたばかりの項目の値が残っています。",
         "leftAtLeast_other": "{{feed}}: 少なくとも {{formatted}} 件の投稿に、上書きしたばかりの項目の値が残っています。",
         "leftBox_other": "項目履歴を削除するチェックボックスで、これらも削除されます。",
+        "leftCommented_other": "そのうち {{formatted}} 件には人のコメントがあり、2 つ目のチェックボックスでのみ削除されます。",
         "made_other": "そのうち {{formatted}} 件は、今回の書き込みで作成されました（{{why}}）。",
         "notMade_other": "そのうち {{formatted}} 件は、別の変更を示しています。",
         "leftUnknown": "{{feed}}: 投稿に、上書きしたばかりの項目の値が残っているかどうかは不明です。",

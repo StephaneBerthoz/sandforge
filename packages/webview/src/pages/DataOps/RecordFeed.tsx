@@ -134,7 +134,7 @@ const PostsLeft: React.FC<{ feed: MaskingHistoryRunObject }> = ({ feed: o }) => 
           ? t('dataops.history.feed.notDeletable')
           : t('dataops.history.feed.leftBox', { count: left })}
         {commented > 0 &&
-          ` ${t('maskingVerify.history.feed.commented', {
+          ` ${t('dataops.history.feed.leftCommented', {
             count: commented,
             formatted: formatNumber(commented),
           })}`}

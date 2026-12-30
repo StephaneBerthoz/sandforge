@@ -4581,6 +4581,8 @@
         "leftAtLeast_other": "{{feed}}: Mindestens {{formatted}} Beiträge enthalten noch einen Wert eines gerade überschriebenen Felds.",
         "leftBox_one": "Das Häkchen, das den Feldverlauf löscht, löscht auch ihn.",
         "leftBox_other": "Das Häkchen, das den Feldverlauf löscht, löscht auch sie.",
+        "leftCommented_one": "{{formatted}} davon hat Kommentare von Personen: Er wird nur mit dem zweiten Häkchen gelöscht.",
+        "leftCommented_other": "{{formatted}} davon haben Kommentare von Personen: Sie werden nur mit dem zweiten Häkchen gelöscht.",
         "made_one": "{{formatted}} davon stammt aus dem gerade Geschriebenen: {{why}}.",
         "made_other": "{{formatted}} davon stammen aus dem gerade Geschriebenen: {{why}}.",
         "notMade_one": "{{formatted}} davon nennt eine andere Änderung.",
