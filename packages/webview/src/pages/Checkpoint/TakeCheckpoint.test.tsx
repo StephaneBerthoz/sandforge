@@ -463,6 +463,97 @@ describe('TakeCheckpoint', () => {
     expect(host.current?.sent('checkpoint:scope')).toHaveLength(2);
   });
 
+  it('says in place of the list that the objects to pick from are being read, until they come', () => {
+    renderTake();
+    fireEvent.click(screen.getByTestId('checkpoint-scope-picked'));
+
+    // In the scope's own box, where the list will stand.
+    const scope = within(screen.getByTestId('checkpoint-scope'));
+    expect(scope.getByTestId('checkpoint-objects-reading').textContent).toBe(
+      'Reading the objects of DEV-SB to pick from. On an org of hundreds of objects, this can take a minute.',
+    );
+    expect(scope.getByTestId('checkpoint-objects-reading')).toHaveAttribute('role', 'status');
+    // Nothing asks to pick from what is not there.
+    expect(screen.queryByText('Pick the objects the checkpoint keeps.')).toBeNull();
+    expect(screen.getByTestId('checkpoint-cost-later').textContent).toBe(
+      'What it costs is said here once the objects are read and you have picked some.',
+    );
+    expect(screen.getByTestId('checkpoint-take-start')).toBeDisabled();
+
+    answerScope();
+    expect(screen.queryByTestId('checkpoint-objects-reading')).toBeNull();
+    expect(screen.queryByTestId('checkpoint-cost-later')).toBeNull();
+    expect(screen.getByTestId('checkpoint-object-list')).toBeInTheDocument();
+    expect(screen.getAllByText('Pick the objects the checkpoint keeps.')).toHaveLength(2);
+  });
+
+  it('says it once with everything people work in: before it runs, never in place of a list', () => {
+    renderTake();
+    expect(screen.queryByTestId('checkpoint-objects-reading')).toBeNull();
+    expect(screen.getByTestId('checkpoint-scope-reading')).toBeInTheDocument();
+  });
+
+  it('says in place of the list why the objects to pick from could not be read, and reads them again on Retry', () => {
+    renderTake();
+    fireEvent.click(screen.getByTestId('checkpoint-scope-picked'));
+    act(() =>
+      host.current?.fail('checkpoint:scope', {
+        message: 'The org did not answer.',
+        code: 'NETWORK',
+      }),
+    );
+
+    const scope = within(screen.getByTestId('checkpoint-scope'));
+    expect(scope.getByTestId('checkpoint-scope-error')).toHaveTextContent(
+      'The org did not answer.',
+    );
+    expect(screen.getAllByTestId('checkpoint-scope-error')).toHaveLength(1);
+    expect(screen.queryByTestId('checkpoint-objects-reading')).toBeNull();
+    expect(screen.queryByText('Pick the objects the checkpoint keeps.')).toBeNull();
+
+    fireEvent.click(scope.getByTestId('checkpoint-scope-retry'));
+    expect(host.current?.sent('checkpoint:scope')).toHaveLength(2);
+    expect(scope.getByTestId('checkpoint-objects-reading')).toBeInTheDocument();
+    expect(screen.queryByTestId('checkpoint-scope-error')).toBeNull();
+    answerScope();
+    expect(screen.getByTestId('checkpoint-pick-Account')).toBeInTheDocument();
+  });
+
+  it('says the objects to pick from are read again under another limit, and why when they could not be, over the ones it holds', () => {
+    renderTake();
+    answerScope();
+    fireEvent.click(screen.getByTestId('checkpoint-scope-picked'));
+    fireEvent.change(screen.getByTestId('checkpoint-take-limit'), { target: { value: '900000' } });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(screen.getByTestId('checkpoint-objects-reading')).toBeInTheDocument();
+    expect(screen.getByTestId('checkpoint-pick-Account')).toBeInTheDocument();
+
+    act(() =>
+      host.current?.fail('checkpoint:scope', {
+        message: 'The org did not answer.',
+        code: 'NETWORK',
+      }),
+    );
+    expect(screen.getByTestId('checkpoint-scope-error')).toHaveTextContent(
+      'The org did not answer.',
+    );
+    expect(screen.getByTestId('checkpoint-pick-Account')).toBeInTheDocument();
+  });
+
+  it('says the refusal of a take with no object to pick from, never to pick one', () => {
+    renderTake();
+    fireEvent.click(screen.getByTestId('checkpoint-scope-picked'));
+    const message =
+      'DEV-SB is a production org: a checkpoint is taken of a sandbox, a scratch org or a ' +
+      'Developer Edition org only.';
+    answerScope({ objects: [], leftOut: [], refusal: { code: 'PRODUCTION', message } });
+    expect(screen.getByTestId('checkpoint-refusal').textContent).toBe(message);
+    expect(screen.queryByText('Pick the objects the checkpoint keeps.')).toBeNull();
+    expect(screen.getByTestId('checkpoint-take-start')).toBeDisabled();
+  });
+
   it('says the scope of everything failed when there is nothing to pick from', () => {
     renderTake();
     act(() =>

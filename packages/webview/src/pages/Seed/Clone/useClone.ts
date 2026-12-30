@@ -224,6 +224,11 @@ export interface UseCloneReturn {
   step: CloneStep;
   /** Whether source objects are loading. */
   loadingSource: boolean;
+  /** Why the source's objects could not be read, and the code that came with it. */
+  sourceError: string | null;
+  sourceErrorCode: string | null;
+  /** Read the source's objects again. */
+  readSourceAgain: () => void;
   /** Whether preview is loading. */
   loadingPreview: boolean;
   /** Error message, if any. */
@@ -571,6 +576,12 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
     listSourceObjects(sourceOrgId);
   }, [sourceOrgId, targetOrgId, listingError, listSourceObjects]);
 
+  /** Ask for the source's objects again, once they could not be read: why goes with the asking. */
+  const readSourceAgain = useCallback(() => {
+    setError((shown) => (shown !== null && shown === listingError ? null : shown));
+    listSourceObjects(sourceOrgId);
+  }, [listSourceObjects, listingError, sourceOrgId]);
+
   // A pick the new list leaves out is shown above it: out of sight, it went
   // with the clone and could not be unticked.
   const offeredObjects = useMemo(() => {
@@ -729,6 +740,9 @@ export function useClone(targetOrgId: string, initialSourceOrgId?: string): UseC
     stoppedCheckpoint,
     step,
     loadingSource: describeMutation.loading,
+    sourceError: describeMutation.error,
+    sourceErrorCode: describeMutation.errorCode ?? null,
+    readSourceAgain,
     loadingPreview: previewMutation.loading,
     error,
     adminCopy:

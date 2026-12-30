@@ -22,6 +22,7 @@ import { AutomationMuteBox } from '../../../components/ui/AutomationMuteBox';
 import { Button } from '../../../components/ui/Button';
 import { CheckpointFirstOption } from '../../../components/ui/CheckpointFirstOption';
 import { DangerConfirm } from '../../../components/ui/DangerConfirm';
+import { AwaitedRead } from '../../../components/ui/AwaitedRead';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import {
   MASKINGS_AHEAD_TIMEOUT_MS,
@@ -577,14 +578,15 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
 
   return (
     <div className="flex flex-col gap-4 text-xs text-text-primary" data-testid="empty-panel">
-      {scope.error && (
-        <ErrorBanner message={scope.error} code={scope.errorCode} data-testid="empty-scope-error" />
-      )}
-      {scope.loading && !scope.data && (
-        <p role="status" className="text-text-secondary" data-testid="empty-scope-reading">
-          {t('dataopsEmpty.scopeReading', { org: orgName })}
-        </p>
-      )}
+      {/* Read again under another choice, the lists held stay under it. */}
+      <AwaitedRead
+        reading={scope.loading}
+        readingText={t('dataopsEmpty.scopeReading', { org: orgName })}
+        error={scope.error}
+        errorCode={scope.errorCode}
+        onRetry={scope.refetch}
+        testId="empty-scope"
+      />
 
       <section
         aria-labelledby={objectsHeadingId}

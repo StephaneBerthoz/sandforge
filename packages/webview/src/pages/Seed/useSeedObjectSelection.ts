@@ -17,6 +17,10 @@ export interface SeedObjectSelectionState {
   handleToggleObject: (apiName: string) => void;
   /** Error from the describe-global query, if any. */
   describeError: string | undefined;
+  /** The code that came with it. */
+  describeErrorCode: string | null;
+  /** Read the objects of the org again. */
+  describeAgain: () => void;
   /**
    * The org's own objects with the records each holds, pinned under the
    * common ones; none while they are read, or when the org would not say.
@@ -43,7 +47,12 @@ export function useSeedObjectSelection(
   const describeGlobalQuery = useBridgeQuery<{ objects: SeedObjectInfo[] }>(
     'seed:describe-global',
     selectedOrgId ? { orgId: selectedOrgId } : undefined,
-    { responseType: 'seed:describe-global:response', skip: !selectedOrgId },
+    {
+      responseType: 'seed:describe-global:response',
+      skip: !selectedOrgId,
+      // Another org's objects are not this one's, read or not.
+      dropOnChange: true,
+    },
   );
 
   // Memoised fallback keeps referential stability when no data is loaded.
@@ -65,6 +74,8 @@ export function useSeedObjectSelection(
     selectedObjects,
     handleToggleObject,
     describeError: describeGlobalQuery.error ?? undefined,
+    describeErrorCode: describeGlobalQuery.errorCode,
+    describeAgain: describeGlobalQuery.refetch,
     ownObjects,
   };
 }

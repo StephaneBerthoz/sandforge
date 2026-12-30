@@ -62,6 +62,29 @@ describe('ObjectPicker', () => {
     expect(onChange).toHaveBeenLastCalledWith([]);
   });
 
+  it('says the objects are being read, and why they could not be, with a button that reads them again', () => {
+    const refetch = vi.fn();
+    objectsState = { data: null, loading: true, error: null, refetch };
+    const props = {
+      orgId: 'org-1',
+      selected: [],
+      onChange: vi.fn(),
+      max: 2,
+      legend: 'Objects to look in',
+      testIdPrefix: 'compliance',
+    };
+    const { rerender } = render(<ObjectPicker {...props} />);
+    expect(screen.getByRole('status').textContent).toBe("Loading the org's objects…");
+
+    objectsState = { data: null, loading: false, error: 'The org did not answer.', refetch };
+    rerender(<ObjectPicker {...props} />);
+    expect(screen.getByTestId('compliance-objects-error').textContent).toContain(
+      'The org did not answer.',
+    );
+    fireEvent.click(screen.getByTestId('compliance-objects-retry'));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
   it('lets no more be picked than the bound, and says how many are', () => {
     picker(['Account', 'Contact']);
 

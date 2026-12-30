@@ -178,6 +178,14 @@ export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBa
     [state.fieldConfigs, state.availableObjects],
   );
 
+  // Why the objects to pick from could not be read is said where they are
+  // picked, with the button that reads them again: not a second time above.
+  const objectsErrorInPlace =
+    state.currentStep === 0 &&
+    state.selectedOrgId !== '' &&
+    state.objectsError !== null &&
+    state.error === state.objectsError;
+
   return (
     <div hidden={!active}>
       <div className="flex flex-col gap-(--sf-space-4)" data-testid="seed-generate-flow">
@@ -190,7 +198,7 @@ export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBa
               actions={state.selectedOrg ? <OrgBadge org={state.selectedOrg} /> : undefined}
             />
 
-            {state.error && (
+            {state.error && !objectsErrorInPlace && (
               <ErrorBanner
                 message={state.error}
                 code={null}
@@ -248,6 +256,9 @@ export const SeedGenerateFlow: React.FC<SeedGenerateFlowProps> = ({ active, onBa
             <SeedSelectStep
               availableObjects={state.availableObjects}
               loadingObjects={state.loadingObjects}
+              objectsError={state.objectsError}
+              objectsErrorCode={state.objectsErrorCode}
+              onReadObjectsAgain={state.readObjectsAgain}
               volumes={state.volumes}
               onChangeVolume={state.handleChangeVolume}
               ownObjects={state.ownObjects}

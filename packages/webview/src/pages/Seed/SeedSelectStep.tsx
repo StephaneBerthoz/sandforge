@@ -6,6 +6,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { useSeedWizardStore } from '../../stores/useSeedWizardStore';
 import { Select } from '../../components/ui/Select';
 import { Input } from '../../components/ui/Input';
+import { AwaitedRead } from '../../components/ui/AwaitedRead';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { InfoTooltip } from '../../components/ui/InfoTooltip';
 import { orgOptionLabel } from '../../utils/orgFormatters';
@@ -20,6 +21,11 @@ export interface SeedSelectStepProps {
   availableObjects: SeedObjectInfo[];
   /** Whether the describe-global query is in flight. */
   loadingObjects: boolean;
+  /** Why the objects could not be read, and the code that came with it. */
+  objectsError: string | null;
+  objectsErrorCode: string | null;
+  /** Read the objects again. */
+  onReadObjectsAgain: () => void;
   /** Volume configuration per object. */
   volumes: Record<string, { count: number; batchSize: number }>;
   /** Update the record count for an object. */
@@ -43,6 +49,9 @@ export interface SeedSelectStepProps {
 export const SeedSelectStep: React.FC<SeedSelectStepProps> = ({
   availableObjects,
   loadingObjects,
+  objectsError,
+  objectsErrorCode,
+  onReadObjectsAgain,
   volumes,
   onChangeVolume,
   ownObjects,
@@ -73,7 +82,24 @@ export const SeedSelectStep: React.FC<SeedSelectStepProps> = ({
         data-testid="org-selector"
       />
 
-      {/* Object multi-select with inline volume */}
+      {selectedOrgId && (
+        <AwaitedRead
+          reading={loadingObjects}
+          readingText={t('common.readingObjects', {
+            org: orgDisplayName(
+              orgs.find((org) => org.id === selectedOrgId),
+              selectedOrgId,
+            ),
+          })}
+          error={objectsError}
+          errorCode={objectsErrorCode}
+          onRetry={onReadObjectsAgain}
+          testId="seed-objects"
+        />
+      )}
+
+      {/* Object multi-select with inline volume: a list that could not be
+          read read as an org with nothing to pick. */}
       {selectedOrgId &&
         (loadingObjects ? (
           <div className="flex flex-col gap-(--sf-space-2)" data-testid="seed-objects-skeleton">
@@ -81,7 +107,7 @@ export const SeedSelectStep: React.FC<SeedSelectStepProps> = ({
             <Skeleton variant="rect" height="120px" />
             <Skeleton variant="text" width="50%" height="1em" />
           </div>
-        ) : (
+        ) : objectsError !== null ? null : (
           <>
             {/* Why objects are ticked that nobody ticked here: the fill of the
                 org, on the objects of its own that hold no record. */}

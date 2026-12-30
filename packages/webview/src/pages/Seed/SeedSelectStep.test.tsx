@@ -56,6 +56,9 @@ function renderStep(
     <SeedSelectStep
       availableObjects={availableObjects}
       loadingObjects={false}
+      objectsError={null}
+      objectsErrorCode={null}
+      onReadObjectsAgain={vi.fn()}
       volumes={volumes}
       onChangeVolume={vi.fn()}
     />,
@@ -165,5 +168,60 @@ describe('SeedSelectStep org picker', () => {
     expect(screen.getByRole('option', { name: 'uat [SANDBOX]' })).toBeDefined();
     expect(screen.getByRole('option', { name: 'feature [SCRATCH]' })).toBeDefined();
     expect(screen.queryByText(/\[SBX\]/)).toBeNull();
+  });
+});
+
+describe('SeedSelectStep, the objects being read', () => {
+  beforeEach(() => {
+    useOrgStore.setState({
+      orgs: [
+        {
+          id: 'org-1',
+          alias: 'DEV-SB',
+          username: 'dev@example.com',
+          orgType: 'Sandbox',
+          tags: [],
+        },
+      ] as never,
+      selectedOrgId: 'org-1',
+    });
+    useSeedWizardStore.setState({ selectedOrgId: 'org-1', selectedObjects: [] });
+  });
+
+  const step = {
+    availableObjects: [],
+    loadingObjects: false,
+    objectsError: null,
+    objectsErrorCode: null,
+    onReadObjectsAgain: vi.fn(),
+    volumes: {},
+    onChangeVolume: vi.fn(),
+  };
+
+  it('says the objects of the org are being read, beside their placeholder', () => {
+    render(<SeedSelectStep {...step} loadingObjects />);
+    expect(screen.getByTestId('seed-objects-reading').textContent).toBe(
+      'Reading the objects of DEV-SB…',
+    );
+    expect(screen.getByTestId('seed-objects-skeleton')).toBeDefined();
+  });
+
+  it('says why they could not be read in place of an empty list, and reads them again on Retry', () => {
+    const onReadObjectsAgain = vi.fn();
+    render(
+      <SeedSelectStep
+        {...step}
+        objectsError="INVALID_SESSION_ID: Session expired or invalid"
+        objectsErrorCode="INVALID_SESSION_ID"
+        onReadObjectsAgain={onReadObjectsAgain}
+      />,
+    );
+    expect(screen.getByTestId('seed-objects-error').textContent).toContain(
+      'INVALID_SESSION_ID: Session expired or invalid',
+    );
+    // A list that could not be read is not a list of none.
+    expect(screen.queryByTestId('step-select-objects')).toBeNull();
+    fireEvent.click(screen.getByTestId('seed-objects-retry'));
+    expect(onReadObjectsAgain).toHaveBeenCalledTimes(1);
   });
 });

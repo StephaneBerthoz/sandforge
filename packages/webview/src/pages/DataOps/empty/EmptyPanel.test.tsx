@@ -88,6 +88,24 @@ describe('EmptyPanel', () => {
     expect(screen.getByTestId('empty-production-refusal')).toBeInTheDocument();
   });
 
+  it('says why the objects to empty could not be read, and reads them again on Retry', () => {
+    const scope = { ...idle(), error: 'The org did not answer.' };
+    hooks['dataops:empty:scope'] = scope;
+    render(<EmptyPanel orgId="org-1" orgName="dev" />);
+    expect(screen.getByTestId('empty-scope-error')).toHaveTextContent('The org did not answer.');
+    fireEvent.click(screen.getByTestId('empty-scope-retry'));
+    expect(scope.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the objects are read again when what the whole org empties is changed, over the lists it holds', () => {
+    hooks['dataops:empty:scope'] = { ...idle(), data: scopeAnswer(), loading: true };
+    render(<EmptyPanel orgId="org-1" orgName="dev" />);
+    expect(screen.getByTestId('empty-scope-reading')).toHaveTextContent(
+      'Reading the objects of dev…',
+    );
+    expect(screen.getByTestId('empty-pick-option-Contact')).toBeInTheDocument();
+  });
+
   it('greys the delete for good out without the permission, and says whose, never by a username', () => {
     render(<EmptyPanel orgId="org-1" orgName="dev" />);
     expect(screen.getByTestId('empty-objects-hard')).toBeDisabled();

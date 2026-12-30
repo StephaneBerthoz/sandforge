@@ -18,6 +18,7 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import type { NavigationIntent } from '../../stores/useAppStore';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { AwaitedRead } from '../../components/ui/AwaitedRead';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { SkeletonTable } from '../../components/ui/SkeletonTable';
@@ -284,6 +285,9 @@ export const SyncPage: React.FC = () => {
     isSimulating,
     runOperationId,
     objectsLoading,
+    objectsError,
+    objectsErrorCode,
+    readObjectsAgain,
     fieldsLoading,
     error,
     errorCode,
@@ -475,6 +479,15 @@ export const SyncPage: React.FC = () => {
   const headerTarget = quickSyncActive
     ? orgs.find((o) => o.id === quickSyncPair?.targetOrgId)
     : targetOrg;
+  // Why the objects to pick from could not be read is said where they are
+  // picked, with the button that reads them again: not a second time above.
+  const objectsErrorInPlace =
+    activeTab === 'sync' &&
+    !quickSyncActive &&
+    currentStep === SYNC_STEP.select &&
+    sourceOrgId !== '' &&
+    objectsError !== null &&
+    error === objectsError;
   const conflictOptions: { value: SyncConflictStrategy; label: string }[] =
     OFFERED_CONFLICT_STRATEGIES.map((value) => ({
       value,
@@ -493,7 +506,7 @@ export const SyncPage: React.FC = () => {
         pastFirstStep={quickSyncActive || currentStep !== SYNC_STEP.select}
       />
 
-      {error && (
+      {error && !objectsErrorInPlace && (
         <ErrorBanner
           message={error}
           code={errorCode}
@@ -699,6 +712,21 @@ export const SyncPage: React.FC = () => {
                 )}
 
                 {/* Object set editor — inline in merged step */}
+                {sourceOrgId && (
+                  <AwaitedRead
+                    reading={objectsLoading}
+                    readingText={t('common.readingObjects', {
+                      org: orgDisplayName(
+                        orgs.find((org) => org.id === sourceOrgId),
+                        sourceOrgId,
+                      ),
+                    })}
+                    error={objectsError}
+                    errorCode={objectsErrorCode}
+                    onRetry={readObjectsAgain}
+                    testId="sync-objects"
+                  />
+                )}
                 {sourceOrgId &&
                   (objectsLoading ? (
                     <div
@@ -709,7 +737,7 @@ export const SyncPage: React.FC = () => {
                       <Skeleton variant="rect" height="140px" />
                       <Skeleton variant="text" width="50%" height="1em" />
                     </div>
-                  ) : (
+                  ) : objectsError !== null && objectEntries.length === 0 ? null : (
                     <ObjectSetEditor
                       entries={objectEntries}
                       availableObjects={availableObjects}

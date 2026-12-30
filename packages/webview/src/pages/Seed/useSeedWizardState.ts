@@ -60,6 +60,11 @@ export interface SeedWizardState {
   /* Objects */
   availableObjects: SeedObjectInfo[];
   loadingObjects: boolean;
+  /** Why the objects could not be read, and the code that came with it. */
+  objectsError: string | null;
+  objectsErrorCode: string | null;
+  /** Read the objects again. */
+  readObjectsAgain: () => void;
   /** The org's own objects with the records each holds, pinned under the common ones. */
   ownObjects: readonly OrgOwnObject[];
   selectedObjects: string[];
@@ -255,6 +260,16 @@ export function useSeedWizardState(t: TFunction, start?: SeedWizardStart): SeedW
   /* ------------------------------------------------------------------ */
   /* Error aggregation                                                   */
   /* ------------------------------------------------------------------ */
+  // Why the objects could not be read goes once they are read again.
+  const objectsFailure = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const before = objectsFailure.current;
+    objectsFailure.current = objectSelection.describeError;
+    if (before !== undefined && objectSelection.describeError === undefined && error === before) {
+      setError(null);
+    }
+  }, [objectSelection.describeError, error, setError]);
+
   useEffect(() => {
     const bridgeError = objectSelection.describeError ?? execution.executionError;
     if (bridgeError) {
@@ -396,6 +411,9 @@ export function useSeedWizardState(t: TFunction, start?: SeedWizardStart): SeedW
     isFinished,
     ...orgSelection,
     ...objectSelection,
+    objectsError: objectSelection.describeError ?? null,
+    objectsErrorCode: objectSelection.describeErrorCode,
+    readObjectsAgain: objectSelection.describeAgain,
     ...fieldConfig,
     ...relations,
     ...execution,

@@ -2019,6 +2019,71 @@ describe('SyncPage', () => {
     expect(screen.getByText('Sync failed')).toBeDefined();
   });
 
+  describe('the objects to pick from, read in the source', () => {
+    /** The first step reopened on its two orgs, with `objects` set already. */
+    const draftWith = (objects: string[]): typeof draft.value => ({
+      currentStep: 0,
+      wizardSteps: 5,
+      direction: 'source_to_target',
+      mode: 'full',
+      conflictStrategy: 'source_wins',
+      sourceOrgId: 'org-1',
+      targetOrgId: 'org-2',
+      objectEntries: objects.map((objectApiName) => ({
+        objectApiName,
+        operation: 'insert' as const,
+        batchSize: 200,
+      })),
+      mappingsByObject: {},
+      transforms: [],
+    });
+    const objectsRead = (state: { loading?: boolean; error?: string }): void => {
+      mockObjectsQueryState = {
+        data: null,
+        loading: false,
+        error: null,
+        refetch: mockObjectsRefetch,
+        ...state,
+      };
+    };
+
+    it('says they are being read, beside their placeholder', () => {
+      draft.value = draftWith([]);
+      objectsRead({ loading: true });
+      useOrgStore.setState({ orgs: mockOrgs });
+      render(<SyncPage />);
+
+      expect(screen.getByTestId('sync-objects-reading').textContent).toBe(
+        `Reading the objects of ${mockOrgs[0].alias}…`,
+      );
+      expect(screen.getByTestId('sync-objects-skeleton')).toBeDefined();
+    });
+
+    it('says once why they could not be read, in place of an empty picker, and reads them again on Retry', () => {
+      draft.value = draftWith([]);
+      objectsRead({ error: 'ECONNRESET: the connection was closed' });
+      useOrgStore.setState({ orgs: mockOrgs });
+      render(<SyncPage />);
+
+      expect(screen.getByTestId('sync-objects-error').textContent).toContain('ECONNRESET');
+      expect(screen.queryByTestId('sync-error')).toBeNull();
+      expect(screen.queryByTestId('object-set-editor')).toBeNull();
+      mockObjectsRefetch.mockClear();
+      fireEvent.click(screen.getByTestId('sync-objects-retry'));
+      expect(mockObjectsRefetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the objects already set on the page when the ones to add could not be read', () => {
+      draft.value = draftWith(['Account']);
+      objectsRead({ error: 'ECONNRESET: the connection was closed' });
+      useOrgStore.setState({ orgs: mockOrgs });
+      render(<SyncPage />);
+
+      expect(screen.getByTestId('sync-objects-error')).toBeDefined();
+      expect(screen.getByTestId('object-entry-Account')).toBeDefined();
+    });
+  });
+
   it('explains a refused run under the host’s message by the code it came with, in the page’s language', () => {
     // Shown by the host's words alone, the refusal of a run an earlier one
     // left part way said its way out in English only, whatever the language.

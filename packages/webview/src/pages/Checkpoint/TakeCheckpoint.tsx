@@ -21,6 +21,7 @@ import { useOperationProgress } from '../../hooks/useOperationProgress';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
+import { AwaitedRead } from '../../components/ui/AwaitedRead';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Input } from '../../components/ui/Input';
 import { ProgressAnnouncer, ProgressBar } from '../../components/ui/ProgressBar';
@@ -226,6 +227,17 @@ export const TakeCheckpoint: React.FC<TakeCheckpointProps> = ({
     !pickedScope.loading &&
     pickedScope.data !== null;
   const everythingQuery = settings.length > 0 ? everythingWithSettings : everything;
+  const everythingRead =
+    everything.data && !refusedBeforeScope(everything.data) ? everything.data : null;
+  // A take refused with no object to pick from: its refusal is what there is
+  // to say, not to pick one.
+  const refusedOfAll =
+    !everything.loading &&
+    everything.data?.refusal !== undefined &&
+    everything.data.objects.length === 0
+      ? everything.data
+      : null;
+  const nonePicked = mode === 'picked' && picked.length === 0;
   const answer: ScopeAnswer | null =
     mode === 'everything'
       ? everythingQuery.loading || (settings.length > 0 && !settingsSettled)
@@ -233,18 +245,18 @@ export const TakeCheckpoint: React.FC<TakeCheckpointProps> = ({
         : everythingQuery.data
       : picksAnswered
         ? pickedScope.data
-        : null;
-  // What "Only the objects I pick" and the custom settings offer is the scope
-  // of everything: when that could not be read there is nothing to pick
-  // from, and its failure is the one to say.
+        : nonePicked
+          ? refusedOfAll
+          : null;
+  // The custom settings offered are of the scope of everything: when that
+  // could not be read, its failure is the one to say. "Only the objects I
+  // pick" says it in place of the list it brings.
   const scopeQuery =
-    everything.data === null && everything.error !== null
-      ? everything
-      : mode === 'everything'
-        ? everythingQuery
-        : pickedScope;
-  const everythingRead =
-    everything.data && !refusedBeforeScope(everything.data) ? everything.data : null;
+    mode === 'picked'
+      ? pickedScope
+      : everything.data === null && everything.error !== null
+        ? everything
+        : everythingQuery;
   const offered: CheckpointScopeCustomSetting[] = everythingRead?.customSettings ?? [];
   // Without View All Data and Modify All Data, the objects held whole per
   // object: the scope of everything says it before any pick, the current
@@ -356,6 +368,20 @@ export const TakeCheckpoint: React.FC<TakeCheckpointProps> = ({
               <span>{t('checkpoint.take.picked')}</span>
             </label>
 
+            {mode === 'picked' && (
+              <AwaitedRead
+                reading={everything.loading}
+                readingText={t('checkpoint.take.readingObjects', { org: orgName })}
+                error={
+                  everything.error &&
+                  checkpointErrorText(t, everything.error, everything.errorCode, { orgName })
+                }
+                errorCode={everything.errorCode}
+                onRetry={everything.refetch}
+                testId="checkpoint-scope"
+                readingTestId="checkpoint-objects-reading"
+              />
+            )}
             {everythingRead && (
               <ScopeObjects
                 answer={everythingRead}
@@ -417,7 +443,8 @@ export const TakeCheckpoint: React.FC<TakeCheckpointProps> = ({
               (mode === 'picked' && settledPicks !== picked) ||
               (settings.length > 0 && !settingsSettled)
             }
-            nothingPicked={mode === 'picked' && picked.length === 0}
+            nothingPicked={nonePicked && refusedOfAll === null}
+            listed={everythingRead !== null}
             error={scopeQuery.error}
             errorCode={scopeQuery.errorCode}
             onRetry={scopeQuery.refetch}
@@ -919,6 +946,8 @@ interface BeforeItRunsProps {
   reading: boolean;
   /** "Only the objects I pick", and none picked yet. */
   nothingPicked: boolean;
+  /** The objects to pick from are on the page. */
+  listed: boolean;
   error: string | null;
   errorCode: string | null;
   onRetry: () => void;
@@ -944,6 +973,7 @@ const BeforeItRuns: React.FC<BeforeItRunsProps> = ({
   days,
   reading,
   nothingPicked,
+  listed,
   error,
   errorCode,
   onRetry,
@@ -969,35 +999,24 @@ const BeforeItRuns: React.FC<BeforeItRunsProps> = ({
   const until = formatDate(new Date(Date.now() + days * 86_400_000));
 
   let body: React.ReactNode;
-  if (error && !reading) {
-    body = (
-      <div className="flex flex-col items-start gap-2">
-        <ErrorBanner
-          message={checkpointErrorText(t, error, errorCode, { orgName })}
-          code={errorCode}
-          data-testid="checkpoint-scope-error"
-        />
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={onRetry}
-          data-testid="checkpoint-scope-retry"
-        >
-          {t('common.retry')}
-        </Button>
-      </div>
-    );
-  } else if (nothingPicked) {
-    body = <p className="text-xs text-text-secondary">{t('checkpoint.take.pickedNone')}</p>;
-  } else if (answer === null || reading) {
-    body = (
-      <p
-        role="status"
-        className="text-xs text-text-secondary"
-        data-testid="checkpoint-scope-reading"
-      >
-        {t('checkpoint.take.reading', { org: orgName })}
+  if (nothingPicked) {
+    body = listed ? (
+      <p className="text-xs text-text-secondary">{t('checkpoint.take.pickedNone')}</p>
+    ) : (
+      <p className="text-xs text-text-secondary" data-testid="checkpoint-cost-later">
+        {t('checkpoint.take.costLater')}
       </p>
+    );
+  } else if (answer === null || reading || error !== null) {
+    body = (
+      <AwaitedRead
+        reading={reading || error === null}
+        readingText={t('checkpoint.take.reading', { org: orgName })}
+        error={error && checkpointErrorText(t, error, errorCode, { orgName })}
+        errorCode={errorCode}
+        onRetry={onRetry}
+        testId="checkpoint-scope"
+      />
     );
   } else if (refusedBeforeScope(answer)) {
     // Refused before its scope was read, the take has no cost to say: the

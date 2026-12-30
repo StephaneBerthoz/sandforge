@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '../../../i18n';
 import type { RelationshipSuggestion } from '@sandforge/shared';
+import { useOrgStore } from '../../../stores/useOrgStore';
 import { QuickSyncObjectStep } from './QuickSyncObjectStep';
 
 /* ------------------------------------------------------------------ */
@@ -77,6 +78,50 @@ describe('QuickSyncObjectStep', () => {
       { orgId: 'org-1', alreadySelected: ['Lead'] },
       { skip: false },
     );
+  });
+
+  it('says the objects of the source are being read until they come, once: not again for each pick', () => {
+    mockUseBridgeQuery.mockReturnValue({
+      data: null,
+      loading: true,
+      error: null,
+      refetch: vi.fn(),
+    });
+    useOrgStore.setState({
+      orgs: [{ id: 'org-1', alias: 'DEV-SB', username: 'dev@example.com' }] as never,
+    });
+    const { rerender } = render(<QuickSyncObjectStep {...defaultProps} />);
+    expect(screen.getByTestId('quick-sync-objects-reading').textContent).toBe(
+      'Reading the objects of DEV-SB…',
+    );
+
+    // Each pick asks for the suggestions again: the ones held stay, unsaid.
+    mockUseBridgeQuery.mockReturnValue({
+      data: { suggestions: mockSuggestions },
+      loading: true,
+      error: null,
+      refetch: vi.fn(),
+    });
+    rerender(<QuickSyncObjectStep {...defaultProps} selectedObjects={['Account']} />);
+    expect(screen.queryByTestId('quick-sync-objects-reading')).toBeNull();
+    expect(screen.getByTestId('suggestion-chip-Contact')).toBeDefined();
+  });
+
+  it('says why the objects of the source could not be read, and reads them again on Retry', () => {
+    const refetch = vi.fn();
+    mockUseBridgeQuery.mockReturnValue({
+      data: null,
+      loading: false,
+      error: 'INVALID_SESSION_ID: Session expired or invalid',
+      errorCode: 'INVALID_SESSION_ID',
+      refetch,
+    });
+    render(<QuickSyncObjectStep {...defaultProps} />);
+    expect(screen.getByTestId('quick-sync-objects-error').textContent).toContain(
+      'INVALID_SESSION_ID: Session expired or invalid',
+    );
+    fireEvent.click(screen.getByTestId('quick-sync-objects-retry'));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it('renders suggestion chips', () => {

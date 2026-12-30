@@ -26,6 +26,7 @@ let objectsAnswer: {
   loading: boolean;
   error: string | null;
   errorCode?: string | null;
+  refetch?: () => void;
 };
 const queries: Array<{ type: string; payload?: Record<string, unknown>; skip?: boolean }> = [];
 
@@ -36,7 +37,7 @@ vi.mock('../../hooks/useBridgeQuery', () => ({
     options?: { skip?: boolean },
   ) => {
     queries.push({ type, payload, skip: options?.skip });
-    return { ...objectsAnswer, refetch: vi.fn() };
+    return { refetch: vi.fn(), ...objectsAnswer };
   },
 }));
 
@@ -312,6 +313,14 @@ describe('RealTimeSyncPanel', () => {
     rerender(<RealTimeSyncPanel {...orgs} />);
     expect(screen.getByTestId('realtime-objects-error')).toBeDefined();
     expect(screen.getByTestId('cdc-stop-btn')).toBeDefined();
+  });
+
+  it('reads the objects again on Retry when the source would not say which it publishes', () => {
+    const refetch = vi.fn();
+    objectsAnswer = { data: null, loading: false, error: 'ECONNRESET', refetch };
+    render(<RealTimeSyncPanel {...orgs} />);
+    fireEvent.click(screen.getByTestId('realtime-objects-retry'));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it('says why a session gave up though no org is picked, and asks for them', () => {

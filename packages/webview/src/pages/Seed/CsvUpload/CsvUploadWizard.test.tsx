@@ -33,18 +33,23 @@ vi.mock('papaparse', () => ({
   },
 }));
 
+/** The objects of the org, as `seed:describe-global` answers them. */
+const OBJECTS_READ = {
+  data: {
+    objects: [
+      { apiName: 'Account', label: 'Account' },
+      { apiName: 'Contact', label: 'Contact' },
+    ],
+  } as { objects: Array<{ apiName: string; label: string }> } | null,
+  loading: false,
+  error: null as string | null,
+  errorCode: null as string | null,
+  refetch: vi.fn(),
+};
+let objectsRead = OBJECTS_READ;
+
 vi.mock('../../../hooks/useBridgeQuery', () => ({
-  useBridgeQuery: () => ({
-    data: {
-      objects: [
-        { apiName: 'Account', label: 'Account' },
-        { apiName: 'Contact', label: 'Contact' },
-      ],
-    },
-    loading: false,
-    error: null,
-    refetch: vi.fn(),
-  }),
+  useBridgeQuery: () => objectsRead,
 }));
 
 vi.mock('../../../hooks/useBridgeMutation', () => ({
@@ -80,6 +85,7 @@ describe('CsvUploadWizard', () => {
 
   beforeEach(() => {
     onBack.mockClear();
+    objectsRead = OBJECTS_READ;
     useOrgStore.setState({ orgs: mockOrgs });
   });
 
@@ -122,6 +128,39 @@ describe('CsvUploadWizard', () => {
     const orgSelect = screen.getByTestId('csv-org-selector');
     fireEvent.change(orgSelect, { target: { value: 'org-1' } });
     expect(screen.getByTestId('csv-object-selector')).toBeDefined();
+  });
+
+  it('says the objects of the org are being read, until they can be picked from', () => {
+    objectsRead = { ...OBJECTS_READ, data: null, loading: true };
+    render(<CsvUploadWizard onBack={onBack} />);
+    // No org, nothing to read.
+    expect(screen.queryByTestId('csv-objects-reading')).toBeNull();
+
+    fireEvent.change(screen.getByTestId('csv-org-selector'), { target: { value: 'org-1' } });
+    expect(screen.getByTestId('csv-objects-reading').textContent).toBe(
+      'Reading the objects of dev1…',
+    );
+    expect(screen.queryByTestId('csv-object-selector')).toBeNull();
+  });
+
+  it('says why the objects could not be read in place of an empty picker, and reads them again on Retry', () => {
+    const refetch = vi.fn();
+    objectsRead = {
+      ...OBJECTS_READ,
+      data: null,
+      error: 'INVALID_SESSION_ID: Session expired or invalid',
+      errorCode: 'INVALID_SESSION_ID',
+      refetch,
+    };
+    render(<CsvUploadWizard onBack={onBack} />);
+    fireEvent.change(screen.getByTestId('csv-org-selector'), { target: { value: 'org-1' } });
+
+    expect(screen.getByTestId('csv-objects-error').textContent).toContain(
+      'INVALID_SESSION_ID: Session expired or invalid',
+    );
+    expect(screen.queryByTestId('csv-object-selector')).toBeNull();
+    fireEvent.click(screen.getByTestId('csv-objects-retry'));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it('names its org and object pickers as Quick Seed names its org picker, in sentence case', () => {

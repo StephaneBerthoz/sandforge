@@ -11,11 +11,12 @@ import { Select } from '../../../components/ui/Select';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { Badge } from '../../../components/ui/Badge';
 import { FileDropZone } from '../../../components/ui/FileDropZone';
+import { AwaitedRead } from '../../../components/ui/AwaitedRead';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { RunReactionPart } from '../../../components/ui/RunReactionPart';
 import { orgOptionLabel } from '../../../utils/orgFormatters';
 import { formatNumber } from '../../../utils/formatters';
-import { CSV_IMPORT_MAX_COLUMNS } from '@sandforge/shared';
+import { CSV_IMPORT_MAX_COLUMNS, orgDisplayName } from '@sandforge/shared';
 import { CsvPreview } from './CsvPreview';
 import { CsvColumnMapper } from './CsvColumnMapper';
 import { CsvValidationPanel, EXPECTED_KEYS } from './CsvValidationPanel';
@@ -93,7 +94,8 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
   const describeGlobal = useBridgeQuery<{ objects: Array<{ apiName: string; label: string }> }>(
     'seed:describe-global',
     csv.targetOrgId ? { orgId: csv.targetOrgId } : undefined,
-    { skip: !csv.targetOrgId },
+    // Another org's objects are not this one's, read or not.
+    { skip: !csv.targetOrgId, dropOnChange: true },
   );
 
   const currentIndex = STEP_INDEX[csv.step];
@@ -251,8 +253,23 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
             />
 
             {csv.targetOrgId &&
-              (describeGlobal.loading ? (
-                <Skeleton variant="rect" height="40px" />
+              (describeGlobal.loading || describeGlobal.error !== null ? (
+                <>
+                  <AwaitedRead
+                    reading={describeGlobal.loading}
+                    readingText={t('common.readingObjects', {
+                      org: orgDisplayName(
+                        orgs.find((org) => org.id === csv.targetOrgId),
+                        csv.targetOrgId,
+                      ),
+                    })}
+                    error={describeGlobal.error}
+                    errorCode={describeGlobal.errorCode}
+                    onRetry={describeGlobal.refetch}
+                    testId="csv-objects"
+                  />
+                  {describeGlobal.loading && <Skeleton variant="rect" height="40px" />}
+                </>
               ) : (
                 <Select
                   label={t('seed.csv.wizard.selectObject')}

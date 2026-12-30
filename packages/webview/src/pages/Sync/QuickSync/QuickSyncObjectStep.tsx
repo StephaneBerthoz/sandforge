@@ -1,11 +1,14 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { orgDisplayName } from '@sandforge/shared';
 import type { SmartObjectSuggestion, RelationshipSuggestion } from '@sandforge/shared';
+import { AwaitedRead } from '../../../components/ui/AwaitedRead';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Icon } from '../../../components/ui/Icon';
 import { useBridgeQuery } from '../../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
+import { useOrgStore } from '../../../stores/useOrgStore';
 
 /** Props for the QuickSyncObjectStep component. */
 export interface QuickSyncObjectStepProps {
@@ -65,6 +68,11 @@ export const QuickSyncObjectStep: React.FC<QuickSyncObjectStepProps> = ({
     'quicksync:suggest-objects',
     { orgId: sourceOrgId, alreadySelected: selectedObjects },
     { skip: !sourceOrgId },
+  );
+
+  const sourceName = orgDisplayName(
+    useOrgStore((s) => s.orgs).find((org) => org.id === sourceOrgId),
+    sourceOrgId,
   );
 
   // Detect relationships mutation (handler payload: { orgId, objectApiName, alreadySelected })
@@ -148,6 +156,16 @@ export const QuickSyncObjectStep: React.FC<QuickSyncObjectStepProps> = ({
           {t('quickSync.parentsNotRead', { reason: detectRelationships.error })}
         </p>
       )}
+
+      {/* Asked again for each pick, the objects held stay, and it says nothing. */}
+      <AwaitedRead
+        reading={suggestionsQuery.loading && suggestionsQuery.data === null}
+        readingText={t('common.readingObjects', { org: sourceName })}
+        error={suggestionsQuery.loading ? null : suggestionsQuery.error}
+        errorCode={suggestionsQuery.errorCode}
+        onRetry={suggestionsQuery.refetch}
+        testId="quick-sync-objects"
+      />
 
       {/* Suggested objects chips */}
       <div data-testid="quick-sync-suggestions">

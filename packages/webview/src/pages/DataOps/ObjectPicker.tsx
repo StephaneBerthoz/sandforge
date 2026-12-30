@@ -1,7 +1,7 @@
 import React, { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
-import { ErrorBanner } from '../../components/ui/ErrorBanner';
+import { AwaitedRead } from '../../components/ui/AwaitedRead';
 import { Input } from '../../components/ui/Input';
 
 /** Objects listed at once; the filter reaches the others. */
@@ -49,7 +49,12 @@ export const ObjectPicker: React.FC<ObjectPickerProps> = ({
   const objectsQuery = useBridgeQuery<{ objects: OrgObject[] }>(
     'seed:describe-global',
     { orgId },
-    { responseType: 'seed:describe-global:response', errorType: 'seed:error' },
+    {
+      responseType: 'seed:describe-global:response',
+      errorType: 'seed:error',
+      // Another org's objects are not this one's, read or not.
+      dropOnChange: true,
+    },
   );
 
   const objects = useMemo(() => objectsQuery.data?.objects ?? [], [objectsQuery.data]);
@@ -73,18 +78,14 @@ export const ObjectPicker: React.FC<ObjectPickerProps> = ({
   return (
     <fieldset className="flex flex-col gap-2" data-testid={`${testIdPrefix}-objects`}>
       <legend className="mb-1 text-xs font-medium text-text-primary">{legend}</legend>
-      {objectsQuery.error && (
-        <ErrorBanner
-          message={objectsQuery.error}
-          code={objectsQuery.errorCode}
-          data-testid={`${testIdPrefix}-objects-error`}
-        />
-      )}
-      {objectsQuery.loading && (
-        <p role="status" className="text-xs text-text-secondary">
-          {t('dataops.objectPicker.loading')}
-        </p>
-      )}
+      <AwaitedRead
+        reading={objectsQuery.loading}
+        readingText={t('dataops.objectPicker.loading')}
+        error={objectsQuery.error}
+        errorCode={objectsQuery.errorCode}
+        onRetry={objectsQuery.refetch}
+        testId={`${testIdPrefix}-objects`}
+      />
       {objects.length > 0 && (
         <>
           <div className="max-w-xs">

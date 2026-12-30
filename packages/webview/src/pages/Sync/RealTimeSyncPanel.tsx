@@ -5,6 +5,7 @@ import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
+import { AwaitedRead } from '../../components/ui/AwaitedRead';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { CDCSubscriptionPanel } from './CDCSubscriptionPanel';
 import { CDCMetricsDashboard } from './CDCMetricsDashboard';
@@ -91,7 +92,11 @@ export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
   const publishing = useBridgeQuery<{ objects: RealTimePublishingObject[] }>(
     'realtime:objects',
     pair,
-    { skip: pair.sourceOrgId === '' || pair.targetOrgId === '' },
+    {
+      skip: pair.sourceOrgId === '' || pair.targetOrgId === '',
+      // What one org publishes is not what another does, read or not.
+      dropOnChange: true,
+    },
   );
   const published = publishing.data?.objects ?? [];
   const objects = running
@@ -136,18 +141,15 @@ export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
           {t('sync.realtime.pickOrgs')}
         </p>
       )}
-      {publishing.loading && (
-        <p className="text-xs text-text-secondary" data-testid="realtime-objects-loading">
-          {t('sync.realtime.loadingObjects')}
-        </p>
-      )}
-      {publishing.error && (
-        <ErrorBanner
-          message={t('sync.realtime.objectsError', { message: publishing.error })}
-          code={publishing.errorCode}
-          data-testid="realtime-objects-error"
-        />
-      )}
+      <AwaitedRead
+        reading={publishing.loading}
+        readingText={t('sync.realtime.loadingObjects')}
+        error={publishing.error && t('sync.realtime.objectsError', { message: publishing.error })}
+        errorCode={publishing.errorCode}
+        onRetry={publishing.refetch}
+        testId="realtime-objects"
+        readingTestId="realtime-objects-loading"
+      />
       {publishing.data && published.length === 0 && (
         <div
           className="flex flex-col gap-1 text-xs text-text-primary"

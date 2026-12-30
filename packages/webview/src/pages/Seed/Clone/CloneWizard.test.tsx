@@ -21,6 +21,9 @@ const mockExecuteReset = vi.fn();
 
 /** What `seed:clone:describe-source` answers with, once a source is picked. */
 let describedObjects: { objects: Array<{ apiName: string; label: string }> } | null = null;
+/** Whether that answer is awaited, and why it failed. */
+let listingObjects = false;
+let listingFailure: string | null = null;
 /** What `seed:clone:preview` answers with, or how it fails: set by a test, dropped by a reset. */
 let previewAnswer: ClonePreviewResult | null = null;
 let previewFailure: string | null = null;
@@ -61,8 +64,8 @@ vi.mock('../../../hooks/useBridgeMutation', () => ({
       return {
         mutate: mockDescribeMutate,
         data: describedObjects,
-        loading: false,
-        error: null,
+        loading: listingObjects,
+        error: listingFailure,
         reset: mockDescribeReset,
       };
     }
@@ -134,6 +137,8 @@ describe('CloneWizard', () => {
   beforeEach(() => {
     useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' });
     describedObjects = null;
+    listingObjects = false;
+    listingFailure = null;
     previewAnswer = null;
     previewFailure = null;
     executeAnswer = null;
@@ -190,6 +195,43 @@ describe('CloneWizard', () => {
 
     expect(screen.getByTestId('clone-wizard-back')).toBeDefined();
     expect(screen.getByTestId('clone-wizard-next')).toBeDefined();
+  });
+
+  it('says the objects of the source are being read, while Next waits for them', () => {
+    const view = render(<CloneWizard onBack={vi.fn()} />);
+    expect(screen.queryByTestId('clone-objects-reading')).toBeNull();
+
+    fireEvent.change(screen.getByTestId('clone-source-select'), { target: { value: 'org-2' } });
+    listingObjects = true;
+    view.rerender(<CloneWizard onBack={vi.fn()} />);
+
+    expect(screen.getByTestId('clone-objects-reading').textContent).toBe(
+      'Reading the objects of dev2…',
+    );
+    expect(screen.getByTestId('clone-wizard-next').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('says once why the objects of the source could not be read, and reads them again on Retry', () => {
+    const view = render(<CloneWizard onBack={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('clone-source-select'), { target: { value: 'org-2' } });
+    listingFailure = 'ECONNRESET: the connection was closed';
+    view.rerender(<CloneWizard onBack={vi.fn()} />);
+
+    expect(screen.getByTestId('clone-objects-error').textContent).toContain('ECONNRESET');
+    expect(screen.queryByTestId('clone-error')).toBeNull();
+
+    mockDescribeMutate.mockClear();
+    mockDescribeReset.mockImplementationOnce(() => {
+      listingFailure = null;
+    });
+    fireEvent.click(screen.getByTestId('clone-objects-retry'));
+    expect(mockDescribeMutate).toHaveBeenCalledWith({
+      sourceOrgId: 'org-2',
+      targetOrgId: 'org-1',
+    });
+    view.rerender(<CloneWizard onBack={vi.fn()} />);
+    expect(screen.queryByTestId('clone-error')).toBeNull();
+    expect(screen.queryByTestId('clone-objects-error')).toBeNull();
   });
 
   describe('the preview, which goes from one org to the other', () => {

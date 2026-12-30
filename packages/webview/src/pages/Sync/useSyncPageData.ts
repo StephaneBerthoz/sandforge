@@ -157,6 +157,11 @@ export interface SyncPageData {
   runOperationId: string | null;
   /** Whether the objects query is loading. */
   objectsLoading: boolean;
+  /** Why the objects to pick from could not be read, and the code that came with it. */
+  objectsError: string | null;
+  objectsErrorCode: string | null;
+  /** Read the objects to pick from again. */
+  readObjectsAgain: () => void;
   /** Whether the fields mutation is loading. */
   fieldsLoading: boolean;
   /** Error message from any bridge hook. */
@@ -785,7 +790,12 @@ export function useSyncPageData(): SyncPageData {
   const objectsQuery = useBridgeQuery<SyncDescribeGlobalResponse['payload']>(
     'sync:describe-global',
     { orgId: sourceOrgId, ...(targetOrgId ? { targetOrgId } : {}) },
-    { responseType: 'sync:describe-global:response', skip: !sourceOrgId },
+    {
+      responseType: 'sync:describe-global:response',
+      skip: !sourceOrgId,
+      // Another pair's objects are not this one's, read or not.
+      dropOnChange: true,
+    },
   );
 
   // Bridge mutation: fetch field details for an object
@@ -987,6 +997,16 @@ export function useSyncPageData(): SyncPageData {
   const syncProgress = runOperationId !== null ? getProgress(runOperationId) : undefined;
   const overallPercent = syncProgress?.percentage ?? 0;
   const elapsedMs = useElapsedSince(busy ? syncStartedAt : null);
+
+  // Why the objects could not be read goes once they are read again.
+  const objectsFailure = useRef<string | null>(null);
+  useEffect(() => {
+    const before = objectsFailure.current;
+    objectsFailure.current = objectsQuery.error;
+    if (before !== null && objectsQuery.error === null) {
+      setError((shown) => (shown === before ? null : shown));
+    }
+  }, [objectsQuery.error]);
 
   // Show error notifications from bridge hooks
   useEffect(() => {
@@ -1580,6 +1600,9 @@ export function useSyncPageData(): SyncPageData {
     isSimulating,
     runOperationId,
     objectsLoading: objectsQuery.loading,
+    objectsError: objectsQuery.error,
+    objectsErrorCode: objectsQuery.errorCode,
+    readObjectsAgain: objectsQuery.refetch,
     fieldsLoading: fieldsMutation.loading,
     error,
     errorCode:

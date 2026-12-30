@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { orgDisplayName } from '@sandforge/shared';
 import { sendBridgeMessage } from '../../../bridge/sendBridgeMessage';
 import { useOperationCancel } from '../../../hooks/useOperationCancel';
 import { useLatestRef } from '../../../hooks/useLatestRef';
@@ -9,6 +10,7 @@ import { Wizard } from '../../../components/ui/Wizard';
 import type { WizardStep } from '../../../components/ui/Wizard';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { Badge } from '../../../components/ui/Badge';
+import { AwaitedRead } from '../../../components/ui/AwaitedRead';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { AdminCopy } from '../../../components/ui/AdminCopy';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
@@ -179,11 +181,32 @@ export const CloneWizard: React.FC<CloneWizardProps> = ({
     clone.previewResult !== null &&
     clone.executionResult === null;
 
+  // Why the source's objects could not be read is said on the two steps that
+  // wait for them, with the button that reads them again: not above as well.
+  const awaitsSource = clone.step === 'source' || clone.step === 'objects';
+  const sourceErrorInPlace =
+    awaitsSource && clone.sourceError !== null && clone.error === clone.sourceError;
+  const sourceRead = clone.sourceOrgId !== '' && (
+    <AwaitedRead
+      reading={clone.loadingSource}
+      readingText={t('common.readingObjects', {
+        org: orgDisplayName(
+          orgs.find((org) => org.id === clone.sourceOrgId),
+          clone.sourceOrgId,
+        ),
+      })}
+      error={clone.sourceError}
+      errorCode={clone.sourceErrorCode}
+      onRetry={clone.readSourceAgain}
+      testId="clone-objects"
+    />
+  );
+
   return (
     <div className="flex flex-col gap-(--sf-space-3)" data-testid="clone-wizard-container">
       {/* Dismissed, the banner goes and nothing else: it reset the whole
           wizard, the objects picked and the preview with it. */}
-      {clone.error && (
+      {clone.error && !sourceErrorInPlace && (
         <ErrorBanner
           message={clone.error}
           code={null}
@@ -223,19 +246,23 @@ export const CloneWizard: React.FC<CloneWizardProps> = ({
       >
         {/* Step 1: Orgs */}
         {clone.step === 'source' && (
-          <CloneSourcePicker
-            sourceOrgId={clone.sourceOrgId}
-            targetOrgId={targetOrgId}
-            orgs={orgs}
-            onSourceSelected={clone.handleSourceOrgSelected}
-            onTargetSelected={selectTarget}
-            loading={clone.loadingSource}
-          />
+          <>
+            <CloneSourcePicker
+              sourceOrgId={clone.sourceOrgId}
+              targetOrgId={targetOrgId}
+              orgs={orgs}
+              onSourceSelected={clone.handleSourceOrgSelected}
+              onTargetSelected={selectTarget}
+              loading={clone.loadingSource}
+            />
+            {sourceRead && <div className="mt-(--sf-space-2)">{sourceRead}</div>}
+          </>
         )}
 
         {/* Step 2: Select Objects */}
         {clone.step === 'objects' && (
           <>
+            {sourceRead}
             <CloneObjectSelector
               sourceObjects={clone.sourceObjects}
               selectedObjects={clone.selectedObjects}
