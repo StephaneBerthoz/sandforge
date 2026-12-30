@@ -812,6 +812,13 @@ export interface BroughtBackObject {
 const EMAIL_TASK_READS = 2;
 
 /**
+ * The reads, per batch of emails about to be deleted, that tell which of them
+ * a task keeps (`ForgeRunRemoval.emailsOfTasksHeld`): the task each names,
+ * which goes with it, then who changed those tasks last, and when.
+ */
+const EMAIL_HELD_READS = 2;
+
+/**
  * What a rewind's bring back costs (`rewindOrg`): per batch of 200 of an
  * object, the undelete's own three requests, the children the recycle bin
  * holds of the batch read through each of the relationships they come back
@@ -1195,7 +1202,8 @@ function deletesCost(records: number, objectApiName: string | undefined): Cost {
  * deletes: the global describe, its clock and its user; per object, its
  * describe, its records read by id, the reads of what depends on them — each
  * relationship asked once whether anything points through it when the object
- * has more than one batch, then read per batch — and the deletes, as REST
+ * has more than one batch, then read per batch, and of emails the tasks that
+ * go with them ({@link EMAIL_HELD_READS}) — and the deletes, as REST
  * calls of 200 or, past 10,000 records of an object, as the Bulk API jobs the
  * removal sends them in, each with the read of what changed that goes before
  * it (`deletesCost`); before them, an order past Draft set
@@ -1253,6 +1261,10 @@ export function removalCost(
         calls(1, SECONDS_PER_SMALL_CALL),
         calls(batchCount, SECONDS_PER_READ),
         calls(dependentReads, SECONDS_PER_DEPENDENTS_READ),
+        calls(
+          objectApiName === EMAIL_MESSAGE ? batchCount * EMAIL_HELD_READS : 0,
+          SECONDS_PER_READ,
+        ),
         toDraftCost(objectApiName, batchCount, dependentReads),
         deletesCost(records, objectApiName),
       );

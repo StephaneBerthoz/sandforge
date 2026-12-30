@@ -50,7 +50,8 @@ describe('undoLeftLines', () => {
         undeleted: [],
       }),
     ).toEqual([
-      '  Contact 1 — gone already: deleted since the rewind',
+      '  Contact 1 — gone already: with a record this undo deleted, or deleted by someone since ' +
+        'the rewind',
       '  Contact 1 — not visible to this user (neither found nor in the recycle bin)',
       '  Contact 2 — not reached: the undo stopped before them',
       '  not checked, deleted with their parent: ContentNote',

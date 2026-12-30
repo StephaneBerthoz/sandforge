@@ -530,6 +530,13 @@ describe('the bricks, as they send their requests to the org', () => {
     expect(cost(relationshipsOf(describe, { inCheckpoint })) - sent).toBe(2 * (1 + 2));
   });
 
+  it('counts the two reads that tell the emails a task keeps, per batch of them', () => {
+    const of = (objectApiName: string): number =>
+      removalCost([{ objectApiName, records: 250, dependents: 3 }]).apiRequests;
+
+    expect(of('EmailMessage') - of('Case')).toBe(4);
+  });
+
   it('prices the deletes past 10,000 records of an object as the Bulk API jobs the removal sends them in, never as the REST calls of 200 they stand for', () => {
     const cost = removalCost([{ records: 12_000, dependents: 0 }]);
     // 3 for the call; a describe, 60 reads by id, a read of what changed

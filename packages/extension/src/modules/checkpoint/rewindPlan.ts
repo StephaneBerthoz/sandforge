@@ -176,7 +176,13 @@ import {
   type RewindSelectionPlan,
   type RewindUndoCannot,
 } from '@sandforge/shared';
-import { ACCOUNT_CONTACT_RELATION, CONTACT } from '../../core/common/platformRecords.js';
+import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
+import {
+  ACCOUNT_CONTACT_RELATION,
+  CONTACT,
+  EMAIL_MESSAGE,
+  TASK,
+} from '../../core/common/platformRecords.js';
 import { setBackToDraftOf, type RunRemovalOptions } from '../forge/ForgeRunRemoval.js';
 import { orgDateTime } from '../sync/SyncDelta.js';
 import type { SyncRestoreInput } from '../sync/SyncRunRestore.js';
@@ -190,6 +196,8 @@ import {
   type FileLinkClass,
 } from './checkpointFiles.js';
 import { FILE_LINK_OBJECT, FILE_OBJECT, customSettingKeyOf } from './checkpointScope.js';
+import { emailsBeforeTheirTasks } from './broughtBackAlong.js';
+import { emailOfEachTask } from './emailTaskTogether.js';
 import {
   CHECKPOINT_FILE_MODE,
   makePrivateDir,
@@ -1204,13 +1212,28 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
   );
   /** Whether a row's last change after Tr is the rewind's own: by its users, or no later than its stamp. */
   const ownChange = (row: OrgRow): boolean => isOwnChange(row, before, owners, stampOf);
+  /** Whether a row's last change is no later than Tr, or a write of the rewind's own. */
+  const unchangedSince = (row: OrgRow): boolean => {
+    const modified = dateMs(row.LastModifiedDate);
+    const stamp = stampOf.get(String(row.Id).slice(0, 15)) ?? Number.NaN;
+    return modified <= before || modified <= stamp;
+  };
   const idsIn = (fields: readonly string[], row: OrgRow): string[] =>
     fields.flatMap((field) => {
       const parent = row[field];
       return typeof parent === 'string' && RECORD_ID.test(parent) ? [parent] : [];
     });
-  const cascadeOf = (object: CheckpointObject, row: OrgRow): string[] =>
-    idsIn(object.cascadeParents, row);
+  /**
+   * By the key of a task, the email made or brought back since that names it.
+   * No lookup of the task says so, and the org deletes it with that email all
+   * the same: sent after it, the task was gone already, and the rewind said
+   * someone had deleted it.
+   */
+  const emailOf = await emailsMadeSince(input.freshDir, order);
+  const cascadeOf = (object: CheckpointObject, row: OrgRow): string[] => {
+    const email = object.objectApiName === TASK ? emailOf.get(String(row.Id).slice(0, 15)) : null;
+    return [...(email ? [email] : []), ...idsIn(object.cascadeParents, row)];
+  };
   /** The records `row` points at through a lookup that restricts their delete. */
   const restrictOf = (object: CheckpointObject, row: OrgRow): string[] =>
     idsIn(object.restrictParents ?? [], row);
@@ -1418,6 +1441,7 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
         const along =
           created &&
           (dateMs(row.CreatedDate) >= t1 ||
+            (name === TASK && toDelete.has(emailOf.get(row.Id.slice(0, 15)) ?? '')) ||
             (deletingContacts !== undefined && directOf(row, deletingContacts))) &&
           dateMs(row.LastModifiedDate) <= before;
         if (along && input.acceptOutside) alongUnpicked.add(row.Id);
@@ -1483,6 +1507,18 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
     kept.add(id, LEFT_FLAG.changedDuringRewind);
     left.add(ACCOUNT_CONTACT_RELATION, 'changedDuringRewind', id, by);
   }
+  // So is the task of an email it deletes, changed after Tr: the email would
+  // take along what was typed on it.
+  for await (const row of emailOf.size > 0 ? rowsOf(liveSpoolOf(freshDir, TASK)) : []) {
+    const email = emailOf.get(String(row.Id).slice(0, 15));
+    if (email === undefined || !toDelete.has(email) || kept.has(email)) continue;
+    if (!toDelete.has(row.Id) || kept.has(row.Id) || unchangedSince(row) || ownChange(row))
+      continue;
+    const id = idOf(row, liveSpoolOf(freshDir, TASK));
+    kept.add(id, LEFT_FLAG.changedDuringRewind);
+    const by = typeof row.LastModifiedById === 'string' ? row.LastModifiedById : undefined;
+    left.add(TASK, 'changedDuringRewind', id, by);
+  }
   // A record kept holds its parent, and that one its own, as far up as they go:
   // the parent whose delete would take it along, and the record whose delete
   // Salesforce refuses while it is there, as a case's account. Sent all the
@@ -1528,12 +1564,6 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
    * deleted, and what hangs from it goes with it all the same.
    */
   const goes = (id: string): boolean => deleted(id) || goesAlong.has(id);
-  /** Whether a row's last change is no later than Tr, or a write of the rewind's own. */
-  const unchangedSince = (row: OrgRow): boolean => {
-    const modified = dateMs(row.LastModifiedDate);
-    const stamp = stampOf.get(String(row.Id).slice(0, 15)) ?? Number.NaN;
-    return modified <= before || modified <= stamp;
-  };
   /**
    * Per object not picked, the records along whose object a removal sets back
    * to Draft: an order past Draft would keep the parent it goes with.
@@ -1547,7 +1577,7 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
   };
   /** What Salesforce would keep in the bin for good, though it goes with its parent. */
   const stranded = new RecordKeySet();
-  const parentsFirst = [...objects].reverse();
+  const parentsFirst = emailsBeforeTheirTasks([...objects].reverse());
   const beforeParent: RewindPlan['beforeParent'] = [];
   const along: RewindPlan['along'] = [];
   // The relations of the contacts that go with their account the checkpoint
@@ -1688,9 +1718,12 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
       // the contact whatever its dates: brought back from the recycle bin
       // with it since the checkpoint, older than T1, it was sent on its own
       // before it, which Salesforce refuses, and Undo couldn't bring it back.
+      // So does the task of an email with the email.
+      const email = name === TASK ? emailOf.get(id.slice(0, 15)) : undefined;
       const along =
         carriers.length > 0 &&
         (dateMs(row.CreatedDate) >= t1 ||
+          (email !== undefined && goes(email)) ||
           (contactsGoing !== undefined && directOf(row, contactsGoing))) &&
         unchangedSince(row);
       if (along) {
@@ -1738,6 +1771,16 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
         if (limits !== undefined && !isPicked(CONTACT)) {
           leaveFor(name, 'contactKept', id, CONTACT);
         } else left.add(name, 'contactKept', id);
+        continue;
+      }
+      // A relation of an email goes only with the email: Salesforce refuses its
+      // delete while the email is there. That of an email this pass leaves
+      // stays with it, for what keeps the email.
+      if (name === EMAIL_RELATION && kept.has(row.EmailMessageId)) {
+        kept.add(id, LEFT_FLAG.holdsLeft);
+        const needs = keptNeeds.get(String(row.EmailMessageId).slice(0, 15));
+        if (needs !== undefined) leaveFor(name, 'holdsLeft', id, needs);
+        else left.add(name, 'holdsLeft', id);
         continue;
       }
       if (object.undeletable && parents.length === 0) continue;
@@ -2245,6 +2288,23 @@ function directOf(row: OrgRow, contacts: ReadonlyMap<string, string>): boolean {
   if (typeof contactId !== 'string' || typeof accountId !== 'string') return false;
   const account = contacts.get(contactId.slice(0, 15));
   return account !== undefined && account === accountId.slice(0, 15);
+}
+
+/**
+ * The emails the fresh diff names to delete, by the key of the task each
+ * names. None when the checkpoint holds no emails, or no tasks.
+ */
+async function emailsMadeSince(
+  freshDir: string,
+  order: ReadonlyMap<string, number>,
+): Promise<ReadonlyMap<string, string>> {
+  const made = new RecordKeySet();
+  for (const cls of order.has(EMAIL_MESSAGE) && order.has(TASK) ? DELETED : []) {
+    const file = classFileOf(freshDir, EMAIL_MESSAGE, cls);
+    for await (const row of rowsOf(file)) made.add(idOf(row, file));
+  }
+  if (made.size === 0) return new Map();
+  return emailOfEachTask(rowsOf(liveSpoolOf(freshDir, EMAIL_MESSAGE)), (id) => made.has(id));
 }
 
 /**

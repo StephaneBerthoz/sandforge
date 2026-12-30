@@ -299,6 +299,37 @@ export function anEmail(org: RewindTestOrg, { on = kase(1), people = 2 }: TheEma
   );
 }
 
+/** A colleague sends an email to a contact, on no record: its relation and its task come with it. */
+export function sendsAnEmail(org: RewindTestOrg): void {
+  const by = { CreatedById: COLLEAGUE, LastModifiedById: COLLEAGUE };
+  org.add('Task', {
+    ...by,
+    Id: task(3),
+    TaskSubtype: 'Email',
+    WhoId: contact(1),
+    WhatId: null,
+    Subject: 'Email: Another',
+    Status: 'Completed',
+  });
+  org.add(EMAIL, {
+    ...by,
+    Id: email(2),
+    Subject: 'Another',
+    ToAddress: 'one@example.com',
+    ParentId: null,
+    RelatedToId: null,
+    ActivityId: task(3),
+  });
+  org.add(RELATION, {
+    Id: relation(9),
+    EmailMessageId: email(2),
+    RelationType: 'ToAddress',
+    RelationAddress: 'one@example.com',
+    RelationId: contact(1),
+    CreatedById: COLLEAGUE,
+  });
+}
+
 /** Delete the records of `objects` as a colleague, then empty them from the recycle bin. */
 export function goneForGood(t: Taken, objects: readonly string[]): void {
   const records = objects.flatMap((name) => t.org.all(name).map(({ Id }) => [name, Id] as const));

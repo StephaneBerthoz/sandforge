@@ -133,6 +133,7 @@ import {
 } from './relationsGivenBack.js';
 import type { DatesOfRemoval } from './movedDates.js';
 import { postedWithRunsWrite } from './sweepPlatformRows.js';
+import { TasksGoneWithEmails } from './tasksGoneWithEmails.js';
 import { heldByRefusedOf, heldForRefusals } from './heldByRefusals.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 import { unansweredByRecord, type StatusUnanswered } from './statusSent.js';
@@ -4406,7 +4407,7 @@ async function removeCandidates(
       const place = hooks.placeOf?.get(key);
       if (place !== undefined) removal.goneAt.add(place);
       else removal.goneLater.add(key);
-      if (result.kind === 'deleted') {
+      if (dependents.emailTasks.deletedByIt(objectApiName, id, result.kind === 'deleted')) {
         removal.result.deleted++;
         if (place === undefined) removal.deletedLater.add(key);
         for (const file of files.get(key) ?? []) {
@@ -5660,6 +5661,8 @@ class DependentsCheck {
    * with, by key: what hangs from it is read against that one's part.
    */
   private readonly goesWith = new Map<string, string>();
+  /** The removal's tasks its emails name, which the org deletes with them. */
+  readonly emailTasks = new TasksGoneWithEmails();
 
   constructor(
     private readonly org: ReadsOrg,
@@ -5813,6 +5816,7 @@ class DependentsCheck {
     // What goes along is read for what stays under it alone: the rules below
     // are the removal's own records'.
     if (below > 0) return verdict;
+    if (objectApiName === EMAIL_MESSAGE) await this.emailsOfTasksHeld(candidates, verdict);
     await this.lockedPastDraft(objectApiName, candidates, verdict);
     if (isPricebookEntry(objectApiName)) await this.standardPricesHeld(candidates, verdict);
     if (objectApiName === SELLING_MODEL_OPTION_OBJECT) {
@@ -5821,7 +5825,6 @@ class DependentsCheck {
     // A rewind's plan read below what it deletes already, and its estimate
     // prices the reads its removal sends: see `alongAccepted`.
     if (this.context.alongAccepted !== true) {
-      if (objectApiName === EMAIL_MESSAGE) await this.emailsOfTasksHeld(candidates, verdict);
       await this.automationHeldBelow(mayBeAutomation, verdict);
     }
     const byAutomation = await this.byAutomationOnly(
@@ -6869,7 +6872,9 @@ class DependentsCheck {
       const emails = await readRecordsById(this.org, EMAIL_MESSAGE, [EMAIL_TASK_FIELD], candidates);
       const emailOf = new Map<string, string>();
       for (const { Id: email, [EMAIL_TASK_FIELD]: task } of emails) {
-        if (typeof email === 'string' && typeof task === 'string') emailOf.set(task, email);
+        if (typeof email !== 'string' || typeof task !== 'string') continue;
+        emailOf.set(task, email);
+        if (this.context.runRecords.has(recordKey(task))) this.emailTasks.names(email, task);
       }
       if (emailOf.size === 0) return;
       const rows = await readRecordsById(this.org, TASK, LAST_CHANGE_COLUMNS, [...emailOf.keys()]);

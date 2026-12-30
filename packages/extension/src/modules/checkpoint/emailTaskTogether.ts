@@ -104,6 +104,22 @@ export async function tasksBackWith(
   }
 }
 
+/**
+ * By the key of the task each names, the emails among `rows` that `taken`
+ * takes: what the org deletes each of those tasks with.
+ */
+export async function emailOfEachTask(
+  rows: AsyncIterable<Row>,
+  taken: (email: string) => boolean,
+): Promise<Map<string, string>> {
+  const emails = new Map<string, string>();
+  for await (const row of rows) {
+    for (const { id, email } of namedBy([row]))
+      if (taken(email)) emails.set(id.slice(0, 15), email);
+  }
+  return emails;
+}
+
 /** How far apart, at most, the org dates two records one delete took: it dates to the second. */
 const ONE_DELETE_MS = 1_000;
 

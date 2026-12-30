@@ -15,6 +15,11 @@ import { linesOf } from './undoLeftLines.js';
 
 const NOT_REACHED = 'the rewind stopped before them';
 
+/** The org answers so of what went with a record deleted just before it: not that someone had deleted it. */
+const GONE_ALREADY =
+  'to delete, gone already: with a record this rewind deleted, or deleted by someone since the ' +
+  'preview';
+
 /** Of the records it was to delete, those it kept for what hangs from them, by why. */
 function heldLines(object: RewindResult['deleted'][number]): string[] {
   const { objectApiName, keptDependents, heldBy, heldByRefused = 0, refusedHolders = [] } = object;
@@ -38,9 +43,7 @@ export function rewindLeftLines(
 ): string[] {
   const { status, deleted, restored, undeleted, recreated = [] } = result;
   const gone = deleted.flatMap((object) =>
-    linesOf(object.objectApiName, [
-      [object.alreadyGone, 'to delete, gone already: deleted since the preview'],
-    ]),
+    linesOf(object.objectApiName, [[object.alreadyGone, GONE_ALREADY]]),
   );
   if (status !== 'cancelled') return gone;
   // Those of a duplicate record set are said apart, stopped or not.

@@ -653,6 +653,8 @@ interface PendingUndo {
    * deleted on its own — but a contact's direct relation ({@link relation}).
    */
   goesAlong: boolean;
+  /** Whether nobody changed it in the second the read began in or since. */
+  unchanged: boolean;
   /** Whether Salesforce undeletes it on its own. */
   undeletable: boolean;
   /**
@@ -674,6 +676,8 @@ interface Told {
   pending: PendingUndo[];
   /** Of the contacts to delete, by key, the account each names: which relation is the direct one. */
   accounts?: ReadonlyMap<string, string>;
+  /** Of the emails to delete, by the key of the task each names, the email's own. */
+  emailOfTask?: ReadonlyMap<string, string>;
 }
 
 /** What one object's diff came to: what a rewind would do, or why it could not be read. */
@@ -1678,6 +1682,7 @@ async function diffObject(
   const people = new People(context.activeFrom);
   const pending: PendingUndo[] = [];
   const accounts = new Map<string, string>();
+  const emailOfTask = new Map<string, string>();
 
   try {
     const index = await SnapshotIndex.read(folder, checkpoint.snapshotId, objectApiName);
@@ -1798,6 +1803,9 @@ async function diffObject(
       const goesAlong = unchanged && dateMs(row.CreatedDate) >= t1;
       const account = objectApiName === CONTACT && live ? keyOf(row.AccountId) : undefined;
       if (account !== undefined) accounts.set(key, account);
+      const task =
+        objectApiName === EMAIL_MESSAGE && live ? keyOf(row[EMAIL_TASK_FIELD]) : undefined;
+      if (task !== undefined) emailOfTask.set(task, key);
       const contact = keyOf(row.ContactId);
       const of = keyOf(row.AccountId);
       const relation =
@@ -1807,12 +1815,15 @@ async function diffObject(
       // Of an object that comes back on its own, only what hangs from or
       // points at a record is counted: it may go with that record, or be
       // deleted before it. The rest is sent, and Undo brings it back alone.
-      if (object.undeletable && parents.length + restricts.length === 0) return;
+      // So is every task: the email that names it, told at its own turn, takes it along.
+      const linked = parents.length + restricts.length > 0 || objectApiName === TASK;
+      if (object.undeletable && !linked) return;
       pending.push({
         id,
         parents,
         restricts,
         goesAlong,
+        unchanged,
         undeletable: object.undeletable,
         ...(relation ? { relation } : {}),
       });
@@ -2155,7 +2166,13 @@ async function diffObject(
       ...(fieldsNow.drift ? { schemaDrift: fieldsNow.drift } : {}),
       notCompared,
     };
-    return { told: { diff, people, pending, ...(accounts.size > 0 ? { accounts } : {}) } };
+    return {
+      told: {
+        ...{ diff, people, pending },
+        ...(accounts.size > 0 ? { accounts } : {}),
+        ...(emailOfTask.size > 0 ? { emailOfTask } : {}),
+      },
+    };
   } catch (err: unknown) {
     for (const held of spools.values()) await held.discard();
     if (err instanceof OrgReadStopped) throw err;
@@ -2390,12 +2407,29 @@ async function unseenUnder(
 const OUT_OF_SIGHT_FIRST: ReadonlySet<string> = new Set(['Event', 'Task']);
 
 /**
+ * Name beside each task to delete the email to delete that names it: the org
+ * deletes it with that email, whatever the task's dates, unless it changed in
+ * the second the read began in or since. No relationship of either says so.
+ */
+function besideTheirEmails(told: readonly Told[]): void {
+  const emailOf = new Map(told.flatMap(({ emailOfTask }) => [...(emailOfTask ?? [])]));
+  const tasks = told.find(({ diff }) => diff.objectApiName === TASK);
+  for (const task of emailOf.size > 0 ? (tasks?.pending ?? []) : []) {
+    const email = emailOf.get(task.id.slice(0, 15));
+    if (email === undefined) continue;
+    task.parents.unshift(email);
+    task.goesAlong ||= task.unchanged;
+  }
+}
+
+/**
  * Of the records to delete, per object, those that go with a parent the first
  * pass deletes too, never sent on their own; and those Undo couldn't bring
  * back, written to the preview's folder, with why (`RewindUndoCannotReason`):
  *
  * - one whose parent the first pass deletes too, which the deletion takes
- *   along, goes with it, and comes back with it;
+ *   along, goes with it, and comes back with it; so does the task an email it
+ *   deletes names ({@link besideTheirEmails});
  * - one the first pass deletes on its own before a record it points at that
  *   it deletes next stays in the bin for good: one whose lookup restricts that
  *   record's delete, which cannot go first — a case's account, live — and one
@@ -2427,6 +2461,7 @@ async function withParentOf(
   told: readonly Told[],
   outside: readonly OutsideRelation[],
 ): Promise<Pick<RewindDiff, 'undoCannot'> & Required<Pick<RewindDiff, 'withParentDeleted'>>> {
+  besideTheirEmails(told);
   const wanted = new Set(
     told.flatMap(({ pending }) =>
       pending.flatMap(({ parents, restricts }) => [...parents, ...restricts]),

@@ -69,7 +69,10 @@ describe('rewindLeftLines', () => {
         restored: [],
         undeleted: [],
       }),
-    ).toEqual(['  Contact 1 — to delete, gone already: deleted since the preview']);
+    ).toEqual([
+      '  Contact 1 — to delete, gone already: with a record this rewind deleted, or deleted by ' +
+        'someone since the preview',
+    ]);
   });
 
   it('leaves the duplicate record sets it kept to the line that says them', () => {

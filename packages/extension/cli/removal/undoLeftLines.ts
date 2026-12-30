@@ -22,11 +22,15 @@ export const linesOf = (objectApiName: string, counts: readonly Counted[]): stri
 
 const NOT_REACHED = 'not reached: the undo stopped before them';
 
+/** The org answers so of what went with a record deleted just before it: not that someone had deleted it. */
+const GONE_ALREADY =
+  'gone already: with a record this undo deleted, or deleted by someone since the rewind';
+
 /** Of what the undo was to send back to the recycle bin, what it says beside its totals. */
 function deletedLines(object: ForgeUndoObjectResult): string[] {
   return [
     ...linesOf(object.objectApiName, [
-      [object.alreadyGone, 'gone already: deleted since the rewind'],
+      [object.alreadyGone, GONE_ALREADY],
       [object.notVisible, `not visible to this user (${notVisibleWhy(object)})`],
       [object.acceptedGone, 'found nowhere, settled as gone at your word'],
       [
