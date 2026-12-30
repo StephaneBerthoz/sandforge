@@ -802,7 +802,8 @@ export class RealtimeHandler implements DomainHandler {
       const deletions = new SessionDeletions({
         target,
         objects: plans.filter((plan) => plan.applyDeletes).map((plan) => plan.objectApiName),
-        ...(run ? run.deletions(noting) : { write: noting }),
+        ...(run ? { ...run.deletions(noting), user: () => run.user() } : { write: noting }),
+        ownWrites,
         note: (notes) => session.sayDeletions(notes),
         say: this.say,
       });

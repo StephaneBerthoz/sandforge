@@ -2457,7 +2457,7 @@
     "realtime": {
       "title": "Sync em tempo real",
       "conflictsTitle": "Conflitos",
-      "conflictsHint": "As alterações que a replicação em tempo real reteve para uma decisão, campo a campo. Se alguém editar um desses campos no destino antes que sua decisão seja gravada, ela não grava nada e a alteração volta para cá com o que o registro contém agora. Uma execução do Sync resolve o que encontra pela escolha feita na primeira etapa e não retém nada aqui.",
+      "conflictsHint": "As alterações que a replicação em tempo real reteve para uma decisão, campo a campo. Se alguém editar um desses campos, ou um registro a excluir, no destino antes que sua decisão seja gravada, ela não grava nada e a alteração volta para cá com o que o registro contém agora. Uma execução do Sync resolve o que encontra pela escolha feita na primeira etapa e não retém nada aqui.",
       "start": "Iniciar",
       "stop": "Parar",
       "metrics": "Métricas",

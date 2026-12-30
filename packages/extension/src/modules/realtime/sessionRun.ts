@@ -120,6 +120,8 @@ export interface SessionRun {
     objectApiName: string,
     pairs: ReadonlyArray<readonly [source: string, copy: string]>,
   ): void;
+  /** The user it writes as, once the target says: undefined when it does not. */
+  user(): Promise<string | undefined>;
   /** Whether its end is written, or on its way: nothing it writes after is the session's own. */
   readonly ended: boolean;
   /**
@@ -164,7 +166,9 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
       : {}),
   });
   // Asked as the session opens, and waited for by nothing.
-  if (deps.identity) keepRunUser(recorder, deps.identity, `realtime ${deps.sessionId}`);
+  const user = deps.identity
+    ? keepRunUser(recorder, deps.identity, `realtime ${deps.sessionId}`)
+    : async (): Promise<undefined> => undefined;
   if (deps.clocked) keepOrgClock(recorder, deps.clocked, `realtime ${deps.sessionId}`);
   const backup = deps.backups
     ? storeOverwriteBackup({
@@ -227,6 +231,7 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
   let ending: Promise<string | undefined> | undefined;
   return {
     runId: deps.sessionId,
+    user,
     calls: syncWriterCalls(recorder, keeper),
     write: (inner) => (config, records, contactPoints, leaves) =>
       inTurn(async () => {

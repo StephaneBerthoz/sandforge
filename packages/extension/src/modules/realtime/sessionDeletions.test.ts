@@ -163,6 +163,31 @@ describe('SessionDeletions', () => {
     ]);
   });
 
+  it('leaves an account someone edited since it was read, and deletes its contact on its own', async () => {
+    const { org, deletions, sent } = deleting(['Account', 'Contact']);
+    const read = Date.parse('2026-10-13T09:00:00.000Z');
+    const edited = '2026-10-13T09:00:04.000Z';
+    for (const id of [A1, A2]) org.touch('Account', id, '2026-10-13T09:00:00.000Z');
+    org.touch('Contact', C1, '2026-10-13T09:00:00.000Z');
+    org.touch('Account', A1, edited);
+
+    const { answerOf, editedAt } = await deletions.send(
+      new Map([
+        ['Account', [A1, A2]],
+        ['Contact', [C1]],
+      ]),
+      new Map([A1, A2, C1].map((id) => [id, read])),
+    );
+
+    expect(sent()).toEqual([`Account ${A2}`, `Contact ${C1}`]);
+    expect([A1, A2, C1].map((id) => answerOf(id).success)).toEqual([false, true, true]);
+    expect([A1, A2, C1].map((id) => editedAt(id))).toEqual([
+      Date.parse(edited),
+      undefined,
+      undefined,
+    ]);
+  });
+
   it('gives the target’s refusal of a record it keeps', async () => {
     const { org, deletions } = deleting();
     org.add('Case', { Id: K1, AccountId: A1 });

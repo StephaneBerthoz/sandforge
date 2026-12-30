@@ -500,6 +500,101 @@ describe('RealtimeHandler: what someone types between the reading of a record an
     ]);
   });
 
+  describe('in a record the source deleted, once the session read it', () => {
+    /** The source's record is in its recycle bin, where the session reads its key. */
+    const deletes = (session: Awaited<ReturnType<typeof running>>): Promise<void> =>
+      session.hears('DELETE', {});
+    const deleted = (target: DatedOrg): Row[][] =>
+      target.calls.filter(({ call }) => call === 'delete').map(({ rows }) => rows);
+
+    it.each(['target_wins', 'newest_wins', 'merge'] as const)(
+      'keeps the record under %s, and the deletion is said not written',
+      async (strategy) => {
+        const session = await running(strategy);
+        typedAfter(session.target, SETTLED_FROM, TARGET_LEAD, { Phone: '0999' });
+
+        await deletes(session);
+
+        expect(session.target.held(TARGET_LEAD)).toMatchObject({ Phone: '0999' });
+        expect(deleted(session.target)).toEqual([]);
+        expect(session.outcomes()).toEqual(['kept-target']);
+      },
+    );
+
+    it('has the deletion held for a decision under manual', async () => {
+      const session = await running('manual');
+      typedAfter(session.target, SETTLED_FROM, TARGET_LEAD, { Phone: '0999' });
+
+      await deletes(session);
+
+      expect(deleted(session.target)).toEqual([]);
+      expect(session.outcomes()).toEqual(['held']);
+      expect(session.said('realtime:conflict')).toEqual([
+        expect.objectContaining({
+          recordIds: [SOURCE_LEAD],
+          changeType: 'DELETE',
+          targetLastModified: '2026-09-23T10:00:05.000Z',
+        }),
+      ]);
+    });
+
+    it('goes with the record when the source wins', async () => {
+      const session = await running('source_wins');
+      typedAfter(session.target, SETTLED_FROM, TARGET_LEAD, { Phone: '0999' });
+
+      await deletes(session);
+
+      expect(deleted(session.target)).toEqual([[{ Id: TARGET_LEAD }]]);
+      expect(session.outcomes()).toEqual(['applied']);
+    });
+
+    it('is no reason to keep a record nobody edited', async () => {
+      const session = await running('target_wins');
+
+      await deletes(session);
+
+      expect(session.target.rows.size).toBe(0);
+      expect(session.outcomes()).toEqual(['applied']);
+    });
+
+    it('has the decision to delete it delete nothing, then what it was decided on again', async () => {
+      const session = await running('manual', {
+        held: [
+          {
+            Id: TARGET_LEAD,
+            Ext__c: 'K1',
+            Phone: '0999',
+            LastModifiedDate: new Date(HEARD - 1_500).toISOString(),
+            LastModifiedById: COLLEAGUE,
+          },
+        ],
+      });
+      await deletes(session);
+      expect(session.outcomes()).toEqual(['held']);
+      await vi.advanceTimersByTimeAsync(60_000);
+      session.target.edit(TARGET_LEAD, { Phone: '0888' });
+
+      const answer = session.decides(`Lead:${SOURCE_LEAD}:1`, 'source_wins');
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      expect(await answer).toMatchObject({
+        success: false,
+        error: expect.stringMatching(/^Someone edited the record in the target after the change/),
+      });
+      expect(session.target.held(TARGET_LEAD)).toMatchObject({ Phone: '0888' });
+      expect(session.said('realtime:conflict').at(-1)).toMatchObject({
+        recordIds: [SOURCE_LEAD],
+        targetLastModified: '2026-09-23T10:01:08.000Z',
+      });
+
+      const again = session.decides(`Lead:${SOURCE_LEAD}:1`, 'source_wins');
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      expect(await again).toMatchObject({ success: true });
+      expect(session.target.rows.size).toBe(0);
+    });
+  });
+
   describe('and the decision on a change held for it', () => {
     const conflictId = `Lead:${SOURCE_LEAD}:1`;
     /** A change of the phone and the company held for a decision, the target's phone typed since. */

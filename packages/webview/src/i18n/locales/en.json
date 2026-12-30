@@ -2457,7 +2457,7 @@
     "realtime": {
       "title": "Real-Time Sync",
       "conflictsTitle": "Conflicts",
-      "conflictsHint": "The changes real-time replication held for a decision, field by field. If someone edits one of those fields in the target before your decision is written, it writes nothing and the change comes back here with what the record holds now. A Sync run settles what it finds by the choice made on its first step, and holds nothing here.",
+      "conflictsHint": "The changes real-time replication held for a decision, field by field. If someone edits one of those fields, or a record to be deleted, in the target before your decision is written, it writes nothing and the change comes back here with what the record holds now. A Sync run settles what it finds by the choice made on its first step, and holds nothing here.",
       "start": "Start",
       "stop": "Stop",
       "metrics": "Metrics",

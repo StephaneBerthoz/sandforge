@@ -1173,6 +1173,7 @@ describe('RealtimeApplier — deletions', () => {
     const settled = await found.settle({
       any: false,
       answerOf: () => ({ success: false, errors: [] }),
+      editedAt: () => undefined,
     });
     expect(settled.results).toEqual([{ outcome: 'deletes-off' }]);
   });

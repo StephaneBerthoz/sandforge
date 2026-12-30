@@ -515,10 +515,23 @@ Before execution, the Review step shows:
   itself: a creation carries no date. Under every strategy but source wins, a
   record deleted in the target meanwhile is not made again, and the change says
   so.
+- **A record edited before its deletion** -- Right before each call that deletes,
+  the session reads again when its records were last edited. One someone edited
+  since the session found it stays in the target: the same strategy decides
+  again, target wins, newest wins and merge keeping the record, manual holding
+  the deletion under Conflicts, source wins deleting it all the same. The org
+  holds a delete to no date: an edit made in the instant between that reading
+  and the call goes with its record, which the removal of the session brings
+  back from the recycle bin with what was typed. A record deleted with the one
+  it hangs from goes with it, whoever edited it. The platform dates a record
+  anew as what hangs from it is deleted: once a call has deleted something, a
+  date left by the session's own user is not taken for an edit. When the target
+  would not say the dates, the records are not deleted, and the change says why.
 - **A held change edited again** -- A decision is taken on what Conflicts shows.
   When someone gives a field it writes another value in the target before it is
-  written, the decision writes nothing, a notification says so, and the change
-  is shown again with what the record holds now, to be decided again.
+  written, or edits a record to be deleted, the decision writes nothing, a
+  notification says so, and the change is shown again with what the record holds
+  now, to be decided again.
 - **Its own writes** -- Every write of a session announces itself to the org
   as the `SandForgeRealtime` client, and the org records that in the change it
   causes. Such a change is shown as written by the session and never applied

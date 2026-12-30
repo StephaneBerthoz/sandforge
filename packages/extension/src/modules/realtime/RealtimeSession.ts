@@ -652,6 +652,7 @@ export class RealtimeSession {
     if (!carrier) return;
     const sent = await carrier.send(
       new Map(found.map(({ part, deletions }) => [part.objectApiName, deletions.ids])),
+      new Map(found.flatMap(({ deletions }) => [...deletions.readAt])),
     );
     for (const { part, applier, deletions } of found) {
       await settle(part, applier, () => deletions.settle(sent));

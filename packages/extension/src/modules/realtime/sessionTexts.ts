@@ -120,6 +120,9 @@ export const SESSION_TEXTS = {
   changedEachTime:
     'The target record changed again each time it was about to be written, so it was left as it ' +
     'is. A later change of the record is written as it comes; a Sync run brings this one.',
+  unreadBeforeDeleted:
+    'The record was not deleted: the target would not say whether someone had edited it since it ' +
+    'was read ({reason}). Delete it in the target yourself if it is to go.',
   noKeyField: '{object} has no field {field} in the target org.',
   severalFound: '{count} records of {object} in the target have {field} = {key}.',
   keyAnonymized:

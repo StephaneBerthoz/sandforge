@@ -310,6 +310,8 @@ export interface Applied {
 export interface FoundDeletions {
   /** The records to delete. */
   ids: string[];
+  /** When those to leave in the target if someone edits them meanwhile had last been edited. */
+  readAt: ReadonlyMap<string, number>;
   /** What they came to, once the target answered of each. */
   settle(sent: DeletionsSent): Promise<Applied>;
 }
@@ -329,7 +331,15 @@ interface Ledger {
 
 /** The records found of some deletions. */
 interface DeletionsFound {
-  toDelete: Array<{ change: Change; targetId: string }>;
+  toDelete: Array<{
+    change: Change;
+    targetId: string;
+    /**
+     * When it had last been edited, and what the change comes to if someone
+     * edits it before its delete goes; absent when it is deleted all the same.
+     */
+    unlessEdited?: { readAt: number; otherwise: (lastModified: string) => void };
+  }>;
   /**
    * Those not to send on their own, each with what it is told if the target
    * still holds it once the others went: one deleted with the record it hangs
@@ -456,7 +466,7 @@ export class RealtimeApplier {
           await this.applyUpserts(changes, report, ledger.held, ledger.written);
         } else {
           const found = await this.findDeletions(changes, report, ledger);
-          const sent = await this.carrier.send(this.wantedOf(found));
+          const sent = await this.carrier.send(this.wantedOf(found), readAtOf(found));
           await this.settleDeletions(found, sent, report, ledger);
         }
       } catch (err: unknown) {
@@ -485,6 +495,7 @@ export class RealtimeApplier {
     const found = await this.findDeletions(changes, report, ledger);
     return {
       ids: this.wantedOf(found).get(this.plan.objectApiName) ?? [],
+      readAt: readAtOf(found),
       settle: async (sent) => {
         await this.settleDeletions(found, sent, report, ledger);
         return appliedOf(ledger);
@@ -597,8 +608,16 @@ export class RealtimeApplier {
     try {
       if (change.kind === 'delete') {
         const { objectApiName } = this.plan;
-        const sent = await this.carrier.send(new Map([[objectApiName, [change.targetId]]]));
-        const outcome = sent.answerOf(change.targetId);
+        const { targetId } = change;
+        const shownAt = parseSalesforceDate(change.targetLastModified);
+        const sent = await this.carrier.send(
+          new Map([[objectApiName, [targetId]]]),
+          // An epoch is a date the target did not say: nothing to compare with.
+          new Map(shownAt ? [[targetId, shownAt]] : []),
+        );
+        const outcome = sent.answerOf(targetId);
+        const since = outcome.success ? undefined : sent.editedAt(targetId);
+        if (since !== undefined) return this.editedSinceShown({}, new Date(since).toISOString());
         return outcome.success
           ? { success: true, resolvedValues: { Id: change.targetId } }
           : {
@@ -626,15 +645,10 @@ export class RealtimeApplier {
       const since = late.of(decided)?.held;
       if (since) {
         const shown = Object.keys(change.targetValues).filter((field) => field in since);
-        return {
-          success: false,
-          resolvedValues: {},
-          error: this.say(SESSION_TEXTS.editedSinceShown),
-          now: {
-            targetValues: Object.fromEntries(shown.map((field) => [field, since[field] ?? null])),
-            targetLastModified: editedAt(since),
-          },
-        };
+        return this.editedSinceShown(
+          Object.fromEntries(shown.map((field) => [field, since[field] ?? null])),
+          editedAt(since),
+        );
       }
       if (!outcome.success) {
         return {
@@ -661,6 +675,19 @@ export class RealtimeApplier {
     } catch (err: unknown) {
       return { success: false, resolvedValues: {}, error: extractErrorMessage(err) };
     }
+  }
+
+  /** A decision that wrote nothing over an edit made since the page showed the record, and what it holds now. */
+  private editedSinceShown(
+    targetValues: Record<string, unknown>,
+    targetLastModified: string,
+  ): Resolution {
+    return {
+      success: false,
+      resolvedValues: {},
+      error: this.say(SESSION_TEXTS.editedSinceShown),
+      now: { targetValues, targetLastModified },
+    };
   }
 
   /** The values a resolution writes, without the key; `null` when it writes nothing. */
@@ -1163,17 +1190,22 @@ export class RealtimeApplier {
         edited !== null &&
         edited > change.commitTimestamp &&
         !this.deps.ownWrites.wrote(targetId, edited);
-      if (!collides || this.deps.conflictStrategy === 'source_wins') {
+      if (this.deps.conflictStrategy === 'source_wins') {
         found.toDelete.push({ change, targetId });
         continue;
       }
-      const otherwise = (): void => {
+      const otherwise = (lastModified = row['LastModifiedDate']): void => {
         if (this.deps.conflictStrategy === 'manual') {
-          held.push(this.held(change, 'delete', { [this.plan.keyField]: key }, row));
+          const now = { ...row, LastModifiedDate: lastModified };
+          held.push(this.held(change, 'delete', { [this.plan.keyField]: key }, now));
           report(change, { outcome: 'held' });
         } else report(change, { outcome: 'kept-target' });
       };
-      found.keptBy.push({ change, targetId, otherwise });
+      if (collides) found.keptBy.push({ change, targetId, otherwise: () => otherwise() });
+      else {
+        const unlessEdited = edited === null ? undefined : { readAt: edited, otherwise };
+        found.toDelete.push({ change, targetId, ...(unlessEdited ? { unlessEdited } : {}) });
+      }
     }
     return found;
   }
@@ -1187,14 +1219,19 @@ export class RealtimeApplier {
   /** Report what the target answered of the records found, once every deletion went. */
   private async settleDeletions(
     { toDelete, keptBy }: DeletionsFound,
-    { answerOf, any }: DeletionsSent,
+    { answerOf, editedAt, any }: DeletionsSent,
     report: (change: Change, result: ItemResult) => void,
     { written }: Ledger,
   ): Promise<void> {
     const gone = ({ recordId, replayId }: Change): void =>
       void written.push({ recordId, replayId });
-    for (const { change, targetId } of toDelete) {
+    for (const { change, targetId, unlessEdited } of toDelete) {
       const { success, errors } = answerOf(targetId);
+      const since = success ? undefined : editedAt(targetId);
+      if (unlessEdited && since !== undefined) {
+        unlessEdited.otherwise(new Date(since).toISOString());
+        continue;
+      }
       if (success) gone(change);
       report(
         change,
@@ -1558,6 +1595,15 @@ export class RealtimeApplier {
       }
     }
   }
+}
+
+/** When the records to leave in the target if someone edits them meanwhile had last been edited, by Id. */
+function readAtOf({ toDelete }: DeletionsFound): Map<string, number> {
+  return new Map(
+    toDelete.flatMap(({ targetId, unlessEdited }) =>
+      unlessEdited ? [[targetId, unlessEdited.readAt] as const] : [],
+    ),
+  );
 }
 
 /** When a record was last edited, ISO. */

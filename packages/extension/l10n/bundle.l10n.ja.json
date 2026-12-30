@@ -427,6 +427,7 @@
   "the record it names is not in the target": "参照先のレコードがターゲットにありません",
   "The target answered nothing.": "ターゲットから応答がありませんでした。",
   "The target record changed again each time it was about to be written, so it was left as it is. A later change of the record is written as it comes; a Sync run brings this one.": "書き込もうとするたびにターゲットのレコードが再び変更されたため、そのまま残しました。このレコードの後の変更は届いたときに書き込まれます。この変更は Sync の実行で反映できます。",
+  "The record was not deleted: the target would not say whether someone had edited it since it was read ({reason}). Delete it in the target yourself if it is to go.": "レコードは削除されませんでした。読み取り後に誰かが編集したかどうかをターゲットが返しませんでした ({reason})。削除すべき場合は、ターゲットでご自身で削除してください。",
   "The target answered nothing for this record.": "このレコードについて、ターゲットから応答がありませんでした。",
   "{object} has no field {field} in the target org.": "ターゲット組織の {object} に項目 {field} がありません。",
   "A Sync run or an earlier session copied this record and anonymized its {field}, left it out, or made the email or phone number it holds unreachable, and the session finds the record by it: written, the change would make a second {object} record. Match {object} by an external id no run changes or leaves out, or delete what that run or session created, in History on the Sync page or under Earlier sessions below.": "同期の実行または以前のセッションがこのレコードをコピーし、{field} を匿名化したか、書き込まなかったか、その中のメールアドレスまたは電話番号を誰にも届かないものにしました。セッションはこの項目でレコードを探すため、この変更を書き込むと、2 件目の {object} レコードができてしまいます。どの実行も変更せず、省きもしない外部 ID で {object} を照合するか、その実行またはセッションが作成したものを、同期ページの「履歴」か、下の「以前のセッション」で削除してください。",

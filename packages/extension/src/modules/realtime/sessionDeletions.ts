@@ -22,7 +22,8 @@ import {
 } from '../sync/deletionsCarried.js';
 import { DeletionsGone } from '../sync/deletionTies.js';
 import { targetWriteFieldsOf } from '../sync/targetWriteFields.js';
-import type { OrgReader, TargetWrite } from './RealtimeApplier.js';
+import { LateDeletions, type LateDeletionsDeps } from './lateDeletions.js';
+import type { OrgReader, OwnWriteLedger, TargetWrite } from './RealtimeApplier.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
 
 /** Most records an sObject Collections call takes. */
@@ -46,6 +47,9 @@ export interface SessionDeletionsDeps {
    * each send alone.
    */
   objects?: readonly string[];
+  /** The user the session writes as, and its own writes: no change of theirs is someone's edit ({@link LateDeletions}). */
+  user?: LateDeletionsDeps['user'];
+  ownWrites?: Pick<OwnWriteLedger, 'wrote'>;
   /** Told what the session's deletions leave its removal unable to undo, each time in full. */
   note?: (notes: readonly string[]) => void;
   /** Says those notes in the editor's language; English unless given. */
@@ -58,6 +62,8 @@ export interface DeletionsSent {
   any: boolean;
   /** What the target answered of a record, no error when nothing: one that went with another is deleted. */
   answerOf: (id: string) => OperationOutcome;
+  /** When someone edited a record since it was read, its deletion then not sent; undefined when nobody did. */
+  editedAt: (id: string) => number | undefined;
 }
 
 /** See the module's comment. */
@@ -72,9 +78,24 @@ export class SessionDeletions {
 
   constructor(private readonly deps: SessionDeletionsDeps) {}
 
-  /** Delete `wanted`, the ids of each object, what takes others along first. */
-  async send(wanted: ReadonlyMap<string, readonly string[]>): Promise<DeletionsSent> {
-    const { target, write, record, objects = [] } = this.deps;
+  /**
+   * Delete `wanted`, the ids of each object, what takes others along first.
+   *
+   * @param readAt - When each record to leave in the target if someone edits
+   *   it before its delete goes had last been edited, as the session read it.
+   */
+  async send(
+    wanted: ReadonlyMap<string, readonly string[]>,
+    readAt: ReadonlyMap<string, number> = new Map(),
+  ): Promise<DeletionsSent> {
+    const { target, write, record, objects = [], user, ownWrites, say = inEnglish } = this.deps;
+    const late = new LateDeletions({
+      query: (soql) => target.query(soql),
+      readAt,
+      ...(user ? { user } : {}),
+      ...(ownWrites ? { wrote: (id, at) => ownWrites.wrote(id, at) } : {}),
+      say,
+    });
     const any = [...wanted.values()].some((ids) => ids.length > 0);
     const deletedFrom = [...new Set([...wanted.keys(), ...objects])];
     const carried = new DeletionsCarried({
@@ -82,7 +103,7 @@ export class SessionDeletions {
       describe: async (name) => targetWriteFieldsOf({ name, ...(await target.describe(name)) }),
       query: (soql) => target.query(soql),
       stamps: record?.stamps ?? (async () => []),
-      write: (objectApiName, ids) =>
+      write: late.over((objectApiName, ids) =>
         write(
           {
             objectApiName,
@@ -97,6 +118,7 @@ export class SessionDeletions {
           },
           ids.map((Id) => ({ Id })),
         ),
+      ),
       ...(record ? { creations: record.creations } : {}),
       ...(record?.keepRelations ? { keepRelations: record.keepRelations } : {}),
       onDeleted: record?.onDeleted ?? (() => undefined),
@@ -121,6 +143,7 @@ export class SessionDeletions {
     );
     return {
       any,
+      editedAt: (id) => late.editedAt(id),
       answerOf: (id) => {
         const failed = failures.get(id);
         return (
