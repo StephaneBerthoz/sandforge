@@ -535,7 +535,8 @@ mask:
   other edit of one than its reminder. A run whose rules mask `Event` writes
   the event and leaves its copies to Salesforce. The restore check, the command
   line's dry run and a pipeline's simulation say how many there are, the result
-  counts them with the records that had nothing to mask and names them, and a
+  counts them, per object, with the records it had nothing to write to
+  (`nothingToMask`, and `copies` beside it) and says how many they are, and a
   verification reads them too: a copy that kept its value is a value left. A
   restore writes the events and says the copies it left the same way. Once the
   events are written, the run reads the copies again: one that still holds a

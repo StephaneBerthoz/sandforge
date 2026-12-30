@@ -25,7 +25,7 @@ export interface MaskingTally extends ReadBackCount {
   total: number;
   /** Rows written back masked. */
   masked: number;
-  /** Rows read none of whose masked fields held anything: done, with nothing to write. */
+  /** Rows read and done with nothing to write: none of their masked fields held anything, or copies. */
   nothingToMask: number;
   /** Of those, the copies of an event in its invitees' calendars, written with the event. */
   copies?: number;
@@ -248,6 +248,16 @@ function heldNothing(tally: MaskingTally): number {
 }
 
 /**
+ * Of those, the ones that held nothing: not the copies of events, which
+ * Salesforce writes with their event. Said to hold nothing to mask, they were
+ * a subject the run had masked, taken for one it had never found.
+ */
+function heldNothingAtAll(tally: MaskingTally): number {
+  const copies = Math.max(0, (tally.copies ?? 0) - copiesLeftOfThoseCounted(tally));
+  return Math.max(0, heldNothing(tally) - copies);
+}
+
+/**
  * What a run masked itself: not the rows it read back, which held what the
  * call before had sent, nor those that held nothing to mask.
  */
@@ -362,7 +372,7 @@ export function maskingTotals(tallies: readonly MaskingTally[]): {
   recordsNotInSnapshot?: number;
   recordsNothingToMask?: number;
 } {
-  const nothing = tallies.reduce((sum, t) => sum + heldNothing(t), 0);
+  const nothing = tallies.reduce((sum, t) => sum + heldNothingAtAll(t), 0);
   const totals = tallies.reduce(
     (sum, t) => ({
       recordsProcessed: sum.recordsProcessed + processed(t),

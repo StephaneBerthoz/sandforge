@@ -1673,10 +1673,14 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       ? `the snapshot ${result.snapshot.operationId} keeps the values it wrote over, in clear, ` +
         'until it is deleted on the DataOps page, where a restore writes them back'
       : 'no snapshot was kept';
-    // Counted apart from those written: a record read may hold nothing to mask.
+    // Counted apart from those written: a record read may hold nothing to mask, or be a copy.
     const nothingToMask = result.objects.reduce((sum, each) => sum + (each.nothingToMask ?? 0), 0);
     const recordsMasked = counted(result.recordsProcessed - nothingToMask, 'record');
-    const nothingWords = nothingToMask > 0 ? ` (${nothingToMask} more held nothing to mask)` : '';
+    // Not among those said to hold nothing: the copies of events, which Salesforce writes.
+    const { recordsNothingToMask } = result;
+    const nothingWords = recordsNothingToMask
+      ? ` (${recordsNothingToMask} more held nothing to mask)`
+      : '';
     const output: Record<string, unknown> = {
       orgId,
       templateId,
@@ -1685,7 +1689,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       operationId: outcome.operationId,
       status: result.status,
       recordsProcessed: result.recordsProcessed,
-      ...(nothingToMask > 0 ? { recordsNothingToMask: nothingToMask } : {}),
+      ...(recordsNothingToMask ? { recordsNothingToMask } : {}),
       recordsFailed: result.recordsFailed,
       recordsNotMasked: result.recordsNotMasked,
       ...(result.recordsNotInSnapshot ? { recordsNotInSnapshot: result.recordsNotInSnapshot } : {}),

@@ -1202,7 +1202,8 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
     recordsNotInSnapshot?: number;
     /**
      * Of `recordsProcessed`, the records that held nothing to mask: read, and
-     * not written. Absent when none did, those `alreadyMasked` counts apart.
+     * not written. Absent when none did, those `alreadyMasked` counts apart,
+     * and the copies of events, which Salesforce writes (`objects[].copies`).
      */
     recordsNothingToMask?: number;
     /**
@@ -1267,7 +1268,7 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       processed: number;
       failed: number;
       notMasked: number;
-      /** Of those done with, how many held nothing to mask. Absent when none did. */
+      /** Of those done with, how many held nothing to mask, or are copies of events. Absent when none. */
       nothingToMask?: number;
       /** Of an event, those of them that are copies in invitees' calendars, which Salesforce writes with the event. */
       copies?: number;

@@ -450,7 +450,7 @@ describe('the Anonymize step', () => {
     ];
     const anonymize = vi.fn(async () => ({
       operationId: 'op',
-      result: maskingResult({ objects }),
+      result: maskingResult({ objects, recordsNothingToMask: 1 }),
     }));
     const execute = () =>
       executorWith(runners({ anonymize })).execute(
@@ -465,7 +465,12 @@ describe('the Anonymize step', () => {
 
     anonymize.mockResolvedValue({
       operationId: 'op',
-      result: maskingResult({ objects, cancelled: true, recordsNotMasked: 2 }),
+      result: maskingResult({
+        objects,
+        recordsNothingToMask: 1,
+        cancelled: true,
+        recordsNotMasked: 2,
+      }),
     });
     const cancelled = await execute().catch((err: unknown) => String(err));
     expect(typeof cancelled === 'string' ? cancelled : JSON.stringify(cancelled)).toContain(
@@ -590,6 +595,22 @@ describe('the Anonymize step', () => {
     });
     // The output goes into the pipeline's history: counts and names.
     expect(JSON.stringify(result.output)).not.toContain('003000000000001AAA');
+  });
+
+  it('counts the events it masked, and says of none of their copies that it held nothing to mask', async () => {
+    const event = { objectApiName: 'Event', total: 6, processed: 6, failed: 0, notMasked: 0 };
+    const anonymize = vi.fn(async () => ({
+      operationId: 'op',
+      result: maskingResult({ objects: [{ ...event, nothingToMask: 4, copies: 4 }] }),
+    }));
+    const result = await executorWith(runners({ anonymize })).execute(
+      step('anonymize', { ...MASK, object: 'Event' }),
+      context([approval(true)]),
+    );
+
+    expect(result.summary).toContain('Masked 2 records in dev, every Event row; the snapshot');
+    expect(result.output).not.toHaveProperty('recordsNothingToMask');
+    expect(result.output).toMatchObject({ objects: [{ nothingToMask: 4, copies: 4 }] });
   });
 
   it('fails on copies of events that keep their values, counted apart from those the org refused, and names none', async () => {

@@ -112,6 +112,29 @@ describe('the tally of a masking run', () => {
     expect(maskingTotals([resumed])).toMatchObject({ recordsNothingToMask: 1 });
   });
 
+  it('says of no copy of an event that it held nothing to mask: Salesforce writes it with the event', () => {
+    const copiesLeft = { records: 1, ids: ['00U000000000011AAA'], unread: 0, before: 0 };
+    const event = tallyOf('Event', { total: 5, masked: 1, nothingToMask: 4, copies: 3 });
+
+    expect(maskingTotals([event])).toMatchObject({ recordsProcessed: 5, recordsNothingToMask: 1 });
+    expect(maskedWords([event])).toBe('1 masked (1 more held nothing to mask)');
+    // One of them kept its value: it is among those not masked, and taken off once.
+    expect(maskingTotals([{ ...event, copiesLeft }])).toMatchObject({
+      recordsProcessed: 4,
+      recordsNotMasked: 1,
+      recordsNothingToMask: 1,
+    });
+    const alone = { ...event, total: 4, nothingToMask: 3 };
+    expect(maskingTotals([alone])).not.toHaveProperty('recordsNothingToMask');
+    expect(ranSentence([alone], { status: 'success' })).toBe(
+      'Anonymization completed: 4 records processed.',
+    );
+    // By object, they are done with and were not written: counted so, beside how many they are.
+    expect(maskingResultObjects([alone])).toMatchObject([
+      { processed: 4, nothingToMask: 3, copies: 3 },
+    ]);
+  });
+
   it('says how many held nothing to mask in the sentence a run ends with, however it ended', () => {
     const lead = tallyOf('Lead', {
       total: 831,

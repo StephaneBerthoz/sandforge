@@ -218,6 +218,9 @@ describe('DataOpsHandler — an event and its copies in the calendars of the use
     expect(result['message']).toContain(
       "2 copies of events in invitees' calendars were not written: Salesforce writes them with the event.",
     );
+    // What they held is masked with the event: none of them held nothing to mask.
+    expect(result['message']).toContain('Anonymization completed: 3 records processed.');
+    expect(result).not.toHaveProperty('recordsNothingToMask');
   });
 
   /** The calendar of one user it invites: their copy is in the filter, and the event is not. */
