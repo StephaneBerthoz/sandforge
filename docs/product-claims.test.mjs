@@ -1216,7 +1216,7 @@ test('no user-facing surface claims nothing activates Grappe', () => {
  */
 const AUTOPILOT_BRACKET_ONLY =
   /only (?:its |the )?start and (?:its |the )?end|start and end only|ne signale que (?:son|le) début|nur (?:seinen )?Beginn|開始と終了(?:の|だけ)|solo (?:informa )?(?:su |el )?inicio|apenas (?:seu |o )?início/iu;
-const AUTOPILOT_BY_WAVE = /\bwaves?\b|\bvagues?\b|\bWellen?\b|\bolas?\b|\bondas?\b|ウェーブ/iu;
+const AUTOPILOT_BY_WAVE = /\bwaves?\b|\bvagues?\b|\bWellen?\b|\boleadas?\b|\bondas?\b|ウェーブ/iu;
 const NAMES_PARTITIONED_REPORTING = /partition|partici|partiç|パーティション/iu;
 
 const autopilotPartitionMisclaims = (units) =>
@@ -1353,7 +1353,7 @@ test('anchor: the Sync page offers the Real-Time tab and the conflicts it holds'
   assertRealtimeTabIsOffered();
 });
 
-const CDC_WORD = /\bCDC\b|change data capture/i;
+const CDC_WORD = /\bCDC\b|change data capture|変更データキャプチャ/i;
 
 /**
  * What marks the gap, in the six languages, built from what the surfaces

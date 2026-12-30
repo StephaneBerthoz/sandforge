@@ -199,6 +199,13 @@ const SAME_IN_A_HOST_BUNDLE = new Map([
     { bundles: ['bundle.l10n.de.json'], why: 'German calls a suffix so, as the page does' },
   ],
   [
+    'scratch',
+    {
+      bundles: ['bundle.l10n.es.json', 'bundle.l10n.fr.json', 'bundle.l10n.pt-br.json'],
+      why: 'the kind of an org in a list: Salesforce says "scratch org" in these three',
+    },
+  ],
+  [
     '{object}: {note}',
     {
       bundles: ['bundle.l10n.de.json', 'bundle.l10n.es.json', 'bundle.l10n.pt-br.json'],

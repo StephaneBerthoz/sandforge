@@ -198,11 +198,56 @@ describe('sync templates are translated, not copied', () => {
   });
 });
 
+describe('a text names a button by the label the button wears', () => {
+  /* The English names a button in quotation marks; a translation that names it
+     with words of its own sends the reader to a button that is on no screen.
+     A label is compared without its ellipsis, and an apostrophe or a space is
+     the same whichever character writes it. */
+  const plain = (value: string): string =>
+    value
+      .replace(/’/g, "'")
+      .replace(/[\u00a0\u202f]/g, ' ')
+      .replace(/[\s…]+$/, '');
+
+  const labels = new Map<string, string[]>();
+  for (const [key, value] of flatten(en)) {
+    labels.set(plain(value), [...(labels.get(plain(value)) ?? []), key]);
+  }
+  const named = [...flatten(en)].flatMap(([key, value]) =>
+    [...value.matchAll(/“([^”]+)”/g)].flatMap(([, quoted = '']) => {
+      const of = labels.get(plain(quoted));
+      return of ? [{ key, quoted, of }] : [];
+    }),
+  );
+
+  /** What `texts` name with other words than their label, of all the English names. */
+  const misnamed = (texts: Map<string, string>): string[] =>
+    named.flatMap(({ key, quoted, of }) => {
+      const text = texts.get(key);
+      if (text === undefined) return []; // a plural form the language does not have
+      const worn = of.flatMap((label) => texts.get(label) ?? []).map(plain);
+      return worn.some((label) => plain(text).includes(label))
+        ? []
+        : [`${key}: “${quoted}” is ${[...new Set(worn)].join(' or ')}, not in: ${text}`];
+    });
+
+  it.each(NON_EN)('%s', (locale) => {
+    expect(named.length).toBeGreaterThan(100);
+    const texts = flatten(load(locale));
+    expect(misnamed(texts)).toEqual([]);
+    // Negative control: a label that changes leaves behind each text that names it.
+    const { key, of } = named[0] as (typeof named)[number];
+    const renamed = new Map(texts);
+    for (const label of of) renamed.set(label, 'Renamed');
+    expect(misnamed(renamed).join('\n')).toContain(key);
+  });
+});
+
 describe('a language names one thing with one word', () => {
   /* Native reviewers read the same thing named two ways as two things: the
      French catalogue said "modèle" and "template" in one sentence, the Spanish
      one made a sandbox feminine in five values and masculine in sixteen, and
-     French and Portuguese wrote Salesforce's Flow as a common noun. */
+     French wrote Salesforce's Flow as a common noun. */
   const offenders = (locale: string, pattern: RegExp): string[] =>
     [...flatten(load(locale))]
       .filter(([, value]) => pattern.test(value))
@@ -431,7 +476,7 @@ describe('a language names one thing with one word', () => {
         },
         fr: { stop: /arrêt/i, cancel: /annul/i, simulation: /simulation/i, run: /exécution/i },
         de: {
-          stop: /anhalten|angehalten/i,
+          stop: /stoppen|gestoppt/i,
           cancel: /abbrechen|abgebrochen/i,
           simulation: /simulation/i,
           run: /\blauf\b/i,
@@ -571,11 +616,29 @@ describe('a language names one thing with one word', () => {
     expect(offenders('de', /\bdie (?:\p{L}+-)?Org\b/u).length).toBeGreaterThan(20);
   });
 
-  it.each(['fr', 'es', 'pt-BR'])(
-    '%s writes Flow, the Salesforce feature, with its capital',
-    (locale) => {
-      expect(offenders(locale, /\bflows?\b/)).toEqual([]);
-      expect(offenders(locale, /\bFlows?\b/).length).toBeGreaterThan(0);
+  it('French writes Flow, the Salesforce feature, with its capital', () => {
+    expect(offenders('fr', /\bflows?\b/)).toEqual([]);
+    expect(offenders('fr', /\bFlows?\b/).length).toBeGreaterThan(0);
+  });
+
+  /* Salesforce translates the feature in these two languages and keeps the name
+     of its tool: "Los flujos utilizan tres elementos constructivos", "Ao criar
+     fluxos, você estará trabalhando no Flow Builder"
+     (trailhead.salesforce.com/es and /pt-BR, content/learn/modules/flow-basics/meet-flow-builder).
+     Both catalogues said Flow in 63 texts and flujo or fluxo in 94. */
+  it.each([
+    ['es', /\bflujos?\b/i],
+    ['pt-BR', /\bfluxos?\b/i],
+  ] as const)(
+    '%s names a flow as Salesforce does, and only Flow Builder in English',
+    (locale, own) => {
+      const saying = (pattern: RegExp): string[] =>
+        [...everySurface(locale)]
+          .filter(([, value]) => pattern.test(value))
+          .map(([key, value]) => `${key} = ${value}`);
+      expect(saying(/\bflows?\b(?! Builder)/i)).toEqual([]);
+      // Positive control: the walk reads the values that name one.
+      expect(saying(own).length).toBeGreaterThan(100);
     },
   );
 

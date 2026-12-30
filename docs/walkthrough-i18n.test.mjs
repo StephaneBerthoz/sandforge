@@ -43,6 +43,8 @@
  *     structural check and still shows English);
  *   - it has as many list items as the base, so no numbered step is lost in
  *     translation;
+ *   - it names each button in bold by the label the button wears in that
+ *     language;
  *   - French is accented.
  *
  *   node --test docs/walkthrough-i18n.test.mjs
@@ -262,6 +264,54 @@ test('a translated body is translated, not copied', () => {
     offenders,
     [],
     'these bodies are not really translated:\n  ' + offenders.join('\n  '),
+  );
+});
+
+/** The panels' texts in a language, by key. */
+function panelTexts(locale) {
+  const name = locale === 'pt-br' ? 'pt-BR' : locale;
+  const file = join(repoRoot, 'packages/webview/src/i18n/locales', `${name}.json`);
+  const texts = new Map();
+  const walk = (node, prefix) => {
+    for (const [key, value] of Object.entries(node)) {
+      if (typeof value === 'string') texts.set(`${prefix}${key}`, value);
+      else walk(value, `${prefix}${key}.`);
+    }
+  };
+  walk(JSON.parse(readFileSync(file, 'utf8')), '');
+  return texts;
+}
+
+test('a translated body names each button by the label the button wears', () => {
+  const inBold = (text) => [...text.matchAll(/\*\*(.+?)\*\*/g)].map(([, said]) => said);
+  const bare = (said) => said.replace(/[\s…]+$/, '');
+  const english = panelTexts('en');
+  const offenders = [];
+  let named = 0;
+  for (const step of walkthroughMarkdownPaths()) {
+    const labels = inBold(read(step.relative)).map((said) => ({
+      said,
+      keys: [...english].filter(([, value]) => bare(value) === bare(said)).map(([key]) => key),
+    }));
+    for (const locale of claimedLocales()) {
+      const candidate = localizedPath(step.relative, locale);
+      const texts = panelTexts(locale);
+      const bold = new Set(inBold(read(candidate)).map(bare));
+      for (const { said, keys } of labels) {
+        if (keys.length === 0) continue; // a word in bold, no label
+        named += 1;
+        const worn = keys.map((key) => bare(texts.get(key) ?? ''));
+        if (!worn.some((label) => bold.has(label))) {
+          offenders.push(`${candidate}: **${said}** is ${[...new Set(worn)].join(' or ')}`);
+        }
+      }
+    }
+  }
+  assert.ok(named >= 100, `only ${named} labels read — re-read this gate`);
+  assert.deepEqual(
+    offenders,
+    [],
+    'these bodies name a button that is on no screen:\n  ' + offenders.join('\n  '),
   );
 });
 

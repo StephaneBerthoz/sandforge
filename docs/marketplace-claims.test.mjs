@@ -839,10 +839,11 @@ test('the connect step tells production and Staging in one sentence, in six lang
       const body = walkthroughBody(step, locale);
       for (const name of [
         'Forge',
-        'Frozen Dataset',
-        'Compare',
+        panelLabel(locale, 'nav.frozen'),
+        // English says Compare alone, the first word of its label.
+        locale === 'en' ? 'Compare' : panelLabel(locale, 'nav.compare'),
         'Production Guard',
-        panelLabel(locale, 'nav.checkpoint').toLowerCase(),
+        panelLabel(locale, 'nav.checkpoint'),
         `**${panelLabel(locale, 'common.edit')}**`,
         `**${panelLabel(locale, 'org.staging')}**`,
       ]) {
