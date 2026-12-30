@@ -60,7 +60,6 @@ import {
 } from '@sandforge/shared';
 import type {
   ForgeWrittenBetween,
-  FrozenDefaultPerRecord,
   FrozenKeysLeftEmpty,
   FrozenLeftToThePlatform,
   FrozenLoadPlanInfo,
@@ -137,7 +136,6 @@ import {
   existingActivityRelations,
   existingSellingModelOptions,
   giveLinkedRelationsTheirFlags,
-  heldToAccountKind,
   isPersonAccountRow,
   leftToThePlatformNote,
   linkedWithoutNote,
@@ -163,7 +161,7 @@ import { CLOCK_LEEWAY_MS, takenAlong } from '../forge/ForgeRunRemoval.js';
 import { SasPathGuard } from './SasPathGuard.js';
 import { assertLoadGuards, datasetRecordCount, LoadGuardError } from './LoadGuards.js';
 import { SchemaAligner } from './SchemaAligner.js';
-import { defaultAsListed, defaultValueWords } from './defaultValueWords.js';
+import { defaultValueWords } from './defaultValueWords.js';
 import { CreatedKeys } from './createdKeys.js';
 import { LockResentWrites } from './lockResentWrites.js';
 import {
@@ -195,6 +193,15 @@ import {
 import { linkDuplicatesHeld } from './duplicatesHeld.js';
 import { LoadLateTies } from './loadLateTies.js';
 import { listPricesPlanned, pricesHeldOfTheLoad } from './loadPricesHeld.js';
+import {
+  PLACEHOLDER_KEY_PREFIX,
+  defaultGiven,
+  heldTo,
+  placeholderKeyOf,
+  recordsAsSent,
+  type PlaceholderPlan,
+  type RequiredFieldPlan,
+} from './requiredFills.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';
 import { leaveOutUntypedRelation, tiesToSend, takeAsSettled } from './datasetEmailRelations.js';
@@ -996,9 +1003,6 @@ interface PendingFk {
 /** The object a contact role is of, whose insert with its contact writes one. */
 const OPPORTUNITY = 'Opportunity';
 
-/** Synthetic mapping key prefix for placeholder records. */
-const PLACEHOLDER_KEY_PREFIX = 'placeholder:';
-
 /** Recover the object API name from a mapping key (record or placeholder). */
 function objectFromMappingKey(referenceId: string): string {
   if (referenceId.startsWith(PLACEHOLDER_KEY_PREFIX)) {
@@ -1304,20 +1308,6 @@ interface PassSoFar<Report> {
   unanswered: number;
 }
 
-/** A placeholder the load will create, everything about it already known. */
-interface PlaceholderPlan {
-  kind: 'placeholder';
-  missing: MissingRequiredField;
-  /** `Object.field` of the lookup it fills. */
-  key: string;
-  name: string;
-  targetObject: string;
-  recordTypeId?: string;
-}
-
-/** How one required field the dataset leaves empty will be filled. */
-type RequiredFieldPlan = PlaceholderPlan | { kind: 'default'; missing: MissingRequiredField };
-
 /** What looking up one object of the catalog in the target found. */
 interface CatalogLookup {
   objectApiName: string;
@@ -1429,22 +1419,6 @@ function personAccountsOf(dataset: FrozenDataset): Set<string> {
     }
   }
   return persons;
-}
-
-/**
- * Of the records of a required field's object, those held to it: all of them,
- * but for a field required of one kind of account only — a business
- * account's name, a person account's last name — the accounts of that kind.
- */
-function heldTo<R extends { referenceId: string }>(
-  missing: MissingRequiredField,
-  records: readonly R[],
-  accountKindOf: (referenceId: string) => AccountKind,
-): R[] {
-  const ofKind = missing.accountKind;
-  return ofKind === undefined
-    ? [...records]
-    : records.filter((r) => heldToAccountKind(ofKind, accountKindOf(r.referenceId)));
 }
 
 export class FrozenDatasetLoader {
@@ -5248,7 +5222,7 @@ export class FrozenDatasetLoader {
     const record: Record<string, unknown> = { Name: plan.name };
     if (plan.recordTypeId) record.RecordTypeId = plan.recordTypeId;
     await this.checkGuard(options, 'insert', targetObject, 1);
-    const placeholderKey = `${PLACEHOLDER_KEY_PREFIX}${targetObject}:${key}`;
+    const placeholderKey = placeholderKeyOf(plan);
     const [outcome] = await this.deps.writer.insert(
       options.orgId,
       targetObject,
@@ -5299,7 +5273,7 @@ export class FrozenDatasetLoader {
    * Apply a declared scalar default for a required field missing from the
    * dataset to each of `records` — the ones the load writes of the object —
    * that leaves it empty: the value declared, or each record's own built from
-   * it (`defaultPerRecord`).
+   * it (`defaultGiven`).
    *
    * One value for every record of a field the target keeps unique is refused
    * from the second record on: run on a client sandbox, a default given for
@@ -5313,17 +5287,16 @@ export class FrozenDatasetLoader {
     applied: FrozenLoadReport['requiredDefaults'],
     ranks: ReadonlyMap<string, number>,
   ): void {
-    const key = `${missing.objectApiName}.${missing.field}`;
-    // Settled by planRequiredFields: a default is declared for every key here.
-    const value = defaultAsListed(this.config.requiredFieldDefaults?.[key], missing);
-    const perRecord = defaultPerRecord(value, missing.distinct);
+    // Settled by planRequiredFields: a default is declared for every field here.
+    const { value, perRecord, of } = defaultGiven(
+      missing,
+      this.config.requiredFieldDefaults,
+      ranks,
+    );
     let affected = 0;
     for (const aligned of records) {
       if (!leftEmpty(aligned.fields[missing.field])) continue;
-      aligned.fields[missing.field] = defaultValueFor(value, perRecord, {
-        referenceId: aligned.referenceId,
-        rank: ranks.get(aligned.referenceId) ?? 0,
-      });
+      aligned.fields[missing.field] = of(aligned.referenceId);
       affected++;
     }
     applied.push({
@@ -6374,51 +6347,6 @@ function isParentRefused(errors: readonly string[]): boolean {
   return errors.length === 1 && errors[0].startsWith('PARENT_REFUSED:');
 }
 
-/** A token a declared default carries, replaced per record: its rank, or its referenceId. */
-const DEFAULT_TOKEN = /\{(n|referenceId)\}/g;
-
-/**
- * How each record a declared default fills gets a value of its own, if it
- * does: a text value carrying a token has it replaced; one carrying none,
- * given for a field the target keeps unique or for the object's name, gets
- * the record's rank appended. Any other value goes to every record as
- * declared.
- *
- * A name is numbered though its describe does not call it unique: the target,
- * or a package of its, may hold it so all the same. Run on a client sandbox,
- * a second service territory given the same name was refused, "That name is
- * already taken", while a Developer Edition org took two of the same name;
- * and the platform holds business hours unique by name, "The Business Hours
- * Name is already in use", their describe saying nothing of it.
- */
-function defaultPerRecord(
-  declared: unknown,
-  distinct: MissingRequiredField['distinct'],
-): FrozenDefaultPerRecord | undefined {
-  if (typeof declared !== 'string') return undefined;
-  if (declared.match(DEFAULT_TOKEN)) return 'token';
-  return distinct;
-}
-
-/**
- * The value a declared default gives one record, as {@link defaultPerRecord}
- * says: the same for a record from one load to the next, its rank being its
- * place among the records of its object in the dataset.
- */
-function defaultValueFor(
-  declared: unknown,
-  perRecord: FrozenDefaultPerRecord | undefined,
-  record: { referenceId: string; rank: number },
-): unknown {
-  if (typeof declared !== 'string' || perRecord === undefined) return declared;
-  if (perRecord === 'token') {
-    return declared.replace(DEFAULT_TOKEN, (_token, name: string) =>
-      name === 'n' ? String(record.rank) : record.referenceId,
-    );
-  }
-  return `${declared} ${record.rank}`;
-}
-
 /**
  * The records of `keyed` as the load writes their key fields: one the dataset
  * leaves empty — the rules clear a name — takes the value the declared default
@@ -6431,21 +6359,16 @@ function keysAsWritten(
   keyed: KeysAsWritten,
   requiredFieldDefaults: Readonly<Record<string, unknown>>,
 ): Array<{ referenceId: string; fields: Record<string, unknown> }> {
-  const { objectApiName, keyFields, ranks, accountKindOf } = keyed;
-  const defaulted = keyed.missingRequired.filter(
-    (missing) => !missing.isLookup && keyFields.includes(missing.field),
-  );
+  const { keyFields, ranks, accountKindOf } = keyed;
+  const defaulted = keyed.missingRequired
+    .filter((missing) => !missing.isLookup && keyFields.includes(missing.field))
+    .map((missing) => ({ missing, given: defaultGiven(missing, requiredFieldDefaults, ranks) }));
   return keyed.records.map((record) => {
     const fields = { ...record.fields };
-    for (const missing of defaulted) {
-      const declared = requiredFieldDefaults[`${objectApiName}.${missing.field}`];
-      if (declared === undefined || !leftEmpty(fields[missing.field])) continue;
+    for (const { missing, given } of defaulted) {
+      if (given.value === undefined || !leftEmpty(fields[missing.field])) continue;
       if (heldTo(missing, [record], accountKindOf).length === 0) continue;
-      fields[missing.field] = defaultValueFor(
-        declared,
-        defaultPerRecord(declared, missing.distinct),
-        { referenceId: record.referenceId, rank: ranks.get(record.referenceId) ?? 0 },
-      );
+      fields[missing.field] = given.of(record.referenceId);
     }
     return { referenceId: record.referenceId, fields };
   });
@@ -6651,6 +6574,9 @@ function loadPlanOf(
     prepared.targetHasPersonAccounts === false ? new Set<string>() : prepared.personContacts;
   const written = (objectApiName: string) =>
     (alignedByObject.get(objectApiName) ?? []).filter((r) => !reused.has(r.referenceId));
+  // What each record is sent with is counted once the defaults and the
+  // placeholders filled it, as the load fills it before its inserts.
+  const sent = recordsAsSent(prepared, context.requiredFieldDefaults);
   const order = [
     ...new Set([
       ...prepared.groupOrder,
@@ -6662,10 +6588,10 @@ function loadPlanOf(
   // The contact roles the platform writes with the opportunities the load
   // inserts with their contact, which the load links once each opportunity
   // is in: counted apart, never to insert.
-  const rolesOfThePlatform = rolesThePlatformWritesOf(alignedByObject, reused);
+  const rolesOfThePlatform = rolesThePlatformWritesOf(sent, reused);
   // So are a contact's direct relation and an email's task, which the
   // platform writes with the contact and the email the load inserts.
-  const withTheirRecord = withTheirRecordOf(alignedByObject, reused, withTheirAccount, (id) =>
+  const withTheirRecord = withTheirRecordOf(sent, reused, withTheirAccount, (id) =>
     prepared.refIndex.get(id),
   );
   const perObject: FrozenLoadPlanObject[] = [];
@@ -6681,7 +6607,7 @@ function loadPlanOf(
       aligned ?? loading.objects.find((o) => o.objectApiName === objectApiName)?.records ?? [];
     const linked = considered.filter((r) => reused.has(r.referenceId));
     const byKeys = linked.filter((r) => reusedByKeys.has(r.referenceId)).length;
-    const toWrite = aligned ? written(objectApiName) : [];
+    const toWrite = (sent.get(objectApiName) ?? []).filter((r) => !reused.has(r.referenceId));
     const ofTheirAccount = toWrite.filter((r) => withTheirAccount.has(r.referenceId)).length;
     personContacts += ofTheirAccount;
     const ofThePlatform = toWrite.filter(
@@ -6713,12 +6639,7 @@ function loadPlanOf(
       reusedFromCatalog: linked.length - byKeys,
       ...(ofThePlatform > 0 ? { writtenByThePlatform: ofThePlatform } : {}),
       ...(relationsToGive ? { relationsToGive } : {}),
-      ...listPricesPlanned(
-        objectApiName,
-        toWrite,
-        alignedByObject.get(PRICEBOOK_ENTRY_OBJECT) ?? [],
-        reused,
-      ),
+      ...listPricesPlanned(objectApiName, toWrite, sent.get(PRICEBOOK_ENTRY_OBJECT) ?? [], reused),
       fieldsDropped: alignment.removals.filter((r) => r.objectApiName === objectApiName).length,
       picklistsRewritten: alignment.adjustments.filter((a) => a.objectApiName === objectApiName)
         .length,
@@ -6745,24 +6666,14 @@ function loadPlanOf(
       filledIn(missing.objectApiName, missing.field),
       prepared.accountKindOf,
     );
-    const declared = context.requiredFieldDefaults[`${missing.objectApiName}.${missing.field}`];
-    const perRecord = defaultPerRecord(declared, missing.distinct);
+    const { perRecord, of } = defaultGiven(missing, context.requiredFieldDefaults, ranks);
     const first = filled[0];
     return {
       objectApiName: missing.objectApiName,
       field: missing.field,
       affectedRecords: filled.length,
       ...(perRecord ? { perRecord } : {}),
-      ...(perRecord && first
-        ? {
-            example: String(
-              defaultValueFor(declared, perRecord, {
-                referenceId: first.referenceId,
-                rank: ranks.get(first.referenceId) ?? 0,
-              }),
-            ),
-          }
-        : {}),
+      ...(perRecord && first ? { example: String(of(first.referenceId)) } : {}),
     };
   };
   const leftUnrecorded = purge?.leftUnrecorded ?? {};
@@ -6814,7 +6725,7 @@ function loadPlanOf(
       : {}),
     // What it writes is what it aligned: linked or inserted.
     ...quotesLeftUnsyncedOf(
-      quotesLeftUnsynced(alignedByObject, (referenceId) => alignedIds.has(referenceId)),
+      quotesLeftUnsynced(sent, (referenceId) => alignedIds.has(referenceId)),
       context,
       true,
     ),

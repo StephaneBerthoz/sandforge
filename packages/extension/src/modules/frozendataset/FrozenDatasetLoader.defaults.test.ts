@@ -758,3 +758,148 @@ describe('FrozenDatasetLoader — what a default asked for is to hold', () => {
     expect(sent.map((record) => record.CloseDate)).toEqual(['2026-03-01', '2026-12-31']);
   });
 });
+
+describe('FrozenDatasetLoader — what a dry run counts of the records a required field is filled of', () => {
+  const lookup = (name: string, referenceTo: string, over: Partial<TargetFieldDescribe> = {}) =>
+    field({ name, type: 'reference', referenceTo: [referenceTo], ...over });
+  const records = (objectApiName: string, ...rows: Array<Record<string, unknown>>) => ({
+    objectApiName,
+    records: rows.map((fields, k) => ({ referenceId: `${objectApiName}-00000${k + 1}`, fields })),
+  });
+
+  it('compares the list price of an order product with the amount a default gives its price', async () => {
+    // Run on an org, the dry run said three went in without theirs; the load left out one.
+    const objects = ['Product2', 'PricebookEntry', 'Order', 'OrderItem'];
+    const data: FrozenDataset = {
+      ...dataset([
+        records('Pricebook2', { Name: 'Standard' }),
+        records('Product2', { Name: 'Rack' }, { Name: 'Shelf' }, { Name: 'Cage' }),
+        records(
+          'PricebookEntry',
+          ...[1, 2, 3].map((k) => ({
+            Pricebook2Id: 'Pricebook2-000001',
+            Product2Id: `Product2-00000${k}`,
+            UnitPrice: '',
+          })),
+        ),
+        records('Order', { Name: 'Order', Pricebook2Id: 'Pricebook2-000001' }),
+        records(
+          'OrderItem',
+          ...[100, 250, 100].map((ListPrice, k) => ({
+            OrderId: 'Order-000001',
+            PricebookEntryId: `PricebookEntry-00000${k + 1}`,
+            Quantity: 1,
+            UnitPrice: 90,
+            ListPrice,
+          })),
+        ),
+      ]),
+      standardPricebook: 'Pricebook2-000001',
+    };
+    const describes = Object.fromEntries(
+      objects.map((name): [string, TargetObjectDescribe] => {
+        const held = data.objects.find((o) => o.objectApiName === name)!.records[0].fields;
+        const fields = Object.keys(held).map((of) =>
+          field({ name: of, nillable: name !== 'PricebookEntry' || of !== 'UnitPrice' }),
+        );
+        return [name, { name, fields }];
+      }),
+    );
+    const sasDir = makeTmpDir();
+    const calls: DmlCall[] = [];
+    const loader = new FrozenDatasetLoader(
+      makeDeps(
+        makeWriter(calls),
+        sasDir,
+        describes,
+        { requiredFieldDefaults: { 'PricebookEntry.UnitPrice': 100 } },
+        async (_org, soql) =>
+          soql.includes('IsStandard = true') ? [{ Id: '01s000000000001AAA' }] : [],
+      ),
+    );
+    const linesOf = <T extends { objectApiName: string }>(perObject: readonly T[]) =>
+      perObject.find((o) => o.objectApiName === 'OrderItem');
+
+    const plan = await loader.planLoad(options(data, sasDir));
+    const report = await loader.load(options(data, sasDir));
+
+    expect(sent(calls, 'OrderItem', 'ListPrice')).toEqual([100, undefined, 100]);
+    expect(linesOf(report.perObject)).toMatchObject({ inserted: 3, listPricesLeftOut: 1 });
+    expect(linesOf(plan.perObject)).toMatchObject({ toInsert: 3, listPricesLeftOut: 1 });
+    expect(plan.requiredDefaults).toEqual([
+      { objectApiName: 'PricebookEntry', field: 'UnitPrice', affectedRecords: 3 },
+    ]);
+  });
+
+  it('gives a relation linked to the one of its contact the default too', async () => {
+    const data = dataset([
+      records('Account', { Name: 'Prospect' }),
+      records('Contact', { LastName: 'Durand', AccountId: 'Account-000001' }),
+      records('AccountContactRelation', {
+        AccountId: 'Account-000001',
+        ContactId: 'Contact-000001',
+        Rank__c: '',
+      }),
+    ]);
+    const sasDir = makeTmpDir();
+
+    const plan = await new FrozenDatasetLoader(
+      makeDeps(
+        refusingWriter(),
+        sasDir,
+        {
+          Account: { name: 'Account', fields: [field({ name: 'Name' })] },
+          Contact: {
+            name: 'Contact',
+            fields: [field({ name: 'LastName' }), lookup('AccountId', 'Account')],
+          },
+          AccountContactRelation: {
+            name: 'AccountContactRelation',
+            fields: [
+              lookup('AccountId', 'Account'),
+              lookup('ContactId', 'Contact'),
+              field({ name: 'Rank__c', nillable: false }),
+            ],
+          },
+        },
+        { requiredFieldDefaults: { 'AccountContactRelation.Rank__c': 'A' } },
+      ),
+    ).planLoad(options(data, sasDir));
+
+    expect(plan.perObject.at(-1)).toMatchObject({
+      objectApiName: 'AccountContactRelation',
+      writtenByThePlatform: 1,
+      relationsToGive: { records: 1, fields: ['Rank__c'] },
+    });
+  });
+
+  it('lists a lookup the target filters among those its records hold once a placeholder fills it', async () => {
+    const data = dataset([records('Visit__c', { Name: 'North', Shop__c: '' }, { Name: 'South' })]);
+    const sasDir = makeTmpDir();
+
+    const plan = await new FrozenDatasetLoader(
+      makeDeps(
+        refusingWriter(),
+        sasDir,
+        {
+          Visit__c: {
+            name: 'Visit__c',
+            fields: [
+              field({ name: 'Name' }),
+              lookup('Shop__c', 'Account', { nillable: false, lookupFilter: { optional: false } }),
+            ],
+          },
+        },
+        { requiredLookupPlaceholders: { 'Visit__c.Shop__c': { name: 'Placeholder' } } },
+      ),
+    ).planLoad(options(data, sasDir));
+
+    expect(plan.perObject).toMatchObject([
+      {
+        objectApiName: 'Visit__c',
+        lookupFilters: [{ field: 'Shop__c', referenceTo: ['Account'], records: 2 }],
+      },
+    ]);
+    expect(plan.placeholders).toMatchObject([{ affectedRecords: 2 }]);
+  });
+});
