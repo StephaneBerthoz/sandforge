@@ -2517,6 +2517,69 @@ describe('removeRunRecords', () => {
       for (const item of KEPT_ITEMS) expect(sent).not.toContain(item);
     });
 
+    it('tells the records an order the org would not set to Draft keeps with it from those kept for what was added since', async () => {
+      const org = activatedOrders();
+      org.rows.set(
+        'ContentDocumentLink',
+        (org.rows.get('ContentDocumentLink') ?? []).filter((l) => l.LinkedEntityId !== KEPT),
+      );
+      org.refuseUpdate = (_object, record) =>
+        record.Id === KEPT && record.Status === 'Open'
+          ? refusal('FIELD_CUSTOM_VALIDATION_EXCEPTION', 'No order goes back.')
+          : undefined;
+
+      const { objects } = await removeRunRecords(org, PLAN, options());
+
+      const byRefusal = ({ objectApiName, keptDependents, refused, ...o }: ForgeUndoObjectResult) =>
+        [objectApiName, keptDependents, refused, o.heldByRefused, o.refusedHolders] as const;
+      expect(objects.map(byRefusal)).toEqual([
+        ['OrderItem', 2, 0, 2, ['Order']],
+        ['OrderAction', 1, 0, 1, ['Order']],
+        ['PricebookEntry', 2, 0, 2, ['Order']],
+        ['Order', 0, 1, undefined, undefined],
+        ['ProductSellingModelOption', 1, 0, 1, ['Order']],
+        ['Product2', 1, 0, 1, ['Order']],
+        ['Pricebook2', 1, 0, 1, ['Order']],
+        ['Account', 1, 0, 1, ['Order']],
+      ]);
+
+      // Including what changed since takes none of them, as the line now says.
+      const again = await removeRunRecords(org, PLAN, options({ includeChanged: true }));
+      expect(again.objects.reduce((sum, o) => sum + o.deleted, 0)).toBe(0);
+      expect(again.objects.find((o) => o.objectApiName === 'Account')).toMatchObject({
+        heldByRefused: 1,
+        refusedHolders: ['Order'],
+      });
+    });
+
+    it('names no refusal where a file added since keeps the order, and all under it', async () => {
+      const { objects } = await removeRunRecords(activatedOrders(), PLAN, options());
+
+      expect(objects.some((o) => o.keptDependents > 0)).toBe(true);
+      expect(objects.filter((o) => o.heldByRefused !== undefined)).toEqual([]);
+    });
+
+    it('says so in a preview too, of an order the user may not delete', async () => {
+      const org = activatedOrders();
+      org.undeletable.add('Order');
+
+      const { preview } = await removeRunRecords(
+        org,
+        PLAN,
+        options({ previewOnly: true, previewHeld: true }),
+      );
+
+      expect(preview?.objects.find((o) => o.objectApiName === 'Account')).toMatchObject({
+        keptDependents: 1,
+        heldByRefused: 1,
+        refusedHolders: ['Order'],
+      });
+      // The items of both orders: neither goes back to a draft.
+      expect(preview?.objects.find((o) => o.objectApiName === 'OrderItem')).toMatchObject({
+        heldByRefused: 3,
+      });
+    });
+
     it('keeps an item the run added to an activated order it did not create', async () => {
       const org = activatedOrders();
 

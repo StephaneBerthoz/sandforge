@@ -107,6 +107,9 @@ export function previewedObjects(
     ...(object.heldBy ? { heldBy: object.heldBy } : {}),
     ...(object.heldUnread ? { heldUnread: object.heldUnread } : {}),
     ...(object.heldByAutomation ? { heldByAutomation: object.heldByAutomation } : {}),
+    ...(object.heldByRefused
+      ? { heldByRefused: object.heldByRefused, refusedHolders: object.refusedHolders ?? [] }
+      : {}),
     ...(object.cameAlong ? { cameAlong: object.cameAlong } : {}),
     ...(object.tookAlong ? { tookAlong: object.tookAlong } : {}),
     ...(object.takenUnderKept ? { takenUnderKept: object.takenUnderKept } : {}),

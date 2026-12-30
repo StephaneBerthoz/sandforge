@@ -31,31 +31,62 @@ export function keptForThoseThatStay(
     .join(', ');
 }
 
+/** What a removal says of an object's records it keeps for others: `heldLines`. */
+type HeldObject = Partial<
+  Pick<
+    ForgeUndoObjectResult,
+    | 'keptDependents'
+    | 'heldBy'
+    | 'heldUnread'
+    | 'heldByAutomation'
+    | 'heldByRefused'
+    | 'refusedHolders'
+  >
+>;
+
 /**
- * What takes the records a removal keeps for records that stay, of one not
- * asked to: said by its counts alone, "2 kept, records that stay depend on
- * them" left its reader with neither what these were nor a way on. Those only
- * the target's automation likely holds are said apart, with the sweep that
- * takes what holds them (`automationHeldLines`). Those kept unread are left
- * out: the option reads what hangs from them as the removal did, and keeps
- * them too, while it takes what others changed elsewhere.
+ * What takes the records a removal keeps for records that stay: said by its
+ * counts alone, "2 kept, records that stay depend on them" left its reader
+ * with neither what these were nor a way on. Those only the target's
+ * automation likely holds are said apart, with the sweep that takes what
+ * holds them (`automationHeldLines`). Those kept unread are left out: the
+ * option reads what hangs from them as the removal did, and keeps them too,
+ * while it takes what others changed elsewhere.
+ *
+ * Those that go with a record of the run the org refused are sent to that
+ * refusal (`heldByRefused`): the option takes none of them. Live, an order
+ * the org would not give back to a draft kept its items, prices and products,
+ * and the same removal with the option it advised kept them again.
  *
  * @param of - What wrote them, as its command calls it.
  * @param kept - `kept` once the removal ran, `would be kept` of its preview.
+ * @param includeChanged - Whether the removal took what changed since too: the
+ *   option is then not offered.
  */
 export function heldLines(
-  objects: ReadonlyArray<
-    Partial<
-      Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy' | 'heldUnread' | 'heldByAutomation'>
-    >
-  >,
-  { of = 'run', kept = 'kept' }: { of?: string; kept?: 'kept' | 'would be kept' } = {},
+  objects: readonly HeldObject[],
+  {
+    of = 'run',
+    kept = 'kept',
+    includeChanged = false,
+  }: { of?: string; kept?: 'kept' | 'would be kept'; includeChanged?: boolean } = {},
 ): string[] {
+  return [
+    ...(includeChanged ? [] : heldForOthersLines(objects, of, kept)),
+    ...heldByRefusedLines(objects, { of, kept, includeChanged }),
+  ];
+}
+
+/** Of `heldLines`, those records that stay hold, which the option takes with them. */
+function heldForOthersLines(objects: readonly HeldObject[], of: string, kept: string): string[] {
   // Held by nothing it names, a record is kept for another reason, said by its object.
-  const heldOf = (o: (typeof objects)[number]): number =>
+  const heldOf = (o: HeldObject): number =>
     (o.heldBy ?? []).length === 0
       ? 0
-      : (o.keptDependents ?? 0) - heldUnreadOf(o) - (o.heldByAutomation ?? 0);
+      : (o.keptDependents ?? 0) -
+        heldUnreadOf(o) -
+        (o.heldByAutomation ?? 0) -
+        (o.heldByRefused ?? 0);
   const held = objects.filter((o) => heldOf(o) > 0);
   const count = held.reduce((n, o) => n + heldOf(o), 0);
   if (count === 0) return [];
@@ -65,6 +96,24 @@ export function heldLines(
       `${ownOptionWords('--include-changed', 'removal')} deletes them, with what was added or ` +
       `changed under them since the ${of}; one that a record older than the ${of} hangs from ` +
       'stays',
+  ];
+}
+
+/** Of `heldLines`, those kept with a record of the run the org refused, and where its way out is said. */
+function heldByRefusedLines(
+  objects: readonly HeldObject[],
+  { of, kept, includeChanged }: { of: string; kept: string; includeChanged: boolean },
+): string[] {
+  const count = objects.reduce((n, o) => n + (o.heldByRefused ?? 0), 0);
+  if (count === 0) return [];
+  const by = [...new Set(objects.flatMap((o) => o.refusedHolders ?? []))].join(', ');
+  const preview = kept !== 'kept';
+  const option = ownOptionWords('--include-changed', 'removal');
+  return [
+    `${count} record(s) of the ${of} ${kept}, as they go with records of the ${of} the org ` +
+      `${preview ? 'would refuse' : 'refused'} (${by}): ` +
+      (includeChanged ? '' : `${option} ${preview ? 'would delete' : 'deletes'} none of them; `) +
+      `settle what is said under ${by}, then run the removal again`,
   ];
 }
 

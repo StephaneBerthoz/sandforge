@@ -113,6 +113,6 @@ export function previewObjectLines(
   return [
     ...lines,
     ...keepAutomationsLines([...objects, ...also], of),
-    ...(includeChanged ? [] : heldLines(objects, { of, kept: 'would be kept' })),
+    ...heldLines(objects, { of, kept: 'would be kept', includeChanged }),
   ];
 }

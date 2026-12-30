@@ -591,6 +591,53 @@ describe('ForgeRunRemovalResult', () => {
     );
   });
 
+  it('sends those kept with an order the org refused to that refusal, once for the removal', () => {
+    render(
+      <ForgeRunRemovalResult
+        org="DEV-SANDBOX"
+        result={result({
+          status: 'partial',
+          objects: [
+            outcome({
+              objectApiName: 'OrderItem',
+              keptDependents: 2,
+              heldBy: ['Order'],
+              heldByRefused: 2,
+              refusedHolders: ['Order'],
+            }),
+            outcome({ objectApiName: 'Order', refused: 1, reasons: ['No order goes back.'] }),
+            outcome({
+              objectApiName: 'Product2',
+              keptDependents: 1,
+              heldBy: ['OrderItem'],
+              heldByRefused: 1,
+              refusedHolders: ['Order'],
+            }),
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-removal-held-by-refused').textContent).toBe(
+      '3 records were kept, as they go with records of Order the org refused. Including what ' +
+        'changed since would not delete them: settle what is said under Order, then delete again.',
+    );
+  });
+
+  it('says nothing of a refusal where what stays was added since', () => {
+    render(
+      <ForgeRunRemovalResult
+        org="DEV-SANDBOX"
+        result={result({
+          status: 'partial',
+          objects: [outcome({ objectApiName: 'Account', keptDependents: 1, heldBy: ['Task'] })],
+        })}
+      />,
+    );
+
+    expect(screen.queryByTestId('forge-removal-held-by-refused')).toBeNull();
+  });
+
   it('counts apart the records a contact holds and those whose dependents could not be read', () => {
     render(
       <ForgeRunRemovalResult

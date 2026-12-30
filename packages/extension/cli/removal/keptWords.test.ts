@@ -97,6 +97,40 @@ describe('what a removal says of the records it keeps, whatever wrote them', () 
     );
   });
 
+  it('sends those kept with a record of the run the org refused to that refusal, never to an option that takes none of them', () => {
+    const items = {
+      keptDependents: 3,
+      heldBy: ['Order', 'Task'],
+      heldByRefused: 2,
+      refusedHolders: ['Order'],
+    };
+    const price = {
+      keptDependents: 1,
+      heldBy: ['OrderItem'],
+      heldByRefused: 1,
+      refusedHolders: ['Order'],
+    };
+    expect(heldLines([price])).toEqual([
+      '1 record(s) of the run kept, as they go with records of the run the org refused (Order): ' +
+        '--include-changed deletes none of them; settle what is said under Order, then run the ' +
+        'removal again',
+    ]);
+    expect(heldLines([items, price])).toEqual([
+      expect.stringMatching(/^1 record\(s\) .* \(Order, Task\): --include-changed deletes them, /),
+      expect.stringMatching(/^3 record\(s\) .* the org refused \(Order\): /),
+    ]);
+    // Asked to take what changed since, it is not offered the option, and still says the refusal.
+    expect(heldLines([items, price], { includeChanged: true, of: 'load' })).toEqual([
+      '3 record(s) of the load kept, as they go with records of the load the org refused (Order): ' +
+        'settle what is said under Order, then run the removal again',
+    ]);
+    expect(heldLines([price], { kept: 'would be kept' })).toEqual([
+      '1 record(s) of the run would be kept, as they go with records of the run the org would ' +
+        'refuse (Order): --include-changed would delete none of them; settle what is said under ' +
+        'Order, then run the removal again',
+    ]);
+  });
+
   it('says of the records only dated anew that nobody may have changed them, and what takes them', () => {
     expect(redatedLines({})).toEqual([]);
     expect(redatedLines({ keptRedated: 1 }, 'load')).toEqual([

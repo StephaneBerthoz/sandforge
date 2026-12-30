@@ -1930,6 +1930,15 @@ export interface ForgeUndoObjectResult {
    */
   heldUnread?: number;
   /**
+   * Of `keptDependents`, those kept as the org refused a record of the run
+   * they go with, or one its user may not delete: including what changed since
+   * the run takes none of them, and settling that refusal does. Absent when
+   * none, and from a removal made before they were told apart.
+   */
+  heldByRefused?: number;
+  /** The objects of the records the org refused that hold those of `heldByRefused`, by API name. */
+  refusedHolders?: string[];
+  /**
    * Of `keptDependents`, those held by records created under the run's own
    * during the run, as its user — likely by the target's automation — which
    * a sweep takes. Absent when none, and from a removal made before they

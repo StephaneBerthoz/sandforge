@@ -805,6 +805,8 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
   const automationHolders = [
     ...new Set(result.objects.flatMap((object) => object.automationHolders ?? [])),
   ];
+  const heldByRefused = result.objects.reduce((sum, o) => sum + (o.heldByRefused ?? 0), 0);
+  const refusedHolders = [...new Set(result.objects.flatMap((o) => o.refusedHolders ?? []))];
   const heldByOtherParts = [
     ...new Set((result.heldByOtherParts ?? []).flatMap((part) => part.objects)),
   ];
@@ -964,6 +966,18 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
         ))}
       </ul>
       <ForgeRelationsEmptied said={result.relations} org={org} />
+      {/* Kept with an order the org would not give back to a draft, its items
+          and prices stay however often what changed since is included. */}
+      {heldByRefused > 0 && (
+        <p
+          data-testid="forge-removal-held-by-refused"
+          className="text-status-warning wrap-break-word"
+        >
+          {counted(t, 'runRemoval.resultHeldByRefused', heldByRefused, {
+            objects: refusedHolders.join(', '),
+          })}
+        </p>
+      )}
       {/* Of a run stopped and taken up, what one part's removal leaves to the
           other: its own advice was to include what changed, which takes what
           others added since too; removing the other part takes the holders. */}

@@ -10166,6 +10166,8 @@
     "resultHeld_other": "{{formatted}} conservados, dependen de ellos registros de {{objects}} que se quedan",
     "resultHeldUnread_one": "{{formatted}} conservado: no se pudo leer lo que depende de él",
     "resultHeldUnread_other": "{{formatted}} conservados: no se pudo leer lo que depende de ellos",
+    "resultHeldByRefused_one": "Se conservó {{formatted}} registro: va con registros de {{objects}} que la org rechazó. Incluir lo que cambió desde entonces no lo eliminaría: resuelva lo que se dice en {{objects}} y vuelva a eliminar.",
+    "resultHeldByRefused_other": "Se conservaron {{formatted}} registros: van con registros de {{objects}} que la org rechazó. Incluir lo que cambió desde entonces no los eliminaría: resuelva lo que se dice en {{objects}} y vuelva a eliminar.",
     "resultHeldByOtherParts": "Esta ejecución se hizo en dos partes, la segunda retomó o reintentó la primera: registros de {{objects}} que escribió la otra parte retienen lo que se conservó. Elimine primero los registros de esa parte y luego vuelva a eliminar los de esta; no hace falta incluir lo que cambió.",
     "resultOtherPartsLeft_one": "Esta ejecución se hizo en dos partes, la segunda retomó o reintentó la primera: una eliminación anterior de la otra parte dejó {{formatted}} registro en {{org}}, que quizá retenían registros de esta. Vuelva a lanzar la eliminación de esa parte para eliminarlo.",
     "resultOtherPartsLeft_other": "Esta ejecución se hizo en dos partes, la segunda retomó o reintentó la primera: una eliminación anterior de la otra parte dejó {{formatted}} registros en {{org}}, que quizá retenían registros de esta. Vuelva a lanzar la eliminación de esa parte para eliminarlos.",

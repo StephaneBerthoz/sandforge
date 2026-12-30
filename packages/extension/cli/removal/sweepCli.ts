@@ -1173,8 +1173,8 @@ export function sweepUnsaid(
  * "--sweep takes them first" of a contact role made by hand under the run's
  * contact, which went with the contact.
  *
- * Before them, those it kept for anything else, and what takes them, of a
- * removal not asked to (`heldLines`), in the word of what wrote them (`of`).
+ * Before them, those it kept for anything else, and what takes them, or the
+ * refusal to settle first (`heldLines`), in the word of what wrote them (`of`).
  *
  * @param asked - Whether the removal had a sweep: what it left of them, it
  *   left for a reason its listing says; whether a sweep could not tell the
@@ -1185,12 +1185,19 @@ export function sweepUnsaid(
 export function automationHeldLines(
   objects: ReadonlyArray<
     HeldByAutomation &
-      Partial<Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy' | 'heldUnread'>>
+      Partial<
+        Pick<
+          ForgeUndoObjectResult,
+          'keptDependents' | 'heldBy' | 'heldUnread' | 'heldByRefused' | 'refusedHolders'
+        >
+      >
   >,
   asked: AskedOfHeld & { includeChanged?: boolean; of?: string },
 ): string[] {
   return [
-    ...(asked.includeChanged === false ? heldLines(objects, { of: asked.of }) : []),
+    ...(asked.includeChanged === undefined
+      ? []
+      : heldLines(objects, { of: asked.of, includeChanged: asked.includeChanged })),
     ...byAutomationLines(objects, asked),
   ];
 }

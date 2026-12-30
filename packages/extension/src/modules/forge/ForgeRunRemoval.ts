@@ -125,6 +125,7 @@ import {
 } from './relationsGivenBack.js';
 import type { DatesOfRemoval } from './movedDates.js';
 import { postedWithRunsWrite } from './sweepPlatformRows.js';
+import { heldByRefusedOf, heldForRefusals } from './heldByRefusals.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 import { unansweredByRecord, type StatusUnanswered } from './statusSent.js';
 import { takenUnder, underKeptRead, type TakenUnderKept, type UnderKept } from './underKept.js';
@@ -1114,6 +1115,10 @@ export interface RemovalPreviewObject {
    * them (`ForgeUndoObjectResult.heldUnread`). Absent when none.
    */
   heldUnread?: number;
+  /** Of `keptDependents`, those the user may not delete a record under: see {@link ForgeUndoObjectResult.heldByRefused}. */
+  heldByRefused?: number;
+  /** The objects of those records, by API name. */
+  refusedHolders?: string[];
   /**
    * Of `keptDependents`, those held by nothing but records the target's
    * automation likely made for the run, which a sweep takes first
@@ -1826,6 +1831,8 @@ class ObjectRemoval {
   readonly automationHeldAlong = new Set<string>();
   /** Of the records held, by their key, those kept as what hangs from them could not be read. */
   readonly heldUnread = new Set<string>();
+  /** Of the records held, by their key, the keys of the run's own records that hold them. */
+  readonly heldByRun = new Map<string, ReadonlySet<string>>();
   /**
    * The records not the run's that the org took along with the ones deleted,
    * as the request included what was added or changed since the run: each by
@@ -2047,8 +2054,13 @@ class ObjectRemoval {
     };
   }
 
-  /** The object's result, its counts and reasons as they stand. */
-  settle(): ForgeUndoObjectResult {
+  /**
+   * The object's result, its counts and reasons as they stand.
+   *
+   * @param refusals - By the key of each record held for one the org refused,
+   *   the objects of those ({@link heldForRefusals}).
+   */
+  settle(refusals: ReadonlyMap<string, ReadonlySet<string>> = new Map()): ForgeUndoObjectResult {
     const changed = this.held.filter((id) => this.contactChanged.has(recordKey(id))).length;
     this.result.keptDependents = this.held.length - changed;
     this.result.keptChanged += changed - this.contactChangedCounted;
@@ -2059,6 +2071,10 @@ class ObjectRemoval {
     this.result.refused = this.refused.size + (this.unread?.count ?? 0);
     if (this.notVisible > 0) this.result.notVisible = this.notVisible;
     if (this.result.keptDependents === 0) this.result.heldBy = [];
+    delete this.result.heldByRefused;
+    delete this.result.refusedHolders;
+    const heldKeys = this.held.map(recordKey).filter((key) => !this.contactChanged.has(key));
+    Object.assign(this.result, heldByRefusedOf(heldKeys, refusals));
     delete this.result.heldByAutomation;
     delete this.result.heldByAutomationAfterRun;
     delete this.result.heldByAutomationAlong;
@@ -2920,7 +2936,20 @@ export async function removeRunRecords(
     for (const removal of removals) {
       removal.limitNotes = deleteLimitNotes(removal.result.objectApiName, splitting);
     }
-    const settled = removals.map((removal) => removal.settle());
+    const refusedKeys = new Map(
+      removals.flatMap((removal) =>
+        [...removal.refused.keys()].map((id) => [recordKey(id), removal.result.objectApiName]),
+      ),
+    );
+    const refusals = heldForRefusals(
+      removals.flatMap((removal) => [...removal.heldByRun]),
+      (key) => {
+        const object = objectOfPrefix.get(key.slice(0, 3));
+        const whole = object !== undefined && removalOf(object)?.unread !== undefined;
+        return refusedKeys.get(key) ?? (whole ? object : undefined);
+      },
+    );
+    const settled = removals.map((removal) => removal.settle(refusals));
     const objects = stoppedShort ? withNotReached(settled, order, copiesOf) : settled;
     // A stop that came as the last of its deletes was under way kept nothing
     // from it: said cancelled, a removal that had taken every record of the
@@ -3368,8 +3397,16 @@ async function previewOf(
   const modifiers = new Set<string>();
   /** The records it would not send: with what hangs from them read, those a record that stays holds too. */
   const notSent = reading.held?.notSent ?? new Set<string>();
+  /** By the key of a record the org would refuse, its object. */
+  const refused = new Map<string, string>();
+  /** Of each object, by the key of a record it would keep, the run's own records that hold it. */
+  const heldByRun: Array<[RemovalPreviewObject, Map<string, ReadonlySet<string> | undefined>]> = [];
   for (const { objectApiName, count } of order) {
     const copies = reading.copiesOf(objectApiName);
+    const wouldRefuse = (key: string): void => {
+      notSent.add(key);
+      refused.set(key, objectApiName);
+    };
     const object: RemovalPreviewObject = {
       objectApiName,
       planned: count,
@@ -3391,7 +3428,7 @@ async function previewOf(
       object.reasons.push(snapshot?.error ?? 'The org gave no reason.');
       // Never sent, its records stay, and hold their parents.
       for await (const page of records.pages(objectApiName)) {
-        for (const id of page) notSent.add(recordKey(id));
+        for (const id of page) wouldRefuse(recordKey(id));
       }
       continue;
     }
@@ -3420,10 +3457,10 @@ async function previewOf(
           else object.notVisible++;
         } else if (reading.undeletable.has(objectApiName)) {
           object.undeletable++;
-          notSent.add(key);
+          wouldRefuse(key);
         } else if (articles?.unread !== undefined) {
           object.unread++;
-          notSent.add(key);
+          wouldRefuse(key);
         } else if (reading.changed.has(key)) {
           object.changedSince++;
           changedIds.push(id);
@@ -3474,6 +3511,8 @@ async function previewOf(
         }
         const byAutomation = kept.filter((id) => verdict.byAutomation.has(recordKey(id)));
         if (byAutomation.length > 0) object.heldByAutomation = byAutomation.length;
+        const heldKeys = kept.map(recordKey).filter((key) => !verdict.contactChanged.has(key));
+        heldByRun.push([object, new Map(heldKeys.map((key) => [key, verdict.byRun.get(key)]))]);
       }
       // What these hang from, read after them, stays with them in turn.
       const { inPlace, along: namedAlong } = reading.held;
@@ -3579,6 +3618,13 @@ async function previewOf(
   for (const object of objects) {
     const takenUnderKept = takenUnder(reading.underKept.get(object.objectApiName), goes);
     if (takenUnderKept) object.takenUnderKept = takenUnderKept;
+  }
+  const refusals = heldForRefusals(
+    heldByRun.flatMap(([, held]) => [...held]),
+    (key) => refused.get(key),
+  );
+  for (const [object, held] of heldByRun) {
+    Object.assign(object, heldByRefusedOf(held.keys(), refusals));
   }
   const underTheirs = takenUnderOthers(reading.underOthers, goes);
   const notCounted = reading.parents ? notCountedUnderOthers(reading.parents) : undefined;
@@ -4121,6 +4167,9 @@ async function removeCandidates(
     else removal.automationHeldAfter.delete(key);
     if (holders && verdict.automationAlong.has(key)) removal.automationHeldAlong.add(key);
     else removal.automationHeldAlong.delete(key);
+    const byRun = verdict.byRun.get(key);
+    if (byRun) removal.heldByRun.set(key, byRun);
+    else removal.heldByRun.delete(key);
     if (verdict.contactChanged.has(key)) removal.contactChanged.add(key);
     else removal.contactChanged.delete(key);
   }
@@ -5158,6 +5207,11 @@ interface HeldVerdict {
   /** Of `held`, the keys of those held by something other than what the automation likely made. */
   otherwise: Set<string>;
   /**
+   * Of `held`, by key, the keys of the removal's own records that hold them:
+   * kept or refused, which only the end of the removal tells.
+   */
+  byRun: Map<string, Set<string>>;
+  /**
    * Of `held`, the keys of the person accounts whose own contact was changed
    * since, and not with its account: that contact is the account itself, no
    * record under it, and the account is counted changed since.
@@ -5303,6 +5357,8 @@ interface GoingAlong {
 /** What one read of a relationship found under some records: see `DependentsCheck.holdingIn`. */
 interface DependentsHolding {
   holding: Set<string>;
+  /** Of what holds them, the removal's own records: see {@link HeldVerdict.byRun}. */
+  byRun: Array<{ parent: string; holder: string }>;
   automation: AutomationHolder[];
   along: Array<{ parent: string; key: string }>;
   goes: GoingAlong[];
@@ -5421,6 +5477,7 @@ class DependentsCheck {
       held: new Set(),
       holders: new Set(),
       otherwise: new Set(),
+      byRun: new Map(),
       contactChanged: new Set(),
       mayBeAutomation: [],
       byAutomation: new Map(),
@@ -5512,6 +5569,7 @@ class DependentsCheck {
         verdict.holders.add(relationship.childSObject);
       }
       holding.forEach((key) => this.hold(verdict, key));
+      for (const { parent, holder } of read.byRun) this.holdByRun(verdict, parent, holder);
       if (read.unread) {
         for (const key of read.unread.keys) this.holdUnread(verdict, key);
         verdict.reason ??= read.unread.reason;
@@ -5630,6 +5688,15 @@ class DependentsCheck {
     verdict.unread.delete(key);
   }
 
+  /** Hold a record for `holder`, which stays: noted by its key when it is one of the removal's own. */
+  private holdByRun(verdict: HeldVerdict, key: string, holder: string): void {
+    this.hold(verdict, key);
+    if (!this.context.runRecords.has(holder)) return;
+    const holders = verdict.byRun.get(key);
+    if (holders) holders.add(holder);
+    else verdict.byRun.set(key, new Set([holder]));
+  }
+
   /** Hold a record as what hangs from it was not read to its end, unless a record that stays holds it. */
   private holdUnread(verdict: HeldVerdict, key: string): void {
     if (verdict.otherwise.has(key)) return;
@@ -5687,6 +5754,7 @@ class DependentsCheck {
         }
         if (!under || under.held.has(key)) {
           this.hold(verdict, parent);
+          for (const holder of under?.byRun.get(key) ?? []) this.holdByRun(verdict, parent, holder);
           if (!own || !under || under.holders.size === 0) verdict.holders.add(objectApiName);
           under?.holders.forEach((holder) => verdict.holders.add(holder));
           continue;
@@ -5741,6 +5809,9 @@ class DependentsCheck {
         );
         if (!under.otherwise.has(key) && !byAnother) continue;
         this.hold(verdict, recordKey(holder.parent));
+        for (const own of under.byRun.get(key) ?? []) {
+          this.holdByRun(verdict, recordKey(holder.parent), own);
+        }
         under.holders.forEach((name) => verdict.holders.add(name));
       }
       under.unchecked.forEach((name) => verdict.unchecked.add(name));
@@ -5930,6 +6001,7 @@ class DependentsCheck {
       }
       const found: DependentsHolding = {
         holding: new Set(),
+        byRun: [],
         automation: [],
         along: [],
         goes: [],
@@ -5961,6 +6033,7 @@ class DependentsCheck {
     }
     return {
       holding: new Set(),
+      byRun: [],
       automation: [],
       along: [],
       goes: [],
@@ -5978,7 +6051,7 @@ class DependentsCheck {
     rows: readonly unknown[],
     relationship: DependentRelationship,
     under: string,
-    { holding, automation, along, goes, inPlace, contactChanged }: DependentsHolding,
+    { holding, byRun, automation, along, goes, inPlace, contactChanged }: DependentsHolding,
   ): Promise<void> {
     const { childSObject: child, field } = relationship;
     await this.readWhoAdded(rows, child, relationship.field);
@@ -6055,7 +6128,10 @@ class DependentsCheck {
         };
         automation.push(holder);
         if (relationship.restricted) restrictedBy.set(row.Id, holder);
-      } else holding.add(recordKey(parent));
+      } else {
+        holding.add(recordKey(parent));
+        byRun.push({ parent: recordKey(parent), holder: recordKey(row.Id) });
+      }
     }
     // One that holds through a restricted lookup alone, and hangs in
     // cascade from a record of another part of the run, is that part's.
@@ -6368,7 +6444,7 @@ class DependentsCheck {
         const parent = row[lookup];
         if (typeof row.Id !== 'string' || typeof parent !== 'string') continue;
         if (!pastDraft.has(recordKey(parent))) continue;
-        this.hold(verdict, recordKey(row.Id));
+        this.holdByRun(verdict, recordKey(row.Id), recordKey(parent));
         verdict.holders.add(parentObject);
         this.lockedUnder.set(recordKey(row.Id), recordKey(parent));
       }
@@ -6475,7 +6551,8 @@ class DependentsCheck {
       const priceIds = prices.flatMap((price) => (typeof price.Id === 'string' ? [price.Id] : []));
       const standardPrices = new Set([...(await standardPriceIds(query, priceIds))].map(recordKey));
       const deleting = new Set(candidates.map(recordKey));
-      const needed = new Set<string>();
+      /** By what a standard price answers to them by, the custom prices that stay. */
+      const needed = new Map<string, string[]>();
       for (const price of prices) {
         if (typeof price.Id !== 'string') continue;
         const key = recordKey(price.Id);
@@ -6483,11 +6560,14 @@ class DependentsCheck {
         const stays = deleting.has(key)
           ? verdict.held.has(key)
           : this.stays(price, PRICEBOOK_ENTRY_OBJECT, this.context.spans[0], true);
-        if (stays) needed.add(valuesKey(price, fields));
+        if (!stays) continue;
+        const by = valuesKey(price, fields);
+        needed.set(by, [...(needed.get(by) ?? []), key]);
       }
       for (const row of own) {
-        if (typeof row.Id !== 'string' || !needed.has(valuesKey(row, fields))) continue;
-        this.hold(verdict, recordKey(row.Id));
+        const custom = needed.get(valuesKey(row, fields));
+        if (typeof row.Id !== 'string' || !custom) continue;
+        for (const price of custom) this.holdByRun(verdict, recordKey(row.Id), price);
         verdict.holders.add(PRICEBOOK_ENTRY_OBJECT);
       }
     } catch {
@@ -6516,19 +6596,18 @@ class DependentsCheck {
         candidates,
       );
       const prices = await this.pricesOfProducts(options, [...fields, 'IsActive']);
-      const sold = new Set(
-        prices
-          .filter(
-            (price) =>
-              typeof price.Id === 'string' &&
-              price.IsActive === true &&
-              this.stays(price, PRICEBOOK_ENTRY_OBJECT, this.context.spans[0], true),
-          )
-          .map((price) => valuesKey(price, fields)),
-      );
+      /** By what they are sold by, the active prices that stay. */
+      const sold = new Map<string, string[]>();
+      for (const price of prices) {
+        if (typeof price.Id !== 'string' || price.IsActive !== true) continue;
+        if (!this.stays(price, PRICEBOOK_ENTRY_OBJECT, this.context.spans[0], true)) continue;
+        const by = valuesKey(price, fields);
+        sold.set(by, [...(sold.get(by) ?? []), recordKey(price.Id)]);
+      }
       for (const option of options) {
-        if (typeof option.Id !== 'string' || !sold.has(valuesKey(option, fields))) continue;
-        this.hold(verdict, recordKey(option.Id));
+        const active = sold.get(valuesKey(option, fields));
+        if (typeof option.Id !== 'string' || !active) continue;
+        for (const price of active) this.holdByRun(verdict, recordKey(option.Id), price);
         verdict.holders.add(PRICEBOOK_ENTRY_OBJECT);
       }
     } catch {
@@ -6556,7 +6635,7 @@ class DependentsCheck {
       }
       if (emailOf.size === 0) return;
       const rows = await readRecordsById(this.org, TASK, LAST_CHANGE_COLUMNS, [...emailOf.keys()]);
-      const tasks = rows.map((row) => ({
+      const tasks = rows.map((row): Record<string, unknown> => ({
         ...row,
         [EMAIL_TASK_FIELD]: emailOf.get(String(row.Id)),
       }));
@@ -6564,7 +6643,7 @@ class DependentsCheck {
       for (const task of tasks) {
         const email = String(task[EMAIL_TASK_FIELD]);
         if (!this.stays(task, TASK, this.spanUnder(email))) continue;
-        this.hold(verdict, recordKey(email));
+        this.holdByRun(verdict, recordKey(email), recordKey(String(task.Id)));
         verdict.holders.add(TASK);
       }
     } catch {

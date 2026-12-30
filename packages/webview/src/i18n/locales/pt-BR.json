@@ -10166,6 +10166,8 @@
     "resultHeld_other": "{{formatted}} mantidos, deles dependem registros de {{objects}} que ficam",
     "resultHeldUnread_one": "{{formatted}} mantido: não foi possível ler o que depende dele",
     "resultHeldUnread_other": "{{formatted}} mantidos: não foi possível ler o que depende deles",
+    "resultHeldByRefused_one": "{{formatted}} registro foi mantido: ele acompanha registros de {{objects}} que a org recusou. Incluir o que mudou desde então não o excluiria: resolva o que é dito em {{objects}} e exclua de novo.",
+    "resultHeldByRefused_other": "{{formatted}} registros foram mantidos: eles acompanham registros de {{objects}} que a org recusou. Incluir o que mudou desde então não os excluiria: resolva o que é dito em {{objects}} e exclua de novo.",
     "resultHeldByOtherParts": "Esta execução teve duas partes, a segunda retomou ou repetiu a primeira: registros de {{objects}} que a outra parte gravou retêm o que foi mantido. Exclua primeiro os registros dessa parte e depois, de novo, os desta; não é preciso incluir o que mudou.",
     "resultOtherPartsLeft_one": "Esta execução teve duas partes, a segunda retomou ou repetiu a primeira: uma remoção anterior da outra parte deixou {{formatted}} registro em {{org}}, que registros desta talvez retivessem. Execute de novo a remoção da outra parte para excluí-lo.",
     "resultOtherPartsLeft_other": "Esta execução teve duas partes, a segunda retomou ou repetiu a primeira: uma remoção anterior da outra parte deixou {{formatted}} registros em {{org}}, que registros desta talvez retivessem. Execute de novo a remoção da outra parte para excluí-los.",

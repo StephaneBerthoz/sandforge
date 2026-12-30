@@ -2882,7 +2882,7 @@ export interface FrozenAnswer {
   objects?: Array<
     Record<
       string,
-      string | number | { count: number; objects: string[] } | ForgeRedatedByAutomation
+      string | number | string[] | { count: number; objects: string[] } | ForgeRedatedByAutomation
     >
   >;
   /**
@@ -2987,17 +2987,25 @@ function mappingFileOf(sasDir: string, targetOrgId: string): string {
 function keptApartJson(
   object: Pick<
     ForgeUndoObjectResult,
-    'keptChangedDuring' | 'keptRedated' | 'redatedByAutomation' | 'takenUnderKept' | 'heldUnread'
+    | 'keptChangedDuring'
+    | 'keptRedated'
+    | 'redatedByAutomation'
+    | 'takenUnderKept'
+    | 'heldUnread'
+    | 'heldByRefused'
+    | 'refusedHolders'
   >,
 ): Partial<typeof object> {
   const { keptChangedDuring, keptRedated, redatedByAutomation, takenUnderKept, heldUnread } =
     object;
+  const { heldByRefused, refusedHolders } = object;
   return {
     ...(keptChangedDuring ? { keptChangedDuring } : {}),
     ...(keptRedated ? { keptRedated } : {}),
     ...(redatedByAutomation ? { redatedByAutomation } : {}),
     ...(takenUnderKept ? { takenUnderKept } : {}),
     ...(heldUnread ? { heldUnread } : {}),
+    ...(heldByRefused ? { heldByRefused, refusedHolders: refusedHolders ?? [] } : {}),
   };
 }
 

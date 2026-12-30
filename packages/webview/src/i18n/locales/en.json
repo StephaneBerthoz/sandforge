@@ -10166,6 +10166,8 @@
     "resultHeld_other": "{{formatted}} kept, records of {{objects}} that stay depend on them",
     "resultHeldUnread_one": "{{formatted}} kept: what depends on it could not be read",
     "resultHeldUnread_other": "{{formatted}} kept: what depends on them could not be read",
+    "resultHeldByRefused_one": "{{formatted}} record was kept, as it goes with records of {{objects}} the org refused. Including what changed since would not delete it: settle what is said under {{objects}}, then delete again.",
+    "resultHeldByRefused_other": "{{formatted}} records were kept, as they go with records of {{objects}} the org refused. Including what changed since would not delete them: settle what is said under {{objects}}, then delete again.",
     "resultHeldByOtherParts": "This run went in two parts, the second taking up or retrying the first: records of {{objects}} the other part wrote hold what was kept. Delete that part's records first, then this one again; there is no need to include what changed.",
     "resultOtherPartsLeft_one": "This run went in two parts, the second taking up or retrying the first: an earlier removal of the other part left {{formatted}} record in {{org}}, which records of this one may have held. Run its removal again to delete it.",
     "resultOtherPartsLeft_other": "This run went in two parts, the second taking up or retrying the first: an earlier removal of the other part left {{formatted}} records in {{org}}, which records of this one may have held. Run its removal again to delete them.",
