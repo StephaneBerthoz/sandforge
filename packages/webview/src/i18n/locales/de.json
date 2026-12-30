@@ -12751,7 +12751,7 @@
       "action": "Öffnen Sie die Org auf diesem Rechner im Browser: Ein Netzwerk, das eine Anmeldung verlangt, zeigt dort seine Seite. Versuchen Sie es dann erneut."
     },
     "tlsFailed": {
-      "explanation": "Zu diese Org konnte keine verschlüsselte Verbindung geöffnet werden: Was geantwortet hat, spricht kein TLS.",
+      "explanation": "Zu dieser Org konnte keine verschlüsselte Verbindung geöffnet werden: Was geantwortet hat, spricht kein TLS.",
       "named": "Zu {{org}} konnte keine verschlüsselte Verbindung geöffnet werden: Was geantwortet hat, spricht kein TLS.",
       "action": "Bitten Sie den Betreiber des Netzwerks dieses Rechners, *.salesforce.com auf Port 443 durchzulassen, und versuchen Sie es dann erneut."
     },
