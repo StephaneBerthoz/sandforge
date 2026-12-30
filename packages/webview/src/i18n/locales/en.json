@@ -2972,7 +2972,7 @@
       "applySourceAll": "Apply source to all",
       "applyTargetAll": "Apply target to all",
       "applyResolution": "Apply resolution",
-      "sourceAllDescription_one": "{{count}} record of {{org}} is overwritten with the source's change, or deleted if the source deleted it.",
+      "sourceAllDescription_one": "{{count}} record of {{org}} is overwritten with what the source changed, or deleted if the source deleted it.",
       "sourceAllDescription_other": "{{count}} records of {{org}} are overwritten with the source's changes, and deleted where the source deleted them.",
       "targetAllDescription_one": "Nothing is written to {{org}}: the source's {{count}} change is dropped.",
       "targetAllDescription_other": "Nothing is written to {{org}}: the source's {{count}} changes are dropped.",

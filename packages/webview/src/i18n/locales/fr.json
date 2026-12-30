@@ -2972,7 +2972,7 @@
       "applySourceAll": "Appliquer la source à tous",
       "applyTargetAll": "Appliquer la cible à tous",
       "applyResolution": "Appliquer la résolution",
-      "sourceAllDescription_one": "{{count}} enregistrement de {{org}} est écrasé par le changement de la source, ou supprimé si la source l'a supprimé.",
+      "sourceAllDescription_one": "{{count}} enregistrement de {{org}} est écrasé par ce que la source a changé, ou supprimé si la source l'a supprimé.",
       "sourceAllDescription_other": "{{count}} enregistrements de {{org}} sont écrasés par les changements de la source, et supprimés là où la source les a supprimés.",
       "targetAllDescription_one": "Rien n'est écrit dans {{org}} : {{count}} changement de la source est abandonné.",
       "targetAllDescription_other": "Rien n'est écrit dans {{org}} : {{count}} changements de la source sont abandonnés.",

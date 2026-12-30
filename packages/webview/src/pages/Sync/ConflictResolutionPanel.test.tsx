@@ -199,6 +199,22 @@ describe('ConflictResolutionPanel', () => {
     },
   );
 
+  it('counts the records overwritten, not the changes, when two of them bear on one record', () => {
+    useConflictStore.setState({
+      conflicts: [1, 2, 3].map((n) =>
+        makeMockConflict({ id: `Account:001:${n}`, recordId: n === 3 ? '003' : '001' }),
+      ),
+    });
+    render(<ConflictResolutionPanel conflict={makeMockConflict()} />);
+
+    fireEvent.click(screen.getByTestId('bulk-source-btn'));
+    expect(screen.getByText(/^2 records of DEV-SB are overwritten/)).toBeDefined();
+    // What is decided stays what the list counts.
+    expect(screen.getByTestId('danger-confirm-btn').textContent).toBe(
+      'Apply the source to 3 conflicts',
+    );
+  });
+
   it('arms the source side by the target org’s name when a change it applies deletes a record', () => {
     // Applying the source deletes in the target each record the source
     // deleted: a delete, armed by the org's name as every delete of the panel.

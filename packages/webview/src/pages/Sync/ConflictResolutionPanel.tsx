@@ -2,7 +2,11 @@ import React, { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { orgDisplayName } from '@sandforge/shared';
 import type { UIConflict, FieldResolution, ConflictType } from '@sandforge/shared';
-import { useConflictStore, unresolvedCount } from '../../stores/useConflictStore';
+import {
+  useConflictStore,
+  unresolvedCount,
+  unresolvedRecords,
+} from '../../stores/useConflictStore';
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
@@ -50,6 +54,8 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
   const resolveAllTarget = useConflictStore((s) => s.resolveAllTarget);
   const allConflicts = useConflictStore((s) => s.conflicts);
   const unresolvedTotal = unresolvedCount(allConflicts);
+  // Two changes of one record are two conflicts, and one record overwritten.
+  const recordsTotal = unresolvedRecords(allConflicts);
   // The org the session writes to, as this panel started it: not the target
   // picked now, which can change while the session runs. Unknown for a
   // session this panel did not start, or an org no longer listed.
@@ -384,7 +390,7 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
         onConfirm={handleBulkSource}
         title={t('sync.conflictResolution.applySourceAll')}
         description={t('sync.conflictResolution.sourceAllDescription', {
-          count: unresolvedTotal,
+          count: recordsTotal,
           org: targetWord,
         })}
         confirmLabel={t('sync.conflictResolution.confirmSourceAll', { count: unresolvedTotal })}

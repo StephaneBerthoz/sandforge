@@ -226,6 +226,12 @@ export function unresolvedCount(conflicts: UIConflict[]): number {
   return conflicts.filter((c) => !c.resolved).length;
 }
 
+/** How many records the conflicts left to decide bear on: one record can have several. */
+export function unresolvedRecords(conflicts: UIConflict[]): number {
+  const left = conflicts.filter((c) => !c.resolved);
+  return new Set(left.map((c) => `${c.objectApiName}:${c.recordId}`)).size;
+}
+
 /**
  * Filter conflicts by object and type.
  * Use as a selector for filtered views.

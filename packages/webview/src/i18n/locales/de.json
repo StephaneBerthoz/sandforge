@@ -2972,7 +2972,7 @@
       "applySourceAll": "Quelle auf alle anwenden",
       "applyTargetAll": "Ziel auf alle anwenden",
       "applyResolution": "Auflösung anwenden",
-      "sourceAllDescription_one": "{{count}} Datensatz von {{org}} wird mit der Änderung der Quelle überschrieben oder gelöscht, wenn die Quelle ihn gelöscht hat.",
+      "sourceAllDescription_one": "{{count}} Datensatz von {{org}} wird mit dem überschrieben, was die Quelle geändert hat, oder gelöscht, wenn die Quelle ihn gelöscht hat.",
       "sourceAllDescription_other": "{{count}} Datensätze von {{org}} werden mit den Änderungen der Quelle überschrieben und gelöscht, wo die Quelle sie gelöscht hat.",
       "targetAllDescription_one": "In {{org}} wird nichts geschrieben: {{count}} Änderung der Quelle wird verworfen.",
       "targetAllDescription_other": "In {{org}} wird nichts geschrieben: {{count}} Änderungen der Quelle werden verworfen.",

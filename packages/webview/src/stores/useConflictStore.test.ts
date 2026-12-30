@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { UIConflict } from '@sandforge/shared';
 import { PROTOCOL_VERSION } from '@sandforge/shared';
-import { useConflictStore, unresolvedCount, filteredConflicts } from './useConflictStore';
+import {
+  useConflictStore,
+  unresolvedCount,
+  unresolvedRecords,
+  filteredConflicts,
+} from './useConflictStore';
 
 const mockPostMessage = vi.fn();
 
@@ -230,6 +235,9 @@ describe('useConflictStore', () => {
       makeMockConflict(3),
     ];
     expect(unresolvedCount(conflicts)).toBe(2);
+    // One record more for each conflict of another record, none for one of the same.
+    expect(unresolvedRecords(conflicts)).toBe(2);
+    expect(unresolvedRecords([...conflicts, { ...conflicts[0], id: 'again' }])).toBe(2);
   });
 
   it('should not send messages for already resolved conflicts in resolveAllSource', () => {
