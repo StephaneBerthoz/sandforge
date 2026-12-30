@@ -356,6 +356,12 @@ export interface VerifyOptions {
    */
   asItsRuleWrites?: (rule: MaskingRuleKept, kept: unknown) => boolean;
   /**
+   * Whether a field still holds part of the value kept where the whole is not
+   * there, told by a writer that replaced a part alone: the words a clone of an
+   * earlier version left beside a phone number. Absent, the whole is compared.
+   */
+  stillHolds?: (rule: MaskingRuleKept, kept: unknown, now: unknown) => boolean;
+  /**
    * Whether such a value is a phone number already of the range kept for
    * fiction, counted apart (`alreadyFictional`): what a clone copies as it is.
    */
@@ -887,7 +893,8 @@ export async function verifyMasking(
             if (!isFilledValue(kept) && !unticked) continue;
             const said = tally.fields.get(field.name)!;
             said.compared += 1;
-            if (!sameValue(kept, current[field.name])) continue;
+            const now = current[field.name];
+            if (!sameValue(kept, now) && !options.stillHolds?.(field.rule, kept, now)) continue;
             if (writesItSo(field.rule, kept)) {
               said.asItsRuleWrites += 1;
               if (options.alreadyFictional?.(field.rule, kept)) {

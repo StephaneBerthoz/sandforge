@@ -54,7 +54,7 @@ import type {
   ForgeContactPointRefusal,
   ForgeContactPointsReport,
 } from '@sandforge/shared';
-import { PHONE_IN_TEXT } from '../../../core/common/contactPointLists.js';
+import { PHONE_IN_TEXT, numbersOf } from '../../../core/common/contactPointLists.js';
 import { contactPointOf } from '../../../core/precheck/PIIDetector.js';
 import { DeterministicPseudonymizer } from '../../frozendataset/DeterministicPseudonymizer.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
@@ -115,6 +115,18 @@ export function isFictionalNumber(value: string): boolean {
  */
 export function keepsItsNumber(value: string): boolean {
   return !/\d/.test(value) || isFictionalNumber(value);
+}
+
+/**
+ * Whether a run in the mode `everything` writes a phone field's value as it
+ * is ({@link ContactPointNeutralizer.numberAlone}): it is empty, or a number
+ * of the range kept for fiction with no word beside it. A run that makes the
+ * contact points unreachable and nothing more keeps words, which reach
+ * nobody ({@link keepsItsNumber}); one that anonymizes copies none, as
+ * "voir Mme Martin" names someone.
+ */
+export function keepsNoWord(value: string): boolean {
+  return value.trim() === '' || (isFictionalNumber(value) && !/\p{L}/u.test(value));
 }
 
 /** A number of the range in the one form the run keeps them taken by: `+3363998` and its last four digits. */
@@ -497,6 +509,26 @@ export class ContactPointNeutralizer {
    */
   phone(value: string, maxLength?: number): string | null {
     return this.numberOf(value, maxLength, false);
+  }
+
+  /**
+   * What a phone field takes in the mode `everything`: a number, never a word
+   * beside it nor in its place. A value with no digit takes a fictional number
+   * drawn from its words, the same for the same ones; the number the run wrote
+   * already beside some stays without them.
+   *
+   * @param maxLength - The most characters the field takes; absent, no bound.
+   * @param unique - No two records may hold one value of the field: two that
+   *   differ by their words alone take two numbers.
+   * @returns The number to write, or null when none fits the field.
+   */
+  numberAlone(value: string, maxLength?: number, unique = false): string | null {
+    if (keepsNoWord(value)) return this.phone(value, maxLength);
+    const [number, another] = numbersOf(value);
+    if (!unique && number !== undefined && another === undefined && isFictionalNumber(number)) {
+      return this.phone(number, maxLength);
+    }
+    return this.fictional(value, maxLength, !/\d/.test(value) || (unique && /\p{L}/u.test(value)));
   }
 
   /** {@link phone}, drawn from the number as written with `asWritten`: see {@link apart}. */

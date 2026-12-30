@@ -697,6 +697,7 @@ export class ForgeAnonymizer {
           original[field.name],
           written[field.name],
           field,
+          everything === true,
         );
       }
       this.pastTheMethods(request, original, written, index);
@@ -762,11 +763,16 @@ export class ForgeAnonymizer {
     );
     const { keys } = request;
     if (texts.length === 0 && short.length === 0 && keys === undefined) return;
+    // The words typed in a phone field, "Bureau", are any words in a text.
+    const worded = request.fields.filter(({ name, type }) => {
+      const held = original[name];
+      return type.toLowerCase() === 'phone' && typeof held === 'string' && !/\d/.test(held);
+    });
     const values = valuesOfTheRow({
       original,
       written,
       fields: request.fields,
-      texts: new Set([...texts, ...short.map((field) => field.name)]),
+      texts: new Set([...texts, ...[...short, ...worded].map((field) => field.name)]),
       emptied,
       ...(request.asRead ? { asRead: (field: string) => request.asRead?.(row, field) ?? [] } : {}),
       categoryOf: (field) => this.categoryOf(request.objectApiName, field, request.everything),
@@ -968,19 +974,32 @@ export class ForgeAnonymizer {
 
   /**
    * The fictional number a phone field takes for the value it held, within the
-   * field's length. A value with no digit holds no number, and stays as it
-   * was: `fake` gave an empty phone field a persona's number of its own.
+   * field's length. An empty one stays empty: `fake` gave it a persona's
+   * number of its own. A value with no digit holds no number, and stays as it
+   * was in the mode `standard`; in the mode `everything` no word of it is
+   * copied, as "voir Mme Martin" names someone (`numberAlone`).
    */
-  private fictionalNumber(held: unknown, anonymized: unknown, field: PIIFieldInfo): unknown {
+  private fictionalNumber(
+    held: unknown,
+    anonymized: unknown,
+    field: PIIFieldInfo,
+    everything: boolean,
+  ): unknown {
     if (typeof held !== 'string') return anonymized;
-    if (!/\d/.test(held)) return held;
+    if (!everything && !/\d/.test(held)) return held;
     const maxLength = field.length !== undefined && field.length > 0 ? field.length : undefined;
+    const unique = field.unique === true;
     // A text holds as many numbers as were typed in it: one for each.
     const several =
-      field.type.toLowerCase() === 'phone' || field.unique === true
+      field.type.toLowerCase() === 'phone' || unique
         ? undefined
         : eachNumber(held, (number) => this.contactPoints.phone(number) ?? '', { maxLength });
-    return several ?? this.contactPoints.phone(held, maxLength);
+    return (
+      several ??
+      (everything
+        ? this.contactPoints.numberAlone(held, maxLength, unique)
+        : this.contactPoints.phone(held, maxLength))
+    );
   }
 
   /**

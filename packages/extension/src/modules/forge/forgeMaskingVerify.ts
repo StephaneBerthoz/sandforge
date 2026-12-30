@@ -119,7 +119,11 @@ import { knowsItsFields } from './GraphDiscoveryService.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
 import { RequiredPicklistsKept } from './requiredPicklistsKept.js';
 import type { VerifiedOrg } from './RunVerifier.js';
-import { isFictionalNumber, keepsItsNumber } from './stages/ContactPointNeutralizer.js';
+import {
+  isFictionalNumber,
+  keepsItsNumber,
+  keepsNoWord,
+} from './stages/ContactPointNeutralizer.js';
 import { drawnContactPointOf } from './stages/contactPointForms.js';
 
 /**
@@ -340,9 +344,10 @@ const DIALLED_DIGITS = 7;
 /**
  * How the run wrote an anonymized field, for what makes a value it wrote the
  * value it read: `redacted`, a long text the mode `everything` redacted where
- * it stands; `number`, a field of a phone, which a value holding no number,
- * or a number already of the range kept for fiction, leaves as it was
- * (`keepsItsNumber`, as the run reads it); `addresses`, a text of an email, which a value holding no
+ * it stands; `number`, a field of a phone, which a number already of the
+ * range kept for fiction leaves as it was, and in the mode `standard` a value
+ * holding no number (`keepsNoWord`, `keepsItsNumber`, as the run reads it);
+ * `addresses`, a text of an email, which a value holding no
  * address leaves as it was; `unticked`, a checkbox, which the run unticks
  * whatever it held. Any other field the run wrote otherwise.
  */
@@ -486,6 +491,18 @@ function redactedTextsOf(
     }
   }
   return texts;
+}
+
+/**
+ * Whether a copy's phone field holds a word its source's does, whatever
+ * became of the number beside it: "+33 6 39 98 12 34 (Martin)" where a run of
+ * a version before 1.96.0 replaced the digits alone.
+ */
+function sharesAWord(kept: unknown, now: unknown): boolean {
+  if (typeof kept !== 'string' || typeof now !== 'string') return false;
+  const words = (value: string): string[] => value.toLowerCase().match(/\p{L}{2,}/gu) ?? [];
+  const held = new Set(words(kept));
+  return words(now).some((word) => held.has(word));
 }
 
 /**
@@ -1348,10 +1365,17 @@ async function verifyValues(
         }
         if (as === 'unticked') return kept === false;
         if (typeof kept !== 'string') return false;
-        if (as === 'number') return keepsItsNumber(kept);
+        if (as === 'number') {
+          return clone.mode === 'everything' ? keepsNoWord(kept) : keepsItsNumber(kept);
+        }
         if (as === 'addresses') return !ADDRESS_IN_TEXT.test(kept);
         return false;
       },
+      stillHolds: (rule, kept, now) =>
+        clone.mode === 'everything' &&
+        plans.get(rule.objectApiName)?.writtenAs.get(rule.fieldApiName.toLowerCase()) ===
+          'number' &&
+        sharesAWord(kept, now),
       alreadyFictional: (rule, kept) =>
         plans.get(rule.objectApiName)?.writtenAs.get(rule.fieldApiName.toLowerCase()) ===
           'number' &&

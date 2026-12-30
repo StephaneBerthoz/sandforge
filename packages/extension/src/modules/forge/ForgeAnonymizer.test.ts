@@ -426,6 +426,107 @@ describe('ForgeAnonymizer', () => {
         expect(row['Phones__c']).toMatch(/^06 39 98 \d\d \d\d; 06 39 98 \d\d \d\d$/);
       });
 
+      describe('a phone field that holds words', () => {
+        const PHONE: PIIFieldInfo = { name: 'Phone', type: 'phone', length: 40 };
+        const AS_TEXT: PIIFieldInfo = { name: 'Tel__c', type: 'string', length: 40 };
+        const over = { everything: true } as const;
+        const FICTION = /^(?:\+33|0)63998\d{4}$/;
+        /** What a run in the mode everything writes over `held`, in a phone field and in a text named for one. */
+        const both = (by: ForgeAnonymizer, held: string): unknown[] =>
+          [PHONE, AS_TEXT].map(
+            (field) => write(by, 'Contact', { [field.name]: held }, [field], over)[field.name],
+          );
+
+        it('copies none of them in the mode everything: a number kept for fiction goes in their place', () => {
+          const by = new ForgeAnonymizer(undefined, 'run-key');
+          const [row] = by.anonymize({
+            objectApiName: 'Contact',
+            records: [
+              { LastName: 'Quorvath', AssistantPhone: 'voir Mme Brulgant', Fax: 'Quorvath' },
+            ],
+            sourceIds: ['003000000000001'],
+            fields: [
+              { name: 'LastName', type: 'string', length: 80 },
+              { name: 'AssistantPhone', type: 'phone', length: 40 },
+              { name: 'Fax', type: 'phone', length: 40 },
+            ],
+            methods: {},
+            everything: true,
+          });
+          expect(row.AssistantPhone).toMatch(FICTION);
+          expect(row.Fax).toMatch(FICTION);
+          expect(row.Fax).not.toBe(row.AssistantPhone);
+          for (const written of both(by, 'Mme Brulgant')) expect(written).toMatch(FICTION);
+          // The same words, the same number, wherever the run meets them.
+          expect(new Set(both(by, 'voir Mme Brulgant'))).toEqual(new Set([row.AssistantPhone]));
+          // One that names nobody goes the same way: one rule, as a masking and a Sync have.
+          for (const written of both(by, 'N/A')) expect(written).toMatch(FICTION);
+        });
+
+        it('takes the whole of a number with words beside it, one made fictional before among them', () => {
+          for (const held of [
+            '0612345678 (Brulgant)',
+            '+33 6 12 34 56 78 Mme Brulgant',
+            '0639981234 (Brulgant)',
+            '+33 6 39 98 12 34 Brulgant',
+            'Brulgant, poste 12',
+          ]) {
+            for (const written of both(new ForgeAnonymizer(undefined, 'run-key'), held)) {
+              expect(String(written).replace(/ /g, ''), held).toMatch(FICTION);
+            }
+          }
+          // The number the stage before wrote stays the one it wrote.
+          expect(both(new ForgeAnonymizer(), '0639981234 (Brulgant)')).toEqual([
+            '0639981234',
+            '0639981234',
+          ]);
+        });
+
+        it('leaves an empty one empty, and a number kept for fiction as it is', () => {
+          const by = new ForgeAnonymizer();
+          for (const held of ['', '06 39 98 12 34', '+33 (0)6 39 98 12 34']) {
+            expect(both(by, held)).toEqual([held, held]);
+          }
+          expect(write(by, 'Contact', { Phone: null }, [PHONE], over)).toEqual({ Phone: null });
+        });
+
+        it('gives two records of a field held unique two numbers, and empties one too short for any', () => {
+          const by = new ForgeAnonymizer();
+          const rows = ['Mme Brulgant', 'M. Brulgant', '0639981234 (A)', '0639981234 (B)'].map(
+            (Tel__c) =>
+              write(by, 'Contact', { Tel__c }, [{ ...AS_TEXT, unique: true }], over)['Tel__c'],
+          );
+          expect(new Set(rows).size).toBe(4);
+          for (const written of rows) expect(written).toMatch(FICTION);
+          const short = { ...AS_TEXT, length: 8 };
+          expect(write(by, 'Contact', { Tel__c: 'Brulgant' }, [short], over)).toEqual({
+            Tel__c: null,
+          });
+        });
+
+        it('looks for none of its words in the texts of the record, where they are any words', () => {
+          const row = write(
+            new ForgeAnonymizer(),
+            'Contact',
+            { Phone: 'Bureau', Description: 'Bureau of the north, call 0612345678' },
+            [PHONE, { name: 'Description', type: 'textarea', length: 255 }],
+            over,
+          );
+          expect(row.Phone).toMatch(FICTION);
+          expect(row.Description).toMatch(/^Bureau of the north, call \D*\d/);
+          expect(row.Description).not.toContain('0612345678');
+        });
+
+        it('keeps them in the mode standard, which replaces the digits alone', () => {
+          const by = new ForgeAnonymizer();
+          for (const field of [PHONE, AS_TEXT]) {
+            expect(write(by, 'Contact', { [field.name]: 'ask reception' }, [field])).toEqual({
+              [field.name]: 'ask reception',
+            });
+          }
+        });
+      });
+
       it('leaves a text named for an email that holds none what its method writes', () => {
         const by = new ForgeAnonymizer();
         const row = write(by, 'Contact', { Email_Language__c: 'French' }, [

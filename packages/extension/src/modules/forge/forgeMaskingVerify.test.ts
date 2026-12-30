@@ -520,6 +520,56 @@ describe('verifyCloneMasking', () => {
     expect(phone).toMatchObject({ compared: 2, left: 1, asItsRuleWrites: 1, leftIds: [TARGET_2] });
   });
 
+  it('counts as left the words a phone field of a copy still holds, in the mode everything, which copies none', async () => {
+    const fields = [
+      ...CONTACT_FIELDS,
+      { name: 'Fax', type: 'phone' },
+      { name: 'AssistantPhone', type: 'phone' },
+      { name: 'Tel__c', type: 'string' },
+      { name: 'Tel_Bis__c', type: 'string' },
+    ];
+    const source = sourceRows();
+    Object.assign(source[SOURCE_1]!, {
+      Phone: 'voir Mme Brulgant',
+      Fax: '+33 6 39 98 92 05',
+      AssistantPhone: '06 39 98 92 06 Brulgant',
+      Tel__c: 'Brulgant',
+      Tel_Bis__c: '0612345678 (Brulgant)',
+    });
+    source[SOURCE_2]!.Tel_Bis__c = '0612345678 (Brulgant)';
+    const target = targetRows();
+    // As a clone of an earlier version left them.
+    Object.assign(target[TARGET_1]!, {
+      Phone: 'voir Mme Brulgant',
+      Fax: '+33 6 39 98 92 05',
+      AssistantPhone: '06 39 98 92 06 Brulgant',
+      Tel__c: 'Brulgant',
+      // The number made fictional, the word beside it left.
+      Tel_Bis__c: '0639981234 (Brulgant)',
+    });
+    target[TARGET_2]!.Tel_Bis__c = '0639981234';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(source, { fields }), target: orgOf(target, { fields }) },
+      cloneOf({
+        mode: 'everything',
+        anonymized: {
+          Contact: ['LastName', 'Phone', 'Fax', 'AssistantPhone', 'Tel__c', 'Tel_Bis__c'],
+        },
+      }),
+      OPTIONS,
+    );
+
+    const found = (name: string) =>
+      verified.objects[0]!.fields.find((f) => f.fieldApiName === name)!;
+    for (const name of ['Phone', 'AssistantPhone', 'Tel__c', 'Tel_Bis__c']) {
+      expect(found(name), name).toMatchObject({ left: 1, leftIds: [TARGET_1] });
+      expect(found(name), name).not.toHaveProperty('alreadyFictional');
+    }
+    expect(found('Fax')).toMatchObject({ left: 0, alreadyFictional: 1 });
+    expect(verified.verdict).toBe('left');
+  });
+
   it('counts a number of the fictional range the copy holds as its source did as its rule writes it, as the run keeps such a number', async () => {
     const source = sourceRows();
     source[SOURCE_1]!.Phone = '+33 6 39 98 92 05';
