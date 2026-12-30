@@ -95,7 +95,7 @@ describe('a rewind preview after DataOps masked or erased since the checkpoint',
       diff: previewDiff({ previewId: 'pv-2', maskedSince: { ...MASKED, givenBack: true } }),
     });
     expect(screen.getByTestId('checkpoint-preview-masked-since').textContent).toContain(
-      'the org is unmasked',
+      'the org is unmasked, and they go into field history and the posts of the feed again',
     );
     confirmRewind();
     expect(onRewind).toHaveBeenCalledWith(

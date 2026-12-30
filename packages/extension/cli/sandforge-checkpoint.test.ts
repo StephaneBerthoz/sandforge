@@ -1076,6 +1076,11 @@ describe('previewLines', () => {
     expect(changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } })[1]).toMatch(
       /^ {2}a masking of these records .*dataops\S* left stopped is told of it, and masks them again once resumed; one stopped in VS Code, or kept in another --store, is not told, .+: give it up where it was run, and run it again$/,
     );
+    // Given back, the values are said again beside the made-up ones: an undo deletes none of it.
+    expect(changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } }).at(-1)).toBe(
+      '  the values given back go into field history and the posts of the feed again, and an ' +
+        'undo leaves them there: a masking deletes them, with --purge-history',
+    );
     expect(changedSinceLines({ maskedSince })).toHaveLength(1);
     expect(changedSinceLines({})).toEqual([]);
     expect(

@@ -2496,6 +2496,12 @@ export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erased
         'them again once resumed; one stopped in VS Code, or kept in another --store, is not told, ' +
         'and its resume would leave them unmasked: give it up where it was run, and run it again',
     );
+    if (masked.fields.length > 0) {
+      lines.push(
+        '  the values given back go into field history and the posts of the feed again, and an ' +
+          'undo leaves them there: a masking deletes them, with --purge-history',
+      );
+    }
   }
   const erased = diff.erasedSince;
   if (erased) {
