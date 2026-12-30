@@ -295,6 +295,31 @@ const REASONS: readonly SaidReason[] = [
       'still in the bin, it comes back only with that record ' +
       "(the org answers 'UNDELETE_FAILED: Entity is not in the recycle bin')",
   ],
+  [
+    'removalReasons.neverAlone',
+    'Salesforce never restores a record of this object on its own: one comes back only with the ' +
+      'record its delete went with, and one deleted before that record does not ' +
+      "(the org answers 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: Entity type is not undeletable')",
+  ],
+
+  // The relations of contacts to other accounts a removal makes again, which no bin gives back.
+  [
+    'removalReasons.relationEndNotBack',
+    'Its contact or its account is not back yet: the next removal of the run makes it again.',
+  ],
+  [
+    'removalReasons.relationEndGone',
+    'Its contact or its account is no longer in the org: it cannot be made again.',
+  ],
+  [
+    'removalReasons.relationBackupGone',
+    'The backup that kept what it held has been deleted since the run: it cannot be made again.',
+  ],
+  [
+    'removalReasons.relationNotHere',
+    'It could not be made again here: the next removal of the run can.',
+  ],
+  ['removalReasons.relationKeptUnread', 'What the run kept of it could not be read: {{why}}'],
 
   // What was written over, given its values back.
   [

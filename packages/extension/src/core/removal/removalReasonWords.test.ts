@@ -14,7 +14,7 @@ import { readUnansweredCalls } from '../../modules/sync/unansweredCalls.js';
 import { sentencesOf } from '../../test/sentencesOf.js';
 import { notSplitNote, smallerCallsNote, type SmallerCalls } from '../common/governorLimit.js';
 import { lockResendNote } from './deleteRecords.js';
-import { KEPT_IN_BIN_WORDS } from './recycleBin.js';
+import { KEPT_IN_BIN_WORDS, NOT_UNDELETABLE_WORDS } from './recycleBin.js';
 
 /** What a limit refused a call of 116 for, `more` of it changed. */
 const limit = (more: Partial<SmallerCalls> = {}): SmallerCalls =>
@@ -89,6 +89,7 @@ const WRITTEN: ReadonlyArray<readonly [said: string, key: string, params: object
   [OTHER_VERSIONS_KEPT, 'otherVersions', {}],
   [SETS_TAKEN_AFTER, 'setsAfter', {}],
   [KEPT_IN_BIN_WORDS, 'keptInBinWith', {}],
+  [NOT_UNDELETABLE_WORDS, 'neverAlone', {}],
   [
     UNREAD,
     'valueNotTaken',
@@ -110,6 +111,8 @@ const FORGE = 'modules/forge/ForgeRunRemoval.ts';
 const RESTORE = 'modules/sync/SyncRunRestore.ts';
 const DRAFTS = 'core/removal/recordsToDraft.ts';
 const PASS = 'core/removal/deletePass.ts';
+/** Where a removal makes again the relations of contacts to other accounts. */
+const AGAIN_FILE = 'modules/sync/relationsMadeAgain.ts';
 const RELATIONS = 'relation(s) of contacts to other accounts were deleted first: ';
 const FIRST = `2 ${RELATIONS}Salesforce refuses an account while one of its contacts is related to another.`;
 const LEFT =
@@ -263,6 +266,36 @@ const IN_PLACE: ReadonlyArray<
     ['The recycle bin could not be read: '],
   ],
   [KEPT, 'keptInBin', 'modules/dataops/empty/emptyUndo.ts', []],
+  [
+    'Its contact or its account is not back yet: the next removal of the run makes it again.',
+    'relationEndNotBack',
+    AGAIN_FILE,
+    [],
+  ],
+  [
+    'Its contact or its account is no longer in the org: it cannot be made again.',
+    'relationEndGone',
+    AGAIN_FILE,
+    [],
+  ],
+  [
+    'The backup that kept what it held has been deleted since the run: it cannot be made again.',
+    'relationBackupGone',
+    AGAIN_FILE,
+    [],
+  ],
+  [
+    'It could not be made again here: the next removal of the run can.',
+    'relationNotHere',
+    AGAIN_FILE,
+    [],
+  ],
+  [
+    'What the run kept of it could not be read: reset',
+    'relationKeptUnread',
+    AGAIN_FILE,
+    ['What the run kept of it could not be read: '],
+  ],
   [
     `Contact.Tax__c${ENCRYPTED}${encryptedViewWords(undefined, RUN_USER)}, and ${MASKED}`,
     'encrypted',

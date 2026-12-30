@@ -38,6 +38,11 @@ const NOTICES: readonly RunNotice[] = [
   notice('UNDO_BACK_IN_DRAFT', { object: 'Order', records: ORDER, ...count }),
   notice('UNDO_BACK_IN_DRAFT_MORE', { object: 'Order', records: ORDER, ...count, more: 11_999 }),
   notice('UNDO_DRAFTS_UNREAD', { object: 'Order', reason: 'QUERY_TIMEOUT' }),
+  notice('UNDO_NEVER_ALONE_NOT_READ_AGAIN', { object: 'AccountContactRelation', max: 20_000 }),
+  notice('UNDO_NEVER_ALONE_PARENTS_UNREAD', {
+    object: 'AccountContactRelation',
+    reason: 'QUERY_TIMEOUT',
+  }),
   notice('UNDO_NOT_READ_AGAIN', { object: 'Contact', max: 20_000 }),
   notice('UNDO_PARENTS_UNREAD', { object: 'Contact', reason: 'QUERY_TIMEOUT' }),
   notice('UNDO_STATUSES_GIVEN_BACK', { object: 'Order', ...count }),

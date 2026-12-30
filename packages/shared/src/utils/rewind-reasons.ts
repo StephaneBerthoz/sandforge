@@ -168,6 +168,13 @@ export const REWIND_REASONS: readonly SaidReason[] = [
       'makes it again with a new Id.',
   ],
   [
+    'removalReasons.rewind.notRemadeAlone',
+    'Salesforce never restores a record of this object on its own: one comes back only with the ' +
+      'record its delete went with, and one deleted before that record does not (the org answers ' +
+      "'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: Entity type is not undeletable'). Make them again, " +
+      'with new Ids, or --accept-recreate on the command line, makes it again with a new Id.',
+  ],
+  [
     'removalReasons.rewind.notAsked',
     new RegExp(
       `^${NOT_ASKED}making it again runs what (?<org>.+?) runs as it is created \\((?<runs>.+)\\)${ASK}`,

@@ -91,6 +91,26 @@ describe('what an emptying says beside its counts', () => {
     ]);
   });
 
+  it('says of records never restored on their own, by codes of their own, that no parent was seen to return them', () => {
+    const object = 'AccountContactRelation';
+    expect(notReadAgain(object, 'refused', 50_000)).toEqual({
+      code: 'UNDO_NEVER_ALONE_NOT_READ_AGAIN',
+      params: { object, max: 50_000 },
+      message:
+        'AccountContactRelation: past 50,000 records the org answered are never restored on ' +
+        'their own, whether a parent brought back later returned them was not read: they are ' +
+        'counted as not back.',
+    });
+    expect(backWithParentUnread(object, 'refused', 'QUERY_TIMEOUT')).toEqual({
+      code: 'UNDO_NEVER_ALONE_PARENTS_UNREAD',
+      params: { object, reason: 'QUERY_TIMEOUT' },
+      message:
+        'Whether the AccountContactRelation records the org answered are never restored on ' +
+        'their own came back with their parent could not be read (QUERY_TIMEOUT): they are ' +
+        'counted as not back.',
+    });
+  });
+
   it('names the record a status is said of, and each of the object when it is said of all', () => {
     const reason = 'Status set to Draft for the delete, then back to Activated.';
     expect(saidOfDrafts('Order', reason, drafted[0], drafted)).toEqual({

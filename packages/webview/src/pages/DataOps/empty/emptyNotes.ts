@@ -17,6 +17,8 @@ export const EMPTY_NOTICE_KEYS: Readonly<Record<string, string>> = {
   UNDO_BACK_IN_DRAFT: 'dataopsEmpty.note.backInDraft',
   UNDO_BACK_IN_DRAFT_MORE: 'dataopsEmpty.note.backInDraftMore',
   UNDO_DRAFTS_UNREAD: 'dataopsEmpty.note.draftsUnread',
+  UNDO_NEVER_ALONE_NOT_READ_AGAIN: 'dataopsEmpty.note.neverAloneNotReadAgain',
+  UNDO_NEVER_ALONE_PARENTS_UNREAD: 'dataopsEmpty.note.neverAloneParentsUnread',
   UNDO_NOT_READ_AGAIN: 'dataopsEmpty.note.notReadAgain',
   UNDO_PARENTS_UNREAD: 'dataopsEmpty.note.parentsUnread',
   UNDO_STATUSES_GIVEN_BACK: 'dataopsEmpty.note.statusesGivenBack',

@@ -4,7 +4,7 @@ import { sentencesOf } from '../../test/sentencesOf.js';
 import { leadingReason } from '../forge/ForgeRunRemoval.js';
 import { SHARE_TYPE_WORDS, USER_LINK_WORDS } from './fileLinksWrite.js';
 import { madeWithoutWords } from './madeWithoutRefused.js';
-import { NOT_REMADE_WORDS } from './notRemade.js';
+import { NOT_REMADE_ALONE_WORDS, NOT_REMADE_WORDS } from './notRemade.js';
 import {
   DELETED_BEFORE_MASKING_WORDS,
   notAskedWords,
@@ -39,6 +39,7 @@ const WRITTEN: ReadonlyArray<readonly [said: string, key: string, params: object
   [OUT_OF_REACH_WORDS, 'outOfReach', {}],
   [DELETED_BEFORE_MASKING_WORDS, 'deletedBeforeMasking', {}],
   [NOT_REMADE_WORDS, 'notRemade', {}],
+  [NOT_REMADE_ALONE_WORDS, 'notRemadeAlone', {}],
   [unasked('Contact', ['Greet']), 'notAsked', { org: 'Maple UAT', runs: "Contact: 'Greet'" }],
   [
     unasked('Order', FLOWS),
