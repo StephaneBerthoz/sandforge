@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SyncExecutionResult } from '@sandforge/shared';
+import { typedWord } from './invocation.js';
 import { failureAnswer } from './jsonFailure.js';
 import { readRunSummary, runOfSummary } from './sandforge-sync.js';
 import { syncCreatedJson, syncStoppedLines } from './syncDoneBefore.js';
@@ -52,7 +53,7 @@ describe('syncStoppedLines', () => {
       '  Account: 1 processed, 1 succeeded, 0 failed, 0 skipped',
       '  Contact: 2 processed, 0 succeeded, 2 failed, 0 skipped',
       `the run stopped on an error; what it created is kept in ${RUN_FILE}, and ` +
-        `--remove ${RUN_FILE} deletes it, and gives back what it wrote over`,
+        `--remove ${typedWord(RUN_FILE)} deletes it, and gives back what it wrote over`,
     ]);
 
     const read = readRunSummary(JSON.stringify(answered()));
