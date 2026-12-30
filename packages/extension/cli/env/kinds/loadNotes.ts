@@ -12,7 +12,7 @@ import { z } from 'zod';
 
 import { defaultsGivenNotes } from '../../defaultsGiven.js';
 import { contactPointsKeptLines } from '../../frozenKeptValues.js';
-import { picklistsRewrittenNotes } from '../../picklistsRewritten.js';
+import { CHOOSE_VALUE, picklistsRewrittenNotes } from '../../picklistsRewritten.js';
 
 const heldSchema = z.object({
   contactPointsKept: z.array(
@@ -45,15 +45,18 @@ const adjustmentsSchema = z.object({
 });
 
 /** The lines the step of a load, or of a replay, says under it, from the report of the run. */
-export function loadNoteLines(report: unknown): string[] {
+export function loadNoteLines(report: unknown, chooseValue: string = CHOOSE_VALUE.load): string[] {
   const read = adjustmentsSchema.safeParse(report);
   return [
     ...contactPointsKeptNotes(report),
-    ...picklistsRewrittenNotes({
-      picklistValuesRewritten: read.success
-        ? picklistValuesRewritten(read.data.alignment.adjustments)
-        : [],
-    }),
+    ...picklistsRewrittenNotes(
+      {
+        picklistValuesRewritten: read.success
+          ? picklistValuesRewritten(read.data.alignment.adjustments)
+          : [],
+      },
+      chooseValue,
+    ),
     ...defaultsGivenNotes(report),
   ].map((note) => `      ${note}`);
 }

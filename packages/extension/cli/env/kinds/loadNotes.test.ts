@@ -30,8 +30,10 @@ const REPORT = {
   alignment: { adjustments: [FILLED, { ...FILLED, referenceId: 'Opportunity-000002' }] },
   requiredDefaults: [{ objectApiName: 'Contact', field: 'Site__c', affectedRecords: 3 }],
 };
-const REPORT_LINES = [
-  '      a picklist the target requires — Opportunity.StageName: 2 record(s), left empty, written with "Prospecting"',
+/** What a step says of that report, with the way to choose the value a record was given. */
+const reportLines = (chooseIt: string) => [
+  '      a picklist the target requires — Opportunity.StageName: 2 record(s), left empty, ' +
+    `written with "Prospecting" (to choose it, ${chooseIt})`,
   '      declared in requiredFieldDefaults — default for Contact.Site__c: 3 record(s)',
 ];
 
@@ -98,7 +100,7 @@ describe('what an environment says of a frozen load beside its counts', () => {
       '',
       '  claims run 1: exit 0, applied  EmailMessage 12 created',
       `      ${KEPT_LINE}`,
-      ...REPORT_LINES,
+      ...reportLines('declare it in requiredFieldDefaults'),
       'apply: success; state serial 2',
     ]);
   });
@@ -108,7 +110,7 @@ describe('what an environment says of a frozen load beside its counts', () => {
     expect(lines({ script: 'sandforge-frozen', objects: [], answer: undefined })).toHaveLength(3);
   });
 
-  it('says under the step of a replay by field what a record was given', () => {
+  it('says under the step of a replay by field what a record was given, and that its configuration goes with its own command', () => {
     expect(
       lines({
         script: 'sandforge-checkpoint',
@@ -124,6 +126,11 @@ describe('what an environment says of a frozen load beside its counts', () => {
           }),
         ),
       }).slice(2, -1),
-    ).toEqual(REPORT_LINES);
+    ).toEqual(
+      reportLines(
+        'replay the checkpoint on its own, with a --replay-config file whose ' +
+          'requiredFieldDefaults declares it',
+      ),
+    );
   });
 });

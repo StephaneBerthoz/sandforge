@@ -282,6 +282,13 @@ describe('ReplayCheckpoint', () => {
     const planned = planAnswer();
     planned.plan.picklistValuesRewritten = [
       { objectApiName: 'Account', field: 'Tier__c', scope: 'global', records: 3 },
+      {
+        objectApiName: 'Account',
+        field: 'Kind__c',
+        scope: 'empty',
+        records: 1,
+        replacedWith: 'First',
+      },
     ];
     planned.plan.requiredDefaults = [
       { objectApiName: 'Account', field: 'Site', affectedRecords: 2 },
@@ -289,7 +296,11 @@ describe('ReplayCheckpoint', () => {
     answerPlan(planned);
     const rows = () =>
       screen.getAllByTestId('frozen-picklist-values-row').map((row) => row.textContent);
-    expect(rows()).toEqual(["Account.Tier__c on 3 records: not on the field's list, left out"]);
+    expect(rows()).toEqual([
+      "Account.Tier__c on 3 records: not on the field's list, left out",
+      'Account.Kind__c on 1 record: left empty, given “First”',
+    ]);
+    expect(screen.getByTestId('frozen-picklist-values').textContent).toContain('--replay-config');
     expect(screen.getByTestId('checkpoint-replay-plan-defaults').textContent).toContain(
       'Account.Site (2)',
     );

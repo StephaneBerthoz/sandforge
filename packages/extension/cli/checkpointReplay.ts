@@ -83,6 +83,7 @@ import { CHECKPOINT_FIRST_FLAGS, checkpointFirstArgs } from './beforeRunCheckpoi
 import { hiddenFromAReplayLines } from './hiddenNamesWords.js';
 import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, typedWord } from './invocation.js';
+import { CHOOSE_VALUE } from './picklistsRewritten.js';
 import { hidden } from './prompt.js';
 import { withoutRecordIds } from './relayedLines.js';
 import { environmentWaysOut, relayedBy, relayedByAnEnvironment } from './relayWords.js';
@@ -620,6 +621,7 @@ function replayWordsOf(name: string): FrozenWords {
     maybeMasks:
       'the checkpoint does not say whether its take read them unmasked, so they may hold the ' +
       'masks a user without View Encrypted Data reads, such as ****1234',
+    chooseValue: CHOOSE_VALUE.replay,
   };
 }
 

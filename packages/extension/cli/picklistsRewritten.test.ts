@@ -1,7 +1,11 @@
 import type { FrozenPicklistValuesRewritten } from '@sandforge/shared';
 import { describe, expect, it } from 'vitest';
 
-import { picklistsRewrittenLines, picklistsRewrittenNotes } from './picklistsRewritten.js';
+import {
+  CHOOSE_VALUE,
+  picklistsRewrittenLines,
+  picklistsRewrittenNotes,
+} from './picklistsRewritten.js';
 
 const REWRITTEN: FrozenPicklistValuesRewritten[] = [
   { objectApiName: 'Account', field: 'Tier__c', scope: 'global', records: 12 },
@@ -28,32 +32,46 @@ const STAGE_LINE = 'Opportunity.StageName: 2 record(s), left empty, written with
 
 describe('picklistsRewrittenLines', () => {
   it('says of each field how many records, what does not take the value and what stands there, and how to keep one', () => {
+    // On the list already, a value its record type does not offer is not kept
+    // by adding it there.
     expect(picklistsRewrittenLines(REWRITTEN, 'did')).toEqual([
-      'picklist values the target does not take, left out or replaced ' +
-        "(add one to its field's list there to keep it):",
+      "picklist values the target's lists do not hold, left out or replaced " +
+        "(to keep one, add it to its field's list there):",
       `  ${TIER}`,
+      'picklist values the record type does not take, left out or replaced ' +
+        "(to keep one, select it among that record type's picklist values in the target):",
       `  ${KIND}`,
     ]);
   });
 
   it('says it of a simulation as what a run would do', () => {
-    expect(picklistsRewrittenLines(REWRITTEN, 'would')[0]).toBe(
-      'picklist values the target does not take, which would be left out or replaced ' +
-        "(add one to its field's list there to keep it):",
-    );
+    expect(
+      picklistsRewrittenLines(REWRITTEN, 'would').filter((line) => !line.startsWith('  ')),
+    ).toEqual([
+      "picklist values the target's lists do not hold, which would be left out or replaced " +
+        "(to keep one, add it to its field's list there):",
+      'picklist values the record type does not take, which would be left out or replaced ' +
+        "(to keep one, select it among that record type's picklist values in the target):",
+    ]);
   });
 
   it('says apart the records a required picklist was empty on, and what they are given', () => {
-    expect(picklistsRewrittenLines([...REWRITTEN, STAGE], 'did').slice(3)).toEqual([
+    expect(picklistsRewrittenLines([...REWRITTEN, STAGE], 'did').slice(4)).toEqual([
       'picklists the target requires, given the first value of their list where a record leaves ' +
-        'them empty (declare another in requiredFieldDefaults):',
+        'them empty (to choose another, declare it in requiredFieldDefaults):',
       `  ${STAGE_LINE}`,
     ]);
     expect(picklistsRewrittenLines([STAGE], 'would')).toEqual([
       'picklists the target requires, which would be given the first value of their list where a ' +
-        'record leaves them empty (declare another in requiredFieldDefaults):',
+        'record leaves them empty (to choose another, declare it in requiredFieldDefaults):',
       `  ${STAGE_LINE}`,
     ]);
+    // A replay reads its configuration from a file named on its command.
+    expect(picklistsRewrittenLines([STAGE], 'did', CHOOSE_VALUE.replay)[0]).toBe(
+      'picklists the target requires, given the first value of their list where a record leaves ' +
+        'them empty (to choose another, declare it in requiredFieldDefaults of the file ' +
+        '--replay-config names):',
+    );
   });
 
   it('says nothing when the target takes every value', () => {
@@ -64,9 +82,9 @@ describe('picklistsRewrittenLines', () => {
 describe('picklistsRewrittenNotes', () => {
   it('reads them in the plan a dry run printed, a note a field', () => {
     expect(picklistsRewrittenNotes({ picklistValuesRewritten: [...REWRITTEN, STAGE] })).toEqual([
-      `a picklist value the target does not take — ${TIER}`,
-      `a picklist value the target does not take — ${KIND}`,
-      `a picklist the target requires — ${STAGE_LINE}`,
+      `a picklist value the target does not take — ${TIER} (to keep it, add it to its field's list there)`,
+      `a picklist value the target does not take — ${KIND} (to keep it, select it among that record type's picklist values in the target)`,
+      `a picklist the target requires — ${STAGE_LINE} (to choose it, declare it in requiredFieldDefaults)`,
     ]);
   });
 

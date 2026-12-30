@@ -548,7 +548,7 @@ describe('what a frozen dry run counts, as the plan reads it', () => {
     );
 
     expect(count.notes).toEqual([
-      "a picklist value the target does not take — Contact.Level__c: 1 record(s), not on the field's list, left out",
+      "a picklist value the target does not take — Contact.Level__c: 1 record(s), not on the field's list, left out (to keep it, add it to its field's list there)",
       'declared in requiredFieldDefaults — default for Contact.Site__c: 3 record(s)',
       'Contact: 2 field(s) the target lacks or takes no value of, dropped',
     ]);

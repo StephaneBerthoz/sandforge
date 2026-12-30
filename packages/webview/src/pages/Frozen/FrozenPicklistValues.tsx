@@ -9,6 +9,8 @@ export interface FrozenPicklistValuesProps {
   rewritten: readonly FrozenPicklistValuesRewritten[];
   /** Said by a simulation, of records nothing has written yet. */
   planned?: boolean;
+  /** Said of a checkpoint's replay, which takes a configuration on the command line alone. */
+  replay?: boolean;
 }
 
 /** The line of a field, by what does not take its value and by what stands there now. */
@@ -27,12 +29,24 @@ const LINE_KEYS = {
   },
 } as const;
 
-/** What is said once of the lines, by what did not take the values. */
+/** What is said once of the lines, by what did not take the values, and how to keep one. */
 const HINT_KEYS = {
   refused: { done: 'frozen.picklistValues.hint', planned: 'frozen.picklistValues.plannedHint' },
+  global: {
+    done: 'frozen.picklistValues.keepListed',
+    planned: 'frozen.picklistValues.plannedKeepListed',
+  },
+  'record-type': {
+    done: 'frozen.picklistValues.keepOfType',
+    planned: 'frozen.picklistValues.plannedKeepOfType',
+  },
   empty: {
     done: 'frozen.picklistValues.emptyHint',
     planned: 'frozen.picklistValues.plannedEmptyHint',
+  },
+  choose: {
+    done: 'frozen.picklistValues.chooseValue',
+    planned: 'frozen.picklistValues.plannedChooseValue',
   },
 } as const;
 
@@ -47,14 +61,21 @@ const HINT_KEYS = {
 export const FrozenPicklistValues: React.FC<FrozenPicklistValuesProps> = ({
   rewritten,
   planned = false,
+  replay = false,
 }) => {
   const { t } = useTranslation();
   const headingId = useId();
   if (rewritten.length === 0) return null;
   const when = planned ? 'planned' : 'done';
+  const scopes = new Set(rewritten.map(({ scope }) => scope));
   const hints = [
-    ...(rewritten.some(({ scope }) => scope !== 'empty') ? [HINT_KEYS.refused[when]] : []),
-    ...(rewritten.some(({ scope }) => scope === 'empty') ? [HINT_KEYS.empty[when]] : []),
+    ...(scopes.has('global') || scopes.has('record-type') ? [HINT_KEYS.refused[when]] : []),
+    ...(['global', 'record-type', 'empty'] as const).flatMap((scope) =>
+      scopes.has(scope) ? [HINT_KEYS[scope][when]] : [],
+    ),
+    ...(scopes.has('empty')
+      ? [replay ? ('frozen.picklistValues.chooseValueOfReplay' as const) : HINT_KEYS.choose[when]]
+      : []),
   ];
   return (
     <section

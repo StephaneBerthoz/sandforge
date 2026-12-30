@@ -121,7 +121,7 @@ import { contactPointsKeptLines, valuesNotKeptLines } from './frozenKeptValues.j
 import { limitMet } from './graphCutShort.js';
 import { hiddenFromTheSourceLines } from './hiddenNamesWords.js';
 import { defaultsGivenLines, type DefaultGiven } from './defaultsGiven.js';
-import { picklistsRewrittenLines } from './picklistsRewritten.js';
+import { CHOOSE_VALUE, picklistsRewrittenLines } from './picklistsRewritten.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { OrgUntypedError, readOrgRecord } from './targetKind.js';
 import {
@@ -1182,6 +1182,8 @@ export interface FrozenWords {
    * read may be the masks a user without View Encrypted Data reads.
    */
   maybeMasks: string;
+  /** Where the value of a picklist the target requires is declared. */
+  chooseValue: string;
 }
 
 /** A step's words for the project's frozen dataset. */
@@ -1197,6 +1199,7 @@ export const DATASET_WORDS: FrozenWords = {
   maybeMasks:
     "the dataset's manifest does not say its extraction left out what it read masked, so they " +
     'may hold masks such as ****1234; --write-encrypted writes them as the dataset holds them',
+  chooseValue: CHOOSE_VALUE.load,
 };
 
 /** The records of the load a removal takes next, as `frozen:status` counts them. */
@@ -2241,7 +2244,11 @@ export function messageLines(
       }
       lines.push(
         ...maybeMasksLines(r.alignment.removals, 'left', words),
-        ...picklistsRewrittenLines(picklistValuesRewritten(r.alignment.adjustments ?? []), 'did'),
+        ...picklistsRewrittenLines(
+          picklistValuesRewritten(r.alignment.adjustments ?? []),
+          'did',
+          words.chooseValue,
+        ),
         ...defaultsGivenLines(r.requiredDefaults ?? []),
       );
       for (const o of r.perObject) {
@@ -2554,7 +2561,7 @@ export function messageLines(
       }
       lines.push(
         ...maybeMasksLines(plan.removals, 'would leave', words),
-        ...picklistsRewrittenLines(plan.picklistValuesRewritten ?? [], 'would'),
+        ...picklistsRewrittenLines(plan.picklistValuesRewritten ?? [], 'would', words.chooseValue),
       );
       for (const held of [
         ...(plan.heldForExcludedParents ?? []),

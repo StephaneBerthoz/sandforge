@@ -63,7 +63,7 @@ import { replayMaskingWords } from '../../anonymizationWords.js';
 import { replayRefusedWords } from '../../checkpointReplay.js';
 import { commandOf } from '../../invocation.js';
 import { defaultsGivenNotes } from '../../defaultsGiven.js';
-import { picklistsRewrittenNotes } from '../../picklistsRewritten.js';
+import { CHOOSE_VALUE, picklistsRewrittenNotes } from '../../picklistsRewritten.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import { REPLAY_EVERYTHING_KEY, askerWords, type EverythingBy } from '../envEverything.js';
 import {
@@ -1055,7 +1055,7 @@ export function replayDryRunCount(answer: ReplayDryRunAnswer): EnvDryRunCount {
         `${refused.object}: ${refused.records} record(s) refused before anything is written, ` +
         `which leave a run partial — ${replayRefusedWords(refused)}`,
     ),
-    ...picklistsRewrittenNotes(answer.plan),
+    ...picklistsRewrittenNotes(answer.plan, CHOOSE_VALUE.replayOfEnvironment),
     ...defaultsGivenNotes(answer.plan),
   ];
   const estimated = planApiRequestsSchema.safeParse(answer.plan);

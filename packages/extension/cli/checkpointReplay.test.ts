@@ -983,18 +983,18 @@ describe('sandforge checkpoint replay', () => {
 
     expect(await run(world, ...of(world, '--dry-run'))).toBe(0);
     expect(stdout).toContain(
-      'picklist values the target does not take, which would be left out or replaced ' +
-        `(add one to its field's list there to keep it):\n${line}`,
+      "picklist values the target's lists do not hold, which would be left out or replaced " +
+        `(to keep one, add it to its field's list there):\n${line}`,
     );
     expect(await run(world, ...of(world, '--dry-run', '--json'))).toBe(0);
     expect(replayDryRunCount(readReplayDryRun(stdout)).notes).toContain(
-      `a picklist value the target does not take — ${line.trim()}`,
+      `a picklist value the target does not take — ${line.trim()} (to keep it, add it to its field's list there)`,
     );
 
     expect(await run(world, ...of(world, '--yes'))).toBe(0);
     expect(stdout).toContain(
-      'picklist values the target does not take, left out or replaced ' +
-        `(add one to its field's list there to keep it):\n${line}`,
+      "picklist values the target's lists do not hold, left out or replaced " +
+        `(to keep one, add it to its field's list there):\n${line}`,
     );
     expect(held(world)).toEqual({ accounts: 3, contacts: 3 });
   });

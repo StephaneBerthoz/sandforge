@@ -141,6 +141,7 @@ import {
   type EnvDryRun,
 } from './envPlan.js';
 import { nothingToDoLines } from './envPlanVerdict.js';
+import { CHOOSE_VALUE } from '../picklistsRewritten.js';
 import { refusedLine } from '../runRefused.js';
 import { CHECKPOINT_REFUSED } from '../../src/modules/forge/ForgeRunGate.js';
 import {
@@ -2629,7 +2630,12 @@ function replayStepLines(step: EnvStepResult): string[] {
   for (const object of step.objects) {
     if (object.reason !== undefined) lines.push(`      ${object.object}: ${object.reason}`);
   }
-  lines.push(...loadNoteLines((step.answer as { result?: unknown } | undefined)?.result));
+  lines.push(
+    ...loadNoteLines(
+      (step.answer as { result?: unknown } | undefined)?.result,
+      CHOOSE_VALUE.replayOfEnvironment,
+    ),
+  );
   return lines;
 }
 

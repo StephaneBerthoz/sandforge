@@ -702,7 +702,9 @@ describe('what the replay answers', () => {
     );
 
     expect(count.notes).toEqual([
-      'a picklist the target requires — Account.Tier__c: 2 record(s), left empty, written with "Gold"',
+      'a picklist the target requires — Account.Tier__c: 2 record(s), left empty, written with "Gold" ' +
+        '(to choose it, replay the checkpoint on its own, with a --replay-config file whose ' +
+        'requiredFieldDefaults declares it)',
       'declared in requiredFieldDefaults — default for Account.Site: 1 record(s)',
     ]);
   });

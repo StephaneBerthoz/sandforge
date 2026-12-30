@@ -712,7 +712,11 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
             {t('checkpoint.replay.plan.title', { target: targetName })}
           </h3>
           <ObjectsTable plan={current.plan} />
-          <FrozenPicklistValues rewritten={current.plan.picklistValuesRewritten ?? []} planned />
+          <FrozenPicklistValues
+            rewritten={current.plan.picklistValuesRewritten ?? []}
+            planned
+            replay
+          />
           <FrozenDeclaredDefaults
             defaults={current.plan.requiredDefaults}
             testId="checkpoint-replay-plan-defaults"
@@ -809,7 +813,10 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
             {t(RESULT_STATUS_KEYS[report.status], { target: ranName })}
           </p>
           <ReportTable report={report} />
-          <FrozenPicklistValues rewritten={picklistValuesRewritten(report.alignment.adjustments)} />
+          <FrozenPicklistValues
+            rewritten={picklistValuesRewritten(report.alignment.adjustments)}
+            replay
+          />
           <FrozenDeclaredDefaults
             defaults={report.requiredDefaults}
             testId="checkpoint-replay-result-defaults"

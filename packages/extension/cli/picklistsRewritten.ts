@@ -17,6 +17,26 @@ const WHY: Readonly<Record<FrozenPicklistValuesRewritten['scope'], string>> = {
   empty: 'left empty',
 };
 
+/**
+ * How to keep a value, by what does not take it: one on the field's list
+ * already, which its record type does not offer, is not kept by adding it there.
+ */
+const KEEP = {
+  global: "add it to its field's list there",
+  'record-type': "select it among that record type's picklist values in the target",
+} as const;
+
+/**
+ * How to choose the value of a picklist the target requires, by what writes
+ * it: an environment hands a replay no configuration, its own command does.
+ */
+export const CHOOSE_VALUE = {
+  load: 'declare it in requiredFieldDefaults',
+  replay: 'declare it in requiredFieldDefaults of the file --replay-config names',
+  replayOfEnvironment:
+    'replay the checkpoint on its own, with a --replay-config file whose requiredFieldDefaults declares it',
+} as const;
+
 /** One field's line: how many records, what does not take the value, what stands there now. */
 function lineOf({
   objectApiName,
@@ -38,21 +58,22 @@ function under(head: string, rewritten: readonly FrozenPicklistValuesRewritten[]
 export function picklistsRewrittenLines(
   rewritten: readonly FrozenPicklistValuesRewritten[],
   when: 'did' | 'would',
+  chooseValue: string = CHOOSE_VALUE.load,
 ): string[] {
-  const would = when === 'would';
-  return [
-    ...under(
-      'picklist values the target does not take, ' +
-        `${would ? 'which would be left out or replaced' : 'left out or replaced'} ` +
-        "(add one to its field's list there to keep it):",
-      rewritten.filter(({ scope }) => scope !== 'empty'),
+  const be = when === 'would' ? 'which would be ' : '';
+  const heads = {
+    global: `picklist values the target's lists do not hold, ${be}left out or replaced (to keep one, ${KEEP.global}):`,
+    'record-type': `picklist values the record type does not take, ${be}left out or replaced (to keep one, ${KEEP['record-type']}):`,
+    empty:
+      `picklists the target requires, ${be}given the first value of their list where a record ` +
+      `leaves them empty (to choose another, ${chooseValue}):`,
+  };
+  return (['global', 'record-type', 'empty'] as const).flatMap((scope) =>
+    under(
+      heads[scope],
+      rewritten.filter((each) => each.scope === scope),
     ),
-    ...under(
-      `picklists the target requires, ${would ? 'which would be ' : ''}given the first value of ` +
-        'their list where a record leaves them empty (declare another in requiredFieldDefaults):',
-      rewritten.filter(({ scope }) => scope === 'empty'),
-    ),
-  ];
+  );
 }
 
 const planSchema = z.object({
@@ -68,14 +89,16 @@ const planSchema = z.object({
 });
 
 /** The same of the plan a dry run printed, a note a field, for an environment's plan. */
-export function picklistsRewrittenNotes(plan: unknown): string[] {
+export function picklistsRewrittenNotes(
+  plan: unknown,
+  chooseValue: string = CHOOSE_VALUE.load,
+): string[] {
   const parsed = planSchema.safeParse(plan);
   return parsed.success
-    ? parsed.data.picklistValuesRewritten.map(
-        (each) =>
-          (each.scope === 'empty'
-            ? 'a picklist the target requires — '
-            : 'a picklist value the target does not take — ') + lineOf(each),
+    ? parsed.data.picklistValuesRewritten.map((each) =>
+        each.scope === 'empty'
+          ? `a picklist the target requires — ${lineOf(each)} (to choose it, ${chooseValue})`
+          : `a picklist value the target does not take — ${lineOf(each)} (to keep it, ${KEEP[each.scope]})`,
       )
     : [];
 }
