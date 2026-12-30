@@ -329,6 +329,16 @@ export interface UpdatesOptions {
   fieldsOf?: (objectApiName: string) => Promise<SoapFields>;
   /** The headers of a call through REST; absent, those of every module's writes. */
   headers?: () => Record<string, string>;
+  /**
+   * Of the `fields` sent of records just saved, those a post in their feed
+   * says a change of: Salesforce says nowhere which ones it follows. None, and
+   * the log says nothing of the feed.
+   */
+  postedOf?: (
+    objectApiName: string,
+    ids: readonly string[],
+    fields: readonly string[],
+  ) => Promise<string[]>;
   log: (line: string) => void;
 }
 
@@ -418,8 +428,12 @@ export class UpdatesWithoutPost {
   /** Whether it refused a call each time it was sent again: the next ones go once, until one is taken. */
   private busy = false;
   private readonly resends = resending();
-  /** Per object and reason, the records that went through REST, and how many the log said last. */
-  private readonly posted = new Map<string, { records: number; said: number }>();
+  /**
+   * Per object and reason, the records that went through REST, how many there
+   * were as their posts were last looked for or said, and what the log says of
+   * them once some were found.
+   */
+  private readonly posted = new Map<string, { records: number; at: number; which?: string }>();
   /** Those records: the run made the posts that say what it wrote of them. */
   readonly made = new PostsMade();
 
@@ -595,6 +609,8 @@ export class UpdatesWithoutPost {
   /**
    * Send `rows` through REST, and say of an object the org follows how many
    * were written so, and why: once, then each time they are twice as many.
+   * Nothing is said until a post of a field sent is found: looked for in the
+   * first call, then each time they are ten times as many.
    */
   private async withPosts(
     objectApiName: string,
@@ -606,27 +622,50 @@ export class UpdatesWithoutPost {
     const answers = await byRest(rows);
     const saved = answers.filter(({ success }) => success).length;
     if (saved === 0 || !(await this.follows(objectApiName))) return answers;
+    const ids: string[] = [];
+    const fields = new Set<string>();
     answers.forEach(({ id, success, created }, at) => {
       const of = id ?? rows[at]?.Id;
       // A record an upsert created had no value before: its posts say none.
       if (!success || created === true || typeof of !== 'string') return;
-      this.made.note(objectApiName, of, Object.keys(rows[at] ?? {}), why);
+      const sent = Object.keys(rows[at] ?? {}).filter((field) => field !== 'Id');
+      this.made.note(objectApiName, of, sent, why);
+      ids.push(of);
+      for (const field of sent) fields.add(field);
     });
     const key = `${why} ${objectApiName}`;
-    const posted = this.posted.get(key) ?? { records: 0, said: 0 };
+    const posted = this.posted.get(key) ?? { records: 0, at: 0 };
     this.posted.set(key, posted);
     posted.records += saved;
+    const said = posted.which !== undefined;
     // An object the SOAP API takes no call of was said to go so from then on.
-    if (posted.records < 2 * posted.said || (why === 'refused' && refusal === undefined)) {
-      return answers;
-    }
+    const known = why === 'refused' && refusal === undefined;
+    if (known || posted.records < (said ? 2 : 10) * posted.at) return answers;
+    posted.at = posted.records;
+    posted.which ??= await this.fieldsPosted(objectApiName, ids, [...fields]);
+    if (posted.which === undefined) return answers;
     this.options.log(
-      `[WARN] ${posted.records} record(s) of ${objectApiName} ${posted.said > 0 ? 'so far ' : ''}` +
+      `[WARN] ${posted.records} record(s) of ${objectApiName} ${said ? 'so far ' : ''}` +
         'updated through REST, which makes a post in their feed of each followed field it ' +
-        `changes: ${why === 'refused' ? refusal : POSTED_FOR[why]}.`,
+        `changes${posted.which}: ${why === 'refused' ? refusal : POSTED_FOR[why]}.`,
     );
-    posted.said = posted.records;
     return answers;
+  }
+
+  /** What the log says between brackets of the fields a save made posts of; undefined when it made none. */
+  private async fieldsPosted(
+    objectApiName: string,
+    ids: readonly string[],
+    fields: readonly string[],
+  ): Promise<string | undefined> {
+    const { postedOf } = this.options;
+    if (postedOf === undefined) return '';
+    try {
+      const posted = ids.length > 0 ? await postedOf(objectApiName, ids, fields) : [];
+      return posted.length > 0 ? ` (${posted.join(', ')})` : undefined;
+    } catch (err: unknown) {
+      return ` (which ones it follows was not read: ${extractErrorMessage(err)})`;
+    }
   }
 
   /**
@@ -643,8 +682,8 @@ export class UpdatesWithoutPost {
       this.byRest.add(objectApiName);
       const why = says === 'lasts' ? extractErrorMessage(err) : `${inARow} in a row`;
       this.options.log(
-        `[WARN] the updates of ${objectApiName} go through REST, and make posts in the feed of ` +
-          `its records: the SOAP API refused them (${why})`,
+        `[WARN] the updates of ${objectApiName} go through REST, which makes a post in the feed of ` +
+          `its records of each followed field it changes: the SOAP API refused them (${why})`,
       );
       return undefined;
     }

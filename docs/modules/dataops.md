@@ -2415,10 +2415,14 @@ the field history, with the same choice.
   and a followed text of 255 characters or fewer that a Redact rule rewrites.
   A refusal of the moment, the server unavailable, is waited for: the same
   call goes again, up to three times, then through REST, and the next one asks
-  for no post again. Its log says how many records of an object went through
-  REST, and why, without a value; and the end of the run how many of the posts
-  left it made itself, and why (`made` and `madeBecause` under `history` in
-  `--json`), apart from those that say a change it did not make
+  for no post again. Where that made posts that say a value -- the run reads
+  the feed of the first records written so, Salesforce saying nowhere which
+  fields it follows --, its log says how many records of an object went
+  through REST, which fields the posts say, and why, without a value; where
+  the org follows none of the fields sent, it says nothing. The end of the run
+  says how many of the posts left it made itself, and why (`made` and
+  `madeBecause` under `history` in `--json`), apart from those that say a
+  change it did not make
 - **Posts from before.** A name changed last year is in a post too. For each
   object it writes, the run says before it begins the followed fields, the
   posts that already hold their values for its records -- at least so many,

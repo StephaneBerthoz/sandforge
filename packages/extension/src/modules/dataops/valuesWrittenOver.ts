@@ -156,8 +156,10 @@ export class ValuesWrittenOver {
 /**
  * The requests {@link ValuesWrittenOver} asks of the org at most beside the
  * writes: a describe of each object written over, then the history and the
- * feed of its first records, two hundred a read; and before each call of an
- * upsert, which of its records the org holds (`emptiedAtCreation.ts`).
+ * feed of its first records, two hundred a read; before each call of an
+ * upsert, which of its records the org holds (`emptiedAtCreation.ts`); and of
+ * those REST alone could write, whether that made a post, looked for as they
+ * are ten times as many.
  */
 export function readsOfWhatIsLeft(
   objects: ReadonlyArray<{ rows: number; operation?: string }>,
@@ -167,6 +169,8 @@ export function readsOfWhatIsLeft(
     .filter(({ rows, operation }) => rows > 0 && (operation === 'update' || operation === 'upsert'))
     .reduce((sum, { rows, operation }) => {
       const lookedFor = operation === 'upsert' ? calls(rows) : 0;
-      return sum + 1 + 2 * calls(Math.min(rows, HISTORY_COUNT_RECORDS)) + lookedFor;
+      // Once for the first one, then at ten, a hundred: as many as it has digits.
+      const posts = String(rows).length;
+      return sum + 1 + 2 * calls(Math.min(rows, HISTORY_COUNT_RECORDS)) + lookedFor + posts;
     }, 0);
 }

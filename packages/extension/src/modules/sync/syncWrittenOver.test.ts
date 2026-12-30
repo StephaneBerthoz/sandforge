@@ -29,7 +29,7 @@ describe('syncWrittenOver', () => {
     expect(syncWrittenOver(conn, {}, 'everything', () => {})).toBeDefined();
     const updates = [{ rows: 3, operation: 'update' }];
     expect(syncLeftReads({}, 'standard', updates)).toBe(0);
-    expect(syncLeftReads({ anonymize: true }, 'standard', updates)).toBe(3);
+    expect(syncLeftReads({ anonymize: true }, 'standard', updates)).toBe(4);
   });
 
   it('notes what each call writes over, tells the run’s own hooks, and says what is left', async () => {

@@ -70,12 +70,15 @@ describe('ValuesWrittenOver', () => {
       },
     ]);
     expect(readsOfWhatIsLeft([{ rows: many.length, operation: 'update' }])).toBe(
-      1 + (2 * HISTORY_COUNT_RECORDS) / 200,
+      1 + (2 * HISTORY_COUNT_RECORDS) / 200 + String(many.length).length,
     );
     expect(readsOfWhatIsLeft([{ rows: 5, operation: 'insert' }])).toBe(0);
     // An upsert asks before each of its calls which of its records the org holds.
     expect(readsOfWhatIsLeft([{ rows: many.length, operation: 'upsert' }])).toBe(
-      1 + (2 * HISTORY_COUNT_RECORDS) / 200 + Math.ceil(many.length / 200),
+      1 +
+        (2 * HISTORY_COUNT_RECORDS) / 200 +
+        Math.ceil(many.length / 200) +
+        String(many.length).length,
     );
   });
 

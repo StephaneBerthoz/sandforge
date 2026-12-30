@@ -96,6 +96,36 @@ export function feedNotFollowed(described: unknown): boolean {
   return parsed.success && parsed.data.feedEnabled === false;
 }
 
+const partsSchema = z
+  .object({
+    fields: z.array(
+      z.object({ name: z.string(), compoundFieldName: z.string().nullish() }).loose(),
+    ),
+  })
+  .loose();
+
+/** The compound fields `fields` are part of, from their object's describe: `Name` for `LastName`. */
+function wholesOf(fields: readonly string[], described: unknown): string[] {
+  const parsed = partsSchema.safeParse(described);
+  return (parsed.success ? parsed.data.fields : []).flatMap(({ name, compoundFieldName }) =>
+    compoundFieldName && fields.includes(name) ? [compoundFieldName] : [],
+  );
+}
+
+/** Every row a statement selects, its pages followed. */
+async function everyRow(
+  conn: Pick<Connection, 'query' | 'queryMore'>,
+  soql: string,
+): Promise<Array<Record<string, unknown>>> {
+  let page = await conn.query<Record<string, unknown>>(soql);
+  const rows = [...page.records];
+  while (!page.done && page.nextRecordsUrl) {
+    page = await conn.queryMore<Record<string, unknown>>(page.nextRecordsUrl);
+    for (const row of page.records) rows.push(row);
+  }
+  return rows;
+}
+
 /**
  * The updates of a run that writes over personal values: of an object the org
  * follows, they ask Salesforce for no post (`updateWithoutPost.ts`).
@@ -108,9 +138,23 @@ export function updatesOutOfFeed(
 ): UpdatesWithoutPost {
   const follows = async (name: string): Promise<boolean> =>
     feedOf(await describe(name)) !== undefined;
+  // Told by the posts themselves, as those a run made are counted at its end.
+  const postedOf = async (
+    name: string,
+    ids: readonly string[],
+    fields: readonly string[],
+  ): Promise<string[]> => {
+    const described = await describe(name);
+    const historyObject = feedOf(described);
+    if (historyObject === undefined) return [];
+    const names = feedFieldNames(name, wholesOf(fields, described), fields);
+    const org = { rows: (soql: string) => everyRow(conn, soql) };
+    return (await countTrackedPosts(org, { historyObject, names }, ids)).fields;
+  };
   return new UpdatesWithoutPost(conn, {
     follows,
     fieldsOf: async (name) => soapFieldsOf(await describe(name)),
+    postedOf,
     log,
     ...(headers ? { headers } : {}),
   });

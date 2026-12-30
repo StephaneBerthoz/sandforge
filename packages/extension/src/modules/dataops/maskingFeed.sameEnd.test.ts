@@ -226,7 +226,8 @@ describe('what is written with no post holds what REST would have written', () =
     const soap = await sentBy('soap', rows);
     expect(soap.answers).toEqual(rest.answers);
     expect(soap.records).toEqual(rest.records);
-    expect(soap.calls).toEqual(['soap update 1', 'rest update 1']);
+    // The feed is read once after it: what the log says of the posts is what they say.
+    expect(soap.calls).toEqual(['soap update 1', 'rest update 1', 'query']);
     expect(soap.posts).toEqual([HELD]);
   });
 

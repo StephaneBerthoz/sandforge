@@ -82,7 +82,7 @@ describe('CloneWrittenOver', () => {
   });
 
   it('prices the reads of a run and of its dry run alike', () => {
-    expect(cloneLeftReads(UPSERTS, [{ rows: 250 }, { rows: 0 }])).toBe(7);
+    expect(cloneLeftReads(UPSERTS, [{ rows: 250 }, { rows: 0 }])).toBe(10);
     expect(cloneLeftReads({ ...UPSERTS, upsert: false }, [{ rows: 250 }])).toBe(0);
   });
 });
