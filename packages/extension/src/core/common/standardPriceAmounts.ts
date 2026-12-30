@@ -90,6 +90,7 @@ export class StandardAmounts {
   private readonly fields: (() => Promise<ReadonlySet<string>>) | undefined;
   private book: string | undefined;
   private userCurrency?: Promise<string | undefined>;
+  private fieldsRead?: Promise<ReadonlySet<string>>;
   /** Of a simulation, the amount of each price it counts written, by its book and what follows it by. */
   private readonly planned = new Map<string, number>();
 
@@ -98,7 +99,8 @@ export class StandardAmounts {
    * @param target.runningUser - The id of the user the run writes as, in
    *   whose currency a price that names none goes in.
    * @param target.fields - Reads the names of the fields its prices have, where
-   *   {@link take} is not given them: asked once a price names no currency.
+   *   {@link take} is not given them: asked once a price names no currency or
+   *   no selling model, which its standard prices may differ by.
    * @param target.standardBook - The id of its standard price book, where the
    *   run knows it; read otherwise.
    */
@@ -155,11 +157,7 @@ export class StandardAmounts {
       book = await this.standardBook(this.query);
       if (book === undefined) return NONE;
       const named = asked.named ? await asked.named(following) : following;
-      const fields =
-        asked.fields ??
-        (following.every((price) => tellsItsCurrency(price, undefined))
-          ? undefined
-          : await this.fields?.());
+      const fields = await this.fieldsFor(following, asked.fields);
       const known = await this.withTheirProduct(this.query, named, fields);
       held = await this.heldAmounts(this.query, book, known, fields);
     } catch (err: unknown) {
@@ -173,6 +171,32 @@ export class StandardAmounts {
       taken.add(price);
     });
     return { taken };
+  }
+
+  /**
+   * The names of the fields the target's prices have, for `prices` to be told
+   * among its own by: not asked when each names its currency and its selling
+   * model, which the standard prices of one product may differ by.
+   */
+  private async fieldsFor(
+    prices: readonly Readonly<Row>[],
+    given: ReadonlySet<string> | undefined,
+  ): Promise<ReadonlySet<string> | undefined> {
+    const told = prices.every(
+      (price) => tellsItsCurrency(price, undefined) && typeof price[SELLING_MODEL] === 'string',
+    );
+    return given ?? (told ? undefined : this.fieldsOfItsPrices());
+  }
+
+  /** The names of the fields the target's prices have, read once; again when they could not be. */
+  private async fieldsOfItsPrices(): Promise<ReadonlySet<string> | undefined> {
+    this.fieldsRead ??= this.fields?.();
+    try {
+      return await this.fieldsRead;
+    } catch (err: unknown) {
+      this.fieldsRead = undefined;
+      throw err;
+    }
   }
 
   /** The target's standard price book; read again when it could not be. */

@@ -113,6 +113,31 @@ describe('the amount of a price that uses the standard one', () => {
     expect(prices.map((row) => row['UnitPrice'])).toEqual([44, 48, 480, 10]);
   });
 
+  it('is that of the product sold under no model, for a price that names none', async () => {
+    const YEARLY = '0jP000000000002AAA';
+    const org = target([
+      held(77, { CurrencyIsoCode: 'EUR', ProductSellingModelId: null }),
+      held(480, { CurrencyIsoCode: 'EUR', ProductSellingModelId: YEARLY }),
+    ]);
+    // A query answers the fields it names alone.
+    const query = async (soql: string): Promise<Row[]> => {
+      const columns = /^SELECT (.+?) FROM /.exec(soql)![1].split(', ');
+      const rows = await org.query(soql);
+      return rows.map((row) =>
+        Object.fromEntries(columns.filter((c) => c in row).map((c) => [c, row[c]])),
+      );
+    };
+    const fields = vi.fn(async () => new Set([...IN_SEVERAL, 'ProductSellingModelId']));
+    const amounts = new StandardAmounts({ query, fields });
+    const price = following({ CurrencyIsoCode: 'EUR' });
+
+    await amounts.take('PricebookEntry', [price]);
+    await amounts.take('PricebookEntry', [following({ CurrencyIsoCode: 'EUR' })]);
+
+    expect(price['UnitPrice']).toBe(77);
+    expect(fields).toHaveBeenCalledTimes(1);
+  });
+
   it('is that of the currency of the user who writes, for a price that names none', async () => {
     const both = [held(44, { CurrencyIsoCode: 'EUR' }), held(48, { CurrencyIsoCode: 'USD' })];
     const take = async (userCurrency: string | undefined, prices = both, writer = true) => {
