@@ -19,14 +19,18 @@ export interface OtherObjectsProps {
  * The other objects of the org that hold records and a personal field, which
  * a masking of everything recognized leaves as they are: named with the org's
  * figures of their records, how many more were not looked at, and what masks
- * one, or what is left to do of the emails, which no one changes.
+ * one, or what is left to do of the emails, which no one changes; and the
+ * users, whom no masking writes.
  */
 export const OtherObjects: React.FC<OtherObjectsProps> = ({ plan }) => {
   const { t } = useTranslation();
   const others = plan.otherObjects ?? [];
   const notRead = plan.otherObjectsNotRead ?? 0;
   const unread = plan.otherObjectsUnread;
-  if (others.length === 0 && notRead === 0 && unread === undefined) return null;
+  const { users } = plan;
+  if (others.length === 0 && notRead === 0 && unread === undefined && users === undefined) {
+    return null;
+  }
   const said = [
     others.length > 0 &&
       t('dataops.automatic.otherObjects', {
@@ -39,6 +43,8 @@ export const OtherObjects: React.FC<OtherObjectsProps> = ({ plan }) => {
       t('dataops.automatic.otherObjectsLine', { line: ONE_BY_ONE }),
     others.some((one) => one.neverChanged) &&
       t('dataops.tied.emails', { tab: t('dataops.emptying') }),
+    users !== undefined &&
+      t('dataops.automatic.users', { count: users, formatted: formatNumber(users) }),
     unread !== undefined &&
       t('dataops.automatic.otherObjectsUnread', {
         message:

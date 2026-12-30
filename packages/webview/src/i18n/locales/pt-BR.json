@@ -4113,6 +4113,7 @@
         "title": "Um modelo a partir desta org",
         "intro": "Escolha objetos: o inventário de dados pessoais lê seus campos e seus últimos registros, e então o editor abre com uma regra para cada campo pessoal que encontrar. Nada é gravado na org, e nada é salvo até você salvar.",
         "legend": "Objetos a ler (até {{max}})",
+        "notListed": "Os usuários da org e o que a configura (seus grupos, seus perfis, seus modelos de e-mail) não estão na lista: nenhum mascaramento grava neles.",
         "run": "Ler e abrir o editor",
         "nothingFound": "O inventário não encontrou em {{objects}} nenhum campo pessoal que uma execução possa gravar: não há regra a propor."
       },
@@ -4866,6 +4867,8 @@
       "otherObjectsNotRead_other": "{{count}} outros objetos contêm registros: seus campos não foram olhados.",
       "otherObjectsLine": "Pela linha de comando, {{line}} mascara um deles. Leia antes os campos que a simulação lista: um pacote pode guardar suas configurações em um texto longo.",
       "otherObjectsUnread": "Os outros objetos desta org que contêm campos pessoais não foram procurados ({{message}}): nenhum deles é mascarado.",
+      "users_one": "Também não mascarado: {{formatted}} usuário desta org, em que nenhum mascaramento grava: um Username ou um Email inventado o impediria de entrar. O nome fica como está; o endereço é o que uma atualização deixou, com .invalid em uma cópia da produção.",
+      "users_other": "Também não mascarados: os {{formatted}} usuários desta org, em que nenhum mascaramento grava: um Username ou um Email inventado os impediria de entrar. Os nomes ficam como estão; os endereços são os que uma atualização deixou, com .invalid em uma cópia da produção.",
       "noFigures": "a org não deu nenhum número dos seus registros"
     },
     "shipped": {
@@ -5038,6 +5041,9 @@
       "emails": "A org envia e-mails quando estes registros são gravados, e o envio deles não foi aceito: peça de novo e marque a caixa que os deixa sair.",
       "emailsExceeded": "Quando estes registros são gravados, sairiam mais e-mails do que restam à org hoje: grave menos registros, desative o que os envia ou tente de novo amanhã.",
       "nothingDone": "Nada foi alterado na org.",
+      "neverMaskedUsers": "Nenhum mascaramento grava em User: seus registros são as pessoas que entram na org, e um Username ou um Email inventado as impediria de entrar, você também. Ao copiar a produção para uma sandbox, o Salesforce acrescenta .invalid aos endereços dos usuários: “Volta ao serviço”, ou sandforge users, pede de volta os das pessoas que você indicar, e não mascara nada.",
+      "neverMaskedSetup": "Nenhum mascaramento grava em {{apiNames}}: o que esses objetos contêm configura a org, e um valor inventado a mudaria para todos os que trabalham nela.",
+      "neverMaskedWay": "Peça outros objetos e tire do modelo toda regra sobre {{apiNames}}.",
       "restoreErased": "O DataOps desta máquina apagou os registros de uma pessoa em {{objects}} depois que este backup foi feito (a última vez em {{at}}). O backup ainda os guarda: a restauração os traria de volta da lixeira ou devolveria seus valores.",
       "restoreAgain": "Nada foi gravado. Para restaurar mesmo assim, marque “{{box}}” na pergunta da restauração, que agora mostra a nova lista.",
       "emailsPast": "Sairiam de {{name}} mais e-mails do que lhe restam hoje: {{sends}}. Além desse número, cada registro cujo fluxo falha ao salvar é recusado, e os e-mails da própria org param pelo resto do dia.",

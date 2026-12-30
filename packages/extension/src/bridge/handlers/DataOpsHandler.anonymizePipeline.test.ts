@@ -907,6 +907,18 @@ describe('DataOpsHandler.anonymizeForPipeline', () => {
       expect(trail()).toHaveLength(1);
     });
 
+    it('is refused for the users before a connection opens, as its run is', async () => {
+      const everything = { templateId: 'tpl-auto-personal', object: 'User' };
+
+      const dry = await refusalOf(preview(everything));
+      const run = await refusalOf(mask(everything));
+
+      expect(dry.code).toBe('OBJECT_NEVER_MASKED');
+      expect(dry.message).toContain('No masking writes User');
+      expect(dry).toEqual(run);
+      expect(getJsforceConnection).not.toHaveBeenCalled();
+    });
+
     it('is refused for retries before a connection opens, as its run is', async () => {
       orgOf(contactsOf(3));
 

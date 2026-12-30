@@ -36,6 +36,8 @@ vi.mock('../../hooks/useBridgeQuery', () => ({
       objects: [
         { apiName: 'Contact', label: 'Contact' },
         { apiName: 'Lead', label: 'Lead' },
+        { apiName: 'User', label: 'User' },
+        { apiName: 'Organization', label: 'Company' },
       ],
     },
     loading: false,
@@ -183,6 +185,17 @@ describe('TemplateFromOrg', () => {
     fireEvent.click(screen.getByTestId('template-from-org-run'));
 
     expect(inventory.mutate).toHaveBeenCalledWith({ orgId: 'org-1', objects: ['Contact'] });
+  });
+
+  it('offers neither the users nor what sets up the org, and says why', () => {
+    render(<TemplateFromOrg orgId="org-1" onDraft={vi.fn()} onCancel={vi.fn()} />);
+
+    expect(screen.getByTestId('template-from-org-object-option-Lead')).toBeTruthy();
+    expect(screen.queryByTestId('template-from-org-object-option-User')).toBeNull();
+    expect(screen.queryByTestId('template-from-org-object-option-Organization')).toBeNull();
+    expect(screen.getByTestId('template-from-org-not-listed').textContent).toContain(
+      'no masking writes them',
+    );
   });
 
   it('hands the draft over once, as the inventory answers', () => {

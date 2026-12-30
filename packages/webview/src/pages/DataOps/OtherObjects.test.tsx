@@ -64,6 +64,16 @@ describe('OtherObjects', () => {
     );
   });
 
+  it('says how many users no masking writes, and what their addresses hold', () => {
+    expect(saidOf({ users: 1204 })).toBe(
+      'Not masked either: the 1,204 users of this org, whom no masking writes: a made-up ' +
+        'Username or Email would keep them out. Their names stay as they are; their addresses ' +
+        'hold what a refresh left of them, under .invalid in a copy of production.',
+    );
+    cleanup();
+    expect(saidOf({ users: 1 })).toContain('the 1 user of this org');
+  });
+
   it('says nothing where there is none', () => {
     expect(saidOf({})).toBeNull();
   });

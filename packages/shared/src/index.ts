@@ -602,6 +602,14 @@ export {
   dataOpsRefusalWordings,
   dataOpsRefusalWords,
 } from './utils/dataops-refusals.js';
+export {
+  OBJECT_NEVER_MASKED,
+  USER_OBJECT,
+  neverMasked,
+  neverMaskedRefusal,
+  objectsOfRules,
+  type NeverMasked,
+} from './utils/never-masked.js';
 export { emptyingReasonKeys, emptyingReasonWords } from './utils/emptying-reasons.js';
 export { emptyingRefusalWordings, emptyingRefusalWords } from './utils/emptying-refusals.js';
 export { maskingUntoldWords } from './utils/masking-untold.js';

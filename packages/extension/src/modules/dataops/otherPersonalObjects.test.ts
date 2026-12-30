@@ -153,6 +153,20 @@ describe('otherPersonalObjects', () => {
     });
   });
 
+  it('counts the users by themselves, and names none of what sets up the org', async () => {
+    const conn = org(['User', 'Organization', 'Group', 'EmailTemplate', 'Invoice__c']);
+    expect(
+      await otherPersonalObjects(
+        conn,
+        new PIIDetector(),
+        [],
+        figuresOf({ User: 37, Organization: 1, Group: 12, EmailTemplate: 40, Invoice__c: 2 }),
+      ),
+    ).toEqual({ otherObjects: [{ objectApiName: 'Invoice__c', records: 2 }], users: 37 });
+    // Not one of the describes it may make goes to an object no masking writes.
+    expect(conn.describe.mock.calls.flat()).toEqual(['Invoice__c']);
+  });
+
   it('counts one the org would not describe among those not looked at', async () => {
     const conn = org(['Invoice__c', 'Secret__c']);
     const answer = conn.describe.getMockImplementation()!;

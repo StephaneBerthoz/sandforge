@@ -189,6 +189,24 @@ describe('rulesFromInventory', () => {
     });
   });
 
+  it('gives no rule to a field of the users, whom no masking writes, and names it', () => {
+    const users: PiiInventoryResult = {
+      ...INVENTORY,
+      objects: [{ ...INVENTORY.objects[0]!, objectApiName: 'User' }, INVENTORY.objects[0]!],
+    };
+    const { rules, unruled } = rulesFromInventory(users);
+    expect(rules.map((rule) => rule.fieldPattern)).toEqual([
+      'Contact.Email',
+      'Contact.MailingPostalCode',
+    ]);
+    expect(unruled).toEqual([
+      'User.Email',
+      'User.MailingPostalCode',
+      'User.Full_Name__c',
+      'Contact.Full_Name__c',
+    ]);
+  });
+
   it('gives a field one rule, however many objects of the inventory name it', () => {
     const twice: PiiInventoryResult = {
       ...INVENTORY,

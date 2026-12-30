@@ -16,6 +16,7 @@ import {
 } from '../constants/saved-anonymization-templates.js';
 import type { PiiInventoryResult } from '../types/dataops.types.js';
 import { fileNameOf } from './command-line.js';
+import { neverMasked } from './never-masked.js';
 import type {
   MaskingTemplateFile,
   MaskingTemplateFileRule,
@@ -99,7 +100,7 @@ export function maskingTemplateFileName(name: string): string {
 export interface RulesFromInventory {
   /** One rule per field the inventory found and proposed a method for. */
   rules: MaskingTemplateFileRule[];
-  /** `Object.Field` of each field found that no method a run writes fits. */
+  /** `Object.Field` of each field found that no method a run writes fits, or on an object no masking writes. */
   unruled: string[];
   /** The objects the inventory could not read. */
   unread: string[];
@@ -109,8 +110,9 @@ export interface RulesFromInventory {
  * The rules of a template drawn from an inventory: one per personal field it
  * found, with the method the host proposed for it. A field the host proposed
  * none for is named apart: a run could not write it, and a rule on it would
- * be refused. An object whatever its case is one object, its first spelling
- * kept, and a field is given one rule.
+ * be refused. So is a field of an object no masking writes (`neverMasked`).
+ * An object whatever its case is one object, its first spelling kept, and a
+ * field is given one rule.
  */
 export function rulesFromInventory(result: PiiInventoryResult): RulesFromInventory {
   const rules: MaskingTemplateFileRule[] = [];
@@ -130,7 +132,7 @@ export function rulesFromInventory(result: PiiInventoryResult): RulesFromInvento
       const fieldPattern = `${objectName}.${field.fieldApiName}`;
       if (seen.has(fieldPattern.toLowerCase())) continue;
       seen.add(fieldPattern.toLowerCase());
-      if (field.suggestedRule === undefined) {
+      if (field.suggestedRule === undefined || neverMasked(objectName) !== undefined) {
         unruled.push(fieldPattern);
         continue;
       }

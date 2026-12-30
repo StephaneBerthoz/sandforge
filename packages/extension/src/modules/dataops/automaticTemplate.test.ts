@@ -536,6 +536,51 @@ describe('the automatic template', () => {
     expect(asked.filter((soql) => soql.includes('ContactHistory'))).toEqual([]);
   });
 
+  it('takes neither the users nor what sets up the org, whose fields an admin classified', async () => {
+    const conn = {
+      ...org(),
+      describeGlobal: vi.fn(async () => ({
+        sobjects: ['Contact', 'User', 'Organization', 'Group'].map((name) => ({
+          name,
+          queryable: true,
+          updateable: true,
+          layoutable: true,
+        })),
+      })),
+    };
+    const asked: string[] = [];
+    // Every object it is asked of holds a field classified as personal.
+    const read: ToolingRead = {
+      query: async (soql: string) => {
+        asked.push(soql);
+        return {
+          done: true,
+          records: ['User', 'Organization', 'Group']
+            .filter((name) => soql.includes(`'${name}'`))
+            .map((name) => ({
+              EntityDefinition: { QualifiedApiName: name },
+              QualifiedApiName: 'Email',
+              ComplianceGroup: 'PII',
+            })),
+        };
+      },
+    };
+
+    const { plan, template } = await planAutomaticTemplate(
+      conn,
+      new PIIDetector(),
+      { orgId: 'org-1' },
+      ['Contact'],
+      read,
+    );
+
+    expect(plan.objects).toEqual(['Contact']);
+    expect(new Set(template.rules.map((r) => r.fieldPattern.split('.')[0]))).toEqual(
+      new Set(['Contact']),
+    );
+    expect(asked.join(' ')).not.toContain("'User'");
+  });
+
   it('says an object the org classifies whose classified fields are all hidden is masked in nothing, and why', async () => {
     const patient = {
       name: 'Patient__c',

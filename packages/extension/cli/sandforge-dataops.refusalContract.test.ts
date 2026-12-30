@@ -172,8 +172,15 @@ const maskingOf = (...extra: string[]) => {
   return { line: [...line, '--yes', ...extra], dryLine: [...line, '--dry-run', ...extra] };
 };
 
+/** The line `--anonymize-everything` masks one object with, as the command gives it. */
+const everythingOf = (object: string) => {
+  const line = ['anonymize', '--org', 'TGT', '--object', object, '--anonymize-everything'];
+  const kept = [...line, '--store', '<store>'];
+  return { line: [...kept, '--yes'], dryLine: [...kept, '--dry-run'] };
+};
+
 /** The table: each refusal a masking meets before its first write, with the org it meets it on. */
-const ROWS: Array<RefusalRow & { org?: MaskedOrg }> = [
+const ROWS: Array<RefusalRow & { org?: MaskedOrg; rules?: readonly object[] }> = [
   {
     name: 'a flag it does not read',
     code: 'USAGE',
@@ -218,6 +225,34 @@ const ROWS: Array<RefusalRow & { org?: MaskedOrg }> = [
     coded: true,
   },
   {
+    name: 'the users, whom no masking writes, by the line',
+    code: 'OBJECT_NEVER_MASKED',
+    ...everythingOf('User'),
+    exit: FAILED_EXIT,
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
+    name: 'the org’s own record, which no masking writes, whatever the case of the line',
+    code: 'OBJECT_NEVER_MASKED',
+    ...everythingOf('organization'),
+    exit: FAILED_EXIT,
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
+    name: 'the users, by a rule of the file beside those of the object the line names',
+    code: 'OBJECT_NEVER_MASKED',
+    ...maskingOf(),
+    rules: [
+      { fieldPattern: 'Contact.Email', ruleType: 'fake' },
+      { fieldPattern: 'User.Email', ruleType: 'fake' },
+    ],
+    exit: FAILED_EXIT,
+    dryRun: { as: 'refused', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
     name: 'automation the org runs on update, not accepted',
     code: 'AUTOMATION_NOT_ACCEPTED',
     ...maskingOf(),
@@ -232,6 +267,7 @@ describe('sandforge-dataops anonymize, refused before its first write, the four 
   it.each(ROWS)('$name: $code', async (row) => {
     const org = row.org ?? {};
     const store = join(dir, 'store');
+    if (row.rules) writeFileSync(rules, JSON.stringify({ name: 'both', rules: row.rules }));
     const placed = (line: readonly string[] | undefined) =>
       line?.map((word) => (word === '<rules>' ? rules : word === '<store>' ? store : word));
 

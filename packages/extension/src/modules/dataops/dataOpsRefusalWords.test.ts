@@ -17,6 +17,7 @@ import {
   dataOpsRefusalWords,
   emptyingRefusalWordings,
   emptyingRefusalWords,
+  neverMaskedRefusal,
   restoreHeldWords,
   type DataOpsAct,
   type SyncNoteWords,
@@ -360,6 +361,16 @@ const WRITTEN: readonly Written[] = [
     'a slice the set does not hold',
     () => restoreRefused({ slices: [7] }, setOf('closed')),
     ['sliceUnknown'],
+  ],
+  [
+    'users, whom no masking writes',
+    () => neverMaskedRefusal(['User']) ?? '',
+    ['neverMaskedUsers', 'neverMaskedWay', 'nothingDone'],
+  ],
+  [
+    'what sets up the org, which none writes either',
+    () => neverMaskedRefusal(['Group', 'Profile']) ?? '',
+    ['neverMaskedSetup', 'neverMaskedWay', 'nothingDone'],
   ],
   ['a set restored already', () => restoreRefused({}, setOf('closed', AT)), ['allRestored']],
   [

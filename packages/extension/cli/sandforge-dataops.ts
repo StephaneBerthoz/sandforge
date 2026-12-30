@@ -125,6 +125,9 @@ import {
   formatDurationSec,
   heldKeyIssues,
   MAX_SLICES_PER_SET,
+  neverMaskedRefusal,
+  OBJECT_NEVER_MASKED,
+  objectsOfRules,
   orgTypeOf,
   SLICE_REFUSAL,
   filterInWords,
@@ -257,7 +260,8 @@ Required:
                          recognize keep their values. Without --object, the objects the
                          other templates mask, Task, Event and those the org
                          classifies a field of; the org's other objects that
-                         hold personal fields are named, and left
+                         hold personal fields are named, and left. No template
+                         masks the users, nor what sets up the org
   --anonymize-everything the same as --template tpl-auto-personal: what the
                          sandforge.anonymization.mode setting calls everything.
                          ${ANONYMIZATION_ENV}=everything does the same when
@@ -517,6 +521,13 @@ recognized that names no object takes the tasks and the events, and names the
 org's other objects that hold records and a personal field, the largest first
 (otherObjects of automatic under --json), which it leaves: 25 describes and one read
 of the org's figures, sent by no command given --max-requests.
+
+No masking writes the users (User): a made-up Username or Email would keep every one
+of them out, the one who runs it included. Asked for them, by --object or by a rule, it
+is refused before the org is read (OBJECT_NEVER_MASKED), and so it is for what sets up
+the org: Organization, Profile, PermissionSet, Group, OrgWideEmailAddress, EmailTemplate
+and their like. A masking of everything recognized counts the users it leaves (users of
+automatic under --json).
 
 Salesforce lets no one change an email sent or received, whatever its describe
 says of its fields: a masking of EmailMessage takes the drafts alone. The dry run
@@ -2529,6 +2540,18 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       const waiting = handler.waiting.saidOn(args.org);
       for (const line of othersWaitingLines(waiting, waitingOf, namedToGiveUp(found))) log(line);
     } else for (const line of resultLines(answer.payload ?? {}, restoreLine)) log(line);
+    return;
+  }
+
+  // What no masking writes, by the line or by a rule: before the rules of a
+  // file are held or saved, and before a record of the org is read.
+  const ofTemplate = args.rules ?? templates.find((t) => t.id === args.templateId);
+  const neverMasked = neverMaskedRefusal([
+    ...(args.object !== undefined ? [args.object] : objectsOfRules(ofTemplate?.rules ?? [])),
+    ...objectsOfRules(args.rules?.rules ?? []),
+  ]);
+  if (neverMasked !== undefined) {
+    fail(refusedLine({ code: OBJECT_NEVER_MASKED, message: neverMasked }));
     return;
   }
 

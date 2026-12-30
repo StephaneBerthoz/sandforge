@@ -4113,6 +4113,7 @@
         "title": "Un modèle tiré de cette org",
         "intro": "Choisissez des objets : l’inventaire des données personnelles lit leurs champs et leurs derniers enregistrements, puis l’éditeur s’ouvre avec une règle pour chaque champ personnel trouvé. Rien n’est écrit dans l’org, et rien n’est enregistré avant que vous l’enregistriez.",
         "legend": "Objets à lire (jusqu’à {{max}})",
+        "notListed": "Les utilisateurs de l'org et ce qui la règle (ses groupes, ses profils, ses modèles d'e-mail) ne sont pas listés : aucun masquage ne les écrit.",
         "run": "Lire et ouvrir l’éditeur",
         "nothingFound": "L’inventaire n’a trouvé sur {{objects}} aucun champ personnel qu’une exécution peut écrire : aucune règle à proposer."
       },
@@ -4866,6 +4867,8 @@
       "otherObjectsNotRead_other": "{{count}} autres objets contiennent des enregistrements : leurs champs n’ont pas été regardés.",
       "otherObjectsLine": "En ligne de commande, {{line}} masque l’un d’eux. Lisez d’abord les champs que sa simulation liste : un package peut garder ses réglages dans un texte long.",
       "otherObjectsUnread": "Les autres objets de cette org qui contiennent des champs personnels n’ont pas été cherchés ({{message}}) : aucun n’est masqué.",
+      "users_one": "Non masqué non plus : {{formatted}} utilisateur de cette org, qu'aucun masquage n'écrit : un Username ou un Email inventé l'empêcherait d'entrer. Son nom reste tel quel ; son adresse est celle qu'un rafraîchissement a laissée, sous .invalid dans une copie de la production.",
+      "users_other": "Non masqués non plus : les {{formatted}} utilisateurs de cette org, qu'aucun masquage n'écrit : un Username ou un Email inventé les empêcherait d'entrer. Leurs noms restent tels quels ; leurs adresses sont celles qu'un rafraîchissement a laissées, sous .invalid dans une copie de la production.",
       "noFigures": "l’org n’a donné aucun chiffre sur ses enregistrements"
     },
     "shipped": {
@@ -5038,6 +5041,9 @@
       "emails": "L'org envoie des e-mails quand ces enregistrements sont écrits, et leur envoi n'a pas été accepté : demandez de nouveau, et cochez la case qui les laisse partir.",
       "emailsExceeded": "L'écriture de ces enregistrements ferait partir plus d'e-mails qu'il n'en reste à l'org aujourd'hui : écrivez moins d'enregistrements, désactivez ce qui les envoie, ou réessayez demain.",
       "nothingDone": "Rien n'a été modifié dans l'org.",
+      "neverMaskedUsers": "Aucun masquage n'écrit User : ses enregistrements sont les personnes qui se connectent à l'org, et un Username ou un Email inventé les empêcherait d'entrer, vous compris. Quand il copie la production dans une sandbox, Salesforce ajoute .invalid aux adresses des utilisateurs : « Remise en service », ou sandforge users, redemande celles des personnes que vous nommez, et ne masque rien.",
+      "neverMaskedSetup": "Aucun masquage n'écrit {{apiNames}} : ce que contiennent ces objets règle l'org, et une valeur inventée la changerait pour tous ceux qui y travaillent.",
+      "neverMaskedWay": "Demandez d'autres objets, et ôtez du modèle toute règle sur {{apiNames}}.",
       "restoreErased": "Depuis cette machine, DataOps a effacé les enregistrements d'une personne dans {{objects}} après la prise de cette sauvegarde (dernière fois le {{at}}). La sauvegarde les contient encore : la restauration les ferait revenir de la corbeille ou leur rendrait leurs valeurs.",
       "restoreAgain": "Rien n'a été écrit. Pour restaurer quand même, cochez « {{box}} » dans la question de la restauration, qui montre maintenant la nouvelle liste.",
       "emailsPast": "Il partirait de {{name}} plus d'e-mails qu'il ne lui en reste aujourd'hui : {{sends}}. Au-delà, chaque enregistrement dont le Flow échoue à la sauvegarde est refusé, et les e-mails de l'org elle-même s'arrêtent pour la journée.",

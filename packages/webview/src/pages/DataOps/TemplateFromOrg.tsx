@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { COMPLIANCE_MAX_OBJECTS, rulesFromInventory } from '@sandforge/shared';
+import { COMPLIANCE_MAX_OBJECTS, neverMasked, rulesFromInventory } from '@sandforge/shared';
 import type { MaskingTemplateFileRule, PiiInventoryResult } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
@@ -30,6 +30,9 @@ export interface TemplateDraft {
   /** Of a copy, the template it copies. */
   templateName?: string;
 }
+
+/** Whether a template may hold no rule on an object: a run would be refused for it. */
+const isNeverMasked = (apiName: string): boolean => neverMasked(apiName) !== undefined;
 
 /** The draft an inventory gives: a rule per field it found, and what it gives none. */
 export function draftFromInventory(result: PiiInventoryResult): TemplateDraft {
@@ -141,8 +144,12 @@ export const TemplateFromOrg: React.FC<TemplateFromOrgProps> = ({ orgId, onDraft
         onChange={setSelected}
         max={COMPLIANCE_MAX_OBJECTS}
         legend={t('dataops.templateLibrary.fromOrg.legend', { max: COMPLIANCE_MAX_OBJECTS })}
+        leftOut={isNeverMasked}
         testIdPrefix="template-from-org"
       />
+      <p className="text-xs text-text-secondary" data-testid="template-from-org-not-listed">
+        {t('dataops.templateLibrary.fromOrg.notListed')}
+      </p>
       {inventory.error && (
         <ErrorBanner
           message={inventory.error}

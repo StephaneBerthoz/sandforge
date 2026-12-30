@@ -4113,6 +4113,7 @@
         "title": "Una plantilla a partir de esta org",
         "intro": "Elija objetos: el inventario de datos personales lee sus campos y sus últimos registros, y luego el editor se abre con una regla para cada campo personal que encuentra. No se escribe nada en la org, y nada se guarda hasta que usted lo guarde.",
         "legend": "Objetos que leer (hasta {{max}})",
+        "notListed": "Los usuarios de la org y lo que la configura (sus grupos, sus perfiles, sus plantillas de correo) no están en la lista: ningún enmascaramiento los escribe.",
         "run": "Leer y abrir el editor",
         "nothingFound": "El inventario no encontró en {{objects}} ningún campo personal que una ejecución pueda escribir: no hay ninguna regla que proponer."
       },
@@ -4866,6 +4867,8 @@
       "otherObjectsNotRead_other": "{{count}} objetos más contienen registros: no se miraron sus campos.",
       "otherObjectsLine": "Desde la línea de comandos, {{line}} enmascara uno de ellos. Lea primero los campos que lista su simulación: un paquete puede guardar su configuración en un texto largo.",
       "otherObjectsUnread": "No se buscaron los otros objetos de esta org que contienen campos personales ({{message}}): ninguno de ellos se enmascara.",
+      "users_one": "Tampoco se enmascara: {{formatted}} usuario de esta org, que ningún enmascaramiento escribe: un Username o un Email inventado le impediría entrar. Su nombre queda como está; su dirección es la que dejó una actualización, con .invalid en una copia de la producción.",
+      "users_other": "Tampoco se enmascaran: los {{formatted}} usuarios de esta org, que ningún enmascaramiento escribe: un Username o un Email inventado les impediría entrar. Sus nombres quedan como están; sus direcciones son las que dejó una actualización, con .invalid en una copia de la producción.",
       "noFigures": "la org no dio ninguna cifra de sus registros"
     },
     "shipped": {
@@ -5038,6 +5041,9 @@
       "emails": "La org envía correos al escribirse estos registros, y su envío no se aceptó: pídalo de nuevo y marque la casilla que los deja salir.",
       "emailsExceeded": "Al escribirse estos registros saldrían más correos de los que le quedan hoy a la org: escriba menos registros, desactive lo que los envía o vuelva a intentarlo mañana.",
       "nothingDone": "No se cambió nada en la org.",
+      "neverMaskedUsers": "Ningún enmascaramiento escribe User: sus registros son las personas que inician sesión en la org, y un Username o un Email inventado les impediría entrar, a usted también. Al copiar la producción en un sandbox, Salesforce añade .invalid a las direcciones de sus usuarios: «Vuelta al servicio», o sandforge users, vuelve a pedir las de las personas que usted nombre, y no enmascara nada.",
+      "neverMaskedSetup": "Ningún enmascaramiento escribe {{apiNames}}: lo que contienen estos objetos configura la org, y un valor inventado la cambiaría para todos los que trabajan en ella.",
+      "neverMaskedWay": "Pida otros objetos y quite de la plantilla toda regla sobre {{apiNames}}.",
       "restoreErased": "DataOps borró en este equipo los registros de una persona en {{objects}} después de tomar este respaldo (la última vez el {{at}}). El respaldo aún los guarda: la restauración los traería de vuelta de la papelera o les devolvería sus valores.",
       "restoreAgain": "No se escribió nada. Para restaurar de todos modos, marque «{{box}}» en la pregunta de la restauración, que ahora muestra la lista nueva.",
       "emailsPast": "De {{name}} saldrían más correos de los que le quedan hoy: {{sends}}. Pasado ese límite, se rechaza cada registro cuyo flujo falla al guardar, y los correos de la propia org se detienen por el resto del día.",

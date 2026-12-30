@@ -27,6 +27,9 @@ import type {
 import {
   sanitizeSoqlObjectName,
   guardTierOf,
+  OBJECT_NEVER_MASKED,
+  neverMaskedRefusal,
+  objectsOfRules,
   BACKUP_MAX_RECORDS_PER_OBJECT,
   MAX_SLICES_PER_SET,
   SLICE_REFUSAL,
@@ -253,6 +256,7 @@ import {
 import {
   filterOf,
   personRowsOnly,
+  plannedAnonymizeObjects,
   rulesOfObject,
   sameObject,
   whereOfObject,
@@ -490,6 +494,7 @@ import {
   saidWhereOf,
 } from './neverChangedCounts.js';
 import { everyRow } from './wholeSnapshot.js';
+import { refusesNeverMasked } from './neverMaskedAnswer.js';
 import {
   BackupSetStore,
   lateRowsOf,
@@ -690,43 +695,6 @@ function writeTier(
   org: { orgType?: string; metadata?: { edition?: unknown } } | undefined,
 ): SafetyTier {
   return guardTierOf(org);
-}
-
-/**
- * Objects a masking run addresses: the ones the request names, otherwise
- * the ones the template's rules address — and Account, in an org with person
- * accounts, when the template masks on a contact what a person account holds
- * as its own (`personAccountRules`). Planned from the rules alone, a run of
- * the CCPA template, whose rules name Contact and Lead, masked every contact
- * of such an org and left each person account's name, email, phone, address
- * and birthdate in clear. Empty for an unknown template — such a request
- * stops at the template lookup, before any write.
- *
- * An object is the same whatever its case, as Salesforce takes it, and goes
- * under the name the template's rules give it: asked for `contact`, a run of
- * rules naming `Contact` counted nothing, said there was nothing to mask and
- * exited 0 on an org full of contacts.
- *
- * @param personAccounts - Whether the org has person accounts
- *   (`orgHasPersonAccounts`); read only for a request that names no object.
- */
-function plannedAnonymizeObjects(
-  payload: { objects?: string[] },
-  template: ListedAnonymizationTemplate | undefined,
-  personAccounts = false,
-): string[] {
-  const named = (template?.rules ?? [])
-    .map((r) => r.fieldPattern.split('.')[0])
-    .filter((v, i, a) => a.findIndex((w) => sameObject(w, v)) === i);
-  if (payload.objects) {
-    return payload.objects.map(
-      (o) => named.find((n) => sameObject(n, o)) ?? (sameObject(o, ACCOUNT) ? ACCOUNT : o),
-    );
-  }
-  if (!template) return [];
-  const objects = [...named];
-  if (personAccounts && personRowsOnly(payload, template, ACCOUNT)) objects.push(ACCOUNT);
-  return objects;
 }
 
 /**
@@ -4518,6 +4486,8 @@ export class DataOpsHandler implements DomainHandler {
     const payload = chosen.asked;
     const found = this.findTemplate(payload.templateId);
     if (!found) throw templateNotFound(payload.templateId);
+    const never = neverMaskedRefusal(plannedAnonymizeObjects(payload, found));
+    if (never !== undefined) throw refused(OBJECT_NEVER_MASKED, never);
     // The automatic template simulated with the rules its run would draw from the org.
     const template = isAutomaticTemplate(found)
       ? (await this.automaticPlans.plan(payload.orgId, payload.objects, 'again')).template
@@ -5423,6 +5393,12 @@ export class DataOpsHandler implements DomainHandler {
         });
         return;
       }
+      // Before anything is read: what no masking writes, by name or by a rule.
+      const never = neverMaskedRefusal(plannedObjects);
+      if (never !== undefined) {
+        replies.refused(new Error(never), { code: OBJECT_NEVER_MASKED });
+        return;
+      }
       // The automatic template's rules: those of the stopped run it resumes,
       // or those Preview showed, read from the org if it showed none, and for
       // a pipeline, which nobody showed any. The next run reads the org again.
@@ -5433,6 +5409,12 @@ export class DataOpsHandler implements DomainHandler {
         const planned = await this.automaticPlans.ofRun(orgId, objects, read, resumes);
         if ('changed' in planned) {
           replies.refused(new Error(planned.changed), { code: MASKING_RULES_CHANGED });
+          return;
+        }
+        // The rules a stopped run kept may name one, from a version that masked it.
+        const kept = neverMaskedRefusal(plannedAnonymizeObjects(payload, planned.template));
+        if (kept !== undefined) {
+          replies.refused(new Error(kept), { code: OBJECT_NEVER_MASKED });
           return;
         }
         if (resumeFrom) since = await this.automaticPlans.since(orgId, objects, planned);
@@ -7550,6 +7532,8 @@ export class DataOpsHandler implements DomainHandler {
       this.refuseUnknownTemplate('dataops:anonymize:coverage', msg, parsed.templateId);
       return;
     }
+    const masked = plannedAnonymizeObjects(parsed, template);
+    if (refusesNeverMasked(this.deps, 'dataops:anonymize:coverage', msg, masked)) return;
     try {
       const backup = this.latestBackup(parsed.orgId);
       const conn = await getJsforceConnection(
@@ -8013,6 +7997,8 @@ export class DataOpsHandler implements DomainHandler {
       this.refuseUnknownTemplate('dataops:anonymize:preview', msg, parsed.templateId);
       return;
     }
+    const masked = plannedAnonymizeObjects(parsed, template);
+    if (refusesNeverMasked(this.deps, 'dataops:anonymize:preview', msg, masked)) return;
     try {
       const conn = await getJsforceConnection(
         parsed.orgId,
@@ -8161,6 +8147,9 @@ export class DataOpsHandler implements DomainHandler {
       this.deps,
     );
     if (!parsed) return;
+    // A template with a rule on one could mask nothing: told before it is kept.
+    const ruled = objectsOfRules(parsed.rules);
+    if (refusesNeverMasked(this.deps, 'dataops:anonymization-template:save', msg, ruled)) return;
     try {
       const name = parsed.name.trim();
       const taken = this.listedTemplates().some(

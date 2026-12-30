@@ -260,6 +260,27 @@ describe('DataOpsTemplateHandler', () => {
       });
     });
 
+    it('refuses a file with a rule on the users, whom no masking writes, and saves nothing', async () => {
+      await importing(
+        JSON.stringify({
+          name: 'Everyone',
+          rules: [
+            { fieldPattern: 'Contact.Email', ruleType: 'hash' },
+            { fieldPattern: 'User.Email', ruleType: 'hash' },
+          ],
+        }),
+      );
+
+      const [reply] = posted();
+      expect(reply?.type).toBe('dataops:error');
+      expect(reply?.correlationId).toBe('req-import');
+      expect(reply?.payload).toMatchObject({ code: 'OBJECT_NEVER_MASKED' });
+      expect(String((reply?.payload as { message: string }).message)).toContain(
+        'take any rule on User out of the template',
+      );
+      expect(new AnonymizationTemplateStore(deps.configStore).list()).toEqual([]);
+    });
+
     it('refuses a file that holds a rule wrong, names the rule, and saves nothing', async () => {
       await importing(
         JSON.stringify({

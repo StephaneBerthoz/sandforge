@@ -4113,6 +4113,7 @@
         "title": "Eine Vorlage aus dieser Org",
         "intro": "Wählen Sie Objekte: Das Inventar personenbezogener Daten liest ihre Felder und ihre letzten Datensätze, dann öffnet sich der Editor mit einer Regel für jedes gefundene personenbezogene Feld. Nichts wird in die Org geschrieben, und nichts wird gespeichert, bevor Sie speichern.",
         "legend": "Zu lesende Objekte (bis zu {{max}})",
+        "notListed": "Die Benutzer der Org und was sie einrichtet (ihre Gruppen, ihre Profile, ihre E-Mail-Vorlagen) sind nicht aufgeführt: Keine Maskierung schreibt sie.",
         "run": "Lesen und Editor öffnen",
         "nothingFound": "Das Inventar hat in {{objects}} kein personenbezogenes Feld gefunden, das ein Lauf schreiben kann: Es gibt keine Regel vorzuschlagen."
       },
@@ -4866,6 +4867,8 @@
       "otherObjectsNotRead_other": "{{count}} weitere Objekte enthalten Datensätze: Ihre Felder wurden nicht angesehen.",
       "otherObjectsLine": "Über die Befehlszeile maskiert {{line}} eines davon. Lesen Sie zuerst die Felder, die der Testlauf auflistet: Ein Paket kann seine Einstellungen in einem langen Text aufbewahren.",
       "otherObjectsUnread": "Die anderen Objekte dieser Org mit personenbezogenen Feldern wurden nicht gesucht ({{message}}): Keines davon wird maskiert.",
+      "users_one": "Ebenfalls nicht maskiert: {{formatted}} Benutzer dieser Org, den keine Maskierung schreibt: Ein erfundener Username oder eine erfundene Email würde ihn aussperren. Sein Name bleibt, wie er ist; seine Adresse ist die, die eine Aktualisierung hinterlassen hat, unter .invalid in einer Kopie der Produktion.",
+      "users_other": "Ebenfalls nicht maskiert: die {{formatted}} Benutzer dieser Org, die keine Maskierung schreibt: Ein erfundener Username oder eine erfundene Email würde sie aussperren. Ihre Namen bleiben, wie sie sind; ihre Adressen sind die, die eine Aktualisierung hinterlassen hat, unter .invalid in einer Kopie der Produktion.",
       "noFigures": "die Org hat keine Zahlen zu ihren Datensätzen angegeben"
     },
     "shipped": {
@@ -5038,6 +5041,9 @@
       "emails": "Die Org verschickt beim Schreiben dieser Datensätze E-Mails, und ihr Versand wurde nicht akzeptiert: Fordern Sie es erneut an, und haken Sie das Kästchen an, das ihren Versand zulässt.",
       "emailsExceeded": "Beim Schreiben dieser Datensätze gingen mehr E-Mails hinaus, als der Org heute noch bleiben: Schreiben Sie weniger Datensätze, schalten Sie ab, was sie verschickt, oder versuchen Sie es morgen erneut.",
       "nothingDone": "In der Org wurde nichts geändert.",
+      "neverMaskedUsers": "Keine Maskierung schreibt User: Seine Datensätze sind die Personen, die sich in der Org anmelden, und ein erfundener Username oder eine erfundene Email würde sie aussperren, Sie eingeschlossen. Beim Kopieren der Produktion in eine Sandbox hängt Salesforce .invalid an die Adressen der Benutzer an: „Wieder in Betrieb“ oder sandforge users fordert die der von Ihnen genannten Personen zurück und maskiert nichts.",
+      "neverMaskedSetup": "Keine Maskierung schreibt {{apiNames}}: Was diese Objekte enthalten, richtet die Org ein, und ein erfundener Wert würde sie für alle ändern, die darin arbeiten.",
+      "neverMaskedWay": "Wählen Sie andere Objekte und nehmen Sie jede Regel zu {{apiNames}} aus der Vorlage.",
       "restoreErased": "DataOps hat auf diesem Rechner die Datensätze einer Person in {{objects}} nach dem Erstellen dieser Sicherung gelöscht (zuletzt am {{at}}). Die Sicherung enthält sie noch: Die Wiederherstellung würde sie aus dem Papierkorb zurückholen oder ihnen ihre Werte zurückgeben.",
       "restoreAgain": "Nichts wurde geschrieben. Um trotzdem wiederherzustellen, haken Sie „{{box}}“ in der Rückfrage der Wiederherstellung an, die jetzt die neue Liste zeigt.",
       "emailsPast": "Aus {{name}} gingen mehr E-Mails hinaus, als ihr heute noch bleiben: {{sends}}. Darüber hinaus wird jeder Datensatz abgelehnt, dessen Flow beim Speichern fehlschlägt, und die eigenen E-Mails der Org stoppen für den Rest des Tages.",

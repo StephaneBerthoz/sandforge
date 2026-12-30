@@ -80,6 +80,11 @@ export interface AutomaticMaskingPlan {
   otherObjects?: OtherPersonalObject[];
   /** How many more objects of the org hold records, their fields not looked at. */
   otherObjectsNotRead?: number;
+  /**
+   * With no object named: how many users the org has, by its own figure, whom
+   * no masking writes: their record is what they sign in with.
+   */
+  users?: number;
   /** Why they were not looked for: the org's words, the bound of requests (`MAX_REQUESTS`), or {@link NO_FIGURES}. */
   otherObjectsUnread?: string;
   /** The Tooling requests the classification took. */

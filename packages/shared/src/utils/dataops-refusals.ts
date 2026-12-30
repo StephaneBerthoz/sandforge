@@ -12,6 +12,7 @@
  */
 
 import { MASKING_UNTOLD } from './masking-untold.js';
+import { NEVER_MASKED_WAY, SETUP_NEVER_MASKED, USERS_NEVER_MASKED } from './never-masked.js';
 import {
   wording,
   wordsIn,
@@ -198,6 +199,9 @@ const REFUSALS: readonly Wording[] = [
   ),
 
   // A masking, before it writes.
+  wording('dataops.refused.neverMaskedUsers', USERS_NEVER_MASKED),
+  wording('dataops.refused.neverMaskedSetup', SETUP_NEVER_MASKED),
+  wording('dataops.refused.neverMaskedWay', NEVER_MASKED_WAY),
   wording(
     'dataops.refused.stoppedBeforeStart',
     'The masking run was cancelled before it wrote anything.',

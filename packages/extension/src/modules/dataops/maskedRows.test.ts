@@ -5,6 +5,7 @@ import {
   filterOf,
   neverChangedOfObject,
   personRowsOnly,
+  plannedAnonymizeObjects,
   rulesOfObject,
   sameObject,
   whereOfObject,
@@ -18,6 +19,22 @@ const rule = (fieldPattern: string): AnonymizationTemplateRule => ({
 
 const PEOPLE = { rules: [rule('Contact.Email'), rule('Lead.Email')] };
 const WITH_ACCOUNT = { rules: [...PEOPLE.rules, rule('Account.Phone')] };
+
+describe('the objects a masking addresses', () => {
+  it('are those the rules name, each once, with Account where the org has person accounts', () => {
+    const twice = { rules: [...PEOPLE.rules, rule('contact.Phone')] };
+    expect(plannedAnonymizeObjects({}, twice)).toEqual(['Contact', 'Lead']);
+    expect(plannedAnonymizeObjects({}, twice, true)).toEqual(['Contact', 'Lead', 'Account']);
+    expect(plannedAnonymizeObjects({}, WITH_ACCOUNT, true)).toEqual(['Contact', 'Lead', 'Account']);
+    expect(plannedAnonymizeObjects({}, undefined, true)).toEqual([]);
+  });
+
+  it('are those the request names, under the name the rules give them', () => {
+    expect(
+      plannedAnonymizeObjects({ objects: ['contact', 'ACCOUNT', 'User'] }, PEOPLE, true),
+    ).toEqual(['Contact', 'Account', 'User']);
+  });
+});
 
 describe('the rows of an object a masking holds to', () => {
   it('are the person accounts of Account when the run planned it for them alone', () => {

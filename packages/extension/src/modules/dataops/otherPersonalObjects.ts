@@ -13,10 +13,13 @@
  * object has such a field takes its describe, a request each: the
  * {@link DESCRIBED_AT_MOST} that hold the most records are read, and the
  * others are counted, said not looked at.
+ *
+ * Those no masking writes, the users and what sets up the org, are none of
+ * them (`neverMasked`): the users are said by themselves, with their number.
  */
 
 import type { AutomaticMaskingPlan, OtherPersonalObject } from '@sandforge/shared';
-import { NO_FIGURES } from '@sandforge/shared';
+import { NO_FIGURES, USER_OBJECT, neverMasked } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
@@ -59,7 +62,7 @@ export type OtherObjectsRead =
 /** What a plan says of them. */
 export type OtherObjectsSaid = Pick<
   AutomaticMaskingPlan,
-  'otherObjects' | 'otherObjectsNotRead' | 'otherObjectsUnread'
+  'otherObjects' | 'otherObjectsNotRead' | 'otherObjectsUnread' | 'users'
 >;
 
 /**
@@ -77,16 +80,18 @@ export async function otherPersonalObjects(
 ): Promise<OtherObjectsSaid> {
   if ('unread' in read) return { otherObjectsUnread: read.unread };
   let holding: OtherPersonalObject[];
+  let users = 0;
   try {
     const global = await conn.describeGlobal();
     const figures = await read.figures();
     if (figures === undefined) return { otherObjectsUnread: NO_FIGURES };
     const known = new Set(taken.map((name) => name.toLowerCase()));
     holding = writableObjectsOf(global, WRITTEN_WITHOUT_LAYOUT)
-      .filter((name) => !known.has(name.toLowerCase()))
+      .filter((name) => !known.has(name.toLowerCase()) && neverMasked(name) === undefined)
       .map((objectApiName) => ({ objectApiName, records: figures.get(objectApiName) ?? 0 }))
       .filter(({ records }) => records > 0)
       .sort((a, b) => b.records - a.records || a.objectApiName.localeCompare(b.objectApiName));
+    users = figures.get(USER_OBJECT) ?? 0;
   } catch (err: unknown) {
     return { otherObjectsUnread: extractErrorMessage(err) };
   }
@@ -113,6 +118,7 @@ export async function otherPersonalObjects(
   return {
     ...(objects.length > 0 ? { otherObjects: objects } : {}),
     ...(notRead > 0 ? { otherObjectsNotRead: notRead } : {}),
+    ...(users > 0 ? { users } : {}),
   };
 }
 

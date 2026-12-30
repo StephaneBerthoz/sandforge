@@ -62,6 +62,13 @@ export function otherObjectsWords(
     );
   }
   if (others.some((one) => one.neverChanged)) words.push(emailsWay(where));
+  if (plan.users !== undefined) {
+    words.push(
+      `Not masked either: the ${plan.users} user(s) of this org, whom no masking writes: a ` +
+        'made-up Username or Email would keep them out. Their names stay as they are; their ' +
+        'addresses hold what a refresh left of them, under .invalid in a copy of production',
+    );
+  }
   if (plan.otherObjectsUnread !== undefined) {
     words.push(
       'The other objects of this org that hold personal fields were not looked for ' +

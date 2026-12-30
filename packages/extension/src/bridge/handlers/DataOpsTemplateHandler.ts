@@ -1,7 +1,9 @@
 import type { ListedAnonymizationTemplate } from '@sandforge/shared';
+import { objectsOfRules } from '@sandforge/shared';
 
 import type { DomainHandler, HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { buildResponse, sendHandlerError } from './HandlerTypes.js';
+import { refusesNeverMasked } from './neverMaskedAnswer.js';
 import {
   anonymizationTemplateImportPayloadSchema,
   dataOpsAnonymizeGapsPayloadSchema,
@@ -174,6 +176,8 @@ export class DataOpsTemplateHandler implements DomainHandler {
       );
       return;
     }
+    const ruled = objectsOfRules(read.template.rules);
+    if (refusesNeverMasked(this.deps, 'dataops:anonymization-template:import', msg, ruled)) return;
     try {
       const taken = [...ANONYMIZATION_TEMPLATES, ...this.savedTemplates.list()].map((t) => t.name);
       const wanted = read.template.name.trim();

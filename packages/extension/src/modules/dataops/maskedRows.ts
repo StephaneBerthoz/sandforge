@@ -1,6 +1,6 @@
 /**
- * Which rows of an object a masking holds to, as its request and the rules of
- * its template say: a run, its preview, its verification and whoever counts
+ * Which objects a masking addresses, and which of their rows it holds to, as
+ * its request and the rules of its template say: a run, its preview, its verification and whoever counts
  * what a stopped one left read the same ones.
  */
 
@@ -51,6 +51,43 @@ export function personRowsOnly(
     rulesOfObject(template, ACCOUNT).length === 0 &&
     personAccountRules(template.rules).length > 0
   );
+}
+
+/**
+ * Objects a masking run addresses: the ones the request names, otherwise
+ * the ones the template's rules address — and Account, in an org with person
+ * accounts, when the template masks on a contact what a person account holds
+ * as its own (`personAccountRules`). Planned from the rules alone, a run of
+ * the CCPA template, whose rules name Contact and Lead, masked every contact
+ * of such an org and left each person account's name, email, phone, address
+ * and birthdate in clear. Empty for an unknown template — such a request
+ * stops at the template lookup, before any write.
+ *
+ * An object is the same whatever its case, as Salesforce takes it, and goes
+ * under the name the template's rules give it: asked for `contact`, a run of
+ * rules naming `Contact` counted nothing, said there was nothing to mask and
+ * exited 0 on an org full of contacts.
+ *
+ * @param personAccounts - Whether the org has person accounts; read only for
+ *   a request that names no object.
+ */
+export function plannedAnonymizeObjects(
+  payload: { objects?: readonly string[] },
+  template: RuledBy | undefined,
+  personAccounts = false,
+): string[] {
+  const named = (template?.rules ?? [])
+    .map((r) => r.fieldPattern.split('.')[0])
+    .filter((v, i, a) => a.findIndex((w) => sameObject(w, v)) === i);
+  if (payload.objects) {
+    return payload.objects.map(
+      (o) => named.find((n) => sameObject(n, o)) ?? (sameObject(o, ACCOUNT) ? ACCOUNT : o),
+    );
+  }
+  if (!template) return [];
+  const objects = [...named];
+  if (personAccounts && personRowsOnly(payload, template, ACCOUNT)) objects.push(ACCOUNT);
+  return objects;
 }
 
 /** A run's filter as it was given, or undefined for none: a blank one filters nothing. */

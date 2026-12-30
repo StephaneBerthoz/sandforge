@@ -41,6 +41,14 @@ describe('otherObjectsWords', () => {
     expect(words[1]).toContain('Emptying tab');
   });
 
+  it('says the users whom no masking writes, and gives no line that would', () => {
+    const words = otherObjectsWords({ ...PLAN, users: 37 }, { onPage: false });
+    expect(words).toHaveLength(1);
+    expect(words[0]).toContain('Not masked either: the 37 user(s) of this org, whom no masking');
+    expect(words[0]).toContain('under .invalid in a copy of production');
+    expect(words[0]).not.toContain('--anonymize-everything');
+  });
+
   it('leaves out what is said beside it of the records tied to those masked', () => {
     const plan = { ...PLAN, otherObjects: [EMAILS, INVOICES] };
     const tied = [{ objectApiName: 'EmailMessage', records: 2000, neverChanged: true as const }];

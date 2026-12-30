@@ -16,7 +16,11 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
-import { stoppingPointOf } from '../../test/keptMaskings.js';
+import {
+  editStoppingPoint,
+  keptByEarlierVersion,
+  stoppingPointOf,
+} from '../../test/keptMaskings.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -323,6 +327,34 @@ describe('the rules of the automatic template after a run that stopped', () => {
       'run-3',
     );
     expect(payload).toMatchObject({ status: 'success', recordsProcessed: 3 });
+    expect(kept()).toEqual([]);
+  });
+
+  it('resumes no run whose rules name the users, as a version before kept them, and gives it up', async () => {
+    await runThatStops({ objects: ['Contact'] }, 2);
+    // Kept as that version did, which said nothing of the objects asked for.
+    keptByEarlierVersion(config, 'org-1', TEMPLATE);
+    editStoppingPoint(config, 'org-1', TEMPLATE, (left) => ({
+      ...left,
+      rules: [
+        ...(left.rules as unknown[]),
+        { fieldPattern: 'User.Email', ruleType: 'fake', description: '' },
+      ],
+    }));
+    org.refuse.clear();
+    const written = org.journal.length;
+
+    const refused = await send('dataops:anonymize', { resumeFrom: 'run-1' }, 'run-2');
+
+    expect(refused).toMatchObject({
+      type: 'dataops:error',
+      payload: { code: 'OBJECT_NEVER_MASKED' },
+    });
+    expect(org.journal).toHaveLength(written);
+    // What the refused resume leaves is given up as any other.
+    expect(await send('dataops:anonymize', { abandon: true }, 'run-3')).toMatchObject({
+      type: 'dataops:anonymize:response',
+    });
     expect(kept()).toEqual([]);
   });
 

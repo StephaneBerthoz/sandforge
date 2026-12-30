@@ -700,6 +700,28 @@ mask:
   anonymized. A run with nothing else to mask is refused before it writes,
   under `RECORDS_NEVER_CHANGED`, exit code 1. No resume is kept for them, which
   would be refused for good
+- **The users are never masked, nor is what sets up the org.** Since 1.96.0, a
+  masking of `User`, asked by name, by a rule of a template or by the rules of
+  a file, is refused before a record is read, under `OBJECT_NEVER_MASKED`, exit
+  code 1: its records are the people who sign in, and a made-up `Username` or
+  `Email` would keep every one of them out, you included. So is one of
+  `Organization`, `Profile`, `PermissionSet`, `Group`, `UserRole`,
+  `OrgWideEmailAddress`, `EmailTemplate`, `ConnectedApplication`,
+  `NetworkMember`, `ThirdPartyAccountLink`, `AuthSession` and their like, whose
+  names and addresses are how the org works for everyone. A template with such a
+  rule is neither saved nor imported; take the rule out of one saved before, or
+  mask one of its other objects with `--object`. The names of the users stay in
+  the org as they are. As for their addresses, Salesforce puts `.invalid` after
+  them as it copies production into a sandbox: [Back into
+  service](recovery.md#the-users), or `sandforge users`, asks back those of the
+  people you name, and masks nothing. What the org classifies of its users in
+  Setup masks none of them either, and a masking of everything recognized says
+  how many it leaves. The erasure of one person is another matter: **Anonymize
+  in place** ([data subject request](#personal-data-gdprccpa)) overwrites the
+  record of a user you searched for and left ticked, as Salesforce lets no one
+  delete a user. Its review names the fields: with `Username` or `Email` among
+  them, that person signs in with neither any more, so leave your own record
+  unticked
 - **A record of another object the org refuses any change of is named by its
   Id.** An org may answer `INVALID_OPERATION` for a task among others it takes.
   The run masks those, and says of the ones refused how many they are, the code
@@ -1594,7 +1616,8 @@ mask:
   settings in a long text, so read first the fields its dry run lists. The
   figures of every object take one request; the 25 that hold the most records
   are then described, a request each, and the others are counted, their fields
-  not looked at. A command given `--max-requests` keeps its requests for the
+  not looked at. The users are none of them: their number is said (`users`), and
+  no masking writes them. A command given `--max-requests` keeps its requests for the
   masking and does not look for them, which it says. The rules Preview showed are those Apply masks with; a run that
   ends forgets them, and the next one reads the org again; so does an Apply
   more than an hour after they were read, and a pipeline's step always. An
@@ -1702,7 +1725,8 @@ mask:
   `name` and its `rules`, or a setting written beside a rule's `config`, is
   refused, `TEMPLATE_FILE_INVALID`, each such rule
   named by its number and its field, a salt said for what it is -- no
-  template carries one, the run draws its key -- and nothing is saved;
+  template carries one, the run draws its key -- and nothing is saved. A rule on
+  the users, or on what sets up the org, is refused too, `OBJECT_NEVER_MASKED`;
   `--rules` and a `masking:` set of `sandforge.yaml` refuse them the same
   way. A dry run of `--rules` saves nothing either: it says the name a run
   saves the rules under, and the saved template of that name a run replaces. A name another template already goes by is not

@@ -24,6 +24,8 @@ export interface ObjectPickerProps {
   max: number;
   /** What the objects are picked for, as the fieldset's legend. */
   legend: string;
+  /** The objects left out of the list, by their API names; all are offered when absent. */
+  leftOut?: (apiName: string) => boolean;
   /** Prefix of the test ids, one per tab: `quality`, `compliance`, `cleanup`. */
   testIdPrefix: string;
 }
@@ -40,6 +42,7 @@ export const ObjectPicker: React.FC<ObjectPickerProps> = ({
   onChange,
   max,
   legend,
+  leftOut,
   testIdPrefix,
 }) => {
   const { t } = useTranslation();
@@ -57,7 +60,10 @@ export const ObjectPicker: React.FC<ObjectPickerProps> = ({
     },
   );
 
-  const objects = useMemo(() => objectsQuery.data?.objects ?? [], [objectsQuery.data]);
+  const objects = useMemo(() => {
+    const read = objectsQuery.data?.objects ?? [];
+    return leftOut ? read.filter(({ apiName }) => !leftOut(apiName)) : read;
+  }, [objectsQuery.data, leftOut]);
   const matching = useMemo(() => {
     const needle = filter.trim().toLowerCase();
     return needle

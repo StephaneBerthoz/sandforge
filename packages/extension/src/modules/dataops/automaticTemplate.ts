@@ -22,7 +22,7 @@ import type {
   ListedAnonymizationTemplate,
   PiiInventoryObjectScan,
 } from '@sandforge/shared';
-import { AUTO_PERSONAL_TEMPLATE_ID } from '@sandforge/shared';
+import { AUTO_PERSONAL_TEMPLATE_ID, neverMasked } from '@sandforge/shared';
 
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { readClassifiedObjects, writableObjectsOf } from '../../core/precheck/classifiedObjects.js';
@@ -283,8 +283,9 @@ export interface AutomaticObjects {
  * The objects the automatic template masks when a run names none: those the
  * templates that ship mask, then those of the org a run may write where the
  * org classifies at least one field — its global describe, then the search
- * by `IN` lists (`readClassifiedObjects`). A refusal of either is said, and
- * the shipped objects stand.
+ * by `IN` lists (`readClassifiedObjects`), but for those no masking writes
+ * (`neverMasked`), whatever the org classifies of them. A refusal of either
+ * is said, and the shipped objects stand.
  *
  * @param conn - The org; its global describe lists what a run may write.
  * @param tooling - The org's Tooling reads.
@@ -313,7 +314,8 @@ export async function automaticObjectsOf(
   const taken = new Set(shipped.map((name) => name.toLowerCase()));
   const search = await readClassifiedObjects(
     tooling,
-    writable.filter((name) => !taken.has(name.toLowerCase())),
+    // An org that classifies a field of its users as personal had them masked.
+    writable.filter((name) => !taken.has(name.toLowerCase()) && neverMasked(name) === undefined),
   );
   return {
     objects: [...shipped, ...search.objects],

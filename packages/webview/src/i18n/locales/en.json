@@ -4113,6 +4113,7 @@
         "title": "A template from this org",
         "intro": "Pick objects: the personal data inventory reads their fields and their last records, then the editor opens with a rule for each personal field it finds. Nothing is written to the org, and nothing is saved until you save it.",
         "legend": "Objects to read (up to {{max}})",
+        "notListed": "The users of the org, and what sets it up (its groups, its profiles, its email templates), are not listed: no masking writes them.",
         "run": "Read and open the editor",
         "nothingFound": "The inventory found no personal field a run can write on {{objects}}: there is no rule to propose."
       },
@@ -4866,6 +4867,8 @@
       "otherObjectsNotRead_other": "{{count}} other objects hold records: their fields were not looked at.",
       "otherObjectsLine": "From the command line, one of them is masked by {{line}}. Read first the fields its dry run lists: a package may keep its settings in a long text.",
       "otherObjectsUnread": "The other objects of this org that hold personal fields were not looked for ({{message}}): none of them is masked.",
+      "users_one": "Not masked either: the {{formatted}} user of this org, whom no masking writes: a made-up Username or Email would keep them out. Their name stays as it is; their address holds what a refresh left of it, under .invalid in a copy of production.",
+      "users_other": "Not masked either: the {{formatted}} users of this org, whom no masking writes: a made-up Username or Email would keep them out. Their names stay as they are; their addresses hold what a refresh left of them, under .invalid in a copy of production.",
       "noFigures": "the org gave no figure of its records"
     },
     "shipped": {
@@ -5038,6 +5041,9 @@
       "emails": "The org delivers emails as these records are written, and sending them was not accepted: ask again, and tick the box that lets them go.",
       "emailsExceeded": "More emails would go out as these records are written than the org has left today: write fewer records, turn off what sends them, or try again tomorrow.",
       "nothingDone": "Nothing was changed in the org.",
+      "neverMaskedUsers": "No masking writes User: its records are the people who sign in to the org, and a made-up Username or Email would keep them out, you included. When it copies production into a sandbox, Salesforce puts .invalid after the addresses of its users: “Back into service”, or sandforge users, asks back those of the people you name, and masks nothing.",
+      "neverMaskedSetup": "No masking writes {{apiNames}}: what these objects hold sets up the org, and a made-up value there would change it for everyone who works in it.",
+      "neverMaskedWay": "Ask for other objects, and take any rule on {{apiNames}} out of the template.",
       "restoreErased": "DataOps on this machine erased a person's records from {{objects}} after this backup was taken (last on {{at}}). The backup still holds them: the restore would bring them back from the recycle bin or give them their values back.",
       "restoreAgain": "Nothing was written. To restore all the same, tick “{{box}}” in the restore's question, which now shows the new list.",
       "emailsPast": "More emails would go out of {{name}} than it has left today: {{sends}}. Past them, each record whose flow fails in the save is refused, and the org's own emails stop for the rest of the day.",
