@@ -18,7 +18,7 @@ import {
   type RefusedRow,
   type RefusingRules,
 } from '../../modules/forge/stages/refusingRules.js';
-import { notSaidWhy } from '../../modules/forge/stages/LookupsLeftOwed.js';
+import { notSaidWhy } from '../common/fillWhereLeft.js';
 import { notLinkedNote } from '../../modules/forge/uniquePersonalFields.js';
 import {
   errorsOfTheRefused,

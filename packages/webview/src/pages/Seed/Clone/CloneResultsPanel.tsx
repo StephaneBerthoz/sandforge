@@ -14,6 +14,7 @@ import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { EmailRelationsUntied } from '../../shared/EmailRelationsUntied';
 import { ListPricesLeftOutLine } from '../../shared/ListPricesLeftOutLine';
+import { ValuesSetSince } from '../../shared/ValuesSetSince';
 import { WrittenWithoutFields } from '../../shared/WrittenWithoutFields';
 import { ForgeDirectRelations } from '../../Forge/ForgeDirectRelations';
 import { SeedLimitNote } from '../SeedLimitNote';
@@ -694,6 +695,9 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             testId="clone-results-lookups-same-id"
           />
         )}
+
+        {/* Counted by none of the lines above: what someone wrote meanwhile stayed. */}
+        <ValuesSetSince values={result.valuesSetSince} testId="clone-results-set-since" />
 
         {/* No refusal: the records the target would have refused for their
             currency went in another one, as Sync writes them. */}

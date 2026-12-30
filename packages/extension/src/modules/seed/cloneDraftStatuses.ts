@@ -106,14 +106,18 @@ export class CloneDraftStatuses {
    * were written: an order's contract is activated before the order is.
    *
    * @param update - Updates records of an object, one outcome each in order;
-   *   fewer when a cancel stopped it.
+   *   fewer when a cancel stopped it. Told what is still the draft the clone
+   *   wrote: a status someone gave one since stays, `nothingLeft` to send.
    * @param stopped - Whether the clone was cancelled: nothing is sent after it.
    */
   async giveBack(
     update: (
       objectApiName: string,
       records: Array<{ Id: string; Status: string }>,
-    ) => Promise<ReadonlyArray<{ success: boolean; errors: readonly string[] }>>,
+      stillDraft: (status: unknown) => boolean,
+    ) => Promise<
+      ReadonlyArray<{ success: boolean; errors: readonly string[]; nothingLeft?: true }>
+    >,
     stopped: () => boolean,
   ): Promise<StatusesGivenBack> {
     const done: Omit<StatusesGivenBack, 'givenShort'> = {
@@ -121,26 +125,29 @@ export class CloneDraftStatuses {
       leftDraft: new Map(),
     };
     for (const [objectApiName, records] of this.owed) {
+      const draft = (await this.categories.get(objectApiName))?.draft;
       const outcomes = stopped()
         ? []
         : await update(
             objectApiName,
             records.map(({ id, status }) => ({ Id: id, Status: status })),
+            (status) => status === draft,
           );
       const given = records.flatMap(({ id, status }, i) => {
-        if (!outcomes[i]?.success) return [];
+        if (!outcomes[i]?.success || outcomes[i].nothingLeft) return [];
         this.short.gaveStatus(objectApiName, id, status);
         return [id];
       });
       if (given.length > 0) done.givenBack.set(objectApiName, given);
-      if (given.length === records.length) continue;
+      const setSince = outcomes.filter(({ nothingLeft }) => nothingLeft).length;
+      if (given.length + setSince === records.length) continue;
       const reasons = new Set(
         outcomes.flatMap((outcome) =>
           outcome.success ? [] : [outcome.errors[0] ?? 'The status was not updated'],
         ),
       );
       done.leftDraft.set(objectApiName, {
-        records: records.length - given.length,
+        records: records.length - given.length - setSince,
         reasons: [...reasons].slice(0, REASONS_KEPT),
         ...(outcomes.length < records.length ? { cancelled: true as const } : {}),
       });

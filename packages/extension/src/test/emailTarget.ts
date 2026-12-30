@@ -71,6 +71,15 @@ export const RUN_USER = '005TGT000000001AAA';
 /** The instant a record is made, as the API writes one. */
 const now = (): string => new Date().toISOString().replace('Z', '+0000');
 
+const lastModified = (at: string) => ({ LastModifiedDate: at, LastModifiedById: RUN_USER });
+
+/** What dates a task or an email the runs' user makes, which nobody has written to since. */
+export const madeAt = (at: string) => ({
+  CreatedDate: at,
+  CreatedById: RUN_USER,
+  ...lastModified(at),
+});
+
 const addressesIn = (value: unknown): string[] =>
   typeof value === 'string'
     ? value
@@ -167,7 +176,7 @@ export class EmailTarget {
       if (fixed.length > 0) {
         return refused('INVALID_FIELD_FOR_INSERT_UPDATE', 'Unable to create/update fields', fixed);
       }
-      Object.assign(held, fields);
+      Object.assign(held, fields, lastModified(now()));
       return { id: String(id), success: true, errors: [] };
     });
   }
@@ -312,7 +321,7 @@ export class EmailTarget {
       if (onAnotherRecord) record['ActivityId'] = this.taskOf(record, null);
     }
     if (['Task', 'EmailMessage'].includes(objectApiName)) {
-      Object.assign(record, { CreatedDate: now(), CreatedById: RUN_USER });
+      Object.assign(record, madeAt(now()));
     }
     return { id, success: true, errors: [] };
   }
@@ -390,8 +399,7 @@ export class EmailTarget {
       Status: 'Completed',
       Priority: 'Normal',
       ActivityDate: now().slice(0, 10),
-      CreatedDate: now(),
-      CreatedById: RUN_USER,
+      ...madeAt(now()),
     });
     return id;
   }

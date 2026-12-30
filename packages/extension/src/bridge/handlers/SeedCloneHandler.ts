@@ -42,8 +42,14 @@ import {
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
+import { asThePlatformLeft } from '../../core/common/fillWhereLeft.js';
 import { OrgClock } from '../../core/common/orgClock.js';
-import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
+import {
+  OwnRecords,
+  type OwnRecordUpdated,
+  type SendUpdate,
+} from '../../core/common/ownRecords.js';
+import { conditionHeaders, type WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import {
   limitSplitting,
   splitAllowanceAnswerOf,
@@ -1891,6 +1897,8 @@ export class SeedCloneHandler implements DomainHandler {
       const targetClock = new OrgClock({
         serverTime: async () => (await targetConn.soap.getServerTimestamp()).timestamp,
       });
+      /** What the clone writes to its records once they are in, but where someone has written since. */
+      const own = new OwnRecords(readTarget, targetClock);
       /** The currency each record goes in, and its amounts, when the target lacks the one read. */
       const currencies = new CloneCurrencies(
         currencyReadsOf(sourceConn),
@@ -2243,7 +2251,7 @@ export class SeedCloneHandler implements DomainHandler {
               await parents.settle({ objectApiName: TASK, read, rows, linked: true });
               await asTheyGo(TASK, rows, read, false);
             },
-            update: (records) => updateLinked(TASK, records),
+            update: (records) => own.update(TASK, records, linkedTo(TASK)),
             gave: (i, sent) => contactPoints?.wrote(TASK, writeRecords[i], { sent }),
             stopped: () => cancelled || abortController.signal.aborted,
           },
@@ -2367,6 +2375,10 @@ export class SeedCloneHandler implements DomainHandler {
           return updateErr.written;
         }
       };
+      const linkedTo =
+        (objectApiName: string): SendUpdate<OwnRecordUpdated> =>
+        (records, condition) =>
+          updateLinked(objectApiName, records, condition);
 
       /**
        * Of the contact roles about to be written, each the platform wrote
@@ -2463,17 +2475,14 @@ export class SeedCloneHandler implements DomainHandler {
           rowOf.push(linkedWrites[i]);
         });
         if (updates.length === 0 || cancelled || abortController.signal.aborted) return undefined;
-        let answers: Awaited<ReturnType<BulkDataWriter['update']>>;
-        try {
-          answers = await writer.update(OPPORTUNITY_CONTACT_ROLE, updates, defaultBatchSize);
-        } catch (updateErr: unknown) {
-          if (!(updateErr instanceof WriteCancelledError)) throw updateErr;
-          stops.note(updateErr, OPPORTUNITY_CONTACT_ROLE);
-          cancelled = true;
-          answers = updateErr.written;
-        }
+        const answers = await own.update(
+          OPPORTUNITY_CONTACT_ROLE,
+          updates,
+          linkedTo(OPPORTUNITY_CONTACT_ROLE),
+          { asLeft: asThePlatformLeft },
+        );
         updates.forEach((sent, i) => {
-          if (answers[i]?.success) {
+          if (answers[i]?.success && !answers[i].nothingLeft) {
             contactPoints?.wrote(OPPORTUNITY_CONTACT_ROLE, rowOf[i], { sent });
           }
         });
@@ -2948,7 +2957,10 @@ export class SeedCloneHandler implements DomainHandler {
             objectApiName,
             linkedRows,
             (field) => describe?.fields.find((f) => f.name === field)?.updateable !== false,
-            (records) => updateLinked(objectApiName, records),
+            (records) =>
+              own.update(objectApiName, records, linkedTo(objectApiName), {
+                asLeft: asThePlatformLeft,
+              }),
             () => cancelled || abortController.signal.aborted,
           );
         }
@@ -3006,6 +3018,10 @@ export class SeedCloneHandler implements DomainHandler {
               notWritten,
               targetConn,
               targetOrgId: parsed.targetOrgId,
+              own,
+              // Their dates are the clone's own now, and a removal reads them
+              // so, not as changes since the clone.
+              filled: (objectApiName, id) => kept?.wroteAgain(objectApiName, [id]),
               splitting,
               callsOut: kept?.callsOut,
               stopped: () => abortController.signal.aborted,
@@ -3023,30 +3039,14 @@ export class SeedCloneHandler implements DomainHandler {
             });
         // Cancelled during the pass: the clone ends as a cancelled one does.
         if (abortController.signal.aborted) cancelled = true;
-        // The pass wrote to records the clone created: their dates are its
-        // own, and a removal reads them so, not as changes since the clone.
-        if (kept && secondPass.filled > 0) {
-          const byObject = new Map<string, string[]>();
-          for (const { objectApiName, newId } of owedLookups) {
-            byObject.set(objectApiName, [...(byObject.get(objectApiName) ?? []), newId]);
-          }
-          for (const [objectApiName, ids] of byObject) kept.wroteAgain(objectApiName, ids);
-        }
       }
 
       // The orders and contracts written as drafts get their status back, once
       // the products an order takes only as a draft are in. The records are
       // the clone's own, and a removal reads the update so.
       const statuses = await drafts.giveBack(
-        async (objectApiName, records) => {
-          try {
-            return await writer.update(objectApiName, records, defaultBatchSize);
-          } catch (updateErr: unknown) {
-            if (!(updateErr instanceof WriteCancelledError)) throw updateErr;
-            stops.note(updateErr, objectApiName);
-            return updateErr.written;
-          }
-        },
+        (objectApiName, records, stillDraft) =>
+          own.update(objectApiName, records, linkedTo(objectApiName), { asLeft: stillDraft }),
         () => cancelled || abortController.signal.aborted,
       );
       for (const [objectApiName, ids] of statuses.givenBack) kept?.wroteAgain(objectApiName, ids);
@@ -3168,6 +3168,7 @@ export class SeedCloneHandler implements DomainHandler {
           objectResults.map(({ errors }) => errors.map(({ message }) => message)),
         ),
         ...(secondPass ? { secondPass } : {}),
+        ...own.said(),
         durationMs: Date.now() - startedAt,
         ...(cancelled ? { cancelled: true } : {}),
         ...(notReached.length > 0 ? { notReached } : {}),
@@ -3656,6 +3657,9 @@ function leaveForTheSecondPass(
  *   again smaller.
  * @param input.callsOut - The clone's calls while they are out: each update is
  *   noted as its inserts are, for a rewind of the org to wait for.
+ * @param input.own - The clone's own records, read right before each call: a
+ *   lookup someone set since stays, and is told to it.
+ * @param input.filled - Told of each record the target took an update of.
  * @param input.stopped - Whether the clone was cancelled, asked before each
  *   call: the pass sends none after it, and counts what it left.
  */
@@ -3665,6 +3669,8 @@ async function fillOwedLookups(input: {
   notWritten: ReadonlyMap<string, RecordNotWritten>;
   targetConn: Awaited<ReturnType<typeof getJsforceConnection>>;
   targetOrgId: string;
+  own: OwnRecords;
+  filled: (objectApiName: string, id: string) => void;
   splitting: LimitSplitting;
   callsOut: CallsOut | undefined;
   stopped: () => boolean;
@@ -3680,19 +3686,20 @@ async function fillOwedLookups(input: {
     const why = input.notWritten.get(id)?.why;
     if (why !== undefined) refused.noteOne(id, why);
   }
+  let leftAsSet = 0;
   const unfilled = await patchCycleFkUpdates({
     pendingFkUpdates: owed,
     remapper: input.idMap,
     leftOut: (lookup) =>
       refused.leftEmptyAt(lookup, input.notWritten.get(lookup.sourceRefId)?.objectApiName),
-    updateRecords: async (_orgId, objectApiName, records) => {
+    updateRecords: async (_orgId, objectApiName, records, condition) => {
       const answer = await sendNoted(
         input.callsOut,
         { doing: 'update', objectApiName, rows: records.length },
         () =>
           targetConn.sobject(objectApiName).update(records as unknown as Array<{ Id: string }>, {
             allowRecursive: true,
-            headers: recordWriteHeaders(),
+            headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
           }),
       );
       return (Array.isArray(answer) ? answer : [answer]).map((result, index) => {
@@ -3705,14 +3712,21 @@ async function fillOwedLookups(input: {
       });
     },
     targetOrgId: input.targetOrgId,
+    target: input.own.org,
+    onLeftAsSet: (objectApiName, update) => {
+      leftAsSet += Object.keys(update).length - 1;
+      input.own.keep(objectApiName, update);
+    },
+    onPatched: (objectApiName, update) => input.filled(objectApiName, String(update['Id'])),
     enabled: true,
     splitting: input.splitting,
     stopped: input.stopped,
     onProgress: (event) => input.report(event.message),
   });
+  // One someone set since is owed no more: it is said apart.
   return {
-    owed: owed.length,
-    filled: owed.length - (unfilled?.failedCount ?? 0),
+    owed: owed.length - leftAsSet,
+    filled: owed.length - leftAsSet - (unfilled?.failedCount ?? 0),
     samples: (unfilled?.samples ?? []).map(({ recordSummary, messages }) => ({
       record: recordSummary,
       messages,

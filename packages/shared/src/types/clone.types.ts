@@ -6,7 +6,11 @@
 
 import type { StatusesGivenShort } from '../constants/status-children.js';
 import type { CurrencyReplaced, PriceCurrencySettled } from './common.types.js';
-import type { ForgeContactPointsReport, ForgePicklistValuesChanged } from './forge.types.js';
+import type {
+  ForgeContactPointsReport,
+  ForgeLookupsOwed,
+  ForgePicklistValuesChanged,
+} from './forge.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from './checkpoint.types.js';
 import type { SeedLimitCost } from './seed.types.js';
 import type { SyncObjectResult } from './sync.types.js';
@@ -282,7 +286,10 @@ export interface CloneLookup {
  * record of the same object — and filled once the record they name was in.
  */
 export interface CloneSecondPass {
-  /** Lookups the insert left empty for the second pass to fill. */
+  /**
+   * Lookups the insert left empty for the second pass to fill, but those
+   * someone set meanwhile, which it left (`CloneExecutionResult.valuesSetSince`).
+   */
   owed: number;
   /** Of those, the ones it filled. */
   filled: number;
@@ -327,6 +334,13 @@ export interface CloneExecutionResult {
    * clone left none for a second pass.
    */
   secondPass?: CloneSecondPass;
+  /**
+   * The fields the clone sets once its records are in — a lookup, the status
+   * of an order, the role of a contact — that someone set to another value
+   * meanwhile: left as they are, the first records of each named. Absent when
+   * there are none.
+   */
+  valuesSetSince?: ForgeLookupsOwed[];
   /** Total duration in milliseconds */
   durationMs: number;
   /**

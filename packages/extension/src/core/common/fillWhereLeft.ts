@@ -75,7 +75,22 @@ export interface WhereLeft {
 /** What a run says of a field someone gave a value since the run wrote its record: that value stays. */
 export const SET_SINCE = 'Set to another value since the run wrote the record: left as it is.';
 
+/** Why a field the org would not say was still as the run left it was not set. */
+export function notSaidWhy(why: string): string {
+  return (
+    `The target did not say whether it is still empty (${why}): it was not set, which could ` +
+    'have written over what someone set since.'
+  );
+}
+
 const isEmpty = (value: unknown): boolean => value === null || value === undefined || value === '';
+
+/**
+ * Whether a field holds what the platform leaves in a record it makes itself —
+ * the role of an opportunity's contact, the relation of an event's invitee —:
+ * nothing, or a box not ticked.
+ */
+export const asThePlatformLeft = (held: unknown): boolean => isEmpty(held) || held === false;
 const keyOf = (id: unknown): string => String(id).slice(0, 15);
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 

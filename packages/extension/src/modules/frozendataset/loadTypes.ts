@@ -10,6 +10,7 @@
  */
 
 import type {
+  ForgeLookupsOwed,
   FrozenCallUnanswered,
   FrozenDefaultPerRecord,
   FrozenExcludedObject,
@@ -655,6 +656,12 @@ export interface FrozenLoadReport {
    * Those of the inserts are on `perObject`. Absent when none met the lock.
    */
   sentAgainForALock?: FrozenSentAgainForALock[];
+  /**
+   * The fields the load sets once its records are in — a link, a status, the
+   * role of a contact — that someone set to another value meanwhile: left as
+   * they are, the first records of each named. Absent when there are none.
+   */
+  valuesSetSince?: ForgeLookupsOwed[];
   /**
    * The calls that create records no answer came for, whose rows are counted
    * refused: the target may hold them. Absent when each was answered.

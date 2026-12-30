@@ -55,6 +55,7 @@ import type { Connection } from 'jsforce';
 import type {
   ForgeAutomationWrite,
   ForgeFieldRefusal,
+  ForgeLookupsOwed,
   ForgeRemovalSteps,
   ForgeSweepListing,
   ForgeRunObjectRecords,
@@ -197,6 +198,7 @@ import { acceptLoadJobs, loadJobLines, type LoadJobWords } from './frozenJobs.js
 import { LOADED_AT, leavesACallAlone, loadedAtArgOf, loadPicked } from './frozenLoadAsked.js';
 import { ACCEPT_UNREAD_JOB, jobsJson } from './jobLines.js';
 import { orgClockNow } from './unreadJobs.js';
+import { valuesSetSinceLines } from './valuesSetSince.js';
 import { jsforceBulk } from '../src/core/engine/jsforceBulk.js';
 import { mostOfCalls } from '../src/modules/forge/handWorkOfCalls.js';
 import { JOB_UNDERWAY } from '../src/modules/forge/jobsUnderway.js';
@@ -2269,6 +2271,7 @@ export function messageLines(
           };
         }>;
         sentAgainForALock?: FrozenSentAgainForALock[];
+        valuesSetSince?: ForgeLookupsOwed[];
         smallerCalls?: FrozenSmallerCalls[];
         pass2: {
           resolved: number;
@@ -2503,6 +2506,7 @@ export function messageLines(
       lines.push(...lockResentLines(r.sentAgainForALock ?? []));
       // The calls a limit of the target's automation refused, sent again smaller.
       lines.push(...smallerCallsLines(r.smallerCalls ?? []));
+      lines.push(...valuesSetSinceLines(r.valuesSetSince));
       // What the target's automation made for each load replaced, swept
       // around the purge as a removal of that load sweeps it.
       for (const swept of (p.report as { sweeps?: FrozenReloadSweep[] }).sweeps ?? []) {

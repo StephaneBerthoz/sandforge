@@ -28,14 +28,6 @@ export function leftAsSetIn(
   };
 }
 
-/** Why a lookup the target would not say was still empty was not set. */
-export function notSaidWhy(why: string): string {
-  return (
-    `The target did not say whether it is still empty (${why}): it was not set, which could ` +
-    'have written over what someone set since.'
-  );
-}
-
 /** A note on a field someone set of records the run wrote, which counts none as failed. */
 const setSinceNote = (of: ForgeLookupsOwed, message: string): ExecutionObjectError => ({
   objectApiName: of.objectApiName,

@@ -21,6 +21,7 @@ import type { MutedAutomation } from '../utils/automation-mute.js';
 import type {
   ForgeEmailLimit,
   ForgeFieldRefusal,
+  ForgeLookupsOwed,
   ForgeRedatedByAutomation,
   ForgeRefusedField,
   ForgeSweepListing,
@@ -1130,6 +1131,13 @@ export interface FrozenLoadReportInfo {
    * the lock, and from reports written before they were said.
    */
   sentAgainForALock?: FrozenSentAgainForALock[];
+  /**
+   * The fields the load sets once its records are in — a link, a status, the
+   * role of a contact — that someone set to another value meanwhile: left as
+   * they are, the first records of each named. Absent when there are none,
+   * and from reports written before they were said.
+   */
+  valuesSetSince?: ForgeLookupsOwed[];
   /**
    * The calls no answer came for: their rows are counted refused, and the org
    * may hold them. Absent when each call was answered, and from reports

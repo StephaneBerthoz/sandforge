@@ -80,6 +80,12 @@ const ELSEWHERE_ACCOUNT = '001Fk00000ElSeWIAV';
 /** The target's id of a record the clone wrote: its source id, marked. */
 const inTarget = (sourceId: string): string => `${sourceId.slice(0, 12)}TGT`;
 
+/** The records a read of the target names, each of the fields asked empty. */
+const asTheClonesLeftThem = (soql: string): Array<{ Id: string }> =>
+  [...(/WHERE Id IN \(([^)]*)\)/.exec(soql)?.[1] ?? '').matchAll(/'(\w+)'/g)].map(([, Id]) => ({
+    Id,
+  }));
+
 /** A lookup as a real describe gives it: optional, and set on create and on update. */
 function lookup(name: string, referenceTo: string, nillable = true) {
   return {
@@ -130,6 +136,7 @@ function orgWithAccountsAndContacts(
             }))
           : [],
     })),
+    query: vi.fn(async (soql: string) => ({ records: asTheClonesLeftThem(soql), done: true })),
     sobject: vi.fn((name: string) => ({
       update: (records: unknown[], options: unknown) => targetUpdate(name, records, options),
     })),

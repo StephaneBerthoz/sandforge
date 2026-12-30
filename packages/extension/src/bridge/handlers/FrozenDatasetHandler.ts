@@ -1199,6 +1199,7 @@ export function toLoadReportInfo(report: FrozenLoadReport): FrozenLoadReportInfo
     perObject: report.perObject,
     ...(report.sentAgainForALock ? { sentAgainForALock: report.sentAgainForALock } : {}),
     ...(report.mayHaveBeenWritten ? { mayHaveBeenWritten: report.mayHaveBeenWritten } : {}),
+    ...(report.valuesSetSince ? { valuesSetSince: report.valuesSetSince } : {}),
     pass2: report.pass2,
     personContact: report.personContact,
     statuses: report.statuses,

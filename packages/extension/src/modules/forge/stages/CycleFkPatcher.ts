@@ -66,6 +66,7 @@ import { limitCauseOf, type GovernorLimitCause } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import {
   fillWhereLeft,
+  notSaidWhy,
   whatIsLeftToFill,
   type ChangeFound,
   type OrgToFill,
@@ -103,7 +104,7 @@ import {
   type PendingFkUpdate,
 } from './BatchWriter.js';
 import type { LockedRowAnswer, LockedSends } from './lockedSends.js';
-import { notSaidWhy, setByOthersNote } from './LookupsLeftOwed.js';
+import { setByOthersNote } from './LookupsLeftOwed.js';
 import { LookupsOwed, recordToName, recordsOwing } from './lookupsOwed.js';
 import { UPDATE_SENDS, UpdateResends, refusedForALock } from './UpdateResends.js';
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
-import { leftAsSetIn, notSaidWhy, setByOthersNote } from './LookupsLeftOwed.js';
+import { notSaidWhy } from '../../../core/common/fillWhereLeft.js';
+import { leftAsSetIn, setByOthersNote } from './LookupsLeftOwed.js';
 
 const CHILD = '001T00000000001AAA';
 const PARENT = '001T00000000003AAA';

@@ -1,107 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
+import { COLLEAGUE, dated, idOf, manager, NINE, RUN, SharedOrg } from '../../test/sharedOrg.js';
 import {
+  asThePlatformLeft,
   FILLED_PER_CALL,
   fillWhereLeft,
-  OrgToFill,
   whatIsLeftToFill,
   type RowToFill,
   type WhereLeft,
 } from './fillWhereLeft.js';
-import { monotonicNow } from './monotonic.js';
-import { OrgClock } from './orgClock.js';
-import { CHANGED_SINCE_REFUSAL, type WriteCondition } from './updateUnlessChanged.js';
-
-/*
- * An org whose records were made by a run at eight, and where a colleague
- * types while the run writes the rest. It dates each write to its second,
- * names who made it, and refuses alone the record modified after the date an
- * update is held to.
- */
-
-const RUN = '005000000000001AAA';
-const COLLEAGUE = '005000000000002AAA';
-const EIGHT = Date.parse('2026-10-14T08:00:00.000Z');
-const NINE = Date.parse('2026-10-14T09:00:00.400Z');
-const dated = (at: number): string =>
-  new Date(Math.floor(at / 1_000) * 1_000).toISOString().replace('Z', '+0000');
-const idOf = (n: number): string => `003000000000${String(n).padStart(3, '0')}AAA`;
-const manager = (n: number): string => `003MANAGER000${String(n).padStart(2, '0')}AAA`;
-
-class SharedOrg {
-  readonly records = new Map<string, Record<string, unknown>>();
-  readonly sent: RowToFill[] = [];
-  readonly conditions: Array<WriteCondition | undefined> = [];
-  readonly asked: string[] = [];
-  /** Run once the records were read, before the run hears of it. */
-  afterRead: (() => void) | undefined;
-  /** The columns its objects do not have. */
-  lacks: string[] = [];
-  refuses: unknown;
-  private readonly began = monotonicNow();
-
-  constructor(count: number) {
-    for (let n = 1; n <= count; n++) {
-      this.records.set(idOf(n), {
-        Id: idOf(n),
-        ReportsToId: null,
-        CreatedDate: dated(EIGHT),
-        CreatedById: RUN,
-        LastModifiedDate: dated(EIGHT),
-        LastModifiedById: RUN,
-      });
-    }
-  }
-
-  now(): number {
-    return NINE + (monotonicNow() - this.began);
-  }
-
-  edit(id: string, values: Record<string, unknown>, by = COLLEAGUE): void {
-    Object.assign(this.records.get(id) ?? {}, values, {
-      LastModifiedDate: dated(this.now()),
-      LastModifiedById: by,
-    });
-  }
-
-  readonly user = vi.fn(async (): Promise<string | undefined> => RUN);
-  readonly org = new OrgToFill(
-    async (soql) => {
-      this.asked.push(soql);
-      if (this.refuses) throw this.refuses;
-      const lacking = this.lacks.find((column) => soql.includes(column));
-      if (lacking) {
-        throw Object.assign(new Error(`No such column '${lacking}' on entity 'Contact'.`), {
-          errorCode: 'INVALID_FIELD',
-        });
-      }
-      const rows = [...this.records.values()]
-        .filter(({ Id }) => soql.includes(`'${String(Id)}'`))
-        .map((row) =>
-          Object.fromEntries(Object.entries(row).filter(([field]) => soql.includes(field))),
-        );
-      this.afterRead?.();
-      return rows;
-    },
-    new OrgClock({ serverTime: async () => new Date(this.now()).toISOString() }),
-    this.user,
-  );
-
-  /** The update of one call, which it takes but for the records changed since the date it is held to. */
-  readonly send = async (rows: readonly RowToFill[], condition: WriteCondition | undefined) => {
-    this.conditions.push(condition);
-    return rows.map((row) => {
-      const record = this.records.get(String(row['Id']));
-      const since = condition?.unmodifiedSince ?? Infinity;
-      if (Date.parse(String(record?.['LastModifiedDate'])) > since) {
-        const { statusCode, message } = CHANGED_SINCE_REFUSAL;
-        return { success: false, errors: [`${statusCode}: ${message}`] };
-      }
-      this.sent.push({ ...row });
-      this.edit(String(row['Id']), row, RUN);
-      return { success: true, errors: [] };
-    });
-  };
-}
 
 const owing = (...ids: number[]): RowToFill[] =>
   ids.map((n) => ({ Id: idOf(n), ReportsToId: manager(n) }));
@@ -296,4 +202,15 @@ it('waits for the second under way to be over, once a run is about to read what 
   const before = org.now();
   await org.org.pastWhatWasJustWritten();
   expect(Math.floor(org.now() / 1_000)).toBeGreaterThan(Math.floor(before / 1_000));
+});
+
+it('takes what the platform leaves in a record of its own for nothing: no value, or a box not ticked', () => {
+  expect([null, undefined, '', false, true, 'Buyer'].map(asThePlatformLeft)).toEqual([
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+  ]);
 });

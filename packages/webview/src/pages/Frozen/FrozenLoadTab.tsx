@@ -86,6 +86,7 @@ import { RecordTypesGivenSection, stillRanOf } from '../shared/RecordTypeGivenLi
 import { ListPricesLeftOutLine } from '../shared/ListPricesLeftOutLine';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
 import { SmallerCallsList } from '../shared/SmallerCallsList';
+import { ValuesSetSince } from '../shared/ValuesSetSince';
 import { WrittenBeforeStop, writtenAfterErrorOf } from '../shared/WrittenBeforeStop';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { runCheckpointOf } from '../../utils/runCheckpoint';
@@ -2017,6 +2018,9 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 entries={loadReport.smallerCalls}
                 testId="frozen-report-smaller-calls"
               />
+
+              {/* What someone set in its records while it went on: the load left it. */}
+              <ValuesSetSince values={loadReport.valuesSetSince} testId="frozen-report-set-since" />
 
               {/* Each object the load did not send, and why: the target lacks it, or takes no insert of it. */}
               {loadReport.alignment.excludedObjects.length > 0 && (

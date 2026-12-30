@@ -81,7 +81,9 @@ import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlV
 import { directRelationsFell } from '../../core/common/directRelations.js';
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { asThePlatformLeft } from '../../core/common/fillWhereLeft.js';
 import { OrgClock } from '../../core/common/orgClock.js';
+import { OwnRecords, type OwnRecordUpdated } from '../../core/common/ownRecords.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { refusedForALock } from '../../core/engine/lockedRows.js';
 import { fillingIn } from '../../core/engine/sameSentTwice.js';
@@ -1159,6 +1161,8 @@ function leftAtDraft(purge: PurgeReport, record: DraftedResidual, reason: string
 interface DeferredStatus {
   objectApiName: string;
   referenceId: string;
+  /** The status it went in at. */
+  draft: string;
   status: string;
 }
 
@@ -1456,6 +1460,8 @@ export class FrozenDatasetLoader {
    * them (`sentAgainForALock`).
    */
   private lockResent: LockResentWrites | undefined;
+  /** The load's updates of its own records, and what someone set of them meanwhile: see {@link updateOwn}. */
+  private own: OwnRecords | undefined;
   private targetClock = new OrgClock({});
 
   constructor(private readonly deps: FrozenDatasetLoaderDeps) {
@@ -1571,6 +1577,7 @@ export class FrozenDatasetLoader {
       await this.journal?.close().catch(() => undefined);
       this.journal = undefined;
       this.lockResent = undefined;
+      this.own = undefined;
     }
   }
 
@@ -2337,6 +2344,7 @@ export class FrozenDatasetLoader {
     this.journal = this.deps.mappingStore.journal?.(startedAt);
     const lockResent = new LockResentWrites();
     this.lockResent = lockResent;
+    this.own = undefined;
     this.targetClock = new OrgClock({ serverTime: this.deps.serverTime });
 
     const prepared = await this.prepare(options, emit, running);
@@ -2425,7 +2433,7 @@ export class FrozenDatasetLoader {
       judge: (operation, records) => this.checkGuard(options, operation, TASK, records),
       writes: {
         insert: (records) => this.deps.writer.insert(orgId, TASK, records),
-        update: (records) => this.updateRecords(orgId, TASK, records),
+        update: (records) => this.updateOwn(orgId, TASK, records),
         remove: (ids) => this.deleteRecords(orgId, TASK, ids),
       },
     });
@@ -3279,7 +3287,7 @@ export class FrozenDatasetLoader {
           began: startedAt,
           query: (soql) => this.deps.orgAccess.query(orgId, soql),
           judge: (records) => this.checkGuard(options, 'update', TASK, records),
-          update: (records) => this.updateRecords(orgId, TASK, records),
+          update: (records) => this.updateOwn(orgId, TASK, records),
           cancelled: () => options.signal?.aborted === true,
         });
         flagsNotKept = linkedWithoutNote(linkedWithout);
@@ -3725,6 +3733,7 @@ export class FrozenDatasetLoader {
       perObject,
       ...(sentAgainForALock.length > 0 ? { sentAgainForALock } : {}),
       ...mayHaveBeenWrittenPart(this.journal),
+      ...this.ownRecords(orgId).said(),
       pass2,
       personContact,
       statuses,
@@ -4952,6 +4961,33 @@ export class FrozenDatasetLoader {
   }
 
   /**
+   * {@link updateRecords}, of the load's own records once they are in: what
+   * someone has set since stays, and the report names it. See `OwnRecords`.
+   *
+   * @param asLeft - Whether a field holds what the load left there: nothing, unless said.
+   */
+  private updateOwn(
+    orgId: string,
+    objectApiName: string,
+    records: Array<Record<string, unknown>>,
+    asLeft?: (held: unknown) => boolean,
+  ): Promise<OwnRecordUpdated[]> {
+    return this.ownRecords(orgId).update(
+      objectApiName,
+      records,
+      (rows, condition) =>
+        this.updateRecords(orgId, objectApiName, rows, this.deps.writer, condition),
+      asLeft ? { asLeft } : {},
+    );
+  }
+
+  /** What the load under way updates its own records through. */
+  private ownRecords(orgId: string): OwnRecords {
+    this.own ??= new OwnRecords((soql) => this.deps.orgAccess.query(orgId, soql), this.targetClock);
+    return this.own;
+  }
+
+  /**
    * Delete records of the target, and keep what the lock made of them for
    * the report ({@link lockResent}): every delete of a reload's purge goes
    * through here.
@@ -5791,7 +5827,12 @@ export class FrozenDatasetLoader {
       return and(without(updates.length, 'the load was cancelled before the update'));
     }
     await this.checkGuard(options, 'update', OPPORTUNITY_CONTACT_ROLE, updates.length);
-    const outcomes = await this.updateRecords(options.orgId, OPPORTUNITY_CONTACT_ROLE, updates);
+    const outcomes = await this.updateOwn(
+      options.orgId,
+      OPPORTUNITY_CONTACT_ROLE,
+      updates,
+      asThePlatformLeft,
+    );
     const refused = updates.flatMap((_update, at) => {
       const outcome = outcomes[at];
       if (outcome?.success) return [];
@@ -5852,7 +5893,7 @@ export class FrozenDatasetLoader {
       (field) => !fixedAtInsert.has(field),
       async (records) => {
         await this.checkGuard(options, 'update', objectApiName, records.length);
-        return this.updateRecords(orgId, objectApiName, records);
+        return this.updateOwn(orgId, objectApiName, records, asThePlatformLeft);
       },
       () => options.signal?.aborted === true,
     );
@@ -5882,6 +5923,7 @@ export class FrozenDatasetLoader {
       deferred.push({
         objectApiName,
         referenceId: record.referenceId,
+        draft,
         status: String(record.fields.Status),
       });
       return { referenceId: record.referenceId, fields: { ...record.fields, Status: draft } };
@@ -6044,10 +6086,14 @@ export class FrozenDatasetLoader {
       if (options.signal?.aborted) continue;
       const records = entries.map((e) => ({ Id: e.id, Status: e.status }));
       await this.checkGuard(options, 'update', objectApiName, records.length);
-      const outcomes = await this.updateRecords(options.orgId, objectApiName, records);
+      // One whose status someone changed since is no draft of the load's: it stays, said apart.
+      const drafts = new Set(entries.map(({ draft }) => draft));
+      const outcomes = await this.updateOwn(options.orgId, objectApiName, records, (status) =>
+        drafts.has(String(status)),
+      );
       outcomes.forEach((outcome, i) => {
         if (outcome.success) {
-          pass.report.restored++;
+          if (!outcome.kept) pass.report.restored++;
         } else {
           refused.push({
             objectApiName,
@@ -6120,12 +6166,13 @@ export class FrozenDatasetLoader {
       if (options.signal?.aborted) continue;
       await this.checkGuard(options, 'update', objectApiName, records.length);
       const outcomes = await fillingIn(
-        () => this.updateRecords(options.orgId, objectApiName, records),
+        () => this.updateOwn(options.orgId, objectApiName, records),
         created.createdIn(objectApiName, mapping),
       );
       outcomes.forEach((outcome, i) => {
         if (outcome.success) {
-          pass.report.resolved += Object.keys(records[i]).length - 1; // minus Id
+          // Minus its Id, and what someone set since, said apart.
+          pass.report.resolved += Object.keys(records[i]).length - 1 - (outcome.kept ?? 0);
         } else {
           unresolved.push({
             objectApiName,

@@ -29,6 +29,7 @@ import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLin
 import { commandOf, typedWord } from './invocation.js';
 import { relayedByAnEnvironment } from './relayWords.js';
 import type { RunRefusal } from './runRefused.js';
+import { fieldOnRecords, valuesSetSinceLines } from './valuesSetSince.js';
 
 /** What there is to do about a disk that takes no more of a run's journal. */
 const MAKE_ROOM = 'Free some space on that disk, or let your user write in that folder';
@@ -282,11 +283,6 @@ function draftsIn(errors: Reports): { still: string; perhaps: string } {
   };
 }
 
-/** A lookup a run left, and how many records it is of, the first named. */
-const lookupOf = (lookup: ReturnType<typeof lookupsOwedIn>[number]): string =>
-  `${lookup.objectApiName}.${lookup.field} on ${String(lookup.count)} record(s): ` +
-  recordsOwing(lookup);
-
 /**
  * The lookups the run left empty, and the statuses it had still to give, that
  * someone set since, a line each: they stay as that person set them. Under
@@ -296,12 +292,9 @@ export function setSinceLines(errors: Reports): string[] {
   return [
     ...lookupsSetSinceIn(errors).map(
       (lookup) =>
-        `set to another record since the run left it empty, and left as it is: ${lookupOf(lookup)}`,
+        `set to another record since the run left it empty, and left as it is: ${fieldOnRecords(lookup)}`,
     ),
-    ...valuesSetSinceIn(errors).map(
-      (field) =>
-        `set to another value since the run wrote the record, and left as it is: ${lookupOf(field)}`,
-    ),
+    ...valuesSetSinceLines(valuesSetSinceIn(errors)),
   ];
 }
 
@@ -346,7 +339,7 @@ export function leftAtTheStop(
         (read.has(objectApiName) ? ` of the ${read.get(objectApiName)} record(s) read` : ''),
     ),
     ...(notReached.length > 0 ? [`not reached: ${notReached.join(', ')}`] : []),
-    ...lookupsOwedIn(errors).map((lookup) => `still to set: ${lookupOf(lookup)}`),
+    ...lookupsOwedIn(errors).map((lookup) => `still to set: ${fieldOnRecords(lookup)}`),
     ...(still ? [`still in Draft in ${target}: ${still}`] : []),
     ...(perhaps ? [`with their status, or still in Draft, ${target} did not say: ${perhaps}`] : []),
     ...setSinceLines(errors),
