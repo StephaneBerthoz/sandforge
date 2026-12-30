@@ -5,9 +5,9 @@
  * It masks the objects the templates that ship mask, the tasks and the events
  * of these people, and those the org classifies a field of. An invoice with an
  * address, a comment on a case kept theirs, and nothing said so; nor of an
- * asset or a visit named for the contact it is tied to. They are
- * named, never taken in unasked: a package keeps its settings in a long text
- * of an object of its own, which a masking would rewrite.
+ * asset or a visit named for the contact, or the person account, it is tied
+ * to. They are named, never taken in unasked: a package keeps its settings in
+ * a long text of an object of its own, which a masking would rewrite.
  *
  * The org gives the figures of all its objects in one request. Whether an
  * object has such a field takes its describe, a request each: the
@@ -19,13 +19,14 @@ import type { AutomaticMaskingPlan, OtherPersonalObject } from '@sandforge/share
 import { NO_FIGURES } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { CONTACT } from '../../core/common/platformRecords.js';
+import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
 import { writableObjectsOf } from '../../core/precheck/classifiedObjects.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
 import { everyPersonalField } from './everyPersonalField.js';
 import { suggestMaskingRule } from './maskingSuggestion.js';
 import { isNeverChanged } from './neverChanged.js';
 import { textsOfOneLine } from './oneLineTextsInPlace.js';
+import { PERSON_ACCOUNT_FLAG } from './personAccountMasking.js';
 import { detectPersonalData } from './personalDataFields.js';
 import type { InventoryDetector } from './PersonalDataInventory.js';
 import type { OrgSession } from './RecordRemoval.js';
@@ -92,10 +93,14 @@ export async function otherPersonalObjects(
   const looked = holding.slice(0, DESCRIBED_AT_MOST);
   let notRead = holding.length - looked.length;
   const objects: OtherPersonalObject[] = [];
+  let persons: Promise<boolean | undefined> | undefined;
+  const hasPersonAccounts = () => (persons ??= readsPersonAccounts(conn));
   for (let at = 0; at < looked.length; at += AT_ONCE) {
     const some = looked.slice(at, at + AT_ONCE);
     const personal = await Promise.all(
-      some.map(({ objectApiName }) => holdsAPersonalField(conn, detector, objectApiName)),
+      some.map(({ objectApiName }) =>
+        holdsAPersonalField(conn, detector, objectApiName, hasPersonAccounts),
+      ),
     );
     some.forEach((object, index) => {
       if (personal[index] === undefined) notRead += 1;
@@ -111,16 +116,29 @@ export async function otherPersonalObjects(
   };
 }
 
+/** Whether the org has person accounts: its Account has `IsPersonAccount`. Undefined when it shows no field. */
+async function readsPersonAccounts(
+  conn: Pick<OrgSession, 'describe'>,
+): Promise<boolean | undefined> {
+  const { fields } = describedObjectSchema.parse(await conn.describe(ACCOUNT));
+  return fields.length === 0 ? undefined : fields.some(({ name }) => name === PERSON_ACCOUNT_FLAG);
+}
+
 /**
  * Whether an object has a personal field a masking of everything recognized
  * would give a rule, or a text of one line it would read beside a lookup at a
- * contact or a lead, whom it may name. By its describe alone: no record of it
- * is read. Undefined when the org would not describe it.
+ * contact, a lead or a person account, whom it may name. By its describe
+ * alone: no record of it is read. Undefined when the org would not describe
+ * it, or its accounts where they decide.
+ *
+ * @param hasPersonAccounts - Whether an account may be a person: asked only of
+ *   an object that nothing else tells.
  */
 async function holdsAPersonalField(
   conn: Pick<OrgSession, 'describe'>,
   detector: Pick<InventoryDetector, 'detectPII'>,
   objectApiName: string,
+  hasPersonAccounts: () => Promise<boolean | undefined>,
 ): Promise<boolean | undefined> {
   try {
     const { name, fields } = describedObjectSchema.parse(await conn.describe(objectApiName));
@@ -128,11 +146,11 @@ async function holdsAPersonalField(
     const named = detectPersonalData(detector, name, fields);
     const personal = everyPersonalField(name, fields, named);
     if (personal.some((found) => suggestMaskingRule(found) !== undefined)) return true;
-    const tied = fields.some(({ referenceTo = [] }) =>
-      referenceTo.some((to) => to === CONTACT || to === 'Lead'),
-    );
     const already = personal.map(({ field }) => field.name);
-    return tied && textsOfOneLine(name, fields, already, () => []).read.length > 0;
+    if (textsOfOneLine(name, fields, already, () => []).read.length === 0) return false;
+    const at = new Set(fields.flatMap(({ referenceTo = [] }) => referenceTo));
+    if (at.has(CONTACT) || at.has('Lead')) return true;
+    return at.has(ACCOUNT) ? await hasPersonAccounts() : false;
   } catch {
     return undefined;
   }

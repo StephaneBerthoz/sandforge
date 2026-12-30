@@ -90,6 +90,69 @@ describe('otherPersonalObjects', () => {
     ).toEqual({ otherObjects: [{ objectApiName: 'Visit__c', records: 9 }] });
   });
 
+  describe('of an object tied to an account by its lookup, with a text of one line', () => {
+    const tiedToAnAccount = (account: () => Array<{ name: string; type: string }>) => {
+      const conn = org(['Visit__c', 'Site__c']);
+      conn.describe.mockImplementation(async (name) => ({
+        name,
+        label: name,
+        fields:
+          name === 'Account'
+            ? account().map((field) => ({
+                ...field,
+                label: field.name,
+                updateable: false,
+                nillable: false,
+              }))
+            : [
+                { name: 'Name', label: 'Name', type: 'string', updateable: true, nillable: true },
+                {
+                  name: 'Of__c',
+                  label: 'Of',
+                  type: 'reference',
+                  updateable: true,
+                  nillable: true,
+                  referenceTo: ['Account'],
+                },
+              ],
+      }));
+      return conn;
+    };
+    const found = (conn: ReturnType<typeof org>) =>
+      otherPersonalObjects(
+        conn,
+        new PIIDetector(),
+        ['Account'],
+        figuresOf({ Visit__c: 9, Site__c: 8 }),
+      );
+
+    it('names it in an org of person accounts, whom it may name, and asks for them once', async () => {
+      const conn = tiedToAnAccount(() => [
+        { name: 'Id', type: 'id' },
+        { name: 'IsPersonAccount', type: 'boolean' },
+      ]);
+      expect(await found(conn)).toEqual({
+        otherObjects: [
+          { objectApiName: 'Visit__c', records: 9 },
+          { objectApiName: 'Site__c', records: 8 },
+        ],
+      });
+      expect(conn.describe.mock.calls.filter(([name]) => name === 'Account')).toHaveLength(1);
+    });
+
+    it('leaves it out in an org whose accounts are companies alone', async () => {
+      expect(await found(tiedToAnAccount(() => [{ name: 'Id', type: 'id' }]))).toEqual({});
+    });
+
+    it('counts it among those not looked at when the org would not say which', async () => {
+      const refused = tiedToAnAccount(() => {
+        throw new Error('INSUFFICIENT_ACCESS');
+      });
+      expect(await found(refused)).toEqual({ otherObjectsNotRead: 2 });
+      expect(await found(tiedToAnAccount(() => []))).toEqual({ otherObjectsNotRead: 2 });
+    });
+  });
+
   it('counts one the org would not describe among those not looked at', async () => {
     const conn = org(['Invoice__c', 'Secret__c']);
     const answer = conn.describe.getMockImplementation()!;

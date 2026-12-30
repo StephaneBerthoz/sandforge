@@ -1483,8 +1483,8 @@ mask:
   The command line's `--object` names another object. **The org's other objects
   are named, not masked**: those that hold records and a personal field this
   masking covers, an invoice with an address, the comments of a case, or a text
-  of one line on records tied to a contact or a lead, the name of an asset, the
-  largest first with the org's own figures of their records, before the run and
+  of one line on records tied to a contact, a lead or a person account, the
+  name of an asset, the largest first with the org's own figures of their records, before the run and
   as it ends (`otherObjects`, `otherObjectsNotRead` and `otherObjectsUnread` of
   `automatic` under `--json`), with the line that masks one,
   `sandforge dataops anonymize --org <alias> --object <ApiName>
