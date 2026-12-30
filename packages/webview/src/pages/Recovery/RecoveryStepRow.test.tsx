@@ -67,7 +67,12 @@ describe('RecoveryStepRow', () => {
   });
 
   it('holds its buttons while a mark is being kept', () => {
-    draw({ id: 'masking', status: 'skipped', reason: 'skipped' }, vi.fn(), true);
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    const onMark = draw({ id: 'masking', status: 'skipped', reason: 'skipped' }, vi.fn(), true);
+    // Held, not taken out of the keyboard's reach: the one pressed keeps it.
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    expect(undo).toHaveAttribute('aria-disabled', 'true');
+    expect(undo).toBeEnabled();
+    fireEvent.click(undo);
+    expect(onMark).not.toHaveBeenCalled();
   });
 });

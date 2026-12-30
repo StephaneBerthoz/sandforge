@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RecoveryErrorCode } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { recoveryErrorCodeOf } from './useRecoveryBridge';
 
 /**
@@ -50,10 +51,13 @@ export const RecoveryError: React.FC<RecoveryErrorProps> = ({
 }) => {
   const { t } = useTranslation();
   const code = recoveryErrorCodeOf(errorCode);
+  const refusal = useOutcomeFocus<HTMLDivElement>(error);
   return (
     <div
+      ref={refusal}
       role="alert"
-      className="flex flex-wrap items-center gap-2 rounded-sm border border-(--sf-error) px-3 py-2 text-xs text-status-error"
+      tabIndex={-1}
+      className="flex flex-wrap items-center gap-2 rounded-sm border border-(--sf-error) px-3 py-2 text-xs text-status-error focus:outline-hidden"
       data-testid={testId}
       data-code={code ?? undefined}
     >

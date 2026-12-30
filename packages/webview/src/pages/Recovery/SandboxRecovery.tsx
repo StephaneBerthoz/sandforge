@@ -11,6 +11,7 @@ import { orgDisplayName } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
 import { OrgTypeBadge } from '../../components/ui/OrgBadge';
 import { ProgressBar } from '../../components/ui/ProgressBar';
+import { actStarted } from '../../hooks/useOutcomeFocus';
 import { useAppStore } from '../../stores/useAppStore';
 import { formatNumber } from '../../utils/formatters';
 import {
@@ -201,6 +202,7 @@ export const SandboxRecovery: React.FC<SandboxRecoveryProps> = ({ org }) => {
     ) : null;
 
   const mark = (step: RecoveryStep, how: StepMark): void => {
+    actStarted();
     setEndAsked(false);
     bridge.ack.mutate({ orgId: org.id, what: 'step', step: step.id, mark: how });
   };

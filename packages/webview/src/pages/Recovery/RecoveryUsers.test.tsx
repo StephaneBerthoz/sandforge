@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../i18n';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { USERS_MAX, type RecoveryUser } from '@sandforge/shared';
 import {
   appliedAna,
@@ -586,6 +587,55 @@ describe('RecoveryUsers', () => {
     expect(screen.getByTestId('recovery-users-automation')).not.toHaveTextContent(
       'INVALID_SESSION_ID',
     );
+  });
+
+  it('keeps the keyboard on the run and on its Stop, then puts it on what says how it ended', () => {
+    // Apply closed for good with the run, and Stop left with it: the focus
+    // fell to the page, minutes in for hundreds of users.
+    open();
+    simulateAna();
+    fireEvent.click(screen.getByTestId('recovery-users-acceptUserEmails').querySelector('input')!);
+    pressFromTheKeyboard(screen.getByTestId('recovery-users-apply'));
+    expect(keyboardOn()).toBe('recovery-users-progress');
+    expect(screen.getByRole('group', { name: 'Setting the users of UAT up…' })).toHaveFocus();
+    pressFromTheKeyboard(screen.getByTestId('recovery-users-stop'));
+    expect(keyboardOn()).toBe('recovery-users-stop');
+    act(() =>
+      host.current?.answer('recovery:users:apply', 'recovery:users:apply:response', {
+        orgId: 'org-uat',
+        applied: appliedAna(),
+      }),
+    );
+    expect(keyboardOn()).toBe('recovery-users-result-end');
+  });
+
+  it('puts the keyboard on why the run was refused, and leaves it to who moved on meanwhile', () => {
+    open();
+    simulateAna();
+    fireEvent.click(screen.getByTestId('recovery-users-acceptUserEmails').querySelector('input')!);
+    pressFromTheKeyboard(screen.getByTestId('recovery-users-apply'));
+    act(() =>
+      host.current?.fail('recovery:users:apply', { code: 'ORG_CHANGED', message: 'changed' }),
+    );
+    expect(keyboardOn()).toBe('recovery-users-apply-error');
+
+    fireEvent.click(screen.getByTestId('recovery-users-simulate'));
+    act(() =>
+      host.current?.answer('recovery:users:plan', 'recovery:users:plan:response', {
+        orgId: 'org-uat',
+        plan: planOfAna(),
+      }),
+    );
+    fireEvent.click(screen.getByTestId('recovery-users-acceptUserEmails').querySelector('input')!);
+    pressFromTheKeyboard(screen.getByTestId('recovery-users-apply'));
+    act(() => screen.getByTestId('recovery-users-import').focus());
+    act(() =>
+      host.current?.answer('recovery:users:apply', 'recovery:users:apply:response', {
+        orgId: 'org-uat',
+        applied: appliedAna(),
+      }),
+    );
+    expect(keyboardOn()).toBe('recovery-users-import');
   });
 
   it('asks again, by its words, an org that changed since the simulation', () => {

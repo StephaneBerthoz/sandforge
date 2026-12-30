@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { RecoveryStep } from '@sandforge/shared';
 import { Badge, type BadgeVariant } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { MARKABLE_STEPS, SKIPPABLE_STEPS } from './recoveryFacts';
 
 /** The fill each status's badge wears: a refusal in red, what is left to do plain. */
@@ -70,6 +71,8 @@ export const RecoveryStepRow: React.FC<RecoveryStepRowProps> = ({
   // A mark kept by hand can be taken back; a status deduced from what ran cannot.
   const kept = step.reason === 'skipped' || step.reason === 'markedDone';
   const open = step.status === 'todo' || step.status === 'refused';
+  // The mark changes the row's buttons: the one pressed goes, its step says what it is now.
+  const stands = useOutcomeFocus<HTMLParagraphElement>(`${step.status} ${step.reason}`);
   const markOffered = onMark !== undefined && (skippable || markable) && (open || kept);
 
   return (
@@ -91,7 +94,12 @@ export const RecoveryStepRow: React.FC<RecoveryStepRowProps> = ({
         </Badge>
         {at && <span className="text-xs text-text-secondary">{at}</span>}
       </div>
-      <p className="text-xs text-text-primary" data-testid={`recovery-step-${step.id}-line`}>
+      <p
+        ref={stands}
+        tabIndex={-1}
+        className="text-xs text-text-primary focus:outline-hidden"
+        data-testid={`recovery-step-${step.id}-line`}
+      >
         {line}
       </p>
       {children}
@@ -103,6 +111,7 @@ export const RecoveryStepRow: React.FC<RecoveryStepRowProps> = ({
               size="sm"
               variant="secondary"
               disabled={marking}
+              focusableWhenDisabled
               onClick={() => onMark?.('done')}
               data-testid={`recovery-step-${step.id}-mark-done`}
             >
@@ -114,6 +123,7 @@ export const RecoveryStepRow: React.FC<RecoveryStepRowProps> = ({
               size="sm"
               variant="ghost"
               disabled={marking}
+              focusableWhenDisabled
               onClick={() => onMark?.('skipped')}
               data-testid={`recovery-step-${step.id}-skip`}
             >
@@ -125,6 +135,7 @@ export const RecoveryStepRow: React.FC<RecoveryStepRowProps> = ({
               size="sm"
               variant="ghost"
               disabled={marking}
+              focusableWhenDisabled
               onClick={() => onMark?.('cleared')}
               data-testid={`recovery-step-${step.id}-undo`}
             >

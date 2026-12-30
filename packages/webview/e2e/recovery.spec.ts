@@ -2,6 +2,11 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { RecoveryStatus } from '@sandforge/shared';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
+import {
+  expectOutcomeFocused,
+  expectWorkFocused,
+  pressByKeyboard,
+} from './helpers/confirmByKeyboard';
 import { themeContrastShortfalls } from './helpers/theme-contrast';
 import { MOCK_ORGS } from './fixtures';
 import {
@@ -179,7 +184,7 @@ async function runAna(page: Page, host: Extension): Promise<void> {
   await host.answer('recovery:users:plan', { orgId: RECOVERY_ORG.id, plan: planOfAna() });
   await expect(page.getByTestId('recovery-users-apply')).toBeDisabled();
   await page.getByTestId('recovery-users-acceptUserEmails').getByRole('checkbox').check();
-  await page.getByTestId('recovery-users-apply').click();
+  await pressByKeyboard(page, page.getByTestId('recovery-users-apply'));
 }
 
 test.describe('Back into service', () => {
@@ -238,10 +243,12 @@ test.describe('Back into service', () => {
       total: 1,
     });
     await expect(page.getByTestId('recovery-users-progress')).toContainText('Users: 0 of 1');
+    await expectWorkFocused(page.getByTestId('recovery-users-progress'));
     await host.answer('recovery:users:apply', { orgId: RECOVERY_ORG.id, applied: appliedAna() });
     const result = page.getByTestId('recovery-users-result');
     await expect(result).toContainText('Run 1: the users are set up as asked.');
     await expect(result).toContainText('awaiting confirmation');
+    await expectOutcomeFocused(page.getByTestId('recovery-users-result-end'));
     await expect(result).not.toContainText(/restored/i);
     // The status is read again once the run ended.
     await host.asked('recovery:status');

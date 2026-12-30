@@ -15,6 +15,7 @@ import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useLatestRef } from '../../hooks/useLatestRef';
+import { actStarted, useOutcomeFocus, useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { formatNumber } from '../../utils/formatters';
 import {
@@ -340,10 +341,17 @@ const ResultView: React.FC<{ applied: UsersApplyAnswer; orgId: string; alias: st
   alias,
 }) => {
   const { t } = useTranslation();
+  const ended = useOutcomeFocus<HTMLParagraphElement>(applied);
   return (
     <div className="flex flex-col gap-2" role="status" data-testid="recovery-users-result">
-      {usersEndKeysOf(applied).map((endKey) => (
-        <p key={endKey} className="text-xs font-semibold text-text-primary">
+      {usersEndKeysOf(applied).map((endKey, index) => (
+        <p
+          key={endKey}
+          ref={index === 0 ? ended : undefined}
+          tabIndex={index === 0 ? -1 : undefined}
+          className="text-xs font-semibold text-text-primary focus:outline-hidden"
+          data-testid={index === 0 ? 'recovery-users-result-end' : undefined}
+        >
           {t(endKey, { run: applied.run, alias })}
         </p>
       ))}
@@ -505,6 +513,7 @@ export const RecoveryUsers: React.FC<RecoveryUsersProps> = ({
   const tooMany = chosen.size > USERS_PER_RUN;
   const replaces = lastRun ? { replaces: lastRun.run } : {};
   const busy = plan.loading || apply.loading;
+  const working = useWorkFocus<HTMLDivElement>(apply.loading ? 'running' : null);
   const canApply =
     current &&
     verdict !== null &&
@@ -532,6 +541,7 @@ export const RecoveryUsers: React.FC<RecoveryUsersProps> = ({
 
   const run = (): void => {
     if (!config || !simulation) return;
+    actStarted();
     setUsedPlan(simulation.requestId);
     apply.mutate({ orgId, config, ...acceptances, ...replaces });
   };
@@ -683,7 +693,14 @@ export const RecoveryUsers: React.FC<RecoveryUsersProps> = ({
         <PlanView plan={simulation.plan} alias={alias} accepted={acceptances} onAccept={accept} />
       )}
       {apply.loading && (
-        <div className="flex flex-col gap-2" data-testid="recovery-users-progress">
+        <div
+          ref={working}
+          role="group"
+          tabIndex={-1}
+          aria-label={t('recovery.users.running', { alias })}
+          className="flex flex-col gap-2 focus:outline-hidden"
+          data-testid="recovery-users-progress"
+        >
           <ProgressBar
             {...(progress
               ? { value: progress.done, max: Math.max(progress.total, 1) }

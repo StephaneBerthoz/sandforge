@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { useAppStore } from '../../stores/useAppStore';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import {
   auditOf,
   fakeHost,
@@ -110,6 +111,22 @@ describe('SandboxRecovery', () => {
     );
     expect(step).toHaveTextContent('sandforge env audit');
     expect(step).not.toHaveTextContent('Remote Sites and fields');
+  });
+
+  it('keeps the keyboard on the step marked: its button until the answer, then what the step says', () => {
+    open();
+    pressFromTheKeyboard(screen.getByTestId('recovery-step-masking-skip'));
+    expect(keyboardOn()).toBe('recovery-step-masking-skip');
+    act(() =>
+      host.current?.answer('recovery:ack', 'recovery:ack:response', {
+        status: refreshedStatus({}, { masking: { reason: 'skipped' } }),
+      }),
+    );
+    expect(keyboardOn()).toBe('recovery-step-masking-line');
+
+    pressFromTheKeyboard(screen.getByTestId('recovery-step-masking-undo'));
+    act(() => host.current?.fail('recovery:ack', { code: 'FAILED', message: 'no' }));
+    expect(keyboardOn()).toBe('recovery-ack-error');
   });
 
   it('marks done by hand only the two steps a person checks in Setup', () => {
