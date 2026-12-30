@@ -69,6 +69,8 @@ class DatedOrg implements OrgReader {
   answered: (soql: string) => void = () => undefined;
   /** Told each call that writes as it reaches the org, before the org takes it. */
   arriving: (call: number) => void = () => undefined;
+  /** Told each update once the org took it, before the session hears of it. */
+  taken: () => void = () => undefined;
   /** Every call that wrote: what it was, its rows, the date it was held to. */
   readonly calls: Array<{ call: string; rows: Row[]; since?: string }> = [];
   private made = 0;
@@ -119,7 +121,7 @@ class DatedOrg implements OrgReader {
     update: async (rows: Row[], options?: { headers?: Record<string, string> }) => {
       const since = options?.headers?.['If-Unmodified-Since'];
       this.take('update', rows, since);
-      return rows.map(({ Id, ...fields }) => {
+      const answers = rows.map(({ Id, ...fields }) => {
         const id = String(Id);
         const record = this.rows.get(id);
         if (!record) return refusal('ENTITY_IS_DELETED', 'entity is deleted');
@@ -129,6 +131,8 @@ class DatedOrg implements OrgReader {
         this.edit(id, fields, SESSION_USER);
         return { id, success: true, errors: [] };
       });
+      this.taken();
+      return answers;
     },
     upsert: async (rows: Row[], key: string) => {
       this.take('upsert', rows);
@@ -273,24 +277,26 @@ async function running(
     begin: async () => undefined,
     append: async (_id, _object, records) => void kept.push(...(records as Row[])),
   });
-  await handler.handle(
-    request('realtime:start', {
-      sourceOrgId: 'org-source',
-      targetOrgId: 'org-target',
-      watchedObjects: ['Lead'],
-      apply: [
-        {
-          objectApiName: 'Lead',
-          match: { kind: 'externalId', field: 'Ext__c' },
-          applyDeletes: true,
-        },
-      ],
-      conflictStrategy: strategy,
-      flushIntervalMs: 150,
-      maxBatchSize: 100,
-      keepContactPoints: true,
-    }),
-  );
+  const starts = (): Promise<boolean> =>
+    handler.handle(
+      request('realtime:start', {
+        sourceOrgId: 'org-source',
+        targetOrgId: 'org-target',
+        watchedObjects: ['Lead'],
+        apply: [
+          {
+            objectApiName: 'Lead',
+            match: { kind: 'externalId', field: 'Ext__c' },
+            applyDeletes: true,
+          },
+        ],
+        conflictStrategy: strategy,
+        flushIntervalMs: 150,
+        maxBatchSize: 100,
+        keepContactPoints: true,
+      }),
+    );
+  await starts();
   const said = (type: string): Row[] =>
     broker.postToWebview.mock.calls
       .map(([message]) => message as BaseMessage & { payload: Row })
@@ -305,6 +311,14 @@ async function running(
     async hears(changeType: string, values: Row, recordId?: string): Promise<void> {
       hear(change(++replayId, changeType, values, recordId));
       await vi.advanceTimersByTimeAsync(3_000);
+    },
+    /** Stop the session, and start the next one, which goes on where it stopped. */
+    async restarts(): Promise<void> {
+      await handler.handle(request('realtime:stop', { sessionId: '' }));
+      await starts();
+      expect(said('realtime:started').map(({ success }) => success)).toEqual(
+        Array(said('realtime:stopped').length + 1).fill(true),
+      );
     },
     async decides(conflictId: string, resolution: ConflictStrategy): Promise<Row> {
       await handler.handle(request('realtime:resolve-conflict', { conflictId, resolution }));
@@ -481,6 +495,65 @@ describe('RealtimeHandler: what someone types between the reading of a record an
 
     expect(session.target.held(made)).toMatchObject({ Phone: '0999' });
     expect(session.outcomes()).toEqual(['applied', 'kept-target']);
+  });
+
+  /** The session's reading of the date its write left, once it is answered. */
+  const NOTED = /^SELECT Id, LastModifiedDate\b.* WHERE Id IN/;
+
+  it.each([
+    [
+      'before the session reads the date its write left',
+      (target: DatedOrg, type: () => void) => {
+        target.taken = () => {
+          target.taken = () => undefined;
+          type();
+        };
+      },
+    ],
+    [
+      'in the second of that write',
+      (target: DatedOrg) => typedAfter(target, NOTED, TARGET_LEAD, { Phone: '0999' }),
+    ],
+  ])('is not taken for the session’s own write when it comes %s', async (_when, typed) => {
+    const session = await running('target_wins');
+    typed(session.target, () => session.target.edit(TARGET_LEAD, { Phone: '0999' }));
+    await session.hears('UPDATE', { Phone: '0100' });
+
+    // Made in the source before what was typed, and heard of after.
+    await session.hears('UPDATE', { Phone: '0101' });
+
+    expect(session.target.held(TARGET_LEAD)).toMatchObject({ Phone: '0999' });
+    expect(session.outcomes()).toEqual(['applied', 'kept-target']);
+  });
+
+  it('is kept from a change the org sends twice, which is written again where nobody typed', async () => {
+    const session = await running('target_wins');
+    await session.hears('UPDATE', { Phone: '0100' });
+    await session.hears('UPDATE', { Phone: '0100' });
+    expect(session.outcomes()).toEqual(['applied', 'applied']);
+
+    session.target.edit(TARGET_LEAD, { Phone: '0999' });
+    await session.hears('UPDATE', { Phone: '0100' });
+
+    expect(session.target.held(TARGET_LEAD)).toMatchObject({ Phone: '0999' });
+    expect(session.outcomes()).toEqual(['applied', 'applied', 'kept-target']);
+  });
+
+  it('is told from what the last session wrote, once the next one goes on from there', async () => {
+    const session = await running('target_wins');
+    await session.hears('UPDATE', { Phone: '0100' });
+    await session.restarts();
+
+    // Made in the source before the last session wrote the record, and heard of by the next one.
+    await session.hears('UPDATE', { Phone: '0101' });
+    expect(session.target.held(TARGET_LEAD)).toMatchObject({ Phone: '0101' });
+
+    session.target.edit(TARGET_LEAD, { Phone: '0999' });
+    await session.restarts();
+    await session.hears('UPDATE', { Phone: '0102' });
+
+    expect(session.target.held(TARGET_LEAD)).toMatchObject({ Phone: '0999' });
+    expect(session.outcomes()).toEqual(['applied', 'applied', 'kept-target']);
   });
 
   it('makes no record again of one deleted in the target meanwhile, and says the org’s words', async () => {

@@ -191,18 +191,20 @@ export async function personContactsMet(input: {
  * them: the contact of a person account with the account, and the account
  * with the contact. Its own write is no edit of the target's.
  *
+ * @param stamps - The fields that date an edit.
  * @returns The query that reads their last edits, or nothing for another object.
  */
 export function changedBesideSoql(
   objectApiName: string,
   ids: readonly string[],
+  stamps: string,
 ): string | undefined {
   const list = ids.map(literal).join(', ');
   if (objectApiName === ACCOUNT) {
-    return `SELECT Id, LastModifiedDate FROM ${CONTACT} WHERE ${PERSON_ACCOUNT_FLAG} = true AND ${ACCOUNT_FIELD} IN (${list})`;
+    return `SELECT Id, ${stamps} FROM ${CONTACT} WHERE ${PERSON_ACCOUNT_FLAG} = true AND ${ACCOUNT_FIELD} IN (${list})`;
   }
   if (objectApiName === CONTACT) {
-    return `SELECT Id, LastModifiedDate FROM ${ACCOUNT} WHERE ${PERSON_CONTACT_FIELD} IN (${list})`;
+    return `SELECT Id, ${stamps} FROM ${ACCOUNT} WHERE ${PERSON_CONTACT_FIELD} IN (${list})`;
   }
   return undefined;
 }

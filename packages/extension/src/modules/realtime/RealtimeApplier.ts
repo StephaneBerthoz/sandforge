@@ -173,8 +173,13 @@ export interface ApplierDeps {
   write: TargetWrite;
   /** What a collision with a newer target edit comes to. */
   conflictStrategy: ConflictStrategy;
-  /** The session's own writes. */
+  /** The session's own writes, and those of the ones it goes on from. */
   ownWrites: OwnWriteLedger;
+  /**
+   * The user the session writes as, undefined when the target does not say:
+   * a record someone else last modified is not one the session left as it is.
+   */
+  user?: () => Promise<string | undefined>;
   /**
    * The session's neutralizer of emails and phone numbers, one per session so
    * that a number gives the same fictional one throughout it. Absent, the
@@ -274,6 +279,9 @@ export interface Resolution {
  * most 200 rows, and an sObject Collections call takes at most 200 records.
  */
 const READ_CHUNK = 200;
+
+/** The field that names who last modified a record. */
+const MODIFIED_BY = 'LastModifiedById';
 
 /** Describe types whose values are written into SOQL unquoted. */
 const NUMERIC_TYPES = new Set(['int', 'double', 'currency', 'percent', 'long']);
@@ -912,7 +920,7 @@ export class RealtimeApplier {
         edited !== null &&
         edited > change.commitTimestamp &&
         !asMade &&
-        !this.deps.ownWrites.wrote(targetId, edited);
+        !(await this.leftSo(row, edited));
       const byItsId = relation !== undefined ? { direct: true as const } : {};
       const found = { targetId, before: row, ...byItsId };
       if (!collides) {
@@ -1187,9 +1195,7 @@ export class RealtimeApplier {
       const targetId = String(row['Id']);
       const edited = parseSalesforceDate(row['LastModifiedDate']);
       const collides =
-        edited !== null &&
-        edited > change.commitTimestamp &&
-        !this.deps.ownWrites.wrote(targetId, edited);
+        edited !== null && edited > change.commitTimestamp && !(await this.leftSo(row, edited));
       if (this.deps.conflictStrategy === 'source_wins') {
         found.toDelete.push({ change, targetId });
         continue;
@@ -1517,7 +1523,7 @@ export class RealtimeApplier {
     const object = sanitizeSoqlObjectName(this.plan.objectApiName);
     const keyField = assertSoqlIdentifier(this.plan.keyField);
     const numeric = NUMERIC_TYPES.has(fields.get(this.plan.keyField)?.type ?? '');
-    const extra = alongside.filter(
+    const extra = [...alongside, MODIFIED_BY].filter(
       (f) => f !== 'Id' && f !== this.plan.keyField && f !== 'LastModifiedDate' && fields.has(f),
     );
     const select = ['Id', ...(keyField === 'Id' ? [] : [keyField]), 'LastModifiedDate', ...extra];
@@ -1551,23 +1557,36 @@ export class RealtimeApplier {
     return byKey;
   }
 
+  /** Whether the session's own write left `row` last modified at `edited`. */
+  private async leftSo(row: Readonly<Record<string, unknown>>, edited: number): Promise<boolean> {
+    return (
+      this.deps.ownWrites.wrote(String(row['Id']), edited) && !(await this.modifiedByAnother(row))
+    );
+  }
+
+  /** Whether another user than the session's last modified `row`; false when either is not told. */
+  private async modifiedByAnother(row: Readonly<Record<string, unknown>>): Promise<boolean> {
+    const by = row[MODIFIED_BY];
+    if (typeof by !== 'string') return false;
+    const user = await this.deps.user?.();
+    return user !== undefined && user.slice(0, 15) !== by.slice(0, 15);
+  }
+
   /** Note the edit the session's writes left, so they never count as a collision. */
   private async rememberWrites(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     const object = sanitizeSoqlObjectName(this.plan.objectApiName);
     try {
+      const stamps = stampsAmong((await this.deps.target.describe(object)).fields);
       for (let i = 0; i < ids.length; i += READ_CHUNK) {
         const list = ids
           .slice(i, i + READ_CHUNK)
           .map((id) => `'${sanitizeSoqlValue(id)}'`)
           .join(', ');
         const rows = await this.deps.target.query(
-          `SELECT Id, LastModifiedDate FROM ${object} WHERE Id IN (${list})`,
+          `SELECT Id, ${stamps} FROM ${object} WHERE Id IN (${list})`,
         );
-        for (const row of rows) {
-          const edited = parseSalesforceDate(row['LastModifiedDate']);
-          if (edited !== null) this.deps.ownWrites.record(String(row['Id']), edited);
-        }
+        await this.noteOwn(rows);
       }
       await this.rememberBeside(ids);
     } catch {
@@ -1587,11 +1606,19 @@ export class RealtimeApplier {
     if (object !== ACCOUNT && object !== CONTACT) return;
     const described = await this.deps.target.describe(ACCOUNT);
     if (!described.fields.some(({ name }) => name === PERSON_CONTACT_FIELD)) return;
+    const stamps = stampsAmong(described.fields);
     for (let i = 0; i < ids.length; i += READ_CHUNK) {
-      const soql = changedBesideSoql(object, ids.slice(i, i + READ_CHUNK));
-      for (const row of soql ? await this.deps.target.query(soql) : []) {
-        const edited = parseSalesforceDate(row['LastModifiedDate']);
-        if (edited !== null) this.deps.ownWrites.record(String(row['Id']), edited);
+      const soql = changedBesideSoql(object, ids.slice(i, i + READ_CHUNK), stamps);
+      if (soql) await this.noteOwn(await this.deps.target.query(soql));
+    }
+  }
+
+  /** Note the date of each record, but of one someone else modified since the session wrote it. */
+  private async noteOwn(rows: ReadonlyArray<Record<string, unknown>>): Promise<void> {
+    for (const row of rows) {
+      const edited = parseSalesforceDate(row['LastModifiedDate']);
+      if (edited !== null && !(await this.modifiedByAnother(row))) {
+        this.deps.ownWrites.record(String(row['Id']), edited);
       }
     }
   }
@@ -1604,6 +1631,12 @@ function readAtOf({ toDelete }: DeletionsFound): Map<string, number> {
       unlessEdited ? [[targetId, unlessEdited.readAt] as const] : [],
     ),
   );
+}
+
+/** The fields that say when a record was last edited, and by whom where the object has it. */
+function stampsAmong(fields: readonly DescribedField[]): string {
+  const named = fields.some(({ name }) => name === MODIFIED_BY);
+  return named ? `LastModifiedDate, ${MODIFIED_BY}` : 'LastModifiedDate';
 }
 
 /** When a record was last edited, ISO. */

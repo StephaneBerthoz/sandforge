@@ -532,6 +532,18 @@ Before execution, the Review step shows:
   written, or edits a record to be deleted, the decision writes nothing, a
   notification says so, and the change is shown again with what the record holds
   now, to be decided again.
+- **A change that comes twice, late or after a stop** -- The org sends the changes
+  of a record in their order. One it sends again is written again with the same
+  values, unless someone edited the record since: the strategy then decides, as
+  it does for a change heard of late, made before that edit. A session knows
+  the record it wrote by the date its write left and by its user, so two quick
+  edits of the source meet no collision, and a colleague's edit in the second of
+  that write does. What a session resumes with, after a cut or as the next one
+  of the same window, is told apart the same way. Once VS Code was closed, a
+  change made before the last write of its record and not written by then is
+  decided as if someone had edited the record. What is typed under the session's
+  own login, in the instant between a write and the reading of its date, cannot
+  be told from that write.
 - **Its own writes** -- Every write of a session announces itself to the org
   as the `SandForgeRealtime` client, and the org records that in the change it
   causes. Such a change is shown as written by the session and never applied

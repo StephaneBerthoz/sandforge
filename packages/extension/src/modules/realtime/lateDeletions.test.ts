@@ -99,12 +99,13 @@ describe('LateDeletions', () => {
     expect(sent()).toEqual([[A1]]);
   });
 
-  it('deletes a record the session itself wrote since', async () => {
-    const wrote = vi.fn((id: string, date: number) => id === A1 && date === at(LATER));
-    const { stamps, send, sent } = deleting({ wrote });
+  it('deletes a record the session itself wrote since, and none someone else edited in that second', async () => {
+    const { stamps, send, sent } = deleting({ wrote: (_id, date) => date === at(LATER) });
     stamps.set(A1, { date: LATER, by: SESSION_USER });
+    // Someone else, in the second of the session's write.
+    stamps.set(A2, { date: LATER, by: COLLEAGUE });
 
-    await send('Account', [A1]);
+    await send('Account', [A1, A2]);
 
     expect(sent()).toEqual([[A1]]);
   });

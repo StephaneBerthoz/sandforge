@@ -376,6 +376,12 @@ export class RealtimeHandler implements DomainHandler {
    * last batch, and its end, after the next can start.
    */
   private readonly openRuns = new Set<string>();
+  /**
+   * What the sessions of this window wrote, by source and target: the next one
+   * goes on from where the last stopped, and a change made before a write of
+   * that one met it as someone's edit.
+   */
+  private readonly ownWrites = new Map<string, OwnWriteLedger>();
 
   /**
    * @param deps - Handler dependencies.
@@ -746,7 +752,9 @@ export class RealtimeHandler implements DomainHandler {
         keepContactPoints: parsed.keepContactPoints === true,
       };
       const abort = new AbortController();
-      const ownWrites = new OwnWriteLedger();
+      const pair = `${parsed.sourceOrgId}>${parsed.targetOrgId}`;
+      const ownWrites = this.ownWrites.get(pair) ?? new OwnWriteLedger();
+      this.ownWrites.set(pair, ownWrites);
       const source = this.access.reader(parsed.sourceOrgId);
       const target = this.access.reader(parsed.targetOrgId);
       const sessionId = crypto.randomUUID();
@@ -835,6 +843,7 @@ export class RealtimeHandler implements DomainHandler {
             conflictStrategy: (parsed.apply[at]?.conflictStrategy ??
               parsed.conflictStrategy) as ConflictStrategy,
             ownWrites,
+            ...(run ? { user: () => run.user() } : {}),
             contactPoints,
             maskedSourceFields,
             ...(copiesLost ? { copiesLost } : {}),

@@ -115,10 +115,13 @@ export class LateDeletions {
       const now = await this.stampsOf(objectApiName, asked);
       for (const id of asked) {
         const key = idKey(id);
-        const stamp = now.get(key);
-        if (!stamp || stamp.at <= (this.readAt.get(key) ?? 0) || wrote?.(id, stamp.at)) continue;
-        if (this.deleted && stamp.by !== undefined && stamp.by === idKey(await user?.())) continue;
-        this.since.set(key, stamp.at);
+        const { at, by } = now.get(key) ?? { at: 0 };
+        if (at <= (this.readAt.get(key) ?? 0)) continue;
+        const session = by === undefined ? undefined : await user?.();
+        const itsOwn = session !== undefined && by === idKey(session);
+        const another = session !== undefined && by !== undefined && !itsOwn;
+        if ((itsOwn && this.deleted) || (!another && wrote?.(id, at))) continue;
+        this.since.set(key, at);
       }
     } catch (err: unknown) {
       unread = say(SESSION_TEXTS.unreadBeforeDeleted, { reason: extractErrorMessage(err) });
