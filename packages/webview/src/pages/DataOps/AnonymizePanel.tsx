@@ -36,7 +36,7 @@ import { ruleTypeLabel } from './ruleTypeLabel';
 import type { AnonymizationTemplateDraft } from './AnonymizationTemplateEditor';
 import { RunStopControl } from './RunStopControl';
 import { DeleteQuestion } from './DeleteQuestion';
-import { objectReasonWords } from './dataOpsRefusal';
+import { objectReasonWords, reasonInPassing } from './dataOpsRefusal';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
 import { historyAskedFor, NOTHING_DELETED, type FieldHistoryChoice } from './fieldHistoryChoice';
@@ -1344,7 +1344,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                       : snapshotRefusedUnread !== undefined
                         ? t('dataops.snapshot.refusedEncryptedUnread', {
                             fields: snapshotRefusedFields.join(', '),
-                            reason: snapshotRefusedUnread,
+                            reason: reasonInPassing(snapshotRefusedUnread, t),
                           })
                         : t('dataops.snapshot.refusedEncrypted', {
                             fields: snapshotRefusedFields.join(', '),

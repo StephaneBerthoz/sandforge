@@ -460,6 +460,26 @@ describe('AnonymizePanel', () => {
     expect(line).not.toContain('Mask in slices');
   });
 
+  it('says, of a backup refused as the org would not say who sees encrypted fields, its code and why, never its statement', () => {
+    render(
+      <AnonymizePanel
+        orgName="dev1"
+        templates={templates}
+        selectedTemplateId="tpl-1"
+        snapshotRefused
+        snapshotRefusedFields={['Contact.SSN__c']}
+        snapshotRefusedUnread={
+          "INVALID_FIELD: \nSELECT PermissionsViewEncryptedData FROM UserPermissionAccess\n       ^\nERROR at Row:1:Column:8\nNo such column 'PermissionsViewEncryptedData'."
+        }
+      />,
+    );
+
+    const line = screen.getByTestId('anonymize-snapshot-refused').textContent;
+    expect(line).toContain("(INVALID_FIELD: No such column 'PermissionsViewEncryptedData'.)");
+    expect(line).not.toMatch(/SELECT|\^|Row:/);
+    expect(line).toContain('Apply again once the org answers');
+  });
+
   it('points to the snapshot a run took, which Restore opens on', () => {
     const onOpenRestore = vi.fn();
     render(

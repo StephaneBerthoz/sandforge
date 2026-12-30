@@ -101,6 +101,23 @@ describe('EmptyPreview', () => {
     );
   });
 
+  it('says in words why what the org runs on the deletes was not read, never by the statement', () => {
+    renderPreview({
+      answer: previewAnswer({
+        automation: {
+          ...previewAnswer().automation,
+          automation: undefined,
+          automationUnread:
+            "INVALID_FIELD: \nSELECT Id, TriggerType FROM FlowDefinitionView\n           ^\nERROR at Row:1:Column:12\nNo such column 'TriggerType' on entity 'FlowDefinitionView'.",
+        },
+      }),
+    });
+    expect(screen.getByTestId('empty-automation-error')).toHaveTextContent(
+      'What dev runs as these records are deleted could not be read: The user SandForge connects ' +
+        'to this org as does not see the field TriggerType of FlowDefinitionView (INVALID_FIELD).',
+    );
+  });
+
   it('draws the button that empties under it all, saying the act and its size', () => {
     const { onEmpty } = renderPreview();
     const button = screen.getByTestId('empty-preview-empty');

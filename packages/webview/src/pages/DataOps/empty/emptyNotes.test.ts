@@ -238,4 +238,14 @@ describe('hardUnreadWords', () => {
       ),
     ).toBe(said);
   });
+
+  it('gives the code of a refusal and why, never the statement it quotes', async () => {
+    await i18n.changeLanguage('en');
+    const refused =
+      "INVALID_FIELD: \nSELECT PermissionsBulkApiHardDelete FROM UserPermissionAccess\n       ^\nERROR at Row:1:Column:8\nNo such column 'PermissionsBulkApiHardDelete'.";
+    expect(hardUnreadWords(refused, t)).toBe(
+      'Greyed out: whether you have Bulk API Hard Delete could not be read ' +
+        "(INVALID_FIELD: No such column 'PermissionsBulkApiHardDelete'.).",
+    );
+  });
 });

@@ -2,6 +2,7 @@ import { emptyingReasonWords, type RunNotice } from '@sandforge/shared';
 import { noticesWords, writtenParams } from '../../../utils/hostNotices';
 import type { Translate } from '../../../utils/refusalSentences';
 import { reasonInWords, removalReasonText } from '../../../utils/removalReason';
+import { reasonInPassing } from '../dataOpsRefusal';
 import { emptyRefusedWords } from './emptyRefusal';
 
 /** What an emptying or its undo notes beside its counts, by its code. */
@@ -41,7 +42,7 @@ export function emptyReasonText(said: string, t: Translate): string {
 export function hardUnreadWords(said: string, t: Translate): string {
   return emptyingReasonWords(said)
     ? emptyReasonText(said, t)
-    : t('dataopsEmpty.options.hardUnread', { reason: said });
+    : t('dataopsEmpty.options.hardUnread', { reason: reasonInPassing(said, t) });
 }
 
 /** `said` as a sentence another follows: with the full stop it may lack, ending on what the org answered. */

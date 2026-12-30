@@ -37,6 +37,7 @@ import {
   type EmptyBox,
   type EmptyBoxes,
 } from './emptyFacts';
+import { objectReasonWords } from '../dataOpsRefusal';
 import { emptyReasonText } from './emptyNotes';
 import { emptyRefusedWords } from './emptyRefusal';
 
@@ -642,7 +643,11 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
         targetOrgId={orgId}
         words={AUTOMATION_WORDS}
         shown={shown}
-        error={automationAnswer.automationUnread ?? null}
+        error={
+          automationAnswer.automationUnread !== undefined
+            ? objectReasonWords(automationAnswer.automationUnread, t)
+            : null
+        }
         reading={reading}
         onReadAgain={onReadAgain}
         after={

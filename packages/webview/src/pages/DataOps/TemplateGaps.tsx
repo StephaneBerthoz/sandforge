@@ -188,7 +188,7 @@ export const TemplateGaps: React.FC<TemplateGapsProps> = ({
                   >
                     {t('dataops.inventory.classificationRefused', {
                       objects: object.objectApiName,
-                      message: object.classificationError,
+                      message: objectReasonWords(object.classificationError, t),
                     })}
                   </li>
                 ) : null,

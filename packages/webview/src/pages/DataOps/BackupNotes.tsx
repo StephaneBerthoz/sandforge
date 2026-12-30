@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BackupObjectNotes } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
+import { reasonInPassing } from './dataOpsRefusal';
 
 /**
  * What a backup, or a set of slices, says of the rows it holds of each object
@@ -36,7 +37,7 @@ export const BackupNotes: React.FC<{
                   : t('dataops.backupNotKeptEncryptedUnread', {
                       object: o.objectApiName,
                       fields: encrypted.join(', '),
-                      reason: o.encryptedUnread,
+                      reason: reasonInPassing(o.encryptedUnread, t),
                     })}
               </p>
             )}

@@ -53,6 +53,25 @@ describe('BackupNotes', () => {
     );
   });
 
+  it('leaves out of those words the statement they quote', () => {
+    render(
+      <BackupNotes
+        id="op-1"
+        objects={[
+          {
+            ...{ objectApiName: 'Contact', notKept: ['SSN__c'] },
+            encryptedUnread:
+              "INVALID_FIELD: \nSELECT PermissionsViewEncryptedData FROM UserPermissionAccess\n       ^\nERROR at Row:1:Column:8\nNo such column 'PermissionsViewEncryptedData'.",
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('backup-not-kept-op-1-Contact').textContent).toContain(
+      "could not be read (INVALID_FIELD: No such column 'PermissionsViewEncryptedData'.). A restore",
+    );
+  });
+
   it('names the fields it keeps and a restore leaves as the org holds them', () => {
     const { container } = render(
       <BackupNotes id="op-1" objects={[{ objectApiName: 'Case', notWritable: ['ClosedDate'] }]} />,

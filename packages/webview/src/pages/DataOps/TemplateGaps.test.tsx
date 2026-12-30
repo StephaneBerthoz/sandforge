@@ -241,6 +241,28 @@ describe('TemplateGaps', () => {
     );
   });
 
+  it('says a classification the org refused by what to do, never by its statement', () => {
+    gaps.data = {
+      ...ANSWER,
+      objects: [
+        {
+          ...{ status: 'scanned', objectApiName: 'Lead', label: 'Lead' },
+          ...{ sampled: 3, personal: 4, uncovered: [] },
+          classificationError:
+            "INVALID_FIELD: \nSELECT QualifiedApiName, SecurityClassification FROM FieldDefinition\n                         ^\nERROR at Row:1:Column:26\nNo such column 'SecurityClassification' on entity 'FieldDefinition'.",
+        },
+      ],
+    };
+    render(<TemplateGaps orgId="org-1" template={GDPR} onCopy={vi.fn()} />);
+
+    expect(screen.getByTestId('template-gaps-classification-Lead').textContent).toBe(
+      'How the org classifies the fields of Lead could not be read, so what is listed there ' +
+        'comes from the detector alone: The user SandForge connects to this org as does not see ' +
+        'the field SecurityClassification of FieldDefinition (INVALID_FIELD). Give this user ' +
+        'access to it in Setup, then start again.',
+    );
+  });
+
   it('says why the read was refused', () => {
     gaps.error = 'Template "tpl-gone" not found.';
     render(<TemplateGaps orgId="org-1" template={GDPR} onCopy={vi.fn()} />);
