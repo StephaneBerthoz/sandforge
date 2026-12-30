@@ -13529,6 +13529,8 @@
       "journalLine": "La línea {{at}} del diario de este vaciado no se puede leer: el diario no se usa.",
       "journalGone": "El diario de este vaciado no está en este equipo, así que no se puede deshacer desde aquí. Si otro equipo vació la org, deshágalo desde ese. Si no, la papelera de la org quizá conserve aún lo eliminado, que guarda 15 días como máximo: restáurelo desde la papelera, en Salesforce.",
       "undoWaits": "El vaciado {{runId}} se interrumpió mientras eliminaba, y puede que la org todavía esté eliminando: {{calls}}. Si se deshace ahora, terminaría como deshecho, y lo que aún se está eliminando iría después a la papelera.",
+      "undoWaitsDraft": "El vaciado {{runId}} se interrumpió mientras pasaba registros a Borrador, y puede que la org todavía los esté pasando: {{calls}}. Si se deshace ahora, terminaría como deshecho, y la org los pasaría después a Borrador.",
+      "undoWaitsBoth": "El vaciado {{runId}} se interrumpió mientras eliminaba, y puede que la org todavía esté eliminando registros o pasándolos a Borrador: {{calls}}. Si se deshace ahora, terminaría como deshecho, y la org seguiría con ellos después.",
       "checkpoint": "Se rechazó el punto de control que había que tomar primero. {{reason}}"
     },
     "confirm": {

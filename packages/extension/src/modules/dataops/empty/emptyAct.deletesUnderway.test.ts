@@ -327,7 +327,8 @@ describe('the undo of an emptying whose update to Draft got no answer', () => {
       refusal: {
         code: 'RUN_WRITING',
         message: expect.stringContaining(
-          '1 Order record(s) it was setting to Draft: their update got no answer',
+          'cut off as it set records to Draft, and the org may not be through: ' +
+            '1 Order record(s): their update got no answer',
         ),
         retryAt: '2026-11-12T10:10:00Z',
       },

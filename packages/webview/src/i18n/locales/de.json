@@ -13529,6 +13529,8 @@
       "journalLine": "Zeile {{at}} des Journals dieses Leerens ist nicht lesbar: Das Journal wird nicht verwendet.",
       "journalGone": "Das Journal dieses Leerens ist nicht auf diesem Rechner, daher lässt es sich von hier aus nicht rückgängig machen. Hat ein anderer Rechner die Org geleert, machen Sie es dort rückgängig. Andernfalls enthält der Papierkorb der Org vielleicht noch, was gelöscht wurde, er behält es höchstens 15 Tage: Stellen Sie es in Salesforce aus dem Papierkorb wieder her.",
       "undoWaits": "Das Leeren {{runId}} wurde beim Löschen unterbrochen, und die Org löscht vielleicht noch: {{calls}}. Jetzt rückgängig gemacht, gälte es als rückgängig gemacht, und was noch gelöscht wird, käme danach in den Papierkorb.",
+      "undoWaitsDraft": "Das Leeren {{runId}} wurde unterbrochen, während es Datensätze auf Entwurf setzte, und die Org setzt sie vielleicht noch: {{calls}}. Jetzt rückgängig gemacht, gälte es als rückgängig gemacht, und die Org würde sie danach auf Entwurf setzen.",
+      "undoWaitsBoth": "Das Leeren {{runId}} wurde beim Löschen unterbrochen, und die Org löscht vielleicht noch Datensätze oder setzt sie auf Entwurf: {{calls}}. Jetzt rückgängig gemacht, gälte es als rückgängig gemacht, und die Org würde danach damit fortfahren.",
       "checkpoint": "Der zuerst zu erstellende Prüfpunkt wurde abgelehnt. {{reason}}"
     },
     "confirm": {

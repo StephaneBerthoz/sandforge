@@ -30,7 +30,6 @@ import {
   unreadJobsOf,
   type RunningCallsOrg,
   type UnansweredCall,
-  type UnansweredRead,
 } from '../../sync/unansweredCalls.js';
 import type {
   EmptyDeleteCall,
@@ -297,11 +296,10 @@ export async function callsUnderway(
   const drafts = await readUnansweredCalls(calls.drafting(), 'update', org, clock);
   const running = [...deletes.running, ...drafts.running];
   if (running.length === 0) return undefined;
-  const said = (read: UnansweredRead, were: string): string[] =>
-    read.running.map(
-      ({ call, why }) =>
-        `${call.ids.length.toLocaleString('en-US')} ${call.objectApiName} record(s)${were}: ${why}`,
-    );
+  const said = running.map(
+    ({ call, why }) =>
+      `${call.ids.length.toLocaleString('en-US')} ${call.objectApiName} record(s): ${why}`,
+  );
   const last = running
     .map((one) => one.retryAt)
     .reduce((a, b) => (a === undefined || b === undefined ? undefined : b > a ? b : a));
@@ -312,10 +310,10 @@ export async function callsUnderway(
   return {
     code: 'RUN_WRITING',
     message:
-      `The emptying ${journal.head.runId} was cut off as it ${deletes.running.length > 0 ? 'deleted' : 'ran'}, ` +
-      'and the org may not be through: ' +
-      `${[...said(deletes, ''), ...said(drafts, ' it was setting to Draft')].join('; ')}. ` +
-      `Undone now, it would end as undone, and they would ${comes} after it. ` +
+      `The emptying ${journal.head.runId} was cut off as it ` +
+      `${deletes.running.length > 0 ? 'deleted' : 'set records to Draft'}, and the org may not ` +
+      `be through: ${said.join('; ')}. Undone now, it would end as undone, and they would ` +
+      `${comes} after it. ` +
       'Nothing was brought back.',
     ...(last !== undefined ? { retryAt: last } : {}),
     ...unreadJobsOf(running),

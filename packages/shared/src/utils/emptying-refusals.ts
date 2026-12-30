@@ -224,6 +224,18 @@ const REFUSALS: readonly Wording[] = [
       'after it.',
   ),
   wording(
+    'dataopsEmpty.refused.undoWaitsDraft',
+    'The emptying {{runId}} was cut off as it set records to Draft, and the org may not be ' +
+      'through: {{calls:running}}. Undone now, it would end as undone, and they would be set to ' +
+      'Draft after it.',
+  ),
+  wording(
+    'dataopsEmpty.refused.undoWaitsBoth',
+    'The emptying {{runId}} was cut off as it deleted, and the org may not be through: ' +
+      '{{calls:running}}. Undone now, it would end as undone, and they would go to the recycle ' +
+      'bin or be set to Draft after it.',
+  ),
+  wording(
     'dataopsEmpty.refused.notLast',
     '{{runId}} is not the last emptying of {{name}}: Undo reaches the last one alone, as what a ' +
       'later emptying deleted may hang from what this one did.',

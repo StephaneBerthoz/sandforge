@@ -118,7 +118,7 @@ import {
   type EmptyRunState,
 } from './emptyJournal.js';
 import { jobsStillRunning, nothingLeft } from './emptyNotices.js';
-import { deletesUnderway, callsUnderway } from './emptyCalls.js';
+import { callsUnderway } from './emptyCalls.js';
 import type { EmptyOrg } from './emptyOrg.js';
 import {
   pricedWithReads,

@@ -13529,6 +13529,8 @@
       "journalLine": "La ligne {{at}} du journal de ce vidage ne se lit pas : le journal n'est pas utilisé.",
       "journalGone": "Le journal de ce vidage n'est pas sur cette machine : il ne peut pas être annulé d'ici. Si une autre machine a vidé l'org, annulez-le depuis celle-là. Sinon, la corbeille de l'org contient peut-être encore ce qui a été supprimé, qu'elle garde 15 jours au plus : restaurez-le depuis la corbeille, dans Salesforce.",
       "undoWaits": "Le vidage {{runId}} a été interrompu pendant qu'il supprimait, et l'org supprime peut-être encore : {{calls}}. Annulé maintenant, il se terminerait comme annulé, et ce qui est encore en cours de suppression irait ensuite à la corbeille.",
+      "undoWaitsDraft": "Le vidage {{runId}} a été interrompu pendant qu'il passait des enregistrements en Brouillon, et l'org les y passe peut-être encore : {{calls}}. Annulé maintenant, il se terminerait comme annulé, et l'org les passerait ensuite en Brouillon.",
+      "undoWaitsBoth": "Le vidage {{runId}} a été interrompu pendant qu'il supprimait, et l'org supprime peut-être encore des enregistrements, ou les passe en Brouillon : {{calls}}. Annulé maintenant, il se terminerait comme annulé, et l'org continuerait ensuite.",
       "checkpoint": "Le point de contrôle à prendre d'abord a été refusé. {{reason}}"
     },
     "confirm": {

@@ -21,7 +21,7 @@ import { shortfallSentence } from './backupShortfall.js';
 import { countGaveUp } from './countRefusal.js';
 import { dataOpsEmailsRefusal, dataOpsSaid, type DataOpsEmailsMute } from './dataOpsAutomation.js';
 import { noUndoRefusal } from './empty/emptyAct.js';
-import { deletesUnderway } from './empty/emptyCalls.js';
+import { callsUnderway } from './empty/emptyCalls.js';
 import { guardEmpty, hardDeleteRefusal, peopleActiveRefusal } from './empty/emptyGuard.js';
 import { encryptedNotKept } from './encryptedMasked.js';
 import { MaskingCalls } from './maskingCallsUnderway.js';
@@ -188,17 +188,21 @@ async function maskingWaits(noted = false): Promise<string> {
   return wait?.message ?? '';
 }
 
-/** What the undo of an emptying cut off as it deleted waits with. */
-async function undoWaits(): Promise<string> {
+/** What the undo of an emptying cut off as it deleted waits with, or as it set records to Draft. */
+async function undoWaits(...cut: Array<'call' | 'draftCall'>): Promise<string> {
   const lines = async function* (): AsyncGenerator<unknown> {
-    yield {
-      kind: 'settled',
-      objectApiName: 'Contact',
-      call: { at: minutesAgo(1), ids: [CONTACT] },
-    };
+    for (const call of cut) {
+      yield {
+        kind: 'settled',
+        objectApiName: 'Order',
+        deleted: [],
+        gone: [],
+        [call]: { at: minutesAgo(1), ids: [CONTACT] },
+      };
+    }
   };
-  const refusal = await deletesUnderway(
-    { head: { runId: 'e-1' }, lines } as unknown as Parameters<typeof deletesUnderway>[0],
+  const refusal = await callsUnderway(
+    { head: { runId: 'e-1' }, lines } as unknown as Parameters<typeof callsUnderway>[0],
     { serverTime: async () => new Date().toISOString() },
     () => new Date(),
   );
@@ -369,7 +373,21 @@ const WRITTEN: readonly Written[] = [
     () => maskingWaits(true),
     ['restoreRun', 'nothingRestored', 'noteUnread'],
   ],
-  ['an undo the org may still be deleting under', undoWaits, ['undoWaits', 'nothingBack']],
+  [
+    'an undo the org may still be deleting under',
+    () => undoWaits('call'),
+    ['undoWaits', 'nothingBack'],
+  ],
+  [
+    'an undo the org may still be setting orders to Draft under',
+    () => undoWaits('draftCall'),
+    ['undoWaitsDraft', 'nothingBack'],
+  ],
+  [
+    'an undo the org may still be doing both under',
+    () => undoWaits('draftCall', 'call'),
+    ['undoWaitsBoth', 'nothingBack'],
+  ],
   ['records no undo brings back', () => noUndoSaid({ records: 3 }), ['noUndo', 'nothingDeleted']],
   [
     'as many of them at least',

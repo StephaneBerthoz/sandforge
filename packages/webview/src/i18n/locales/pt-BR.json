@@ -13529,6 +13529,8 @@
       "journalLine": "A linha {{at}} do diário deste esvaziamento não pode ser lida: o diário não é usado.",
       "journalGone": "O diário deste esvaziamento não está nesta máquina, então ele não pode ser desfeito daqui. Se outra máquina esvaziou a org, desfaça-o por lá. Caso contrário, a lixeira da org talvez ainda guarde o que foi excluído, que ela mantém por 15 dias no máximo: restaure-o pela lixeira, no Salesforce.",
       "undoWaits": "O esvaziamento {{runId}} foi interrompido enquanto excluía, e a org talvez ainda esteja excluindo: {{calls}}. Desfeito agora, ele terminaria como desfeito, e o que ainda está sendo excluído iria depois para a lixeira.",
+      "undoWaitsDraft": "O esvaziamento {{runId}} foi interrompido enquanto passava registros para Rascunho, e a org talvez ainda os esteja passando: {{calls}}. Desfeito agora, ele terminaria como desfeito, e a org os passaria depois para Rascunho.",
+      "undoWaitsBoth": "O esvaziamento {{runId}} foi interrompido enquanto excluía, e a org talvez ainda esteja excluindo registros ou passando-os para Rascunho: {{calls}}. Desfeito agora, ele terminaria como desfeito, e a org continuaria com eles depois.",
       "checkpoint": "O ponto de verificação a criar primeiro foi recusado. {{reason}}"
     },
     "confirm": {

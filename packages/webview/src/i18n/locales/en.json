@@ -13529,6 +13529,8 @@
       "journalLine": "Line {{at}} of the journal of this emptying does not read: the journal is not used.",
       "journalGone": "The journal of this emptying is not on this machine, so it cannot be undone from here. If another machine emptied the org, undo it there. Otherwise, the org's recycle bin may still hold what was deleted, which it keeps for 15 days at most: restore it from there, in Salesforce.",
       "undoWaits": "The emptying {{runId}} was cut off as it deleted, and the org may still be deleting: {{calls}}. Undone now, it would end as undone, and what is still being deleted would go to the recycle bin after it.",
+      "undoWaitsDraft": "The emptying {{runId}} was cut off as it set records to Draft, and the org may still be setting them: {{calls}}. Undone now, it would end as undone, and the org would set them to Draft after it.",
+      "undoWaitsBoth": "The emptying {{runId}} was cut off as it deleted, and the org may still be deleting records or setting them to Draft: {{calls}}. Undone now, it would end as undone, and the org would go on with them after it.",
       "checkpoint": "The checkpoint to take first was refused. {{reason}}"
     },
     "confirm": {
