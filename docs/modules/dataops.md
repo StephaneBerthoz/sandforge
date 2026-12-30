@@ -2769,9 +2769,9 @@ can be:
   feed rows are not), and that what is deleted along runs none of its delete
   automation, then a confirmation armed by typing the org's name, which lists
   what the org runs as the records themselves go, then **Production Guard**.
-  Deleted records are deleted: they go to the recycle bin. A delete is listed in Live Operations while it runs, where
-  Cancel stops it before its next call of 200 records, the records deleted by
-  then said. Every delete is recorded in the audit trail, one you cancelled as
+  Deleted records go to the recycle bin. A delete is listed in Live Operations
+  while it runs, where Cancel stops it before its next call of 200 records, the
+  records deleted by then said. Every delete is recorded in the audit trail, one you cancelled as
   cancelled
 
 Knowledge articles are not cleaned up: Salesforce deletes a version only with

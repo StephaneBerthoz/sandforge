@@ -129,6 +129,11 @@ const PANEL_ACTS = [
   'dataops.cleanupScan.deleteRecords_other',
   'dataops.history.purge',
   'dataops.history.purgeErasure',
+  'dataops.history.feed.purge',
+  'dataops.history.feed.purgeErasure',
+  'dataops.history.feed.purgeCommented',
+  'dataops.history.elsewhere.purge',
+  'dataops.history.elsewhere.purgeBoth',
   'dataopsEmpty.size.button',
   'dataopsEmpty.size.buttonAtLeast',
   'sync.conflictResolution.confirmDeleteOne',
@@ -471,6 +476,16 @@ test('RULE 4: nor does a guide, a README or a pipeline to copy', () => {
     [...GUIDES_TAKE_BACK_SOMETHING_ELSE.keys()].filter((said) => !used.has(said)),
     [],
   );
+});
+
+test('no guide says of what is deleted that it is deleted, then where it goes', () => {
+  // What a replacement of "go to the recycle bin" left: "Deleted lines do not are deleted: they go to".
+  const broken =
+    /\bdeleted (?:records|lines)(?: do not)? are deleted\b|\bare deleted: they go to the recycle bin (?:with|before|and)\b/gi;
+  const found = guides().flatMap(([file, text]) =>
+    [...text.replace(/\s+/g, ' ').matchAll(broken)].map(({ 0: said }) => `${file}: ${said}`),
+  );
+  assert.deepEqual(found, []);
 });
 
 test('the page of Frozen Dataset names the button and the box of a reload as the panel shows them', () => {
