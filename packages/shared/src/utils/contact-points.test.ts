@@ -31,6 +31,9 @@ describe('contactPointOf', () => {
     expect(contactPointOf('Courriel__c', 'string')).toBe('email');
     expect(contactPointOf('Tel__c', 'string')).toBe('phone');
     expect(contactPointOf('SMS_Number__c', 'string')).toBe('phone');
+    for (const name of ['WhatsApp__c', 'WhatsApp_Number__c', 'ContactWhatsApp__c', 'Whatsapp__c']) {
+      expect(contactPointOf(name, 'string'), name).toBe('phone');
+    }
     expect(contactPointOf('ToAddress', 'textarea')).toBe('email');
     expect(contactPointOf('RelationAddress', 'string')).toBe('email');
   });

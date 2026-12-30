@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { m } from 'framer-motion';
 import { Shield, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
+import { apiNameWords } from '@sandforge/shared';
 import type { ForgeGraphNode } from '../../stores/useForgeStore';
 import { cn } from '../../theme';
 import { slideUp, staggerContainer } from '../../motion/presets';
@@ -124,15 +125,8 @@ const PHONE_WORDS: ReadonlySet<string> = new Set([
  * `MobilePhone` the same answer.
  */
 function contactPointByName(apiName: string): ContactPoint | undefined {
-  const words = apiName
-    .replace(/__[a-z]+$/i, '')
-    .replace(/^[a-z0-9]+__/i, '')
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
-    .split(/[^A-Za-z0-9]+/)
-    .map((word) => word.toLowerCase());
   let kind: ContactPoint | undefined;
-  for (const word of words) {
+  for (const word of apiNameWords(apiName)) {
     if (EMAIL_WORDS.has(word) || word.endsWith('email')) kind = 'email';
     else if (PHONE_WORDS.has(word) || word.endsWith('phone')) kind = 'phone';
   }

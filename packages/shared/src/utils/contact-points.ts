@@ -88,7 +88,8 @@ const PHONE_WORDS: ReadonlySet<string> = new Set([
  * The words of an API name, lowercased: split at underscores, where a small
  * letter meets a capital and between letters and digits, with its suffix and
  * a namespace left out. `Notification_Email__c` reads "notification email",
- * `SuppliedPhone` "supplied phone", `ns__SMSNumber__c` "sms number".
+ * `SuppliedPhone` "supplied phone", `ns__SMSNumber__c` "sms number", and
+ * `WhatsApp__c` "whatsapp": its own capital split it into two words.
  * Exported for the names of people the mode `everything` reads by their words
  * (`personNameWords`).
  */
@@ -96,6 +97,7 @@ export function apiNameWords(apiName: string): string[] {
   return apiName
     .replace(/__[a-z]+$/i, '')
     .replace(/^[a-z0-9]+__/i, '')
+    .replace(/WhatsApp/g, 'Whatsapp')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .replace(/([A-Za-z])(\d)/g, '$1 $2')
