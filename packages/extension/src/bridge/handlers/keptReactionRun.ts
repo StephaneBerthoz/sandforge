@@ -101,8 +101,8 @@ export function cloneReactionRun(
     callsOpen: unanswered.length > 0,
     inputOf: async (conn, read) => {
       const input = await kept.inputOf(entry, conn, read);
-        if ('gone' in input) throw new Error(IDS_GONE);
-        return { ...input, unansweredRows: [], ...toldOfUnanswered(unanswered) };
+      if ('gone' in input) throw new Error(IDS_GONE);
+      return { ...input, unansweredRows: [], ...toldOfUnanswered(unanswered) };
     },
   };
 }
