@@ -159,6 +159,7 @@ import {
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
+import type { RunningCallsOrg } from '../sync/unansweredCalls.js';
 import { leftToThePlatformCoverage } from './manifest.js';
 import { insertionGroups, orderWithinGroup } from '../../core/common/insertionOrder.js';
 import { catalogWriteEdges } from '../forge/stages/ScopeResolver.js';
@@ -214,7 +215,7 @@ import {
   type PlaceholderPlan,
   type RequiredFieldPlan,
 } from './requiredFills.js';
-import { journalCallsOf } from './loadJournalCalls.js';
+import { journalCallsOf, updateCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';
 import { leaveOutUntypedRelation, tiesToSend, takeAsSettled } from './datasetEmailRelations.js';
 import { tasksOfTheTied } from '../../core/common/emailTaskLinks.js';
@@ -235,7 +236,14 @@ import {
   type MatchedContacts,
 } from './personContactsKept.js';
 import { PurgeKept, residualsToGo } from './purgeKept.js';
-import { asTheirLoadLeft, keepDatesMoved, keepStamps, stampsLeft } from './purgeStamps.js';
+import {
+  asTheirLoadLeft,
+  keepDatesMoved,
+  keepStamps,
+  stampsLeft,
+  asTheirLoadsLeft,
+  type AsItsLoadLeft,
+} from './purgeStamps.js';
 import {
   findByKeys as findRecordsByKeys,
   keysSharedOf,
@@ -365,6 +373,12 @@ export interface FrozenDatasetLoaderDeps {
    * doing.
    */
   serverTime?: () => Promise<string>;
+  /**
+   * How a Bulk API job is read back by its id: what an update of an earlier
+   * load no answer came for left on its records. Absent, that of a job is
+   * read as a change made since.
+   */
+  ingestJobs?: RunningCallsOrg['ingestJobs'];
   /**
    * For {@link FrozenDatasetLoader.planLoad}: the target's active validation
    * rules on the objects named, as Forge's pre-flight reads them
@@ -1073,6 +1087,8 @@ interface PurgePlan {
    * Absent for a record of a load the target did not date.
    */
   datedBy: Map<string, number>;
+  /** Per record to purge of a load with an update no answer came for, that load. */
+  updatedBy: Map<string, PreviousLoad>;
   /** The keys of this load's mapping that name a record an earlier load created. */
   carried: LoadCreatedRecords[];
   /** Per object, records of a mapping that does not say what its load created, left in place. */
@@ -2650,15 +2666,34 @@ export class FrozenDatasetLoader {
         // included. Read once some were gone, an account nobody had touched
         // was one changed since its load, and that load's removal kept it.
         const read = this.readRecords.bind(this, orgId);
+        const { serverTime, ingestJobs, orgAccess } = this.deps;
+        const asLeft = await asTheirLoadsLeft(
+          plan.datedBy,
+          plan.updatedBy,
+          {
+            query: async (soql) => {
+              const records = await orgAccess.query(orgId, soql);
+              return { totalSize: records.length, records };
+            },
+            ...(serverTime ? { serverTime } : {}),
+            ...(ingestJobs ? { ingestJobs } : {}),
+          },
+          () => this.targetClockAheadMs(),
+          () => this.runUserIdOf(orgId),
+        );
         const people = await asTheirLoadLeft(
           read,
           ACCOUNT,
           [...plan.personAccounts.values()],
-          plan.datedBy,
+          asLeft,
         );
         // Dated by what goes under them, and none of them deleted: what
         // someone changes there is told all the same.
         this.deps.look?.ahead.deletes(() => new Map([[ACCOUNT, people.size]]));
+        const user = this.runningUser.bind(this, orgId);
+        const { mappingStore, look } = this.deps;
+        const keepDates = (): Promise<void> =>
+          keepDatesMoved(mappingStore, read, ACCOUNT, people, user, look);
         try {
           // What the target's automation made for the loads replaced goes
           // around their records, as a removal's sweep goes around a load's:
@@ -2670,7 +2705,7 @@ export class FrozenDatasetLoader {
           }
           await this.purgeResiduals(
             options,
-            plan,
+            { residuals: plan.residuals, asLeft, keepDates },
             [...groupOrder].reverse(),
             purge,
             checkpoint,
@@ -2685,8 +2720,7 @@ export class FrozenDatasetLoader {
           emit(purgeLine(err instanceof FrozenLoadCancelledError ? undefined : { cause: err }));
           throw err;
         } finally {
-          const user = this.runningUser.bind(this, orgId);
-          await keepDatesMoved(this.deps.mappingStore, read, ACCOUNT, people, user, this.deps.look);
+          await keepDates();
           people.clear();
         }
         // Through its purge, the reload has judged every record of a load
@@ -4276,6 +4310,7 @@ export class FrozenDatasetLoader {
     const plan: PurgePlan = {
       residuals: new Map(),
       datedBy: new Map(),
+      updatedBy: new Map(),
       carried: [],
       leftUnrecorded: {},
       keptByThePlatform: {},
@@ -4378,6 +4413,7 @@ export class FrozenDatasetLoader {
           purgeOne(objectApiName, id);
           const dated = [lastWrite, stampOf.get(record) ?? Number.NaN].filter(Number.isFinite);
           if (dated.length > 0) plan.datedBy.set(record, Math.max(...dated));
+          if (previous.updatesSent) plan.updatedBy.set(record, previous);
         }
       }
     });
@@ -4531,7 +4567,11 @@ export class FrozenDatasetLoader {
    */
   private async purgeResiduals(
     options: FrozenLoadOptions,
-    plan: Pick<PurgePlan, 'residuals' | 'datedBy'>,
+    plan: Pick<PurgePlan, 'residuals'> & {
+      asLeft: AsItsLoadLeft;
+      /** Keeps the dates the purge moved so far on the person accounts it leaves. */
+      keepDates: () => Promise<void>;
+    },
     reverseOrder: string[],
     purge: PurgeReport,
     checkpoint: () => Promise<void>,
@@ -4599,6 +4639,8 @@ export class FrozenDatasetLoader {
             }
           });
           reached += outcomes.length;
+          // At once, as for an order below: the deletes after may last minutes.
+          await plan.keepDates();
         } else {
           // A standard price goes only once the custom prices of its product
           // have: asked for both in one call, the target refused the standard
@@ -4810,7 +4852,7 @@ export class FrozenDatasetLoader {
    */
   private async draftResiduals(
     options: FrozenLoadOptions,
-    plan: Pick<PurgePlan, 'residuals' | 'datedBy'>,
+    plan: Pick<PurgePlan, 'residuals'> & { asLeft: AsItsLoadLeft },
     drafted: DraftedResidual[],
     stop: () => Promise<void>,
   ): Promise<void> {
@@ -4837,14 +4879,13 @@ export class FrozenDatasetLoader {
         if (typeof row.Id !== 'string' || category === undefined || category === 'Draft') {
           return [];
         }
-        const datedBy = plan.datedBy.get(recordKey(row.Id)) ?? Number.NaN;
         return [
           {
             objectApiName,
             id: row.Id,
             draft,
             status: String(row.Status),
-            unchanged: epochOf(row.LastModifiedDate) <= datedBy,
+            unchanged: plan.asLeft(recordKey(row.Id), epochOf(row.LastModifiedDate)),
           },
         ];
       });
@@ -4864,7 +4905,25 @@ export class FrozenDatasetLoader {
         objectApiName,
         toDraft.map(({ id }) => ({ Id: id, Status: draft })),
       );
+      // Kept at once: a reload killed during its deletes gives no status
+      // back, and the order it left at Draft read as changed since its load,
+      // which the next reload was then refused over.
+      await this.keepWhatThePurgeLeft(options.orgId, objectApiName, toDraft);
     }
+  }
+
+  /** Keep with their loads what the purge left on those of `records` that were as their load left them. */
+  private async keepWhatThePurgeLeft(
+    orgId: string,
+    objectApiName: string,
+    records: readonly DraftedResidual[],
+  ): Promise<void> {
+    const ids = records.flatMap(({ id, unchanged }) => (unchanged ? [id] : []));
+    if (ids.length === 0) return;
+    const read = this.readRecords.bind(this, orgId);
+    const user = await this.runningUser(orgId);
+    const stamps = await stampsLeft(read, objectApiName, ids, user, this.deps.look);
+    await keepStamps(this.deps.mappingStore, stamps);
   }
 
   /**
@@ -4891,8 +4950,6 @@ export class FrozenDatasetLoader {
     purge: PurgeReport,
   ): Promise<void> {
     const writer = this.deps.restoringWriter ?? this.deps.writer;
-    const user = await this.runningUser(options.orgId);
-    const stamps: Record<string, string> = {};
     for (const objectApiName of new Set(drafted.map((record) => record.objectApiName))) {
       const records = drafted.filter((record) => record.objectApiName === objectApiName);
       const byKey = new Map(records.map((record) => [recordKey(record.id), record]));
@@ -4937,12 +4994,8 @@ export class FrozenDatasetLoader {
           leftAtDraft(purge, record, outcome?.errors.join('; ') || 'the org gave no reason');
         });
       }
-      const unchanged = inDraft.filter((record) => record.unchanged);
-      const ids = unchanged.map((record) => record.id);
-      const read = this.readRecords.bind(this, options.orgId);
-      Object.assign(stamps, await stampsLeft(read, objectApiName, ids, user, this.deps.look));
+      await this.keepWhatThePurgeLeft(options.orgId, objectApiName, inDraft);
     }
-    await keepStamps(this.deps.mappingStore, stamps);
   }
 
   /**
@@ -4957,9 +5010,12 @@ export class FrozenDatasetLoader {
     writer: FrozenDmlWriter = this.deps.writer,
     condition?: WriteCondition,
   ): Promise<OperationOutcome[]> {
-    const outcomes = condition
-      ? await writer.update(orgId, objectApiName, records, condition)
-      : await writer.update(orgId, objectApiName, records);
+    const [calls] = updateCallsOf(this.journal);
+    const outcomes = calls
+      ? await writer.update(orgId, objectApiName, records, condition, calls)
+      : condition
+        ? await writer.update(orgId, objectApiName, records, condition)
+        : await writer.update(orgId, objectApiName, records);
     this.lockResent?.updated(objectApiName, outcomes);
     return outcomes;
   }

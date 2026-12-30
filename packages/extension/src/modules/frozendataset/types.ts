@@ -19,6 +19,7 @@
 
 import type {
   ForgeLastModified,
+  ForgeUpdateSent,
   ForgeWrittenBetween,
   FrozenArchivedActivities,
   FrozenExclusionCost,
@@ -28,6 +29,7 @@ import type {
 import type { GivenRecordType } from '../../core/metadata/recordTypeGiven.js';
 import type { RecordTypeNameParts } from '../../core/metadata/recordTypeNames.js';
 import type { RowsLeftOut } from '../../core/common/platformRecords.js';
+import type { UpdateCallKept } from '../sync/updateCalls.js';
 import type { JournalCall } from './loadOpenCalls.js';
 import type { OpenCalls } from './SasReferenceIdMappingStore.js';
 
@@ -406,6 +408,10 @@ export interface PreviousLoad {
    * dates a load the target did not date by.
    */
   endedAt?: string;
+  /** The updates the load had no answer of: what one of them left is as the load left it. */
+  updatesSent?: ForgeUpdateSent[];
+  /** The user the load wrote as; undefined when the file does not say. */
+  runUserId?: string;
   /**
    * What earlier removals of the load, or reloads that did not delete them,
    * left on its records, by record id: the `LastModifiedDate` the org left on
@@ -429,7 +435,7 @@ export interface PreviousLoad {
  * it goes once the mapping of a load holds it.
  *
  * A line per batch the target answered: the records it created, by their key,
- * with their id in the target — ids and keys alone, as the mapping holds.
+ * with their id in the target — ids and keys, as the mapping holds.
  * Appended as each batch answers and never held: what the load keeps in
  * memory is what it keeps anyway.
  *
@@ -488,6 +494,17 @@ export interface LoadJournal {
    * Never throws, as {@link created}.
    */
   changedBefore?(found: ForgeLastModified): void;
+  /**
+   * An update of `records` is about to go: kept until its answer, with a
+   * digest of the values it sends and none of them, so that what it left, on
+   * a load killed during it, is told from what someone changed since. Nothing
+   * before the load's first insert: what a reload's purge writes to is of the
+   * loads before it. A line the sas refuses holds back no update.
+   */
+  updating?(
+    objectApiName: string,
+    records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  ): UpdateCallKept | undefined;
   /** The calls of the load no answer has come for so far, a Bulk API job among them: each may have written. */
   unanswered(): JournalCall[];
   /** Waits for what was appended to be written; says why some could not be, once. */

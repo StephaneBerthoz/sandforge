@@ -52,6 +52,26 @@ describe('createBulkDmlWriter', () => {
     );
   });
 
+  it('hands the writer what the load tells of the calls of one update, beside its own hooks', async () => {
+    const writer = writerAnswering(async () => []);
+    const calls: WriterCalls = { sending: () => undefined, answered: () => undefined };
+
+    await createBulkDmlWriter(writer).update(
+      '00D-any',
+      'Contact',
+      [{ Id: '003x' }],
+      undefined,
+      calls,
+    );
+
+    expect(writer.update).toHaveBeenCalledWith(
+      'Contact',
+      [{ Id: '003x' }],
+      DEFAULT_FROZEN_LOAD_BATCH_SIZE,
+      { calls },
+    );
+  });
+
   it('answers a write the cancel aborted with nothing written, for the loader to stop at its next check', async () => {
     // Raised through the loader, the cancel ended the load as a failure
     // before the mapping of what it had written was kept.

@@ -31,6 +31,7 @@ import type {
   SyncObjectResult,
 } from '@sandforge/shared';
 import type { CallLine } from '../../core/engine/callLines.js';
+import type { WriterCalls } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import type { UnmatchedWrites } from '../sync/unmatchedWrites.js';
 import type { SafetyTier } from '../../core/precheck/ProductionGuard.js';
@@ -215,12 +216,16 @@ export interface FrozenDmlWriter {
       broken(rows: number): void;
     },
   ): Promise<OperationOutcome[]>;
-  /** @param condition - What the records were read to hold: the org refuses alone one changed since. */
+  /**
+   * @param condition - What the records were read to hold: the org refuses alone one changed since.
+   * @param calls - Told of each call of the update as it goes and as it answers.
+   */
   update(
     orgId: string,
     objectApiName: string,
     records: Array<Record<string, unknown>>,
     condition?: WriteCondition,
+    calls?: WriterCalls,
   ): Promise<OperationOutcome[]>;
   delete(orgId: string, objectApiName: string, recordIds: string[]): Promise<OperationOutcome[]>;
 }

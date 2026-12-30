@@ -379,6 +379,8 @@ export interface UpdateOptions {
    * the target refuses alone one changed since. A Bulk API job takes none.
    */
   condition?: WriteCondition;
+  /** Told of the calls of this one update, beside the writer's own hooks. */
+  calls?: WriterCalls;
 }
 
 /** One call that deletes records: what the org answered of each, in their order. */
@@ -1178,9 +1180,10 @@ export class BulkDataWriter {
     objectName: string,
     records: Record<string, unknown>[],
     batchSize: number,
-    { sendOnce: once = false, leaves, condition: given }: UpdateOptions,
+    { sendOnce: once = false, leaves, calls: told, condition: given }: UpdateOptions,
   ): Promise<OperationOutcome[]> {
-    const calls = leaves && this.deps.calls ? { ...this.deps.calls, leaves } : this.deps.calls;
+    const own = leaves && this.deps.calls ? { ...this.deps.calls, leaves } : this.deps.calls;
+    const calls = bothCalls(own, told);
     const update = (batch: Record<string, unknown>[], condition = given) =>
       (this.deps.outOfFeed?.update(objectName, batch, condition && { condition }) ??
         this.deps.connection

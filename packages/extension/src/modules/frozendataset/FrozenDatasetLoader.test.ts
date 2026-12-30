@@ -6229,9 +6229,14 @@ describe('FrozenDatasetLoader — a load that fails part way', () => {
     const error = await failureOf(new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset)));
 
     expect(error).toBeInstanceOf(FrozenLoadFailedError);
-    expect(writer.update).toHaveBeenCalledWith('00D-target', 'Order', [
-      { Id: '801000000000001', Status: 'ST002' },
-    ]);
+    expect(writer.update).toHaveBeenCalledWith(
+      '00D-target',
+      'Order',
+      [{ Id: '801000000000001', Status: 'ST002' }],
+      undefined,
+      // Told of its calls: the load's journal keeps it while it is out.
+      expect.objectContaining({ sending: expect.any(Function) }),
+    );
     expect((await recordedLoads(deps.sasDir))[0].created).toEqual([
       { objectApiName: 'Order', referenceIds: ['Order-000001'] },
       { objectApiName: 'OrderItem', referenceIds: ['OrderItem-000001'] },
@@ -7248,6 +7253,61 @@ describe('FrozenDatasetLoader — the orders a reload set to Draft for deletes t
       ]);
     });
 
+    describe('killed as it gave its order its status', () => {
+      /** The journal of that load: its order and item in, the update sent and never answered. */
+      async function killedAtItsStatus(sasDir: string): Promise<void> {
+        let at = Date.parse('2026-09-23T10:00:00.000Z');
+        const journal = new SasReferenceIdMappingStore(sasDir, {
+          guard: new SasPathGuard(repoRoot),
+          now: () => new Date((at += 1_000)),
+        }).journal(new Date('2026-09-23T10:00:00.000Z'));
+        journal.writtenAs(USER);
+        await journal.sending('Order', 1);
+        journal.created('Order', [['Order-000001', ORDER]]);
+        journal.created('OrderItem', [['OrderItem-000001', ITEM]]);
+        await journal.updating?.('Order', [{ Id: ORDER, Status: 'ST002' }])?.line;
+        await journal.close();
+      }
+      /** The target ends that update well after the last line of the load. */
+      const activatedAfter = (target: OrderTarget, by = USER): void => {
+        Object.assign(target.row('Order', ORDER) ?? {}, {
+          LastModifiedDate: '2026-09-23T10:00:40.000+0000',
+          LastModifiedById: by,
+        });
+      };
+
+      it('stamps what it gave back of that order, and the removal of that load takes it', async () => {
+        const target = new OrderTarget();
+        activatedAfter(target);
+        const sasDir = makeTmpDir();
+        await killedAtItsStatus(sasDir);
+
+        await reloadCancelledAtTheDraft(target, sasDir, { serverTime: async () => target.now() });
+
+        expect(target.row('Order', ORDER)?.Status).toBe('ST002');
+        const [load] = await recordedLoads(sasDir);
+        expect(load.removalStamps).toEqual({
+          [ORDER]: target.row('Order', ORDER)?.LastModifiedDate,
+        });
+        expect(await removeNextLoad(sasDir, target)).toEqual([
+          'OrderItem: 1 deleted, 0 kept changed, 0 kept for nothing, 0 refused',
+          'Order: 1 deleted, 0 kept changed, 0 kept for nothing, 0 refused',
+        ]);
+      });
+
+      it('stamps nothing of it once a colleague was the last to change it', async () => {
+        const target = new OrderTarget();
+        activatedAfter(target, COLLEAGUE);
+        const sasDir = makeTmpDir();
+        await killedAtItsStatus(sasDir);
+
+        await reloadCancelledAtTheDraft(target, sasDir, { serverTime: async () => target.now() });
+
+        const [load] = await recordedLoads(sasDir);
+        expect(load.removalStamps).toEqual({});
+      });
+    });
+
     it('stamps no order someone changed since that load', async () => {
       const target = new OrderTarget();
       Object.assign(target.row('Order', ORDER) ?? {}, {
@@ -7283,6 +7343,43 @@ describe('FrozenDatasetLoader — the orders a reload set to Draft for deletes t
     });
   });
 
+  it('keeps at once what it left on an order it set to Draft: killed during its deletes, it leaves that order to the removal of its load', async () => {
+    // Kept once the purge had given the status back, a reload killed before
+    // that left an order at Draft its load's removal kept as changed since,
+    // and over which the next reload was refused.
+    const target = new OrderTarget();
+    const sasDir = makeTmpDir();
+    await orderLoaded(sasDir);
+    const dataset = makeAccountContactDataset();
+    let deleting!: () => void;
+    const killed = new Promise<void>((resolve) => {
+      deleting = resolve;
+    });
+    const deps = makeDeps({
+      dataset,
+      sasDir,
+      writer: {
+        ...target.writer(),
+        // Never answered, and nothing of the load runs after it.
+        delete: () => {
+          deleting();
+          return new Promise(() => undefined);
+        },
+      },
+      queryImpl: async (_org, soql) => target.select(soql),
+      userId: USER,
+    });
+
+    void new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset, { reload: true }));
+    await killed;
+
+    expect(target.row('Order', ORDER)?.Status).toBe('ST001');
+    expect(await removeNextLoad(sasDir, target)).toEqual([
+      'OrderItem: 1 deleted, 0 kept changed, 0 kept for nothing, 0 refused',
+      'Order: 1 deleted, 0 kept changed, 0 kept for nothing, 0 refused',
+    ]);
+  });
+
   it('stamps no order a colleague edits between its status given back and the stamp read', async () => {
     // Read by its date alone, the colleague's edit was kept as the reload's
     // doing, and the removal of the load deleted the order it was made on.
@@ -7302,7 +7399,10 @@ describe('FrozenDatasetLoader — the orders a reload set to Draft for deletes t
     expect(target.row('Order', ORDER)?.Status).toBe('ST002');
     const loads = await recordedLoads(sasDir);
     expect(loads).toHaveLength(1);
-    expect(loads[0].removalStamps).toEqual({});
+    // The stamp is what its Draft left on it, before the edit.
+    expect(Date.parse(loads[0].removalStamps[ORDER] ?? '')).toBeLessThan(
+      Date.parse(String(target.row('Order', ORDER)?.LastModifiedDate)),
+    );
     expect(await removeNextLoad(sasDir, target)).toEqual([
       'OrderItem: 0 deleted, 0 kept changed, 1 kept for Order, 0 refused',
       'Order: 0 deleted, 1 kept changed, 0 kept for nothing, 0 refused',

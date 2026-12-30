@@ -107,6 +107,28 @@ describe('the updates a run keeps in its journal while they are out', () => {
     expect(read().unanswered).toEqual({});
   });
 
+  it('tell a status given back as any other value, dated by the clock given, for a journal with no line of its own for it', () => {
+    const lines: string[] = [];
+    const updates = new UpdatesKept((line) => void lines.push(line), {
+      statusesToo: true,
+      now: () => new Date('2026-10-13T10:00:04.000Z'),
+    });
+    updates.goes('1', 'Order', [{ Id: id(1), Status: 'Activated' }]);
+
+    expect(updates.unanswered).toEqual({
+      updatesSent: [
+        {
+          objectApiName: 'Order',
+          at: '2026-10-13T10:00:04.000Z',
+          rows: [{ fields: ['Status'], records: [[id(1), expect.any(String)]] }],
+        },
+      ],
+    });
+    const said = new UpdatesSentRead();
+    for (const line of lines) said.take(line);
+    expect(said.unanswered).toEqual(updates.unanswered);
+  });
+
   it('are read past a line cut as it was written', () => {
     const { updates, lines, read } = kept();
     updates.goes('0.1', 'Contact', [{ Id: id(1), ReportsToId: id(3) }]);

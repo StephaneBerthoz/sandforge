@@ -14,9 +14,10 @@
  * never in globalState, which VS Code writes whole on every change: a seed of
  * fifty thousand records keeps fifty thousand ids. They were kept in memory,
  * for the window's life: a seed written into an org, then the window reloaded,
- * could no longer be taken back from the panel. Ids and dates alone, never a
- * value of a record: the rows of a call that never answered are known by
- * keyed prints, kept apart until it is settled (`core/common/callPrints.ts`).
+ * could no longer be taken back from the panel. Ids and dates, and digests of
+ * what it writes again on its records, never a value of a record: the rows of
+ * a call that never answered are known by keyed prints, kept apart until it is
+ * settled (`core/common/callPrints.ts`).
  *
  * Written as the run writes, each insert's ids as soon as the org answers it
  * (`recorder`), as a Sync run's are: the file was written once the run ended,

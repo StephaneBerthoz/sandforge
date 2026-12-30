@@ -393,11 +393,11 @@ test('the FAQ says what SandForge keeps on the machine, where the code keeps it'
   );
   for (const [claim, what] of [
     [
-      '`sync-runs/`, `seed-runs/` and `autopilot-runs/` beside them, ids and dates only, readable by your user alone',
+      '`sync-runs/`, `seed-runs/` and `autopilot-runs/` beside them, ids and dates, and digests of what a seed writes again, never a value, readable by your user alone',
       'the command line’s run files',
     ],
     [
-      'in `sync-links/`, ids and dates only, readable by your user alone',
+      'in `sync-links/`, ids and dates, and digests of what a seed writes again, never a value, readable by your user alone',
       'the panel’s run files and links',
     ],
     ['counts and dates only, readable by your user alone', 'the notes of the storage gates'],

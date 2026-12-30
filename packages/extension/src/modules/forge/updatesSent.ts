@@ -147,13 +147,31 @@ export interface UpdateKept {
   answered(last?: string): void;
 }
 
+/** How a run's journal keeps its updates. */
+export interface UpdatesKeptAs {
+  /**
+   * Set for a journal that has no line of its own for the statuses a run gives
+   * back: each is told by its value, as any other field.
+   */
+  statusesToo?: true;
+  /** The clock its lines are dated by. */
+  now?: () => Date;
+}
+
 /** The updates of a run its journal keeps while they are out, and those no answer closed. */
 export class UpdatesKept {
   private readonly open = new Map<string, ForgeUpdateSent>();
   private readonly statuses = new Map<string, ForgeStatusSent[]>();
 
   /** @param write - Adds a line to the journal; `now`, on the disk before it returns. */
-  constructor(private readonly write: (line: string, now: boolean) => void) {}
+  constructor(
+    private readonly write: (line: string, now: boolean) => void,
+    private readonly as: UpdatesKeptAs = {},
+  ) {}
+
+  private at(): string {
+    return (this.as.now?.() ?? new Date()).toISOString();
+  }
 
   /**
    * An update is about to go, `call` naming it in the journal. Of one that
@@ -162,13 +180,14 @@ export class UpdatesKept {
    */
   goes(call: string, objectApiName: string, records: readonly Row[]): UpdateKept {
     const rows = nameSchema.safeParse(objectApiName).success
-      ? updateRowsOf(records.filter((row) => !givesItsStatusBack(row)))
+      ? updateRowsOf(records.filter((row) => this.as.statusesToo || !givesItsStatusBack(row)))
       : [];
     const say = (now: boolean, ...what: unknown[]): void =>
       this.write(JSON.stringify([UPDATING_TAG, call, ...what]), now);
-    const update: ForgeUpdateSent = { objectApiName, rows, at: new Date().toISOString() };
+    const update: ForgeUpdateSent = { objectApiName, rows, at: this.at() };
     const told = rows.length > 0;
-    this.statuses.set(call, statusesOf(objectApiName, records, update.at));
+    if (!this.as.statusesToo)
+      this.statuses.set(call, statusesOf(objectApiName, records, update.at));
     if (told) {
       this.open.set(call, update);
       say(
@@ -180,7 +199,7 @@ export class UpdatesKept {
     }
     return {
       again: () => {
-        update.lastAt = new Date().toISOString();
+        update.lastAt = this.at();
         if (told) say(true, update.lastAt);
       },
       opened: (job) => {
@@ -191,7 +210,7 @@ export class UpdatesKept {
         this.open.delete(call);
         this.statuses.delete(call);
         const wrote = told && last !== undefined ? [objectApiName, last] : [];
-        say(false, ANSWERED, new Date().toISOString(), ...wrote);
+        say(false, ANSWERED, this.at(), ...wrote);
       },
     };
   }

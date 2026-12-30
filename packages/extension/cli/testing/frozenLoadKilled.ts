@@ -6,14 +6,16 @@
  * job does between a call's line and its answer. The `finally` a SIGKILL skips
  * never runs, nor does anything after the call.
  *
- *   node --import tsx frozenLoadKilled.ts <sas dir> <n>|create|close|break
+ *   node --import tsx frozenLoadKilled.ts <sas dir> <n>|create|close|break|update
  *
  * The dataset is an account and three contacts, two rows a call: the
  * account's call, then two of contacts. `create` and `close` load 201
  * contacts, past the Bulk API threshold, and kill the process as their job is
  * created, or once the org opened it, as it is closed. `break` kills nothing:
  * the connection of the second call drops once it is out, and the load goes
- * on to its end. Nothing of an org is reached.
+ * on to its end. `update` has the first contact report to the second, and
+ * kills the process as that lookup is filled in, once both are in. Nothing of
+ * an org is reached.
  */
 
 import type { Connection } from 'jsforce';
@@ -35,8 +37,8 @@ const KILLED_LOAD_ORG = 'org-dev';
 const KILLED_LOAD_JOB = '750000000000001AAA';
 
 const [sasDir, killAt] = process.argv.slice(2);
-if (sasDir === undefined || !/^(\d+|create|close|break)$/.test(killAt ?? '')) {
-  process.stderr.write('usage: frozenLoadKilled.ts <sas dir> <n>|create|close|break\n');
+if (sasDir === undefined || !/^(\d+|create|close|break|update)$/.test(killAt ?? '')) {
+  process.stderr.write('usage: frozenLoadKilled.ts <sas dir> <n>|create|close|break|update\n');
   process.exit(2);
 }
 const CONTACTS = killAt === 'create' || killAt === 'close' ? 201 : 3;
@@ -52,7 +54,11 @@ const dataset: FrozenDataset = {
       objectApiName: 'Contact',
       records: Array.from({ length: CONTACTS }, (_, n) => ({
         referenceId: `Contact-${String(n + 1).padStart(6, '0')}`,
-        fields: { LastName: `Doe ${n + 1}`, AccountId: 'Account-000001' },
+        fields: {
+          LastName: `Doe ${n + 1}`,
+          AccountId: 'Account-000001',
+          ...(killAt === 'update' && n === 0 ? { ReportsToId: 'Contact-000002' } : {}),
+        },
       })),
     },
   ],
@@ -76,6 +82,14 @@ const describes = {
         nillable: true,
         referenceTo: ['Account'],
       },
+      {
+        name: 'ReportsToId',
+        type: 'reference',
+        createable: true,
+        updateable: true,
+        nillable: true,
+        referenceTo: ['Contact'],
+      },
     ],
   },
 } as unknown as Record<string, TargetObjectDescribe>;
@@ -97,6 +111,10 @@ const connection = {
           id: `${prefix}${String(calls * 10 + i).padStart(12, '0')}AAA`,
         })),
       );
+    },
+    update: () => {
+      process.kill(process.pid, 'SIGKILL');
+      return Promise.resolve([]);
     },
   }),
   bulk2: {

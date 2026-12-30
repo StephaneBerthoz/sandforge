@@ -10,6 +10,7 @@ import {
   refuseOnEarlierLoadOpen,
 } from '../src/modules/frozendataset/earlierLoadOpen.js';
 import { readLoadJobs } from '../src/modules/frozendataset/loadJobs.js';
+import { updateRowsOf } from '../src/modules/forge/updatesSent.js';
 
 /**
  * A Frozen load killed outright as one of its calls goes, in a process of its
@@ -37,7 +38,7 @@ const JOB = '750000000000001AAA';
 
 /** The child's load into a sas of its own, killed at `gesture`, its `n`-th call: how it ended, and the sas. */
 function killedAt(
-  gesture: number | 'create' | 'close' | 'break',
+  gesture: number | 'create' | 'close' | 'break' | 'update',
 ): Promise<{ code: number | null; sasDir: string; stderr: string }> {
   const sasDir = mkdtempSync(join(tmpdir(), 'sandforge-frozen-killed-'));
   dirs.push(sasDir);
@@ -126,6 +127,31 @@ describe('a Frozen load killed as a call goes', () => {
     // Its account is named all the same, for a removal to take.
     const [load] = await store.recordedLoads();
     expect(load?.created).toEqual([{ objectApiName: 'Account', referenceIds: ['Account-000001'] }]);
+  });
+});
+
+describe('a Frozen load killed as it filled in a lookup of its records', () => {
+  it('leaves its journal naming what it was sending them, for its removal to know them by', async () => {
+    const { code, sasDir, stderr } = await killedAt('update');
+
+    expect(code).not.toBe(0);
+    expect(stderr).not.toContain('Error');
+    const store = new SasReferenceIdMappingStore(sasDir, { orgId: ORG });
+    const [load] = await store.recordedLoads();
+    const contacts = load?.created?.find((object) => object.objectApiName === 'Contact');
+    expect(contacts?.referenceIds).toHaveLength(3);
+    const [first, second] = ['Contact-000001', 'Contact-000002'].map((key) =>
+      load?.mapping.get(key),
+    );
+    expect(load?.updatesSent).toEqual([
+      {
+        objectApiName: 'Contact',
+        at: expect.any(String),
+        rows: updateRowsOf([{ Id: first, ReportsToId: second }]),
+      },
+    ]);
+    // It made no record no answer names: no load after it is refused for it.
+    await expect(store.stoppedCalls()).resolves.toEqual([]);
   });
 });
 

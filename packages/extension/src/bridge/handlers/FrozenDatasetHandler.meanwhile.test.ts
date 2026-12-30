@@ -1,6 +1,7 @@
 /**
  * The removal of a Frozen load, its preview and the reload that replaces it,
- * when someone else changed the load's records while it was still writing.
+ * when someone else changed the load's records while it was still writing, or
+ * the load was killed as it filled in their lookups.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
@@ -22,6 +23,7 @@ import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
 import { inItsOwnRun } from '../../core/engine/runStop.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { updateRowsOf } from '../../modules/forge/updatesSent.js';
 import { SasReferenceIdMappingStore } from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import {
@@ -402,6 +404,86 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
     if (!answer) throw new Error(JSON.stringify(lastOf('frozen:remove:preview:error')));
     return answer.preview;
   };
+
+  describe('killed as it filled in whom its contacts report to', () => {
+    /** The last line of its journal that names a record it created. */
+    const LAST_LINE = at('10:03:00');
+    const killed = { targetOrgId: TARGET_ORG, loadedAt: LAST_LINE };
+    /** Four contacts, sent to report to the last one five seconds after it. */
+    const SENT = CONTACTS.slice(0, 4).map((Id) => ({ Id, ReportsToId: CONTACTS[5] }));
+
+    beforeEach(() => {
+      for (const file of fs.readdirSync(sasDir)) fs.rmSync(path.join(sasDir, file));
+      const created = (prefix: string, ids: string[]) =>
+        ids.map((record, i) => [`${prefix}-${String(i + 1).padStart(6, '0')}`, record]);
+      const lines = [
+        // A process that is not running.
+        { journal: { startedAt: LOAD_STARTED, pid: 2_147_483_646, runUserId: MEMORY_ORG_USER } },
+        { at: at('10:00:59'), object: 'Account', sending: 3 },
+        { at: at('10:01:00'), object: 'Account', created: created('Account', ACCOUNTS) },
+        { at: at('10:02:59'), object: 'Contact', sending: 6 },
+        { at: LAST_LINE, object: 'Contact', created: created('Contact', CONTACTS) },
+        [
+          'updating',
+          '1',
+          'Contact',
+          at('10:03:05'),
+          updateRowsOf(SENT).map(({ fields, records }) => [fields, records]),
+        ],
+      ];
+      fs.writeFileSync(
+        path.join(
+          sasDir,
+          `referenceid-mapping.${TARGET_ORG}.load-${Date.parse(LOAD_STARTED)}.ndjson`,
+        ),
+        lines.map((line) => `${JSON.stringify(line)}\n`).join(''),
+      );
+      // The org ended it well after that line, whatever became of the load.
+      for (const { Id, ...sent } of SENT) {
+        org.edit('Contact', Id, sent, MEMORY_ORG_USER);
+        org.touch('Contact', Id, at('10:03:20'));
+      }
+    });
+
+    it('takes them with their accounts, as its preview says', async () => {
+      const read = await preview(killed);
+      expect(of(read, 'Contact')).toMatchObject({ toDelete: 6, changedSince: 0, keptChanged: 0 });
+      expect(of(read, 'Account')).toMatchObject({ toDelete: 3, keptDependents: 0 });
+      expect(org.deletes).toEqual([]);
+
+      const result = await remove(killed);
+
+      expect(result.status).toBe('success');
+      expect(of(result, 'Contact')).toMatchObject({ deleted: 6, keptChanged: 0 });
+      expect(org.all('Contact')).toEqual([]);
+      expect(org.all('Account')).toEqual([]);
+    });
+
+    it('keeps the one given another value, the one someone else changed and the one changed again later', async () => {
+      const [another, colleagues, again] = CONTACTS;
+      org.edit('Contact', another, { ReportsToId: CONTACTS[4] }, MEMORY_ORG_USER);
+      org.touch('Contact', another, at('10:03:20'));
+      changed('Contact', colleagues, '10:03:20', COLLEAGUE);
+      changed('Contact', again, '10:03:50', MEMORY_ORG_USER);
+
+      const kept = { keptChanged: 3 };
+      expect(of(await preview(killed), 'Contact')).toMatchObject({ toDelete: 3, ...kept });
+      const result = await remove(killed);
+
+      expect(result.status).toBe('partial');
+      expect(of(result, 'Contact')).toMatchObject({ deleted: 3, ...kept });
+      expect(org.all('Contact').map((row) => row.Id)).toEqual([another, colleagues, again]);
+      expect(org.all('Account')).toHaveLength(3);
+    });
+
+    it('is replaced by a reload, refused for none of them', async () => {
+      await handler.handle(buildMsg('frozen:load', { targetOrgId: TARGET_ORG, reload: true }));
+
+      expect(lastOf<{ code: string }>('frozen:load:error')?.code).not.toBe(
+        'REPLACE_LEAVES_RECORDS',
+      );
+    });
+  });
 
   it('says in the preview what the removal then keeps, and what it keeps for it', async () => {
     changed('Contact', CONTACTS[0], '10:04:00', COLLEAGUE);

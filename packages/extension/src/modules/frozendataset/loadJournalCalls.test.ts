@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { journalCallsOf } from './loadJournalCalls.js';
+import { describe, expect, it, vi } from 'vitest';
+import { journalCallsOf, updateCallsOf } from './loadJournalCalls.js';
 import type { LoadJournal } from './types.js';
 
 /** A journal that keeps what it is told, in order. */
@@ -125,5 +125,26 @@ describe('journalCallsOf', () => {
       onUnanswered.broken(2);
       onAnswered(0, []);
     }).not.toThrow();
+  });
+});
+
+describe('updateCallsOf', () => {
+  it('keeps each update in the journal from before it goes until it answers', async () => {
+    const rows = [{ Id: '003000000000001AAA', AccountId: '001000000000001AAA' }];
+    const answered = vi.fn();
+    const line = Promise.resolve();
+    const updating = vi.fn(() => ({ line, again: vi.fn(), opened: vi.fn(), answered }));
+    const [calls] = updateCallsOf({ ...journalTold(), updating });
+
+    await calls?.before?.('Contact', 'update', rows);
+    expect(calls?.sending('Contact', 'update', 1)).toBe(line);
+    expect(updating).toHaveBeenCalledWith('Contact', rows);
+    calls?.answered('Contact', 'update', []);
+    expect(answered).toHaveBeenCalledTimes(1);
+  });
+
+  it('is no hook without a journal, nor with one that keeps no update', () => {
+    expect(updateCallsOf(undefined)).toEqual([]);
+    expect(updateCallsOf(journalTold())).toEqual([]);
   });
 });

@@ -49,6 +49,7 @@ export function removalSpanOf(
   | 'runRecordedAt'
   | 'endedByItsWrites'
   | 'writtenUntil'
+  | 'updatesSent'
   | 'removalStamps'
   | 'removalSpans'
   | 'runUserId'
@@ -74,6 +75,8 @@ export function removalSpanOf(
         }),
     // A Bulk API job of the load read back since wrote on until the org ended it.
     ...(load.jobEndedAt ? { writtenUntil: new Date(load.jobEndedAt) } : {}),
+    // Killed as it filled in its lookups, a load left them to the target to end.
+    ...(load.updatesSent ? { updatesSent: load.updatesSent } : {}),
     removalStamps: load.removalStamps,
     removalSpans: load.removalSpans,
     ...(load.runUserId ? { runUserId: load.runUserId } : {}),

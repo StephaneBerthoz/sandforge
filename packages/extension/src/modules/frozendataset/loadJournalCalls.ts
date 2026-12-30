@@ -10,7 +10,9 @@
  */
 
 import type { OperationOutcome } from '../sync/DataSync.js';
+import type { WriterCalls } from '../sync/BulkDataWriter.js';
 import type { UnmatchedWrites } from '../sync/unmatchedWrites.js';
+import { updateCallsKept } from '../sync/updateCalls.js';
 import type { LoadJournal } from './types.js';
 
 /**
@@ -80,4 +82,14 @@ export function journalCallsOf(
       broken: (count) => journal?.broken(objectApiName, count),
     },
   ];
+}
+
+/**
+ * The hooks that keep in the load's journal each call of an update while it
+ * is out (`LoadJournal.updating`), as the only argument they are: nothing
+ * without a journal that keeps them.
+ */
+export function updateCallsOf(journal: LoadJournal | undefined): [calls?: WriterCalls] {
+  if (!journal?.updating) return [];
+  return [updateCallsKept((objectApiName, records) => journal.updating?.(objectApiName, records))];
 }

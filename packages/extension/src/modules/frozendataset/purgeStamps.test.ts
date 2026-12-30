@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { asTheirLoadLeft, keepDatesMoved, keepStamps, stampsLeft } from './purgeStamps.js';
+import { updateRowsOf } from '../forge/updatesSent.js';
+import {
+  asTheirLoadLeft,
+  asTheirLoadsLeft,
+  keepDatesMoved,
+  keepStamps,
+  stampsLeft,
+} from './purgeStamps.js';
+import type { PreviousLoad } from './types.js';
 
 const FIRST = '001000000000001AAA';
 const SECOND = '001000000000002AAA';
@@ -14,7 +22,7 @@ const failing = async (): Promise<never> => {
 };
 
 describe('asTheirLoadLeft', () => {
-  const datedBy = new Map([FIRST, SECOND].map((id) => [id.slice(0, 15), Date.parse(LOADED)]));
+  const datedBy = (_key: string, modified: number): boolean => modified <= Date.parse(LOADED);
 
   it('tells the records modified no later than their load from those changed since', async () => {
     const read = answering(
@@ -30,11 +38,78 @@ describe('asTheirLoadLeft', () => {
   it('tells none of a load the target did not date, nor when the read fails, and reads nothing for none', async () => {
     const read = answering({ Id: FIRST, LastModifiedDate: LOADED });
     const none = new Map();
-    expect(await asTheirLoadLeft(read, 'Account', [FIRST], new Map())).toEqual(none);
+    expect(await asTheirLoadLeft(read, 'Account', [FIRST], () => false)).toEqual(none);
     expect(await asTheirLoadLeft(failing, 'Account', [FIRST], datedBy)).toEqual(none);
     read.mockClear();
     expect(await asTheirLoadLeft(read, 'Account', [], datedBy)).toEqual(none);
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe('asTheirLoadsLeft', () => {
+  const key = (id: string): string => id.slice(0, 15);
+  /** A load killed as it gave its order a status back, ten minutes after its last line. */
+  const load = (more: Partial<PreviousLoad> = {}): PreviousLoad => ({
+    mapping: new Map([['Order-000001', FIRST]]),
+    runUserId: `${USER}AAA`,
+    updatesSent: [
+      {
+        objectApiName: 'Order',
+        at: '2026-11-03T09:09:58.000Z',
+        rows: updateRowsOf([{ Id: FIRST, Status: 'Activated' }]),
+      },
+    ],
+    ...more,
+  });
+  const order = (more: Record<string, unknown> = {}) => ({
+    Id: FIRST,
+    Status: 'Activated',
+    LastModifiedDate: LATER,
+    LastModifiedById: `${USER}AAA`,
+    ...more,
+  });
+  const asked = async (
+    row: Record<string, unknown>,
+    of = load(),
+    user = async (): Promise<string | undefined> => undefined,
+  ) => {
+    const query = vi.fn(async () => ({ totalSize: 1, records: [row] }));
+    const asLeft = await asTheirLoadsLeft(
+      new Map([[key(FIRST), Date.parse(LOADED)]]),
+      new Map([[key(FIRST), of]]),
+      { query },
+      async () => 0,
+      user,
+    );
+    return asLeft(key(FIRST), Date.parse(LATER));
+  };
+
+  it('takes what an update no answer came for left on a record for its load’s, and nothing anyone changed', async () => {
+    expect(await asked(order())).toBe(true);
+    // Its status changed since, or its last change someone else's.
+    expect(await asked(order({ Status: 'Cancelled' }))).toBe(false);
+    expect(await asked(order({ LastModifiedById: '005000000000002AAA' }))).toBe(false);
+  });
+
+  it('reads a load that does not say whom it wrote as by the reload’s own user, and none when that is not told', async () => {
+    const untold = load({ runUserId: undefined });
+    expect(await asked(order(), untold, async () => USER)).toBe(true);
+    expect(await asked(order(), untold)).toBe(false);
+  });
+
+  it('asks the org nothing, not its clock either, where every update was answered', async () => {
+    const query = vi.fn();
+    const ahead = vi.fn(async () => 0);
+    const datedBy = new Map([[key(FIRST), Date.parse(LOADED)]]);
+
+    const asLeft = await asTheirLoadsLeft(datedBy, new Map(), { query }, ahead, ahead as never);
+
+    expect(asLeft(key(FIRST), Date.parse(LOADED))).toBe(true);
+    expect(asLeft(key(FIRST), Date.parse(LATER))).toBe(false);
+    // A record no load dated is as none left it.
+    expect(asLeft(key(SECOND), Date.parse(LOADED))).toBe(false);
+    expect(query).not.toHaveBeenCalled();
+    expect(ahead).not.toHaveBeenCalled();
   });
 });
 

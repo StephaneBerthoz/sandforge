@@ -31,6 +31,9 @@
  * the rows of a call that never answers beside the journal (`loadCallPrints`):
  * a load killed as its first call went, which names no record, is taken back by
  * them ({@link SasReferenceIdMappingStore.loadsToTakeBack}).
+ * Each update of what it wrote is written down as well, a digest of its values
+ * and never one of them: the records of the update it was killed during are
+ * told from those someone changed since (`updatesSent`).
  */
 
 import * as fs from 'node:fs/promises';
@@ -40,6 +43,7 @@ import type {
   ForgeLastModified,
   ForgeRemovalSpan,
   ForgeUndoMark,
+  ForgeUpdateSent,
   ForgeWrittenBetween,
 } from '@sandforge/shared';
 import { LoadLineRefusedError } from '../../core/engine/callLines.js';
@@ -52,6 +56,7 @@ import {
 import { ChangedAsItWrote } from '../../core/engine/changedAsItWrote.js';
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { SWEEP_MADE_PER_OBJECT } from '../forge/ForgeRemovalPlanStore.js';
+import { UpdatesKept, UpdatesSentRead, unansweredShape } from '../forge/updatesSent.js';
 import { CallsOut } from '../sync/callsOut.js';
 import { CallPrintsOfRun, type WithCallPrints } from '../../core/common/callPrints.js';
 import { readClock, type ClockReading } from '../sync/clockReadings.js';
@@ -271,8 +276,9 @@ function readJournal(text: string): JournalRead | undefined {
   const clock: ClockReading[] = [];
   const theirs = new ChangedAsItWrote();
   const changedBefore: ForgeLastModified[] = [];
+  const updates = new UpdatesSentRead();
   for (const line of text.split('\n')) {
-    if (line.trim() === '') continue;
+    if (line.trim() === '' || (head && updates.take(line))) continue;
     let value: unknown;
     try {
       value = JSON.parse(line);
@@ -354,6 +360,10 @@ function readJournal(text: string): JournalRead | undefined {
     last = laterOf(last, batch.data.at);
   }
   if (!head) return undefined;
+  // The load was writing until the last of its updates answered: ended with
+  // its last insert, what it filled in after that read as changed since.
+  const { answeredAt } = updates;
+  lastWriteAt = laterOf(lastWriteAt, answeredAt);
   const unanswered = calls.ofAStoppedLoad();
   const read: JournalRead = {
     startedAt: head.startedAt,
@@ -372,7 +382,7 @@ function readJournal(text: string): JournalRead | undefined {
   // the target took of it, it took after the call went.
   const endedAt = callsUnansweredOf(unanswered).reduce(
     (latest, call) => laterOf(latest, call.at) ?? latest,
-    last,
+    laterOf(last, answeredAt) ?? last,
   );
   return {
     ...read,
@@ -395,6 +405,7 @@ function readJournal(text: string): JournalRead | undefined {
       // and the call with it, which a removal or a reload never named again.
       ...unanswered,
       ...(jobEndedAt !== undefined ? { jobEndedAt } : {}),
+      ...updates.unanswered,
     },
   };
 }
@@ -756,6 +767,12 @@ interface LoadPayload {
    * dated its end. The load wrote until then, whatever stopped it before.
    */
   jobEndedAt?: string;
+  /**
+   * The updates of what it wrote the load had no answer of — the one it was
+   * killed during, one that broke —, each record with a digest of what it was
+   * sent (`updatesSent`): what one of them left is no change made since.
+   */
+  updatesSent?: ForgeUpdateSent[];
 }
 
 /** On-disk shape of the persisted mapping: the last load, and the ones it kept. */
@@ -925,6 +942,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
   const changedBefore = readAs(lastModifiedSchema, raw.changedBefore);
   const jobEndedAt = readAs(z.string().min(1).max(40), raw.jobEndedAt);
   const takenOverAt = readAs(z.string().min(1).max(40), raw.takenOverAt);
+  const updatesSent = readAs(unansweredShape.updatesSent, raw.updatesSent);
   return {
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
     mapping,
@@ -949,6 +967,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
     ...(clock ? { clock } : {}),
     ...(changedBefore ? { changedBefore } : {}),
     ...(jobEndedAt !== undefined ? { jobEndedAt } : {}),
+    ...(updatesSent ? { updatesSent } : {}),
   };
 }
 
@@ -1110,6 +1129,8 @@ export interface RecordedLoad extends WithCallPrints {
   changedBefore?: readonly ForgeLastModified[];
   /** When the org dated the end of a Bulk API job of the load read back since: it wrote until then. */
   jobEndedAt?: string;
+  /** The updates the load had no answer of: see `LoadPayload.updatesSent`. */
+  updatesSent?: ForgeUpdateSent[];
   /**
    * Set once a removal of the records the load created deleted some, or found
    * some gone, cancelled or not. The load is still to remove while its
@@ -1421,7 +1442,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   /** What each journal being written says that its load's mapping is to keep, by path: its calls unanswered, what it found changed. */
   private readonly leftByJournal = new Map<
     string,
-    () => CallsUnanswered & Pick<LoadPayload, 'calls' | 'clock' | 'changedBefore'>
+    () => CallsUnanswered & Pick<LoadPayload, 'calls' | 'clock' | 'changedBefore' | 'updatesSent'>
   >();
 
   /** The records someone changed as the load of each journal being written wrote, by path. */
@@ -1459,7 +1480,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
      *   before it goes: on the disk with the line, so that a load killed as
      *   the call went has both.
      */
-    const append = (line: unknown, printed?: string): Promise<string | undefined> => {
+    const appendLine = (line: string, printed?: string): Promise<string | undefined> => {
       const kept = writes.then(async (): Promise<string | undefined> => {
         if (failure !== undefined) return failure;
         if (retired) return "the load's mapping was written, and its journal let go";
@@ -1488,7 +1509,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
             }
           }
           if (printed !== undefined) await keepLoadPrints(printsFile, printed);
-          await fs.appendFile(file, `${JSON.stringify(line)}\n`, SAS_FILE_WRITE);
+          await fs.appendFile(file, `${line}\n`, SAS_FILE_WRITE);
           return undefined;
         } catch (err: unknown) {
           failure = err instanceof Error ? err.message : String(err);
@@ -1498,12 +1519,20 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       writes = kept.then(() => undefined);
       return kept;
     };
+    const append = (line: unknown, printed?: string): Promise<string | undefined> =>
+      appendLine(JSON.stringify(line), printed);
     /** Between two calls, their file goes: kept while the journal still says one is out. */
     const letPrintsGo = (): void => {
       writes = writes.then(async () => {
         if (failure === undefined && prints.letGo()) await dropLoadPrints(printsFile);
       });
     };
+    /** Its updates while they are out, a status given back told as any other value. */
+    const updates = new UpdatesKept((line) => void appendLine(line), {
+      statusesToo: true,
+      now: this.now,
+    });
+    let updatesGone = 0;
     const retire = async (): Promise<void> => {
       await writes;
       retired = true;
@@ -1515,14 +1544,18 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const changedBefore: ForgeLastModified[] = [];
     this.leftByJournal.set(file, () => {
       const left = calls.ofAnEndedLoad();
-      const changed = changedBefore.length > 0 ? { changedBefore } : {};
-      if (!left.unanswered) return changed;
+      const { updatesSent } = updates.unanswered;
       const first = calls.firstSentAt ?? startedAt.toISOString();
       return {
-        ...left,
-        ...changed,
-        calls: { first, last: lastCreatedAt ?? first },
-        ...(clock ? { clock: [clock] } : {}),
+        ...(left.unanswered
+          ? {
+              ...left,
+              calls: { first, last: lastCreatedAt ?? first },
+              ...(clock ? { clock: [clock] } : {}),
+            }
+          : {}),
+        ...(changedBefore.length > 0 ? { changedBefore } : {}),
+        ...(updatesSent ? { updatesSent } : {}),
       };
     });
     return {
@@ -1596,6 +1629,20 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
           });
         }
         letPrintsGo();
+      },
+      updating: (objectApiName, records) => {
+        // Before its first insert, a load writes to the records of loads before it alone.
+        if (calls.firstSentAt === undefined) return undefined;
+        const kept = updates.goes(`${++updatesGone}`, objectApiName, records);
+        const written = (): Promise<void> => writes;
+        return {
+          ...kept,
+          line: written(),
+          opened: (job) => {
+            kept.opened(job);
+            return written();
+          },
+        };
       },
       unanswered: () => calls.ofAnEndedLoad().unanswered ?? [],
       flush: async () => {
@@ -2039,6 +2086,8 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...(load.created ? { created: load.created } : {}),
       ...(load.writtenBetween ? { writtenBetween: load.writtenBetween } : {}),
       endedAt: endedAtOf(load),
+      ...(load.updatesSent ? { updatesSent: load.updatesSent } : {}),
+      ...(load.runUserId ? { runUserId: load.runUserId } : {}),
       ...(load.removalStamps ? { removalStamps: load.removalStamps } : {}),
       ...(load.personContacts ? { personContacts: load.personContacts } : {}),
       ...(load.withTheirRecord ? { withTheirRecord: load.withTheirRecord } : {}),
@@ -2190,6 +2239,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...(load.clock ? { clock: load.clock } : {}),
       ...(load.changedBefore ? { changedBefore: load.changedBefore } : {}),
       ...(load.jobEndedAt !== undefined ? { jobEndedAt: load.jobEndedAt } : {}),
+      ...(load.updatesSent ? { updatesSent: load.updatesSent } : {}),
       ...(load.removal ? { removal: load.removal } : {}),
       removalStamps: load.removalStamps ?? {},
       removalSpans: load.removalSpans ?? [],

@@ -43,6 +43,23 @@ describe('removalSpanOf', () => {
     });
   });
 
+  it('hands the removal the updates the load had no answer of, whoever dated the load', () => {
+    const updatesSent = [
+      {
+        objectApiName: 'Contact',
+        at: '2026-09-20T10:05:00.000Z',
+        rows: [{ fields: ['ReportsToId'], records: [[fakeId('003', 1), 'digest']] }],
+      },
+    ] as NonNullable<RecordedLoad['updatesSent']>;
+    const dated = {
+      writtenBetween: { first: '2026-09-20T10:01:00.000Z', last: '2026-09-20T10:04:00.000Z' },
+    };
+
+    expect(removalSpanOf({ ...LOAD, updatesSent })).toMatchObject({ updatesSent });
+    expect(removalSpanOf({ ...LOAD, ...dated, updatesSent })).toMatchObject({ updatesSent });
+    expect(removalSpanOf(LOAD)).not.toHaveProperty('updatesSent');
+  });
+
   it('says all the load created until a removal took some, and not what is left after', () => {
     expect(removalSpanOf(LOAD).ofPart).toEqual({
       part: 'load',

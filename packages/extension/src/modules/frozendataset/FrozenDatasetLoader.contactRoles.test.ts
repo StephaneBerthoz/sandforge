@@ -294,7 +294,7 @@ describe('a Frozen load of an opportunity with its contact and the contact’s r
       failed: [],
     });
     // Given by an update the field the platform left empty, and nothing an update cannot set.
-    expect(vi.mocked(org.writer.update).mock.calls).toEqual([
+    expect(vi.mocked(org.writer.update).mock.calls.map((sent) => sent.slice(0, 3))).toEqual([
       ['00D-target', ROLE, [{ Id: roles[0].Id, Role: 'Decision Maker' }]],
     ]);
     expect(vi.mocked(org.writer.insert).mock.calls.map(([, object]) => object)).toEqual([

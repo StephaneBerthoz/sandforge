@@ -4293,6 +4293,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         // The target's clock, read as the removal of a load reads it: what a
         // reload judges the records of a load the target did not date by.
         serverTime: () => targetClock.serverTime(),
+        ingestJobs: targetClock.ingestJobs,
       });
 
       // Asked to mute, the load reads what the target runs on the objects it

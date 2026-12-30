@@ -16,6 +16,10 @@
  */
 
 import type { LookBefore } from '../../core/removal/unlessChanged.js';
+import type { OrgSession } from '../dataops/RecordRemoval.js';
+import { updatesLanded } from '../forge/updatesSent.js';
+import type { RunningCallsOrg } from '../sync/unansweredCalls.js';
+import type { PreviousLoad } from './types.js';
 
 /** What tells the records someone changed while a purge went. */
 type SeenByThePurge = Partial<Pick<LookBefore, 'seenChanged'>>;
@@ -32,17 +36,53 @@ type ReadRecords = (
   ids: readonly string[],
 ) => Promise<Array<Record<string, unknown>>>;
 
+/** Whether a record, by its key, that the org dates `modified` is as its load left it. */
+export type AsItsLoadLeft = (key: string, modified: number) => boolean;
+
 /**
- * Of `ids`, those still as their load left them, each with its
- * `LastModifiedDate`: no later than the date `datedBy` holds for it, by its
- * key. None when they cannot be read, or are not dated: nothing tells then
- * what someone changed.
+ * By the date of its load's last write, or of what a removal or a reload left
+ * on it since, that `datedBy` holds for each record; and, of a load killed as
+ * it gave an order its status back or filled in a lookup, by what that update
+ * left, read now of the org (`updatesLanded`).
+ *
+ * @param updatedBy - The records of the loads with an update no answer came
+ *   for, each with its load.
+ * @param aheadMs - How far the org's clock stands ahead, asked only for those.
+ * @param user - Whom the reload writes as: a load that does not say whom it
+ *   wrote as is taken to have written as the same.
+ */
+export async function asTheirLoadsLeft(
+  datedBy: ReadonlyMap<string, number>,
+  updatedBy: ReadonlyMap<string, PreviousLoad>,
+  org: Pick<OrgSession, 'query'> & RunningCallsOrg,
+  aheadMs: () => Promise<number>,
+  user: () => Promise<string | undefined>,
+): Promise<AsItsLoadLeft> {
+  const loads = new Set(updatedBy.values());
+  const landed = new Map<PreviousLoad, Awaited<ReturnType<typeof updatesLanded>>>();
+  const ahead = loads.size > 0 ? await aheadMs() : Number.NaN;
+  for (const load of loads) {
+    const parts = [{ sent: load.updatesSent, aheadMs: ahead }];
+    const writtenAs = async (): Promise<string | undefined> => load.runUserId ?? (await user());
+    landed.set(load, await updatesLanded(org, org.ingestJobs, parts, writtenAs));
+  }
+  return (key, modified) => {
+    if (modified <= (datedBy.get(key) ?? Number.NaN)) return true;
+    const load = updatedBy.get(key);
+    return load !== undefined && landed.get(load)?.left(key, modified) === true;
+  };
+}
+
+/**
+ * Of `ids`, those still as their load left them (`asLeft`), each with its
+ * `LastModifiedDate`. None when they cannot be read, or are not dated:
+ * nothing tells then what someone changed.
  */
 export async function asTheirLoadLeft(
   read: ReadRecords,
   objectApiName: string,
   ids: readonly string[],
-  datedBy: ReadonlyMap<string, number>,
+  asLeft: AsItsLoadLeft,
 ): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
   try {
@@ -51,7 +91,7 @@ export async function asTheirLoadLeft(
       rows.flatMap(({ Id, LastModifiedDate }): Array<[string, string]> =>
         typeof Id === 'string' &&
         typeof LastModifiedDate === 'string' &&
-        Date.parse(LastModifiedDate) <= (datedBy.get(recordKey(Id)) ?? Number.NaN)
+        asLeft(recordKey(Id), Date.parse(LastModifiedDate))
           ? [[Id, LastModifiedDate]]
           : [],
       ),

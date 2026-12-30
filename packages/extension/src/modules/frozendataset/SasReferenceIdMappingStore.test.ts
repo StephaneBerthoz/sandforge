@@ -2152,6 +2152,124 @@ describe('SasReferenceIdMappingStore', () => {
       ]);
     });
 
+    describe('an update of the load', () => {
+      const SENT = [{ Id: CONTACTS[0], ReportsToId: CONTACTS[1] }];
+      /** The clock of the load, a second on at every line. */
+      const ticking = () => {
+        let at = Date.parse('2026-09-24T11:00:00.000Z');
+        return () => new Date((at += 1_000));
+      };
+      /** A load of an account and two contacts, its journal under way. */
+      async function loading(dir: string) {
+        const store = new SasReferenceIdMappingStore(dir, {
+          guard: new SasPathGuard(repoRoot),
+          orgId: 'org-dev',
+          now: ticking(),
+        });
+        const journal = store.journal(KILLED);
+        journal.writtenAs(USER);
+        await journal.sending('Contact', 2);
+        journal.created('Contact', [
+          ['Contact-000002', CONTACTS[0]],
+          ['Contact-000003', CONTACTS[1]],
+        ]);
+        return { store, journal };
+      }
+
+      it('is in its journal before it goes, a digest of its values and none of them, and dates the load once answered', async () => {
+        const dir = makeTmpDir();
+        const { journal } = await loading(dir);
+
+        const kept = journal.updating?.('Contact', SENT);
+        await kept?.line;
+        const [name] = fs.readdirSync(dir);
+        const line = fs.readFileSync(path.join(dir, name), 'utf8').trim().split('\n').at(-1);
+        expect(line).toContain('["updating",');
+        expect(line).toContain(CONTACTS[0]);
+        expect(line).not.toContain(CONTACTS[1]);
+
+        kept?.answered();
+        await journal.close();
+
+        // Ended with its last insert, what it filled in after read as changed since.
+        const [load] = await storeOf(dir).recordedLoads();
+        expect(load).toMatchObject({ endedAt: '2026-09-24T11:00:04.000Z' });
+        expect(load).not.toHaveProperty('updatesSent');
+      });
+
+      it('no answer came for is read back with the load, its removal and a reload told of it', async () => {
+        const dir = makeTmpDir();
+        const { journal } = await loading(dir);
+        const kept = journal.updating?.('Contact', SENT);
+        await kept?.opened('750000000000001AAA');
+        await journal.close();
+
+        const updatesSent = [
+          {
+            objectApiName: 'Contact',
+            at: '2026-09-24T11:00:03.000Z',
+            job: '750000000000001AAA',
+            rows: [{ fields: ['ReportsToId'], records: [[CONTACTS[0], expect.any(String)]] }],
+          },
+        ];
+        // It dates no end of the load: what someone changed before it is theirs.
+        const [load] = await storeOf(dir).recordedLoads();
+        expect(load).toMatchObject({ endedAt: '2026-09-24T11:00:02.000Z', updatesSent });
+        expect(await storeOf(dir).previousLoads()).toMatchObject([
+          { updatesSent, runUserId: USER },
+        ]);
+
+        // The file holds it once a removal writes the load there, its journal gone.
+        await storeOf(dir).recordRemoval(load.endedAt, { gone: [CONTACTS[1]], stamps: {} });
+        expect(fs.readdirSync(dir)).toEqual([path.basename(storeOf(dir).filePath)]);
+        expect((await storeOf(dir).recordedLoads())[0]).toMatchObject({ updatesSent });
+      });
+
+      it('no answer came for stays with a load that went on to its end', async () => {
+        const dir = makeTmpDir();
+        const { store, journal } = await loading(dir);
+        const kept = journal.updating?.('Contact', SENT);
+        await kept?.line;
+        await store.persist(new Map(CONTACTS.map((id, i) => [`Contact-00000${i + 2}`, id])), {
+          created: [
+            { objectApiName: 'Contact', referenceIds: ['Contact-000002', 'Contact-000003'] },
+          ],
+          startedAt: KILLED,
+        });
+        await journal.close();
+
+        const [load] = await storeOf(dir).recordedLoads();
+        expect(load.updatesSent).toMatchObject([{ objectApiName: 'Contact' }]);
+        // No insert was left with it.
+        expect(load).not.toHaveProperty('calls');
+      });
+
+      it('before its first insert is of the loads a reload purges, and begins no journal', async () => {
+        const dir = makeTmpDir();
+        const journal = storeOf(dir).journal(KILLED);
+
+        expect(journal.updating?.('Order', [{ Id: ACCOUNT, Status: 'Draft' }])).toBeUndefined();
+        await journal.flush();
+        expect(fs.readdirSync(dir)).toEqual([]);
+        await journal.close();
+      });
+
+      it('goes all the same when the sas takes no line of it', async () => {
+        const dir = makeTmpDir();
+        // A folder where the journal's file should be: no line can be added to it.
+        const file = path.join(dir, `referenceid-mapping.org-dev.load-${KILLED.getTime()}.ndjson`);
+        fs.mkdirSync(file);
+        const journal = storeOf(dir).journal(KILLED);
+        await expect(journal.sending('Contact', 2)).rejects.toThrow();
+
+        await expect(journal.updating?.('Contact', SENT)?.line).resolves.toBeUndefined();
+
+        await expect(journal.flush()).resolves.toMatch(/EISDIR|EPERM|EACCES/);
+        fs.rmdirSync(file);
+        await journal.close();
+      });
+    });
+
     it('reads a load killed during its first call as no load to purge, says the call, and takes it back for that call alone', async () => {
       // Begun with its first answer, the journal of a load killed during its
       // first call was never written: up to two hundred records of it in the

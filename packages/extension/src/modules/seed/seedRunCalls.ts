@@ -20,8 +20,9 @@ import type { BulkOperation } from '../../core/engine/BulkApiExecutor.js';
 import { createdIds, type WriterCalls } from '../sync/BulkDataWriter.js';
 import { sentWhileKept } from '../forge/updatesSent.js';
 import { sendNoted } from '../sync/callsOut.js';
+import { updateCallsKept } from '../sync/updateCalls.js';
 import { insertCallsNoted, writerCallsNoted } from '../sync/writerCallsOut.js';
-import type { SeedRunRecorder, SeedUpdateKept } from './SeedRunCreations.js';
+import type { SeedRunRecorder } from './SeedRunCreations.js';
 import type { SeedInsertCalls } from './seedInsert.js';
 
 /** Whether a call of `operation` can create a record of the run's. */
@@ -39,53 +40,34 @@ export function seedWriterCalls(
   recorder: Pick<SeedRunRecorder, 'sending' | 'answered' | 'broken' | 'updating' | 'callsOut'>,
   onCreated?: (count: number) => void,
 ): WriterCalls {
-  /** Per object, the rows of the update about to go, then what is kept of it while it is out. */
-  const toUpdate = new Map<string, ReadonlyArray<Record<string, unknown>>>();
-  const updating = new Map<string, SeedUpdateKept>();
+  const updates = updateCallsKept((objectName, records) =>
+    recorder.updating?.(objectName, records),
+  );
   const calls: WriterCalls = {
-    before: async (objectName, operation, rows) => {
-      if (operation === 'update') toUpdate.set(objectName, rows);
-      return undefined;
-    },
+    before: updates.before,
     // Each line handed back to the writer, which sends the call once it is written.
-    sending: (objectName, operation, rows, _ids, _again, sent) => {
-      if (creates(operation)) {
-        return recorder.sending(objectName, rows, {
-          ...(operation === 'upsert' ? { upsert: true } : {}),
-          ...(sent ? { sent } : {}),
-        });
-      }
-      const records = toUpdate.get(objectName);
-      if (!records) {
-        updating.get(objectName)?.again();
-        return undefined;
-      }
-      toUpdate.delete(objectName);
-      const kept = recorder.updating?.(objectName, records);
-      if (kept) updating.set(objectName, kept);
-      return kept?.line;
-    },
+    sending: (objectName, operation, rows, _ids, _again, sent) =>
+      creates(operation)
+        ? recorder.sending(objectName, rows, {
+            ...(operation === 'upsert' ? { upsert: true } : {}),
+            ...(sent ? { sent } : {}),
+          })
+        : updates.sending(objectName, operation, rows),
     opened: (objectName, operation, rows, jobId) =>
       creates(operation)
         ? recorder.sending(objectName, rows, {
             job: jobId,
             ...(operation === 'upsert' ? { upsert: true } : {}),
           })
-        : updating.get(objectName)?.opened(jobId),
+        : updates.opened(objectName, operation, rows, jobId),
     broken: (objectName, operation, rows) => {
       if (creates(operation)) recorder.broken?.(objectName, rows);
-      // Its answer never came back: it stays out in the file.
-      else updating.delete(objectName);
+      else updates.broken(objectName, operation, rows);
     },
-    unsent: (objectName, operation) => {
-      if (creates(operation)) return;
-      updating.get(objectName)?.answered();
-      updating.delete(objectName);
-    },
+    unsent: updates.unsent,
     answered: (objectName, operation, outcomes, _at, unmatched) => {
       if (!creates(operation)) {
-        updating.get(objectName)?.answered();
-        updating.delete(objectName);
+        updates.answered(objectName, operation, outcomes);
         return;
       }
       const created = [...createdIds(operation, outcomes), ...(unmatched?.created ?? [])];
