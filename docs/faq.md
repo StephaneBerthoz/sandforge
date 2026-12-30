@@ -354,6 +354,20 @@ That look has four limits:
 
 `npx sandforge doctor --org <alias>` makes one call to the org and says which of them it is. A message that says "a web page where the API of Salesforce answers data" and names no proxy comes from Salesforce, or from a proxy that opens encrypted calls to inspect them. `status.salesforce.com` says whether Salesforce is down. If it announces nothing, open the org in a browser on this machine to see whose page it is.
 
+### SandForge says the certificate is not recognized
+
+Something between this machine and Salesforce opened the encrypted connection and answered under a certificate of its own, most often a company proxy or an antivirus that inspects what leaves the machine. Nothing was sent to the org. The page says it in your language; a command says it on standard error, with a code of its own under `--json`:
+
+- **`CERTIFICATE_NOT_TRUSTED`**: this machine does not know who signed that certificate. Ask whoever runs the proxy or the antivirus for its root certificate, a PEM file, and name that file in the `NODE_EXTRA_CA_CERTS` variable. Then run the command again, or close VS Code whole and start it from a place that has the variable.
+- **`CERTIFICATE_EXPIRED`**: the certificate is not valid on the date of this machine. Set the date and the time right. If they are, whoever runs the proxy has a certificate to renew.
+- **`CERTIFICATE_WRONG_NAME`**: the certificate is one of another address. A network that asks to sign in, a hotel's for one, answers so: open the org in a browser on this machine, sign in to the network, and try again.
+- **`TLS_FAILED`**: what answered does not speak TLS. Ask whoever runs the network to let `*.salesforce.com` through on port 443.
+- **`PROXY_NOT_TLS`**: the address of the proxy starts with `https://`, and the proxy is called in the clear. Write it with `http://`.
+
+In VS Code, the calls of the SandForge extension also take the root certificates your operating system trusts, as long as the `http.systemCertificates` setting is on, as it is by default: a certificate your company installed on the machine is then enough for the panel. On Windows and macOS, reload the window after you turn it on. The `sandforge` command and `sf` are programs of their own, which do not read that setting: they need `NODE_EXTRA_CA_CERTS`. Set it for your whole session, not in one terminal: the panel runs `sf` too, to import an org and to renew its session. With VS Code connected to WSL, a container or another machine, both the variable and the certificates are those of that machine.
+
+SandForge never goes on past a certificate it cannot check, and has no option for it.
+
 ### SandForge says a file it kept does not read
 
 `… is kept, and does not read: …` names a file of this machine, or an entry of one, and what of it does not read. It was cut short, by a full disk or a computer switched off, changed by hand, or written by another version of SandForge. A command says it on standard error, the panel in **View > Output**, **SandForge**, once each, and goes on without it.
