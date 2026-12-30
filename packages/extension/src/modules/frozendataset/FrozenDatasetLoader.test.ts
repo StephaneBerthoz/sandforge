@@ -7,6 +7,7 @@ import { ProductionGuard, type OperationRequest } from '../../core/precheck/Prod
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { fillsIn } from '../../core/engine/sameSentTwice.js';
+import { NOT_DELETED } from '../../core/connection/changedSince.js';
 import { BulkDataWriter } from '../sync/BulkDataWriter.js';
 import { createBulkDmlWriter } from './BulkDmlWriterAdapter.js';
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
@@ -7511,11 +7512,15 @@ describe("FrozenDatasetLoader — a reload's purge, once the rest has gone", () 
         throw new Error('REQUEST_LIMIT_EXCEEDED: TotalRequests Limit exceeded.');
       const match = /^SELECT (.+?) FROM (\w+) WHERE Id IN \((.*?)\)$/.exec(soql);
       if (!match) return [];
-      const [, , object, list] = match;
+      const [, columns, object, list] = match;
       const wanted = list.split(', ').map((quoted) => quoted.slice(1, -1));
+      const read = columns.split(', ');
       return (this.rows.get(object) ?? [])
         .filter((row) => wanted.includes(row.Id) && !this.outOfSight.has(row.Id))
-        .map((row) => ({ Id: row.Id }));
+        .map((row) => ({
+          ...Object.fromEntries(Object.entries(row).filter(([name]) => read.includes(name))),
+          Id: row.Id,
+        }));
     }
 
     delete(object: string, ids: string[]): OperationOutcome[] {
@@ -7581,7 +7586,10 @@ describe("FrozenDatasetLoader — a reload's purge, once the rest has gone", () 
     ).flatMap((load) => loadCreatedRecords(load).flatMap(({ ids }) => ids));
 
   /** Reload the account and its contact over what the earlier load created. */
-  async function reload(target: Target): Promise<{
+  async function reload(
+    target: Target,
+    describes?: Record<string, TargetObjectDescribe>,
+  ): Promise<{
     report: FrozenLoadReport;
     lines: Array<[string, string]>;
     sasDir: string;
@@ -7594,6 +7602,7 @@ describe("FrozenDatasetLoader — a reload's purge, once the rest has gone", () 
       dataset,
       sasDir,
       writer: target.writer(),
+      ...(describes ? { describes } : {}),
       queryImpl: async (_org, soql) => target.select(soql),
     });
     const report = await new FrozenDatasetLoader(deps).load(
@@ -7691,6 +7700,99 @@ describe("FrozenDatasetLoader — a reload's purge, once the rest has gone", () 
       },
     ]);
     expect(await namedByLoads(sasDir)).toContain(ACCOUNT);
+  });
+
+  describe('when someone changed a record while its delete waited to go again', () => {
+    const CHANGED = `CHANGED_SINCE_SENT: ${NOT_DELETED}`;
+
+    /** The contact hangs from the account, which the target deletes with it. */
+    function contactUnderTheAccount(): Target {
+      const target = new Target();
+      target.rows.set('Contact', [{ Id: CONTACT, AccountId: ACCOUNT }]);
+      return target;
+    }
+
+    function describesOfThem(): Record<string, TargetObjectDescribe> {
+      const describes = describeFromDataset(makeAccountContactDataset());
+      describes.Account.cascadeChildren = [{ childSObject: 'Contact', field: 'AccountId' }];
+      describes.Contact.fields = describes.Contact.fields.map((field) =>
+        field.name === 'AccountId'
+          ? { ...field, type: 'reference', referenceTo: ['Account'] }
+          : field,
+      );
+      return describes;
+    }
+
+    it('leaves it, and the account that would take it along, and sends neither again', async () => {
+      const target = contactUnderTheAccount();
+      target.refuse = (object) => (object === 'Contact' ? CHANGED : undefined);
+
+      const { report, lines, sasDir } = await reload(target, describesOfThem());
+
+      expect(target.deletes.map((d) => d.object)).toEqual(['Contact', 'Opportunity']);
+      expect(report.purge.deleted).toEqual({ Opportunity: 1 });
+      expect(report.purge.failures).toEqual([
+        { objectApiName: 'Contact', recordId: CONTACT, errors: [CHANGED] },
+        {
+          objectApiName: 'Account',
+          recordId: ACCOUNT,
+          errors: [
+            'Kept: Contact records that stay hang from them, and the org deletes such records along.',
+          ],
+        },
+      ]);
+      expect(report.status).toBe('completed-with-errors');
+      expect(lines.at(-1)).toEqual(['error', 'Purge: 1 deleted, 0 deactivated, 2 failed']);
+      // Still the earlier load's: the next reload or a removal sets out to take them.
+      expect(await namedByLoads(sasDir)).toEqual(expect.arrayContaining([CONTACT, ACCOUNT]));
+    });
+
+    it('leaves the account when the contact was changed as it went a second time', async () => {
+      const target = contactUnderTheAccount();
+      const refusedFirst = new Set<string>();
+      target.refuse = (object, row) => {
+        if (object === 'Opportunity') return undefined;
+        const again = refusedFirst.has(row.Id);
+        refusedFirst.add(row.Id);
+        if (!again) return 'DELETE_FAILED: the opportunity names it';
+        return object === 'Contact' ? CHANGED : undefined;
+      };
+
+      const { report } = await reload(target, describesOfThem());
+
+      expect(target.deletes.map((d) => d.object)).toEqual([
+        'Contact',
+        'Account',
+        'Opportunity',
+        'Contact',
+      ]);
+      expect(
+        report.purge.failures.map(({ objectApiName, errors }) => [objectApiName, errors]),
+      ).toEqual([
+        ['Contact', [CHANGED]],
+        ['Account', [expect.stringMatching(/^Kept: Contact records that stay hang from them/)]],
+      ]);
+    });
+
+    it('leaves all it has still to purge when the target does not say what the record hangs from', async () => {
+      const target = contactUnderTheAccount();
+      target.refuse = (object) => (object === 'Contact' ? CHANGED : undefined);
+      target.failRead = (soql) => soql.includes('AccountId') && soql.includes('FROM Contact');
+
+      const { report } = await reload(target, describesOfThem());
+
+      expect(target.deletes.map((d) => d.object)).toEqual(['Contact']);
+      expect(
+        report.purge.failures.map(({ objectApiName, errors }) => [objectApiName, errors]),
+      ).toEqual([
+        ['Contact', [CHANGED]],
+        [
+          'Account',
+          [expect.stringMatching(/did not say what the Contact records .*TotalRequests/)],
+        ],
+        ['Opportunity', [expect.stringMatching(/did not say what the Contact records/)]],
+      ]);
+    });
   });
 });
 

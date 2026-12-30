@@ -2478,6 +2478,10 @@ export class FrozenDatasetHandler implements DomainHandler {
         const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
         return targetDescribeOf(await conn.describe(objectApiName));
       },
+      describeGlobal: async (orgId) => {
+        const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
+        return conn.describeGlobal();
+      },
       // The read Forge's record type check makes too, narrowed to one field.
       picklistValues: async (orgId, objectApiName, recordTypeId, fieldApiName) => {
         const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);

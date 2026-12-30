@@ -139,6 +139,11 @@ export interface TargetOrgAccess {
   /** Describe a target object. Rejects when the object is absent. */
   describe(orgId: string, objectApiName: string): Promise<TargetObjectDescribe>;
   /**
+   * The objects of the target, as it lists them, with what the ids of each
+   * begin with: which one a lookup to several names. Absent, that is not known.
+   */
+  describeGlobal?(orgId: string): Promise<unknown>;
+  /**
    * UI API `picklist-values/{recordTypeId}/{field}`: the active values for
    * that (RT, field) pair — a value active globally may not be assigned to the
    * record's RecordType, which describe does not say. It does not see every

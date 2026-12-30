@@ -214,6 +214,7 @@ import {
   contactsGoneWith,
   type MatchedContacts,
 } from './personContactsKept.js';
+import { PurgeKept } from './purgeKept.js';
 import { asTheirLoadLeft, keepDatesMoved, keepStamps, stampsLeft } from './purgeStamps.js';
 import {
   findByKeys as findRecordsByKeys,
@@ -4535,6 +4536,7 @@ export class FrozenDatasetLoader {
     const order = [...known, ...unknown];
     /** What the session read of the residuals before the purge deleted anything. */
     let before: ReadBeforePurge = { inSight: new Set(), unread: new Set() };
+    const kept = new PurgeKept(this.deps.orgAccess, options.orgId);
     try {
       before = await this.residualsInSight(options.orgId, residualsByObject);
       // An activated order keeps its products and itself from being deleted —
@@ -4571,11 +4573,14 @@ export class FrozenDatasetLoader {
               ? [await this.withoutDirectRelations(options.orgId, ids)]
               : [ids];
           reached += ids.length - rounds.reduce((sum, round) => sum + round.length, 0);
-          for (const round of rounds) {
+          for (const all of rounds) {
+            const round = kept.sendable(objectApiName, all, (left) => purge.failures.push(left));
+            reached += all.length - round.length;
             if (round.length === 0) continue;
             await stop();
             await this.checkGuard(options, 'delete', objectApiName, round.length);
             const outcomes = await this.deleteRecords(options.orgId, objectApiName, round);
+            await kept.answered(objectApiName, round, outcomes);
             // Already gone is what a purge wants: a parent deleted a step
             // earlier takes its cascading children with it. Run for real, a
             // reload counted ten of those as failures and called a clean load
@@ -4592,7 +4597,7 @@ export class FrozenDatasetLoader {
           }
         }
       }
-      await this.purgeAgain(options, order, purge, settled, stop, secondTry, before);
+      await this.purgeAgain(options, order, purge, settled, stop, secondTry, before, kept);
     } catch (err: unknown) {
       await giveBack();
       countNotReached();
@@ -4640,6 +4645,9 @@ export class FrozenDatasetLoader {
    * target's words of that answer. A deactivation the target refused is not
    * sent again.
    *
+   * One left as someone changed it meanwhile, and what it hangs from, are not
+   * sent again: they stay ({@link PurgeKept}).
+   *
    * Forge's removal learnt it on a sandbox: a catalog's selling model options
    * refused while the active prices they are sold under stood, the prices
    * deleted next, and the options left behind with their products. Purged
@@ -4653,12 +4661,19 @@ export class FrozenDatasetLoader {
     stop: () => Promise<void>,
     secondTry: PurgeSecondTry,
     before: ReadBeforePurge,
+    kept: PurgeKept,
   ): Promise<void> {
+    const indexOf = (objectApiName: string, recordId: string): number =>
+      purge.failures.findIndex(
+        (failure) => failure.objectApiName === objectApiName && failure.recordId === recordId,
+      );
     for (const objectApiName of order) {
       if (this.config.undeletableObjects?.[objectApiName] !== undefined) continue;
-      const refused = purge.failures
-        .filter((failure) => failure.objectApiName === objectApiName)
-        .map((failure) => failure.recordId);
+      const refused = kept.sendable(
+        objectApiName,
+        purge.failures.flatMap((of) => (of.objectApiName === objectApiName ? [of.recordId] : [])),
+        (left) => purge.failures.splice(indexOf(objectApiName, left.recordId), 1, left),
+      );
       if (refused.length === 0) continue;
       // Custom prices before standard ones, as on the first try.
       const rounds = isPricebookEntry(objectApiName)
@@ -4669,10 +4684,9 @@ export class FrozenDatasetLoader {
         await stop();
         await this.checkGuard(options, 'delete', objectApiName, round.length);
         const outcomes = await this.deleteRecords(options.orgId, objectApiName, round);
+        await kept.answered(objectApiName, round, outcomes);
         outcomes.forEach((outcome, i) => {
-          const at = purge.failures.findIndex(
-            (failure) => failure.objectApiName === objectApiName && failure.recordId === round[i],
-          );
+          const at = indexOf(objectApiName, round[i]);
           if (at < 0) return;
           secondTry.tried++;
           if (purgedBy(outcome)) {
