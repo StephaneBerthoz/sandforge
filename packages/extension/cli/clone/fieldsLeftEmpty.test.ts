@@ -5,6 +5,7 @@ import {
   fieldsLeftEmptyNotes,
   leftOutEncrypted,
   lookupLeftEmptySchema,
+  writtenAgainLines,
   writtenWithoutFieldsSchema,
 } from './fieldsLeftEmpty.js';
 
@@ -69,6 +70,34 @@ describe('the fields a clone’s records went without, in lines', () => {
     expect(fieldsLeftEmptyNotes({ writtenWithoutFields }, false)).toEqual([
       `Account: written with the first value of its list in Kind__c on 3 rows: a restricted picklist refused its value${MESSAGE}`,
       `Account: written without Tier__c on 2 rows: a restricted picklist refused its value${MESSAGE}`,
+    ]);
+  });
+
+  it('says in a clone’s summary each field a record was written again without, or with which value', () => {
+    expect(writtenAgainLines([])).toEqual([]);
+    expect(
+      writtenAgainLines([
+        {
+          objectApiName: 'Account',
+          rows: 3,
+          fields: [
+            { field: 'Kind__c', refusedBy: 'restricted-picklist', reason: 'bad', rows: 2 },
+            {
+              field: 'Tier__c',
+              refusedBy: 'restricted-picklist',
+              reason: 'bad',
+              rows: 1,
+              replacedWith: 'Low',
+            },
+          ],
+        },
+      ]),
+    ).toEqual([
+      '',
+      'written again without a field the target refused (1 object(s)):',
+      '  Account.Kind__c  2 record(s) — a restricted picklist refused its value — bad',
+      '  Account.Tier__c  1 record(s) — a restricted picklist refused its value — written with ' +
+        '"Low", the first value of its list — bad',
     ]);
   });
 

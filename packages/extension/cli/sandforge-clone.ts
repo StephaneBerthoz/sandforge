@@ -574,8 +574,8 @@ import {
 } from './clone/productionSource.js';
 import {
   encryptedLeftOutLines,
-  REFUSED_IT,
   lookupLeftEmptySchema,
+  writtenAgainLines,
   writtenWithoutFieldsSchema,
 } from './clone/fieldsLeftEmpty.js';
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
@@ -2123,29 +2123,7 @@ export function summaryLines(
       );
     }
   }
-  // Refused by a validation rule on the fields it named, by a restricted
-  // picklist on their value, or by the lookup filter of a lookup the target
-  // lets be empty, and written again without them: in the target, each short
-  // of a value the source held. Each field says which refused it; one
-  // recorded before a picklist's refusal was written again is a rule's.
-  const withoutFields = summary.writtenWithoutFields ?? [];
-  if (withoutFields.length > 0) {
-    lines.push(
-      '',
-      `written again without a field the target refused (${withoutFields.length} object(s)):`,
-    );
-    for (const { objectApiName, fields } of withoutFields) {
-      for (const { field, refusedBy = 'validation-rule', reason, rows, replacedWith } of fields) {
-        const now =
-          replacedWith === undefined
-            ? ''
-            : ` — written with "${replacedWith}", the first value of its list`;
-        lines.push(
-          `  ${objectApiName}.${field}  ${rows} record(s) — ${REFUSED_IT[refusedBy]}${now} — ${reason}`,
-        );
-      }
-    }
-  }
+  lines.push(...writtenAgainLines(summary.writtenWithoutFields ?? []));
   lines.push(...sentAgainForALockLines(summary.sentAgainForALock));
   lines.push(...directRelationsText(summary), ...articleLines(summary.articles, dryRun));
   if (summary.owners) lines.push('', ...ownerLines(summary.owners, dryRun));

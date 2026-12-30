@@ -16,6 +16,7 @@ import {
   encryptedViewWords,
   type ForgeFieldRefusal,
   type ForgeFieldsLeftOut,
+  type ForgeWrittenWithoutFields,
 } from '@sandforge/shared';
 import { API_NAME_RE, summaryIdSchema } from '../removal/sweepCli.js';
 
@@ -115,6 +116,31 @@ export interface FieldsLeftEmpty {
   lookupsLeftEmptyByFilter?:
     | ReadonlyArray<Omit<z.infer<typeof lookupLeftEmptySchema>, 'recordIds'>>
     | undefined;
+}
+
+/**
+ * What a clone's summary says of the records refused by a validation rule on
+ * the fields it named, by a restricted picklist on their value, or by the
+ * lookup filter of a lookup the target lets be empty, and written again
+ * without them: in the target, each short of a value the source held. Each
+ * field says which refused it; one recorded before a picklist's refusal was
+ * written again is a rule's.
+ */
+export function writtenAgainLines(withoutFields: readonly ForgeWrittenWithoutFields[]): string[] {
+  if (withoutFields.length === 0) return [];
+  return [
+    '',
+    `written again without a field the target refused (${withoutFields.length} object(s)):`,
+    ...withoutFields.flatMap(({ objectApiName, fields }) =>
+      fields.map(({ field, refusedBy = 'validation-rule', reason, rows, replacedWith }) => {
+        const now =
+          replacedWith === undefined
+            ? ''
+            : ` — written with "${replacedWith}", the first value of its list`;
+        return `  ${objectApiName}.${field}  ${rows} record(s) — ${REFUSED_IT[refusedBy]}${now} — ${reason}`;
+      }),
+    ),
+  ];
 }
 
 /**
