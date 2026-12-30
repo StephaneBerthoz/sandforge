@@ -1222,12 +1222,10 @@ async function answerReviewReads(
 ): Promise<void> {
   await waitForRequests(page, 'forge:gaps:request', opening);
   // The plan the extension makes of the graph, or the Plan row reads
-  // "Working…" in every shot of the review.
-  await sendExtensionMessage(page, {
-    type: 'forge:plan:response',
-    id: `plan-${opening}`,
-    payload: { plan: REVIEW_PLAN },
-  });
+  // "Working…" in every shot of the review. It takes the answer to its own
+  // request alone.
+  await waitForRequests(page, 'forge:plan:request', opening);
+  await respondToAll(page, 'forge:plan:request', 'forge:plan:response', { plan: REVIEW_PLAN });
   await respondToAll(page, 'forge:metadata-diff:request', 'forge:metadata-diff:response', {
     diffs: [],
   });

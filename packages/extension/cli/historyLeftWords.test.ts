@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { historyLeftLines } from './historyLeftWords.js';
+import { typedWord } from './invocation.js';
 
 describe('historyLeftLines', () => {
   it('says nothing of a run that left nothing', () => {
@@ -24,8 +25,8 @@ describe('historyLeftLines', () => {
     expect(lines[2]).toContain('3 post(s) of ContactFeed');
     expect(lines[2]).toContain('people commented on 1 of them');
     const [contact, lead] = lines.slice(-2);
-    expect(contact).toMatch(
-      /anonymize --org 'my org' --object Contact --anonymize-everything --purge-history --purge-commented-posts$/,
+    expect(contact?.split('anonymize --org ')[1]).toBe(
+      `${typedWord('my org')} --object Contact --anonymize-everything --purge-history --purge-commented-posts`,
     );
     expect(lead).toMatch(/--object Lead --anonymize-everything --purge-history$/);
   });

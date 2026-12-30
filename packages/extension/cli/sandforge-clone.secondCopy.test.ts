@@ -11,6 +11,7 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 });
 
 import { loadOrg, makeConn } from './sfSession.js';
+import { typedWord } from './invocation.js';
 import { main } from './sandforge-clone';
 import {
   ROWS,
@@ -141,7 +142,9 @@ describe('the same clone again between the same two orgs', () => {
           { objectApiName: 'Account', count: 1 },
           { objectApiName: 'Contact', count: 2 },
         ]),
-        takeBack: expect.stringContaining(`${journal} --target TGT --preview`),
+        takeBack: expect.stringContaining(
+          `--remove ${typedWord(join(journalDir, 'forge-runs', journal!))} --target TGT --preview`,
+        ),
       },
       wouldBeRefusedCodes: ['SECOND_COPY_UNCONFIRMED'],
     });

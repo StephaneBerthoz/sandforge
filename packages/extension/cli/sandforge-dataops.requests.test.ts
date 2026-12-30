@@ -603,7 +603,11 @@ describe('what a masking in slices sends its org', () => {
       )![1]!;
       process.exitCode = undefined;
       org.answerAll(Transport);
-      await main(['node', 'sandforge-dataops.ts', ...line.split(' ')]);
+      // Its words as a shell reads them back: a path of Windows is printed in quotes.
+      const words = (line.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((word) =>
+        word.replace(/^(["'])(.*)\1$/, '$2'),
+      );
+      await main(['node', 'sandforge-dataops.ts', ...words]);
       expect(process.exitCode).toBeUndefined();
     }
   });

@@ -14,6 +14,7 @@ vi.mock('./sandforge-clone.js', async (importOriginal) => ({
 }));
 
 import { loadOrg, makeConn } from './sfSession.js';
+import { typedWord } from './invocation.js';
 import { main } from './sandforge-autopilot';
 import { readRunFile, syncRemovalPlan } from '../src/modules/sync/SyncRunCreations.js';
 import { countingConnection, describeOf, largeOrg } from '../src/test/largeOrg';
@@ -152,7 +153,9 @@ describe('sandforge-autopilot: a second run between the same orgs', () => {
     );
     expect(refused.message).toContain('created some still in TGT: Lead (3)');
     // The way that leaves no second copy, on the file the first run kept.
-    expect(refused.message).toContain(`--remove ${runFiles()[0]} --target TGT --preview`);
+    expect(refused.message).toContain(
+      `--remove ${typedWord(runFiles()[0]!)} --target TGT --preview`,
+    );
     expect(refused.message).toContain('or give --accept-second-copy');
   });
 

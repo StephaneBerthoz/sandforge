@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -570,7 +570,10 @@ describe('the launchers of a file saved under another name', () => {
     });
     expect(ran.status, ran.stderr).toBe(0);
     const args = readFileSync(said, 'utf8').split('\n');
-    expect(args[args.indexOf('--file') + 1]).toBe(join(realpathSync(dir), CHOSEN));
+    // The folder of temporary files is a link on macOS, which bash names as it was given.
+    const file = args[args.indexOf('--file') + 1]!;
+    expect(basename(file)).toBe(CHOSEN);
+    expect(realpathSync(dirname(file))).toBe(realpathSync(dir));
   });
 
   it('name it in their comments as a shell takes it, and escape the % cron ends a line at', () => {
