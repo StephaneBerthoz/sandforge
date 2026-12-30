@@ -118,7 +118,7 @@ import {
   wordAloneEnd,
 } from './unreadCalls.js';
 import type { AcceptedArgs } from './unreadCalls.js';
-import { runFileOf } from './sandforge-sync.js';
+import { runFileOf } from './runFileOf.js';
 import { removalRefusal, removalSummaryLines } from './syncRemovalLines.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { nothingToFill, optionalRules, rulesFromDescribe } from './seedObjectRules.js';

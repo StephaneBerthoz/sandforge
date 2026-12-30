@@ -827,7 +827,8 @@ describe('sandforge-seed --remove --preview', () => {
     expect(makeConn).not.toHaveBeenCalled();
     expect(JSON.parse(stdout)).toMatchObject({
       preview: { planned: 0, objects: [] },
-      notes: [expect.stringContaining('deleted already'), PREVIEW_UNREAD],
+      // Nothing left to delete: no word of what the org does as records go.
+      notes: [expect.stringContaining('deleted already')],
     });
   });
 

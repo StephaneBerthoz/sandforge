@@ -27,6 +27,7 @@ import {
   type RemovalPreviewObject,
   type UndeletableObject,
 } from '../../src/modules/forge/ForgeRunRemoval.js';
+import { previewUnreadOf } from '../../src/modules/forge/removalWrites.js';
 import { datesIn } from '../../src/modules/forge/movedDates.js';
 import {
   sweepParts,
@@ -74,7 +75,6 @@ import {
   heldByAutomationNotes,
   heldCounted,
   lastChangedByLines,
-  PREVIEW_UNREAD,
   previewObjectLines,
 } from './previewWords.js';
 import { withUpsertsLookedFor } from '../../src/modules/sync/upsertsMadeAnew.js';
@@ -520,7 +520,14 @@ export async function previewRemoval(
     endWith(dryRunExit(refusals, leaves ? PARTIAL_EXIT : DONE_EXIT));
     if ((back?.giveBack.length ?? 0) > 0) notes.push(PREVIEW_GIVEN_BACK_UNREAD);
     if ((back?.bringBack.length ?? 0) > 0) notes.push(PREVIEW_BACK_UNREAD);
-    notes.push(PREVIEW_UNREAD);
+    const writes = {
+      bringsBack: (back?.bringBack.length ?? 0) > 0,
+      givesBack: (back?.giveBack.length ?? 0) > 0,
+      deletes: preview.planned > 0 || args.sweep,
+    };
+    if (writes.bringsBack || writes.givesBack || writes.deletes) {
+      notes.push(previewUnreadOf(writes));
+    }
     if (args.json) {
       // Said on stderr too: it exited 1 there with nothing said of why.
       for (const refusal of refusals) say(wouldBeRefusedLine(refusal, 'a removal'));

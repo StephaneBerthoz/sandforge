@@ -143,6 +143,7 @@ import {
   relationsGivenBackWords,
   removalStatusWithRelations,
 } from '../../src/modules/forge/relationsGivenBack.js';
+import { previewUnreadOf } from '../../src/modules/forge/removalWrites.js';
 import {
   callsOfTheAnswer,
   callsUnderwayWords,
@@ -191,12 +192,7 @@ import {
   keptForThoseThatStay,
   keptLines,
 } from '../removal/keptWords.js';
-import {
-  heldByAutomationNotes,
-  heldCounted,
-  PREVIEW_UNREAD,
-  previewObjectLines,
-} from '../removal/previewWords.js';
+import { heldByAutomationNotes, heldCounted, previewObjectLines } from '../removal/previewWords.js';
 import { givenBackHere } from '../removal/givenBackHere.js';
 import { reasonLines } from '../removal/reasonLines.js';
 import { namedIn } from '../removal/redatedByAutomation.js';
@@ -2696,7 +2692,12 @@ async function previewRemoval(
     const others = preview.otherPartsLeft ?? preview.otherPartsUnread;
     const leaves = itsCalls !== undefined || underway.length > 0 || others !== undefined;
     endWith(dryRunExit(refusals, leaves ? RECORDS_LEFT_EXIT : DONE_EXIT));
-    notes.push(PREVIEW_UNREAD);
+    const writes = {
+      bringsBack: false,
+      givesBack: preview.relations !== undefined,
+      deletes: preview.planned > 0 || args.sweep,
+    };
+    if (writes.givesBack || writes.deletes) notes.push(previewUnreadOf(writes));
     if (args.json) {
       // Said on stderr too: it exited 1 there with nothing said of why.
       for (const refusal of refusals) say(wouldBeRefusedLine(refusal, 'a removal'));

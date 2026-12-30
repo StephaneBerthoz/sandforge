@@ -56,7 +56,8 @@ vi.mock('../src/modules/sync/SyncOrchestrator.js', () => ({
 
 import { makeConn } from './sfSession.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
-import { PREVIEW_GIVEN_BACK_UNREAD, PREVIEW_UNREAD } from './removal/previewRemoval.js';
+import { PREVIEW_GIVEN_BACK_UNREAD } from './removal/previewRemoval.js';
+import { previewUnreadOf } from '../src/modules/forge/removalWrites.js';
 import { main, parseRemoveArgs } from './sandforge-sync.js';
 
 /*
@@ -189,6 +190,32 @@ describe('sandforge-sync --remove --preview', () => {
     return name.replace(/\.ndjson$/, '');
   }
 
+  it('speaks of no delete, in the preview, its heading and the removal, of a run that only wrote over records', async () => {
+    const runId = await runThatWroteOver();
+    // The same run, had its source held the first account alone.
+    const file = join(runsDir(), `${runId}.ndjson`);
+    const kept = readFileSync(file, 'utf8')
+      .split('\n')
+      .filter((line) => !line.includes(MADE) && !line.includes(MADE.slice(0, 15)));
+    writeFileSync(file, kept.join('\n'));
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview'));
+
+    expect(stdout).toContain('Account: 1 of 1 to give back their values from before the run');
+    expect(stdout).toContain(
+      'what TGT runs as the removal gives back the values from before the run\n',
+    );
+    expect(stdout).toContain("what the target's automation does as values are given back");
+    expect(stdout).not.toMatch(/as the records are deleted|deletes the records|refuses to delete/);
+
+    stdout = '';
+    await main(argv('--remove', runId, '--target', 'TGT'));
+
+    expect(stdout).toContain('as the removal gives back the values from before the run\n');
+    expect(stdout).not.toContain('deletes the records');
+    expect(target.all('Account')).toContainEqual(expect.objectContaining({ Id: MADE }));
+  });
+
   it('says what the removal would give back and delete, writes nothing, and the removal then does as said', async () => {
     const runId = await runThatWroteOver();
 
@@ -216,7 +243,13 @@ describe('sandforge-sync --remove --preview', () => {
     });
     expect(answer.refusals).toEqual([]);
     // What it does not read is said: its counts to give back are the most.
-    expect(answer.notes).toEqual([PREVIEW_GIVEN_BACK_UNREAD, PREVIEW_UNREAD]);
+    expect(answer.notes).toEqual([
+      PREVIEW_GIVEN_BACK_UNREAD,
+      previewUnreadOf({ bringsBack: false, givesBack: true, deletes: true }),
+    ]);
+    expect(stderr).toContain(
+      'as the removal gives back the values from before the run and deletes records\n',
+    );
     // Nothing was written: the target as the run left it, no mark beside the run's file.
     expect(target.all('Account')).toEqual([
       expect.objectContaining({ Id: HELD, Name: 'After' }),

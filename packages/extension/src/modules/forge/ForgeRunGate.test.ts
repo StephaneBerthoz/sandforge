@@ -2121,18 +2121,22 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
     delete: ['Order', 'Account'],
   };
 
+  const HEADING =
+    'removal automation: what TGT runs as the removal brings back records the run deleted, gives ' +
+    'back the values from before the run and deletes records';
+
   it('says per object what each step fires, in the order the removal writes, and that nothing does when nothing does', () => {
     // A Sync run's removal brought records back and gave values back, and
     // the command line said nothing of what those writes fire.
     expect(removalStepsAutomationLines(automation, 'TGT', steps)).toEqual([
-      'removal automation: what TGT runs as the removal deletes the records',
+      HEADING,
       '  Contact: brought back from the recycle bin: Apex trigger ContactBack',
       '  Account: given back its values from before the run: flow "Account touch"',
       '  Order: set back to Draft before its delete: flow "Order sync"',
       '  Account: before and after delete: Apex trigger AccountCleanup',
     ]);
     expect(removalStepsAutomationLines({ ...automation, objects: [] }, 'TGT', steps)).toEqual([
-      'removal automation: what TGT runs as the removal deletes the records',
+      HEADING,
       '  nothing fires on Order and Account, the objects it deletes records of; nor on Contact, ' +
         'brought back from the recycle bin; nor on Account, given back its values from before ' +
         'the run; nor on Order, set back to Draft before its delete',
@@ -2143,10 +2147,7 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
         'TGT',
         steps,
       ),
-    ).toEqual([
-      'removal automation: what TGT runs as the removal deletes the records',
-      '  the Apex triggers could not be read: NO_ACCESS',
-    ]);
+    ).toEqual([HEADING, '  the Apex triggers could not be read: NO_ACCESS']);
   });
 
   it('says what Change Data Capture publishes as each step writes, after what fires, refusing nothing for it', () => {
@@ -2166,7 +2167,7 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
       },
     };
     expect(removalStepsAutomationLines(publishing, 'TGT', steps)).toEqual([
-      'removal automation: what TGT runs as the removal deletes the records',
+      HEADING,
       '  nothing fires on Order and Account, the objects it deletes records of; nor on Contact, ' +
         'brought back from the recycle bin; nor on Account, given back its values from before ' +
         'the run; nor on Order, set back to Draft before its delete, but their change events ' +
@@ -2216,12 +2217,12 @@ describe('what fires as a removal takes a whole run back, step by step', () => {
     // A Sync run that only wrote over records: no delete, its one step named.
     expect(removalStepsAutomationLines(quiet, 'TGT', { giveBack: ['Account', 'Account'] })).toEqual(
       [
-        'removal automation: what TGT runs as the removal deletes the records',
+        'removal automation: what TGT runs as the removal gives back the values from before the run',
         '  nothing fires on Account, given back its values from before the run',
       ],
     );
     expect(removalStepsAutomationLines(quiet, 'TGT', { setToDraft: [], delete: [] })).toEqual([
-      'removal automation: what TGT runs as the removal deletes the records',
+      'removal automation: what TGT runs as the removal writes',
       '  nothing fires: it writes no record',
     ]);
   });

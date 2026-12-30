@@ -22,6 +22,7 @@ import { archiveKeyText } from '../src/modules/checkpoint/checkpointArchive.js';
 import { stagingRefusal } from '../src/modules/checkpoint/stagingQuestion.js';
 import { undoPredatesRefusal } from '../src/modules/checkpoint/undoPredates.js';
 import { removalAutomationRefusal } from '../src/modules/forge/ForgeRunGate.js';
+import { nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 import type { ClonePlanReceipt } from './mcpClonePlans.js';
 import { refusedLine } from './runRefused.js';
 import { failureAnswer } from './jsonFailure.js';
@@ -1536,7 +1537,7 @@ describe("sandforge-mcp: a script's answer", () => {
     });
 
     expect(textOf(unconfirmed)).toContain(
-      'Before it, run_remove with preview: true says what it would delete, writing nothing',
+      'Before it, run_remove with preview: true says what it would do, writing nothing',
     );
     const line = ['--remove', 'run.json', '--target', 'DEV', '--preview', '--json'];
     expect(ran).toEqual([
@@ -1545,6 +1546,40 @@ describe("sandforge-mcp: a script's answer", () => {
       { script: 'sandforge-sync', args: line },
     ]);
     await c.close();
+  });
+
+  it('says of a Sync run that only wrote over records, asked to be removed without confirm, that none is deleted', async () => {
+    // Told that its removal deletes what it created, the person agreed to
+    // deletes that never came, and nothing said that values were given back.
+    const journalDir = mkdtempSync(join(tmpdir(), 'sandforge-mcp-over-'));
+    try {
+      const recorder = nodeSyncRunCreations(journalDir).recorder({
+        runId: 'sync-1',
+        configId: 'config-1',
+        configName: 'Accounts',
+        sourceOrgId: '00D000000000001AAA',
+        targetOrgId: '00D000000000002AAA',
+      });
+      await recorder.writing?.('Account', 1);
+      recorder.overwriting?.('Account', 'sync-before-1', ['001000000000001AAA']);
+      recorder.overwrote?.('Account', []);
+      await recorder.end({ status: 'success' });
+      const { ran, run } = scripts(() => ({ stdout: '{}' }));
+      const c = client(run, { journalDir });
+      await c.initialized();
+
+      const unconfirmed = await c.call('run_remove', { module: 'sync', org: 'DEV', run: 'sync-1' });
+
+      expect(unconfirmed.structuredContent).toMatchObject({ refusal: { code: 'CONFIRM' } });
+      expect(textOf(unconfirmed)).toContain(
+        'gives the records the run wrote over their values from before back, and deletes none',
+      );
+      expect(textOf(unconfirmed)).not.toContain('deletes the records');
+      expect(ran).toEqual([]);
+      await c.close();
+    } finally {
+      rmSync(journalDir, { recursive: true, force: true });
+    }
   });
 
   it('names preview where a removal’s lines name --preview, which the server tells the script it takes', async () => {

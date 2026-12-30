@@ -41,7 +41,8 @@ import {
 import { saidLine, saidLines } from './saidLine.js';
 import { verificationLines } from './sandforge-clone.js';
 import { readRunSummary, runOfSummary } from './sandforge-seed.js';
-import { removalsPathOf, runFileOf } from './sandforge-sync.js';
+import { removalsPathOf } from './sandforge-sync.js';
+import { runFileOf } from './runFileOf.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { readOrgRecord, typeTarget } from './targetKind.js';
 import { savedText } from './savedText.js';

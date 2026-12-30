@@ -117,6 +117,7 @@ import { NO_ASSIGN_RIGHT } from './AutomationMuteLease.js';
 import { AUTOMATION_READ_MOST, objectsTheRunWrites } from './TargetAutomationReader.js';
 import { changeEventsBeside, changeEventsLines } from './changeEventsRead.js';
 import { quietStepsWords, REMOVAL_STEP_WORDS } from './removalStepsQuiet.js';
+import { asItWritesWords, writesOfSteps } from './removalWrites.js';
 import type { SampleRefusalCode } from './sample/sampleDrawing.js';
 import { noteStorageSaid, uncountedWritesOf } from './storageWritten.js';
 import { CURRENCY_REQUESTS_MOST } from '../../core/common/recordCurrencies.js';
@@ -4986,7 +4987,7 @@ export function removalStepsAutomationLines(
   const unread = automationUnreadOf(automation);
   /** One writer's lines: what fires as it writes, or that nothing does. */
   const linesOf = (written: ForgeRemovalSteps, writer: RemovalStepsSubject): string[] => {
-    const lines = [REMOVAL_STEPS_HEADINGS[writer](target)];
+    const lines = [REMOVAL_STEPS_HEADINGS[writer](target, written)];
     for (const entry of firedOnRemovalStepsOf(automation, written)) {
       lines.push(
         entry.step === 'delete'
@@ -5012,8 +5013,11 @@ export function removalStepsAutomationLines(
 }
 
 /** The first line of what fires as each {@link RemovalStepsSubject} writes. */
-const REMOVAL_STEPS_HEADINGS: Readonly<Record<RemovalStepsSubject, (target: string) => string>> = {
-  removal: (target) => `removal automation: what ${target} runs as the removal deletes the records`,
+const REMOVAL_STEPS_HEADINGS: Readonly<
+  Record<RemovalStepsSubject, (target: string, steps: ForgeRemovalSteps) => string>
+> = {
+  removal: (target, steps) =>
+    `removal automation: what ${target} runs as the removal ${asItWritesWords(writesOfSteps(steps))}`,
   reload: (target) =>
     `reload automation: what ${target} runs as the reload deletes what earlier loads created`,
   reloadSweep: (target) =>

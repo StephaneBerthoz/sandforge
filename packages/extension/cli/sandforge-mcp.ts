@@ -152,6 +152,7 @@ import {
   valuesKept,
 } from './mcpRequiredValues.js';
 import { offDiskResult, summaryWords } from './mcpRunOffDisk.js';
+import { removalSaidOf, runUnderWayRefusal } from './mcpRunRemoval.js';
 import { runWouldBeRefused, WOULD_BE_REFUSED_WORDS } from './mcpRunWouldBeRefused.js';
 import { readMessageLines } from './messageLines.js';
 import { rewindHint, withoutRewindAsks } from './rewindAsks.js';
@@ -430,6 +431,8 @@ interface ToolSpec<S extends z.ZodType<Record<string, unknown>>, P = undefined> 
   whileBusy?: (busy: RunWriting, target: string) => Refusal | undefined;
   /** What a call that writes does, as its refusal for want of `confirm` says it. */
   writes?: string;
+  /** The same of this very call, once prepared, where what it writes depends on what it was given. */
+  writesOf?: (prepared: P) => string | undefined;
   /** Where the person using the agent reads what a write would do, before agreeing to it. */
   readFirst?: string;
   /** The flags its script's lines name that this tool takes as parameters. */
@@ -472,6 +475,7 @@ type NamedWords = string | ((said: string) => string);
 /** A tool, its arguments read: what a call of it runs, and what it must be confirmed with. */
 interface Call {
   writesTo?: string;
+  writes?: string;
   confirm?: string;
   run: Run;
   after: (answer: unknown) => string[];
@@ -557,10 +561,12 @@ function tool<S extends z.ZodType<Record<string, unknown>>, P = undefined>(
       }
       const writesTo = spec.writesTo?.(args, prepared);
       const confirm = (args as { confirm?: unknown }).confirm;
+      const writes = spec.writesOf?.(prepared) ?? spec.writes;
       const { beforeStart, settle } = spec;
       return {
         call: {
           ...(writesTo !== undefined ? { writesTo } : {}),
+          ...(writes !== undefined ? { writes } : {}),
           ...(typeof confirm === 'string' ? { confirm } : {}),
           run: spec.run(args, prepared, launch),
           after: (answer) => spec.after?.(args, answer, context) ?? [],
@@ -3188,11 +3194,14 @@ export const TOOLS: readonly ServedTool[] = [
     // itself, naming its handle, which run_stop stops.
     prepare: async (args, context) => {
       const under = await runUnderWay(context.runs, args.run);
-      return under ? { refusal: runUnderWayRefusal(under, args.run) } : { prepared: undefined };
+      if (under) return { refusal: runUnderWayRefusal(under, args.run) };
+      if (args.preview === true) return { prepared: undefined };
+      return { prepared: await removalSaidOf(args, context.journalDir) };
     },
     writesTo: (args) => (args.preview === true ? undefined : args.org),
     writes: 'deletes the records the run created, into the recycle bin',
-    readFirst: 'run_remove with preview: true says what it would delete, writing nothing',
+    writesOf: (said) => said,
+    readFirst: 'run_remove with preview: true says what it would do, writing nothing',
     flags: {
       '--include-changed': 'includeChanged',
       '--accept-automation': 'acceptAutomation',
@@ -4900,18 +4909,6 @@ async function runUnderWay(
   return bySummary ?? (await runs.underWayWith(named));
 }
 
-/** The refusal of a removal of a run this server still runs. */
-function runUnderWayRefusal(run: McpRun<ToolResult>, named: string): Refusal {
-  return {
-    code: 'RUN_UNDER_WAY',
-    message:
-      `run_remove: ${named} is the run "${run.handle}" of ${run.meta.tool}, which this server ` +
-      'still runs: a removal now would delete under it what it goes on writing. run_stop with ' +
-      `run "${run.handle}" stops it, and run_status says when it has ended; then run_remove ` +
-      'deletes what it wrote. Refused: nothing was read or written.',
-  };
-}
-
 /** The refusal of a clone of the whole org into `target`, which this server writes already. */
 function targetBusyRefusal(run: RunWriting, target: string): Refusal {
   return {
@@ -5146,8 +5143,9 @@ export function serve(options: ServeOptions): Serving {
         return { result: completed(era, { ...refused(read.refusal.code, read.refusal.message) }) };
       }
       const { call } = read;
+      const writing = { ...served, ...(call.writes !== undefined ? { writes: call.writes } : {}) };
       // Before confirm: no agreement asked for a write this server may not make.
-      const barred = writeRefusalOf(writeOrgs, served, call.writesTo);
+      const barred = writeRefusalOf(writeOrgs, writing, call.writesTo);
       if (barred) return { result: completed(era, { ...refused(barred.code, barred.message) }) };
       if (call.writesTo !== undefined) {
         const other = runs.busyWith(call.writesTo);
@@ -5155,7 +5153,7 @@ export function serve(options: ServeOptions): Serving {
         if (busy) return { result: completed(era, { ...refused(busy.code, busy.message) }) };
         if (call.confirm !== call.writesTo) {
           const line = 'args' in call.run ? call.run.args : [];
-          const unconfirmed = confirmRefusal(served, call.writesTo, call.confirm, line, context);
+          const unconfirmed = confirmRefusal(writing, call.writesTo, call.confirm, line, context);
           return { result: completed(era, { ...refused('CONFIRM', unconfirmed) }) };
         }
         // Nothing awaited since the org was found free: a call sent with this one finds it taken.

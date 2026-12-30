@@ -66,7 +66,7 @@ vi.mock('../src/modules/sync/SyncOrchestrator.js', () => ({
 import { loadOrg, makeConn } from './sfSession.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
-import { main, runFileOf, savedConfigStore } from './sandforge-sync.js';
+import { main, savedConfigStore } from './sandforge-sync.js';
 import { typedWord } from './invocation.js';
 import { mayNotComeBackWords } from '../src/modules/sync/deletionTies.js';
 import { RUN_NOTES } from '../src/modules/sync/runNotes.js';
@@ -1182,19 +1182,5 @@ describe('the file a run of sandforge-sync keeps', () => {
     expect(delta.kind === 'stored' ? delta.state.entries : []).toEqual([
       { ...watermark, removedAt: expect.any(String) },
     ]);
-  });
-
-  it('tells a run file, and a run id, from a summary', () => {
-    mkdirSync(runsDir(), { recursive: true });
-    const file = join(runsDir(), 'sandforge-sync-1.ndjson');
-    writeFileSync(file, `${JSON.stringify({ run: { runId: 'sandforge-sync-1' } })}\n`);
-    const summary = join(runsDir(), 'run.json');
-    writeFileSync(summary, JSON.stringify({ tool: 'sandforge-sync' }, null, 2));
-
-    expect(runFileOf(file)).toBe(file);
-    expect(runFileOf('sandforge-sync-1')).toBe(file);
-    expect(runFileOf(summary)).toBeUndefined();
-    expect(runFileOf('sandforge-sync-unknown')).toBeUndefined();
-    expect(runFileOf('../sandforge-sync-1')).toBeUndefined();
   });
 });

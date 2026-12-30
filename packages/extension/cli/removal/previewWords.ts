@@ -1,5 +1,6 @@
 import type { ForgeUndoObjectResult, FrozenRemovalPreviewObject } from '@sandforge/shared';
 import type { RemovalPreviewObject } from '../../src/modules/forge/ForgeRunRemoval.js';
+import { DELETES_ALONE, previewUnreadOf } from '../../src/modules/forge/removalWrites.js';
 import {
   heldLines,
   keepAutomationsLines,
@@ -19,16 +20,8 @@ import { platformCopiesWords, sweepOptionWords, tookAlongLines } from './sweepCl
 /** One object of a preview, as its lines read it. */
 type PreviewedObject = RemovalPreviewObject | FrozenRemovalPreviewObject;
 
-/**
- * What a preview cannot tell, said with each: what the target's automation
- * does as the records go. What hangs from them is read as the removal reads
- * it: unread, a preview counted to delete the items, prices, products and
- * account of an order changed by hand, which the removal then kept.
- */
-export const PREVIEW_UNREAD =
-  "not read by a preview: what the target's automation does as the records are deleted — a trigger " +
-  'or a flow that deletes, keeps or creates other records — and what the org then refuses to ' +
-  'delete for a reason of its own';
+/** What a preview of a removal that only deletes cannot tell: {@link previewUnreadOf}. */
+export const PREVIEW_UNREAD = previewUnreadOf(DELETES_ALONE);
 
 /**
  * The objects of a preview that read what hangs from the records, each
