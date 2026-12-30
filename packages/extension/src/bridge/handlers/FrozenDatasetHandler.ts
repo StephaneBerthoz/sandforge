@@ -234,6 +234,7 @@ import { currentUserName } from '../../core/connection/sfEnvironment.js';
 import { EMAIL_MESSAGE } from '../../core/common/platformRecords.js';
 import { orgCurrencyOf } from '../../core/common/recordCurrencies.js';
 import { queryAll, type PagedReads } from '../../core/common/soqlQueryHelper.js';
+import { throttle } from '../../core/common/throttle.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
 import { controlRefusalOf } from '../../modules/frozendataset/controlRefusal.js';
 import { peopleOfADataset } from '../../modules/frozendataset/datasetPeople.js';
@@ -1078,48 +1079,6 @@ interface FrozenLastRun {
   at: string;
   /** The dataset's digest once loaded: what tells one extracted again into its folder since. */
   datasetDigest?: string;
-}
-
-/**
- * Throttle a function to at most one call per `delayMs` (same pattern as
- * ForgeHandler): mid-stream calls coalesce, `.flush()` emits the pending one.
- */
-function throttle<T extends (...args: never[]) => void>(
-  fn: T,
-  delayMs: number,
-): T & { flush: () => void } {
-  let lastEmit = 0;
-  let pending: Parameters<T> | null = null;
-  let timer: NodeJS.Timeout | null = null;
-  const emit = (args: Parameters<T>): void => {
-    fn(...args);
-    lastEmit = Date.now();
-    pending = null;
-  };
-  const wrapped = ((...args: Parameters<T>): void => {
-    pending = args;
-    const wait = delayMs - (Date.now() - lastEmit);
-    if (wait <= 0) {
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
-      }
-      emit(args);
-    } else if (!timer) {
-      timer = setTimeout(() => {
-        timer = null;
-        if (pending) emit(pending);
-      }, wait);
-    }
-  }) as T & { flush: () => void };
-  wrapped.flush = (): void => {
-    if (timer) {
-      clearTimeout(timer);
-      timer = null;
-    }
-    if (pending) emit(pending);
-  };
-  return wrapped;
 }
 
 /**
