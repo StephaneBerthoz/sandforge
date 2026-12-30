@@ -47,7 +47,7 @@ vi.mock('../../logger.js', () => ({
 const START = Date.parse('2026-10-28T11:00:00.000Z');
 
 /** Seconds the org takes before each call the step after the writes makes. */
-const CALL_SECONDS = 30;
+const CALL_SECONDS = 15;
 
 let dir: string;
 
@@ -264,7 +264,7 @@ async function removed(org: MemoryKnowledgeOrg, runs: SeedRunCreations) {
 
 /**
  * A scenario seeded into `org` and killed during the call `isLast` tells,
- * which the org ends thirty seconds after its line, then its run as kept.
+ * which the org ends moments after its line, then its run as kept.
  */
 async function killedDuring(
   org: MemoryKnowledgeOrg,

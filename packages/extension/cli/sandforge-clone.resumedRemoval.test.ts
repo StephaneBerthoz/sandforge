@@ -1644,6 +1644,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           Id: target,
           ReportsToId: MANAGER?.target,
         }));
+        /** The first of them alone. */
+        const lone = managed.slice(0, 1);
 
         /** What answers the call the clone was killed during, for one it had an answer of. */
         let answered: UpdateKept | undefined;
@@ -1660,14 +1662,23 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         }
 
         /** The org ends that call at `time`: each contact holds what it was sent. */
-        const filled = (time: string, value = MANAGER?.target, by = MEMORY_ORG_USER): void => {
-          for (const contact of REPORTS) {
+        const filled = (
+          time: string,
+          value = MANAGER?.target,
+          by = MEMORY_ORG_USER,
+          contacts = REPORTS,
+        ): void => {
+          for (const contact of contacts) {
             edited('Contact', contact, time, { ReportsToId: value }, by);
           }
         };
 
-        /** The account and its contacts, then a clone killed as it filled in the lookup of three. */
-        async function killedAsItFilledThem(lands: () => void, takenUp = false): Promise<void> {
+        /** The account and its contacts, then a clone killed as it filled in the lookup of three, or of `rows`. */
+        async function killedAsItFilledThem(
+          lands: () => void,
+          takenUp = false,
+          rows: ReadonlyArray<Record<string, unknown>> = managed,
+        ): Promise<void> {
           await begin('10:00:00');
           await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
           await wrote(
@@ -1675,7 +1686,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
             '10:00:02',
             CONTACTS.map((contact) => [contact, { AccountId: ACCOUNT.target }] as const),
           );
-          answered = sending('10:00:03');
+          answered = sending('10:00:03', rows);
           lands();
           if (takenUp) {
             await begin('10:20:00');
@@ -1686,8 +1697,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
 
         it.each([
           ['never taken up, the call landed two seconds after', false, '10:00:05'],
-          ['never taken up, the call landed long after', false, '10:02:43'],
-          ['taken up', true, '10:02:43'],
+          ['never taken up, the call landed a quarter of a minute after', false, '10:00:18'],
+          ['taken up', true, '10:00:18'],
         ])('takes them with their account, %s', async (_how, takenUp, landed) => {
           await killedAsItFilledThem(() => filled(landed), takenUp);
 
@@ -1703,16 +1714,25 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         });
 
         it.each<[string, () => void]>([
-          ['who report to someone else since', () => filled('10:02:43', copied('003', 9).target)],
-          ['filled in by a colleague', () => filled('10:02:43', MANAGER?.target, COLLEAGUE)],
+          ['who report to someone else since', () => filled('10:00:05', copied('003', 9).target)],
+          ['filled in by a colleague', () => filled('10:00:05', MANAGER?.target, COLLEAGUE)],
           ['filled in by hand long after that call could last', () => filled('10:15:00')],
+          // Which it may be, or that call held on a lock: nothing tells.
+          ['filled in minutes after that call went', () => filled('10:02:43')],
           [
             'changed by a colleague after it landed',
             () => {
-              filled('10:02:43');
+              filled('10:00:05');
               for (const one of REPORTS) {
-                edited('Contact', one, '10:02:50', { Phone: '1' }, COLLEAGUE);
+                edited('Contact', one, '10:00:12', { Phone: '1' }, COLLEAGUE);
               }
+            },
+          ],
+          [
+            'its own user came back to once it had landed',
+            () => {
+              filled('10:00:05');
+              for (const one of REPORTS) edited('Contact', one, '10:05:30', { Phone: '1' });
             },
           ],
         ])('keeps those %s, and their account', async (_what, lands) => {
@@ -1728,18 +1748,47 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           expect(left()).toEqual({ Account: 1, Contact: 3 });
         });
 
-        it('keeps the one its own user changed by hand once it had landed', async () => {
-          await killedAsItFilledThem(() => {
-            filled('10:02:43');
-            edited('Contact', REPORTS[0] ?? ACCOUNT, '10:05:30', { Phone: '1' });
-          });
+        it.each<[string, ReadonlyArray<Record<string, unknown>>, () => void]>([
+          ['of the three it wrote', managed, () => filled('10:00:05')],
+          [
+            'alone in that call',
+            lone,
+            () => filled('10:00:05', undefined, undefined, REPORTS.slice(0, 1)),
+          ],
+          [
+            'of a call the network broke, sent again',
+            managed,
+            () => {
+              setClock(at('10:00:07'));
+              answered?.again();
+              filled('10:00:08');
+            },
+          ],
+        ])(
+          'keeps the one its own user changed by hand once it had landed, %s, until told to take it',
+          async (_which, rows, lands) => {
+            await killedAsItFilledThem(
+              () => {
+                lands();
+                edited('Contact', REPORTS[0] ?? ACCOUNT, '10:05:30', { Phone: '1' });
+              },
+              false,
+              rows,
+            );
 
-          const removed = await remove('10:30:00');
+            const removed = await remove('10:30:00');
 
-          expect(counts(removed.objects)[0]).toEqual(['Contact', 4, 3, 1, 0]);
-          expect(removed.exit).toBe(3);
-          expect(left()).toEqual({ Account: 1, Contact: 1 });
-        });
+            expect(counts(removed.objects)).toEqual([
+              ['Contact', 4, 3, 1, 0],
+              ['Account', 1, 0, 0, 1, 'Contact'],
+            ]);
+            expect(removed.exit).toBe(3);
+            expect(left()).toEqual({ Account: 1, Contact: 1 });
+
+            expect((await remove('10:31:00', '--include-changed')).status).toBe('success');
+            expect(left()).toEqual({});
+          },
+        );
 
         it.each([
           ['never taken up', false],
@@ -1769,7 +1818,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         it('takes them by the summary of a run that ended, the answer of that call lost', async () => {
           await killedAsItFilledThem(() => {
             end('success', '10:00:10');
-            filled('10:02:43');
+            filled('10:00:21');
           });
           keepSummary();
           const window = { first: at('10:00:01'), last: at('10:00:02') };

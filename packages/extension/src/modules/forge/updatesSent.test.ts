@@ -242,7 +242,9 @@ describe('a part of a run killed during an update', () => {
 
 describe('what an update no line answers left in the org', () => {
   const SENT = '2026-10-13T10:00:04.000Z';
-  const LANDED = '2026-10-13T10:00:43.000Z';
+  const LANDED = '2026-10-13T10:00:08.000Z';
+  /** When the user the run wrote as, back in the org, typed in another field. */
+  const BACK = '2026-10-13T10:05:30.000Z';
 
   /** An update of the first `n` contacts, all given the same manager. */
   function update(n: number, more: Partial<ForgeUpdateSent> = {}): ForgeUpdateSent {
@@ -324,6 +326,54 @@ describe('what an update no line answers left in the org', () => {
         ],
       ),
     ).toEqual([1]);
+  });
+
+  it.each<[string, ForgeUpdateSent, ReadonlyArray<readonly [number, string]>, number[]]>([
+    ['a record alone in its call', update(1), [[1, BACK]], []],
+    [
+      'each record of a call',
+      update(2),
+      [
+        [1, BACK],
+        [2, '2026-10-13T10:05:33.000Z'],
+      ],
+      [],
+    ],
+    [
+      'one of a call sent again',
+      update(2, { lastAt: '2026-10-13T10:00:30.000Z' }),
+      [
+        [1, '2026-10-13T10:00:32.000Z'],
+        [2, BACK],
+      ],
+      [1],
+    ],
+    [
+      'the one of a call sent again',
+      update(1, { lastAt: '2026-10-13T10:00:30.000Z' }),
+      [[1, BACK]],
+      [],
+    ],
+  ])(
+    'is not %s that the user it wrote as came back to minutes after',
+    async (_what, sent, asked, left) => {
+      const held = asked.map(([n, LastModifiedDate]) => rowOf(n, { LastModifiedDate }));
+
+      expect(await leftBy(held, asked, sent)).toEqual(left);
+      // Nor is what the org dated with that change the update's.
+      expect(await leftBy(held, [[7, BACK]], sent)).toEqual([]);
+    },
+  );
+
+  it('is the record alone in its call the org dated as it went, the first time or the last', async () => {
+    const again = update(1, { lastAt: '2026-10-13T10:03:00.000Z' });
+    for (const date of [LANDED, '2026-10-13T10:03:15.000Z']) {
+      expect(await leftBy([rowOf(1, { LastModifiedDate: date })], [[1, date]], again)).toEqual([1]);
+    }
+    const between = '2026-10-13T10:01:30.000Z';
+    expect(await leftBy([rowOf(1, { LastModifiedDate: between })], [[1, between]], again)).toEqual(
+      [],
+    );
   });
 
   it('is nothing where the org does not let it be read, or says of no user', async () => {

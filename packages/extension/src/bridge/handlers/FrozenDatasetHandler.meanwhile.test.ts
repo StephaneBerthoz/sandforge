@@ -412,7 +412,8 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
     /** Four contacts, sent to report to the last one five seconds after it. */
     const SENT = CONTACTS.slice(0, 4).map((Id) => ({ Id, ReportsToId: CONTACTS[5] }));
 
-    beforeEach(() => {
+    /** The journal of a load killed as it sent `sent`, which the org then ended. */
+    const killedSending = (sent = SENT): void => {
       for (const file of fs.readdirSync(sasDir)) fs.rmSync(path.join(sasDir, file));
       const created = (prefix: string, ids: string[]) =>
         ids.map((record, i) => [`${prefix}-${String(i + 1).padStart(6, '0')}`, record]);
@@ -428,7 +429,7 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
           '1',
           'Contact',
           at('10:03:05'),
-          updateRowsOf(SENT).map(({ fields, records }) => [fields, records]),
+          updateRowsOf(sent).map(({ fields, records }) => [fields, records]),
         ],
       ];
       fs.writeFileSync(
@@ -439,13 +440,14 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
         lines.map((line) => `${JSON.stringify(line)}\n`).join(''),
       );
       // The org ended it well after that line, whatever became of the load.
-      for (const { Id, ...sent } of SENT) {
-        org.edit('Contact', Id, sent, MEMORY_ORG_USER);
+      for (const { Id, ...values } of sent) {
+        org.edit('Contact', Id, values, MEMORY_ORG_USER);
         org.touch('Contact', Id, at('10:03:20'));
       }
-    });
+    };
 
     it('takes them with their accounts, as its preview says', async () => {
+      killedSending();
       const read = await preview(killed);
       expect(of(read, 'Contact')).toMatchObject({ toDelete: 6, changedSince: 0, keptChanged: 0 });
       expect(of(read, 'Account')).toMatchObject({ toDelete: 3, keptDependents: 0 });
@@ -460,6 +462,7 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
     });
 
     it('keeps the one given another value, the one someone else changed and the one changed again later', async () => {
+      killedSending();
       const [another, colleagues, again] = CONTACTS;
       org.edit('Contact', another, { ReportsToId: CONTACTS[4] }, MEMORY_ORG_USER);
       org.touch('Contact', another, at('10:03:20'));
@@ -476,12 +479,48 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
       expect(org.all('Account')).toHaveLength(3);
     });
 
-    it('is replaced by a reload, refused for none of them', async () => {
+    it.each([
+      ['alone in the call', SENT.slice(0, 1)],
+      ['each of the call', SENT],
+    ])(
+      'keeps those its own user came back to minutes after, %s, with their accounts, until told to take them',
+      async (_which, sent) => {
+        killedSending(sent);
+        for (const { Id } of sent) {
+          org.edit('Contact', Id, { Phone: '1' }, MEMORY_ORG_USER);
+          org.touch('Contact', Id, at('10:08:20'));
+        }
+        const theirs = sent.map(({ Id }) => Id);
+        const kept = { keptChanged: theirs.length };
+
+        expect(of(await preview(killed), 'Contact')).toMatchObject({
+          toDelete: 6 - theirs.length,
+          ...kept,
+        });
+        const result = await remove(killed);
+
+        expect(result.status).toBe('partial');
+        expect(of(result, 'Contact')).toMatchObject({ deleted: 6 - theirs.length, ...kept });
+        expect(org.all('Contact').map((row) => row.Id)).toEqual(theirs);
+
+        await remove({ ...killed, includeChanged: true });
+        expect(org.all('Contact')).toEqual([]);
+        expect(org.all('Account')).toEqual([]);
+      },
+    );
+
+    it.each([
+      ['refused for none of them', false],
+      ['refused over the one its own user came back to', true],
+    ])('is replaced by a reload, %s', async (_what, back) => {
+      killedSending(back ? SENT.slice(0, 1) : SENT);
+      if (back) changed('Contact', CONTACTS[0], '10:08:20', MEMORY_ORG_USER);
+
       await handler.handle(buildMsg('frozen:load', { targetOrgId: TARGET_ORG, reload: true }));
 
-      expect(lastOf<{ code: string }>('frozen:load:error')?.code).not.toBe(
-        'REPLACE_LEAVES_RECORDS',
-      );
+      const code = lastOf<{ code: string }>('frozen:load:error')?.code;
+      if (back) expect(code).toBe('REPLACE_LEAVES_RECORDS');
+      else expect(code).not.toBe('REPLACE_LEAVES_RECORDS');
     });
   });
 

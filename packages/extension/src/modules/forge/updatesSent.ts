@@ -15,9 +15,15 @@
  * record for the run's own when the org says the same: the run's user was the
  * last to modify it, while the org could still run the call, and it holds what
  * the call sent. One given another value since, by whoever, or changed by
- * someone else, is theirs. So is one of a REST call dated well after the
- * others of that call, which the org saves together: the run's own user came
- * back to it.
+ * someone else, is theirs.
+ *
+ * The run's own user, who opens the org to see what the killed run left, may
+ * have typed in another field of it: nothing but the date tells that. The org
+ * saves the records of a REST call together, moments after it went: one dated
+ * well after the others, or well after the call when none is dated near it, is
+ * theirs too (`savedByTheCall`). Kept for a call the org was long to run, it
+ * can be asked for again; deleted, what was typed is lost. Typed within those
+ * moments, or before a Bulk API job ends, it cannot be told.
  *
  * What the org dated anew in the save of such a call, a parent whose total it
  * recalculated, is the run's doing too.
@@ -46,9 +52,6 @@ const JOB = 'job';
 
 /** How much of a digest is kept: enough that no other value of a record has it. */
 const DIGEST_KEPT = 16;
-
-/** The records the org saves in one go of a REST call. */
-const SAVED_TOGETHER = 200;
 
 /** How long after the first record of such a save its automation may date another. */
 const SAVE_LASTS_MS = 10_000;
@@ -426,6 +429,7 @@ export async function updatesLanded(
       const ids = update.rows.flatMap(({ records }) => records.map(([id]) => id));
       for (const id of ids) named.add(keyOf(id));
       const went = update.lastAt ?? update.at;
+      const goneFor = Date.parse(went) - Date.parse(update.at);
       const { ended, running } = await readUnansweredCalls(
         [
           {
@@ -447,9 +451,9 @@ export async function updatesLanded(
       const [ran] = [...ended, ...running.flatMap(({ wrote }) => wrote ?? [])];
       if (!ran || ran.unread !== undefined) continue;
       const window = {
-        from: ran.from - (Date.parse(went) - Date.parse(update.at)) - CLOCK_DRIFT_MS,
+        from: ran.from - goneFor - CLOCK_DRIFT_MS,
         until: ran.until,
-        sentOnce: update.job === undefined && !update.lastAt,
+        ...(update.job === undefined ? { went: [ran.from - goneFor, ran.from] } : {}),
       };
       for (const [key, date] of await landedAsSent(org, update, user, window))
         landed.set(key, date);
@@ -465,18 +469,39 @@ export async function updatesLanded(
 }
 
 /**
+ * Whether the date the org gave a record of a REST call is one that call left,
+ * `dates` being those of all its records and `went` when it went, on the org's
+ * clock. The org saves them together, moments after: the first dated so says
+ * when, and one dated well after it was changed since. Where none is dated so,
+ * a call of one record its user came back to among them, nothing tells the
+ * call's doing from theirs, and it is taken for theirs.
+ */
+export function savedByTheCall(
+  dates: Iterable<number>,
+  went: readonly number[],
+): (date: number) => boolean {
+  let first = Number.POSITIVE_INFINITY;
+  for (const date of dates) {
+    const soon = went.some(
+      (at) => date >= at - CLOCK_DRIFT_MS && date <= at + CLOCK_DRIFT_MS + SAVE_LASTS_MS,
+    );
+    if (soon) first = Math.min(first, date);
+  }
+  return (date) => date >= first && date <= first + SAVE_LASTS_MS;
+}
+
+/**
  * The records `update` was sent that hold what it sent them and that `user`
  * was the last to modify, from `from` to `until`, by key, each with when that
- * was. The org saves those of one REST call together: one it dates well after
- * the first of them was edited since, whatever it holds.
+ * was: of a REST call, those it saved ({@link savedByTheCall}).
  *
- * @param window - `sentOnce` for a REST call that went once.
+ * @param window - `went`, of a REST call: each time it is known to have gone.
  */
 export async function landedAsSent(
   org: Pick<OrgSession, 'query'>,
   { objectApiName, rows }: Pick<ForgeUpdateSent, 'objectApiName' | 'rows'>,
   user: string,
-  { from, until, sentOnce }: { from: number; until: number; sentOnce: boolean },
+  { from, until, went }: { from: number; until: number; went?: readonly number[] },
 ): Promise<Map<string, number>> {
   const dates = new Map<string, number>();
   for (const { fields, records } of rows) {
@@ -484,10 +509,9 @@ export async function landedAsSent(
       if (date >= from && date <= until) dates.set(key, date);
     }
   }
-  const sent = rows.reduce((sum, { records }) => sum + records.length, 0);
-  if (!sentOnce || sent > SAVED_TOGETHER) return dates;
-  const last = Math.min(...dates.values()) + SAVE_LASTS_MS;
-  return new Map([...dates].filter(([, date]) => date <= last));
+  if (!went) return dates;
+  const saved = savedByTheCall(dates.values(), went);
+  return new Map([...dates].filter(([, date]) => saved(date)));
 }
 
 /**

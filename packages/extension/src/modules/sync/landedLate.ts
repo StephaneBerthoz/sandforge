@@ -10,8 +10,9 @@
  * Of the records such a call names, those the run's user was the last to
  * modify while the org could still run it are read as what it wrote. What
  * someone else changed stays theirs. So does, of a call whose line says what
- * it sent, a record given another value since, or saved well after the others:
- * the run's own user came back to it.
+ * it sent, a record given another value since, or one of a REST call saved well
+ * after the others, or well after the call itself where it saved none near it:
+ * the run's own user came back to it (`savedByTheCall`).
  */
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
@@ -87,7 +88,7 @@ export async function landedLate(
         ? await landedAsSent(org, { objectApiName: object, rows: call.sent }, user, {
             from: from - CLOCK_LEEWAY_MS,
             until,
-            sentOnce: call.job === undefined,
+            ...(call.job === undefined ? { went: [from] } : {}),
           })
         : undefined;
     const late = own ? dated.filter(([id]) => own.has(id.slice(0, 15))) : dated;

@@ -64,11 +64,14 @@ describe('landedLate', () => {
     Object.assign(org.all('Contact')[1], { ReportsToId: null });
     const ids = [1, 2, 3, 4].map(idOf);
     const sent = updateRowsOf(ids.map((Id) => ({ Id, ReportsToId: boss })));
-    const call = ended(1, ids);
+    const call = ended(3.8, ids);
     const landing = { ...call, call: { ...call.call, sent } };
 
     const { stamps } = await landedLate(org, RUN, [landing], TIMES);
     expect(Object.keys(stamps)).toEqual([idOf(1)]);
+    // Sent minutes before: what the user typed since then is not told from it.
+    const before = { ...landing, ...ended(1, ids), call: landing.call };
+    expect(await landedLate(org, RUN, [before], TIMES)).toEqual(NONE);
 
     // A Bulk API job saves its records batch after batch, minutes apart.
     const job = { ...landing, call: { ...landing.call, job: '750000000000001AAA' } };

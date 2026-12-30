@@ -194,8 +194,8 @@ describe('an Autopilot run killed during an update of the records it created, th
     }
   };
 
-  /** An account and its five contacts, then the call that fills in whom four report to, never answered. */
-  async function killed(): Promise<ReturnType<typeof store>['runs']> {
+  /** An account and its five contacts, then the call that fills in whom four report to, or `sent` alone, never answered. */
+  async function killed(sent = reports): Promise<ReturnType<typeof store>['runs']> {
     const { runs } = store();
     const keeper = new AutopilotRunKeeper(runs, start());
     const inserted = async (object: string, ids: readonly string[]): Promise<void> => {
@@ -218,14 +218,14 @@ describe('an Autopilot run killed during an update of the records it created, th
     await inserted('Account', [ACCOUNT]);
     await inserted('Contact', CONTACTS);
     wait(60);
-    await new Promise<void>((sent) => {
-      void keeper.update('Contact', reports, () => {
-        sent();
+    await new Promise<void>((gone) => {
+      void keeper.update('Contact', sent, () => {
+        gone();
         return new Promise(() => undefined);
       });
     });
-    wait(40);
-    saves(reports);
+    wait(15);
+    saves(sent);
     return runs;
   }
 
@@ -247,6 +247,24 @@ describe('an Autopilot run killed during an update of the records it created, th
   it('deletes all it wrote, as the preview says', async () => {
     expect(await removed(await killed())).toEqual({ changedSince: 0, left: [], status: 'success' });
   });
+
+  it.each([
+    ['alone in the call', reports.slice(0, 1)],
+    ['each of the call', reports],
+  ])(
+    'keeps, with their account, those its own user came back to minutes after, %s',
+    async (_which, sent) => {
+      const runs = await killed(sent);
+      wait(330);
+      const theirs = sent.map(({ Id }) => Id);
+      saves(theirs.map((Id) => ({ Id, Phone: '1' })));
+      expect(await removed(runs)).toEqual({
+        changedSince: theirs.length,
+        left: [ACCOUNT, ...theirs],
+        status: 'partial',
+      });
+    },
+  );
 
   it('keeps, with their account, the one given another value and the one someone else changed', async () => {
     const runs = await killed();

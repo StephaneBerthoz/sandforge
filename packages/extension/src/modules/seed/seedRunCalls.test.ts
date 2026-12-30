@@ -334,7 +334,7 @@ describe('a seed killed during an update of the records it created, then removed
     };
   }
 
-  it.each([2, 40])(
+  it.each([2, 15])(
     'deletes all it wrote, the call landed %i seconds after its line',
     async (landsIn) => {
       await killedDuring([reports], landsIn);
@@ -343,12 +343,31 @@ describe('a seed killed during an update of the records it created, then removed
   );
 
   it('deletes those it had updated before that call too', async () => {
-    await killedDuring([reports.slice(0, 1), reports.slice(1, 2), reports.slice(2)], 40);
+    await killedDuring([reports.slice(0, 1), reports.slice(1, 2), reports.slice(2)], 15);
     expect(await removed()).toEqual({ changedSince: 0, left: [], status: 'success' });
   });
 
+  it.each([
+    ['alone in the call', reports.slice(0, 1)],
+    ['each of the call', reports],
+  ])(
+    'keeps, with their account, those its own user came back to minutes after, %s',
+    async (_which, sent) => {
+      await killedDuring([sent], 2);
+      wait(330);
+      const theirs = sent.map(({ Id }) => Id);
+      saves(theirs.map((Id) => ({ Id, Phone: '1' })));
+
+      expect(await removed()).toEqual({
+        changedSince: theirs.length,
+        left: [ACCOUNT, ...theirs],
+        status: 'partial',
+      });
+    },
+  );
+
   it('keeps, with their account, those someone changed in the same minutes, and says as many before', async () => {
-    await killedDuring([reports], 40);
+    await killedDuring([reports], 15);
     const [another, someone, again] = CONTACTS.slice(1);
     // Given another value by the user the seed ran as, and changed by someone else.
     wait(2);
