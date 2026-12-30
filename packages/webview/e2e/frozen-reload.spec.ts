@@ -1,6 +1,11 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { MockBridge } from './helpers';
+import {
+  confirmByKeyboard,
+  expectOutcomeFocused,
+  expectWorkFocused,
+} from './helpers/confirmByKeyboard';
 import { QA_SANDBOX } from './fixtures';
 import { RECOVERY_ORG, refreshedStatus } from './fixtures/recovery';
 import { sendExtensionMessage } from './mocks/vscode-api';
@@ -228,12 +233,40 @@ test.describe('the Frozen page’s Reload, planned', () => {
     );
     await expect(dialog.getByTestId('danger-confirm-btn')).toBeDisabled();
     expect(await bridge.getMessages('frozen:load')).toEqual([]);
-    await dialog.getByTestId('danger-input').fill(QA_SANDBOX.alias);
-    await dialog.getByTestId('danger-confirm-btn').click();
+    await confirmByKeyboard(page, QA_SANDBOX.alias);
 
     const load = await bridge.waitForMessage('frozen:load', { timeout: 10_000 });
     // The panel sends the reload as it always did: the extension makes it a replace.
     expect(load.payload).toEqual({ targetOrgId: QA_SANDBOX.id, reload: true });
+
+    // The keyboard: the button that asked, the load's progress, then its report.
+    await expectWorkFocused(page.getByTestId('frozen-load-run'));
+    await sendExtensionMessage(page, {
+      type: 'frozen:load:progress',
+      id: 'progress-1',
+      correlationId: load.id,
+      payload: { phase: 'insert', status: 'started', progress: 40, message: 'Inserting Contact' },
+    });
+    await expectWorkFocused(page.getByTestId('frozen-load-progress-title'));
+    await answerAll(page, 'frozen:load', 'frozen:load:response', {
+      report: {
+        status: 'completed',
+        orgId: QA_SANDBOX.id,
+        mode: { pilot: false, reload: true },
+        startedAt: '2026-10-24T11:01:00.000Z',
+        durationMs: 900,
+        alignment: { excludedObjects: [], removals: [], adjustments: [], recordTypeIssues: [] },
+        placeholders: [],
+        requiredDefaults: [],
+        perObject: [],
+        pass2: { resolved: 0, unresolved: [] },
+        personContact: { restored: 0, unresolved: [] },
+        purge: { deleted: { Contact: 2 }, deactivated: {}, failures: [] },
+        mappingPath: '',
+        contractPath: '',
+      },
+    });
+    await expectOutcomeFocused(page.getByTestId('frozen-load-report-title'));
   });
 });
 

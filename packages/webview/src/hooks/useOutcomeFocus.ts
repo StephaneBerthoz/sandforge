@@ -62,6 +62,7 @@ export function questionConfirmed(opener: HTMLElement | null): void {
  */
 export function actStarted(): void {
   if (question !== null) return;
+  drawnWith = null;
   const focused = document.activeElement;
   const opener = focused instanceof HTMLElement && focused !== document.body ? focused : null;
   awaited = { opener, work: null, outcome: null };

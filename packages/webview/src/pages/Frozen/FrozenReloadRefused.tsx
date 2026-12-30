@@ -2,6 +2,7 @@ import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Trash2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 
 /** Props for {@link FrozenReloadRefused}. */
 export interface FrozenReloadRefusedProps {
@@ -42,6 +43,7 @@ export const FrozenReloadRefused: React.FC<FrozenReloadRefusedProps> = ({
 }) => {
   const { t } = useTranslation();
   const headingId = useId();
+  const heading = useOutcomeFocus<HTMLHeadingElement>(message);
   return (
     <section
       aria-labelledby={headingId}
@@ -50,7 +52,13 @@ export const FrozenReloadRefused: React.FC<FrozenReloadRefusedProps> = ({
     >
       {/* Said as it appears: the user clicked Reload, and nothing was written. */}
       <div role="alert" className="flex flex-col gap-1">
-        <h3 id={headingId} className="text-xs font-semibold text-text-primary">
+        <h3
+          ref={heading}
+          tabIndex={-1}
+          id={headingId}
+          className="text-xs font-semibold text-text-primary focus:outline-hidden"
+          data-testid="frozen-reload-refused-title"
+        >
           {t('frozen.reloadRefused.title', { org })}
         </h3>
         <p

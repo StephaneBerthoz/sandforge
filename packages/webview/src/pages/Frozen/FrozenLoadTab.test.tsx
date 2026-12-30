@@ -2,11 +2,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
-import type { FrozenLoadPlanInfo, FrozenLoadReportInfo, FrozenStatusInfo } from '@sandforge/shared';
+import type {
+  FrozenLoadPlanInfo,
+  FrozenLoadProgress,
+  FrozenLoadReportInfo,
+  FrozenStatusInfo,
+} from '@sandforge/shared';
 import { FrozenLoadTab } from './FrozenLoadTab';
 import { useFrozenStore } from '../../stores/useFrozenStore';
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const ORGS = [
   { id: 'org-dev', alias: 'DEV-SANDBOX', status: 'connected', orgType: 'Sandbox', tags: [] },
@@ -164,6 +170,24 @@ const PLAN: FrozenLoadPlanInfo = {
   earlierLoads: 2,
 };
 
+/** The report of a load that wrote nothing worth a line. */
+const REPORT: FrozenLoadReportInfo = {
+  status: 'completed',
+  orgId: 'org-dev',
+  mode: { pilot: false, reload: false },
+  startedAt: '2026-10-09T10:00:00.000Z',
+  durationMs: 10,
+  alignment: { excludedObjects: [], removals: [], adjustments: [], recordTypeIssues: [] },
+  placeholders: [],
+  requiredDefaults: [],
+  perObject: [],
+  pass2: { resolved: 0, unresolved: [] },
+  personContact: { restored: 0, unresolved: [] },
+  purge: { deleted: {}, deactivated: {}, failures: [] },
+  mappingPath: '',
+  contractPath: '',
+};
+
 const tab = () => <FrozenLoadTab onRefetchStatus={vi.fn()} />;
 
 /** The cells of each row of the preview table, the header row first. */
@@ -295,6 +319,47 @@ describe('FrozenLoadTab', () => {
       expect(screen.getByTestId('frozen-load-stopping').textContent).toContain('next write');
       fireEvent.click(screen.getByTestId('frozen-load-cancel'));
       expect(mutate.mock.calls.filter(([type]) => type === 'execution:abort')).toHaveLength(1);
+    });
+
+    it('keeps the keyboard on Load, then on the title of the progress, then on the report or on why it failed', () => {
+      const { rerender } = render(tab());
+      const step = (state: Partial<ReturnType<typeof useFrozenStore.getState>>): void => {
+        act(() => useFrozenStore.setState(state));
+        rerender(tab());
+      };
+      const PROGRESS: FrozenLoadProgress = {
+        phase: 'insert',
+        status: 'started',
+        message: 'Inserting Account',
+        progress: 40,
+      };
+      const start = (): void => {
+        pressFromTheKeyboard(screen.getByTestId('frozen-load-run'));
+        answers['frozen:load'] = { loading: true, requestId: 'req-load-7' };
+        step({ progress: [] });
+        expect(keyboardOn()).toBe('frozen-load-run');
+        step({ progress: [PROGRESS] });
+        expect(keyboardOn()).toBe('frozen-load-progress-title');
+      };
+
+      start();
+      answers['frozen:load'] = {};
+      step({ loadReport: REPORT });
+      expect(keyboardOn()).toBe('frozen-load-report-title');
+
+      start();
+      // Its Stop goes with the load: what became of it has the keyboard.
+      act(() => screen.getByTestId('frozen-load-cancel').focus());
+      answers['frozen:load'] = {};
+      step({
+        lastError: {
+          source: 'frozen:load',
+          message: 'Cancelled.',
+          code: 'LOAD_CANCELLED',
+          retryable: false,
+        },
+      });
+      expect(keyboardOn()).toBe('frozen-error');
     });
 
     it('says so when the extension refuses the cancel, and offers it again', () => {
@@ -1411,21 +1476,9 @@ describe('FrozenLoadTab', () => {
       // Said completed, a load whose products the platform deleted once
       // written drew a green badge above the verification's FAILED.
       const report = (verification?: 'failed'): FrozenLoadReportInfo => ({
+        ...REPORT,
         status: 'partial',
         ...(verification ? { verification } : {}),
-        orgId: 'org-dev',
-        mode: { pilot: false, reload: false },
-        startedAt: '2026-10-09T10:00:00.000Z',
-        durationMs: 10,
-        alignment: { excludedObjects: [], removals: [], adjustments: [], recordTypeIssues: [] },
-        placeholders: [],
-        requiredDefaults: [],
-        perObject: [],
-        pass2: { resolved: 0, unresolved: [] },
-        personContact: { restored: 0, unresolved: [] },
-        purge: { deleted: {}, deactivated: {}, failures: [] },
-        mappingPath: '',
-        contractPath: '',
       });
       useFrozenStore.setState({ loadReport: report('failed') });
       const { unmount } = render(tab());
@@ -1832,6 +1885,18 @@ describe('FrozenLoadTab', () => {
       expect(screen.queryByTestId('frozen-reload-refused')).toBeNull();
       // Taken back, nothing is loaded again until asked.
       expect(mutate.mock.calls.filter(([type]) => type === 'frozen:load')).toHaveLength(1);
+    });
+
+    it('has the keyboard of the reload it answers, confirmed or not', async () => {
+      answers['frozen:load'] = { requestId: 'req-load-1' };
+      answers['frozen:load:preview'] = { data: { plan: PLAN }, requestId: 'req-preview-0' };
+      render(tab());
+      fireEvent.click(screen.getByTestId('frozen-load-reload'));
+      pressFromTheKeyboard(screen.getByTestId('frozen-load-run'));
+      await confirmFromTheKeyboard('DEV-SANDBOX');
+      expect(keyboardOn()).toBe('frozen-load-run');
+      refuse('frozen:load', 'req-load-1');
+      expect(keyboardOn()).toBe('frozen-reload-refused-title');
     });
 
     it('is said the same way when a preview of the reload is refused, and cancelled leaves the org as it is', () => {

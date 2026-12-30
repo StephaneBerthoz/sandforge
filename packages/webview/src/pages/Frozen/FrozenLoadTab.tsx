@@ -43,7 +43,7 @@ import { LazyOrgRibbon } from '../../components/ui/lazyOrgRibbon';
 import { ribbonOrg } from '../../components/ui/ribbonOrg';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
-import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { actStarted, useOutcomeFocus, useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { useFrozenMutation } from './useFrozenBridge';
 import {
   FrozenLoadRemoval,
@@ -440,6 +440,10 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   // The mutation is reset as its error is taken: the last id sent stays here,
   // for the error that says what became of its checkpoint.
   const lastLoadId = useRef<string | null>(null);
+  // Said once the load reports: until then the keyboard stays on its button.
+  const loadingTitle = useWorkFocus<HTMLHeadingElement>(
+    loadMutation.loading && progress.length > 0 ? 'loading' : null,
+  );
   useEffect(() => {
     if (loadRequestId !== null) lastLoadId.current = loadRequestId;
   }, [loadRequestId]);
@@ -553,6 +557,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   const handleLoad = (
     sweepAsked: RemovalSweepAsked['asked'] & { includeChanged?: true } = {},
   ): void => {
+    actStarted();
     dismissRefusal();
     clearProgress();
     setLoadReport(null);
@@ -1732,7 +1737,12 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
           <CardBody>
             <div className="flex flex-col gap-2" data-testid="frozen-load-progress">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-text-primary">
+                <h2
+                  ref={loadingTitle}
+                  tabIndex={-1}
+                  className="text-sm font-semibold text-text-primary focus:outline-hidden"
+                  data-testid="frozen-load-progress-title"
+                >
                   {t('frozen.load.progress')}
                 </h2>
                 {latestProgress && (
@@ -1782,6 +1792,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   ref={reportHeading}
                   tabIndex={-1}
                   className="text-sm font-semibold text-text-primary focus:outline-hidden"
+                  data-testid="frozen-load-report-title"
                 >
                   {t('frozen.report.title')}
                 </h2>
