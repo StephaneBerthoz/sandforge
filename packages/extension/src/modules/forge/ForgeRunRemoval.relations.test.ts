@@ -291,7 +291,9 @@ describe('removing accounts whose contacts are related to other accounts', () =>
       deleted: 0,
       refused: 0,
       keptDependents: 1,
-      reasons: [expect.stringMatching(/^Kept: the org did not give all the AccountContactRelation/)],
+      reasons: [
+        expect.stringMatching(/^Kept: the org did not give all the AccountContactRelation/),
+      ],
     });
     expect(org.all('Account')).toHaveLength(2);
     expect(org.all(RELATION).map((row) => row.Id)).toContain(id('07k', 4));

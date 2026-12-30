@@ -667,7 +667,8 @@ describe('SeedRunRemoval', () => {
     // A call still open may have written what no count here holds.
     expect(noted()).toEqual({ at: '2026-10-17T09:00:00.000Z', whole: false });
 
-    const { inFlight: _settled, ...settled } = CUT;
+    const settled = { ...CUT };
+    delete settled.inFlight;
     cleanup();
     render(<SeedRunRemoval runId="op-1" />);
     answer('seed:removal:info', 'seed:removal:info:response', { info: settled });

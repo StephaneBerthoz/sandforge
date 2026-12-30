@@ -41,7 +41,8 @@ describe('SyncOpenCallLine', () => {
   });
 
   it('says nothing of a run with no such call, nor of one another window still writes', () => {
-    const { inFlight: _none, ...answered } = RUN;
+    const answered = { ...RUN };
+    delete answered.inFlight;
     const { container, rerender } = render(<SyncOpenCallLine run={answered} testId="call" />);
     expect(container.textContent).toBe('');
     rerender(<SyncOpenCallLine run={{ ...RUN, runningElsewhere: true }} testId="call" />);

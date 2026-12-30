@@ -15,7 +15,10 @@ import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { inItsOwnRun, stopsThisRun } from '../engine/runStop.js';
 import { fillingIn, sendUntilAnswered, sentSince } from '../engine/sameSentTwice.js';
 import { mayHoldWhatWasSent } from '../common/changedSinceSent.js';
-import { compositeConnectionOf, compositeReader } from '../../modules/checkpoint/compositeQueries.js';
+import {
+  compositeConnectionOf,
+  compositeReader,
+} from '../../modules/checkpoint/compositeQueries.js';
 
 const A = '001000000000001AAA';
 const B = '001000000000002AAA';
@@ -479,10 +482,9 @@ describe('a read that goes by POST, which the network breaks', () => {
     const conn = await connectedTo(org);
     const url = '/services/data/v66.0/query?q=x';
     const body = JSON.stringify({ compositeRequest: [{ method: 'GET', url, referenceId: 'q' }] });
-    const asked = conn.request(
-      { method: 'POST', url: '/composite', body },
-      { retry: { maxRetries: 0 } } as Parameters<Connection['request']>[1],
-    );
+    const asked = conn.request({ method: 'POST', url: '/composite', body }, {
+      retry: { maxRetries: 0 },
+    } as Parameters<Connection['request']>[1]);
     await expect(asked).rejects.toThrow('socket hang up');
     expect(org.calls).toEqual(['POST composite']);
   });

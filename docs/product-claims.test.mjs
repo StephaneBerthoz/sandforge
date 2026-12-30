@@ -5480,7 +5480,7 @@ test('the Forge reference and the exit codes say a --sweep-list a sweep would be
   );
   assert.match(
     sweep,
-    /a sweep that is refused or leaves some of what it set out to delete[^.]*exits `3`/,
+    /a sweep that is refused, that could not read all it looks at[^.]*, or that leaves some of what it set out to delete[^.]*exits `3`/,
     'the Forge reference no longer says a refused --sweep exits 3',
   );
   const partial = read('ci-examples', 'README.md')

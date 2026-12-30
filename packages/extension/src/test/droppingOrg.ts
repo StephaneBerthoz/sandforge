@@ -122,11 +122,11 @@ export class DroppingOrg {
         : url.pathname.endsWith('/composite')
           ? this.together(JSON.parse(text) as Row, request.headers.authorization)
           : this.write(
-            method,
-            url,
-            text === '' ? {} : JSON.parse(text),
-            Date.parse(String(request.headers['if-unmodified-since'])),
-          );
+              method,
+              url,
+              text === '' ? {} : JSON.parse(text),
+              Date.parse(String(request.headers['if-unmodified-since'])),
+            );
     if (status === 0) return void request.socket.destroy();
     const page = typeof body === 'string';
     response.writeHead(status, { 'content-type': page ? 'text/html' : 'application/json' });

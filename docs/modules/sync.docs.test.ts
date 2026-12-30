@@ -545,7 +545,7 @@ describe('docs/modules/sync.md', () => {
     );
     expect(SYNC_RUN_VERIFIER.replace(/\s+/g, ' ')).toContain(
       '(kept !== true && contactPoints.reachable > 0) || contactPoints.unchecked !== undefined || ' +
-        'rewritten.some(({ namesLeft }) => namesLeft !== undefined)',
+        'rewritten.some((object) => object.mayPass || object.namesLeft !== undefined);',
     );
     expect(SYNC_VERIFY_CLI).toContain('partial: PARTIAL_EXIT,');
     expect(SYNC_VERIFY_CLI).toContain('unstable: UNSTABLE_EXIT,');
