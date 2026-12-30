@@ -38,13 +38,26 @@ import { useOrgRuns } from './useOrgRuns';
 import { moduleName } from '../Reports/moduleName';
 import { SmartActionWhy } from './SmartActionCard';
 import { CheckpointTile } from './CheckpointTile';
-import { MaskingsWaitingTile } from './MaskingsWaitingTile';
 import { OrgHealthCard } from './OrgHealthCard';
 import { AllModulesTile } from './AllModulesTile';
 import { EnvFileTile } from './EnvFileTile';
 import { AgentTile } from './AgentTile';
 import { FreeDeveloperEditionLink } from '../../components/org/FreeDeveloperEditionLink';
 import { FillOrgChoice, useFillChoice } from '../../components/org/FillOrgChoice';
+import { PartBoundary } from '../../components/ui/PartBoundary';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+import { withEnglish } from '../../i18n/englishNamespaces';
+import { lazyPart } from '../../utils/loadOnce';
+
+/**
+ * The maskings that stopped, which stands for nothing until its list has
+ * answered: fetched once Home has painted, and no longer before.
+ */
+const MaskingsWaitingTile = lazyPart(() =>
+  withEnglish(() => import('./MaskingsWaitingTile'), [])().then((module) => ({
+    default: module.MaskingsWaitingTile,
+  })),
+);
 
 /** Payload from org:list bridge query. */
 interface OrgListPayload {
@@ -737,10 +750,14 @@ export const HomePage: React.FC = () => {
         </BentoTile>
 
         {/* The maskings that stopped before their end, on any org registered. */}
-        <MaskingsWaitingTile
-          orgs={registered ?? NO_ORGS}
-          onOpen={(orgId) => openOn(orgId, 'dataops')}
-        />
+        <PartBoundary>
+          <PartSuspense fallback={null}>
+            <MaskingsWaitingTile
+              orgs={registered ?? NO_ORGS}
+              onOpen={(orgId) => openOn(orgId, 'dataops')}
+            />
+          </PartSuspense>
+        </PartBoundary>
 
         {/* Checkpoints of the selected org: none on a production org. */}
         <CheckpointTile

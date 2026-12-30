@@ -85,7 +85,7 @@ const REFUSALS: readonly Wording[] = [
   ),
   wording('dataops.refused.nothingDone', 'Nothing was [written|deleted].'),
   wording(
-    ['common.callsRunning.jobNotNoted', 'checkpoint.refused.nothing.done'],
+    ['common.callsRunning.jobNotNoted', 'dataops.refused.nothingDone'],
     'Bulk API job {{job}} could not be noted as ended on this machine ({{why}}). No record was ' +
       'read or written.',
   ),
