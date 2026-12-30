@@ -1,4 +1,5 @@
 import type {
+  CallStaysWhy,
   ForgeRemovalSteps,
   ForgeTargetAutomation,
   GuardDecision,
@@ -80,7 +81,7 @@ import {
 } from '../../modules/sync/inFlightCall.js';
 import { statusLeavingRunOpen } from '../../modules/sync/removalLeftOpen.js';
 import { userUntold, wordGoesAlone } from '../../modules/sync/wordAlone.js';
-import { brokeOf, callOfRemoval, nothingLeftRefusal, uncheckedOf } from './removalCall.js';
+import { brokeOf, callOfRemoval, nothingLeftRefusal, uncheckedOf, callNamedWords, listedCallOf } from './removalCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
 import type { SeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
@@ -834,6 +835,7 @@ export class SeedRemovalHandler implements DomainHandler {
         });
       // Settled by the list that found nothing of it in its window, as
       // `--sweep-list` settles it.
+      let stays: CallStaysWhy | undefined;
       const call = await callAfterSweep({
         store: this.creations,
         run,
@@ -841,24 +843,17 @@ export class SeedRemovalHandler implements DomainHandler {
         listing,
         clock,
         by: 'sweep-list',
-        say: (line) => this.deps.log(`[INFO] seed:remove:sweep ${run.runId}: ${line.trim()}`),
+        // Of a run with more than one call, why the first one left named stays.
+        say: (line, why) => {
+          stays ??= why;
+          this.deps.log(`[INFO] seed:remove:sweep ${run.runId}: ${line.trim()}`);
+        },
       });
       this.deps.broker.postToWebview(
         buildResponse(this.deps, msg, 'seed:remove:sweep:response', {
           runId: run.runId,
           listing,
-          ...(call
-            ? {
-                call: {
-                  objectApiName: call.objectApiName,
-                  rows: call.rows,
-                  settled: call.settled === true,
-                  ...brokeOf(call),
-                  ...uncheckedOf(call, this.creations?.pathOf(run.runId)),
-                  ...(call.retryAt !== undefined ? { retryAt: call.retryAt } : {}),
-                },
-              }
-            : {}),
+          ...(call ? { call: listedCallOf(call, stays, this.creations?.pathOf(run.runId)) } : {}),
         }),
       );
     } catch (err: unknown) {

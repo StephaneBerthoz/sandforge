@@ -9614,6 +9614,7 @@
         "flagUnread": "Welche seiner Datensätze die Plattform mit ihrem Kontakt geschrieben hat, konnte nicht gelesen werden: Der Benutzer, mit dem SandForge sich verbindet, darf {{field}} nicht lesen.",
         "noSuchObject": "Die Org hat kein solches Objekt.",
         "tieUnread": "Worauf sein Feld {{field}} unter den gefundenen Datensätzen verweist, konnte nicht gelesen werden ({{said}}): Was nur dieses Feld verbindet, bleibt als unverbunden stehen.",
+        "tieUnreadAll": "Worauf seine Nachschlagefelder unter den gefundenen Datensätzen verweisen, konnte nicht gelesen werden ({{said}}): Was nur diese Felder verbinden, bleibt als unverbunden stehen.",
         "overBound": "Mehr als {{bound}} Datensätze, die der Benutzer des Durchlaufs im Zeitfenster erstellt hat: Keiner wird aufgeräumt, denn so viele übersteigen die Nebenwirkungen eines Durchlaufs."
       },
       "refusalReason": {
@@ -9737,7 +9738,8 @@
         "stillRunning": "Der Aufruf läuft in {{org}} vielleicht noch, höchstens zehn Minuten lang: Was er noch schreibt, wurde nicht gesehen. Starten Sie das Entfernen ab {{at}} erneut.",
         "windowShort": "Das vom Aufräumen durchsuchte Zeitfenster reicht nicht bis eine Minute nach dem Aufruf.",
         "overBound": "Der Benutzer des Durchlaufs hat im Zeitfenster {{formatted}} oder mehr {{object}}-Datensätze erstellt, mehr als ein Aufräumen von einem Objekt nimmt: Keiner wurde gelöscht. Sehen Sie sie in {{org}} an und löschen Sie dort die des Aufrufs.",
-        "unread": "Das Aufräumen konnte {{object}} nicht lesen: Prüfen Sie in {{org}}, was der Aufruf dort hinterlassen hat.",
+        "unread": "Das Aufräumen konnte {{object}} in {{org}} nicht lesen ({{said}}): Was der Aufruf dort hinterlassen hat, ist nicht bekannt. Ein Entfernen mit aktiviertem „Zuerst aufräumen“ liest es erneut.",
+        "unreadTie": "Der Benutzer des Durchlaufs hat im Zeitfenster {{object}}-Datensätze angelegt, die noch in {{org}} sind, und {{tie}}, das einige davon dem Durchlauf zuordnen kann, konnte nicht gelesen werden ({{said}}). Ein Entfernen mit aktiviertem „Zuerst aufräumen“ liest es erneut.",
         "tied_one": "{{formatted}} {{object}}-Datensatz mit Verbindung zum Durchlauf ist noch in {{org}}: Ein Entfernen mit aktiviertem „Zuerst aufräumen“ nimmt ihn mit.",
         "tied_other": "{{formatted}} {{object}}-Datensätze mit Verbindung zum Durchlauf sind noch in {{org}}: Ein Entfernen mit aktiviertem „Zuerst aufräumen“ nimmt sie mit.",
         "late_one": "{{formatted}} spät gekommener {{object}}-Datensatz ist noch in {{org}}: Das Aufräumen nimmt ihn mit, wenn das Häkchen für spät Gekommenes gesetzt ist.",

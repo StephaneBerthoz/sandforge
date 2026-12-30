@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Square, Trash2 } from 'lucide-react';
 import type {
+  CallStaysWhy,
   CallUnchecked,
   ForgeRemovalStep,
   ForgeRemovalSteps,
@@ -241,13 +242,16 @@ export interface SweepListCallShown {
   unchecked?: { at: string; runFile: string; why?: CallUnchecked };
   /** Set while the org may still be running it: when the list may settle it. */
   retryAt?: string;
+  /** Set when the list could not read what tells what is left of it. */
+  why?: CallStaysWhy;
 }
 
 /**
  * The call the list of a sweep settled, as `--sweep-list` settles it: said
  * as the list found it, no sweep having run; of one no sweep settles, the
  * command line that settles it at the person's word; of one the org may still
- * be running, that the list does not say all of it, and from when it does.
+ * be running, that the list does not say all of it, and from when it does; of
+ * one it could not read, why, and what reads it again.
  */
 export const SweepListCall: React.FC<{
   call: SweepListCallShown;
@@ -277,6 +281,11 @@ export const SweepListCall: React.FC<{
             at: formatStoredDate(call.retryAt, 'yyyy-MM-dd HH:mm:ss') ?? t('common.dateUnknown'),
           })}
         </p>
+      )}
+      {call.why && (
+        <div data-testid={`${module}-sweep-call-unread`}>
+          <CallStaysReason why={call.why} said="" call={call} org={org} />
+        </div>
       )}
       {call.settled && (
         <p data-testid={`${module}-sweep-call-settled`} className="text-text-secondary">

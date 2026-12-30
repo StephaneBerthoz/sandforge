@@ -373,6 +373,9 @@ const UNREAD_REASONS: Record<ForgeSweepUnreadCode, string> = {
  */
 function unreadReason(t: TFunction, unread: ForgeSweepUnread): string {
   if (unread.code === undefined) return unread.reason;
+  if (unread.code === 'tieUnread' && unread.field === undefined) {
+    return t('runRemoval.sweep.unreadReason.tieUnreadAll', { said: unread.said });
+  }
   return t(UNREAD_REASONS[unread.code], {
     field: unread.field,
     said: unread.said,

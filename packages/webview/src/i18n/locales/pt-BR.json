@@ -9614,6 +9614,7 @@
         "flagUnread": "não foi possível ler quais de seus registros a plataforma gravou com o contato deles: o usuário com que o SandForge se conecta não pode ler {{field}}.",
         "noSuchObject": "a org não tem esse objeto.",
         "tieUnread": "não foi possível ler para o que o campo {{field}} aponta entre os registros encontrados ({{said}}): o que só ele vincula fica como sem vínculo.",
+        "tieUnreadAll": "não foi possível ler para o que os campos de pesquisa dele apontam entre os registros encontrados ({{said}}): o que só eles vinculam fica como sem vínculo.",
         "overBound": "mais de {{bound}} registros criados pelo usuário da execução na janela: nenhum é varrido, porque são mais do que uma execução provoca."
       },
       "refusalReason": {
@@ -9737,7 +9738,8 @@
         "stillRunning": "A chamada talvez ainda esteja em andamento em {{org}}, que a deixa durar no máximo dez minutos: o que ela ainda vai gravar não foi visto. Peça a remoção de novo a partir de {{at}}.",
         "windowShort": "A janela que a varredura percorreu não chega a um minuto depois da chamada.",
         "overBound": "O usuário da execução criou na janela {{formatted}} registros de {{object}} ou mais, além do que uma varredura pega de um objeto: nenhum foi excluído. Veja-os em {{org}} e exclua lá os da chamada.",
-        "unread": "A varredura não conseguiu ler {{object}}: verifique em {{org}} o que a chamada deixou lá.",
+        "unread": "A varredura não conseguiu ler {{object}} em {{org}} ({{said}}): não se sabe o que a chamada deixou lá. Uma remoção com “Varrer primeiro” marcado lê o objeto de novo.",
+        "unreadTie": "O usuário da execução criou na janela registros de {{object}} que ainda estão em {{org}}, e não foi possível ler {{tie}}, que pode indicar alguns como da execução ({{said}}). Uma remoção com “Varrer primeiro” marcado lê o campo de novo.",
         "tied_one": "{{formatted}} registro de {{object}} vinculado à execução ainda está em {{org}}: uma remoção com “Varrer primeiro” marcado o inclui.",
         "tied_other": "{{formatted}} registros de {{object}} vinculados à execução ainda estão em {{org}}: uma remoção com “Varrer primeiro” marcado os inclui.",
         "late_one": "{{formatted}} registro de {{object}} que chegou tarde ainda está em {{org}}: a varredura o inclui com a caixa do que chegou tarde marcada.",

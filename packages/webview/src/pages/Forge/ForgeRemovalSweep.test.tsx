@@ -494,6 +494,7 @@ describe('ForgeSweepListingView', () => {
                 field: 'Case__c',
                 said: 'INVALID_FIELD',
               },
+              { objectApiName: 'Lead', reason, code: 'tieUnread', said: 'UNKNOWN_EXCEPTION' },
               { objectApiName: 'FeedItem', reason, code: 'overBound', bound: 10_000 },
               { objectApiName: 'Asset', reason: 'INSUFFICIENT_ACCESS' },
             ],
@@ -512,6 +513,8 @@ describe('ForgeSweepListingView', () => {
       expect(said('Relation')).toContain('ne peut pas lire IsDirect');
       expect(said('Contact')).toContain('son champ Case__c');
       expect(said('Contact')).toContain('(INVALID_FIELD)');
+      expect(said('Lead')).toContain('ses champs de référence');
+      expect(said('Lead')).toContain('(UNKNOWN_EXCEPTION)');
       expect(said('FeedItem')).toContain('plus de 10 000 enregistrements');
       expect(said('Asset')).toBe('Non examiné, Asset : INSUFFICIENT_ACCESS');
     } finally {

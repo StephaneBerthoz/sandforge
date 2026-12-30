@@ -2192,10 +2192,20 @@ export interface ForgeSweepUnread {
    * its language. Left out where `reason` is what the org answered.
    */
   code?: ForgeSweepUnreadCode;
-  /** The field `flagUnread` and `tieUnread` name. */
+  /**
+   * The field `flagUnread` and `tieUnread` name; absent from a `tieUnread` of
+   * every lookup of the object, its describe unread.
+   */
   field?: string;
   /** What the org answered as `tieUnread` was read. */
   said?: string;
+  /**
+   * Of `tieUnread`, the objects of which a record found may be the run's by
+   * the lookup it names: the object that lookup points at, and those whose
+   * records hang from the ones found of it. What is said tied to nothing there
+   * may be the run's.
+   */
+  mayTie?: string[];
   /** How many records created in the window a sweep tells apart, of `overBound`. */
   bound?: number;
   /**

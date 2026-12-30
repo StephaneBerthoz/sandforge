@@ -1,6 +1,7 @@
 import type { BaseMessage } from './base.messages.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from '../checkpoint.types.js';
 import type {
+  CallStaysWhy,
   CallUnchecked,
   RunRemovalRefusalFacts,
   SyncEarlierCopies,
@@ -460,6 +461,8 @@ export interface SweepSettledCall {
    * list does not hold what the call writes after it.
    */
   retryAt?: string;
+  /** Set when the list could not read what tells what is left of the call: what, and why. */
+  why?: Extract<CallStaysWhy, { code: 'unread' }>;
 }
 
 /** `sync:remove:sweep:response`. Extension -> WebView. */

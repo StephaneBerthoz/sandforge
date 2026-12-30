@@ -6,6 +6,7 @@ import {
   brokeOf,
   callNamedWords,
   callOfRemoval,
+  listedCallOf,
   nothingLeftRefusal,
   uncheckedOf,
 } from './removalCall.js';
@@ -48,6 +49,34 @@ describe('the call a page removal names', () => {
     });
     expect(uncheckedOf(unchecked, undefined)).toEqual({});
     expect(uncheckedOf(CALL, '/runs/run-1.ndjson')).toEqual({});
+  });
+
+  it('gives the confirmation why the list could not read what the call left, and nothing of it once settled', () => {
+    const why = { code: 'unread' as const, said: 'QUERY_TIMEOUT' };
+    expect(listedCallOf(CALL, why, '/runs/run-1.ndjson')).toEqual({
+      objectApiName: 'Contact',
+      rows: 3,
+      settled: false,
+      why,
+    });
+    expect(listedCallOf({ ...CALL, settled: true }, why, undefined)).toEqual({
+      objectApiName: 'Contact',
+      rows: 3,
+      settled: true,
+    });
+    expect(
+      listedCallOf(
+        { ...CALL, broke: true, unchecked: 'handWork' },
+        { code: 'windowShort' },
+        '/runs/run-1.ndjson',
+      ),
+    ).toEqual({
+      objectApiName: 'Contact',
+      rows: 3,
+      settled: false,
+      broke: true,
+      unchecked: { at: CALL.at, runFile: '/runs/run-1.ndjson', why: 'handWork' },
+    });
   });
 
   it('leaves the call named, unswept, when no sweep looked through its window, and says it in the log', async () => {

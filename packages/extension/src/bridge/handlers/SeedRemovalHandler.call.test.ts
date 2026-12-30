@@ -539,6 +539,35 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
     expect((await runs.get('seed-killed'))?.inFlight).toBeUndefined();
   });
 
+  it('says the list, or the sweep, could not read the call’s object, and offers no word for it', async () => {
+    // The contact of the call is in the org, under the run's account: settled
+    // at a word, the next run wrote it a second time.
+    const query = org.conn.query.getMockImplementation();
+    org.conn.query.mockImplementation(async (soql: string, options?: { scanAll?: boolean }) => {
+      if (soql.startsWith('SELECT COUNT() FROM Contact'))
+        throw new Error('QUERY_TIMEOUT: too long');
+      if (!query) throw new Error('no answer');
+      return query(soql, options);
+    });
+
+    await handler.handle(buildMsg('seed:remove:sweep', { runId: 'seed-killed' }));
+    const [answer] = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .filter((message) => message.type === 'seed:remove:sweep:response');
+    expect(answer?.payload.call).toEqual({
+      objectApiName: 'Contact',
+      rows: 1,
+      settled: false,
+      why: { code: 'unread', said: expect.stringContaining('QUERY_TIMEOUT: too long') },
+    });
+
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+    expect(removed()?.inFlightCall).toMatchObject({ settled: false, why: { code: 'unread' } });
+    expect(removed()?.inFlightCall).not.toHaveProperty('unchecked');
+    expect((await runs.get('seed-killed'))?.inFlight).toMatchObject({ objectApiName: 'Contact' });
+  });
+
   it('keeps the call named by the sweep and by the list of a user without View All Data, and says who settles it', async () => {
     org.rows.set('Contact', []);
     org.session.viewAllData = false;

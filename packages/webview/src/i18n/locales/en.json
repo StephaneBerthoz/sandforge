@@ -9614,6 +9614,7 @@
         "flagUnread": "Which of its records the platform wrote with their contact could not be read: the user SandForge connects as may not read {{field}}.",
         "noSuchObject": "The org has no such object.",
         "tieUnread": "What its {{field}} points at among the records found could not be read ({{said}}): what only it ties is left as tied to nothing.",
+        "tieUnreadAll": "What its lookups point at among the records found could not be read ({{said}}): what only they tie is left as tied to nothing.",
         "overBound": "More than {{bound}} records created by the run's user in the window: none is deleted, as that many are more than the run's side effects come to."
       },
       "refusalReason": {
@@ -9737,7 +9738,8 @@
         "stillRunning": "{{org}} may still be running the call, which it lets last ten minutes at most: what the call has yet to write was not seen. Ask for the removal again from {{at}} on.",
         "windowShort": "The window the sweep looked through does not reach a minute past the call.",
         "overBound": "The run's user created {{formatted}} {{object}} records or more in the window, past what a sweep deletes of one object: none was deleted. Look at them in {{org}}, and delete there the call's own.",
-        "unread": "The sweep could not read {{object}}: check in {{org}} what the call left there.",
+        "unread": "The sweep could not read {{object}} in {{org}} ({{said}}): what the call left there is not known. A removal with “Sweep first” ticked reads it again.",
+        "unreadTie": "The run's user created {{object}} records in the window that are still in {{org}}, and {{tie}}, which may name some as the run's, could not be read ({{said}}). A removal with “Sweep first” ticked reads it again.",
         "tied_one": "{{formatted}} {{object}} record tied to the run is still in {{org}}: a removal with “Sweep first” ticked deletes it.",
         "tied_other": "{{formatted}} {{object}} records tied to the run are still in {{org}}: a removal with “Sweep first” ticked deletes them.",
         "late_one": "{{formatted}} {{object}} record that came late is still in {{org}}: the sweep deletes it with its box for what came late ticked.",

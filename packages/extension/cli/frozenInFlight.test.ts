@@ -382,8 +382,9 @@ describe('loadCallLines, with the listing of --sweep-list', () => {
     });
 
     expect(lines).toContain(
-      '  this listing does not cover the call of 150 Contact row(s): the sweep did not look at ' +
-        'Contact: what the call left there is to check by hand',
+      '  this listing does not cover the call of 150 Contact row(s): the sweep could not read ' +
+        'Contact (INVALID_FIELD): run the same command again; should the org refuse it each time, ' +
+        'run it as a user who may read Contact',
     );
   });
 

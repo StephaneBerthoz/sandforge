@@ -455,23 +455,43 @@ describe('whether a sweep’s listing looked through the call’s window', () =>
     });
   });
 
-  it('did not when it never looked at the call’s object, or could not read it', () => {
+  it('did not when it never looked at the call’s object, nor ever will', () => {
     const window = [AT + ahead - 5_000, AT + ahead + SWEEP_TRAIL_MS] as const;
     const unseen = {
       why: { code: 'notLooked' },
       words: 'the sweep did not look at Contact',
     };
     expect(callUncovered(listing(...window, { looked: ['Account'] }), CALL, ahead)).toEqual(unseen);
-    expect(
-      callUncovered(
-        listing(...window, { unread: [{ objectApiName: 'Contact', reason: 'refused' }] }),
-        CALL,
-        ahead,
-      ),
-    ).toEqual(unseen);
+    for (const code of ['noSuchObject', 'notQueryable', 'notDeletable', 'undated'] as const) {
+      const unread = [{ objectApiName: 'Contact', reason: 'never', code }];
+      expect(callUncovered(listing(...window, { unread }), CALL, ahead)).toEqual(unseen);
+    }
     expect(callUncovered(listing(...window, { notLooked: ['Contact'] }), CALL, ahead)).toEqual(
       unseen,
     );
+  });
+
+  it('did not when the read of the call’s object failed, which another read may make', () => {
+    const window = [AT + ahead - 5_000, AT + ahead + SWEEP_TRAIL_MS] as const;
+    const reason = 'QUERY_TIMEOUT: too long';
+    for (const entry of [{}, { code: 'flagUnread', field: 'IsDirect' } as const]) {
+      const unread = [{ objectApiName: 'contact', reason, ...entry }];
+      expect(callUncovered(listing(...window, { unread }), CALL, ahead)).toEqual({
+        why: { code: 'unread', said: reason },
+        words:
+          `the sweep could not read Contact (${reason}), and what the call left there is not ` +
+          'known: run the same command again; should the org refuse it each time, run it as a ' +
+          'user who may read Contact',
+      });
+    }
+    // Its records were read, a lookup of theirs was not: looked at.
+    const tie = {
+      objectApiName: 'Contact',
+      reason,
+      code: 'tieUnread',
+      field: 'AccountId',
+    } as const;
+    expect(callUncovered(listing(...window, { unread: [tie] }), CALL, ahead)).toBeUndefined();
   });
 
   it('did not when the sweep was refused, or read nothing', () => {
@@ -662,11 +682,53 @@ describe('settling the call once a sweep looked through its window', () => {
     );
     expect(pastBound.unchecked).toBe('handWork');
     expect(pastBound.why).toEqual({ code: 'overBound', count: 10_000 });
-    expect(unread.why).toEqual({ code: 'unread' });
+    expect(unread.why).toEqual({ code: 'unread', said: 'QUERY_TIMEOUT' });
+    expect(unread.unchecked).toBeUndefined();
     expect(unread.line).toBe(
       '  the call of 3 Contact row(s) the run stopped during stays named: the sweep could not ' +
-        'read Contact: --sweep-list looks there again, and says what settles the call',
+        'read Contact (QUERY_TIMEOUT), and what the call left there is not known: run the same ' +
+        'command again; should the org refuse it each time, run it as a user who may read Contact',
     );
+  });
+
+  it('judges nothing left of the call’s object while a lookup that may name it the run’s is unread', async () => {
+    const unread = [
+      {
+        objectApiName: 'Account',
+        reason: 'What its Main_Contact__c points at … could not be read (QUERY_TIMEOUT)',
+        code: 'tieUnread' as const,
+        field: 'Main_Contact__c',
+        said: 'QUERY_TIMEOUT',
+        mayTie: ['Contact'],
+      },
+    ];
+    const settle = (more: Partial<ForgeSweepListing>) =>
+      settleCoveredCall({
+        ...base,
+        store: { settleInFlight: async () => true },
+        listing: listing(AT - 5_000, AT + SWEEP_TRAIL_MS, { unread, ...more }),
+        by: 'sweep-list',
+      });
+    const two = [{ objectApiName: 'Contact', count: 2 }];
+
+    const told = await settle({ handWork: two });
+    expect(told.unchecked).toBeUndefined();
+    expect(told.why).toEqual({
+      code: 'unread',
+      said: 'QUERY_TIMEOUT',
+      tie: 'Account.Main_Contact__c',
+    });
+    expect(told.line).toBe(
+      "  the call of 3 Contact row(s) the run stopped during stays named: 2 Contact record(s) the run's " +
+        "user created in its window are still in the org, and Account.Main_Contact__c, which may name some as the run's, " +
+        'could not be read (QUERY_TIMEOUT): run the same command again; should the org refuse it ' +
+        'each time, run it as a user who may read Account',
+    );
+    // A lookup that names none of the call's object judges nothing of it,
+    // and nothing left of it is nothing, whatever the lookup would name.
+    const other = [{ ...unread[0], mayTie: ['Task'] }];
+    expect((await settle({ handWork: two, unread: other })).unchecked).toBe('handWork');
+    expect((await settle({})).settled).toBe(true);
   });
 
   it('keeps naming the call when the sweep was refused or stopped', async () => {

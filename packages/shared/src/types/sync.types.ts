@@ -884,7 +884,7 @@ export type CallStaysWhy =
   | { code: 'refused' }
   /** The sweep was stopped, or failed, before its end. */
   | { code: 'notThrough' }
-  /** The call's object was not looked at. */
+  /** The call's object was not looked at, and no other sweep of the run looks at it. */
   | { code: 'notLooked' }
   /** The org's clock could not be read, and the call is dated by this machine's. */
   | { code: 'clockUnread' }
@@ -894,8 +894,12 @@ export type CallStaysWhy =
   | { code: 'windowShort' }
   /** That many records or more of its object, past what a sweep takes of one. */
   | { code: 'overBound'; count: number }
-  /** The sweep could not read the call's object. */
-  | { code: 'unread' }
+  /**
+   * The sweep could not read the call's object, or, of its records, what ties
+   * them to the run (`tie`): the lookup, or the object whose lookups. `said`
+   * is why: another read may say it.
+   */
+  | { code: 'unread'; said: string; tie?: string }
   /** Records of its object are still there, created in that window. */
   | { code: 'left'; left: CallStaysLeft; window: ForgeSweepWindow }
   /** The run's records could not be dated, to check the org's clock by. */
@@ -917,7 +921,8 @@ export type CallStaysWhy =
  * run created nothing that tells the user it wrote as (`userUnknown`); that
  * window holds records the call or a person made, which nothing tells apart
  * (`handWork`); or the call has no place in it by the org's clock, or its
- * object was not looked at (`unplaced`).
+ * object is one no sweep of the run looks at (`unplaced`). Never for a read
+ * that failed, which the next one may make.
  */
 export type CallUnchecked = 'runGone' | 'userUnknown' | 'handWork' | 'unplaced';
 

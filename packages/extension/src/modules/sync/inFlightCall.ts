@@ -44,6 +44,8 @@ import type {
   CallUnchecked,
   ForgeSweepListing,
   ForgeSweepResult,
+  ForgeSweepUnread,
+  ForgeSweepUnreadCode,
   ForgeSweepWindow,
   ForgeWrittenBetween,
 } from '@sandforge/shared';
@@ -94,8 +96,9 @@ export interface InFlightCall {
    * window was looked through and a sweep can do no more: it holds records of
    * the call's object the call or a person made, and nothing tells which
    * (`handWork`); or the call has no place in it by the org's clock, or its
-   * object was not looked at (`unplaced`). No sweep settles it then; the
-   * person does, {@link ACCEPT_UNREAD_CALL}.
+   * object is one no sweep of the run looks at (`unplaced`). No sweep settles
+   * it then; the person does, {@link ACCEPT_UNREAD_CALL}. Never set for a read
+   * that failed: the next one may say what is there.
    */
   unchecked?: CallUnchecked;
   /**
@@ -514,6 +517,92 @@ export interface CallStays {
 }
 
 /**
+ * What each of the sweep's own reasons says of the object it names: `never`,
+ * one no sweep of the run looks at, whatever it reads again; `failed`, one
+ * the next read may tell of; `read`, one whose records were read. What the
+ * org answered has no code, and is a read that failed.
+ */
+const UNREAD_AS: Readonly<Record<ForgeSweepUnreadCode, 'never' | 'failed' | 'read'>> = {
+  noSuchObject: 'never',
+  notQueryable: 'never',
+  notDeletable: 'never',
+  undated: 'never',
+  flagUnread: 'failed',
+  tieUnread: 'read',
+  overBound: 'read',
+};
+
+/** The entry of `object` among those a sweep could not look at, when it stands for `as`. */
+function unreadAs(
+  unread: readonly ForgeSweepUnread[],
+  object: string,
+  as: 'never' | 'failed',
+): ForgeSweepUnread | undefined {
+  return unread.find(
+    ({ objectApiName, code }) =>
+      holds([objectApiName], object) && (code === undefined ? 'failed' : UNREAD_AS[code]) === as,
+  );
+}
+
+/**
+ * The read of `object` that failed, among what a sweep could not read:
+ * nothing of its records can be told by it, and another read may tell. A
+ * lookup of the object that could not be read is none: its records were.
+ */
+export function failedReadOf(
+  unread: readonly ForgeSweepUnread[],
+  object: string,
+): ForgeSweepUnread | undefined {
+  return unreadAs(unread, object, 'failed');
+}
+
+/**
+ * How a read that failed is made again, by whichever command or page asked
+ * for it: never the word that settles the call, which may leave records of
+ * the run in the org for the next one to write a second time.
+ */
+export function readAgainWords(object: string): string {
+  return (
+    'run the same command again; should the org refuse it each time, run it as a user who may ' +
+    `read ${object}`
+  );
+}
+
+/** Why a call whose object could not be read stays named, and what to do. */
+function objectUnread(object: string, { reason }: ForgeSweepUnread): CallStays {
+  return {
+    why: { code: 'unread', said: reason },
+    words:
+      `the sweep could not read ${object} (${reason}), and what the call left there is not ` +
+      `known: ${readAgainWords(object)}`,
+  };
+}
+
+/**
+ * Why what a sweep found of `object` cannot be judged, or undefined when it
+ * can: a lookup of the run's records that may name some of them could not be
+ * read. Said tied to nothing for it, a record of the run passed for hand work.
+ */
+function tiesUnread(
+  unread: readonly ForgeSweepUnread[],
+  object: string,
+  left: CallStaysLeft,
+): CallStays | undefined {
+  const count = left.untied + left.handWork;
+  const entry = unread.find((one) => one.code === 'tieUnread' && holds(one.mayTie, object));
+  if (entry === undefined || count === 0) return undefined;
+  const tie = entry.objectApiName + (entry.field !== undefined ? `.${entry.field}` : '');
+  const said = entry.said ?? entry.reason;
+  return {
+    why: { code: 'unread', said, tie },
+    words:
+      `${count} ${object} record(s) the run's user created in its window are still in the org, ` +
+      `and ${tie}, which may name some as the run's, could not be read (${said}): ` +
+      readAgainWords(entry.objectApiName),
+  };
+}
+
+/**
  * Why a sweep's listing did not look through the call's window, on the call's
  * object, or undefined when it did: from before the call went to a minute
  * after, the trail a sweep gives a run's last write, on the org's clock.
@@ -532,8 +621,13 @@ export function callUncovered(
     return { why: { code: 'refused' }, words: 'the sweep was refused' };
   }
   const object = call.objectApiName;
-  const unread = listing.unread.map((entry) => entry.objectApiName);
-  if (!holds(listing.looked, object) || holds(unread, object) || holds(listing.notLooked, object)) {
+  const failed = failedReadOf(listing.unread, object);
+  if (failed) return objectUnread(object, failed);
+  if (
+    !holds(listing.looked, object) ||
+    unreadAs(listing.unread, object, 'never') ||
+    holds(listing.notLooked, object)
+  ) {
     return {
       why: { code: 'notLooked' },
       words: `the sweep did not look at ${object}`,
@@ -812,9 +906,9 @@ export async function settleCoveredCall(input: {
     why,
     ...(unchecked ? { unchecked } : {}),
   });
-  // Neither what the sweep left out nor a clock set since can be looked at
-  // again: sent back to the listing by the word, and to nothing by the
-  // listing, the call stayed named for good.
+  // Neither an object no sweep looks at nor a clock set since can be looked
+  // at again: sent back to the listing by the word, and to nothing by the
+  // listing, the call stayed named for good. A read that failed can.
   const unplaced = (why: CallStays): CallStays & { unchecked: CallUnchecked } => ({
     why: why.why,
     words:
@@ -902,7 +996,8 @@ export async function settleCoveredCall(input: {
   }
   // An object past the bound a sweep takes of one object, or one the sweep
   // could not read, is no object read whole: once a sweep had run, nothing of
-  // it counted as left.
+  // it counted as left. Nor is one the run's own records may name by a lookup
+  // that could not be read judged tied to nothing.
   const object = call.objectApiName;
   const pastBound = listing.found.find(
     (found) => holds([found.objectApiName], object) && found.overBound,
@@ -916,23 +1011,17 @@ export async function settleCoveredCall(input: {
       unchecked: 'handWork',
     });
   }
-  if (
-    sweep &&
-    holds(
-      sweep.unread.map((entry) => entry.objectApiName),
-      object,
-    )
-  ) {
-    return stays({
-      why: { code: 'unread' },
-      words:
-        `the sweep could not read ${object}: ${(input.optionWords ?? asItIs)('--sweep-list')} ` +
-        'looks there again, and says what settles the call',
-    });
-  }
+  const unread = [...listing.unread, ...(sweep?.unread ?? [])];
+  const failed = failedReadOf(unread, object);
+  if (failed) return stays(objectUnread(object, failed));
+  const found = callLeft(object, listing, sweep);
+  // With some of it tied to the run, or kept, the word is refused whatever
+  // the rest is, and that is what is said.
+  const untold = leftToJudge(found) ? tiesUnread(unread, object, found) : undefined;
+  if (untold) return stays(untold);
   const left = callLeftWords(
     call,
-    callLeft(call.objectApiName, listing, sweep),
+    found,
     listing.window && {
       from: listing.window.from,
       to: lastDateOf(listing.window.to, call, ahead),

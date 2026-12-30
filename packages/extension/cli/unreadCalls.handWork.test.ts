@@ -48,6 +48,19 @@ import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { main as syncMain } from './sandforge-sync.js';
 import { main as seedMain } from './sandforge-seed.js';
 
+/** An org that lets the statements `timesOut` picks run past its time, as it answers one. */
+class TimingOutOrg extends MemoryRemovalOrg {
+  timesOut?: RegExp;
+
+  protected override statementRefusal(_objectApiName: string, soql: string): Error | undefined {
+    return this.timesOut?.test(soql)
+      ? Object.assign(new Error('Your query request was running for too long.'), {
+          errorCode: 'QUERY_TIMEOUT',
+        })
+      : undefined;
+  }
+}
+
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
@@ -62,7 +75,7 @@ for (const [command, main, folder, configId, source] of [
 ] as const) {
   describe(`--accept-unread-call of ${command} --remove, of a call whose window holds what the call or a person made`, () => {
     let dir: string;
-    let org: MemoryRemovalOrg;
+    let org: TimingOutOrg;
     let runFile: string;
     let stdout: string;
     let stderr: string;
@@ -74,7 +87,7 @@ for (const [command, main, folder, configId, source] of [
     beforeEach(() => {
       dir = mkdtempSync(join(tmpdir(), `sandforge-hand-work-${command}-`));
       vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
-      org = new MemoryRemovalOrg({}, { now: () => Date.now() });
+      org = new TimingOutOrg({}, { now: () => Date.now() });
       vi.mocked(removalOrg).mockReturnValue(org);
       vi.mocked(makeConn).mockReturnValue({
         version: org.version,
@@ -243,6 +256,50 @@ for (const [command, main, folder, configId, source] of [
       expect(readFileSync(runFile, 'utf8')).toBe(before);
       expect(org.deletes).toEqual([]);
     });
+
+    it.each([
+      ['its object cannot be counted', /^SELECT COUNT\(\) FROM Contact\b/, { AccountId: A1 }],
+      ['its records cannot be read', /^SELECT Id,.* FROM Contact WHERE Created/, { AccountId: A1 }],
+      ['a lookup of the run’s own records to them cannot be read', /\bMain_Contact__c IN\b/, {}],
+    ])(
+      'is refused, nothing written, while %s: some may be the run’s, as the same line says once the org answers',
+      async (_, timesOut, tie) => {
+        org.changeSchema('Account', [
+          { name: 'Id', label: 'Id', type: 'id' },
+          { name: 'CreatedById', label: 'Created by', type: 'reference', referenceTo: ['User'] },
+          { name: 'CreatedDate', label: 'Created', type: 'datetime' },
+          { name: 'Main_Contact__c', label: 'Main', type: 'reference', referenceTo: ['Contact'] },
+        ]);
+        // One contact of the window is the run's: under its account, or named by it.
+        if ('AccountId' in tie) org.edit('Contact', CONTACTS[0], tie);
+        else org.edit('Account', A1, { Main_Contact__c: CONTACTS[0] });
+        const before = readFileSync(runFile, 'utf8');
+        org.timesOut = timesOut;
+
+        await remove('--sweep-list', '--json');
+        expect(stderr).toContain('Your query request was running for too long.');
+        expect(stderr).toContain('run the same command again');
+        expect(stderr).not.toContain('--accept-unread-call');
+        expect(JSON.parse(stdout).inFlightCall).toMatchObject({ objectApiName: 'Contact' });
+        expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('unchecked');
+
+        expect(await remove('--accept-unread-call', word, '--json')).toBe(1);
+        const refused = JSON.parse(stdout).refused as { code: string; message: string };
+        expect(refused.code).toBe('UNREAD_CALL_READABLE');
+        expect(refused.message).toContain('Your query request was running for too long.');
+        expect(refused.message).toContain('run the same command again');
+        expect(refused.message).toContain('Nothing was deleted.');
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+
+        org.timesOut = undefined;
+        expect(await remove('--accept-unread-call', word, '--json')).toBe(1);
+        expect(JSON.parse(stdout).refused.message).toContain(
+          '1 tied to the run, which --sweep deletes',
+        );
+        expect(readFileSync(runFile, 'utf8')).toBe(before);
+        expect(org.deletes).toEqual([]);
+      },
+    );
 
     it('is refused for a call the org may still be running, with its time, whatever its window holds', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });

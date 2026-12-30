@@ -12,7 +12,7 @@ interface StayingCall {
 
 /** The words of each reason that names nothing but the object and the org. */
 const PLAIN_REASONS: Record<
-  Exclude<CallStaysWhy['code'], 'left' | 'overBound' | 'clockApart' | 'stillRunning'>,
+  Exclude<CallStaysWhy['code'], 'left' | 'overBound' | 'clockApart' | 'stillRunning' | 'unread'>,
   string
 > = {
   notRead: 'runRemoval.sweep.callStays.notRead',
@@ -21,7 +21,6 @@ const PLAIN_REASONS: Record<
   notLooked: 'runRemoval.sweep.callStays.notLooked',
   clockUnread: 'runRemoval.sweep.callStays.clockUnread',
   windowShort: 'runRemoval.sweep.callStays.windowShort',
-  unread: 'runRemoval.sweep.callStays.unread',
   undated: 'runRemoval.sweep.callStays.undated',
   unseen: 'runRemoval.sweep.callStays.unseen',
   fileRefused: 'runRemoval.sweep.callStays.fileRefused',
@@ -82,6 +81,12 @@ function staysLines(t: TFunction, why: CallStaysWhy, call: StayingCall, org: str
           ...said,
           formatted: formatNumber(why.seconds),
         }),
+      ];
+    case 'unread':
+      return [
+        why.tie === undefined
+          ? t('runRemoval.sweep.callStays.unread', { ...said, said: why.said })
+          : t('runRemoval.sweep.callStays.unreadTie', { ...said, said: why.said, tie: why.tie }),
       ];
     case 'stillRunning':
       return [

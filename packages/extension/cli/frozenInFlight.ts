@@ -57,9 +57,11 @@ import { createdRead } from '../src/modules/seed/seedRunSweep.js';
 import {
   ACCEPT_UNREAD_CALL,
   callWord,
+  failedReadOf,
   inFlightCallJson,
   inFlightCallLine,
   minuteOf,
+  readAgainWords,
   type InFlightCall,
 } from './inFlightCall.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -204,7 +206,12 @@ function looksAt(listing: ForgeSweepListing, object: string): boolean {
     (names ?? []).some((name) => name.toLowerCase() === object.toLowerCase());
   return (
     named(listing.looked) &&
-    !named(listing.unread.map((entry) => entry.objectApiName)) &&
+    // One a lookup of which could not be read was looked at all the same.
+    !named(
+      listing.unread.flatMap(({ objectApiName, code }) =>
+        code === 'tieUnread' ? [] : [objectApiName],
+      ),
+    ) &&
     !named(listing.notLooked)
   );
 }
@@ -249,6 +256,13 @@ function coverLines(listed: CallListing, call: OwnCall, run: string, dated: bool
   const object = call.objectApiName;
   // Its object first, in Seed's and Sync's words: a listing that did not look
   // at it shows nothing of the call.
+  const failed = failedReadOf(listing.unread, object);
+  if (failed) {
+    return [
+      `  this listing does not cover the call of ${call.rows} ${object} row(s): the sweep could ` +
+        `not read ${object} (${failed.reason}): ${readAgainWords(object)}`,
+    ];
+  }
   if (!looksAt(listing, object)) {
     return [
       `  this listing does not cover the call of ${call.rows} ${object} row(s): the sweep did ` +
@@ -705,6 +719,7 @@ async function throughTheWindow(
     ...(input.now ? { now: input.now } : {}),
   });
   if (found.settled) return { found };
+  if (found.why?.code === 'unread') return { found, refused: found.line.trim() };
   if (found.unchecked === undefined) {
     return {
       found,

@@ -14,6 +14,7 @@ import type {
   ForgeSweepResult,
   RunRemovalCall,
   RunRemovalRefusalFacts,
+  SweepSettledCall,
 } from '@sandforge/shared';
 import {
   callAfterSweep,
@@ -122,6 +123,29 @@ export function uncheckedOf(
   return call.unchecked && runFile !== undefined
     ? { unchecked: { at: call.at, runFile, why: call.unchecked } }
     : {};
+}
+
+/**
+ * The call as the list of a sweep left it, for the confirmation: settled, or
+ * named still with what the page says of it. A list that could not read what
+ * the call left says so (`why`): silent, it read as nothing left.
+ *
+ * @param why - Why the call stays named, as `callAfterSweep` said it.
+ */
+export function listedCallOf(
+  call: InFlightCall,
+  why: CallStaysWhy | undefined,
+  runFile: string | undefined,
+): SweepSettledCall {
+  return {
+    objectApiName: call.objectApiName,
+    rows: call.rows,
+    settled: call.settled === true,
+    ...brokeOf(call),
+    ...uncheckedOf(call, runFile),
+    ...(call.retryAt !== undefined ? { retryAt: call.retryAt } : {}),
+    ...(!call.settled && why?.code === 'unread' ? { why } : {}),
+  };
 }
 
 /**

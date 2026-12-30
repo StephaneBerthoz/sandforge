@@ -8,6 +8,7 @@ import {
   TIE_DEPTH,
   TIE_LEAD_MS,
   madeKept,
+  objectsMaybeTied,
   sweepTiesLeaving,
   sweepTiesOf,
   type SweepAnchor,
@@ -300,6 +301,40 @@ describe('sweepTiesLeaving: what is left whatever a sweep is asked', () => {
 
     const candidates = input([alone]);
     expect(sweepTiesLeaving(candidates, new Set()).ties).toEqual(sweepTiesOf(candidates));
+  });
+});
+
+describe('objectsMaybeTied: what a lookup that could not be read may tie', () => {
+  const ASSET = key('02i', 1);
+  const TASK = key('00T', 1);
+  const POST = key('0D5', 1);
+  const LEAD = key('00Q', 1);
+  const objects = new Map([
+    [ASSET, 'Asset'],
+    [TASK, 'Task'],
+    [POST, 'FeedItem'],
+    [LEAD, 'Lead'],
+  ]);
+  const chain = [
+    found(ASSET, 0),
+    found(TASK, 0, [{ key: ASSET, cascade: false }]),
+    found(POST, 0, [{ key: TASK, cascade: true }]),
+    found(LEAD, 0),
+  ];
+
+  it('names the object it points at, and those of what hangs from it, as far as a chain goes', () => {
+    expect(objectsMaybeTied(chain, objects, 'Asset')).toEqual(['Asset', 'Task', 'FeedItem']);
+    expect(objectsMaybeTied(chain, objects, 'FeedItem')).toEqual(['FeedItem']);
+    expect(objectsMaybeTied(chain, objects, 'Case')).toEqual([]);
+  });
+
+  it('names every object found when no lookup of the run’s object is known', () => {
+    expect(objectsMaybeTied(chain, objects, undefined)).toEqual([
+      'Asset',
+      'Task',
+      'FeedItem',
+      'Lead',
+    ]);
   });
 });
 

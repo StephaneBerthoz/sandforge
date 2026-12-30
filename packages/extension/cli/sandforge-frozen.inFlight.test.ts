@@ -510,12 +510,16 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       soql.replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, 'a date');
 
     /**
-     * The connection to the org, its read of `soql` failing, alone or in a
-     * composite request, as the org fails one.
+     * The connection to the org, its read of `soql`, or of what it picks,
+     * failing, alone or in a composite request, as the org fails one.
      */
-    function failingOn(soql: string | undefined): void {
+    function failingOn(soql: string | RegExp | undefined): void {
+      const fails = (asked: string): boolean =>
+        soql instanceof RegExp
+          ? soql.test(asked)
+          : soql !== undefined && whateverItsDates(asked) === whateverItsDates(soql);
       const query = async (asked: string, options?: { scanAll?: boolean }) => {
-        if (soql !== undefined && whateverItsDates(asked) === whateverItsDates(soql)) {
+        if (fails(asked)) {
           throw new Error('UNKNOWN_EXCEPTION: the read failed');
         }
         if (asked.startsWith('SELECT Id, IsSandbox')) {
@@ -1181,6 +1185,39 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         expect(org.deletes).toEqual([]);
         await expect(openCalls()).resolves.toHaveLength(1);
       });
+
+      it.each([
+        ['counted', /^SELECT COUNT\(\) FROM Contact\b/],
+        ['read', /^SELECT Id,.* FROM Contact WHERE Created/],
+      ])(
+        'refuses the word, nothing written, while what the call left cannot be %s, and says to ask again',
+        async (_, failed) => {
+          // The call's three contacts are in the org, tied to the load: settled
+          // here, the next load of the sas wrote them a second time.
+          killedJournal(dir, QUICK_LINES);
+          failingOn(failed);
+
+          expect(await remove('--sweep-list', '--json')).toBe(0);
+          expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('unchecked');
+          expect(stderr).toContain('UNKNOWN_EXCEPTION: the read failed');
+          expect(stderr).toContain('run the same command again');
+          expect(stderr).not.toContain('did not look at Contact');
+          expect(stderr).not.toContain('--accept-unread-call');
+
+          expect(await remove('--accept-unread-call', `Contact@${QUICK_AT}`, '--json')).toBe(1);
+          const { refused } = JSON.parse(stdout) as { refused: { code: string; message: string } };
+          expect(refused.code).toBe('UNREAD_CALL_READABLE');
+          expect(refused.message).toContain('UNKNOWN_EXCEPTION: the read failed');
+          expect(refused.message).toContain('run the same command again');
+          await expect(openCalls()).resolves.toHaveLength(1);
+
+          failingOn(undefined);
+          expect(await remove('--accept-unread-call', `Contact@${QUICK_AT}`, '--json')).toBe(1);
+          expect(JSON.parse(stdout).refused.message).toContain('3 tied to the run');
+          await expect(openCalls()).resolves.toHaveLength(1);
+          expect(org.deletes).toEqual([]);
+        },
+      );
 
       it('takes no word that names no call open, nor one beside a listing or with another step', async () => {
         killedJournal(dir, QUICK_LINES);

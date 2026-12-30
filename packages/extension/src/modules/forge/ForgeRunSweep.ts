@@ -126,6 +126,7 @@ import {
   LATE_WITHIN_MS,
   MADE_WITHIN_MS,
   SAME_SAVE_MS,
+  objectsMaybeTied,
   sweepTiesLeaving,
   type SweepAnchor,
   type SweepCandidate,
@@ -1270,11 +1271,29 @@ async function pointersOf(
   describes: Describes,
   listing: ForgeSweepListing,
   stopped: () => boolean,
-): Promise<SweepPointer[] | undefined> {
+): Promise<{ pointers: SweepPointer[]; unread: TieNotRead[] } | undefined> {
   const pointers: SweepPointer[] = [];
+  const unread: TieNotRead[] = [];
   const foundByObject = new Map([...found.keys()].map((name) => [name.toLowerCase(), name]));
-  for (const anchorObject of anchorObjects) {
-    const fields = ((await describes.now(anchorObject))?.fields ?? []).filter(
+  for (const anchorObject of found.size > 0 ? anchorObjects : []) {
+    let described: DescribedObject;
+    try {
+      described = await describes.of(anchorObject);
+    } catch (err: unknown) {
+      const refused = extractErrorMessage(err);
+      const entry: ForgeSweepUnread = {
+        objectApiName: anchorObject,
+        reason:
+          `What its lookups point at among the records found could not be read (${refused}): ` +
+          'what only they tie is left as tied to nothing.',
+        code: 'tieUnread',
+        said: refused,
+      };
+      listing.unread.push(entry);
+      unread.push({ entry });
+      continue;
+    }
+    const fields = described.fields.filter(
       (field) => field.type === 'reference' && !NOT_A_TIE.has(field.name),
     );
     for (const field of fields) {
@@ -1295,7 +1314,7 @@ async function pointersOf(
             );
           } catch (err: unknown) {
             const refused = extractErrorMessage(err);
-            listing.unread.push({
+            const entry: ForgeSweepUnread = {
               objectApiName: anchorObject,
               reason:
                 `What its ${field.name} points at among the records found could not be read ` +
@@ -1303,7 +1322,9 @@ async function pointersOf(
               code: 'tieUnread',
               field: field.name,
               said: refused,
-            });
+            };
+            listing.unread.push(entry);
+            unread.push({ entry, target });
             continue;
           }
           for (const row of rows) {
@@ -1316,7 +1337,15 @@ async function pointersOf(
       }
     }
   }
-  return pointers;
+  return { pointers, unread };
+}
+
+/** A lookup of the run's records to those found that could not be read. */
+interface TieNotRead {
+  /** The entry that says it. */
+  entry: ForgeSweepUnread;
+  /** The object it points at; absent when the run's object could not be described: any of them. */
+  target?: string;
 }
 
 /**
@@ -1784,7 +1813,7 @@ async function findTied(
       });
     }
   }
-  const pointers = await pointersOf(
+  const pointed = await pointersOf(
     org,
     anchorObjects,
     anchors,
@@ -1793,7 +1822,11 @@ async function findTied(
     listing,
     stopped,
   );
-  if (!pointers) return halt();
+  if (!pointed) return halt();
+  const { pointers } = pointed;
+  for (const { entry, target } of pointed.unread) {
+    entry.mayTie = objectsMaybeTied(candidates, objectOf, target);
+  }
   for (const pointer of pointers) linked.add(pointer.from);
   if (!(await dateAnchors(org, anchors, linked, stopped))) return halt();
 

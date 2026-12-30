@@ -768,6 +768,35 @@ describe('SyncRunRemoval', () => {
     expect(screen.queryByTestId('sync-sweep-call-settled')).toBeNull();
   });
 
+  it('says of a call whose object the list could not read that what it left is not known, and offers no word', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: { ...KEPT, inFlight: { objectApiName: 'Contact', rows: 2 } },
+    });
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+    answer('sync:remove:sweep', 'sync:remove:sweep:response', {
+      runId: 'run-1',
+      listing: {
+        looked: ['Contact'],
+        found: [],
+        unread: [{ objectApiName: 'Contact', reason: 'QUERY_TIMEOUT' }],
+        handWork: [],
+      },
+      call: {
+        objectApiName: 'Contact',
+        rows: 2,
+        settled: false,
+        why: { code: 'unread', said: 'QUERY_TIMEOUT' },
+      },
+    });
+
+    const said = screen.getByTestId('sync-sweep-call-unread').textContent;
+    expect(said).toContain('The sweep could not read Contact in ');
+    expect(said).toContain('(QUERY_TIMEOUT): what the call left there is not known.');
+    expect(screen.queryByTestId('sync-removal-call-unchecked')).toBeNull();
+    expect(screen.queryByTestId('sync-sweep-call-settled')).toBeNull();
+  });
+
   it('says the call settled once the sweep found nothing of it left', () => {
     render(<SyncRunRemoval runId="run-1" />);
     answer('sync:removal:info', 'sync:removal:info:response', {

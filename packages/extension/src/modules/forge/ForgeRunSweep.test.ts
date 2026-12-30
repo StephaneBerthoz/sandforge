@@ -1624,10 +1624,33 @@ describe('listSweep', () => {
       code: 'tieUnread',
       field: 'Source_Case__c',
       said: 'INVALID_FIELD: Source_Case__c',
+      mayTie: ['Case'],
     });
     expect(of('Asset')).toEqual({
       objectApiName: 'Asset',
       reason: 'INSUFFICIENT_ACCESS: Asset',
+    });
+  });
+
+  it('says the lookups of a run’s object it could not describe, and that they may name any record found', async () => {
+    const org = orgAfterRun();
+    org.add('Lead', rec(id('00Q', 9), 'Typed by hand', RUN_USER, DURING));
+    const describe = org.describe.bind(org);
+    org.describe = async (name) => {
+      if (name === 'Contact') throw new Error('UNKNOWN_EXCEPTION: Contact');
+      return describe(name);
+    };
+
+    const { unread } = await listSweep(org, input());
+
+    expect(unread).toContainEqual({
+      objectApiName: 'Contact',
+      reason:
+        'What its lookups point at among the records found could not be read ' +
+        '(UNKNOWN_EXCEPTION: Contact): what only they tie is left as tied to nothing.',
+      code: 'tieUnread',
+      said: 'UNKNOWN_EXCEPTION: Contact',
+      mayTie: expect.arrayContaining(['Lead']),
     });
   });
 

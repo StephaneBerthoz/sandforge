@@ -9614,6 +9614,7 @@
         "flagUnread": "impossible de lire lesquels de ses enregistrements la plateforme a écrits avec leur contact : l'utilisateur avec lequel SandForge se connecte ne peut pas lire {{field}}.",
         "noSuchObject": "l'org n'a pas cet objet.",
         "tieUnread": "impossible de lire ce que son champ {{field}} désigne parmi les enregistrements trouvés ({{said}}) : ce que lui seul relie est laissé comme sans lien.",
+        "tieUnreadAll": "impossible de lire ce que ses champs de référence désignent parmi les enregistrements trouvés ({{said}}) : ce qu'eux seuls relient est laissé comme sans lien.",
         "overBound": "plus de {{bound}} enregistrements créés par l'utilisateur de l'exécution dans la fenêtre : aucun n'est balayé, car c'est plus que ce que l'exécution entraîne d'ordinaire."
       },
       "refusalReason": {
@@ -9737,7 +9738,8 @@
         "stillRunning": "L'appel est peut-être encore en cours dans {{org}}, qui le laisse durer dix minutes au plus : ce qu'il lui reste à écrire n'a pas été vu. Redemandez le retrait à partir du {{at}}.",
         "windowShort": "La fenêtre parcourue par le balayage ne va pas jusqu'à une minute après l'appel.",
         "overBound": "L'utilisateur de l'exécution a créé dans la fenêtre {{formatted}} enregistrements {{object}} ou plus, au-delà de ce qu'un balayage prend d'un objet : aucun n'a été supprimé. Regardez-les dans {{org}}, et supprimez-y ceux de l'appel.",
-        "unread": "Le balayage n'a pas pu lire {{object}} : vérifiez dans {{org}} ce que l'appel y a laissé.",
+        "unread": "Le balayage n'a pas pu lire {{object}} dans {{org}} ({{said}}) : ce que l'appel y a laissé n'est pas connu. Un retrait avec « Balayer d'abord » coché relit cet objet.",
+        "unreadTie": "L'utilisateur de l'exécution a créé dans la fenêtre des enregistrements {{object}} qui sont encore dans {{org}}, et {{tie}}, qui en désigne peut-être comme ceux de l'exécution, n'a pas pu être lu ({{said}}). Un retrait avec « Balayer d'abord » coché le relit.",
         "tied_one": "{{formatted}} enregistrement {{object}} lié à l'exécution est encore dans {{org}} : un retrait avec « Balayer d'abord » coché le prend.",
         "tied_other": "{{formatted}} enregistrements {{object}} liés à l'exécution sont encore dans {{org}} : un retrait avec « Balayer d'abord » coché les prend.",
         "late_one": "{{formatted}} enregistrement {{object}} arrivé tard est encore dans {{org}} : le balayage le prend quand la case de ce qui est arrivé tard est cochée.",

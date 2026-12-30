@@ -375,6 +375,35 @@ export function sweepTiesOf(input: SweepTieInput): Map<string, SweepTie> {
 }
 
 /**
+ * The objects of which a record found may be tied to the run by a lookup of
+ * the run's records that could not be read: the object it points at, and
+ * those of the records that hang from the ones found of it, as far as a chain
+ * goes.
+ *
+ * @param objectOf - The object of each record a sweep knows, by key.
+ * @param target - The object the lookup points at; every one found when not
+ *   even the lookups of the run's object could be read.
+ */
+export function objectsMaybeTied(
+  candidates: readonly SweepCandidate[],
+  objectOf: ReadonlyMap<string, string>,
+  target: string | undefined,
+): string[] {
+  const reached = new Set(
+    candidates
+      .filter(({ key }) => target === undefined || objectOf.get(key) === target)
+      .map(({ key }) => key),
+  );
+  for (let links = 2; links <= TIE_DEPTH; links++) {
+    const further = candidates.filter(
+      ({ key, references }) => !reached.has(key) && references.some((to) => reached.has(to.key)),
+    );
+    for (const { key } of further) reached.add(key);
+  }
+  return [...new Set([...reached].flatMap((key) => objectOf.get(key) ?? []))];
+}
+
+/**
  * The ties of {@link sweepTiesOf} where some of the records found are left
  * whatever is asked (`left`): what hangs from them alone is left with them —
  * the task a flow opened on a contact that stays is that contact's —, and

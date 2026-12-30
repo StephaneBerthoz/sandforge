@@ -9614,6 +9614,7 @@
         "flagUnread": "no se pudo leer cuáles de sus registros escribió la plataforma con su contacto: el usuario con el que SandForge se conecta no puede leer {{field}}.",
         "noSuchObject": "la org no tiene ese objeto.",
         "tieUnread": "no se pudo leer a qué apunta su campo {{field}} entre los registros encontrados ({{said}}): lo que solo él vincula se deja como sin vínculo.",
+        "tieUnreadAll": "no se pudo leer a qué apuntan sus campos de búsqueda entre los registros encontrados ({{said}}): lo que solo ellos vinculan se deja como sin vínculo.",
         "overBound": "más de {{bound}} registros creados por el usuario de la ejecución en la ventana: ninguno se barre, porque son más de los que una ejecución provoca."
       },
       "refusalReason": {
@@ -9737,7 +9738,8 @@
         "stillRunning": "La llamada puede seguir en curso en {{org}}, que la deja durar diez minutos como máximo: lo que aún tenga que escribir no se ha visto. Vuelva a pedir la retirada a partir del {{at}}.",
         "windowShort": "La ventana que recorrió el barrido no llega a un minuto después de la llamada.",
         "overBound": "El usuario de la ejecución creó en la ventana {{formatted}} registros de {{object}} o más, por encima de lo que un barrido toma de un objeto: no se eliminó ninguno. Mírelos en {{org}} y elimine allí los de la llamada.",
-        "unread": "El barrido no pudo leer {{object}}: compruebe en {{org}} lo que la llamada dejó allí.",
+        "unread": "El barrido no pudo leer {{object}} en {{org}} ({{said}}): no se sabe lo que la llamada dejó allí. Una retirada con «Barrer primero» marcado lo vuelve a leer.",
+        "unreadTie": "El usuario de la ejecución creó en la ventana registros de {{object}} que siguen en {{org}}, y no se pudo leer {{tie}}, que puede señalar algunos como de la ejecución ({{said}}). Una retirada con «Barrer primero» marcado lo vuelve a leer.",
         "tied_one": "Queda en {{org}} {{formatted}} registro de {{object}} vinculado a la ejecución: una retirada con «Barrer primero» marcado lo toma.",
         "tied_other": "Quedan en {{org}} {{formatted}} registros de {{object}} vinculados a la ejecución: una retirada con «Barrer primero» marcado los toma.",
         "late_one": "Queda en {{org}} {{formatted}} registro de {{object}} que llegó tarde: el barrido lo toma con la casilla de lo que llegó tarde marcada.",

@@ -33,7 +33,6 @@ const PLAIN = [
   'notLooked',
   'clockUnread',
   'windowShort',
-  'unread',
   'undated',
   'unseen',
   'fileRefused',
@@ -73,6 +72,8 @@ describe('CallStaysReason', () => {
       { code: 'overBound', count: 10_000 },
       { code: 'clockApart', seconds: 90 },
       { code: 'stillRunning', retryAt: '2026-10-17T00:10:05Z' },
+      { code: 'unread', said: 'QUERY_TIMEOUT' },
+      { code: 'unread', said: 'QUERY_TIMEOUT', tie: 'Account.Main_Lead__c' },
       left({ tied: 1 }),
       left({ late: 2 }),
       left({ untied: 1 }),
@@ -104,6 +105,18 @@ describe('CallStaysReason', () => {
       'DEV-SANDBOX may still be running the call, which it lets last ten minutes at most: what ' +
         'the call has yet to write was not seen. Ask for the removal again from 2026-10-17 ' +
         '08:10:05 on.',
+    );
+  });
+
+  it('says what could not be read, why, and what reads it again, never to look by hand', () => {
+    expect(said({ code: 'unread', said: 'QUERY_TIMEOUT' })).toBe(
+      'The sweep could not read Lead in DEV-SANDBOX (QUERY_TIMEOUT): what the call left there ' +
+        'is not known. A removal with “Sweep first” ticked reads it again.',
+    );
+    expect(said({ code: 'unread', said: 'QUERY_TIMEOUT', tie: 'Account.Main_Lead__c' })).toBe(
+      "The run's user created Lead records in the window that are still in DEV-SANDBOX, and " +
+        "Account.Main_Lead__c, which may name some as the run's, could not be read " +
+        '(QUERY_TIMEOUT). A removal with “Sweep first” ticked reads it again.',
     );
   });
 

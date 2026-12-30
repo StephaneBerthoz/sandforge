@@ -643,6 +643,35 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     expect((await nextRun()).refusal).toContain('holds a call of 1 Contact row(s)');
   });
 
+  it('says the list, or the sweep, could not read the call’s object, and offers no word for it', async () => {
+    // The contact of the call is in the org, under the run's account: settled
+    // at a word, the next run wrote it a second time.
+    const query = org.conn.query.getMockImplementation();
+    org.conn.query.mockImplementation(async (soql: string, options?: { scanAll?: boolean }) => {
+      if (soql.startsWith('SELECT COUNT() FROM Contact'))
+        throw new Error('QUERY_TIMEOUT: too long');
+      if (!query) throw new Error('no answer');
+      return query(soql, options);
+    });
+
+    await handler.handle(buildMsg('sync:remove:sweep', { runId: 'run-killed' }));
+    const [answer] = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .filter((message) => message.type === 'sync:remove:sweep:response');
+    expect(answer?.payload.call).toEqual({
+      objectApiName: 'Contact',
+      rows: 1,
+      settled: false,
+      why: { code: 'unread', said: expect.stringContaining('QUERY_TIMEOUT: too long') },
+    });
+
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed', sweep: true }));
+    expect(removed()?.inFlightCall).toMatchObject({ settled: false, why: { code: 'unread' } });
+    expect(removed()?.inFlightCall).not.toHaveProperty('unchecked');
+    expect((await runs.get('run-killed'))?.inFlight).toMatchObject({ objectApiName: 'Contact' });
+  });
+
   it('gives the dating of the run’s records the list’s stop, and raises it once a read of the list failed', async () => {
     // Given none, or never raised, the dating read on after the list was
     // answered, its stop seen by nothing.
