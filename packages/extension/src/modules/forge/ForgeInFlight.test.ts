@@ -39,8 +39,10 @@ const target = (n: number): string => idOf('003T', n);
 const USER = idOf('005U', 1);
 
 const SENT_AT = '2026-10-20T10:00:00.000Z';
-/** The head of a run's journal. */
-const HEAD = `${JSON.stringify({ run: { journalId: 'j', targetOrgId: 'org', startedAt: SENT_AT } })}\n`;
+/** The head of a run's journal that read no clock of the org. */
+const UNDATED = `${JSON.stringify({ run: { journalId: 'j', targetOrgId: 'org', startedAt: SENT_AT } })}\n`;
+/** The head of a run's journal, with the org's clock as the run read it: this machine's. */
+const HEAD = `${UNDATED}${JSON.stringify(['q', SENT_AT, 0])}\n`;
 
 /** A contact as a call sends it, and as the target holds it once written. */
 function contact(n: number): Record<string, unknown> {
@@ -57,8 +59,12 @@ function contact(n: number): Record<string, unknown> {
  * then sent `inFlight` more in a call the journal names no answer of — the
  * process killed while it was under way.
  */
-function journalOf(written: number[], inFlight: number[], answered = false): string {
-  const disk = memoryRunFile(HEAD);
+function journalOf(
+  written: number[],
+  inFlight: number[],
+  { answered = false, head = HEAD }: { answered?: boolean; head?: string } = {},
+): string {
+  const disk = memoryRunFile(head);
   const store = ForgeRunStore.open(disk);
   store.beginPart(new Date(SENT_AT));
   const sendCall = (rows: number[]): string => {
@@ -85,7 +91,16 @@ function journalOf(written: number[], inFlight: number[], answered = false): str
   return disk.text();
 }
 
-/** A target holding `records`, each created by the run's user, answering a query in one page. */
+/** When the org saved the records of the call: one save, two seconds after it went. */
+const SAVED = {
+  CreatedDate: '2026-10-20T10:00:02.000+0000',
+  SystemModstamp: '2026-10-20T10:00:02.000+0000',
+};
+
+/**
+ * A target holding `records`, each created by the run's user, in the save of
+ * the call unless one says otherwise, answering a query in one page.
+ */
 function targetHolding(
   records: Array<Record<string, unknown>>,
   options: { fails?: string; serverTime?: string } = {},
@@ -97,9 +112,10 @@ function targetHolding(
       (async function* page() {
         queries.push(soql);
         if (options.fails) throw new Error(options.fails);
-        yield records;
+        yield records.map((record) => ({ ...SAVED, ...record }));
       })(),
     userId: vi.fn(async () => USER),
+    fieldsOf: async () => [{ name: 'LastName', type: 'string' }],
     ...(options.serverTime ? { serverTime: async () => options.serverTime as string } : {}),
   };
 }
@@ -184,7 +200,7 @@ describe('the fingerprint of the rows of an insert call', () => {
 
 describe('the insert calls a journal names no answer of, looked for in the target', () => {
   it('reads nothing of the target for a journal whose calls were all answered, or one kept before calls were', async () => {
-    const answered = journalOf([1, 2], [3, 4], true);
+    const answered = journalOf([1, 2], [3, 4], { answered: true });
     const old =
       HEAD +
       `${JSON.stringify({ part: { n: 0, startedAt: SENT_AT } })}\n` +
@@ -393,7 +409,7 @@ describe('the insert calls a journal names no answer of, looked for in the targe
   });
 
   it("reads the records the run's user created from just before the call to well after the journal's last line, on the org's clock", async () => {
-    const text = journalOf([], [2]);
+    const text = journalOf([], [2], { head: UNDATED });
     // The org's clock is an hour ahead of this machine's.
     const now = new Date('2026-10-20T12:00:00.000Z');
     const org = targetHolding([held(2)], { serverTime: '2026-10-20T13:00:00.000Z' });
@@ -404,15 +420,17 @@ describe('the insert calls a journal names no answer of, looked for in the targe
     const from = new Date(sent - IN_FLIGHT_LEAD_MS).toISOString().replace('.000Z', 'Z');
     const to = new Date(sent + IN_FLIGHT_TRAIL_MS).toISOString().replace('.000Z', 'Z');
     expect(org.queries).toEqual([
-      `SELECT Id, AccountId, Email, HasOptedOutOfEmail, LastName, IsPersonAccount FROM Contact WHERE CreatedById = '${USER}' ` +
+      `SELECT Id, CreatedDate, AccountId, Email, HasOptedOutOfEmail, LastName, IsPersonAccount FROM Contact WHERE CreatedById = '${USER}' ` +
         `AND CreatedDate >= ${from} AND CreatedDate <= ${to} ORDER BY Id`,
     ]);
   });
 
   it('looks for the call by the clock the run kept, the machine having been set right since', async () => {
     const hour = 3_600_000;
-    const text = `${journalOf([], [2])}${clockLine({ at: SENT_AT, ahead: hour })}\n`;
-    const org = targetHolding([held(2)], { serverTime: '2026-10-20T12:00:00.000Z' });
+    const text = `${journalOf([], [2], { head: UNDATED })}${clockLine({ at: SENT_AT, ahead: hour })}\n`;
+    const org = targetHolding([{ ...held(2), CreatedDate: '2026-10-20T11:00:02.000+0000' }], {
+      serverTime: '2026-10-20T12:00:00.000Z',
+    });
     const asked = vi.spyOn(org, 'serverTime');
 
     const outcome = await reconcileInFlight(
@@ -428,6 +446,105 @@ describe('the insert calls a journal names no answer of, looked for in the targe
     ]);
     // Asked for one thing: whether the call may still be running.
     expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a record that holds the values of a row, and may be a person’s', () => {
+    /** Created `ms` after the call left, as the org dates it. */
+    const created = (ms: number): { CreatedDate: string } => ({
+      CreatedDate: new Date(Date.parse(SENT_AT) + ms).toISOString(),
+    });
+    const MINUTE = 60_000;
+    /** A clone's call of one row, killed before the org had it; who ran it types the row in. */
+    const typedIn = { ...held(2, target(20)), ...created(3 * MINUTE) };
+
+    it('stays theirs, minutes after a call that never reached the org: named by no line of the journal, and its row said', async () => {
+      const text = journalOf([1], [2]);
+      const file = memoryRunFile(text);
+
+      const outcome = await reconcileInFlight(file, targetHolding([held(1), typedIn]));
+
+      expect(outcome.found).toEqual([]);
+      expect(outcome.uncertain).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+      expect(outcome.alike).toEqual([{ objectApiName: 'Contact', ids: [target(20)] }]);
+      expect(file.text()).toBe(text);
+      expect(inFlightLines(outcome, 'TGT', 'removal').join('\n')).toContain(
+        'nothing says that the call wrote them and not someone, by hand or with another tool: ' +
+          `kept as no record of the run, ${target(20)}`,
+      );
+    });
+
+    it('is the call’s when it was created alone as the call went, and not by a clock the run did not keep', async () => {
+      const landed = { ...held(2), ...created(4_000) };
+      const dated = await reconcileInFlight(
+        memoryRunFile(journalOf([], [2])),
+        targetHolding([landed]),
+      );
+      expect(dated.found).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+      expect(dated.alike).toBeUndefined();
+
+      const undated = await reconcileInFlight(
+        memoryRunFile(journalOf([], [2], { head: UNDATED })),
+        targetHolding([landed], { serverTime: SENT_AT }),
+        () => new Date(SENT_AT),
+      );
+      expect(undated.found).toEqual([]);
+      expect(undated.alike).toEqual([{ objectApiName: 'Contact', ids: [target(2)] }]);
+    });
+
+    it('stays beside the records of the call, which are all of one save', async () => {
+      const file = memoryRunFile(journalOf([], [2, 3, 4]));
+      const landed = [2, 3].map((n) => ({ ...held(n), ...created(45_000) }));
+
+      const outcome = await reconcileInFlight(
+        file,
+        targetHolding([...landed, { ...held(4, target(40)), ...created(3 * MINUTE) }]),
+      );
+
+      expect(outcome.found).toEqual([{ objectApiName: 'Contact', rows: 2 }]);
+      expect(outcome.alike).toEqual([{ objectApiName: 'Contact', ids: [target(40)] }]);
+      expect(outcome.uncertain).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+      expect(callsInFlight(file)).toBe(1);
+    });
+
+    it('is no record of the run where what was compared is what any record holds', async () => {
+      // Of three cases, the fields every row fills are a status and an origin:
+      // two cases another tool wrote at once, as the same user, hold them.
+      const disk = memoryRunFile(HEAD);
+      const store = ForgeRunStore.open(disk);
+      store.beginPart(new Date(SENT_AT));
+      const sent = { Status: 'New', Origin: 'Phone' };
+      const fields = fingerprintFields([sent, sent, sent]);
+      const caseIds = [1, 2, 3].map((n) => idOf('500S', n));
+      const fingerprint = rowFingerprint(sent, fields);
+      store.sent(
+        'Case',
+        fields,
+        caseIds.map((sourceId) => ({ sourceId, fingerprint })),
+        new Date(SENT_AT),
+      );
+      store.flush();
+      const cases = (count: number): InFlightTarget => ({
+        ...targetHolding(
+          Array.from({ length: count }, (_, n) => ({
+            Id: idOf('500T', n),
+            ...sent,
+            ...created(MINUTE),
+          })),
+        ),
+        fieldsOf: async () => [
+          { name: 'Status', type: 'picklist' },
+          { name: 'Origin', type: 'picklist' },
+        ],
+      });
+
+      const two = await reconcileInFlight(memoryRunFile(disk.text()), cases(2));
+      expect(two.found).toEqual([]);
+      expect(two.alike?.[0].ids).toHaveLength(2);
+
+      // All three of one save are the call's: nothing else writes three at once with its values.
+      const three = await reconcileInFlight(memoryRunFile(disk.text()), cases(3));
+      expect(three.found).toEqual([{ objectApiName: 'Case', rows: 3 }]);
+    });
   });
 
   describe('a call the org may still be running', () => {
@@ -489,7 +606,7 @@ describe('the insert calls a journal names no answer of, looked for in the targe
     it("counts them on the org's clock, whatever this machine's says", async () => {
       // This machine's clock an hour behind the org's as the run wrote, and
       // set right since: by it the call left an hour ago, by the org's now.
-      const text = `${journalOf([], [2])}${clockLine({ at: SENT_AT, ahead: 60 * MINUTE })}\n`;
+      const text = `${journalOf([], [2], { head: UNDATED })}${clockLine({ at: SENT_AT, ahead: 60 * MINUTE })}\n`;
       const justLeft = await reconcileInFlight(
         memoryRunFile(text),
         targetHolding([], { serverTime: after(61 * MINUTE) }),
@@ -505,7 +622,7 @@ describe('the insert calls a journal names no answer of, looked for in the targe
 
       // And the other way: this machine's two hours late since.
       const over = await reconcileInFlight(
-        memoryRunFile(journalOf([], [2])),
+        memoryRunFile(journalOf([], [2], { head: UNDATED })),
         targetHolding([], { serverTime: after(30 * MINUTE) }),
         () => new Date(after(30 * MINUTE)),
       );
@@ -939,6 +1056,23 @@ describe('the upsert calls a journal names no answer of, looked for by their ext
     expect(lines.at(-1)?.[0]).toBe('a');
   });
 
+  it('leaves a record typed in minutes later with the external id of a row the org never had', async () => {
+    const text = upsertJournal([1]);
+    const file = memoryRunFile(text);
+    const typedIn = {
+      Id: target(9),
+      ...upserted(1),
+      CreatedDate: '2026-10-20T10:04:00.000+0000',
+    };
+
+    const outcome = await reconcileInFlight(file, targetHolding([typedIn]));
+
+    expect(outcome.found).toEqual([]);
+    expect(outcome.uncertain).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+    expect(outcome.alike).toEqual([{ objectApiName: 'Contact', ids: [target(9)] }]);
+    expect(file.text()).toBe(text);
+  });
+
   it('says a row may be in the target when two records of the window carry its external id, and leaves the call open', async () => {
     const text = upsertJournal([1]);
     const file = memoryRunFile(text);
@@ -1096,7 +1230,7 @@ describe('the calls a journal names no answer of', () => {
     expect(openCallsOf(memoryRunFile(journalOf([1], [2, 3])))).toEqual([
       { objectApiName: 'Contact', rows: 2, at: SENT_AT },
     ]);
-    expect(openCallsOf(memoryRunFile(journalOf([1], [2, 3], true)))).toEqual([]);
+    expect(openCallsOf(memoryRunFile(journalOf([1], [2, 3], { answered: true })))).toEqual([]);
     expect(openCallsOf(memoryRunFile(HEAD))).toEqual([]);
   });
 
@@ -1691,6 +1825,11 @@ describe('what the platform writes with a record, beside a call under way', () =
             .map((row) => Object.fromEntries(names.map((name) => [name, row[name] ?? null])));
         })(),
       userId: vi.fn(async () => USER),
+      fieldsOf: async () => [
+        { name: 'LastName', type: 'string' },
+        { name: 'ParentId', type: 'reference' },
+        { name: 'Subject', type: 'combobox' },
+      ],
     };
   }
 

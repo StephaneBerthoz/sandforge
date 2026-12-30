@@ -187,7 +187,8 @@ function fakeOrg(
         written.push(name);
         const answers = records.map((record, i) => {
           const id = `${DESCRIBES[name].keyPrefix}00000000090${i}AAA`;
-          (created[name] ??= []).push({ ...record, Id: id });
+          const CreatedDate = new Date().toISOString();
+          (created[name] ??= []).push({ CreatedDate, ...record, Id: id });
           return { id, success: true, errors: [] };
         });
         afterCreate(name);
@@ -195,6 +196,8 @@ function fakeOrg(
       },
     }),
     identity: async () => ({ user_id: RUN_USER }),
+    describe: async (name: string) => DESCRIBES[name],
+    soap: { getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }) },
     describeGlobal: async () => ({
       sobjects: Object.values(DESCRIBES).map(({ name, keyPrefix }) => ({ name, keyPrefix })),
     }),
@@ -1888,6 +1891,8 @@ describe('sandforge-clone --summary', () => {
       expect(dated.result.writtenBetween).toEqual({
         first,
         last,
+        // As the journal kept the target's clock beside this machine's.
+        stoppedAheadMs: expect.any(Number),
         stoppedAt: expect.any(String),
       });
       expect(asked).toEqual([
@@ -2049,6 +2054,8 @@ describe('sandforge-clone --summary', () => {
       expect(dated.result.writtenBetween).toEqual({
         first,
         last,
+        // As the journal kept the target's clock beside this machine's.
+        stoppedAheadMs: expect.any(Number),
         stoppedAt: expect.any(String),
       });
       // The org first: the recycle bin only once it dates nothing.

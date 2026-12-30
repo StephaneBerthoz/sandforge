@@ -338,6 +338,8 @@ function summaryOf(store: ForgeRunStore, bound: number | undefined): ExecutionSu
  */
 function writeTheRun(store: ForgeRunStore | undefined, contacts = PAST_THE_BOUND - 1): void {
   if (!store) throw new Error('no store');
+  // As the executor has every run keep it: the target's clock, which this machine's agrees with.
+  store.orgClock(async () => ({ at: new Date().toISOString(), ahead: 0 }));
   store.beginPart(new Date());
   store.setMapping('existing', sourceOf('001', 0), targetOf('001', 0), 'Account');
   store.setMapping('created', sourceOf('001', 1), targetOf('001', 1), 'Account');
@@ -1161,13 +1163,20 @@ describe('a run whose ids are in its journal', () => {
 
     beforeEach(() => {
       held = [];
+      sentAt = longAgo();
       unreachable = undefined;
       vi.mocked(getJsforceConnection).mockImplementation(async () => {
         if (unreachable) throw new Error(unreachable);
         return {
           query: vi.fn(async (soql: string) => {
             if (soql.includes('WHERE CreatedById = ')) {
-              return { records: held, done: true, totalSize: held.length };
+              // Created as the call that sent them went, unless said otherwise.
+              const saved = new Date(sentAt.getTime() + 1_000).toISOString();
+              return {
+                records: held.map((record) => ({ CreatedDate: saved, ...record })),
+                done: true,
+                totalSize: held.length,
+              };
             }
             const dated = /^SELECT CreatedDate FROM \w+ WHERE Id = '(\w+)'$/.exec(soql);
             const at = dated ? createdAt.get(dated[1]) : undefined;
@@ -1178,6 +1187,7 @@ describe('a run whose ids are in its journal', () => {
           queryMore: vi.fn(),
           identity: vi.fn(async () => ({ user_id: USER })),
           request: vi.fn(async () => ({ DataStorageMB: { Max: 200, Remaining: 150 } })),
+          describe: vi.fn(async () => ({ fields: [{ name: 'LastName', type: 'string' }] })),
         } as never;
       });
     });
@@ -1349,6 +1359,7 @@ describe('a run whose ids are in its journal', () => {
       'removes what the run wrote as the disk refused its journal, by the word of its entry, which keeps %s',
       async (_what, contacts) => {
         const OTHER = sourceOf('003', 900_002);
+        sentAt = new Date();
         execute.mockImplementation(async (_graph: ForgeGraph, _config: ForgeConfig, options) => {
           const { store, summaryBound } = (options as ExecuteOptions).stream ?? {};
           writeTheRun(store, contacts);

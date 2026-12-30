@@ -233,6 +233,13 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     soap: {
       getServerTimestamp: vi.fn(async () => ({ timestamp: new Date(clock).toISOString() })),
     },
+    describe: vi.fn(async () => ({
+      fields: [
+        { name: 'LastName', type: 'string' },
+        { name: 'AccountId', type: 'reference' },
+        { name: 'OrderId', type: 'reference' },
+      ],
+    })),
     bulk2: {
       job: vi.fn(() => ({
         check: async () => ({
@@ -321,6 +328,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     part++;
     calls = 0;
     lines.push({ part: { n: part, startedAt: at(time) } });
+    // The org's clock as the part first wrote: this machine's agrees with it.
+    if (!journalOf192) lines.push(JSON.parse(clockLine({ at: at(time), ahead: 0 })));
     await stamps.begin(
       journalOf192
         ? undefined
@@ -467,8 +476,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
 
   /**
    * Write the times of the journal kept as a machine the org’s clock then
-   * stood `ahead` of told them, with what it read of that clock; those the
-   * org gave stay.
+   * stood `ahead` of told them, with what it read of that clock in place of
+   * what the parts did; those the org gave stay.
    */
   function byAMachine(ahead: number, readings = true): void {
     const shifted = (value: unknown): unknown => {
@@ -484,7 +493,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     const rewritten = (file: string): string =>
       readFileSync(file, 'utf8')
         .split('\n')
-        .filter(Boolean)
+        .filter((line) => line !== '' && !line.startsWith('["q"'))
         .map((line) => {
           const value = JSON.parse(line) as unknown;
           const place = Array.isArray(value) ? ofTheOrg[String(value[0])] : undefined;
@@ -1464,16 +1473,19 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       });
 
       it.each([
-        ['the run’s own user opened by hand between two of its saves', '10:02:00', 1],
-        ['the platform made with the first of them', '10:00:43', 0],
-        ['the platform made with the last of them', '10:05:00', 0],
-      ])('reads the task %s, minutes apart, for what it is', async (_what, time, stays) => {
+        ['the run’s own user opened by hand a minute after its save', '10:02:00', 1, false],
+        ['the platform made with the first of its batches, minutes apart', '10:00:43', 0, true],
+        ['the platform made with the last of its batches, minutes apart', '10:05:00', 0, true],
+      ])('reads the task %s, for what it is', async (_what, time, stays, asJob) => {
         await begin('10:00:00');
         await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+        // One save, or a Bulk API job, which saves its records in batches and names them itself.
         await killedDuring(
           'Order',
-          ['10:00:03', '10:00:43', '10:05:00'],
+          ['10:00:03', '10:00:43', ...(asJob ? ['10:05:00'] : [])],
           ORDERS.map((order) => [order, { AccountId: ACCOUNT.target, Status: 'Draft' }] as const),
+          undefined,
+          asJob ? '10:05:01' : undefined,
         );
         setClock(at(time));
         const by = { CreatedById: MEMORY_ORG_USER, LastModifiedById: MEMORY_ORG_USER };
@@ -1670,7 +1682,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     describe('killed during a call the org ended long after, and never taken up', () => {
       const TASK = copied('00T', 8);
 
-      /** The account, an order and the task a flow opened on it, then the order's item, landed late. */
+      /** The account, an order and the task a flow opened on it, then the order's two items, landed late. */
       async function killed(beforeItLands?: () => void, landed = '10:00:43'): Promise<void> {
         await begin('10:00:00');
         await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
@@ -1687,7 +1699,10 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         await killedDuring(
           'OrderItem',
           ['10:00:03', landed],
-          [[ITEMS[0], { OrderId: ORDERS[0].target }]],
+          ITEMS.slice(0, 2).map((item, n) => [
+            item,
+            { OrderId: ORDERS[0].target, Quantity: n + 1 },
+          ]),
           beforeItLands,
         );
         keepJournal();
@@ -1700,7 +1715,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         ],
         ['nobody having changed it', undefined],
       ])(
-        'keeps the order dated anew as its item landed, and says so, until told to take it, %s',
+        'keeps the order dated anew as its items landed, and says so, until told to take it, %s',
         async (_what, meanwhile) => {
           await killed(meanwhile);
           // Dated by the call, and as the run's user: who changed it before is not told.
@@ -1717,7 +1732,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           const removed = await remove('10:05:00');
 
           expect(counts(removed.objects)).toEqual([
-            ['OrderItem', 1, 1, 0, 0],
+            ['OrderItem', 2, 2, 0, 0],
             ['Order', 1, 0, 1, 0],
             ['Account', 1, 0, 0, 1, 'Order'],
           ]);
@@ -1744,12 +1759,36 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         await killedDuring(
           'Contact',
           ['10:00:03', '10:00:43'],
-          [[copied('003', 1), { CreatedDate: '2019-05-01T08:00:00.000+0000' }]],
+          [1, 2].map((n) => [
+            copied('003', n),
+            { LastName: `Contact ${n}`, CreatedDate: '2019-05-01T08:00:00.000+0000' },
+          ]),
         );
         keepJournal();
 
         expect((await remove('10:05:00')).status).toBe('success');
         expect(left()).toEqual({});
+      });
+
+      it('leaves the one record found of its call when it came long after: a person may have typed it in, told of the stop', async () => {
+        await begin('10:00:00');
+        await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+        await killedDuring(
+          'Contact',
+          ['10:00:03', '10:00:43'],
+          [[copied('003', 1), { LastName: 'Marked', AccountId: ACCOUNT.target }]],
+        );
+        keepJournal();
+
+        const removed = await remove('10:05:00');
+
+        // Kept with the account it hangs from, and named by its Id.
+        expect(removed.exit).toBe(3);
+        expect(left()).toEqual({ Account: 1, Contact: 1 });
+        expect(await run(['--remove', journal, '--target', 'TGT', '--preview'])).toBeUndefined();
+        expect(said.join('\n')).toContain(
+          `kept as no record of the run, ${copied('003', 1).target}`,
+        );
       });
 
       it('leaves the account a colleague changed before it landed, until told to take it', async () => {
@@ -1758,7 +1797,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         const removed = await remove('10:05:00');
 
         expect(counts(removed.objects)).toEqual([
-          ['OrderItem', 1, 1, 0, 0],
+          ['OrderItem', 2, 2, 0, 0],
           ['Order', 1, 0, 1, 0],
           ['Account', 1, 0, 1, 0],
         ]);
@@ -1791,7 +1830,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           expect(left()).toEqual({});
         });
 
-        it('keeps the order dated anew as its item landed long after', async () => {
+        it('keeps the order dated anew as its items landed long after', async () => {
           await killed(() =>
             edited('Order', ORDERS[0], '10:00:20', { Description: 'Call first' }, COLLEAGUE),
           );
@@ -1811,7 +1850,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           const removed = await remove('13:00:00');
 
           expect(counts(removed.objects)).toEqual([
-            ['OrderItem', 1, 1, 0, 0],
+            ['OrderItem', 2, 2, 0, 0],
             ['Order', 1, 1, 0, 0],
             ['Account', 1, 0, 1, 0],
           ]);
@@ -1826,7 +1865,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
 
         setClock(at('13:00:00'));
         expect(await run(['--remove', journal, '--target', 'TGT', '--json'])).toBe(3);
-        expect(left()).toMatchObject({ Account: 1, Order: 1, OrderItem: 1 });
+        expect(left()).toMatchObject({ Account: 1, Order: 1, OrderItem: 2 });
       });
     });
 
@@ -3065,6 +3104,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         undefined,
       ],
       [
+        // Neither: the one left matched is alone, and may be a person's too.
         'one of them like a record made beside it',
         items,
         () =>
@@ -3073,7 +3113,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
             const [, values] = items[0];
             org.addItem(madeOf([[ITEMS[3], values]])[0]);
           }),
-        '1 record(s) a call of the run may have written',
+        '2 record(s) a call of the run may have written',
       ],
     ])(
       'says no removal reaches the rows of an answer lost only when none does: %s',
@@ -3098,8 +3138,9 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         expect(await noted()).toEqual(expected);
         expect(await reported()).toEqual(expected);
         // Asked again, what the first one found is in the journal, and gone.
-        expect((await noted()).filter((note) => !note.startsWith('1 record(s)'))).toEqual([]);
-        expect((await reported()).filter((line) => !line.includes(': 1 record(s)'))).toEqual([]);
+        const still = unreached ?? '1 record(s)';
+        expect((await noted()).filter((note) => !note.startsWith(still))).toEqual([]);
+        expect((await reported()).filter((line) => !line.includes(`: ${still}`))).toEqual([]);
       },
     );
   });

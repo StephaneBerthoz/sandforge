@@ -21,6 +21,7 @@ import type { ExecutionObjectError, InsertResult } from '../ForgeExecutor.js';
 import { insertCallsIn } from '../insertCallJournal.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import { callsInFlight, reconcileInFlight } from '../ForgeInFlight.js';
+import { clockLine } from '../journalClock.js';
 import { selectRows, type FakeRow } from '../../../test/fakeSoql.js';
 
 const MB = 1_048_576;
@@ -944,17 +945,23 @@ describe('copyFiles', () => {
       // What the org holds of the version it wrote: the MD5 of its content as
       // its checksum, its size, its title.
       const checksum = createHash('md5').update(Buffer.from(CONTENT, 'base64')).digest('hex');
+      const CreatedDate = new Date().toISOString();
+      disk.append(`${clockLine({ at: CreatedDate, ahead: 0 })}\n`);
+      const held = { CreatedDate, Checksum: checksum, ContentSize: bytes };
       const reconciled = await reconcileInFlight(disk, {
         queryPages: (soql) =>
           (async function* page() {
-            expect(soql).toMatch(/^SELECT Id, Checksum, ContentSize, Title FROM ContentVersion /);
+            expect(soql).toMatch(
+              /^SELECT Id, CreatedDate, Checksum, ContentSize, Title FROM ContentVersion /,
+            );
             yield [
               // Another version the run's user created meanwhile, of another file.
-              { Id: id('068', 41), Title: 'Other', Checksum: checksum, ContentSize: bytes },
-              { Id: VERSION, Title: 'Report', Checksum: checksum, ContentSize: bytes },
+              { Id: id('068', 41), Title: 'Other', ...held },
+              { Id: VERSION, Title: 'Report', ...held },
             ];
           })(),
         userId: async () => id('005', 1),
+        fieldsOf: async () => [{ name: 'Title', type: 'string' }],
       });
       expect(reconciled.found).toEqual([{ objectApiName: 'ContentVersion', rows: 1 }]);
 

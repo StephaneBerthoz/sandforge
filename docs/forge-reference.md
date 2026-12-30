@@ -541,11 +541,17 @@ answers, or gives API requests, again. A call the journal names no answer
 of — VS Code closed, or the process was killed, while it was under way — is
 looked for in the target first: the records the run's user created as the run
 stopped that the journal does not name, matched to the call's rows by their
-fingerprints and the order the call sent them in. A row found is linked to,
+fingerprints and the order the call sent them in, and created as a call
+creates: together, in one save, or, of a record alone, within ten seconds of
+the call. One created alone later may be a person's, who typed in again what a
+stopped clone seemed not to have written: it is named by its Id, is no record of
+the run, and its row is one the target may hold. So is one that holds no more of a
+row than a record type, a status or a tick. A row found is linked to,
 given the lookups it went in without and nothing more — an account it went in
 with is not written to again — and deleted with the run's records; a row the target
-may hold already — more records like it than rows, or a record left unmatched
-beside it that the target's automation may have changed as it saved it — is
+may hold already — more records like it than rows, one that may be a person's, or
+a record left unmatched beside it that the target's automation may have changed
+as it saved it — is
 not written without your word: the confirmation before the run writes says how
 many of each object, and **Execute** writes them all the same, each then
 perhaps there twice. The org may still be running such a call: Salesforce lets

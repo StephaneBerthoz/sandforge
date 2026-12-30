@@ -18,15 +18,18 @@
  * writes as, in the window of the run's last writes, that no line of the
  * journal names, each fingerprinted the same way from the fields read back
  * and matched to a row one for one — by fingerprint, then by the order the
- * call sent them, which is the order the org created them in. A row matched
- * is in the target: it goes into the journal as a record the run created,
+ * call sent them, which is the order the org created them in. A record
+ * matched is the call's once it was created as a call creates
+ * (`callRowsProven.ts`): a person may have typed the row in since. Its row is
+ * then in the target: it goes into the journal as a record the run created,
  * which the run links to and a removal takes back, and is never sent again;
  * the lookups it went in without, which the sent line names, are owed to the
  * second pass as the call's answer would have owed them, and no other.
  * A row matched to nothing is written by the resume when nothing is left
  * unexplained in the window. A row the target may hold — more records than
- * rows under its fingerprint, or records left unmatched beside it, which the
- * target's own automation may have changed as it saved them — is not written
+ * rows under its fingerprint, a record that may be a person's, or records left
+ * unmatched beside it, which the target's own automation may have changed as
+ * it saved them — is not written
  * unless the user says so: a duplicate is a decision. A record the platform
  * writes with another is none of them: the contact of a person account, and,
  * beside calls of feed items whose lines say they sent none, the posts of a
@@ -107,6 +110,7 @@ import { cursorPages } from './queryAllPages.js';
 import { platformPostAmong } from './sweepPlatformRows.js';
 import { clockOf } from './journalClock.js';
 import { aheadAt, type ClockReading } from '../sync/clockReadings.js';
+import { tellsRecords, writtenByTheCall, type MatchedField } from './callRowsProven.js';
 import {
   LONGEST_CALL_MS,
   callEndsWords,
@@ -476,6 +480,8 @@ export interface InFlightTarget {
    * looked for in the target as a REST call is.
    */
   readJob?(jobId: string): Promise<JobResultsRead>;
+  /** The fields of an object: asked when what a call sent must tell its records from a person's. */
+  fieldsOf?(objectApiName: string): Promise<readonly MatchedField[]>;
 }
 
 /**
@@ -505,6 +511,7 @@ export function inFlightTargetOf(
     // ingest job's states: a state it does not name is not read as one.
     readJob: (jobId) =>
       readJobResults(jsforceBulk(conn), jobId, options.leaveOpen ? { leaveOpen: true } : {}),
+    fieldsOf: async (objectApiName) => (await conn.describe(objectApiName)).fields,
   };
 }
 
@@ -627,6 +634,12 @@ export interface InFlightReconciliation {
    * when the user says so, each of them may then be there twice.
    */
   uncertain: InFlightObjectRows[];
+  /**
+   * Per object, the records of the target that hold the values of a row of
+   * those, and that nothing says the call wrote rather than a person
+   * (`callRowsProven.ts`): theirs until someone says so, they stay.
+   */
+  alike?: Array<{ objectApiName: string; ids: string[] }>;
   /** Per object, why the target could not be read: its rows are among the uncertain. */
   unread: Array<{ objectApiName: string; reason: string }>;
   /**
@@ -709,6 +722,8 @@ function soqlDate(epoch: number): string {
 /** A record of the window no line of the journal names: its id, and its fingerprint under each call's fields. */
 interface Candidate {
   id: string;
+  /** When the org created it, in epoch milliseconds; NaN when it does not say. */
+  created: number;
   fingerprints: Map<string, string>;
   /** Per external id an upsert call of its object matches by, the fingerprint of its value. */
   externalKeys: Map<string, string>;
@@ -1613,7 +1628,7 @@ export async function reconcileInFlight(
       const by = fields.includes('CreatedById') ? '' : `CreatedById = '${user}' AND `;
       /** The window's records, but those the platform wrote aside where it is told by which. */
       const read = async (aside?: WrittenAside): Promise<Candidate[]> => {
-        const columns = new Set(['Id', ...fields, ...(aside ? [aside.column] : [])]);
+        const columns = new Set(['Id', dated, ...fields, ...(aside ? [aside.column] : [])]);
         const soql =
           `SELECT ${[...columns].join(', ')} ` +
           `FROM ${assertSoqlIdentifier(objectApiName)} ` +
@@ -1629,7 +1644,8 @@ export async function reconcileInFlight(
             for (const [key, set] of fieldSets) fingerprints.set(key, rowFingerprint(record, set));
             const externalKeys = new Map<string, string>();
             for (const field of upsertFields) externalKeys.set(field, externalIdKey(record, field));
-            records.push({ id, fingerprints, externalKeys, taken: false });
+            const created = Date.parse(String(record[dated]));
+            records.push({ id, created, fingerprints, externalKeys, taken: false });
           }
         }
         return records;
@@ -1661,11 +1677,43 @@ export async function reconcileInFlight(
       index.set(key, byFingerprint);
     }
 
-    /** Keep `row` as the record `candidate` the call created: see `foundLines`. */
-    const found = (call: SentCall, row: SentRow, candidate: Candidate): void => {
-      candidate.taken = true;
-      lines.push(...foundLines(call, row, candidate.id));
-      tally(outcome.found, objectApiName);
+    let tells: Promise<readonly MatchedField[]> | undefined;
+    /**
+     * Keep each row of `call` matched to a record as that record, which the
+     * call created: see `foundLines`. Returns how many it may not have: those
+     * records may be a person's, and stay where they are.
+     */
+    const found = async (
+      call: SentCall,
+      matched: ReadonlyArray<{ row: SentRow; candidate: Candidate }>,
+    ): Promise<number> => {
+      const rows = rowsLeft.find((one) => one.call === call)?.rows.length ?? 0;
+      const written = await writtenByTheCall(
+        matched.map(({ row, candidate }) => ({ row, candidate, created: candidate.created })),
+        {
+          rows,
+          went: call.at + ahead(call.at),
+          clockKept: aheadAt(clock, call.at) !== undefined,
+          tells: async () => {
+            if (call.upsertField !== undefined) return true;
+            tells ??= Promise.resolve(target.fieldsOf?.(objectApiName) ?? []).catch(() => []);
+            return tellsRecords(call.fields, await tells);
+          },
+        },
+      );
+      for (const { row, candidate } of written) {
+        candidate.taken = true;
+        lines.push(...foundLines(call, row, candidate.id));
+        tally(outcome.found, objectApiName);
+      }
+      const mine = new Set([...written].map(({ candidate }) => candidate));
+      const ids = matched.flatMap(({ candidate }) => (mine.has(candidate) ? [] : [candidate.id]));
+      if (ids.length > 0) {
+        const kept = outcome.alike?.find((one) => one.objectApiName === objectApiName);
+        if (kept) kept.ids.push(...ids.filter((id) => !kept.ids.includes(id)));
+        else (outcome.alike ??= []).push({ objectApiName, ids });
+      }
+      return ids.length;
     };
 
     const doubtful = new Set<string>();
@@ -1688,6 +1736,7 @@ export async function reconcileInFlight(
         const key = row.externalKey ?? '';
         byKey.set(key, [...(byKey.get(key) ?? []), row]);
       }
+      const matched: Array<{ row: SentRow; candidate: Candidate }> = [];
       for (const [key, same] of byKey) {
         const holding = key === '' ? [] : (held.get(key) ?? []);
         // A value two rows share, two records carry, or a row kept without
@@ -1698,11 +1747,17 @@ export async function reconcileInFlight(
           mayStillRun(call, same.length);
           continue;
         }
-        if (holding.length === 1) found(call, same[0], holding[0]);
+        if (holding.length === 1) matched.push({ row: same[0], candidate: holding[0] });
         else if (mayStillRun(call)) {
           tally(outcome.uncertain, objectApiName);
           doubtful.add(call.callId);
         } else tally(outcome.notFound, objectApiName);
+      }
+      const unproven = await found(call, matched);
+      if (unproven > 0) {
+        tally(outcome.uncertain, objectApiName, unproven);
+        doubtful.add(call.callId);
+        mayStillRun(call, unproven);
       }
     }
 
@@ -1717,6 +1772,7 @@ export async function reconcileInFlight(
         same.push(row);
         byFingerprint.set(row.fingerprint, same);
       }
+      const matched: Array<{ row: SentRow; candidate: Candidate }> = [];
       for (const [fingerprint, same] of byFingerprint) {
         const held = (index.get(key)?.get(fingerprint) ?? []).filter(
           (candidate) => !candidate.taken,
@@ -1730,8 +1786,14 @@ export async function reconcileInFlight(
         }
         // As many or fewer: the call's, in the order it sent them, which is
         // the order the org created them in.
-        held.forEach((candidate, index) => found(call, same[index], candidate));
+        held.forEach((candidate, index) => matched.push({ row: same[index], candidate }));
         for (let row = held.length; row < same.length; row++) unmatched.push(call);
+      }
+      // Those that may be a person's explain nothing of the window: their
+      // rows are ones the target may hold.
+      for (let row = await found(call, matched); row > 0; row--) {
+        unmatched.push(call);
+        doubtful.add(call.callId);
       }
     }
     // A record of the window none of the rows matched may be one of them,
@@ -1739,6 +1801,10 @@ export async function reconcileInFlight(
     // one the target may hold. With none left, it is not there, once the org
     // can no longer be running the call.
     const unexplained = candidates.some((candidate) => !candidate.taken);
+    // One that may be a person's for a call may be written by another of the object.
+    const taken = new Set(candidates.flatMap(({ id, taken }) => (taken ? [id] : [])));
+    const kept = outcome.alike?.find((one) => one.objectApiName === objectApiName);
+    if (kept) kept.ids = kept.ids.filter((id) => !taken.has(id));
     for (const call of unmatched) {
       if (mayStillRun(call) || unexplained || doubtful.has(call.callId)) {
         tally(outcome.uncertain, objectApiName);
@@ -1755,6 +1821,9 @@ export async function reconcileInFlight(
   if (lines.length > 0) file.append(`${cutPartWay(file) ? '\n' : ''}${lines.join('\n')}\n`);
   return outcome;
 }
+
+/** The most records of an object a line names by their ids. */
+const IDS_NAMED = 10;
 
 /**
  * The lines a command or a log says of a reconciliation: the calls under way
@@ -1812,6 +1881,14 @@ export function inFlightLines(
   }
   if (reconciled.uncertain.length > 0) {
     lines.push(`  may already be in ${org}: ${each(reconciled.uncertain)}`);
+  }
+  for (const { objectApiName, ids } of reconciled.alike ?? []) {
+    const more = ids.length > IDS_NAMED ? ` and ${ids.length - IDS_NAMED} more` : '';
+    lines.push(
+      `  ${objectApiName}: ${ids.length} record(s) in ${org} hold the values of a row of the call, ` +
+        'and nothing says that the call wrote them and not someone, by hand or with another tool: ' +
+        `kept as no record of the run, ${ids.slice(0, IDS_NAMED).join(', ')}${more}`,
+    );
   }
   for (const job of reconciled.underway ?? []) {
     lines.push(`  ${underwayWords(job, before === 'resume' ? 'resume' : 'removal')}`);

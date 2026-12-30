@@ -26,6 +26,7 @@ describe('withCallsFound', () => {
         query: async () => ({ records: held, done: true, totalSize: held.length }),
         identity: async () => ({ user_id: USER }),
         soap: { getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }) },
+        describe: async () => ({ fields: [{ name: 'LastName', type: 'string' }] }),
       }) as unknown as Connection,
   );
 
@@ -47,6 +48,7 @@ describe('withCallsFound', () => {
     const lines = [
       { run: { journalId: JOURNAL_ID, targetOrgId: '00D000000000001AAA', startedAt: at } },
       { part: { n: 0, startedAt: at } },
+      ['q', at, 0],
       ['c', ACCOUNT.source, ACCOUNT.target, 'Account'],
       ['x', '0.1', 'Contact', at, fields, [[CONTACT.source, rowFingerprint(SENT, fields)]], []],
       ...(answered ? [['a', '0.1']] : []),
@@ -61,7 +63,7 @@ describe('withCallsFound', () => {
     dir = mkdtempSync(join(tmpdir(), 'sandforge-calls-found-'));
     journal = nodeRunJournal(dir);
     path = journal.pathOf(JOURNAL_ID);
-    held = [{ Id: CONTACT.target, ...SENT }];
+    held = [{ Id: CONTACT.target, CreatedDate: '2026-10-20T10:00:01.000Z', ...SENT }];
     connect.mockClear();
   });
 

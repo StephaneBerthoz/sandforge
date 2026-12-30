@@ -29,6 +29,7 @@ import {
 import { insertCallsIn } from '../insertCallJournal.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import { callsInFlight, reconcileInFlight } from '../ForgeInFlight.js';
+import { clockLine } from '../journalClock.js';
 
 const ORPHAN_ID = '001AP00ORPHAN12'; // 15 alnum — passes SF_RECORD_ID_RE
 
@@ -3582,13 +3583,16 @@ describe('OrphanExpander', () => {
       store.flush();
       expect(callsInFlight(file)).toBe(1);
 
+      const CreatedDate = new Date().toISOString();
+      file.append(`${clockLine({ at: CreatedDate, ahead: 0 })}\n`);
       const reconciled = await reconcileInFlight(file, {
         queryPages: (soql) =>
           (async function* page() {
             expect(soql).toContain('FROM Account WHERE CreatedById = ');
-            yield [{ Id: PARENT, Name: 'Acme Insurance' }];
+            yield [{ Id: PARENT, CreatedDate, Name: 'Acme Insurance' }];
           })(),
         userId: async () => '005000000000001AAA',
+        fieldsOf: async () => [{ name: 'Name', type: 'string' }],
       });
       expect(reconciled.found).toEqual([{ objectApiName: 'Account', rows: 1 }]);
 

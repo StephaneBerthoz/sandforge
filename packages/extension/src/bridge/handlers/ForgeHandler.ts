@@ -702,6 +702,7 @@ function sayingWhatFailed(target: InFlightTarget, said: { err?: unknown }): InFl
     });
   const { serverTime, readJob } = target;
   return {
+    ...target,
     queryPages: (soql) =>
       (async function* pages(): AsyncGenerator<Record<string, unknown>[]> {
         try {

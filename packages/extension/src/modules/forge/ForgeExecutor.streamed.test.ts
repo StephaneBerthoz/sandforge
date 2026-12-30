@@ -1812,7 +1812,7 @@ describe('a run of whole tables read page by page', () => {
         return { schema, graph, whole, orgs, disk };
       }
 
-      /** The target the fake orgs wrote to, as a reconciliation reads it: every record the run's user's. */
+      /** The target the fake orgs wrote to, as a reconciliation reads it: every record the run's user's, made as its call went. */
       function readBack(orgs: ReturnType<typeof fakeOrgs>): InFlightTarget {
         return {
           queryPages: (soql: string) =>
@@ -1820,9 +1820,13 @@ describe('a run of whole tables read page by page', () => {
               const [, fields, object] = /^SELECT (.+?) FROM (\w+) /.exec(soql) ?? [];
               const names = (fields ?? '').split(', ');
               const table = orgs.written()[object ?? ''] ?? {};
+              const saved = new Date().toISOString();
               yield Object.entries(table).map(([id, row]) =>
                 Object.fromEntries(
-                  names.map((name) => [name, name === 'Id' ? id : (row[name] ?? null)]),
+                  names.map((name) => [
+                    name,
+                    name === 'Id' ? id : name === 'CreatedDate' ? saved : (row[name] ?? null),
+                  ]),
                 ),
               );
             })(),

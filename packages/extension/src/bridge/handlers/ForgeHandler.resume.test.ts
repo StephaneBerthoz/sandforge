@@ -1384,6 +1384,15 @@ describe('a run taken up where it stopped', () => {
 
     /** Eleven minutes ago: no org is still running a call sent then. */
     const longAgo = (): Date => new Date(Date.now() - 11 * 60_000);
+    /** What the target says its time is as a run writes, as the executor has every run ask: this machine's. */
+    const CLOCK = async () => ({ at: new Date().toISOString(), ahead: 0 });
+    /** When the call went, and its contact as the target created it a second later. */
+    let sentAt = longAgo();
+    const asCreated = (record: Record<string, unknown>): Record<string, unknown> => ({
+      CreatedDate: new Date(sentAt.getTime() + 1_000).toISOString(),
+      ...record,
+    });
+    const describeOf = async () => ({ fields: [{ name: 'LastName', type: 'string' }] });
 
     /**
      * The first window: the call is kept as sent, at `went`, and the window
@@ -1393,6 +1402,8 @@ describe('a run taken up where it stopped', () => {
     async function closedDuringTheCall(went = longAgo()): Promise<ForgeExecutionResult> {
       const first = windowRunning(async (_graph, _config, options) => {
         const store = options?.stream?.store;
+        sentAt = went;
+        store?.orgClock(CLOCK);
         store?.beginPart(new Date());
         const fields = fingerprintFields([SENT]);
         const row = { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields) };
@@ -1413,12 +1424,13 @@ describe('a run taken up where it stopped', () => {
           ({
             query: vi.fn(async (soql: string) =>
               soql.includes('WHERE CreatedById = ')
-                ? { records: held, done: true, totalSize: held.length }
+                ? { records: held.map(asCreated), done: true, totalSize: held.length }
                 : { records: [], done: true, totalSize: 0 },
             ),
             queryMore: vi.fn(),
             identity: vi.fn(async () => ({ user_id: USER })),
             request: vi.fn(async () => ({ DataStorageMB: { Max: 200, Remaining: 150 } })),
+            describe: describeOf,
           }) as never,
       );
     }
@@ -1494,8 +1506,10 @@ describe('a run taken up where it stopped', () => {
               if (soql.includes('IsPersonAccount')) {
                 throw new Error("No such column 'IsPersonAccount' on entity 'Contact'.");
               }
-              return { records: [{ Id: NEW_CONTACT, ...SENT }], done: true, totalSize: 1 };
+              const records = [asCreated({ Id: NEW_CONTACT, ...SENT })];
+              return { records, done: true, totalSize: 1 };
             }),
+            describe: describeOf,
             queryMore: vi.fn(),
             identity: vi.fn(async () => ({ user_id: USER })),
             request: vi.fn(async () => ({ DataStorageMB: { Max: 200, Remaining: 150 } })),
@@ -1787,10 +1801,13 @@ describe('a run taken up where it stopped', () => {
       async function ranWithACallLost(went = longAgo()): Promise<ForgeExecutionResult> {
         const { handler } = windowRunning(async (_graph, _config, options) => {
           const store = options?.stream?.store;
+          sentAt = went;
+          store?.orgClock(CLOCK);
           store?.beginPart(new Date());
           const fields = fingerprintFields([SENT]);
           const row = { sourceId: CONTACT, fingerprint: rowFingerprint(SENT, fields) };
           store?.sent('Contact', fields, [row], went);
+          await store?.settleClock();
           return { ...PARTIAL };
         });
         await send(handler, 'wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });

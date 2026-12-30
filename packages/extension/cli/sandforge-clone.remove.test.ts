@@ -313,6 +313,8 @@ describe('sandforge-clone --remove', () => {
   let changeMembers: Array<Record<string, unknown>>;
   /** What the run's user created in the target as a run went, read back field by field. */
   let createdByTheUser: Array<Record<string, unknown>> = [];
+  /** When the target saved what a call sent at 10:00:03 wrote. */
+  const CALL_SAVED = '2026-10-01T10:00:04.000+0000';
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
   const tooling = {
     query: vi.fn(async (soql: string) => {
@@ -337,6 +339,7 @@ describe('sandforge-clone --remove', () => {
     queryMore: vi.fn(async () => page([])),
     identity: vi.fn(async () => ({ user_id: '005000000000001AAA' })),
     describeGlobal: vi.fn(async () => ({ sobjects: [{ name: 'Contact', keyPrefix: '003' }] })),
+    describe: vi.fn(async () => ({ fields: [{ name: 'LastName', type: 'string' }] })),
     tooling,
     // A Tooling composite, each of its subrequests answered as the Tooling API
     // answers it alone: a flow version retrieved by id comes whole, and a
@@ -1086,6 +1089,7 @@ describe('sandforge-clone --remove', () => {
             run: { journalId: 'j', targetOrgId: TARGET_ORG, startedAt: '2026-10-01T10:00:00.000Z' },
           },
           { part: { n: 0, startedAt: '2026-10-01T10:00:00.000Z' } },
+          ['q', '2026-10-01T10:00:00.000Z', 0],
           ['c', ACCOUNT, TGT('001', 1), 'Account'],
           [
             'x',
@@ -1100,7 +1104,7 @@ describe('sandforge-clone --remove', () => {
           .join('\n') + '\n',
         'killed.ndjson',
       );
-      createdByTheUser = [{ Id: TGT('003', 1), ...sent }];
+      createdByTheUser = [{ Id: TGT('003', 1), CreatedDate: CALL_SAVED, ...sent }];
 
       expect(await run(['--remove', journal, '--target', 'TGT'])).toBeUndefined();
 
@@ -1650,6 +1654,7 @@ describe('sandforge-clone --remove', () => {
               },
             },
             { part: { n: 0, startedAt: '2026-10-01T10:00:00.000Z' } },
+            ['q', '2026-10-01T10:00:00.000Z', 0],
             ['c', ACCOUNT, TGT('001', 1), 'Account'],
             [
               'x',
@@ -1664,7 +1669,7 @@ describe('sandforge-clone --remove', () => {
             .join('\n') + '\n',
           'killed.ndjson',
         );
-        createdByTheUser = [{ Id: TGT('003', 1), ...sent }];
+        createdByTheUser = [{ Id: TGT('003', 1), CreatedDate: CALL_SAVED, ...sent }];
         const before = readFileSync(journal, 'utf8');
         previewing();
 
@@ -3051,12 +3056,13 @@ describe('sandforge-clone --remove', () => {
       const lines = [
         { run: { journalId: 'j', targetOrgId: TARGET_ORG, startedAt } },
         { part: { n: 0, startedAt } },
+        ['q', startedAt, 0],
         ['c', ACCOUNT, TGT('001', 1), 'Account'],
         ['x', '0.1', 'Contact', '2026-10-01T10:00:03.000Z', fields, rows],
       ];
       const kept = lines.map((line) => `${JSON.stringify(line)}\n`).join('');
       const journal = file(kept, 'killed.ndjson');
-      createdByTheUser = [{ Id: TGT('003', 1), ...contact }];
+      createdByTheUser = [{ Id: TGT('003', 1), CreatedDate: CALL_SAVED, ...contact }];
       vi.mocked(removeRunRecords).mockResolvedValue({
         objects: [],
         cancelled: false,
