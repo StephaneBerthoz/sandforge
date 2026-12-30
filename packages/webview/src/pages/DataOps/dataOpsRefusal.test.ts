@@ -9,6 +9,8 @@ import de from '../../i18n/locales/de.json';
 import es from '../../i18n/locales/es.json';
 import ja from '../../i18n/locales/ja.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
+import { englishOf } from '../../i18n/englishPieces';
+import panelCatalogue from '../../i18n/panelCatalogue';
 import { handlerErrorWords } from '../../hooks/useMessageResponse';
 import { sayErrorsOf } from '../../utils/channelWords';
 import { localInstant } from '../../utils/formatters';
@@ -51,6 +53,41 @@ afterAll(async () => {
 /** What the page shows of an error of its channel. */
 const shown = (payload: Record<string, unknown>): string =>
   handlerErrorWords('dataops:rollback', DATAOPS_ERRORS, payload).words;
+
+describe('a refusal that comes before the words the page has for it', () => {
+  /** The page as it opens: what its tabs bring of its words is not in. */
+  const beforeItsTabs = () => {
+    i18n.removeResourceBundle('en', 'translation');
+    i18n.addResourceBundle(
+      'en',
+      'translation',
+      { ...panelCatalogue, errors: en.errors, dataops: englishOf('dataops', en) },
+      true,
+      true,
+    );
+  };
+  afterEach(() => {
+    i18n.addResourceBundle('en', 'translation', en, true, true);
+  });
+
+  it.each([
+    ['of a backup', 'DATAOPS_ERROR', 'Backup not found: bk-1', 'dataops.refused.backupGone'],
+    ['known by its code', 'EMAILS_NOT_ACCEPTED', 'Emails would leave.', 'dataops.refused.emails'],
+  ])('is not said by the page, %s, and is once they are in', (_what, code, message, key) => {
+    beforeItsTabs();
+    expect(i18n.exists(key)).toBe(false);
+    expect(dataOpsErrorWords(code, { message })).toBeUndefined();
+
+    i18n.addResourceBundle('en', 'translation', en, true, true);
+    expect(dataOpsErrorWords(code, { message })).toContain(textOf(en, key));
+  });
+
+  it('is shown as the extension wrote it, and no key', () => {
+    beforeItsTabs();
+    const message = 'Backup not found: bk-1';
+    expect(shown({ code: 'DATAOPS_ERROR', message })).toBe(message);
+  });
+});
 
 describe('what the DataOps page is refused, in the interface language', () => {
   it.each(Object.entries(LOCALES))('has words in %s for each sentence', (_locale, catalogue) => {

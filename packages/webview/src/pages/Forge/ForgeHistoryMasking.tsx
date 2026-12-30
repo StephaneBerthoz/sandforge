@@ -13,7 +13,7 @@ import { lazyPart } from '../../utils/loadOnce';
 const ForgeResultsMasking = lazyPart(() =>
   withEnglish(
     () => import('./ForgeResultsMasking'),
-    ['dataops', 'forgeRun', 'maskingVerify'],
+    ['dataops', 'dataops-acts', 'dataops-people', 'forgeRun', 'maskingVerify'],
   )().then((module) => ({
     default: module.ForgeResultsMasking,
   })),

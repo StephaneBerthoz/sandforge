@@ -31,6 +31,38 @@ export type PieceList = {
  * src/PanelRouter.english.test.ts reads which parts have to name it.
  */
 export const ENGLISH_PIECES = {
+  // What every tab of DataOps says of what it does: what the org runs as it
+  // writes, the backups and slices it takes, what it checks and is refused.
+  'dataops-acts': [
+    'automation',
+    'backupStatus',
+    'history',
+    'notHere',
+    'refused',
+    'restoreConfirm',
+    'restoreLeftOut',
+    'slices',
+    'snapshot',
+    'templateEditor',
+    'templateLibrary',
+    'verify',
+  ],
+  // The scan of Cleanup, and how filled each field is.
+  'dataops-cleanup': ['cleanupScan', 'qualityScan'],
+  // A masking alone: its preview, its confirmation, what waits for a resume.
+  'dataops-masking': [
+    'anonymizeConfirm',
+    'asCode',
+    'frameworks',
+    'maskingEnded',
+    'neverChanged',
+    'noResume',
+    'preview',
+    'ruleTypes',
+    'waiting',
+  ],
+  // What the org and this machine hold of a person, and what is deleted of it.
+  'dataops-people': ['copies', 'dsr', 'dsrLog', 'inventory', 'objectPicker', 'removal', 'tied'],
   // What a run wrote, left out and had refused, listed once it has ended. What
   // is said before one, or on a page's first screen, stays in the namespace.
   'runResults-written': [

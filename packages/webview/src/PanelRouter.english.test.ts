@@ -74,6 +74,48 @@ const HOST_SENT_KEYS = [
  */
 const WHOLE_PANEL_TIMEOUT_MS = 60_000;
 
+/**
+ * What the code of a page spells and only a part loaded since makes it say, by
+ * the file that spells it: the page does not bring it, and each part that
+ * reaches the file does. DataOpsPage.english.test.tsx draws the page without.
+ */
+const SAID_ONCE_A_PART_IS_IN: Readonly<
+  Record<string, Readonly<Record<string, readonly string[]>>>
+> = {
+  'pages/DataOps/DataOpsPage.tsx': {
+    // What a masking in slices came to, and a template imported: acts of Masking.
+    'pages/DataOps/DataOpsPage.tsx': [
+      'dataops.slices.notify.',
+      'dataops.templateLibrary.file.imported',
+    ],
+    // Handed to Masking, which draws it beside its template.
+    'pages/DataOps/BackupCreate.tsx': ['dataops.slices.backup.'],
+    // The page reads an answer, or an accord, with a function of each: the tabs draw them.
+    'pages/DataOps/CreatedByRunUser.tsx': ['dataops.snapshot.'],
+    'pages/DataOps/CreatedDuringRun.tsx': ['dataops.snapshot.'],
+    'pages/DataOps/DataOpsAutomation.tsx': ['dataops.automation.'],
+    'pages/DataOps/LeftWithoutCopy.tsx': ['dataops.snapshot.'],
+    'pages/DataOps/RestoreValuesRefused.tsx': ['dataops.restoreLeftOut.'],
+    'pages/shared/RunDeliverabilityLine.tsx': ['runResults.deliverability.'],
+    // Refusals of what a tab asks. One that comes before their words is said
+    // as the extension wrote it (dataOpsErrorWords).
+    'pages/DataOps/dataOpsRefusal.ts': [
+      'dataops.history.',
+      'dataops.refused.',
+      'dataops.slices.',
+      'dataops.snapshot.',
+    ],
+    'pages/DataOps/restoreErased.ts': ['dataops.refused.', 'dataops.restoreConfirm.'],
+    'pages/DataOps/templateFile.ts': ['dataops.templateEditor.', 'dataops.templateLibrary.'],
+    '../../shared/src/utils/dataops-refusals.ts': [
+      'dataops.history.',
+      'dataops.refused.',
+      'dataops.verify.refused.',
+    ],
+    '../../shared/src/utils/resume-refusals.ts': ['dataops.noResume.'],
+  },
+};
+
 const label = (file: string): string => relative(WEBVIEW_SRC, file).replace(/\\/g, '/');
 
 /** The value at a dotted path of the English catalogue, or undefined. */
@@ -372,11 +414,21 @@ function reachOnce(entry: string, followDynamic: boolean): CatalogueGraph {
   return { files, shared };
 }
 
-/** What the files of `graph` need brought: the namespaces, and the pieces of one, whose keys they spell. */
-function englishOf(graph: CatalogueGraph): Set<string> {
+/**
+ * What the files of `graph` need brought: the namespaces, and the pieces of
+ * one, whose keys they spell.
+ *
+ * @param later - Heads of keys left out, by the file that spells them.
+ */
+function englishOf(
+  graph: CatalogueGraph,
+  later: Readonly<Record<string, readonly string[]>> = {},
+): Set<string> {
   const names = new Set<string>();
   for (const file of [...graph.files, ...graph.shared]) {
+    const leftOut = later[label(file)] ?? [];
     for (const key of keysSpelledIn(file)) {
+      if (leftOut.some((head) => key.startsWith(head))) continue;
       for (const name of broughtBy(key)) names.add(name);
     }
   }
@@ -470,7 +522,11 @@ describe('the English a panel loads', () => {
   const shellEnglish = englishOf(shell);
   const parts = lazyParts(shell);
   const needed = (part: LazyPart): string[] =>
-    sorted([...englishOf(reach(part.file, true))].filter((n) => !shellEnglish.has(n)));
+    sorted(
+      [...englishOf(reach(part.file, true), SAID_ONCE_A_PART_IS_IN[label(part.file)])].filter(
+        (n) => !shellEnglish.has(n),
+      ),
+    );
 
   it('reads a key written whole, as the head of a family, and through the tail-first builder', () => {
     const read = (text: string): string[] => sorted(englishIn(parse('probe.tsx', text)));
@@ -598,6 +654,30 @@ describe('the English a panel loads', () => {
       'pages/Forge/ForgeReview.tsx',
     ]);
     expect(offenders).toEqual([]);
+  });
+
+  it('leaves out of what a page brings only keys its files spell, each brought by a part it loads', () => {
+    for (const [page, files] of Object.entries(SAID_ONCE_A_PART_IS_IN)) {
+      const part = parts.find((candidate) => label(candidate.file) === page);
+      const graph = reach(part!.file, true);
+      const reachedFiles = new Map([...graph.files, ...graph.shared].map((f) => [label(f), f]));
+      const loaded = nestedParts(part!);
+      for (const [file, heads] of Object.entries(files)) {
+        const path = reachedFiles.get(file);
+        expect(path, `${page} does not reach ${file}`).toBeDefined();
+        for (const head of heads) {
+          const keys = [...keysSpelledIn(path!)].filter((key) => key.startsWith(head));
+          expect(keys, `${file} spells no ${head}`).not.toEqual([]);
+          for (const name of new Set(keys.flatMap(broughtBy))) {
+            expect(part!.declared, `${page} brings ${name}, spelled as ${head}`).not.toContain(
+              name,
+            );
+            const bringing = loaded.filter(({ declared }) => declared?.includes(name));
+            expect(bringing, `no part of ${page} brings ${name}`).not.toEqual([]);
+          }
+        }
+      }
+    }
   });
 
   /*

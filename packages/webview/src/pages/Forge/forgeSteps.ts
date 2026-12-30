@@ -68,6 +68,8 @@ const loadResults = loadOnce(() =>
       'automationMute',
       'checkpointNotes',
       'dataops',
+      'dataops-acts',
+      'dataops-people',
       'forgeRun',
       'list',
       'maskingVerify',

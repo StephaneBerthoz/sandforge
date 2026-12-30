@@ -104,19 +104,27 @@ export function alsoRefusedWords(payload: Record<string, unknown>): string[] {
  * the page showed them so, naming boxes by labels it does not have. Undefined
  * of one it does not know: `useMessageResponse.ts` then says it by what every
  * page may be refused.
+ *
+ * Undefined too of one whose words are not in: they load with the tabs, and a
+ * list the page asks for as it opens may be refused before its tab came. The
+ * extension's own sentence is then shown, never the keys of these.
  */
 export function dataOpsErrorWords(
   code: string | null,
   payload: Record<string, unknown>,
 ): string | undefined {
   if (!i18n.isInitialized) return undefined;
-  const t: Translate = (key, options) => i18n.t(key, options);
+  let wordless = false;
+  const t: Translate = (key, options) => {
+    wordless ||= !i18n.exists(key, options);
+    return i18n.t(key, options);
+  };
   const own =
     restoreErasedWords(code, payload, t) ??
     templateFileWords(payload, t) ??
     stoppedWords(payload, t) ??
     dataOpsRefusedWords({ code, message: payload.message }, t);
-  if (own === undefined) return undefined;
+  if (own === undefined || wordless) return undefined;
   const said = [own, ...alsoRefusedWords(payload)].join(' ');
   // Said once, by the act's own error, where no sentence of it says so already.
   const nothingDone = t('dataops.refused.nothingDone');
