@@ -11565,6 +11565,60 @@
       "notSentWithAnother": "Not sent: another row of its call was not.",
       "notProcessed": "The Bulk API job did not process this record."
     },
+    "connection": {
+      "named": {
+        "setting": "the \"http.proxy\" setting of VS Code",
+        "variable": "{{apiName}}"
+      },
+      "proxy": {
+        "unnamed": "The proxy this machine goes through",
+        "at": "The proxy {{by}} names, {{url}},",
+        "named": "The proxy {{by}} names"
+      },
+      "notTaken": "did not take the user and the password it was given",
+      "asks": "asks for a user and a password",
+      "refused": {
+        "signIn": "{{who}} refused the call to {{host}}: it {{asks}} ({{httpStatus}}).",
+        "whole": "{{who}} refused the call to {{host}} ({{httpStatus}}).",
+        "beyond": "{{who}} could not reach {{host}} ({{httpStatus}})."
+      },
+      "notCalled": "{{who}} was not called: the user or the password in its address holds a special character written as it is, and the address cannot be read.",
+      "hungUp": "{{who}} hung up without an answer.",
+      "noAnswer": "{{who}} did not answer ({{why}}).",
+      "notReached": "{{org}} could not be reached ({{why}}).",
+      "neverSent": "The connection to {{org}} was lost before the call was sent: the org never had it.",
+      "sentAgain": "{{why}}; sent again: {{again}}",
+      "fix": {
+        "theProxyAt": "the proxy {{by}} names ({{url}})",
+        "theProxy": "the proxy {{by}} names",
+        "checkUser": "Check the user and the password in {{by}}, each special character as its %XX code, or name a proxy there that takes this machine without them. Then try again.",
+        "putUserThere": "Put the user and the password it asks for in the address of that proxy, before its host (http://<user>:<password>@<host>:<port>, each special character as its %XX code), or name a proxy there that takes this machine without them. Then try again.",
+        "putUser": "Put the user and the password it asks for in {{by}}, before its host (http://<user>:<password>@<host>:<port>, each special character as its %XX code), or name a proxy there that takes this machine without them. Then try again.",
+        "askWhetherItReaches": "Try again in a moment. If it says so again, ask whoever runs that proxy whether it reaches *.salesforce.com on port 443.",
+        "askWhyItCloses": "Try again in a moment. If it says so again, ask whoever runs {{who}} why it closes connections to *.salesforce.com.",
+        "allow": "Ask whoever runs that proxy to allow *.salesforce.com on port 443, {{host}} among them. Then try again.",
+        "checkNetwork": "Check the network of this machine, then try again. Where it goes out through a proxy, HTTPS_PROXY names it.",
+        "writeAddress": "Write its address as http://<host>:<port>, or empty {{by}} where this machine needs no proxy. Then try again.",
+        "checkAddress": "Check that address, or empty {{by}} where this machine needs no proxy. Then try again.",
+        "writeCodes": "Write each one as its %XX code in {{by}}: %23 for #, %2F for /, %3F for ?, %5C for \\, %25 for %. Then try again."
+      },
+      "session": {
+        "expired": "The session with \"{{quoted}}\" has expired and could not be renewed. Reconnect it on the Organizations page (Try Reconnect on its card). (cause: {{why}})",
+        "expiredOrUnreached": "The session with \"{{quoted}}\" has expired and could not be renewed: its login has ended, or sf did not reach Salesforce. Try again first. If it still fails, reconnect it on the Organizations page (Try Reconnect on its card). (cause: {{why}})",
+        "scratchExpired": "The scratch org \"{{quoted}}\" expired on {{date}}: Salesforce deletes a scratch org when it expires, and no reconnect brings it back. Create a new one and import it. (cause: {{why}})",
+        "waits": "\"{{quoted}}\" failed several times in a row, so SandForge waits a moment before calling it again. Try again in a minute.",
+        "failed": "The connection to \"{{quoted}}\" failed: {{why}}",
+        "notReached": "\"{{quoted}}\" was not reached."
+      },
+      "answer": {
+        "page": "{{httpStatus}}, with a web page where the API of Salesforce answers data.",
+        "nothing": "{{httpStatus}}, with nothing in the answer.",
+        "checkTheOrg": "Check that the org still exists, at this address.",
+        "downOrAPage": "Salesforce may be down: status.salesforce.com says so. If it announces nothing, open the org in a browser on this machine to see whose page it is.",
+        "down": "Salesforce may be down: status.salesforce.com says so. If it announces nothing, try again in a moment.",
+        "readThePage": "Open the org in a browser on this machine to read that page."
+      }
+    },
     "again": {
       "held_one": "{{count}} record the target already holds could not be written again without {{fields}}, which it takes only as a record is created: {{why}}",
       "held_other": "{{count}} records the target already holds could not be written again without {{fields}}, which it takes only as a record is created: {{why}}",

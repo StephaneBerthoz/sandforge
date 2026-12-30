@@ -22,7 +22,7 @@ function heldText(t: TFunction, name: string, value: SyncNoteValue): string | nu
       .reduceRight((rest, first) => t(joined, { first, rest }));
   }
   // A reason may end on what the run says of it in its turn.
-  if (name === 'why') return runNoteText(t, String(value));
+  if (name === 'why' || name === 'again') return runNoteText(t, String(value));
   const cut = NAMES.has(name) ? namedAndMore(value) : undefined;
   return cut === undefined ? value : t('runNotes.andMore', cut);
 }

@@ -22,7 +22,13 @@ import { connectionCheckRequests } from './connectionChecks';
 import type { OrgRegistry } from './OrgRegistry';
 import type { OrgManager } from './OrgManager';
 import type { SalesforceOrg, ConnectionConfig, UUID } from '@sandforge/shared';
-import { OrgSafetyTier } from '@sandforge/shared';
+import { OrgSafetyTier, runNoteWords } from '@sandforge/shared';
+
+/** The keys the panel says what `err` says of a session by. */
+const saidBy = (err: unknown): string[] | undefined =>
+  runNoteWords((err as Error).message)?.words.map(({ key }) =>
+    key.replace('runNotes.connection.session.', ''),
+  );
 
 const mockIdentity = vi.fn();
 
@@ -308,6 +314,7 @@ describe('ConnectionHelper', () => {
       expect((err as OrgConnectionError).code).toBe('ORG_AUTH_EXPIRED');
       expect((err as OrgConnectionError).orgId).toBe('org-1');
       expect((err as Error).message).not.toMatch(/sf org login|Orgs page|SFDX import/);
+      expect(saidBy(err)).toEqual(['expired']);
       // Its card on Organizations offers Reconnect only for an expired org.
       expect(orgManager.endSession).toHaveBeenCalledExactlyOnceWith('org-1');
     });
@@ -538,9 +545,11 @@ describe('ConnectionHelper', () => {
 
       mockIdentity.mockRejectedValueOnce(new Error('NETWORK_ERROR'));
 
-      await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).rejects.toThrow(
-        'Connection failed for "test-org": NETWORK_ERROR',
+      const failure = await getJsforceConnection('org-1', orgRegistry, orgManager).catch(
+        (err: unknown) => err as Error,
       );
+      expect((failure as Error).message).toBe('Connection failed for "test-org": NETWORK_ERROR');
+      expect(saidBy(failure)).toEqual(['failed']);
       expect(mockExec).not.toHaveBeenCalled();
     });
 
@@ -570,6 +579,11 @@ describe('ConnectionHelper', () => {
           (err: unknown) => err,
         );
 
+        expect(saidBy(failure)).toEqual([
+          'notReached',
+          'runNotes.connection.refused.whole',
+          'runNotes.connection.fix.allow',
+        ]);
         expect(failure).toBeInstanceOf(OrgConnectionError);
         expect(failure).toMatchObject({
           code: 'PROXY_REFUSED',
@@ -793,6 +807,7 @@ describe('ConnectionHelper', () => {
           'fails: Reconnect it on the Organizations page (Try Reconnect on its card). (cause: ' +
           'INVALID_SESSION_ID)',
       );
+      expect(saidBy(failure)).toEqual(['expiredOrUnreached']);
       expect(orgManager.endSession).toHaveBeenCalledExactlyOnceWith('org-1');
       expect(mockIdentity).toHaveBeenCalledTimes(2);
       expect(orgRegistry.saveOrg).not.toHaveBeenCalled();
@@ -810,9 +825,13 @@ describe('ConnectionHelper', () => {
         .mockRejectedValueOnce(new Error('getaddrinfo ENOTFOUND test.example'));
       sfCouldNotRenew();
 
-      await expect(
-        getJsforceConnection('org-1', createMockOrgRegistry(makeCreds()), orgManager),
-      ).rejects.toMatchObject({ code: 'SCRATCH_ORG_EXPIRED' });
+      const failure = await getJsforceConnection(
+        'org-1',
+        createMockOrgRegistry(makeCreds()),
+        orgManager,
+      ).catch((err: unknown) => err);
+      expect(failure).toMatchObject({ code: 'SCRATCH_ORG_EXPIRED' });
+      expect(saidBy(failure)).toEqual(['scratchExpired']);
       expect(orgManager.updateStatus).toHaveBeenCalledWith('org-1', 'expired');
     });
 
@@ -1310,9 +1329,13 @@ describe('ConnectionHelper', () => {
       expect(getCircuitBreaker('org-1').getState()).toBe('open');
 
       // org-1 is now blocked...
-      await expect(
-        getJsforceConnection('org-1', createMockOrgRegistry(creds), createMockOrgManager(org1)),
-      ).rejects.toThrow(/^ORG_TEMPORARILY_UNREACHABLE: /);
+      const blocked = await getJsforceConnection(
+        'org-1',
+        createMockOrgRegistry(creds),
+        createMockOrgManager(org1),
+      ).catch((err: unknown) => err);
+      expect((blocked as Error).message).toMatch(/^ORG_TEMPORARILY_UNREACHABLE: /);
+      expect(saidBy(blocked)).toEqual(['waits']);
 
       // ...but org-2 still connects on its own breaker
       mockIdentity.mockResolvedValueOnce({ user_id: 'u2' });

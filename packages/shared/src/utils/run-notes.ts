@@ -14,6 +14,7 @@
  */
 
 import type { ForgeFieldRefusal } from '../types/forge.types.js';
+import { CONNECTION_LISTS, CONNECTION_SENTENCES } from './connection-notes.js';
 import { FORGE_LISTS, FORGE_SENTENCES, FORGE_WORDS_BEFORE_THE_ORGS } from './forge-notes.js';
 import { RESULT_LISTS, RESULT_SENTENCES, RESULT_WORDS_BEFORE_THE_ORGS } from './result-notes.js';
 import {
@@ -95,6 +96,7 @@ export const RUN_NOUNS: readonly Wording[] = [
 const LISTS: WordingLists = {
   ...FORGE_LISTS,
   ...RESULT_LISTS,
+  ...CONNECTION_LISTS,
   /** What has a row linked, or written all the same. */
   ways: [
     wording(
@@ -775,6 +777,7 @@ const SENTENCES: readonly Wording[] = [
   ...SEED_SENTENCES,
   ...FORGE_SENTENCES,
   ...RESULT_SENTENCES,
+  ...CONNECTION_SENTENCES,
 ];
 
 /** What a line of a results page says: its sentences, and what stands around them. */

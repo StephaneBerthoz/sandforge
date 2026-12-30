@@ -11565,6 +11565,60 @@
       "notSentWithAnother": "Nicht gesendet: Eine andere Zeile seines Aufrufs wurde es auch nicht.",
       "notProcessed": "Der Bulk-API-Job hat diesen Datensatz nicht verarbeitet."
     },
+    "connection": {
+      "named": {
+        "setting": "der VS Code-Einstellung „http.proxy“",
+        "variable": "{{apiName}}"
+      },
+      "proxy": {
+        "unnamed": "Der Proxy, über den dieser Rechner geht,",
+        "at": "Der Proxy aus {{by}} ({{url}})",
+        "named": "Der Proxy aus {{by}}"
+      },
+      "notTaken": "hat den Benutzer und das Passwort aus seiner Adresse nicht akzeptiert",
+      "asks": "verlangt einen Benutzer und ein Passwort",
+      "refused": {
+        "signIn": "{{who}} hat den Aufruf an {{host}} abgelehnt: Er {{asks}} ({{httpStatus}}).",
+        "whole": "{{who}} hat den Aufruf an {{host}} abgelehnt ({{httpStatus}}).",
+        "beyond": "{{who}} konnte {{host}} nicht erreichen ({{httpStatus}})."
+      },
+      "notCalled": "{{who}} wurde nicht aufgerufen: Der Benutzer oder das Passwort in seiner Adresse enthält ein unverändert geschriebenes Sonderzeichen, und die Adresse ist nicht lesbar.",
+      "hungUp": "{{who}} hat ohne Antwort aufgelegt.",
+      "noAnswer": "{{who}} hat nicht geantwortet ({{why}}).",
+      "notReached": "{{org}} war nicht erreichbar ({{why}}).",
+      "neverSent": "Die Verbindung zu {{org}} ging verloren, bevor der Aufruf gesendet wurde: Die Org hat ihn nie erhalten.",
+      "sentAgain": "{{why}}; erneut gesendet: {{again}}",
+      "fix": {
+        "theProxyAt": "des Proxys aus {{by}} ({{url}})",
+        "theProxy": "des Proxys aus {{by}}",
+        "checkUser": "Prüfen Sie den Benutzer und das Passwort in {{by}}, jedes Sonderzeichen als %XX-Code, oder tragen Sie dort einen Proxy ein, der diesen Rechner ohne sie zulässt. Versuchen Sie es dann erneut.",
+        "putUserThere": "Tragen Sie den Benutzer und das Passwort, die er verlangt, in die Adresse dieses Proxys ein, vor seinem Host (http://<Benutzer>:<Passwort>@<Host>:<Port>, jedes Sonderzeichen als %XX-Code), oder geben Sie einen Proxy an, der diesen Rechner ohne sie zulässt. Versuchen Sie es dann erneut.",
+        "putUser": "Ergänzen Sie in {{by}} vor dem Host den Benutzer und das Passwort, die er verlangt (http://<Benutzer>:<Passwort>@<Host>:<Port>, jedes Sonderzeichen als %XX-Code), oder tragen Sie dort einen Proxy ein, der diesen Rechner ohne sie zulässt. Versuchen Sie es dann erneut.",
+        "askWhetherItReaches": "Versuchen Sie es gleich noch einmal. Kommt die Meldung wieder, fragen Sie den Betreiber dieses Proxys, ob er *.salesforce.com auf Port 443 erreicht.",
+        "askWhyItCloses": "Versuchen Sie es gleich noch einmal. Kommt die Meldung wieder, fragen Sie den Betreiber {{who}}, warum er Verbindungen zu *.salesforce.com schließt.",
+        "allow": "Bitten Sie den Betreiber dieses Proxys, *.salesforce.com auf Port 443 zuzulassen, darunter {{host}}. Versuchen Sie es dann erneut.",
+        "checkNetwork": "Prüfen Sie das Netzwerk dieses Rechners und versuchen Sie es dann erneut. Geht er über einen Proxy, nennt HTTPS_PROXY ihn.",
+        "writeAddress": "Schreiben Sie seine Adresse als http://<Host>:<Port>, oder löschen Sie den Wert von {{by}}, wenn dieser Rechner keinen Proxy braucht. Versuchen Sie es dann erneut.",
+        "checkAddress": "Prüfen Sie diese Adresse, oder löschen Sie den Wert von {{by}}, wenn dieser Rechner keinen Proxy braucht. Versuchen Sie es dann erneut.",
+        "writeCodes": "Schreiben Sie jedes in {{by}} als %XX-Code: %23 für #, %2F für /, %3F für ?, %5C für \\, %25 für %. Versuchen Sie es dann erneut."
+      },
+      "session": {
+        "expired": "Die Sitzung mit „{{quoted}}“ ist abgelaufen und konnte nicht erneuert werden. Verbinden Sie die Org auf der Seite „Organisationen“ erneut (Erneut verbinden auf ihrer Karte). (Ursache: {{why}})",
+        "expiredOrUnreached": "Die Sitzung mit „{{quoted}}“ ist abgelaufen und konnte nicht erneuert werden: Ihre Anmeldung ist beendet, oder sf hat Salesforce nicht erreicht. Versuchen Sie es zuerst erneut. Schlägt es weiter fehl, verbinden Sie die Org auf der Seite „Organisationen“ erneut (Erneut verbinden auf ihrer Karte). (Ursache: {{why}})",
+        "scratchExpired": "Die Scratch-Org „{{quoted}}“ ist am {{date}} abgelaufen: Salesforce löscht eine Scratch-Org bei ihrem Ablauf, und kein erneutes Verbinden bringt sie zurück. Erstellen Sie eine neue und importieren Sie sie. (Ursache: {{why}})",
+        "waits": "„{{quoted}}“ ist mehrmals hintereinander fehlgeschlagen, daher wartet SandForge einen Moment, bevor es sie wieder aufruft. Versuchen Sie es in einer Minute erneut.",
+        "failed": "Die Verbindung zu „{{quoted}}“ ist fehlgeschlagen: {{why}}",
+        "notReached": "„{{quoted}}“ wurde nicht erreicht."
+      },
+      "answer": {
+        "page": "{{httpStatus}}, mit einer Webseite, wo die Salesforce-API Daten liefert.",
+        "nothing": "{{httpStatus}}, mit einer leeren Antwort.",
+        "checkTheOrg": "Prüfen Sie, ob die Org unter dieser Adresse noch existiert.",
+        "downOrAPage": "Salesforce ist möglicherweise gestört: status.salesforce.com sagt es. Ist dort nichts gemeldet, öffnen Sie die Org auf diesem Rechner in einem Browser, um zu sehen, von wem die Seite ist.",
+        "down": "Salesforce ist möglicherweise gestört: status.salesforce.com sagt es. Ist dort nichts gemeldet, versuchen Sie es gleich noch einmal.",
+        "readThePage": "Öffnen Sie die Org auf diesem Rechner in einem Browser, um diese Seite zu lesen."
+      }
+    },
     "again": {
       "held_one": "{{count}} Datensatz, den das Ziel schon enthält, konnte nicht ohne {{fields}} erneut geschrieben werden, das es nur beim Anlegen annimmt: {{why}}",
       "held_other": "{{count}} Datensätze, die das Ziel schon enthält, konnten nicht ohne {{fields}} erneut geschrieben werden, das es nur beim Anlegen annimmt: {{why}}",

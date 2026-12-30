@@ -228,6 +228,39 @@ describe('runNoteText', () => {
     );
   });
 
+  it('says of a call that never reached the org what stopped it, by the proxy and the org it names', async () => {
+    await i18n.changeLanguage('fr');
+    const said = (text: string): string => runNoteText(i18n.t, text);
+    const neverSent =
+      'The connection to Sales UAT was lost before the call was sent: the org ' +
+      'never had it. Check the network of this machine, then try again. Where it goes out ' +
+      'through a proxy, HTTPS_PROXY names it.';
+    const itsWords =
+      "La connexion à Sales UAT a été perdue avant l'envoi de l'appel : l'org ne " +
+      "l'a jamais reçu. Vérifiez le réseau de cette machine, puis réessayez. Si elle sort par " +
+      'un proxy, HTTPS_PROXY le nomme.';
+    expect(said(neverSent)).toBe(itsWords);
+    expect(said(`socket hang up; sent again: ${neverSent}`)).toBe(
+      `socket hang up ; renvoyé : ${itsWords}`,
+    );
+    expect(
+      said(
+        'PROXY_REFUSED: The proxy the "http.proxy" setting of VS Code names, ' +
+          'http://proxy.example.test:8080, refused the call to acme.my.salesforce.com: it asks ' +
+          'for a user and a password (HTTP 407 Proxy Authentication Required).',
+      ),
+    ).toBe(
+      'PROXY_REFUSED: Le proxy indiqué par le réglage « http.proxy » de VS Code ' +
+        "(http://proxy.example.test:8080) a refusé l'appel vers acme.my.salesforce.com : il " +
+        'demande un utilisateur et un mot de passe (HTTP 407 Proxy Authentication Required).',
+    );
+    expect(
+      said('Connection failed for "uat": Sales UAT could not be reached (getaddrinfo ENOTFOUND).'),
+    ).toBe(
+      "La connexion à « uat » a échoué : Sales UAT n'a pas pu être atteinte (getaddrinfo ENOTFOUND).",
+    );
+  });
+
   it('gives back any other line as it came', async () => {
     await i18n.changeLanguage('fr');
     expect(runNoteText(i18n.t, REFUSAL)).toBe(REFUSAL);

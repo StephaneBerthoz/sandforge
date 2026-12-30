@@ -11565,6 +11565,60 @@
       "notSentWithAnother": "Não enviado: outra linha da chamada dele não foi enviada.",
       "notProcessed": "O job da Bulk API não processou este registro."
     },
+    "connection": {
+      "named": {
+        "setting": "configuração \"http.proxy\" do VS Code",
+        "variable": "{{apiName}}"
+      },
+      "proxy": {
+        "unnamed": "O proxy pelo qual esta máquina passa",
+        "at": "O proxy desta máquina ({{by}}: {{url}})",
+        "named": "O proxy desta máquina ({{by}})"
+      },
+      "notTaken": "não aceitou o usuário e a senha que recebeu",
+      "asks": "pede um usuário e uma senha",
+      "refused": {
+        "signIn": "{{who}} recusou a chamada a {{host}}: ele {{asks}} ({{httpStatus}}).",
+        "whole": "{{who}} recusou a chamada a {{host}} ({{httpStatus}}).",
+        "beyond": "{{who}} não conseguiu alcançar {{host}} ({{httpStatus}})."
+      },
+      "notCalled": "{{who}} não foi chamado: o usuário ou a senha no endereço dele contém um caractere especial escrito como é, e o endereço não pode ser lido.",
+      "hungUp": "{{who}} desligou sem responder.",
+      "noAnswer": "{{who}} não respondeu ({{why}}).",
+      "notReached": "Não foi possível alcançar {{org}} ({{why}}).",
+      "neverSent": "A conexão com {{org}} foi perdida antes do envio da chamada: a org nunca a recebeu.",
+      "sentAgain": "{{why}}; enviada de novo: {{again}}",
+      "fix": {
+        "theProxyAt": "o proxy desta máquina ({{by}}: {{url}})",
+        "theProxy": "o proxy desta máquina ({{by}})",
+        "checkUser": "Verifique o usuário e a senha no endereço do proxy ({{by}}), cada caractere especial com seu código %XX, ou indique ali um proxy que aceite esta máquina sem eles. Depois tente novamente.",
+        "putUserThere": "Coloque o usuário e a senha que ele pede no endereço desse proxy, antes do host (http://<usuário>:<senha>@<host>:<porta>, cada caractere especial com seu código %XX), ou indique um proxy que aceite esta máquina sem eles. Depois tente novamente.",
+        "putUser": "Coloque o usuário e a senha que ele pede no endereço do proxy ({{by}}), antes do host (http://<usuário>:<senha>@<host>:<porta>, cada caractere especial com seu código %XX), ou indique ali um proxy que aceite esta máquina sem eles. Depois tente novamente.",
+        "askWhetherItReaches": "Tente novamente em instantes. Se isso se repetir, pergunte a quem administra esse proxy se ele alcança *.salesforce.com na porta 443.",
+        "askWhyItCloses": "Tente novamente em instantes. Se isso se repetir, pergunte a quem administra {{who}} por que ele fecha as conexões com *.salesforce.com.",
+        "allow": "Peça a quem administra esse proxy que permita *.salesforce.com na porta 443, inclusive {{host}}. Depois tente novamente.",
+        "checkNetwork": "Verifique a rede desta máquina e tente novamente. Se ela sai por um proxy, HTTPS_PROXY o indica.",
+        "writeAddress": "Escreva o endereço dele como http://<host>:<porta>, ou esvazie-o ({{by}}) se esta máquina não precisa de proxy. Depois tente novamente.",
+        "checkAddress": "Verifique esse endereço, ou esvazie-o ({{by}}) se esta máquina não precisa de proxy. Depois tente novamente.",
+        "writeCodes": "Escreva cada um com seu código %XX no endereço do proxy ({{by}}): %23 para #, %2F para /, %3F para ?, %5C para \\, %25 para %. Depois tente novamente."
+      },
+      "session": {
+        "expired": "A sessão com \"{{quoted}}\" expirou e não pôde ser renovada. Reconecte a org na página Organizações (Tentar reconectar, no cartão dela). (causa: {{why}})",
+        "expiredOrUnreached": "A sessão com \"{{quoted}}\" expirou e não pôde ser renovada: o login terminou, ou o sf não alcançou o Salesforce. Primeiro tente novamente. Se continuar falhando, reconecte a org na página Organizações (Tentar reconectar, no cartão dela). (causa: {{why}})",
+        "scratchExpired": "A scratch org \"{{quoted}}\" expirou em {{date}}: o Salesforce exclui uma scratch org quando ela expira, e nenhuma reconexão a traz de volta. Crie uma nova e importe-a. (causa: {{why}})",
+        "waits": "\"{{quoted}}\" falhou várias vezes seguidas, então o SandForge espera um momento antes de chamá-la de novo. Tente novamente em um minuto.",
+        "failed": "A conexão com \"{{quoted}}\" falhou: {{why}}",
+        "notReached": "\"{{quoted}}\" não foi alcançada."
+      },
+      "answer": {
+        "page": "{{httpStatus}}, com uma página da web onde a API do Salesforce devolve dados.",
+        "nothing": "{{httpStatus}}, com uma resposta vazia.",
+        "checkTheOrg": "Verifique se a org ainda existe neste endereço.",
+        "downOrAPage": "O Salesforce pode estar fora do ar: status.salesforce.com informa. Se nada for anunciado, abra a org em um navegador nesta máquina para ver de quem é a página.",
+        "down": "O Salesforce pode estar fora do ar: status.salesforce.com informa. Se nada for anunciado, tente novamente em instantes.",
+        "readThePage": "Abra a org em um navegador nesta máquina para ler essa página."
+      }
+    },
     "again": {
       "held_one": "{{count}} registro que o destino já tem não pôde ser gravado de novo sem {{fields}}, que ele só aceita na criação: {{why}}",
       "held_other": "{{count}} registros que o destino já tem não puderam ser gravados de novo sem {{fields}}, que ele só aceita na criação: {{why}}",
