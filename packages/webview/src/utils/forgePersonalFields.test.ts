@@ -365,6 +365,24 @@ describe('withClassificationBefore', () => {
   it('says nothing of the objects of a read that does not name them', () => {
     expect(withClassificationBefore(undefined, now)).not.toHaveProperty('readFor');
   });
+
+  it('names once an object whose read fails again, with what its last one was refused for', () => {
+    const before = {
+      requests: 0,
+      refused: [
+        { objectApiName: 'Contact', message: 'INVALID_TYPE' },
+        { objectApiName: 'Lead', message: 'INVALID_SESSION_ID' },
+      ],
+    };
+    const refused = [
+      { objectApiName: 'Contact', message: 'INVALID_TYPE' },
+      { objectApiName: 'Lead', message: 'INSUFFICIENT_ACCESS' },
+    ];
+
+    // A read that never left names none of its objects as read.
+    expect(withClassificationBefore(before, now, []).refused).toEqual(refused);
+    expect(withClassificationBefore(before, now, ['Lead']).refused).toEqual(refused);
+  });
 });
 
 describe('withFieldsOfRun', () => {

@@ -315,7 +315,7 @@ export function withPersonalFieldsRead(
  * `read` with what the reads of this graph's classification before it said:
  * an object put back in the run on Review is read after the others, and what
  * the row says of them stays. One a read had failed on, read since, is no
- * longer said not read.
+ * longer said not read, and one whose read fails again is named once.
  *
  * @param objects - The objects `read` is of.
  */
@@ -325,12 +325,13 @@ export function withClassificationBefore(
   objects?: readonly string[],
 ): ForgeClassificationResult {
   const readFor = objects ? [...(before?.readFor ?? []), ...objects] : undefined;
+  const answered = new Set([...(objects ?? []), ...read.refused.map((r) => r.objectApiName)]);
   return {
     ...read,
     ...(readFor ? { readFor } : {}),
     requests: read.requests + (before?.requests ?? 0),
     refused: [
-      ...(before?.refused ?? []).filter((r) => !objects?.includes(r.objectApiName)),
+      ...(before?.refused ?? []).filter((r) => !answered.has(r.objectApiName)),
       ...read.refused,
     ],
     hidden: [...(before?.hidden ?? []), ...(read.hidden ?? [])],
