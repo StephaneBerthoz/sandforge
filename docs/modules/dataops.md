@@ -1225,8 +1225,10 @@ mask:
     `/in/zelmirande-quorvath`, `?first=Zelmirande&last=Quorvath`; the record's
     own phone goes too where the link says it is one,
     `https://wa.me/33612345678` or `?tel=0612345678`, and a login where it says
-    a user, `/users/zquorvath` or `?user=zquorvath`; the other digits and words
-    of a link stay
+    a user, `/users/zquorvath` or `?user=zquorvath`, and so does a last name of
+    several words written in one, `/in/jean-levorlatin` for Jean Le Vorlatin;
+    the other digits and words of a link stay, a first or a last name alone
+    among them
   - with an entity, `Z&eacute;lie`, `jane&#64;acme.example`
   - in the encoded words of an email's headers, `=?UTF-8?B?…?=` or
     `=?iso-8859-1?Q?…?=`; one in a charset SandForge cannot read, or broken,
@@ -1235,16 +1237,27 @@ mask:
     or in base64 after its `Content-Transfer-Encoding: base64`
   - cut in two, by a hyphen at the end of a line, a soft hyphen or a zero-width
     space
-  - over the tags of a rich text that end no line, `Qu<b>orvath</b>`,
-    `<b>Zelmirande</b> <i>Quorvath</i>` or a comment between the two: each word
-    is replaced where it stands, and every tag kept, but for a `<wbr>` within
-    the name. A paragraph, a cell, a list item, a `<br>` or an image ends a
-    line, and a name in two cells is read as two texts are
+  - over the tags of a rich text that end no line, whatever the tag, a comment
+    or an entity among them, `Qu<b>orvath</b>`,
+    `<b>Zelmirande</b>&ensp;<i>Quorvath</i>`: each word of a name is replaced
+    where it stands, and every tag kept, but for a `<wbr>` within the name. So
+    is an address, a login, a link, a phone, a card, an IBAN or a social
+    security number a tag cuts, `4111 <b>1111 1111</b> 1111`, written whole
+    where it begins. What a tag alone parts is read apart, as the page shows it:
+    a title after a label, `<label>Dossier 12</label>Mme Quorvath`, an address
+    after a name, a phone after a postal code, `<b>75011</b> 01 23 45 67 89`. A
+    paragraph, a cell, a list item, a `<br>` or an image ends a line, and a name
+    or a number in two cells is read as two texts are. Digits a tag cuts that
+    prove nothing stay, `12 <b>500</b> 000`, and so do an IP address a tag cuts
+    and the last digits of a phone raised as a note, `0171/12345<sup>67</sup>`,
+    with the digits before them; a word in lower case a tag alone parts from an
+    address after it goes with it, `colis<b>jane@acme.example</b>`
   - run together, `ZelmirandeQuorvath`, but for a name of three letters or
     fewer and for two words of a sentence, "rosewater" where a contact is named
-    Rose Water; and in what is a login, `login: zquorvath` or `ACME\zquorvath`,
-    with the initial of a first name of its person, but for a word of a
-    sentence, "user brand guidelines" where a contact is named Bruno Rand
+    Rose Water; and in what is a login, `login: zquorvath`, `ACME\zquorvath` or
+    `/users/zquorvath`, with the initial of a first name of its person, but for
+    a word of a sentence, "user brand guidelines" where a contact is named Bruno
+    Rand
   - spelled out, `jane (at) acme.example` or "jane [at] acme [dot] example";
     with spaces alone around its sign, `jane @ acme.example`, where the record
     holds the address, where a name or a login stands before the sign, or what
@@ -2554,7 +2567,8 @@ those values. It writes nothing.
   them, it ends incomplete and says how many (`PAST_THE_NAMES_HELD`), whose
   texts are yours to read. It finds an address, a number and a
   name in the other forms that masking reads too, escaped in a link, encoded,
-  cut in two or run together ([Redact](#masking) lists them): one that said no
+  cut in two, run together or over the tags of a rich text, the name of a
+  company among them ([Redact](#masking) lists them): one that said no
   value left before 1.96.0 may count some, exit 1. Of a masking by any other
   template, it reads nobody more. Since 1.96.0 a full name is found as a copy
   that anonymizes everything finds one: in either order, "MARTINEZ Jeanne", with or without its accents, a
@@ -2564,8 +2578,9 @@ those values. It writes nothing.
   since 1.96.0: the first name left in front of a made-up last one, "Bonjour
   Rémi Martinez" for Rémi Roy, or the last name behind a made-up first one. It
   is a name left, exit 1, but where its word is also one a masking draws,
-  which is listed to read again. Half of a name in a link, or of one written
-  without a space between its parts, is not found. A first or a last name alone
+  which is listed to read again. So is the half a link holds, the name of a
+  file, a login or a word with nothing between the two, `/in/remi-Martinez`,
+  `CV_Remi_Martinez.pdf`, `RemiMartinez`. A first or a last name alone
   is looked for in the records of its
   person and in those that point at them, "Rémi called" or "Roy called" on Rémi
   Roy's record or on his case, and on a case that holds his name as its web name,
