@@ -790,6 +790,28 @@ describe('the journal across resumes', () => {
     });
   });
 
+  it('keeps no more the records someone changed that the rewind, taken up, gives back all the same', async () => {
+    const rows = [1, 2].map((n) => ({ Id: account(n), Name: 'Before the rewind' }));
+    await inItsOwnRun(async () => {
+      const first = await journalOpened();
+      changedAsItWrote('Account', [account(1), account(2)]);
+      // Of the same pass, it says nothing of what they changed.
+      await first.keep('Account', rows);
+      expect((await first.facts()).changedAsItWrote).toEqual([account(1), account(2)]);
+      await first.close();
+    });
+    await inItsOwnRun(async () => {
+      const resumed = await journalOpened(TR_LATER);
+      await resumed.keep('Account', rows);
+      expect((await resumed.facts()).changedAsItWrote).toBeUndefined();
+      changedAsItWrote('Account', [account(2)]);
+      await resumed.keep('Account', rows);
+      const read = await resumed.read();
+      await resumed.close();
+      expect(read.changedAsItWrote).toEqual([account(2)]);
+    });
+  });
+
   it('starts a new journal once the last rewind went through, or was undone', async () => {
     const first = await journalOpened();
     await first.end();

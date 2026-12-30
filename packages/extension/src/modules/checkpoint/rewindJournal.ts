@@ -612,7 +612,9 @@ export interface RewindJournalRead {
   undos: Array<{ status: ForgeUndoStatus; at: string; readAgain?: true; keptAs?: UndoKeptAs }>;
   /**
    * The records someone changed while a call of it, or of an undo of it,
-   * waited to go again: theirs, whoever the org names. Absent when there is none.
+   * waited to go again: theirs, whoever the org names, until the rewind, taken
+   * up on a preview that shows them, gives them back all the same. Absent when
+   * there is none.
    */
   changedAsItWrote?: string[];
 }
@@ -1495,6 +1497,8 @@ class FactsFold {
   /** Taken up again, and nothing written since. */
   private takenUp = false;
   private readonly changed = new ChangedAsItWrote();
+  /** Those of `changed` told before it was last taken up alone, by their keys. */
+  private changedBefore = new Set<string>();
   private readonly calls = new RewindCalls();
 
   line(line: Line): void {
@@ -1530,6 +1534,10 @@ class FactsFold {
       case 'resumed':
         this.passes.push({ startedAt: line.startedAt, userId: line.userId });
         this.takenUp = true;
+        this.changedBefore = new Set(this.changed.ids.map(recordKey));
+        break;
+      case 'givingBack':
+        this.changed.forget(line.ids.filter((id) => this.changedBefore.has(recordKey(id))));
         break;
       case 'removal':
         this.rewindStates.push(stateOf(line.state));
@@ -1539,6 +1547,7 @@ class FactsFold {
         break;
       case 'changedAsItWrote':
         this.changed.tell(line.objectApiName, line.ids);
+        for (const id of line.ids) this.changedBefore.delete(recordKey(id));
         break;
       case 'undo':
         this.undoStates.push(stateOf(line.state));

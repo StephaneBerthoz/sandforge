@@ -310,8 +310,6 @@ interface StoppedRewind {
   since: number;
   /** Whether a change made since then is someone's all the same ({@link someonesSince}). */
   someones: (row: OrgRow) => boolean;
-  /** Those it was told someone changed while a call of it waited: theirs, whoever the org names. */
-  theirs: RecordKeySet;
 }
 
 /**
@@ -333,10 +331,7 @@ async function stoppedAfterPreview(
     // Both by this machine's clock, the preview's id to the second.
     const wrote = lastWriteAt?.replace(/[-:]/g, '').replace('T', '-') ?? '';
     if (wrote < previewId.slice('pv-'.length)) return undefined;
-    const theirs = new RecordKeySet();
-    for (const id of read.changedAsItWrote ?? []) theirs.add(id);
     return {
-      theirs,
       since: Date.parse(soqlInstant(head.startedAt)),
       someones: someonesSince(read),
     };
@@ -393,7 +388,6 @@ export async function changedSinceShown(
       if (before !== undefined && now <= before) continue;
       const itsOwn =
         stopped !== undefined &&
-        !stopped.theirs.has(row.Id) &&
         (now >= stopped.since ? !stopped.someones(row) : before === undefined);
       if (!itsOwn) changed.add(row.Id);
     }

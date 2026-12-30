@@ -79,6 +79,17 @@ describe('the records someone changed as a run wrote', () => {
     });
   });
 
+  it('are kept no more once forgotten, until they are told again', () => {
+    const kept = new ChangedAsItWrote();
+    kept.tell('Account', [A, B]);
+    kept.forget([A.slice(0, 15)]);
+    expect(kept.ids).toEqual([B]);
+    kept.forget([B]);
+    expect(kept.kept).toEqual({});
+    kept.tell('Account', [A]);
+    expect(kept.ids).toEqual([A]);
+  });
+
   it('are kept once each, whichever length their id is in, and handed on as they come', () => {
     const onNew = vi.fn();
     const kept = new ChangedAsItWrote(onNew);

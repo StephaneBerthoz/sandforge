@@ -93,6 +93,11 @@ export class ChangedAsItWrote {
     }
   };
 
+  /** Keep `ids` no more: the run wrote over them since, on the word of who it asked. */
+  forget(ids: readonly string[]): void {
+    for (const id of ids) this.byKey.delete(id.slice(0, 15));
+  }
+
   /** Their ids. */
   get ids(): string[] {
     return [...this.byKey.values()];

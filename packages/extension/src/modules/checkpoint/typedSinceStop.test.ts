@@ -12,6 +12,8 @@ vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
+import { MAY_BE_WRITTEN_THEN_CHANGED } from '../../core/common/changedSinceSent.js';
+import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
 import { MEMORY_ORG_USER, type MemoryRow } from '../../test/memoryRemovalOrg.js';
 import {
   AUTOMATED_PROCESS,
@@ -29,6 +31,8 @@ import {
   undone,
   type Taken,
 } from '../../test/rewindTestOrg.js';
+import { GivenBack, givenBackOfRewind } from './givenBack.js';
+import { readRewindJournal } from './rewindJournal.js';
 import { someonesSince } from './typedSinceStop.js';
 
 beforeEach(() => {
@@ -50,9 +54,11 @@ function held(t: Taken, n: number): MemoryRow {
 /**
  * Two accounts renamed since the checkpoint and one made since, and a rewind
  * of them stopped once it had given both their names back, a minute and a
- * half ago.
+ * half ago. With `typed`, that call lost its answer, and the rewind's own user
+ * gave the first account that name before it went again: the connection leaves
+ * the account, and says so.
  */
-async function stopped(): Promise<{ t: Taken; diff: RewindDiff }> {
+async function stopped(typed?: string): Promise<{ t: Taken; diff: RewindDiff }> {
   const t = await taken();
   clock.now = SINCE;
   for (const n of [1, 2]) {
@@ -64,9 +70,16 @@ async function stopped(): Promise<{ t: Taken; diff: RewindDiff }> {
   const update = t.org.update.bind(t.org);
   t.org.update = async (...call) => {
     t.org.update = update;
-    const answer = await update(...call);
+    const answer = (await update(...call)) as unknown[];
     stop.abort();
-    return answer;
+    if (typed === undefined) return answer;
+    clock.now += 2_000;
+    t.org.edit('Account', account(1), { Name: typed }, MEMORY_ORG_USER);
+    changedAsItWrote('Account', [account(1)]);
+    const errors = [{ statusCode: MAY_BE_WRITTEN_THEN_CHANGED, message: 'Changed', fields: [] }];
+    return call[1].map(({ Id }, at) =>
+      Id === account(1) ? { id: Id, success: false, errors } : answer[at],
+    );
   };
   const result = resultOf(
     await rewound(t, diff.previewId, {
@@ -74,7 +87,7 @@ async function stopped(): Promise<{ t: Taken; diff: RewindDiff }> {
     }),
   );
   expect(result.status).toBe('cancelled');
-  expect([nameOf(t, 1), nameOf(t, 2)]).toEqual(['Account one', 'Account two']);
+  expect([nameOf(t, 1), nameOf(t, 2)]).toEqual([typed ?? 'Account one', 'Account two']);
   return { t, diff };
 }
 
@@ -191,6 +204,53 @@ describe('a rewind taken up once someone corrected a record it had given back', 
   });
 });
 
+describe('a rewind taken up once its own user changed a record as a call of it waited', () => {
+  it('writes over it on a preview that shows it, keeps what they typed, and its undo gives that back', async () => {
+    const { t } = await stopped('Typed');
+    clock.now += 20_000;
+
+    const again = await rewound(t, (await previewed(t)).previewId);
+
+    const { rewindId, typedSinceStop } = resultOf(again);
+    expect(nameOf(t, 1)).toBe('Account one');
+    if (!again.rewound) throw new Error('refused');
+    expect(again.notes).toContain(KEPT);
+    expect(typedSinceStop).toEqual([{ objectApiName: 'Account', count: 1 }]);
+    // Given back since, on their word: the record is the rewind's again.
+    const { changedAsItWrote: left } = await readRewindJournal(t.folder, rewindId ?? '');
+    expect(left).toBeUndefined();
+
+    const undo = await undone(t, rewindId);
+
+    expect([nameOf(t, 1), nameOf(t, 2)]).toEqual(['Typed', 'Renamed 2']);
+    expect(undo.notes).toContain(GIVEN);
+  });
+
+  it.each([
+    ['on the same preview, which does not show it', 'Typed', false],
+    ['which has nothing to give back on it', 'Account one', true],
+  ])('leaves it as theirs, %s', async (_, typed, previewedAgain) => {
+    const { t, diff } = await stopped(typed);
+    clock.now += 20_000;
+
+    const { previewId } = previewedAgain ? await previewed(t) : diff;
+    const { rewindId } = resultOf(await rewound(t, previewId));
+
+    expect(nameOf(t, 1)).toBe(typed);
+    // The removal of the run that made the record is told so too.
+    const list = await GivenBack.read(givenBackOfRewind(t.folder, rewindId ?? ''));
+    expect(list?.size).toBe(1);
+    expect(list?.spans.flatMap((span) => span.changedAsItWrote ?? [])).toEqual([account(1)]);
+
+    const undo = await undone(t, rewindId);
+
+    expect([nameOf(t, 1), nameOf(t, 2)]).toEqual([typed, 'Renamed 2']);
+    expect(undo.keptAsChanged).toEqual([
+      { objectApiName: 'Account', count: 1, records: [{ id: account(1), by: MEMORY_ORG_USER }] },
+    ]);
+  });
+});
+
 describe('what someone typed meanwhile on a record the undo does not hand back', () => {
   it('goes to the recycle bin with a record the rewind had brought back from it', async () => {
     const t = await taken();
@@ -275,5 +335,14 @@ describe('someonesSince', () => {
   ])('of $by, $after s after the last write: $someones', ({ by, after, someones }) => {
     const row = { LastModifiedById: by, LastModifiedDate: at(after) };
     expect(someonesSince(read)(row)).toBe(someones);
+  });
+
+  it('takes for someone’s any change of a record they changed as a call waited', () => {
+    const [Id, other] = ['001000000000001AAA', '001000000000002AAA'];
+    const someones = someonesSince({ ...read, changedAsItWrote: [Id] });
+    for (const by of ['005000000000001AAA', '005000000000002AAA', undefined]) {
+      const row = { LastModifiedById: by, LastModifiedDate: at(1) };
+      expect([Id, other].map((id) => someones({ Id: id, ...row }))).toEqual([true, false]);
+    }
   });
 });

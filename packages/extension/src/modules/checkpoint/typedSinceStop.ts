@@ -17,6 +17,8 @@
  * these back in place of those from before the rewind, and says of how many
  * records. The automation of the org writes as the rewind's own user in the
  * same breath as its calls, or as the platform's: what it left is not kept.
+ * What the rewind was told someone changed as a call of it waited to go again
+ * is theirs, whoever the org names (`core/engine/changedAsItWrote.ts`).
  *
  * A record it leaves as it is, changed since the preview it was confirmed on,
  * has them kept too: typed by the rewind's own user, nothing else would tell
@@ -100,12 +102,17 @@ async function* rowsOf(file: string): AsyncGenerator<Record<string, unknown>> {
  * of the stopped one, by who changed the record and when.
  */
 export function someonesSince(
-  read: Pick<RewindJournalRead, 'head' | 'passes' | 'lastWriteAt' | 'orgAheadMs'>,
+  read: Pick<
+    RewindJournalRead,
+    'head' | 'passes' | 'lastWriteAt' | 'orgAheadMs' | 'changedAsItWrote'
+  >,
 ): (row: Readonly<Record<string, unknown>>) => boolean {
+  const told = new Set((read.changedAsItWrote ?? []).map(keyOf));
   const writers = new Set([read.head.userId, ...read.passes.map((pass) => pass.userId)].map(keyOf));
   const platform = read.head.automatedProcessUserId;
   const until = Date.parse(read.lastWriteAt ?? '') + (read.orgAheadMs ?? 0) + LANDS_WITHIN_MS;
-  return ({ LastModifiedById: by, LastModifiedDate: at }) => {
+  return ({ Id, LastModifiedById: by, LastModifiedDate: at }) => {
+    if (typeof Id === 'string' && told.has(keyOf(Id))) return true;
     const who = typeof by === 'string' ? keyOf(by) : undefined;
     if (platform !== undefined && who === keyOf(platform)) return false;
     // By no one the org names, as by the rewind's own user: the date says.
@@ -127,12 +134,13 @@ export function someonesSince(
 export async function keepTypedSinceStop(
   org: Pick<OrgSession, 'query'>,
   journal: Pick<RewindJournal, 'dir' | 'backup' | 'resumed'>,
-  read: Pick<RewindJournalRead, 'head' | 'passes' | 'lastWriteAt' | 'orgAheadMs' | 'did'>,
+  read: Parameters<typeof someonesSince>[0] & Pick<RewindJournalRead, 'did'>,
   acting: { dir: string; written: ReadonlyMap<string, Pick<RecordKeySet, 'has'>> },
 ): Promise<TypedSinceStop> {
   if (!journal.resumed) return [];
   const { dir } = acting;
   const someones = someonesSince(read);
+  const told = new Set((read.changedAsItWrote ?? []).map(keyOf));
   const store = valuesOf(journal);
   const typedOn: TypedSinceStop = [];
   for (const { objectApiName, ids } of read.did.givenBack) {
@@ -149,7 +157,10 @@ export async function keepTypedSinceStop(
     const typed = new Map<string, { id: string; fields: string[] }>();
     for await (const row of rowsOf(liveSpoolOf(dir, objectApiName))) {
       const found = differing.get(keyOf(String(row.Id)));
-      if (found && someones(row)) typed.set(keyOf(found.id), found);
+      if (!found || !someones(row)) continue;
+      // Left again, one it was told of is named by its journal: the undo leaves it, and says so.
+      if (told.has(keyOf(found.id)) && !written?.has(found.id)) continue;
+      typed.set(keyOf(found.id), found);
     }
     const found = [...typed.values()];
     let kept = 0;
