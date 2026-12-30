@@ -2807,7 +2807,7 @@ scan found, which also says how filled each field is (see
 Of events and tasks, the scan counts those a person sees once each: neither the
 copies Salesforce keeps in the calendars of the users an event invites, which
 share its subject and go with it, nor the row that stands for a whole series,
-which would take every occurrence along.
+whose deletion deletes every occurrence.
 
 The scan counts, one query a check, and reads no record. Each recommendation
 can be:

@@ -1106,6 +1106,40 @@ A file attached to the task Salesforce deleted stays with it in the recycle
 bin. Deleting what a Sync created brings that task back, and deletes the one
 that stood in its place.
 
+## Events, the users they invite, and series
+
+Salesforce keeps an event in the calendar of its owner, and a copy of it in the
+calendar of each user it invites (`IsChild`). It makes those copies itself, from
+the relations of the event (`EventRelation`), and no insert can. So whatever
+copies events — a clone, Autopilot, a Sync, Seed's copy from another org, the
+extraction of a frozen dataset and its load, a checkpoint's rewind — writes the
+event once, then its relations, and leaves its copies out. Sent, each went in as
+an event of its own: a meeting with two users invited made three events. How
+many were left out is said before the write and at the end (`left out: the
+platform writes them itself`).
+
+A clone of a record invites the users of the source under `--owners same` alone,
+as it brings the members of a case team who are users: each goes for the same
+user of the target, or for the one its user is mapped to
+([owners](forge-reference.md#whose-the-records-go-in-as)). The relation of a user
+the target has nobody for is held back, with why, and Salesforce makes no copy
+for that user.
+
+A series made in Salesforce Classic, of events or of tasks, is a row of its own
+(`IsRecurrence`) beside a row for each occurrence. The occurrences are written,
+each as an event or a task of its own, with its date and its status. The row of
+the series is left out, with the relations that name it: from it, Salesforce
+would make every occurrence a second time. An event of a series made in
+Lightning Experience holds the pattern itself (`Recurrence2PatternText`), from
+which Salesforce would make a whole series for each event, so it goes without
+it. The target then holds every occurrence and no series: a change made there to
+one changes no other. For a series there, make it in the target.
+
+Deleting what a run created deletes the event, and Salesforce deletes its copies
+with it. A run of SandForge 1.95 or before wrote the copies as events of their
+own, and its removal deletes them as it does any record it created: delete what
+it created, then run it again.
+
 ## Error structure
 
 `ForgeExecutionResult.errors: ForgeExecutionError[]` is populated whenever any
