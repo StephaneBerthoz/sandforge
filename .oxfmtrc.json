@@ -13,6 +13,7 @@
     "**/dist/**",
     "**/build/**",
     "**/__snapshots__/**",
+    "packages/extension/src/test/writtenBy/**",
     "pnpm-lock.yaml"
   ]
 }

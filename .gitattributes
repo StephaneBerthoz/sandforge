@@ -12,3 +12,5 @@
 # migration to WSL turned `#!/usr/bin/env bash` into `bash\r`, which Linux
 # cannot resolve. Every commit died before the hook ran.
 scripts/git-hooks/* text eol=lf
+# Journals an earlier version wrote, read as that version left them.
+*.ndjson text eol=lf

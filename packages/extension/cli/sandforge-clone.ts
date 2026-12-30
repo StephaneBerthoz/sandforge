@@ -1453,7 +1453,7 @@ export function resumeChangedWords(
     const onlyNow = [...nowTaken].filter((name) => !thenTaken.has(name));
     if (onlyThen.length > 0) said.push(`it took ${namedSome(onlyThen)}, which this one leaves`);
     if (onlyNow.length > 0) said.push(`this one takes ${namedSome(onlyNow)}, which it left`);
-    said.push(...fieldsTakenUp.anonymizedOtherwiseWords(before, run));
+    said.push(...fieldsTakenUp.anonymizedOtherwiseWords(head, run));
   }
   if (said.length > 0) return said.join('; ');
   return (

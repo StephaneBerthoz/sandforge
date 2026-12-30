@@ -5,6 +5,8 @@ import {
   forgeAnonymizationRulesSchema,
   forgeConfigSchema,
   forgeFileCopyOptionSchema,
+  forgeGraphEdgeSchema,
+  forgeGraphNodeSchema,
   forgeGraphSchema,
   forgeRunCreatedRecords,
   runCheckpointNoteCodeFields,
@@ -219,12 +221,23 @@ const resumeSchema = z.object({
 });
 
 /**
+ * The graph of a run as its journal keeps it: SandForge's own, so held to none
+ * of the bounds a payload of the page is. The command line's keeps each lookup
+ * the org gives no name, a feed's or a comment's, under an empty one, and its
+ * fingerprint is taken with it: read as a graph the page sends, a hundred of
+ * them left unread what any clone of a real org had begun with.
+ */
+const journalGraphSchema = forgeGraphSchema.extend({
+  nodes: z.array(forgeGraphNodeSchema),
+  edges: z.array(forgeGraphEdgeSchema.extend({ relationshipName: z.string() })),
+});
+
+/**
  * What the run was started with, which the extension runs again to take it
- * up. Read apart: the command's graph, whose lookups do not all have a name,
- * may not read as one the panel sends, and the command rediscovers its own.
+ * up, and the command holds what it discovers again to.
  */
 const startedWithSchema = z.object({
-  graph: forgeGraphSchema,
+  graph: journalGraphSchema,
   config: forgeConfigSchema,
   anonymizationRules: forgeAnonymizationRulesSchema.optional(),
 });

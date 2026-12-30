@@ -30,7 +30,7 @@ type BegunRun = Pick<ForgeRunResumeHead, 'fingerprint' | 'startedWith'>;
  * The graph a version before 1.96.0 began the run with, when it anonymized;
  * nothing for a run whose fields were read for it (`ForgeGraph.leftAsChosen`).
  */
-function graphBegunBefore(head: BegunRun): ForgeGraph | undefined {
+function graphBegunBefore(head: Pick<BegunRun, 'startedWith'>): ForgeGraph | undefined {
   const { config, graph } = head.startedWith ?? {};
   return config?.anonymizePII === true && graph?.leftAsChosen !== true ? graph : undefined;
 }
@@ -81,13 +81,19 @@ interface FieldsOfRun {
 }
 
 /**
- * The personal fields the runs `then` and `now` do not both anonymize, as a
- * refused resume names what differs: the fingerprint holds them, and the line
- * said that what differed was in none of what the journal keeps. None when one
- * of the two anonymizes nothing, which is said of its options.
+ * The personal fields the run `head` began and the run `now` do not both
+ * anonymize, as a refused resume names what differs: the fingerprint holds
+ * them, and the line said that what differed was in none of what the journal
+ * keeps. None when one of the two anonymizes nothing, which is said of its
+ * options. Those a run begun before 1.96.0 left are no reason to refuse it
+ * ({@link takesUpItsSetup}): named, seventy of them hid the one that is.
  */
-export function anonymizedOtherwiseWords(then: FieldsOfRun, now: FieldsOfRun): string[] {
-  if (!then.config?.anonymizePII || !now.config?.anonymizePII) return [];
+export function anonymizedOtherwiseWords(
+  head: Pick<BegunRun, 'startedWith'>,
+  now: FieldsOfRun,
+): string[] {
+  const then = head.startedWith;
+  if (!then?.config.anonymizePII || !now.config?.anonymizePII) return [];
   const was = selectedIn(then.graph);
   const is = selectedIn(now.graph);
   const more = (one: typeof was, than: typeof was): string[] =>
@@ -99,7 +105,7 @@ export function anonymizedOtherwiseWords(then: FieldsOfRun, now: FieldsOfRun): s
         : [],
     );
   const onlyThen = more(was, is);
-  const onlyNow = more(is, was);
+  const onlyNow = graphBegunBefore(head) ? [] : more(is, was);
   return [
     ...(onlyThen.length > 0
       ? [`it anonymized ${onlyThen.join(', ')}, which this one copies as read`]

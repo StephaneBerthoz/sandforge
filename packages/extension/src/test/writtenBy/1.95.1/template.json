@@ -1,0 +1,46 @@
+{
+ "id": "tpl-accounts",
+ "name": "Accounts",
+ "description": "",
+ "config": {
+  "inputMode": "record",
+  "recordId": "001S00000000001AAA",
+  "depth": "custom",
+  "customDepth": 3,
+  "anonymizePII": true,
+  "skipEmpty": true,
+  "batchSize": "auto"
+ },
+ "anonymization": {
+  "rules": {},
+  "fields": [
+   {
+    "objectApiName": "Contact",
+    "fieldNames": [
+     "FirstName",
+     "LastName",
+     "Email",
+     "Phone"
+    ]
+   },
+   {
+    "objectApiName": "Case",
+    "fieldNames": [
+     "SuppliedName",
+     "SuppliedEmail",
+     "SuppliedPhone"
+    ]
+   },
+   {
+    "objectApiName": "Account",
+    "fieldNames": [
+     "Phone"
+    ]
+   }
+  ]
+ },
+ "objectCount": 3,
+ "recordCount": 3,
+ "createdAt": "2026-12-01T08:00:00.000Z",
+ "lastUsedAt": "2026-12-01T08:00:00.000Z"
+}

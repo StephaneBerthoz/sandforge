@@ -134,14 +134,18 @@ describe('anonymizedOtherwiseWords', () => {
       node('Contact', ['Email']),
       node('Lead', ['Email']),
     );
-    const [was, is] = [then, NOW].map((graph) => ({ graph, config: CONFIG }));
-    expect(anonymizedOtherwiseWords(was!, is!)).toEqual([
+    const now = { graph: NOW, config: CONFIG };
+    expect(anonymizedOtherwiseWords(headOf({ ...then, leftAsChosen: true }, SETUP), now)).toEqual([
       'it anonymized Account.Site, which this one copies as read',
       'this one anonymizes Account.Name, Contact.LastName, which it copied as read',
     ]);
-    expect(anonymizedOtherwiseWords(is!, is!)).toEqual([]);
+    // Begun before 1.96.0, those it left are no reason to refuse it.
+    expect(anonymizedOtherwiseWords(headOf(then, SETUP), now)).toEqual([
+      'it anonymized Account.Site, which this one copies as read',
+    ]);
+    expect(anonymizedOtherwiseWords(headOf(NOW, SETUP), now)).toEqual([]);
     const asRead = { ...CONFIG, anonymizePII: false };
-    expect(anonymizedOtherwiseWords({ graph: then, config: asRead }, is!)).toEqual([]);
+    expect(anonymizedOtherwiseWords(headOf(then, SETUP, asRead), now)).toEqual([]);
   });
 });
 

@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/pro
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { ForgeGraph } from '@sandforge/shared';
+import { writtenBy1951 } from '../../test/writtenBy.js';
 import { foundBeforeLine, leftAfterLine, stampsKeptLine } from './changedAtResume.js';
 import { lastModifiedLine } from './changedWhileWriting.js';
 import {
@@ -617,35 +618,33 @@ describe("a run's journal", () => {
     expect(await journal.lastEndAt(file)).toBeUndefined();
   });
 
-  it('keeps the fingerprint of a run whose graph does not read as one the panel sends, without the setup to run it again', async () => {
+  it('keeps what a clone of the command line began with, its lookups without a name among them', async () => {
     const { deps } = memoryDisk();
     const journal = new ForgeRunJournal(deps);
-    // The command's discovery names no relationship for some lookups.
-    await runThatWrote(journal, 'command', {
+    const lookup = { sourceObject: 'Account', targetObject: 'FeedItem', relationshipName: '' };
+    const begun: ForgeRunResumeHead = {
       ...RESUME,
       recordId: ACCOUNT_A,
       startedWith: {
         ...STARTED_WITH,
-        graph: {
-          ...GRAPH,
-          edges: [
-            {
-              sourceObject: 'Account',
-              targetObject: 'Contact',
-              relationshipName: '',
-              type: 'lookup',
-            },
-          ],
-        },
+        graph: { ...GRAPH, edges: [{ ...lookup, type: 'lookup' }] },
       },
-    });
+    };
+    await runThatWrote(journal, 'command', begun);
 
-    const head = await journal.head('command');
-    expect(head?.resume).toEqual({
-      sourceOrgId: RESUME.sourceOrgId,
-      fingerprint: RESUME.fingerprint,
-      recordId: ACCOUNT_A,
-    });
+    expect((await journal.head('command'))?.resume).toEqual(begun);
+  });
+
+  it('reads what 1.95.1 says a clone of a real org began with: 200 objects, 103 of 1 205 lookups without a name', async () => {
+    const head = await nodeRunJournal(os.tmpdir(), { readOnly: true }).headAt(
+      writtenBy1951('stoppedClone'),
+    );
+
+    const { graph, config } = head?.resume?.startedWith ?? {};
+    expect(graph?.nodes).toHaveLength(200);
+    expect(graph?.edges).toHaveLength(1_205);
+    expect(graph?.edges.filter((edge) => edge.relationshipName === '')).toHaveLength(103);
+    expect(config).toMatchObject({ anonymizePII: true, anonymizationMode: 'everything' });
   });
 
   it('keeps a journal whose setup no longer reads removable, and not resumable', async () => {
