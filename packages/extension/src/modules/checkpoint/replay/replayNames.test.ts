@@ -95,6 +95,32 @@ describe('replayNamesOf', () => {
     expect(companies(NOTE)).toEqual(['Orange Bleue']);
   });
 
+  it('gives a record the company of an account it does not set up, as it was read', () => {
+    const [CASE, QUORVATH] = [fakeId('500', 1), fakeId('001', 9)];
+    const people = {
+      named: [
+        {
+          objectApiName: 'Account',
+          selected: ['Name'],
+          rows: [
+            { Id: QUORVATH, Name: 'Quorvath Reliures' },
+            // Set up by the replay: its name is the one written there.
+            { Id: fakeId('001', 1), Name: 'Another' },
+          ],
+        },
+      ],
+      pointedAtBy: new Map([[CASE.slice(0, 15), [QUORVATH, fakeId('001', 1)]]]),
+    };
+    const names = replayNamesOf(anonymizer, [NOTE, ACCOUNT, CONTACT], people)(NOTE)(0);
+
+    expect(names?.companies.map(({ original }) => original).sort()).toEqual([
+      'Orange Bleue',
+      'Quorvath Reliures',
+    ]);
+    const made = names?.companies.find(({ original }) => original === 'Quorvath Reliures')?.masked;
+    expect(made).toMatch(/^(?!Quorvath)\S/);
+  });
+
   it('gives no name of a record it was not given', () => {
     expect(namesOf(NOTE)(7)).toBeUndefined();
   });

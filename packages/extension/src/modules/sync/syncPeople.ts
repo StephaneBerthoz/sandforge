@@ -1,16 +1,16 @@
 /**
- * The people the records of a Sync run that anonymizes point at, whether it
- * copies them or not (`PeoplePointedAt`): their names are read in the source,
- * and each is written in the texts under the pseudonym the run gives the same
- * value anywhere, so that a contact the run left out has in every text the
- * name their own record would have been given.
+ * The people and the companies the records of a Sync run that anonymizes
+ * point at, whether it copies them or not (`PeoplePointedAt`): their names are
+ * read in the source, and each is written in the texts under the pseudonym the
+ * run gives the same value anywhere, so that a contact or an account the run
+ * left out has in every text the name their own record would have been given.
  *
  * A run writes each object as it reads it, an account before the case that
  * points at the contact its note names. One that reads whole objects so reads
  * ahead the names of every contact, lead, person account and user its records
  * may point at, where they fit in what a run keeps; a delta run, and what an
  * object's filter narrows, read them by their ids, with the rows that point at
- * them.
+ * them; and so does every run the companies.
  *
  * Nothing of a name leaves it, as nothing leaves the names of the run.
  */
@@ -29,6 +29,7 @@ import { nameFieldsOf } from '../forge/namesOfTheRun.js';
 import { cursorPages, type PagedQuerySource } from '../forge/queryAllPages.js';
 import { fieldHeldFor } from './FieldMapping.js';
 import type { SyncAnonymizedField } from './syncAnonymization.js';
+import type { NamesLacking } from './textsLeftOut.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
@@ -48,7 +49,7 @@ export interface PointingObject {
 
 /** What a run asks of the people its records point at. */
 export interface SyncPeopleOf {
-  names: Pick<RunNames, 'addPerson' | 'room' | 'leftOut'>;
+  names: Pick<RunNames, 'addPerson' | 'addCompany' | 'room' | 'companiesRoom' | 'leftOut'>;
   source: SyncPeopleSource;
   /** What the run writes in a field for a value. */
   written: (field: SyncAnonymizedField, value: unknown) => unknown;
@@ -68,8 +69,8 @@ const pointingFieldsOf = ({ config, lookups }: PointingObject): PointingField[] 
 export class SyncPeople {
   private readonly people: PeoplePointedAt<SyncPeopleField>;
 
-  /** The records a text about which may name someone the source did not give: see {@link lacks}. */
-  private readonly lacking = new Set<string>();
+  /** The records a text about which may say a name the source did not give: see {@link lacks}. */
+  private readonly lacking = new Map<string, NamesLacking>();
 
   constructor(
     private readonly run: SyncPeopleOf,
@@ -87,6 +88,11 @@ export class SyncPeople {
         count: async (soql) => ((await source.query(soql)) as { totalSize?: number }).totalSize,
         users: true,
         take: (person, rows) => this.take(person, rows),
+        companies: {
+          take: (rows, described) => this.takeCompanies(rows, described),
+          room: () => names.companiesRoom,
+          leftOut: () => names.leftOut({ whole: [], company: 'Name' }),
+        },
         room: () => names.room,
         leftOut: () => names.leftOut({ whole: ['LastName'] }),
         refused,
@@ -99,6 +105,12 @@ export class SyncPeople {
   /** Note rows the run took the names of, as it reads them ahead. */
   hold(objectApiName: string, rows: readonly Row[]): void {
     this.people.hold(objectApiName, rows);
+  }
+
+  /** Note accounts whose company the run took, as it reads them ahead: every one the source shows, or some. */
+  holdCompanies(accounts: readonly Row[] | 'all'): void {
+    if (accounts === 'all') this.people.holdEveryCompany();
+    else this.people.holdCompanies(accounts);
   }
 
   /** Note an object whose every record the source shows was held so. */
@@ -137,17 +149,38 @@ export class SyncPeople {
   }
 
   /**
-   * Whether the texts of a row may name someone the source did not give: whom
-   * it points at, or whom a record it points at does, a comment on a case.
+   * The names the texts of a row may say and the source did not give: of whom
+   * it points at, or of whom a record it points at does, a comment on a case.
+   * Undefined where it gave them all.
    */
-  lacks(object: PointingObject, row: Row): boolean {
+  lacks(object: PointingObject, row: Row): NamesLacking | undefined {
     const id = row['Id'];
     const fields = pointingFieldsOf(object);
-    const lacks =
-      this.people.lacks(fields, row) ||
-      fields.some(({ name }) => this.lacking.has(idKey(String(row[name] ?? ''))));
-    if (lacks && typeof id === 'string') this.lacking.add(idKey(id));
+    const through = fields.flatMap(
+      ({ name }) => this.lacking.get(idKey(String(row[name] ?? ''))) ?? [],
+    );
+    let lacks: NamesLacking | undefined;
+    if (this.people.lacksACompany(fields, row) || through.includes('companies')) {
+      lacks = 'companies';
+    } else if (this.people.lacks(fields, row) || through.length > 0) lacks = 'people';
+    if (lacks && typeof id === 'string') this.lacking.set(idKey(id), lacks);
     return lacks;
+  }
+
+  /** Take the names of companies read, each under the pseudonym the run gives the value. */
+  private takeCompanies(rows: readonly Row[], described: readonly SyncPeopleField[]): void {
+    const length = described.find(({ name }) => name === 'Name')?.length;
+    const field: SyncAnonymizedField = {
+      name: 'Name',
+      treatment: { generator: 'companyName' },
+      ...(length !== undefined ? { length } : {}),
+    };
+    for (const { Id, Name } of rows) {
+      this.run.names.addCompany(String(Id ?? ''), Name, () => {
+        const now = this.run.written(field, Name);
+        return typeof now === 'string' && now !== '' ? now : null;
+      });
+    }
   }
 
   /** Take the names of people read, each under the pseudonym the run gives the value. */

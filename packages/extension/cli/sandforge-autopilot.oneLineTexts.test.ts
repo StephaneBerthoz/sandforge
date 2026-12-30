@@ -187,10 +187,10 @@ describe('sandforge-autopilot — the one-line texts of a run that anonymizes ev
         { objectApiName: 'Account', records: 20 },
         { objectApiName: 'Contact', records: 40 },
       ]),
-      requests: 13,
+      requests: 16,
     });
     expect(plan.writeGate.sourceApiRequests.estimate).toBe(
-      (other as unknown as Planned).writeGate.sourceApiRequests.estimate + 13,
+      (other as unknown as Planned).writeGate.sourceApiRequests.estimate + 16,
     );
     expect(err.join('')).toContain('names it would read them for: ');
   });

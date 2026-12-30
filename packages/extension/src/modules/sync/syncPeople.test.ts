@@ -81,7 +81,8 @@ function peopleOf(
       out = out.slice(0, start) + replacement + out.slice(end);
     return out;
   };
-  return { people, asked, refused, read, written };
+  const companiesOf = (record: Row) => names.around(record).companies;
+  return { people, asked, refused, read, written, companiesOf };
 }
 
 const CONTACT = {
@@ -175,10 +176,41 @@ describe('SyncPeople', () => {
       expect.objectContaining({ errorCode: 'RECORD_NOT_VISIBLE' }),
       1,
     );
-    expect(people.lacks(CASES, lost)).toBe(true);
-    expect(people.lacks(CASES, other)).toBe(false);
-    expect(people.lacks(COMMENTS, { Id: id('00a', 1), ParentId: CASE })).toBe(true);
-    expect(people.lacks(COMMENTS, { Id: id('00a', 2), ParentId: id('500', 2) })).toBe(false);
+    expect(people.lacks(CASES, lost)).toBe('people');
+    expect(people.lacks(CASES, other)).toBeUndefined();
+    expect(people.lacks(COMMENTS, { Id: id('00a', 1), ParentId: CASE })).toBe('people');
+    expect(people.lacks(COMMENTS, { Id: id('00a', 2), ParentId: id('500', 2) })).toBeUndefined();
+  });
+
+  it('reads the company of an account the rows point at, told apart from someone where it is not given', async () => {
+    const ACCOUNT = id('001', 1);
+    const cases: PointingObject = {
+      ...CASES,
+      lookups: [...CASES.lookups, { field: 'AccountId', objects: ['Account'] }],
+    };
+    const row = { Id: CASE, AccountId: ACCOUNT };
+    const { people, asked, companiesOf, written } = peopleOf(
+      { Account: [{ Id: ACCOUNT, Name: 'Quorvath Reliures' }] },
+      { fields: ['Id', 'Name'] },
+    );
+    await people.readFor(cases, [row]);
+
+    expect(companiesOf(row)).toEqual([
+      { original: 'Quorvath Reliures', masked: '<companyName Quorvath Reliures>' },
+    ]);
+    expect(written).toHaveBeenCalledWith(
+      { name: 'Name', treatment: { generator: 'companyName' }, length: 40 },
+      'Quorvath Reliures',
+    );
+    expect(asked.filter((soql) => soql.includes(' FROM Account '))).toEqual([
+      `SELECT Id, Name FROM Account WHERE Id IN ('${ACCOUNT}')`,
+    ]);
+    expect(people.lacks(cases, row)).toBeUndefined();
+
+    const none = peopleOf({ Account: [] }, { fields: ['Id', 'Name'] });
+    await none.people.readFor(cases, [row]);
+    expect(none.people.lacks(cases, row)).toBe('companies');
+    expect(none.people.lacks(COMMENTS, { Id: id('00a', 1), ParentId: CASE })).toBe('companies');
   });
 
   it('asks nothing again of an object the run was refused', async () => {
@@ -190,6 +222,6 @@ describe('SyncPeople', () => {
 
     expect(asked.filter((soql) => / FROM Contact/.test(soql))).toEqual([]);
     expect(refused).toHaveBeenCalled();
-    expect(people.lacks(CASES, { Id: CASE, ContactId: ASTRID })).toBe(true);
+    expect(people.lacks(CASES, { Id: CASE, ContactId: ASTRID })).toBe('people');
   });
 });

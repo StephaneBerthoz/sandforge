@@ -18953,7 +18953,7 @@ export class ForgeExecutor {
     const isDone = (row: Record<string, unknown>): boolean =>
       isDoneBefore(config, row) && !again.has(row);
     const writtenBefore = rows.filter(isDone);
-    state.names?.written(node.objectApiName, writtenBefore);
+    await state.names?.written(node.objectApiName, writtenBefore);
     // But for the contacts of person accounts, which the platform writes with
     // their account: linked to the one it wrote, never sent — save those the
     // target wrote none for, sent as contacts of their own. See

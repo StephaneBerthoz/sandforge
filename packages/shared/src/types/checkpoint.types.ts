@@ -825,14 +825,14 @@ export interface CheckpointReplaySummary {
     hiddenNames?: { checkpoint: string[]; target: string[] };
     /**
      * In the mode `everything`, whose texts are read for the names of the
-     * people the records point at too: by object, how many of them neither the
-     * checkpoint nor the other org gave the name of. None is looked for in a
+     * people and of the companies the records point at too: by object, how many
+     * of them neither the checkpoint nor the other org gave the name of. None is looked for in a
      * text, which may still say it. Absent when there is none.
      */
     peopleNotRead?: Array<{ object: string; people: number }>;
     /**
-     * Of those people, by object, how many the other org alone named: the
-     * texts are read for the name they have there, which may be made up, as in
+     * Of those people and companies, by object, how many the other org alone
+     * named: the texts are read for the name they have there, which may be made up, as in
      * a sandbox masked before, or changed since the checkpoint. A text may
      * still say the real one. Absent when there is none.
      */

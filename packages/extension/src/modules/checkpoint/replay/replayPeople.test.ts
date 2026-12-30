@@ -40,7 +40,7 @@ function reading(
 
 const namesOf = ({ named }: Awaited<ReturnType<typeof peopleOfAReplay>>): string[] =>
   named.flatMap(({ objectApiName, rows }) =>
-    rows.map((row) => `${objectApiName} ${String(row.Id)} ${String(row.FirstName)}`),
+    rows.map((row) => `${objectApiName} ${String(row.Id)} ${String(row.FirstName ?? row.Name)}`),
   );
 
 describe('peopleOfAReplay', () => {
@@ -67,7 +67,7 @@ describe('peopleOfAReplay', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('takes the contact of a person account for that account, and no company for someone', async () => {
+  it('takes the contact of a person account for that account, and a company for no one', async () => {
     const { read } = reading({
       Case: [CASE, { Id: id('500', 2), AccountId: id('001', 2) }],
       Contact: [{ ...person('003', 1), IsPersonAccount: true, AccountId: id('001', 1) }],
@@ -78,8 +78,38 @@ describe('peopleOfAReplay', () => {
     });
     const people = await peopleOfAReplay(read);
 
-    expect(namesOf(people)).toEqual([`Account ${id('001', 1)} Astrid`]);
+    expect(namesOf(people)).toEqual([
+      `Account ${id('001', 1)} Astrid`,
+      `Account ${id('001', 2)} Atlas Partners`,
+    ]);
+    expect(people.named.map(({ selected }) => selected)).toEqual([
+      ['FirstName', 'LastName'],
+      ['Name'],
+    ]);
     expect(people.notRead).toEqual([]);
+  });
+
+  it('asks the other org for the companies the checkpoint does not name, and counts those neither gives', async () => {
+    const cases = [1, 2, 3].map((n) => ({ Id: id('500', n), AccountId: id('001', n) }));
+    // The user the checkpoint was taken as did not see the name of the second.
+    const held = {
+      Case: cases,
+      Account: [{ Id: id('001', 1), Name: 'Atlas Partners' }, { Id: id('001', 2) }],
+    };
+    const { read, query } = reading(
+      held,
+      { Account: [{ Id: id('001', 2), Name: 'Quorvath Reliures' }] },
+      { describe: async () => [{ name: 'Id' }, { name: 'Name' }] },
+    );
+    const people = await peopleOfAReplay(read);
+
+    expect(namesOf(people)).toEqual([
+      `Account ${id('001', 1)} Atlas Partners`,
+      `Account ${id('001', 2)} Quorvath Reliures`,
+    ]);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(people.namedThere).toEqual([{ object: 'Account', people: 1 }]);
+    expect(people.notRead).toEqual([{ object: 'Account', people: 1 }]);
   });
 
   it('asks the other org for those the checkpoint does not name, and for more than two hundred only where it holds some', async () => {

@@ -4,11 +4,13 @@
  * the records it replays, each by the name it writes on their own record, as
  * a Forge clone does (`NamesOfTheRun`).
  *
- * And the people its records point at that it does not set up, as they were
- * read (`peopleOfAReplay`), each under a name made up for them.
+ * And the people and the companies its records point at that it does not set
+ * up, as they were read (`peopleOfAReplay`), each under a name made up for
+ * them.
  *
  * The replay holds every record before it writes one, and no more of them,
- * those people among them, than the names kept: no name is past the bound.
+ * those people and companies among them, than the names kept: no name is past
+ * the bound.
  */
 import type { NamesAround } from '../../dataops/textRedaction.js';
 import type { ForgeAnonymizer, PIIFieldInfo } from '../../forge/ForgeAnonymizer.js';

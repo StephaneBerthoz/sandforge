@@ -177,10 +177,11 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
       // Two for the names, and at most eleven for whom the records point at: a
       // page of each object's lookups, the relations of the accounts and the
       // cases, and the contacts and the owners they lead to, but those of an
-      // account, whose names come with them.
-      requests: 13,
+      // account, whose names come with them; and one for the companies of the
+      // accounts each object points at past the first it copies.
+      requests: 16,
     });
-    expect(writeGate?.source?.estimate).toBe((standard.writeGate?.source?.estimate ?? 0) + 13);
+    expect(writeGate?.source?.estimate).toBe((standard.writeGate?.source?.estimate ?? 0) + 16);
   });
 
   it('says nothing of them under another framework', async () => {

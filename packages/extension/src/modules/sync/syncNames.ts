@@ -15,7 +15,8 @@
  * The records a text's row points at that the run did not read, a case that
  * did not change under a comment that did, are read by their ids before the
  * row is anonymized ({@link SyncNames.parentsOf}). So are the people it points
- * at, and those tied to it, whom the run does not copy (`SyncPeople`).
+ * at, and those tied to it, whom the run does not copy, and the companies of
+ * the accounts it points at (`SyncPeople`).
  *
  * Nothing of a name leaves it: what it reports is counts, objects and codes.
  */
@@ -383,6 +384,8 @@ export class SyncNames {
       try {
         named = this.fieldsOf(config, await askedAgain(fields, stopped));
         this.objects.set(objectApiName, { config, named, lookups: (await lookups?.()) ?? [] });
+        // Written as read, the name of an account is on its copy as it is.
+        if (objectApiName === 'Account' && !named.company) people.holdCompanies('all');
       } catch (err: unknown) {
         if (await this.namesPeople(objectApiName, counted)) {
           this.miss(objectApiName, err);
@@ -453,10 +456,14 @@ export class SyncNames {
           this.readAheadOf.set(objectApiName, Boolean(config.where?.trim()));
           this.take(config, named, page);
           if (both) people.hold(objectApiName, page);
+          else if (ofCompany !== undefined) people.holdCompanies(page);
           rows += page.length;
         }
         if (rows > this.names.most) this.names.leftOut(named);
-        else if (both && !config.where?.trim() && !stopped()) people.holdTable(objectApiName);
+        else if (!config.where?.trim() && !stopped()) {
+          if (both) people.holdTable(objectApiName);
+          else if (ofCompany !== undefined) people.holdCompanies('all');
+        }
       } catch (err: unknown) {
         this.miss(objectApiName, err);
         people.gaveUp(objectApiName, err);
@@ -696,7 +703,7 @@ export class SyncNames {
    * records it points at was not given, or not what that one points at. The
    * texts about such a row lack them too, a comment on its case. Undefined
    * where the source gave them all. Those of people alone are lacking where
-   * it is someone the run does not copy that was not given.
+   * it is someone the run does not copy that was not given, and no company.
    */
   lackedBy({ objectApiName }: SyncObjectConfig, source: Row): NamesLacking | undefined {
     if (!this.missing || this.lackedByAll === 'companies') return this.lackedByAll;
@@ -708,7 +715,7 @@ export class SyncNames {
       return this.parents?.lacks(id) === true || objects.some((name) => this.isUntold(name, id));
     });
     if (aboutOneNotGiven !== true) {
-      return opened && this.people?.lacks(opened, source) ? 'people' : this.lackedByAll;
+      return (opened && this.people?.lacks(opened, source)) ?? this.lackedByAll;
     }
     this.parents?.missedBy(source['Id']);
     return 'companies';

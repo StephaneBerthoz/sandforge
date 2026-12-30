@@ -66,8 +66,10 @@ export async function peopleOfADataset(
         room -= rows.length;
         named.push({ objectApiName, rows });
       },
-      companies: (rows) => {
-        if (rows.length > 0) named.push({ objectApiName: 'Account', rows });
+      companies: {
+        take: (rows) => named.push({ objectApiName: 'Account', rows }),
+        room: () => Infinity,
+        leftOut: () => undefined,
       },
       room: () => room,
       leftOut: (objectApiName) => past.add(objectApiName),

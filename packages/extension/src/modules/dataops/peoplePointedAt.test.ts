@@ -8,6 +8,7 @@ import {
   isNoOne,
   PeoplePointedAt,
   peopleReachedFrom,
+  requestsForTheCompaniesOf,
   requestsForThePeopleOf,
   type PeopleRead,
   type PointingField,
@@ -179,14 +180,26 @@ describe('the companies the lookups of records name', () => {
   const business = (n: number): Row => ({ Id: id('001', n), Name: `Quorvath ${n}` });
   const reading = (
     rows: Record<string, Row[]>,
-    more: Partial<PeopleRead> & { fields?: typeof FIELDS; most?: number } = {},
+    more: Partial<PeopleRead> & { fields?: typeof FIELDS; keeps?: number } = {},
   ) => {
+    const { keeps = Infinity, ...read } = more;
     const companies: string[] = [];
-    const read = org(
+    const past = vi.fn();
+    const people = org(
       { OpportunityContactRole: [], ...rows },
-      { ...more, companies: (found) => companies.push(...found.map((row) => String(row['Name']))) },
+      {
+        ...read,
+        companies: {
+          take: (found, described) => {
+            expect(described).toBe((read.fields ?? FIELDS)['Account']);
+            companies.push(...found.map((row) => String(row['Name'])));
+          },
+          room: () => keeps - companies.length,
+          leftOut: past,
+        },
+      },
     );
-    return { ...read, companies };
+    return { ...people, companies, past };
   };
   const ofAccounts = (asked: readonly string[]): string[] =>
     asked.filter((soql) => soql.includes('FROM Account '));
@@ -249,14 +262,45 @@ describe('the companies the lookups of records name', () => {
 
   it('stops at its bound, and says so', async () => {
     const rows = Array.from({ length: 450 }, (_, n) => opportunity(n + 1));
-    const { people, companies, left } = reading(
+    const { people, companies, past, left } = reading(
       { Account: rows.map((_, n) => business(n + 1)) },
-      { most: 200 },
+      { keeps: 200 },
     );
+    await people.readFor('Opportunity', OPPORTUNITY, rows);
     await people.readFor('Opportunity', OPPORTUNITY, rows);
 
     expect(companies).toHaveLength(200);
-    expect(left).toHaveBeenCalledWith('Account');
+    expect(past).toHaveBeenCalledTimes(1);
+    expect(left).not.toHaveBeenCalled();
+    expect(people.companiesStillAsked).toBe(false);
+  });
+
+  it('asks for none of an org whose every account the run holds, or writes as read', async () => {
+    for (const hold of [
+      (of: PeoplePointedAt) => of.holdTable('Account'),
+      (of: PeoplePointedAt) => of.holdEveryCompany(),
+    ]) {
+      const { people, asked } = reading({ Account: [business(1)] });
+      expect(people.companiesStillAsked).toBe(true);
+      hold(people);
+      await people.readFor('Opportunity', OPPORTUNITY, [opportunity(1)]);
+      expect(ofAccounts(asked)).toEqual([]);
+    }
+    // Known to be nobody, or read whole for its people, an account is a company still.
+    const { people, companies } = reading({ Account: [business(1)] });
+    people.holdWhole('Account');
+    await people.readFor('Opportunity', OPPORTUNITY, [opportunity(1)]);
+    expect(companies).toEqual(['Quorvath 1']);
+  });
+
+  it('counts a request for two hundred of them, no more than the accounts there are', () => {
+    expect(requestsForTheCompaniesOf(OPPORTUNITY, 450, undefined)).toBe(3);
+    expect(
+      requestsForTheCompaniesOf([...OPPORTUNITY, field('Payer__c', 'Account')], 450, 10_000),
+    ).toBe(5);
+    expect(requestsForTheCompaniesOf(OPPORTUNITY, 100_000, 10)).toBe(10);
+    expect(requestsForTheCompaniesOf(CASE.slice(0, 2), 450, 10_000)).toBe(0);
+    expect(requestsForTheCompaniesOf(OPPORTUNITY, 0, 10_000)).toBe(0);
   });
 
   it('asks for none a run does not look for', async () => {

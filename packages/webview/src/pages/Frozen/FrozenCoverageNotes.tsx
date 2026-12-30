@@ -33,7 +33,7 @@ export interface FrozenCoverageNotesProps {
   valuesNotKept?: readonly FrozenValuesNotKept[];
   /** First and last names of people, as `Object.Field`, the source's user does not see. */
   hiddenNames?: readonly string[];
-  /** People its records point at whose name it did not read, by object. */
+  /** People and companies its records point at whose name it did not read, by object. */
   peopleNotRead?: readonly FrozenPeopleNotRead[];
   /** The tasks and events the source archived, left out or taken. */
   archivedActivities?: readonly FrozenArchivedActivities[];

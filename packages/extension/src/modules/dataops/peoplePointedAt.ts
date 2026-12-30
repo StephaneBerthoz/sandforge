@@ -184,6 +184,16 @@ export interface PersonFields<F extends PointingField = PointingField> {
   hidden?: true;
 }
 
+/** How the companies the records point at are read, beside their people. */
+export interface CompaniesRead<F extends PointingField = PointingField> {
+  /** Take the accounts read that are no one, each by its `Id` and its `Name`. */
+  take: (rows: readonly Row[], described: readonly F[]) => void;
+  /** How many more companies are taken. */
+  room: () => number;
+  /** Told that companies the records point at were left unread, the bound met. */
+  leftOut: () => void;
+}
+
 /** How the people are read, and who is told of them. */
 export interface PeopleRead<F extends PointingField = PointingField> {
   /** The fields of an object, in the org the records come from. */
@@ -212,11 +222,8 @@ export interface PeopleRead<F extends PointingField = PointingField> {
   before?: (objectApiName: string) => void;
   /** Take the names of people read. */
   take: (person: PersonFields<F>, rows: readonly Row[]) => void;
-  /**
-   * Take the accounts read that are no one, each by its `Id` and its `Name`;
-   * absent, no account is read for the company it is.
-   */
-  companies?: (rows: readonly Row[]) => void;
+  /** How the companies are read. Absent, no account is read for the one it is. */
+  companies?: CompaniesRead<F>;
   /** How many more people are taken. */
   room: () => number;
   /** Told that people of an object, or whom its records tie, were left unread, the bound met. */
@@ -396,6 +403,30 @@ export function requestsForThePeopleOf(
 }
 
 /**
+ * The most requests that read the companies `rows` records of an object point
+ * at: two hundred a request, none twice.
+ *
+ * @param accounts - How many accounts the org holds, where that was asked.
+ * @param perRead - The records of the object read together, whose companies
+ *   are asked for together.
+ */
+export function requestsForTheCompaniesOf(
+  fields: readonly PointingField[],
+  rows: number,
+  accounts: number | undefined,
+  perRead: number = RECORDS_PER_CALL,
+): number {
+  const each = lookupsAtAccounts(fields).length;
+  if (rows <= 0 || each === 0) return 0;
+  const per = Math.max(1, perRead);
+  const asked =
+    Math.floor(rows / per) * Math.ceil((per * each) / RECORDS_PER_CALL) +
+    Math.ceil(((rows % per) * each) / RECORDS_PER_CALL);
+  const most = Math.min(accounts ?? Infinity, RUN_NAMES_MOST + RECORDS_PER_CALL);
+  return Math.min(asked, listsOver(most, Math.ceil(rows / per)));
+}
+
+/**
  * How many records the org holds of each of `objects`, of those a count
  * answers for: people, all the accounts of an org some of whose are, or rows
  * that tie people to others, none in an org that has no such object.
@@ -452,9 +483,17 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
   /** How many people were asked for. */
   private asked = 0;
 
-  /** The accounts whose company was asked for, or is the run's own to take, and how many were asked for. */
+  /** The accounts whose company was asked for, or is the run's own to take. */
   private readonly companiesKnown = new Set<string>();
-  private companiesAsked = 0;
+
+  /** The accounts whose company the org did not give. */
+  private readonly companiesMissing = new Set<string>();
+
+  /** Whether no company is to ask for: the run took them all, or looks for none. */
+  private companiesOver = false;
+
+  /** The fields of the accounts, once described. */
+  private accountFields: readonly F[] = [];
 
   /** Whether it took the name of someone no record of the run was read to point at. */
   beyond = false;
@@ -473,7 +512,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
   }
 
   /** Note accounts whose company the run takes itself, or that were asked for. */
-  private holdCompanies(rows: readonly Row[]): void {
+  holdCompanies(rows: readonly Row[]): void {
     if (!this.org.companies) return;
     for (const { Id } of rows) if (typeof Id === 'string') this.companiesKnown.add(idKey(Id));
   }
@@ -486,6 +525,17 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
   /** Note an object whose every record the org shows was held ({@link hold}). */
   holdTable(objectApiName: string): void {
     this.tables.add(objectApiName);
+    if (objectApiName === ACCOUNT) this.companiesOver = true;
+  }
+
+  /** Note that no company is to look for: a run that writes the accounts' names as read. */
+  holdEveryCompany(): void {
+    this.companiesOver = true;
+  }
+
+  /** Whether companies the records point at may still be asked for. */
+  get companiesStillAsked(): boolean {
+    return this.org.companies !== undefined && !this.companiesOver && !this.refusals.has(ACCOUNT);
   }
 
   /** The objects every one of whose people is known. */
@@ -545,7 +595,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
    */
   async readCompaniesFor(fields: readonly PointingField[], rows: readonly Row[]): Promise<void> {
     const { companies } = this.org;
-    if (!companies) return;
+    if (!companies || this.companiesOver) return;
     const wanted = new Map<string, string>();
     for (const lookup of lookupsAtAccounts(fields)) {
       for (const row of rows) {
@@ -561,8 +611,9 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     const columns = ['Id', 'Name', ...(person ? ['IsPersonAccount'] : [])].join(', ');
     for (let at = 0; at < ids.length; at += RECORDS_PER_CALL) {
       if (this.org.stopped()) return;
-      if (this.companiesAsked >= this.most) {
-        this.org.leftOut(ACCOUNT);
+      if (companies.room() <= 0) {
+        this.companiesOver = true;
+        companies.leftOut();
         return;
       }
       const asked = ids.slice(at, at + RECORDS_PER_CALL);
@@ -581,10 +632,9 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
         this.companiesNotGiven(ids.slice(at), err);
         return;
       }
-      this.companiesAsked += asked.length;
       this.holdCompanies(asked.map((Id) => ({ Id })));
       const given = new Set(read.map(({ Id }) => idKey(String(Id))));
-      companies(read.filter((row) => row['IsPersonAccount'] !== true));
+      this.takeCompanies(read);
       this.companiesNotGiven(
         asked.filter((id) => !given.has(idKey(id))),
         RECORD_NOT_VISIBLE,
@@ -592,9 +642,16 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     }
   }
 
+  /** Take the companies among accounts read. */
+  private takeCompanies(accounts: readonly Row[]): void {
+    const companies = accounts.filter((row) => row['IsPersonAccount'] !== true);
+    if (companies.length > 0) this.org.companies?.take(companies, this.accountFields);
+  }
+
   /** Tell the accounts whose company the org did not give, each once, but those told as people already. */
   private companiesNotGiven(ids: readonly string[], err: unknown): void {
     this.holdCompanies(ids.map((Id) => ({ Id })));
+    for (const id of ids) this.companiesMissing.add(idKey(id));
     const untold = ids.filter((id) => !this.notGiven.has(idKey(id)));
     if (untold.length === 0) return;
     this.missing(untold);
@@ -752,6 +809,15 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     );
   }
 
+  /** Whether a record points at an account whose company the org did not give: {@link lacks} is true of it too. */
+  lacksACompany(fields: readonly PointingField[], row: Row): boolean {
+    if (this.companiesMissing.size === 0) return false;
+    return lookupsAtAccounts(fields).some((name) => {
+      const id = row[name];
+      return mayBeAnId(id) && this.companiesMissing.has(idKey(id));
+    });
+  }
+
   /** Whether nothing more is to be read of an object's people. */
   private isOver(objectApiName: string): boolean {
     return (
@@ -775,6 +841,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     try {
       const described = await askedAgain(() => this.org.describe(objectApiName), this.org.stopped);
       person = personFieldsOf(objectApiName, described);
+      if (objectApiName === ACCOUNT) this.accountFields = described;
       if (!person) this.whole.add(objectApiName);
     } catch (err: unknown) {
       this.refusals.set(objectApiName, err);
@@ -799,7 +866,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
       return;
     }
     // Of an account that is no one, the company it is, asked for with who the others are.
-    const companies = objectApiName === ACCOUNT ? this.org.companies : undefined;
+    const companies = objectApiName === ACCOUNT && this.companiesStillAsked;
     const columns = [...columnsOf(person), ...(companies ? ['Name'] : [])];
     const from = `SELECT ${columns.join(', ')} FROM ${objectApiName}`;
     for (let at = 0; at < ids.length; at += RECORDS_PER_CALL) {
@@ -824,7 +891,8 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
       for (const id of asked) this.known.add(idKey(id));
       if (companies) {
         this.holdCompanies(asked.map((Id) => ({ Id })));
-        companies(read.filter((row) => row['IsPersonAccount'] !== true));
+        this.takeCompanies(read);
+        for (const id of missed) this.companiesMissing.add(idKey(id));
       }
       if (person.hidden) {
         const people = read.filter((row) => row['IsPersonAccount'] === true);

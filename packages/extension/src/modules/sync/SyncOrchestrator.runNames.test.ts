@@ -579,6 +579,8 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
 
     expect(did.filter((each) => each.startsWith('SELECT'))).toEqual([
       'SELECT Id, Prenom__c, LastName FROM Contact ORDER BY Id LIMIT 200001',
+      // The company its cases are about, which their texts may say.
+      `SELECT Id, Name FROM Account WHERE Id IN ('${fakeId('001', 1)}')`,
     ]);
     const { FirstName, LastName } = written.Contact[0];
     expect(FirstName).toBe(as('firstName', 'MARIE'));
@@ -1421,6 +1423,43 @@ describe('SyncOrchestrator, the people its records point at and it does not copy
     expect(written.CaseComment[0]).not.toHaveProperty('CommentBody');
     expect(result.anonymization?.namesInTexts).toMatchObject({
       unread: [{ objectApiName: 'Contact', code: 'RECORD_NOT_VISIBLE' }],
+      textsLeft: 2,
+    });
+    expect(result.status).toBe('partial');
+  });
+
+  it('writes the name their own record would have been given for a company it does not copy, a comment on its case too', async () => {
+    const source = pointing();
+    source.Case[0].Subject = 'Devis Atlas Partners, atlas en papier';
+    source.CaseComment[0].CommentBody = 'ATLAS PARTNERS rappelle.';
+    const { deps, written, did } = over({ source });
+
+    const result = await new SyncOrchestrator(deps).execute(config(CHOSEN.slice(1)));
+
+    const company = as('companyName', 'Atlas Partners');
+    expect(written.Case[0].Subject).toBe(`Devis ${company}, atlas en papier`);
+    expect(written.CaseComment[0].CommentBody).toBe(`${company} rappelle.`);
+    expect(written).not.toHaveProperty('Account');
+    expect(did.filter((each) => / FROM Account /.test(each))).toEqual([
+      `SELECT Id, Name FROM Account WHERE Id IN ('${ATLAS}')`,
+    ]);
+    expect(result.status).toBe('success');
+    expect(result.anonymization?.namesInTexts).toMatchObject({ companies: 1 });
+  });
+
+  it('leaves out the texts that may say a company the source did not give, one word among them', async () => {
+    const source = pointing();
+    source.Account = [];
+    source.Case[0].Subject = 'Atlas';
+    source.CaseComment[0].CommentBody = 'Rappel';
+    const { deps, written } = over({ source });
+
+    const result = await new SyncOrchestrator(deps).execute(config(CHOSEN.slice(1)));
+
+    expect(written.Case[0]).not.toHaveProperty('Subject');
+    expect(written.CaseComment[0]).not.toHaveProperty('CommentBody');
+    expect(result.anonymization?.namesInTexts).toMatchObject({
+      unread: [{ objectApiName: 'Account', code: 'RECORD_NOT_VISIBLE' }],
       textsLeft: 2,
     });
     expect(result.status).toBe('partial');

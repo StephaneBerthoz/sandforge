@@ -747,6 +747,88 @@ describe('the people the records of a sample point at', () => {
   });
 });
 
+describe('the companies the records point at and the run does not copy', () => {
+  const OPPORTUNITIES = 450;
+  const accountOf = (n: number): string => `001S${String(n).padStart(11, '0')}AAA`;
+  const FIELDS: Record<string, FieldInfo[]> = {
+    Opportunity: [field('Id'), field('Name'), field('AccountId', { referenceTo: ['Account'] })],
+    Account: [field('Id'), field('Name')],
+  };
+  const rowsAt = (at: number) =>
+    Array.from({ length: Math.min(200, OPPORTUNITIES - at) }, (_, n) => ({
+      Id: `006S${String(at + n).padStart(11, '0')}AAA`,
+      Name: `Company ${at + n} - 2027`,
+      AccountId: accountOf(at + n),
+    }));
+
+  /** A clone of opportunities, of a sample or not; every request it sends is kept, counts aside. */
+  function running(asked: string[], sampled: boolean, accounts = 10_000): NamesRead {
+    return {
+      copied: (object) => object === 'Opportunity',
+      describe: async (object) => FIELDS[object],
+      as: (object) => of(object, []),
+      pages: async function* pages(object, select) {
+        for (let at = 0; at < OPPORTUNITIES; at += 200) {
+          asked.push(`${select.join(', ')} of ${object}`);
+          yield rowsAt(at);
+        }
+      },
+      query: async (soql) => {
+        asked.push(soql);
+        if (!soql.includes('FROM Account')) return [];
+        return [...soql.matchAll(/'(\w+)'/g)].map(([, Id]) => ({
+          Id,
+          Name: `Company ${Number(Id.slice(4, 15))}`,
+        }));
+      },
+      prefixOf: async () => undefined,
+      perRequest: () => 200,
+      people: {
+        users: false,
+        whole: () => false,
+        held: (object) => object === 'OpportunityContactRole',
+        few: () => sampled,
+        count: async (soql) => (/ FROM Account$/.test(soql) ? accounts : 0),
+        as: (object, selected) => of(object, [...selected]),
+      },
+      stopped: () => false,
+    };
+  }
+
+  it.each([
+    ['a sample, before the first write', true, 3 + 3],
+    ['whole tables, with the rows that point at them', false, 3],
+  ])(
+    'are read by their ids, as many requests as announced: of %s',
+    async (_of, sampled, requests) => {
+      const asked: string[] = [];
+      const names = new NamesOfTheRun(anonymize);
+      const run = running(asked, sampled);
+
+      expect(await namesAheadRequests(new Map([['Opportunity', OPPORTUNITIES]]), run)).toBe(
+        requests,
+      );
+      expect(asked).toEqual([]);
+      await names.readAhead([{ objectApiName: 'Opportunity' }], run);
+      for (let at = 0; at < OPPORTUNITIES; at += 200) {
+        await names.parentsOf('Opportunity', rowsAt(at), FIELDS.Opportunity);
+      }
+
+      expect(asked).toHaveLength(requests);
+      expect(names.of(of('Opportunity', []), rowsAt(0))(7)?.companies).toEqual([
+        { original: 'Company 7', masked: `Name-${accountOf(7)}` },
+      ]);
+      expect(names.report().namesInTexts).toMatchObject({ companies: OPPORTUNITIES });
+    },
+  );
+
+  it('are announced in no more requests than the accounts there are', async () => {
+    const rows = new Map([['Opportunity', OPPORTUNITIES]]);
+    expect(await namesAheadRequests(rows, running([], false, 1))).toBe(1);
+    expect(await namesAheadRequests(rows, running([], false, 0))).toBe(0);
+  });
+});
+
 describe('the people a record an earlier run wrote points at', () => {
   const CASE = '500000000000001AAA';
   const COMMENT = { Id: '00a000000000001AAA', ParentId: CASE, CommentBody: 'Marie Dupont' };

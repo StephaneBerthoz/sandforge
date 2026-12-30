@@ -1,9 +1,10 @@
 /**
- * The people the records of a replay in the mode `everything` point at and
- * that it does not set up: the contact of a case, where the contacts were
- * left out of the replay or of the checkpoint. A text of the replay may say
- * their name all the same, which the names of the records replayed alone do
- * not find.
+ * The people and the companies the records of a replay in the mode
+ * `everything` point at and that it does not set up: the contact of a case,
+ * the account of an opportunity, where the contacts or the accounts were left
+ * out of the replay or of the checkpoint. A text of the replay may say their
+ * name all the same, which the names of the records replayed alone do not
+ * find.
  *
  * The checkpoint's own org is never asked: it may be gone. Whom a record
  * points at is read from the checkpoint, by its lookups and by the relations
@@ -43,7 +44,7 @@ const ACCOUNT = 'Account';
 const CONTACT = 'Contact';
 const USER = 'User';
 
-/** People of an object, with the fields their names are read from. */
+/** People of an object, or companies, with the fields their names are read from. */
 export interface ReplayPeopleNamed {
   objectApiName: string;
   selected: readonly string[];
@@ -55,7 +56,7 @@ export interface ReplayPeople {
   named: readonly ReplayPeopleNamed[];
   /** Whom each record replayed points at, by the first fifteen characters of its Id. */
   pointedAtBy: ReadonlyMap<string, readonly string[]>;
-  /** By object, how many of them neither the checkpoint nor the other org gave the name of. */
+  /** By object, how many of them, companies among them, neither the checkpoint nor the other org gave the name of. */
   notRead: ReadonlyArray<{ object: string; people: number }>;
   /** By object, how many of them the other org alone named, by the name they have there. */
   namedThere: ReadonlyArray<{ object: string; people: number }>;
@@ -83,7 +84,7 @@ export interface ReplayPeopleRead {
 const namedBy = (field: string): boolean =>
   field === 'FirstName' || field === 'LastName' || isOtherFirstNameField(field);
 
-/** The most people it names beside the records it sets up: as many names as a run holds. */
+/** The most people and companies it names beside the records it sets up: as many names as a run holds. */
 export const REPLAY_PEOPLE_MOST = RUN_NAMES_MOST - REPLAY_MAX_RECORDS;
 
 const isName = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
@@ -135,9 +136,9 @@ export async function peopleOfAReplay(
     }
   }
 
-  const { named, personAccounts } = await namesHeld(read, wanted, most);
+  const named = await namesHeld(read, wanted, most);
   const room = most - named.reduce((sum, { rows }) => sum + rows.length, 0);
-  const there = await namesThere(read, [...wanted.values()], personAccounts, room);
+  const there = await namesThere(read, [...wanted.values()], room);
   return {
     named: [...named, ...there.named],
     pointedAtBy,
@@ -162,18 +163,21 @@ function isSought(id: unknown, users: boolean): boolean {
   return objectApiName !== undefined && (users || objectApiName !== USER);
 }
 
-/**
- * The names the checkpoint holds of those wanted, each taken off as it is
- * found, and whether it holds a person account: an account nothing gives may
- * then be someone.
- */
+/** Companies, by the accounts they are. */
+const companiesNamed = (rows: readonly Row[]): ReplayPeopleNamed => ({
+  objectApiName: ACCOUNT,
+  selected: ['Name'],
+  rows,
+});
+
+/** The names the checkpoint holds of those wanted, each taken off as it is found. */
 async function namesHeld(
   { records, held }: Pick<ReplayPeopleRead, 'records' | 'held'>,
   wanted: Map<string, string>,
   most: number,
-): Promise<{ named: ReplayPeopleNamed[]; personAccounts: boolean }> {
+): Promise<ReplayPeopleNamed[]> {
   const named: ReplayPeopleNamed[] = [];
-  let personAccounts = false;
+  const companies: Row[] = [];
   let taken = 0;
   // The contacts before the accounts: one of a person account is that account.
   for (const objectApiName of [CONTACT, ...PEOPLE_OBJECTS.filter((name) => name !== CONTACT)]) {
@@ -183,16 +187,18 @@ async function namesHeld(
     for await (const row of records(objectApiName)) {
       const id = row['Id'];
       const isPerson = isPersonAccountRow({ ...row });
-      personAccounts ||= isPerson;
       if (!mayBeAnId(id) || !wanted.has(idKey(id))) continue;
       if (objectApiName === CONTACT && isPerson && mayBeAnId(row['AccountId'])) {
         wanted.delete(idKey(id));
         wanted.set(idKey(row['AccountId']), row['AccountId']);
         continue;
       }
-      // A company, and no one.
       if (objectApiName === ACCOUNT && !isPerson) {
+        // The company it is, unless the user it was taken as did not see its name.
+        if (taken >= most || !isName(row['Name'])) continue;
+        taken += 1;
         wanted.delete(idKey(id));
+        companies.push({ Id: id, Name: row['Name'] });
         continue;
       }
       const fields = Object.keys(row).filter(namedBy);
@@ -209,21 +215,21 @@ async function namesHeld(
     }
     if (rows.length > 0) named.push({ objectApiName, selected: [...selected], rows });
   }
-  return { named, personAccounts };
+  if (companies.length > 0) named.push(companiesNamed(companies));
+  return named;
 }
 
 /** The names the other org holds of those the checkpoint does not, and how many neither gave. */
 async function namesThere(
   read: ReplayPeopleRead,
   wanted: readonly string[],
-  personAccounts: boolean,
   room: number,
 ): Promise<Omit<ReplayPeople, 'pointedAtBy' | 'namedThere'>> {
   const named: ReplayPeopleNamed[] = [];
   const notRead = new Map<string, number>();
   let requests = 0;
   const miss = (objectApiName: string, people: number): void => {
-    if (people === 0 || (objectApiName === ACCOUNT && !personAccounts)) return;
+    if (people === 0) return;
     notRead.set(objectApiName, (notRead.get(objectApiName) ?? 0) + people);
   };
   /** By the key of a user there, the ids the checkpoint names them by. */
@@ -252,6 +258,14 @@ async function namesThere(
                 )
               : rows,
         });
+      },
+      companies: {
+        take: (rows) => {
+          taken += rows.length;
+          named.push(companiesNamed(rows));
+        },
+        room: () => Infinity,
+        leftOut: () => undefined,
       },
       room: () => Infinity,
       leftOut: () => undefined,

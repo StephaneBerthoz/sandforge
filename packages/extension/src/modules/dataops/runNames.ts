@@ -575,6 +575,11 @@ export class RunNames {
     return this.companies.size;
   }
 
+  /** How many more companies it takes. */
+  get companiesRoom(): number {
+    return Math.max(0, this.most - this.companies.size);
+  }
+
   /** How many more people it takes. */
   get room(): number {
     return Math.max(0, this.most - this.kept);

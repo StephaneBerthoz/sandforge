@@ -1460,6 +1460,85 @@ describe('a clone in the mode everything, the people its records point at', () =
     },
   );
 
+  /** The org, a case and its comment about the account left out. */
+  const aboutACompany = (): Org => {
+    const source = pointing();
+    source.Case.rows[0]['Subject'] = 'Devis Atlas Partners, atlas relié';
+    source.CaseComment.rows = [
+      { Id: id('00a', 1), ParentId: CASE, CommentBody: 'ATLAS PARTNERS rappelle, pas Acme.' },
+    ];
+    return source;
+  };
+  const WITHOUT_ACCOUNTS = [...LEFT_OUT, 'Account'];
+
+  it.each(WAYS)(
+    'writes one made-up name for the company of an account left out, in the texts tied to it, read %s',
+    async (_way, how) => {
+      const ran = await clone('everything', how, {
+        source: aboutACompany(),
+        leftOut: WITHOUT_ACCOUNTS,
+      });
+      const { copies, summary, timeline } = ran;
+      const made = /^Devis (.+), atlas relié$/.exec(String(copies.get(CASE)!['Subject']))?.[1];
+
+      expect(made).toMatch(/^(?!Atlas)\S/);
+      expect(copies.get(id('00a', 1))!['CommentBody']).toBe(`${made} rappelle, pas Acme.`);
+      expect(copies.has(ATLAS)).toBe(false);
+      // Its contacts' account and its case's, each asked for once.
+      const accounts = timeline.filter((soql) => / FROM Account /.test(soql));
+      for (const soql of accounts)
+        expect(soql).toMatch(/^SELECT Id, Name FROM Account WHERE Id IN/);
+      expect(accounts.flatMap((soql) => soql.match(/'\w+'/g)).sort()).toEqual([
+        `'${id('001', 1)}'`,
+        `'${ATLAS}'`,
+      ]);
+      expect(summary.namesInTexts).toMatchObject({ companies: 2 });
+      expect(finishedRunStatus(summary)).toBe('success');
+    },
+  );
+
+  it.each(WAYS)(
+    'says an account the source does not show, the company of which a text may name, read %s',
+    async (_way, how) => {
+      const source = aboutACompany();
+      source.Account.rows = source.Account.rows.filter(({ Id }) => Id !== ATLAS);
+      const { summary } = await clone('everything', how, { source, leftOut: WITHOUT_ACCOUNTS });
+
+      expect(summary.namesInTexts?.unread).toEqual([
+        { objectApiName: 'Account', code: 'RECORD_NOT_VISIBLE' },
+      ]);
+      expect(finishedRunStatus(summary)).toBe('partial');
+    },
+  );
+
+  it('asks for no account it copies whole, nor for any whose name it is told to write as read', async () => {
+    const byIds = async (how: Parameters<typeof clone>[2]): Promise<string[]> =>
+      (await clone('everything', {}, how)).timeline.filter((soql) =>
+        / FROM Account WHERE Id IN /.test(soql),
+      );
+    const source = aboutACompany();
+    // One the source shows to no one: known whole, the table says so.
+    source.Case.rows[0]['AccountId'] = id('001', 9);
+
+    expect(await byIds({ source, leftOut: LEFT_OUT })).toEqual([]);
+    expect(await byIds({ source, leftOut: LEFT_OUT, unticked: ['Name'] })).toEqual([]);
+  });
+
+  it('takes the company of the case an earlier run wrote for the comment it left to write', async () => {
+    const source = aboutACompany();
+    const at = { source, leftOut: WITHOUT_ACCOUNTS };
+    const first = await clone('everything', { stream: { pageSize: 1 } }, at);
+    const second = await clone(
+      'everything',
+      { stream: { pageSize: 1 }, writtenBefore: allButTheComments(first) },
+      at,
+    );
+
+    const body = String(second.copies.get(id('00a', 1))!['CommentBody']);
+    expect([...second.copies.keys()]).toEqual([id('00a', 1)]);
+    expect(body).toMatch(/^(?!ATLAS).+ rappelle, pas Acme\.$/i);
+  });
+
   it.each<[string, ExecuteOptions, ExecuteOptions?]>([
     [
       'of the whole org, taken up',

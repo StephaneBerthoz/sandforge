@@ -504,7 +504,11 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
     // Two for the names; then the lookups of each object at people, and the
     // relations of the accounts and the cases: every contact they name is of the run.
     expect(result.namesInTexts).toEqual({ people: 2, companies: 2, requests: statements.length });
-    expect(statements.filter((soql) => / FROM Contact ORDER BY /.test(soql))).toHaveLength(1);
+    expect(statements.filter((soql) => / FROM Contact ORDER BY /.test(soql))).toEqual([
+      'SELECT Id, FirstName, LastName FROM Contact ORDER BY Id LIMIT 2',
+      // The accounts it copies are the first of theirs: not every contact's among them.
+      'SELECT Id, AccountId FROM Contact ORDER BY Id LIMIT 2',
+    ]);
     expect(statements.some((soql) => / FROM Contact WHERE Id IN /.test(soql))).toBe(false);
     expect(autopilotRunStatus(result)).toBe('success');
     expect(JSON.stringify([result.shortTexts, result.namesInTexts])).not.toMatch(/Doe|Orange|Rose/);
@@ -554,6 +558,34 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
     expect(order.lastIndexOf('ask the source')).toBeLessThan(order.indexOf('write Account'));
     expect(autopilotRunStatus(result)).toBe('success');
   });
+
+  it.each<[string, readonly string[][], Record<string, number>]>([
+    ['its plan leaves out', [['Contact'], ['Case']], {}],
+    ['past the first it copies', [['Account'], ['Contact'], ['Case']], { Account: 1 }],
+  ])(
+    'gives the company of an account %s a made-up name in the texts tied to it',
+    async (_, waves, counts) => {
+      const rows = structuredClone(ROWS);
+      rows['Contact'][1]['Title'] = 'Buyer at Northwind Traders';
+      rows['Case'][1]['Subject'] = 'Northwind Traders called about Orange';
+      const { result, sent, statements } = await run({
+        waves,
+        rows,
+        counts,
+        options: { describeSource: async (name) => FIELDS[name] ?? [] },
+      });
+      const title = String(sent['Contact'][1]['Title']);
+
+      expect(title).toMatch(/^Buyer at (?!Northwind)\S.*$/);
+      const company = title.slice('Buyer at '.length);
+      expect(sent['Case'][1]['Subject']).toBe(`${company} called about Orange`);
+      expect(sent['Contact'][0]['Title']).not.toContain('Orange');
+      expect(
+        statements.filter((soql) => / FROM Account WHERE Id IN /.test(soql)).length,
+      ).toBeLessThanOrEqual(1);
+      expect(autopilotRunStatus(result)).toBe('success');
+    },
+  );
 
   it('reads by id the names of the parents it reads by id', async () => {
     const { statements, sent } = await run({

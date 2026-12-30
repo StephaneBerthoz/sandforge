@@ -14,8 +14,9 @@
  * with. Any other name held whole is taken as its record is read, and so are
  * those of a parent fetched from outside the graph.
  *
- * And the people the records point at that the run does not copy, or copies
- * otherwise: the contact of a case cloned without its contacts
+ * And the people and the companies the records point at that the run does not
+ * copy, or copies otherwise: the contact of a case cloned without its
+ * contacts, the account of an opportunity cloned without its account
  * (`PeoplePointedAt`).
  *
  * Nothing of a name leaves it: what it reports is counts, objects and codes.
@@ -47,6 +48,7 @@ import {
   countedForThePeopleOf,
   countsOfPeople,
   peopleReachedFrom,
+  requestsForTheCompaniesOf,
   requestsForThePeopleOf,
   type PeopleRead,
 } from '../dataops/peoplePointedAt.js';
@@ -65,6 +67,8 @@ import type {
 } from './ForgeAnonymizer.js';
 import type { FieldInfo } from './ForgeExecutor.js';
 import { writtenFieldFacts } from './uniquePersonalFields.js';
+
+const ACCOUNT = 'Account';
 
 /** A record as the source holds it. */
 type SourceRow = Readonly<Record<string, unknown>>;
@@ -422,8 +426,8 @@ async function knownOf(
 /**
  * The columns of an object's records that say of whom a text may speak, read
  * by their ids: the names they hold, unless they were read ahead, and their
- * lookups at the objects that hold a company, and at the people nobody read
- * (`sought`). Undefined where that is nothing.
+ * lookups at the objects that hold a company, and at the people and the
+ * companies nobody read (`sought`). Undefined where that is nothing.
  */
 function parentColumnsOf(
   object: Known,
@@ -444,6 +448,13 @@ function parentColumnsOf(
     ).map(({ field }) => field),
   ];
   return columns.length > 0 ? ['Id', ...new Set(columns)] : undefined;
+}
+
+/** The objects some of whose people, or whose companies, are not known yet. */
+function soughtBy(
+  people: Pick<PeoplePointedAt, 'stillAsked' | 'companiesStillAsked'>,
+): ReadonlySet<string> {
+  return people.companiesStillAsked ? new Set([...people.stillAsked, ACCOUNT]) : people.stillAsked;
 }
 
 /** Nobody to look for. */
@@ -662,6 +673,12 @@ export class NamesOfTheRun {
         query,
         stopped,
         // Of an object the run copies, as it writes its records.
+        companies: {
+          take: (rows, described) =>
+            this.take(this.objects.get(ACCOUNT)?.as ?? as(ACCOUNT, ['Name'], described), rows),
+          room: () => this.names.companiesRoom,
+          leftOut: () => this.names.leftOut({ whole: [], company: 'Name' }),
+        },
         take: ({ objectApiName, selected, unselected, described }, rows) =>
           this.take(
             this.objects.get(objectApiName)?.as ?? {
@@ -685,7 +702,7 @@ export class NamesOfTheRun {
     const object = this.objects.get(objectApiName);
     // A sample read whom its records point at by the ids of all of them, those written before too.
     const sampled = run.people?.few?.(objectApiName) === true;
-    const sought = (!sampled && this.people?.stillAsked) || NOBODY;
+    const sought = (!sampled && this.people && soughtBy(this.people)) || NOBODY;
     const select = object && parentColumnsOf(object, this.objects, this.ahead, sought)?.join(', ');
     if (!select) return undefined;
     const from = `${select} FROM ${assertSoqlIdentifier(objectApiName)}`;
@@ -705,6 +722,7 @@ export class NamesOfTheRun {
   private know(objectApiName: string, object: Known): void {
     this.objects.set(objectApiName, object);
     if (!object.names.person) this.people?.holdWhole(objectApiName);
+    if (objectApiName === ACCOUNT && !object.names.company) this.people?.holdEveryCompany();
   }
 
   /** Keep, for the run to say, an object the source refused a read of. */
@@ -742,10 +760,15 @@ export class NamesOfTheRun {
     await this.people?.readFor(objectApiName, fields, sources);
   }
 
-  /** Take the rows of an object an earlier run wrote, read again to link to: no text of theirs is. */
-  written(objectApiName: string, sources: readonly SourceRow[]): void {
+  /**
+   * Take the rows of an object an earlier run wrote, read again to link to:
+   * no text of theirs is, and one this run writes may say whom they point at,
+   * the comment on a case.
+   */
+  async written(objectApiName: string, sources: readonly SourceRow[]): Promise<void> {
     const object = this.objects.get(objectApiName);
     if (!object || sources.length === 0) return;
+    await this.people?.readFor(objectApiName, object.fields, sources);
     this.take(object.as, sources);
     this.note(sources);
   }
@@ -776,10 +799,11 @@ export class NamesOfTheRun {
         this.people?.holdTable(objectApiName);
       }
     }
-    for (const objectApiName of this.objects.keys()) this.note(read.get(objectApiName)!.records);
     for (const [objectApiName, { fields }] of this.objects) {
       await this.people?.readFor(objectApiName, fields, read.get(objectApiName)!.records);
     }
+    // Once every company is known: a comment names the account of its case.
+    for (const objectApiName of this.objects.keys()) this.note(read.get(objectApiName)!.records);
   }
 
   /**
@@ -844,7 +868,7 @@ export class NamesOfTheRun {
   private async readPeopleAhead(run: NamesRead): Promise<void> {
     const { people } = this;
     if (!people || !run.people) return;
-    const sampled = sampledAtPeople(this.objects, run.people, people.stillAsked);
+    const sampled = sampledAtPeople(this.objects, run.people, soughtBy(people));
     if (sampled) {
       for (const { objectApiName, fields, select } of sampled) {
         try {
@@ -988,14 +1012,45 @@ class CountedTies {
   /** Whether the source did not count the rows that tie people to records the run reads. */
   missed = false;
 
+  /** How many accounts the source holds, once asked. */
+  private accounts: Promise<number | undefined> | undefined;
+
   constructor(private readonly run: Pick<NamesRead, 'people' | 'stopped'>) {}
 
-  /** What {@link requestsForThePeopleOf} says of `rows` records, by what the source holds. */
+  /** What {@link requestsForTheCompaniesOf} says of `rows` records, by how many accounts there are. */
+  async forCompanies(
+    fields: readonly FieldInfo[],
+    rows: number,
+    perRead?: number,
+  ): Promise<number> {
+    const { people, stopped } = this.run;
+    if (!people) return 0;
+    const most = requestsForTheCompaniesOf(fields, rows, undefined, perRead);
+    // No count makes it less than one.
+    if (most < 2) return most;
+    this.accounts ??= (async () => {
+      const { count } = people;
+      if (!count) return undefined;
+      return askedAgain(() => count(`SELECT COUNT() FROM ${ACCOUNT}`), stopped).catch(
+        (): undefined => undefined,
+      );
+    })();
+    return requestsForTheCompaniesOf(fields, rows, await this.accounts, perRead);
+  }
+
+  /**
+   * What {@link requestsForThePeopleOf} says of `rows` records, by what the
+   * source holds, and the companies they point at with them.
+   *
+   * @param companies - Whether some companies are not known: an account asked
+   *   for who it is says in the same answer which company it is.
+   */
   async requestsFor(
     objectApiName: string,
     fields: readonly FieldInfo[],
     rows: number,
     known: ReadonlySet<string>,
+    companies: boolean,
     perRead?: number,
   ): Promise<number> {
     const { people, stopped } = this.run;
@@ -1008,14 +1063,10 @@ class CountedTies {
       this.counted.set(name, records);
     }
     this.missed ||= sought.relations.some((name) => !this.counted.has(name));
-    return requestsForThePeopleOf(
-      objectApiName,
-      fields,
-      rows,
-      people,
-      known,
-      this.counted,
-      perRead,
+    const apart = companies && (known.has(ACCOUNT) || this.counted.get(ACCOUNT) === 0);
+    return (
+      requestsForThePeopleOf(objectApiName, fields, rows, people, known, this.counted, perRead) +
+      (apart ? await this.forCompanies(fields, rows, perRead) : 0)
     );
   }
 }
@@ -1026,8 +1077,10 @@ class CountedTies {
  * them: added to `from` where they are read in their whole table, told in
  * `kept` where they are too many to be, read by the ids of the records then:
  * what `counted` holds of the source, the rows that tie people to records among
- * them, bounds those. And the objects of which the records may still point at
- * someone it did not read.
+ * them, bounds those. The companies they point at are read by their ids
+ * whatever the tables hold, but where the run copies every account. And the
+ * objects of which the records may still point at someone it did not read,
+ * and whether they may at a company.
  */
 async function peopleAhead(
   rows: ReadonlyMap<string, number>,
@@ -1036,26 +1089,34 @@ async function peopleAhead(
   kept: KeptAhead,
   from: NamesAhead['from'],
   counted: CountedTies,
-): Promise<{ requests: number; sought: ReadonlySet<string> }> {
+): Promise<{ requests: number; sought: ReadonlySet<string>; companies: boolean }> {
   const { people } = run;
-  if (!people) return { requests: 0, sought: NOBODY };
+  if (!people) return { requests: 0, sought: NOBODY, companies: false };
   const known = new Set(
     [...objects].flatMap(([objectApiName, { names }]) =>
       !names.person || (people.whole(objectApiName) && !kept.past.people) ? [objectApiName] : [],
     ),
   );
+  const accounts = objects.get(ACCOUNT);
+  const companies =
+    !kept.past.companies &&
+    (accounts === undefined || (accounts.names.company !== undefined && !people.whole(ACCOUNT)));
   const rowsOf = (objectApiName: string): number => rows.get(objectApiName) ?? 0;
-  const byTheirRecords = async (): Promise<number> => {
+  const byTheirRecords = async (whom: 'everyone' | 'companies'): Promise<number> => {
     let requests = 0;
     for (const [objectApiName, { fields }] of objects) {
-      requests += await counted.requestsFor(objectApiName, fields, rowsOf(objectApiName), known);
+      const read = rowsOf(objectApiName);
+      requests +=
+        whom === 'everyone'
+          ? await counted.requestsFor(objectApiName, fields, read, known, companies)
+          : await counted.forCompanies(fields, read);
     }
     return requests;
   };
   const sampled = sampledAtPeople(
     objects,
     people,
-    new Set(PEOPLE_OBJECTS.filter((name) => !known.has(name))),
+    new Set(PEOPLE_OBJECTS.filter((name) => !known.has(name) || (name === ACCOUNT && companies))),
   );
   if (sampled) {
     let requests = 0;
@@ -1064,9 +1125,9 @@ async function peopleAhead(
       if (read === 0) continue;
       const per = Math.max(1, run.perRequest(objectApiName, select));
       requests += Math.ceil(read / per);
-      requests += await counted.requestsFor(objectApiName, fields, read, known, per);
+      requests += await counted.requestsFor(objectApiName, fields, read, known, companies, per);
     }
-    return { requests, sought: NOBODY };
+    return { requests, sought: NOBODY, companies: false };
   }
   const tables = new PeoplePointedAt<FieldInfo>({
     ...people,
@@ -1099,8 +1160,9 @@ async function peopleAhead(
     known.add(objectApiName);
     tables.holdWhole(objectApiName);
   }
-  if (tooMany) requests += await byTheirRecords();
-  return { requests, sought: tables.stillAsked };
+  if (tooMany) requests += await byTheirRecords('everyone');
+  else if (companies) requests += await byTheirRecords('companies');
+  return { requests, sought: tables.stillAsked, companies };
 }
 
 /** What reading the names ahead comes to, and the objects of the run. */
@@ -1109,7 +1171,9 @@ async function aheadOf(
   run: NamesRead,
   counted: CountedTies,
   personAccounts: ReadonlyMap<string, number> = new Map(),
-): Promise<NamesAhead & { objects: Map<string, Known>; sought: ReadonlySet<string> }> {
+): Promise<
+  NamesAhead & { objects: Map<string, Known>; sought: ReadonlySet<string>; companies: boolean }
+> {
   const objects = new Map<string, Known>();
   const from: NamesAhead['from'] = [];
   const kept = new KeptAhead();
@@ -1140,11 +1204,16 @@ async function aheadOf(
     const per = Math.max(1, run.perRequest(objectApiName, select));
     requests += Math.max(1, Math.ceil(Math.min(count, records + 1) / per));
   }
-  const { requests: ofPeople, sought } = await peopleAhead(rows, run, objects, kept, from, counted);
+  const {
+    requests: ofPeople,
+    sought,
+    companies,
+  } = await peopleAhead(rows, run, objects, kept, from, counted);
   const { past } = kept;
   return {
     objects,
     sought,
+    companies,
     from,
     requests: requests + ofPeople,
     ...(counted.missed ? { tiedNotCounted: true as const } : {}),
@@ -1195,16 +1264,17 @@ export async function namesAheadRequests(
   run: NamesRead,
 ): Promise<number> {
   const counted = new CountedTies(run);
-  const { objects, sought, requests: ahead } = await aheadOf(rows, run, counted);
+  const { objects, sought, companies, requests: ahead } = await aheadOf(rows, run, counted);
   let requests = ahead;
   const { writtenBefore, people } = run;
   if (!writtenBefore) return requests;
   const known = new Set(PEOPLE_OBJECTS.filter((name) => !sought.has(name)));
+  const asked = companies ? new Set([...sought, ACCOUNT]) : sought;
   for (const [objectApiName, { fields }] of objects) {
     const parents = new Set(
       lookupsAt(fields, (name) => {
         const parent = objects.get(name);
-        return parent !== undefined && parentColumnsOf(parent, objects, true, sought) !== undefined;
+        return parent !== undefined && parentColumnsOf(parent, objects, true, asked) !== undefined;
       }).flatMap((lookup) => lookup.objects),
     );
     for (const parent of parents) {
@@ -1212,7 +1282,7 @@ export async function namesAheadRequests(
       requests += Math.ceil(most / RECORDS_PER_CALL);
       if (!people) continue;
       const { fields: ofParent } = objects.get(parent)!;
-      requests += await counted.requestsFor(parent, ofParent, most, known);
+      requests += await counted.requestsFor(parent, ofParent, most, known, companies);
     }
   }
   return requests;

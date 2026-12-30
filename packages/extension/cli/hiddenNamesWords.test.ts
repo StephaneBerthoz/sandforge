@@ -72,7 +72,7 @@ describe('the names of people hidden from a run', () => {
         'DEV2',
       ),
     ).toEqual([
-      'people its records point at whose name neither the checkpoint nor DEV2 gives: 3 of ' +
+      'people and companies its records point at whose name neither the checkpoint nor DEV2 gives: 3 of ' +
         'Contact, 1 of User: a text may still say them. Replay a checkpoint that holds their ' +
         'records, or read these texts again once replayed',
     ]);
@@ -90,7 +90,7 @@ describe('the names of people hidden from a run', () => {
         'DEV2',
       ),
     ).toEqual([
-      'people its records point at whose name DEV2 alone gives: 3 of Contact, 1 of User: the ' +
+      'people and companies its records point at whose name DEV2 alone gives: 3 of Contact, 1 of User: the ' +
         'texts are read for the name they have there, which may be made up, as in a sandbox ' +
         'masked before, or changed since: a text may still say the real one. Replay a checkpoint ' +
         'that holds their records, or read these texts again once replayed',

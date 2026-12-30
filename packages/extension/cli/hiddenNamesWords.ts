@@ -81,8 +81,8 @@ export function hiddenFromAReplayLines(
 }
 
 /**
- * Whom the records of a replay in the mode `everything` point at and whose
- * name nothing gave it, by object: said once, with what to do of it.
+ * Whom the records of a replay in the mode `everything` point at, people and
+ * companies, and whose name nothing gave it, by object: said once, with what to do of it.
  *
  * @param target - The other org, as the command names it.
  */
@@ -92,7 +92,7 @@ export function peopleNotReadByAReplayLines(
 ): string[] {
   if (people === undefined || people.length === 0) return [];
   return [
-    `people its records point at whose name neither the checkpoint nor ${target} gives: ` +
+    `people and companies its records point at whose name neither the checkpoint nor ${target} gives: ` +
       `${people.map((each) => `${each.people} of ${each.object}`).join(', ')}: a text may still ` +
       'say them. Replay a checkpoint that holds their records, or read these texts again once ' +
       'replayed',
@@ -111,7 +111,7 @@ export function peopleNamedByTheTargetLines(
 ): string[] {
   if (people === undefined || people.length === 0) return [];
   return [
-    `people its records point at whose name ${target} alone gives: ` +
+    `people and companies its records point at whose name ${target} alone gives: ` +
       `${people.map((each) => `${each.people} of ${each.object}`).join(', ')}: the texts are ` +
       'read for the name they have there, which may be made up, as in a sandbox masked before, ' +
       'or changed since: a text may still say the real one. Replay a checkpoint that holds ' +

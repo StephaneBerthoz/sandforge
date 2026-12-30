@@ -84,7 +84,7 @@ describe('the masking of checkpoint_replay', () => {
       replay: { masked: { fields: [], peopleNotRead: [{ object: 'Contact', people: 3 }] } },
     };
     expect(replayMaskingLines({ dryRun: true }, 0, unread).slice(1)).toEqual([
-      'People its records point at whose name neither the checkpoint nor DEV2 gives: 3 of ' +
+      'People and companies its records point at whose name neither the checkpoint nor DEV2 gives: 3 of ' +
         'Contact: a text may still say them. Replay a checkpoint that holds their records, or ' +
         'read these texts again once replayed.',
     ]);
@@ -96,7 +96,7 @@ describe('the masking of checkpoint_replay', () => {
     };
     const [said, ...others] = replayMaskingLines({ dryRun: false }, 0, guessed).slice(1);
     expect(said).toMatch(
-      /^People its records point at whose name DEV2 alone gives: 1 of Contact: .+ a text may still say the real one\./,
+      /^People and companies its records point at whose name DEV2 alone gives: 1 of Contact: .+ a text may still say the real one\./,
     );
     expect(others).toEqual([]);
   });
