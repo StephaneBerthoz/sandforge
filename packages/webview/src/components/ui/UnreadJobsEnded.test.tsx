@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import '../../i18n';
+import { nextScreenTakesTheKeyboard, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { UnreadJobsEnded } from './UnreadJobsEnded';
 
 const JOBS = ['750000000000001AAA', '750000000000002AAA'];
@@ -16,6 +17,15 @@ describe('UnreadJobsEnded', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /ended.*restore/i }));
     expect(onEnded).toHaveBeenCalledWith(JOBS);
+  });
+
+  it('hands the keyboard of its button, which goes as the act starts, to the line that says it is under way', () => {
+    const { unmount } = render(
+      <UnreadJobsEnded jobs={JOBS} orgName="DEV" act="restore" onEnded={vi.fn()} />,
+    );
+    pressFromTheKeyboard(screen.getByTestId('unread-jobs-ended'));
+    unmount();
+    expect(nextScreenTakesTheKeyboard()).toBe(true);
   });
 
   it('says before the button what its page says of what the job wrote', () => {
