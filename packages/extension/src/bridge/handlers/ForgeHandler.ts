@@ -125,6 +125,7 @@ import { queryWithFieldsFallback } from '../../core/common/soqlQueryHelper.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
+import { throttle } from '../../core/common/throttle.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
 import { SchemaCache } from '../../core/metadata/SchemaCache.js';
 import {
@@ -1095,50 +1096,6 @@ const SAMPLE_SIMULATIONS_KEPT = 16;
 function auditFitOf(audit: Pick<ForgeRunAudit, 'fit'>): { fit?: AuditFit } {
   const fit = audit.fit();
   return fit ? { fit } : {};
-}
-
-/**
- * Throttle a function to at most one call per `delayMs`. Subsequent calls
- * coalesce — only the *latest* arguments are forwarded on the next tick.
- * Returned function exposes `.flush()` to emit the pending event immediately
- * (for terminal events that must not be dropped).
- */
-function throttle<T extends (...args: never[]) => void>(
-  fn: T,
-  delayMs: number,
-): T & { flush: () => void } {
-  let lastEmit = 0;
-  let pending: Parameters<T> | null = null;
-  let timer: NodeJS.Timeout | null = null;
-  const emit = (args: Parameters<T>): void => {
-    fn(...args);
-    lastEmit = Date.now();
-    pending = null;
-  };
-  const wrapped = ((...args: Parameters<T>): void => {
-    pending = args;
-    const wait = delayMs - (Date.now() - lastEmit);
-    if (wait <= 0) {
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
-      }
-      emit(args);
-    } else if (!timer) {
-      timer = setTimeout(() => {
-        timer = null;
-        if (pending) emit(pending);
-      }, wait);
-    }
-  }) as T & { flush: () => void };
-  wrapped.flush = (): void => {
-    if (timer) {
-      clearTimeout(timer);
-      timer = null;
-    }
-    if (pending) emit(pending);
-  };
-  return wrapped;
 }
 
 /** What a run has found an object to hold, as its progress events say it. */
