@@ -7265,6 +7265,7 @@
       "lead": "Die vor diesem Teil des Laufs geschriebenen Datensätze enthalten diese personenbezogenen Felder so, wie die Quelle sie enthält:",
       "leadUnsure": "Die vor diesem Teil des Laufs geschriebenen Datensätze enthalten diese personenbezogenen Felder möglicherweise so, wie die Quelle sie enthält:",
       "notRead": "seine Felder konnten nicht gelesen werden",
+      "othersNotRead": "seine übrigen Felder konnten nicht gelesen werden",
       "mayBeUnticked": "Einige davon wurden möglicherweise für jenen Teil abgewählt, der nicht festgehalten hat, wer sie ausgelassen hat.",
       "putRight": "Dieser Teil hat sie anonymisiert. Um jene Datensätze zu korrigieren, entfernen Sie sie über den Verlauf und klonen Sie erneut, oder maskieren Sie sie in DataOps."
     },

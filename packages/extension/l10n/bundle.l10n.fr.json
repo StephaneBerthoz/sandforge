@@ -135,6 +135,7 @@
   "The records already written hold these personal fields as the source does:": "Les enregistrements déjà écrits gardent ces champs personnels tels que la source les contient :",
   "The records already written may hold these personal fields as the source does:": "Les enregistrements déjà écrits peuvent garder ces champs personnels tels que la source les contient :",
   "• {0}: its fields could not be read": "• {0} : ses champs n'ont pas pu être lus",
+  "{0}; its other fields could not be read": "{0} ; ses autres champs n'ont pas pu être lus",
   "• {0}: {1} and {2} more": "• {0} : {1} et {2} de plus",
   "Some of them may have been unticked for the run that wrote those records: it did not keep who left them.": "Certains ont pu être décochés pour l'exécution qui a écrit ces enregistrements : elle n'a pas gardé qui les avait laissés.",
   "This run anonymizes them in what it still has to write. To put those records right, delete them from the history of Forge once it ends and clone again, or mask them in DataOps.": "Cette exécution les anonymise dans ce qu'il lui reste à écrire. Pour corriger ces enregistrements, supprimez-les depuis l'historique de Forge une fois l'exécution terminée puis relancez le clonage, ou masquez-les dans DataOps.",

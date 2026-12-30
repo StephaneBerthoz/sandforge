@@ -2876,8 +2876,10 @@ export interface ForgeFieldNotWritten {
  * that takes it up anonymizes.
  */
 export interface ForgeCopiedAsRead {
-  /** Per object it wrote, the personal fields it did not anonymize; no field of one whose fields could not be read. */
+  /** Per object it wrote, the personal fields it did not anonymize. */
   objects: ForgeFieldsAnonymized[];
+  /** Of these objects, those whose fields could not be read again: others of them may have been copied too. */
+  notRead?: string[];
   /** Its journal alone says what it wrote, not what it anonymized: it may have anonymized some of them. */
   unsure?: true;
   /** Someone may have unticked some of them for it: it did not keep who left them. */

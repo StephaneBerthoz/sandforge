@@ -1512,7 +1512,12 @@ const FIELDS_IN_A_QUESTION = 8;
  * Of a run that takes another up, what the records already written hold of
  * the personal fields it anonymizes, and how to put them right.
  */
-function copiedAsReadLines({ objects, unsure, mayBeUnticked }: ForgeCopiedAsRead): string[] {
+function copiedAsReadLines({
+  objects,
+  notRead,
+  unsure,
+  mayBeUnticked,
+}: ForgeCopiedAsRead): string[] {
   const lines = [
     unsure
       ? vscode.l10n.t(
@@ -1523,12 +1528,18 @@ function copiedAsReadLines({ objects, unsure, mayBeUnticked }: ForgeCopiedAsRead
   for (const { objectApiName, fields } of objects.slice(0, LISTED_IN_A_QUESTION)) {
     const named = fields.slice(0, FIELDS_IN_A_QUESTION).join(', ');
     const more = fields.length - FIELDS_IN_A_QUESTION;
+    if (fields.length === 0) {
+      lines.push(vscode.l10n.t('• {0}: its fields could not be read', objectApiName));
+      continue;
+    }
+    const line =
+      more > 0
+        ? vscode.l10n.t('• {0}: {1} and {2} more', objectApiName, named, more)
+        : `• ${objectApiName}: ${named}`;
     lines.push(
-      fields.length === 0
-        ? vscode.l10n.t('• {0}: its fields could not be read', objectApiName)
-        : more > 0
-          ? vscode.l10n.t('• {0}: {1} and {2} more', objectApiName, named, more)
-          : `• ${objectApiName}: ${named}`,
+      notRead?.includes(objectApiName)
+        ? vscode.l10n.t('{0}; its other fields could not be read', line)
+        : line,
     );
   }
   if (objects.length > LISTED_IN_A_QUESTION) {

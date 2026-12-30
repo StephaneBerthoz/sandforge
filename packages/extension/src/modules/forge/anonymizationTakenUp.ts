@@ -174,11 +174,14 @@ export async function anonymizationTakenUp(
   const read = await personalFieldsReadAgain(graph, config, reads, signal);
   const kept = selectionTakenUp(graph, read.graph, config);
   const objects = line.flatMap((run) => copiedAsReadBy(run, kept.graph, config, read.notRead));
+  const merged = byObject(objects);
+  const notRead = merged.map((object) => object.objectApiName).filter((o) => read.notRead.has(o));
   const copied: ForgeCopiedAsRead | undefined =
     objects.length === 0
       ? undefined
       : {
-          objects: byObject(objects),
+          objects: merged,
+          ...(notRead.length > 0 ? { notRead } : {}),
           ...(objects.some((object) => object.unsure) ? { unsure: true as const } : {}),
           ...(kept.mayBeUnticked(objects) ? { mayBeUnticked: true as const } : {}),
         };
@@ -298,7 +301,9 @@ function selectionTakenUp(
 
 /**
  * Per object `run` still has records of in the target, the fields `graph`
- * anonymizes and it did not; `unsure` when its journal alone says what it wrote.
+ * anonymizes and it did not; `unsure` when its journal alone says what it
+ * wrote. An object of `notRead` is always one of them, whatever `run`
+ * anonymized on it: which other fields it copied is known of no graph.
  */
 function copiedAsReadBy(
   run: ForgeExecutionResult,
@@ -311,13 +316,14 @@ function copiedAsReadBy(
     const node = taken.get(objectApiName);
     if (!node) return [];
     const anonymized = anonymizedBy(run, objectApiName);
-    if (!anonymized) return [];
-    const out = new Set([...anonymized, ...(config.fieldExclusions?.[objectApiName] ?? [])]);
+    const out = new Set([
+      ...(anonymized ?? node.anonymizeFields),
+      ...(config.fieldExclusions?.[objectApiName] ?? []),
+    ]);
     const fields = node.anonymizeFields.filter(
       (field) => !out.has(field) && node.piiFieldFacts?.[field]?.computed !== true,
     );
-    const unknown = notRead.has(objectApiName) && anonymized.length === 0;
-    if (fields.length === 0 && !unknown) return [];
+    if (fields.length === 0 && !notRead.has(objectApiName)) return [];
     return [
       { objectApiName, fields, ...(run.anonymizedAsWritten ? {} : { unsure: true as const }) },
     ];

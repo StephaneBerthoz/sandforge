@@ -28,7 +28,11 @@ export const CopiedAsReadBefore: React.FC<CopiedAsReadBeforeProps> = ({ copied }
             <span className="font-mono">{objectApiName}</span>
             {': '}
             {fields.length > 0 ? (
-              <span className="font-mono">{fields.join(', ')}</span>
+              <>
+                <span className="font-mono">{fields.join(', ')}</span>
+                {copied.notRead?.includes(objectApiName) &&
+                  `; ${t('forgeRun.copiedBefore.othersNotRead')}`}
+              </>
             ) : (
               t('forgeRun.copiedBefore.notRead')
             )}

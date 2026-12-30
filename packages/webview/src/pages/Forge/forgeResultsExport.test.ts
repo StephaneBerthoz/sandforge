@@ -865,6 +865,12 @@ describe('what the run anonymized and its verifications, in the copied report', 
       'The records written before this part of the run hold these personal fields as the source does:\n\n' +
         '- Account: Phone, Website\n- Lead: its fields could not be read\n\n## Verification',
     );
+    expect(report({ objects, notRead: ['Account', 'Lead'] })).toEqual(
+      expect.arrayContaining([
+        '- Account: Phone, Website; its other fields could not be read',
+        '- Lead: its fields could not be read',
+      ]),
+    );
     expect(report({ objects, unsure: true, mayBeUnticked: true }).join('\n')).toMatch(
       /may hold these personal fields[\s\S]*unticked for that part/,
     );

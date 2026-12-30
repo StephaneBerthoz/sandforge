@@ -7265,6 +7265,7 @@
       "lead": "Les enregistrements écrits avant cette partie de l'exécution gardent ces champs personnels tels que la source les contient :",
       "leadUnsure": "Les enregistrements écrits avant cette partie de l'exécution peuvent garder ces champs personnels tels que la source les contient :",
       "notRead": "ses champs n'ont pas pu être lus",
+      "othersNotRead": "ses autres champs n'ont pas pu être lus",
       "mayBeUnticked": "Certains ont pu être décochés pour cette première partie, qui n'a pas gardé qui les avait laissés.",
       "putRight": "Cette partie les a anonymisés. Pour corriger ces enregistrements, supprimez-les depuis l'historique et relancez le clonage, ou masquez-les dans DataOps."
     },

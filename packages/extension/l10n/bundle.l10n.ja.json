@@ -135,6 +135,7 @@
   "The records already written hold these personal fields as the source does:": "すでに書き込まれたレコードには、次の個人データの項目がソースの値のまま残っています:",
   "The records already written may hold these personal fields as the source does:": "すでに書き込まれたレコードには、次の個人データの項目がソースの値のまま残っている可能性があります:",
   "• {0}: its fields could not be read": "• {0}: 項目を読み取れませんでした",
+  "{0}; its other fields could not be read": "{0}。ほかの項目は読み取れませんでした",
   "• {0}: {1} and {2} more": "• {0}: {1}、ほか {2} 件",
   "Some of them may have been unticked for the run that wrote those records: it did not keep who left them.": "そのうち一部は、これらのレコードを書き込んだ実行で選択解除されていた可能性があります。その実行には、誰が外したかの記録がありません。",
   "This run anonymizes them in what it still has to write. To put those records right, delete them from the history of Forge once it ends and clone again, or mask them in DataOps.": "この実行は、これから書き込む分ではこれらの項目を匿名化します。書き込み済みのレコードを直すには、実行の終了後に Forge の履歴から削除して再度クローンするか、DataOps でマスキングしてください。",

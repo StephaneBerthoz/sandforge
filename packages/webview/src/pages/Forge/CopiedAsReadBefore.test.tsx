@@ -27,6 +27,27 @@ describe('CopiedAsReadBefore', () => {
     expect(said).not.toContain('unticked');
   });
 
+  it('says of an object it names fields of that the others could not be read', () => {
+    render(
+      <CopiedAsReadBefore
+        copied={{
+          objects: [
+            { objectApiName: 'Account', fields: ['Website'] },
+            { objectApiName: 'Contact', fields: ['Email'] },
+            { objectApiName: 'Lead', fields: [] },
+          ],
+          notRead: ['Account', 'Lead'],
+        }}
+      />,
+    );
+
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Account: Website; its other fields could not be read',
+      'Contact: Email',
+      'Lead: its fields could not be read',
+    ]);
+  });
+
   it('says what it cannot tell of a part kept from its journal alone, whose fields may have been unticked', () => {
     render(
       <CopiedAsReadBefore

@@ -346,10 +346,62 @@ describe('anonymizationTakenUp', () => {
     expect(selectedOf(answer.graph)).toEqual({ Account: ['Phone', 'Website'], Contact: [] });
     // Named by no one, its fields are read as the run writes: a node that counts none says so.
     expect(answer.graph.nodes[1]!.fieldCount).toBe(0);
-    expect(answer.copied?.objects).toEqual([
-      { objectApiName: 'Account', fields: ['Phone', 'Website'] },
-      { objectApiName: 'Contact', fields: [] },
-    ]);
+    expect(answer.copied).toEqual({
+      objects: [
+        { objectApiName: 'Account', fields: ['Phone', 'Website'] },
+        { objectApiName: 'Contact', fields: [] },
+      ],
+      notRead: ['Account', 'Contact'],
+    });
+  });
+
+  it('names an object whose describe is refused though the first part anonymized fields of it', async () => {
+    // Read in the mode standard, its graph names the phone alone: the name and the texts went as read.
+    const standard = graphOf(
+      node('Account', { piiFields: ['Phone'], anonymizeFields: ['Phone'] }),
+      node('Lead', { piiFields: ['Email'], anonymizeFields: ['Email'] }),
+    );
+    const before = run(standard, {
+      anonymizedAsWritten: [{ objectApiName: 'Account', fields: ['Phone'] }],
+    });
+    const refused = reads({ refused: ['Account', 'Lead'] });
+    const answer = await anonymizationTakenUp(standard, EVERYTHING, [before], refused);
+    // Nothing of the leads is in the target.
+    expect(answer.copied).toEqual({
+      objects: [{ objectApiName: 'Account', fields: [] }],
+      notRead: ['Account'],
+    });
+    expect(answer.ask).toBe(true);
+
+    // Beside those its graph names and did not select.
+    const some = graphOf(
+      node('Account', { piiFields: ['Phone', 'Website'], anonymizeFields: ['Phone'] }),
+    );
+    const beside = await anonymizationTakenUp(
+      some,
+      EVERYTHING,
+      [{ ...before, graph: some }],
+      refused,
+    );
+    expect(beside.copied).toMatchObject({
+      objects: [{ objectApiName: 'Account', fields: ['Website'] }],
+      notRead: ['Account'],
+    });
+  });
+
+  it('names an object whose describe is refused that the graph of the run said nothing of', async () => {
+    const graph = graphOf(node('Account', { fieldCount: 0, createableFieldCount: 0 }));
+    const answer = await anonymizationTakenUp(
+      graph,
+      CONFIG,
+      [run(graph)],
+      reads({ refused: ['Account'] }),
+    );
+    expect(answer.copied).toEqual({
+      objects: [{ objectApiName: 'Account', fields: [] }],
+      notRead: ['Account'],
+      unsure: true,
+    });
   });
 
   it('goes on with the fields of a part that read them again, and does not ask twice', async () => {

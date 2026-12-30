@@ -703,10 +703,13 @@ function copiedBeforeReportLines(copied: ForgeCopiedAsRead | undefined): string[
     `The records written before this part of the run ${copied.unsure ? 'may hold' : 'hold'} these ` +
       'personal fields as the source does:',
     '',
-    ...copied.objects.map(
-      ({ objectApiName, fields }) =>
-        `- ${objectApiName}: ${fields.length > 0 ? fields.join(', ') : 'its fields could not be read'}`,
-    ),
+    ...copied.objects.map(({ objectApiName, fields }) => {
+      if (fields.length === 0) return `- ${objectApiName}: its fields could not be read`;
+      const others = copied.notRead?.includes(objectApiName)
+        ? '; its other fields could not be read'
+        : '';
+      return `- ${objectApiName}: ${fields.join(', ')}${others}`;
+    }),
     ...(copied.mayBeUnticked
       ? ['', 'Some of them may have been unticked for that part, which did not keep who left them.']
       : []),
