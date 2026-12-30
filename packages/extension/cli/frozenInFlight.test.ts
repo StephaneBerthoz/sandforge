@@ -8,6 +8,7 @@ import {
   acceptLoadCalls,
   anyCallOpen,
   anyCallRunning,
+  callsAheadLines,
   earlierLoadOpenOf,
   earlierLoadWayOut,
   loadCallJson,
@@ -169,6 +170,32 @@ describe('a removal that leaves calls open', () => {
     expect(anyCallOpen({ ...NONE, unnamed: [UNNAMED] })).toBe(true);
     expect(anyCallOpen({ ...NONE, others: [OWN] })).toBe(true);
     expect(anyCallOpen({ ...NONE, unread: 'EACCES' })).toBe(true);
+  });
+
+  it('counts the load’s own call until the step settled it, and a job as a call', () => {
+    expect(anyCallOpen({ ...NONE, own: [ownOf(OWN)] })).toBe(true);
+    expect(anyCallOpen({ ...NONE, own: [{ ...ownOf(OWN), settled: true }] })).toBe(false);
+    expect(anyCallOpen({ ...NONE, others: [IN_A_JOB] })).toBe(true);
+  });
+
+  it('gives what the sweep of a previewed removal would make of each call, under the line that removes', () => {
+    const call = { objectApiName: 'Contact', rows: 3, at: LOADED_AT, datable: true };
+    const word = 'sandforge frozen remove … --accept-unread-call Contact@x settles it';
+
+    expect(
+      callsAheadLines(
+        {
+          inFlightCall: { ...call, settled: false, said: `stays named: ${word}` },
+          otherCalls: [{ ...call, settled: true, said: 'would be settled' }],
+        },
+        'sandforge frozen remove --config f.json --target TGT',
+      ),
+    ).toEqual([
+      '  stays named: sandforge frozen remove --config f.json --target TGT ' +
+        '--accept-unread-call Contact@x settles it',
+      '  would be settled',
+    ]);
+    expect(callsAheadLines({}, 'sandforge frozen remove')).toEqual([]);
   });
 
   it('is partial for its calls alone when neither a record nor a sweep is left', () => {

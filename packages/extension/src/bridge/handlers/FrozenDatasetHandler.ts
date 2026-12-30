@@ -171,6 +171,7 @@ import {
   calledOf,
   openCallsOfLoad,
   loadRemovalStatus,
+  removalCallsAhead,
   removalCallsOf,
 } from '../../modules/frozendataset/loadCallSettle.js';
 import {
@@ -6187,7 +6188,9 @@ export class FrozenDatasetHandler implements DomainHandler {
       const store = source.mappingStore(new SasPathGuard());
       const load = loadToRemove(await store.recordedLoads());
       const refused = removalRefusalOf(load, parsed);
-      if (refused || !load) {
+      // Its records all taken back, the removal's sweep goes alone, as the removal has it.
+      const sweepAlone = parsed.sweep === true && refused?.code === 'ALREADY_REMOVED';
+      if ((refused && !sweepAlone) || !load) {
         if (refused) fail(new Error(refused.message), refused.code);
         return;
       }
@@ -6208,10 +6211,16 @@ export class FrozenDatasetHandler implements DomainHandler {
           this.deps.orgRegistry,
           this.deps.orgManager,
         );
-        const swept = parsed.sweep
-          ? await this.sweepAsked(conn, load, store, parsed, removalAuditOf(source).sasMark)
+        const sweep = parsed.sweep
+          ? await this.sweepAhead(conn, load, store, parsed, removalAuditOf(source).sasMark)
           : undefined;
-        preview = await this.previewRemovalOf(conn, load, parsed.includeChanged === true, swept);
+        preview = await this.previewRemovalOf(
+          conn,
+          load,
+          store,
+          parsed.includeChanged === true,
+          sweep,
+        );
       }
       this.deps.broker.postToWebview(
         buildResponse(this.deps, msg, 'frozen:remove:preview:response', {
@@ -6278,15 +6287,16 @@ export class FrozenDatasetHandler implements DomainHandler {
    * nothing written: Forge's removal of the records the mapping says the load
    * created and no removal took yet, stopped before its first write, dated as
    * the removal dates the load (`removalSpanOf`), what hangs from them read as
-   * it reads it.
+   * it reads it. With what it would leave of the load's calls no answer came for.
    *
-   * @param swept - The sweep asked with the removal, once it has read what it takes.
+   * @param sweep - The sweep asked with the removal, once it read what it takes.
    */
   private async previewRemovalOf(
     conn: Awaited<ReturnType<typeof getJsforceConnection>>,
     load: RecordedLoad,
+    store: SasReferenceIdMappingStore,
     includeChanged: boolean,
-    swept?: SweepParts,
+    sweep?: SweepParts,
   ): Promise<Omit<FrozenRemovalPreview, 'refusals'>> {
     const plan = loadRecordsLeft(load);
     const outcome = await removeRunRecords(
@@ -6295,24 +6305,35 @@ export class FrozenDatasetHandler implements DomainHandler {
       {
         ...removalSpanOf(load),
         includeChanged,
-        ...(swept ? { automationMade: swept.wouldTake } : {}),
+        ...(sweep ? { automationMade: sweep.wouldTake } : {}),
         previewOnly: true,
         previewHeld: true,
         sayTakenUnderKept: true,
       },
     );
     if (!outcome.preview) throw new Error('The removal preview stopped before it was through.');
+    const runGoes = takenByRemoval(plan, outcome);
+    const calls = await removalCallsAhead({
+      store,
+      load,
+      removal: removalOrg(conn, 'frozen:remove:preview'),
+      parts: sweep,
+      runGoes,
+      bulkThreshold: robustnessConfigOf(this.deps).bulk.threshold,
+    });
     return {
       ...this.unreadPreviewOf(load, includeChanged),
       planned: plan.reduce((sum, object) => sum + object.ids.length, 0),
       objects: previewedObjects(outcome.preview.objects),
       userNames: outcome.preview.userNames,
-      ...(swept ? { sweepEnd: sweepEndWith(swept, takenByRemoval(plan, outcome)) } : {}),
+      ...calls.said,
+      ...(calls.left ? { leavesCallOpen: true as const } : {}),
+      ...(sweep ? { sweepEnd: sweepEndWith(sweep, runGoes) } : {}),
     };
   }
 
   /** The sweep asked with the load's removal, once it has read what it would take; nothing deleted. */
-  private async sweepAsked(
+  private async sweepAhead(
     conn: Awaited<ReturnType<typeof getJsforceConnection>>,
     load: RecordedLoad,
     store: SasReferenceIdMappingStore,

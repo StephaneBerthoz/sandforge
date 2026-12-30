@@ -1928,6 +1928,19 @@ export interface FrozenRemovalPreview {
    * without a sweep.
    */
   sweepEnd?: ForgeSweepWouldEnd;
+  /**
+   * Set when a removal run now would leave open a call of the load no answer
+   * came for, and end partial for it: asked without its sweep, which settles
+   * one, or with a sweep that would leave something of the call. A Bulk API job
+   * counts for none: the removal reads it back by its id first.
+   */
+  leavesCallOpen?: true;
+  /**
+   * What the sweep asked with the removal would make of those calls, as
+   * `FrozenRemovalResult` says it of a sweep that ran. Absent without a sweep.
+   */
+  inFlightCall?: FrozenLoadCallResult;
+  otherCalls?: FrozenLoadCallResult[];
   /** What a removal run now would be refused for, each in its own words. */
   refusals: string[];
   /**

@@ -6,7 +6,7 @@ import type {
 import { previewedRemovalStatus } from '../src/modules/forge/previewedRemoval.js';
 import { loadRemovalStatus } from '../src/modules/frozendataset/loadCallSettle.js';
 import { DONE_EXIT, PARTIAL_EXIT } from './exitCodes.js';
-import type { LoadCalls } from './frozenInFlight.js';
+import { callsStillOpen, type LoadCalls } from './frozenInFlight.js';
 import { previewStaysLine, sweepListLeaves, sweepListStaysLine } from './removal/previewStays.js';
 
 /** A message the handler posted. */
@@ -43,13 +43,13 @@ export function listedSweeps(posted: readonly Posted[]): ForgeSweepListing[] {
 const staysNamed = ({ call }: { call: { job?: string } }): boolean => call.job === undefined;
 
 /**
- * Whether a removal, or a sweep, that finds no load to take would leave a call
+ * Whether a removal, or a sweep, that finds nothing to take would leave a call
  * of the loads into the target named, or could not read whether it does.
  * Exported so it can be tested.
  */
 export function previewLeavesCalls(calls: LoadCalls | undefined): boolean {
   if (calls === undefined) return false;
-  return calls.unread !== undefined || [...calls.unnamed, ...(calls.others ?? [])].some(staysNamed);
+  return calls.unread !== undefined || callsStillOpen(calls).some(staysNamed);
 }
 
 /**
@@ -63,8 +63,7 @@ export function previewLeavesCalls(calls: LoadCalls | undefined): boolean {
  */
 export function frozenPreviewEnd(
   posted: readonly Posted[],
-  calls: LoadCalls | undefined,
-  { sweep, of, running = false }: { sweep: boolean; of: string; running?: boolean },
+  { of, running = false }: { of: string; running?: boolean },
 ): PreviewEnd {
   const preview = lastOf(posted, 'frozen:remove:preview:response')?.preview as
     | FrozenRemovalPreview
@@ -74,18 +73,12 @@ export function frozenPreviewEnd(
   // The load's own sweep, first of them, is said by its preview, which knows what the removal keeps.
   if (preview.sweepEnd) listed.splice(0, 1, preview.sweepEnd);
   const sweeps = listed.flatMap((wouldEnd) => (wouldEnd ? [wouldEnd] : []));
-  // A sweep settles the call its load stopped during, or leaves it named; a
-  // removal without one leaves it.
-  const own = sweep
-    ? undefined
-    : calls?.own.find((call) => call.settled !== true && staysNamed(call.stopped));
-  const read = loadRemovalStatus(
-    previewedRemovalStatus(preview.objects),
-    sweeps,
-    own?.stopped.call,
-  );
-  const status = read === 'success' && running ? 'partial' : read;
-  const call = own
+  // A sweep settles the call its load stopped during, or leaves it named: the
+  // preview says which, and that a removal without one leaves it.
+  const leaves = preview.leavesCallOpen === true;
+  const read = loadRemovalStatus(previewedRemovalStatus(preview.objects), sweeps, undefined);
+  const status = read === 'success' && (running || leaves) ? 'partial' : read;
+  const call = leaves
     ? [`a call of the ${of} no answer came for would stay named`]
     : running
       ? [`the org may still be running a call of a ${of} into the target`]

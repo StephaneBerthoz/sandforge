@@ -173,6 +173,8 @@ import {
   acceptLoadCalls,
   anyCallOpen,
   anyCallRunning,
+  callsAheadLines,
+  callsLeftAheadLine,
   callsLeftOpenLine,
   earlierLoadOpenOf,
   earlierLoadWayOut,
@@ -588,9 +590,11 @@ ${checkpointFirstHelp({
                          --accept-automation included. It deletes nothing, writes
                          nothing to the sas and asks nothing; it exits 1 as soon as
                          the removal would be refused, 3 when it would leave
-                         records or a call the org may still be running, its last
-                         line saying how many and why, 0 when none would stay. It
-                         reads what hangs from the records too, as the
+                         records, a call no answer came for or one the org may
+                         still be running, its last line saying how many and why,
+                         0 when none would stay. With --sweep, it says what that
+                         sweep would leave of the call. It reads what hangs from
+                         the records too, as the
                          removal does, and counts apart those it would keep for
                          records that stay; not what the target's automation does
                          then. With --sweep, it lists what the sweep would
@@ -1656,9 +1660,14 @@ export function failsTheStep(message: Posted): boolean {
   if (type === 'frozen:remove:automation:error' || waitsForAJob(message)) return false;
   const code = String(message.payload?.code);
   if (type === 'frozen:remove:error' && code === REMOVAL_DECLINED) return false;
-  return !(
+  return !hasNothingToRemove(message);
+}
+
+/** Whether a message is the refusal of a removal, or of its preview, that has nothing to take. */
+function hasNothingToRemove({ type, payload }: Posted): boolean {
+  return (
     (type === 'frozen:remove:error' || type === 'frozen:remove:preview:error') &&
-    NOTHING_TO_REMOVE_CODES.has(code)
+    NOTHING_TO_REMOVE_CODES.has(String(payload?.code))
   );
 }
 
@@ -3618,7 +3627,7 @@ export async function runFrozen(
   let callRunning = false;
   /** The calls this step settled at the person's word, which no step names again. */
   const settledNow: InFlightCall[] = [];
-  /** Whether a removal that found nothing to remove leaves a call or a job of the loads open. */
+  /** Whether a removal leaves a call or a job of the loads open with nothing else left, or a preview says it would. */
   let callsLeftOpen = false;
   /** The Bulk API jobs of the loads this step read back by their ids, each said on its line. */
   let jobsRead: LoadJobRead[] = [];
@@ -3666,7 +3675,8 @@ export async function runFrozen(
       ...(dryRunMute ? { mute: dryRunMute } : {}),
       ...(checkpointAnswer ? { checkpoint: checkpointAnswer } : {}),
     });
-    const answer = callsLeftOpen ? { ...answered, status: 'partial' } : answered;
+    // A preview ended nothing: its exit code says it, and the calls it names.
+    const answer = callsLeftOpen && !args.preview ? { ...answered, status: 'partial' } : answered;
     const shown = replay
       ? {
           ...replay.answer(answer, {
@@ -3743,15 +3753,12 @@ export async function runFrozen(
   // a load would be refused after fails it too, and so does the preview of a
   // removal that would be: by what the handler read, or for what fires.
   if (args.step === 'remove' && args.preview) {
-    readEnd = frozenPreviewEnd(posted, loadCalls?.calls, {
-      sweep: args.sweep,
-      running: callRunning,
-      of: words.run,
-    });
+    readEnd = frozenPreviewEnd(posted, { running: callRunning, of: words.run });
   }
   // Nor is a removal, or its list, all of it while the org may still be running
-  // a call.
-  const running = args.step === 'remove' && callRunning ? PARTIAL_EXIT : DONE_EXIT;
+  // a call, or with one it leaves open.
+  const running =
+    args.step === 'remove' && (callRunning || callsLeftOpen) ? PARTIAL_EXIT : DONE_EXIT;
   const ended = worstExit([readEnd.exit, running, frozenStepExit(args.step, posted)]);
   const wouldRefuseIt = [...refusals, ...previewedRefusals(posted), ...removalRefusals];
   endWith(dryRunExit(args.preview ? wouldRefuseIt : refusals, failed ? FAILED_EXIT : ended));
@@ -4416,6 +4423,16 @@ export async function runFrozen(
   }
 
   /**
+   * Of a removal with nothing to remove: whether a call of the loads stays open,
+   * and says so. Its preview, and the list of its sweep, end as it would.
+   */
+  function leavesItsCallsOpen(): void {
+    const leaves = args.preview || args.sweepList ? previewLeavesCalls : anyCallOpen;
+    callsLeftOpen = leaves(loadCalls?.calls);
+    if (callsLeftOpen) log(args.preview ? callsLeftAheadLine() : callsLeftOpenLine());
+  }
+
+  /**
    * What a sweep of the load would take now, read once a removal without one
    * took its records, as --sweep-list reads it; nothing it found, or a
    * listing refused or failed, says nothing more. Read only and quietly: its
@@ -4802,10 +4819,7 @@ export async function runFrozen(
             `No ${words.run} into ${args.target} is recorded ${words.recordedIn}: nothing to delete.`,
           );
           await sayLoadCalls(undefined);
-          // A preview, or a sweep's list, ends as the removal would, which leaves them too.
-          const leaves = args.preview || args.sweepList ? previewLeavesCalls : anyCallOpen;
-          callsLeftOpen = leaves(loadCalls?.calls);
-          if (callsLeftOpen) log(callsLeftOpenLine());
+          leavesItsCallsOpen();
           return 'ended';
         }
         if (args.preview) {
@@ -4819,15 +4833,21 @@ export async function runFrozen(
             ...removalAsked({ ...args, muteAutomation: false }),
             ...sourceOf('removal'),
           });
-          // What the preview reads nothing of: the call the load stopped during.
+          // The call the load stopped during, and what the removal would leave of it.
           await sayLoadCalls(records.loadedAt);
-          if (posted.some((m) => m.type === 'frozen:remove:preview:response')) {
+          if (posted.some(hasNothingToRemove)) leavesItsCallsOpen();
+          const ahead = posted.filter((m) => m.type === 'frozen:remove:preview:response').at(-1)
+            ?.payload?.preview as FrozenRemovalPreview | undefined;
+          if (ahead) {
+            for (const line of callsAheadLines(ahead, removalLine())) log(line);
             // With --sweep, what it would take, listed as the removal lists
             // it, and what fires on it read with the load's own: previewed
             // without it, an environment's destroy blocked nothing and its
             // removal then refused the sweep's automation, part way.
             const sweptObjects = args.sweep ? await removalSweepObjects(records.loadedAt) : [];
             if (sweptObjects === undefined) break;
+            // The sweep alone, with nothing to take: nothing fires.
+            if (recordsToTake(records) + sweptObjects.length === 0) break;
             const { planned, refusal, code } = await automationOfDeletes({
               targetOrgId,
               loadedAt: records.loadedAt,
@@ -4951,6 +4971,7 @@ export async function runFrozen(
           callsLeftOpen = true;
           log(callsLeftOpenLine());
         }
+        if (posted.some(hasNothingToRemove)) leavesItsCallsOpen();
         // Refused before its first delete, with its code, as a refused
         // clone, seed or sync removal gives it: --json said it under
         // `posted` alone.

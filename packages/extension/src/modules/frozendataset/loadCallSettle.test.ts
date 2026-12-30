@@ -7,6 +7,7 @@ import {
   mayBeAJob,
   jobReadBackWords,
   openCallsOfLoad,
+  removalCallsAhead,
   removalCallsOf,
   settleLoadCall,
   type LoadCallToSettle,
@@ -402,5 +403,49 @@ describe('the call of a load, as the panel names it', () => {
     expect(calls.said.inFlightCall).toMatchObject({ at: late.at, broke: true, settled: false });
     expect(calls.said.otherCalls).toEqual([expect.objectContaining({ ...CALL, settled: true })]);
     expect(calls.left).toMatchObject({ objectApiName: 'Contact', at: late.at });
+  });
+
+  describe('of a removal that is previewed', () => {
+    const ahead = (over: Partial<Parameters<typeof removalCallsAhead>[0]> = {}) => {
+      const store = { settleCall: vi.fn(async () => true) };
+      const foreseen = vi.fn((_goes: (key: string) => boolean) => SWEPT);
+      return {
+        store,
+        foreseen,
+        calls: removalCallsAhead({
+          store,
+          load,
+          removal: orgOf(),
+          parts: { listing: COVERING, foreseen },
+          runGoes: () => true,
+          ...over,
+        }),
+      };
+    };
+
+    it('says the call its sweep would settle, and writes no mark', async () => {
+      const { calls, store } = ahead();
+
+      const { said, left } = await calls;
+      expect(said.inFlightCall).toMatchObject({
+        settled: true,
+        said: expect.stringContaining('would be settled: the sweep looks at Contact'),
+      });
+      expect(left).toBeUndefined();
+      expect(store.settleCall).not.toHaveBeenCalled();
+    });
+
+    it('leaves the call open without a sweep, and a Bulk API job to the removal, which reads it back', async () => {
+      await expect(ahead({ parts: undefined }).calls).resolves.toEqual({ said: {}, left: CALL });
+      const inAJob = { ...load, inFlight: { ...CALL, job: '750000000000001AAA' } };
+      await expect(ahead({ parts: undefined, load: inAJob }).calls).resolves.toEqual({ said: {} });
+    });
+
+    it('judges the sweep by the records of the load the removal would take', async () => {
+      const runGoes = (key: string): boolean => key !== ACCOUNT.slice(0, 15);
+      const { calls, foreseen } = ahead({ runGoes });
+      await calls;
+      expect(foreseen).toHaveBeenCalledWith(runGoes);
+    });
   });
 });

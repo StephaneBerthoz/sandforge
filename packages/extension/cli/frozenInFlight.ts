@@ -20,7 +20,11 @@
  * write the call's rows a second time.
  */
 
-import type { ForgeSweepListing, FrozenRemovalResult } from '@sandforge/shared';
+import type {
+  ForgeSweepListing,
+  FrozenRemovalPreview,
+  FrozenRemovalResult,
+} from '@sandforge/shared';
 import {
   LONGEST_CALL_WORDS,
   callLeftMs,
@@ -45,6 +49,7 @@ import type { RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { SWEEP_TRAIL_MS } from '../src/modules/forge/ForgeRunSweep.js';
 import { removalStatus } from '../src/modules/forge/removalOutcome.js';
 import {
+  LOAD_REMOVAL_LINE,
   jobReadBackWords,
   jobWords,
   loadRemovalStatus,
@@ -133,14 +138,20 @@ export async function loadCallsOf(
   };
 }
 
+/** The calls of the loads into the target nothing settled, those this step settled left out. */
+export function callsStillOpen(calls: LoadCalls): StoppedCall[] {
+  const own = calls.own.filter((call) => !call.settled).map((call) => call.stopped);
+  return [...own, ...calls.unnamed, ...(calls.others ?? [])];
+}
+
 /**
- * Whether a removal that found no load to remove leaves a call open of the
+ * Whether a removal that found nothing to remove leaves a call open of the
  * loads into the target, or could not read whether it does: every record they
  * named went, and the next load is refused for that call all the same.
  */
 export function anyCallOpen(calls: LoadCalls | undefined): boolean {
   if (calls === undefined) return false;
-  return calls.unread !== undefined || calls.unnamed.length + (calls.others?.length ?? 0) > 0;
+  return calls.unread !== undefined || callsStillOpen(calls).length > 0;
 }
 
 /**
@@ -164,10 +175,7 @@ function stillRunning(
  */
 export function anyCallRunning(calls: LoadCalls | undefined, now: number = Date.now()): boolean {
   if (calls === undefined) return false;
-  const open = calls.own.filter((own) => !own.settled).map((own) => own.stopped);
-  return [...open, ...calls.unnamed, ...(calls.others ?? [])].some(
-    ({ call }) => stillRunning(call, now) !== undefined,
-  );
+  return callsStillOpen(calls).some(({ call }) => stillRunning(call, now) !== undefined);
 }
 
 /**
@@ -190,6 +198,29 @@ export function callsLeftOpenLine(): string {
     'partial, exit 3: a call or a Bulk API job named above is not settled, and what the org took ' +
     'of it may still be there. The line that names it says what settles it; where it does not, ' +
     'this removal run again does'
+  );
+}
+
+/** What a preview says of a removal that would end so, as the preview ends. */
+export function callsLeftAheadLine(): string {
+  return (
+    'a removal now would end partial, exit 3: a call named above would stay open, and what the ' +
+    'org took of it may still be there. The line that names it says what settles it'
+  );
+}
+
+/**
+ * What the sweep asked with a previewed removal would make of the calls of its
+ * load, a line each.
+ *
+ * @param removal - The removal, as the command line types it.
+ */
+export function callsAheadLines(
+  preview: Pick<FrozenRemovalPreview, 'inFlightCall' | 'otherCalls'>,
+  removal: string,
+): string[] {
+  return [preview.inFlightCall, ...(preview.otherCalls ?? [])].flatMap((call) =>
+    call ? [`  ${call.said.split(LOAD_REMOVAL_LINE).join(removal)}`] : [],
   );
 }
 
@@ -318,7 +349,7 @@ export function loadCallLines(
   how: { removal?: string; now?: number } = {},
 ): string[] {
   const lines: string[] = [];
-  const { removal = 'sandforge frozen remove …', now = Date.now() } = how;
+  const { removal = LOAD_REMOVAL_LINE, now = Date.now() } = how;
   /** When to ask again of a call the org may still be running, or undefined. */
   const askAgain = (call: StoppedCall['call']): string | undefined => {
     const running = stillRunning(call, now);

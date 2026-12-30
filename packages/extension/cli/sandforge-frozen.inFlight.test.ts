@@ -328,7 +328,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     expect(org.deletes.length).toBeGreaterThan(0);
     expect(existsSync(journal)).toBe(false);
 
-    expect(await remove('--preview', '--json')).toBe(0);
+    expect(await remove('--preview', '--json')).toBe(3);
 
     // Named still, and no longer said to stay: what the removal took of the
     // call's records is recorded nowhere.
@@ -415,6 +415,130 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`)).toBe(0);
     expect(await remove('--preview', '--json')).toBe(0);
     expect(JSON.parse(stdout)).not.toHaveProperty('unrecordedCalls');
+  });
+
+  describe('a preview ends as the removal it says', () => {
+    /** The call of contacts, gone right after the case answered: a sweep's window holds it. */
+    const QUICK = { at: '2026-10-01T10:00:02.800Z', object: 'Contact', sending: 3 };
+    const LATER = { at: CALL_AT, object: 'Contact', sending: 3 };
+    const LEFT_OPEN = 'a removal now would end partial, exit 3: ';
+    /** The call's contacts, created as it went. */
+    const written = (): void => {
+      const rows = CONTACTS.map((id) => rec(id, 3, { AccountId: ACCOUNT }, 'LastName'));
+      org.rows.set('Contact', rows);
+    };
+
+    const states: ReadonlyArray<
+      readonly [string, number, string[], () => Promise<unknown> | void]
+    > = [
+      [
+        'a load whose every call answered',
+        0,
+        [],
+        () => void killedJournal(dir, WROTE_ACCOUNT_AND_CASE),
+      ],
+      [
+        'a load killed during a call, asked without its sweep',
+        3,
+        [],
+        () => void killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, LATER]),
+      ],
+      [
+        'a load killed during a call, all of which its sweep takes',
+        0,
+        ['--sweep'],
+        () => {
+          written();
+          killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, QUICK]);
+        },
+      ],
+      [
+        'a load killed during a call its sweep leaves named, the org’s clock set since',
+        3,
+        ['--sweep'],
+        () => {
+          orgClockAhead = 120_000;
+          killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, LATER]);
+        },
+      ],
+      [
+        'a load killed during a call its sweep keeps a record of, changed since',
+        3,
+        ['--sweep'],
+        () => {
+          written();
+          const [first, ...rest] = org.rows.get('Contact') ?? [];
+          const changed = '2026-10-02T10:00:00.000+0000';
+          org.rows.set('Contact', [
+            { ...first, LastModifiedDate: changed, SystemModstamp: changed },
+            ...rest,
+          ]);
+          killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, QUICK]);
+        },
+      ],
+      ['a load killed during its first call', 3, [], () => void killedJournal(dir, [LATER])],
+      [
+        'a load taken back whole, its call named still',
+        3,
+        [],
+        async () => {
+          killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, LATER]);
+          await remove('--yes');
+        },
+      ],
+      [
+        'a load taken back whole, its call named still, asked with its sweep',
+        3,
+        ['--sweep'],
+        async () => {
+          killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, LATER]);
+          await remove('--yes');
+        },
+      ],
+    ];
+
+    it.each(states)('of %s: exit %i', async (_state, exit, options, prepare) => {
+      await prepare();
+      const deleted = org.deletes.length;
+      const { SasReferenceIdMappingStore } =
+        await import('../src/modules/frozendataset/SasReferenceIdMappingStore.js');
+      const open = () =>
+        new SasReferenceIdMappingStore(dir, { orgId: ORG_ID })
+          .stoppedCalls()
+          .then((calls) => calls.length);
+      const before = await open();
+
+      expect(await remove('--preview', ...options)).toBe(exit);
+
+      expect(stdout.includes(LEFT_OPEN)).toBe(exit === 3);
+      // It deleted nothing, and settled nothing.
+      expect(org.deletes).toHaveLength(deleted);
+      expect(await open()).toBe(before);
+
+      expect(await remove('--yes', ...options)).toBe(exit);
+    });
+
+    it('says what the sweep would make of the call, and gives it with --json', async () => {
+      written();
+      killedJournal(dir, [...WROTE_ACCOUNT_AND_CASE, QUICK]);
+
+      expect(await remove('--preview', '--sweep', '--json')).toBe(0);
+
+      expect(stderr).toContain(
+        '  the call of 3 Contact row(s) the run stopped during would be settled: the sweep looks ' +
+          "at Contact through the call's window, and would leave nothing of it there\n",
+      );
+      const answer = JSON.parse(stdout) as {
+        status?: string;
+        posted: Array<{ type: string; payload: { preview?: Record<string, unknown> } }>;
+      };
+      expect(answer).not.toHaveProperty('status');
+      const previewed = answer.posted.find((m) => m.type === 'frozen:remove:preview:response');
+      expect(previewed?.payload.preview).toMatchObject({
+        inFlightCall: { objectApiName: 'Contact', rows: 3, settled: true },
+      });
+      expect(previewed?.payload.preview).not.toHaveProperty('leavesCallOpen');
+    });
   });
 
   /** The status of the removal, as the JSON of the command gives its answer. */
@@ -1366,7 +1490,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       );
       expect(await open()).toEqual([FIRST_CALL.at, CALL_AT]);
       // And a preview after them names both.
-      expect(await remove('--preview', '--json')).toBe(0);
+      expect(await remove('--preview', '--json')).toBe(3);
       const said = JSON.parse(stdout) as {
         inFlightCall?: { at: string };
         otherLoadCalls?: Array<{ at: string }>;

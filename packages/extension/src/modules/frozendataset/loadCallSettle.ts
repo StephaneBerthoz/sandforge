@@ -26,7 +26,7 @@ import type {
 import { callLeftMs, endsAt, mayStillRunWords } from '../../core/common/callStillRunning.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { UnansweredRows } from '../forge/handWorkOfCalls.js';
-import type { SweepInput } from '../forge/ForgeRunSweep.js';
+import type { SweepInput, SweepParts } from '../forge/ForgeRunSweep.js';
 import { removalStatusWithSweep } from '../forge/removalOutcome.js';
 import { createdRead } from '../seed/seedRunSweep.js';
 import {
@@ -73,6 +73,9 @@ export function mayBeAJob(
 /** What settling a call of a load did: a run's ({@link CallSettled}), with a load's own reasons. */
 export type LoadCallSettled = Omit<CallSettled, 'why'> & { why?: FrozenCallStaysWhy };
 
+/** The removal of a load as its lines name it, for want of the command line's own. */
+export const LOAD_REMOVAL_LINE = 'sandforge frozen remove …';
+
 /** What settling the call a load stopped during reads, beside the sweep's listing. */
 export interface LoadCallToSettle {
   /** The store of the sas into the target, which writes the mark (`settleCall`). */
@@ -98,6 +101,8 @@ export interface LoadCallToSettle {
   removalLine?: string;
   /** The Bulk API threshold the writer goes by: see {@link mayBeAJob}. */
   bulkThreshold?: number;
+  /** Set for a sweep that is previewed: what it would do is said, and the store is given nothing. */
+  foreseen?: true;
   signal?: AbortSignal;
   now?: () => Date;
 }
@@ -137,7 +142,7 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<LoadCallS
     };
   }
   const created = input.created;
-  const removalLine = input.removalLine ?? 'sandforge frozen remove …';
+  const removalLine = input.removalLine ?? LOAD_REMOVAL_LINE;
   const accepting = (call: Pick<StoppedCall['call'], 'objectApiName' | 'at'>): string =>
     `${removalLine} ${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, deleting ` +
     'nothing';
@@ -223,6 +228,7 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<LoadCallS
     acceptWords: accepting,
     clock,
     by: input.by,
+    ...(input.foreseen ? { foreseen: true as const } : {}),
     ...(input.now ? { now: input.now } : {}),
   });
 }
@@ -341,6 +347,11 @@ export interface RemovalCalls {
  * sweep looked through no window: it settles nothing, and says nothing of
  * them but that they are left.
  *
+ * Of a removal that is previewed (`foreseen`), what it would leave of them is
+ * said by what its sweep would leave, and nothing is settled. A Bulk API job
+ * is no part of it: the removal reads it back by its id first, which a
+ * preview does not.
+ *
  * @param load - The load as the removal read it, before it took its records.
  */
 export async function removalCallsOf(input: {
@@ -352,8 +363,11 @@ export async function removalCallsOf(input: {
   signal?: AbortSignal;
   /** The Bulk API threshold the writer goes by: see {@link mayBeAJob}. */
   bulkThreshold?: number;
+  foreseen?: true;
 }): Promise<RemovalCalls> {
-  const open = openCallsOfLoad(input.load);
+  const open = openCallsOfLoad(input.load).filter(
+    ({ call }) => !input.foreseen || call.job === undefined,
+  );
   if (open.length === 0) return { said: {} };
   const { sweeping, sweep } = input;
   if (!sweeping || !sweep) return { said: {}, left: open[0].call };
@@ -372,6 +386,7 @@ export async function removalCallsOf(input: {
         by: 'sweep',
         ...(input.signal ? { signal: input.signal } : {}),
         ...(input.bulkThreshold !== undefined ? { bulkThreshold: input.bulkThreshold } : {}),
+        ...(input.foreseen ? { foreseen: true as const } : {}),
       }))().catch((err: unknown): LoadCallSettled => {
       const said = err instanceof Error ? err.message : String(err);
       return {
@@ -396,6 +411,34 @@ export async function removalCallsOf(input: {
     said: firstAndOthers([...left, ...calls.filter((call) => call.settled)]),
     ...(left.length > 0 ? { left: left[0] } : {}),
   };
+}
+
+/**
+ * What a removal of the load would leave of the load's calls, for its preview,
+ * which writes nothing: {@link removalCallsOf}, by what the sweep asked with
+ * the removal would leave once both are through. The preview ended done,
+ * exit 0, on a load whose call its removal then left open, exit 3.
+ *
+ * @param parts - The sweep asked with the removal, once it read what it takes.
+ * @param runGoes - Whether the removal takes the load's record of that key
+ *   (`takenByRemoval`).
+ */
+export async function removalCallsAhead(
+  input: Pick<
+    Parameters<typeof removalCallsOf>[0],
+    'store' | 'load' | 'removal' | 'bulkThreshold'
+  > & {
+    parts: Pick<SweepParts, 'listing' | 'foreseen'> | undefined;
+    runGoes: (key: string) => boolean;
+  },
+): Promise<RemovalCalls> {
+  const { parts, runGoes, ...of } = input;
+  return removalCallsOf({
+    ...of,
+    sweeping: parts,
+    sweep: parts?.foreseen(runGoes),
+    foreseen: true,
+  });
 }
 
 /**
