@@ -51,7 +51,12 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
  */
 
 const COPIES = ['00U000000000010AAA', '00U000000000011AAA'];
-const CREATED = { name: 'CreatedDate', type: 'datetime', createable: false, updateable: false };
+/** What Salesforce alone writes of an event, beside the fields the test calendar has. */
+const SYSTEM = [
+  { name: 'CreatedDate', type: 'datetime' },
+  { name: 'IsDeleted', type: 'boolean' },
+  { name: 'IsArchived', type: 'boolean' },
+].map((field) => ({ ...field, createable: false, updateable: false }));
 const TEMPLATE = 'tpl-saved-events';
 
 class InvitingOrg {
@@ -61,6 +66,8 @@ class InvitingOrg {
   copiesFollow = true;
   /** Whether the org refuses to count the copies alone. */
   countsNoCopy = false;
+  /** The fields it no longer has, or hides. */
+  readonly gone = new Set<string>();
   /** Whether it refuses to read a row by its Id. */
   readsNoneById = false;
   readonly events: CalendarRow[] = anEventThatInvites()['Event'].map((row) => ({
@@ -113,11 +120,9 @@ class InvitingOrg {
       updateable: true,
       deletable: true,
       queryable: true,
-      fields: [...CALENDAR_FIELDS[name], CREATED].map((field) => ({
-        ...field,
-        label: field.name,
-        permissionable: field.updateable,
-      })),
+      fields: [...CALENDAR_FIELDS[name], ...SYSTEM]
+        .filter((field) => !this.gone.has(field.name))
+        .map((field) => ({ ...field, label: field.name, permissionable: field.updateable })),
       recordTypeInfos: [],
       childRelationships: [],
     })),
@@ -338,5 +343,20 @@ describe('DataOpsHandler — an event and its copies in the calendars of the use
       "Rollback completed: 1 records restored; 2 copies of events in invitees' calendars were not " +
         'written: Salesforce writes them with the event',
     );
+  });
+
+  it('names an event once for a field the org no longer has, and none of its copies', async () => {
+    const { snapshot } = await ask('dataops:anonymize', { ...masking, snapshot: true });
+    org.gone.add('Subject');
+
+    const restored = await ask('dataops:rollback', {
+      orgId: 'org-1',
+      operationId: (snapshot as { operationId: string }).operationId,
+    });
+
+    const said = JSON.stringify(restored);
+    expect(restored).toMatchObject({ status: 'partial' });
+    expect(said).toContain(CALENDAR.event);
+    for (const copy of COPIES) expect(said).not.toContain(copy);
   });
 });

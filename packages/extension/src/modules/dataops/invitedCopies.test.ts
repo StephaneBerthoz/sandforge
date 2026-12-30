@@ -8,6 +8,7 @@ import {
   countedApart,
   eventsThemselves,
   followsItsEvent,
+  withoutCopies,
 } from './invitedCopies.js';
 
 /** An org that counts `copies` events' copies and `archived` rows, or refuses the count of a copy. */
@@ -111,6 +112,27 @@ describe('what a dry run says of the copies under a filter', () => {
       copies: 0,
     });
     expect(await countedApart(counting(3), 'Event')).toEqual({ archived: 0, copies: 3 });
+  });
+});
+
+describe('withoutCopies', () => {
+  it('gives the events of each batch, every row of another object, and no batch left empty', async () => {
+    async function* kept() {
+      yield [
+        { Id: 'e1', IsChild: false },
+        { Id: 'c1', IsChild: true },
+      ];
+      yield [{ Id: 'c2', IsChild: true }];
+      yield [{ Id: 'e2', IsChild: false }];
+    }
+    const given = async (object: string): Promise<unknown[][]> => {
+      const batches: unknown[][] = [];
+      for await (const batch of withoutCopies(object, kept())) batches.push(batch.map((r) => r.Id));
+      return batches;
+    };
+
+    expect(await given('Event')).toEqual([['e1'], ['e2']]);
+    expect(await given('Task')).toEqual([['e1', 'c1'], ['c2'], ['e2']]);
   });
 });
 

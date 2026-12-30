@@ -166,6 +166,7 @@ import {
   countedApart,
   eventsThemselves,
   followsItsEvent,
+  withoutCopies,
 } from '../../modules/dataops/invitedCopies.js';
 import {
   CopiesReadAgain,
@@ -3778,7 +3779,7 @@ export class DataOpsHandler implements DomainHandler {
 
       if (!cancelled) {
         await leftAsHeld.compare({
-          rows: async (part) => (await readPart(part)).batches,
+          rows: async (part) => withoutCopies(part.objectApiName, (await readPart(part)).batches),
           org: orgRows,
           readMasked,
           stopped: () => stop.signal.aborted,

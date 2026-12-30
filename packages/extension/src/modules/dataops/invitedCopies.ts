@@ -118,6 +118,20 @@ export function copiesNotWritten(count: number): string {
   );
 }
 
+/**
+ * The batches of a backup without the copies in them, for what is said of each
+ * record: said of its copies too, what one event keeps was three records'.
+ */
+export async function* withoutCopies<T extends Row>(
+  objectApiName: string,
+  batches: AsyncIterable<T[]>,
+): AsyncGenerator<T[]> {
+  for await (const batch of batches) {
+    const own = batch.filter((row) => !followsItsEvent(objectApiName, row));
+    if (own.length > 0) yield own;
+  }
+}
+
 /** The copies a restore read and did not write, counted for its message. */
 export class CopiesLeftToTheirEvent {
   private count = 0;
