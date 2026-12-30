@@ -444,7 +444,8 @@ export class UpdatesWithoutPost {
    * Held to a date, a call goes through REST, posts and all. When the date is
    * for some fields alone, those go so, and the others after them, with no
    * post, on the records it was not refused for: two calls, so that what says
-   * who a person is stays out of the feed.
+   * who a person is stays out of the feed. Whether they can go so is asked of
+   * the others alone: a text held to the date may hold what XML does not carry.
    */
   async update(
     objectApiName: string,
@@ -462,13 +463,13 @@ export class UpdatesWithoutPost {
       );
     if (held === undefined) return this.write(objectApiName, rows, {}, rest);
     const { fields } = held;
-    if (fields === undefined || !(await this.takes(objectApiName, rows))) {
-      return this.withPosts(objectApiName, rows, 'held', rest);
-    }
     const part = (row: Row, of: (field: string) => boolean): Row =>
       Object.fromEntries(Object.entries(row).filter(([field]) => field === 'Id' || of(field)));
+    const others = rows.map((row) => part(row, (field) => fields?.has(field) === false));
+    if (fields === undefined || !(await this.takes(objectApiName, others))) {
+      return this.withPosts(objectApiName, rows, 'held', rest);
+    }
     const texts = rows.map((row) => part(row, (field) => fields.has(field)));
-    const others = rows.map((row) => part(row, (field) => !fields.has(field)));
     const holding = (some: readonly Row[], at: number): boolean => Object.keys(some[at]).length > 1;
     const places = rows.map((_, at) => at);
     const answers = new Map<number, UpdateSaved>();

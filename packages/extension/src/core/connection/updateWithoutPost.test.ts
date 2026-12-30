@@ -3,6 +3,7 @@ import type { Connection } from 'jsforce';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { shortWaits } from '../../test/droppingOrg.js';
+import { restAndSoapOrg } from '../../test/restAndSoapOrg.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { CHANGED_SINCE_REFUSAL } from '../common/updateUnlessChanged.js';
 import { RunFileLineError } from '../engine/callLines.js';
@@ -607,6 +608,55 @@ describe('an update held to a date', () => {
       [ID, one],
       ['003000000000004AAA', one],
     ]);
+  });
+
+  describe('whose text holds a character XML does not carry', () => {
+    const MASKED = 'Cased hoarding \u000B by the gate';
+    /** An org that follows contacts, and what became of `texts`, each of a contact whose name changes with it. */
+    const sending = async (texts: string[]) => {
+      const rows = texts.map((Description, n) => ({
+        ...{ Id: `00300000000000${n + 1}AAA`, LastName: 'Masked', Description },
+      }));
+      const org = await restAndSoapOrg({
+        objectApiName: 'Contact',
+        fields: [
+          { name: 'LastName', nillable: false },
+          { name: 'Description', type: 'textarea' },
+        ],
+        records: rows.map(({ Id }) => ({ Id, LastName: 'Real', Description: 'Real' })),
+      });
+      const logged: string[] = [];
+      const updates = new UpdatesWithoutPost(org.conn, {
+        ...{ ...followed, log: (line) => logged.push(line) },
+        fieldsOf: async (name) => soapFieldsOf(await org.describe(name)),
+      });
+      const fields = new Set(['Description']);
+      const answers = await updates.update('Contact', rows, { condition, fields });
+      expect(answers).toMatchObject(rows.map(({ Id: id }) => ({ id, success: true })));
+      expect([...org.held.values()]).toEqual(rows);
+      const made = [...updates.made.of('Contact').values()];
+      return { calls: org.calls, posts: org.posts.length, logged, made };
+    };
+    const textAlone = { saves: 1, fields: new Set(['Description']), why: new Set(['held']) };
+
+    it.each([
+      ['one record', [MASKED], 1],
+      ['every record of the call', [MASKED, MASKED], 2],
+      ['one of its records', [MASKED, 'Plain'], 2],
+    ])(
+      'sends the name of %s with no post, its text alone through REST',
+      async (_, texts, count) => {
+        const { calls, posts, made, logged } = await sending(texts);
+        expect(calls).toEqual([`rest update ${count}`, `soap update ${count}`]);
+        // The one post of each says its text, and is counted under it, never under the name.
+        expect(posts).toBe(count);
+        expect(made).toEqual(texts.map(() => textAlone));
+        expect(logged).toEqual([
+          expect.stringMatching(new RegExp(`${count} record\\(s\\) of Contact .*only if nobody`)),
+        ]);
+        expect(logged.join()).not.toMatch(/hoarding|Masked|Real/);
+      },
+    );
   });
 
   describe('whose other fields did not follow', () => {
