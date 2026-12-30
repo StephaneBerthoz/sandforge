@@ -809,7 +809,7 @@ mask:
   run notes in a journal what that write sends -- each record's `Id`, the
   fields, a digest of the masked values, no value -- and, as each answer
   comes, where the object stands; before each page, the names it drew and
-  the field history it has still to delete. The journal is a file only its
+  the field history and the posts it has still to delete. The journal is a file only its
   owner reads, one per org, template, objects and filter, in `masking-journal/` beside the
   backups' folder: the extension's storage, or the command line's
   `--store`. Once no process writes it any more, the next Masking tab, dry
@@ -884,7 +884,7 @@ mask:
   made again (`checkpoint.rebuilt` in `--json`), and the notes that did not
   read go. With **Delete the field history of the masked records**
   (`--purge-history`), such a resume deletes the history of the records it
-  finds empty too, as the run may have masked them. A resume is refused
+  finds empty too, and the posts of their feed, as the run may have masked them. A resume is refused
   (`NOTHING_TO_RESUME`), naming that run or its journal, while a process
   alive writes it, when the disk refuses to read the journal or to keep the
   checkpoint, and when nothing is left to start from: the note does not read
@@ -1964,8 +1964,8 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   `slices.lastCheckLeft` under `--json`. A bound that cuts the check itself
   ends the same way. The number is enough whether or not the records were
   created just before the masking. That resume first sends again the records
-  the org refused, and deletes the field history the run had not reached: the
-  number counts both. A run that something else than its requests stopped between two slices says what under `slices.stoppedFor`,
+  the org refused, and deletes the field history and the posts the run had not
+  reached: the number counts them all. A run that something else than its requests stopped between two slices says what under `slices.stoppedFor`,
   its code and its sentence: a disk with no room for the next slice
   (`SLICE_DISK_SHORT`), a slice the org would not read in time
   (`SLICE_READ_TOO_HEAVY`), one that could not be backed up
@@ -2085,9 +2085,11 @@ history production had, those values among it, before any masking.
   slice's, in slices -- the run reads the lines of the fields it masks for the
   records it masked, two hundred records at a time, and deletes them two
   hundred a call. The lines that only say a record was created hold no value
-  and stay. Deleted lines do not are deleted: they go to the recycle bin: nothing brings them
+  and stay. Deleted lines do not go to the recycle bin: nothing brings them
   back. A pipeline's Anonymize step set to `purgeHistory` deletes them the same
-  way, and is refused, nothing masked, where the user may not
+  way, and is refused, nothing masked, where the user may not. The same choice
+  deletes the posts Salesforce made of those changes (see
+  [The feed of the records](#the-feed-of-the-records))
 - **Two gestures in Setup.** Deleting a line of field history takes the org's
   preference **Enable Delete from Field History** (Setup, User Interface) and
   the permission **Delete From Field History** in a permission set the user
@@ -2098,7 +2100,8 @@ history production had, those values among it, before any masking.
 - **What it says after.** The run's result, its `--json` answer (`history`),
   the audit trail and the output channel say, per history object, the lines
   deleted, those the org refused, and those left holding a value of a masked
-  field for the masked records, counted again after the delete
+  field for the masked records, counted again after the delete. The feed's
+  posts are said beside them, `feed: true` on their entry
 - **Stopped, resumed.** A cancel or the org's day stops the deletes with the
   run: the records it masked whose lines it had not reached are kept with its
   checkpoint, and the result says how many. A resume of a run that deleted
@@ -2110,9 +2113,100 @@ history production had, those values among it, before any masking.
 - **Erasing a person in place** does the same for the fields it overwrites on
   the person's records: its review says what the history keeps, and its
   confirmation offers the same box (see [Personal data](#personal-data-gdprccpa))
-- **Out of reach.** Chatter's feed tracking (`FeedTrackedChange`) and Field
-  Audit Trail (`FieldHistoryArchive`) keep changes of their own; neither is
-  read, and these deletes do not reach them
+- **Out of reach.** What else keeps a value from before a masking, that
+  neither the masking nor its verification reads. The end of a run says it of
+  the names it masked, of the activities and of Field Audit Trail; each of
+  these can be read and deleted through the API, by hand:
+  - **The records that point at a masked one.** A lookup that changes leaves
+    the name of both records it pointed at in the history of its own record,
+    and in the post of its feed: the case whose contact changed keeps both
+    contacts' names, in two lines of `CaseHistory` whose `Field` is
+    `Contact`, one with the two Ids, one with the two names. Masking the
+    contact changes neither. Neither `OldValue` nor `NewValue` can be filtered
+    on: read the lines of the lookup
+    (`SELECT Id, OldValue, NewValue FROM CaseHistory WHERE Field IN
+    ('Contact', 'ContactId')`), then delete those that hold a name (`DELETE /sobjects/CaseHistory/<Id>`,
+    with the two gestures above). A post is read with its changes
+    (`SELECT Id, (SELECT FieldName, OldValue, NewValue FROM FeedTrackedChanges)
+    FROM CaseFeed WHERE Type = 'TrackedChange'`) and deleted by its `Id`
+    (`DELETE /sobjects/FeedItem/<Id>`). The erasure of a person does both for
+    the person it erases (see [Personal data](#personal-data-gdprccpa))
+  - **The history of activities** (`ActivityFieldHistory`), where Setup tracks
+    fields of the tasks and events: the value before a masking of a followed
+    field stays in it. A user with View All Data reads it, by `ActivityId`, a
+    few activities at a time; Salesforce's reference lists `delete()` among
+    its calls, and did not in earlier versions of the API
+  - **Field Audit Trail** (`FieldHistoryArchive`), an option of Salesforce:
+    the lines its policy moved there from the field history. A user with
+    Retain Field History reads it, by `FieldHistoryType`, `ParentId` and
+    `CreatedDate` in that order; deleting takes the permission **Delete From
+    Field History Archive**, turned on in Setup, User Interface, then
+    `delete()` by Id or `deleteByExample()` of the SOAP API, or
+    `Database.deleteImmediate()` in Apex. Deleting the record leaves them there
+  - **A feed no longer followed.** Once an object's feed tracking is turned off
+    in Setup, its records get no post any more, and those made before may
+    still be there. A run looks for the posts of the objects the org follows
+    today. To reach the others, turn the object's feed tracking back on, run
+    the masking with `--purge-history`, then turn it off again
+
+### The feed of the records
+
+Where an object's feed tracking is on -- it is for the name of an account and
+of a contact in an org as Salesforce delivers it -- a change of a followed
+field makes a post in the feed of the record, "Contact.FirstName: Jane →
+Peyton", read by whoever opens it. A masking treats these posts as it treats
+the field history, with the same choice.
+
+- **None is made by a masking.** The updates of an object the org follows ask
+  Salesforce for no post, which its SOAP API alone allows
+  (`DisableFeedTrackingHeader`): those updates go through it, as many records
+  a call as through REST. A text a **Redact** rule rewrites goes apart, one
+  call more for up to two hundred records: it is written only where the
+  record has not changed since it was read, which REST alone can ask, and the
+  post it makes says that a text changed, not its value, where the text is
+  longer than 255 characters. The rest is written after it, with no post
+- **When a post is made all the same**: an org that refuses its SOAP API to
+  the session, a value that XML cannot carry, and a followed text of 255
+  characters or fewer that a Redact rule rewrites. The run goes on through
+  REST, its log says it, and the posts are counted with the others at its end
+- **Posts from before.** A name changed last year is in a post too. For each
+  object it writes, the run says before it begins the followed fields, the
+  posts that already hold their values for its records -- at least so many,
+  past 2,000 posts read --, those people commented on, and those that also say
+  the change of a field it does not write
+- **Deleted with the field history.** The same box, `--purge-history` or
+  `purgeHistory: true` deletes the posts of the masked records that say a
+  change of a masked field. A post that says the change of a field left as it
+  is as well goes whole: Salesforce deletes no change on its own. A post a
+  person wrote is never read nor deleted, nor its comments, nor its files
+- **Posts with comments stay** unless asked for: they hold what people wrote.
+  A second box, **Delete the posts people commented on as well, with their
+  comments (cannot be undone)**, `--purge-commented-posts` beside
+  `--purge-history`, or `purgeCommentedPosts: true` beside
+  `purgeHistory: true`, deletes them with their comments. Without it, the run
+  says how many it kept, and they still say the value
+- **Who may delete them.** A user deletes a post made under their own name;
+  one made by someone else takes **Modify All Data** or **Moderate Chatter**.
+  Salesforce says it post by post, as they are deleted: those it refuses are
+  counted, with that permission named. Where the user has no access to
+  Chatter, the box is not offered, and `--purge-history` is refused before
+  anything is written (`HISTORY_NOT_DELETABLE`)
+- **Left, and said.** A run that deletes none counts at its end the posts left
+  that hold a value from before, over its first 2,000 masked records, and a
+  verification counts them all
+- **Nothing brings a post back.** A deleted post does not go to the recycle
+  bin, and no backup keeps it: restoring the masking gives the values back to
+  the fields, not to the feed. A restore of an object the org follows makes a
+  post of its own, "Peyton → Jane", which says a value that is the record's
+  again
+- **What else writes over a value.** A Sync that anonymizes and a clone that
+  anonymizes with `--upsert` ask for no post either, and say at their end what
+  the history and the feed still hold ([Sync](sync.md#what-a-run-writes),
+  [Forge](../forge-reference.md#what-forge-handles-for-you)); the erasure of a
+  person in place does as a masking does; a rewind over a masked org makes the
+  posts of an ordinary update, and says so before it writes
+  ([Checkpoint](checkpoint.md#the-preview)). An Autopilot copy and a frozen
+  dataset write over no record that was there before them
 
 ### Verifying a masking
 
@@ -2210,14 +2304,20 @@ those values. It writes nothing.
   themselves, and `--json` gives it under `toReadAgain`, `as: "words"`. The
   verdict and the exit code do not count it. Open the records: where the words
   are a person's name, change them by hand in the org
-- **Field history.** For each object, the lines of its field history that
-  still hold a value of a masked field for the records read back, counted
+- **Field history and feed.** For each object, the lines of its field history
+  that still hold a value of a masked field for the records read back, counted
   200 records a request, as [Field history](#field-history) counts them: a
   masking writes the value it masks into the history of a tracked field, as
-  its old value, unless it deleted them. Each line is a value left. An object
-  that keeps no field history says so; a count the org refuses, or the bound
-  of requests reached first, is named, and the verification is then
-  incomplete
+  its old value, unless it deleted them. Then the posts Salesforce made of a
+  change of those fields in the feed of the same records, read as
+  [The feed of the records](#the-feed-of-the-records) says, with those people
+  commented on among them. Each line and each post is a value left
+  (`historyLeft` and `feedLeft` in `--json`), the posts made before the run
+  among them, and the verdict names the run that deletes them. An object that keeps
+  no field history says so; a count the org refuses, or the bound of requests
+  reached first, is named, and the verification is then incomplete. The
+  history and the feed of other records, that of activities and Field Audit
+  Trail are not read ([Out of reach](#field-history))
 - **The records tied to them.** A masking masks the objects it names. The
   tasks and the events with the people masked or about the records masked,
   their cases, and the emails of those, exchanged with them or about them, keep
@@ -2260,7 +2360,8 @@ those values. It writes nothing.
   or a new run, verified with a snapshot of its own
 - **The verdict**: no value left, every record kept read and no value looked
   for found in one; values left, in a
-  field, elsewhere in the record, or in the field history; or incomplete,
+  field, elsewhere in the record, in the field history or in the feed; or
+  incomplete,
   nothing found left but records or the history not read, records no copy was
   kept of, a set of slices stopped before its end, or a run that did not say
   all it left. Every value compared still there says the run wrote nothing, or
@@ -2302,7 +2403,8 @@ those values. It writes nothing.
   says what a verification cannot see (`cannotSee`). It holds no value and no
   record Id. Its Markdown quotes the SHA-256 of its JSON, which `sha256sum` of
   the JSON file gives back. Its `history` lists, per object, the history
-  object and the lines left, or that the object keeps none. The rules a set
+  object and the lines left, or that the object keeps none, and the feed and
+  the posts left (`feed: true`) where the org follows the object. The rules a set
   of slices was masked with are read from its template as it is now; deleted
   since, or the automatic one, whose rules no store holds, its fields are
   named without their method
@@ -2576,10 +2678,37 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   where Cancel stops it before its next call to the org: what it did by then
   is logged with the request, and the rest is left as it is. Every erasure is
   recorded in the audit trail (Reports), one you cancelled as cancelled
-- An erasure in place says, in its review, what field history keeps of the
-  fields it overwrites for the person's records, and its confirmation offers
-  to delete those lines once it has written, where the user may (see
-  [Field history](#field-history))
+- An erasure in place says, in its review, what field history and the posts of
+  the feed keep of the fields it overwrites for the person's records, and its
+  confirmation offers to delete them once it has written, where the user may
+  (see [Field history](#field-history)). Its own writes make no post in the
+  feed. Left there, those posts are counted at its end
+- **What other records say of the person.** A record that pointed at the
+  person, and points at someone else since, still names them: the case whose
+  contact they were, the account they worked for, in its field history and in
+  the post its feed made of the change. Neither goes with the person's own
+  records, overwritten or deleted, so the review of both ways looks for them
+  before anything is written -- after, nothing would tell whose they were --
+  and says, per object, how many lines and posts name the person:
+  - Of each object whose lookups point at an object of the records ticked, the
+    last 20,000 lines of field history a lookup wrote and the last 5,000 posts
+    are read. Past them, the review says there may be more; an object the org
+    refuses is named with its answer. One describe of the org's objects and
+    one read or a few per such object: a review takes that much longer
+  - A line is the person's by their Id: Salesforce writes two lines for a
+    lookup, one with the Ids, one with the names, and the second goes with the
+    first. A line or a post that holds a name alone is theirs by that name,
+    whoever bears it: someone of the same name is counted and deleted with them
+  - The confirmation's box deletes them, for good, with the person's own
+    history and feed where there is some; the record that says it stays as it
+    is. A post people commented on takes the second box. Where the user may not
+    delete them, the box is not offered and the gestures are named
+  - Unticked, they stay, and the result says how many. Tick it the first time:
+    once the person's records are overwritten or deleted, a later search does
+    not find them by what they held
+  - Of a task or an event it erased, the result says that the history of
+    activities was not read, and of lines it deleted, that Field Audit Trail
+    keeps its own copy (see [Out of reach](#field-history))
 - A copy of the org taken before the erasure still holds the person's
   records -- a backup, a checkpoint and the journals of its rewinds, a
   snapshot of the command line or of an environment's mask resource -- and
