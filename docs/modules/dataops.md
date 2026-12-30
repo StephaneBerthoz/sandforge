@@ -1210,8 +1210,9 @@ mask:
   of a contact so named. Where the last name is no such word, the first name
   being one asks for nothing, since 1.96.0: "will müller", "Hope de la Tour" and
   "mark van dyke" are found as they are typed. So is a name whose two words a
-  sentence says now and then, "Quote for rose waters", but where the sentence
-  does say them: since 1.96.0, "the waters rose", "when rose waters the garden"
+  sentence says now and then, "Quote for rose waters", "New customer waters
+  rose" or "if rose waters the buyer calls", but where the sentence can say
+  nothing else: since 1.96.0, "the waters rose", "when rose waters the garden"
   and "the summer rains are late" stay where a contact is named Rose Waters or
   Summer Rains. Two words of either kind are found however they are typed in the
   texts about the person themselves, "mark stone" on Mark Stone's own task, "the

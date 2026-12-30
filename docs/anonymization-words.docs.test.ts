@@ -577,6 +577,8 @@ describe('what the pages say of a text, on examples the rule reads', () => {
       ['when rose waters the garden', 'when rose waters the garden'],
       ['The Waters Rose', 'The Ashbury Alex'],
       ['the rose waters smell nice', 'the Alex Ashbury smell nice'],
+      ['New customer waters rose', 'New customer Ashbury Alex'],
+      ['if rose waters the buyer calls', 'if Alex Ashbury the buyer calls'],
       ['Rose waters from Acme', 'Rose waters from Acme'],
     ]) {
       expect(page).toContain(`"${example}"`);

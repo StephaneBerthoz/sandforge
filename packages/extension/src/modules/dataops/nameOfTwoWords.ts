@@ -6,16 +6,17 @@
  * The pairs of `commonWordNames.ts` are words first: without their capitals
  * they are left, unless a word beside them says someone. Those here are
  * someone's name as often, and a text typed in haste writes it in lower case,
- * "Quote for rose waters": they are the name, unless what stands beside them
- * says the words:
+ * "Quote for rose waters", "when rose waters the buyer called": they are the
+ * name, unless what stands beside them can only say the words:
  *
- * - what rose, last name first: after "the", "the waters rose"; or before what
- *   goes on after the verb, "When waters rose in May", in a text that writes
- *   its capitals. One without any gives a name none either: "waters rose" is
- *   the name there, but after "the";
- * - what someone does to a thing: "when rose waters the garden";
+ * - what rose, last name first: after "the", "the waters rose"; or, in a text
+ *   that writes its capitals, where a sentence or its "when" opens and what
+ *   goes on after the verb follows, "When waters rose in May". In a list, or
+ *   after "customer", "waters rose" is someone typed last name first;
+ * - what someone does to a thing, each verb with its own: "when rose waters
+ *   the garden", and never "when rose waters the buyer called";
  * - what a thing is said with: "the summer rains are late", "bottles of rose
- *   waters".
+ *   waters". "Between" or "against" is said of two people as well.
  *
  * A word that says someone goes before all of these, "the rose waters file",
  * and so does what marks a last name put first, "WATERS rose", "waters, rose".
@@ -37,6 +38,9 @@ const wordsBefore = (list: string): RegExp =>
   new RegExp(`(?<![\\p{L}\\p{M}])(?:${list})\\s+$`, 'iu');
 const wordsAfter = (list: string): string => `^\\s+(?:${list})(?![\\p{L}\\p{M}])`;
 
+/** The end of a sentence, of a line or of a part of it, right after a word. */
+const ENDS = '^[^\\S\\r\\n]*(?:$|[\\r\\n]|[.,;:!?\u2026)\\]"\u201d\u00bb\u2013\u2014-])';
+
 /** Last names that are a verb after a first name: "Rose waters the garden" names no Rose Waters. */
 const ALSO_A_VERB_AFTER = setOf(`
   waters banks marks parks brooks fields stokes rains flowers powers mills hands means wells
@@ -54,12 +58,21 @@ const ROSE = 'rose';
 const WHAT_ROSE = setOf(`
   waters banks fields flowers powers mills hands walls grounds stocks sails keys marks rains`);
 
+/** What goes on after someone and after no word: "the waters rose and Paul Roy", "from Acme". */
+const SOMEONE_GOES_ON = /^(?:\s*,?\s+who(?:se|m)?(?!\p{L})|\s+(?:and|or|&|from|at)\s+\p{Lu})/u;
+
 /** What stands before a thing, and before no full name. */
 const THE = wordsBefore('the|these|those|its|their');
 
+/** What someone is to whoever writes: "the buyer Rose waters", "rose waters, the owner". */
+const ROLE =
+  '(?:contact|client|cliente|customer|caller|colleague|manager|boss|buyer|seller|owner|lawyer|' +
+  'director|agent|friend|partner|assistant|secretary|accountant|engineer|supplier|tenant|driver|' +
+  'patient|employee|user|sister|brother|wife|husband|mother|father|daughter|son)';
+
 /** What ends "the waters rose", or goes on after it: "by 3 cm", "again". */
 const AFTER_IT_ROSE = new RegExp(
-  `^\\s*(?:$|[.,;:!?)\\]\u2013\u2014-])|${wordsAfter(
+  `${ENDS}|${wordsAfter(
     'by|to|in|on|at|over|above|past|up|from|during|after|before|until|as|and|but|again|so|too|' +
       'higher|fast|quickly|slowly|rapidly|sharply|suddenly|steadily|slightly|overnight|' +
       'yesterday|today|last|this',
@@ -67,28 +80,85 @@ const AFTER_IT_ROSE = new RegExp(
   'iu',
 );
 
-/** What ends "the summer rains", or goes on after it. */
+/** How, or how much, a thing rises, and what is said of no one: "by 3 cm", "above the quay". */
+const HOW_IT_ROSE = new RegExp(
+  wordsAfter(
+    '(?:(?:by|to)\\s+)?\\d+(?:[.,]\\d+)?\\s*(?:[ckm]?m|ft|feet|foot|inch(?:es)?|met(?:er|re)s?|percent|' +
+      'points)|(?:(?:by|to)\\s+)?\\d+(?:[.,]\\d+)?\\s*%|above\\s+(?:the|its|their)|' +
+      '(?:higher|fast|quickly|slowly|rapidly|sharply|suddenly|steadily|slightly|overnight)' +
+      // "Waters rose quickly agreed" is what someone did.
+      '(?!\\s+(?!(?:and|in|to|by|above|after|before|during|until|over|as|last|this|the|its|again)(?!\\p{L}))\\p{L})',
+  ),
+  'iu',
+);
+
+/** Where a sentence starts, whose first word takes a capital from its place. */
+const STARTS = /(?:^|[.!?\r\n])["\u201c\u00ab]?\s*$/;
+
+/** What opens a part of a sentence that wants its verb; and what does, or stands before a thing: "before waters rose". */
+const WHEN = wordsBefore('when|whenever|while|because|if|once|although|though');
+const WHEN_OR_BEFORE = wordsBefore(
+  'when|whenever|while|because|if|once|although|though|as|before|after|until|since',
+);
+
+/** What ends "when waters rose", or says when: "when waters rose, the buyer, called" is someone's. */
+const AFTER_WHEN_IT_ROSE = new RegExp(
+  '^[^\\S\\r\\n]*(?:$|[\\r\\n]|[.;!?\u2026)\\]"\u201d\u00bb])|' +
+    `^,(?!\\s*(?:(?:the|our|their|his|her|my|your|an?)\\s+(?:\\p{L}+\\s+)?)?${ROLE}(?!\\p{L}))|` +
+    wordsAfter(
+      'again|in\\s+(?:the\\s+)?(?:\\d{4}|january|february|march|april|may|june|july|august|' +
+        'september|october|november|december|spring|summer|autumn|winter|night)',
+    ),
+  'iu',
+);
+
+/** Whose someone is, between commas: "if waters rose, Acme, agrees". */
+const OF_A_COMPANY = /^,\s*\p{Lu}[^\s,]*(?:\s+\p{Lu}[^\s,]*)*,/u;
+
+/** What "the summer rains" is followed by, and no one: "are late", "of May". */
 const AFTER_A_THING = new RegExp(
-  `^\\s*(?:$|[.,;:!?)])|${wordsAfter(
-    'of|are|were|in|on|at|and|or|that|which|from|for|to|along|near|around|behind|during|after|before',
+  `${ENDS}|${wordsAfter(
+    'of|are|were|have|that|which|along|near|around|behind|during|after|before',
   )}`,
   'iu',
 );
 
-/** What a thing is measured or smelt in, and where a place or a season is: "after summer rains". */
+/** What a thing is measured or smelt in, and when a season is: "during summer rains". */
 const AMOUNT_OF = wordsBefore(
   '(?:bottles?|lit(?:re|er)s?|drops?|scents?|smells?|fragrances?|acres|miles|metres|meters)\\s+of',
 );
-const AROUND_A_PLACE = wordsBefore(
-  'after|before|during|in|under|over|against|behind|near|along|between|through|into|across',
+const DURING = wordsBefore('during|throughout');
+
+/** What each verb is done to: of anything else, "when rose waters the buyer called", the two are a name. */
+const DONE_TO: ReadonlyMap<string, RegExp> = new Map(
+  Object.entries({
+    waters:
+      'gardens?|plants?|flowers?|lawns?|roses|trees?|hedges?|grass|vegetables|crops|seeds|beds?',
+    parks: 'cars?|vans?|trucks?|lorry|bus|bikes?|vehicles?|trailers?',
+    banks: 'cheques?|checks?|cash|money',
+    marks: 'cases?|tickets?|orders?|invoices?|tasks?|pages?|exams?',
+    fields: 'calls?|questions?|complaints?|requests?',
+    stokes: 'fires?|boilers?',
+    combs: 'hair|beard',
+    staples: 'pages|papers?|documents?|receipts?',
+    stocks: 'shelf|shelves|fridge|shop|store',
+    rides: 'bikes?|horses?|bus|train',
+    sails: 'boats?|yachts?',
+    mills: 'grain|flour|wheat',
+    boots: 'computers?|servers?|laptops?',
+  }).map(([verb, things]) => [
+    verb,
+    new RegExp(
+      '^\\s+(?:all\\s+)?(?:the|his|her|its|their|my|our|your)\\s+' +
+        `(?:(?:front|back|office|indoor|outdoor|new|old)\\s+)?(?:${things})` +
+        // "The garden manager called" is someone's sentence all the same.
+        `(?:${ENDS.slice(1)}|\\s+(?:every|each|in|on|at|and|or|with|before|after|while|until|when|` +
+        'again|twice|once|daily|today|for|as|we|she|he|they|it|you|i|the|by|near|behind|no)' +
+        '(?![\\p{L}\\p{M}]))',
+      'iu',
+    ),
+  ]),
 );
-
-/** After what "rose waters the garden" says it: "told rose waters the date" and "said rose waters the manager" do not. */
-const WHEN = wordsBefore('when|whenever|while|because|if');
-const DONE_TO = new RegExp(wordsAfter('the|his|her|its|their|my|our|your|them|it|every|all'), 'iu');
-
-/** Where a sentence starts, whose first word takes a capital from its place. */
-const STARTS = /(?:^|[.!?:;\r\n\u2022-])\s*$/;
 
 /** What a form or a list puts before someone, "Contact: rose waters", and whom a thing is for or from. */
 const LABEL =
@@ -130,10 +200,16 @@ export interface TwoWords {
 /** Whether a text writes a word with its capital, "Vu", and no acronym nor "I" alone: it gives a name its own. */
 export const writesCapitals = (text: string): boolean => /\p{Lu}\p{M}*\p{Ll}/u.test(text);
 
-/** What stands on each side of the two words. */
+/** What stands on each side of the two words, on their line before them. */
 const beside = ({ text, start, end }: TwoWords): [before: string, after: string] => [
-  text.slice(Math.max(0, start - BESIDE_REACH), start),
+  text.slice(Math.max(0, start - BESIDE_REACH), start).replace(/^[^]*[\r\n]/, ''),
   text.slice(end, end + BESIDE_REACH),
+];
+
+/** The word before the two and the one after them, without their case nor their accents; empty for none. */
+const nextTo = (before: string, after: string): [previous: string, next: string] => [
+  folded(WORD_BEFORE.exec(before)?.[1] ?? ''),
+  folded(WORD_AFTER.exec(after)?.[1] ?? ''),
 ];
 
 /** Whether a last name, so written, is a verb after a first name: "Paul parks". */
@@ -141,7 +217,7 @@ export function isAVerbAfter(last: string): boolean {
   return ALSO_A_VERB_AFTER.has(last);
 }
 
-/** Whether "the" stands before the two words, and says the first of them is a thing: "the rains may flood it". */
+/** Whether the two are a thing's words by the article before them: "the rains may". */
 export function isAfterThe(two: TwoWords): boolean {
   return THE.test(beside(two)[0]);
 }
@@ -153,16 +229,16 @@ export function isAfterThe(two: TwoWords): boolean {
  * neither of the two.
  */
 export function isSomeoneOfTwoWords(two: TwoWords): boolean {
-  const { text, start, end } = two;
   const [before, after] = beside(two);
-  if (isSomeoneThere(text, start, end) || isSaidOfSomeone(before)) return true;
+  if (isSomeoneThere(before + after, before.length, before.length)) return true;
+  if (isSaidOfSomeone(before)) return true;
   if (!WITH.test(before) && isSomeone(before, after)) return true;
   if (LABEL.test(before) || (FOR.test(before) && !GOES_ON.test(after))) return true;
   if (IS_OR_HAS.test(after) || REACHED_AT.test(after)) return true;
   if (LINE_BEFORE.test(before) && LINE_AFTER.test(after)) return true;
-  const previous = folded(WORD_BEFORE.exec(before)?.[1] ?? '');
-  const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');
-  return [previous, next].some((word) => isWhatSomeoneHas(word) || isAWordOfAnotherLanguage(word));
+  return nextTo(before, after).some(
+    (word) => isWhatSomeoneHas(word) || isAWordOfAnotherLanguage(word),
+  );
 }
 
 /** Whether the two say that something rose: "the waters rose", "When waters rose in May". */
@@ -173,11 +249,13 @@ function sayItRose(two: TwoWords, before: string, after: string): boolean {
   if (what.endsWith(',') || /^\p{Lu}{2,}$/u.test(what)) return false;
   // "The waters Rose crossed": someone else, by their first name.
   if (/^\p{Lu}/u.test(rose)) return WHAT_ROSE.has(last) && THE.test(before);
-  if (!AFTER_IT_ROSE.test(after)) return false;
-  if (THE.test(before)) return true;
+  if (THE.test(before)) return AFTER_IT_ROSE.test(after);
   if (!WHAT_ROSE.has(last) || !two.hasCapitals()) return false;
+  const opens = STARTS.test(before);
   // A capital says a name, "Client Waters rose", but where a sentence starts.
-  return !/^\p{Lu}/u.test(what) || (STARTS.test(before) && !after.startsWith(','));
+  if (!opens && /^\p{Lu}/u.test(what)) return false;
+  if (HOW_IT_ROSE.test(after)) return opens || WHEN_OR_BEFORE.test(before);
+  return WHEN.test(before) && AFTER_WHEN_IT_ROSE.test(after) && !OF_A_COMPANY.test(after);
 }
 
 /**
@@ -188,14 +266,15 @@ export function sayTheWords(two: TwoWords): boolean {
   const { text, start, end, first, last, isTurned } = two;
   if (isTurned && first !== ROSE) return false;
   const [before, after] = beside(two);
+  if (SOMEONE_GOES_ON.test(after)) return false;
   if (isTurned) return sayItRose(two, before, after) && !isSomeoneOfTwoWords(two);
   if (/\p{Lu}/u.test(text.slice(start, end))) return false;
-  const isDone = isAVerbAfter(last) && WHEN.test(before) && DONE_TO.test(after);
+  const isDone = WHEN.test(before) && DONE_TO.get(last)?.test(after) === true;
   const isOfAPlace = PLACE.has(first) && OF_A_PLACE.has(last);
   const isAThing =
     (isOfAPlace || (FLOWER.has(first) && OF_A_FLOWER.has(last))) &&
     (AMOUNT_OF.test(before) ||
       (THE.test(before) && AFTER_A_THING.test(after)) ||
-      (isOfAPlace && AROUND_A_PLACE.test(before)));
+      (last === 'rains' && DURING.test(before)));
   return (isDone || isAThing) && !isSomeoneOfTwoWords(two);
 }

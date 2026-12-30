@@ -238,6 +238,13 @@ describe('RunNames, the people of a run in a text', () => {
     'Customer waters rose complained',
     'Vu WATERS rose au comptoir',
     'THE CLIENT ROSE WATERS CALLED',
+    'if rose waters the buyer calls, say yes',
+    'When rose waters her lawyer wrote',
+    'Attendees: John Smith, waters rose, Paul Roy',
+    'Quote sent to customer waters rose.',
+    'New customer waters rose',
+    'Meeting: Paul Roy and waters rose',
+    'Saw waters rose today',
   ])('finds the same two words typed for their name, whoever the text is about: %s', (text) => {
     const names = naming('Rose', 'Waters');
     const found = text
@@ -247,6 +254,30 @@ describe('RunNames, the people of a run in a text', () => {
       expect(read(names, text, about)).toBe(found);
     }
   });
+
+  it.each([
+    ['Heather', 'Brooks', 'when heather brooks the manager called, we agreed'],
+    ['Heather', 'Brooks', 'If heather brooks the new buyer calls, tell her yes'],
+    ['John', 'Wells', 'when john wells the new buyer calls, say yes'],
+    ['Paul', 'Banks', 'if paul banks the owner calls'],
+    ['Marie', 'Parks', 'if marie parks the lawyer writes again'],
+    ['Sandy', 'Fields', 'Complaint against sandy fields'],
+    ['Sandy', 'Fields', 'Meeting between sandy fields and John Smith'],
+    ['Crystal', 'Waters', 'dispute between crystal waters and acme'],
+    ['Clay', 'Banks', 'Complaint against clay banks'],
+    ['Glen', 'Walls', 'mediation between glen walls and Paul Roy'],
+    ['Rose', 'Banks', 'Order of banks rose, Paris'],
+  ])(
+    'finds a name typed in haste that may be a verb or a place: %s %s, %s',
+    (first, last, text) => {
+      const found = text
+        .replace(new RegExp(`${first} ${last}`, 'i'), 'Alex Ashbury')
+        .replace(new RegExp(`${last} ${first}`, 'i'), 'Ashbury Alex');
+      for (const about of [{}, { ContactId: OTHER }, { ContactId: CONTACT }]) {
+        expect(read(naming(first, last), text, about)).toBe(found);
+      }
+    },
+  );
 
   it('writes what the run writes: one name where it empties the other, a token where it empties both', () => {
     expect(read(naming('Marie', 'Dupont', { first: null, last: 'X1' }), 'Marie Dupont')).toBe('X1');
