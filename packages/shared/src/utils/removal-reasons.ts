@@ -161,6 +161,12 @@ const REASONS: readonly SaidReason[] = [
     'Who last modified them could not be read, and one someone changed while the run was still ' +
       'writing is deleted with the others: {{why}}',
   ],
+  [
+    'removalReasons.writtenUnanswered',
+    "{{count}} record(s) the run's user last changed after an update of the run that got no " +
+      'answer, while the org could still run it, are taken for what that update wrote, not for a ' +
+      'change made since.',
+  ],
   ['removalReasons.changersUnread', 'Who changed them since the run could not be read: {{why}}'],
   [
     'removalReasons.hangsUnread',

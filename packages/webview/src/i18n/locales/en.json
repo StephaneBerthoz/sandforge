@@ -15938,6 +15938,8 @@
     "notVisibleBinUnread_one": "Not visible: {{formatted}} record not found in the org, as the user of the removal sees it — out of that user's sight, in the recycle bin, or deleted for good — is not counted as deleted (the recycle bin could not be read: {{why}}).",
     "notVisibleBinUnread_other": "Not visible: {{formatted}} records not found in the org, as the user of the removal sees them — out of that user's sight, in the recycle bin, or deleted for good — are not counted as deleted (the recycle bin could not be read: {{why}}).",
     "whoChangedUnread": "Who last modified them could not be read, and one someone changed while the run was still writing goes with the others: {{why}}",
+    "writtenUnanswered_one": "{{formatted}} record the run's user last changed after an update of the run that got no answer, while the org could still run it, is taken for what that update wrote, not for a change made since.",
+    "writtenUnanswered_other": "{{formatted}} records the run's user last changed after an update of the run that got no answer, while the org could still run it, are taken for what that update wrote, not for changes made since.",
     "changersUnread": "Who changed them since the run could not be read: {{why}}",
     "hangsUnread": "Kept: the org did not give all the {{object}} records that hang from them ({{why}}), and one that must stay could go with them. Run the same again to have them read again.",
     "hangsUnsaid": "Kept: the org did not say what hangs from {{object}} records ({{why}}), and one that must stay could go with them. Run the same again to have it read again.",

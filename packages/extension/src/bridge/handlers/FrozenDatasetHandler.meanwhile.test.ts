@@ -116,8 +116,10 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
     if (!answer) throw new Error(JSON.stringify(lastOf('frozen:remove:error')));
     return answer.result;
   };
-  const of = (result: { objects: Array<{ objectApiName: string }> }, name: string) =>
-    result.objects.find((object) => object.objectApiName === name);
+  const of = (
+    result: { objects: Array<{ objectApiName: string; reasons?: string[] }> },
+    name: string,
+  ) => result.objects.find((object) => object.objectApiName === name);
   const changed = (object: string, record: string, time: string, by: string): void => {
     org.edit(object, record, { Description: 'changed' }, by);
     org.touch(object, record, at(time));
@@ -457,6 +459,12 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
 
       expect(result.status).toBe('success');
       expect(of(result, 'Contact')).toMatchObject({ deleted: 6, keptChanged: 0 });
+      for (const said of [read, result]) {
+        expect(of(said, 'Contact')?.reasons).toEqual([
+          expect.stringMatching(/^4 record\(s\) .* taken for what that update wrote/),
+        ]);
+        expect(of(said, 'Account')?.reasons).toEqual([]);
+      }
       expect(org.all('Contact')).toEqual([]);
       expect(org.all('Account')).toEqual([]);
     });

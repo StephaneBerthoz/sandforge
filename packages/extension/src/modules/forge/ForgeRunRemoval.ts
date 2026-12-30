@@ -2711,6 +2711,8 @@ async function recordsRemoved(
     if (options.includeChanged) return;
     byAutomation.set(objectApiName, redatedAlso(byAutomation.get(objectApiName), modifier, ended));
   };
+  /** By object, how many were taken for what an update of the run left without an answer wrote. */
+  const byUpdates = new Map<string, number>();
   /** Of them all, those the run was told of as it wrote. */
   const toldChanged = changedAsTheyWrote(options);
   /** By object, those it may keep: see {@link RunRemovalOptions.sayTakenUnderKept}. */
@@ -2825,6 +2827,10 @@ async function recordsRemoved(
     for (const key of writes.own) changed.delete(key);
     for (const key of writes.redated) redated.add(key);
     for (const key of writes.changedBefore) during.add(key);
+    const wroteThem = modifiedLater.filter(
+      ({ id, byUpdate }) => byUpdate && writes.own.has(recordKey(id)),
+    ).length;
+    if (wroteThem > 0 && !options.includeChanged) byUpdates.set(objectApiName, wroteThem);
   }
   /** Whether the removal keeps the record as changed since the run. */
   const keptAsChanged = (key: string): boolean => changed.has(key) && !options.includeChanged;
@@ -2989,6 +2995,7 @@ async function recordsRemoved(
       redated,
       during,
       byAutomation,
+      byUpdates,
       undeletable: undeletableNames,
       includeChanged: options.includeChanged,
       stopped,
@@ -3326,6 +3333,8 @@ async function recordsRemoved(
     if (snapshot.changesUnread !== undefined) {
       removal.note(whoChangedUnread(snapshot.changesUnread));
     }
+    const wroteThem = byUpdates.get(objectApiName);
+    if (wroteThem !== undefined) removal.note(writtenUnanswered(wroteThem));
 
     // Records read from a journal come a page of two thousand at a time: an
     // object of a job's worth gathers its pages up to a job before they are
@@ -3527,6 +3536,8 @@ interface PreviewReading {
   during: ReadonlySet<string>;
   /** By object, those taken for what the target's automation dated anew. */
   byAutomation: ReadonlyMap<string, ForgeRedatedByAutomation>;
+  /** By object, how many were taken for what an update of the run left without an answer wrote. */
+  byUpdates: ReadonlyMap<string, number>;
   /** The objects whose records the user may not delete. */
   undeletable: ReadonlySet<string>;
   includeChanged: boolean;
@@ -3600,6 +3611,19 @@ export function whoChangedUnread(reason: string): string {
   return (
     'Who last modified them could not be read, and one someone changed while the run was still ' +
     `writing is deleted with the others: ${reason}`
+  );
+}
+
+/**
+ * That `count` records dated since the run go with the others, for an update
+ * of the run that got no answer: see `updatesSent.ts`. What the run's user
+ * typed on one as the org ran that update is not told from it.
+ */
+export function writtenUnanswered(count: number): string {
+  return (
+    `${count} record(s) the run's user last changed after an update of the run that got no ` +
+    'answer, while the org could still run it, are taken for what that update wrote, not for a ' +
+    'change made since.'
   );
 }
 
@@ -3694,6 +3718,8 @@ async function previewOf(
     if (snapshot.changesUnread !== undefined) {
       object.reasons.push(whoChangedUnread(snapshot.changesUnread));
     }
+    const wroteThem = reading.byUpdates.get(objectApiName);
+    if (wroteThem !== undefined) object.reasons.push(writtenUnanswered(wroteThem));
     const articles =
       isArticleVersionObject(objectApiName) && !reading.undeletable.has(objectApiName)
         ? await articlesReadOf(org, records, objectApiName, snapshot.missing, reading)

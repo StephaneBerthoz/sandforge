@@ -15938,6 +15938,8 @@
     "notVisibleBinUnread_one": "Não visível: {{formatted}} registro que o usuário da remoção não encontra na org — fora da vista dele, na lixeira, ou excluído de vez — não conta como excluído (não foi possível ler a lixeira: {{why}}).",
     "notVisibleBinUnread_other": "Não visíveis: {{formatted}} registros que o usuário da remoção não encontra na org — fora da vista dele, na lixeira, ou excluídos de vez — não contam como excluídos (não foi possível ler a lixeira: {{why}}).",
     "whoChangedUnread": "Não foi possível ler quem os modificou por último, e um que alguém alterou enquanto a execução ainda gravava é excluído com os outros: {{why}}",
+    "writtenUnanswered_one": "{{formatted}} registro que o usuário da execução alterou por último depois de uma atualização da execução que ficou sem resposta, enquanto a org ainda podia executá-la, é considerado gravado por essa atualização, e não alterado depois.",
+    "writtenUnanswered_other": "{{formatted}} registros que o usuário da execução alterou por último depois de uma atualização da execução que ficou sem resposta, enquanto a org ainda podia executá-la, são considerados gravados por essa atualização, e não alterados depois.",
     "changersUnread": "Não foi possível ler quem os alterou desde a execução: {{why}}",
     "hangsUnread": "Mantidos: a org não retornou todos os registros de {{object}} que dependem deles ({{why}}), e um que deve ficar poderia ser excluído com eles. Execute de novo para que sejam lidos outra vez.",
     "hangsUnsaid": "Mantidos: a org não informou o que depende dos registros de {{object}} ({{why}}), e um que deve ficar poderia ser excluído com eles. Execute de novo para que seja lido outra vez.",

@@ -593,8 +593,19 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     };
     expect(announced(preview.objects)).toEqual(counts(result.objects));
     expect(heldByAutomation(preview.objects)).toEqual(heldByAutomation(result.objects));
+    expect(takenForAnUpdate(preview.objects)).toEqual(takenForAnUpdate(result.objects));
     return { exit, ...result };
   }
+
+  /** Per object, what is said of the records taken for what an update left without an answer wrote. */
+  const takenForAnUpdate = (
+    objects: ReadonlyArray<{ objectApiName: string; reasons: readonly string[] }>,
+  ) =>
+    objects.flatMap(({ objectApiName, reasons }) =>
+      reasons.flatMap((why) =>
+        why.includes(' for what that update wrote') ? [[objectApiName, why]] : [],
+      ),
+    );
 
   /** Per object, of the records kept for others, those said held by what the target's automation made. */
   const heldByAutomation = (
@@ -1673,6 +1684,12 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           }
         };
 
+        /** What a removal says of the three it takes for what that call wrote. */
+        const OF_THREE =
+          "3 record(s) the run's user last changed after an update of the run that got no answer, " +
+          'while the org could still run it, are taken for what that update wrote, not for a ' +
+          'change made since.';
+
         /** The account and its contacts, then a clone killed as it filled in the lookup of three, or of `rows`. */
         async function killedAsItFilledThem(
           lands: () => void,
@@ -1710,6 +1727,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           ]);
           expect(removed.status).toBe('success');
           expect(removed.exit).toBeUndefined();
+          expect(takenForAnUpdate(removed.objects)).toEqual([['Contact', OF_THREE]]);
           expect(left()).toEqual({});
         });
 
@@ -1745,6 +1763,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
             ['Account', 1, 0, 0, 1, 'Contact'],
           ]);
           expect(removed.exit).toBe(3);
+          expect(takenForAnUpdate(removed.objects)).toEqual([]);
           expect(left()).toEqual({ Account: 1, Contact: 3 });
         });
 
@@ -1783,9 +1802,15 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
               ['Account', 1, 0, 0, 1, 'Contact'],
             ]);
             expect(removed.exit).toBe(3);
+            const others = rows.length - 1;
+            expect(takenForAnUpdate(removed.objects)).toEqual(
+              others > 0 ? [['Contact', OF_THREE.replace('3', String(others))]] : [],
+            );
             expect(left()).toEqual({ Account: 1, Contact: 1 });
 
-            expect((await remove('10:31:00', '--include-changed')).status).toBe('success');
+            const all = await remove('10:31:00', '--include-changed');
+            expect(all.status).toBe('success');
+            expect(takenForAnUpdate(all.objects)).toEqual([]);
             expect(left()).toEqual({});
           },
         );
