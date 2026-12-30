@@ -1061,7 +1061,7 @@ describe('ControlPanel node detail — what the node came to', () => {
     render(<ControlPanel />);
     await openSelectedObject();
 
-    expect(screen.getByTestId('forge-results-currencies-row').textContent).toBe(
+    expect((await screen.findByTestId('forge-results-currencies-row')).textContent).toBe(
       "Order — 2 rows in GBP, written in USD, the target org's corporate currency — amounts " +
         "converted at the source org's rates: TotalAmount",
     );
@@ -1077,7 +1077,7 @@ describe('ControlPanel node detail — what the node came to', () => {
     render(<ControlPanel />);
     await openSelectedObject();
 
-    expect(screen.getByTestId('results-price-currencies-row').textContent).toBe(
+    expect((await screen.findByTestId('results-price-currencies-row')).textContent).toBe(
       "2 prices in GBP, replaced by the source org's own price in USD for the same product and " +
         'price book, and linked to its copy',
     );

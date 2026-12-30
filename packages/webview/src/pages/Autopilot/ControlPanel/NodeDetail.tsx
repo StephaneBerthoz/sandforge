@@ -3,15 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
 import { uiLocale } from '../../../utils/formatters';
-import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
-import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { PicklistsPart } from './PicklistsPart';
 import { WithoutFieldsPart } from './WithoutFieldsPart';
 import { AutopilotNodeFit } from '../AutopilotWizard/AutopilotFitPanel';
 import { EmailRelationsUntied } from '../../shared/EmailRelationsUntied';
 import { RecordTypeGivenLine } from '../../shared/RecordTypeGivenLine';
-import { ListPricesLeftOutLine } from '../../shared/ListPricesLeftOutLine';
 import { SentAgainForALockLine } from '../../shared/SentAgainForALockLine';
+import { NodePricesPart } from './NodePricesPart';
 import { NodeRefusalsPart } from './NodeRefusalsPart';
 
 /**
@@ -181,25 +179,10 @@ export const NodeDetail: React.FC = () => {
         testId="node-lookup-refusals"
       />
 
-      {/* The records written in another currency, said as Forge's results say them. */}
-      {selectedNode.currenciesReplaced && selectedNode.currenciesReplaced.length > 0 && (
-        <ForgeCurrenciesResult entries={selectedNode.currenciesReplaced} />
-      )}
-
       {/* The picklist values the target does not take, and what went in instead. */}
       <PicklistsPart changes={selectedNode.picklistValuesChanged} />
 
-      {/* The prices read in a currency the target lacks, and how each went. */}
-      {selectedNode.pricesSettled && selectedNode.pricesSettled.length > 0 && (
-        <PriceCurrenciesResult entries={selectedNode.pricesSettled} />
-      )}
-
-      {/* The order products that take the list price of the target's price. */}
-      <ListPricesLeftOutLine
-        lines={selectedNode.listPricesLeftOut}
-        testId="node-list-prices-left-out"
-        className="text-xs text-text-secondary"
-      />
+      <NodePricesPart node={selectedNode} />
     </div>
   );
 };

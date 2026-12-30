@@ -92,7 +92,7 @@ describe('NodeDetail', () => {
     ).toContain('INVALID_EMAIL_ADDRESS');
   });
 
-  it('says the order products that take the list price of the price they point to', () => {
+  it('says the order products that take the list price of the price they point to', async () => {
     const store = useAutopilotStore.getState();
     store.setGraph(graphOf());
     store.selectNode('Opportunity');
@@ -101,7 +101,7 @@ describe('NodeDetail', () => {
 
     act(() => store.updateNodeOutcome('Opportunity', { listPricesLeftOut: 3 }));
 
-    expect(screen.getByTestId('node-list-prices-left-out').textContent).toContain(
+    expect((await screen.findByTestId('node-list-prices-left-out')).textContent).toContain(
       '3 order products go in without the list price that was read',
     );
   });
