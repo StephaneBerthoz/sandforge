@@ -342,7 +342,8 @@ export const CleanupPanel: React.FC<CleanupPanelProps> = ({ orgId, orgName, onAc
           size="sm"
           onClick={runScan}
           loading={scan.loading}
-          disabled={selected.length === 0 || staleDays === null}
+          // A scan closes the review, and with it what a deletion says at its end.
+          disabled={selected.length === 0 || staleDays === null || remove.loading}
           data-testid="cleanup-scan-btn"
         >
           {t('dataops.cleanupScan.scan')}
@@ -485,6 +486,7 @@ export const CleanupPanel: React.FC<CleanupPanelProps> = ({ orgId, orgName, onAc
               variant="secondary"
               size="sm"
               onClick={closeReview}
+              disabled={remove.loading}
               data-testid="cleanup-review-close"
             >
               {t('common.close')}

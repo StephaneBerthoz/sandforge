@@ -266,6 +266,9 @@ describe('CleanupPanel', () => {
 
     expect(keyboardOn()).toBe('cleanup-deleting');
     expect(screen.getByTestId('cleanup-deleting').textContent).toBe('Deleting these records…');
+    // Closed now, or scanned over, the review would never say how it went.
+    expect((screen.getByTestId('cleanup-review-close') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('cleanup-scan-btn') as HTMLButtonElement).disabled).toBe(true);
 
     states.remove.loading = false;
     states.remove.data = {
@@ -278,6 +281,7 @@ describe('CleanupPanel', () => {
     rerender(panel());
     expect(screen.queryByTestId('cleanup-deleting')).toBeNull();
     expect(keyboardOn()).toBe('removal-outcome');
+    expect((screen.getByTestId('cleanup-review-close') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('reads what fires on the records the dry run says the delete takes itself, while its review counts what goes along', () => {
