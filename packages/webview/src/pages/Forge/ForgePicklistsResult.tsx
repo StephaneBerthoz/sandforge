@@ -23,7 +23,7 @@ export interface ForgePicklistsResultProps {
  * or not one the record type the rows went in with allows — so each was
  * replaced by the record type's default, by its first value for a required
  * field it sets no default for, or left out. Said with how many rows, and why.
- * The values of a picklist of addresses come empty, and are said as such.
+ * A value that holds an address or a phone number comes left out, and is said so.
  */
 export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({
   changes,
@@ -69,7 +69,7 @@ export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({
               {change.values.length > 0 ? (
                 <span className="font-mono">{change.values.join(', ')}</span>
               ) : (
-                t('runResults.picklists.address')
+                t('runResults.picklists.notShown')
               )}
               {` — ${t(REASON_KEYS[change.reason], {
                 recordType,

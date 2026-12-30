@@ -2969,8 +2969,6 @@
         "notSet": "Die Ziel-Org hat das Setzen abgelehnt; der nächste Lauf versucht es erneut",
         "notReached": "Der Lauf wurde angehalten, bevor es gesetzt wurde; der nächste Lauf setzt es"
       },
-      "withFirstOfList_one": "{{field}}, in {{count}} Datensatz mit „{{value}}“, dem ersten Wert seiner Liste, geschrieben: {{refusedBy}}.",
-      "withFirstOfList_other": "{{field}}, in {{count}} Datensätzen mit „{{value}}“, dem ersten Wert seiner Liste, geschrieben: {{refusedBy}}.",
       "createOnlyKept_one": "{{count}} aktualisierter Datensatz behält den eigenen Wert der Ziel-Org für {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org nimmt ihn nur beim Erstellen eines Datensatzes an.",
       "createOnlyKept_other": "{{count}} aktualisierte Datensätze behalten den eigenen Wert der Ziel-Org für {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org nimmt ihn nur beim Erstellen eines Datensatzes an.",
       "createOnlyKeptUnread_one": "{{count}} Datensatz wird ohne {{fields}} aktualisiert, weil die Ziel-Org das nur beim Erstellen eines Datensatzes annimmt. Ob die Ziel-Org einen anderen Wert hat, konnte nicht gelesen werden.",
@@ -10521,6 +10519,8 @@
       "rows_other": "{{count}} Datensätze erneut ohne die Felder geschrieben, die die Ziel-Org abgelehnt hat:",
       "field_one": "{{field}}, bei {{count}} Datensatz weggelassen: {{refusedBy}}.",
       "field_other": "{{field}}, bei {{count}} Datensätzen weggelassen: {{refusedBy}}.",
+      "fieldFirstOfList_one": "{{field}}, in {{count}} Datensatz mit „{{value}}“, dem ersten Wert seiner Liste, geschrieben: {{refusedBy}}.",
+      "fieldFirstOfList_other": "{{field}}, in {{count}} Datensätzen mit „{{value}}“, dem ersten Wert seiner Liste, geschrieben: {{refusedBy}}.",
       "title": "Ohne ein Feld geschrieben, das die Ziel-Org abgelehnt hat",
       "hint": "Die Ziel-Org hat diese Datensätze wegen der von ihr genannten Felder abgelehnt, oder wegen der Felder, die die ablehnende Validierungsregel liest: eine ihrer Validierungsregeln, eine eingeschränkte Auswahlliste, die den Wert für den Datensatztyp des Datensatzes nicht annimmt — ein Datensatztyp, dem nie Werte des Felds zugewiesen wurden, nimmt keinen davon an, und nichts, was vor dem Schreiben gelesen wird, verrät das —, oder der Nachschlagefilter eines Nachschlagefelds, das leer bleiben darf, der den genannten Datensatz nicht annimmt. Der Klon hat jeden Datensatz ohne diese Felder erneut geschrieben: Der Datensatz ist in der Ziel-Org, ohne den Wert, den die Quelle für diese Felder enthält. Ein Datensatz, den die Ziel-Org wegen seines dort inaktiven Inhabers abgelehnt hat, wurde ohne ihn erneut geschrieben: Er gehört dem Benutzer, unter dem der Klon schreibt. Ein Datensatz mit einer E-Mail-Adresse, die die Ziel-Org nicht annimmt, wurde ohne diese Adresse geschrieben.",
       "byValidationRule": "von einer Validierungsregel abgelehnt",
@@ -10743,7 +10743,7 @@
       "replacedFirst": "ersetzt durch {{value}}, den ersten Wert, den der Datensatztyp {{recordType}} zulässt: Das Feld ist ein Pflichtfeld und hat dort keinen Standardwert",
       "replacedFirstOfList": "ersetzt durch {{value}}, den ersten Wert der Auswahlliste: Das Feld ist ein Pflichtfeld und hat dort keinen Standardwert",
       "leftOut": "weggelassen",
-      "address": "die gelesene Adresse",
+      "notShown": "eine Adresse oder eine Telefonnummer, hier nicht angezeigt",
       "plannedTitle": "Auswahllistenwerte, die dieser Lauf nicht wie gelesen schreibt",
       "plannedHint": "{{target}} lässt diese Werte nicht zu. Jeder wird durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen."
     }

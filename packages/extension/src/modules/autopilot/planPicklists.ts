@@ -9,10 +9,11 @@
  * counted with it (`requiredInTarget.ts`).
  */
 
-import type {
-  AutopilotPlanPicklists,
-  AutopilotRequiredField,
-  ForgePicklistValuesChanged,
+import {
+  isCopiedByThePlatform,
+  type AutopilotPlanPicklists,
+  type AutopilotRequiredField,
+  type ForgePicklistValuesChanged,
 } from '@sandforge/shared';
 import { CURRENCY_FIELD } from '../../core/common/recordCurrencies.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
@@ -20,7 +21,6 @@ import { describePicklistChange, picklistFieldsOf } from '../forge/stages/Record
 import type { RecordTypeMapping } from '../sync/RecordTypeMapper.js';
 import {
   AutopilotPicklists,
-  isWrittenByThePlatform,
   targetFieldInfosOf,
   type DescribedTargetField,
   type PicklistReads,
@@ -71,7 +71,7 @@ function picklistReadsAtMost(
       field.restricted &&
       written.has(name) &&
       name !== CURRENCY_FIELD &&
-      !isWrittenByThePlatform(objectApiName, name),
+      !isCopiedByThePlatform(objectApiName, name),
   );
   if (written.has(RECORD_TYPE)) return restricted.length > 0 ? recordTypes : 0;
   return restricted.some(([, field]) => field.controllerName !== undefined) ? 1 : 0;
@@ -118,7 +118,7 @@ function fieldsToRead(
       ([name, field]) =>
         field.anyValue !== true &&
         name !== CURRENCY_FIELD &&
-        !isWrittenByThePlatform(objectApiName, name) &&
+        !isCopiedByThePlatform(objectApiName, name) &&
         read.has(name) &&
         !ruled.has(name),
     )

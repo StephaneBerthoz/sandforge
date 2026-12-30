@@ -8,7 +8,7 @@ const WRITTEN = {
   rows: 3,
   fields: [
     {
-      field: 'ValidatedFromAddress',
+      field: 'Level__c',
       refusedBy: 'restricted-picklist' as const,
       reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field',
       rows: 2,
@@ -34,14 +34,39 @@ describe('WrittenWithoutFields', () => {
     expect(screen.getByTestId('lines').textContent).toContain(
       '3 records written again without the fields the target org refused them on:',
     );
-    const address = screen.getByTestId('without-ValidatedFromAddress').textContent;
-    expect(address).toContain(
-      'ValidatedFromAddress, left out of 2 records: a restricted picklist refused its value.',
+    const level = screen.getByTestId('without-Level__c').textContent;
+    expect(level).toContain(
+      'Level__c, left out of 2 records: a restricted picklist refused its value.',
     );
-    expect(address).toContain(WRITTEN.fields[0]?.reason);
+    expect(level).toContain(WRITTEN.fields[0]?.reason);
     // Recorded before a picklist's refusal was written again: a rule's.
     expect(screen.getByTestId('without-Phone').textContent).toContain(
       'a validation rule refused it',
+    );
+  });
+
+  it('says the value written of a required field whose value its list does not hold', () => {
+    render(
+      <WrittenWithoutFields
+        written={{
+          rows: 2,
+          fields: [
+            {
+              field: 'Kind__c',
+              refusedBy: 'restricted-picklist',
+              reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value',
+              rows: 2,
+              replacedWith: 'Low',
+            },
+          ],
+        }}
+        testId="without"
+      />,
+    );
+
+    expect(screen.getByTestId('without-Kind__c').textContent).toContain(
+      'Kind__c, written with “Low”, the first value of its list, on 2 records: ' +
+        'a restricted picklist refused its value.',
     );
   });
 
@@ -52,8 +77,6 @@ describe('WrittenWithoutFields', () => {
     });
     render(<WrittenWithoutFields written={WRITTEN} testId="without" />);
 
-    expect(screen.getByTestId('without-ValidatedFromAddress').textContent).not.toContain(
-      'left out of',
-    );
+    expect(screen.getByTestId('without-Level__c').textContent).not.toContain('left out of');
   });
 });

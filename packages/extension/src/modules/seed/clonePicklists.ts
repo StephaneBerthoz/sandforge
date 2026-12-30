@@ -26,7 +26,6 @@ import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../core/common/wideRead.js';
 import { inPool } from '../dataops/RecordRemoval.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
-import { reachesSomeone } from '../frozendataset/schemaWords.js';
 import { requiredChoices } from '../forge/stages/requiredPicklists.js';
 import {
   checkRowPicklists,
@@ -138,11 +137,7 @@ export class ClonePicklists {
     this.tallies.set(objectApiName, tally);
     rows.forEach((row, at) => {
       const changes = checkRowPicklists(row, values, fields, undefined).map(
-        (refused): PicklistChange => {
-          // The values are said, for someone to add them to the list, but for
-          // one that reaches a person: its field and its records alone are.
-          const said = refused.values.filter((value) => reachesSomeone(value) === undefined);
-          const change = { ...refused, values: said };
+        (change): PicklistChange => {
           const { field } = change;
           if (row[field] !== undefined || fields.get(field)?.required !== true) return change;
           const replacedBy = firstOf(at, field, row);

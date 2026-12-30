@@ -874,18 +874,20 @@ describe('recordTypeReadSample', () => {
 });
 
 describe('PicklistChangeTally', () => {
-  it('counts the emails that went without the address they were sent from, and never says an address', () => {
+  it('counts the rows of a value that reaches a person, and never says it', () => {
     const tally = new PicklistChangeTally();
-    for (const address of ['help@example.com', 'sales@example.com']) {
-      tally.add('EmailMessage', [
-        { field: 'ValidatedFromAddress', reason: 'not-in-target', values: [address] },
-      ]);
+    for (const value of ['help@example.com', '+33 1 42 68 53 00']) {
+      tally.add('Case', [{ field: 'Contact_By__c', reason: 'not-in-target', values: [value] }]);
     }
 
     const [entry] = tally.list();
-    expect(entry).toMatchObject({ field: 'ValidatedFromAddress', rows: 2, values: [] });
-    expect(entry && describePicklistChange(entry)).toContain('the address read');
-    expect(JSON.stringify(tally.list())).not.toContain('example.com');
+    expect(entry).toMatchObject({ field: 'Contact_By__c', rows: 2, values: [] });
+    expect(entry && describePicklistChange(entry)).toBe(
+      'Contact_By__c on 2 rows: an address or a phone number, not shown here, ' +
+        'not a value of the field in the target, left out',
+    );
+    tally.add('Case', [{ field: 'Contact_By__c', reason: 'not-in-target', values: ['Mail'] }]);
+    expect(tally.list()).toMatchObject([{ rows: 3, values: ['Mail'] }]);
   });
 
   it('counts the rows of each object, field, reason and outcome, with every value refused', () => {

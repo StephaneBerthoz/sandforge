@@ -6,7 +6,7 @@
  * sent from is a value of a restricted picklist (`ValidatedFromAddress`) that
  * holds the addresses of the org it is in, and the target refused every email,
  * INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST, their relations held back with
- * them. That one is Salesforce's to write ({@link isWrittenByThePlatform}).
+ * them. That one is Salesforce's to write (`isCopiedByThePlatform`).
  *
  * A value a list of the target does not take is left out, or replaced by the
  * default of the record type the record goes in with, and counted per object
@@ -17,7 +17,7 @@
  * target refuses all the same goes again without it.
  */
 
-import type { ForgePicklistValuesChanged } from '@sandforge/shared';
+import { isCopiedByThePlatform, type ForgePicklistValuesChanged } from '@sandforge/shared';
 import type { RecordTypePicklists } from '../../core/metadata/recordTypePicklists.js';
 import { CURRENCY_FIELD } from '../../core/common/recordCurrencies.js';
 import type { FieldToLeaveOut } from '../../core/common/refusedFields.js';
@@ -50,18 +50,6 @@ const RECORD_TYPE = 'RecordTypeId';
 
 /** The currency of a record is settled by the currencies of the two orgs, not as a picklist. */
 const NOT_CHECKED: ReadonlySet<string> = new Set([CURRENCY_FIELD]);
-
-/**
- * Whether Salesforce writes a picklist itself from another field of its
- * record: the second sender of an email, copied from its `FromAddress` as the
- * email is taken. Never sent, and nothing is lost for it: the address read,
- * beside a `FromAddress` made up, had the email refused, "An email can't have
- * more than 1 sender", where the target lists it, and by the list where it
- * does not.
- */
-export function isWrittenByThePlatform(objectApiName: string, field: string): boolean {
-  return objectApiName === 'EmailMessage' && field === 'ValidatedFromAddress';
-}
 
 /** A field of the target's describe, with what it says of the values it takes. */
 export interface DescribedTargetField extends DescribedContactPoint {
@@ -177,7 +165,7 @@ export class AutopilotPicklists {
   ): Promise<void> {
     for (const record of records) {
       for (const field of Object.keys(record)) {
-        if (isWrittenByThePlatform(objectApiName, field)) delete record[field];
+        if (isCopiedByThePlatform(objectApiName, field)) delete record[field];
       }
     }
     const sets = await this.setsOf(objectApiName);

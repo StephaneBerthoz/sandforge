@@ -78,13 +78,13 @@ describe('ForgePicklistsResult', () => {
     );
   });
 
-  it('says of a plan what its run will do, and counts addresses without saying them', () => {
+  it('says of a plan what its run will do, and counts what reaches a person without saying it', () => {
     render(
       <ForgePicklistsResult
         changes={[
           {
-            objectApiName: 'EmailMessage',
-            field: 'ValidatedFromAddress',
+            objectApiName: 'Case',
+            field: 'Contact_By__c',
             reason: 'not-in-target',
             values: [],
             rows: 2,
@@ -99,7 +99,7 @@ describe('ForgePicklistsResult', () => {
     ).toBeDefined();
     expect(screen.getByText(/^QA does not take these values/)).toBeDefined();
     expect(screen.getByTestId('forge-results-picklists-row').textContent).toBe(
-      'EmailMessage.ValidatedFromAddress — 2 rows: the address read — not a value of the field in the target org, left out',
+      'Case.Contact_By__c — 2 rows: an address or a phone number, not shown here — not a value of the field in the target org, left out',
     );
   });
 });

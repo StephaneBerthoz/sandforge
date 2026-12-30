@@ -2969,8 +2969,6 @@
         "notSet": "a org de destino recusou preenchê-lo; a próxima execução tenta de novo",
         "notReached": "a execução foi interrompida antes de preenchê-lo; a próxima execução o preenche"
       },
-      "withFirstOfList_one": "{{field}}, gravado com “{{value}}”, o primeiro valor da lista, em {{count}} registro: {{refusedBy}}.",
-      "withFirstOfList_other": "{{field}}, gravado com “{{value}}”, o primeiro valor da lista, em {{count}} registros: {{refusedBy}}.",
       "createOnlyKept_one": "{{count}} registro atualizado mantém o valor próprio da org de destino em {{fields}}, diferente do da origem: a org de destino só o aceita na criação de um registro.",
       "createOnlyKept_other": "{{count}} registros atualizados mantêm o valor próprio da org de destino em {{fields}}, diferente do da origem: a org de destino só o aceita na criação de um registro.",
       "createOnlyKeptUnread_one": "{{count}} registro é atualizado sem {{fields}}, que a org de destino só aceita na criação de um registro. Não foi possível ler se a org de destino tem outro valor.",
@@ -10521,6 +10519,8 @@
       "rows_other": "{{count}} registros gravados novamente sem os campos que a org de destino recusou:",
       "field_one": "{{field}}, omitido em {{count}} registro: {{refusedBy}}.",
       "field_other": "{{field}}, omitido em {{count}} registros: {{refusedBy}}.",
+      "fieldFirstOfList_one": "{{field}}, gravado com “{{value}}”, o primeiro valor da lista, em {{count}} registro: {{refusedBy}}.",
+      "fieldFirstOfList_other": "{{field}}, gravado com “{{value}}”, o primeiro valor da lista, em {{count}} registros: {{refusedBy}}.",
       "title": "Gravados sem um campo recusado pela org de destino",
       "hint": "A org de destino recusou estes registros pelos campos que indicou, ou pelos que lê a regra de validação que os recusou: uma de suas regras de validação, uma lista de opções restrita que não aceita o valor para o tipo de registro do registro — um tipo de registro ao qual nunca foram dados valores do campo não aceita nenhum, o que nada do que é lido antes da gravação indica —, ou o filtro de pesquisa de um campo de pesquisa que ela permite deixar vazio, que não aceita o registro indicado. O clone gravou cada registro de novo sem esses campos: o registro está na org de destino, sem o valor que a origem tem para eles. Um registro que a org de destino recusou por seu proprietário, inativo nela, foi gravado de novo sem ele: pertence ao usuário com que o clone grava. Um registro com um endereço de e-mail que a org de destino não aceita foi gravado sem esse endereço.",
       "byValidationRule": "recusado por uma regra de validação",
@@ -10743,7 +10743,7 @@
       "replacedFirst": "substituído por {{value}}, o primeiro valor que o tipo de registro {{recordType}} permite: o campo é obrigatório e esse tipo de registro não lhe atribui um valor padrão",
       "replacedFirstOfList": "substituído por {{value}}, o primeiro valor da lista: o campo é obrigatório e lá não tem um valor padrão",
       "leftOut": "deixado de fora",
-      "address": "o endereço lido",
+      "notShown": "um endereço ou um número de telefone, não exibido aqui",
       "plannedTitle": "Valores de lista de opções que esta execução não gravará como foram lidos",
       "plannedHint": "{{target}} não aceita estes valores. Cada um é substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo primeiro valor que o tipo de registro permite — ou deixado de fora."
     }

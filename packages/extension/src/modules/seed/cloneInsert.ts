@@ -8,9 +8,9 @@
  * Many orgs have a validation rule that takes no address under `.invalid`, or
  * wants a phone number written their way. A CSV import, a Sync, Forge and
  * Autopilot sent such a record again in another form that reaches no one; the
- * copy left it refused, and everything under it with it. The address an email
- * was sent from is a value of a list the target keeps of its own addresses:
- * the copy left every email that carries one refused, their relations with it.
+ * copy left it refused, and everything under it with it. The target can also
+ * refuse a picklist value its list was read to take: a record type never given
+ * values of a field takes none of them.
  */
 
 import {

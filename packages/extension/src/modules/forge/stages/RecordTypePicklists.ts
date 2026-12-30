@@ -28,6 +28,7 @@ import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js
 import { asListed } from '../../../core/common/listedSpelling.js';
 import type { RecordTypeMapping } from '../../sync/RecordTypeMapper.js';
 import type { ExecutionErrorSample, FieldInfo } from '../ForgeExecutor.js';
+import { reachesSomeone } from '../../frozendataset/schemaWords.js';
 
 /** What the target describe says of one picklist field, its values aside. */
 export interface PicklistField {
@@ -645,17 +646,12 @@ export function recordTypeReadSample(note: RecordTypeReadNote): ExecutionErrorSa
 }
 
 /**
- * The picklists whose values are addresses, of a user or of the org: an
- * email's `ValidatedFromAddress`. A result counts the rows of one, and never
- * says the addresses read.
+ * The values of a change a result may say, for someone to add them to the
+ * target's list: not one that reaches a person, an address or a number to
+ * dial, whose field and rows alone are said.
  */
-const ADDRESSES_AS_VALUES: Readonly<Record<string, string>> = {
-  EmailMessage: 'ValidatedFromAddress',
-};
-
-/** The values of a change a result may say: none of a picklist of addresses. */
-const valuesToSay = (objectApiName: string, change: PicklistChange): readonly string[] =>
-  ADDRESSES_AS_VALUES[objectApiName] === change.field ? [] : change.values;
+const valuesToSay = ({ values }: PicklistChange): string[] =>
+  values.filter((value) => reachesSomeone(value) === undefined);
 
 /**
  * The picklist changes of many rows, by object, field, reason and outcome,
@@ -687,7 +683,7 @@ export class PicklistChangeTally {
       const known = this.entries.get(key);
       if (known) {
         known.entry.rows++;
-        for (const value of valuesToSay(objectApiName, change)) known.values.add(value);
+        for (const value of valuesToSay(change)) known.values.add(value);
         continue;
       }
       this.entries.set(key, {
@@ -704,7 +700,7 @@ export class PicklistChangeTally {
           ...(change.replacedBy !== undefined ? { replacedBy: change.replacedBy } : {}),
           ...(change.replacement !== undefined ? { replacement: change.replacement } : {}),
         },
-        values: new Set(valuesToSay(objectApiName, change)),
+        values: new Set(valuesToSay(change)),
       });
     }
   }
@@ -725,11 +721,11 @@ export class PicklistChangeTally {
  */
 export function describePicklistChange(change: ForgePicklistValuesChanged): string {
   const rows = `${change.rows} row${change.rows === 1 ? '' : 's'}`;
-  // Without a value to say, the field's are addresses (`ADDRESSES_AS_VALUES`).
+  // Without a value to say, each reaches a person ({@link valuesToSay}).
   const values =
     change.values.length > 0
       ? change.values.map((value) => `"${value}"`).join(', ')
-      : 'the address read';
+      : 'an address or a phone number, not shown here,';
   const why =
     change.reason === 'not-in-target'
       ? 'not a value of the field in the target'
