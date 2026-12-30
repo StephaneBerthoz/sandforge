@@ -383,8 +383,9 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
           message:
             `${objectApiName} now holds ${count.toLocaleString('en-US')} records to delete, where ` +
             `the simulation counted ${counted.toLocaleString('en-US')}: the org changed beyond what ` +
-            'was confirmed, and the emptying stopped before deleting any of them. Simulate it ' +
-            'again, then resume or undo it.',
+            'was confirmed, and the emptying stopped before deleting any of them. Simulate again, ' +
+            'then empty what is left; what was already deleted can be undone first, unless it was ' +
+            'deleted for good.',
         };
         internal.abort();
         return undefined;
@@ -589,14 +590,17 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
   }
 
   const cancelled = outcome.cancelled && changed === undefined && journalFailed === undefined;
+  // Taken up again, the run would meet the same count: what an earlier attempt
+  // deleted closes it too, so that the emptying of what is left may start.
+  const deletedBefore = changed !== undefined && deps.resumed && state.deletedAny;
   const status =
     changed !== undefined || journalFailed !== undefined
-      ? deletedAny
+      ? deletedAny || deletedBefore
         ? 'partial'
         : 'failure'
       : emptyStatusOf(passes, cancelled, outcome.hardRefused, deps.resumed && state.deletedAny);
   const refused = passes.reduce((sum, pass) => sum + pass.refused, 0);
-  if (deps.resumed && status === 'partial' && !deletedAny && refused > 0) {
+  if (changed === undefined && deps.resumed && status === 'partial' && !deletedAny && refused > 0) {
     notices.push(refusedAgain(refused));
   }
   return {

@@ -15377,7 +15377,7 @@
       "changedAlongUncounted": "die {{apiName}}-Datensätze, die das Leeren auch löschen würde, konnten nicht erneut gezählt werden",
       "changedAlong": "das Leeren würde jetzt auch {{apiName}}-Datensätze löschen: {{number}}, wo die Simulation {{max}} gezählt hat",
       "changedUndo": "mehr Datensätze blieben nach dem Rückgängigmachen gelöscht, als die Simulation angegeben hat",
-      "changedUnderWay": "{{apiName}} enthält jetzt zu löschende Datensätze: {{number}}, wo die Simulation {{max}} gezählt hat: Die Org hat sich über das Bestätigte hinaus geändert, und das Leeren hat angehalten, bevor es einen davon gelöscht hat. Simulieren Sie es erneut, und setzen Sie es dann fort oder machen Sie es rückgängig.",
+      "changedUnderWay": "{{apiName}} enthält jetzt zu löschende Datensätze: {{number}}, wo die Simulation {{max}} gezählt hat: Die Org hat sich über das Bestätigte hinaus geändert, und das Leeren hat angehalten, bevor es einen davon gelöscht hat. Simulieren Sie erneut, und leeren Sie dann, was übrig ist; was bereits gelöscht wurde, lässt sich vorher rückgängig machen, außer es wurde endgültig gelöscht.",
       "simulationStopped": "Die Simulation wurde gestoppt, bevor alle Zählungen vorlagen: Simulieren Sie erneut.",
       "simulationGone": "Die Simulation, auf der dieses Leeren bestätigt wurde, wird auf diesem Rechner nicht mehr aufbewahrt: Eine Simulation wird einen Tag aufbewahrt. Simulieren Sie erneut, und leeren Sie dann.",
       "nothingToTakeUp": "Dies ist nicht das letzte mittendrin angehaltene Leeren von {{name}}: Es gibt nichts davon fortzusetzen.",

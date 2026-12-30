@@ -1120,6 +1120,85 @@ describe('a resume the org refuses again', () => {
   });
 });
 
+describe('a resume of a run whose org holds more than was confirmed', () => {
+  it('ends closed when records of an object it had not read came back, so that a new simulation empties what is left', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const stop = new AbortController();
+    const kept = await previewed(contextOf(org), {
+      mode: 'objects',
+      objects: ['Contact', 'Opportunity', 'Case'],
+    });
+    const passes = kept.preview.passes.map((pass) => pass.objectApiName);
+    const last = passes.at(-1) ?? '';
+    org.beforeDelete = (_via, objectApiName) => {
+      if (objectApiName === passes[1]) stop.abort();
+    };
+    const first = await runEmptyAct(contextOf(org, { signal: stop.signal }), {
+      confirmed: kept,
+      accord: {},
+    });
+    if (!first.ran) throw new Error(first.refusal.message);
+    expect(first.result.status).toBe('cancelled');
+    org.beforeDelete = undefined;
+    // Brought back from the recycle bin since: made before the simulation, and not in its count.
+    const back = [71, 72, 73].map((rank) => fakeId('500', rank));
+    for (const id of back) org.memory.add(last, { Id: id }, orgStamp(org.nowMs - 86_400_000));
+
+    const resumed = await runEmptyAct(contextOf(org), {
+      resumeRunId: first.result.runId,
+      accord: {},
+    });
+
+    if (!resumed.ran) throw new Error(resumed.refusal.message);
+    expect(org.live(last)).toEqual(expect.arrayContaining(back));
+    expect(resumed.result.status).toBe('partial');
+    expect(resumed.result.undo).toEqual({ offered: true });
+    expect(resumed.result.notes.join(' ')).toContain(
+      'Simulate again, then empty what is left; what was already deleted can be undone first, ' +
+        'unless it was deleted for good.',
+    );
+    // What the words name works: the run is closed, and a new one empties the rest.
+    const again = await previewed(contextOf(org), { mode: 'objects', objects: passes });
+    expect(again.openRun).toBeUndefined();
+    const next = await runEmptyAct(contextOf(org), { confirmed: again, accord: {} });
+    expect(next.ran && next.result.status).toBe('success');
+    for (const objectApiName of passes) expect(org.live(objectApiName)).toEqual([]);
+  });
+
+  it('goes on when a table it had not read was emptied, and leaves what was made there since', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const stop = new AbortController();
+    const kept = await previewed(contextOf(org), {
+      mode: 'objects',
+      objects: ['Contact', 'Opportunity', 'Case'],
+    });
+    const passes = kept.preview.passes.map((pass) => pass.objectApiName);
+    const last = passes.at(-1) ?? '';
+    org.beforeDelete = (_via, objectApiName) => {
+      if (objectApiName === passes[1]) stop.abort();
+    };
+    const first = await runEmptyAct(contextOf(org, { signal: stop.signal }), {
+      confirmed: kept,
+      accord: {},
+    });
+    if (!first.ran) throw new Error(first.refusal.message);
+    org.beforeDelete = undefined;
+    await org.memory.destroy(last, org.live(last));
+    org.advance(60_000);
+    const made = fakeId('500', 81);
+    org.addNow(last, { Id: made });
+
+    const resumed = await runEmptyAct(contextOf(org), {
+      resumeRunId: first.result.runId,
+      accord: {},
+    });
+
+    if (!resumed.ran) throw new Error(resumed.refusal.message);
+    expect(resumed.result.status).toBe('success');
+    expect(org.live(last)).toEqual([made]);
+  });
+});
+
 describe('a person account’s contact', () => {
   /** An org of person accounts: a business account and its contact, a person account and its own. */
   function personOrg(): MemoryEmptyOrg {

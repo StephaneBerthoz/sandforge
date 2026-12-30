@@ -181,7 +181,8 @@ const REFUSALS: readonly Wording[] = [
     'dataopsEmpty.refused.changedUnderWay',
     '{{apiName}} now holds {{number}} records to delete, where the simulation counted {{max}}: the ' +
       'org changed beyond what was confirmed, and the emptying stopped before deleting any of ' +
-      'them. Simulate it again, then resume or undo it.',
+      'them. Simulate again, then empty what is left; what was already deleted can be undone ' +
+      'first, unless it was deleted for good.',
   ),
   wording(
     'dataopsEmpty.refused.simulationStopped',

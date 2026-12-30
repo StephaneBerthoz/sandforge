@@ -15377,7 +15377,7 @@
       "changedAlongUncounted": "the {{apiName}} records the emptying would delete too could not be counted again",
       "changedAlong": "the emptying would now delete {{apiName}} records too: {{number}}, where the simulation counted {{max}}",
       "changedUndo": "more records would stay deleted after Undo than the simulation said",
-      "changedUnderWay": "{{apiName}} now holds records to delete: {{number}}, where the simulation counted {{max}}: the org changed beyond what was confirmed, and the emptying stopped before deleting any of them. Simulate it again, then resume it or undo it.",
+      "changedUnderWay": "{{apiName}} now holds records to delete: {{number}}, where the simulation counted {{max}}: the org changed beyond what was confirmed, and the emptying stopped before deleting any of them. Simulate again, then empty what is left; what was already deleted can be undone first, unless it was deleted for good.",
       "simulationStopped": "The simulation was stopped before every count was in: simulate again.",
       "simulationGone": "The simulation this emptying was confirmed on is no longer kept on this machine: a simulation is kept a day. Simulate again, then empty.",
       "nothingToTakeUp": "This is not the last emptying of {{name}} stopped part way: there is nothing of it to take up.",

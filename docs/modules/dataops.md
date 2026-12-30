@@ -3290,7 +3290,11 @@ org's next emptying is refused until it is taken up, which deletes what is
 left of what its simulation confirmed, or undone. Taken up, a run whose every
 record left the org refuses again ends **partial**, each refusal named in the
 org's words, and is closed: what stays stays, and Undo still brings back what
-it deleted. The journals are kept in
+it deleted. What was made in the org since the simulation is left, and a table
+emptied since has nothing left to delete. An object that holds more records
+made before the simulation than it counted — brought back from the recycle bin
+since — ends the run there, **partial** when it deleted anything, and closes it
+too: simulate again, then empty what is left. The journals are kept in
 `empty/` under the folder `SANDFORGE_JOURNAL_DIR` names (`~/.sandforge` by
 default), where the panel and the command line both read them. Without its
 journal there, an emptying is not undone from this machine: one that another
