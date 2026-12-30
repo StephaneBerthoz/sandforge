@@ -455,31 +455,16 @@ async function automaticRules(org: Org, objects: readonly string[]) {
   return template.rules;
 }
 
-/** The texts of one line a masking in place reads where a rule names them, and passes over in its automatic template. */
-const ONLY_BY_A_RULE = [
-  'Contact.Title',
-  'Opportunity.Name',
-  'Quote.Name',
-  'EmailMessage.Subject',
-  'Lead.Title',
-  'Campaign.Name',
-];
-
 async function inPlace(org: Org, objects: readonly string[]): Promise<Written> {
-  const redacted = ONLY_BY_A_RULE.map((fieldPattern) => ({
-    fieldPattern,
-    ruleType: 'redact' as const,
-    description: '',
-  }));
-  const rules = [...(await automaticRules(org, objects)), ...redacted];
+  const rules = await automaticRules(org, objects);
   const rulesOf = (name: string): DataOpsAnonymizationRule[] =>
     rules
       .filter(({ fieldPattern }) => fieldPattern.startsWith(`${name}.`))
-      .map(({ fieldPattern, ruleType }) => ({
+      .map(({ fieldPattern, ruleType, config = {} }) => ({
         objectApiName: name,
         fieldApiName: fieldPattern.slice(name.length + 1),
         method: ruleType as DataOpsAnonymizationRule['method'],
-        config: {},
+        config,
       }));
   const engine = new AnonymizationEngine(undefined, 'the key of a run', true);
   const order = textsFirst(objects, (name) =>
@@ -575,15 +560,6 @@ describe.each(ENGINES)('the texts that quote a company, read by $engine', (engin
 });
 
 describe('what reads those texts another way, and says so on its page', () => {
-  it('the automatic template of a masking in place, which names no text of one line but the subject of a task, an event or a case', async () => {
-    const ruled = (await automaticRules(new Org(), EVERY_OBJECT)).map((rule) => rule.fieldPattern);
-    const passedOver = [...TIED_TEXTS, LEAD_TEXT, ...TEXTS_THAT_STAY]
-      .map(({ object, field }) => `${object}.${field}`)
-      .filter((key) => !ruled.includes(key));
-
-    expect(passedOver.sort()).toEqual([...ONLY_BY_A_RULE].sort());
-  });
-
   it('the erasure of a person, whose company is no person: their record alone is written, its title as it was', async () => {
     const org = new Org();
     const update = vi.fn(async (_name: string, records: Array<Record<string, unknown>>) =>
