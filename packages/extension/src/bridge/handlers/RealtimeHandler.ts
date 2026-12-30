@@ -38,6 +38,7 @@ import { consultProductionGuard } from '../../core/precheck/consultProductionGua
 import { noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { describeCached } from '../../core/connection/describeCache.js';
 import { extractErrorCode, extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { keyPrefixesOnce } from '../../core/common/keyPrefixes.js';
 import { inEnglish, type Say } from '../../core/common/say.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { queryAllPages } from '../../modules/forge/queryAllPages.js';
@@ -212,6 +213,7 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
       // One too: what the session's writes date anew of the records of other
       // runs, kept for their removals.
       const dates = datesIn(orgId);
+      const keyPrefixes = keyPrefixesOnce(async () => (await connect(orgId)).describeGlobal());
       return async (config, records, contactPoints, leaves, deleting) => {
         const pooled = await connect(orgId);
         // The same session, announcing itself: the org writes the client id
@@ -253,6 +255,7 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
           describeTargetFields: async (objectApiName) =>
             targetWriteFieldsOf(
               await describeCached(orgId, objectApiName, () => pooled.describe(objectApiName)),
+              keyPrefixes,
             ),
           refusalReads: refusalReadsOf(pooled),
           runningUser: async () => (await pooled.identity()).user_id,

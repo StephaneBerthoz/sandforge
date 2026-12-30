@@ -16,6 +16,7 @@ import type { SyncObjectConfig, SyncOperation, SyncUnwritableReason } from '@san
 import { syncMatchKeyOf } from '@sandforge/shared';
 import { ACCOUNT, PERSON_CONTACT_FIELD } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import type { KeyPrefixesRead } from '../../core/common/keyPrefixes.js';
 import { checkboxLabelOf } from '../forge/describeBounds.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import { isNotFound } from '../forge/ForgeMetadataDiff.js';
@@ -112,6 +113,11 @@ export interface TargetWriteFields {
    * when there is none.
    */
   listedValues?: ReadonlyMap<string, ReadonlySet<string>>;
+  /**
+   * What reads the key prefixes of the org's objects: which of them an id of a
+   * lookup that may name several custom ones is of. Absent, it is not told.
+   */
+  keyPrefixes?: KeyPrefixesRead;
 }
 
 /** One field of a describe, as jsforce returns it, reduced to what is read here. */
@@ -206,21 +212,25 @@ function restrictedListsOf(
  * {@link TargetWriteFields} from one describe of the target object.
  *
  * @param described - The object's describe, as jsforce returns it.
+ * @param keyPrefixes - See {@link TargetWriteFields.keyPrefixes}.
  */
-export function targetWriteFieldsOf(described: {
-  name?: string;
-  createable?: boolean;
-  updateable?: boolean;
-  undeletable?: boolean;
-  fields: ReadonlyArray<DescribedField>;
-  recordTypeInfos?: unknown;
-  childRelationships?: ReadonlyArray<{
-    childSObject: string;
-    field: string;
-    cascadeDelete?: boolean;
-    restrictedDelete?: boolean;
-  }>;
-}): TargetWriteFields {
+export function targetWriteFieldsOf(
+  described: {
+    name?: string;
+    createable?: boolean;
+    updateable?: boolean;
+    undeletable?: boolean;
+    fields: ReadonlyArray<DescribedField>;
+    recordTypeInfos?: unknown;
+    childRelationships?: ReadonlyArray<{
+      childSObject: string;
+      field: string;
+      cascadeDelete?: boolean;
+      restrictedDelete?: boolean;
+    }>;
+  },
+  keyPrefixes?: KeyPrefixesRead,
+): TargetWriteFields {
   // A user who may edit an object's records and create none sees no field of
   // it as creatable: what an update may carry of it is what they may edit.
   const editsAlone =
@@ -275,6 +285,7 @@ export function targetWriteFieldsOf(described: {
       : {}),
     ...(described.undeletable === false ? { undeletable: false as const } : {}),
     ...restrictedListsOf(described.fields),
+    ...(keyPrefixes ? { keyPrefixes } : {}),
   };
 }
 

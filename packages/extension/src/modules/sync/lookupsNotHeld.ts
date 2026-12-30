@@ -20,7 +20,7 @@
  */
 
 import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
-import { objectsNamedBy } from '../../core/common/keyPrefixes.js';
+import { mayNeedKeyPrefixes, objectsNamedBy } from '../../core/common/keyPrefixes.js';
 import { leftOutUnlessHeld, takesLookupsUnchecked } from '../../core/common/lookupsTaken.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { askedWithArchived } from '../dataops/archivedActivities.js';
@@ -33,14 +33,29 @@ const LOOKUP_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 /** The ids one statement asks the target about. */
 const IDS_PER_STATEMENT = 200;
 
-/** Of a lookup that may name many objects, those the ids of one write are counted to be of. */
+/**
+ * Of a lookup that may name many objects, those the ids of one write are
+ * counted to be of, and the most an id is asked of when nothing tells which.
+ */
 const OBJECTS_OF_A_LOOKUP = 5;
 
 /** The lookups of an object, by how many objects each may name, as {@link lookupStatementsAllowed} counts them. */
 export function lookupsCounted(
   lookups: ReadonlyArray<{ referenceTo: readonly string[] }> = [],
 ): number[] {
-  return lookups.map(({ referenceTo }) => Math.min(OBJECTS_OF_A_LOOKUP, referenceTo.length));
+  return lookups.map(({ referenceTo }) => referenceTo.length);
+}
+
+/** What the gate is told of the lookups the write of an object carries (`SyncCountedObject`). */
+export function lookupsToCount(lookups?: ReadonlyArray<{ referenceTo: readonly string[] }>): {
+  lookupsAsked: number[];
+  keyPrefixesAsked?: true;
+} {
+  const asksPrefixes = lookups?.some(({ referenceTo }) => mayNeedKeyPrefixes(referenceTo));
+  return {
+    lookupsAsked: lookupsCounted(lookups),
+    ...(asksPrefixes ? { keyPrefixesAsked: true } : {}),
+  };
 }
 
 /**
@@ -48,7 +63,9 @@ export function lookupsCounted(
  * of an object ({@link lookupsCounted}): as many as the REST calls those
  * records would take, and one an object of each lookup at the least. What they
  * do not reach goes as it is, for the target to refuse. Of an object whose
- * lookups the target takes whatever they name, each is asked of every record.
+ * lookups the target takes whatever they name, each is asked of every record,
+ * and one that may name many objects may name another in each: what they do
+ * not reach stays out.
  */
 export function lookupStatementsAllowed(
   rows: number,
@@ -56,17 +73,18 @@ export function lookupStatementsAllowed(
   objectApiName: string,
 ): number {
   const calls = Math.ceil(Math.max(0, rows) / IDS_PER_STATEMENT);
-  const objects = lookups.reduce((sum, count) => sum + count, 0);
+  const unchecked = takesLookupsUnchecked(objectApiName);
+  const most = unchecked ? rows : OBJECTS_OF_A_LOOKUP;
+  const objects = lookups.reduce((sum, count) => sum + Math.min(most, count), 0);
   if (calls === 0 || objects === 0) return 0;
-  return takesLookupsUnchecked(objectApiName)
-    ? (calls - 1) * lookups.length + objects
-    : Math.max(calls, objects);
+  return unchecked ? (calls - 1) * lookups.length + objects : Math.max(calls, objects);
 }
 
 /** Of a describe, what tells the lookups and the objects each may name. */
 export interface LookupsDescribed {
   references: TargetWriteFields['references'];
   fields?: ReadonlyArray<{ name: string; referenceTo?: readonly string[] }>;
+  keyPrefixes?: TargetWriteFields['keyPrefixes'];
 }
 
 /** What {@link lookupsNotHeld} is given. */
@@ -139,7 +157,7 @@ interface Asked {
 interface AskedTogether {
   objects: readonly string[];
   ids: Set<string>;
-  /** Whether one of them stays out unless the target answers of it: asked first, whatever the statements. */
+  /** Whether one of them stays out unless the target answers of it: asked first. */
   first: boolean;
 }
 
@@ -152,9 +170,9 @@ function keyOf(id: string): string {
  * Of the records a write would send, the lookups that name an id the target
  * does not hold. Asked a statement per object and two hundred ids, never a
  * row: of a lookup that may name several objects, the one the id is of
- * (`objectsNamedBy`). An id the target was not asked about, or whose read failed,
- * is never said not held: its lookup stays in, but one the target would take
- * whatever it names.
+ * (`objectsNamedBy`), a custom one told by the key prefixes of the target. An
+ * id the target was not asked about, or whose read failed, is never said not
+ * held: its lookup stays in, but one the target would take whatever it names.
  */
 export async function lookupsNotHeld(input: LookupsNotHeldInput): Promise<LookupsNotHeld> {
   const { target, settled, payloads, objectApiName = '' } = input;
@@ -167,6 +185,8 @@ export async function lookupsNotHeld(input: LookupsNotHeldInput): Promise<Lookup
   /** The ids to ask about, by the objects they may be of. */
   const together = new Map<string, AskedTogether>();
   const lookups = new Map<string, { referenceTo: readonly string[] }>();
+  /** The target's key prefixes, read for the first id the standard ones do not tell. */
+  let prefixes: ReadonlyMap<string, string> | undefined;
   for (const place of input.writes) {
     const ofRow: Asked[] = [];
     for (const [field, value] of Object.entries(payloads[place] ?? {})) {
@@ -179,12 +199,18 @@ export async function lookupsNotHeld(input: LookupsNotHeldInput): Promise<Lookup
       ofRow.push({ field, id: value, kept: own || !first });
       const mayName = named.get(field) ?? [];
       lookups.set(field, { referenceTo: mayName });
-      const objects = objectsNamedBy(value, mayName);
+      let objects = objectsNamedBy(value, mayName, prefixes);
+      if (objects.length > 1 && prefixes === undefined) {
+        prefixes = (await target.keyPrefixes?.()) ?? new Map<string, string>();
+        objects = objectsNamedBy(value, mayName, prefixes);
+      }
       if (objects.length === 0) {
         // Of an object the lookup does not name there: the target holds none.
         if (mayName.length > 0) notHeld.add(keyOf(value));
         continue;
       }
+      // Of one of too many to ask each for it.
+      if (objects.length > OBJECTS_OF_A_LOOKUP) continue;
       const asked = together.get(objects.join()) ?? { objects, ids: new Set<string>(), first };
       asked.ids.add(value);
       asked.first ||= first;
@@ -206,10 +232,10 @@ export async function lookupsNotHeld(input: LookupsNotHeldInput): Promise<Lookup
   const inTurn = [...together.values()].sort(
     (a, b) => Number(b.first) - Number(a.first) || cost(a) - cost(b),
   );
-  for (const { objects, ids, first } of query ? inTurn : []) {
+  for (const { objects, ids } of query ? inTurn : []) {
     const all = [...ids];
     for (const [at, list] of idLists(all, IDS_PER_STATEMENT).entries()) {
-      if ((!first && left < objects.length) || input.signal?.aborted) break;
+      if (left < objects.length || input.signal?.aborted) break;
       left -= objects.length;
       let answered = true;
       for (const object of objects) {

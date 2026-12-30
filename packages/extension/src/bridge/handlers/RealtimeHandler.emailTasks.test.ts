@@ -42,9 +42,19 @@ const field = (name: string, referenceTo: string[] = []) => ({
   referenceTo,
 });
 
-/** The session's write of the email of `tiedEmail` into `target`, and the statements it asked it. */
-async function replicated(target: EmailTarget, tasks = target.tables['Task']) {
+/** The session's write of the email of `tiedEmail` into `target`, twice when `again`, and the statements it asked it. */
+async function replicated(
+  target: EmailTarget,
+  tasks = target.tables['Task'],
+  { more = {}, again = false }: { more?: Record<string, unknown>; again?: boolean } = {},
+) {
   const asked: Array<{ soql: string; scanAll: boolean }> = [];
+  const describeGlobal = vi.fn(async () => ({
+    sobjects: [
+      { name: 'Lot__c', keyPrefix: 'a0L' },
+      { name: 'Visit__c', keyPrefix: 'a0V' },
+    ],
+  }));
   const connection = {
     instanceUrl: 'https://target.example.invalid',
     request: async () => ({}),
@@ -64,8 +74,10 @@ async function replicated(target: EmailTarget, tasks = target.tables['Task']) {
         field('CcAddress'),
         field('ParentId', ['Case']),
         field('ActivityId', ['Task']),
+        field('RelatedToId', ['Account', 'Lot__c', 'Visit__c']),
       ],
     }),
+    describeGlobal,
     soap: { getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }) },
     sobject: () => ({
       create: async (rows: Record<string, unknown>[]) => target.insert('EmailMessage', rows),
@@ -78,8 +90,10 @@ async function replicated(target: EmailTarget, tasks = target.tables['Task']) {
     configStore: { get: () => undefined },
   } as unknown as HandlerDeps;
   const [email] = tiedEmail()['EmailMessage'];
-  const answer = await liveOrgAccess(deps).writer('org-target')(EMAILS, [email]);
-  return { answer, asked };
+  const write = liveOrgAccess(deps).writer('org-target');
+  const answer = await write(EMAILS, [{ ...email, ...more }]);
+  if (again) await write(EMAILS, [{ ...email, ...more }]);
+  return { answer, asked, describeGlobal };
 }
 
 describe('RealtimeHandler — an email that names a task', () => {
@@ -107,5 +121,21 @@ describe('RealtimeHandler — an email that names a task', () => {
     expect(asked.filter(({ soql }) => / FROM Task /.test(soql))).toEqual([
       expect.objectContaining({ scanAll: true }),
     ]);
+  });
+
+  it('is asked of the custom object it is related to alone, which the target’s list of its objects tells, read once a session', async () => {
+    const target = new EmailTarget();
+    const VISIT = 'a0V000000000001AAA';
+
+    const { asked, describeGlobal } = await replicated(target, [], {
+      more: { RelatedToId: VISIT },
+      again: true,
+    });
+
+    expect(asked.filter(({ soql }) => /__c /.test(soql)).map(({ soql }) => soql)).toEqual(
+      Array(2).fill(`SELECT Id FROM Visit__c WHERE Id IN ('${VISIT}')`),
+    );
+    expect(describeGlobal).toHaveBeenCalledTimes(1);
+    expect(target.sent['EmailMessage'][0]).not.toHaveProperty('RelatedToId');
   });
 });

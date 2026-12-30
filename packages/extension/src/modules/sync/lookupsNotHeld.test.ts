@@ -155,6 +155,90 @@ describe('lookupsNotHeld', () => {
     expect([...lacking.keys()]).toEqual([1, 2, 3]);
   });
 
+  describe('of a lookup that may name sixty custom objects', () => {
+    /** Each custom object, and the three characters its ids begin with in the target. */
+    const CUSTOM = Array.from({ length: 60 }, (_, n) => ({
+      name: `Object_${n}__c`,
+      prefix: `a${String(n).padStart(2, '0')}`,
+    }));
+    const prefixes = new Map(CUSTOM.map(({ name, prefix }) => [name, prefix]));
+    const RELATED = lookup('RelatedToId', 'Account', ...CUSTOM.map(({ name }) => name));
+    const target = (keyPrefixes?: LookupsDescribed['keyPrefixes']): LookupsDescribed => ({
+      ...targetOf(lookup('ParentId', 'Case'), RELATED),
+      ...(keyPrefixes ? { keyPrefixes } : {}),
+    });
+    const rows = 1_000;
+    /** Emails each related to a record of one of `objects` custom objects in turn. */
+    const relatedTo = (objects: number) =>
+      places(rows).map((n) => ({ RelatedToId: fakeId(CUSTOM[n % objects]?.prefix ?? '', n) }));
+    const input = (payloads: Array<{ RelatedToId: string }>, over: LookupsDescribed) => ({
+      objectApiName: 'EmailMessage',
+      writes: places(payloads.length),
+      payloads,
+      settled: none(payloads.length),
+      target: over,
+      bounded: true as const,
+    });
+
+    it.each([1, 7, 60])(
+      'asks each id of the one object it is of, of %i, in no more statements than the gate counted, and keeps those held',
+      async (objects) => {
+        const payloads = relatedTo(objects);
+        const held = payloads.slice(1).map(({ RelatedToId }) => RelatedToId);
+        const org = targetOrg(held);
+
+        const { lacking } = await lookupsNotHeld({
+          ...input(
+            payloads,
+            target(async () => prefixes),
+          ),
+          query: org.query,
+        });
+
+        const counted = lookupsCounted([{ referenceTo: ['Case'] }, RELATED]);
+        expect(org.statements.length).toBeLessThanOrEqual(
+          lookupStatementsAllowed(rows, counted, 'EmailMessage'),
+        );
+        expect(new Set(org.asked()).size).toBe(objects);
+        expect([...lacking]).toEqual([[0, ['RelatedToId']]]);
+      },
+    );
+
+    it('says not held, without asking, an id of no object of the target', async () => {
+      const org = targetOrg([]);
+
+      const { lacking, notHeld } = await lookupsNotHeld({
+        ...input(
+          [{ RelatedToId: fakeId('aZZ', 1) }],
+          target(async () => prefixes),
+        ),
+        query: org.query,
+      });
+
+      expect(org.statements).toEqual([]);
+      expect(notHeld.size).toBe(1);
+      expect([...lacking.keys()]).toEqual([0]);
+    });
+
+    it('asks of none when the target would not list its objects: an email goes without it, another record as it is', async () => {
+      const org = targetOrg([]);
+      const asked = {
+        ...input(
+          relatedTo(1),
+          target(async () => undefined),
+        ),
+        query: org.query,
+      };
+
+      const email = await lookupsNotHeld(asked);
+      const task = await lookupsNotHeld({ ...asked, objectApiName: 'Task' });
+
+      expect(org.statements).toEqual([]);
+      expect([email.lacking.size, email.notHeld.size]).toEqual([rows, 0]);
+      expect([task.lacking.size, task.notHeld.size]).toEqual([0, 0]);
+    });
+  });
+
   describe('of an email, which the target takes with a task it does not hold', () => {
     const EMAILS = targetOf(
       lookup('ParentId', 'Case'),
@@ -253,14 +337,20 @@ describe('lookupStatementsAllowed', () => {
     expect(allowed([1])).toEqual([0, 1, 1, 2, 50]);
     expect(allowed([1, 1, 2])).toEqual([0, 4, 4, 4, 50]);
     expect(allowed([])).toEqual([0, 0, 0, 0, 0]);
-    // Of an email, each lookup is asked of every record.
-    expect(allowed([1, 1, 2], 'EmailMessage')).toEqual([0, 4, 4, 7, 151]);
+    // Of an email, each lookup is asked of every record, and one record names one object.
+    expect(allowed([1, 1, 2], 'EmailMessage')).toEqual([0, 3, 4, 7, 151]);
   });
 
-  it('counts a lookup that may name forty objects as the few one write is of', () => {
+  it('counts a lookup that may name forty objects as the few one write is of, and of an email as one a record at most', () => {
     const what = Array.from({ length: 40 }, (_, n) => `Object_${n}__c`);
-    expect(lookupsCounted([{ referenceTo: ['Account'] }, { referenceTo: what }])).toEqual([1, 5]);
+    const lookups = lookupsCounted([{ referenceTo: ['Account'] }, { referenceTo: what }]);
+    expect(lookups).toEqual([1, 40]);
     expect(lookupsCounted()).toEqual([]);
+
+    expect(lookupStatementsAllowed(1, lookups, 'Task')).toBe(6);
+    expect(
+      [1, 200, 201].map((rows) => lookupStatementsAllowed(rows, lookups, 'EmailMessage')),
+    ).toEqual([2, 41, 43]);
   });
 });
 

@@ -86,6 +86,7 @@ import { toSaveOutcomes } from '../../core/common/existingRecordMatch.js';
 import type { SyncExecutionLogger } from '../../modules/sync/SyncExecutionLogger.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { keyPrefixesOnce } from '../../core/common/keyPrefixes.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { queryAllPages, FORGE_QUERY_MAX_PAGES } from '../../modules/forge/queryAllPages.js';
 import { DmlOperationTracker } from '../../core/common/DmlOperationTracker.js';
@@ -2262,11 +2263,12 @@ export class SyncOpsHandler implements DomainHandler {
     // `DataSyncDeps.describeCreateableFields`. The record types the running
     // user may use are read from the same describe.
     const targetFieldsByObject = new Map<string, TargetWriteFields>();
+    const keyPrefixes = keyPrefixesOnce(() => targetConn.describeGlobal());
     const describeTargetFields = async (objectApiName: string): Promise<TargetWriteFields> => {
       const cached = targetFieldsByObject.get(objectApiName);
       if (cached) return cached;
       const described = await targetConn.describe(objectApiName);
-      const answer = targetWriteFieldsOf(described);
+      const answer = targetWriteFieldsOf(described, keyPrefixes);
       targetFieldsByObject.set(objectApiName, answer);
       return answer;
     };
@@ -2275,7 +2277,7 @@ export class SyncOpsHandler implements DomainHandler {
     // writes as, the describe the run holds no longer says which the target
     // gives a record sent without one. A fresh describe is up to date at once.
     const describeTargetFieldsAgain = async (objectApiName: string): Promise<TargetWriteFields> =>
-      targetWriteFieldsOf(await targetConn.describe(objectApiName));
+      targetWriteFieldsOf(await targetConn.describe(objectApiName), keyPrefixes);
     const targetPages = articleReads({
       query: async (q: string) => targetConn.query<Record<string, unknown>>(q),
       queryMore: async (url: string) => targetConn.queryMore<Record<string, unknown>>(url),

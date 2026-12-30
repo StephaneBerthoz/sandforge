@@ -108,7 +108,7 @@ import {
   type StillHanging,
 } from './hangingUnder.js';
 import { LateEdits } from './lateEdits.js';
-import { lookupsCounted, lookupsNotHeld } from './lookupsNotHeld.js';
+import { lookupsNotHeld, lookupsToCount } from './lookupsNotHeld.js';
 import {
   createOnlyKeptOf,
   createOnlyReadOf,
@@ -1654,7 +1654,7 @@ function countedWriteOf(
       ...(key ? { overwriteKey: key } : {}),
       ...(passes ? { lookupPasses: passes } : {}),
       ...matchKeyCounted(objectConfig, rows, past.lookups?.get(name)),
-      ...(past.asks ? { lookupsAsked: lookupsCounted(past.lookups?.get(name)) } : {}),
+      ...(past.asks ? lookupsToCount(past.lookups?.get(name)) : {}),
       ...(past.createOnly?.has(name) ? { createOnlyRead: past.createOnly.get(name) } : {}),
       ...(leavesOutTheirAddress(objectConfig) ? { addressLeftOut: true as const } : {}),
     };

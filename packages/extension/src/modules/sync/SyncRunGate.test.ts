@@ -807,6 +807,30 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     expect(added('EmailMessage', 622, [1, 1, 2])).toBe(13);
   });
 
+  it('prices once the list of the objects of the target, which tells its custom ones apart', () => {
+    const added = (operation: 'insert' | 'delete', rows: number): number => {
+      const priced = (listed: { keyPrefixesAsked?: true }): number =>
+        syncRequestsPastTheGate(
+          {
+            objects: ['Task', 'Event'].map((objectApiName) => ({
+              objectApiName,
+              operation,
+              rows,
+              lookupsAsked: [2],
+              ...listed,
+            })),
+          },
+          {},
+        );
+      return priced({ keyPrefixesAsked: true }) - priced({});
+    };
+
+    expect(added('insert', 3)).toBe(1);
+    expect(added('insert', 0)).toBe(0);
+    // A delete carries no lookup.
+    expect(added('delete', 3)).toBe(0);
+  });
+
   it('prices the read of what the records it updates keep of the fields set only at creation', () => {
     const lots = { objectApiName: 'Lot__c', operation: 'update' as const, rows: 949 };
     const added = (createOnlyRead: 'each' | 'refused'): number =>

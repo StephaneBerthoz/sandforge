@@ -173,6 +173,11 @@ export interface SyncCountedObject {
    */
   lookupsAsked?: readonly number[];
   /**
+   * Set when one of them may name several custom objects: the run lists the
+   * objects of the target, once, to tell which its ids are of.
+   */
+  keyPrefixesAsked?: true;
+  /**
    * Set on an object with fields the target takes only as a record is
    * created: the run reads what the target holds in them of `each` record it
    * updates, or of those `refused` for one (`createOnlyReadOf`).
@@ -583,7 +588,8 @@ function writeCallsOf(
  *   does not hold (`keyParentReads`);
  * - of each object with lookups (`lookupsAsked`), the reads that ask which
  *   records they name the target does not hold (`lookupsNotHeld`), as many at
- *   most as the run allows itself (`lookupStatementsAllowed`);
+ *   most as the run allows itself (`lookupStatementsAllowed`), and once, for
+ *   them all, the list of the target's objects (`keyPrefixesAsked`);
  * - of each object with fields the target takes only as a record is created
  *   (`createOnlyRead`), what it holds in them of the records updated, two
  *   hundred a statement, or of those an upsert was refused for one, counted
@@ -620,7 +626,11 @@ export function syncRequestsPastTheGate(
     compares?: readonly ComparedObject[];
   },
 ): number {
-  let requests = 0;
+  const listsObjects = counted.objects.some(
+    ({ keyPrefixesAsked, rows, operation }) =>
+      keyPrefixesAsked && rows > 0 && operation !== 'delete',
+  );
+  let requests = listsObjects ? 1 : 0;
   let overwritten = false;
   let held = false;
   for (const { objectApiName, rows, key, fields } of path.compares ?? []) {

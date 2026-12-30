@@ -125,6 +125,8 @@ interface TargetShape {
   uniqueNumber?: boolean;
   /** Each account of the source names the one before it as its parent account. */
   parents?: boolean;
+  /** Each account names a visit the target holds, in a lookup that may name either of two custom objects. */
+  about?: boolean;
   /** Called as the target creates accounts, before it answers. */
   onCreate?: () => void;
   /** Receives the accounts the target is asked to create, as sent. */
@@ -152,6 +154,9 @@ function orgs(shape: TargetShape = {}): { targetRequests: string[]; targetStatem
         : []),
       ...(shape.uniqueNumber ? [field('Customer_SSN__c', 'string', { unique: true })] : []),
       ...(shape.parents ? [field('ParentId', 'reference', { referenceTo: ['Account'] })] : []),
+      ...(shape.about
+        ? [field('AboutId', 'reference', { referenceTo: ['Lot__c', 'Visit__c'] })]
+        : []),
       ...Array.from({ length: shape.wide ?? 0 }, (_, n) =>
         field(`Custom_Field_${String(n).padStart(3, '0')}__c`, 'string'),
       ),
@@ -161,6 +166,7 @@ function orgs(shape: TargetShape = {}): { targetRequests: string[]; targetStatem
     ...account,
     ...(shape.refusesFirst ? { [KEY_CONTACT]: `003${String(i + 1).padStart(12, '0')}AAA` } : {}),
     ...(shape.parents && i > 0 ? { ParentId: ACCOUNTS[i - 1].Id } : {}),
+    ...(shape.about ? { AboutId: `a0V${String(i + 1).padStart(12, '0')}AAA` } : {}),
     ...(shape.uniqueNumber ? { Customer_SSN__c: `123-45-${String(i + 1_000)}` } : {}),
   }));
   const held = Array.from({ length: shape.held ?? 0 }, (_, i) => ({
@@ -218,6 +224,9 @@ function orgs(shape: TargetShape = {}): { targetRequests: string[]; targetStatem
       if (side === 'target' && shape.refusesFirst && soql.includes('FROM Contact WHERE Id IN')) {
         return page([...soql.matchAll(/'(003\w+)'/g)].map(([, Id]) => ({ Id })));
       }
+      if (soql.includes('FROM Visit__c WHERE Id IN')) {
+        return page([...soql.matchAll(/'(a0V\w+)'/g)].map(([, Id]) => ({ Id })));
+      }
       return page([]);
     };
     self.queryMore = async (url: string) => {
@@ -270,6 +279,15 @@ function orgs(shape: TargetShape = {}): { targetRequests: string[]; targetStatem
     self.describe = async () => {
       await send('/sobjects/Account/describe');
       return described;
+    };
+    self.describeGlobal = async () => {
+      await send('/sobjects');
+      return {
+        sobjects: [
+          { name: 'Lot__c', keyPrefix: 'a0L' },
+          { name: 'Visit__c', keyPrefix: 'a0V' },
+        ],
+      };
     };
     self.identity = async () => {
       await send('/');
@@ -599,6 +617,20 @@ describe('sandforge-sync --json, its API requests', () => {
 
     // Its write, refused whole, then sent again without the lookup.
     expect(real.targetRequests.filter((url) => url === '/composite/sobjects')).toHaveLength(2);
+    expect(ran.apiRequests.sent).toBe(asTheOrgCounts(real.targetRequests));
+    expect(ran.apiRequests.estimate).toBeGreaterThanOrEqual(ran.apiRequests.sent);
+  });
+
+  it('asks a lookup that may name two custom objects of the one its ids are of, the list of them read once and priced', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const real = orgs({ about: true, sent });
+    const ran = await summaryOf(argv('--json'));
+
+    expect(real.targetStatements.filter((soql) => /FROM (Lot|Visit)__c /.test(soql))).toEqual([
+      expect.stringContaining('FROM Visit__c '),
+    ]);
+    expect(real.targetRequests.filter((url) => url === '/sobjects')).toHaveLength(1);
+    expect(sent.filter(({ AboutId }) => AboutId !== undefined)).toHaveLength(150);
     expect(ran.apiRequests.sent).toBe(asTheOrgCounts(real.targetRequests));
     expect(ran.apiRequests.estimate).toBeGreaterThanOrEqual(ran.apiRequests.sent);
   });

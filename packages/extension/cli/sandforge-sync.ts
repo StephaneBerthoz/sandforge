@@ -103,6 +103,7 @@ import {
   type SyncFileStore,
 } from '../src/modules/sync/SyncFiles.js';
 import { toSaveOutcomes } from '../src/core/common/existingRecordMatch.js';
+import { keyPrefixesOnce } from '../src/core/common/keyPrefixes.js';
 import { readColumnsApart } from '../src/core/common/wideRead.js';
 import { ruledRowsWords } from '../src/core/common/rowsSentAlone.js';
 import { ProductionGuard } from '../src/core/precheck/ProductionGuard.js';
@@ -2599,13 +2600,13 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     : undefined;
   // The source's describe of an object: its encrypted fields, and its formulas.
   const sourceFields = (name: string) => sourceConn.sobject(name).describe();
-  const describeTargetFields = async (objectApiName: string): Promise<TargetWriteFields> => {
-    const cached = targetFieldsByObject.get(objectApiName);
+  const keyPrefixes = keyPrefixesOnce(() => targetConn.describeGlobal());
+  const describeTargetFields = async (name: string): Promise<TargetWriteFields> => {
+    const cached = targetFieldsByObject.get(name);
     if (cached) return cached;
-    const described = await targetConn.sobject(objectApiName).describe();
     // Fields and record types from the one describe, as the panel reads them.
-    const answer = targetWriteFieldsOf(described);
-    targetFieldsByObject.set(objectApiName, answer);
+    const answer = targetWriteFieldsOf(await targetConn.sobject(name).describe(), keyPrefixes);
+    targetFieldsByObject.set(name, answer);
     return answer;
   };
   // The personal fields a run that does not anonymize copies, named before it writes.
@@ -3228,7 +3229,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // The same, asked of the org again once the mute's lease assigned a
     // permission set, which may have opened record types to the user.
     describeTargetFieldsAgain: async (objectApiName) =>
-      targetWriteFieldsOf(await targetConn.sobject(objectApiName).describe()),
+      targetWriteFieldsOf(await targetConn.sobject(objectApiName).describe(), keyPrefixes),
     // The lease the gate took, given back once the last write is through.
     leaseOfTheGate: () => muting?.lease(),
     // What reads back the record types the target gave the records the run
