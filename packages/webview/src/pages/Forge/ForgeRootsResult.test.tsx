@@ -140,6 +140,41 @@ describe('ForgeRootsResult', () => {
     );
   });
 
+  it('names the copies of an event and the rows of a series it did not clone, and what to start from', () => {
+    render(
+      <ForgeRootsResult
+        roots={{
+          ...ROOTS,
+          objectApiName: 'Event',
+          written: 34,
+          notCloned: [
+            { id: '00US00000000001AAA', why: 'copy' },
+            { id: '00US00000000002AAA', why: 'copy' },
+            { id: '00US00000000003AAA', why: 'series' },
+          ],
+        }}
+        simulated
+        source="SRC"
+      />,
+    );
+
+    const copies = screen.getByTestId('forge-roots-result-copies');
+    expect(copies.querySelector('p')?.textContent).toBe(
+      i18n.t('forgeRun.rootsResult.copies', { count: 2, formatted: '2' }),
+    );
+    expect(copies.textContent).toContain('IsChild = false');
+    expect([...copies.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      '00US00000000001AAA',
+      '00US00000000002AAA',
+    ]);
+    const series = screen.getByTestId('forge-roots-result-series');
+    expect(series.textContent).toContain('RecurrenceActivityId');
+    expect(series.textContent).toContain('00US00000000003AAA');
+    // The target refused none, and the run set none aside.
+    expect(screen.queryByTestId('forge-roots-result-failed')).toBeNull();
+    expect(screen.queryByTestId('forge-roots-result-not-written')).toBeNull();
+  });
+
   it('says of a clone taken up the roots its earlier part wrote, written like the others and never refused', () => {
     render(
       <ForgeRootsResult roots={{ ...ROOTS, writtenEarlier: 30 }} simulated={false} source="SRC" />,

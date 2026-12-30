@@ -16,7 +16,7 @@ import type {
   ForgeProgressEvent,
   ForgeWriteBoundary,
 } from './ForgeExecutor.js';
-import { leftOutLines, writePlanOf } from './ForgeRunGate.js';
+import { isForgeRunGateError, leftOutLines, writePlanOf } from './ForgeRunGate.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -318,5 +318,106 @@ describe('ForgeExecutor, a series of events or of tasks', () => {
       '  not counted: Task, 1 record(s), the row of a series: the platform would make its ' +
         'occurrences a second time, and the run writes each one it reads as a task of its own',
     );
+  });
+});
+
+describe('ForgeExecutor, a clone started from a row of a calendar no run writes', () => {
+  const COPY = '00U000000000010AAA';
+  const OTHER_COPY = '00U000000000011AAA';
+  const SERIES = '00U000000000100AAA';
+  const OCCURRENCE = '00U000000000101AAA';
+  /** A clone started from one event by its id, and from several a query chose. */
+  const byRecord = (id: string): ExecuteOptions => ({
+    rootRecordId: id,
+    rootObjectApiName: 'Event',
+  });
+  const byQuery = (...ids: string[]): ExecuteOptions => ({
+    roots: { objectApiName: 'Event', ids, query: { where: "Subject = 'Visit'" }, cap: 10 },
+  });
+  const byRecords = (...ids: string[]): ExecuteOptions => ({
+    roots: { objectApiName: 'Event', ids, cap: 10 },
+  });
+  /** What a clone refused at its gate says and answers; nothing when it is not refused. */
+  async function refusalOf(source: Record<string, CalendarRow[]>, options: ExecuteOptions) {
+    const asked = vi.fn(async () => undefined);
+    try {
+      await clone(source, { ...options, beforeWrite: asked });
+      return undefined;
+    } catch (error: unknown) {
+      if (!isForgeRunGateError(error)) throw error;
+      return { message: error.message, stop: error.stop, asked };
+    }
+  }
+
+  const FROM_COPIES: Array<[string, ExecuteOptions, string]> = [
+    ['one, by its id', byRecord(COPY), "is a copy in an invitee's calendar"],
+    ['one, by a query', byQuery(COPY), "is a copy in an invitee's calendar"],
+    ['two, by a query', byQuery(COPY, OTHER_COPY), "are copies in invitees' calendars"],
+    ['two, by their ids', byRecords(COPY, OTHER_COPY), "are copies in invitees' calendars"],
+  ];
+
+  it.each(FROM_COPIES)(
+    'refuses a clone of copies alone before the write, and in the dry run: %s',
+    async (_, options, what) => {
+      for (const dryRun of [false, true]) {
+        const refused = await refusalOf(anEventThatInvites(), { ...options, dryRun });
+
+        expect(refused?.stop).toEqual({
+          code: 'NO_ROOTS',
+          roots: expect.objectContaining({ objectApiName: 'Event', notCloned: 'copy' }),
+        });
+        expect(refused?.message).toContain(what);
+        expect(refused?.message).toMatch(
+          /the rows? of the same subject and start with IsChild = false/,
+        );
+        expect(refused?.message).toContain('Nothing was written.');
+        // The write was never asked.
+        expect(refused?.asked).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it.each([
+    ['by a query', byQuery(CALENDAR.event, COPY, OTHER_COPY)],
+    ['by their ids', byRecords(CALENDAR.event, COPY, OTHER_COPY)],
+  ])('writes the event, and names the copies it did not clone, %s', async (_, options) => {
+    for (const dryRun of [false, true]) {
+      const { summary, target } = await clone(anEventThatInvites(), { ...options, dryRun });
+
+      expect(target.sent['Event'] ?? []).toHaveLength(dryRun ? 0 : 1);
+      expect(summary.roots).toMatchObject({
+        asked: 3,
+        read: 3,
+        written: 1,
+        notCloned: [
+          { id: COPY, why: 'copy' },
+          { id: OTHER_COPY, why: 'copy' },
+        ],
+        // The target refused none, and the run set none aside.
+        failed: [],
+      });
+      expect(summary.failedCount).toBe(0);
+    }
+  });
+
+  it.each([
+    ['by its id', byRecord(SERIES)],
+    ['by a query', byQuery(SERIES)],
+  ])('refuses a clone of the row of a series alone, %s', async (_, options) => {
+    const refused = await refusalOf(everySeries(), options);
+
+    expect(refused?.stop?.roots?.notCloned).toBe('series');
+    expect(refused?.message).toContain('the rows whose RecurrenceActivityId names it');
+  });
+
+  it('writes the occurrence a query chose with its series, and names the series', async () => {
+    const { summary, target } = await clone(everySeries(), byQuery(SERIES, OCCURRENCE));
+
+    expect(target.called('Event', 'Classic')).toHaveLength(1);
+    expect(summary.roots).toMatchObject({
+      written: 1,
+      notCloned: [{ id: SERIES, why: 'series' }],
+      failed: [],
+    });
   });
 });

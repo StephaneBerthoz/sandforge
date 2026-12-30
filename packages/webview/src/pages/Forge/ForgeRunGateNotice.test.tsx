@@ -592,6 +592,9 @@ describe('ForgeRunGateNotice', () => {
         { code: 'ROOTS_QUERY_REFUSED' },
         { code: 'NO_ROOTS', roots: { objectApiName: 'Case' } },
         { code: 'NO_ROOTS', roots: { objectApiName: 'Case', named: true } },
+        { code: 'NO_ROOTS', roots: { objectApiName: 'Event', notCloned: 'copy' } },
+        { code: 'NO_ROOTS', roots: { objectApiName: 'Event', notCloned: 'series' } },
+        { code: 'NO_ROOTS', roots: { objectApiName: 'Event', notCloned: 'both' } },
         { code: 'ROOTS_PLAN_MISMATCH', roots: { objectApiName: 'Case', plan: 'otherQuery' } },
         { code: 'ROOTS_PLAN_GONE', roots: { objectApiName: 'Case', plan: 'gone' } },
         { code: 'SAMPLE_DRAW_INVALID', sample: { requests: 0 } },
@@ -604,7 +607,7 @@ describe('ForgeRunGateNotice', () => {
         said.add(reason);
         unmount();
       }
-      expect(said.size).toBe(7);
+      expect(said.size).toBe(10);
       act(() =>
         useForgeRunGateStore
           .getState()
@@ -614,6 +617,20 @@ describe('ForgeRunGateNotice', () => {
       expect(screen.getByTestId('forge-run-gate-reason').textContent).toContain(
         'its query chooses no Case record of the source org',
       );
+    });
+
+    it('says of a clone started from a copy of an event what it is, and what to start from', () => {
+      act(() =>
+        useForgeRunGateStore
+          .getState()
+          .setStop({ code: 'NO_ROOTS', roots: { objectApiName: 'Event', notCloned: 'copy' } }),
+      );
+      render(<ForgeRunGateNotice />);
+
+      const reason = screen.getByTestId('forge-run-gate-reason').textContent;
+      expect(reason).toContain('each Event record to clone is a copy in an invitee’s calendar');
+      expect(reason).toContain('the row of the same subject and start with IsChild = false');
+      expect(reason).not.toContain('query');
     });
 
     it('says of a clone of a record named by id that it is not there, or that its filter leaves it out', () => {

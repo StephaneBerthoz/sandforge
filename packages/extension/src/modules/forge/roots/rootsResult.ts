@@ -19,6 +19,7 @@ import {
 } from '@sandforge/shared';
 import { CONTACT, isPersonAccountRow } from '../../../core/common/platformRecords.js';
 import type { IdRemapper } from '../IdRemapper.js';
+import type { RootNotCloned } from '../stages/rootsNotCloned.js';
 
 /**
  * The roots of a clone from records once chosen (`ExecutionState.roots`):
@@ -48,6 +49,8 @@ export interface ChosenRoots {
   readonly sourceRequestsLeft?: number;
   /** Those named by id the filter on their object left out, once it was read: `RootsRead.ts`. */
   outsideFilter?: readonly string[];
+  /** Those read that no run writes, with why: `rootsNotCloned.ts`. */
+  notCloned?: readonly RootNotCloned[];
 }
 
 /** What {@link rootsResultOf} reads of the run. */
@@ -80,8 +83,8 @@ const NOT_WRITTEN = 'not written';
  * What a clone from records did of its roots: those it set out with, read,
  * gone from the source since they were chosen, written — would be, on a
  * dry run —, those of them an earlier part of the run wrote, linked to a
- * record the target held, and refused, each with the first word its object's
- * errors give.
+ * record the target held, left out as none a run writes, and refused, each
+ * with the first word its object's errors give.
  *
  * @param withTheirRecord - The source ids of the records the platform wrote
  *   with one the run wrote: a person account's contact, a root of its own.
@@ -115,6 +118,7 @@ export function rootsResultOf(
   };
 
   const outsideFilter = new Set(roots.outsideFilter);
+  const notCloned = new Set(roots.notCloned?.map(({ id }) => id));
   const gone: string[] = [];
   const failed: ForgeRunRoots['failed'] = [];
   let read = 0;
@@ -148,6 +152,8 @@ export function rootsResultOf(
     } else if (remapper.isExisting(id)) {
       linked++;
       named(id, copyOf(id), 'linked');
+    } else if (notCloned.has(id)) {
+      named(id);
     } else {
       failed.push(
         refusal !== undefined
@@ -166,6 +172,7 @@ export function rootsResultOf(
     read,
     gone,
     ...(outsideFilter.size > 0 ? { outsideFilter: [...outsideFilter] } : {}),
+    ...(roots.notCloned?.length ? { notCloned: roots.notCloned.map((root) => ({ ...root })) } : {}),
     written,
     linked,
     failed,

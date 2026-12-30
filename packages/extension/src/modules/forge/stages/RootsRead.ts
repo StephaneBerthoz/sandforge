@@ -1,7 +1,7 @@
 /**
  * What becomes of the records a clone starts from once their object is read:
- * those the source did not answer leave the scope before anything is read
- * under them, and a run left with none is refused.
+ * those the source did not answer, and those no run writes, leave the scope
+ * before anything is read under them, and a run left with none is refused.
  *
  * A clone put its records in scope by the ids it was given. One the source
  * does not hold, or that the filter given its own object leaves out, was not
@@ -17,8 +17,9 @@ import type { RecordScopeCache } from '../RecordScopeCache.js';
 import { MAX_IDS_PER_STATEMENT } from '../ScopedSoqlBuilder.js';
 import { NOTHING_WRITTEN } from '../ownerMapRefusal.js';
 import type { ForgeStageConfig } from './ForgeStageConfig.js';
+import { noClonableRootStop, rootsNotCloned, type RootNotCloned } from './rootsNotCloned.js';
 
-/** The roots a run set out with, and those their object's filter leaves out once read. */
+/** The roots a run set out with, and those left out once their object is read. */
 interface RootsSetOutWith {
   readonly from: ForgeRootsFrom;
   readonly query?: ForgeRootsQuery;
@@ -26,6 +27,7 @@ interface RootsSetOutWith {
   readonly fromTheJournal: boolean;
   readonly ofTheRunRetried?: true;
   outsideFilter?: readonly string[];
+  notCloned?: readonly RootNotCloned[];
 }
 
 /** What of a run this reads. */
@@ -109,34 +111,50 @@ async function heldInTheSource(
  * Of several, those the filter on their object leaves out are told from those
  * the source does not hold, for one request more.
  *
- * Nothing for another object, nor for a run that resumes or retries another:
- * a root it wrote may have left the source since, and what is under it still
- * goes to the record written.
+ * So with those read that no run writes ({@link rootsNotCloned}): they are
+ * kept with why, for the result to say, and a run that read no other root is
+ * refused, dry run included, whoever chose them. It wrote nothing, and ended
+ * as a run that succeeds.
  *
- * @param rows - How many rows the read answered.
+ * Nothing leaves the scope for another object, nor of a run that resumes or
+ * retries another: a root it wrote may have left the source since, and what is
+ * under it still goes to the record written.
+ *
+ * @param rows - The rows the read answered.
  * @throws ForgeRunGateError (`NO_ROOTS`) when the run is left with no record.
  */
 export async function leaveOutRootsNotRead(
   run: RunOfRoots,
   objectApiName: string,
-  rows: number,
+  rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
   read: ReadSource,
 ): Promise<void> {
   const { config, roots, scopeCache } = run;
   if (!scopeCache || objectApiName !== config.rootObjectApiName) return;
-  if (run.store?.resumes === true || config.writtenBefore.size > 0) return;
-  if (roots?.fromTheJournal === true || roots?.ofTheRunRetried === true) return;
   const asked = roots
     ? [...roots.ids]
     : config.rootRecordId !== undefined
       ? [config.rootRecordId]
       : [];
+  const notCloned = rootsNotCloned(objectApiName, rows, asked);
+  if (roots && notCloned.length > 0) roots.notCloned = notCloned;
+  if (run.store?.resumes === true || config.writtenBefore.size > 0) return;
+  if (roots?.fromTheJournal === true || roots?.ofTheRunRetried === true) return;
   const unread = asked.filter((id) => !run.idsRead.has(asId18(id)) && !run.idsRead.has(id));
+  if (notCloned.length > 0) {
+    if (notCloned.length === asked.length - unread.length) {
+      throw ForgeRunGateError.of(noClonableRootStop(objectApiName, notCloned, unread.length));
+    }
+    scopeCache.forget(
+      objectApiName,
+      notCloned.map(({ id }) => id),
+    );
+  }
   if (unread.length === 0) return;
   const filter = entryOf(config.objectSoqlFilters, objectApiName);
   // Chosen by a query, none left is what the run says of its roots: gone.
   const named = roots === undefined || roots.query === undefined;
-  if (rows === 0 && named) {
+  if (rows.length === 0 && named) {
     throw ForgeRunGateError.of(noNamedRootStop(objectApiName, asked.length, filter));
   }
   // Left there, a lone root read under another form of its id would lose its scope.

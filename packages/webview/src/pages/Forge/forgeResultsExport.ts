@@ -72,7 +72,8 @@ export function rootCopyOf(
  * line per root, its object, its id in the source, the id of its copy in the
  * target and what became of it — written, linked to a record the target
  * held (`linked to existing`, as the Id map says it), refused with the
- * target's reason, or gone from the source since it was chosen. A result that names fewer roots than it chose says how many it
+ * target's reason, gone from the source since it was chosen, or none a run
+ * writes, with which. A result that names fewer roots than it chose says how many it
  * leaves out on a last line. Undefined for a run that names none: one from
  * before runs named them, a dry run's, or any other clone.
  */
@@ -89,8 +90,16 @@ export function rootsCsv(
       unanswered ? [] : [[id, reason] as const],
     ),
   );
+  const notCloned = new Map(
+    (roots.notCloned ?? []).map(({ id, why }) => [
+      id,
+      why === 'copy' ? "a copy in an invitee's calendar" : 'the row of a whole series',
+    ]),
+  );
   const rows: Array<Array<string | number | undefined>> = roots.ids.map((root) => {
     const { source, target } = root;
+    const left = notCloned.get(source);
+    if (left !== undefined) return [roots.objectApiName, source, undefined, 'not cloned', left];
     const reason = refused.get(source);
     const outcome = gone.has(source)
       ? 'gone from the source'

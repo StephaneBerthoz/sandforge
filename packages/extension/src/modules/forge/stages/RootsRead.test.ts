@@ -12,6 +12,9 @@ const A = '001000000000001AAA';
 const B = '001000000000002AAA';
 const C = '001000000000003AAA';
 
+/** The rows a read of those ids answers. */
+const rowsOf = (...ids: string[]): Array<Record<string, unknown>> => ids.map((Id) => ({ Id }));
+
 /** A run from `roots`, of which the source answered `read`. */
 function runOf(
   read: readonly string[],
@@ -55,7 +58,7 @@ describe('leaveOutRootsNotRead', () => {
     const read = vi.fn();
     const { run, forgotten } = runOf([A, B], { roots: named(A, B) });
 
-    await leaveOutRootsNotRead(run, 'Account', 2, read);
+    await leaveOutRootsNotRead(run, 'Account', rowsOf(A, B), read);
 
     expect(forgotten).toEqual([]);
     expect(read).not.toHaveBeenCalled();
@@ -64,7 +67,7 @@ describe('leaveOutRootsNotRead', () => {
   it('refuses a run whose one record the source did not answer', async () => {
     const { run } = runOf([], { config: { rootRecordId: A } });
 
-    expect(await stopOf(leaveOutRootsNotRead(run, 'Account', 0, vi.fn()))).toEqual({
+    expect(await stopOf(leaveOutRootsNotRead(run, 'Account', [], vi.fn()))).toEqual({
       code: 'NO_ROOTS',
       roots: { objectApiName: 'Account', named: true },
     });
@@ -73,7 +76,7 @@ describe('leaveOutRootsNotRead', () => {
   it('takes a record named by 15 characters as read under the 18 the org answers', async () => {
     const { run, forgotten } = runOf([A], { config: { rootRecordId: A.slice(0, 15) } });
 
-    await leaveOutRootsNotRead(run, 'Account', 1, vi.fn());
+    await leaveOutRootsNotRead(run, 'Account', rowsOf(A), vi.fn());
 
     expect(forgotten).toEqual([]);
   });
@@ -85,7 +88,7 @@ describe('leaveOutRootsNotRead', () => {
       config: { objectSoqlFilters: { Account: "Industry = 'Energy'" } },
     });
 
-    await leaveOutRootsNotRead(run, 'Account', 1, read);
+    await leaveOutRootsNotRead(run, 'Account', rowsOf(A), read);
 
     expect(forgotten).toEqual([B, C]);
     expect(read).toHaveBeenCalledExactlyOnceWith(
@@ -100,7 +103,7 @@ describe('leaveOutRootsNotRead', () => {
       config: { objectSoqlFilters: { Account: "Industry = 'Energy'" } },
     });
 
-    await leaveOutRootsNotRead(run, 'Account', 1, async () => {
+    await leaveOutRootsNotRead(run, 'Account', rowsOf(A), async () => {
       throw new Error('QUERY_TIMEOUT');
     });
 
@@ -113,8 +116,73 @@ describe('leaveOutRootsNotRead', () => {
       roots: { ...named(A), from: 'plan', query: { where: "Industry = 'Energy'" } },
     });
 
-    expect(await stopOf(leaveOutRootsNotRead(run, 'Account', 0, vi.fn()))).toBeUndefined();
+    expect(await stopOf(leaveOutRootsNotRead(run, 'Account', [], vi.fn()))).toBeUndefined();
     expect(forgotten).toEqual([A]);
+  });
+
+  describe('of rows of a calendar no run writes', () => {
+    const event = (Id: string, more: Record<string, unknown> = {}): Record<string, unknown> => ({
+      Id,
+      IsChild: false,
+      IsRecurrence: false,
+      ...more,
+    });
+    const ofEvents = { config: { rootObjectApiName: 'Event' } };
+
+    it('takes them out of the scope, and keeps which each is', async () => {
+      const { run, forgotten } = runOf([A, B, C], { ...ofEvents, roots: named(A, B, C) });
+
+      await leaveOutRootsNotRead(
+        run,
+        'Event',
+        [event(A), event(B, { IsChild: true }), event(C, { IsRecurrence: true })],
+        vi.fn(),
+      );
+
+      expect(forgotten).toEqual([B, C]);
+      expect(run.roots?.notCloned).toEqual([
+        { id: B, why: 'copy' },
+        { id: C, why: 'series' },
+      ]);
+    });
+
+    it('refuses a run that read no other root, whoever chose them, one gone since', async () => {
+      const chosen: Array<NonNullable<RunOfRoots['roots']>> = [
+        named(A, B),
+        { ...named(A, B), from: 'query', query: { where: "Subject = 'Visit'" } },
+      ];
+      for (const roots of chosen) {
+        const { run } = runOf([A], { ...ofEvents, roots });
+        const rows = [event(A, { IsChild: true })];
+
+        expect(await stopOf(leaveOutRootsNotRead(run, 'Event', rows, vi.fn()))).toEqual({
+          code: 'NO_ROOTS',
+          roots: { objectApiName: 'Event', notCloned: 'copy' },
+        });
+      }
+    });
+
+    it('goes on with an event read beside a copy that is no root', async () => {
+      const { run, forgotten } = runOf([A, B], { ...ofEvents, roots: named(A) });
+
+      await leaveOutRootsNotRead(run, 'Event', [event(A), event(B, { IsChild: true })], vi.fn());
+
+      expect(forgotten).toEqual([]);
+      expect(run.roots?.notCloned).toBeUndefined();
+    });
+
+    it('says them of a run that resumes another, and refuses it nothing', async () => {
+      const { run, forgotten } = runOf([A], {
+        ...ofEvents,
+        roots: named(A),
+        store: { resumes: true },
+      });
+
+      await leaveOutRootsNotRead(run, 'Event', [event(A, { IsChild: true })], vi.fn());
+
+      expect(forgotten).toEqual([]);
+      expect(run.roots?.notCloned).toEqual([{ id: A, why: 'copy' }]);
+    });
   });
 
   it.each<[string, Parameters<typeof runOf>[1]]>([
@@ -133,7 +201,7 @@ describe('leaveOutRootsNotRead', () => {
   ])('leaves %s its roots, gone or not', async (_label, over) => {
     const { run, forgotten } = runOf([], over);
 
-    await leaveOutRootsNotRead(run, 'Account', 0, vi.fn());
+    await leaveOutRootsNotRead(run, 'Account', [], vi.fn());
 
     expect(forgotten).toEqual([]);
   });

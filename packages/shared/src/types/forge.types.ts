@@ -3829,6 +3829,14 @@ export interface ForgeRunRoots {
    * not in `gone`. Absent when there were none.
    */
   outsideFilter?: string[];
+  /**
+   * Of the roots read, the rows of a calendar no run writes, each with which
+   * it is: the copy of an event in the calendar of a user it invites (`copy`),
+   * which is cloned by its event, or the row of a whole series of events or
+   * tasks (`series`), which is cloned by its occurrences. Not written, nothing
+   * read under them, and not in `failed`. Absent when there were none.
+   */
+  notCloned?: Array<{ id: string; why: 'copy' | 'series' }>;
   written: number;
   linked: number;
   /**

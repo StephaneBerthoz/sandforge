@@ -560,6 +560,13 @@ object they reach is read from its whole table, nor held to 200 rows.
   and a run left with none is refused (`NO_ROOTS`), as the clone of one record
   is. A resume and a retry keep theirs: what is under a root they wrote still
   goes to the record written.
+- **A root no run writes.** The copy of an event in an invitee's calendar, and
+  the row of a whole series, are left out when a clone starts from them too
+  ([below](#events-the-users-they-invite-and-series)): out of the scope as the
+  others, each named in the result with which it is
+  (`ForgeRunRoots.notCloned`, `stages/rootsNotCloned.ts`). A run that read no
+  other root is refused before the write, a dry run too (`NO_ROOTS`, its
+  `roots.notCloned` saying which they are).
 - **Fixed once read.** A dry run keeps the ids it read as a plan
   (`roots/rootPlanStore.ts`): one JSON file of the org, the run's
   fingerprint, the query, when they were read and the ids sorted, with their
@@ -1146,6 +1153,15 @@ Lightning Experience holds the pattern itself (`Recurrence2PatternText`), from
 which Salesforce would make a whole series for each event, so it goes without
 it. The target then holds every occurrence and no series: a change made there to
 one changes no other. For a series there, make it in the target.
+
+Nothing in the id of a copy says it is one, so a clone can be started from it.
+Started from a copy (`--record`, or a `--query` that chooses it), a clone does
+not write it. It names it in the dry run and at the end, and says to start from
+the event itself: the row of the same subject and start with `IsChild = false`.
+Of the row of a series, it says to start from its occurrences: the rows whose
+`RecurrenceActivityId` names it. When every record asked for is one of these,
+the clone is refused before it writes anything (`NO_ROOTS`), a dry run too. In a
+query on `Event`, `IsChild = false AND IsRecurrence = false` chooses neither.
 
 Deleting what a run created deletes the event, and Salesforce deletes its copies
 with it. A run of SandForge 1.95 or before wrote the copies as events of their

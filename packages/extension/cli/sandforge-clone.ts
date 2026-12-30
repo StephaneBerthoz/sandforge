@@ -571,6 +571,7 @@ import { keepRemapCsv } from './clone/remapCsv.js';
 import { SecondClone } from './clone/earlierClones.js';
 import { sentAgainForALockLines } from '../src/modules/forge/stages/lockedSends.js';
 import { recordNotThereStop } from '../src/modules/forge/stages/RootsRead.js';
+import { rowsInWords, startInstead } from '../src/modules/forge/stages/rootsNotCloned.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
 import {
   QuestionInterrupted,
@@ -2261,6 +2262,14 @@ export function rootsLines(
     lines.push(
       `roots outside the filter on ${object}: ${leftOut.length} (${someIds(leftOut)}), none ` +
         'written, nor what is under them',
+    );
+  }
+  for (const why of ['copy', 'series'] as const) {
+    const ids = (roots.notCloned ?? []).flatMap((root) => (root.why === why ? [root.id] : []));
+    if (ids.length === 0) continue;
+    lines.push(
+      `roots no run writes: ${ids.length} (${someIds(ids)}), ${rowsInWords(why, ids.length)}, not ` +
+        `cloned. Start from ${startInstead(why, ids.length)}`,
     );
   }
   const read = summary.readByObject.filter((entry) => entry.read > 0);

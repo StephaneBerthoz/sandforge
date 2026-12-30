@@ -118,6 +118,31 @@ describe('what a clone from records did of its roots', () => {
     );
   });
 
+  it('names the roots no run writes apart, refused by nothing and of no copy', () => {
+    const remapper = new IdRemapper();
+    remapper.add(source(1), copy(1), 'Event');
+    const ids = [source(1), source(2), source(3)];
+    const notCloned = [
+      { id: source(2), why: 'copy' as const },
+      { id: source(3), why: 'series' as const },
+    ];
+
+    const result = rootsResultOf(
+      ranWith(remapper, ids, {
+        errors: [{ objectApiName: 'Event', samples: [{ messages: ['of another event'] }] }],
+      }),
+      chosen(ids, { objectApiName: 'Event', notCloned }),
+      [],
+    );
+
+    expect(result).toMatchObject({ read: 3, written: 1, failed: [], notCloned });
+    expect(result.ids).toEqual([
+      { source: source(1), target: copy(1) },
+      { source: source(2) },
+      { source: source(3) },
+    ]);
+  });
+
   it("counts a person account's contact with its account, once it ran and on a dry run that holds it", () => {
     const contact = source(1, '003');
     const remapper = new IdRemapper();

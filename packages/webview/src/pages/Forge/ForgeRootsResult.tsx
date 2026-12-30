@@ -63,6 +63,17 @@ function objectWords(t: TFunction, object: ForgeReadRecords): string | undefined
     : line;
 }
 
+/** The ids of the first of some roots, one a line. */
+function RootIds({ roots }: { roots: ReadonlyArray<{ id: string }> }): React.ReactElement {
+  return (
+    <ul className="mt-1 flex flex-col gap-0.5 font-mono">
+      {roots.slice(0, 20).map(({ id }) => (
+        <li key={id}>{id}</li>
+      ))}
+    </ul>
+  );
+}
+
 /** Props for {@link ForgeRootsResult}. */
 export interface ForgeRootsResultProps {
   roots: ForgeRunRoots;
@@ -87,7 +98,8 @@ export interface ForgeRootsResultProps {
  * and when; how many it wrote of those it read, those an earlier part of it
  * wrote among them, linked to a record the target held, and refused, each
  * with its reason; those it stopped before or set aside; those the source no longer
- * holds, which are no failure; then what reading what they reach sent the
+ * holds, which are no failure; those no run writes, the copies of an event and
+ * the row of a series, with what to clone instead; then what reading what they reach sent the
  * source, and per object how its records came in: as roots, under a record
  * of the clone, or named by one — a parent read by id brings its other
  * children, which "read under" says. Given `onExport`, it offers the roots
@@ -106,6 +118,8 @@ export const ForgeRootsResult: React.FC<ForgeRootsResultProps> = ({
   const complete = roots.failed.length === 0;
   const refused = roots.failed.filter((failure) => !failure.unanswered);
   const notWritten = roots.failed.filter((failure) => failure.unanswered);
+  const copies = (roots.notCloned ?? []).filter((root) => root.why === 'copy');
+  const series = (roots.notCloned ?? []).filter((root) => root.why === 'series');
   const objects = (readByObject ?? [])
     .map((object) => ({ object, words: objectWords(t, object) }))
     .filter((entry): entry is { object: ForgeReadRecords; words: string } => !!entry.words);
@@ -167,6 +181,28 @@ export const ForgeRootsResult: React.FC<ForgeRootsResultProps> = ({
           })}
         </p>
       )}
+      {copies.length > 0 && (
+        <div data-testid="forge-roots-result-copies">
+          <p>
+            {t('forgeRun.rootsResult.copies', {
+              count: copies.length,
+              formatted: n(copies.length),
+            })}
+          </p>
+          <RootIds roots={copies} />
+        </div>
+      )}
+      {series.length > 0 && (
+        <div data-testid="forge-roots-result-series">
+          <p>
+            {t('forgeRun.rootsResult.series', {
+              count: series.length,
+              formatted: n(series.length),
+            })}
+          </p>
+          <RootIds roots={series} />
+        </div>
+      )}
       {refused.length > 0 && (
         <div data-testid="forge-roots-result-failed">
           <p>
@@ -192,11 +228,7 @@ export const ForgeRootsResult: React.FC<ForgeRootsResultProps> = ({
               formatted: n(notWritten.length),
             })}
           </p>
-          <ul className="mt-1 flex flex-col gap-0.5 font-mono">
-            {notWritten.slice(0, 20).map((failure) => (
-              <li key={failure.id}>{failure.id}</li>
-            ))}
-          </ul>
+          <RootIds roots={notWritten} />
         </div>
       )}
       {reads && (

@@ -13864,7 +13864,7 @@ export class ForgeExecutor {
       if (without) records = records.filter((row) => !without.has(String(row['Id'])));
       noteIdsRead(state, records);
       if (allowDefer && !cursor) {
-        await leaveOutRootsNotRead(state, node.objectApiName, records.length, (soql) =>
+        await leaveOutRootsNotRead(state, node.objectApiName, records, (soql) =>
           this.deps.queryRecords(sourceOrgId, soql),
         );
       }

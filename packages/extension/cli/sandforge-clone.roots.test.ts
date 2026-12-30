@@ -565,6 +565,30 @@ describe('what a clone from records says of its roots', () => {
     );
   });
 
+  it('names the records asked for that no run writes, with what to start from', () => {
+    const lines = rootsLines(
+      summary({
+        written: 34,
+        notCloned: [
+          { id: ROWS.energyOne, why: 'copy' },
+          { id: ROWS.retail, why: 'series' },
+          { id: ROWS.energyTwo, why: 'copy' },
+        ],
+      }),
+      at,
+    );
+    expect(lines).toContain(
+      `roots no run writes: 2 (${ROWS.energyOne}, ${ROWS.energyTwo}), copies in invitees' ` +
+        'calendars, not cloned. Start from the events themselves: the rows of the same subject ' +
+        'and start with IsChild = false',
+    );
+    expect(lines).toContain(
+      `roots no run writes: 1 (${ROWS.retail}), the row of a whole series, not cloned. Start ` +
+        'from the occurrences of the series: the rows whose RecurrenceActivityId names it',
+    );
+    expect(lines.at(-1)).toBe('roots written: 34 of 37');
+  });
+
   it('says what a dry run would write, the plan it kept, and a plan too old that was read again', () => {
     const lines = rootsLines(
       summary({ readAgain: { roots: 30, readAt: '2026-11-16T09:00:00.000Z' } }),

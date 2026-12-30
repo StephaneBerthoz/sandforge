@@ -736,6 +736,28 @@ describe('the roots of a clone from records with their copies, as a CSV file', (
     ]);
   });
 
+  it('says which roots no run writes, and what each is', () => {
+    const ofEvents: typeof roots = {
+      ...roots,
+      objectApiName: 'Event',
+      asked: 2,
+      read: 2,
+      gone: [],
+      written: 0,
+      linked: 0,
+      failed: [],
+      notCloned: [
+        { id: '00U000000000001AAA', why: 'copy' },
+        { id: '00U000000000002AAA', why: 'series' },
+      ],
+      ids: [{ source: '00U000000000001AAA' }, { source: '00U000000000002AAA' }],
+    };
+    expect(rootsCsv({ roots: ofEvents })?.split('\n').slice(1)).toEqual([
+      '"Event","00U000000000001AAA","","not cloned","a copy in an invitee\'s calendar"',
+      '"Event","00U000000000002AAA","","not cloned","the row of a whole series"',
+    ]);
+  });
+
   it('names the copies an earlier part of the run wrote or it linked to, as the run says it, and what it never reached as not written', () => {
     const taken: typeof roots = {
       ...roots,

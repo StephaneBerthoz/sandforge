@@ -79,6 +79,13 @@ const CANNOT_FIT_KEYS: Partial<Record<WholeOrgSampleLimit, string>> = {
   sourceRequests: 'forgeRun.gate.sampleCannotFitSourceRequests',
 };
 
+/** The sentence of a clone whose every record is a row of a calendar no run writes, by which. */
+const NOT_CLONED_KEYS: Record<'copy' | 'series' | 'both', string> = {
+  copy: 'forgeRun.gate.noRootsCopies',
+  series: 'forgeRun.gate.noRootsSeries',
+  both: 'forgeRun.gate.noRootsCopiesAndSeries',
+};
+
 /** The sentence of a sample's drawing refused for the source's requests, by how it drew. */
 const DRAWING_KEYS: Record<ForgeSampleDraw, string> = {
   uniform: 'forgeRun.gate.apiDrawingExceeded',
@@ -133,6 +140,11 @@ function sentenceOf(
   // to say only where Review offers it, ticking it is what is asked.
   if (stop.code === 'AUTOMATION_DECLINED' && muteOffered) {
     return 'forgeRun.gate.automationDeclinedMute';
+  }
+  // The records are there, copies of an event or rows of a series: neither a
+  // query nor a filter is to check.
+  if (stop.code === 'NO_ROOTS' && stop.roots?.notCloned) {
+    return NOT_CLONED_KEYS[stop.roots.notCloned];
   }
   // A run from a record named by id, which no query chose.
   if (stop.code === 'NO_ROOTS' && stop.roots?.named) return 'forgeRun.gate.noRootsNamed';
