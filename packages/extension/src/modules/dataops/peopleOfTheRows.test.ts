@@ -310,7 +310,7 @@ describe('PeopleOfTheRows', () => {
     }
   });
 
-  it('keeps the name of nobody a record points at in a run that masks every personal field, masked or not', async () => {
+  it('keeps the name of nobody a record points at in a run that masks the recognized personal fields, masked or not', async () => {
     const cases = [
       caseOf(1, 'Rémi Roy appelle, et Rémi insiste', { ContactId: REMI }),
       caseOf(2, 'Vu avec Rémi Roy et Dean Martinez', { ContactId: DEAN }),

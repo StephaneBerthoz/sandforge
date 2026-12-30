@@ -17,8 +17,8 @@
  * before the people ({@link textsFirst}), whose names a run resumed would else
  * find made up already. Someone the run leaves as they are, by its filter or
  * its template, keeps their name in the texts too; but in a masking that
- * replaces every personal field, whose texts name nobody whatever their own
- * record keeps (`PeopleNotMasked`).
+ * replaces the recognized personal fields, whose texts name nobody whatever
+ * their own record keeps (`PeopleNotMasked`).
  *
  * The names are held in memory for the time of the run, no more than
  * {@link PEOPLE_MOST} at once, and never written, said nor logged. A read that
@@ -79,9 +79,10 @@ export interface PeopleReads {
   conn: PagedReads;
   engine: Pick<AnonymizationEngine, 'anonymizeAhead'>;
   /**
-   * The rules drawn from the org, of a run that replaces every personal field:
-   * the texts then keep the name of nobody their records point at, whether the
-   * run masks them or not. Absent under any other template.
+   * The rules drawn from the org, of a run that replaces the recognized
+   * personal fields: the texts then keep the name of nobody their records
+   * point at, whether the run masks them or not. Absent under any other
+   * template.
    */
   automatic?: object;
   /** What the log names the run by. */

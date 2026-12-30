@@ -1,10 +1,10 @@
 /**
- * The people the records of a masking that replaces every personal field point
- * at and that it does not mask: the contact of a case, where the contacts are
- * not among its objects or their record is past its filter; the user who owns
- * it. Their own record keeps their name in the org, and the texts the run
- * masks do not: each takes a made-up one there, the same in every text of the
- * run.
+ * The people the records of a masking that replaces the recognized personal
+ * fields point at and that it does not mask: the contact of a case, where the
+ * contacts are not among its objects or their record is past its filter; the
+ * user who owns it. Their own record keeps their name in the org, and the
+ * texts the run masks do not: each takes a made-up one there, the same in
+ * every text of the run.
  *
  * They are read by the lookups of the records with a text and by the relations
  * that tie people to them (`PeoplePointedAt`), once each. An object the org

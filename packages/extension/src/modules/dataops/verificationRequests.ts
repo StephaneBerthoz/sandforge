@@ -54,9 +54,10 @@ export function slicesHeld(
  * whether the user reads encrypted fields in clear, when one is read. The
  * connection and the describes are the run's own.
  *
- * @param everyone - Whether the masking replaces every personal field: whom
- *   the records point at and it does not mask is read too, for the texts it
- *   wrote: whom a relation ties to them past its first page is not counted.
+ * @param everyone - Whether the masking replaces the recognized personal
+ *   fields: whom the records point at and it does not mask is read too, for
+ *   the texts it wrote: whom a relation ties to them past its first page is
+ *   not counted.
  */
 export function verificationRequests(objects: readonly ObjectToVerify[], everyone = false): number {
   const names = new Set(objects.map((o) => o.objectApiName.toLowerCase()));

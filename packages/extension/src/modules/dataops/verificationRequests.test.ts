@@ -45,7 +45,7 @@ describe('verificationRequests', () => {
     expect(asked('ValidatedFromAddress')).toBe(6);
   });
 
-  it('counts who the records point at besides, of a masking of every personal field that wrote a text', () => {
+  it('counts who the records point at besides, of a masking of the recognized personal fields that wrote a text', () => {
     const cases: ObjectToVerify = {
       objectApiName: 'Case',
       described: {

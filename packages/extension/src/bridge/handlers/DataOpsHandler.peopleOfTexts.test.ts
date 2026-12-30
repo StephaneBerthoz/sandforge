@@ -511,7 +511,7 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
     });
   });
 
-  describe('in a run that masks every personal field', () => {
+  describe('in a run that masks the recognized personal fields', () => {
     const EVERYTHING = { templateId: 'tpl-auto-personal', objects: ['Case'] };
 
     /** Cases whose description names in full the contact they point at. */
