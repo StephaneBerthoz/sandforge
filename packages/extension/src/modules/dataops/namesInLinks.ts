@@ -5,8 +5,9 @@
  * A text is read for names out of its links, whose words are an address's
  * (`redactText`). A run that anonymizes everything reads the links by
  * themselves too, for both names of someone side by side: a dot, a hyphen, an
- * underscore, a plus sign or an escaped space between them read as a space. A
- * first or a last name alone of someone else the run copies,
+ * underscore, a plus sign or an escaped space between them read as a space, and
+ * so what parts two folders of an address or two answers of its question,
+ * "?firstName=Astrid&lastName=Lindqvist". A first or a last name alone of someone else the run copies,
  * "www.lindqvist-plumbing.example", stays: it is a brand's as often.
  *
  * Pure: a link as its text reads it (`encodedText.ts`), what it says out.
@@ -41,13 +42,47 @@ interface FoundInWords {
   replacement: string;
 }
 
+/** What parts two words of a link that stand side by side: a folder, or the name of the next answer. */
+const PARTED = /[/?#&]*[?&](?:amp;)?([\w.[\]-]{1,64})=|[/?#&]+/g;
+
+/** Where a part of a link stands in the words read of it, and in the link. */
+interface Part {
+  at: number;
+  from: number;
+  length: number;
+}
+
+/**
+ * A link as its words, a space for what joins or parts two of them; what its
+ * answers are named comes last, apart: "forms example Astrid Lindqvist | firstName | lastName".
+ */
+function asWords(written: string): { words: string; parts: Part[] } {
+  const parts: Part[] = [];
+  const names: Array<[number, number]> = [];
+  let words = '';
+  const read = (from: number, to: number, after: string): void => {
+    if (words !== '') words += after;
+    parts.push({ at: words.length, from, length: to - from });
+    words += written.slice(from, to);
+  };
+  let from = 0;
+  for (const { 0: sign, 1: name, index } of written.matchAll(PARTED)) {
+    if (index > from) read(from, index, ' ');
+    from = index + sign.length;
+    if (name) names.push([from - 1 - name.length, from - 1]);
+  }
+  if (from < written.length) read(from, written.length, ' ');
+  for (const [start, end] of names) read(start, end, ' | ');
+  return { words: words.replace(JOINED, ' '), parts };
+}
+
 /**
  * What stretches of a text hold, its links among them, each read as words.
  *
  * @param stretches - Where they stand in it, start and end.
  * @param foundIn - What the words of one hold.
  * @returns Each where it stands in the text, what takes its place joined as
- *   what it replaces was.
+ *   what it replaces was; one that two parts of a link share, half in each.
  */
 export function wordsJoinedIn(
   text: string,
@@ -56,14 +91,21 @@ export function wordsJoinedIn(
 ): FoundInWords[] {
   return stretches.flatMap(([from, to]) => {
     const written = text.slice(from, to);
-    const words = written.replace(JOINED, ' ');
-    return foundIn(words).map(({ start, end, replacement }) => {
-      const between = words.slice(start, end).indexOf(' ');
-      const joined =
-        between === -1
-          ? replacement
-          : replacement.trim().replace(/\s+/g, written.charAt(start + between));
-      return { start: from + start, end: from + end, replacement: joined };
+    const { words, parts } = asWords(written);
+    return foundIn(words).flatMap(({ start, end, replacement }) => {
+      const held = parts
+        .filter(({ at, length }) => at < end && start < at + length)
+        .map(({ at, from: own, length }) => ({
+          start: own + Math.max(start, at) - at,
+          end: own + Math.min(end, at + length) - at,
+        }));
+      const says = replacement.trim().split(/\s+/);
+      return held.map((half, nth) => {
+        // Half of a name in each part that held one of it; within one, joined as it was.
+        const own = nth === held.length - 1 ? says.slice(nth) : says.slice(nth, nth + 1);
+        const [sign = ' '] = written.slice(half.start, half.end).match(JOINED) ?? [];
+        return { start: from + half.start, end: from + half.end, replacement: own.join(sign) };
+      });
     });
   });
 }

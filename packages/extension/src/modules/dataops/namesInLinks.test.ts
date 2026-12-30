@@ -44,6 +44,33 @@ describe('the names the links of a text hold', () => {
     expect(said.names).toBe(1);
   });
 
+  it.each([
+    [
+      'https://forms.example/survey?firstName=Astrid&lastName=Lindqvist&lang=sv',
+      'https://forms.example/survey?firstName=Nora&lastName=Keller&lang=sv',
+    ],
+    [
+      'https://forms.example/?last_name=LINDQVIST&amp;first_name=ASTRID',
+      'https://forms.example/?last_name=Keller&amp;first_name=Nora',
+    ],
+    [
+      'https://files.example/astrid/lindqvist/contract.pdf',
+      'https://files.example/Nora/Keller/contract.pdf',
+    ],
+    [
+      'https://files.example/2026/lindqvist/astrid-81a2',
+      'https://files.example/2026/Keller/Nora-81a2',
+    ],
+    [
+      'https://forms.example/?f=R%C3%A9mi&l=Lef%C3%A8vre',
+      'https://forms.example/?f=Hugo&l=O%27Dell',
+    ],
+  ])('are found half in a part of it and half in the next: %s', (link, written) => {
+    const said = read(`Form: ${link} sent today.`);
+    expect(said.text).toBe(`Form: ${written} sent today.`);
+    expect(said.names).toBe(1);
+  });
+
   it('are read through their escapes, and written so that the link still holds together', () => {
     expect(read('See https://people.example/r%C3%A9mi-lef%C3%A8vre?x=1.')).toEqual({
       text: 'See https://people.example/Hugo-O%27Dell?x=1.',
@@ -57,6 +84,10 @@ describe('the names the links of a text hold', () => {
       'https://people.example/lindqvist-bay/astrid',
       'www.lindqvist-plumbing.example',
       'https://parcels.example/please-mark-stone-as-delivered',
+      'https://shop.example/mark/stone/42',
+      'https://shop.example/?color=mark&kind=stone',
+      'https://people.example/?first=Astrid&city=Malmo&last=Lindqvist',
+      'https://people.example/astrid/lindqvistsson/',
       'https://people.example/%E9%zz-100%',
       '',
     ]) {
