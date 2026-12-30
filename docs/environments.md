@@ -1479,7 +1479,7 @@ contacts: verifying run 1
 apply: success; state serial 4
 ```
 
-`apply --plan` takes the switches the plan was made with, and refuses them on its own line. It reads the org again with the same previews and dry runs, the same seeds, and applies only when the plan it makes is the one kept, action by action and count by count, and for a users resource user by user, what it changes of each. Otherwise it is refused, exit `1`, and writes nothing -- plan again:
+`apply --plan` takes the switches the plan was made with, and refuses them on its own line. It reads the org again with the same previews and dry runs, the same seeds, and applies only when the plan it makes is the one kept, action by action and count by count, and for a users resource user by user, what it changes of each. An object it counts nothing of, a table made or emptied since that the plan writes nothing to, is no difference. Otherwise it is refused, exit `1`, and writes nothing -- plan again:
 
 - **Another org**: `a plan is applied to the org it was made for`.
 - **Another file**: `the file, or a variable or an alias it reads, changed since`.

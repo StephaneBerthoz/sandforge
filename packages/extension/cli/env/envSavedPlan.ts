@@ -348,12 +348,19 @@ export function savedPlanMoved(
  * object, and of a users resource, what it changes of each user and the
  * emails it sends to people: one count of users held a user an admin
  * deactivated since the review, whom the apply then activated again.
+ *
+ * An object it counts nothing of is left out, and their order is not
+ * compared: a table made since, or one with nothing to write, is no change of
+ * what the plan writes.
  */
 function compared(action: EnvAction): string {
   return JSON.stringify([
     action.kind,
     action.action,
-    action.objects.map((o) => [o.object, o.wouldCreate, o.atMost, o.present, o.gone, o.changed]),
+    action.objects
+      .filter((o) => [o.wouldCreate, o.present, o.gone, o.changed].some((n) => (n ?? 0) > 0))
+      .sort((a, b) => a.object.localeCompare(b.object))
+      .map((o) => [o.object, o.wouldCreate, o.atMost, o.present, o.gone, o.changed]),
     (action.draws ?? []).map((d) => [d.lookup, d.from, d.object, d.parents]),
     (action.users ?? []).map((u) => [u.username, u.changes]),
     action.gates?.emailsToPeople ?? 0,

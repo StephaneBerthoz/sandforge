@@ -699,6 +699,23 @@ describe('a fitted plan is what the plan held, or less', () => {
     expect(chosen.cannotFit).toBe(SOURCE_CHANGED);
   });
 
+  it('goes on with what is left of a table that lost records since the plan, or was emptied', async () => {
+    const chosen = await choose(
+      ['Account', 'Contact'],
+      { Account: accounts(3), Contact: [] },
+      {
+        planned: new Map([
+          ['Account', 5],
+          ['Contact', 4],
+        ]),
+        budget: budgetOf(2 * 2 * KB),
+      },
+    );
+
+    expect(chosen.cannotFit).toBeUndefined();
+    expect(keptOf(chosen, 'Account')).toHaveLength(2);
+  });
+
   it('refuses a walk that reached a parent the plan did not hold', async () => {
     const territory = 'a01000000000001AAA';
     const walk = vi.fn(async () => ({

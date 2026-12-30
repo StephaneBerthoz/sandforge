@@ -413,6 +413,35 @@ describe('a plan kept against the plan made again', () => {
     expect(planDifferences(planOf(), again)).toEqual([]);
   });
 
+  it('holds when an object nothing is written of came or went since, and in whatever order they are listed', () => {
+    const mask: EnvAction = {
+      resource: 'masked',
+      kind: 'mask',
+      action: 'create',
+      why: 'not applied to this org yet',
+      objects: [
+        { object: 'Contact', wouldCreate: 6 },
+        { object: 'Lead', wouldCreate: 0 },
+        { object: 'Account', wouldCreate: 3 },
+      ],
+    };
+    const again: EnvAction = {
+      ...mask,
+      objects: [
+        { object: 'Account', wouldCreate: 3 },
+        { object: 'Contact', wouldCreate: 6 },
+        { object: 'Visit__c', wouldCreate: 0 },
+      ],
+    };
+
+    expect(planDifferences(planOf({ actions: [mask] }), planOf({ actions: [again] }))).toEqual([]);
+    // One record in it is a difference, and is named.
+    const filled = { ...again, objects: [...mask.objects, { object: 'Visit__c', wouldCreate: 1 }] };
+    expect(planDifferences(planOf({ actions: [mask] }), planOf({ actions: [filled] }))).toEqual([
+      expect.stringContaining('Visit__c 1 to mask'),
+    ]);
+  });
+
   it('names each resource whose action, counts or parents moved, what it was planned to, and what it comes to now', () => {
     const again = planOf({
       actions: [
