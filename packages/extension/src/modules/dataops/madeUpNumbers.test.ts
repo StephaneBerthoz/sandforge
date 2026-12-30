@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { isKeptForFiction, numberAsTyped, numberInPlaceOf } from './madeUpNumbers.js';
+import {
+  holdsNobodysNumber,
+  isKeptForFiction,
+  numberAsTyped,
+  numberInPlaceOf,
+} from './madeUpNumbers.js';
 
 /** Draws spread over the 64 bits, the first and the last among them. */
 const DRAWS = [0n, 1n, 9_999n, 10_000n, 123_456_789_012n, 2n ** 63n, 2n ** 64n - 1n];
@@ -66,6 +71,19 @@ describe('a number as a text of the record may say it', () => {
   it('is none of few digits, with decimals, or that is no number', () => {
     for (const held of [2024, 1_234_567, 12_345_678.5, '', 'see Rémi', null, undefined, true]) {
       expect(numberAsTyped(held), String(held)).toBeUndefined();
+    }
+  });
+});
+
+describe('a 0 in a field named for a number of a person', () => {
+  it('is nobody’s, however a read gives it, and a 0 of another field says nothing', () => {
+    for (const held of [0, '0', '0.0']) {
+      expect(holdsNobodysNumber('Mobile__c', held)).toBe(true);
+      expect(holdsNobodysNumber('NIR__c', held)).toBe(true);
+      expect(holdsNobodysNumber('Score__c', held)).toBe(false);
+    }
+    for (const held of [null, undefined, '', ' ', false, 7, '33612345678', 'see Rémi']) {
+      expect(holdsNobodysNumber('Mobile__c', held), String(held)).toBe(false);
     }
   });
 });

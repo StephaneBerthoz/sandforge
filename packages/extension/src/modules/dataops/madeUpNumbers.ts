@@ -9,7 +9,7 @@
  * was.
  */
 
-import type { PersonalNumberKind } from '@sandforge/shared';
+import { personalNumberOf, type PersonalNumberKind } from '@sandforge/shared';
 
 /**
  * The first of the numbers kept for fiction, +33 6 39 98 00 00, with its
@@ -66,6 +66,18 @@ export function numberInPlaceOf(
 export function isKeptForFiction(held: number): boolean {
   return Object.values(FICTION).some(
     (first) => held >= first && held < first + Number(FICTIONAL_NUMBERS),
+  );
+}
+
+/**
+ * Whether a field named for a person's number holds none of them: a 0, which
+ * a run leaves as it is, and a verification must not count as left.
+ */
+export function holdsNobodysNumber(fieldApiName: string, held: unknown): boolean {
+  return (
+    (typeof held === 'number' || (typeof held === 'string' && held.trim() !== '')) &&
+    Number(held) === 0 &&
+    personalNumberOf(fieldApiName, 'double') !== undefined
   );
 }
 

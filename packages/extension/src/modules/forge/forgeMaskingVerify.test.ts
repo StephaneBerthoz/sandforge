@@ -584,10 +584,19 @@ describe('verifyCloneMasking', () => {
     const target = targetRows();
     const held = { Portable__c: 33_639_981_234, NIR__c: 185_077_512_345_678, Mobile_Usage__c: 12 };
     Object.assign(source[SOURCE_1]!, { ...held, Mobile__c: 33_612_345_678 });
-    Object.assign(source[SOURCE_2]!, { Mobile__c: 33_698_765_432, Portable__c: 639_981_234 });
+    // The second's social security number is a 0, nobody's: the run leaves it.
+    Object.assign(source[SOURCE_2]!, {
+      Mobile__c: 33_698_765_432,
+      Portable__c: 639_981_234,
+      NIR__c: 0,
+    });
     // The first as a version before 1.96.0 copied it, the second made up.
     Object.assign(target[TARGET_1]!, { ...held, Mobile__c: 33_612_345_678 });
-    Object.assign(target[TARGET_2]!, { Mobile__c: 33_639_984_321, Portable__c: 639_981_234 });
+    Object.assign(target[TARGET_2]!, {
+      Mobile__c: 33_639_984_321,
+      Portable__c: 639_981_234,
+      NIR__c: 0,
+    });
     const graph = {
       nodes: [
         {

@@ -148,7 +148,7 @@ export class ValuesApart {
    * The number the field of `rule` takes in place of the person's it holds,
    * `read`: never the one read, and the same for the same one in every field
    * of the run. Of a field no two records may hold one number of, no other
-   * record's.
+   * record's. A 0 is nobody's number, and stays.
    *
    * @param apart - Whether an External ID is kept apart too, as {@link of} reads it.
    * @param attempt - Another number for each, where the org refused the one before.
@@ -167,6 +167,7 @@ export class ValuesApart {
     const held = Number(read);
     const kind = personalNumberOf(fieldApiName, takes.type ?? '', { digits: takes.digits });
     if (kind === undefined || !Number.isFinite(held)) return undefined;
+    if (held === 0) return held;
     const once = takes.unique === true || (apart && takes.externalId === true);
     for (let draw = 0; draw < DRAWS; draw++) {
       // Drawn from the number, not from its field: held by two objects, it stays one.

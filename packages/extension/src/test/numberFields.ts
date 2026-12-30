@@ -93,6 +93,18 @@ export const LOOK_ALIKES: readonly NumberField[] = [
   numberField('Invoice_Number__c', 123_456_702),
   numberField('Contract_Number__c', 123_456_703),
   numberField('Case_Number__c', 123_456_704),
+  // Counted by the way it came, or by what it is, and nobody named before the word.
+  numberField('Orders_Mobile__c', 123_456_711),
+  numberField('Leads_Mobile__c', 123_456_712),
+  numberField('Visitors_Mobile__c', 123_456_713),
+  numberField('Devices_Mobile__c', 123_456_714),
+  numberField('Lignes_Mobile__c', 123_456_715),
+  numberField('Contrats_Mobile__c', 123_456_716),
+  numberField('Ventes_Portable__c', 123_456_717),
+  numberField('Stock_Portable__c', 123_456_718),
+  numberField('Battery_Cell__c', 123_456_719),
+  // Two decimals say an amount.
+  numberField('Securite_Sociale__c', 1234.56, { precision: 16, scale: 2 }),
   // An amount and a percentage hold nobody's number, whatever their name.
   numberField('Mobile_Number__c', 123_456_705, { type: 'currency', precision: 18, scale: 0 }),
   numberField('Telephone_2__c', 12, { type: 'percent' }),

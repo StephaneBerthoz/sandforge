@@ -101,23 +101,79 @@ const AFTER_A_MEASURE = wordsOf(
   'used sent received made utilisees utilises envoyes recus eur euro euros usd gbp chf ht ttc',
 );
 
-/** A word for a number, or its rank. */
-const NUMBER_WORD = /^(?:number|num|no|nr|nbr|n|numero|nummer|identifier|\d+)$/;
+/** A word for a number. */
+const NUMBER = /^(?:number|num|no|nr|nbr|n|numero|nummer|identifier)$/;
 
-/** What may follow the words that say it: whose number it is, which one, where it rings, its form. */
-const WHICH_WORDS: ReadonlySet<string> = new Set(
-  (
-    'main principal principale primary secondary secondaire alternate alternative alt other autre ' +
+/** Words that say which number it is, where it rings or in what form it is held, and never whose. */
+const WHICH = wordsOf(
+  'main principal principale primary secondary secondaire alternate alternative alt other autre ' +
     'preferred default backup new old nouveau ancien previous current first second last ' +
     'home domicile work office bureau business pro professional professionnel personal personnel ' +
     'perso private prive direct landline fixe fixed international intl national local emergency ' +
-    'urgence client customer contact patient parent mother father mere pere spouse conjoint ' +
-    'partner guardian tuteur assistant manager owner employee employe salarie agent holder ' +
-    'titulaire beneficiary beneficiaire applicant candidate candidat member membre adherent ' +
-    'person personne caller sender driver tenant locataire buyer seller lead ' +
-    'raw clean cleaned formatted normalized full complete complet value valeur digits e de du d l la le of the'
-  ).split(' '),
+    'urgence raw clean cleaned formatted normalized full complete complet value valeur digits ' +
+    'e de du d l la le of the',
 );
+
+/** The same, before it alone: after it, `Mobile_Verified__c` says whether it was. */
+const WHICH_BEFORE = wordsOf(
+  'registered verified valid validated confirmed callback day evening night jour soir nuit',
+);
+
+/** Who a number is someone's by, before it in English and after it in French: one person, and never several. */
+const PEOPLE = wordsOf(
+  'client customer cust contact patient parent mother father mere pere child enfant son fils daughter ' +
+    'fille brother frere sister soeur spouse conjoint conjointe husband mari wife epoux epouse family ' +
+    'famille relative proche friend ami partner partenaire guardian tuteur tutor assistant assistante ' +
+    'manager mgr director directeur directrice head chief chef responsable gerant supervisor ' +
+    'superviseur leader owner proprietaire landlord bailleur tenant locataire occupant resident ' +
+    'employee employe emp salarie worker staff colleague collegue hr rh recruiter recruteur agent ' +
+    'broker courtier dealer reseller revendeur distributor distributeur supplier fournisseur vendor ' +
+    'vendeur salesperson rep representative representant commercial consultant advisor adviser ' +
+    'conseiller holder titulaire policyholder beneficiary beneficiaire nominee insured assure claimant ' +
+    'applicant candidate candidat student etudiant eleve pupil teacher professeur enseignant trainer ' +
+    'formateur coach doctor medecin docteur physician nurse infirmier infirmiere caregiver aidant ' +
+    'member membre adherent subscriber abonne user utilisateur visitor visiteur guest invite host ' +
+    'passenger passager traveler traveller voyageur person personne individual caller sender ' +
+    'expediteur recipient destinataire driver chauffeur conducteur courier livreur technician ' +
+    'technicien engineer ingenieur inspector inspecteur buyer acheteur seller prospect lead ' +
+    'referrer referral parrain filleul guarantor garant witness temoin signatory signataire signer ' +
+    'payer payeur donor donateur volunteer benevole lawyer avocat notary notaire accountant comptable ' +
+    'secretary secretaire president ceo cfo coordinator coordinateur requester requestor demandeur ' +
+    'author auteur subject debtor debiteur creditor creancier',
+);
+
+/** Whose a number is besides, before it alone, and the countries it is dialled in. */
+const WHOSE = wordsOf(
+  'account company entreprise societe support helpdesk reception hotline line ligne fr france us usa uk india',
+);
+
+/** The same in several words: when it rings, or whom it reaches first. */
+const WHICH_IN_WORDS =
+  /\b(?:(?:after|out of|business|office|working|opening) hours|on call|(?:level|tier|niveau) \d+)\b/g;
+
+/**
+ * Words for a phone that say a channel too, a device or what is sent to one.
+ * `Orders_Mobile__c` counts what was ordered on a mobile, `Stock_Portable__c`
+ * what is in stock: they are someone's number where the word before says whose.
+ */
+const CHANNELS = wordsOf('mobile portable cell whatsapp gsm sms smartphone');
+
+/**
+ * What is counted by the way it came or was paid, where no word for a number
+ * follows: `Orders_Phone__c`. Not `sales`, whose phone `Sales_Phone__c` is.
+ */
+const COUNTED_THINGS = wordsOf(
+  'orders commandes calls appels contracts contrats lines lignes devices appareils units unites items ' +
+    'articles products produits ventes sessions visits visites clicks clics views vues messages ' +
+    'downloads subscriptions abonnements purchases achats transactions payments paiements invoices ' +
+    'factures tickets cases opportunities opportunites deals quotes devis bookings connections ' +
+    'connexions installs installations requests demandes responses reponses applications renewals ' +
+    'campaigns campagnes emails mails stock stocks inventory inventaire attempts tentatives ' +
+    'conversions shipments livraisons deliveries',
+);
+
+/** What a cell is part of besides a phone. */
+const OTHER_CELLS = wordsOf('battery batterie fuel solar stem blood');
 
 /** Words that say a number, among them, and are not of the same thing: `Loyalty_Card_Number__c`. */
 const OTHER_CARDS =
@@ -163,13 +219,21 @@ const IDENTITY_NUMBERS: ReadonlyArray<{
   },
 ];
 
+/** The words of {@link IDENTITY_NUMBERS} that say a number themselves, the last letter of an acronym among them. */
+const SAYS_A_NUMBER = /^(?:ssn|nir|iban|pan|national ?id|numero .+|.+ (?:number|num|no|nr|pan))$/;
+
 /** What is counted or paid for under its own name, one or several: `Card_Limit__c`, `Nb_Portables__c`. */
 const COUNTABLE =
   /(?:phones?|telephones?|mobiles?|cells?|portables?|cards?|accounts?)$|^(?:tel|fax|sms|gsm|whatsapp|cartes?|comptes?|passe?ports?|licen[cs]es?|permis|ssn|nir|security|securite|id|identity|identite|cni|iban|pan)$/;
 
+/** What a word ending in "phone" is besides one: `Headphone__c`. */
+const NO_PHONE = /^(?:head|ear|micro|mega|speaker|saxo|xylo)phone$/;
+
 /** The words of an API name that give a number to a phone: `Phones__c` and `SMS__c` alone count them. */
 function isPhoneWord(word: string): boolean {
-  return (PHONE_WORDS.has(word) && word !== 'phones') || word.endsWith('phone');
+  return (
+    (PHONE_WORDS.has(word) && word !== 'phones') || (word.endsWith('phone') && !NO_PHONE.test(word))
+  );
 }
 
 /** What the words of a name say the field holds, and the words before and after those that say it. */
@@ -177,6 +241,10 @@ interface NamedThing {
   kind: PersonalNumberKind;
   /** Whether they say it whatever the field's room. */
   certain: boolean;
+  /** Whether they say themselves that it is a number: an SSN, a card number, and not a passport. */
+  numbered: boolean;
+  /** For a phone, the word that says it. */
+  phone?: string;
   before: readonly string[];
   after: readonly string[];
 }
@@ -194,12 +262,21 @@ function thingsNamed(words: readonly string[]): NamedThing[] {
     if (!found) return [];
     const before = wordsIn(joined.slice(0, found.index));
     const after = wordsIn(joined.slice(found.index + found[0].length));
-    return [{ kind, certain, before, after }];
+    return [{ kind, certain, numbered: SAYS_A_NUMBER.test(found[0]), before, after }];
   });
   const at = words.map(isPhoneWord).lastIndexOf(true);
-  if (at < 0) return things;
-  const phone = { before: words.slice(0, at), after: words.slice(at + 1) };
-  return [...things, { kind: 'phone', certain: false, ...phone }];
+  if (at < 0 || (words[at] === 'cell' && OTHER_CELLS.has(words[at - 1]))) return things;
+  return [
+    ...things,
+    {
+      kind: 'phone',
+      certain: false,
+      numbered: false,
+      phone: words[at],
+      before: words.slice(0, at),
+      after: words.slice(at + 1),
+    },
+  ];
 }
 
 /**
@@ -215,24 +292,49 @@ function countsWhatFollows(before: readonly string[]): boolean {
   return COSTING.has(first) && between.every((word) => JOINING.has(word));
 }
 
-/** Whether words after it leave it so: each a word for a number, or says which one it is. */
-function mayFollow(words: readonly string[]): boolean {
-  return words.every((word) => NUMBER_WORD.test(word) || WHICH_WORDS.has(word));
+/** Whether a word beside a number says which one it is, or that it is one. */
+function saysWhichOne(word: string): boolean {
+  return NUMBER.test(word) || /^\d+$/.test(word) || WHICH.has(word);
 }
 
-/** What the words of a name say the field holds, and whether they say it for sure. */
+/** Whether words after it leave it so: each a word for a number, or says which one it is or whose. */
+function mayFollow(words: readonly string[]): boolean {
+  return words.every((word) => saysWhichOne(word) || PEOPLE.has(word));
+}
+
+/**
+ * Whether the words before leave a number someone's. The nearest that says
+ * more than which one decides: `Plan_Member_Mobile__c` is a member's,
+ * `Orders_New_Mobile__c` counts orders. A word that names a channel too asks
+ * for one that says whose it is; the others, for none that is counted.
+ */
+function isSomeonesNumber({ certain, phone, before, after }: NamedThing): boolean {
+  if (certain || NUMBER.test(after[0] ?? '')) return true;
+  const nearest = before
+    .join(' ')
+    .replace(WHICH_IN_WORDS, '')
+    .split(' ')
+    .filter(
+      (word) => word !== '' && !saysWhichOne(word) && !WHICH_BEFORE.has(word) && !isPhoneWord(word),
+    )
+    .at(-1);
+  if (nearest === undefined || PEOPLE.has(nearest)) return true;
+  if (phone === undefined) return nearest !== 'sales' && !COUNTED_THINGS.has(nearest);
+  return CHANNELS.has(phone) ? WHOSE.has(nearest) : !COUNTED_THINGS.has(nearest);
+}
+
+/** What the words of a name say the field holds, for sure or not, and whether one of them is for a number. */
 function namedBy(
   words: readonly string[],
-): { kind: PersonalNumberKind; certain: boolean } | undefined {
+): Pick<NamedThing, 'kind' | 'certain' | 'numbered'> | undefined {
   // A name ends on what it holds: what only says whose it is comes before.
   const named = thingsNamed(words).find(({ after }) => mayFollow(after));
-  if (!named || countsWhatFollows(named.before)) return undefined;
-  const { kind, certain, before, after } = named;
-  const said = [...before, ...after].some((word) => NUMBER_WORD.test(word));
+  if (!named || countsWhatFollows(named.before) || !isSomeonesNumber(named)) return undefined;
+  const { kind, certain, phone, before, after } = named;
+  const numbered = named.numbered || [...before, ...after].some((word) => NUMBER.test(word));
   // Texts are counted as often as they are sent to a number: `SMS__c`.
-  const textsAlone = kind === 'phone' && words[before.length] === 'sms';
-  if (textsAlone && !said && !before.some(isPhoneWord)) return undefined;
-  return { kind, certain: certain || said };
+  if (phone === 'sms' && !numbered && !before.some(isPhoneWord)) return undefined;
+  return { kind, certain: certain || numbered, numbered };
 }
 
 /** The digits a field takes before its decimals; undefined where the describe does not say. */
@@ -247,9 +349,11 @@ export function wholeDigitsOf({ precision, scale, digits }: NumberRoom): number 
  * `Passport_Number__c`, `Compte_Bancaire__c`.
  *
  * Where the name leaves a doubt — `Passport__c` may be what one costs — the
- * field has to take whole numbers of eight digits or more; and a phone is
- * never held in fewer. A describe that does not say leaves the name alone to
- * tell: a number taken for a person's is made up, one missed is copied.
+ * field has to take eight digits or more; and a phone is never held in fewer.
+ * Nor is a number held with decimals, which say an amount, unless a word of
+ * the name says a number: `Securite_Sociale__c` with two is what was paid. A
+ * describe that does not say leaves the name alone to tell: a number taken
+ * for a person's is made up, one missed is copied.
  *
  * What the org computes or assigns is for the caller to leave out: no write
  * sets it.
@@ -268,9 +372,9 @@ export function personalNumberOf(
   if (!named) return undefined;
   const digits = wholeDigitsOf(room);
   const isRoomy = digits === undefined || digits >= LEAST_DIGITS;
-  if (named.kind === 'phone' && !isRoomy) return undefined;
-  if (named.certain) return named.kind;
-  return isRoomy && (room.scale ?? 0) === 0 ? named.kind : undefined;
+  if ((room.scale ?? 0) > 0 && !named.numbered) return undefined;
+  if (isRoomy) return named.kind;
+  return named.certain && named.kind !== 'phone' ? named.kind : undefined;
 }
 
 /**

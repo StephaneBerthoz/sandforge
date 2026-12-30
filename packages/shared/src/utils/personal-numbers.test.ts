@@ -138,11 +138,66 @@ describe('personalNumberOf', () => {
     }
   });
 
+  it('leaves what is counted by the way it came, by what it is or by how it was paid', () => {
+    for (const name of [
+      'Orders_Mobile__c',
+      'Leads_Mobile__c',
+      'Visitors_Mobile__c',
+      'Users_Mobile__c',
+      'Visitors_New_Mobile__c',
+      'Devices_Mobile__c',
+      'Lignes_Mobile__c',
+      'Contrats_Mobile__c',
+      'Sales_Mobile__c',
+      'Ventes_Portable__c',
+      'Stock_Portable__c',
+      'Stock_Mobile_Phone__c',
+      'Battery_Cell__c',
+      'Battery_Cell_Number__c',
+      'Leads_WhatsApp__c',
+      'Orders_Phone__c',
+      'Commandes_Telephone__c',
+      'Contracts_Fax__c',
+      'Orders_Credit_Card__c',
+      'Demandes_Passeport__c',
+      'Mobile_Verified__c',
+      'Headphone__c',
+    ]) {
+      expect(kindOf(name), name).toBeUndefined();
+    }
+  });
+
+  it('takes a mobile for a number where the word before says whose it is, or which one', () => {
+    for (const name of [
+      'Client_Mobile__c',
+      'Plan_Member_Mobile__c',
+      'Orders_Contact_Mobile__c',
+      'Emergency_Contact_Cell__c',
+      'After_Hours_Mobile__c',
+      'Level_2_Mobile__c',
+      'Verified_Mobile__c',
+      'Account_WhatsApp__c',
+      'Mobile_Technicien__c',
+      'Orders_Mobile_Number__c',
+      'Sales_Phone__c',
+      'Visitors_Phone__c',
+    ]) {
+      expect(kindOf(name), name).toBe('phone');
+    }
+  });
+
   it('asks for whole numbers of eight digits where the name leaves a doubt', () => {
     expect(kindOf('Mobile__c', { precision: 16, scale: 2 })).toBeUndefined();
     expect(kindOf('Mobile__c', { precision: 5, scale: 0 })).toBeUndefined();
     expect(kindOf('Passport__c', { precision: 6, scale: 0 })).toBeUndefined();
     expect(kindOf('Passport__c', { precision: 9, scale: 0 })).toBe('identity');
+    // Decimals say an amount, whatever else the name says but a number.
+    for (const name of ['Securite_Sociale__c', 'Social_Security__c', 'Telephone_2__c']) {
+      expect(kindOf(name, { precision: 16, scale: 2 }), name).toBeUndefined();
+    }
+    for (const name of ['NIR__c', 'Num_Secu__c', 'Card_Number__c']) {
+      expect(kindOf(name, { precision: 18, scale: 2 }), name).toBeDefined();
+    }
     // The name says it for sure, a word for a number beside it or not.
     expect(kindOf('Mobile_Number__c', { precision: 16, scale: 2 })).toBe('phone');
     expect(kindOf('SSN_Last_4__c', { precision: 4, scale: 0 })).toBe('identity');

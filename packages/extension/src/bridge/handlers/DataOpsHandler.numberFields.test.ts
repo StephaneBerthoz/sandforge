@@ -200,6 +200,17 @@ describe("a masking of a person's numbers held as numbers", () => {
     expect(org.rows[0]).toMatchObject(contact(1, fields));
   });
 
+  it('leaves a 0, nobody’s number, and its verification counts none left', async () => {
+    const fields = PERSONAL_NUMBERS.map((field) => ({ ...field, value: 0 }));
+    connectTo([...PERSONAL_NUMBERS], [contact(1, PERSONAL_NUMBERS), contact(2, fields)]);
+    const result = await mask();
+    const { operationId } = result.snapshot as { operationId: string };
+
+    expect(org.rows[1]).toMatchObject(rowOf(fields));
+    expect(isFictional(org.rows[0].Mobile__c)).toBe(true);
+    expect(await verify(operationId)).toMatchObject({ verdict: 'clean' });
+  });
+
   it('empties a number the org takes once, as it does a text, and gives each its own where one is required', async () => {
     const rows = (field: NumberField) =>
       Array.from({ length: 50 }, (_, i) => contact(i + 1, [{ ...field, value: 612_345_600 + i }]));

@@ -97,7 +97,7 @@ import {
   isTypedByASender,
   namesSomeoneWhole,
 } from '../dataops/everyPersonalField.js';
-import { isKeptForFiction } from '../dataops/madeUpNumbers.js';
+import { holdsNobodysNumber, isKeptForFiction } from '../dataops/madeUpNumbers.js';
 import { numberRoomOf } from './describeBounds.js';
 import { nameFieldsOf } from './namesOfTheRun.js';
 import {
@@ -1368,6 +1368,9 @@ async function verifyValues(
           return redacted || typeof kept !== 'string' || !holdsWhatARedactionReplaces(kept);
         }
         if (as === 'unticked') return kept === false;
+        // A 0 is nobody's number, and the run left it.
+        const source = plan?.inSource.get(rule.fieldApiName.toLowerCase()) ?? rule.fieldApiName;
+        if (clone.mode === 'everything' && holdsNobodysNumber(source, kept)) return true;
         if (as === 'number' && typeof kept === 'number') return isKeptForFiction(kept);
         if (typeof kept !== 'string') return false;
         if (as === 'number') {

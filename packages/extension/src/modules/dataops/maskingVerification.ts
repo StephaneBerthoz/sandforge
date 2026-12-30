@@ -78,7 +78,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { RequestBoundError } from '../../core/connection/requestTally.js';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import { byIdReads } from './archivedActivities.js';
-import { numberAsTyped } from './madeUpNumbers.js';
+import { holdsNobodysNumber, numberAsTyped } from './madeUpNumbers.js';
 import type { BackupRecord } from './BackupRecordStore.js';
 import { RECORDS_PER_CALL, isRecordId, readRecordsById, type OrgSession } from './RecordRemoval.js';
 import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.js';
@@ -387,13 +387,15 @@ export interface VerifyOptions {
  * not because the masking left it: a constant that was the value already, a
  * truncation or a mask that leaves a value as short as it is, characters a
  * shuffle cannot reorder, text in which a redaction found nothing to
- * replace. Read on the rule's own settings; a rule whose settings are no
+ * replace, a 0 in a field of phone numbers. Read on the rule's own settings; a rule whose settings are no
  * longer known says no.
  */
 export function asItsRuleWrites(rule: MaskingRuleKept, kept: unknown): boolean {
   switch (rule.method) {
     case 'redact':
       return true;
+    case 'fake':
+      return holdsNobodysNumber(rule.fieldApiName, kept);
     case 'shuffle': {
       const text = String(kept);
       return [...text].every((character) => character === text[0]);

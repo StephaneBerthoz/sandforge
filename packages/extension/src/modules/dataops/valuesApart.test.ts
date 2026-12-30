@@ -225,12 +225,20 @@ describe("a person's number held as a number", () => {
 
   it('is never the one read, where a rare draw gives it', () => {
     const on3 = on('SSN__c', { digits: 1 });
-    for (let held = 0; held < 10; held++) {
+    for (let held = 1; held < 10; held++) {
       for (let run = 0; run < 40; run++) {
         const written = new ValuesApart(`${KEY}${run}`).personalNumber(on3, held);
         expect(written).not.toBe(held);
         expect(String(written)).toMatch(/^[1-9]$/);
       }
+    }
+  });
+
+  it('leaves a 0, which is no number of anyone', () => {
+    const apart = new ValuesApart(KEY);
+    for (const read of [0, '0', '0.0']) {
+      expect(apart.personalNumber(on('Mobile__c', { digits: 18 }), read)).toBe(0);
+      expect(apart.personalNumber(on('NIR__c', { digits: 18, required: true }), read)).toBe(0);
     }
   });
 

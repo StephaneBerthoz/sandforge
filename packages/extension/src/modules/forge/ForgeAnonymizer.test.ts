@@ -882,6 +882,8 @@ describe('ForgeAnonymizer', () => {
       }
       const empty = { records: [{ Mobile__c: null }] };
       expect(written([numberField('Mobile__c', 0)], empty)).toEqual({ Mobile__c: null });
+      // Nor is a 0 anyone's: an unanswered field of a form, a default.
+      expect(written([numberField('Mobile__c', 0)])).toEqual({ Mobile__c: 0 });
     });
 
     it('empties it where Review empties its category, but for one the target requires', () => {
