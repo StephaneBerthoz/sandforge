@@ -928,7 +928,8 @@ describe('docs/modules/checkpoint.md', () => {
       "...(outOfReach > 0 ? [{ reason: 'outOfReach' as const, count: outOfReach }] : []),",
     );
     expect(DIFF).toContain("? [{ reason: 'deletedBeforeMasking' as const, count: beforeMasking }]");
-    const kept = /const LEFT_AS_IT_IS[^=]*= \{([\s\S]*?)\n\};/.exec(REWIND)?.[1] ?? '';
+    expect(REWIND).toMatch(/const LEFT_AS_IT_IS[^=]*= LEFT_WORDS;/);
+    const kept = /const LEFT_WORDS[^=]*= \{([\s\S]*?)\n\};/.exec(REWIND)?.[1] ?? '';
     expect([...kept.matchAll(/^ {2}(\w+):/gm)].map((m) => m[1])).toEqual([
       'convertedLead',
       'activatedContract',
