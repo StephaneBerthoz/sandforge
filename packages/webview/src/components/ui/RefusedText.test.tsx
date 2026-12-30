@@ -5,8 +5,11 @@ import fr from '../../i18n/locales/fr.json';
 import { loadRefusalWords } from '../../utils/refusalWordsLoader';
 import { RefusedText } from './RefusedText';
 
+// The text is still on the page: it says its words anew.
 afterEach(async () => {
-  await i18n.changeLanguage('en');
+  await act(async () => {
+    await i18n.changeLanguage('en');
+  });
 });
 
 describe('RefusedText', () => {

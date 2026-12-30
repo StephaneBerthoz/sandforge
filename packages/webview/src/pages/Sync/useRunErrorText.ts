@@ -16,7 +16,16 @@ type StepWords = typeof import('../Automation/stepSaid');
 export const loadRunErrorWords = loadOnce(
   withEnglish(
     () => import('../Automation/stepSaid'),
-    ['automation', 'checkpoint', 'dataops', 'refusals', 'removalReasons', 'stepWords', 'syncNotes'],
+    [
+      'automation',
+      'checkpoint',
+      'dataops',
+      'dataops-acts',
+      'refusals',
+      'removalReasons',
+      'stepWords',
+      'syncNotes',
+    ],
   ),
 );
 
