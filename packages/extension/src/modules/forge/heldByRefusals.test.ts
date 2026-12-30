@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cpuTimer } from '../../test/cpuTime.js';
-import { heldByRefusedOf, heldForRefusals } from './heldByRefusals.js';
+import { addHeldByRefused, heldByRefusedOf, heldForRefusals } from './heldByRefusals.js';
 
 const held = (of: Record<string, string[]>): Array<[string, ReadonlySet<string>]> =>
   Object.entries(of).map(([key, holders]) => [key, new Set(holders)]);
@@ -74,5 +74,31 @@ describe('heldByRefusedOf', () => {
     ]);
     const found = heldForRefusals(many, (key) => (key === 'k0' ? 'Order' : undefined));
     expect(found.size).toBe(200_000);
+  });
+});
+
+describe('addHeldByRefused', () => {
+  it('sums what two results of an object keep for a refusal, each refused object named once', () => {
+    const into = { keptDependents: 3, heldByRefused: 2, refusedHolders: ['Order'] };
+    addHeldByRefused(into, { heldByRefused: 1, refusedHolders: ['Order', 'Case'] });
+    expect(into).toEqual({
+      keptDependents: 3,
+      heldByRefused: 3,
+      refusedHolders: ['Order', 'Case'],
+    });
+  });
+
+  it('takes what the second says where the first says nothing, and says nothing where neither does', () => {
+    const into: Parameters<typeof addHeldByRefused>[0] = { keptDependents: 0 };
+    addHeldByRefused(into, {});
+    expect(into).toEqual({ keptDependents: 0 });
+    addHeldByRefused(into, { heldByRefused: 1, refusedHolders: ['Order'] });
+    expect(into).toEqual({ keptDependents: 0, heldByRefused: 1, refusedHolders: ['Order'] });
+  });
+
+  it('counts a record kept, then sent again and gone, in neither', () => {
+    const into = { keptDependents: 0, heldByRefused: 2, refusedHolders: ['Order'] };
+    addHeldByRefused(into, {});
+    expect(into).toEqual({ keptDependents: 0 });
   });
 });

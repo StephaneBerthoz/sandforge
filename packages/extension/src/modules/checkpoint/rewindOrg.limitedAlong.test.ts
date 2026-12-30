@@ -290,6 +290,63 @@ describe('an order not picked, activated since, that goes with its account', () 
   });
 });
 
+describe('a contact kept with an order the org refused, beside one that went with its account', () => {
+  const ORDER_FIELDS = {
+    ...FIELDS,
+    Order: [
+      ...(FIELDS.Order ?? []),
+      writable('ShipToContactId', 'reference', { referenceTo: ['Contact'] }),
+    ],
+  };
+  const ORDER_CHILDREN = {
+    ...CHILDREN,
+    Contact: [
+      ...(CHILDREN.Contact ?? []),
+      { childSObject: 'Order', field: 'ShipToContactId', restrictedDelete: true },
+    ],
+  };
+
+  it('is counted as kept for that order, once, in what the rewind answers of the contacts', async () => {
+    const t = await taken(
+      (org) => {
+        baseRecords(org);
+        org.add('OrderStatus', { Id: 'status-1', ApiName: 'Draft', StatusCode: 'Draft' });
+        org.add('OrderStatus', { Id: 'status-2', ApiName: 'Activated', StatusCode: 'Activated' });
+      },
+      new RewindTestOrg({ fields: ORDER_FIELDS, children: ORDER_CHILDREN }),
+      [...PICKED, 'Order'],
+    );
+    clock.now = SINCE;
+    const since = { LastModifiedById: COLLEAGUE };
+    t.org.add('Account', { Id: account(7), Name: 'Made since', ...since });
+    t.org.add('Contact', { Id: contact(7), LastName: 'Goes', AccountId: account(7), ...since });
+    t.org.add('Contact', { Id: contact(8), LastName: 'Stays', AccountId: account(1), ...since });
+    t.org.add('Order', {
+      Id: order(8),
+      Status: 'Activated',
+      ShipToContactId: contact(8),
+      ...since,
+    });
+    t.org.refuseUpdate.set(order(8), {
+      statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+      message: 'An order stays activated',
+    });
+    const diff = await previewed(t);
+
+    const result = resultOf(await rewound(t, diff.previewId, { request: { acceptNoUndo: true } }));
+
+    expect(idsIn(t.org.all('Contact'))).toContain(contact(8));
+    expect(idsIn(t.org.all('Contact'))).not.toContain(contact(7));
+    expect(result.deleted.find((object) => object.objectApiName === 'Contact')).toMatchObject({
+      deleted: 1,
+      keptDependents: 1,
+      heldBy: ['Order'],
+      heldByRefused: 1,
+      refusedHolders: ['Order'],
+    });
+  });
+});
+
 describe('what a rewind of some objects is estimated to send, for what it writes to the others', () => {
   /**
    * `count` objects whose records hang from `parent` by `field`, each

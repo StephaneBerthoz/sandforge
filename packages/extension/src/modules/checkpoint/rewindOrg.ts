@@ -258,6 +258,7 @@ import {
   type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../forge/ForgeRunRemoval.js';
+import { addHeldByRefused } from '../forge/heldByRefusals.js';
 import { orgDateTime } from '../sync/SyncDelta.js';
 import {
   restoreOverwrites,
@@ -1293,6 +1294,7 @@ function addDeleted(into: ForgeUndoObjectResult, from: ForgeUndoObjectResult): v
   into.deleted += from.deleted;
   into.alreadyGone += from.alreadyGone;
   into.keptChanged += from.keptChanged;
+  addHeldByRefused(into, from);
   into.keptDependents += from.keptDependents;
   if (from.heldUnread !== undefined) into.heldUnread = (into.heldUnread ?? 0) + from.heldUnread;
   into.refused += from.refused;

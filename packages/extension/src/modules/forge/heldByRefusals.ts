@@ -78,3 +78,30 @@ export function heldByRefusedOf(
   }
   return count === 0 ? {} : { heldByRefused: count, refusedHolders: [...holders] };
 }
+
+/**
+ * Add what `from` says is kept for a refusal to `into`, two results of one
+ * object's records, each kept record counted in one of them.
+ *
+ * @param into - The result added to, its `keptDependents` its own still.
+ */
+export function addHeldByRefused(
+  into: HeldByRefused & Pick<ForgeUndoObjectResult, 'keptDependents'>,
+  from: HeldByRefused,
+): void {
+  // Those `into` no longer keeps, sent again since, are for `from` to say.
+  const earlier = Math.min(into.heldByRefused ?? 0, into.keptDependents);
+  const count = earlier + (from.heldByRefused ?? 0);
+  if (count === 0) {
+    delete into.heldByRefused;
+    delete into.refusedHolders;
+    return;
+  }
+  into.heldByRefused = count;
+  into.refusedHolders = [
+    ...new Set([
+      ...(earlier > 0 ? (into.refusedHolders ?? []) : []),
+      ...(from.refusedHolders ?? []),
+    ]),
+  ];
+}
