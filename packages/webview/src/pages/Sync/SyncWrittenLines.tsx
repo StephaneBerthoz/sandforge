@@ -21,7 +21,7 @@ import { runTimeText } from '../../utils/runTime';
 /*
  * The records written again without a field, loaded once a run has some: the
  * page's first screen, held to the files it may fetch, draws none of it. Its
- * words are the page's.
+ * words come with the results around it.
  */
 const WrittenWithoutFields = lazyPart(() =>
   withEnglish(() => import('../shared/WrittenWithoutFields'), [])().then((module) => ({

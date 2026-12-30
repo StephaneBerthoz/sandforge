@@ -7,8 +7,8 @@ import type { RunRelationsProps } from './RunRelations';
 
 /*
  * What a run linked, loaded once a run has linked something: the page's first
- * screen, held to the files it may fetch, draws none of it. Its words are the
- * page's.
+ * screen, held to the files it may fetch, draws none of it. It brings the
+ * words of a run's results.
  */
 const LoadedRunRelations = lazyPart(() =>
   withEnglish(() => import('./RunRelations'), ['runResults-written'])().then((module) => ({
