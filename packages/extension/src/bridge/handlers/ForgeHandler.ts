@@ -407,12 +407,10 @@ import {
 } from '../../modules/forge/stages/QueryRoots.js';
 import { lookupsOwedIn } from '../../modules/forge/stages/lookupsOwed.js';
 import {
-  RootPlanError,
   RootPlanSweepError,
   dryRunRootPlanPathOf,
-  openRootPlan,
+  rootPlanKeptUnder,
   sweepRootPlans,
-  type RootPlan,
   type RootPlanSwept,
 } from '../../modules/forge/roots/rootPlanStore.js';
 import { ownerMapRefusalOf } from '../../modules/forge/ownerMapRefusal.js';
@@ -10343,19 +10341,7 @@ export class ForgeHandler implements DomainHandler {
     const [fingerprint] = fingerprints;
     const keepAt = dryRunRootPlanPathOf(storagePath, fingerprint);
     if (run.dryRun) return { ...handed, keepAt, fingerprint };
-    let plan: RootPlan | undefined;
-    for (const keptUnder of fingerprints) {
-      try {
-        plan ??= await openRootPlan(dryRunRootPlanPathOf(storagePath, keptUnder));
-      } catch (err: unknown) {
-        if (!(err instanceof RootPlanError)) throw err;
-        // None kept for this setup, or no longer as it was written: the run
-        // reads its query, as a run with no simulation before it does.
-        if (err.fault === 'changed') {
-          logger.warn(`Forge roots: the simulation's roots no longer read whole (${err.message})`);
-        }
-      }
-    }
+    const plan = await rootPlanKeptUnder(storagePath, fingerprints);
     // Swept past its day — just now, or as the panels opened —, what the
     // simulation held is handed in its place, for the run to say it as it
     // reads its query again: it read the query again saying nothing. Roots

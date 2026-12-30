@@ -24,6 +24,7 @@ import { chmod, open, readFile, readdir, rename, rm, stat } from 'node:fs/promis
 import { dirname, join } from 'node:path';
 import * as z from 'zod';
 import { FORGE_ROOTS_MAX, type ForgeRootsQuery } from '@sandforge/shared';
+import { logger } from '../../../logger.js';
 import { CHECKPOINT_FILE_MODE, makePrivateDir } from '../../checkpoint/OrgCheckpointStore.js';
 import { isRootId, rootsSha256, sortedRootIds } from '../stages/QueryRoots.js';
 
@@ -222,6 +223,28 @@ export async function openRootPlan(file: string): Promise<RootPlan> {
     );
   }
   return parsed;
+}
+
+/**
+ * The roots a simulation kept under the first of `fingerprints` that holds
+ * any. None where nothing is kept, or no longer reads as it was written: the
+ * run reads its query, as one with no simulation before it does.
+ */
+export async function rootPlanKeptUnder(
+  storagePath: string,
+  fingerprints: readonly string[],
+): Promise<RootPlan | undefined> {
+  for (const fingerprint of fingerprints) {
+    try {
+      return await openRootPlan(dryRunRootPlanPathOf(storagePath, fingerprint));
+    } catch (err: unknown) {
+      if (!(err instanceof RootPlanError)) throw err;
+      if (err.fault === 'changed') {
+        logger.warn(`Forge roots: the simulation's roots no longer read whole (${err.message})`);
+      }
+    }
+  }
+  return undefined;
 }
 
 /** How long ago `plan` was read, by `now`. */

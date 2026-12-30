@@ -21,6 +21,7 @@ import {
   keepRootPlan,
   lastDryRunRootPlan,
   openRootPlan,
+  rootPlanKeptUnder,
   rootsDirOf,
   sweepRootPlans,
   type RootPlanToKeep,
@@ -107,6 +108,21 @@ describe('the roots a dry run keeps', () => {
     expect(await lastDryRunRootPlan(root, fingerprint, NOW)).toMatchObject({ fingerprint });
     const later = new Date(NOW.getTime() + ROOT_PLAN_MAX_AGE_MS);
     expect(await lastDryRunRootPlan(root, fingerprint, later)).toBe('tooOld');
+  });
+
+  it('are taken up under the first of a run’s fingerprints that holds any, one that no longer reads passed over', async () => {
+    const dir = storage();
+    const [now, before] = ['a'.repeat(64), 'b'.repeat(64)];
+    expect(await rootPlanKeptUnder(dir, [now, before])).toBeUndefined();
+
+    await keepRootPlan(dryRunRootPlanPathOf(dir, before), toKeep({ fingerprint: before }));
+    expect((await rootPlanKeptUnder(dir, [now, before]))?.fingerprint).toBe(before);
+
+    await keepRootPlan(dryRunRootPlanPathOf(dir, now), toKeep());
+    expect((await rootPlanKeptUnder(dir, [now, before]))?.fingerprint).toBe(now);
+
+    writeFileSync(dryRunRootPlanPathOf(dir, now), '{}');
+    expect((await rootPlanKeptUnder(dir, [now, before]))?.fingerprint).toBe(before);
   });
 
   it('name no file by what is no fingerprint', () => {
