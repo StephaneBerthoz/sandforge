@@ -9171,7 +9171,7 @@
       "leftToThePlatform": "Left out — the platform writes these records, or what they depend on, itself: {{objects}}",
       "exclusionCosts": "Cannot be loaded as they are — they need an object excludedObjects leaves out: {{objects}}",
       "hiddenNames": "Names of people hidden from the user the source was read as: {{fields}}. They are not in the dataset, and a text of it may still say them. Give that user Read access to them (field-level security) and extract again to have them looked for in the texts.",
-      "requiredLeftEmpty": "Required by the source and left empty by the rules — a load will ask a value for each: {{fields}}. Give each a rule that pseudonymizes it rather than clearing it and extract again, or declare its value in requiredFieldDefaults of the configuration.",
+      "requiredLeftEmpty": "Required by the source and left empty by the rules, on some records or on all: {{fields}}. Where the target requires it too, a load gives a picklist the value declared for it, else the first of the target's list, and says so; for any other field it asks a value. To choose, give each a rule that pseudonymizes it rather than clearing it and extract again, or declare its value in requiredFieldDefaults of the configuration.",
       "valuesNotKept": "Emptied — values the source does not list for the picklist, or an address or a phone number: {{fields}}. To keep the values of such a field as they are, give it an approved keep rule in the rules file, then extract again.",
       "archivedLeftOut": "Left out — tasks and events the source archived: {{objects}}. To take them, set archivedActivities to true in the advanced configuration, then extract again.",
       "archivedTaken": "Taken with the others — tasks and events the source archived: {{objects}}",
@@ -9180,7 +9180,7 @@
     "keptWithoutARule": {
       "note": "Kept unmasked, with no rule, as values of the schema rather than anyone's words: {{fields}}. Review them: one that says something about a person is better cleared.",
       "clear": "Clear these",
-      "clearHint": "Writes a clear rule for each into the rules file. A required field cleared is a value the load will ask for.",
+      "clearHint": "Writes a clear rule for each into the rules file. To a required picklist so cleared, a load gives the value declared for it, else the first of the target's list; for any other required field, it asks a value.",
       "written": "Written to {{path}} (rules {{version}}): {{fields}} will be cleared. Run the extraction again for the dataset to clear them.",
       "alreadyRuled": "Already ruled in the file, left as declared: {{fields}}.",
       "failed": "The rules file was not written: {{reason}}"
@@ -9537,6 +9537,8 @@
       "hint": "The target org does not take these values, and refuses a record that carries one. Each was left out of its record or replaced: by the value the field's picklist rule declares or, in a field the target org requires, by the default declared for it or the first value of its list. To keep a value, add it to the field's list in the target org.",
       "plannedTitle": "Picklist values that would not be written as read",
       "plannedHint": "The target org does not take these values, and refuses a record that carries one. Each would be left out of its record or replaced: by the value the field's picklist rule declares or, in a field the target org requires, by the default declared for it or the first value of its list. To keep a value, add it to the field's list in the target org, then simulate again.",
+      "emptyHint": "Some records hold no value in a picklist the target org requires, and it refuses a record without one. Each got the first value of the list its record type takes. To choose the value, declare it for the field in requiredFieldDefaults of the configuration.",
+      "plannedEmptyHint": "Some records hold no value in a picklist the target org requires, and it refuses a record without one. Each would get the first value of the list its record type takes. To choose the value, declare it for the field in requiredFieldDefaults of the configuration, then simulate again.",
       "notListedLeftOut_one": "{{field}} on {{formatted}} record: not on the field's list, left out",
       "notListedLeftOut_other": "{{field}} on {{formatted}} records: not on the field's list, left out",
       "notListedReplaced_one": "{{field}} on {{formatted}} record: not on the field's list, replaced by “{{value}}”",
@@ -9544,7 +9546,9 @@
       "notOfTypeLeftOut_one": "{{field}} on {{formatted}} record: not taken by the record type, left out",
       "notOfTypeLeftOut_other": "{{field}} on {{formatted}} records: not taken by the record type, left out",
       "notOfTypeReplaced_one": "{{field}} on {{formatted}} record: not taken by the record type, replaced by “{{value}}”",
-      "notOfTypeReplaced_other": "{{field}} on {{formatted}} records: not taken by the record type, replaced by “{{value}}”"
+      "notOfTypeReplaced_other": "{{field}} on {{formatted}} records: not taken by the record type, replaced by “{{value}}”",
+      "emptyFilled_one": "{{field}} on {{formatted}} record: left empty, given “{{value}}”",
+      "emptyFilled_other": "{{field}} on {{formatted}} records: left empty, given “{{value}}”"
     }
   },
   "runRemoval": {

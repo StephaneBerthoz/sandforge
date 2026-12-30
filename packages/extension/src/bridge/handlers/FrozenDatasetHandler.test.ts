@@ -4184,7 +4184,7 @@ describe('FrozenDatasetHandler', () => {
       expect(opportunity?.records[0].fields.StageName).not.toBe('Won');
       expect(second.rulesVersion).toBe('1.1.0');
       expect(second.coverage.keptWithoutARule).toBeUndefined();
-      // Required, the stage cleared is a value the load will ask for: said now.
+      // Required, the stage cleared is a value a load gives each record: said now.
       expect(second.coverage.requiredLeftEmpty).toContain('Opportunity.StageName');
     });
 

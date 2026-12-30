@@ -9171,7 +9171,7 @@
       "leftToThePlatform": "Excluidos — la plataforma escribe ella misma estos registros, o aquello de lo que dependen: {{objects}}",
       "exclusionCosts": "No se pueden cargar tal cual — necesitan un objeto que excludedObjects deja fuera: {{objects}}",
       "hiddenNames": "Nombres de personas ocultos para el usuario con el que se leyó el origen: {{fields}}. No están en el dataset, y uno de sus textos aún puede contenerlos. Dé a ese usuario acceso de lectura a ellos (seguridad a nivel de campo) y extraiga de nuevo para que se busquen en los textos.",
-      "requiredLeftEmpty": "Obligatorios en el origen y dejados vacíos por las reglas — una carga pedirá un valor para cada uno: {{fields}}. Dé a cada uno una regla que lo seudonimice en lugar de vaciarlo y extraiga de nuevo, o declare su valor en requiredFieldDefaults de la configuración.",
+      "requiredLeftEmpty": "Obligatorios en el origen y dejados vacíos por las reglas, en algunos registros o en todos: {{fields}}. Si el destino también lo exige, una carga da a una lista de selección el valor declarado para ella o, si no lo hay, el primero de la lista del destino, y lo dice; para cualquier otro campo pide un valor. Para elegir, dé a cada uno una regla que lo seudonimice en lugar de vaciarlo y extraiga de nuevo, o declare su valor en requiredFieldDefaults de la configuración.",
       "valuesNotKept": "Vaciados — valores que el origen no incluye en la lista de selección, o una dirección o un número de teléfono: {{fields}}. Para conservar tal cual los valores de un campo así, dele una regla keep aprobada en el archivo de reglas y extraiga de nuevo.",
       "archivedLeftOut": "Excluidos — tareas y eventos que el origen archivó: {{objects}}. Para incluirlos, ponga archivedActivities en true en la configuración avanzada y extraiga de nuevo.",
       "archivedTaken": "Incluidos con los demás — tareas y eventos que el origen archivó: {{objects}}",
@@ -9180,7 +9180,7 @@
     "keptWithoutARule": {
       "note": "Conservados en claro sin regla, como valores del esquema y no palabras de alguien: {{fields}}. Revíselos: uno que dice algo de una persona conviene borrarlo.",
       "clear": "Borrar estos",
-      "clearHint": "Escribe una regla clear para cada uno en el archivo de reglas. Un campo obligatorio borrado es un valor que la carga pedirá.",
+      "clearHint": "Escribe una regla clear para cada uno en el archivo de reglas. A una lista de selección obligatoria así vaciada, una carga le da el valor declarado para ella o, si no lo hay, el primero de la lista del destino; para cualquier otro campo obligatorio, pide un valor.",
       "written": "Escrito en {{path}} (reglas {{version}}): {{fields}} se borrarán. Vuelva a ejecutar la extracción para que el dataset los borre.",
       "alreadyRuled": "Ya tenían regla en el archivo, se dejan como se declararon: {{fields}}.",
       "failed": "El archivo de reglas no se escribió: {{reason}}"
@@ -9537,6 +9537,8 @@
       "hint": "La org de destino no acepta estos valores y rechaza un registro que lleve uno. Cada uno se dejó fuera de su registro o se sustituyó: por el valor que declara la regla de lista de selección del campo o, en un campo que la org de destino exige, por el valor predeterminado declarado para él o el primer valor de su lista. Para conservar un valor, añádalo a la lista del campo en la org de destino.",
       "plannedTitle": "Valores de lista de selección que no se escribirían tal como se leyeron",
       "plannedHint": "La org de destino no acepta estos valores y rechaza un registro que lleve uno. Cada uno se dejaría fuera de su registro o se sustituiría: por el valor que declara la regla de lista de selección del campo o, en un campo que la org de destino exige, por el valor predeterminado declarado para él o el primer valor de su lista. Para conservar un valor, añádalo a la lista del campo en la org de destino y vuelva a simular.",
+      "emptyHint": "Algunos registros no tienen ningún valor en una lista de selección que la org de destino exige, y esta rechaza un registro sin valor. Cada uno recibió el primer valor de la lista que acepta su tipo de registro. Para elegir el valor, declárelo para el campo en requiredFieldDefaults de la configuración.",
+      "plannedEmptyHint": "Algunos registros no tienen ningún valor en una lista de selección que la org de destino exige, y esta rechaza un registro sin valor. Cada uno recibiría el primer valor de la lista que acepta su tipo de registro. Para elegir el valor, declárelo para el campo en requiredFieldDefaults de la configuración y vuelva a simular.",
       "notListedLeftOut_one": "{{field}} en {{formatted}} registro: no está en la lista del campo, dejado fuera",
       "notListedLeftOut_other": "{{field}} en {{formatted}} registros: no está en la lista del campo, dejado fuera",
       "notListedReplaced_one": "{{field}} en {{formatted}} registro: no está en la lista del campo, sustituido por «{{value}}»",
@@ -9544,7 +9546,9 @@
       "notOfTypeLeftOut_one": "{{field}} en {{formatted}} registro: no lo acepta el tipo de registro, dejado fuera",
       "notOfTypeLeftOut_other": "{{field}} en {{formatted}} registros: no lo acepta el tipo de registro, dejado fuera",
       "notOfTypeReplaced_one": "{{field}} en {{formatted}} registro: no lo acepta el tipo de registro, sustituido por «{{value}}»",
-      "notOfTypeReplaced_other": "{{field}} en {{formatted}} registros: no lo acepta el tipo de registro, sustituido por «{{value}}»"
+      "notOfTypeReplaced_other": "{{field}} en {{formatted}} registros: no lo acepta el tipo de registro, sustituido por «{{value}}»",
+      "emptyFilled_one": "{{field}} en {{formatted}} registro: dejado vacío, recibe «{{value}}»",
+      "emptyFilled_other": "{{field}} en {{formatted}} registros: dejado vacío, recibe «{{value}}»"
     }
   },
   "runRemoval": {

@@ -94,7 +94,8 @@ export interface ManifestCoverage {
   exclusionCosts?: FrozenExclusionCost[];
   /**
    * The fields, as `Object.Field`, the source requires and the rules leave
-   * empty: each a value a load of the dataset will ask for. Absent when none
+   * empty, on one record or more: a load of the dataset asks a value for each,
+   * or gives a picklist one of the target's list. Absent when none
    * is, and from manifests written before it was recorded.
    */
   requiredLeftEmpty?: string[];

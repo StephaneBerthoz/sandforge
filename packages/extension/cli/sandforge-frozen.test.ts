@@ -961,6 +961,42 @@ describe('messageLines', () => {
     }
   });
 
+  it('says of a load that ended the declared defaults it gave, and the required picklists it filled itself', () => {
+    const filled = (referenceId: string) => ({
+      objectApiName: 'Opportunity',
+      field: 'StageName',
+      referenceId,
+      value: '',
+      rule: { action: 'replace', value: 'Prospecting' },
+      scope: 'empty',
+    });
+    const lines = messageLines({
+      type: 'frozen:load:response',
+      payload: {
+        report: {
+          status: 'completed',
+          durationMs: 10,
+          alignment: {
+            excludedObjects: [],
+            removals: [],
+            adjustments: [filled('Opportunity-000001'), filled('Opportunity-000002')],
+            recordTypeIssues: [],
+          },
+          placeholders: [],
+          requiredDefaults: [{ objectApiName: 'Contact', field: 'Site__c', affectedRecords: 3 }],
+          perObject: [],
+          pass2: { resolved: 0, unresolved: [] },
+          purge: { deleted: {}, failures: [] },
+        },
+      },
+    }).join('\n');
+
+    expect(lines).toContain(
+      'Opportunity.StageName: 2 record(s), left empty, written with "Prospecting"',
+    );
+    expect(lines).toContain('default for Contact.Site__c: 3 record(s)');
+  });
+
   it('says what a dry run of a load found, per object, and that nothing was written', () => {
     const lines = messageLines({
       type: 'frozen:load:preview:response',
@@ -3376,10 +3412,12 @@ describe('messageLines', () => {
     // And how to give it one: run for real, a dry run of the load after it
     // was the first to name requiredFieldDefaults.
     expect(lines).toContain(
-      'required in the source and left empty by the rules — a load will ask a value for each: ' +
-        'BusinessHours.Name, OperatingHours.Name. Give each a rule that pseudonymizes it rather ' +
-        'than clearing it and extract again, or declare its value in requiredFieldDefaults of ' +
-        'the configuration, as "requiredFieldDefaults": {"BusinessHours.Name": "…"}',
+      'required in the source and left empty by the rules, on some records or on all: ' +
+        'BusinessHours.Name, OperatingHours.Name. Where the target requires it too, a load gives ' +
+        "a picklist the value declared for it, else the first of the target's list, and says so; " +
+        'for any other field it asks a value. To choose, give each a rule that pseudonymizes it ' +
+        'rather than clearing it and extract again, or declare its value in requiredFieldDefaults ' +
+        'of the configuration, as "requiredFieldDefaults": {"BusinessHours.Name": "…"}',
     );
     expect(lines).toContain(
       "kept without a rule, the platform's own words: BusinessHours.TimeZoneSidKey, " +

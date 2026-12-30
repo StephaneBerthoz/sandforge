@@ -17,6 +17,15 @@ const REWRITTEN: FrozenPicklistValuesRewritten[] = [
 const TIER = "Account.Tier__c: 12 record(s), not on the field's list, left out";
 const KIND = 'Case.Kind__c: 3 record(s), not taken by the record type, written with "Other"';
 
+const STAGE: FrozenPicklistValuesRewritten = {
+  objectApiName: 'Opportunity',
+  field: 'StageName',
+  scope: 'empty',
+  records: 2,
+  replacedWith: 'Prospecting',
+};
+const STAGE_LINE = 'Opportunity.StageName: 2 record(s), left empty, written with "Prospecting"';
+
 describe('picklistsRewrittenLines', () => {
   it('says of each field how many records, what does not take the value and what stands there, and how to keep one', () => {
     expect(picklistsRewrittenLines(REWRITTEN, 'did')).toEqual([
@@ -34,6 +43,19 @@ describe('picklistsRewrittenLines', () => {
     );
   });
 
+  it('says apart the records a required picklist was empty on, and what they are given', () => {
+    expect(picklistsRewrittenLines([...REWRITTEN, STAGE], 'did').slice(3)).toEqual([
+      'picklists the target requires, given the first value of their list where a record leaves ' +
+        'them empty (declare another in requiredFieldDefaults):',
+      `  ${STAGE_LINE}`,
+    ]);
+    expect(picklistsRewrittenLines([STAGE], 'would')).toEqual([
+      'picklists the target requires, which would be given the first value of their list where a ' +
+        'record leaves them empty (declare another in requiredFieldDefaults):',
+      `  ${STAGE_LINE}`,
+    ]);
+  });
+
   it('says nothing when the target takes every value', () => {
     expect(picklistsRewrittenLines([], 'did')).toEqual([]);
   });
@@ -41,9 +63,10 @@ describe('picklistsRewrittenLines', () => {
 
 describe('picklistsRewrittenNotes', () => {
   it('reads them in the plan a dry run printed, a note a field', () => {
-    expect(picklistsRewrittenNotes({ picklistValuesRewritten: REWRITTEN })).toEqual([
+    expect(picklistsRewrittenNotes({ picklistValuesRewritten: [...REWRITTEN, STAGE] })).toEqual([
       `a picklist value the target does not take — ${TIER}`,
       `a picklist value the target does not take — ${KIND}`,
+      `a picklist the target requires — ${STAGE_LINE}`,
     ]);
   });
 

@@ -569,10 +569,10 @@ export function proposedKeepsHeld(
 }
 
 /**
- * The fields the source requires that the rules leave empty, as
- * `Object.Field`, sorted: createable, taking no null, given no default by the
- * platform, not a lookup, cleared by the rules, and holding a value in a record
- * the dataset keeps.
+ * The fields the source requires that the rules leave empty, on one record or
+ * more, as `Object.Field`, sorted: createable, taking no null, given no default
+ * by the platform, not a lookup, cleared by the rules, and holding a value in a
+ * record the dataset keeps.
  *
  * Said when the dataset is frozen, not only when it is loaded: a real
  * dataset's first load asked for eighteen declarations, each of which the
@@ -671,8 +671,8 @@ export interface ClearedRules {
  * `rulesVersion` moves on when a rule is added: the manifest names the rules
  * a dataset was frozen with, and the same version on other rules would say
  * the next dataset was frozen with these. A field the file already rules is
- * left as declared. A required picklist cleared leaves the load to ask a value
- * for it, which the next extraction names (`requiredFieldsLeftEmpty`).
+ * left as declared. A required picklist cleared leaves the load to give each
+ * record one of its list, which the next extraction says (`requiredFieldsLeftEmpty`).
  *
  * @throws {RulesFileError} When the payload is not a valid rules file, or a
  *   field is not named `Object.Field`.

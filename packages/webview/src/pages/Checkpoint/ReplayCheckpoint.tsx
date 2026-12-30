@@ -36,6 +36,7 @@ import { ForgeDirectRelations } from '../Forge/ForgeDirectRelations';
 import { FrozenLoadAutomation } from '../Frozen/FrozenLoadAutomation';
 import { FrozenLoadEmails } from '../Frozen/FrozenLoadEmails';
 import { FrozenLoadRemoval } from '../Frozen/FrozenLoadRemoval';
+import { FrozenDeclaredDefaults } from '../Frozen/FrozenDeclaredDefaults';
 import { FrozenPicklistValues } from '../Frozen/FrozenPicklistValues';
 import { frozenErrorWords } from '../Frozen/frozenErrorWords';
 import { recordsHeld } from './checkpointFacts';
@@ -712,6 +713,10 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
           </h3>
           <ObjectsTable plan={current.plan} />
           <FrozenPicklistValues rewritten={current.plan.picklistValuesRewritten ?? []} planned />
+          <FrozenDeclaredDefaults
+            defaults={current.plan.requiredDefaults}
+            testId="checkpoint-replay-plan-defaults"
+          />
           {current.plan.earlierLoads > 0 && !replace && (
             <p
               className="flex items-start gap-1.5 text-xs text-text-primary"
@@ -805,6 +810,10 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
           </p>
           <ReportTable report={report} />
           <FrozenPicklistValues rewritten={picklistValuesRewritten(report.alignment.adjustments)} />
+          <FrozenDeclaredDefaults
+            defaults={report.requiredDefaults}
+            testId="checkpoint-replay-result-defaults"
+          />
           <ReplayWrittenWithoutFields perObject={report.perObject} />
           {/* The calls a limit of the target's automation refused, sent again smaller. */}
           <SmallerCallsList

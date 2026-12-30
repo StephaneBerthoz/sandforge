@@ -715,7 +715,7 @@ describe('a picklist that holds what its list does not', () => {
     ).toEqual([{ Level__c: '' }]);
   });
 
-  it('names a required picklist it emptied a value of among what a load will ask a value for', () => {
+  it('names a required picklist it emptied a value of, though another record of the object keeps its own', () => {
     const schema = new Map<string, RuleSchemaField[]>([
       [
         'Opportunity',

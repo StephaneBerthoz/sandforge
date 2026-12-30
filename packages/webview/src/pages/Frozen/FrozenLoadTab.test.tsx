@@ -692,6 +692,7 @@ describe('FrozenLoadTab', () => {
             picklistValuesRewritten: [
               { objectApiName: 'Contact', field: 'Level__c', scope: 'global', records: 2 },
             ],
+            requiredDefaults: [{ objectApiName: 'Contact', field: 'Site__c', affectedRecords: 4 }],
           },
         },
       };
@@ -709,7 +710,9 @@ describe('FrozenLoadTab', () => {
             recordTypeIssues: [],
           },
           placeholders: [],
-          requiredDefaults: [],
+          requiredDefaults: [
+            { objectApiName: 'Contact', field: 'Site__c', affectedRecords: 4, value: 'Our own' },
+          ],
           perObject: [],
           pass2: { resolved: 0, unresolved: [] },
           personContact: { restored: 0, unresolved: [] },
@@ -720,6 +723,9 @@ describe('FrozenLoadTab', () => {
       });
       const { container } = render(tab());
 
+      for (const testId of ['frozen-preview-defaults', 'frozen-report-defaults']) {
+        expect(screen.getByTestId(testId).textContent).toContain('Contact.Site__c (4)');
+      }
       expect(
         screen.getAllByTestId('frozen-picklist-values-row').map((row) => row.textContent),
       ).toEqual([

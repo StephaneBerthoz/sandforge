@@ -65,6 +65,7 @@ import { FrozenLoadEmails } from './FrozenLoadEmails';
 import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
 import { FrozenLoadAutomation } from './FrozenLoadAutomation';
 import { FrozenKeptUnderDeactivated } from './FrozenKeptUnderDeactivated';
+import { FrozenDeclaredDefaults } from './FrozenDeclaredDefaults';
 import { FrozenPicklistValues } from './FrozenPicklistValues';
 import { FrozenPricesStoodForLines } from './FrozenPricesStoodForLines';
 import { ForgeDirectRelations } from '../Forge/ForgeDirectRelations';
@@ -1515,18 +1516,10 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   })}
                 </p>
               )}
-              {plan.requiredDefaults.length > 0 && (
-                <p
-                  className="text-[11px] text-text-secondary"
-                  data-testid="frozen-preview-defaults"
-                >
-                  {t('frozen.preview.defaults', {
-                    fields: plan.requiredDefaults
-                      .map((d) => `${d.objectApiName}.${d.field} (${d.affectedRecords})`)
-                      .join(', '),
-                  })}
-                </p>
-              )}
+              <FrozenDeclaredDefaults
+                defaults={plan.requiredDefaults}
+                testId="frozen-preview-defaults"
+              />
               {/* One value for every record of a unique field is refused from
                   the second record on: run on a client sandbox, the second
                   territory given the same default name was. */}
@@ -2128,6 +2121,10 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
 
               <FrozenPicklistValues
                 rewritten={picklistValuesRewritten(loadReport.alignment.adjustments)}
+              />
+              <FrozenDeclaredDefaults
+                defaults={loadReport.requiredDefaults}
+                testId="frozen-report-defaults"
               />
 
               {placeholderRows.length > 0 && (

@@ -9171,7 +9171,7 @@
       "leftToThePlatform": "Laissés de côté — la plateforme écrit elle-même ces enregistrements, ou ce dont ils dépendent : {{objects}}",
       "exclusionCosts": "Ne peuvent pas être chargés tels quels — il leur faut un objet qu'excludedObjects laisse de côté : {{objects}}",
       "hiddenNames": "Noms de personnes cachés à l'utilisateur avec lequel la source a été lue : {{fields}}. Ils ne sont pas dans le jeu de données, et un de ses textes peut encore les contenir. Donnez à cet utilisateur l'accès en lecture à ces champs (sécurité au niveau du champ) et extrayez à nouveau pour qu'ils soient recherchés dans les textes.",
-      "requiredLeftEmpty": "Obligatoires dans la source et laissés vides par les règles — un chargement demandera une valeur pour chacun : {{fields}}. Donnez à chacun une règle qui le pseudonymise au lieu de le vider, puis extrayez à nouveau, ou déclarez sa valeur dans requiredFieldDefaults de la configuration.",
+      "requiredLeftEmpty": "Obligatoires dans la source et laissés vides par les règles, sur certains enregistrements ou sur tous : {{fields}}. Si la cible l'exige aussi, un chargement donne à une liste de sélection la valeur déclarée pour elle, sinon la première de la liste de la cible, et le dit ; pour tout autre champ, il demande une valeur. Pour choisir, donnez à chacun une règle qui le pseudonymise au lieu de le vider, puis extrayez à nouveau, ou déclarez sa valeur dans requiredFieldDefaults de la configuration.",
       "valuesNotKept": "Vidés — valeurs que la source ne liste pas pour la liste de sélection, ou une adresse ou un numéro de téléphone : {{fields}}. Pour garder telles quelles les valeurs d'un de ces champs, donnez-lui une règle keep approuvée dans le fichier de règles, puis extrayez à nouveau.",
       "archivedLeftOut": "Laissés de côté — les tâches et événements que la source a archivés : {{objects}}. Pour les prendre, mettez archivedActivities à true dans la configuration avancée, puis extrayez à nouveau.",
       "archivedTaken": "Pris avec les autres — les tâches et événements que la source a archivés : {{objects}}",
@@ -9180,7 +9180,7 @@
     "keptWithoutARule": {
       "note": "Gardés en clair sans règle, comme valeurs du schéma plutôt que mots de quelqu'un : {{fields}}. Passez-les en revue : celui qui dit quelque chose d'une personne gagne à être effacé.",
       "clear": "Effacer ceux-ci",
-      "clearHint": "Écrit une règle clear pour chacun dans le fichier de règles. Un champ requis effacé est une valeur que le chargement demandera.",
+      "clearHint": "Écrit une règle clear pour chacun dans le fichier de règles. À une liste de sélection obligatoire ainsi vidée, un chargement donne la valeur déclarée pour elle, sinon la première de la liste de la cible ; pour tout autre champ obligatoire, il demande une valeur.",
       "written": "Écrit dans {{path}} (règles {{version}}) : {{fields}} seront effacés. Relancez l'extraction pour que le jeu de données les efface.",
       "alreadyRuled": "Déjà réglés dans le fichier, laissés tels que déclarés : {{fields}}.",
       "failed": "Le fichier de règles n'a pas été écrit : {{reason}}"
@@ -9537,6 +9537,8 @@
       "hint": "L'org cible n'accepte pas ces valeurs et refuse un enregistrement qui en porte une. Chacune a été laissée de côté ou remplacée : par la valeur que déclare la règle de liste de sélection du champ ou, dans un champ que l'org cible exige, par la valeur par défaut déclarée pour lui ou la première valeur de sa liste. Pour garder une valeur, ajoutez-la à la liste du champ dans l'org cible.",
       "plannedTitle": "Valeurs de liste de sélection qui ne seraient pas écrites telles que lues",
       "plannedHint": "L'org cible n'accepte pas ces valeurs et refuse un enregistrement qui en porte une. Chacune serait laissée de côté ou remplacée : par la valeur que déclare la règle de liste de sélection du champ ou, dans un champ que l'org cible exige, par la valeur par défaut déclarée pour lui ou la première valeur de sa liste. Pour garder une valeur, ajoutez-la à la liste du champ dans l'org cible, puis simulez de nouveau.",
+      "emptyHint": "Des enregistrements n'ont aucune valeur dans une liste de sélection que l'org cible exige, et elle refuse un enregistrement qui n'en a pas. Chacun a reçu la première valeur de la liste que son type d'enregistrement accepte. Pour choisir la valeur, déclarez-la pour le champ dans requiredFieldDefaults de la configuration.",
+      "plannedEmptyHint": "Des enregistrements n'ont aucune valeur dans une liste de sélection que l'org cible exige, et elle refuse un enregistrement qui n'en a pas. Chacun recevrait la première valeur de la liste que son type d'enregistrement accepte. Pour choisir la valeur, déclarez-la pour le champ dans requiredFieldDefaults de la configuration, puis simulez de nouveau.",
       "notListedLeftOut_one": "{{field}} sur {{formatted}} enregistrement : absente de la liste du champ, laissée de côté",
       "notListedLeftOut_other": "{{field}} sur {{formatted}} enregistrements : absente de la liste du champ, laissée de côté",
       "notListedReplaced_one": "{{field}} sur {{formatted}} enregistrement : absente de la liste du champ, remplacée par « {{value}} »",
@@ -9544,7 +9546,9 @@
       "notOfTypeLeftOut_one": "{{field}} sur {{formatted}} enregistrement : refusée par le type d'enregistrement, laissée de côté",
       "notOfTypeLeftOut_other": "{{field}} sur {{formatted}} enregistrements : refusée par le type d'enregistrement, laissée de côté",
       "notOfTypeReplaced_one": "{{field}} sur {{formatted}} enregistrement : refusée par le type d'enregistrement, remplacée par « {{value}} »",
-      "notOfTypeReplaced_other": "{{field}} sur {{formatted}} enregistrements : refusée par le type d'enregistrement, remplacée par « {{value}} »"
+      "notOfTypeReplaced_other": "{{field}} sur {{formatted}} enregistrements : refusée par le type d'enregistrement, remplacée par « {{value}} »",
+      "emptyFilled_one": "{{field}} sur {{formatted}} enregistrement : laissé vide, reçoit « {{value}} »",
+      "emptyFilled_other": "{{field}} sur {{formatted}} enregistrements : laissé vide, reçoit « {{value}} »"
     }
   },
   "runRemoval": {

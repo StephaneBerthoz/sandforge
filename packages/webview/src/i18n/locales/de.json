@@ -9171,7 +9171,7 @@
       "leftToThePlatform": "Ausgelassen — diese Datensätze oder das, wovon sie abhängen, schreibt die Plattform selbst: {{objects}}",
       "exclusionCosts": "Lassen sich nicht unverändert laden — sie brauchen ein Objekt, das excludedObjects auslässt: {{objects}}",
       "hiddenNames": "Namen von Personen, die für den Benutzer, mit dem die Quelle gelesen wurde, verborgen sind: {{fields}}. Sie sind nicht im Dataset, und einer seiner Texte kann sie noch enthalten. Geben Sie diesem Benutzer Lesezugriff darauf (Sicherheit auf Feldebene) und extrahieren Sie erneut, damit in den Texten nach ihnen gesucht wird.",
-      "requiredLeftEmpty": "In der Quelle Pflicht und von den Regeln leer gelassen — ein Ladevorgang verlangt für jedes einen Wert: {{fields}}. Geben Sie jedem eine Regel, die es pseudonymisiert statt es zu leeren, und extrahieren Sie erneut, oder deklarieren Sie seinen Wert in requiredFieldDefaults der Konfiguration.",
+      "requiredLeftEmpty": "In der Quelle Pflicht und von den Regeln leer gelassen, bei einigen Datensätzen oder bei allen: {{fields}}. Verlangt das Ziel das Feld ebenfalls, gibt ein Ladevorgang einer Auswahlliste den dafür deklarierten Wert, sonst den ersten der Liste des Ziels, und sagt es; für jedes andere Feld verlangt er einen Wert. Um selbst zu wählen, geben Sie jedem eine Regel, die es pseudonymisiert statt es zu leeren, und extrahieren Sie erneut, oder deklarieren Sie seinen Wert in requiredFieldDefaults der Konfiguration.",
       "valuesNotKept": "Geleert — Werte, die die Quelle für die Auswahlliste nicht aufführt, oder eine Adresse oder eine Telefonnummer: {{fields}}. Um die Werte eines solchen Feldes unverändert zu behalten, geben Sie ihm in der Regeldatei eine genehmigte keep-Regel und extrahieren Sie erneut.",
       "archivedLeftOut": "Ausgelassen — Aufgaben und Ereignisse, die die Quelle archiviert hat: {{objects}}. Um sie aufzunehmen, setzen Sie archivedActivities in der erweiterten Konfiguration auf true und extrahieren Sie erneut.",
       "archivedTaken": "Mit den anderen aufgenommen — Aufgaben und Ereignisse, die die Quelle archiviert hat: {{objects}}",
@@ -9180,7 +9180,7 @@
     "keptWithoutARule": {
       "note": "Ohne Regel im Klartext behalten, als Werte des Schemas statt Worte einer Person: {{fields}}. Prüfen Sie sie: Ein Feld, das etwas über eine Person aussagt, wird besser geleert.",
       "clear": "Diese leeren",
-      "clearHint": "Schreibt für jedes eine clear-Regel in die Regeldatei. Ein geleertes Pflichtfeld ist ein Wert, nach dem das Laden fragt.",
+      "clearHint": "Schreibt für jedes eine clear-Regel in die Regeldatei. Einer so geleerten Pflicht-Auswahlliste gibt ein Ladevorgang den dafür deklarierten Wert, sonst den ersten der Liste des Ziels; für jedes andere Pflichtfeld verlangt er einen Wert.",
       "written": "In {{path}} geschrieben (Regeln {{version}}): {{fields}} werden geleert. Führen Sie die Extraktion erneut aus, damit das Dataset sie leert.",
       "alreadyRuled": "In der Datei bereits geregelt, wie deklariert belassen: {{fields}}.",
       "failed": "Die Regeldatei wurde nicht geschrieben: {{reason}}"
@@ -9537,6 +9537,8 @@
       "hint": "Die Ziel-Org nimmt diese Werte nicht an und lehnt einen Datensatz mit einem solchen Wert ab. Jeder wurde weggelassen oder ersetzt: durch den Wert, den die Auswahllistenregel des Felds festlegt, oder, bei einem Pflichtfeld der Ziel-Org, durch den dafür festgelegten Standardwert oder den ersten Wert seiner Liste. Um einen Wert zu behalten, fügen Sie ihn in der Ziel-Org der Liste des Felds hinzu.",
       "plannedTitle": "Auswahllistenwerte, die nicht wie gelesen geschrieben würden",
       "plannedHint": "Die Ziel-Org nimmt diese Werte nicht an und lehnt einen Datensatz mit einem solchen Wert ab. Jeder würde weggelassen oder ersetzt: durch den Wert, den die Auswahllistenregel des Felds festlegt, oder, bei einem Pflichtfeld der Ziel-Org, durch den dafür festgelegten Standardwert oder den ersten Wert seiner Liste. Um einen Wert zu behalten, fügen Sie ihn in der Ziel-Org der Liste des Felds hinzu und simulieren Sie erneut.",
+      "emptyHint": "Einige Datensätze haben keinen Wert in einer Auswahlliste, die die Ziel-Org verlangt, und sie lehnt einen Datensatz ohne Wert ab. Jeder erhielt den ersten Wert der Liste, den sein Datensatztyp annimmt. Um den Wert zu wählen, deklarieren Sie ihn für das Feld in requiredFieldDefaults der Konfiguration.",
+      "plannedEmptyHint": "Einige Datensätze haben keinen Wert in einer Auswahlliste, die die Ziel-Org verlangt, und sie lehnt einen Datensatz ohne Wert ab. Jeder würde den ersten Wert der Liste erhalten, den sein Datensatztyp annimmt. Um den Wert zu wählen, deklarieren Sie ihn für das Feld in requiredFieldDefaults der Konfiguration und simulieren Sie erneut.",
       "notListedLeftOut_one": "{{field}} in {{formatted}} Datensatz: nicht in der Liste des Felds, weggelassen",
       "notListedLeftOut_other": "{{field}} in {{formatted}} Datensätzen: nicht in der Liste des Felds, weggelassen",
       "notListedReplaced_one": "{{field}} in {{formatted}} Datensatz: nicht in der Liste des Felds, ersetzt durch „{{value}}“",
@@ -9544,7 +9546,9 @@
       "notOfTypeLeftOut_one": "{{field}} in {{formatted}} Datensatz: vom Datensatztyp nicht angenommen, weggelassen",
       "notOfTypeLeftOut_other": "{{field}} in {{formatted}} Datensätzen: vom Datensatztyp nicht angenommen, weggelassen",
       "notOfTypeReplaced_one": "{{field}} in {{formatted}} Datensatz: vom Datensatztyp nicht angenommen, ersetzt durch „{{value}}“",
-      "notOfTypeReplaced_other": "{{field}} in {{formatted}} Datensätzen: vom Datensatztyp nicht angenommen, ersetzt durch „{{value}}“"
+      "notOfTypeReplaced_other": "{{field}} in {{formatted}} Datensätzen: vom Datensatztyp nicht angenommen, ersetzt durch „{{value}}“",
+      "emptyFilled_one": "{{field}} in {{formatted}} Datensatz: leer gelassen, erhält „{{value}}“",
+      "emptyFilled_other": "{{field}} in {{formatted}} Datensätzen: leer gelassen, erhält „{{value}}“"
     }
   },
   "runRemoval": {

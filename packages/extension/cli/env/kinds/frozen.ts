@@ -52,6 +52,7 @@ import { frozenProjectConfigPayloadSchema } from '../../../src/bridge/validatePa
 import { countedStorageBytes } from '../../../src/modules/forge/ForgeRunGate.js';
 import { frozenDatasetDigest } from '../../../src/modules/frozendataset/datasetDigest.js';
 import { withEnvironmentWaysOut } from '../../relayWords.js';
+import { defaultsGivenNotes } from '../../defaultsGiven.js';
 import { picklistsRewrittenNotes } from '../../picklistsRewritten.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import {
@@ -636,7 +637,7 @@ function maskNotes(plan: Record<string, unknown> | undefined): string[] {
     : [];
 }
 
-/** The picklist values a load would rewrite, and the fields it would drop, in words. */
+/** The picklist values a load would rewrite, the defaults it would give, and the fields it would drop, in words. */
 function alignmentNotes(plan: Record<string, unknown> | undefined): string[] {
   const perObject = Array.isArray(plan?.['perObject']) ? (plan['perObject'] as unknown[]) : [];
   const byField = picklistsRewrittenNotes(plan);
@@ -653,7 +654,7 @@ function alignmentNotes(plan: Record<string, unknown> | undefined): string[] {
     ].filter(Boolean);
     return parts.length > 0 ? [`${String(o['objectApiName'])}: ${parts.join(', ')}`] : [];
   });
-  return [...byField, ...byObject];
+  return [...byField, ...defaultsGivenNotes(plan), ...byObject];
 }
 
 /** The emails a load's gate counted per daily limit, as its dry run's plan carries them. */

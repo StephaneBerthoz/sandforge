@@ -62,6 +62,7 @@ import { countedStorageBytes } from '../../../src/modules/forge/ForgeRunGate.js'
 import { replayMaskingWords } from '../../anonymizationWords.js';
 import { replayRefusedWords } from '../../checkpointReplay.js';
 import { commandOf } from '../../invocation.js';
+import { defaultsGivenNotes } from '../../defaultsGiven.js';
 import { picklistsRewrittenNotes } from '../../picklistsRewritten.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import { REPLAY_EVERYTHING_KEY, askerWords, type EverythingBy } from '../envEverything.js';
@@ -1055,6 +1056,7 @@ export function replayDryRunCount(answer: ReplayDryRunAnswer): EnvDryRunCount {
         `which leave a run partial — ${replayRefusedWords(refused)}`,
     ),
     ...picklistsRewrittenNotes(answer.plan),
+    ...defaultsGivenNotes(answer.plan),
   ];
   const estimated = planApiRequestsSchema.safeParse(answer.plan);
   return {

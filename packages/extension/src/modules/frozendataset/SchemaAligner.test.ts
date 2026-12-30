@@ -310,6 +310,113 @@ describe('SchemaAligner — restricted picklists', () => {
       expect(written(several)).toEqual(['Active', 'Active']);
       expect(several.adjustments.map((a) => a.rule.action)).toEqual(['clear', 'replace']);
     });
+
+    describe('and that a record of the dataset leaves empty', () => {
+      // The extraction empties a value its source no longer lists, on the
+      // records that held it: one of them was refused, the others went in.
+      const some: FrozenRecord[] = ['Active', '', undefined].map((Status__c, i) => ({
+        referenceId: `Contact-00000${i + 1}`,
+        fields: Status__c === undefined ? {} : { Status__c },
+      }));
+      const twoValues = {
+        ...required,
+        picklistValues: [...(required.picklistValues ?? []), spare],
+      };
+
+      it('writes the first value of its list, restricted or not, and lists each record so filled', async () => {
+        for (const restrictedPicklist of [true, false]) {
+          const result = await align({
+            records: some,
+            describe: makeDescribe([{ ...required, restrictedPicklist }]),
+          });
+
+          expect(written(result)).toEqual(['Active', 'Active', 'Active']);
+          expect(result.adjustments).toEqual(
+            ['Contact-000002', 'Contact-000003'].map((referenceId) => ({
+              objectApiName: 'Contact',
+              field: 'Status__c',
+              referenceId,
+              value: '',
+              rule: { action: 'replace', value: 'Active' },
+              scope: 'empty',
+            })),
+          );
+          expect(result.missingRequired).toEqual([]);
+        }
+      });
+
+      it('writes the first value its record type takes', async () => {
+        const result = await align(
+          {
+            records: some.slice(1),
+            describe: makeDescribe([twoValues]),
+            resolvedRecordTypes: new Map([['Contact-000002', '012RT1']]),
+          },
+          vi.fn().mockResolvedValue(['Dormant']),
+        );
+
+        expect(written(result)).toEqual(['Dormant', 'Active']);
+      });
+
+      it('leaves it to the default declared, which the load gives each such record, when the target takes it', async () => {
+        const listed = await align({
+          records: some,
+          describe: makeDescribe([twoValues]),
+          defaultFor: () => 'Dormant',
+        });
+        const free = await align({
+          records: some,
+          describe: makeDescribe([{ ...required, restrictedPicklist: false }]),
+          defaultFor: () => 'Of our own',
+        });
+
+        for (const result of [listed, free]) {
+          expect(written(result)[0]).toBe('Active');
+          expect(result.adjustments).toEqual([]);
+          expect(result.missingRequired).toMatchObject([{ field: 'Status__c' }]);
+        }
+      });
+
+      it('writes the first of the list when the default declared is not on it, as nothing else would', async () => {
+        const result = await align({ records: some, defaultFor: () => 'Unheard of' });
+
+        expect(written(result)).toEqual(['Active', 'Active', 'Active']);
+        expect(result.adjustments.map((a) => a.scope)).toEqual(['empty', 'empty']);
+        expect(result.missingRequired).toEqual([]);
+      });
+
+      it('gives nothing to a record the load only links, nor to one the target gives a value itself', async () => {
+        const linked = await align({ records: some, linked: new Set(['Contact-000002']) });
+        const defaulted = await align({
+          records: some,
+          describe: makeDescribe([{ ...required, defaultedOnCreate: true }]),
+        });
+
+        expect(written(linked)).toEqual(['Active', '', 'Active']);
+        expect(linked.missingRequired).toEqual([]);
+        expect(written(defaulted)).toEqual(['Active', '', undefined]);
+        expect(defaulted.adjustments).toEqual([]);
+      });
+
+      it('asks for the currency of a record rather than choose one: its amounts are in it', async () => {
+        const result = await align({
+          records: [{ referenceId: 'Contact-000001', fields: { CurrencyIsoCode: '' } }],
+          describe: makeDescribe([
+            {
+              ...required,
+              name: 'CurrencyIsoCode',
+              picklistValues: [{ value: 'EUR', active: true }],
+            },
+          ]),
+        });
+
+        expect(result.alignedRecords).toEqual([{ CurrencyIsoCode: '' }]);
+        expect(result.adjustments).toEqual([]);
+        expect(result.missingRequired).toMatchObject([
+          { field: 'CurrencyIsoCode', activeValues: ['EUR'] },
+        ]);
+      });
+    });
   });
 
   it('detects a RecordType assignment gap via the UI API', async () => {
@@ -467,6 +574,28 @@ describe('SchemaAligner — required fields', () => {
       }),
     );
     expect(result.missingRequired).toEqual([]);
+  });
+
+  it('says it is missing as soon as one record lacks it, for a field a default is declared for, and never so of a lookup', async () => {
+    const aligner = new SchemaAligner({
+      query: vi.fn(),
+      describe: vi.fn(),
+      picklistValues: vi.fn(),
+    });
+    const result = await aligner.alignObject(
+      makeInput({
+        records: [
+          { referenceId: 'Contact-000001', fields: { LastName: 'Doe', Owner__c: '001' } },
+          { referenceId: 'Contact-000002', fields: { LastName: '', Owner__c: '' } },
+        ],
+        describe: makeDescribe([
+          field({ name: 'LastName', nillable: false }),
+          field({ name: 'Owner__c', type: 'reference', referenceTo: ['Account'], nillable: false }),
+        ]),
+        defaultFor: () => 'Declared',
+      }),
+    );
+    expect(result.missingRequired.map((m) => m.field)).toEqual(['LastName']);
   });
 
   describe('of records the load only links', () => {

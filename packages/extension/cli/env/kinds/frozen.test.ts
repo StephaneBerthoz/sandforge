@@ -530,13 +530,17 @@ describe('what a frozen dry run counts, as the plan reads it', () => {
     ]);
   });
 
-  it('says by field the picklist values a load would leave out or replace, and counts none twice', () => {
+  it('says by field the picklist values a load would leave out or replace, and the defaults it would give, and counts none twice', () => {
     const count = frozenDryRunCount(
       answer(
         {},
         {
           picklistValuesRewritten: [
             { objectApiName: 'Contact', field: 'Level__c', scope: 'global', records: 1 },
+          ],
+          requiredDefaults: [
+            { objectApiName: 'Contact', field: 'Site__c', affectedRecords: 3 },
+            { objectApiName: 'Contact', field: 'Unused__c', affectedRecords: 0 },
           ],
           perObject: [{ objectApiName: 'Contact', picklistsRewritten: 1, fieldsDropped: 2 }],
         },
@@ -545,6 +549,7 @@ describe('what a frozen dry run counts, as the plan reads it', () => {
 
     expect(count.notes).toEqual([
       "a picklist value the target does not take — Contact.Level__c: 1 record(s), not on the field's list, left out",
+      'declared in requiredFieldDefaults — default for Contact.Site__c: 3 record(s)',
       'Contact: 2 field(s) the target lacks or takes no value of, dropped',
     ]);
   });

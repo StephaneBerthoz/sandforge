@@ -120,6 +120,7 @@ import { elapsedSince } from './elapsedSince.js';
 import { contactPointsKeptLines, valuesNotKeptLines } from './frozenKeptValues.js';
 import { limitMet } from './graphCutShort.js';
 import { hiddenFromTheSourceLines } from './hiddenNamesWords.js';
+import { defaultsGivenLines, type DefaultGiven } from './defaultsGiven.js';
 import { picklistsRewrittenLines } from './picklistsRewritten.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { OrgUntypedError, readOrgRecord } from './targetKind.js';
@@ -156,7 +157,6 @@ import {
   relayTakes,
   relayedBy,
   relayedByAnEnvironment,
-  startedByTheServer,
   withEnvironmentWaysOut,
 } from './relayWords.js';
 import { sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
@@ -1252,16 +1252,6 @@ function maybeMasksLines(
   return [`${verb} out, encrypted in the target: ${fields} — ${words.maybeMasks}`];
 }
 
-/** How each record a default fills gets a value of its own, in words. */
-function perRecordNote(perRecord: 'token' | 'unique' | 'name', example?: string): string {
-  const how =
-    perRecord === 'token'
-      ? 'each record its own, from the token the value carries'
-      : `each record its own, its rank appended: the field is ${perRecord === 'unique' ? 'unique in the target' : 'the record name'}`;
-  // Made from the value a tool was given, which the server's log does not hold.
-  return example === undefined || startedByTheServer() ? how : `${how} (first: "${example}")`;
-}
-
 /** How many records a removal of the load would take. */
 function recordsToTake(records: LoadRecords): number {
   return records.created.reduce((sum, object) => sum + object.count, 0);
@@ -2122,15 +2112,18 @@ export function messageLines(
         // In the dataset, and not loadable as they are: excludedObjects left
         // out what they need.
         ...(m.coverage?.exclusionCosts ?? []).map((cost) => `${cost.objectApiName}: ${cost.note}`),
-        // Said now, not at the load that would ask a value for each.
+        // Said now, not at the load that would give or ask a value for each.
         // And how to give each one: run for real, a dry run of the load after
         // it was the first to name requiredFieldDefaults.
         ...((m.coverage?.requiredLeftEmpty ?? []).length > 0
           ? [
-              `required in the source and left empty by the rules — a load will ask a value ` +
-                `for each: ${(m.coverage?.requiredLeftEmpty ?? []).join(', ')}. Give each a rule ` +
-                'that pseudonymizes it rather than clearing it and extract again, or declare its ' +
-                'value in requiredFieldDefaults of the configuration, as "requiredFieldDefaults": ' +
+              'required in the source and left empty by the rules, on some records or on all: ' +
+                `${(m.coverage?.requiredLeftEmpty ?? []).join(', ')}. Where the target requires ` +
+                'it too, a load gives a picklist the value declared for it, else the first of ' +
+                "the target's list, and says so; for any other field it asks a value. To choose, " +
+                'give each a rule that pseudonymizes it rather than clearing it and extract ' +
+                'again, or declare its value in requiredFieldDefaults of the configuration, as ' +
+                '"requiredFieldDefaults": ' +
                 `{${JSON.stringify((m.coverage?.requiredLeftEmpty ?? [])[0])}: "…"}`,
             ]
           : []),
@@ -2174,6 +2167,7 @@ export function messageLines(
           recordTypeIssues: unknown[];
         };
         placeholders: unknown[];
+        requiredDefaults?: DefaultGiven[];
         perObject: Array<{
           objectApiName: string;
           fromFiles: number;
@@ -2248,6 +2242,7 @@ export function messageLines(
       lines.push(
         ...maybeMasksLines(r.alignment.removals, 'left', words),
         ...picklistsRewrittenLines(picklistValuesRewritten(r.alignment.adjustments ?? []), 'did'),
+        ...defaultsGivenLines(r.requiredDefaults ?? []),
       );
       for (const o of r.perObject) {
         // Linked to what the platform wrote with a record the load inserted
@@ -2498,13 +2493,7 @@ export function messageLines(
           affectedRecords: number;
           validationRules?: Array<{ name: string; message: string; field?: string }>;
         }>;
-        requiredDefaults: Array<{
-          objectApiName: string;
-          field: string;
-          affectedRecords: number;
-          perRecord?: 'token' | 'unique' | 'name';
-          example?: string;
-        }>;
+        requiredDefaults: DefaultGiven[];
         personContacts: number;
         earlierLoads: number;
         leftUnrecorded?: Record<string, number>;
@@ -2582,12 +2571,7 @@ export function messageLines(
             `${placeholder.affectedRecords} record(s)`,
         );
       }
-      for (const fill of plan.requiredDefaults) {
-        lines.push(
-          `default for ${fill.objectApiName}.${fill.field}: ${fill.affectedRecords} record(s)` +
-            (fill.perRecord ? `, ${perRecordNote(fill.perRecord, fill.example)}` : ''),
-        );
-      }
+      lines.push(...defaultsGivenLines(plan.requiredDefaults));
       if (plan.personContacts > 0) {
         lines.push(
           `${plan.personContacts} person account contact(s) go in with their account, not counted above`,

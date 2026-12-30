@@ -671,7 +671,7 @@ describe('FrozenDatasetLoader — what a default asked for is to hold', () => {
     },
   ]);
 
-  it('names in each gap the kind of value the field takes, and the active values of a picklist', async () => {
+  it('names in each gap the kind of value the field takes, and the rows that lack one', async () => {
     const sasDir = makeTmpDir();
 
     await expect(
@@ -682,11 +682,79 @@ describe('FrozenDatasetLoader — what a default asked for is to hold', () => {
       gaps: [
         'requiredFieldDefaults["Opportunity.Name"]: a string for this required field',
         'requiredFieldDefaults["Opportunity.CloseDate"]: a date, as "2026-12-31", for this required field',
-        'requiredFieldDefaults["Opportunity.StageName"]: one of its active values (Prospecting, Closed Won) for this required field',
         'requiredFieldDefaults["Opportunity.Probability"]: a number for this required field',
         'requiredFieldDefaults["Opportunity.TotalOpportunityQuantity"]: a whole number for this required field',
         'requiredFieldDefaults["Opportunity.Signed_At__c"]: a date and time, as "2026-12-31T09:00:00Z", for this required field',
       ],
     });
+  });
+
+  it('asks for a picklist only when its list gives no value, one record without it being enough', async () => {
+    const sasDir = makeTmpDir();
+    const stage = field({
+      name: 'StageName',
+      type: 'picklist',
+      nillable: false,
+      picklistValues: [{ value: 'Retired Stage', active: false }],
+    });
+
+    await expect(
+      new FrozenDatasetLoader(
+        makeDeps(
+          refusingWriter(),
+          sasDir,
+          { Opportunity: { name: 'Opportunity', fields: [stage] } },
+          {},
+        ),
+      ).planLoad(
+        options(
+          dataset([
+            {
+              objectApiName: 'Opportunity',
+              records: [
+                { referenceId: 'Opportunity-000001', fields: { StageName: 'Prospecting' } },
+                { referenceId: 'Opportunity-000002', fields: { StageName: '' } },
+              ],
+            },
+          ]),
+          sasDir,
+        ),
+      ),
+    ).rejects.toMatchObject({
+      gaps: [expect.stringContaining('requiredFieldDefaults["Opportunity.StageName"]: ')],
+    });
+  });
+
+  it('gives a default declared for a field to each record that lacks it, though others hold a value', async () => {
+    const sasDir = makeTmpDir();
+    const calls: DmlCall[] = [];
+    const closing = field({ name: 'CloseDate', type: 'date', nillable: false });
+    const data = dataset([
+      {
+        objectApiName: 'Opportunity',
+        records: [
+          { referenceId: 'Opportunity-000001', fields: { CloseDate: '2026-03-01' } },
+          { referenceId: 'Opportunity-000002', fields: { CloseDate: '' } },
+        ],
+      },
+    ]);
+    const loader = new FrozenDatasetLoader(
+      makeDeps(
+        makeWriter(calls),
+        sasDir,
+        { Opportunity: { name: 'Opportunity', fields: [closing] } },
+        { requiredFieldDefaults: { 'Opportunity.CloseDate': '2026-12-31' } },
+      ),
+    );
+
+    expect((await loader.planLoad(options(data, sasDir))).requiredDefaults).toEqual([
+      { objectApiName: 'Opportunity', field: 'CloseDate', affectedRecords: 1 },
+    ]);
+    await loader.load(options(data, sasDir));
+
+    const sent = calls
+      .filter((call) => call.op === 'insert' && call.objectApiName === 'Opportunity')
+      .flatMap((call) => call.payload as Array<Record<string, unknown>>);
+    expect(sent.map((record) => record.CloseDate)).toEqual(['2026-03-01', '2026-12-31']);
   });
 });

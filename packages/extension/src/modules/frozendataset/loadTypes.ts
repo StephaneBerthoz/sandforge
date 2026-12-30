@@ -389,15 +389,19 @@ export interface PicklistAdjustment {
   objectApiName: string;
   field: string;
   referenceId: string;
-  /** The rejected value (dataset side). */
+  /** The rejected value (dataset side); empty with the scope 'empty'. */
   value: string;
   /**
    * Rule applied, as declared in the configuration; of a field the target
    * requires, which is never cleared, the replacement written instead.
    */
   rule: PicklistRule;
-  /** 'global': inactive in describe; 'record-type': active globally but not assigned to the RT (UI API). */
-  scope: 'global' | 'record-type';
+  /**
+   * 'global': inactive in describe; 'record-type': active globally but not
+   * assigned to the RT (UI API); 'empty': none held, in a field the target
+   * requires.
+   */
+  scope: 'global' | 'record-type' | 'empty';
 }
 
 /** A required field absent from every record of the dataset. */

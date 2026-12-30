@@ -3633,8 +3633,8 @@ export class FrozenDatasetHandler implements DomainHandler {
       const rootsNotRead = rootsNotReadOf(rootRecordIds, config.rootObject, extracted.objects);
       if (requiredLeftEmpty.length > 0) {
         this.deps.log(
-          `[WARN] frozen: the rules leave ${requiredLeftEmpty.length} required field(s) empty, ` +
-            `which a load will ask a value for: ${requiredLeftEmpty.join(', ')}`,
+          `[WARN] frozen: the rules leave ${requiredLeftEmpty.length} required field(s) empty, which ` +
+            `a load gives (picklist) or asks (any other) a value: ${requiredLeftEmpty.join(', ')}`,
         );
       }
       // Discovered here, the graph is kept for the next extraction, whatever

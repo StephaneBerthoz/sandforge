@@ -487,7 +487,8 @@ export interface FrozenManifestCoverage extends FrozenGraphCoverage {
   exclusionCosts?: FrozenExclusionCost[];
   /**
    * The fields, as `Object.Field`, the source requires and the rules leave
-   * empty: each a value a load of the dataset will ask for. Absent when none is.
+   * empty, on one record or more: a load of the dataset asks a value for each,
+   * or gives a picklist one of the target's list. Absent when none is.
    */
   requiredLeftEmpty?: string[];
   /**
@@ -725,9 +726,11 @@ export interface FrozenPicklistAdjustment {
   objectApiName: string;
   field: string;
   referenceId: string;
+  /** The value the dataset holds; empty with the scope `empty`. */
   value: string;
   rule: FrozenPicklistRule;
-  scope: 'global' | 'record-type';
+  /** `empty`: the record holds none, and the target requires one. */
+  scope: 'global' | 'record-type' | 'empty';
 }
 
 /**
@@ -737,9 +740,13 @@ export interface FrozenPicklistAdjustment {
 export interface FrozenPicklistValuesRewritten {
   objectApiName: string;
   field: string;
-  /** `record-type`: the field's list holds the value, and the record's record type does not take it. */
+  /**
+   * `record-type`: the field's list holds the value, and the record's record
+   * type does not take it. `empty`: the records hold no value, and the target
+   * requires one: the first of its list, no default being declared for it.
+   */
   scope: FrozenPicklistAdjustment['scope'];
-  /** The records that held such a value. */
+  /** The records that held such a value, or none. */
   records: number;
   /**
    * What they are written with instead: the value of the declared rule or
@@ -1345,8 +1352,8 @@ export interface FrozenLoadPlanInfo {
   removals: FrozenFieldRemoval[];
   /**
    * Per field, the values the target's list does not take, in the records the
-   * load would write, and what each would be written with. Absent when every
-   * value is taken.
+   * load would write, and the picklists it requires that they leave empty,
+   * with what each would be written with. Absent when there is none.
    */
   picklistValuesRewritten?: FrozenPicklistValuesRewritten[];
   /** The technical placeholders the load would create for required lookups, and the records each fills. */

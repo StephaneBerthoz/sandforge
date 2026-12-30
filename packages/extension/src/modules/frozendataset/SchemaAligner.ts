@@ -13,7 +13,11 @@
  *     target requires, none is cleared: the record would be refused, with
  *     what hangs from it. It takes the default declared for the field when
  *     its list holds it, else the first value the list gives, as a clone
- *     writes it, and is listed as replaced;
+ *     writes it, and is listed as replaced. So does a record that holds none
+ *     in a picklist the target requires, restricted or not: the extraction
+ *     empties a value its source no longer lists, on some records of an
+ *     object alone. Each is listed with scope 'empty', but for one the
+ *     declared default fills, which the load gives and lists itself;
  *   - RecordType assignment gaps: a value active globally may be
  *     unassigned to the record's RecordType — invisible to describe, which
  *     the UI API `picklist-values/{recordTypeId}/{field}` tells. Rejected
@@ -27,7 +31,9 @@
  *     (`isCopiedByThePlatform`);
  *   - required fields missing from EVERY record the load writes (a lookup
  *     turned required after the source data was created) are
- *     reported for the placeholder pattern; records are never dropped.
+ *     reported for the placeholder pattern; records are never dropped. One
+ *     record without is enough for a field a default is declared for, and for
+ *     a picklist no value could be found for.
  */
 
 import { exclusiveFieldToFill, isCopiedByThePlatform } from '@sandforge/shared';
@@ -40,7 +46,9 @@ import {
   leftOutForAccountKind,
   type AccountKind,
 } from '../../core/common/platformRecords.js';
+import { CURRENCY_FIELD } from '../../core/common/recordCurrencies.js';
 import { ENCRYPTED_FIELD_TYPE } from '../sync/encryptedFields.js';
+import { leftEmpty } from './keyedLookup.js';
 import type { FrozenRecord } from './types.js';
 import type {
   FieldRemoval,
@@ -93,6 +101,28 @@ export interface SchemaAlignObjectInput {
 /** Why a field is removed, as its removal says it. */
 type RemovalReason = FieldRemoval['reason'];
 
+/** Whether the target refuses a record sent without the field, and gives it no value itself. */
+function isRequired(fd: TargetFieldDescribe): boolean {
+  return fd.createable && !fd.nillable && !fd.defaultedOnCreate;
+}
+
+/**
+ * Whether the target requires a value of a list there: the currency of a
+ * record is not one to choose, its amounts being in it.
+ */
+function isRequiredPicklist(fd: TargetFieldDescribe): boolean {
+  return (
+    isRequired(fd) &&
+    (fd.type === 'picklist' || fd.type === 'multipicklist') &&
+    fd.name !== CURRENCY_FIELD
+  );
+}
+
+/** The values a picklist takes, in the order its describe gives them. */
+function listedOf(fd: TargetFieldDescribe): string[] {
+  return (fd.picklistValues ?? []).filter((p) => p.active).map((p) => p.value);
+}
+
 /**
  * Aligns dataset records with the target schema. Holds a per-run cache of
  * UI API picklist reads keyed by (object, recordTypeId, field).
@@ -109,6 +139,7 @@ export class SchemaAligner {
     const adjustments: PicklistAdjustment[] = [];
     const uiApiWarnings: string[] = [];
     const alignedRecords: Array<Record<string, unknown>> = [];
+    const requiredPicklists = input.describe.fields.filter(isRequiredPicklist);
 
     for (const record of input.records) {
       const out: Record<string, unknown> = {};
@@ -156,6 +187,20 @@ export class SchemaAligner {
         }
         out[field] = aligned;
       }
+      for (const fd of input.linked?.has(record.referenceId) ? [] : requiredPicklists) {
+        if (!leftEmpty(out[fd.name]) || (kind && !this.isHeldTo(fd.name, kind))) continue;
+        const { value, declared } = await this.valueToGive(input, fd, record, uiApiWarnings);
+        if (value === undefined || declared) continue;
+        out[fd.name] = value;
+        adjustments.push({
+          objectApiName: input.objectApiName,
+          field: fd.name,
+          referenceId: record.referenceId,
+          value: '',
+          rule: { action: 'replace', value },
+          scope: 'empty',
+        });
+      }
       alignedRecords.push(out);
     }
 
@@ -178,7 +223,9 @@ export class SchemaAligner {
    * Required-at-insert fields (createable, non-nillable, no platform
    * default) absent from every record the load writes. Reported for the
    * placeholder pattern — partial presence is left to per-record DML
-   * outcomes.
+   * outcomes, but for a field the configuration declares a default for, which
+   * each record without a value takes, and for a picklist, which has none left
+   * empty but where its list gives no value.
    */
   private detectMissingRequired(
     input: SchemaAlignObjectInput,
@@ -220,20 +267,18 @@ export class SchemaAligner {
         (_, i) => ofKind === undefined || heldToAccountKind(ofKind, writtenKinds[i]),
       );
       if (held.length === 0) continue;
-      const present = held.some((r) => {
-        const v = r[fd.name];
-        return v !== undefined && v !== null && v !== '';
-      });
-      if (!present) {
+      const isLookup = (fd.referenceTo?.length ?? 0) > 0;
+      const onAnyRecord =
+        isRequiredPicklist(fd) ||
+        (!isLookup && input.defaultFor?.(input.objectApiName, fd.name) !== undefined);
+      const lacking = held.filter((r) => leftEmpty(r[fd.name])).length;
+      if (onAnyRecord ? lacking > 0 : lacking === held.length) {
         // What a default for it must do: give each record a value of its own
         // for a field the target keeps unique, or for the object's name.
         const distinct = fd.unique ? 'unique' : fd.nameField ? 'name' : undefined;
-        const isLookup = (fd.referenceTo?.length ?? 0) > 0;
         // What a default for it must hold, as the describe types it: a
         // lookup takes a placeholder, never a default.
-        const activeValues = (fd.picklistValues ?? [])
-          .filter((value) => value.active)
-          .map((value) => value.value);
+        const activeValues = listedOf(fd);
         missing.push({
           objectApiName: input.objectApiName,
           field: fd.name,
@@ -253,7 +298,7 @@ export class SchemaAligner {
     const toFill = exclusiveFieldToFill(
       input.objectApiName,
       (name) => input.describe.fields.some((fd) => fd.name === name && fd.createable),
-      (name) => written.some((r) => r[name] !== undefined && r[name] !== null && r[name] !== ''),
+      (name) => written.some((r) => !leftEmpty(r[name])),
     );
     if (toFill !== undefined && !missing.some((m) => m.field === toFill)) {
       const fieldType = input.describe.fields.find((fd) => fd.name === toFill)?.type;
@@ -279,16 +324,13 @@ export class SchemaAligner {
   ): Promise<string> {
     const isMulti = fd.type === 'multipicklist';
     const components = isMulti ? value.split(';') : [value];
-    const listed = (fd.picklistValues ?? []).filter((p) => p.active).map((p) => p.value);
-    const recordTypeId = input.resolvedRecordTypes.get(record.referenceId);
-    /** What the record's type takes of the field, as the UI API tells it: `null` when it does not. */
-    const typeTakes = async (): Promise<string[] | null> =>
-      recordTypeId ? this.uiApiValues(input, recordTypeId, fd.name, uiApiWarnings) : null;
+    const listed = listedOf(fd);
 
     const inactiveGlobal = components.filter((c) => !listed.includes(c));
     // RecordType assignment gap — only visible through the UI API, only when the record carries a resolved RecordType.
     // A failed read is conservative: the value is kept, the warning listed.
-    const uiValues = inactiveGlobal.length > 0 ? null : await typeTakes();
+    const uiValues =
+      inactiveGlobal.length > 0 ? null : await this.typeTakes(input, fd, record, uiApiWarnings);
     const rejected =
       inactiveGlobal.length > 0
         ? inactiveGlobal
@@ -298,11 +340,8 @@ export class SchemaAligner {
     const declared = input.ruleFor(input.objectApiName, fd.name);
     let rule = declared;
     let written = this.applyRule(declared, components, rejected, isMulti);
-    if (written === '' && fd.createable && !fd.nillable && !fd.defaultedOnCreate) {
-      const ofItsType = uiValues ?? (await typeTakes());
-      const taken = ofItsType ? listed.filter((each) => ofItsType.includes(each)) : listed;
-      const byDefault = input.defaultFor?.(input.objectApiName, fd.name);
-      const replacement = taken.find((each) => each === byDefault) ?? taken[0];
+    if (written === '' && isRequired(fd)) {
+      const { value: replacement } = await this.valueToGive(input, fd, record, uiApiWarnings);
       if (replacement !== undefined) {
         rule = { action: 'replace', value: replacement };
         written = replacement;
@@ -317,6 +356,49 @@ export class SchemaAligner {
       scope: inactiveGlobal.length > 0 ? 'global' : 'record-type',
     });
     return written;
+  }
+
+  /**
+   * The value a record takes in a picklist the target requires: the default
+   * the configuration declares for the field (`declared`) when the target
+   * takes it — on its list for a restricted one, any text for another —, else
+   * the first value of the list the record's type takes. Nothing when the list
+   * gives none.
+   */
+  private async valueToGive(
+    input: SchemaAlignObjectInput,
+    fd: TargetFieldDescribe,
+    record: FrozenRecord,
+    uiApiWarnings: string[],
+  ): Promise<{ value?: string; declared: boolean }> {
+    const declared = input.defaultFor?.(input.objectApiName, fd.name);
+    if (typeof declared === 'string' && declared !== '' && fd.restrictedPicklist !== true) {
+      return { value: declared, declared: true };
+    }
+    const listed = listedOf(fd);
+    const ofItsType = await this.typeTakes(input, fd, record, uiApiWarnings);
+    const taken = ofItsType ? listed.filter((each) => ofItsType.includes(each)) : listed;
+    const byDefault = taken.find((each) => each === declared);
+    return { value: byDefault ?? taken[0], declared: byDefault !== undefined };
+  }
+
+  /** Whether an account of `kind` is held to a field: one of a person account's contact, a person's alone. */
+  private isHeldTo(field: string, kind: AccountKind): boolean {
+    return (
+      !leftOutForAccountKind(ACCOUNT, field, kind) &&
+      (!isPersonAccountField(field) || heldToAccountKind('person', kind))
+    );
+  }
+
+  /** What the type of a record takes of a field, as the UI API tells it: `null` when it does not. */
+  private async typeTakes(
+    input: SchemaAlignObjectInput,
+    fd: TargetFieldDescribe,
+    record: FrozenRecord,
+    uiApiWarnings: string[],
+  ): Promise<string[] | null> {
+    const recordTypeId = input.resolvedRecordTypes.get(record.referenceId);
+    return recordTypeId ? this.uiApiValues(input, recordTypeId, fd.name, uiApiWarnings) : null;
   }
 
   /** Cached UI API read — `null` (listed once) when the read fails. */

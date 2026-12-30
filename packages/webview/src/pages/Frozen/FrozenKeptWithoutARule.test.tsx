@@ -55,8 +55,9 @@ describe('FrozenKeptWithoutARule', () => {
     // The button says what it writes, and what a required field cleared costs.
     const hint = document.getElementById(button.getAttribute('aria-describedby') ?? '');
     expect(hint?.textContent).toBe(
-      'Writes a clear rule for each into the rules file. A required field cleared is a value ' +
-        'the load will ask for.',
+      'Writes a clear rule for each into the rules file. To a required picklist so cleared, a ' +
+        "load gives the value declared for it, else the first of the target's list; for any other " +
+        'required field, it asks a value.',
     );
   });
 

@@ -45,6 +45,30 @@ describe('FrozenPicklistValues', () => {
     expect(region.textContent).toContain('then simulate again');
   });
 
+  it('says of a picklist the target requires, left empty, the value it is given and how to choose it', () => {
+    const empty: FrozenPicklistValuesRewritten = {
+      objectApiName: 'Opportunity',
+      field: 'StageName',
+      scope: 'empty',
+      records: 2,
+      replacedWith: 'Prospecting',
+    };
+    const { container, rerender } = render(<FrozenPicklistValues rewritten={[empty]} />);
+
+    expect(screen.getByTestId('frozen-picklist-values-row').textContent).toBe(
+      'Opportunity.StageName on 2 records: left empty, given “Prospecting”',
+    );
+    expect(container.textContent).toContain(
+      'To choose the value, declare it for the field in requiredFieldDefaults',
+    );
+    // No value of theirs was refused: nothing to add to a list.
+    expect(container.textContent).not.toContain('does not take these values');
+
+    rerender(<FrozenPicklistValues rewritten={[...REWRITTEN, empty]} planned />);
+    expect(container.textContent).toContain('does not take these values');
+    expect(container.textContent).toContain('Each would get the first value of the list');
+  });
+
   it('says nothing when the target takes every value', () => {
     const { container } = render(<FrozenPicklistValues rewritten={[]} />);
     expect(container.textContent).toBe('');

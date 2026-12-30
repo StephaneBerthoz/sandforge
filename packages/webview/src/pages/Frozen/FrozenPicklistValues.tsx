@@ -21,14 +21,28 @@ const LINE_KEYS = {
     leftOut: 'frozen.picklistValues.notOfTypeLeftOut',
     replaced: 'frozen.picklistValues.notOfTypeReplaced',
   },
+  empty: {
+    leftOut: 'frozen.picklistValues.emptyFilled',
+    replaced: 'frozen.picklistValues.emptyFilled',
+  },
+} as const;
+
+/** What is said once of the lines, by what did not take the values. */
+const HINT_KEYS = {
+  refused: { done: 'frozen.picklistValues.hint', planned: 'frozen.picklistValues.plannedHint' },
+  empty: {
+    done: 'frozen.picklistValues.emptyHint',
+    planned: 'frozen.picklistValues.plannedEmptyHint',
+  },
 } as const;
 
 /**
  * The picklist values a load of a frozen dataset, or a replay of a checkpoint,
  * does not write as it read them: per field, how many records held one the
  * target's list lacks or their record type does not take, and whether they go
- * in without it or with another. The records are in, so no count of them says
- * what they lack. No value read is shown.
+ * in without it or with another; and how many held none in a picklist the
+ * target requires, with the value they are given. The records are in, so no
+ * count of them says it. No value read is shown.
  */
 export const FrozenPicklistValues: React.FC<FrozenPicklistValuesProps> = ({
   rewritten,
@@ -37,6 +51,11 @@ export const FrozenPicklistValues: React.FC<FrozenPicklistValuesProps> = ({
   const { t } = useTranslation();
   const headingId = useId();
   if (rewritten.length === 0) return null;
+  const when = planned ? 'planned' : 'done';
+  const hints = [
+    ...(rewritten.some(({ scope }) => scope !== 'empty') ? [HINT_KEYS.refused[when]] : []),
+    ...(rewritten.some(({ scope }) => scope === 'empty') ? [HINT_KEYS.empty[when]] : []),
+  ];
   return (
     <section
       aria-labelledby={headingId}
@@ -46,7 +65,9 @@ export const FrozenPicklistValues: React.FC<FrozenPicklistValuesProps> = ({
       <h4 id={headingId} className="text-xs font-medium text-text-primary">
         {t(planned ? 'frozen.picklistValues.plannedTitle' : 'frozen.picklistValues.title')}
       </h4>
-      <p>{t(planned ? 'frozen.picklistValues.plannedHint' : 'frozen.picklistValues.hint')}</p>
+      {hints.map((hint) => (
+        <p key={hint}>{t(hint)}</p>
+      ))}
       <ul className="mt-0.5 flex flex-col gap-0.5">
         {rewritten.map(({ objectApiName, field, scope, records, replacedWith }) => (
           <li

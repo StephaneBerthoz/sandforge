@@ -678,6 +678,35 @@ describe('what the replay answers', () => {
     ]);
   });
 
+  it('names the picklist values it would not write as kept, and the declared defaults it would give', () => {
+    const count = replayDryRunCount(
+      readReplayDryRun(
+        JSON.stringify({
+          ...base,
+          action: 'dryRun',
+          objects: [dryObject('Account', 3)],
+          plan: {
+            picklistValuesRewritten: [
+              {
+                objectApiName: 'Account',
+                field: 'Tier__c',
+                scope: 'empty',
+                records: 2,
+                replacedWith: 'Gold',
+              },
+            ],
+            requiredDefaults: [{ objectApiName: 'Account', field: 'Site', affectedRecords: 1 }],
+          },
+        }),
+      ),
+    );
+
+    expect(count.notes).toEqual([
+      'a picklist the target requires — Account.Tier__c: 2 record(s), left empty, written with "Gold"',
+      'declared in requiredFieldDefaults — default for Account.Site: 1 record(s)',
+    ]);
+  });
+
   it('refuses a dry run that creates nothing, says nothing, or is refused, in the replay’s own words and codes', () => {
     const read = (over: Record<string, unknown>) =>
       replayDryRunCount(readReplayDryRun(JSON.stringify({ ...base, action: 'dryRun', ...over })));
