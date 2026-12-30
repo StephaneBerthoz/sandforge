@@ -42,6 +42,8 @@ const quoted = (word: string): string => (/^[\w./:@-]+$/.test(word) ? word : `"$
 export class AutopilotSecondRun {
   private storagePath: string | undefined;
   private store: SyncRunCreations | undefined;
+  /** The runs whose file was told how they ended. */
+  private readonly ended = new WeakSet<AutopilotRunKeeper>();
 
   /** Told of a run whose file the bound dropped though the org still holds records of it; the log is, whoever else is. */
   onDropped?: (dropped: AutopilotRunDropped) => void;
@@ -127,17 +129,28 @@ export class AutopilotSecondRun {
     return kept;
   }
 
-  /** The end of a run, told its file; one that could not all be kept is said in the log. */
+  /**
+   * The end of a run, told its file; one that could not all be kept is said
+   * in the log. Told once, however many ways the run ends by.
+   *
+   * @returns The line that deletes what the run created in the org it was
+   *   given; none when its file does not hold it.
+   */
   async end(
     kept: AutopilotRunKeeper | undefined,
     ending: Parameters<AutopilotRunKeeper['end']>[0],
-  ): Promise<void> {
-    const unkept = await kept?.end(ending);
-    if (kept && unkept !== undefined) {
-      this.deps.log(
-        `[WARN] autopilot:execute: what the run created could not be kept in ${kept.file} (${unkept}): ` +
-          'the next run between these orgs will not be told of it',
-      );
+    targetOrgId?: string,
+  ): Promise<string | undefined> {
+    if (!kept || this.ended.has(kept)) return undefined;
+    this.ended.add(kept);
+    const unkept = await kept.end(ending);
+    if (unkept === undefined) {
+      return targetOrgId === undefined ? undefined : this.takeBackLine(kept.file, targetOrgId);
     }
+    this.deps.log(
+      `[WARN] autopilot:execute: what the run created could not be kept in ${kept.file} (${unkept}): ` +
+        'the next run between these orgs will not be told of it',
+    );
+    return undefined;
   }
 }

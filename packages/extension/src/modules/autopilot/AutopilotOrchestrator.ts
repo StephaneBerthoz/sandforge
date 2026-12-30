@@ -583,9 +583,10 @@ export class AutopilotOrchestrator {
       offFailed();
       offWaves();
     }
-    // Deliberately after the try, not inside it: a crashed execution rethrows,
-    // and neither the completion event nor the grappe:completed below may fire
-    // for a run that never finished.
+    // Deliberately after the try, not inside it: neither the completion event
+    // nor the grappe:completed below may fire for a run that never finished,
+    // whether it threw or came back with what it wrote before it died.
+    if (result.fatalError !== undefined) return result;
     this.emitEvent({ type: 'execution-completed', timestamp: new Date().toISOString() });
 
     if (grappeActive) {

@@ -373,6 +373,17 @@ export interface AutopilotCompleted extends BaseMessage {
   payload: {
     /** How the run ended, as the audit trail and the command line say it. */
     status: AutopilotRunStatus;
+    /**
+     * What cut the run once it had written, in the org's words: a failure,
+     * whose counts say what is in the target. Absent of a run that went to
+     * its end, or was stopped.
+     */
+    diedWith?: string;
+    /**
+     * The command line that deletes the records the run created, for a
+     * terminal. Absent when it created none, or when they could not be kept.
+     */
+    takeBack?: string;
     totalRecords: number;
     totalSuccessCount: number;
     totalFailureCount: number;
@@ -384,10 +395,10 @@ export interface AutopilotCompleted extends BaseMessage {
      * counted, and nothing was written after it.
      */
     stopped?: boolean;
-    /** The objects of a stopped run it did not write whole, in plan order. */
+    /** The objects a run stopped, or cut by {@link diedWith}, did not write whole, in plan order. */
     notWritten?: string[];
     /**
-     * Per object of a stopped run, in plan order, the records it wrote and
+     * Per object of such a run, in plan order, the records it wrote and
      * left unfinished: what the user has to fix. Absent when there are none.
      */
     leftByStop?: AutopilotStopLeftover[];

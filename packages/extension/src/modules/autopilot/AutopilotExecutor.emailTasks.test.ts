@@ -260,6 +260,38 @@ describe('AutopilotExecutor — the tasks of an email tied to its contacts', () 
     expect(autopilotRunStatus(result)).toBe('partial');
   });
 
+  it('counts what is in the target when the org refuses the call of the emails that waited for their tasks', async () => {
+    // Thrown on, the refusal took the counts of every object with it.
+    const target = new EmailTarget();
+    const insert: InsertFn = async (objectApiName, records) => {
+      if (objectApiName === 'EmailMessage') throw new Error('LIMIT_EXCEEDED: too many requests');
+      return target.insert(
+        objectApiName,
+        records.map(({ Id: _id, ...fields }) => fields),
+      );
+    };
+
+    const { result } = await copy({
+      rows: withoutItsRecipients(),
+      objects: ['Case', 'Contact', 'EmailMessage', 'Task'],
+      target,
+      deps: { insert },
+    });
+
+    const written = Object.fromEntries(
+      Object.entries(result.objectOutcomes ?? {}).map(([name, outcome]) => [name, outcome.written]),
+    );
+    expect(written).toEqual({ Case: 1, Contact: 2, EmailMessage: 0, Task: 2 });
+    expect(result.totalSuccess).toBe(5);
+    expect(result.objectOutcomes?.['EmailMessage']?.threw).toBe(
+      'LIMIT_EXCEEDED: too many requests',
+    );
+    expect(result.failedObjects).toEqual(['EmailMessage']);
+    expect(result.completedObjects).not.toContain('EmailMessage');
+    expect(result.nodeErrors?.['EmailMessage']).toBe('LIMIT_EXCEEDED: too many requests');
+    expect(autopilotRunStatus(result)).toBe('partial');
+  });
+
   it('keeps the tasks of an email whose relations could not be read', async () => {
     const { target } = await copy({
       deps: {

@@ -633,7 +633,8 @@ export interface ExecutionResult {
   /**
    * The objects the stop cut short or kept from the target whole, each with
    * what it wrote and what it never sent in {@link objectOutcomes}. Neither
-   * completed nor failed.
+   * completed nor failed. Those a run that died never reached, too
+   * ({@link fatalError}).
    */
   stoppedObjects?: string[];
   /**
@@ -682,9 +683,9 @@ export interface ExecutionResult {
   /** Records of a fitted plan that stayed out with a record the fit cut: see `ObjectOutcome`. */
   cutSinceFit?: number;
   /**
-   * Message the run died with. Set only when execution crashed, in which case
-   * the counters above are partial and the executor rethrows instead of
-   * returning this result.
+   * Message the run died with once it had written: the counters above say
+   * what is in the target, and the run is a failure whatever they say. One
+   * that died before its first record went in throws instead.
    */
   fatalError?: string;
 }
@@ -2059,6 +2060,29 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       }),
     );
 
+    const lookups: Record<string, LookupOutcome> = {};
+    /** The objects of the waves the run did not get to: none of them written. */
+    const leaveUnreached = (): void => {
+      const reached = new Set([
+        ...result.completedObjects,
+        ...result.failedObjects,
+        ...result.skippedObjects,
+        ...stoppedObjects,
+      ]);
+      for (const objectApiName of plan.waves.flatMap((wave) => wave.objects)) {
+        if (reached.has(objectApiName)) continue;
+        const totalRecords = recordCounts.get(objectApiName) ?? 0;
+        stoppedObjects.push(objectApiName);
+        objectOutcomes[objectApiName] = {
+          written: 0,
+          linked: 0,
+          failed: 0,
+          refusals: [],
+          ...(totalRecords > 0 ? { notSent: totalRecords } : {}),
+        };
+      }
+    };
+
     /** Write one object of a wave and, after the tasks, the emails that waited for them. */
     const writeNode = async (objectApiName: string): Promise<void> => {
       await writeObject(objectApiName);
@@ -2244,7 +2268,6 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         });
         await this.oneLineTexts.readAhead();
       }
-      const lookups: Record<string, LookupOutcome> = {};
 
       for (const wave of plan.waves) {
         await this.writeWave(wave.objects, edges, writeNode);
@@ -2266,25 +2289,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       }
 
       if (this.stopped()) {
-        // The objects of the waves the stop kept the run from: none written.
-        const reached = new Set([
-          ...result.completedObjects,
-          ...result.failedObjects,
-          ...result.skippedObjects,
-          ...stoppedObjects,
-        ]);
-        for (const objectApiName of plan.waves.flatMap((wave) => wave.objects)) {
-          if (reached.has(objectApiName)) continue;
-          const totalRecords = recordCounts.get(objectApiName) ?? 0;
-          stoppedObjects.push(objectApiName);
-          objectOutcomes[objectApiName] = {
-            written: 0,
-            linked: 0,
-            failed: 0,
-            refusals: [],
-            ...(totalRecords > 0 ? { notSent: totalRecords } : {}),
-          };
-        }
+        leaveUnreached();
         this.sayTheStop(result, stoppedObjects, objectOutcomes);
         // What is still owed at a record the run refused or did not write is
         // no doing of the stop: said as a run that ends says it.
@@ -2349,9 +2354,20 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           error: result.fatalError,
         }),
       );
-      // Rethrow: returning hands the caller partial counters indistinguishable
-      // from a finished run, which is how a crash reaches the user as a success.
-      throw err;
+      // Nothing went in: why it died is all there is to say, and no caller can
+      // take it for a run that ended.
+      if (result.totalSuccess === 0 && this.lostInserts.size === 0) throw err;
+      // Something did. Thrown on, the error took with it what each object
+      // wrote, and nobody was told of the records left in the target.
+      leaveUnreached();
+      this.countEmailsTheStopHeld(result, stoppedObjects, objectOutcomes);
+      this.countWhatTheStopLeft(stoppedObjects, objectOutcomes);
+      if (stoppedObjects.length > 0) result.stoppedObjects = stoppedObjects;
+      if (Object.keys(lookups).length > 0) result.lookups = lookups;
+      await this.afterTheWrites(objectOutcomes);
+      this.reportAnonymized(result);
+      this.reportCalls(result);
+      return result;
     } finally {
       signal?.removeEventListener('abort', letThePauseGo);
       // A run that died gives the lease back too, before its caller does.
@@ -4013,19 +4029,27 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     const emails = this.emailsAfterTheirTask.splice(0, this.emailsAfterTheirTask.length);
     if (emails.length === 0) return;
     const state = emptyObjectState();
-    for (let i = 0; i < emails.length; i += this.batchSize) {
-      if (await this.checkPause()) {
-        // Stopped before these went: out of the queue and never sent, they
-        // are counted as the stop's once the run ends.
-        this.emailsHeldAndNotSent += emails.length - i;
-        break;
+    let threw: string | undefined;
+    try {
+      for (let i = 0; i < emails.length; i += this.batchSize) {
+        if (await this.checkPause()) {
+          // Stopped before these went: out of the queue and never sent, they
+          // are counted as the stop's once the run ends.
+          this.emailsHeldAndNotSent += emails.length - i;
+          break;
+        }
+        await this.writeBatch(
+          EMAIL_MESSAGE as ApiName,
+          emails.slice(i, i + this.batchSize),
+          edges,
+          state,
+        );
       }
-      await this.writeBatch(
-        EMAIL_MESSAGE as ApiName,
-        emails.slice(i, i + this.batchSize),
-        edges,
-        state,
-      );
+    } catch (err: unknown) {
+      // The email node fails with what threw, as any other does
+      // (`executeObject`): thrown on, a call the org refused whole ended the
+      // run without a word of the records of every object already written.
+      threw = extractErrorMessage(err);
     }
     this.emailsHeldAndNotSent += state.notSentOfABatch;
     result.apiCallsUsed = (result.apiCallsUsed ?? 0) + state.apiCallsUsed;
@@ -4053,8 +4077,32 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         ? { leftToDefault: [...defaulted].map(([field, count]) => ({ field, count })) }
         : {}),
       ...this.picklists.outcomeOf(EMAIL_MESSAGE),
+      ...(threw !== undefined ? { threw } : {}),
     };
     outcomes[EMAIL_MESSAGE] = outcome;
+    // Now, or as the first of its emails went in.
+    if (outcome.threw !== undefined) {
+      this.notWritten.set(EMAIL_MESSAGE, 'failed');
+      const done = result.completedObjects.indexOf(EMAIL_MESSAGE);
+      if (done >= 0) result.completedObjects.splice(done, 1);
+      if (!result.failedObjects.includes(EMAIL_MESSAGE)) result.failedObjects.push(EMAIL_MESSAGE);
+      const errors = [threw ?? outcome.threw];
+      if (result.nodeErrors) result.nodeErrors[EMAIL_MESSAGE] ??= errors[0];
+      this.emit(
+        'node-failed',
+        this.makeEvent({
+          type: 'node-failed' as const,
+          timestamp: '',
+          objectApiName: EMAIL_MESSAGE as ApiName,
+          errors,
+          partialSuccessCount: outcome.written,
+          failureCount: outcome.failed,
+          linkedCount: outcome.linked,
+          refusals: outcome.refusals,
+        }),
+      );
+      return;
+    }
     if (outcome.written + outcome.linked > 0 && result.failedObjects.includes(EMAIL_MESSAGE)) {
       result.failedObjects.splice(result.failedObjects.indexOf(EMAIL_MESSAGE), 1);
       delete result.nodeErrors?.[EMAIL_MESSAGE];

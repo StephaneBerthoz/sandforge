@@ -192,6 +192,31 @@ describe('AutopilotHandler, a second run between the same two orgs', () => {
     expect(executePlan).toHaveBeenCalledTimes(1);
   });
 
+  it('gives, once the run has ended, the line that deletes what it created', async () => {
+    await run('first');
+
+    expect(answered('autopilot:completed', 'run-first')?.['takeBack']).toMatch(
+      /^npx sandforge sync --remove "[^"]*run-first\.ndjson" --target "My DEV" --preview$/,
+    );
+  });
+
+  it('gives no such line of a run that created nothing', async () => {
+    executePlan.mockResolvedValueOnce({
+      totalSuccess: 0,
+      totalFailure: 3,
+      totalSkipped: 0,
+      elapsedMs: 1,
+      completedObjects: [],
+      failedObjects: ['Account', 'Contact'],
+      skippedObjects: [],
+      objectOutcomes: {},
+    });
+    await run('first');
+
+    expect(answered('autopilot:completed', 'run-first')).toBeDefined();
+    expect(answered('autopilot:completed', 'run-first')).not.toHaveProperty('takeBack');
+  });
+
   it('goes on once confirmed, and asks nothing once the copies are gone from the target', async () => {
     await run('first');
     await run('second');

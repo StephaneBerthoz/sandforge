@@ -2331,8 +2331,15 @@ export class AutopilotHandler implements DomainHandler {
         result.objectOutcomes,
       );
 
+      // Its file told of the end first: the line that deletes from it is said.
+      const line = await this.again.end(kept, ending, operation.targetOrgId);
+      const takeBack = wrote ? line : undefined;
+
       const response = buildResponse(this.deps, msg, 'autopilot:completed', {
         status,
+        // What a run that died was cut by: what it wrote is in the target.
+        ...(result.fatalError !== undefined ? { diedWith: result.fatalError } : {}),
+        ...(takeBack !== undefined ? { takeBack } : {}),
         totalRecords: result.totalSuccess + result.totalFailure + result.totalSkipped,
         totalSuccessCount: result.totalSuccess,
         totalFailureCount: result.totalFailure,
@@ -2355,9 +2362,9 @@ export class AutopilotHandler implements DomainHandler {
         ...directRelationsOfRun(result),
         ...linkedWithoutOfRun(result),
         ...(statusesGivenShort.length > 0 ? { statusesGivenShort } : {}),
-        ...(result.stopped
+        ...(result.stopped || result.fatalError !== undefined
           ? {
-              stopped: true,
+              ...(result.stopped ? { stopped: true } : {}),
               notWritten: result.stoppedObjects ?? [],
               ...(leftByStop.length > 0 ? { leftByStop } : {}),
               ...(emailsHeldForTheirTask > 0 ? { emailsHeldForTheirTask } : {}),

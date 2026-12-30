@@ -160,6 +160,56 @@ describe('AutopilotHandler — execution failures', () => {
     ).toContain('INVALID_SESSION_ID: session expired');
   });
 
+  it('answers a run that died once it had written with what is in the target, and what it did not reach', async () => {
+    const orchestrator = createMockOrchestrator(
+      vi.fn().mockResolvedValue({
+        totalSuccess: 4,
+        totalFailure: 0,
+        totalSkipped: 0,
+        elapsedMs: 12,
+        completedObjects: ['Account'],
+        failedObjects: [],
+        skippedObjects: [],
+        stoppedObjects: ['Contact'],
+        objectOutcomes: {
+          Account: { written: 4, linked: 0, failed: 0, refusals: [], statusesNotGivenBack: 1 },
+          Contact: { written: 0, linked: 0, failed: 0, refusals: [], notSent: 9 },
+        },
+        fatalError: 'LIMIT_EXCEEDED: too many requests',
+      }),
+    );
+    vi.mocked(orchestrator.generatePlan).mockReturnValue({
+      ...PLAN,
+      waves: [...PLAN.waves, { order: 1, objects: ['Contact'], dependsOn: [0] }],
+    } as never);
+    await scanAndPlan(orchestrator);
+
+    await handler.handle(executeMsg());
+
+    const posted = postedMessages(deps);
+    expect(posted.filter((m) => m.type === 'autopilot:error')).toEqual([]);
+    expect(posted.find((m) => m.type === 'autopilot:completed')?.payload).toMatchObject({
+      status: 'failure',
+      totalSuccessCount: 4,
+      diedWith: 'LIMIT_EXCEEDED: too many requests',
+      notWritten: ['Contact'],
+      leftByStop: [{ objectApiName: 'Account', statusesNotGivenBack: 1 }],
+    });
+    expect(posted.find((m) => m.type === 'autopilot:completed')?.payload).not.toHaveProperty(
+      'stopped',
+    );
+    const last = new Map(
+      posted
+        .filter((m) => m.type === 'autopilot:node-progress')
+        .map((m) => m.payload as { objectName: string; status: string; recordCount?: number })
+        .map((node) => [node.objectName, [node.status, node.recordCount]]),
+    );
+    expect(Object.fromEntries(last)).toEqual({
+      Account: ['completed', 4],
+      Contact: ['stopped', 0],
+    });
+  });
+
   it('reports the failing node with the error the executor recorded', async () => {
     const orchestrator = createMockOrchestrator(
       vi.fn().mockResolvedValue({

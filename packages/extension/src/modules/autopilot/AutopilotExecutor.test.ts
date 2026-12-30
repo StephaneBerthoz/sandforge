@@ -542,6 +542,47 @@ describe('AutopilotExecutor', () => {
     expect(failedEvents[0].error).toContain('record counts unavailable');
     expect(completedEvents).toEqual([]);
   });
+
+  it('says what is in the target, object by object, of a run that dies once it wrote', async () => {
+    // The first wave went in, then the run died outside any object's own
+    // guard: thrown on, the error took the counts of the first wave with it.
+    const deps = makeDeps({
+      query: vi.fn<QueryFn>(async () => [{ Id: 'src1', Name: 'Acme' }]),
+      insert: vi.fn<InsertFn>(async () => written('tgt1')),
+    });
+    const dying = new AutopilotExecutor(deps);
+    const died: AutopilotExecutionFailedEvent[] = [];
+    dying.on('execution-failed', (event) => died.push(event));
+    const recordCounts = new Map([
+      ['Account', 1],
+      ['Contact', 4],
+      ['Case', 7],
+    ]);
+    const counted = recordCounts.get.bind(recordCounts);
+    let asked = 0;
+    recordCounts.get = (name) => {
+      if (name === 'Contact' && ++asked === 1) throw new Error('LIMIT_EXCEEDED: too many requests');
+      return counted(name);
+    };
+    const plan = makePlan([
+      { order: 0, objects: ['Account'], dependsOn: [] },
+      { order: 1, objects: ['Contact'], dependsOn: [0] },
+      { order: 2, objects: ['Case'], dependsOn: [1] },
+    ]);
+
+    const result = await dying.execute(plan, [], [], recordCounts);
+
+    expect(result.fatalError).toBe('LIMIT_EXCEEDED: too many requests');
+    expect(result.totalSuccess).toBe(1);
+    expect(result.objectOutcomes?.['Account']).toMatchObject({ written: 1 });
+    expect(result.stoppedObjects).toEqual(['Contact', 'Case']);
+    expect(result.objectOutcomes?.['Contact']).toMatchObject({ written: 0, notSent: 4 });
+    expect(result.objectOutcomes?.['Case']).toMatchObject({ written: 0, notSent: 7 });
+    // No one asked it to stop.
+    expect(result.stopped).toBeUndefined();
+    expect(autopilotRunStatus(result)).toBe('failure');
+    expect(died).toHaveLength(1);
+  });
 });
 
 describe('AutopilotExecutor — what the target will take', () => {
