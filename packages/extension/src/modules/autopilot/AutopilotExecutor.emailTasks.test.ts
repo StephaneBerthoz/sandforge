@@ -11,7 +11,14 @@ import type { SmartAnonymizer } from './SmartAnonymizer.js';
 import { autopilotRunStatus } from './autopilotRunStatus.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { EmailTarget } from '../../test/emailTarget.js';
-import { TASK_OF_KIM, tasksHeld, tiedEmail, withoutItsRecipients } from '../../test/tiedEmail.js';
+import {
+  TASK_OF_KIM,
+  tasksHeld,
+  tiedEmail,
+  withoutItsRecipients,
+  KIM,
+  LEE,
+} from '../../test/tiedEmail.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -176,6 +183,36 @@ describe('AutopilotExecutor — the tasks of an email tied to its contacts', () 
     expect(result.lookups?.['EmailMessage']).toBeUndefined();
     expect(autopilotRunStatus(result)).toBe('success');
   });
+
+  it.each<[string, string[], boolean]>([
+    ['refused, the target holding none of their ids', [], false],
+    ['refused, the target holding its own under their ids', [KIM, LEE], false],
+    ['lost with their call, the target holding its own under their ids', [KIM, LEE], true],
+  ])(
+    'has an email name its task when the contacts it is tied to were %s',
+    async (_, held, breaks) => {
+      const rows = tiedEmail();
+      rows['Task'] = [{ ...rows['Task'][0], WhoId: null }];
+      const target = new EmailTarget();
+      target.tables['Contact'].push(...held.map((Id) => ({ Id, LastName: 'Other' })));
+      const insert: InsertFn = async (objectApiName, records) => {
+        if (objectApiName !== 'Contact') {
+          return target.insert(
+            objectApiName,
+            records.map(({ Id: _id, ...fields }) => fields),
+          );
+        }
+        if (breaks) throw new Error('MALFORMED_QUERY: unexpected token');
+        return records.map(() => ({ id: '', success: false, errors: ['DUPLICATES_DETECTED: no'] }));
+      };
+
+      const { result } = await copy({ rows, target, deps: { insert } });
+
+      expect(target.sent['EmailMessage'][0]['ActivityId']).toBe(target.tables['Task'][0]['Id']);
+      expect(target.tied()).toEqual([]);
+      expect(result.lookups?.['EmailMessage']).toBeUndefined();
+    },
+  );
 
   it('sends the tasks of an email whose relations the target refused, and says the email has none', async () => {
     const target = new EmailTarget();

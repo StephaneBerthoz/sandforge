@@ -143,7 +143,9 @@ export async function relationsOfEmails(
  * The emails these relations are to tie to a contact, a lead or a user, by the
  * id a relation names its email under: one whose person has a copy, or is held
  * by the target under the source's id, as the relation is tied when it goes
- * (`untiedRelations`).
+ * (`untiedRelations`). A person the run read and did not write is neither,
+ * whatever the target holds under that id: the relation is tied to nobody, and
+ * the email taken for tied went in without its task, which it never named.
  *
  * One of a user alone is among them: whether Salesforce writes its task again
  * is not known, and a task written before would be lost if it does. One that
@@ -151,7 +153,8 @@ export async function relationsOfEmails(
  * none of them, and keeps the task it names.
  *
  * @param copyOf - The target's record of an id of the source, once written.
- * @param tiesTo - Whether an id is of a record an email can be tied to.
+ * @param tiesTo - Whether an id is of a record the run's relations can tie an
+ *   email to: false of one it read and did not write.
  * @param emailOf - An email as it goes in, by the id a relation names it under.
  */
 export async function emailsToTie(

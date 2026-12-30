@@ -12,7 +12,15 @@ import { SeedCloneHandler } from './SeedCloneHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { EmailTarget } from '../../test/emailTarget.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
-import { TASK_OF_KIM, tasksHeld, tiedEmail, withoutItsRecipients, KIM, TYPED } from '../../test/tiedEmail.js';
+import {
+  TASK_OF_KIM,
+  tasksHeld,
+  tiedEmail,
+  withoutItsRecipients,
+  KIM,
+  TYPED,
+  LEE,
+} from '../../test/tiedEmail.js';
 import {
   nodeSeedRunCreations,
   type SeedRunCreations,
@@ -366,5 +374,27 @@ describe('SeedCloneHandler — the tasks of an email tied to its contacts', () =
         lookupsLeftEmpty: [{ field: 'WhatId', records: 1, why: 'notWritten' }],
       });
     });
+
+    it.each<[string, string[]]>([
+      ['holds none of their ids', []],
+      ['holds its own under their ids', [KIM, LEE]],
+    ])(
+      'has the email on a case name its task when its contacts were refused, where the target %s',
+      async (_, held) => {
+        // Taken for one to be tied to the target's own, the email went in
+        // before its task and never named it, its relations left untied.
+        refuses('Contact', ...held.map((Id) => ({ Id, LastName: 'Other' })));
+
+        const result = await clone();
+
+        expect(target.order).toEqual(['Case', 'Task', 'EmailMessage']);
+        const [named] = target.tables['Task'];
+        expect(target.sent['EmailMessage']).toEqual([
+          expect.objectContaining({ ActivityId: named['Id'] }),
+        ]);
+        expect(target.tied()).toEqual([]);
+        expect(result.secondPass).toBeUndefined();
+      },
+    );
   });
 });

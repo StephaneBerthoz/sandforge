@@ -98,6 +98,7 @@ function writing(
       pages ? [] : Object.entries(tables).map(([name, records]) => [name, { records }]),
     ),
     remapper,
+    idsRead: new Set(Object.values(tables).flatMap((rows) => rows.map(({ Id }) => String(Id)))),
     simulated: null,
   };
   const source = vi.fn(async (soql: string) => selectRows(tables, soql));

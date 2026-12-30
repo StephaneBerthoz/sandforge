@@ -121,7 +121,7 @@ import {
   untiedRelations,
   type SettledRelations,
 } from '../../core/common/emailRelations.js';
-import { EMAIL_TASK_FIELD, relationsOfEmails } from '../../core/common/emailTasks.js';
+import { EMAIL_TASK_FIELD, isTiedTo, relationsOfEmails } from '../../core/common/emailTasks.js';
 import { EmailTaskLinks, type EmailTasksLinked } from '../../core/common/emailTaskLinks.js';
 import {
   ACTIVITY_OF_RELATION,
@@ -2140,6 +2140,7 @@ export class SeedCloneHandler implements DomainHandler {
             ),
           (id) => globalIdMap.get(id),
           readTarget,
+          (id) => isTiedTo(id) && !parents.unwritten(id),
         );
       };
 

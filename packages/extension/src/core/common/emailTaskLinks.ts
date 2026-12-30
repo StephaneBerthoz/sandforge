@@ -321,6 +321,7 @@ export class EmailTaskLinks {
    * @param emails - Each by what the run names it (`Id`), with the addresses
    *   it goes in with.
    * @param relations - The relations the source holds of those emails.
+   * @param tiesTo - As for `emailsToTie`.
    */
   async tiedAmong(
     emails: Iterable<Row>,

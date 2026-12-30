@@ -308,6 +308,30 @@ describe('SyncOrchestrator — the tasks of an email', () => {
     expect(result.status).toBe('success');
   });
 
+  it.each<[string, string[]]>([
+    ['holds none of their ids', []],
+    ['holds its own under their ids', [KIM, LEE]],
+  ])(
+    'writes the task of an email before it when its contacts were refused, where the target %s',
+    async (_, held) => {
+      const target = new EmailTarget();
+      target.tables['Contact'].push(...held.map((Id) => ({ Id, LastName: 'Other' })));
+      const insert = target.insert.bind(target);
+      target.insert = (object, records) =>
+        object === 'Contact'
+          ? records.map(() => ({ id: '', success: false, errors: ['DUPLICATES_DETECTED: no'] }))
+          : insert(object, records);
+      const rows = tiedEmail();
+      rows['Task'] = [{ ...rows['Task'][0], WhoId: null }];
+
+      await orchestrator(target, rows).execute(config());
+
+      expect(target.order).toEqual(['Case', 'Task', 'EmailMessage']);
+      expect(target.tables['EmailMessage'][0]['ActivityId']).toBe(target.tables['Task'][0]['Id']);
+      expect(target.tied()).toEqual([]);
+    },
+  );
+
   it('links the task of an email on an account to the one Salesforce writes with it', async () => {
     const target = new EmailTarget();
     const rows = tiedEmail();

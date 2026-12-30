@@ -168,12 +168,15 @@ export class SyncEmailTasks {
    * which have no copy yet.
    *
    * @param reads.relations - The relations the source holds of emails, under a filter.
+   * @param reads.notWritten - Whether the run holds back what names a record of
+   *   the source, which it could not write.
    */
   async emailsRead<P extends PreparedRows>(
     prepared: P,
     reads: {
       copyOf: (id: string) => string | undefined;
       relations: (emails: string[], where?: string) => Promise<Row[]>;
+      notWritten?: (id: string) => boolean;
       target?: SoqlQuery;
     },
   ): Promise<{ prepared: P; first: string[] }> {
@@ -188,6 +191,7 @@ export class SyncEmailTasks {
           (emails) => reads.relations(emails, relations.where),
           reads.copyOf,
           reads.target,
+          (id) => isTiedTo(id) && reads.notWritten?.(id) !== true,
         )
       : new Set<string>();
     const first = new Set<string>();

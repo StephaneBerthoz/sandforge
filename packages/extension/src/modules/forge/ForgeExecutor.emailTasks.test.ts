@@ -425,6 +425,35 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     ]);
   });
 
+  it.each<[string, Partial<ExecuteOptions>, string[]]>([
+    ['from its case, the target holding none of their ids', {}, []],
+    ['from its case, the target holding its own under their ids', {}, [KIM, LEE]],
+    ['of whole tables, the target holding none', { stream: { everything: true } }, []],
+    ['of whole tables, the target holding its own', { stream: { everything: true } }, [KIM, LEE]],
+  ])(
+    'go in before the email, which names one, when its contacts were refused: a clone %s',
+    async (_, options, held) => {
+      // Taken for one to be tied to the target's own, the email went in before
+      // its task and never named it, its relations left untied.
+      const target = new EmailTarget();
+      target.tables['Contact'].push(...held.map((Id) => ({ Id, LastName: 'Other' })));
+      const insert = target.insert.bind(target);
+      target.insert = (object, rows) =>
+        object === 'Contact'
+          ? rows.map(() => ({ id: '', success: false, errors: ['DUPLICATES_DETECTED: Use one'] }))
+          : insert(object, rows);
+
+      const { summary } = await run({ target, options });
+
+      expect(target.order).toEqual(['Case', 'Task', 'EmailMessage']);
+      expect(target.sent['EmailMessage']).toEqual([
+        expect.objectContaining({ ActivityId: summary.remapTable[TASK_OF_KIM] }),
+      ]);
+      expect(target.tied()).toEqual([]);
+      expect(saidOf(summary)).not.toContain('ActivityId');
+    },
+  );
+
   describe('its email tied to a user alone', () => {
     const AGENT = '005SRC000000001AAA';
     const tables = (): Record<string, FakeRow[]> => {

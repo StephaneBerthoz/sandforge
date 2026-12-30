@@ -7229,6 +7229,8 @@ export class SyncOrchestrator {
         await this.tiePersonContacts(contacts, links, simulated);
         return relations;
       },
+      notWritten: (id) =>
+        links.refusedObjectOf(id) !== undefined || links.personContactHeld(id)?.named !== undefined,
       ...(query
         ? { target: async (soql: string) => (await query(soql)) as Record<string, unknown>[] }
         : {}),

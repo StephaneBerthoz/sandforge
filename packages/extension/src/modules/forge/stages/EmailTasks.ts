@@ -19,6 +19,7 @@ import {
   emailsToTie,
   isAWho,
   isEmailTask,
+  isTiedTo,
   relationsOfEmails,
   unlistedAmong,
   type EmailTasksGiven,
@@ -73,6 +74,8 @@ export interface EmailsOfTheRun {
   readonly readsEverythingFirst: boolean;
   readonly preread: ReadonlyMap<string, { readonly records: ReadonlyArray<Row> }>;
   readonly remapper: IdRemapper;
+  /** The source ids the run read. */
+  readonly idsRead: { has(id: string): boolean };
   /** The target's users the run gives its records to, when it looks for them. */
   readonly sameOwners?: {
     learn(ids: Iterable<string>): Promise<void>;
@@ -260,7 +263,8 @@ export class EmailTasks {
         relations,
         (id) => run.remapper.get(id) ?? userOf(id),
         this.ask.target,
-        undefined,
+        // One the run read has had its turn, before the emails: it is not in.
+        (id) => isTiedTo(id) && !(run.idsRead.has(id) && run.remapper.get(id) === undefined),
         (id) => lists.get(id),
       );
       const unlisted = unlistedAmong(relations, tied, (id) => lists.get(id));

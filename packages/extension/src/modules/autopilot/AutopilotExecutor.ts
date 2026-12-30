@@ -160,7 +160,12 @@ import {
   untiedRelations,
   emailRelationUntied,
 } from '../../core/common/emailRelations.js';
-import { EMAIL_TASK_FIELD, relationsOfEmails } from '../../core/common/emailTasks.js';
+import {
+  EMAIL_TASK_FIELD,
+  relationsOfEmails,
+  isAWho,
+  isTiedTo,
+} from '../../core/common/emailTasks.js';
 import { EmailTaskLinks } from '../../core/common/emailTaskLinks.js';
 import {
   RECORD_TYPE_UNAVAILABLE,
@@ -3857,15 +3862,27 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         state.apiCallsUsed++;
         return query(soql);
       };
+    const copyOf = (id: string): string | undefined =>
+      remapper.getTargetId(CONTACT, id) ?? remapper.getTargetId('Lead' as ApiName, id);
     return this.emailTasks.tiedAmong(
       rows,
       async (emails) => {
         if (!querySource) throw new Error('the run asks its source nothing');
         return relationsOfEmails(counted(querySource), emails);
       },
-      (id) => remapper.getTargetId(CONTACT, id) ?? remapper.getTargetId('Lead' as ApiName, id),
+      copyOf,
       queryTarget && counted(queryTarget),
+      (id) => isTiedTo(id) && (copyOf(id) !== undefined || !this.holdsBackWhatNames(id)),
     );
+  }
+
+  /**
+   * Whether an id is of a contact or a lead the run set out to write and did
+   * not: a relation that names one is held back (`holdBehindRefusedParents`).
+   */
+  private holdsBackWhatNames(id: string): boolean {
+    if (this.refusedRecords.has(idKey(id))) return true;
+    return isAWho(id) && this.notWrittenOf(id.startsWith('003') ? CONTACT : 'Lead') !== undefined;
   }
 
   /**
