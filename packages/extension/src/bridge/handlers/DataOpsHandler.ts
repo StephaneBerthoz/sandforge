@@ -59,6 +59,13 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { articleReads } from '../../core/common/articleReads.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
+import { changedSinceSentence, keptWith } from '../../modules/dataops/changedSinceSnapshot.js';
+import {
+  changedInSlice,
+  changesOfAMasking,
+  sliceStoppedIn,
+} from '../../modules/dataops/changesOfAMasking.js';
+import { latestGivenBack } from '../../modules/dataops/keptSince.js';
 import {
   AUTO_PERSONAL_TEMPLATE,
   automaticObjectsOf,
@@ -3889,6 +3896,7 @@ export class DataOpsHandler implements DomainHandler {
       // Stopped, it read fewer rows than the backup holds: nothing is missing.
       const short = shortObjectsOf(backupMeta.objects, cancelled ? undefined : rowsRead);
       const shortfall = shortfallSentence(short);
+      const changedSince = cancelled ? undefined : await this.kept.changedSince(parts);
       const ranMessage =
         (cancelled
           ? `Rollback cancelled: ${fromTheBin.words(totalRestored, 'records ')} before the cancel; ` +
@@ -3903,6 +3911,7 @@ export class DataOpsHandler implements DomainHandler {
               : `Rollback completed: ${fromTheBin.words(totalRestored, 'records ')}`) +
         notHeld.sentence() +
         notTaken.sentence() +
+        latestGivenBack(changedSince ?? { latest: 0 }) +
         (totalUnchanged > 0
           ? `; ${totalUnchanged} already held the backup's values${leftAsHeld.inWhichFields()} ` +
             `and were not written${fromTheBin.unwrittenWords()}`
@@ -3937,7 +3946,7 @@ export class DataOpsHandler implements DomainHandler {
         ...notLookedFor,
         leftMasked
           ? leftMaskedSentence(leftMasked)
-          : saidOfMasking(left, inParts, this.onCommandLine),
+          : saidOfMasking(left, inParts, this.onCommandLine, changedSince?.latest),
         ofTheRules,
         ...(since?.notes ?? []),
       ]
@@ -3973,6 +3982,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(notHeld.answer() ? { notHeld: notHeld.answer() } : {}),
         ...(notHeld.notReadBack() ? { notReadBack: notHeld.notReadBack() } : {}),
         ...(notTaken.answer() ? { valuesRefused: notTaken.answer() } : {}),
+        ...(changedSince ? { changedSince } : {}),
         ...refusals.said(),
         ...(short.length > 0 ? { partial: true, shortfall: short } : {}),
         ...(cancelled ? { cancelled: true } : {}),
@@ -5188,7 +5198,8 @@ export class DataOpsHandler implements DomainHandler {
       };
       const told =
         (left ? endings.maskingStoppedSentence(reason, tallies) : reason) +
-        resumes.alreadyMaskedSentence(tallies);
+        resumes.alreadyMaskedSentence(tallies) +
+        changedSinceSentence(tallies, keptWith(copies, sliceSet));
       // And the same for the page to say in its own language.
       const ran = { org, duplicatesUnread: duplicates?.unread !== undefined, stoppedAt };
       const inWords = left ? { maskingStopped: endings.maskingStoppedOf(err, tallies, ran) } : {};
@@ -5658,14 +5669,11 @@ export class DataOpsHandler implements DomainHandler {
           this.maskingRules(name, rulesOfObject(inForce, name), runKey),
           this.maskingRules(name, personRulesOfObject(inForce, name), runKey),
         );
-      const late = new LateRecords({
-        fields: fieldsOf,
-        runUser: async () => {
-          if (!room.has(IDENTITY_REQUESTS)) return undefined;
-          return readRunUser(() => conn.identity(), operationId);
-        },
-        masked: maskedOf,
-      });
+      const runUser = async (): Promise<string | undefined> => {
+        if (!room.has(IDENTITY_REQUESTS)) return undefined;
+        return readRunUser(() => conn.identity(), operationId);
+      };
+      const late = new LateRecords({ fields: fieldsOf, runUser, masked: maskedOf });
       const inBound = (): void => {
         if (room.has(1)) return;
         throw new Error(`the run had sent the ${payload.maxRequests} requests it was given`);
@@ -6220,6 +6228,17 @@ export class DataOpsHandler implements DomainHandler {
       }
       copies = this.copiesOf(snapshot?.operationId, carriesOn);
       copies?.carryOn(work, since);
+      // What someone changed on its records since they were read is kept with them, before it goes.
+      const changes =
+        copies || sliceSet
+          ? changesOfAMasking({
+              ...{ orgId, conn, kept: this.kept, config: this.deps.configStore, resumed },
+              ...{ automation: gated.answer.automation, clock: orgClock, runUser },
+              may: (requests) => !halted() && room.has(requests),
+              asked: noteApiUsage,
+              takenAt: copies?.takenAt ?? sliceSet?.startedAt,
+            })
+          : undefined;
       if (copies) forCheckpoints.heldToCopies();
       if (sliceSet && since) keepRecognizedSince(sliceSet, since);
       // Which run writes its set now, for the other programs of this machine to tell.
@@ -6336,6 +6355,7 @@ export class DataOpsHandler implements DomainHandler {
         tally: MaskingTally;
         progress: MaskingProgress;
         texts: MaskedTexts;
+        written: (row: BackupRecord) => string[];
         writeBack: (
           records: Array<Record<string, unknown>>,
           onAnswered: (batch: ReadonlyArray<Record<string, unknown>>, refused: string[]) => void,
@@ -6347,7 +6367,7 @@ export class DataOpsHandler implements DomainHandler {
       }): Promise<'done' | 'stopped'> => {
         const set = sliceSet;
         const store = this.backupRecords;
-        const { safeObj, fields, tally, progress, texts, writeBack } = object;
+        const { safeObj, fields, tally, progress, texts, written, writeBack } = object;
         const ruled = { objectApiName: safeObj, rules: object.objectRules };
         const entry = set?.objects.find((o) => o.objectApiName === safeObj);
         if (!set || !store || !entry) {
@@ -6376,7 +6396,7 @@ export class DataOpsHandler implements DomainHandler {
 
         // What the read-back of an unanswered update and the retry of the
         // org's refusals did, just before, is the slice's the run stopped in.
-        const current = entry.slices.find((s) => s.state === 'masking') ?? entry.slices.at(-1);
+        const current = sliceStoppedIn(entry.slices);
         if (current) {
           addToSlice(current, { tally, progress }, countsAtFirst(tally));
           // The rows of its unanswered update found to hold their values once
@@ -6390,6 +6410,7 @@ export class DataOpsHandler implements DomainHandler {
         // and lie behind every row still to come.
         for (const slice of entry.slices) {
           const ids = await refusals.idsOf(slice);
+          if (ids.length > 0) await changes?.ofSlice(sliceRows, slice, safeObj, written, ids);
           for (let i = 0; i < ids.length; i += MASKING_BATCH_SIZE) {
             if (stop.signal.aborted) {
               cancelled = true;
@@ -6437,6 +6458,20 @@ export class DataOpsHandler implements DomainHandler {
         const maskFromSnapshot = async (slice: BackupSlice): Promise<boolean> => {
           const position = progress.slice?.index === slice.index ? progress.afterId : undefined;
           let passed = position === undefined;
+          await changes?.of(slice.snapshotId, safeObj, written, [], false);
+          const more = (): boolean => !stop.signal.aborted && !usageAtStop() && !outOfRoom(1);
+          // Of the one the run stopped in, what its records left hold now.
+          const now =
+            slice === current
+              ? await changedInSlice(
+                  ...([conn, safeObj, fields, slice, position, pageSize, more] as const),
+                  noteApiUsage,
+                )
+              : undefined;
+          if (slice === current && !now) {
+            cancelled = stop.signal.aborted;
+            return true;
+          }
           // Taken by the run it resumes: since, or by an earlier version, one no one may change.
           const asks = slice === current && mayHoldSome(ruled) ? 1 : 0;
           texts.readAt(slice.readSince);
@@ -6456,9 +6491,10 @@ export class DataOpsHandler implements DomainHandler {
               return true;
             }
             if (usageAtStop() || outOfRoom(asks + batchRequests(safeObj, peopleReads))) return true;
+            const latest = now ? rows.map((row) => changes?.latest(row, now) ?? row) : rows;
             const toWrite = asks
-              ? await onesToWrite(ruled, rows, (soql) => rowsById(conn, safeObj, soql))
-              : rows;
+              ? await onesToWrite(ruled, latest, (soql) => rowsById(conn, safeObj, soql))
+              : latest;
             const before = countsNow(tally);
             const refusedNow: string[] = [];
             const passBatch = (sent: ReadonlyArray<Record<string, unknown>>): void => {
@@ -6711,6 +6747,7 @@ export class DataOpsHandler implements DomainHandler {
             const soql = `SELECT ${fields}, LastModifiedDate FROM ${safeObj} WHERE Id IN (${named})`;
             const rows = await rowsById(conn, safeObj, soql);
             noteApiUsage(`dataops:anonymize query ${safeObj}`);
+            await changes?.keep(tally, rows);
             const around = await people.of(safeObj, rows, rulesOf);
             return (
               around &&
@@ -6739,9 +6776,19 @@ export class DataOpsHandler implements DomainHandler {
             );
           },
         });
-        await copies?.of(tally);
+        const written = (row: BackupRecord): string[] =>
+          rulesOf(row).map((rule) => rule.fieldApiName);
+        /** The records read again by Id before any other, whose first values are looked up. */
+        const again = [...progress.refused, ...(progress.unconfirmed ?? []).map((row) => row.id)];
+        if (copies) {
+          const read = await changes?.of(copies.snapshotId, safeObj, written, again, true);
+          await copies.of(tally, read);
+        }
         if (inSet) {
-          await this.sliceRowsOf(safeObj, replies.voice).stillWhole(inSet.slices, progress);
+          const rowsOf = this.sliceRowsOf(safeObj, replies.voice);
+          await rowsOf.stillWhole(inSet.slices, progress);
+          const stoppedIn = again.length > 0 ? sliceStoppedIn(inSet.slices) : undefined;
+          if (stoppedIn) await changes?.ofSlice(rowsOf, stoppedIn, safeObj, written, again);
         }
 
         /**
@@ -6765,6 +6812,7 @@ export class DataOpsHandler implements DomainHandler {
           // Of a run that keeps the values first, only the rows its snapshot holds.
           const toMask = (row: BackupRecord): boolean => !holdsNothingToMask(row, rulesOf(row));
           const records = copies?.only({ tally, progress }, rowsRead, toMask) ?? rowsRead;
+          await changes?.keep(tally, records);
           forCheckpoints.rows(safeObj, records);
           // Each row by the rules its kind of account can hold: see `maskedFields`.
           const rulesOfEach = records.map(rulesOf);
@@ -6914,6 +6962,12 @@ export class DataOpsHandler implements DomainHandler {
               refusals.add(safeObj, r.errors);
             });
             const halves = refusedIds.filter((id) => texts.holdsTextsAlone(id));
+            await changes?.mayHold(
+              batch.filter(
+                ({ Id }, i) =>
+                  mayHoldWhatWasSent(answers[i]?.errors) || halves.includes(String(Id)),
+              ),
+            );
             noteTextsAlone(tally, halves);
             // Its lines of field history are deleted once this write is over;
             // those of a record a text alone of which it wrote, or that may be
@@ -6975,6 +7029,11 @@ export class DataOpsHandler implements DomainHandler {
             } else original.push(sent.id);
           }
           keepWithProgress({ tally, progress });
+          await changes?.keep(
+            tally,
+            rows.filter((row) => original.includes(String(row.Id))),
+            part,
+          );
           const checked = new Set(part.map((row) => row.id));
           const left = (progress.unconfirmed ?? []).filter((row) => !checked.has(row.id));
           if (left.length > 0) progress.unconfirmed = left;
@@ -7028,6 +7087,7 @@ export class DataOpsHandler implements DomainHandler {
             tally,
             progress,
             texts,
+            written,
             writeBack,
           });
           await (ended === 'done' ? invited.end() : invited.stopped());
@@ -7300,6 +7360,7 @@ export class DataOpsHandler implements DomainHandler {
           ? ` ${slicesSaid}${refusedAgainSentence(tallies)}`
           : filledSinceSentence(work, resumable) + resumeHint) +
         snapshotSentence(tallies, copies?.snapshotId) +
+        changedSinceSentence(tallies, keptWith(copies, sliceSet)) +
         createdByRunUserSentence(tallies, gated.muteWay, replies.voice) +
         copiesSentence(tallies) +
         contactPointsSentence(tallies) +

@@ -1710,6 +1710,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
         ({
           notInSnapshotIds: _ids,
           createdDuringIds: _late,
+          changedSinceIds: _changed,
           contactPointIds: _points,
           copiesLeftIds: _copies,
           ...counts

@@ -20,6 +20,13 @@ import { writeBackupDocument } from '../../modules/dataops/backupDocument.js';
 import { notesOf } from '../../modules/dataops/backupNotes.js';
 import { backupMaxAgeDays } from '../../modules/dataops/backupRetention.js';
 import { dataChangeOrgOfRegistry } from '../../modules/dataops/dataChangesKept.js';
+import { KeptRows } from '../../modules/dataops/keptRows.js';
+import {
+  countKept,
+  sinceSideOf,
+  type ChangedSinceCount,
+  type SinceLine,
+} from '../../modules/dataops/keptSince.js';
 import { journalRootOf, orgNamesOf, readLocalCopies } from '../../modules/dataops/localCopies.js';
 import {
   maskingListedOf,
@@ -55,6 +62,9 @@ import { buildResponse, sendHandlerError } from './HandlerTypes.js';
 
 /** Rows a restore reads of a backup, and upserts, at a time: the most one REST collection takes. */
 export const RESTORE_BATCH_SIZE = 200;
+
+/** A backup that keeps nothing here of an object. */
+const NO_RECORDS: AsyncIterable<BackupRecord[]> = { async *[Symbol.asyncIterator]() {} };
 
 /**
  * How long the newest file of a backup with no metadata must have gone
@@ -192,6 +202,11 @@ export class DataOpsBackupsHandler implements DomainHandler {
 
   /** Told of each backup the retention removes: see {@link setExpiryListener}. */
   private expiryListener?: (expired: BackupExpired) => void;
+
+  /** The records of a backup, wherever it keeps them. */
+  private readonly rows = new KeptRows({ get: (key) => this.deps.configStore.get(key) }, () =>
+    this.held.records(),
+  );
 
   /**
    * @param deps - Injected handler dependencies.
@@ -402,6 +417,7 @@ export class DataOpsBackupsHandler implements DomainHandler {
     let whole = true;
     for (const obj of objects) {
       const inList = this.deps.configStore.delete(`${metaKey}:${obj.objectApiName}`);
+      this.deps.configStore.delete(`${metaKey}:${sinceSideOf(obj.objectApiName)}`);
       const removed = await this.held.records()?.delete(operationId, obj.objectApiName);
       if (!inList && removed !== 'removed') whole = false;
     }
@@ -696,9 +712,11 @@ export class DataOpsBackupsHandler implements DomainHandler {
     const saved = await this.saveDialog.saveStream(
       `sandforge-backup-${parsed.operationId}.json`,
       (append) =>
-        writeBackupDocument(parsed, meta, append, (object) =>
-          this.batches(parsed.operationId, object),
-        ),
+        writeBackupDocument(parsed, meta, append, {
+          first: async (object) =>
+            (await this.rows.asFirstRead(parsed.operationId, object, RESTORE_BATCH_SIZE)) ?? [],
+          since: (object) => this.rows.keptSince(parsed.operationId, object, RESTORE_BATCH_SIZE),
+        }),
       ['json'],
     );
     answerBackupExport(this.deps, msg, parsed.operationId, saved);
@@ -709,24 +727,49 @@ export class DataOpsBackupsHandler implements DomainHandler {
    * wherever the backup keeps them: its file — one record to a line, or one
    * array for a backup taken before — or the config store, for a backup taken
    * before the files. Each pass over the answer reads them from the first.
+   * Of a record a masking found changed since, the values it held last.
    */
   async batches(
     operationId: string,
     objectApiName: string,
   ): Promise<AsyncIterable<BackupRecord[]>> {
-    const fromFile = await this.held
-      .records()
-      ?.batches(operationId, objectApiName, RESTORE_BATCH_SIZE);
-    if (fromFile) return fromFile;
-    const stored: unknown = this.deps.configStore.get(`backup:${operationId}:${objectApiName}`);
-    const held = Array.isArray(stored) ? (stored as BackupRecord[]) : [];
-    return {
-      async *[Symbol.asyncIterator]() {
-        for (let i = 0; i < held.length; i += RESTORE_BATCH_SIZE) {
-          yield held.slice(i, i + RESTORE_BATCH_SIZE);
-        }
-      },
-    };
+    const kept = await this.rows.latest(operationId, objectApiName, RESTORE_BATCH_SIZE);
+    return kept ?? NO_RECORDS;
+  }
+
+  /**
+   * Keep beside a snapshot's records what a masking found on some of them
+   * since it was read, before it writes over them.
+   *
+   * @throws When they could not be: nothing would then give those values back.
+   */
+  async keepSince(
+    operationId: string,
+    objectApiName: string,
+    lines: readonly SinceLine[],
+  ): Promise<void> {
+    const files = this.held.records();
+    if (files) return files.keepSince(operationId, objectApiName, lines);
+    const key = `backup:${operationId}:${sinceSideOf(objectApiName)}`;
+    const before = this.deps.configStore.get<SinceLine[]>(key) ?? [];
+    this.deps.configStore.set(key, [...before, ...lines], 'backups');
+  }
+
+  /** What {@link keepSince} kept of an object, a batch of lines at a time. */
+  since(operationId: string, objectApiName: string): Promise<AsyncIterable<BackupRecord[]>> {
+    return this.rows.since(operationId, objectApiName, RESTORE_BATCH_SIZE);
+  }
+
+  /** How many records of `parts` changed after they were read, as {@link keepSince} kept them; none, undefined. */
+  async changedSince(
+    parts: ReadonlyArray<{ snapshotId: string; objectApiName: string }>,
+  ): Promise<ChangedSinceCount | undefined> {
+    let count: ChangedSinceCount = { latest: 0 };
+    for (const { snapshotId, objectApiName } of parts) {
+      const kept = await this.rows.keptSince(snapshotId, objectApiName, RESTORE_BATCH_SIZE);
+      count = countKept(kept, count);
+    }
+    return count.latest > 0 || count.unsure ? count : undefined;
   }
 
   /**

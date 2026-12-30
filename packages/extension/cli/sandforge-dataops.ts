@@ -359,7 +359,9 @@ Options:
                          the same line puts back the rest. It reads the org's
                          values first and writes only the rows where one of them
                          differs from the snapshot, and says how many it found
-                         unchanged
+                         unchanged. Of a record someone changed after the snapshot
+                         read it and before it was masked, it puts back the values
+                         typed last, and says of how many
   --slice <k[,k]>        with --restore of a set of slices: only these slices, by
                          their number, put back again if they were already
   --rewrite-all          with --restore: write every row of the snapshot back,
@@ -492,7 +494,13 @@ empty, or hold only what a masking writes; when the org refuses that read, or da
 no record of the object, the run says it could not check, names the object under
 --json (lateNotCounted) and exits 3. Records loaded meanwhile with a creation
 date set in the past are not found that way, nor those of a transaction open for
-more than an hour as the run began: stop such a load first. Of the records left
+more than an hour as the run began: stop such a load first. A record someone
+changed once the snapshot had read it, between a run that stopped and its
+--resume above all, is masked with the rest: the values it holds then are kept
+with the snapshot first, and --restore puts those back (changedSince under
+--json). Where the org's automation may have written them, or another masking,
+and nothing tells, they are kept too, for an export of the backup to show, and
+--restore puts the first ones back (changedUnsure). Of the records left
 so, the run says how many the user it writes as created (createdByRunUser under
 --json): most likely a flow or a trigger its updates start made those, and
 another run would leave new ones. --mute-automation keeps quiet what the org has
@@ -1081,6 +1089,10 @@ interface ResultObject {
   notInSnapshotIds?: string[];
   /** Those its snapshot holds that had left the org, or its filter, when it read what to mask. */
   leftSince?: number;
+  /** Those that had changed since its snapshot read them, whose last values are kept with it. */
+  changedSince?: number;
+  /** Those that held other values, which nothing tells typed from written by the org. */
+  changedUnsure?: number;
   /** Of a run that keeps no value, those created too late for it to mask them. */
   createdDuring?: number;
   /** Of either, those the user the run writes as created; absent when the org did not say. */
@@ -1173,6 +1185,8 @@ export function resultLines(
         (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +
         (o.notInSnapshot ? `  not in the snapshot ${o.notInSnapshot}` : '') +
         (o.leftSince ? `  gone or out of the filter since the snapshot ${o.leftSince}` : '') +
+        (o.changedSince ? `  changed since the snapshot ${o.changedSince}` : '') +
+        (o.changedUnsure ? `  changed since, by no one known ${o.changedUnsure}` : '') +
         (o.createdDuring ? `  created during the run ${o.createdDuring}` : '') +
         (o.createdByRunUser
           ? `, of which ${o.createdByRunUser} created by the user this run writes as`
@@ -1947,6 +1961,13 @@ export function resumeDryRunLines(offered: ResumeOffered): string[] {
     }
     lines.push(
       `  ${o.objectApiName}: ${does.length > 0 ? does.join('; ') : 'read to its end, nothing left'}`,
+    );
+  }
+  const masksMore = (offered.objects ?? []).some((o) => o.toReadBack + o.toRetry > 0 || !o.done);
+  if (masksMore) {
+    lines.push(
+      '  of a record someone changed since the snapshot read it, the values it holds are kept with ' +
+        'the snapshot before they are masked, and --restore puts those back',
     );
   }
   lines.push('a dry run writes nothing');

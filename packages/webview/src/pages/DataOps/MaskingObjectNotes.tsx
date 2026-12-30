@@ -12,7 +12,7 @@ import type { MaskingObjectNotesSaid } from './readMaskingObjectNotes';
  * field takes; the emails no one may change, and the records the org refused
  * any change of. Then the copies of events it left to Salesforce, with those
  * that kept what they held, the records of the backup the run no longer found,
- * and the objects whose people it was refused, whose names may stay in the
+ * those changed since it read them, and the objects whose people it was refused, whose names may stay in the
  * texts; and those whose names other records, or their own history of
  * activities, may keep, or whose feed the org follows no more, which no masking
  * reads.
@@ -37,9 +37,16 @@ export const MaskingObjectNotes: React.FC<{
       ...(emptied > 0 ? [t('dataops.snapshot.pointEmptied', of(emptied))] : []),
     ];
   });
-  const leftSince = said.leftSince.map(({ object, records: left }) =>
-    t('dataops.snapshot.leftSince', { count: left, formatted: formatNumber(left), object }),
-  );
+  const counted = ({ object, records }: { object: string; records: number }) => ({
+    count: records,
+    formatted: formatNumber(records),
+    object,
+  });
+  const leftSince = said.leftSince.map((of) => t('dataops.snapshot.leftSince', counted(of)));
+  const changedSince = [
+    ...said.changedSince.map((of) => t('dataops.snapshot.changedSince', counted(of))),
+    ...said.changedUnsure.map((of) => t('dataops.snapshot.changedUnsure', counted(of))),
+  ];
   const some = (figure: number) => ({ count: figure, formatted: formatNumber(figure) });
   const copies = [
     ...(said.copies > 0 ? [t('eventCopies.notWritten', some(said.copies))] : []),
@@ -69,6 +76,7 @@ export const MaskingObjectNotes: React.FC<{
     ...notAllowedLines(t, said.objects),
     ...copies,
     ...leftSince,
+    ...changedSince,
     ...namesNotRead,
     ...namesElsewhere,
     ...activitiesElsewhere,

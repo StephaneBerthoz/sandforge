@@ -1,0 +1,232 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { ForgeTargetAutomation } from '@sandforge/shared';
+import {
+  ChangedSinceSnapshot,
+  changedSinceSentence,
+  keptWith,
+  lastChangesIn,
+  lastChangesStatement,
+  mayWriteOthers,
+  type ChangesOfARun,
+  type LastChangeOf,
+  type ResumedMasking,
+} from './changedSinceSnapshot.js';
+import type { SinceLine } from './keptSince.js';
+import { unconfirmedRowOf } from './MaskingCheckpointStore.js';
+import type { MaskingTally } from './maskingTally.js';
+
+const RUN_USER = '005000000000001AAA';
+const COLLEAGUE = '005000000000002AAA';
+const idOf = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
+const STOPPED = Date.parse('2026-12-01T10:00:00.000Z');
+const STARTED = Date.parse('2026-12-01T12:00:00.000Z');
+
+function tallyOf(objectApiName = 'Contact'): MaskingTally {
+  return {
+    objectApiName,
+    total: 0,
+    masked: 0,
+    nothingToMask: 0,
+    refused: 0,
+    unanswered: 0,
+    done: false,
+  };
+}
+
+const RESUMED: ResumedMasking = {
+  stoppedAt: new Date(STOPPED).toISOString(),
+  startedAt: STARTED,
+  rebuilt: false,
+  maskedByAnother: () => false,
+  aheadMs: async () => 0,
+};
+
+/** The snapshot's rows of three contacts, Phone and LastName masked. */
+const SNAPSHOT = [1, 2, 3].map((n) => ({ Id: idOf(n), LastName: `Last${n}`, Phone: `+1 ${n}` }));
+
+/** A run over {@link SNAPSHOT}, what it keeps, and what the org says of who changed a record. */
+async function comparing(
+  options: Partial<ChangesOfARun> & { last?: LastChangeOf; whole?: boolean; ids?: string[] } = {},
+) {
+  const { last, whole = true, ids = [], ...run } = options;
+  const kept: SinceLine[] = [];
+  const lastChanges = vi.fn(async (_object: string, asked: readonly string[]) =>
+    last ? new Map(asked.map((id) => [id.slice(0, 15), last])) : undefined,
+  );
+  const changes = new ChangedSinceSnapshot({
+    lines: async () => (async function* () {})(),
+    keep: async (_snapshot, _object, lines) => void kept.push(...lines),
+    automated: false,
+    lastChanges,
+    runUser: async () => RUN_USER,
+    ...run,
+  });
+  const read = await changes.of('s-1', 'Contact', () => ['LastName', 'Phone', 'Fax'], ids, whole);
+  read(SNAPSHOT);
+  return { changes, kept, lastChanges, tally: tallyOf() };
+}
+
+describe('the records of a snapshot that hold something else when they are masked', () => {
+  it('have what they hold kept, the others nothing, and the org is asked nothing', async () => {
+    const { changes, kept, lastChanges, tally } = await comparing();
+    await changes.keep(tally, [SNAPSHOT[0], { ...SNAPSHOT[1], Phone: '+1 22', Fax: 'x' }]);
+    expect(kept).toEqual([{ Id: idOf(2), now: { LastName: 'Last2', Phone: '+1 22' } }]);
+    expect(tally).toMatchObject({ changedSince: 1, changedSinceIds: [idOf(2)] });
+    expect(lastChanges).not.toHaveBeenCalled();
+  });
+
+  it('are kept field by field when their first values are at hand, and once', async () => {
+    const { changes, kept, tally } = await comparing({ ids: [idOf(2)], whole: false });
+    const now = { ...SNAPSHOT[1], Phone: null };
+    await changes.keep(tally, [now, { ...SNAPSHOT[2], Phone: 'not looked for' }]);
+    await changes.keep(tally, [now]);
+    expect(kept).toEqual([{ Id: idOf(2), now: { Phone: null } }]);
+    expect(tally.changedSince).toBe(1);
+  });
+
+  it('are not taken for changed by what the run sent them, a lost answer or a refused row', async () => {
+    const sent = { Id: idOf(2), LastName: 'Hale', Phone: '***2' };
+    const { changes, kept, tally } = await comparing({ ids: [idOf(2), idOf(3)] });
+    await changes.keep(
+      tally,
+      [{ ...SNAPSHOT[1], LastName: 'Hale', Phone: '+1 22' }],
+      [...unconfirmedRowOf(sent)],
+    );
+    expect(kept).toEqual([
+      { Id: idOf(2), now: { Phone: '+1 22' }, sent: { LastName: expect.any(String) } },
+    ]);
+
+    kept.length = 0;
+    await changes.mayHold([{ Id: idOf(3), LastName: 'Roy', Phone: '***3' }]);
+    await changes.keep(tally, [{ Id: idOf(3), LastName: 'Roy', Phone: '***3' }]);
+    expect(kept).toEqual([
+      { Id: idOf(3), sent: { LastName: expect.any(String), Phone: expect.any(String) } },
+    ]);
+    expect(tally.changedSince).toBe(1);
+  });
+
+  it('are in doubt when an earlier version kept nothing of what a lost call sent', async () => {
+    const { changes, kept, tally } = await comparing({ ids: [idOf(2)] });
+    const [of] = unconfirmedRowOf({ Id: idOf(2), Phone: '***2' });
+    const earlier = { ...of, each: undefined };
+    await changes.keep(tally, [{ ...SNAPSHOT[1], Phone: '***2' }], [earlier]);
+    expect(kept).toEqual([{ Id: idOf(2), unsure: { Phone: '***2' } }]);
+    expect(tally).toMatchObject({ changedUnsure: 1 });
+    expect(tally).not.toHaveProperty('changedSince');
+  });
+
+  const at = (time: string): number => Date.parse(time);
+  it.each([
+    ['someone else', { by: COLLEAGUE, at: STOPPED + 1_000 }, 'now'],
+    ['the run’s user, while no run wrote', { by: RUN_USER, at: at('2026-12-01T11:00:00Z') }, 'now'],
+    ['the run’s user, as the run stopped', { by: RUN_USER, at: STOPPED + 30_000 }, 'unsure'],
+    ['the run’s user, as the resume writes', { by: RUN_USER, at: STARTED + 5_000 }, 'unsure'],
+    ['the platform', { by: COLLEAGUE, platform: true, at: STOPPED + 1_000 }, 'unsure'],
+  ] as const)('where the org runs something as records change, by %s', async (_who, last, as) => {
+    const { changes, kept, tally } = await comparing({ automated: true, resumed: RESUMED, last });
+    await changes.keep(tally, [{ ...SNAPSHOT[1], Phone: '+1 22' }]);
+    expect(kept).toEqual([{ Id: idOf(2), [as]: { LastName: 'Last2', Phone: '+1 22' } }]);
+  });
+
+  it('in a run that carries none on, are the run’s own by its user, and no one’s when the org does not say', async () => {
+    for (const last of [{ by: RUN_USER, at: STOPPED }, undefined]) {
+      const { changes, kept, tally } = await comparing({ automated: true, last });
+      await changes.keep(tally, [{ ...SNAPSHOT[1], Phone: '+1 22' }]);
+      expect(kept).toEqual([]);
+      expect(tally).not.toHaveProperty('changedSince');
+    }
+  });
+
+  it('are in doubt when another masking of them ran since, and the run’s own when it reads what it masked again', async () => {
+    const last = { by: RUN_USER, at: at('2026-12-01T11:00:00Z') };
+    const other = await comparing({ resumed: { ...RESUMED, maskedByAnother: () => true }, last });
+    await other.changes.keep(other.tally, [{ ...SNAPSHOT[1], Phone: '***2' }]);
+    expect(other.kept).toMatchObject([{ unsure: { Phone: '***2' } }]);
+
+    const again = await comparing({ resumed: { ...RESUMED, rebuilt: true }, last });
+    await again.changes.keep(again.tally, [{ ...SNAPSHOT[1], Phone: '***2' }]);
+    expect(again.kept).toEqual([]);
+  });
+
+  it('are not to be written over when their values could not be kept', async () => {
+    const { changes, tally } = await comparing({
+      keep: async () => {
+        throw new Error('ENOSPC');
+      },
+    });
+    await expect(changes.keep(tally, [{ ...SNAPSHOT[1], Phone: '+1 22' }])).rejects.toThrow(
+      'What 1 Contact record(s) hold since snapshot s-1 read them could not be kept (ENOSPC)',
+    );
+    expect(tally).not.toHaveProperty('changedSince');
+  });
+
+  it('of a slice masked from its file, are read as the org holds them now', async () => {
+    const { changes, kept, tally } = await comparing({ whole: false });
+    const now = { ...SNAPSHOT[1], Phone: '+1 22' };
+    const held = new Map([[idOf(2).slice(0, 15), now]]);
+    expect(changes.latest(SNAPSHOT[0], held)).toBe(SNAPSHOT[0]);
+    expect(changes.latest(SNAPSHOT[1], held)).toBe(now);
+    await changes.keep(tally, [SNAPSHOT[0], now]);
+    expect(kept).toEqual([{ Id: idOf(2), now: { Phone: '+1 22' } }]);
+  });
+});
+
+describe('who last changed records', () => {
+  it('is asked by Id, or between the first and the last of a page', () => {
+    expect(lastChangesStatement('Contact', [idOf(1), idOf(2)], '2026-12-01T10:00:00Z')).toBe(
+      'SELECT Id, LastModifiedById, LastModifiedDate, LastModifiedBy.UserType FROM Contact ' +
+        `WHERE Id IN ('${idOf(1)}', '${idOf(2)}')`,
+    );
+    const many = Array.from({ length: 401 }, (_, i) => idOf(i + 1));
+    expect(lastChangesStatement('Contact', many, '2026-12-01T10:00:00Z')).toContain(
+      `WHERE Id >= '${idOf(1)}' AND Id <= '${idOf(401)}' AND LastModifiedDate >= 2026-12-01T10:00:00Z`,
+    );
+    expect(lastChangesStatement('Contact', many, undefined)).not.toContain('LastModifiedDate >=');
+  });
+
+  it('says a user of the platform as one', () => {
+    const read = lastChangesIn([
+      {
+        Id: idOf(1),
+        LastModifiedById: COLLEAGUE,
+        LastModifiedDate: '2026-12-01T10:00:00.000+0000',
+        LastModifiedBy: { UserType: 'AutomatedProcess' },
+      },
+      { Id: idOf(2), LastModifiedDate: '2026-12-01T10:00:00.000+0000', LastModifiedBy: null },
+    ]);
+    expect(read.get(idOf(1).slice(0, 15))).toEqual({
+      ...{ by: COLLEAGUE, platform: true, at: STOPPED },
+    });
+    expect(read.get(idOf(2).slice(0, 15))).toEqual({ platform: false, at: STOPPED });
+  });
+
+  it('can be the org itself where a flow or a trigger runs, or could not be read', () => {
+    const none: ForgeTargetAutomation = {
+      ...{ objectsRead: ['Contact'], objects: [], unread: [], requests: 0 },
+      ...{ conditionsNotRead: 0, conditionsBound: 0 },
+    };
+    const trigger = { name: 'ContactTrigger', events: ['afterUpdate' as const] };
+    const ran = [{ objectApiName: 'Contact', flows: [], triggers: [trigger] }];
+    expect(mayWriteOthers(none)).toBe(false);
+    expect(mayWriteOthers({ ...none, objects: ran })).toBe(true);
+    const part = { part: 'triggers', reason: 'INSUFFICIENT_ACCESS' } as const;
+    expect(mayWriteOthers({ ...none, unread: [part] })).toBe(true);
+  });
+});
+
+describe('what a masking says of them', () => {
+  it('counts those kept and those in doubt, by object, and names what they are kept with', () => {
+    const tallies = [
+      { ...tallyOf(), changedSince: 2 },
+      { ...tallyOf('Lead'), changedSince: 1, changedUnsure: 3 },
+    ];
+    const said = changedSinceSentence(tallies, keptWith({ snapshotId: 's-1' }, undefined));
+    expect(said).toMatch(
+      /^ 3 record\(s\) had changed since snapshot s-1 read them \(Contact 2, Lead 1\)/,
+    );
+    expect(said).toContain(' 3 record(s) hold other values than snapshot s-1 read (Lead 3)');
+    expect(changedSinceSentence([tallyOf()], 'snapshot s-1')).toBe('');
+    expect(keptWith(undefined, { setId: 'set-1' })).toBe('the snapshots of set set-1');
+  });
+});

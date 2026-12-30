@@ -12,6 +12,7 @@ import {
 } from 'node:fs/promises';
 import * as path from 'node:path';
 import { fileLines } from '../../core/common/fileLines.js';
+import { isSideName, laidOver, sinceSideOf, type SinceLine } from './keptSince.js';
 
 /** File-system operations this store needs, injected so it stays testable. */
 export interface BackupRecordStoreDeps {
@@ -250,12 +251,46 @@ export class BackupRecordStore {
    * One object's records, `size` at a time, in either form a backup was
    * written in; null when no file holds them, as for a backup that predates
    * the store. Each pass over the answer reads the file again from its first
-   * record, holding one batch.
+   * record, holding one batch. The values a masking found on a record later
+   * stand in place of the first ones ({@link keepSince}).
    *
    * @throws While it is read, when a line holds no record: the file is not
    *   what the backup wrote, and a restore must not take it for what it was.
    */
   async batches(
+    operationId: string,
+    objectApiName: string,
+    size: number,
+  ): Promise<AsyncIterable<BackupRecord[]> | null> {
+    const rows = await this.asFirstRead(operationId, objectApiName, size);
+    if (rows === null || isSideName(objectApiName)) return rows;
+    const since = await this.since(operationId, objectApiName, size);
+    return since === null ? rows : laidOver(rows, since);
+  }
+
+  /**
+   * Keep beside an object's records what a masking found on some of them
+   * since: a line each, only ever added.
+   */
+  async keepSince(
+    operationId: string,
+    objectApiName: string,
+    lines: readonly SinceLine[],
+  ): Promise<void> {
+    await this.append(operationId, sinceSideOf(objectApiName), lines);
+  }
+
+  /** What {@link keepSince} kept of an object, line by line; null when it kept nothing. */
+  async since(
+    operationId: string,
+    objectApiName: string,
+    size: number,
+  ): Promise<AsyncIterable<BackupRecord[]> | null> {
+    return this.asFirstRead(operationId, sinceSideOf(objectApiName), size);
+  }
+
+  /** One object's records as {@link batches} gives them, each with the values the backup first read. */
+  async asFirstRead(
     operationId: string,
     objectApiName: string,
     size: number,
@@ -317,13 +352,18 @@ export class BackupRecordStore {
   }
 
   /**
-   * Remove one object's records, in whichever form they were written. Missing
-   * files are not an error. A dry run's store removes none, and says of them
-   * what a run would.
+   * Remove one object's records, in whichever form they were written, and what
+   * is kept beside them of their later values. Missing files are not an error.
+   * A dry run's store removes none, and says of them what a run would.
    */
   async delete(operationId: string, objectApiName: string): Promise<RecordsRemoval> {
     let here = false;
     let left = false;
+    if (!isSideName(objectApiName) && !this.readOnly) {
+      await this.deps.rm(this.filePath(operationId, sinceSideOf(objectApiName))).catch(() => {
+        left = true;
+      });
+    }
     for (const form of ['lines', 'array'] as const) {
       const file = this.filePath(operationId, objectApiName, form);
       here = (await this.deps.exists(file)) || here;

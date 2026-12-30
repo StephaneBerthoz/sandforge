@@ -10,7 +10,7 @@ import {
   takeUpKept,
   type KeptOfObject,
 } from './keptValues.js';
-import { progressSchema, sentValuesDigest } from './MaskingCheckpointStore.js';
+import { progressSchema, sentValuesDigest, valueDigest } from './MaskingCheckpointStore.js';
 import { noteValues } from './maskedValueWords.js';
 
 const idOf = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
@@ -131,6 +131,7 @@ describe('an update of a masking', () => {
       id: idOf(2),
       fields: ['LastName'],
       digest: sentValuesDigest({ LastName: 'Elm' }, ['LastName']),
+      each: valueDigest('Elm'),
       keeps: ['Passport__c'],
     });
   });

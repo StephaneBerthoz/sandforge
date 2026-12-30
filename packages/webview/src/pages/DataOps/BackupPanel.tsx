@@ -74,8 +74,14 @@ export interface RestoreCounts {
    */
   slices?: { restored: readonly number[]; skipped: readonly number[] };
   /**
+   * Of a masking's backup, the records changed after it was read and before
+   * they were masked: those that hold what they held last, and those that hold
+   * their first values, as nothing tells who wrote the others.
+   */
+  changedSince?: { latest: number; unsure: number };
+  /**
    * Of a masking whose backup is all back, whether each record was read again
-   * with its first values: false, the masking still counts.
+   * with the values it gives back: false, the masking still counts.
    */
   maskingLifted?: boolean;
   /**
@@ -577,7 +583,12 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
   };
 
   /** What the last restore says of the masking it put back: lifted, or why it still counts. */
-  const { maskingLifted, maskingCounts } = lastRestore ?? {};
+  const { maskingLifted, maskingCounts, changedSince } = lastRestore ?? {};
+  const figure = (count: number) => ({ count, formatted: formatNumber(count) });
+  const changedSaid = [
+    ...(changedSince?.latest ? [t('dataops.slices.set.latest', figure(changedSince.latest))] : []),
+    ...(changedSince?.unsure ? [t('dataops.slices.set.unsure', figure(changedSince.unsure))] : []),
+  ];
   /** The fields it still counts for and no reason says why, though every record is back. */
   const stillCounts =
     maskingCounts?.slicesBefore || maskingCounts?.unproven || maskingCounts?.readMasked
@@ -708,6 +719,15 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
       )}
       {/* The masking a restore took back, once each value was read again, or
           the fields it still counts for, and why when that is known. */}
+      {changedSaid.length > 0 && !isRestoring && (
+        <p
+          className="text-xs text-text-secondary"
+          role="status"
+          data-testid="restore-changed-since"
+        >
+          {changedSaid.join(' ')}
+        </p>
+      )}
       {maskingSaid.length > 0 && !isRestoring && (
         <p className="text-xs text-text-secondary" role="status" data-testid="restore-masking">
           {maskingSaid.join(' ')}

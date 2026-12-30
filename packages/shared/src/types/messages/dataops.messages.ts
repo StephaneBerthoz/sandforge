@@ -1090,13 +1090,22 @@ export interface DataOpsRollbackResponse extends BaseMessage {
     }>;
     /**
      * Of a masking, once all of its backup is back, slice by slice included:
-     * whether every record holds its first values again, each read back, and
+     * whether every record holds its first values again, or those it held last
+     * before it was masked (`changedSince`), each read back, and
      * no rewind, undo or replay asks about it any more. False when one holds
      * another value since, or could not be read or written: `maskingCounts`
      * and `message` say which. Absent while a part is still to be put back, or
      * when nothing is kept of such a masking on this machine.
      */
     maskingLifted?: boolean;
+    /**
+     * Of a masking's snapshot, the records that had changed since it was read
+     * when the masking came to them: `latest` hold the values they held then,
+     * the last ones anyone typed, and `unsure` their first ones, as nothing
+     * tells whether someone typed the others or the org wrote them; an export
+     * of the backup shows those. Absent when there are none.
+     */
+    changedSince?: { latest: number; unsure?: number };
     /** Of a masking not lifted, what still counts as masked, and why when it is known. */
     maskingCounts?: {
       /** The fields, `Object.Field`. */
@@ -1294,6 +1303,23 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
        * counts above but `total`. Absent when there are none.
        */
       leftSince?: number;
+      /**
+       * Those masked that held something else than the snapshot when the run
+       * came to them: someone had changed them since it was read. The values
+       * they held last are kept with the snapshot, and a restore gives those
+       * back. Those the runs it resumes found are not among them. Absent when
+       * there are none.
+       */
+      changedSince?: number;
+      /** Their Ids, the first 2,000. */
+      changedSinceIds?: string[];
+      /**
+       * Those that held something else, and nothing tells whether someone
+       * typed it or the org wrote it during a masking: kept with the snapshot
+       * too, whose restore gives the first values back. Absent when there are
+       * none.
+       */
+      changedUnsure?: number;
       createdDuring?: number;
       createdDuringIds?: string[];
       createdByRunUser?: number;

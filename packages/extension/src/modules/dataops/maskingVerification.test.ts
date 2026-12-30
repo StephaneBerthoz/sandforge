@@ -329,6 +329,26 @@ describe('verifyMasking', () => {
     ]);
   });
 
+  it('finds in a text both what a record someone changed before its masking held first, and what it held last', async () => {
+    const latest = { ...KEPT[0]!, LastName: 'Marsh', Phone: '+33 6 99 88 77 66' };
+    const rows = maskedRows();
+    rows[ID_1]!.Title = 'Was 06 12 34 56 78';
+    rows[ID_1]!.Description = 'Jeanne Martinez, now Jeanne Marsh.';
+    rows[ID_2]!.Description = 'Ask Jeanne Martinez.';
+    const org = {
+      ...orgOf(rows, { 'run-1-snapshot': [latest, KEPT[1]!] }),
+      firstOfChanged: async () => new Map([[ID_1.slice(0, 15), KEPT[0]!]]),
+    };
+
+    const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.totals).toMatchObject({ kept: 2, verified: 2, valuesLeft: 0 });
+    expect(verified.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Title', as: 'phone', records: 1, ids: [ID_1] },
+      { fieldApiName: 'Description', as: 'name', records: 2, ids: [ID_1, ID_2] },
+    ]);
+  });
+
   it('finds the full name as a whole word, never inside a word', async () => {
     const rows = maskedRows();
     rows[ID_1]!.Description = 'Notes from jeanne   martinez about the order.';

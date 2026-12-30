@@ -319,6 +319,12 @@ const REFUSALS: readonly Wording[] = [
       'write its store again.',
   ),
   wording(
+    'dataops.refused.changedNotKept',
+    'What {{number}} {{apiName}} record(s) hold since snapshot {{_}} read them could not be kept ' +
+      '({{why}}), and nothing could give it back once written over: the masking stopped before it ' +
+      'wrote them. Resume it once this machine can write its store again.',
+  ),
+  wording(
     'dataops.refused.runNotNoted',
     'Masking run {{_}} wrote nothing: that it writes {{_}} could not be noted before its first ' +
       'write ({{why}}), and without it a resume could carry on a run before it over what this ' +

@@ -1130,6 +1130,23 @@ describe('BackupPanel', () => {
       expect(screen.queryByTestId('restore-masking')).toBeNull();
     });
 
+    it('says how many records hold what they held last, and how many their first values in doubt', () => {
+      const said = (changedSince: RestoreCounts['changedSince']): string | undefined => {
+        const lastRestore = { written: 10, unchanged: 0, failed: 0, changedSince };
+        const { unmount } = render(<BackupPanel orgName="dev1" lastRestore={lastRestore} />);
+        const text = screen.queryByTestId('restore-changed-since')?.textContent ?? undefined;
+        unmount();
+        return text;
+      };
+      expect(said(undefined)).toBeUndefined();
+      expect(said({ latest: 1204, unsure: 0 })).toBe(
+        '1,204 records had changed between the backup and their masking: they hold the values they held last.',
+      );
+      expect(said({ latest: 0, unsure: 1 })).toMatch(
+        /^1 record held other values when it was masked, .* and an export of the backup shows the others\.$/,
+      );
+    });
+
     it('says whether the masking the last restore put back is lifted, and when it is not, why and what is to be done', () => {
       const said = (more: Partial<RestoreCounts>): string | undefined => {
         const { unmount } = render(

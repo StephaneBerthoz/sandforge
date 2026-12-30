@@ -2893,6 +2893,11 @@ describe('sandforge-dataops', () => {
       );
     });
 
+    /** What a resume that masks a record says of those someone changed since. */
+    const CHANGED_KEPT =
+      '  of a record someone changed since the snapshot read it, the values it holds are kept with ' +
+      'the snapshot before they are masked, and --restore puts those back';
+
     it('says in a resume’s dry run what it reads back, tries again and masks, object by object', () => {
       const lines = resumeDryRunLines({
         id: 'run-1',
@@ -2914,6 +2919,7 @@ describe('sandforge-dataops', () => {
         '  Account: masks the records past where it stopped, which the org did not count',
         '  Case: read to its end, nothing left',
         '  Asset: masks again the 12 record(s) put back since',
+        CHANGED_KEPT,
         'a dry run writes nothing',
       ]);
     });
@@ -3034,6 +3040,7 @@ describe('sandforge-dataops', () => {
         '  what the run kept does not say whole where it stopped: made again from what this ' +
           'machine still holds of it, and records it may have masked past there are masked again',
         '  Contact: masks the 600 record(s) past where it stopped',
+        CHANGED_KEPT,
         'a dry run writes nothing',
       ]);
     });
@@ -3131,6 +3138,8 @@ describe('sandforge-dataops', () => {
               failed: 0,
               notMasked: 0,
               leftSince: 1,
+              changedSince: 2,
+              changedUnsure: 1,
             },
           ],
         },
@@ -3142,7 +3151,8 @@ describe('sandforge-dataops', () => {
         '  Lead                         counted 5  masked 4  refused 0  still original 0  ' +
           'nothing to mask 1',
         '  Case                         counted 3  masked 2  refused 0  still original 0  ' +
-          'gone or out of the filter since the snapshot 1',
+          'gone or out of the filter since the snapshot 1  changed since the snapshot 2  ' +
+          'changed since, by no one known 1',
       ]);
     });
 

@@ -750,6 +750,12 @@ const SAMPLES: ReadonlyArray<readonly [string, string[]]> = [
     ['goingOnNotKept'],
   ],
   [
+    'What 1,204 Contact record(s) hold since snapshot b-1 read them could not be kept (ENOSPC: no ' +
+      'space left on device, write), and nothing could give it back once written over: the ' +
+      'masking stopped before it wrote them. Resume it once this machine can write its store again.',
+    ['changedNotKept'],
+  ],
+  [
     'Masking run run-1 wrote nothing: that it writes org-1 could not be noted before its first ' +
       'write (EACCES: permission denied), and without it a resume could carry on a run before it ' +
       'over what this one masks. Nothing was masked.',

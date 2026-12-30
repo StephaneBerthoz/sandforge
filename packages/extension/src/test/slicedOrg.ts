@@ -4,8 +4,8 @@
  * refuses, and what it says of its limits and its clock.
  *
  * - A statement keeps the rows its WHERE does: the run's filter of the shape
- *   `(Field LIKE 'prefix%')`, `Id > '…'`, `Id <= '…'`, `Id IN (…)`,
- *   `CreatedDate >= <datetime>`, `IsDeleted = true|false`,
+ *   `(Field LIKE 'prefix%')`, `Id > '…'`, `Id >= '…'`, `Id <= '…'`, `Id IN (…)`,
+ *   `CreatedDate >= <datetime>`, `LastModifiedDate >= <datetime>`, `IsDeleted = true|false`,
  *   `PublishStatus = '…'`; `ORDER BY Id`
  *   orders them as the org does, by the characters of the Id; `LIMIT n`
  *   keeps the first n. `totalSize` is what the statement selects, its LIMIT
@@ -174,6 +174,9 @@ function refusal(code: string, message: string): Error & { errorCode: string } {
   return Object.assign(new Error(`${code}: ${message}`), { errorCode: code });
 }
 
+/** What kind of user last changed a record: a person, for every record of the org. */
+const LAST_MODIFIED_BY_TYPE = 'LastModifiedBy.UserType';
+
 /** The fields the org sets itself. */
 const SET_BY_THE_ORG: ReadonlySet<string> = new Set(['Id', 'CreatedDate', 'CreatedById']);
 
@@ -200,6 +203,8 @@ function keeping(soql: string): (row: SlicedRow) => boolean {
   if (/\bId = null\b/.test(where)) conditions.push(() => false);
   const after = /\bId > '(\w+)'/.exec(where)?.[1];
   if (after !== undefined) conditions.push((row) => row.Id > after);
+  const from = /\bId >= '(\w+)'/.exec(where)?.[1];
+  if (from !== undefined) conditions.push((row) => row.Id >= from);
   const until = /\bId <= '(\w+)'/.exec(where)?.[1];
   if (until !== undefined) conditions.push((row) => row.Id <= until);
   const inList = /\bId IN \(([^)]*)\)/.exec(where)?.[1];
@@ -207,10 +212,9 @@ function keeping(soql: string): (row: SlicedRow) => boolean {
     const ids = new Set(inList.split(',').map((v) => v.trim().replace(/'/g, '')));
     conditions.push((row) => ids.has(row.Id));
   }
-  const since = /\bCreatedDate >= (\S+Z)/.exec(where)?.[1];
-  if (since !== undefined) {
-    const from = Date.parse(since);
-    conditions.push((row) => Date.parse(String(row.CreatedDate ?? '')) >= from);
+  for (const [, field, since] of where.matchAll(/\b(CreatedDate|LastModifiedDate) >= (\S+Z)/g)) {
+    const asked = Date.parse(since);
+    conditions.push((row) => Date.parse(String(row[field] ?? '')) >= asked);
   }
   return (row) => conditions.every((meets) => meets(row));
 }
@@ -439,7 +443,7 @@ export class SlicedOrg {
       return { records: [], done: true, totalSize: kept.length };
     }
     const fields = selectedFields(soql);
-    const unknown = fields.find((f) => !this.fields.includes(f));
+    const unknown = fields.find((f) => f !== LAST_MODIFIED_BY_TYPE && !this.fields.includes(f));
     if (unknown !== undefined) {
       throw refusal(
         'INVALID_FIELD',
@@ -459,7 +463,11 @@ export class SlicedOrg {
     const rows = selected.map((row) =>
       Object.fromEntries([
         ['attributes', { type: this.objectApiName }],
-        ...fields.map((f) => [f, this.readAs(f, row[f])]),
+        ...fields.map((f) =>
+          f === LAST_MODIFIED_BY_TYPE
+            ? ['LastModifiedBy', { UserType: 'Standard' }]
+            : [f, this.readAs(f, row[f])],
+        ),
       ]),
     ) as SlicedRow[];
     return this.page(rows, size, selected.length, 0);
@@ -629,6 +637,7 @@ export class SlicedOrg {
       if (real) return { success: false, errors: [real] };
       Object.assign(row, sent);
       if ('LastModifiedDate' in row) row.LastModifiedDate = orgStamp(this.now());
+      if ('LastModifiedById' in row) row.LastModifiedById = this.options.runUser;
       return { success: true, id };
     });
     this.options.afterUpdate?.(ids);

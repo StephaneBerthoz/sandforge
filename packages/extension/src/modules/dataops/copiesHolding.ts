@@ -22,6 +22,7 @@ import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { compressedSnapshotFiles } from '../checkpoint/compressedSnapshotFiles.js';
 import { overwriteBackupIdOf } from '../sync/syncOverwrites.js';
 import { BackupRecordStore, nodeBackupFiles, type BackupRecord } from './BackupRecordStore.js';
+import { KeptRows, type RecordFiles } from './keptRows.js';
 import { phoneTail, sameText } from './SubjectSearch.js';
 
 /** Records read at once: a file of a million rows is never held whole. */
@@ -62,23 +63,20 @@ export interface RecordsPiece {
  */
 export function recordsOfStore(
   list: Pick<ConfigStore, 'get'>,
-  files: Pick<BackupRecordStore, 'batches'> | undefined,
+  files: RecordFiles | undefined,
   pieces: readonly RecordsPiece[],
   goneByHand: (piece: RecordsPiece) => boolean,
 ): CopyRecords {
+  const kept = new KeptRows(list, () => files);
   return async (objectApiName) => {
     const of = pieces.filter((piece) => sameName(piece.objectApiName, objectApiName));
     const read: AsyncIterable<BackupRecord[]>[] = [];
     let lost = false;
     for (const piece of of) {
       const { snapshotId, objectApiName: name } = piece;
-      const inFile = await files?.batches(snapshotId, name, BATCH);
-      if (inFile) {
-        read.push(inFile);
-        continue;
-      }
-      const inList = list.get<unknown>(`backup:${snapshotId}:${name}`);
-      if (Array.isArray(inList)) read.push(batchesOf(inList as BackupRecord[]));
+      // What a record held first, and what it held when it was masked: both are here.
+      const held = await kept.everyValue(snapshotId, name, BATCH);
+      if (held) read.push(held);
       else if (!goneByHand(piece)) lost = true;
     }
     if (read.length === 0) return lost ? 'unread' : 'none';
@@ -175,14 +173,6 @@ function sameName(a: string, b: string): boolean {
 
 function shortId(id: string): string {
   return id.slice(0, 15);
-}
-
-function batchesOf(records: readonly BackupRecord[]): AsyncIterable<BackupRecord[]> {
-  return {
-    async *[Symbol.asyncIterator]() {
-      for (let i = 0; i < records.length; i += BATCH) yield records.slice(i, i + BATCH);
-    },
-  };
 }
 
 /** Each piece in turn, then a failure when one of them is nowhere. */

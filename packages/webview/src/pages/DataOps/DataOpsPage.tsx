@@ -246,6 +246,14 @@ function maskingCountsOf(value: unknown): RestoreCounts['maskingCounts'] {
   };
 }
 
+/** The records its backup holds a later value of (`DataOpsRollbackResponse.changedSince`). */
+function changedSinceOf(value: unknown): RestoreCounts['changedSince'] {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { latest, unsure } = value as Record<string, unknown>;
+  const count = (of: unknown): number => (typeof of === 'number' ? of : 0);
+  return { latest: count(latest), unsure: count(unsure) };
+}
+
 /**
  * Of a restore of a set of slices, the slices it wrote back and those it
  * did not write again, restored before, as its answer lists them; undefined
@@ -971,6 +979,7 @@ export const DataOpsPage: React.FC = () => {
   const valuesRefused = valuesRefusedOf(restored?.valuesRefused);
   const restoredSlices = restoredSlicesOf(restored?.slices);
   const maskingCounts = maskingCountsOf(restored?.maskingCounts);
+  const changedSince = changedSinceOf(restored?.changedSince);
   const lastRestore =
     restored && typeof restored.totalRestored === 'number'
       ? {
@@ -998,6 +1007,7 @@ export const DataOpsPage: React.FC = () => {
             ? { maskingLifted: restored.maskingLifted }
             : {}),
           ...(maskingCounts ? { maskingCounts } : {}),
+          ...(changedSince ? { changedSince } : {}),
         }
       : undefined;
 

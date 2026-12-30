@@ -23,6 +23,7 @@ import {
   MAX_CHECKPOINT_REFUSED,
   MaskingCheckpointStore,
   sentValuesDigest,
+  valueDigest,
   type MaskingProgress,
   type MaskingWritingMark,
 } from './MaskingCheckpointStore.js';
@@ -202,6 +203,7 @@ describe.each(KEPT_BY)(
           id: row.Id,
           fields: ['Email'],
           digest: sentValuesDigest(row, ['Email']),
+          each: valueDigest(row.Email),
         })),
         afterId: idOf(3),
       });
@@ -282,6 +284,7 @@ describe.each(KEPT_BY)('a journal no process writes any more, adopted, kept by $
           id: row.Id,
           fields: ['Email'],
           digest: sentValuesDigest(row, ['Email']),
+          each: valueDigest(row.Email),
         })),
       },
     ]);
@@ -660,6 +663,7 @@ describe.each(KEPT_BY)('a journal no process writes any more, adopted, kept by $
         id: String(row.Id),
         fields: ['Email'],
         digest: sentValuesDigest(row, ['Email']),
+        each: valueDigest(row.Email),
       })),
     });
     const first = begin(journalsOf(), progress);

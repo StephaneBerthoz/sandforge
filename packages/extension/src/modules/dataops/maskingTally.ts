@@ -86,6 +86,15 @@ export interface MaskingTally extends ReadBackCount {
   notInSnapshotRead?: number;
   /** Of a resume, those the runs before it left that hold nothing to mask any more: counted no more. */
   settledSince?: number;
+  /**
+   * Rows that held something else than the snapshot when the run came to them:
+   * what they held last is kept with it (`changedSinceSnapshot.ts`).
+   */
+  changedSince?: number;
+  /** The Ids of those, the first of them. */
+  changedSinceIds?: string[];
+  /** Rows changed since that nothing tells the author of: a restore gives their first values back. */
+  changedUnsure?: number;
   /** Rows the snapshot holds that had left the filter of the run, or the org, when it read them. */
   leftSince?: number;
   /** Rows masked whose phone or email the org took written another way than the template's. */
@@ -523,6 +532,9 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   notInSnapshot?: number;
   notInSnapshotIds?: string[];
   leftSince?: number;
+  changedSince?: number;
+  changedSinceIds?: string[];
+  changedUnsure?: number;
   createdDuring?: number;
   createdDuringIds?: string[];
   createdByRunUser?: number;
@@ -559,6 +571,10 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
       ? { notInSnapshot: t.notInSnapshot, notInSnapshotIds: t.notInSnapshotIds ?? [] }
       : {}),
     ...(t.leftSince ? { leftSince: t.leftSince } : {}),
+    ...(t.changedSince
+      ? { changedSince: t.changedSince, changedSinceIds: t.changedSinceIds ?? [] }
+      : {}),
+    ...(t.changedUnsure ? { changedUnsure: t.changedUnsure } : {}),
     ...(t.createdDuring
       ? { createdDuring: t.createdDuring, createdDuringIds: t.createdDuringIds ?? [] }
       : {}),

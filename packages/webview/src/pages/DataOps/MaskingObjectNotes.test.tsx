@@ -67,6 +67,25 @@ describe('MaskingObjectNotes', () => {
     ]);
   });
 
+  it('says how many records had changed since the backup read them, and what a restore gives of each', () => {
+    const answer = {
+      objects: [
+        { objectApiName: 'Contact', changedSince: 1204, changedUnsure: 1 },
+        { objectApiName: 'Lead', changedSince: 0 },
+      ],
+    };
+
+    render(<MaskingObjectNotes said={readMaskingObjectNotes(answer)} />);
+
+    const said = [...screen.getByTestId('anonymize-object-notes').children].map(
+      (line) => line.textContent,
+    );
+    expect(said).toEqual([
+      '1,204 Contact records had changed since the backup read them: the values they held last are kept with the backup, and a restore gives those back.',
+      '1 Contact record held other values than the backup, and nothing tells whether someone typed them or the org wrote them: they are kept with the backup, whose export shows them, and a restore gives the first ones back.',
+    ]);
+  });
+
   it('says how many copies of events in invitees’ calendars were left to Salesforce', () => {
     const said = (copies: number): string | null => {
       const answer = { objects: [{ objectApiName: 'Event', nothingToMask: copies, copies }] };

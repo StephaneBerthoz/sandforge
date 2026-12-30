@@ -85,10 +85,11 @@ export async function* whatComesBack<T extends Rows>(
   if (why !== undefined) short(missing, why);
 }
 
-/** Why a snapshot does not give back what it kept of an object, or the Ids it gives back. */
+/** Why a snapshot does not give back what it kept of an object, or the Ids it gives back, each batch told to `read`. */
 async function idsOrWhy(
   rows: SnapshotRows,
   objectApiName: string,
+  read?: (rows: Rows) => void,
 ): Promise<{ ids: Set<string>; why?: string }> {
   const ids = new Set<string>();
   let why: string | undefined;
@@ -102,6 +103,7 @@ async function idsOrWhy(
     },
   )) {
     for (const row of batch) ids.add(idKey(String(row.Id)));
+    read?.(batch);
   }
   return { ids, ...(why !== undefined ? { why } : {}) };
 }
@@ -109,14 +111,16 @@ async function idsOrWhy(
 /**
  * The Ids of the records a snapshot holds of an object, by {@link idKey}.
  *
+ * @param read - Told of its rows as they are read.
  * @throws {@link SnapshotDamaged} When it does not give back every record it kept of it.
  */
 export async function idsHeld(
   snapshotId: string,
   rows: SnapshotRows,
   objectApiName: string,
+  read?: (rows: Rows) => void,
 ): Promise<Set<string>> {
-  const { ids, why } = await idsOrWhy(rows, objectApiName);
+  const { ids, why } = await idsOrWhy(rows, objectApiName, read);
   if (why !== undefined) throw new SnapshotDamaged(snapshotId, objectApiName, why);
   return ids;
 }

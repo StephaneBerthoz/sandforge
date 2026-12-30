@@ -408,7 +408,8 @@ What a restore does, in order:
   before that masking is rewound to, a rewind undone and a checkpoint
   replayed without a question about it. Proved means every row the masking
   wrote over put back, with every field it masked, each read again as the
-  backup holds it. A set may be put back a few slices at a time: with the last
+  backup holds it: the values it held last, of a record someone changed before
+  it was masked. A set may be put back a few slices at a time: with the last
   of them, the slices put back before are read again, one request or two per
   200 records and for each group of fields of a wide object. The snapshot of a
   run stopped or killed gives back what its resumes masked too, all of them
@@ -582,6 +583,28 @@ mask:
   the rows someone changed, a read and an update more of each call. Every other
   method replaces the value whatever the field holds: one typed in that moment
   is masked with the rest, as asked
+- **What someone typed since the backup.** Between a masking that stopped and
+  its resume, hours or days go by, and people correct records the run had still
+  to mask. Before it writes over a record, the run compares it with its backup:
+  the values it holds then, when someone changed them, are kept with that
+  backup, and the record is masked with the rest. **Restore…** gives those back,
+  the last ones typed, and the first values of the fields nobody touched; both
+  results say of how many records (`changedSince` in `--json`). It holds for a
+  record the org had refused, one of a call whose answer never came, one put
+  back since, one past where the run stopped, and in slices. A run that never
+  stopped keeps so, too, what is typed between its backup and its read of the
+  page; one in slices does not: it masks each slice from a backup read just
+  before, and what is typed on a record in between goes with the mask. What the
+  run had sent itself is told apart, and never kept as typed.
+  Where the org runs a flow, a trigger, a process or a workflow rule, one can
+  write a masked value on another record under the user the run writes as: a
+  value that user wrote as a run was writing, or since another masking of the
+  object, is kept with the backup too, but **Restore…** gives the first one
+  back, and says so (`changedUnsure`, and `unsure` of a restore); an export of
+  the backup lists both, under `changedSince`. One request more, for each page
+  of records changed so, asks who changed them, where such automation runs or
+  another masking of the object ran since. When this machine cannot write its store, the
+  run stops before it writes over them
 - **Keep the values first.** Apply's confirmation offers **Keep the values
   first, so Restore can put them back**, ticked unless you untick it, as the
   command line always does: before its first write, the run takes a backup of
@@ -657,7 +680,8 @@ mask:
   record deleted, or that left the filter, once the backup was read is not
   masked: the message counts it, and so does its object, as `leftSince` in the
   `--json`. A value changed in between on a record the backup does
-  hold is masked, and a restore gives back the one the backup read. Its result
+  hold is masked, kept with the backup first, and a restore gives that one back
+  (see **What someone typed since the backup**). Its result
   points to the backup, and **Open in Backups** opens the Backups tab on it.
   Unticked, the confirmation names instead the records a restore of the latest
   backup can never bring back, and nothing is masked in slices. A resume takes
@@ -808,7 +832,8 @@ mask:
   may be masked or not: the result says so, counts it among those refused, and
   names it (`mayBeMasked`, `mayBeMaskedIds`). A resume masks it, what they
   changed included, and once more what the first update had masked; a restore
-  gives it back its values. The posts of its feed are counted with those of the
+  gives it back what they typed, and the values it held before in its other
+  fields. The posts of its feed are counted with those of the
   records it masked. A masking that stops says how many of the records it left
   may be masked so, those of the call whose answer never came among them
 - **Duplicate rules.** A masking writes one kind of value over every record
@@ -1920,7 +1945,8 @@ sends no Bulk API batch.
   them; the records the org refused, which each slice keeps beside its
   backup, however many, and those put back since a slice masked them; the
   rest of the slice it stopped in, from its
-  backup's file past the last record it handled; then the records created
+  backup's file past the last record it handled, read again first for the
+  records someone changed since; then the records created
   late and the slices it did not reach, each slice backed up first. A run
   whose template's rules changed since cannot be resumed, nor one a slice of
   which it still writes lost its backup's file, or part of it: the tab says

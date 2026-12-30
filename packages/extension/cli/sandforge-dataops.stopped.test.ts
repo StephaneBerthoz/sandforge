@@ -219,6 +219,36 @@ describe('sandforge-dataops after a masking that stopped', () => {
     );
   }
 
+  it('masks a number typed between the stop and the resume, keeps it, and its restore gives it back, both saying so', async () => {
+    await stopped();
+    const said = (): string => stdout + stderr;
+    const typedIn = '+33 6 11 22 33 46';
+    org.row(REFUSED)!.Phone = typedIn;
+    const snapshots = fileConfigStore(join(store, 'snapshots.json'));
+    const [snapshotId] = snapshots
+      .getKeysByPrefix('backup:')
+      .map((key) => key.slice('backup:'.length))
+      .filter((id) => !id.includes(':'));
+
+    expect((await run('--resume', '--dry-run')) ?? 0).toBe(0);
+    expect(said()).toContain('of a record someone changed since the snapshot read it');
+    expect(org.row(REFUSED)?.Phone).toBe(typedIn);
+
+    expect((await run('--resume', '--yes')) ?? 0).toBe(0);
+    expect(said()).toContain(`1 record(s) had changed since snapshot ${snapshotId} read them`);
+    expect(said()).toContain('changed since the snapshot 1');
+    expect(org.row(REFUSED)?.Phone).not.toBe(typedIn);
+
+    expect((await typed('--restore', String(snapshotId), '--yes')) ?? 0).toBe(0);
+    expect(org.row(REFUSED)).toMatchObject({ Phone: typedIn, Email: 'person1@example.com' });
+    expect(org.row(contact(2).Id)).toMatchObject({ Phone: contact(2).Phone });
+    expect(said()).toContain(
+      '1 of them had changed between the snapshot and their masking, and hold the values they ' +
+        'held last',
+    );
+    expect(said()).toContain('or, for 1 of them, those it held last');
+  });
+
   it.each([
     ['--json', '--yes'],
     ['--json', '--yes', '--verify'],

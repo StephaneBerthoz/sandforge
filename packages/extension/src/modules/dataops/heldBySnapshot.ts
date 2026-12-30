@@ -127,11 +127,15 @@ export class HeldBySnapshot {
   /**
    * Read which records it holds of the object of `tally`, before any of it is written.
    *
+   * @param read - Told of the rows it holds as they are read.
    * @throws {@link SnapshotDamaged} When it no longer gives back all it kept of it.
    */
-  async of(tally: MaskingTally): Promise<void> {
+  async of(
+    tally: MaskingTally,
+    read?: (rows: ReadonlyArray<Record<string, unknown>>) => void,
+  ): Promise<void> {
     this.met = 0;
-    this.held = await idsHeld(this.snapshotId, this.snapshot.rows, tally.objectApiName);
+    this.held = await idsHeld(this.snapshotId, this.snapshot.rows, tally.objectApiName, read);
   }
 
   /**

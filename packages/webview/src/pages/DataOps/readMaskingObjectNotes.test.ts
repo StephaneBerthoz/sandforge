@@ -4,6 +4,8 @@ import { readMaskingObjectNotes } from './readMaskingObjectNotes';
 const NOTHING = {
   contactPoints: [],
   leftSince: [],
+  changedSince: [],
+  changedUnsure: [],
   copies: 0,
   copiesLeft: 0,
   copiesUnread: 0,
@@ -42,13 +44,16 @@ describe('readMaskingObjectNotes', () => {
     const contact = {
       objectApiName: 'Contact',
       leftSince: 2,
+      changedSince: 4,
       contactPoints: [{ field: 'Phone', kind: 'phone', otherForm: 3, emptied: -1 }, null],
     };
-    const lead = { objectApiName: 'Lead', leftSince: 0 };
+    const lead = { objectApiName: 'Lead', leftSince: 0, changedUnsure: 1 };
     expect(readMaskingObjectNotes({ objects: [contact, lead] })).toEqual({
       ...NOTHING,
       contactPoints: [{ field: 'Contact.Phone', kind: 'phone', otherForm: 3, emptied: 0 }],
       leftSince: [{ object: 'Contact', records: 2 }],
+      changedSince: [{ object: 'Contact', records: 4 }],
+      changedUnsure: [{ object: 'Lead', records: 1 }],
       objects: [contact, lead],
     });
   });

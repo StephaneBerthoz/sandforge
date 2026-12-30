@@ -340,6 +340,17 @@ export interface VerifyReads {
     objectApiName: string,
     size: number,
   ): Promise<AsyncIterable<BackupRecord[]> | null>;
+  /**
+   * Of a part, the records someone changed before they were masked, by
+   * {@link idKey}, as they were first read: `kept` gives what they held last,
+   * and a text can still hold the first number of someone whose number was
+   * corrected since.
+   */
+  firstOfChanged?(
+    snapshotId: string,
+    objectApiName: string,
+    size: number,
+  ): Promise<ReadonlyMap<string, BackupRecord>>;
 }
 
 /** How a verification is run. */
@@ -484,7 +495,8 @@ export function readGroups(fields: readonly string[]): string[][] {
 interface Needles {
   emails: Set<string>;
   phones: Set<string>;
-  name?: WordsAsWritten;
+  /** Its full name; two when it changed before it was masked. */
+  names: WordsAsWritten[];
 }
 
 /** The addresses, numbers and full name a record's kept values give, a phone held as a number among them. */
@@ -492,7 +504,7 @@ function needlesOf(
   kept: Readonly<Record<string, unknown>>,
   masked: ReadonlyArray<{ name: string; type: string }>,
 ): Needles {
-  const needles: Needles = { emails: new Set(), phones: new Set() };
+  const needles: Needles = { emails: new Set(), phones: new Set(), names: [] };
   for (const field of masked) {
     const read = valueOf(kept, field.name);
     const number =
@@ -526,7 +538,7 @@ function needlesOf(
       isFilledValue(firstName) &&
       isFilledValue(lastName)
     ) {
-      needles.name = wordsOf(`${firstName} ${lastName}`);
+      needles.names.push(wordsOf(`${firstName} ${lastName}`));
     }
   }
   return needles;
@@ -575,10 +587,11 @@ function foundIn(
   if (needles.phones.size > 0 && texts.some((read) => holdsANumber(read, needles.phones))) {
     found.push('phone');
   }
-  if (!needles.name) return { found, inALink: false };
+  if (needles.names.length === 0) return { found, inALink: false };
   const links = leavesLinks || everyForm ? linksOf(text) : [];
   let inALink = false;
-  for (const { index } of needles.name.in(withPlainSeparators(text))) {
+  const plain = withPlainSeparators(text);
+  for (const { index } of needles.names.flatMap((name) => [...name.in(plain)])) {
     inALink = links.some(([start, end]) => start <= index && index < end);
     if (!inALink) {
       found.push('name');
@@ -586,6 +599,15 @@ function foundIn(
     }
   }
   return { found, inALink: inALink && !everyForm };
+}
+
+/** The batches of `rows`, then one more. */
+async function* followedBy(
+  rows: AsyncIterable<BackupRecord[]>,
+  last: BackupRecord[],
+): AsyncGenerator<BackupRecord[]> {
+  yield* rows;
+  yield last;
 }
 
 /** One object as it is counted while it is read. */
@@ -667,10 +689,26 @@ export async function verifyMasking(
   const objectNames = [
     ...new Set([...toVerify.parts, ...(toVerify.notInSnapshot ?? [])].map((p) => p.objectApiName)),
   ];
+  /** What the records changed before they were masked held first; a damaged file gives none, and is said below. */
+  const firstOf = async (
+    snapshotId: string,
+    objectApiName: string,
+  ): Promise<ReadonlyMap<string, BackupRecord>> => {
+    try {
+      return (
+        (await reads.firstOfChanged?.(snapshotId, objectApiName, RECORDS_PER_CALL)) ?? new Map()
+      );
+    } catch {
+      return new Map();
+    }
+  };
   /** The kept values that come back: those a damaged file does not give are counted as records not read. */
   const readable: VerifyReads['kept'] = async (snapshotId, objectApiName, size) => {
     const batches = await reads.kept(snapshotId, objectApiName, size);
-    return batches && whatComesBack(batches, objectApiName, undefined, () => undefined);
+    if (!batches) return null;
+    const first = await firstOf(snapshotId, objectApiName);
+    const comesBack = whatComesBack(batches, objectApiName, undefined, () => undefined);
+    return first.size === 0 ? comesBack : followedBy(comesBack, [...first.values()]);
   };
   const everyone = toVerify.from !== 'clone' && toVerify.template?.id === AUTO_PERSONAL_TEMPLATE_ID;
   /** The companies the texts it redacted are to name no more. */
@@ -752,7 +790,7 @@ export async function verifyMasking(
   /** What the texts of the people themselves hold, said once all of them are read back. */
   const later: TextHolding[] = [];
   /** What the masking took away of the records read back, for those tied to them. */
-  const tookAway: Needles = { emails: new Set(), phones: new Set() };
+  const tookAway: Needles = { emails: new Set(), phones: new Set(), names: [] };
   const readBack = new Map<string, MaskedAndRead>();
   for (const objectApiName of inOrder) {
     const parts = toVerify.parts.filter((p) => p.objectApiName === objectApiName);
@@ -918,6 +956,7 @@ export async function verifyMasking(
         notRead(part.records, NOT_ON_THIS_MACHINE);
         continue;
       }
+      const first = await firstOf(part.snapshotId, objectApiName);
       const comesBack = whatComesBack(batches, objectApiName, part.records, (missing) => {
         if (missing > 0) notRead(missing, SNAPSHOT_DAMAGED);
       });
@@ -1013,18 +1052,26 @@ export async function verifyMasking(
             ),
           ];
           const needles = needlesOf(row, takenAway);
+          const before = first.get(keyOf(id));
+          const earlier = before && needlesOf(before, takenAway);
+          for (const address of earlier?.emails ?? []) needles.emails.add(address);
+          for (const number of earlier?.phones ?? []) needles.phones.add(number);
+          needles.names.push(...(earlier?.names ?? []));
           for (const address of needles.emails) tookAway.emails.add(address);
           for (const number of needles.phones) tookAway.phones.add(number);
           const named = people !== undefined && !people.empty;
           // The company a lead names itself, where the masking wrote over it.
           const itsCompany = takenAway.flatMap(({ name, rule }) => {
-            const held = namesItsCompany(name) && rule.method !== 'redact' && valueOf(row, name);
-            return typeof held === 'string' && held.trim() !== '' ? [held] : [];
+            if (!namesItsCompany(name) || rule.method === 'redact') return [];
+            return [row, ...(before ? [before] : [])].flatMap((kept) => {
+              const held = valueOf(kept, name);
+              return typeof held === 'string' && held.trim() !== '' ? [held] : [];
+            });
           });
           const isNothingSought =
             needles.emails.size === 0 &&
             needles.phones.size === 0 &&
-            !needles.name &&
+            needles.names.length === 0 &&
             !named &&
             itsCompany.length === 0;
           if (isNothingSought && !others && !(redacts && companies?.areSought)) continue;
@@ -1033,9 +1080,10 @@ export async function verifyMasking(
             takenAway.some((field) => field.name.toLowerCase() === name.toLowerCase())
               ? undefined
               : valueOf(row, name);
-          const asKept = needles.name
-            ? undefined
-            : { first: keptAs('FirstName'), last: keptAs('LastName') };
+          const asKept =
+            needles.names.length > 0
+              ? undefined
+              : { first: keptAs('FirstName'), last: keptAs('LastName') };
           for (const field of text) {
             if (leftHere.has(field.name)) continue;
             const value = current[field.name];

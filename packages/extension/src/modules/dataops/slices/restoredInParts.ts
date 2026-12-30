@@ -229,11 +229,14 @@ async function readAgain(
  * What is left of a masking once all of its backup is back, said with the
  * restore's result: names and counts, never a value. Nothing while slices are
  * still to be put back, or when the org's previews know of no such masking.
+ *
+ * @param latest - How many records had changed before they were masked, and hold what they held then.
  */
 export function saidOfMasking(
   left: MaskingLeft | undefined,
   parts: RestoredInParts | undefined,
   onCommandLine: boolean,
+  latest = 0,
 ): string | undefined {
   if (left === undefined) return undefined;
   const masking = `masking of ${left.inSlices ? 'set' : 'run'} ${left.of}`;
@@ -241,8 +244,9 @@ export function saidOfMasking(
     // One lifted before, of which a record was changed since, is lifted all the same.
     return parts?.proven === false
       ? undefined
-      : `The ${masking} is lifted: every record it wrote over holds its first values ` +
-          'again, each read back. A rewind, an undo and a replay no longer ask about it.';
+      : `The ${masking} is lifted: every record it wrote over holds its first values again` +
+          `${latest > 0 ? `, or, for ${latest} of them, those it held last before it was masked` : ''}, ` +
+          'each read back. A rewind, an undo and a replay no longer ask about it.';
   }
   const asks = `the ${masking} still counts, and a rewind, an undo and a replay still ask about it`;
   const goOn =

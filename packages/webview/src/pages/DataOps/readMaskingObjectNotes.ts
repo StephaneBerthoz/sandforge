@@ -17,6 +17,10 @@ export interface MaskingObjectNotesSaid {
   contactPoints: readonly ContactPointWritten[];
   /** Per object, the records of its backup that had left the org, or the filter, when it read them. */
   leftSince: ReadonlyArray<{ object: string; records: number }>;
+  /** Per object, those someone had changed since the backup read them: what they held last is kept with it. */
+  changedSince: ReadonlyArray<{ object: string; records: number }>;
+  /** Per object, those that held something else, which nothing tells typed from written by the org. */
+  changedUnsure: ReadonlyArray<{ object: string; records: number }>;
   /** The copies of events in invitees' calendars, which Salesforce writes with the event. */
   copies: number;
   /** Of them, those that hold what they held, their event not masked; and those not read again. */
@@ -53,6 +57,10 @@ export function readMaskingObjectNotes(
   answer: Record<string, unknown> | null,
 ): MaskingObjectNotesSaid {
   const objects = records(answer?.objects);
+  const perObject = (key: string): Array<{ object: string; records: number }> =>
+    objects
+      .map((of) => ({ object: String(of.objectApiName), records: count(of[key]) }))
+      .filter((of) => of.records > 0);
   return {
     contactPoints: objects.flatMap(({ objectApiName, contactPoints }) =>
       records(contactPoints).map((point) => ({
@@ -62,9 +70,9 @@ export function readMaskingObjectNotes(
         emptied: count(point.emptied),
       })),
     ),
-    leftSince: objects
-      .map((of) => ({ object: String(of.objectApiName), records: count(of.leftSince) }))
-      .filter((of) => of.records > 0),
+    leftSince: perObject('leftSince'),
+    changedSince: perObject('changedSince'),
+    changedUnsure: perObject('changedUnsure'),
     copies: objects.reduce((sum, of) => sum + count(of.copies), 0),
     copiesLeft: objects.reduce(
       (sum, of) => sum + count(of.copiesLeft) - count(of.copiesNotRead),

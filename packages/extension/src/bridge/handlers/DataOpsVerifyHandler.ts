@@ -16,7 +16,8 @@ import { SaveRefusedError } from '../../adapters/fs/saveRefusal.js';
 import { runOrgIdOf } from '../../modules/audit/auditOrgKeys.js';
 import { recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
-import type { BackupRecord, BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
+import type { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
+import { KeptRows } from '../../modules/dataops/keptRows.js';
 import { orgSession } from '../../modules/dataops/RecordRemoval.js';
 import { historyOrgOf } from '../../modules/dataops/maskingHistory.js';
 import { attestationJson, attestationMarkdown } from '../../modules/dataops/maskingAttestation.js';
@@ -103,6 +104,11 @@ export class VerifyRefusedError extends Error {
  */
 export class DataOpsVerifyHandler implements DomainHandler {
   private backupRecords?: BackupRecordStore;
+  /** The values kept of a part, wherever its backup keeps them. */
+  private readonly rows = new KeptRows(
+    { get: (key) => this.deps.configStore.get(key) },
+    () => this.backupRecords,
+  );
   /** The verifications this window made, newest last, by id. */
   private readonly held = new Map<string, MaskingVerification>();
   /** The org each verification held read, by its id in the registry: where its records open. */
@@ -224,7 +230,10 @@ export class DataOpsVerifyHandler implements DomainHandler {
         query: (soql, options) => session.query(soql, options),
         // What a masking wrote into the history of a tracked field, its old value.
         history: historyOrgOf(conn),
-        kept: (snapshotId, objectApiName, size) => this.kept(snapshotId, objectApiName, size),
+        kept: (snapshotId, objectApiName, size) =>
+          this.rows.latest(snapshotId, objectApiName, size),
+        firstOfChanged: (snapshotId, objectApiName, size) =>
+          this.rows.firstOfChanged(snapshotId, objectApiName, size),
       },
       toVerify,
       {
@@ -439,27 +448,6 @@ export class DataOpsVerifyHandler implements DomainHandler {
       set: (setId) => sets.get(setId),
       template: (templateId) =>
         ANONYMIZATION_TEMPLATES.find((t) => t.id === templateId) ?? saved.load(templateId),
-    };
-  }
-
-  /**
-   * A part's kept records, wherever the backup keeps them: its file, or the
-   * config store for a backup taken before the files.
-   */
-  private async kept(
-    snapshotId: string,
-    objectApiName: string,
-    size: number,
-  ): Promise<AsyncIterable<BackupRecord[]> | null> {
-    const fromFile = await this.backupRecords?.batches(snapshotId, objectApiName, size);
-    if (fromFile) return fromFile;
-    const stored: unknown = this.deps.configStore.get(`backup:${snapshotId}:${objectApiName}`);
-    if (!Array.isArray(stored)) return null;
-    const held = stored as BackupRecord[];
-    return {
-      async *[Symbol.asyncIterator]() {
-        for (let at = 0; at < held.length; at += size) yield held.slice(at, at + size);
-      },
     };
   }
 }

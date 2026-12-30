@@ -108,6 +108,15 @@ export const unconfirmedSchema = z.object({
   fields: z.array(FIELD_NAME).min(1).max(800),
   /** {@link sentValuesDigest} of what the call sent for them. */
   digest: z.string().regex(/^[0-9a-f]{64}$/),
+  /**
+   * {@link valueDigest} of each, in the order of `fields`: what tells, of a row
+   * someone changed since, the fields the call wrote from the one they typed
+   * in. Absent from a run an earlier version stopped.
+   */
+  each: z
+    .string()
+    .regex(/^(?:[0-9a-f]{8})+$/)
+    .optional(),
   /** The fields the call went without, which the org takes no value in: the row keeps what it held there. */
   keeps: z.array(FIELD_NAME).max(800).optional(),
 });
@@ -475,7 +484,7 @@ export function maskingFingerprint(
 }
 
 /** A value as a row read back compares with the value an update sent: text without its edge spaces. */
-function comparable(value: unknown): string | null {
+export function comparable(value: unknown): string | null {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value === 'string') return value.trim();
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
@@ -500,16 +509,26 @@ export function sentValuesDigest(
   return createHash('sha256').update(JSON.stringify(values)).digest('hex');
 }
 
+/** The first digits of a digest of one value, compared as {@link sentValuesDigest} compares it. */
+export function valueDigest(value: unknown): string {
+  return createHash('sha256')
+    .update(JSON.stringify([comparable(value)]))
+    .digest('hex')
+    .slice(0, 8);
+}
+
 /**
  * A row of an update whose answer never came back, as a checkpoint keeps it:
- * its id, the fields the update sent and a digest of what it sent for them —
+ * its id, the fields the update sent and digests of what it sent for them —
  * masked values, never the originals. Nothing for a row without a usable id.
  */
 export function unconfirmedRowOf(row: Readonly<Record<string, unknown>>): UnconfirmedRow[] {
   const id = row['Id'];
   if (typeof id !== 'string' || !RECORD_ID.test(id)) return [];
   const fields = Object.keys(row).filter((field) => field !== 'Id');
-  return fields.length > 0 ? [{ id, fields, digest: sentValuesDigest(row, fields) }] : [];
+  if (fields.length === 0) return [];
+  const each = fields.map((field) => valueDigest(row[field])).join('');
+  return [{ id, fields, digest: sentValuesDigest(row, fields), each }];
 }
 
 /**

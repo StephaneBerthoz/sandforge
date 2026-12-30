@@ -86,7 +86,7 @@ const contactDescribe = {
 
 /** A contact id, fake but shaped like one. */
 function contactId(n: number): string {
-  return `003${String(n).padStart(15, '0')}`;
+  return `003${String(n).padStart(12, '0')}AAA`;
 }
 
 /** `count` contacts, the first `scoped` under the last name the filter picks. */

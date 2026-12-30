@@ -48,6 +48,7 @@ import {
   type CopyRecords,
   type RecordsPiece,
 } from './copiesHolding.js';
+import type { RecordFiles } from './keptRows.js';
 import {
   recordsGoneOf,
   slicesGoneOf,
@@ -166,7 +167,7 @@ interface StorePlace {
   /** Per snapshot, what of its records is no longer in the folder. */
   gone?: ReadonlyMap<string, RecordsGone>;
   /** Where the records are read. */
-  files?: Pick<BackupRecordStore, 'batches'> | undefined;
+  files?: RecordFiles | undefined;
 }
 
 /**
@@ -410,7 +411,7 @@ export interface LocalCopiesPlaces {
   /** The panel's own backups, in the editor's storage; absent from a command line, which cannot read them. */
   window?: ConfigStore;
   /** Where the records of those are on this host: what of them is on another is said. */
-  windowFiles?: (SnapshotFiles & Partial<Pick<BackupRecordStore, 'batches'>>) | undefined;
+  windowFiles?: (SnapshotFiles & Partial<RecordFiles>) | undefined;
   /** The stores of `sandforge dataops` and `sandforge backup`: `backups/` of the journal root unless named. */
   snapshotStores?: readonly string[];
 }
@@ -498,9 +499,14 @@ export async function readLocalCopies(
   if (places.window) {
     const gone = await recordsGoneOf(places.window, places.windowFiles);
     const { windowFiles } = places;
-    const files = windowFiles?.batches
-      ? { batches: windowFiles.batches.bind(windowFiles) }
-      : undefined;
+    const files =
+      windowFiles?.batches && windowFiles.asFirstRead && windowFiles.since
+        ? {
+            batches: windowFiles.batches.bind(windowFiles),
+            asFirstRead: windowFiles.asFirstRead.bind(windowFiles),
+            since: windowFiles.since.bind(windowFiles),
+          }
+        : undefined;
     held.push(...copiesOfStore(places.window, 'backup', { gone, files }));
   }
   for (const folder of places.snapshotStores ?? [snapshotStoreOf(places.journalRoot)]) {
