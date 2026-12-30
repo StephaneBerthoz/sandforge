@@ -10,7 +10,9 @@ import {
   REDACTED_VALUE_TOKEN,
   RECORD_ID_TOKEN,
   isContactPointValue,
+  joinedOnALine,
   knownValuesLeftIn,
+  linesReadIn,
   redactText,
   withinLength,
 } from './textRedaction.js';
@@ -1121,6 +1123,45 @@ describe('redactText, on a long text', () => {
     expect(redactText(`${'x12'.repeat(20)}.jo@mail.test`, { digest })).toMatch(
       /^redacted-[0-9a-f]{8}@example\.invalid$/,
     );
+  });
+});
+
+describe('linesReadIn', () => {
+  /** The lines of each reading that hold words, without the signs that part them. */
+  const lines = (text: string): string[][] =>
+    linesReadIn(text).map((read) =>
+      read
+        .split(/[\r\n|]+/)
+        .map((line) => line.trim())
+        .filter((line) => line !== ''),
+    );
+
+  it('gives a text with no markup as it is', () => {
+    for (const text of ['the waters rose\nby 3 cm', 'a < b', '']) {
+      expect(linesReadIn(text)[0]).toBe(text);
+    }
+  });
+
+  it('cuts a rich text where a line of it ends, and nowhere else', () => {
+    expect(lines('<p>Mme <b>Petit</b> called</p><ul><li>the waters rose</li></ul>')).toEqual([
+      ['Mme Petit called', 'the waters rose'],
+    ]);
+    expect(lines('the waters rose&nbsp;by 3 cm<br/>we left')).toEqual([
+      ['the waters rose by 3 cm', 'we left'],
+    ]);
+  });
+
+  it('gives the values of its attributes and its comments lines of their own', () => {
+    const [read] = lines('<p>Vu <img src="x.png" alt="Rose Waters"> hier<!-- Paul Marks --></p>');
+    expect(read.slice(0, 2)).toEqual(['Vu', 'hier']);
+    expect(read).toContain('Rose Waters');
+    expect(read).toContain('Paul Marks');
+  });
+
+  it('reads both ways two words a tag alone stands between', () => {
+    expect(lines('<p><b>Dupont</b>06 00</p>')).toEqual([['Dupont06 00'], ['Dupont', '06 00']]);
+    expect(joinedOnALine('Dupont', ' called')).toBe('Dupont called');
+    expect(joinedOnALine('Dupont', 'called')).not.toContain('Dupontcalled');
   });
 });
 

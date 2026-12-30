@@ -667,6 +667,27 @@ describe('verifyMasking', () => {
     expect(left.verdict).toBe('left');
   });
 
+  it('lists to read again the words a masking leaves in a rich text, and counts no name there', async () => {
+    const kept: BackupRecord[] = [{ ...KEPT[0]!, FirstName: 'Rose', LastName: 'Waters' }, KEPT[1]!];
+    for (const text of [
+      '<p>the waters rose</p>',
+      '<p>When the waters rose<br>we left</p>',
+      '<p>The waters rose&nbsp;by 3 cm</p>',
+      '<p><b>The waters rose</b> again</p>',
+      'the waters rose by 3 cm',
+    ]) {
+      const rows = maskedRows();
+      rows[ID_2]!.Description = text;
+      const org = orgOf(rows, { 'run-1-snapshot': kept });
+      const { objects, verdict } = await verifyMasking(org, snapshotOf(kept), OPTIONS);
+      expect(objects[0]!.elsewhere, text).toEqual([]);
+      expect(objects[0]!.toReadAgain, text).toEqual([
+        { fieldApiName: 'Description', as: 'words', records: 1, ids: [ID_2] },
+      ]);
+      expect(verdict, text).toBe('clean');
+    }
+  });
+
   it('lists a name within a link to read again, and counts the record’s own where no rule redacts the text', async () => {
     const kept: BackupRecord[] = [
       { ...KEPT[0]!, FirstName: 'Mark', LastName: 'Stone', Description: 'x' },

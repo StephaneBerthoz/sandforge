@@ -181,8 +181,8 @@ export class DatasetNames {
     const { companies, foundIn } = this.names.around(fields);
     return {
       companies,
-      foundIn: (text, apart, named, ahead) => [
-        ...foundIn(text, apart, named, ahead),
+      foundIn: (text, ...read) => [
+        ...foundIn(text, ...read),
         ...namesInLinks(text, (words) => foundIn(words, [])),
       ],
     };

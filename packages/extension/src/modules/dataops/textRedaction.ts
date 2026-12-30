@@ -170,12 +170,14 @@ export interface NamesAround {
    *   is read for again; those this part names are put among them.
    * @param ahead - What stands right before it on its line, of a part of a
    *   rich text: "Mme " before "<b>Lindqvist</b>".
+   * @param behind - What stands right after it on its line, likewise.
    */
   foundIn: (
     text: string,
     apart: ReadonlyArray<readonly [number, number]>,
     named?: NamedInText[],
     ahead?: string,
+    behind?: string,
   ) => NameFound[];
 }
 
@@ -480,8 +482,9 @@ interface Known {
   names?: NamesAround;
   /** Whom the text names, one part of a rich text after another. */
   named: NamedInText[];
-  /** What stands on the same line right before the part read, of a rich text cut at its tags. */
+  /** What stands on the same line right before the part read and right after it, of a rich text cut at its tags. */
   ahead: string;
+  behind: string;
   /** The companies among them that a text may name without their legal form. */
   shorts: Array<{ short: string; replacement: string }>;
   /** What the record holds in the fields the run empties, its web addresses among it. */
@@ -793,6 +796,7 @@ function knownOf({
     addresses,
     named: [],
     ahead: '',
+    behind: '',
     shorts: (names?.companies ?? []).flatMap((company) =>
       company.short === undefined
         ? []
@@ -1309,7 +1313,13 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
     const addresses = found
       .filter(({ rank }) => rank === 0)
       .map(({ start, end }): [number, number] => [start, end]);
-    const names = known.names.foundIn(text, [...addresses, ...links], known.named, known.ahead);
+    const names = known.names.foundIn(
+      text,
+      [...addresses, ...links],
+      known.named,
+      known.ahead,
+      known.behind,
+    );
     for (const { start, end, replacement } of names) {
       add(start, end - start, 1, replacement);
     }
@@ -1399,17 +1409,77 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
 const WITHIN_A_LINE =
   /^<\/?(?:a|abbr|b|big|cite|code|del|em|font|i|ins|mark|s|small|span|strike|strong|sub|sup|u)(?![a-z0-9])/i;
 
-/** A rich text as its lines read: "Mme <b>Petit</b>", or "Mme&nbsp;Petit", is Mme Petit. */
-export const asItsLinesRead = (text: string): string =>
-  /[<&]/.test(text)
-    ? readable(text.replace(MARKUP, (tag) => (WITHIN_A_LINE.test(tag) ? '' : tag))).text
-    : text;
+/** Where a part of a rich text ends, in one read at once: no name goes on over it, and a line ends there. */
+const PARTED = ' |||| ';
+const LINE_ENDS = '\n||||\n';
+
+/** Whether two parts of a line run together, a tag alone between them: "Dupont</b>06 00". */
+const areRunTogether = (one: string, other: string): boolean =>
+  /[\p{L}\p{N}/=]$/u.test(one.slice(-2)) && /^[\p{L}\p{N}]/u.test(other);
+
+/** Two parts of a line in one text, each word of theirs apart from the other's. */
+export const joinedOnALine = (one: string, other: string): string =>
+  one + (areRunTogether(one, other) ? PARTED : '') + other;
+
+/**
+ * A rich text as its lines read, for a verification: "Mme <b>Petit</b>", or
+ * "Mme&nbsp;Petit", is Mme Petit, and "<p>the waters rose</p>" ends on "rose",
+ * as redact reads them. What its tags say in their attributes, and its
+ * comments, come after its lines, each on one of its own.
+ *
+ * @returns The text as it is, where it holds no markup; and one more reading
+ *   where a tag stands within a word or between two, "Dupont</b>06 00", which
+ *   is one word in the first and two in the other.
+ */
+export function linesReadIn(text: string): string[] {
+  if (!/[<&]/.test(text)) return [text];
+  const tags = [...matchesOf(MARKUP, text)];
+  const said = tags.flatMap(({ found: tag }) => {
+    if (tag.startsWith('<!--')) return [LINE_ENDS, tag.slice(4, -3)];
+    if (!tag.includes('=')) return [];
+    const values = tag.replace(
+      ATTRIBUTE_VALUE,
+      (_all, equals: string, doubleQuoted: string | undefined, singleQuoted: string | undefined) =>
+        `${equals}${LINE_ENDS}${doubleQuoted ?? singleQuoted ?? ''}${LINE_ENDS}`,
+    );
+    return [LINE_ENDS, values];
+  });
+  const read = (between: string): string => {
+    let lines = '';
+    let at = 0;
+    let last = '';
+    for (const { index, found: tag } of [...tags, { index: text.length, found: '' }]) {
+      const part = text.slice(at, index);
+      const ends = tag !== '' && !WITHIN_A_LINE.test(tag) ? LINE_ENDS : '';
+      lines += (areRunTogether(last, part) ? between : '') + part + ends;
+      last = ends || part.slice(-2) || last;
+      at = index + tag.length;
+    }
+    return readable(lines + said.join('')).text;
+  };
+  return [...new Set([read(''), read(PARTED)])];
+}
 
 /** How much of a part is read for its last words, each entity of it among them. */
 const LINE_REACH = 4 * BESIDE_REACH;
 
 /** The end of a line, as far as a name is read by what stands before it. */
 const lineBefore = (text: string): string => text.slice(-BESIDE_REACH).replace(/^[^]*[\r\n]/, '');
+
+/** What stands right after each part of a rich text on its line, as far as a name is read by it, by the tag that ends the part. */
+function behindEach(text: string, tags: ReadonlyArray<{ index: number; found: string }>): string[] {
+  const behinds: string[] = [];
+  let behind = '';
+  for (let at = tags.length - 1; at >= 0; at--) {
+    const { index, found: tag } = tags[at];
+    const next = index + tag.length;
+    const part = text.slice(next, Math.min(tags[at + 1]?.index ?? text.length, next + LINE_REACH));
+    const line = joinedOnALine(readable(part).text, behind);
+    behind = WITHIN_A_LINE.test(tag) ? line.slice(0, BESIDE_REACH) : '';
+    behinds[at] = behind;
+  }
+  return behinds;
+}
 
 /** A tag with the values of its attributes redacted, its names and its layout kept. */
 function redactTag(tag: string, known: Known, digest: (input: string) => string): string {
@@ -1438,19 +1508,22 @@ function redactTag(tag: string, known: Known, digest: (input: string) => string)
 export function redactText(text: string, options: RedactionOptions): string {
   const known = knownOf(options);
   const tags = [...matchesOf(MARKUP, text)];
+  const behinds = known.names ? behindEach(text, tags) : [];
   const read = (): string => {
     let written = '';
     let at = 0;
     let ahead = '';
-    for (const { index, found: tag } of tags) {
+    for (const [place, { index, found: tag }] of tags.entries()) {
       const part = text.slice(at, index);
       known.ahead = ahead;
+      known.behind = behinds[place] ?? '';
       written += redactPlain(part, known, options.digest);
       ahead =
         known.names && WITHIN_A_LINE.test(tag)
           ? lineBefore(ahead + readable(part.slice(-LINE_REACH)).text)
           : '';
       known.ahead = '';
+      known.behind = '';
       written += redactTag(tag, known, options.digest);
       at = index + tag.length;
     }
@@ -1467,7 +1540,7 @@ export function redactText(text: string, options: RedactionOptions): string {
 /**
  * The names of `names` a text holds where redact looks for them: out of its
  * links and its addresses, and each part of a rich text by itself, with what
- * stands before it on its line. Read again so, a text redact wrote holds none.
+ * stands beside it on its line. Read again so, a text redact wrote holds none.
  */
 export function namesReadIn(text: string, names: NamesAround): NameFound[] {
   const found: NameFound[] = [];

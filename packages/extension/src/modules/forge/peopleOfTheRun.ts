@@ -40,7 +40,7 @@ import {
   wordsOfAFirstName,
   wordsOfALastName,
 } from '../dataops/runNames.js';
-import { asItsLinesRead, linksOf, type NameFound } from '../dataops/textRedaction.js';
+import { linesReadIn, linksOf, type NameFound } from '../dataops/textRedaction.js';
 import { wordsOfLinks } from '../dataops/webAddresses.js';
 
 type Row = Readonly<Record<string, unknown>>;
@@ -236,15 +236,12 @@ export class PeopleOfTheRun {
    */
   foundIn(text: string, record: Row = {}): Set<string> {
     if (!this.everything) return this.inOrder.foundIn(text);
-    const apart = this.apart(text);
-    const rest = withoutThem(text, apart);
+    const rest = withoutThem(text, this.apart(text));
     const found = this.inOrder.foundIn(rest);
     const around = this.index.around(record);
-    for (const key of keysOf(around.foundIn(text, apart), text)) found.add(key);
-    // "Mme <b>Lindqvist</b>" is read by the words of its line, as the run reads it.
-    const line = asItsLinesRead(text);
-    if (line !== text) {
-      for (const key of keysOf(around.foundIn(line, this.apart(line)), line)) found.add(key);
+    // A rich text by its lines, as the run reads it: its markup says nothing of a name.
+    for (const lines of linesReadIn(text)) {
+      for (const key of keysOf(around.foundIn(lines, this.apart(lines)), lines)) found.add(key);
     }
     const own = this.inTheirMessage.get(idKey(String(record['Id'] ?? '')));
     for (const key of own?.foundIn(rest) ?? []) found.add(key);
@@ -262,7 +259,9 @@ export class PeopleOfTheRun {
    */
   doubtsIn(text: string, record: Row = {}): Set<string> {
     if (!this.everything) return new Set();
-    const doubts = keysOf(this.index.doubtsIn(text, record, this.apart(text)), text);
+    const doubts = linesReadIn(text).flatMap((lines) =>
+      keysOf(this.index.doubtsIn(lines, record, this.apart(lines)), lines),
+    );
     const links = linksOf(text).map(([start, end]) => text.slice(start, end));
     if (links.length === 0) return new Set(doubts);
     const words = wordsOfLinks(links);
@@ -281,13 +280,15 @@ export class PeopleOfTheRun {
    */
   sendersApartIn(text: string, record: Row = {}): Set<string> {
     const apart = new Set<string>();
-    const held = this.senders.foundIn(text);
-    if (held.length === 0) return apart;
-    const looked = this.index.around(record).foundIn(text, []);
-    const left = held.filter(
-      ({ start, end }) => !looked.some((name) => name.start < end && start < name.end),
-    );
-    for (const key of keysOf(left, text)) apart.add(key);
+    for (const lines of linesReadIn(text)) {
+      const held = this.senders.foundIn(lines);
+      if (held.length === 0) continue;
+      const looked = this.index.around(record).foundIn(lines, []);
+      const left = held.filter(
+        ({ start, end }) => !looked.some((name) => name.start < end && start < name.end),
+      );
+      for (const key of keysOf(left, lines)) apart.add(key);
+    }
     return apart;
   }
 }

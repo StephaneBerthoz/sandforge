@@ -1911,6 +1911,22 @@ describe('verifyCloneMasking', () => {
       expect(left.verdict).toBe('left');
     });
 
+    it.each(['<p>the waters rose</p>', '<p>The waters rose&nbsp;by 3 cm</p>'])(
+      'lists the words the run leaves in a rich text, and counts no name there: %s',
+      async (text) => {
+        const verified = await verify({
+          person: { FirstName: 'Rose', LastName: 'Waters' },
+          supplied: [],
+          subjects: ['Refund', text],
+        });
+        expect(toRead(verified)).toEqual({
+          Case: [{ fieldApiName: 'Subject', as: 'words', records: 1, ids: [CASES[1]!.target] }],
+        });
+        expect(verified.objects.flatMap(({ elsewhere }) => elsewhere)).toEqual([]);
+        expect(verified.verdict).toBe('clean');
+      },
+    );
+
     it('counts every text it lists, and names the first records alone', async () => {
       const verified = await verify(
         { supplied: [null, null, 'Zoe Bell'], bodies: ['Zoe Bell agrees', 'Zoe Bell, again'] },

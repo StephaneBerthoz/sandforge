@@ -99,6 +99,7 @@ import {
 import { isAWordOfNobody, isNamedByTheirAddress } from './senderNames.js';
 import {
   isPlaceholder,
+  joinedOnALine,
   withPlainSeparators,
   REDACTED_VALUE_TOKEN,
   type KnownValue,
@@ -923,11 +924,11 @@ export class RunNames {
     let takenThen = -1;
     return {
       companies: [...new Set([...direct, ...through])],
-      foundIn: (text, apart, named, ahead) => {
+      foundIn: (text, apart, named, ahead, behind) => {
         if (this.kept === 0) return [];
         if (!looked || takenThen !== this.taken) looked = this.lookedAround(about);
         takenThen = this.taken;
-        return this.read(text, apart, looked, named, ahead);
+        return this.read(text, apart, looked, named, ahead, behind);
       },
     };
   }
@@ -946,6 +947,7 @@ export class RunNames {
    * @param named - Whom the rest of the text names; those it names here are
    *   put among them.
    * @param ahead - What stands right before the text on its line, of a part of a rich text.
+   * @param behind - What stands right after it, likewise.
    */
   foundIn(
     text: string,
@@ -953,8 +955,10 @@ export class RunNames {
     about: ReadonlySet<string> = new Set(),
     named: NamedInText[] = [],
     ahead = '',
+    behind = '',
   ): NameFound[] {
-    return this.kept === 0 ? [] : this.read(text, apart, this.lookedAround(about), named, ahead);
+    if (this.kept === 0) return [];
+    return this.read(text, apart, this.lookedAround(about), named, ahead, behind);
   }
 
   /** {@link foundIn}, of a record whose texts are read for `around`. */
@@ -964,9 +968,10 @@ export class RunNames {
     around: LookedAround,
     named: NamedInText[] = [],
     ahead = '',
+    behind = '',
   ): NameFound[] {
     const found: NameFound[] = [];
-    const read = new WordsOfText(text, ahead, apart);
+    const read = new WordsOfText(text, ahead, apart, behind);
     const { about, wrote, called, looked: lasts } = around;
     const soFar = around.named.get(named) ?? new NamedSoFar(named, called);
     around.named.set(named, soFar);
@@ -1413,19 +1418,30 @@ class WordsOfText {
   readonly ends: number[] = [];
   readonly plain: string;
 
+  /** The same on its line, which a tag of a rich text cuts: "<b>the waters rose</b> by 3 cm". */
+  private readonly line: string;
+
+  /** Where the text starts on its line. */
+  private readonly onItsLine: number;
+
   /** The words an address or a link starts right after, or ends with: no name runs over its edge. */
   private readonly edges = new Set<number>();
 
   /**
    * @param ahead - What stands right before the text on its line, of a part of a rich text.
    * @param apart - What no name is looked for in, start and end: an address, a link.
+   * @param behind - What stands right after the text on its line, likewise.
    */
   constructor(
     private readonly text: string,
     readonly ahead = '',
     apart: ReadonlyArray<readonly [number, number]> = [],
+    behind = '',
   ) {
     this.plain = withPlainSeparators(text);
+    const upToItsEnd = joinedOnALine(ahead, this.plain);
+    this.onItsLine = upToItsEnd.length - this.plain.length;
+    this.line = joinedOnALine(upToItsEnd, behind);
     for (const match of this.plain.matchAll(pieceOf(this.plain))) {
       if (match[0].startsWith('&')) continue;
       this.words.push(folded(match[0]));
@@ -1620,13 +1636,13 @@ class WordsOfText {
       if (isSaid) return 'words';
     }
     const both: TwoWords = {
-      text: plain,
-      start: starts[from],
-      end: ends[end - 1],
+      text: this.line,
+      start: this.onItsLine + starts[from],
+      end: this.onItsLine + ends[end - 1],
       first: name,
       last: words[last],
       isTurned: first !== from,
-      hasCapitals: () => (this.capitals ??= writesCapitals(plain)),
+      hasCapitals: () => (this.capitals ??= writesCapitals(this.line)),
     };
     if (its) return 'name';
     if (capital && lastCapital) return 'name';

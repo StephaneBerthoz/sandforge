@@ -49,6 +49,33 @@ describe('PeopleOfTheRun', () => {
     expect(run.doubtsIn('Delivered on Monday').size).toBe(0);
   });
 
+  it('gives apart in a rich text the words the run leaves in it, and finds a name its tags stand against', () => {
+    const run = new PeopleOfTheRun(true);
+    run.addPerson(CONTACT, 'Rose', 'Waters');
+    run.addPerson(OTHER, 'Summer', 'Rains');
+    for (const [text, name] of [
+      ['<p>the waters rose</p>', 'Rose Waters'],
+      ['<p>When the waters rose<br>we left</p>', 'Rose Waters'],
+      ['<p>The waters rose&nbsp;by 3 cm</p>', 'Rose Waters'],
+      ['<p>The <b>waters rose</b> by 3 cm</p>', 'Rose Waters'],
+      ['<img src="x.png" alt="the waters rose">', 'Rose Waters'],
+      ['<p>the summer rains</p>', 'Summer Rains'],
+    ]) {
+      expect([...run.foundIn(text)], text).toEqual([]);
+      expect([...run.doubtsIn(text)], text).toEqual([key(name)]);
+    }
+    for (const text of [
+      '<p>rose waters a appelé</p>',
+      '<p><b>The waters rose</b> file</p>',
+      '<p>Tel <b>rose waters</b>06 00 00 00 00</p>',
+      '<img alt="Rose Waters">',
+      '<!-- Rose Waters -->',
+    ]) {
+      expect([...run.foundIn(text)], text).toEqual([key('Rose Waters')]);
+    }
+    expect(run.foundIn('<td>Rose</td><td>Waters</td>').size).toBe(0);
+  });
+
   it('finds no name in a link, which the run leaves as it is, and gives apart those a link holds', () => {
     const run = new PeopleOfTheRun(true);
     run.addPerson(CONTACT, 'Jörg', 'Lindqvist');

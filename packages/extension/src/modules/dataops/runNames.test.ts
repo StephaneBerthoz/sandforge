@@ -308,6 +308,26 @@ describe('RunNames, the people of a run in a text', () => {
     }
   });
 
+  it('reads two such words on their line where a tag of a rich text cuts it', () => {
+    const names = naming('Rose', 'Waters');
+    for (const text of [
+      '<p>the waters rose</p>',
+      '<p>When the waters rose<br>we left</p>',
+      '<p>The waters rose&nbsp;by 3 cm</p>',
+      '<p>The <b>waters rose by 3 cm</b></p>',
+      '<p><b>When rose waters</b> the garden</p>',
+    ]) {
+      expect(redactText(text, { names: names.around({}), digest }), text).toBe(text);
+    }
+    for (const [text, written] of [
+      ['<p><b>The waters rose</b> file</p>', '<p><b>The Ashbury Alex</b> file</p>'],
+      ['<p>Customer <b>waters rose by</b> 3 cm</p>', '<p>Customer <b>Ashbury Alex by</b> 3 cm</p>'],
+      ['<p>The buyer, <i>Rose waters</i></p>', '<p>The buyer, <i>Alex Ashbury</i></p>'],
+    ]) {
+      expect(redactText(text, { names: names.around({}), digest }), text).toBe(written);
+    }
+  });
+
   it('writes what the run writes: one name where it empties the other, a token where it empties both', () => {
     expect(read(naming('Marie', 'Dupont', { first: null, last: 'X1' }), 'Marie Dupont')).toBe('X1');
     expect(read(naming('Marie', 'Dupont', { first: null, last: '' }), 'Marie Dupont')).toBe(
