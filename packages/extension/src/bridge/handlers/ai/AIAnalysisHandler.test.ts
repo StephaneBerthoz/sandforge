@@ -63,6 +63,7 @@ describe('AIAnalysisHandler', () => {
     const response = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(response.type).toBe('ai:anomaly-scan:response');
     expect(response.payload.success).toBe(false);
+    expect(response.payload.errorCode).toBe('NOT_READY');
     expect(response.correlationId).toBe('msg-1');
   });
 

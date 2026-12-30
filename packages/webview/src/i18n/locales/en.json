@@ -533,6 +533,37 @@
       "broughtBack": "Deleted since the backup and brought back from the recycle bin: {{records}}. Those that came back as the backup holds them needed no write.",
       "broughtBackAtLeast": "Deleted since the backup and brought back from the recycle bin: at least {{records}}. Others may have come back with them: the restore was stopped, or the org refused a read, before it could look for them all."
     },
+    "runFailed": {
+      "forge": "Forge execution finished with a failure status.",
+      "notSynced": "No record could be synced.",
+      "notSeeded": "The seed wrote no records.",
+      "notCloned": "No record could be cloned.",
+      "notImported": "No row could be imported.",
+      "notWritten": "No record could be written.",
+      "notDeleted": "No record this run created could be deleted.",
+      "sweepLeft": "The sweep left records in the org.",
+      "orgRefused_one": "The org refused the only record.",
+      "orgRefused_other": "The org refused the {{formatted}} records.",
+      "emptying": "Nothing the emptying set out to do went through: its result says why.",
+      "rewind": "Nothing the rewind set out to write went through: its result says why.",
+      "undo": "Nothing the undo set out to write went through: its result says why.",
+      "pipeline": "The pipeline failed.",
+      "pipelineTimeout": "The pipeline ran out of time: sandforge.pipeline.timeout stopped it after {{number}} ms.",
+      "matchedOn": "{{apiName}} is matched on {{field}}, which is {{cause}}. Match it on another field: its externalId in an SFDMU export, or its matchKey under the configuration's matched objects.",
+      "matchedUnread": "The {{apiName}} records this configuration matches and never writes could not be matched in the target ({{why}}), so nothing was written.",
+      "relatedUnread": "The {{apiName}} records related to those of the other objects could not be read from the source ({{why}}), so nothing was written.",
+      "cause": {
+        "notInTarget": "not in the target org",
+        "notFilterable": "not filterable, so no read can find a record by it",
+        "formula": "a formula",
+        "decimals": "a number with decimals",
+        "textArea": "a text area",
+        "encrypted": "encrypted",
+        "multiSelect": "a multi-select picklist",
+        "dateTime": "a date and time",
+        "ofType": "of type {{type}}"
+      }
+    },
     "autopilotToasts": {
       "scanFailed": "The schema was not scanned: {{said}}",
       "noScan": "No schema is scanned yet: scan it first, then make the plan.",
@@ -1338,6 +1369,7 @@
       "dailyBulkV2QueryJobs": "Daily Bulk API 2.0 query jobs",
       "dailyAsyncApexExecutions": "Daily async Apex executions"
     },
+    "anomalyScanNotReady": "The anomaly scan is still starting up. Try again in a moment.",
     "insight": {
       "stuck": "{{type}} {{id}}: no batch completed in {{still}}",
       "stuckDetail": "Batches processed: {{done}} of {{total}}, the same for the {{still}} this dashboard has watched it ({{status}}). A job is called stuck after {{bound}} without a batch.",
@@ -10940,7 +10972,23 @@
     "callsOpen": "An answer to one of the run's calls never came: as many records as that call carried are counted apart, as they may be the run's own. The run's removal looks for them.",
     "noWindow": "Not counted: the org did not say when it saved the run's records, so what its automation made cannot be told from the rest.",
     "noUser": "Not counted: this run did not keep the user it wrote as. The run's removal, with Sweep first ticked, finds that user from its records and lists what the automation made.",
-    "failed": "Not counted: {{reason}}"
+    "failed": "Not counted: {{reason}}",
+    "reason": {
+      "stopped": "the count was stopped.",
+      "cutBefore": "the count reached its limit of {{number}} requests before it knew when the run wrote.",
+      "cut": "the count reached its limit of {{number}} requests.",
+      "idsGone": "the file on this machine that kept the ids of this run's records is gone.",
+      "window": "when the run wrote could not be read ({{why}}).",
+      "failed": "the read failed ({{why}}).",
+      "notTold": "what the run made could not be told from the rest."
+    },
+    "refused": {
+      "notKept": "Nothing this run wrote is kept on this machine: what the org did because of it cannot be told from the rest.",
+      "running": "The run is still writing: count what the org did once it has ended.",
+      "nothingWritten": "The run created and wrote over no record: nothing the org made is tied to it.",
+      "orgGone": "The org the run wrote to is no longer connected: connect it again to count what it did.",
+      "timedOut": "The org took too long to answer. Count again in a moment."
+    }
   },
   "orgAutomation": {
     "assistant": {

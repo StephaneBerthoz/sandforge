@@ -198,7 +198,59 @@ describe('RunReaction', () => {
     expect(screen.queryByTestId('run-reaction-lines')).toBeNull();
   });
 
-  it('says a refusal in the extension’s words, and can be asked again', () => {
+  it.each([
+    ['NOT_KEPT', "n'est gardé sur cette machine"],
+    ['RUNNING', "L'exécution écrit encore"],
+    ['NOTHING_WRITTEN', "n'a créé ni modifié aucun enregistrement"],
+    ['ORG_GONE', "n'est plus connectée"],
+    ['TIMEOUT', 'trop de temps à répondre'],
+  ])('says a refusal with %s in the reader’s language', async (code, words) => {
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await act(() => i18n.changeLanguage('fr').then(() => undefined));
+    render(<RunReaction module="sync" runId="run-1" />);
+    fireEvent.click(screen.getByTestId('run-reaction-read'));
+    answer('run:reaction:error', { message: 'Said in English.', code });
+
+    const refused = screen.getByTestId('run-reaction-error').textContent;
+    expect(refused).toContain(words);
+    expect(refused).not.toContain('Said in English.');
+  });
+
+  it('gives why a part was not counted in the reader’s language, the org’s words as they came', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await act(() => i18n.changeLanguage('fr').then(() => undefined));
+    found(
+      { jobsUnread: 'cut at its budget of 200 requests' },
+      {
+        automationGaps: {
+          flowsNotRead: 0,
+          triggers: 0,
+          error: 'INSUFFICIENT_ACCESS: no View Setup',
+        },
+      },
+    );
+
+    expect(lines()).toContain('le comptage a atteint sa limite de 200 requêtes');
+    expect(lines()).toContain('INSUFFICIENT_ACCESS: no View Setup');
+  });
+
+  it('says in the reader’s language why nothing was counted', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await act(() => i18n.changeLanguage('fr').then(() => undefined));
+    found({
+      notObserved: 'failed',
+      reason:
+        "the run's window could not be read (the file of this machine that kept the ids of its " +
+        'records is gone)',
+    });
+
+    expect(status().textContent).toBe(
+      'Non compté : le fichier de cette machine qui gardait les Id des enregistrements de cette ' +
+        "exécution n'existe plus.",
+    );
+  });
+
+  it('says a refusal, and can be asked again', () => {
     render(<RunReaction module="forge" runId="forge-1" />);
     fireEvent.click(screen.getByTestId('run-reaction-read'));
     answer('run:reaction:error', {

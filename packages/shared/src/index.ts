@@ -605,6 +605,17 @@ export {
   type RunOperationPart,
   type RunOperationWords,
 } from './utils/run-operations.js';
+export {
+  RUN_FAILURE_WORDINGS,
+  runFailureKeys,
+  runFailureWords,
+  type RunFailureWords,
+} from './utils/run-failures.js';
+export {
+  runReactionReasonKeys,
+  runReactionReasonWords,
+  type RunReactionReasonWords,
+} from './utils/run-reaction-reasons.js';
 export { syncOperationKeys, syncOperationWords } from './utils/sync-operations.js';
 export { linkedPastCopies } from './utils/sync-linked-copies.js';
 export {

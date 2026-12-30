@@ -533,6 +533,37 @@
       "broughtBack": "Excluídos desde o backup e recuperados da lixeira: {{records}}. Os que voltaram como estão no backup não precisaram ser gravados.",
       "broughtBackAtLeast": "Excluídos desde o backup e recuperados da lixeira: pelo menos {{records}}. Outros podem ter voltado com eles: a restauração foi interrompida, ou a org recusou uma leitura, antes de poder procurar todos."
     },
+    "runFailed": {
+      "forge": "A clonagem terminou com falha.",
+      "notSynced": "Nenhum registro pôde ser sincronizado.",
+      "notSeeded": "A geração não gravou nenhum registro.",
+      "notCloned": "Nenhum registro pôde ser clonado.",
+      "notImported": "Nenhuma linha pôde ser importada.",
+      "notWritten": "Nenhum registro pôde ser gravado.",
+      "notDeleted": "Nenhum registro criado por esta execução pôde ser excluído.",
+      "sweepLeft": "A varredura deixou registros na org.",
+      "orgRefused_one": "A org recusou o único registro.",
+      "orgRefused_other": "A org recusou os {{formatted}} registros.",
+      "emptying": "Nada do que o esvaziamento devia fazer foi concluído: o resultado diz por quê.",
+      "rewind": "Nada do que o retrocesso devia gravar foi concluído: o resultado diz por quê.",
+      "undo": "Nada do que devia ser gravado ao desfazer o retrocesso foi concluído: o resultado diz por quê.",
+      "pipeline": "O pipeline falhou.",
+      "pipelineTimeout": "O pipeline ficou sem tempo: sandforge.pipeline.timeout o parou após {{number}} ms.",
+      "matchedOn": "{{apiName}} é correspondido por {{field}}, que é {{cause}}. Faça a correspondência por outro campo: o externalId em uma exportação do SFDMU, ou o matchKey entre os objetos correspondidos da configuração.",
+      "matchedUnread": "Os registros de {{apiName}} que esta configuração faz corresponder e nunca grava não puderam ser correspondidos no destino ({{why}}): nada foi gravado.",
+      "relatedUnread": "Os registros de {{apiName}} relacionados aos dos outros objetos não puderam ser lidos na origem ({{why}}): nada foi gravado.",
+      "cause": {
+        "notInTarget": "um campo que não existe na org de destino",
+        "notFilterable": "um campo não filtrável, então nenhuma leitura encontra um registro por ele",
+        "formula": "uma fórmula",
+        "decimals": "um número com decimais",
+        "textArea": "uma área de texto",
+        "encrypted": "um campo criptografado",
+        "multiSelect": "uma lista de opções de seleção múltipla",
+        "dateTime": "uma data com hora",
+        "ofType": "do tipo {{type}}"
+      }
+    },
     "autopilotToasts": {
       "scanFailed": "O esquema não foi escaneado: {{said}}",
       "noScan": "Nenhum esquema foi escaneado ainda: escaneie-o primeiro e depois crie o plano.",
@@ -1338,6 +1369,7 @@
       "dailyBulkV2QueryJobs": "Trabalhos de consulta da Bulk API 2.0 diários",
       "dailyAsyncApexExecutions": "Execuções assíncronas de Apex diárias"
     },
+    "anomalyScanNotReady": "A varredura de anomalias ainda está iniciando. Tente de novo daqui a pouco.",
     "insight": {
       "stuck": "{{type}} {{id}}: nenhum lote concluído em {{still}}",
       "stuckDetail": "Lotes processados: {{done}} de {{total}}, sem mudança nos {{still}} em que este painel o observa ({{status}}). Um trabalho é considerado travado após {{bound}} sem nenhum lote.",
@@ -10940,7 +10972,23 @@
     "callsOpen": "A resposta a uma das chamadas da execução nunca chegou: tantos registros quantos essa chamada levava são contados à parte, pois podem ser da própria execução. A remoção da execução os procura.",
     "noWindow": "Não contado: a org não disse quando salvou os registros da execução, e o que a automação dela criou não se distingue do resto.",
     "noUser": "Não contado: esta execução não guardou o usuário com que gravou. A remoção dela, com a varredura marcada, encontra esse usuário pelos registros e lista o que a automação criou.",
-    "failed": "Não contado: {{reason}}"
+    "failed": "Não contado: {{reason}}",
+    "reason": {
+      "stopped": "a contagem foi interrompida.",
+      "cutBefore": "a contagem atingiu o seu limite de {{number}} solicitações antes de saber quando a execução gravou.",
+      "cut": "a contagem atingiu o seu limite de {{number}} solicitações.",
+      "idsGone": "o arquivo desta máquina que guardava os Ids dos registros desta execução não existe mais.",
+      "window": "não foi possível ler quando a execução gravou ({{why}}).",
+      "failed": "a leitura falhou ({{why}}).",
+      "notTold": "o que a execução criou não pôde ser distinguido do resto."
+    },
+    "refused": {
+      "notKept": "Nada do que esta execução gravou está guardado nesta máquina: o que a org fez por causa dela não pode ser distinguido do resto.",
+      "running": "A execução ainda está gravando: conte o que a org fez quando ela terminar.",
+      "nothingWritten": "A execução não criou nem alterou nenhum registro: nada do que a org criou está vinculado a ela.",
+      "orgGone": "A org em que a execução gravou não está mais conectada: conecte-a de novo para contar o que ela fez.",
+      "timedOut": "A org demorou demais para responder. Conte de novo daqui a pouco."
+    }
   },
   "orgAutomation": {
     "assistant": {

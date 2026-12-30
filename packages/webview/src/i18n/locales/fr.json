@@ -533,6 +533,37 @@
       "broughtBack": "Supprimés depuis la sauvegarde et rétablis depuis la corbeille : {{records}}. Ceux revenus tels que la sauvegarde les contient n'avaient pas à être réécrits.",
       "broughtBackAtLeast": "Supprimés depuis la sauvegarde et rétablis depuis la corbeille : au moins {{records}}. D'autres ont pu revenir avec eux : la restauration a été arrêtée, ou l'org a refusé une lecture, avant qu'elle ait pu tous les chercher."
     },
+    "runFailed": {
+      "forge": "Le clonage s'est terminé en échec.",
+      "notSynced": "Aucun enregistrement n'a pu être synchronisé.",
+      "notSeeded": "La génération n'a écrit aucun enregistrement.",
+      "notCloned": "Aucun enregistrement n'a pu être cloné.",
+      "notImported": "Aucune ligne n'a pu être importée.",
+      "notWritten": "Aucun enregistrement n'a pu être écrit.",
+      "notDeleted": "Aucun enregistrement créé par cette exécution n'a pu être supprimé.",
+      "sweepLeft": "Le balayage a laissé des enregistrements dans l'org.",
+      "orgRefused_one": "L'org a refusé le seul enregistrement.",
+      "orgRefused_other": "L'org a refusé les {{formatted}} enregistrements.",
+      "emptying": "Rien de ce que le vidage devait faire n'est passé : son résultat dit pourquoi.",
+      "rewind": "Rien de ce que le retour arrière devait écrire n'est passé : son résultat dit pourquoi.",
+      "undo": "Rien de ce que l'annulation du retour arrière devait écrire n'est passé : son résultat dit pourquoi.",
+      "pipeline": "Le pipeline a échoué.",
+      "pipelineTimeout": "Le pipeline a manqué de temps : sandforge.pipeline.timeout l'a arrêté après {{number}} ms.",
+      "matchedOn": "{{apiName}} est apparié sur {{field}}, qui est {{cause}}. Appariez-le sur un autre champ : son externalId dans un export SFDMU, ou son matchKey parmi les objets appariés de la configuration.",
+      "matchedUnread": "Les enregistrements {{apiName}} que cette configuration apparie sans jamais les écrire n'ont pas pu être appariés dans la cible ({{why}}) : rien n'a été écrit.",
+      "relatedUnread": "Les enregistrements {{apiName}} liés à ceux des autres objets n'ont pas pu être lus dans la source ({{why}}) : rien n'a été écrit.",
+      "cause": {
+        "notInTarget": "absent de l'org cible",
+        "notFilterable": "non filtrable, si bien qu'aucune lecture ne peut retrouver un enregistrement par lui",
+        "formula": "une formule",
+        "decimals": "un nombre à décimales",
+        "textArea": "une zone de texte",
+        "encrypted": "chiffré",
+        "multiSelect": "une liste de sélection multiple",
+        "dateTime": "une date avec heure",
+        "ofType": "de type {{type}}"
+      }
+    },
     "autopilotToasts": {
       "scanFailed": "Le schéma n'a pas été scanné : {{said}}",
       "noScan": "Aucun schéma n'est encore scanné : scannez-le d'abord, puis créez le plan.",
@@ -1338,6 +1369,7 @@
       "dailyBulkV2QueryJobs": "Jobs de requête Bulk API 2.0 quotidiens",
       "dailyAsyncApexExecutions": "Exécutions Apex asynchrones quotidiennes"
     },
+    "anomalyScanNotReady": "L'analyse d'anomalies démarre encore. Réessayez dans un instant.",
     "insight": {
       "stuck": "{{type}} {{id}} : aucun lot terminé en {{still}}",
       "stuckDetail": "Lots traités : {{done}} sur {{total}}, un nombre inchangé depuis {{still}} que ce tableau de bord le suit ({{status}}). Un job est dit bloqué après {{bound}} sans aucun lot.",
@@ -10940,7 +10972,23 @@
     "callsOpen": "La réponse à l'un des appels de l'exécution n'est jamais arrivée : autant d'enregistrements que cet appel en portait sont comptés à part, car ils peuvent être ceux de l'exécution. La suppression de l'exécution les cherche.",
     "noWindow": "Non compté : l'org n'a pas dit quand elle a enregistré ce que l'exécution a écrit, et ce que son automatisation a créé ne se distingue pas du reste.",
     "noUser": "Non compté : cette exécution n'a pas gardé l'utilisateur qui a écrit. Sa suppression, avec « Balayer d'abord » coché, retrouve cet utilisateur à partir de ses enregistrements et liste ce que l'automatisation a créé.",
-    "failed": "Non compté : {{reason}}"
+    "failed": "Non compté : {{reason}}",
+    "reason": {
+      "stopped": "le comptage a été arrêté.",
+      "cutBefore": "le comptage a atteint sa limite de {{number}} requêtes avant de savoir quand l'exécution a écrit.",
+      "cut": "le comptage a atteint sa limite de {{number}} requêtes.",
+      "idsGone": "le fichier de cette machine qui gardait les Id des enregistrements de cette exécution n'existe plus.",
+      "window": "le moment où l'exécution a écrit n'a pas pu être lu ({{why}}).",
+      "failed": "la lecture a échoué ({{why}}).",
+      "notTold": "ce que l'exécution a créé n'a pas pu être distingué du reste."
+    },
+    "refused": {
+      "notKept": "Rien de ce que cette exécution a écrit n'est gardé sur cette machine : ce que l'org a fait en réponse ne peut pas être distingué du reste.",
+      "running": "L'exécution écrit encore : comptez ce que l'org a fait une fois qu'elle est terminée.",
+      "nothingWritten": "L'exécution n'a créé ni modifié aucun enregistrement : rien de ce que l'org a créé ne lui est lié.",
+      "orgGone": "L'org dans laquelle l'exécution a écrit n'est plus connectée : reconnectez-la pour compter ce qu'elle a fait.",
+      "timedOut": "L'org a mis trop de temps à répondre. Relancez le comptage dans un instant."
+    }
   },
   "orgAutomation": {
     "assistant": {

@@ -189,4 +189,38 @@ describe('LiveOperationsPanel, in the language of the panel', () => {
     expect(screen.getByText('Refreshing the shelf')).toBeTruthy();
     expect(screen.getByText('Reading 3 objects')).toBeTruthy();
   });
+
+  it.each([
+    [
+      'Nothing this run created could be deleted.',
+      "Aucun enregistrement créé par cette exécution n'a pu être supprimé.",
+    ],
+    ['Forge execution finished with a failure status.', "Le clonage s'est terminé en échec."],
+    [
+      'Nothing the emptying set out to do went through: its result says why.',
+      "Rien de ce que le vidage devait faire n'est passé : son résultat dit pourquoi.",
+    ],
+    ['INVALID_SESSION_ID: Session expired', 'INVALID_SESSION_ID: Session expired'],
+  ])('says why a run failed in French: %s', async (error, said) => {
+    await i18n.changeLanguage('fr');
+    render(<LiveOperationsPanel operations={[operation({ status: 'failed', error })]} />);
+
+    expect(within(screen.getByTestId('live-op-op-1')).getByText(said)).toBeTruthy();
+  });
+
+  it.each([
+    [
+      'A SandForge run is writing to UAT: empty it once it has ended.',
+      'Une exécution de SandForge écrit dans UAT',
+    ],
+    [
+      'A rewind is writing to UAT (process 42 on build-01): rewind once it has ended.',
+      'Un retour arrière écrit dans UAT (processus 42 sur build-01).',
+    ],
+  ])('says in French what an act was refused for: %s', async (error, said) => {
+    await i18n.changeLanguage('fr');
+    render(<LiveOperationsPanel operations={[operation({ status: 'failed', error })]} />);
+
+    expect(await screen.findByText((text) => text.includes(said))).toBeTruthy();
+  });
 });

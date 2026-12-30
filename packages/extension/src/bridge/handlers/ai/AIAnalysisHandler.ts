@@ -52,10 +52,18 @@ export class AIAnalysisHandler implements DomainHandler {
     const parsed = validatePayload(aiAnomalyScanPayloadSchema, msg, 'ai:error', this.deps);
     if (!parsed) return;
     const { orgId, objectName, sampleSize } = parsed;
+    const detector = this.ruleModules?.anomalyDetector;
+    if (!detector) {
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'ai:anomaly-scan:response', {
+          success: false,
+          error: 'Anomaly scan is still starting up. Try again in a moment.',
+          errorCode: 'NOT_READY',
+        }),
+      );
+      return;
+    }
     try {
-      if (!this.ruleModules?.anomalyDetector) {
-        throw new Error('Anomaly scan is still starting up. Try again in a moment.');
-      }
       const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
       const safeObj = sanitizeSoqlObjectName(objectName);
       const limit = sampleSize ?? DEFAULT_SOQL_LIMITS.anomalyScan;
@@ -67,7 +75,7 @@ export class AIAnalysisHandler implements DomainHandler {
       );
       const records = read.records;
       const sample = { records, fields: Object.keys(records[0] ?? {}) };
-      const report = this.ruleModules.anomalyDetector.detectAnomalies(sample, objectName);
+      const report = detector.detectAnomalies(sample, objectName);
       const response = buildResponse(this.deps, msg, 'ai:anomaly-scan:response', {
         success: true,
         anomalies: report.anomalies.map(({ field, type, description, severity, code, params }) => ({

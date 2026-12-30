@@ -533,6 +533,37 @@
       "broughtBack": "Eliminados desde el respaldo y recuperados de la papelera de reciclaje: {{records}}. Los que volvieron tal como están en el respaldo no necesitaron escribirse.",
       "broughtBackAtLeast": "Eliminados desde el respaldo y recuperados de la papelera de reciclaje: al menos {{records}}. Pueden haber vuelto otros con ellos: la restauración se detuvo, o la org rechazó una lectura, antes de poder buscarlos todos."
     },
+    "runFailed": {
+      "forge": "La clonación terminó con error.",
+      "notSynced": "No se pudo sincronizar ningún registro.",
+      "notSeeded": "La generación no escribió ningún registro.",
+      "notCloned": "No se pudo clonar ningún registro.",
+      "notImported": "No se pudo importar ninguna fila.",
+      "notWritten": "No se pudo escribir ningún registro.",
+      "notDeleted": "No se pudo eliminar ningún registro creado por esta ejecución.",
+      "sweepLeft": "El barrido dejó registros en la org.",
+      "orgRefused_one": "La org rechazó el único registro.",
+      "orgRefused_other": "La org rechazó los {{formatted}} registros.",
+      "emptying": "No se completó nada de lo que el vaciado debía hacer: su resultado indica por qué.",
+      "rewind": "No se completó nada de lo que el retroceso debía escribir: su resultado indica por qué.",
+      "undo": "No se completó nada de lo que debía escribir la anulación del retroceso: su resultado indica por qué.",
+      "pipeline": "El pipeline ha fallado.",
+      "pipelineTimeout": "El pipeline se quedó sin tiempo: sandforge.pipeline.timeout lo detuvo a los {{number}} ms.",
+      "matchedOn": "{{apiName}} se empareja por {{field}}, que es {{cause}}. Emparéjelo por otro campo: su externalId en una exportación de SFDMU, o su matchKey entre los objetos emparejados de la configuración.",
+      "matchedUnread": "Los registros de {{apiName}} que esta configuración empareja y nunca escribe no se pudieron emparejar en el destino ({{why}}): no se escribió nada.",
+      "relatedUnread": "Los registros de {{apiName}} relacionados con los de los demás objetos no se pudieron leer en el origen ({{why}}): no se escribió nada.",
+      "cause": {
+        "notInTarget": "un campo que no está en la org de destino",
+        "notFilterable": "un campo no filtrable, así que ninguna lectura encuentra un registro por él",
+        "formula": "una fórmula",
+        "decimals": "un número con decimales",
+        "textArea": "un área de texto",
+        "encrypted": "un campo cifrado",
+        "multiSelect": "una lista de selección múltiple",
+        "dateTime": "una fecha con hora",
+        "ofType": "de tipo {{type}}"
+      }
+    },
     "autopilotToasts": {
       "scanFailed": "El esquema no se escaneó: {{said}}",
       "noScan": "Aún no hay ningún esquema escaneado: escanéelo primero y luego cree el plan.",
@@ -1338,6 +1369,7 @@
       "dailyBulkV2QueryJobs": "Trabajos de consulta de Bulk API 2.0 diarios",
       "dailyAsyncApexExecutions": "Ejecuciones de Apex asíncronas diarias"
     },
+    "anomalyScanNotReady": "El análisis de anomalías todavía se está iniciando. Vuelva a intentarlo dentro de un momento.",
     "insight": {
       "stuck": "{{type}} {{id}}: ningún lote completado en {{still}}",
       "stuckDetail": "Lotes procesados: {{done}} de {{total}}, sin cambios en los {{still}} que este panel lo observa ({{status}}). Un trabajo se considera bloqueado tras {{bound}} sin ningún lote.",
@@ -10940,7 +10972,23 @@
     "callsOpen": "La respuesta a una de las llamadas de la ejecución nunca llegó: tantos registros como llevaba esa llamada se cuentan aparte, porque pueden ser de la propia ejecución. La eliminación de la ejecución los busca.",
     "noWindow": "No contado: la org no dijo cuándo guardó los registros de la ejecución, y lo que creó su automatización no se distingue del resto.",
     "noUser": "No contado: esta ejecución no guardó el usuario con el que escribió. Su eliminación, con el barrido marcado, encuentra ese usuario a partir de los registros y lista lo que creó la automatización.",
-    "failed": "No contado: {{reason}}"
+    "failed": "No contado: {{reason}}",
+    "reason": {
+      "stopped": "el recuento se detuvo.",
+      "cutBefore": "el recuento alcanzó su límite de {{number}} solicitudes antes de saber cuándo escribió la ejecución.",
+      "cut": "el recuento alcanzó su límite de {{number}} solicitudes.",
+      "idsGone": "el archivo de este equipo que guardaba los Id de los registros de esta ejecución ya no existe.",
+      "window": "no se pudo leer cuándo escribió la ejecución ({{why}}).",
+      "failed": "la lectura falló ({{why}}).",
+      "notTold": "lo que creó la ejecución no se pudo distinguir del resto."
+    },
+    "refused": {
+      "notKept": "En este equipo no se guarda nada de lo que escribió esta ejecución: lo que hizo la org por ella no se puede distinguir del resto.",
+      "running": "La ejecución sigue escribiendo: cuente lo que hizo la org cuando haya terminado.",
+      "nothingWritten": "La ejecución no creó ni modificó ningún registro: nada de lo que creó la org está vinculado a ella.",
+      "orgGone": "La org en la que escribió la ejecución ya no está conectada: vuelva a conectarla para contar lo que hizo.",
+      "timedOut": "La org tardó demasiado en responder. Repita el recuento dentro de un momento."
+    }
   },
   "orgAutomation": {
     "assistant": {

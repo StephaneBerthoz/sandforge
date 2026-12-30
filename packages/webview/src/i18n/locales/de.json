@@ -533,6 +533,37 @@
       "broughtBack": "Seit der Sicherung gelöscht und aus dem Papierkorb wiederhergestellt: {{records}}. Datensätze, die wie in der Sicherung zurückkamen, mussten nicht geschrieben werden.",
       "broughtBackAtLeast": "Seit der Sicherung gelöscht und aus dem Papierkorb wiederhergestellt: mindestens {{records}}. Weitere können mit ihnen zurückgekommen sein: Die Wiederherstellung wurde gestoppt, oder die Org hat einen Lesezugriff abgelehnt, bevor nach allen gesucht werden konnte."
     },
+    "runFailed": {
+      "forge": "Das Klonen ist fehlgeschlagen.",
+      "notSynced": "Es konnte kein Datensatz synchronisiert werden.",
+      "notSeeded": "Die Generierung hat keine Datensätze geschrieben.",
+      "notCloned": "Es konnte kein Datensatz geklont werden.",
+      "notImported": "Es konnte keine Zeile importiert werden.",
+      "notWritten": "Es konnte kein Datensatz geschrieben werden.",
+      "notDeleted": "Kein Datensatz, den dieser Lauf erstellt hat, konnte gelöscht werden.",
+      "sweepLeft": "Das Aufräumen hat Datensätze in der Org übrig gelassen.",
+      "orgRefused_one": "Die Org hat den einzigen Datensatz abgelehnt.",
+      "orgRefused_other": "Die Org hat die {{formatted}} Datensätze abgelehnt.",
+      "emptying": "Nichts, was das Leeren tun sollte, wurde ausgeführt: Sein Ergebnis nennt den Grund.",
+      "rewind": "Nichts, was das Zurücksetzen schreiben sollte, wurde geschrieben: Sein Ergebnis nennt den Grund.",
+      "undo": "Nichts, was das Rückgängigmachen des Zurücksetzens schreiben sollte, wurde geschrieben: Sein Ergebnis nennt den Grund.",
+      "pipeline": "Die Pipeline ist fehlgeschlagen.",
+      "pipelineTimeout": "Für die Pipeline reichte die Zeit nicht: sandforge.pipeline.timeout hat sie nach {{number}} ms angehalten.",
+      "matchedOn": "{{apiName}} wird über {{field}} abgeglichen. Dieses Feld ist {{cause}}. Gleichen Sie es über ein anderes Feld ab: seine externalId in einem SFDMU-Export oder seinen matchKey unter den abgeglichenen Objekten der Konfiguration.",
+      "matchedUnread": "Die {{apiName}}-Datensätze, die diese Konfiguration abgleicht und nie schreibt, konnten im Ziel nicht abgeglichen werden ({{why}}). Es wurde nichts geschrieben.",
+      "relatedUnread": "Die {{apiName}}-Datensätze, die zu denen der anderen Objekte gehören, konnten nicht aus der Quelle gelesen werden ({{why}}). Es wurde nichts geschrieben.",
+      "cause": {
+        "notInTarget": "in der Ziel-Org nicht vorhanden",
+        "notFilterable": "nicht filterbar, sodass kein Lesen einen Datensatz darüber findet",
+        "formula": "eine Formel",
+        "decimals": "eine Zahl mit Nachkommastellen",
+        "textArea": "ein Textbereich",
+        "encrypted": "verschlüsselt",
+        "multiSelect": "eine Mehrfachauswahl-Auswahlliste",
+        "dateTime": "ein Datum mit Uhrzeit",
+        "ofType": "vom Typ {{type}}"
+      }
+    },
     "autopilotToasts": {
       "scanFailed": "Das Schema wurde nicht gescannt: {{said}}",
       "noScan": "Es ist noch kein Schema gescannt: Scannen Sie es zuerst und erstellen Sie dann den Plan.",
@@ -1338,6 +1369,7 @@
       "dailyBulkV2QueryJobs": "Tägliche Abfragejobs der Bulk API 2.0",
       "dailyAsyncApexExecutions": "Tägliche asynchrone Apex-Ausführungen"
     },
+    "anomalyScanNotReady": "Der Anomalie-Scan startet noch. Versuchen Sie es gleich noch einmal.",
     "insight": {
       "stuck": "{{type}} {{id}}: kein Batch in {{still}} abgeschlossen",
       "stuckDetail": "Verarbeitete Batches: {{done}} von {{total}}, unverändert, seit dieses Dashboard ihn beobachtet: {{still}} ({{status}}). Ein Job gilt nach {{bound}} ohne Batch als blockiert.",
@@ -10940,7 +10972,23 @@
     "callsOpen": "Die Antwort auf einen Aufruf des Laufs kam nie an: So viele Datensätze, wie dieser Aufruf enthielt, sind getrennt gezählt, da sie vom Lauf selbst stammen können. Das Entfernen des Laufs sucht nach ihnen.",
     "noWindow": "Nicht gezählt: Die Org hat nicht gesagt, wann sie die Datensätze des Laufs gespeichert hat, und was ihre Automatisierung erstellt hat, lässt sich nicht vom Rest unterscheiden.",
     "noUser": "Nicht gezählt: Dieser Lauf hat nicht festgehalten, als welcher Benutzer er schrieb. Sein Entfernen mit angehaktem „Zuerst aufräumen“ findet diesen Benutzer anhand der Datensätze und listet auf, was die Automatisierung erstellt hat.",
-    "failed": "Nicht gezählt: {{reason}}"
+    "failed": "Nicht gezählt: {{reason}}",
+    "reason": {
+      "stopped": "Die Zählung wurde angehalten.",
+      "cutBefore": "Die Zählung hat ihre Grenze von {{number}} Anfragen erreicht, bevor sie wusste, wann der Lauf geschrieben hat.",
+      "cut": "Die Zählung hat ihre Grenze von {{number}} Anfragen erreicht.",
+      "idsGone": "Die Datei auf diesem Rechner, die die IDs der Datensätze dieses Laufs enthielt, ist nicht mehr da.",
+      "window": "Wann der Lauf geschrieben hat, konnte nicht gelesen werden ({{why}}).",
+      "failed": "Das Lesen ist fehlgeschlagen ({{why}}).",
+      "notTold": "Was der Lauf erstellt hat, konnte nicht vom Rest unterschieden werden."
+    },
+    "refused": {
+      "notKept": "Nichts, was dieser Lauf geschrieben hat, ist auf diesem Rechner gespeichert: Was die Org seinetwegen getan hat, lässt sich nicht vom Rest unterscheiden.",
+      "running": "Der Lauf schreibt noch: Zählen Sie, was die Org getan hat, sobald er beendet ist.",
+      "nothingWritten": "Der Lauf hat keinen Datensatz erstellt oder überschrieben: Nichts, was die Org erstellt hat, ist mit ihm verbunden.",
+      "orgGone": "Die Org, in die der Lauf geschrieben hat, ist nicht mehr verbunden: Verbinden Sie sie erneut, um zu zählen, was sie getan hat.",
+      "timedOut": "Die Org hat zu lange nicht geantwortet. Zählen Sie gleich noch einmal."
+    }
   },
   "orgAutomation": {
     "assistant": {

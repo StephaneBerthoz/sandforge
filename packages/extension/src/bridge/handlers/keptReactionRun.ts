@@ -29,6 +29,13 @@ export const REACTION_RUNNING = {
   code: 'RUNNING',
 };
 
+/**
+ * The ids of a clone's records went with its journal. The refusal of the
+ * page's other acts on them says what else takes the records back, and is
+ * longer than a reason is kept.
+ */
+const IDS_GONE = 'the file of this machine that kept the ids of its records is gone';
+
 /** The run created and wrote over nothing. */
 const REACTION_NOTHING_WRITTEN = {
   refused: 'The run created and wrote over no record: nothing the org made is tied to it.',
@@ -94,8 +101,8 @@ export function cloneReactionRun(
     callsOpen: unanswered.length > 0,
     inputOf: async (conn, read) => {
       const input = await kept.inputOf(entry, conn, read);
-      if ('gone' in input) throw new Error(input.gone);
-      return { ...input, unansweredRows: [], ...toldOfUnanswered(unanswered) };
+        if ('gone' in input) throw new Error(IDS_GONE);
+        return { ...input, unansweredRows: [], ...toldOfUnanswered(unanswered) };
     },
   };
 }

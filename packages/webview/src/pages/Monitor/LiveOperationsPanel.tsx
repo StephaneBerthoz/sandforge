@@ -21,7 +21,7 @@ import { withEnglish } from '../../i18n/englishNamespaces';
 import { formatNumber } from '../../utils/formatters';
 import { loadOnce, useLoaded } from '../../utils/loadOnce';
 import { operationText } from '../../utils/operationWords';
-import { runFileStopWords } from '../../utils/runFileStop';
+import { LiveFailure } from './LiveFailure';
 
 /**
  * Props for the LiveOperationsPanel component.
@@ -289,7 +289,7 @@ const OperationRow: React.FC<OperationRowProps> = ({
             operation.status === 'partial' ? 'text-text-secondary' : 'text-status-error'
           }`}
         >
-          {runFileStopWords(t, operation.error)}
+          <LiveFailure text={operation.error} />
         </div>
       )}
 

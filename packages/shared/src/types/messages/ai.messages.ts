@@ -341,6 +341,8 @@ export interface AIAnomalyScanResponse extends BaseMessage {
      */
     sample?: { read: number; limit: number };
     error?: string;
+    /** `NOT_READY` of a scan asked for before what looks for anomalies was loaded: asked again, it goes. */
+    errorCode?: 'NOT_READY';
   };
 }
 

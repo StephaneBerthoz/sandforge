@@ -140,6 +140,8 @@ describe('cloneReactionRun', () => {
       inputOf: async () => ({ gone: 'the journal that held its ids is gone' }),
     });
     if ('refused' in run) throw new Error(run.refused);
-    await expect(run.inputOf({} as never, {} as never)).rejects.toThrow('held its ids is gone');
+    await expect(run.inputOf({} as never, {} as never)).rejects.toThrow(
+      'the file of this machine that kept the ids of its records is gone',
+    );
   });
 });

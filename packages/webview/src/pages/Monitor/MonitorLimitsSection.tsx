@@ -149,11 +149,13 @@ export const MonitorLimitsSection: React.FC<MonitorLimitsSectionProps> = React.m
     // tell from one that never ran: both failure channels are rendered, and
     // so is a clean run that found nothing.
     const scanFailed = anomalyScan.error !== null || anomalyScan.data?.success === false;
-    const scanFailure = scanFailed
-      ? (anomalyScan.error ??
-        anomalyScan.data?.error ??
-        t('monitor.anomalyScanFailed', 'Anomaly scan failed'))
-      : null;
+    const scanFailure = !scanFailed
+      ? null
+      : anomalyScan.data?.errorCode === 'NOT_READY'
+        ? t('monitor.anomalyScanNotReady')
+        : (anomalyScan.error ??
+          anomalyScan.data?.error ??
+          t('monitor.anomalyScanFailed', 'Anomaly scan failed'));
     const anomalies = anomalyScan.data?.success === true ? (anomalyScan.data.anomalies ?? []) : [];
     const scanFoundNothing = anomalyScan.data?.success === true && anomalies.length === 0;
 

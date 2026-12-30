@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { Workflow } from 'lucide-react';
 import {
   RUN_REACTION_MOST,
+  runReactionReasonWords,
   type ForgeRemovalLeftCount,
   type RunOrgReaction,
   type RunReactionAnswer,
@@ -35,6 +36,26 @@ function perObject(counts: readonly ForgeRemovalLeftCount[]): string {
     .join(', ');
 }
 
+/** Why a part of the count is missing, in the page's language: what the org said of it stays its own. */
+function reasonText(t: TFunction, reason: string): string {
+  const said = runReactionReasonWords(reason);
+  if (said === undefined) return reason;
+  const { number, why } = said.params;
+  return t(said.key, {
+    ...(typeof number === 'number' ? { number: formatNumber(number) } : {}),
+    ...(why === undefined ? {} : { why }),
+  });
+}
+
+/** What nothing was read for, by the code it is refused with. */
+const REFUSED: Readonly<Record<string, string>> = {
+  NOT_KEPT: 'runReaction.refused.notKept',
+  RUNNING: 'runReaction.refused.running',
+  NOTHING_WRITTEN: 'runReaction.refused.nothingWritten',
+  ORG_GONE: 'runReaction.refused.orgGone',
+  TIMEOUT: 'runReaction.refused.timedOut',
+};
+
 /** What of the org was not looked at, so that nothing found is not nothing made. */
 function notWhole({ reaction, automationGaps: gaps }: RunReactionAnswer): boolean {
   return (
@@ -52,7 +73,9 @@ function headline(t: TFunction, answer: RunReactionAnswer): string {
   if (reaction.notObserved === 'noWindow') return t('runReaction.noWindow');
   if (reaction.notObserved === 'noUser') return t('runReaction.noUser');
   if (reaction.notObserved !== undefined) {
-    return t('runReaction.failed', { reason: reaction.reason ?? reaction.notObserved });
+    return t('runReaction.failed', {
+      reason: reasonText(t, reaction.reason ?? reaction.notObserved),
+    });
   }
   const made = reaction.made.reduce((sum, { count }) => sum + count, 0);
   if (made > 0) return counted(t, 'runReaction.madeTotal', made);
@@ -70,7 +93,7 @@ const ReactionJobs: React.FC<{ reaction: RunOrgReaction }> = ({ reaction }) => {
   if (reaction.jobsUnread !== undefined) {
     return (
       <li className="text-status-warning">
-        {t('runReaction.jobsUnread', { reason: reaction.jobsUnread })}
+        {t('runReaction.jobsUnread', { reason: reasonText(t, reaction.jobsUnread) })}
       </li>
     );
   }
@@ -178,7 +201,7 @@ const ReactionLines: React.FC<{ answer: RunReactionAnswer }> = ({ answer }) => {
           )}
           {gaps?.error !== undefined && (
             <li className="text-status-warning">
-              {t('runReaction.automationUnread', { reason: gaps.error })}
+              {t('runReaction.automationUnread', { reason: reasonText(t, gaps.error) })}
             </li>
           )}
         </>
@@ -236,7 +259,15 @@ export const RunReaction: React.FC<RunReactionProps> = ({ module, runId, testId 
         {read.loading ? t('runReaction.reading') : answer ? headline(t, answer) : ''}
       </p>
       {read.error && (
-        <ErrorBanner message={read.error} code={read.errorCode} data-testid="run-reaction-error" />
+        <ErrorBanner
+          message={
+            read.errorCode !== null && read.errorCode in REFUSED
+              ? t(REFUSED[read.errorCode])
+              : read.error
+          }
+          code={read.errorCode}
+          data-testid="run-reaction-error"
+        />
       )}
       {answer && <ReactionLines answer={answer} />}
     </div>

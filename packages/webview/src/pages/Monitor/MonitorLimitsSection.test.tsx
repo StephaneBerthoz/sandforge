@@ -360,6 +360,16 @@ describe('MonitorLimitsSection scan outcome', () => {
     expect(failure.textContent).toContain('Custom_Thing__c');
   });
 
+  it('says a scan asked for before it can go in the words of the page', () => {
+    renderSection({
+      data: { success: false, error: 'As the extension says it.', errorCode: 'NOT_READY' },
+    });
+
+    expect(screen.getByTestId('anomaly-scan-error').textContent).toContain(
+      'The anomaly scan is still starting up. Try again in a moment.',
+    );
+  });
+
   it('shows a transport failure the same way', () => {
     renderSection({ error: 'Request timed out' });
 
