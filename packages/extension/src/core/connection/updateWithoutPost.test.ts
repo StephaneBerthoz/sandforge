@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shortWaits } from '../../test/droppingOrg.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { CHANGED_SINCE_REFUSAL } from '../common/updateUnlessChanged.js';
+import { inItsOwnRun, stopsThisRun } from '../engine/runStop.js';
 import {
   ANSWER_NOT_READ,
   fitsSoap,
@@ -275,6 +276,70 @@ describe('UpdatesWithoutPost', () => {
     expect(logged).toHaveLength(1);
     expect(logged[0]).toContain('API_DISABLED_FOR_ORG');
     expect(logged[0]).not.toContain('Hazelgate');
+  });
+
+  describe('refused whole by something of the moment', () => {
+    beforeEach(() => vi.stubGlobal('setTimeout', shortWaits()));
+    afterEach(() => vi.unstubAllGlobals());
+
+    const rows = [{ Id: ID, LastName: 'Hazelgate' }];
+    /** An org whose SOAP API refuses its first `times` calls with `code`, and what a run of it logs. */
+    const refusing = (times: number, code: string) => {
+      let calls = 0;
+      const { conn, sent } = orgAnswering(() =>
+        ++calls <= times ? fault(code, 'not a valid value: Hazelgate') : updated(saved(ID)),
+      );
+      const logged: string[] = [];
+      const updates = new UpdatesWithoutPost(conn, { ...followed, log: (l) => logged.push(l) });
+      const ways = (): string =>
+        sent.map(({ url }) => (url.includes('/Soap/') ? 'soap' : 'rest')).join(' ');
+      return { updates, ways, logged };
+    };
+
+    it('sends the same call again, with no post still', async () => {
+      const { updates, ways, logged } = refusing(1, 'SERVER_UNAVAILABLE');
+      expect(await updates.update('Contact', rows)).toMatchObject([{ success: true }]);
+      expect(await updates.update('Contact', rows)).toMatchObject([{ success: true }]);
+      expect(ways()).toBe('soap soap soap');
+      expect(logged).toEqual([]);
+    });
+
+    it('sends through REST the batch refused each time alone, and the next one with no post again', async () => {
+      const { updates, ways, logged } = refusing(5, 'SERVER_UNAVAILABLE');
+      for (let batch = 0; batch < 3; batch++) await updates.update('Contact', rows);
+      // The second one is tried once: the first waited for it to pass, in vain.
+      expect(ways()).toBe('soap soap soap soap rest soap rest soap');
+      expect(logged).toHaveLength(2);
+      expect(logged[0]).toContain('1 record(s) of Contact');
+      expect(logged[0]).toContain('SERVER_UNAVAILABLE');
+      expect(logged.join()).not.toContain('Hazelgate');
+    });
+
+    it('takes a refusal that tells neither for one of the batch, and three in a row for one that lasts', async () => {
+      const one = refusing(1, 'UNKNOWN_EXCEPTION');
+      for (let batch = 0; batch < 2; batch++) await one.updates.update('Contact', rows);
+      expect(one.ways()).toBe('soap rest soap');
+      const each = refusing(9, 'UNKNOWN_EXCEPTION');
+      for (let batch = 0; batch < 5; batch++) await each.updates.update('Contact', rows);
+      expect(each.ways()).toBe('soap rest soap rest soap rest rest rest');
+    });
+
+    it('waits for nothing more once the run is stopped', async () => {
+      const { updates, ways } = refusing(9, 'SERVER_UNAVAILABLE');
+      let stopped = false;
+      const real = globalThis.setTimeout;
+      vi.stubGlobal('setTimeout', ((then: () => void, ms: number) => {
+        stopped = true;
+        return real(then, ms);
+      }) as typeof setTimeout);
+      await inItsOwnRun(async () => {
+        stopsThisRun(() => stopped);
+        await expect(updates.update('Contact', rows)).rejects.toMatchObject({
+          errorCode: 'SERVER_UNAVAILABLE',
+        });
+      });
+      expect(ways()).toBe('soap');
+    });
   });
 
   it('gives the end of the day’s requests back as REST gives it, and sends no more', async () => {

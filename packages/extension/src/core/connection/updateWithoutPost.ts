@@ -19,9 +19,10 @@
  * What cannot go that way goes through REST, as every update went before, and
  * leaves its posts, which the run then counts, or deletes when asked to: an
  * object the org does not follow (nothing to keep out), a row that holds a
- * character XML does not carry or a record named by a key, and an object
- * whose first call the SOAP API refused whole — a session of a kind it does
- * not take, an org that closed it.
+ * character XML does not carry or a record named by a key, and an object the
+ * SOAP API takes no call of — a session of a kind it does not take, an org
+ * that closed it (`soapRefusal.ts`). A call it refused for a reason of the
+ * moment is sent to it again, then goes through REST alone.
  *
  * An upsert goes the same way, by the field it finds its records by: those it
  * updates make no post, those it creates none either. A row a duplicate rule
@@ -37,7 +38,11 @@ import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { conditionHeaders, type WriteCondition } from '../common/updateUnlessChanged.js';
 import { withZeroKeysTaken } from '../common/zeroKeys.js';
+import { RetryStrategy } from '../engine/RetryStrategy.js';
+import { stoppedFromNow } from '../engine/runStop.js';
+import { BROKEN_CALL_RESEND_DELAY_MS, RESENDS_OF_A_BROKEN_CALL } from '../engine/sameSentTwice.js';
 import { answeredSince, resending } from './sentAgain.js';
+import { codeOfRefusal, soapRefusalOf } from './soapRefusal.js';
 
 type Row = Record<string, unknown>;
 
@@ -276,6 +281,12 @@ export interface UpdatesOptions {
 const answersOf = (answered: unknown): UpdateSaved[] =>
   (Array.isArray(answered) ? answered : [answered]) as UpdateSaved[];
 
+/** The waits between two sends of a call refused for a reason of the moment: those of one the network broke. */
+const BACKOFF = new RetryStrategy({ initialDelay: BROKEN_CALL_RESEND_DELAY_MS });
+
+/** The calls of an object the SOAP API refuses in a row, saying nothing of the next, before it is asked no more. */
+const REFUSED_FOR_GOOD = 3;
+
 /** The code of a row a duplicate rule refused. */
 const DUPLICATES_DETECTED = 'DUPLICATES_DETECTED';
 
@@ -285,8 +296,12 @@ const DUPLICATES_DETECTED = 'DUPLICATES_DETECTED';
  */
 export class UpdatesWithoutPost {
   private readonly followed = new Map<string, Promise<boolean>>();
-  /** The objects the SOAP API refused a call of. */
+  /** The objects the SOAP API takes no call of. */
   private readonly byRest = new Set<string>();
+  /** The calls of an object it refused in a row, for a reason that says nothing of the next. */
+  private readonly refusedInARow = new Map<string, number>();
+  /** Whether it refused a call each time it was sent again: the next ones go once, until one is taken. */
+  private busy = false;
   private readonly resends = resending();
 
   constructor(
@@ -418,6 +433,58 @@ export class UpdatesWithoutPost {
     });
   }
 
+  /** {@link bySoap}, a call refused for a reason of the moment sent again after a wait. */
+  private async bySoapOnceItPasses(
+    objectApiName: string,
+    rows: readonly Row[],
+    shape: CallShape,
+    stopped: () => boolean,
+  ): Promise<UpdateSaved[]> {
+    for (let resends = 0; ; resends++) {
+      try {
+        const answers = await this.bySoap(objectApiName, rows, shape);
+        this.busy = false;
+        this.refusedInARow.delete(objectApiName);
+        return answers;
+      } catch (err: unknown) {
+        const passes = whatTheWriteLeft(err) === 'not-written' && soapRefusalOf(err) === 'passes';
+        if (!passes || this.busy || resends >= RESENDS_OF_A_BROKEN_CALL) {
+          this.busy ||= passes;
+          throw err;
+        }
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, BACKOFF.calculateDelay(resends));
+        });
+        if (stopped()) throw err;
+      }
+    }
+  }
+
+  /**
+   * Take note of a call the SOAP API refused whole, and whether the next ones
+   * of the object go to it. The words of the org may quote a value of the
+   * call: only a refusal that is of no call in particular is logged with them.
+   */
+  private refusedWhole(objectApiName: string, rows: number, err: unknown): void {
+    const says = soapRefusalOf(err);
+    const inARow = (this.refusedInARow.get(objectApiName) ?? 0) + 1;
+    if (says === 'untold') this.refusedInARow.set(objectApiName, inARow);
+    if (says === 'lasts' || (says === 'untold' && inARow >= REFUSED_FOR_GOOD)) {
+      this.byRest.add(objectApiName);
+      const why = says === 'lasts' ? extractErrorMessage(err) : `${inARow} in a row`;
+      this.options.log(
+        `[WARN] the updates of ${objectApiName} go through REST, and make posts in the feed of ` +
+          `its records: the SOAP API refused them (${why})`,
+      );
+      return;
+    }
+    this.options.log(
+      `[WARN] ${rows} record(s) of ${objectApiName} updated through REST, which makes a post in ` +
+        'their feed of each followed field it changes: the SOAP API refused their call ' +
+        `(${codeOfRefusal(err)}). The next ones ask it for no post again.`,
+    );
+  }
+
   /** Send `rows` with no post when they can go so, through `rest` otherwise. */
   private async write(
     objectApiName: string,
@@ -427,22 +494,21 @@ export class UpdatesWithoutPost {
   ): Promise<UpdateSaved[]> {
     if (!(await this.takes(objectApiName, rows, shape.externalIdField))) return byRest(rows);
     const dateTimes = await this.options.dateTimesOf?.(objectApiName).catch(() => undefined);
+    const asked: CallShape = {
+      ...shape,
+      ...(dateTimes ? { dateTimes } : {}),
+      // As the call through REST asks it.
+      assigns: this.headers()[AUTO_ASSIGN_HEADER] === 'TRUE',
+    };
+    const stopped = stoppedFromNow();
     let answers: UpdateSaved[];
     try {
-      answers = await this.bySoap(objectApiName, rows, {
-        ...shape,
-        ...(dateTimes ? { dateTimes } : {}),
-        // As the call through REST asks it.
-        assigns: this.headers()[AUTO_ASSIGN_HEADER] === 'TRUE',
-      });
+      answers = await this.bySoapOnceItPasses(objectApiName, rows, asked, stopped);
     } catch (err: unknown) {
-      // Anything but a call refused whole ends as it does through REST.
-      if (whatTheWriteLeft(err) !== 'not-written') throw err;
-      this.byRest.add(objectApiName);
-      this.options.log(
-        `[WARN] the updates of ${objectApiName} go through REST, and make posts in the feed of ` +
-          `its records: the SOAP API refused them (${extractErrorMessage(err)})`,
-      );
+      // Anything but a call refused whole ends as it does through REST; nor is
+      // more sent once the run was stopped: a resume takes these rows up.
+      if (whatTheWriteLeft(err) !== 'not-written' || stopped()) throw err;
+      this.refusedWhole(objectApiName, rows.length, err);
       return byRest(rows);
     }
     const ruled = answers.flatMap((answer, at) =>
