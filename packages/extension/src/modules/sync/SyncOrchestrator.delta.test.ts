@@ -52,6 +52,8 @@ class OrgPair {
   noModstamp = false;
   /** Set when the recycle bin read fails. */
   recycleBinFails = false;
+  /** Set when the target does not say whether it holds a record of the object. */
+  targetSilent = false;
   /** The Organization Id each org answers, asked by a run that reads watermarks. */
   organizations: OrganizationIds = {};
   /** The source's time when asked, `refused` for a source that will not say it; unset, it is never asked. */
@@ -114,6 +116,10 @@ class OrgPair {
           .map((r) => String(r.Ext_Id__c).toLowerCase())
           .filter((k) => wanted.includes(k)),
       );
+    }),
+    targetHoldsNone: vi.fn(async () => {
+      if (this.targetSilent) throw new Error('INSUFFICIENT_ACCESS');
+      return this.target.size === 0;
     }),
     targetIdsByKey: vi.fn(async (_o: string, field: string, keys: readonly unknown[]) => {
       const wanted = keys.map((k) => String(k).toLowerCase());
@@ -406,6 +412,60 @@ describe('SyncOrchestrator — delta runs', () => {
     expect(storedWatermark()).toBe('2026-10-13T10:00:00.000Z');
   });
 
+  describe('a target emptied since the last run', () => {
+    it('is read whole, said so by the simulation first, and gets every record again', async () => {
+      const config = deltaConfig();
+      store.save(config);
+      await orchestrator().execute(config);
+      orgs.target.clear();
+      orgs.stamp('001S1', '2026-10-13T11:00:00.000Z', { Name: 'Acme 2' });
+
+      const dry = await orchestrator({ findInTarget: async () => new Map() }).simulate(config);
+      const run = await orchestrator().execute(config);
+      const next = await orchestrator().execute(config);
+
+      // It wrote the one record changed since, and ended in success on a target short of two.
+      expect(dry.objects[0].delta).toMatchObject({
+        read: 'full',
+        reason: 'target_emptied',
+        changed: 3,
+      });
+      expect(run.objectResults[0].delta).toMatchObject({
+        read: 'full',
+        reason: 'target_emptied',
+        changed: 3,
+      });
+      expect(orgs.target.size).toBe(3);
+      expect(next.objectResults[0].delta).toMatchObject({ read: 'delta' });
+    });
+
+    it('is asked once per object of a run, and only of those a delta read would pass over', async () => {
+      const config = deltaConfig();
+      store.save(config);
+      await orchestrator().execute(config);
+      expect(orgs.deltaReads.targetHoldsNone).not.toHaveBeenCalled();
+
+      await orchestrator().execute(config);
+      expect(orgs.deltaReads.targetHoldsNone).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the delta read of a target that still holds one, and of one that does not say', async () => {
+      const config = deltaConfig();
+      store.save(config);
+      await orchestrator().execute(config);
+      const [first] = orgs.target.keys();
+      for (const id of [...orgs.target.keys()]) if (id !== first) orgs.target.delete(id);
+
+      const run = await orchestrator().execute(config);
+      expect(run.objectResults[0].delta).toMatchObject({ read: 'delta' });
+
+      orgs.target.clear();
+      orgs.targetSilent = true;
+      const silent = await orchestrator().execute(config);
+      expect(silent.objectResults[0].delta).toMatchObject({ read: 'delta' });
+    });
+  });
+
   it('says what of a filter it does not follow, and copies the record once run in full', async () => {
     orgs.source[1].Type = 'Prospect';
     orgs.source[0].Type = orgs.source[2].Type = 'Customer';
@@ -446,6 +506,7 @@ describe('SyncOrchestrator — delta runs', () => {
     const sourceFields = async () => {
       throw new Error('INVALID_SESSION_ID');
     };
+    orgs.target.set('001T0', { Id: '001T0', Ext_Id__c: 'K-9' });
     await orchestrator({ sourceFields }).execute(filtered);
 
     const result = await orchestrator({ sourceFields }).execute(filtered);

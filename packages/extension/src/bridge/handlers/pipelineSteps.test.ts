@@ -888,7 +888,7 @@ describe('registerPipelineSteps', () => {
     });
 
     it('says of a run that follows a refresh of its target that every record was read for it', () => {
-      const read = (objectApiName: string, reason: 'target_refreshed' | 'scope_changed') => ({
+      const read = (objectApiName: string, reason: SyncFullReadReason) => ({
         objectApiName,
         delta: {
           read: 'full' as const,
@@ -903,17 +903,20 @@ describe('registerPipelineSteps', () => {
         read('Account', 'target_refreshed'),
         read('Contact', 'target_refreshed'),
         read('Lead', 'scope_changed'),
+        read('Case', 'target_emptied'),
       ];
 
       expect(deltaReadWords(objects, true)).toEqual([
         'the target sandbox was refreshed since the last run: every record of Account, Contact ' +
           'was read',
+        'the target holds none of its records: every record of Case was read',
         'its filter, fields, mapping, key or files changed since the last run: every record of Lead ' +
           'was read',
       ]);
       expect(deltaReadWords(objects, false)).toEqual([
         'the target sandbox was refreshed since the last run: every record of Account, Contact ' +
           'is read',
+        'the target holds none of its records: every record of Case is read',
         'its filter, fields, mapping, key or files changed since the last run: every record of Lead ' +
           'is read',
       ]);

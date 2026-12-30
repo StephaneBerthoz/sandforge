@@ -3015,6 +3015,7 @@
         "removed": "Lectura completa (se eliminaron copias que había escrito)",
         "related_only": "Lectura completa (solo se leen sus registros relacionados, buscados en cada ejecución)",
         "target_refreshed": "Lectura completa (el sandbox de destino se actualizó)",
+        "target_emptied": "Lectura completa (el destino no contiene ningún registro de este objeto)",
         "source_refreshed": "Lectura completa (el sandbox de origen se actualizó)",
         "anonymization_changed": "Lectura completa (anonimización activada o desactivada, u otra sal)",
         "anonymization_rule_changed": "Lectura completa (reglas de anonimización actualizadas por SandForge)"
@@ -3024,6 +3025,7 @@
         "removed": "también: se eliminaron copias que había escrito",
         "related_only": "también: solo se leen sus registros relacionados, buscados en cada ejecución",
         "target_refreshed": "también: el sandbox de destino se actualizó",
+        "target_emptied": "también: el destino no contiene ningún registro de este objeto",
         "source_refreshed": "también: el sandbox de origen se actualizó",
         "anonymization_changed": "también: anonimización activada o desactivada, u otra sal",
         "anonymization_rule_changed": "también: reglas de anonimización actualizadas por SandForge"

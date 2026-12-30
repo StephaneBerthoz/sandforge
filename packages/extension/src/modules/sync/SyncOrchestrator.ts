@@ -279,6 +279,7 @@ import {
   deletionsFrom,
   deltaOutcomeOf,
   planObjectRead,
+  wholeWhereEmptied,
   sourceReadWhere,
   tallyDeletions,
   type DeletionTally,
@@ -708,6 +709,8 @@ interface DeltaRun {
   anonymizedWith?: string;
   /** The Organization Ids of its two orgs, recorded with each watermark (`replacedOrgs`). */
   orgs?: OrganizationIds;
+  /** By object, whether the target holds no record of it: asked once, before the run writes it. */
+  emptied: Map<string, Promise<boolean>>;
 }
 
 /**
@@ -4130,7 +4133,10 @@ export class SyncOrchestrator {
   ): Promise<DeltaRun | undefined> {
     if (config.mode !== 'delta') return undefined;
     const anonymizedWith = anonymizedWithOf(anonymizer);
-    const run = anonymizedWith !== undefined ? { anonymizedWith } : {};
+    const run = {
+      emptied: new Map<string, Promise<boolean>>(),
+      ...(anonymizedWith !== undefined ? { anonymizedWith } : {}),
+    };
     if (!this.deps.deltaStore || !this.deps.deltaReads) return { stored: null, ...run };
     const stored = this.deps.deltaStore.load(config.id);
     const orgs = stored ? await this.deps.deltaReads.organizationIds?.() : undefined;
@@ -4140,13 +4146,34 @@ export class SyncOrchestrator {
     return { stored: { kind: 'stored', state }, orgs, ...run };
   }
 
-  /** How one object of a delta run is read, from what the store holds (`planObjectRead`). */
-  private planOf(
+  /** How the store says one object of a delta run is read (`planObjectRead`). */
+  private storedPlanOf(
     config: SyncConfig,
     objectConfig: SyncObjectConfig,
     load: DeltaRun,
   ): ObjectReadPlan {
     return planObjectRead(config, objectConfig, load.stored, load.anonymizedWith);
+  }
+
+  /**
+   * How one object of a delta run is read: as the store says, or whole when
+   * the target holds none of its records any more. An update makes no record:
+   * read whole, it would only be refused.
+   */
+  private async planOf(
+    config: SyncConfig,
+    objectConfig: SyncObjectConfig,
+    load: DeltaRun,
+  ): Promise<ObjectReadPlan> {
+    const plan = this.storedPlanOf(config, objectConfig, load);
+    const { deltaReads } = this.deps;
+    if (plan.read !== 'delta' || objectConfig.operation !== 'upsert' || !deltaReads) return plan;
+    const { objectApiName } = objectConfig;
+    const asked =
+      load.emptied.get(objectApiName) ??
+      Promise.resolve(deltaReads.targetHoldsNone?.(objectApiName) ?? false).catch(() => false);
+    load.emptied.set(objectApiName, asked);
+    return (await asked) ? wholeWhereEmptied(plan) : plan;
   }
 
   /**
@@ -4173,7 +4200,7 @@ export class SyncOrchestrator {
     load: DeltaRun | undefined,
   ): Promise<{ plan: ObjectReadPlan | null; mark: string | null }> {
     if (load === undefined) return { plan: null, mark: null };
-    const plan = this.planOf(config, objectConfig, load);
+    const plan = await this.planOf(config, objectConfig, load);
     if (plan.read === 'delta') plan.notFollowed = await this.notFollowedOf(objectConfig);
     const reads = this.deps.deltaReads;
     if (!reads || (plan.read === 'full' && plan.reason === 'not_saved')) {
@@ -4402,7 +4429,7 @@ export class SyncOrchestrator {
     const counted = new Map<string, { rows: number; personAccounts?: number }>();
     try {
       for (const objectConfig of objects) {
-        const plan = load === undefined ? null : this.planOf(config, objectConfig, load);
+        const plan = load === undefined ? null : await this.planOf(config, objectConfig, load);
         const read: SourceRead | undefined =
           plan?.read === 'delta'
             ? { changedSince: changedSinceLiteral(plan.since, plan.readAt) }
@@ -4666,7 +4693,7 @@ export class SyncOrchestrator {
       currencies,
       matched,
       read: async (objectConfig) => {
-        const plan = load === undefined ? null : this.planOf(config, objectConfig, load);
+        const plan = load === undefined ? null : await this.planOf(config, objectConfig, load);
         if (plan?.read === 'delta') {
           return this.deps.querySource(config.sourceOrgId, objectConfig, {
             changedSince: changedSinceLiteral(plan.since, plan.readAt),
@@ -6273,7 +6300,7 @@ export class SyncOrchestrator {
     return (
       load !== undefined &&
       config.propagateDeletes === true &&
-      objects.some((object) => deletionsFrom(this.planOf(config, object, load)) !== undefined)
+      objects.some((object) => deletionsFrom(this.storedPlanOf(config, object, load)) !== undefined)
     );
   }
 
@@ -6294,7 +6321,7 @@ export class SyncOrchestrator {
     const { describeTargetFields: describe, queryTargetRows: query, signal } = this.deps;
     const since = new Map(
       objects.flatMap((object) => {
-        const from = deletionsFrom(this.planOf(config, object, load));
+        const from = deletionsFrom(this.storedPlanOf(config, object, load));
         return from === undefined ? [] : [[object.objectApiName, { object, from }] as const];
       }),
     );
@@ -7767,18 +7794,20 @@ export class SyncOrchestrator {
       option,
       deps,
       tie: (objectConfig, sourceIds) => this.tieToTarget(config, objectConfig, sourceIds),
-      objects: objects.map((objectConfig) => {
-        const plan = load === undefined ? null : this.planOf(config, objectConfig, load);
-        return {
-          objectConfig,
-          ...(plan?.read === 'delta'
-            ? {
-                changedSince: changedSinceLiteral(plan.since, plan.readAt),
-                ...(plan.filesSeen !== undefined ? { filesSeen: plan.filesSeen } : {}),
-              }
-            : {}),
-        };
-      }),
+      objects: await Promise.all(
+        objects.map(async (objectConfig) => {
+          const plan = load === undefined ? null : await this.planOf(config, objectConfig, load);
+          return {
+            objectConfig,
+            ...(plan?.read === 'delta'
+              ? {
+                  changedSince: changedSinceLiteral(plan.since, plan.readAt),
+                  ...(plan.filesSeen !== undefined ? { filesSeen: plan.filesSeen } : {}),
+                }
+              : {}),
+          };
+        }),
+      ),
     });
   }
 

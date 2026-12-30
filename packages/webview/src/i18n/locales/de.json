@@ -3015,6 +3015,7 @@
         "removed": "Vollständig gelesen (ein Entfernen hat geschriebene Kopien gelöscht)",
         "related_only": "Vollständig gelesen (nur seine verknüpften Datensätze werden gelesen, bei jedem Lauf neu gesucht)",
         "target_refreshed": "Vollständig gelesen (die Ziel-Sandbox wurde aktualisiert)",
+        "target_emptied": "Vollständig gelesen (das Ziel enthält keinen Datensatz dieses Objekts)",
         "source_refreshed": "Vollständig gelesen (die Quell-Sandbox wurde aktualisiert)",
         "anonymization_changed": "Vollständig gelesen (Anonymisierung ein- oder ausgeschaltet oder anderes Salt)",
         "anonymization_rule_changed": "Vollständig gelesen (Anonymisierungsregeln von SandForge aktualisiert)"
@@ -3024,6 +3025,7 @@
         "removed": "außerdem: ein Entfernen hat geschriebene Kopien gelöscht",
         "related_only": "außerdem: nur seine verknüpften Datensätze werden gelesen, bei jedem Lauf neu gesucht",
         "target_refreshed": "außerdem: die Ziel-Sandbox wurde aktualisiert",
+        "target_emptied": "außerdem: das Ziel enthält keinen Datensatz dieses Objekts",
         "source_refreshed": "außerdem: die Quell-Sandbox wurde aktualisiert",
         "anonymization_changed": "außerdem: Anonymisierung ein- oder ausgeschaltet oder anderes Salt",
         "anonymization_rule_changed": "außerdem: Anonymisierungsregeln von SandForge aktualisiert"

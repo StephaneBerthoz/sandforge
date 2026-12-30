@@ -438,6 +438,23 @@ export function planObjectRead(
   };
 }
 
+/**
+ * A read from the watermark made whole, where the target holds no record of
+ * the object: emptied since, by whoever, it would get the records the source
+ * changed since the last run and none of the others.
+ */
+export function wholeWhereEmptied(plan: ObjectReadPlan & { read: 'delta' }): ObjectReadPlan {
+  return {
+    read: 'full',
+    reason: 'target_emptied',
+    fingerprint: plan.fingerprint,
+    had: {
+      watermark: plan.since,
+      ...(plan.readAt !== undefined ? { readAt: plan.readAt } : {}),
+    },
+  };
+}
+
 /** A SOQL datetime literal, to the second, in UTC. */
 const SOQL_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
@@ -546,6 +563,11 @@ export interface SyncDeltaReads {
    */
   latestModstamp(objectApiName: string): Promise<string | null>;
   /**
+   * Whether the target shows no record of the object: asked of one a delta
+   * read would write by upsert. Absent, or failing, it is taken to hold some.
+   */
+  targetHoldsNone?(objectApiName: string): Promise<boolean>;
+  /**
    * The rows of the object the source deleted that `where` selects — the
    * recycle bin, read with `queryAll` — with their `Id`, `SystemModstamp` and
    * `fields`. `truncated` when a bound stopped the read.
@@ -651,6 +673,11 @@ export function orgDeltaReads(
         throw new Error(`${object} answered a SystemModstamp that is not a date.`);
       }
       return stamp;
+    },
+
+    async targetHoldsNone(objectApiName) {
+      const object = sanitizeSoqlObjectName(objectApiName);
+      return (await copies.query(`SELECT Id FROM ${object} LIMIT 1`)).records.length === 0;
     },
 
     async deletedRows(objectApiName, fields, where) {

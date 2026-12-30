@@ -665,6 +665,21 @@ describe('orgDeltaReads', () => {
     ]);
   });
 
+  it('asks the target, never the source, for one record of the object to tell it holds none', async () => {
+    const source = connection(() => []);
+    const empty = connection(() => []);
+    const filled = connection(() => [{ Id: '001T1' }]);
+
+    await expect(orgDeltaReads(source.conn, empty.conn).targetHoldsNone?.('Lead')).resolves.toBe(
+      true,
+    );
+    await expect(orgDeltaReads(source.conn, filled.conn).targetHoldsNone?.('Lead')).resolves.toBe(
+      false,
+    );
+    expect(empty.asked).toEqual([{ soql: 'SELECT Id FROM Lead LIMIT 1', scanAll: false }]);
+    expect(source.asked).toEqual([]);
+  });
+
   it("reads the source org's time as an ISO string, and offers none for a source that cannot give it", async () => {
     const source = connection(() => []);
     const reads = orgDeltaReads(

@@ -3015,6 +3015,7 @@
         "removed": "Full read (a removal deleted copies it had written)",
         "related_only": "Full read (only its related records are read, looked for again at each run)",
         "target_refreshed": "Full read (the target sandbox was refreshed)",
+        "target_emptied": "Full read (the target holds no record of this object)",
         "source_refreshed": "Full read (the source sandbox was refreshed)",
         "anonymization_changed": "Full read (anonymization turned on or off, or another salt)",
         "anonymization_rule_changed": "Full read (anonymization rules updated by SandForge)"
@@ -3024,6 +3025,7 @@
         "removed": "also: a removal deleted copies it had written",
         "related_only": "also: only its related records are read, looked for again at each run",
         "target_refreshed": "also: the target sandbox was refreshed",
+        "target_emptied": "also: the target holds no record of this object",
         "source_refreshed": "also: the source sandbox was refreshed",
         "anonymization_changed": "also: anonymization turned on or off, or another salt",
         "anonymization_rule_changed": "also: anonymization rules updated by SandForge"
