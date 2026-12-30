@@ -104,8 +104,16 @@ const ANNOUNCES: Readonly<Record<string, RewindCall['doing']>> = {
 /** Of {@link ANNOUNCES}, those whose call leaves the records they name in the org, dated anew. */
 const WRITES_WHAT_IT_NAMES: ReadonlySet<string> = new Set(['bringingBack', 'givingBack']);
 
-/** Lines no answer of the rewind comes before: an undo's, and what a removal about to go takes along. */
-const SAYS_NO_ANSWER: ReadonlySet<string> = new Set(['undo', 'linksUndone', 'goingAlong']);
+/**
+ * Lines no answer of the rewind comes before: an undo's, what a removal about
+ * to go takes along, and what someone changed, told while the call still waits.
+ */
+const SAYS_NO_ANSWER: ReadonlySet<string> = new Set([
+  'undo',
+  'linksUndone',
+  'goingAlong',
+  'changedAsItWrote',
+]);
 
 /** The calls of a rewind no line answers, as the lines of its journal are read one after the other. */
 export class RewindCalls {

@@ -11,6 +11,8 @@ import {
   type Drop,
   type Row,
 } from '../../test/droppingOrg.js';
+import { listensForChanges } from '../engine/changedAsItWrote.js';
+import { inItsOwnRun } from '../engine/runStop.js';
 import { sentSince, takingChanged } from '../engine/sameSentTwice.js';
 
 const A = '001000000000001AAA';
@@ -77,6 +79,19 @@ describe('a delete that goes again after someone worked on a record', () => {
     await expect(held.destroy(B)).rejects.toMatchObject({ errorCode: 'CHANGED_SINCE_SENT' });
     expect(org.records.has(B)).toBe(true);
     expect(deletes(org)).toHaveLength(1);
+  });
+
+  it('tells the run which record someone changed, its own user included, and of no other', async () => {
+    const told: string[] = [];
+    const deleted = await inItsOwnRun(async () => {
+      listensForChanges((type, ids) => told.push(...ids.map((id) => `${type} ${id}`)));
+      const org = new DroppingOrg({ Id: A }, { Id: B });
+      org.drops = ['before'];
+      org.meanwhile = renames(changedOn(LATER, RUN_USER));
+      return (await deleting(org)).destroy([A, B]);
+    });
+    expect(deleted.map(({ success }) => success)).toEqual([true, false]);
+    expect(told).toEqual([`Account ${B}`]);
   });
 
   it('sends none of a call taken together or not at all', async () => {
@@ -213,7 +228,12 @@ describe('an undelete that goes again after someone deleted a record again', () 
     };
     const to = await connectionTo(org);
     ({ close } = to);
-    const answers = await to.conn.soap.undelete([...ids]);
+    const told: string[] = [];
+    const answers = await inItsOwnRun(async () => {
+      listensForChanges((type, theirs) => told.push(...theirs.map((id) => `${type} ${id}`)));
+      return to.conn.soap.undelete([...ids]);
+    });
+    expect(told).toEqual([`Account ${B}`]);
     expect(answers.map(({ success }) => success)).toEqual(ids.map((id) => id === A));
     expect(JSON.stringify(answers.at(-1))).toContain('CHANGED_SINCE_SENT');
     expect([...org.bin.keys()]).toEqual([B]);

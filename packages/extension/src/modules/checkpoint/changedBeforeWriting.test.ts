@@ -24,6 +24,7 @@ import {
   changedBeforeWriting,
   changedSinceShown,
   whoseChange,
+  withChangedAsItWrote,
 } from './changedBeforeWriting.js';
 import { compositeReader } from './compositeQueries.js';
 import { previewDirOf, type CheckpointFolder } from './OrgCheckpointStore.js';
@@ -276,6 +277,24 @@ describe('changedSinceShown', () => {
 
     expect(changed?.has('Account', account(1))).toBe(true);
     expect(changed?.has('Account', account(2))).toBe(false);
+  });
+});
+
+describe('withChangedAsItWrote', () => {
+  it('has the next pass leave what someone changed as the rewind waited, whether or not anything changed before', () => {
+    const [none, some] = [undefined, new ChangedBefore(new RecordKeySet(), new Set(), true)];
+    for (const early of [none, some]) {
+      const held = withChangedAsItWrote(early, [account(1)], MEMORY_ORG_USER);
+
+      expect(held?.has('Account', account(1))).toBe(true);
+      expect(held?.mayHold('Account', account(1))).toBe(true);
+      expect(held?.gone(account(1))).toBe(false);
+      expect(held?.has('Account', account(2))).toBe(false);
+      // Theirs, though the org names the rewind's own user, whose change since a preview is nobody's.
+      expect(held?.said(account(1), OWNERS)).toEqual({ since: 'read', by: MEMORY_ORG_USER });
+    }
+    expect(withChangedAsItWrote(undefined, [], MEMORY_ORG_USER)).toBeUndefined();
+    expect(withChangedAsItWrote(some, [], MEMORY_ORG_USER)).toBe(some);
   });
 });
 

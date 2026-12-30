@@ -125,7 +125,7 @@ import {
   type SyncUndeleteOutcome,
   type UndeleteCall,
 } from '../sync/SyncRunUndelete.js';
-import { WHO_CHANGED_COLUMNS, WrittenOverChanges } from '../sync/writtenOverChanges.js';
+import { byAPerson, WHO_CHANGED_COLUMNS, WrittenOverChanges } from '../sync/writtenOverChanges.js';
 import {
   addWritten,
   insertFileLinks,
@@ -817,7 +817,7 @@ function describedFields(described: unknown): { fields: Array<{ name: string; ty
  * removals and the undos before left on them: unchanged since the rewind. A
  * read that fails leaves its records out, taken for changed.
  *
- * @param meanwhile - Leaves out those someone else changed as the rewind still
+ * @param meanwhile - Leaves out those a person changed as the rewind still
  *   wrote, read before the undeletes date them as the undo's user.
  * @param kept - Told who had last changed those left out, for the same reason.
  */
@@ -861,8 +861,8 @@ async function unchangedSince(
         }
         for (const row of rows) {
           if (typeof row.Id !== 'string') continue;
-          const theirs = meanwhile?.whose(row.Id)?.by === 'someone';
-          if (!theirs && (datedOf(row) <= rewindEnd || isStamped(row))) unchanged.add(row.Id);
+          if (!byAPerson(meanwhile?.whose(row.Id)) && (datedOf(row) <= rewindEnd || isStamped(row)))
+            unchanged.add(row.Id);
           else kept.changedBy(row.Id, { by: row.LastModifiedById, at: datedOf(row) });
         }
       }
@@ -1012,6 +1012,7 @@ async function undoFrom(
         users: writersOf(read),
         writer: writerOf,
         spans: spansBefore,
+        ...(read.changedAsItWrote ? { changedAsItWrote: read.changedAsItWrote } : {}),
       })
     : undefined;
 
@@ -1207,6 +1208,8 @@ async function undoFrom(
   // record, unless someone changed it since the rewind, or while it was
   // still writing: older than the rewind, it would hold its parent for the
   // removal; changed since, it does, and both stay. What this undo gave back of it is its own write.
+  const changedMeanwhile = new RecordKeySet();
+  for (const id of read.changedAsItWrote ?? []) changedMeanwhile.add(id);
   /** Read once the sweep is through, as the removal reads what hangs from its records. */
   let swept: { stamps: Map<string, number>; notGiven: RecordKeySet } | undefined;
   const goesWithParent = (
@@ -1215,6 +1218,7 @@ async function undoFrom(
     theirs: boolean,
   ): boolean => {
     if (typeof row.Id !== 'string' || !along.keys.has(row.Id) || theirs) return false;
+    if (changedMeanwhile.has(row.Id)) return false;
     if (swept === undefined) {
       const notGiven = new RecordKeySet();
       for (const id of restored?.left ?? []) notGiven.add(id);
@@ -1283,6 +1287,7 @@ async function undoFrom(
       includeChanged: false,
       readWhoChanged: true,
       wroteAs: writersOf(read),
+      ...(read.changedAsItWrote ? { changedAsItWrote: read.changedAsItWrote } : {}),
       ofPart: {
         part: input.rewindId,
         created: broughtBack,

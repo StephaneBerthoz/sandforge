@@ -7,7 +7,9 @@
  * one never reached: deleted by the next, it went with their change, and
  * nothing said so. One the org dates a change of since the first send stays,
  * and its row says it; the others go. One brought back since stays too, and
- * one deleted again is left in the recycle bin by the undelete. An object that
+ * one deleted again is left in the recycle bin by the undelete. The run is told
+ * of each (`changedAsItWrote.ts`): its next pass would take the change its own
+ * user made for one of its own, and carry on. An object that
  * dates no change goes as it is. What someone adds under a record meanwhile
  * is not seen here: the org dates nothing of it on the record.
  *
@@ -18,6 +20,7 @@
  * recycle bin, the first one took out what the org dates back since.
  */
 import { CHANGED_SINCE_SENT } from '../common/changedSinceSent.js';
+import { changedAsItWrote } from '../engine/changedAsItWrote.js';
 import { takesChanged, type SentBefore } from '../engine/sameSentTwice.js';
 import {
   NOT_BROUGHT_BACK,
@@ -87,6 +90,10 @@ async function changedOf(
     // stamped, and dated no change.
     const touched = await touchedSince(org, type, of, before, before.answerLost);
     for (const [key, change] of touched) if (!(await own(change))) changed.set(key, change);
+    changedAsItWrote(
+      type,
+      of.filter((id) => changed.has(keyOf(id))),
+    );
   }
   return changed;
 }
@@ -224,7 +231,10 @@ export async function undeletedAgain(
   const text = String(request.body);
   const ids = [...text.matchAll(A_NAMED_ID)].map(([, , id]) => id);
   const again = await since('deleted', org, ids, firstSentAt, true);
-  const left = ids.filter((id) => !again.has(keyOf(id)));
+  const [left, theirs] = [false, true].map((held) =>
+    ids.filter((id) => again.has(keyOf(id)) === held),
+  );
+  for (const [type, of] of await byObject(org, theirs)) changedAsItWrote(type, of);
   if (left.length === 0) return undeleteAnswered(ids.map(() => LEFT_IN_BIN));
   const answer = await carry(again.size === 0 ? request : without(request, again), options);
   const results = [...answer.body.matchAll(A_RESULT)].map(([row]) => row);

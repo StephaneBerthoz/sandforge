@@ -343,6 +343,7 @@ import {
   changedBeforeWriting,
   changedSinceShown,
   whoseChange,
+  withChangedAsItWrote,
   type ChangedBefore,
 } from './changedBeforeWriting.js';
 import { deletedSpoolOf, liveSpoolOf, readStreams, spooledRows } from './orgStreams.js';
@@ -2610,7 +2611,10 @@ class Rewind {
     const later: PassDone[] = [];
     let verify: DiffRead | undefined;
     let cancelled = one.cancelled;
+    const leaveTheirs = (): void =>
+      void (this.early = withChangedAsItWrote(this.early, journal.changedAsItWrote, this.userId));
     const again = async (read: DiffRead, stays?: RecordKeySet): Promise<DiffRead> => {
+      leaveTheirs();
       const next = await this.plan(2, first.plan.dir, read, tr, stays);
       made.push(next);
       if (!writes(next.plan)) return read;
@@ -2662,6 +2666,7 @@ class Rewind {
       if (into) addDeleted(into, setsLeft);
       else tally.deleted.push(setsLeft);
     }
+    leaveTheirs();
     const residual =
       !cancelled && verify
         ? await this.residualOf(verify, fresh, made, [...tallies].reverse())

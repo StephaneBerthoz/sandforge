@@ -76,6 +76,11 @@ describe('the calls a journal answers nowhere', () => {
     ]);
   });
 
+  it('is not answered by what someone changed while it waits', () => {
+    const changed = { kind: 'changedAsItWrote', objectApiName: 'Account', ids: [ID(1)] };
+    expect(leftOf([{ kind: 'wrote', call }, changed])).toEqual([{ ...call, at: AT(1) }]);
+  });
+
   it('is none of a removal named whose calls had yet to go', () => {
     expect(leftOf([deleting, { kind: 'goingAlong', step: 1 }])).toEqual([]);
   });

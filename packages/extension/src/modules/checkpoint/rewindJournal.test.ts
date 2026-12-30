@@ -15,6 +15,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrgCheckpoint } from '@sandforge/shared';
 
+import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
+import { inItsOwnRun } from '../../core/engine/runStop.js';
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
 import { ANOTHER_PID } from '../../test/otherProcesses.js';
@@ -762,6 +764,30 @@ describe('the journal across resumes', () => {
       openings: Array<{ totalRecords: number }>;
     };
     expect(before.openings.map((opening) => opening.totalRecords)).toEqual([1, 1]);
+  });
+
+  it('keeps the records someone changed while a call waited, each once, those of the passes before with them, and hears no more once closed', async () => {
+    const other = await inItsOwnRun(async () => {
+      const first = await journalOpened();
+      changedAsItWrote('Account', [account(1), account(2)]);
+      changedAsItWrote('Account', [account(1).slice(0, 15)]);
+      expect(first.changedAsItWrote).toEqual([account(1), account(2)]);
+      await first.close();
+      changedAsItWrote('Account', [account(3)]);
+      return first;
+    });
+    await inItsOwnRun(async () => {
+      const resumed = await journalOpened(TR_LATER);
+      changedAsItWrote('Contact', [contact(1)]);
+      const [read, facts] = [await resumed.read(), await resumed.facts()];
+      await resumed.close();
+
+      expect(resumed.rewindId).toBe(other.rewindId);
+      expect(resumed.changedAsItWrote).toEqual([contact(1)]);
+      expect(read.changedAsItWrote).toEqual([account(1), account(2), contact(1)]);
+      // Told while a call waits, it is no write, and answers none.
+      expect(facts.lastWriteAt).toBeUndefined();
+    });
   });
 
   it('starts a new journal once the last rewind went through, or was undone', async () => {

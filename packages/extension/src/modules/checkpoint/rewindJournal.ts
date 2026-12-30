@@ -58,7 +58,9 @@
  *
  * Beside its steps, it names each call as it goes (`rewindCalls`): the undo,
  * or the next rewind, waits for one no line answers, which the org may still
- * be running.
+ * be running. And the records someone changed while a call waited for the
+ * connection to come back, the rewind's own user included, which no read
+ * tells from what it wrote: its undo leaves them.
  *
  * The org's lock is held whenever a journal is written (`OrgCheckpointStore.lock`):
  * one rewind or undo of an org at a time is the journal's only writer. A line
@@ -83,7 +85,9 @@ import {
   type OrgCheckpoint,
   type RewindUndoCannot,
 } from '@sandforge/shared';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { fileLines } from '../../core/common/fileLines.js';
+import { ChangedAsItWrote, type TellingChanged } from '../../core/engine/changedAsItWrote.js';
 import { logger } from '../../logger.js';
 import { BackupRecordStore, nodeBackupFiles } from '../dataops/BackupRecordStore.js';
 import { isRunRecords, type RunRecords, type RunRemovalOutcome } from '../forge/ForgeRunRemoval.js';
@@ -428,6 +432,17 @@ const undoLineSchema = z.object({
   at: instantSchema,
 });
 
+/**
+ * Records someone changed while a call of the rewind, or of an undo of it,
+ * waited to go again (`core/engine/changedAsItWrote.ts`): an undo leaves them.
+ */
+const changedAsItWroteLineSchema = z.object({
+  kind: z.literal('changedAsItWrote'),
+  objectApiName: objectSchema,
+  ids: idsSchema,
+  at: instantSchema,
+});
+
 const lineSchema = z.discriminatedUnion('kind', [
   headLineSchema,
   resumedLineSchema,
@@ -449,6 +464,7 @@ const lineSchema = z.discriminatedUnion('kind', [
   wroteLineSchema,
   endLineSchema,
   undoLineSchema,
+  changedAsItWroteLineSchema,
 ]);
 
 type Line = z.infer<typeof lineSchema>;
@@ -594,6 +610,11 @@ export interface RewindJournalRead {
    * as it was before, `keptAs` who had changed the records it kept and named.
    */
   undos: Array<{ status: ForgeUndoStatus; at: string; readAgain?: true; keptAs?: UndoKeptAs }>;
+  /**
+   * The records someone changed while a call of it, or of an undo of it,
+   * waited to go again: theirs, whoever the org names. Absent when there is none.
+   */
+  changedAsItWrote?: string[];
 }
 
 // ─── Writing ─────────────────────────────────────────────────────────────────
@@ -726,6 +747,8 @@ export interface RewindJournal {
   namingCalls<T extends RewindWrites>(org: T, orgAheadMs: () => number | undefined): T;
   /** Whether a call got no answer: the org may have written what it was sent. */
   readonly unanswered: boolean;
+  /** The records someone changed while a call waited to go again, since the journal was opened. */
+  readonly changedAsItWrote: readonly string[];
   /** The rewind went through: the next rewind of the checkpoint starts a journal of its own. */
   end(orgAheadMs?: number): Promise<void>;
   /**
@@ -875,6 +898,8 @@ class JournalFile implements RewindJournal {
   private orgAheadMs: () => number | undefined = () => undefined;
   private readonly calls: CallNaming;
   private readonly kept: OverwriteBackup & { close(): void };
+  /** What someone changes from the journal's opening on, by a rewind or an undo. */
+  private readonly theirs: ChangedAsItWrote;
 
   readonly rewindId: string;
   readonly backup: string;
@@ -941,6 +966,7 @@ class JournalFile implements RewindJournal {
         await this.append({ kind: 'givingBack', objectApiName, ids: chunk });
       }
     };
+    this.theirs = ChangedAsItWrote.heard(this.changed);
   }
 
   /** A journal opened for writing, its lines read up to now. */
@@ -959,6 +985,28 @@ class JournalFile implements RewindJournal {
       throw err;
     }
   }
+
+  get changedAsItWrote(): readonly string[] {
+    return this.theirs.ids;
+  }
+
+  /**
+   * Keep what someone changes while a call waits. It says nothing of that
+   * call, which has no answer yet, nor of the one before it.
+   */
+  private readonly changed: TellingChanged = (objectApiName, ids) => {
+    const { answeredAt } = this;
+    for (const chunk of chunksOf(ids)) {
+      this.append({ kind: 'changedAsItWrote', objectApiName, ids: chunk }).catch((err: unknown) =>
+        logger.warn(
+          `The journal of rewind ${this.rewindId} could not keep that someone changed ` +
+            `${chunk.length} ${objectApiName} record(s) as it wrote, which its undo would take ` +
+            `for its own: ${extractErrorMessage(err)}`,
+        ),
+      );
+    }
+    this.answeredAt = answeredAt;
+  };
 
   /** Add a line, flushed to the disk before it answers; lines go one after the other. */
   append(line: Record<string, unknown>, at = this.now()): Promise<void> {
@@ -1253,6 +1301,7 @@ class JournalFile implements RewindJournal {
     // Said now, or the last call would read as one still without an answer.
     if (this.answeredAt) await this.append({ kind: 'wrote' }, this.answeredAt).catch(() => {});
     this.closed = true;
+    this.theirs.stop();
     try {
       this.kept.close();
     } catch {
@@ -1445,6 +1494,7 @@ class FactsFold {
   private orgAheadMs: number | undefined;
   /** Taken up again, and nothing written since. */
   private takenUp = false;
+  private readonly changed = new ChangedAsItWrote();
   private readonly calls = new RewindCalls();
 
   line(line: Line): void {
@@ -1486,6 +1536,9 @@ class FactsFold {
         break;
       case 'end':
         this.endedAt = line.at;
+        break;
+      case 'changedAsItWrote':
+        this.changed.tell(line.objectApiName, line.ids);
         break;
       case 'undo':
         this.undoStates.push(stateOf(line.state));
@@ -1532,6 +1585,7 @@ class FactsFold {
       rewind: foldState(this.rewindStates),
       undo: foldState(this.undoStates),
       undos: this.undos,
+      ...this.changed.kept,
     };
   }
 }

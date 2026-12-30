@@ -17,6 +17,8 @@
  * - The records that read found differing and the first pass leaves, nobody
  *   having confirmed them: the second pass never takes them for the rewind's
  *   own, though its automation dates them since.
+ * - The records someone changed while a call of the rewind waited for the
+ *   connection to come back: the next pass leaves them ({@link withChangedAsItWrote}).
  *
  * A rewind that reads the org again once it was confirmed, as the panel's
  * does, finds there what was changed since its preview: a record confirmed
@@ -64,6 +66,9 @@ export class ChangedBefore {
   /** Those changed near that read which it holds as they are; flags: when, see {@link secondOf}. */
   private readonly asRead = new RecordKeySet();
 
+  /** Those someone changed while a call of the rewind waited to go again; flags as {@link since}'s. */
+  private readonly asItWrote = new RecordKeySet();
+
   /** The objects this asked and could not read, each with why, said by {@link notes}. */
   private readonly failed = new Map<string, string>();
 
@@ -94,9 +99,23 @@ export class ChangedBefore {
   /** Hold a record `by` changed since the read the rewind acts on, `deleted` when that change deleted it. */
   add(id: string, by: string, deleted = false): void {
     if (deleted) this.deleted.add(id);
-    let at = this.users.indexOf(by);
-    if (at < 0) at = this.users.push(by) - 1;
-    if (!this.since.has(id)) this.since.add(id, at + 1);
+    if (!this.since.has(id)) this.since.add(id, this.placeOf(by));
+  }
+
+  /**
+   * Hold a record someone changed while a call of the rewind waited to go
+   * again, as the rewind was told (`core/engine/changedAsItWrote.ts`): made
+   * by the user `by` it writes as, their change bears that user's name, and
+   * the second pass took it for its own.
+   */
+  addAsItWrote(id: string, by: string): void {
+    if (!this.asItWrote.has(id)) this.asItWrote.add(id, this.placeOf(by));
+  }
+
+  /** The place of a user in {@link users}, plus one. */
+  private placeOf(by: string): number {
+    const at = this.users.indexOf(by);
+    return at < 0 ? this.users.push(by) : at + 1;
   }
 
   /**
@@ -150,10 +169,15 @@ export class ChangedBefore {
    * Whether no pass acts on the record: it was changed since the read the
    * rewind acts on, or between its preview and that read, or it is of an
    * object whose changes could not be read, where nothing tells that it was
-   * not.
+   * not; or someone changed it while a call of the rewind waited.
    */
   has(objectApiName: string, id: string): boolean {
-    return this.since.has(id) || this.shown?.has(id) === true || this.failed.has(objectApiName);
+    return (
+      this.since.has(id) ||
+      this.asItWrote.has(id) ||
+      this.shown?.has(id) === true ||
+      this.failed.has(objectApiName)
+    );
   }
 
   /** Whether the record was deleted since that read: nothing hangs from its parent by it any more. */
@@ -165,6 +189,7 @@ export class ChangedBefore {
   mayHold(objectApiName: string, id: string): boolean {
     return (
       this.since.has(id) ||
+      this.asItWrote.has(id) ||
       this.left.has(id) ||
       this.unread.has(objectApiName) ||
       this.failed.has(objectApiName)
@@ -176,12 +201,30 @@ export class ChangedBefore {
    * users; undefined for one this does not name.
    */
   said(id: string, owners: ReadonlySet<string>): ChangedBeforeSaid | undefined {
+    const asItWrote = this.asItWrote.flagsOf(id);
+    if (asItWrote > 0) return { since: 'read', by: this.users[asItWrote - 1] };
     const at = this.since.flagsOf(id);
     if (at === 0) return this.left.has(id) ? { since: 'preview' } : undefined;
     const by = this.users[at - 1];
     if (this.asPreviewed && owners.has(by.slice(0, 15))) return { since: 'preview' };
     return { since: 'read', by };
   }
+}
+
+/**
+ * `early`, and `ids`, the records someone changed while a call of the rewind
+ * waited to go again, by the user it writes as when the org names no one else:
+ * its next pass leaves them, and they are said changed as it ran.
+ */
+export function withChangedAsItWrote(
+  early: ChangedBefore | undefined,
+  ids: readonly string[],
+  by: string,
+): ChangedBefore | undefined {
+  if (ids.length === 0) return early;
+  const held = early ?? new ChangedBefore(new RecordKeySet(), new Set(), false);
+  for (const id of ids) held.addAsItWrote(id, by);
+  return held;
 }
 
 /** Who last changed a record, and when, as a read of the org found it. */
@@ -267,6 +310,8 @@ interface StoppedRewind {
   since: number;
   /** Whether a change made since then is someone's all the same ({@link someonesSince}). */
   someones: (row: OrgRow) => boolean;
+  /** Those it was told someone changed while a call of it waited: theirs, whoever the org names. */
+  theirs: RecordKeySet;
 }
 
 /**
@@ -288,7 +333,13 @@ async function stoppedAfterPreview(
     // Both by this machine's clock, the preview's id to the second.
     const wrote = lastWriteAt?.replace(/[-:]/g, '').replace('T', '-') ?? '';
     if (wrote < previewId.slice('pv-'.length)) return undefined;
-    return { since: Date.parse(soqlInstant(head.startedAt)), someones: someonesSince(read) };
+    const theirs = new RecordKeySet();
+    for (const id of read.changedAsItWrote ?? []) theirs.add(id);
+    return {
+      theirs,
+      since: Date.parse(soqlInstant(head.startedAt)),
+      someones: someonesSince(read),
+    };
   } catch (err: unknown) {
     // Lost or damaged, its journal is said as the rewind opens it.
     if (err instanceof CheckpointStoreError) return undefined;
@@ -342,6 +393,7 @@ export async function changedSinceShown(
       if (before !== undefined && now <= before) continue;
       const itsOwn =
         stopped !== undefined &&
+        !stopped.theirs.has(row.Id) &&
         (now >= stopped.since ? !stopped.someones(row) : before === undefined);
       if (!itsOwn) changed.add(row.Id);
     }
