@@ -888,6 +888,96 @@ describe('a rehearsal', () => {
       ]);
     });
 
+    describe('the price of a product the target holds', () => {
+      const PRODUCT = idOf('01tDg0000000001');
+      const BOOK = idOf('01sDg0000000001');
+      const PRICE = idOf('01uDg0000000001');
+      /** One price a product and a book, and an order product at the amount of its price. */
+      const sells: Rule = (type, record) => {
+        if (type === 'Product2' && record['Ref__c'] === 'P-1') {
+          return {
+            statusCode: 'DUPLICATE_VALUE',
+            message: `duplicate value found: Ref__c duplicates value on record with id: ${PRODUCT}`,
+          };
+        }
+        if (type === 'PricebookEntry' && record['Product2Id'] === PRODUCT) {
+          return {
+            statusCode: 'DUPLICATE_VALUE',
+            message: 'This price definition already exists in this price book',
+          };
+        }
+        return type === 'OrderItem' &&
+          record['PricebookEntryId'] === PRICE &&
+          record['ListPrice'] !== undefined
+          ? 'FIELD_INTEGRITY_EXCEPTION'
+          : undefined;
+      };
+      const sold: RehearsalDeps['prepare'] = async (writer) => {
+        const products = await writer.insertRecords('target', 'Product2', [
+          { Name: 'Held', Ref__c: 'P-1' },
+          { Name: 'New', Ref__c: 'P-2' },
+        ]);
+        const prices = await writer.insertRecords(
+          'target',
+          'PricebookEntry',
+          products.map(({ id }) => ({ Product2Id: id, Pricebook2Id: BOOK, UnitPrice: 12 })),
+        );
+        await writer.insertRecords(
+          'target',
+          'OrderItem',
+          prices.map(({ id }) => ({ PricebookEntryId: id, Quantity: 1, ListPrice: 12 })),
+        );
+        return undefined;
+      };
+
+      it('links it, though the refusal names none, and judges the order product under it without its list price', async () => {
+        const target = fakeTarget(sells);
+        const queryTarget = vi.fn(async (_soql: string) => [
+          { Id: PRICE, Product2Id: PRODUCT, UnitPrice: 10 },
+        ]);
+
+        const result = await rehearse(
+          deps({ prepare: sold, composite: target.composite, queryTarget }),
+        );
+
+        // The target is asked of the product it holds, and of none the run creates.
+        expect(queryTarget.mock.calls.map(([soql]) => soql)).toEqual([
+          `SELECT Id, Product2Id FROM PricebookEntry WHERE Pricebook2Id = '${BOOK}' ` +
+            `AND Product2Id IN ('${PRODUCT}')`,
+        ]);
+        expect(result).toMatchObject({ judged: 6, passed: 4, linked: 2, notJudged: 0 });
+        expect(result.gaps.map(({ severity }) => severity)).not.toContain('blocking');
+        const last = target.calls.at(-1)?.compositeRequest ?? [];
+        const lines = last
+          .flatMap(
+            (sub) => (sub.body as { records?: Array<Record<string, unknown>> }).records ?? [],
+          )
+          .filter((record) => (record['attributes'] as { type: string }).type === 'OrderItem');
+        expect(lines).toEqual([
+          expect.not.objectContaining({ ListPrice: expect.anything() }),
+          // The run writes this one's price at that amount.
+          expect.objectContaining({ ListPrice: 12 }),
+        ]);
+      });
+
+      it('stays refused when the target does not say which it holds', async () => {
+        const result = await rehearse(
+          deps({
+            prepare: sold,
+            composite: fakeTarget(sells).composite,
+            queryTarget: async () => {
+              throw new Error('INVALID_FIELD');
+            },
+          }),
+        );
+
+        expect(result).toMatchObject({ linked: 1 });
+        expect(result.gaps).toContainEqual(
+          expect.objectContaining({ objectApiName: 'PricebookEntry', severity: 'blocking' }),
+        );
+      });
+    });
+
     it('sends no update of the record it is linked to, which the run never writes', async () => {
       const target = fakeTarget(
         heldAs(`duplicate value found: Ext_Id__c duplicates value on record with id: ${HELD}`),

@@ -705,7 +705,14 @@ function stopOf(answer: readonly CollectionAnswer[]): number {
  */
 export type RowVerdict =
   | { passed: true }
-  | { passed: false; errors: SaveErrorDetail[]; linkedTo?: string; sentAgainAlone?: true };
+  | {
+      passed: false;
+      errors: SaveErrorDetail[];
+      linkedTo?: string;
+      /** Refused for a record the target holds, by a refusal that names none: see `foundByTheirKey`. */
+      heldUnnamed?: true;
+      sentAgainAlone?: true;
+    };
 
 /**
  * Each row's verdict from a call's answer: every row of the requests before
@@ -745,6 +752,7 @@ export function verdictsOf(
         passed: false,
         errors: outcome.errorDetails ?? [],
         ...(existing.kind === 'linked' ? { linkedTo: existing.id } : {}),
+        ...(existing.kind === 'unidentified' ? { heldUnnamed: true as const } : {}),
         ...(refusedWithoutARecord(outcome) ? { sentAgainAlone: true as const } : {}),
       });
     });

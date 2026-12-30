@@ -9,6 +9,7 @@ import {
   partsOfRecordTypeName,
   type RecordTypeNameParts,
 } from '../../../core/metadata/recordTypeNames.js';
+import type { SoqlQuery } from '../../../core/common/platformRecords.js';
 import { VALIDATION_RULE_REFUSAL } from '../../../core/common/refusedFields.js';
 import {
   contactPointFieldInfos,
@@ -48,6 +49,7 @@ import {
   type PlannedUpdate,
   type RowVerdict,
 } from './compositeCalls.js';
+import { foundByTheirKey, leaveTheListPriceOfLinkedPrices } from './heldByAKey.js';
 import {
   RESTRICTED_PICKLIST_REFUSAL,
   linkOfRefused,
@@ -134,6 +136,13 @@ export interface RehearsalDeps {
   ) => Promise<
     ReadonlyArray<DescribedContactPoint & { picklistValues?: string[]; controllerName?: string }>
   >;
+  /**
+   * Ask the target: the price it holds of a product in a price book, or the
+   * selling model of the same terms, which it refuses another of without
+   * naming it, and which the run links to. Optional: without it, such a row
+   * is said refused.
+   */
+  queryTarget?: SoqlQuery;
   /**
    * The target's active validation rules of the objects named: what tells the
    * rule a validation refusal is of, so that a rule the run's mute lifts is
@@ -588,6 +597,7 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
   // never sent, what names it judged against the one its call reads back.
   const contactOf = (value: unknown): RehearsedRow | undefined => writer.personContactOf(value);
   const family = familyOf(rows, rowOf, contactOf);
+  const rowOfSeq = (seq: number): RehearsedRow | undefined => family.bySeq.get(seq);
   const unnamed = namingThePlatforms(rows, family, writer);
   const sample = sampleOf(rows);
   const updateSample = sampleOfUpdates(
@@ -743,10 +753,24 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
     // A row sent again as a parent takes the latest verdict: the one its
     // children were judged under.
     const newlyLinked = new Map<number, LinkedTo>();
-    for (const [seq, verdict] of verdictsOf(call, answer.collections, keyPrefixOfSeq)) {
+    const answered = verdictsOf(call, answer.collections, keyPrefixOfSeq);
+    const settled = deps.queryTarget
+      ? await foundByTheirKey(answered, {
+          rowOfSeq,
+          rowNamed: rowOf,
+          linked,
+          query: deps.queryTarget,
+          targetFields: deps.targetFields,
+        })
+      : answered;
+    for (const [seq, verdict] of settled) {
       verdicts.set(seq, verdict);
       if (!verdict.passed && verdict.linkedTo !== undefined) {
-        newlyLinked.set(seq, linkOf(verdict.linkedTo, call, answer.collections));
+        const own = rowOf(verdict.linkedTo);
+        newlyLinked.set(
+          seq,
+          own ? { seq: own.seq } : linkOf(verdict.linkedTo, call, answer.collections),
+        );
       }
     }
     for (const [seq, verdict] of updateVerdictsOf(carried, answer)) {
@@ -755,6 +779,14 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
     if (newlyLinked.size > 0) {
       for (const [seq, to] of newlyLinked) linked.set(seq, to);
       judging = familyWithLinks(family, linked);
+      leaveTheListPriceOfLinkedPrices(
+        rows,
+        (price) => {
+          const row = rowOf(price);
+          return row && newlyLinked.get(row.seq);
+        },
+        rowOfSeq,
+      );
       // An update that sets a lookup to a linked row sets it to what the row
       // stands for: the record named, which no call creates, or the row that
       // holds its value.

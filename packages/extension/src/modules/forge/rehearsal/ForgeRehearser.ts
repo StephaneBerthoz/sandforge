@@ -134,6 +134,7 @@ export class ForgeRehearser {
       recordTypeNames,
       targetRecordTypes,
       targetFields: (objectApiName) => this.deps.reads.describeFields(targetOrgId, objectApiName),
+      queryTarget: (soql) => this.deps.reads.queryRecords(targetOrgId, soql),
       ...(validationRules
         ? { validationRules: (objects) => validationRules(targetOrgId, objects) }
         : {}),

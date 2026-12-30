@@ -6879,6 +6879,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         targetRecordTypes: targetRecordTypesOf(executorDeps, args.target),
         // Why a restricted picklist refused a value, as the target's describe says it.
         targetFields: (name) => executorDeps.describeFields(args.target, name),
+        // The price the target holds of a product, which its refusal of another does not name.
+        queryTarget: (soql) => executorDeps.queryRecords(args.target, soql),
         // The rule a validation refusal is of, from the rules the read of the
         // target's metadata listed above: one the mute lifts is said lifted.
         validationRules: async () => validationRulesOf(targetGaps.gaps),

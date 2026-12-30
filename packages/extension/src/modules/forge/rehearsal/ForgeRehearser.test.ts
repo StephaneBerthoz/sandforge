@@ -534,6 +534,50 @@ describe('a rehearsal of contacts with their relations with accounts', () => {
   });
 });
 
+describe('a rehearsal of a record the target holds, whose refusal names none', () => {
+  it('asks the target for it by its key, and links the row to it as a run does', async () => {
+    const MODEL = 'ProductSellingModel';
+    const terms = { SellingModelType: 'TermDefined', PricingTerm: 1, PricingTermUnit: 'Months' };
+    const source = { Id: id('0jP', 1), Name: 'Monthly', ...terms };
+    const run = reads();
+    vi.mocked(run.describeFields).mockResolvedValue([
+      field('Id'),
+      field('Name'),
+      ...Object.keys(terms).map((name) => field(name)),
+    ]);
+    const asked: string[] = [];
+    vi.mocked(run.queryRecords).mockImplementation(async (org, soql) => {
+      if (org === 'src') return new RegExp(`FROM ${MODEL}\\b`).test(soql) ? [source] : [];
+      asked.push(soql);
+      return soql.includes("SellingModelType = 'TermDefined'") ? [{ Id: id('0jP', 9) }] : [];
+    });
+    const refusal = {
+      statusCode: 'DUPLICATE_VALUE',
+      message: 'A product selling model already exists for this combination.',
+      fields: [],
+    };
+    const composite = vi.fn<Composite>(async () => ({
+      compositeResponse: [
+        { body: [{ success: false, errors: [refusal] }], httpStatusCode: 200 },
+        HALTED,
+      ],
+    }));
+
+    const result = await rehearser(run, composite).rehearse(
+      { ...GRAPH, nodes: [node(MODEL, 0)], edges: [] },
+      { ...CONFIG, recordId: source.Id },
+      { confirm: async () => {} },
+    );
+
+    expect(asked).toContain(
+      `SELECT Id FROM ${MODEL} WHERE SellingModelType = 'TermDefined' AND PricingTerm = 1 ` +
+        "AND PricingTermUnit = 'Months' LIMIT 2",
+    );
+    expect(result).toMatchObject({ rows: 1, judged: 1, linked: 1 });
+    expect(result.gaps.map(({ severity }) => severity)).toEqual(['warning']);
+  });
+});
+
 describe('a rehearsal of an opportunity under Team Selling and Splits', () => {
   const DEAL = id('006', 5);
   const SOURCE_OWNER = id('005', 1);
