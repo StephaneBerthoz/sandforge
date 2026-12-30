@@ -1069,7 +1069,9 @@ that is tied to nobody still names its task.
   write its addresses, the email stays without the task it names, and the run
   says so: only the creation of an email names one. The task itself is written.
   An email the run copies without the addresses of its contacts, left out of it,
-  is tied to nobody, and names its task.
+  is tied to nobody, and names its task — unless a user the target holds sent
+  it: it is tied to that user, and may stay without the task, which the run
+  says.
 
 #### Emails tied later
 
