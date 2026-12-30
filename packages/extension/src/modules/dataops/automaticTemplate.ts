@@ -24,7 +24,11 @@ import type {
 } from '@sandforge/shared';
 import { AUTO_PERSONAL_TEMPLATE_ID, neverMasked } from '@sandforge/shared';
 
-import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
+import {
+  NO_FIELD_FOUND,
+  NO_FIELD_LISTED,
+  type ToolingRead,
+} from '../../core/precheck/fieldDefinitions.js';
 import { readClassifiedObjects, writableObjectsOf } from '../../core/precheck/classifiedObjects.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { InventoryDetector } from './PersonalDataInventory.js';
@@ -207,6 +211,16 @@ export async function planAutomaticTemplate(
       drawn.push(rule);
       if (field.pattern === ONE_LINE_PATTERN) ofOneLine.add(rule);
     }
+  }
+  // An org that lists no field of any object it is asked by name says nothing
+  // by finding none among the others.
+  const { classificationRefused: refused } = plan;
+  const silent =
+    refused.length > 0 &&
+    refused.length === plan.objects.length &&
+    refused.every(({ message }) => message === NO_FIELD_LISTED);
+  if (classified !== undefined && classified.unread === undefined && silent) {
+    plan.classifiedObjectsUnread = NO_FIELD_FOUND;
   }
   const rules = withoutThoseOfAContact(drawn, ofOneLine);
   plan.rules = rules.map((r) => ({ fieldPattern: r.fieldPattern, ruleType: r.ruleType }));

@@ -5115,7 +5115,9 @@
       "noGroupField": "{{apiName}} hat kein Feld {{field}}, nach dem die Org Datensätze gruppieren kann.",
       "articlesNotCleaned": "Salesforce löscht eine Artikelversion nur zusammen mit ihrem Artikel, was eine Bereinigung nicht tut. Löschen Sie, was der Lauf erstellt hat, der sie geschrieben hat, oder löschen Sie den Artikel in Knowledge.",
       "detectorMissing": "Die Suche nach personenbezogenen Daten ist in diesem Fenster nicht verfügbar. Laden Sie das Fenster neu (Developer: Reload Window) und versuchen Sie es erneut.",
-      "invalidRequest": "SandForge hat die Anfrage abgelehnt, deren Inhalt es nicht erkennt ({{why}}). Wurde SandForge gerade aktualisiert, schließen Sie diesen Bereich und öffnen Sie ihn erneut."
+      "invalidRequest": "SandForge hat die Anfrage abgelehnt, deren Inhalt es nicht erkennt ({{why}}). Wurde SandForge gerade aktualisiert, schließen Sie diesen Bereich und öffnen Sie ihn erneut.",
+      "noFieldListed": "die Org hat dort kein Feld aufgelistet",
+      "noFieldFound": "die Org hat zu keinem Objekt ein Feld aufgelistet"
     }
   },
   "maskedValues": {
@@ -16479,6 +16481,7 @@
     "singleEmails": "etwa {{number}} Einzel-E-Mails, wo heute noch {{left}} von {{max}} frei sind",
     "workflowEmails": "etwa {{number}} Workflow-E-Mails, wo heute noch {{left}} von {{max}} frei sind",
     "listed": "{{first}}; {{next}}",
+    "noFieldListed": "die Org hat dort kein Feld aufgelistet",
     "asApex": {
       "notLoaded": "Forge ist in diesem Fenster noch nicht geladen: Versuchen Sie es in einigen Sekunden erneut.",
       "underWay": "In diesem Fenster wird bereits eine Apex-Testklasse geschrieben: Versuchen Sie es erneut, sobald sie fertig und ihr Speicherdialog beantwortet ist. Eine weitere wurde nicht gestartet.",

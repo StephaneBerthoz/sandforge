@@ -352,6 +352,30 @@ describe('what a replay says beside its plan', () => {
     );
   });
 
+  it('says why a classification was not read in the words of the page that asks', () => {
+    const lines = replayLines(
+      infoOf(
+        plainSummary({
+          masked: {
+            fields: ['Contact.Email'],
+            unmaskedFreeText: [],
+            classification: {
+              checkpoint: [],
+              target: [],
+              detectorOnly: [{ object: 'Case', reason: 'the org listed no field there' }],
+            },
+          },
+        }),
+      ),
+      'QA',
+      t,
+      (answer) => `<${answer}>`,
+    );
+    expect(lines.find(({ id }) => id === 'classification-not-read-Case')?.text).toContain(
+      '<the org listed no field there>',
+    );
+  });
+
   it('says what a masking replay masks, redacts, and where it read the org’s classification, as the command line does', () => {
     const lines = replayLines(
       infoOf(

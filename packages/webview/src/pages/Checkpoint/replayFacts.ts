@@ -266,7 +266,12 @@ export interface ReplayLine {
  * as the other org holds it, or not at all, an object masked by the detector
  * alone flagged with why — and the free text redacted where it stands.
  */
-function maskingLines(info: FrozenReplayInfo, target: string, t: Translate): ReplayLine[] {
+function maskingLines(
+  info: FrozenReplayInfo,
+  target: string,
+  t: Translate,
+  answerSaid: (answer: string) => string,
+): ReplayLine[] {
   const { masked } = info.summary;
   const lines: ReplayLine[] = [];
   if (info.choices.mask && info.choices.anonymizationMode === 'everything') {
@@ -303,7 +308,7 @@ function maskingLines(info: FrozenReplayInfo, target: string, t: Translate): Rep
       id: `classification-not-read-${each.object}`,
       text: t('checkpoint.replay.plan.classificationNotRead', {
         object: each.object,
-        reason: each.reason,
+        reason: answerSaid(each.reason),
       }),
       warn: true,
     });
@@ -389,8 +394,16 @@ function maskingLines(info: FrozenReplayInfo, target: string, t: Translate): Rep
  * standard price book, what it masks and does not, the emails and phone
  * numbers, archived activities, what an older checkpoint lacks, the dates,
  * each file it leaves and the data storage. A success hides none of it.
+ *
+ * @param answerSaid - What an org answered in place of its classification, as
+ *   the page says it (`useSayRefusal`).
  */
-export function replayLines(info: FrozenReplayInfo, target: string, t: Translate): ReplayLine[] {
+export function replayLines(
+  info: FrozenReplayInfo,
+  target: string,
+  t: Translate,
+  answerSaid: (answer: string) => string = (answer) => answer,
+): ReplayLine[] {
   const { summary } = info;
   const lines: ReplayLine[] = [];
   const n = (value: number): string => formatNumber(value);
@@ -563,7 +576,7 @@ export function replayLines(info: FrozenReplayInfo, target: string, t: Translate
       text: t('checkpoint.replay.plan.masked', { fields: summary.masked.fields.join(', ') }),
     });
   }
-  lines.push(...maskingLines(info, target, t));
+  lines.push(...maskingLines(info, target, t, answerSaid));
   if ((summary.masked.unmaskedFreeText ?? []).length > 0) {
     lines.push({
       id: 'unmasked-free-text',

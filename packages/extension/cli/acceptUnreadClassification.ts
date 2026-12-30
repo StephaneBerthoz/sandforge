@@ -5,7 +5,7 @@
  * the one field an admin took the care to mark.
  */
 
-import { REPLAY_MAX_OBJECTS, type AutomaticMaskingPlan } from '@sandforge/shared';
+import { REPLAY_MAX_OBJECTS } from '@sandforge/shared';
 
 import {
   ACCEPT_UNREAD_CLASSIFICATION,
@@ -13,7 +13,7 @@ import {
   unreadNotAccepted,
   unreadRefusalOfAct,
 } from '../src/core/precheck/unreadClassification.js';
-import { unreadOfMasking } from '../src/modules/dataops/maskingUnread.js';
+import { notSaidToMasking, type MaskingNotSaid } from '../src/modules/dataops/maskingUnread.js';
 import { refuseLineFor } from './commandLine.js';
 import { envWords } from './relayWords.js';
 import type { RunRefusal } from './runRefused.js';
@@ -83,19 +83,21 @@ export function acceptingUnread<T extends AcceptUnreadClassificationArgs>(
 /**
  * Why a masking of recognized personal fields is refused, or none, for the
  * objects whose classification the org did not give and the line does not
- * accept: in a list, as the refusals of a line are kept.
+ * accept, and for those a line that names none did not have searched for: in
+ * a list, as the refusals of a line are kept.
  *
  * @param plan - The automatic template's plan; none for written rules.
  * @param counted - The records the masking reaches of each object.
  */
 export function maskingUnreadRefusals(
-  plan: Pick<AutomaticMaskingPlan, 'classificationRefused'> | undefined,
-  counted: Parameters<typeof unreadOfMasking>[1],
+  plan: MaskingNotSaid | undefined,
+  counted: Parameters<typeof notSaidToMasking>[1],
   { org, acceptUnreadClassification }: AcceptUnreadClassificationArgs & { org: string },
 ): RunRefusal[] {
-  const unread = unreadNotAccepted(unreadOfMasking(plan, counted), acceptUnreadClassification);
-  if (unread.length === 0) return [];
-  const message = unreadRefusalOfAct({ act: 'masking', org, unread });
+  const notSaid = notSaidToMasking(plan, counted);
+  const unread = unreadNotAccepted(notSaid.unread, acceptUnreadClassification);
+  if (unread.length === 0 && notSaid.search === undefined) return [];
+  const message = unreadRefusalOfAct({ act: 'masking', org, ...notSaid, unread });
   return [{ code: CLASSIFICATION_UNREAD, message }];
 }
 
@@ -108,7 +110,10 @@ export const ACCEPT_UNREAD_OF_A_MASKING_HELP = `  ${ACCEPT_UNREAD_CLASSIFICATION
                          and the run says so. Without it the run is refused for
                          them (CLASSIFICATION_UNREAD), nothing masked, and a dry
                          run says it: the user needs the permission View Setup
-                         and Configuration. Repeatable
+                         and Configuration. A run without --object is refused so
+                         too when the org does not say which of its other objects
+                         hold a field it classifies, whatever is accepted here:
+                         give the permission, or --object. Repeatable
 `;
 
 /** What the help of a run that anonymizes says of the flag. */

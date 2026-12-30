@@ -17,6 +17,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { fieldsClassified } from '../../test/noFieldClassified.js';
+import { oneObjectHeld } from '../../test/oneObjectHeld.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -272,5 +273,120 @@ describe('a masking the org does not say the classification of', () => {
     await expect(handler.anonymizeForPipeline(step)).rejects.toMatchObject(refused);
     expect(confirm).not.toHaveBeenCalled();
     nothingWritten();
+  });
+
+  describe('that names no object, the search for the others its admin classified refused', () => {
+    /** The object its admin alone classified: no template that ships masks it. */
+    const PATIENT = 'Patient__c';
+    /** Whether the org answers which of its objects hold a field it classifies. */
+    let searchable: boolean;
+
+    /** The org of one object, the others of it empty, which says the classification of each asked by name. */
+    function orgOf(objectApiName: string, rows: SlicedRow[]): void {
+      org = new SlicedOrg(rows, { objectApiName, fields: Object.keys(rows[0]) });
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        ...oneObjectHeld(org, ['Contact', PATIENT]),
+        tooling: {
+          query: async (soql: string) => {
+            if (soql.includes('!= null') && !searchable) throw new Error(REFUSED);
+            return fieldsClassified(soql, { Contact: ['Badge__c'], [PATIENT]: ['Badge__c'] });
+          },
+        },
+      } as never);
+    }
+
+    const patient: SlicedRow = {
+      Id: 'a01000000000001AAA',
+      Badge__c: BADGE,
+      CreatedDate: '2020-01-01T00:00:00.000Z',
+    };
+    const updates = () => org.journal.filter(({ kind }) => kind === 'update');
+
+    beforeEach(() => {
+      searchable = false;
+      orgOf('Contact', [contact(1), contact(2)]);
+    });
+
+    it('writes nothing, says what may be left, and the two ways through', async () => {
+      const { type, payload } = await mask({ objects: undefined });
+
+      expect(type).toBe('dataops:error');
+      expect(payload.code).toBe('CLASSIFICATION_UNREAD');
+      expect(payload.message).toBe(
+        'ORG did not say which of its other objects hold a field its admin alone classified as ' +
+          `personal in Setup (${REFUSED}). This masking writes over personal fields, and the ` +
+          'records of such an object would be left as the org holds them. Give the user ' +
+          'SandForge connects to ORG as the permission View Setup and Configuration, then run ' +
+          'again; or name the object to mask, one a run: --object <Object>. Nothing was masked.',
+      );
+      nothingWritten();
+    });
+
+    it('writes nothing although the objects the templates mask hold no record', async () => {
+      orgOf(PATIENT, [patient]);
+      const { payload } = await mask({ objects: undefined });
+
+      expect(payload.code).toBe('CLASSIFICATION_UNREAD');
+      expect(payload.message).toContain('which of its other objects');
+      expect(updates()).toEqual([]);
+
+      searchable = true;
+      expect((await mask({ objects: undefined }, 'run-2')).payload).toMatchObject({
+        status: 'success',
+        recordsProcessed: 1,
+      });
+      expect(badges()).not.toContain(BADGE);
+    });
+
+    it('is not let through by an object accepted, and goes once the object is named', async () => {
+      orgOf(PATIENT, [patient]);
+      expect(
+        (await mask({ objects: undefined, acceptUnreadClassification: ['Contact', PATIENT] }))
+          .payload,
+      ).toMatchObject({ code: 'CLASSIFICATION_UNREAD' });
+      expect(updates()).toEqual([]);
+
+      expect((await mask({ objects: [PATIENT] }, 'run-2')).payload).toMatchObject({
+        status: 'success',
+        recordsProcessed: 1,
+      });
+      expect(badges()).not.toContain(BADGE);
+    });
+
+    it('asks it in the window, which goes on or stops there', async () => {
+      handler = newHandler(true);
+      expect((await mask({ objects: undefined })).payload).toMatchObject({
+        code: 'GUARD_DECLINED',
+      });
+      expect(confirm).toHaveBeenCalledWith({
+        act: 'masking',
+        org: 'ORG',
+        unread: [],
+        search: REFUSED,
+      });
+      nothingWritten();
+
+      confirm.mockResolvedValue(true);
+      expect((await mask({ objects: undefined }, 'run-2')).payload).toMatchObject({
+        status: 'success',
+      });
+      expect(names()).not.toContain('Quist 1');
+    });
+
+    it('refuses the step of a pipeline that names none, as its dry run says', async () => {
+      const step: PipelineMaskingRequest = {
+        orgId: 'org-1',
+        templateId: TEMPLATE,
+        pipeline: { name: 'Nightly' },
+        answer: { approved: true },
+      };
+      const refused = {
+        code: 'CLASSIFICATION_UNREAD',
+        message: expect.stringContaining('from the DataOps page, which asks you') as string,
+      };
+      await expect(handler.previewMaskingForPipeline(step)).rejects.toMatchObject(refused);
+      await expect(handler.anonymizeForPipeline(step)).rejects.toMatchObject(refused);
+      nothingWritten();
+    });
   });
 });

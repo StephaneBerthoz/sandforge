@@ -45,11 +45,14 @@ export function unreadNotAccepted(
   return unread.filter(({ objectApiName }) => !names.has(objectApiName.toLowerCase()));
 }
 
+/** What an org answered, on one line. */
+const onOneLine = (message: string): string => message.replace(/\s+/g, ' ').trim();
+
 /** The objects by what the org answered for them, each answer once: `Contact, Case (…); Lead (…)`. */
 export function unreadWithReasons(unread: readonly UnreadClassification[]): string {
   const byAnswer = new Map<string, string[]>();
   for (const { objectApiName, message } of unread) {
-    const answer = message.replace(/\s+/g, ' ').trim();
+    const answer = onOneLine(message);
     byAnswer.set(answer, [...(byAnswer.get(answer) ?? []), objectApiName]);
   }
   return [...byAnswer]
@@ -82,6 +85,8 @@ interface UnreadRefusalWords {
   what: string;
   /** What becomes of a field that classification alone names: `written as the source holds it`. */
   becomes: string;
+  /** Of an act that looks for its objects, what becomes of the records of one it did not find. */
+  left?: string;
   /** Whom to give the access to: `the user the source is read as`. */
   user: string;
   /** Whether the objects can be left out of the run. */
@@ -113,22 +118,50 @@ export function classificationUnreadRefusal(
   unread: readonly UnreadClassification[],
   accepting: string = acceptUnreadFlag(unread),
 ): string {
-  return refusalIn(OF_A_RUN, unread, accepting);
+  return refusalIn(OF_A_RUN, { unread }, accepting);
+}
+
+/** What an org did not say of its classification: of the fields of some objects, of which others hold one, or both. */
+type NotSaid = Pick<UnreadClassificationQuestion, 'unread' | 'search'>;
+
+/** The way through a refusal: the objects accepted by name, or, of those not searched for, the one to mask named. */
+function wayThrough({ unread, search }: NotSaid): string {
+  if (search === undefined) return acceptUnreadFlag(unread);
+  return `--object <Object>${unread.length > 0 ? ` ${ACCEPT_UNREAD_CLASSIFICATION} <Object>` : ''}`;
 }
 
 /** {@link classificationUnreadRefusal} in the words of one run. */
 function refusalIn(
-  { org, what, becomes, user, leaves, accepted }: UnreadRefusalWords,
-  unread: readonly UnreadClassification[],
-  accepting: string,
+  { org, what, becomes, left, user, leaves, accepted }: UnreadRefusalWords,
+  notSaid: NotSaid,
+  accepting: string | undefined,
 ): string {
+  const { unread, search } = notSaid;
   const them = unread.length === 1 ? unread[0].objectApiName : 'them';
+  const fields = unread.length > 0;
+  const missing = [
+    ...(fields ? [`how it classifies in Setup the fields of ${unreadWithReasons(unread)}`] : []),
+    ...(search !== undefined
+      ? [
+          `which of its other objects hold a field its admin alone classified as personal in Setup (${onOneLine(search)})`,
+        ]
+      : []),
+  ];
+  // What was not searched for is let through by no name: the object to mask is given instead.
+  const ways = [
+    ...(search !== undefined && (!fields || accepting === undefined)
+      ? ['name the object to mask, one a run']
+      : []),
+    ...(fields ? [`accept that such a field is ${accepted}`] : []),
+  ];
   return (
-    `${org} did not say how it classifies in Setup the fields of ${unreadWithReasons(unread)}. ` +
-    `${what}, and a field that classification alone names as personal would be ${becomes}. ` +
-    `Give ${user} the permission ${ACCESS}, then run again; ` +
+    `${org} did not say ${missing.join(', nor ')}. ${what}, and ` +
+    (fields
+      ? `a field that classification alone names as personal would be ${becomes}`
+      : `the records of such an object would be ${left}`) +
+    `. Give ${user} the permission ${ACCESS}, then run again; ` +
     (leaves ? `or leave ${them} out; ` : '') +
-    `or accept that such a field is ${accepted}: ${accepting}.`
+    `or ${ways.join(', and ')}: ${accepting ?? wayThrough(notSaid)}.`
   );
 }
 
@@ -143,6 +176,12 @@ export interface UnreadClassificationQuestion {
   org: string;
   /** The objects, and what the org answered for each. */
   unread: readonly UnreadClassification[];
+  /**
+   * Of a masking that names no object, what the org answered in place of the
+   * others it classifies a field of: one its admin alone classified is left
+   * whole, its name said nowhere. Absent when they were searched for.
+   */
+  search?: string;
 }
 
 /** The words of each act, and what it says it did not do. */
@@ -172,6 +211,7 @@ const OF_AN_ACT: Readonly<
     org,
     what: 'This masking writes over personal fields',
     becomes: 'left as the org holds it',
+    left: 'left as the org holds them',
     leaves: false,
     accepted: 'left as it is',
     nothing: 'Nothing was masked.',
@@ -186,14 +226,19 @@ const OF_AN_ACT: Readonly<
   }),
 };
 
-/** {@link classificationUnreadRefusal} of an act that is no run from one org into another. */
+/**
+ * {@link classificationUnreadRefusal} of an act that is no run from one org
+ * into another.
+ *
+ * @param accepting - What lets it through where it is asked, when it is no flag.
+ */
 export function unreadRefusalOfAct(
-  { act, org, unread }: UnreadClassificationQuestion,
-  accepting: string = acceptUnreadFlag(unread),
+  { act, org, ...notSaid }: UnreadClassificationQuestion,
+  accepting?: string,
 ): string {
   const { nothing, ...words } = OF_AN_ACT[act](org);
   const user = `the user SandForge connects to ${org} as`;
-  return `${refusalIn({ ...words, user }, unread, accepting)} ${nothing}`;
+  return `${refusalIn({ ...words, user }, notSaid, accepting)} ${nothing}`;
 }
 
 /**

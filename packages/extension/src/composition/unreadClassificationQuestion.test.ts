@@ -9,6 +9,7 @@ vi.mock('vscode', () => ({
 }));
 
 import * as vscode from 'vscode';
+import { NO_FIELD_LISTED } from '../core/precheck/fieldDefinitions.js';
 import { confirmUnreadClassification, unreadObjectLines } from './unreadClassificationQuestion.js';
 
 const NO_ACCESS = 'INSUFFICIENT_ACCESS';
@@ -28,6 +29,13 @@ describe('unreadObjectLines', () => {
       '• Contact, Case: INSUFFICIENT_ACCESS',
       '• Lead: QUERY_TIMEOUT',
     ]);
+  });
+
+  it('says in the language of the window that the org listed no field of an object', () => {
+    const translated = vi.spyOn(vscode.l10n, 't');
+    const [line] = unreadObjectLines([{ objectApiName: 'Contact', message: NO_FIELD_LISTED }]);
+    expect(line).toBe(`• Contact: ${NO_FIELD_LISTED}`);
+    expect(translated).toHaveBeenCalledWith(NO_FIELD_LISTED);
   });
 
   it('names twelve objects of an answer, and how many more there are', () => {
@@ -64,6 +72,30 @@ describe('confirmUnreadClassification', () => {
       expect(detail.split('\n').slice(1)).toEqual(unreadObjectLines(unread));
     },
   );
+
+  it('asks of a masking for the objects the org did not search too, or for them alone', async () => {
+    const detailOf = async (question: { unread: typeof unread }): Promise<string> => {
+      shown.mockReset().mockResolvedValue(undefined);
+      await confirmUnreadClassification({
+        act: 'masking',
+        org: 'UAT',
+        search: 'REQUEST_LIMIT_EXCEEDED',
+        ...question,
+      });
+      return (shown.mock.calls[0] as [string, { detail: string }])[1].detail;
+    };
+    const alone = await detailOf({ unread: [] });
+    expect(alone).toMatch(
+      /^SandForge could not search UAT for the other objects .*\(REQUEST_LIMIT/,
+    );
+    expect(alone).toContain('leaves their records as they are');
+    expect(alone).toContain('connects to UAT as the View Setup and Configuration permission');
+    expect(alone).toContain('with --object');
+
+    const both = await detailOf({ unread });
+    expect(both).toContain(unreadObjectLines(unread).join('\n'));
+    expect(both.endsWith(`\n\n${alone}`)).toBe(true);
+  });
 
   it('goes on only when its button is pressed', async () => {
     const question = { act: 'masking', org: 'UAT', unread } as const;

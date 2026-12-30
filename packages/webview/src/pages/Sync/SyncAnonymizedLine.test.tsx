@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, waitFor } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import type { SyncAnonymizationReport } from '@sandforge/shared';
@@ -212,5 +212,27 @@ describe('SyncAnonymizedLine', () => {
     expect(screen.getByTestId('line').textContent).toContain(
       "4 champs personnels anonymisés avant l'écriture",
     );
+  });
+
+  it('says in that language that the source listed no field of an object', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await act(async () => {
+      await i18n.changeLanguage('fr');
+    });
+    render(
+      <SyncAnonymizedLine
+        report={{
+          ...REPORT,
+          classificationUnread: ['Lead'],
+          classificationAnswers: { Lead: 'the org listed no field there' },
+        }}
+        testId="line"
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('line').textContent).toContain(
+        `Lead (${fr.refusals.noFieldListed})`,
+      );
+    });
   });
 });

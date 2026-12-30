@@ -25,6 +25,7 @@ import { CheckpointFirstOption } from '../../components/ui/CheckpointFirstOption
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
 import { actStarted, useOutcomeFocus, useWorkFocus } from '../../hooks/useOutcomeFocus';
+import { useSayRefusal } from '../../hooks/useRefusalText';
 import {
   formatDate,
   formatNumber,
@@ -339,6 +340,11 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
       : null;
 
   const resultInfo = load.data?.replay;
+  const answerSaid = useSayRefusal(
+    [current?.replay, resultInfo].some(
+      (info) => (info?.summary.masked.classification?.detectorOnly.length ?? 0) > 0,
+    ),
+  );
   const report = load.data?.report;
   const working = useWorkFocus<HTMLParagraphElement>(load.loading ? 'replaying' : null);
   const resultHeading = useOutcomeFocus<HTMLHeadingElement>(report);
@@ -757,7 +763,10 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
             target={targetName}
           />
           {current.replay &&
-            lineList(replayLines(current.replay, targetName, t), 'checkpoint-replay-plan-line')}
+            lineList(
+              replayLines(current.replay, targetName, t, answerSaid),
+              'checkpoint-replay-plan-line',
+            )}
           {current.plan.automation && (
             <FrozenLoadAutomation
               automation={current.plan.automation}
@@ -864,7 +873,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
             lineList(
               [
                 ...replaySinceLines(resultInfo.changedSince, ranName, t),
-                ...replayLines(resultInfo, ranName, t),
+                ...replayLines(resultInfo, ranName, t, answerSaid),
               ],
               'checkpoint-replay-result-line',
             )}

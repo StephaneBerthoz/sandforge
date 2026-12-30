@@ -1673,7 +1673,8 @@ mask:
   `--accept-unread-classification Contact` names them, and masks there what
   SandForge recognizes by itself. An object of which the run masks no record is
   not concerned, nor is a template of written rules, which reads no
-  classification. Give the connected user View Setup and Configuration to have
+  classification. An org that answers with no field of an object is taken as one
+  that refused: every object has fields. Give the connected user View Setup and Configuration to have
   those fields masked. In the panel it masks the objects the other templates mask (Contact,
   Lead, Account, Opportunity, Case), since 1.96.0 the tasks and the events,
   whose subjects and texts are written about these very people, and the
@@ -1681,8 +1682,13 @@ mask:
   write where the org classifies at least one field, each said "classified
   by the org": they are found by a read of `FieldDefinition` by `IN` lists of
   objects, two statements (compliance groups, sensitivity levels) for up to
-  200 objects, and a refused read is said, the other objects masked all the
-  same. Such an object is said masked only when a rule masks a field of it:
+  200 objects. **A search the org refuses stops the masking too** since 1.96.0:
+  an object its admin alone classified would be left whole, its name said
+  nowhere, and the run ended a success. The page asks before it goes on without
+  it; the command line is refused with the same code, its dry run too, even when
+  no object the templates mask holds a record. No object is accepted by name
+  there, as none is known: give the connected user View Setup and Configuration,
+  or name the object to mask, one a run, with `--object`. Such an object is said masked only when a rule masks a field of it:
   one whose classified fields field-level security hides from you is said
   "classified by the org, nothing it can mask", with the access to give
   (Read and Edit on those fields, in a permission set), and so is one whose

@@ -117,6 +117,19 @@ describe('maskingUnreadRefusals', () => {
     expect(refusal.message).toContain('--accept-unread-classification Contact,Case.');
   });
 
+  it('is one for the objects the org did not search, whatever the line accepts and counted', () => {
+    const line = { org: 'ORG', acceptUnreadClassification: ['Contact', 'Lead', 'Case'] };
+    const searched = { ...plan, classifiedObjectsUnread: 'REQUEST_LIMIT_EXCEEDED' };
+    const [refusal, ...others] = maskingUnreadRefusals(searched, counted, line);
+    expect(others).toEqual([]);
+    expect(refusal.code).toBe('CLASSIFICATION_UNREAD');
+    expect(refusal.message).toMatch(/^ORG did not say which of its other objects .*: --object <Ob/);
+    const both = maskingUnreadRefusals(searched, counted, { org: 'ORG' });
+    expect(both).toHaveLength(1);
+    expect(both[0].message).toContain('of Contact, Case (');
+    expect(both[0].message).toContain('), nor which of its other objects');
+  });
+
   it('is none once each is accepted, and for a masking of written rules', () => {
     const line = { org: 'ORG', acceptUnreadClassification: ['case', 'Contact'] };
     expect(maskingUnreadRefusals(plan, counted, line)).toEqual([]);

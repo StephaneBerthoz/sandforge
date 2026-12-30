@@ -4495,7 +4495,9 @@
       "noGroupField": "{{apiName}} には、組織がレコードをグループ化できる項目 {{field}} がありません。",
       "articlesNotCleaned": "Salesforce では、記事のバージョンは記事と一緒にしか削除されず、クリーンアップでは記事を削除しません。それを書き込んだ実行で作成されたものを削除するか、ナレッジで記事を削除してください。",
       "detectorMissing": "このウィンドウでは個人データの検索を利用できません。ウィンドウを再読み込み (Developer: Reload Window) してから、もう一度試してください。",
-      "invalidRequest": "SandForge は内容を認識できないため、この要求を拒否しました ({{why}})。SandForge を更新した直後の場合は、このパネルを閉じて開き直してください。"
+      "invalidRequest": "SandForge は内容を認識できないため、この要求を拒否しました ({{why}})。SandForge を更新した直後の場合は、このパネルを閉じて開き直してください。",
+      "noFieldListed": "組織はそこに項目を 1 つも返しませんでした",
+      "noFieldFound": "組織はどのオブジェクトの項目も返しませんでした"
     }
   },
   "maskedValues": {
@@ -15005,6 +15007,7 @@
     "singleEmails": "単一メール約 {{number}} 通 (本日の残りは {{max}} 通中 {{left}} 通)",
     "workflowEmails": "ワークフローメール約 {{number}} 通 (本日の残りは {{max}} 通中 {{left}} 通)",
     "listed": "{{first}}、{{next}}",
+    "noFieldListed": "組織はそこに項目を 1 つも返しませんでした",
     "asApex": {
       "notLoaded": "このウィンドウでは Forge がまだ読み込まれていません。数秒後にもう一度お試しください。",
       "underWay": "このウィンドウでは、すでに Apex テストクラスを書き出しています。保存ダイアログに答えて書き出しが終わってから、もう一度お試しください。別の書き出しは開始していません。",

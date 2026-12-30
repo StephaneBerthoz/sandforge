@@ -33,7 +33,9 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => 
 const validateConnection = vi.hoisted(() => vi.fn());
 
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
-import { SlicedOrg } from '../src/test/slicedOrg.js';
+import { noFieldClassified } from '../src/test/noFieldClassified.js';
+import { oneObjectHeld } from '../src/test/oneObjectHeld.js';
+import { SlicedOrg, type SlicedRow } from '../src/test/slicedOrg.js';
 import { loadOrg } from './sfSession.js';
 import { main, parseArgs } from './sandforge-dataops';
 
@@ -137,6 +139,7 @@ describe('sandforge-dataops --accept-unread-classification', () => {
   });
 
   async function run(...args: string[]): Promise<number | undefined> {
+    process.exitCode = undefined;
     try {
       await main(argv(...args, '--store', store));
     } catch (err: unknown) {
@@ -200,6 +203,57 @@ describe('sandforge-dataops --accept-unread-classification', () => {
     expect(stdout).toContain('Contact: how the org classifies its fields was not read');
     expect(org.rows[0].LastName).not.toBe('Quist');
     expect(org.rows[0].Badge__c).toBe('B-1077');
+  });
+
+  describe('naming no object, the search for the others the org classifies refused', () => {
+    const ALL = ['anonymize', '--org', 'ORG', '--anonymize-everything'];
+    const SAID = `ORG did not say which of its other objects hold a field its admin alone classified as personal in Setup (${REFUSED})`;
+    const WAY = 'or name the object to mask, one a run: --object <Object>. Nothing was masked.';
+
+    /** The org of one object, which lists `names` and says the classification of each asked by name. */
+    function orgOf(objectApiName: string, row: SlicedRow): void {
+      org = new SlicedOrg([row], { objectApiName, fields: Object.keys(row) });
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        ...oneObjectHeld(org, ['Contact', 'Patient__c']),
+        tooling: {
+          query: async (soql: string) => {
+            if (soql.includes('!= null')) throw new Error(REFUSED);
+            return noFieldClassified(soql);
+          },
+        },
+      } as never);
+    }
+
+    it('refuses the run and its dry run, and an object accepted lets neither through: exit 1', async () => {
+      orgOf('Contact', org.rows[0]);
+      for (const words of [[], [ACCEPT, 'Contact']]) {
+        stdout = stderr = '';
+        expect(await run(...ALL, ...words, '--json')).toBe(1);
+        expect(stderr).toContain('refused (CLASSIFICATION_UNREAD): ');
+        expect(stderr).toContain(SAID);
+        expect(stderr).toContain(WAY);
+        expect(JSON.parse(stdout)).toMatchObject({ refused: { code: 'CLASSIFICATION_UNREAD' } });
+      }
+      stdout = '';
+      expect(await run(...ALL, '--dry-run')).toBe(1);
+      expect(stdout).toContain(`  a run would be refused: ${SAID}`);
+      expect(updates()).toEqual([]);
+
+      expect(await run(...LINE, '--yes')).toBeUndefined();
+      expect(org.rows[0].LastName).not.toBe('Quist');
+    });
+
+    it('refuses it so when no object the templates mask holds a record, which it took for nothing to mask', async () => {
+      orgOf('Patient__c', { Id: 'a01000000000001AAA', Badge__c: 'B-1077' });
+      expect(await run(...ALL, '--dry-run')).toBe(1);
+      expect(stdout).toContain(`  a run would be refused: ${SAID}`);
+      stdout = stderr = '';
+      expect(await run(...ALL, '--yes', '--json')).toBe(1);
+      expect(stderr).toContain(SAID);
+      expect(stdout + stderr).not.toContain('Nothing to mask');
+      expect(JSON.parse(stdout)).toMatchObject({ refused: { code: 'CLASSIFICATION_UNREAD' } });
+      expect(updates()).toEqual([]);
+    });
   });
 
   describe('with written rules, which read no classification', () => {

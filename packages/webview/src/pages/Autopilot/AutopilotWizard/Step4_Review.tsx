@@ -9,6 +9,7 @@ import type {
 } from '@sandforge/shared';
 import { Button } from '../../../components/ui/Button';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
+import { useSayRefusal } from '../../../hooks/useRefusalText';
 import { formatNumber, uiLocale } from '../../../utils/formatters';
 import { CompliancePicker } from './CompliancePicker';
 import { AutomationMuteBox } from '../../../components/ui/AutomationMuteBox';
@@ -119,6 +120,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   canGoBack = true,
 }) => {
   const { t } = useTranslation();
+  const answerSaid = useSayRefusal((orgClassification?.refused.length ?? 0) > 0);
   /** What the plan copies, whole or by id. */
   const copied = new Set([
     ...(scope?.selected ?? []),
@@ -372,7 +374,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
             <p className="text-status-warning" data-testid="step4-org-classification-refused">
               {t('autopilot.step4.orgClassificationRefused', {
                 objects: orgClassification.refused.map((r) => r.objectApiName).join(', '),
-                message: orgClassification.refused[0]?.message ?? '',
+                message: answerSaid(orgClassification.refused[0]?.message ?? ''),
               })}
             </p>
           )}

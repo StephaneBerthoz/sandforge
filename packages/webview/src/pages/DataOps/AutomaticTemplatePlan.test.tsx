@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { AutomaticMaskingPlan } from '@sandforge/shared';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { AutomaticTemplatePlan } from './AutomaticTemplatePlan';
 
 const PLAN: AutomaticMaskingPlan = {
@@ -40,6 +41,31 @@ describe('AutomaticTemplatePlan', () => {
       'could not be searched (INVALID_FIELD)',
     );
     expect(screen.queryByTestId('automatic-plan-classified-objects')).toBeNull();
+  });
+
+  it('says in its language that the org listed no field, of an object and of them all', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <AutomaticTemplatePlan
+          plan={{
+            ...PLAN,
+            classificationRefused: [
+              { objectApiName: 'Contact', message: 'the org listed no field there' },
+            ],
+            classifiedObjectsUnread: 'the org listed no field of any object',
+          }}
+        />,
+      );
+      expect(screen.getByTestId('automatic-plan-classified-unread').textContent).toContain(
+        fr.dataops.refused.noFieldFound,
+      );
+      expect(document.body.textContent).toContain(`(${fr.dataops.refused.noFieldListed})`);
+      expect(document.body.textContent).not.toContain('the org listed');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('names the other objects of the org that hold personal fields, which it leaves', () => {

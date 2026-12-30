@@ -5115,7 +5115,9 @@
       "noGroupField": "{{apiName}} não tem um campo {{field}} pelo qual a org possa agrupar registros.",
       "articlesNotCleaned": "O Salesforce só exclui uma versão de artigo junto com o artigo, o que uma limpeza não faz. Exclua o que foi criado pela execução que a gravou, ou exclua o artigo no Knowledge.",
       "detectorMissing": "A busca de dados pessoais não está disponível nesta janela. Recarregue a janela (Developer: Reload Window) e tente de novo.",
-      "invalidRequest": "O SandForge recusou a solicitação, cujo conteúdo ele não reconhece ({{why}}). Se o SandForge acabou de ser atualizado, feche este painel e abra-o de novo."
+      "invalidRequest": "O SandForge recusou a solicitação, cujo conteúdo ele não reconhece ({{why}}). Se o SandForge acabou de ser atualizado, feche este painel e abra-o de novo.",
+      "noFieldListed": "a org não listou nenhum campo nele",
+      "noFieldFound": "a org não listou campos de nenhum objeto"
     }
   },
   "maskedValues": {
@@ -16479,6 +16481,7 @@
     "singleEmails": "cerca de {{number}} e-mails individuais, quando hoje restam {{left}} de {{max}}",
     "workflowEmails": "cerca de {{number}} e-mails de fluxo de trabalho, quando hoje restam {{left}} de {{max}}",
     "listed": "{{first}}; {{next}}",
+    "noFieldListed": "a org não listou nenhum campo nele",
     "asApex": {
       "notLoaded": "O Forge ainda não foi carregado nesta janela: peça de novo em alguns segundos.",
       "underWay": "Uma classe de teste Apex já está sendo escrita nesta janela: peça de novo quando ela terminar e a caixa de salvamento for respondida. Nenhuma outra foi iniciada.",

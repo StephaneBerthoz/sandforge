@@ -387,6 +387,7 @@ function fakeOrg() {
       ),
     })),
     // An org whose Setup classifies no field.
+    describeGlobal: vi.fn(async () => ({ sobjects: [] })),
     tooling: { query: vi.fn(async (soql: string) => noFieldClassified(soql)) },
   };
   return { records, sent, locked, connection };

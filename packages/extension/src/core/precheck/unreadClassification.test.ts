@@ -125,6 +125,40 @@ describe('unreadRefusalOfAct', () => {
         `--accept-unread-classification Lead. ${nothing}`,
     );
   });
+
+  describe('of a masking the org did not answer which other objects it classifies', () => {
+    const masking = { act: 'masking', org: 'UAT', search: NO_ACCESS } as const;
+    const said = 'INSUFFICIENT_ACCESS: insufficient access rights on cross-reference id';
+
+    it('says what may be left whole, and that the object is to be named: none is accepted', () => {
+      expect(unreadRefusalOfAct({ ...masking, unread: [] })).toBe(
+        'UAT did not say which of its other objects hold a field its admin alone classified as ' +
+          `personal in Setup (${said}). This masking writes over personal fields, and the records ` +
+          `of such an object would be left as the org holds them. ${access}or name the object to ` +
+          'mask, one a run: --object <Object>. Nothing was masked.',
+      );
+    });
+
+    it('says both when it gave the fields of some objects no more, and the line that masks one', () => {
+      expect(unreadRefusalOfAct({ ...masking, unread: [UNREAD[1]] })).toBe(
+        'UAT did not say how it classifies in Setup the fields of Lead (QUERY_TIMEOUT), nor which ' +
+          'of its other objects hold a field its admin alone classified as personal in Setup ' +
+          `(${said}). This masking writes over personal fields, and a field that classification ` +
+          `alone names as personal would be left as the org holds it. ${access}or name the ` +
+          'object to mask, one a run, and accept that such a field is left as it is: ' +
+          '--object <Object> --accept-unread-classification <Object>. Nothing was masked.',
+      );
+    });
+
+    it('gives the place that asks in place of the flags', () => {
+      expect(unreadRefusalOfAct({ ...masking, unread: [] }, 'in the step')).toContain(
+        '; or name the object to mask, one a run: in the step. Nothing was masked.',
+      );
+      expect(unreadRefusalOfAct({ ...masking, unread: [UNREAD[1]] }, 'on the page')).toContain(
+        '; or accept that such a field is left as it is: on the page. Nothing was masked.',
+      );
+    });
+  });
 });
 
 describe('unreadGoesAsReadWords', () => {

@@ -5115,7 +5115,9 @@
       "noGroupField": "{{apiName}} n'a pas de champ {{field}} par lequel l'org peut regrouper des enregistrements.",
       "articlesNotCleaned": "Salesforce ne supprime une version d'article qu'avec son article, ce qu'un nettoyage ne fait pas. Supprimez ce qu'a créé l'exécution qui l'a écrite, ou supprimez l'article dans Knowledge.",
       "detectorMissing": "La recherche de données personnelles n'est pas disponible dans cette fenêtre. Rechargez la fenêtre (Developer: Reload Window), puis réessayez.",
-      "invalidRequest": "SandForge a refusé la demande, dont il ne reconnaît pas le contenu ({{why}}). Si SandForge vient d'être mis à jour, fermez ce panneau et rouvrez-le."
+      "invalidRequest": "SandForge a refusé la demande, dont il ne reconnaît pas le contenu ({{why}}). Si SandForge vient d'être mis à jour, fermez ce panneau et rouvrez-le.",
+      "noFieldListed": "l’org n’y a listé aucun champ",
+      "noFieldFound": "l’org n’a listé de champ d’aucun objet"
     }
   },
   "maskedValues": {
@@ -16479,6 +16481,7 @@
     "singleEmails": "environ {{number}} e-mails individuels, quand il en reste {{left}} sur {{max}} aujourd'hui",
     "workflowEmails": "environ {{number}} e-mails de workflow, quand il en reste {{left}} sur {{max}} aujourd'hui",
     "listed": "{{first}} ; {{next}}",
+    "noFieldListed": "l'org n'y a listé aucun champ",
     "asApex": {
       "notLoaded": "Forge n'est pas encore chargé dans cette fenêtre : redemandez dans quelques secondes.",
       "underWay": "Une classe de test Apex est déjà en cours d'écriture dans cette fenêtre : redemandez quand elle sera terminée, sa boîte d'enregistrement fermée. Aucune autre n'a été lancée.",

@@ -3,7 +3,8 @@ import { AUTO_PERSONAL_TEMPLATE_ID } from '@sandforge/shared';
 
 import { describesNoField } from '../../core/metadata/describesNoField.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
-import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
+import { NO_FIELD_FOUND, type ToolingRead } from '../../core/precheck/fieldDefinitions.js';
+import { noFieldClassified } from '../../test/noFieldClassified.js';
 import { ANONYMIZATION_TEMPLATES } from '../../bridge/templates/anonymizationTemplates.js';
 import {
   AUTO_PERSONAL_TEMPLATE,
@@ -678,6 +679,54 @@ describe('the automatic template', () => {
     );
     expect(plan.objects).toEqual(['Contact']);
     expect(plan.classifiedObjectsUnread).toBe('REQUEST_LIMIT_EXCEEDED');
+  });
+
+  describe('in an org whose search finds no object', () => {
+    /** The plan of a run that names no object, the org listing each field of `listed` it is asked of. */
+    async function planned(listed: readonly string[]) {
+      const conn = {
+        ...org(),
+        describeGlobal: vi.fn(async () => ({
+          sobjects: ['Contact', 'Patient__c'].map((name) => ({
+            name,
+            queryable: true,
+            updateable: true,
+            layoutable: true,
+          })),
+        })),
+      };
+      const read: ToolingRead = {
+        query: async (soql: string) => ({
+          done: true,
+          records: noFieldClassified(soql).records.filter((row) =>
+            listed.includes(
+              (row as { EntityDefinition: { QualifiedApiName: string } }).EntityDefinition
+                .QualifiedApiName,
+            ),
+          ),
+        }),
+      };
+      const { plan } = await planAutomaticTemplate(
+        conn,
+        new PIIDetector(),
+        { orgId: 'org-1' },
+        ['Contact', 'Case'],
+        read,
+      );
+      return plan;
+    }
+
+    it('takes it as not searched when the org lists no field of any object asked by name', async () => {
+      const plan = await planned([]);
+      expect(plan.classificationRefused.map((o) => o.objectApiName)).toEqual(['Contact', 'Case']);
+      expect(plan.classifiedObjectsUnread).toBe(NO_FIELD_FOUND);
+    });
+
+    it('takes it as answered once the org lists the fields of one', async () => {
+      const plan = await planned(['Contact']);
+      expect(plan.classificationRefused.map((o) => o.objectApiName)).toEqual(['Case']);
+      expect(plan.classifiedObjectsUnread).toBeUndefined();
+    });
   });
 
   it('says a resume masks with the rules kept where the run stopped', () => {

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { SyncAnonymizationReport } from '@sandforge/shared';
 import { NamesInTextsLines } from '../../components/ui/NamesInTextsResult';
 import { ValuesLeftPart } from '../../components/ui/ValuesLeftPart';
+import { useSayRefusal } from '../../hooks/useRefusalText';
 import { formatNumber } from '../../utils/formatters';
 
 /** Props for {@link SyncAnonymizedLine}. */
@@ -40,6 +41,7 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
   testId,
 }) => {
   const { t } = useTranslation();
+  const answerSaid = useSayRefusal((report.classificationUnread?.length ?? 0) > 0);
   const objects = Object.entries(report.fields).sort(
     ([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
   );
@@ -141,7 +143,7 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
             objects: report.classificationUnread
               .map((name) => {
                 const answer = report.classificationAnswers?.[name];
-                return answer === undefined ? name : `${name} (${answer})`;
+                return answer === undefined ? name : `${name} (${answerSaid(answer)})`;
               })
               .join(', '),
           })}

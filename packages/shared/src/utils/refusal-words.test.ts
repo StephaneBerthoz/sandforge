@@ -50,6 +50,10 @@ describe('refusalWords', () => {
     });
   });
 
+  it('knows why a classification stands unread of an org that refused nothing', () => {
+    expect(keysOf('the org listed no field there')).toEqual(['refusals.noFieldListed']);
+  });
+
   it('says one thing for what several modules word each their own way', () => {
     expect(keysOf('Forge module is not initialized')).toEqual(['refusals.notReady']);
     expect(keysOf('Plan generator not configured')).toEqual(['refusals.notReady']);

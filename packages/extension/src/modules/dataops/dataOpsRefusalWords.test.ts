@@ -31,6 +31,7 @@ import { ARTICLES_NOT_CLEANED } from '../seed/articleRemoval.js';
 import { CALLS_OUT_FOLDER } from '../sync/callsOut.js';
 import { nodeSyncRunCreations } from '../sync/SyncRunCreations.js';
 import { syncRunOfBackup } from '../sync/syncRunOfBackup.js';
+import { NO_FIELD_FOUND, NO_FIELD_LISTED } from '../../core/precheck/fieldDefinitions.js';
 import { shortfallSentence } from './backupShortfall.js';
 import { countGaveUp } from './countRefusal.js';
 import { dataOpsEmailsRefusal, dataOpsSaid, type DataOpsEmailsMute } from './dataOpsAutomation.js';
@@ -367,6 +368,8 @@ const WRITTEN: readonly Written[] = [
     ['pastRequests'],
   ],
   ['an erasure of an email no one may change', () => EMAIL_NEVER_CHANGED, ['emailNeverChanged']],
+  ['an object the org listed no field of', () => NO_FIELD_LISTED, ['noFieldListed']],
+  ['a search that found no field of any object', () => NO_FIELD_FOUND, ['noFieldFound']],
   [
     'a backup taken whole, asked by slice',
     () => restoreRefused({ slices: [1] }, undefined, {}),

@@ -29,10 +29,27 @@ describe('unreadClassificationStop', () => {
       ),
       unread: ['Contact'],
     });
-    const named = await unreadClassificationStop(QUESTION, undefined, undefined, (unread) =>
+    const named = await unreadClassificationStop(QUESTION, undefined, undefined, ({ unread }) =>
       unread.map((o) => `[${o.objectApiName}]`).join(''),
     );
     expect(named?.message).toMatch(/left as it is: \[Contact\]\[Lead\]\. Nothing was masked\.$/);
+  });
+
+  it('stops the act for the objects the org did not search, whatever is accepted by name', async () => {
+    const searched = { ...QUESTION, search: 'REQUEST_LIMIT_EXCEEDED' };
+    const all = ['Contact', 'Lead'];
+    expect(await unreadClassificationStop(searched, all, {})).toEqual({
+      code: 'CLASSIFICATION_UNREAD',
+      message: expect.stringMatching(
+        /which of its other objects .* \(REQUEST_LIMIT_EXCEEDED\)\..*: --object <Object>\. Nothing was masked\.$/,
+      ),
+      unread: [],
+    });
+    const confirmUnreadClassification = vi.fn(async () => true);
+    expect(
+      await unreadClassificationStop(searched, all, { confirmUnreadClassification }),
+    ).toBeUndefined();
+    expect(confirmUnreadClassification).toHaveBeenCalledWith({ ...searched, unread: [] });
   });
 
   it('asks in the window on the objects not accepted alone, and stops the act once told no', async () => {

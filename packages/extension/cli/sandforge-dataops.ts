@@ -1675,8 +1675,8 @@ export function automaticPlanLines(
   if (plan.classifiedObjectsUnread !== undefined) {
     lines.push(
       `    the objects the org classifies a field of could not be searched ` +
-        `(${plan.classifiedObjectsUnread}): only the objects the other templates mask, the tasks ` +
-        'and the events are masked',
+        `(${plan.classifiedObjectsUnread}): these rules are of the objects the other templates ` +
+        'mask, the tasks and the events alone',
     );
   }
   const byObject = (fields: ReadonlyArray<{ objectApiName: string; fieldApiName: string }>) =>
@@ -3004,6 +3004,12 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     if (nothingToChange !== undefined) {
       emit('run', refusedJson([nothingToChange]));
       fail(refusedLine(nothingToChange));
+      return;
+    }
+    // No record of an object the org was heard on: the others may hold some.
+    if (unread.length > 0) {
+      emit('run', refusedJson(unread));
+      for (const refusal of unread) fail(refusedLine(refusal));
       return;
     }
     log(

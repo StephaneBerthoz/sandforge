@@ -686,6 +686,8 @@ const SELECTION: readonly Wording[] = [
 
 /** What stops a run before it writes, or part way: sentences its run builds from what it counted. */
 const RUNS: readonly Wording[] = [
+  // Why the classification of an object stands unread, when the org refused nothing.
+  wording('refusals.noFieldListed', 'the org listed no field there'),
   wording('refusals.nothingWritten', 'Nothing was written.'),
   wording('refusals.nothingReadWritten', 'Nothing was read or written.'),
   wording('refusals.runDeclined', 'The sync was cancelled before it wrote anything.'),

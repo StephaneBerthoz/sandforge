@@ -61,6 +61,10 @@ const REFUSALS: readonly Wording[] = [
       '{{denied:denied}}.',
   ),
 
+  // Why the classification of a field stands unread, when the org refused nothing.
+  wording('dataops.refused.noFieldListed', 'the org listed no field there'),
+  wording('dataops.refused.noFieldFound', 'the org listed no field of any object'),
+
   // What it runs past the emails the org has left today, and the ways on.
   wording(
     'dataops.refused.emailsPast',

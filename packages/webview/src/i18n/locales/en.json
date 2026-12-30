@@ -5115,7 +5115,9 @@
       "noGroupField": "{{apiName}} has no field {{field}} the org can group records by.",
       "articlesNotCleaned": "Salesforce deletes an article version only with its article, which a cleanup does not. Delete what the run that wrote it created, or delete the article in Knowledge.",
       "detectorMissing": "The search for personal data is not available in this window. Reload the window (Developer: Reload Window), then try again.",
-      "invalidRequest": "SandForge refused the request, whose content it does not recognize ({{why}}). If SandForge was just updated, close this panel and open it again."
+      "invalidRequest": "SandForge refused the request, whose content it does not recognize ({{why}}). If SandForge was just updated, close this panel and open it again.",
+      "noFieldListed": "the org listed no field there",
+      "noFieldFound": "the org listed no field of any object"
     }
   },
   "maskedValues": {
@@ -16479,6 +16481,7 @@
     "singleEmails": "about {{number}} single emails, where {{left}} of {{max}} are left today",
     "workflowEmails": "about {{number}} workflow emails, where {{left}} of {{max}} are left today",
     "listed": "{{first}}; {{next}}",
+    "noFieldListed": "the org listed no field there",
     "asApex": {
       "notLoaded": "Forge is not loaded in this window yet: ask again in a few seconds.",
       "underWay": "An Apex test class is already being written in this window: ask again once it has ended, its save dialog answered. No other was started.",

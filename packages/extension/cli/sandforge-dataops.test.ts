@@ -3512,7 +3512,8 @@ describe('automaticPlanLines', () => {
     expect(found).toContain('and those the org classifies a field of');
     const refused = automaticPlanLines({ ...base, classifiedObjectsUnread: 'INVALID_FIELD' });
     expect(refused.join('\n')).toContain(
-      'the objects the org classifies a field of could not be searched (INVALID_FIELD)',
+      'the objects the org classifies a field of could not be searched (INVALID_FIELD): these ' +
+        'rules are of the objects the other templates mask, the tasks and the events alone',
     );
   });
 

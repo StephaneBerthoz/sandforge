@@ -156,6 +156,9 @@ function factsOf(row: z.infer<typeof rowSchema>): FieldDefinitionFacts {
  */
 export const NO_FIELD_LISTED = 'the org listed no field there';
 
+/** The same of a search over the objects of the org, which found none where no object asked by name was answered. */
+export const NO_FIELD_FOUND = 'the org listed no field of any object';
+
 /** What the org says of an object from the fields it listed: none, and it did not answer. */
 function definitionsOf(fields: Map<string, FieldDefinitionFacts>): ObjectFieldDefinitions {
   return fields.size > 0 ? { fields } : { fields, refused: NO_FIELD_LISTED };

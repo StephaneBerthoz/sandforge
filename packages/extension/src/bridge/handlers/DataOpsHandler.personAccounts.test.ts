@@ -630,7 +630,7 @@ describe('DataOps masking of the accounts of an org with person accounts', () =>
   it('writes nothing while the org refuses what it classifies of a contact, whose fields a person account holds, until Account is accepted', async () => {
     const rows = accounts();
     const { update } = orgOf(rows);
-    const conn = await getJsforceConnection({} as never, {} as never);
+    const conn = await getJsforceConnection('org-1', {} as never, {} as never);
     Object.assign(conn, {
       tooling: {
         query: async (soql: string) => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { SalesforceOrg } from '@sandforge/shared';
 import { OrgSafetyTier } from '@sandforge/shared';
 import i18n from '../../../i18n';
@@ -620,6 +620,29 @@ describe('Step4_Review', () => {
     expect(screen.getByTestId('step4-org-classification-refused').textContent).toContain(
       'Lead could not be read',
     );
+  });
+
+  it('says in its language that the source org listed no field of an object', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <Step4Review
+          {...defaultProps}
+          orgClassification={{
+            fields: 0,
+            refused: [{ objectApiName: 'Lead', message: 'the org listed no field there' }],
+          }}
+        />,
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('step4-org-classification-refused').textContent).toContain(
+          fr.refusals.noFieldListed,
+        );
+      });
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('names the classified fields the source user cannot see: not read, not copied', () => {
