@@ -292,6 +292,20 @@ describe('UpdatesWithoutPost', () => {
     ]);
   });
 
+  it('has the org apply its assignment rules when a call through REST would', async () => {
+    const { conn, sent } = orgAnswering(() => updated(saved(ID)));
+    const rules = (says: string): UpdatesWithoutPost =>
+      new UpdatesWithoutPost(conn, {
+        ...followed,
+        headers: () => ({ 'Sforce-Auto-Assign': says }),
+      });
+    await rules('TRUE').update('Lead', [{ Id: ID, LastName: 'x' }]);
+    await rules('FALSE').update('Lead', [{ Id: ID, LastName: 'x' }]);
+    const asked =
+      '<m:AssignmentRuleHeader><m:useDefaultRule>true</m:useDefaultRule></m:AssignmentRuleHeader>';
+    expect(sent.map(({ body }) => body.includes(asked))).toEqual([true, false]);
+  });
+
   it('asks REST again of the rows a duplicate rule refused alone, for the record the rule matched', async () => {
     const { conn, sent } = orgAnswering(() =>
       updated(

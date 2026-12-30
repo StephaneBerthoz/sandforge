@@ -42,6 +42,14 @@ describe('syncWrittenOver', () => {
         historyLeft: [{ objectApiName: 'Contact', historyObject: 'ContactHistory', left: 1 }],
       },
     });
+    // A short text it read may have held a value too: asked of as the fields it anonymized are.
+    orgs.asked.length = 0;
+    const texts = result({ Contact: ['Email'] });
+    Object.assign(texts.anonymization ?? {}, { shortTexts: { Contact: ['LastName'] } });
+    expect(await over?.said(texts)).toMatchObject({
+      anonymization: { historyLeft: [{ left: 1 }] },
+    });
+    expect(orgs.asked.join()).toContain("'LastName'");
     const untold = result();
     expect(await over?.said(untold)).toBe(untold);
     const nothing = result({ Contact: ['Email'], Lead: [] });

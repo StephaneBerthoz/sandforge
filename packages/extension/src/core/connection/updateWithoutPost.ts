@@ -12,7 +12,8 @@
  * `DisableFeedTrackingHeader` keeps the changes of the call out of the feeds.
  * The REST API and the Bulk API have no such header. So the rows of an object
  * the org follows go through the SOAP API, as many a call as through REST and
- * with the same rules asked — duplicate rules waived, no assignment rule —,
+ * with the same rules asked — duplicate rules waived, no assignment rule
+ * unless the run applies them —,
  * and their answer is given in the shape REST gives it.
  *
  * What cannot go that way goes through REST, as every update went before, and
@@ -30,7 +31,7 @@
 
 import type { Connection, Schema } from 'jsforce';
 import * as z from 'zod';
-import { recordWriteHeaders } from '@sandforge/shared';
+import { AUTO_ASSIGN_HEADER, recordWriteHeaders } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
@@ -79,6 +80,8 @@ export interface CallShape {
   externalIdField?: string;
   /** The date and time fields of the object, in lowercase: see {@link momentInXml}. */
   dateTimes?: ReadonlySet<string>;
+  /** Whether the org's active assignment rules apply to the records: they do not unless asked. */
+  assigns?: boolean;
 }
 
 /** Whether a value names a record: a text or a number that says something. */
@@ -120,7 +123,7 @@ export function updateEnvelope(
   objectApiName: string,
   rows: readonly Row[],
   session: { accessToken: string; client?: string },
-  { externalIdField, dateTimes }: CallShape = {},
+  { externalIdField, dateTimes, assigns }: CallShape = {},
 ): string {
   const text = (field: string, value: unknown): string =>
     escaped(dateTimes?.has(field.toLowerCase()) ? momentInXml(String(value)) : String(value));
@@ -148,6 +151,9 @@ export function updateEnvelope(
       : '') +
     '<m:DisableFeedTrackingHeader><m:disableFeedTracking>true</m:disableFeedTracking>' +
     '</m:DisableFeedTrackingHeader>' +
+    (assigns === true
+      ? '<m:AssignmentRuleHeader><m:useDefaultRule>true</m:useDefaultRule></m:AssignmentRuleHeader>'
+      : '') +
     '<m:DuplicateRuleHeader><m:allowSave>true</m:allowSave>' +
     '<m:includeRecordDetails>false</m:includeRecordDetails>' +
     '<m:runAsCurrentUser>false</m:runAsCurrentUser></m:DuplicateRuleHeader>' +
@@ -351,6 +357,8 @@ export class UpdatesWithoutPost {
       answers = await updateBySoap(this.conn, objectApiName, rows, {
         ...shape,
         ...(dateTimes ? { dateTimes } : {}),
+        // As the call through REST asks it.
+        assigns: this.headers()[AUTO_ASSIGN_HEADER] === 'TRUE',
       });
     } catch (err: unknown) {
       // Anything but a call refused whole ends as it does through REST.

@@ -96,6 +96,7 @@ import { codeOfAStoppedClone, sayCloneStop, statusOfACutClone } from './cloneSto
 import { valuesOfSummary, verifyValuesOfRun } from './cloneValues.js';
 import { CloneVerifyRequests } from './readBound.js';
 import { auditOutcomeOf } from '../src/modules/dataops/maskingVerification.js';
+import { CloneWrittenOver, cloneLeftReads } from '../src/modules/forge/cloneWrittenOver.js';
 import { cloneMaskingAuditDetails } from '../src/modules/forge/forgeMaskingVerify.js';
 import {
   apiRequestsLine,
@@ -556,6 +557,7 @@ import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { AUTOMATION_NOT_ACCEPTED, firingRefusalsOf } from './clone/firingRefusals.js';
 import { directRelationsKept, directRelationsText } from './clone/directRelations.js';
 import { gapDetail } from './clone/gapDetail.js';
+import { historyLeftLines } from './historyLeftWords.js';
 import { cutShortAdvice, cutShortMark, limitMet } from './graphCutShort.js';
 import { secondPassRulesOf } from './clone/secondPassRules.js';
 import { objectNamesRead } from './clone/objectNames.js';
@@ -6639,6 +6641,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
             .state,
       )
     : undefined;
+  /** What the made-up values of an upsert go over in the target: see `CloneWrittenOver`. */
+  const writtenOver = CloneWrittenOver.of(connOf(conns, args.target), args, say);
   const executorDeps: ForgeExecutorDeps = {
     secondPassRules: secondPassRulesOf(gapReader, () => liftedByMute),
     // A clone of the whole org writes a large object as Bulk API jobs; any
@@ -6765,6 +6769,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // don't pile DUPLICATE_VALUE errors on objects with external Id fields.
     upsertRecords: async (orgId, name, externalIdField, records) => {
       if (args.dryRun) return records.map(() => ({ id: '', success: true, errors: [] }));
+      if (writtenOver) return noting(await writtenOver.upsert(name, externalIdField, records));
       const c = connOf(conns, orgId);
       const rows = withZeroKeysTaken(records, externalIdField);
       const r = await c.sobject(name).upsert(rows, externalIdField, {
@@ -7515,7 +7520,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       plan,
       updatedAfterInsert: [...updatedNames],
       ...(boundary.readBack !== undefined ? { readBack: boundary.readBack } : {}),
-      ...(boundary.writeReads !== undefined ? { writeReads: boundary.writeReads } : {}),
+      writeReads: (boundary.writeReads ?? 0) + cloneLeftReads(args, plan.objects),
       ...(boundary.fileRequests !== undefined ? { fileRequests: boundary.fileRequests } : {}),
       ...(checkpointPlanned ? { checkpoint: checkpointPlanned.estimate } : {}),
       mute: muteLeaseRequests(mute?.plan, boundary.typesReadAgain),
@@ -7672,6 +7677,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   say(
     `\nexecuting… (${args.dryRun ? 'DRY-RUN' : 'REAL'}${args.tables ? ', WHOLE TABLES' : ''}${wholeOrg ? ', WHOLE ORG' : ''}${args.upsert ? ', UPSERT' : ''}${args.expandOrphans ? ', EXPAND-ORPHANS' : ''}${args.applyAssignmentRules ? ', ASSIGNMENT-RULES' : ''}${args.files ? ', FILES' : ''}${args.pageSize !== undefined ? `, READ IN PAGES OF ${args.pageSize}` : ''})`,
   );
+  /** What a run that ended, or stopped, says it left of the values its upserts wrote over. */
+  const whatItLeft = async (done: ExecutionSummary): Promise<ExecutionSummary> =>
+    writtenOver ? writtenOver.said(done, args.fieldMappings) : done;
   // The record types were read for the run, before the executor had it: the
   // extension counts them among its calls. A summary that counts none is left
   // so, as the extension leaves it: theirs alone would read as the run's.
@@ -7716,6 +7724,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // The personal keys --upsert wrote as read are out of it, named apart.
     ...anonymizationJson(args, graphWithoutUpsertKeys(graph, counted.keysAsRead), anonymization),
     ...keysAsReadOf(withHeldInKeys(counted.keysAsRead, counted.heldInKeys)),
+    ...(counted.historyLeft ? { historyLeft: counted.historyLeft } : {}),
     upsert: args.upsert,
     expandOrphans: args.expandOrphans,
     // Whether the run's writes let the target's assignment rules apply.
@@ -8304,7 +8313,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         }
       });
     cutBy = { signal: interrupted };
-    summary = withRecordTypeCalls(executed);
+    summary = withRecordTypeCalls(await whatItLeft(executed));
     for (const line of zeros.flush()) say(line);
     if (args.dryRun) dryRunRefusals.push(...filesDryRunRefusals(summary, say));
     await settleCheckpoint(summary);
@@ -8403,7 +8412,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       endRefused(refused, gate ? alsoRefusedAtGate : [], sampleRefusalExit(refusedBefore.code));
     }
     if (unkept?.sentNothing) endRefused(journalNotBegun(journalPath ?? storagePath, err));
-    const partial = stoppedPartial;
+    const partial = stoppedPartial && (await whatItLeft(stoppedPartial));
     const byTheUser = cancelled;
     // Its target gone part way, or its journal full, the run says what it wrote
     // as a cancelled one does, and how it is taken up: a stack trace said neither.
@@ -8424,6 +8433,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       } else {
         console.log(`\nstatus:  ${status}`);
         for (const line of summaryLines(partial, args.dryRun, args.readCeiling))
+          console.log(saidLine(line));
+        for (const line of historyLeftLines(partial.historyLeft, args.target))
           console.log(saidLine(line));
       }
       if (unkept) process.stderr.write(`${refusedLine(unkept)}\n`);
@@ -8541,6 +8552,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     for (const line of summaryLines(summary, args.dryRun, args.readCeiling, muteAssigns)) {
       console.log(saidLine(line));
     }
+    for (const line of historyLeftLines(summary.historyLeft, args.target))
+      console.log(saidLine(line));
     for (const line of pastItsPrice) console.log(saidLine(line));
     if (summary.roots) {
       console.log('');

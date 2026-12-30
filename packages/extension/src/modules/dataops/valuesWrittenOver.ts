@@ -44,6 +44,18 @@ export interface RowWritten {
 /** Why the org refused a read, as a code: its words may quote a value. */
 const codeIn = (said: string): string => codeOf(new Error(said));
 
+/** Per object, field names: those a run replaced the values of. */
+export type FieldsReplaced = Readonly<Record<string, readonly string[]>>;
+
+/** The fields of each object in any of `parts`, each once. */
+export function allReplaced(...parts: ReadonlyArray<FieldsReplaced | undefined>): FieldsReplaced {
+  const all: Record<string, string[]> = {};
+  for (const [objectApiName, fields] of parts.flatMap((part) => Object.entries(part ?? {}))) {
+    all[objectApiName] = [...new Set([...(all[objectApiName] ?? []), ...fields])];
+  }
+  return all;
+}
+
 /** The records of one object a run wrote over. */
 interface WrittenOver {
   /** The first of them, by the fifteen characters of their Id that name them. */
@@ -106,9 +118,7 @@ export class ValuesWrittenOver {
    *
    * @param fields - Per object, the fields the run replaced the values of.
    */
-  async left(
-    fields: Readonly<Record<string, readonly string[]>>,
-  ): Promise<WrittenOverHistoryLeft[]> {
+  async left(fields: FieldsReplaced): Promise<WrittenOverHistoryLeft[]> {
     const org = historyOrgOf(this.conn, undefined, this.describe);
     const found: WrittenOverHistoryLeft[] = [];
     for (const [objectApiName, replaced] of Object.entries(fields)) {

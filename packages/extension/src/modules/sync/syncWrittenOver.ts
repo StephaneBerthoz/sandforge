@@ -12,9 +12,9 @@
 import type { Connection } from 'jsforce';
 import type { RunAnonymizationMode, SyncConfig, SyncExecutionResult } from '@sandforge/shared';
 
-import { readsOfWhatIsLeft, ValuesWrittenOver } from '../dataops/valuesWrittenOver.js';
+import { allReplaced, readsOfWhatIsLeft, ValuesWrittenOver } from '../dataops/valuesWrittenOver.js';
 import type { BulkDataWriterDeps, WriterCalls } from './BulkDataWriter.js';
-import { syncAnonymizes } from './syncAnonymization.js';
+import { syncAnonymizes, type SyncAnonymizationReportWithTexts } from './syncAnonymization.js';
 
 /** What a run that anonymizes gives its writer, and reads once it has written. */
 export interface SyncWrittenOver {
@@ -53,11 +53,13 @@ export function syncWrittenOver(
       },
     }),
     said: async (result) => {
-      if (!result.anonymization) return result;
-      const historyLeft = await values.left(result.anonymization.fields);
+      const report: SyncAnonymizationReportWithTexts | undefined = result.anonymization;
+      if (!report) return result;
+      // The short texts it read are written over too, where personal data was found in one.
+      const historyLeft = await values.left(allReplaced(report.fields, report.shortTexts));
       return historyLeft.length === 0
         ? result
-        : { ...result, anonymization: { ...result.anonymization, historyLeft } };
+        : { ...result, anonymization: { ...report, historyLeft } };
     },
   };
 }

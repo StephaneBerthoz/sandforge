@@ -30,6 +30,7 @@ import type {
   ForgeRootsFrom,
   ForgeRunRoots,
   ForgeWrittenBetween,
+  WrittenOverHistoryLeft,
   ForgeArticles,
   ForgeDirectRelations,
   ForgeSentAgainForALock,
@@ -2100,6 +2101,8 @@ export interface ExecutionSummary extends UnattributedSaid, AnonymizedSaid {
    * an upsert matched rows by (`KeysAsRead`). Absent when it wrote none so.
    */
   keysAsRead?: ForgeFieldsAnonymized[];
+  /** What is left of the values its upserts wrote over (`CloneWrittenOver`); absent when nothing is. */
+  historyLeft?: WrittenOverHistoryLeft[];
   /**
    * Whose the records the run sent went in as (`ExecuteOptions.owners`),
    * counted by record: kept, or given to the user the run writes as, with why.
