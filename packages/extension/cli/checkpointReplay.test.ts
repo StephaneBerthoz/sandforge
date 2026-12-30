@@ -94,7 +94,10 @@ import {
   type ReplayValues,
 } from './mcpReplayValues.js';
 import { runsDirOf, stampedId, summaryPathOf } from './mcpRuns.js';
-import { loadRecordsRefusal } from '../src/modules/frozendataset/FrozenDatasetLoader.js';
+import {
+  FrozenDatasetLoader,
+  loadRecordsRefusal,
+} from '../src/modules/frozendataset/FrozenDatasetLoader.js';
 import { RELOAD_WAYS_OUT } from '../src/modules/frozendataset/undeletableHold.js';
 import { answeringDeliverability } from '../src/test/deliverabilityOrg.js';
 import { HIDDEN_FLOW_LABEL, readHiddenFlowOn } from '../src/test/hiddenFlowOrg.js';
@@ -891,6 +894,49 @@ describe('sandforge checkpoint replay', () => {
       'To delete what it created: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts ' +
         `replay --checkpoint ${world.checkpoint.checkpointId} --target DEV2 --remove`,
     );
+  });
+
+  it('refuses a replay past --max-records without a word of a change, then goes with the bound its refusal asks for: exit 1, then 0', async () => {
+    const world = await made();
+
+    expect(await run(world, ...of(world, '--max-records', '3', '--yes'))).toBe(1);
+
+    const past =
+      'This replay would create 9 record(s), more than the 3 it may: nothing was written.';
+    expect(stdout).toContain(`a replay would be refused (MAX_RECORDS): ${past} Its dry run counts`);
+    expect(stdout + stderr).not.toContain('changed since');
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+
+    expect(await run(world, ...of(world, '--max-records', '9', '--yes'))).toBe(0);
+    expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
+  });
+
+  it('says that something changed when the replay would create more than the dry run it has just made counted', async () => {
+    const world = await made();
+    const plan = FrozenDatasetLoader.prototype.planLoad;
+    // One account fewer than the load then finds.
+    vi.spyOn(FrozenDatasetLoader.prototype, 'planLoad').mockImplementation(async function (
+      this: FrozenDatasetLoader,
+      ...asked
+    ) {
+      const planned = await plan.apply(this, asked);
+      return {
+        ...planned,
+        perObject: planned.perObject.map((object) =>
+          object.objectApiName === 'Account'
+            ? { ...object, toInsert: object.toInsert - 1 }
+            : object,
+        ),
+      };
+    });
+
+    expect(await run(world, ...of(world, '--yes'))).toBe(1);
+
+    expect(stdout).toContain(
+      'This replay would create 9 record(s), more than the 8 its dry run counted: nothing was ' +
+        "written. The checkpoint's records or DEV2 changed since: run its dry run again",
+    );
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
   });
 
   it('says, on stderr and under notes, that git may commit the folder its replays are kept in, until the line it gives is added', async () => {
@@ -2108,10 +2154,19 @@ describe('replayWords', () => {
     const said = (code: string, message: string, payload: Record<string, unknown> = {}) =>
       replayWords(code, message, 'DEV2', payload);
 
-    expect(said('MAX_RECORDS', loadRecordsRefusal(12, 9) ?? '')).toBe(
-      'This replay would create 12 record(s), more than the 9 it may: nothing was written. ' +
-        "The checkpoint's records or DEV2 changed since that count was taken: run its dry run " +
-        'again, and replay with the count it gives (--max-records).',
+    const tooMany = loadRecordsRefusal(12, 9) ?? '';
+    // A bound someone typed says nothing of a change: none is known.
+    expect(said('MAX_RECORDS', tooMany)).toBe(
+      'This replay would create 12 record(s), more than the 9 it may: nothing was written. Its ' +
+        'dry run counts them per object: to create them all, give a bound that holds them ' +
+        '(--max-records).',
+    );
+    // As many as its dry run counted: the bound alone was too low.
+    expect(said('MAX_RECORDS', tooMany, { countedBefore: 12 })).toBe(said('MAX_RECORDS', tooMany));
+    expect(said('MAX_RECORDS', tooMany, { countedBefore: 8 })).toBe(
+      'This replay would create 12 record(s), more than the 8 its dry run counted: nothing was ' +
+        "written. The checkpoint's records or DEV2 changed since: run its dry run again, and " +
+        'replay with the count it gives (--max-records).',
     );
     expect(
       said(

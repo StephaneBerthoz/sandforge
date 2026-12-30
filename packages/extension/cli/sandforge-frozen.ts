@@ -158,11 +158,13 @@ import { givenBackHere } from './removal/givenBackHere.js';
 import { reasonLines } from './removal/reasonLines.js';
 import { namedIn } from './removal/redatedByAutomation.js';
 import { lostSessionFirst } from './lostSession.js';
+import { loadPastItsBound } from './loadBoundWords.js';
 import {
   relayTakes,
   relayedBy,
   relayedByAnEnvironment,
   withEnvironmentWaysOut,
+  relayHoldsToItsPlan,
 } from './relayWords.js';
 import { sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
 import { frozenLoadVerdict } from './moduleVerdicts.js';
@@ -3345,19 +3347,28 @@ export async function runFrozen(
   const posted: Posted[] = [];
   let failed = false;
   let quiet = false;
+  // The records counted before the load now asked for: an environment holds it
+  // to its plan's count, a replay to its own dry run's. A bound typed is none.
+  let countedBefore = !replay && relayHoldsToItsPlan() ? args.maxTotal : undefined;
   const handler = new FrozenDatasetHandler({
     log: () => undefined,
     broker: {
       postToWebview: (message: Posted) => {
         if (message.type === 'frozen:load:progress') return;
-        // A replay's refusals in its own words, wherever they are read after.
-        if (replay && String(message.type).endsWith(':error') && message.payload) {
+        // A replay's refusals in its own words, wherever they are read after,
+        // and a load's past a count taken before it.
+        if (String(message.type).endsWith(':error') && message.payload) {
           const code = message.payload.code;
-          message.payload.message = replay.reword(
-            typeof code === 'string' ? code : undefined,
-            String(message.payload.message ?? ''),
-            message.payload,
-          );
+          const said = String(message.payload.message ?? '');
+          if (replay) {
+            message.payload.message = replay.reword(
+              typeof code === 'string' ? code : undefined,
+              said,
+              { ...message.payload, countedBefore },
+            );
+          } else if (code === 'MAX_RECORDS') {
+            message.payload.message = loadPastItsBound(said, countedBefore);
+          }
         }
         posted.push(message);
         if (failsTheStep(message)) failed = true;
@@ -4498,7 +4509,8 @@ export async function runFrozen(
             log('Nothing written.');
             return 'ended';
           }
-          if (loadPlanRecords(replayPlan) === 0) {
+          countedBefore = loadPlanRecords(replayPlan);
+          if (countedBefore === 0) {
             log(`Nothing to create in ${args.target ?? 'the target'}: nothing written.`);
             return 'ended';
           }
@@ -4655,7 +4667,7 @@ export async function runFrozen(
         );
         const loadStartedAt = new Date().toISOString();
         // A replay is held to the count its dry run gave, unless told less.
-        const maxRecords = args.maxTotal ?? (replayPlan ? loadPlanRecords(replayPlan) : undefined);
+        const maxRecords = args.maxTotal ?? (replayPlan ? countedBefore : undefined);
         loadSent = true;
         await send('frozen:load', {
           targetOrgId,

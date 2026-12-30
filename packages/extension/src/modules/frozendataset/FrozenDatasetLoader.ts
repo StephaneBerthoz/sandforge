@@ -560,10 +560,10 @@ export function loadPlanRecords(plan: Pick<FrozenLoadPlanInfo, 'perObject'>): nu
 
 /**
  * Why a load that would insert `records` may not, held to `maxRecords`, or
- * undefined when it may. The bound is a count its preview gave: a load that
- * would write more than it was previewed with writes into a target, or from a
- * dataset, that changed since — run for real, a scope that grew between a
- * count and its run wrote 34,216 records into a client sandbox.
+ * undefined when it may. The bound is a count its preview gave, or one a
+ * person typed: whoever knows that a preview counted fewer says that something
+ * changed since — run for real, a scope that grew between a count and its run
+ * wrote 34,216 records into a client sandbox.
  */
 export function loadRecordsRefusal(
   records: number,
@@ -572,8 +572,8 @@ export function loadRecordsRefusal(
   if (maxRecords === undefined || records <= maxRecords) return undefined;
   return (
     `This load would insert ${records} record(s), more than the ${maxRecords} it may: nothing was ` +
-    'written. The dataset or the target changed since that count was taken: preview the load ' +
-    'again, and load with the count it gives.'
+    'written. Its dry run counts them per object: to load them all, give a bound that holds ' +
+    'them (--max-total).'
   );
 }
 

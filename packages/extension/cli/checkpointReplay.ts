@@ -88,6 +88,7 @@ import {
 } from './hiddenNamesWords.js';
 import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, typedWord } from './invocation.js';
+import { replayPastItsBound } from './loadBoundWords.js';
 import { CHOOSE_VALUE } from './picklistsRewritten.js';
 import { hidden } from './prompt.js';
 import { withoutRecordIds } from './relayedLines.js';
@@ -953,6 +954,8 @@ export function replayRefusalOf(message: FrozenPosted): RunRefusal | undefined {
  * but for the dataset it names.
  *
  * @param target - The other org, as the line names it.
+ * @param payload - What the message names beside its words, and what the
+ *   replay's own dry run counted before it (`countedBefore`).
  */
 export function replayWords(
   code: string | undefined,
@@ -1003,15 +1006,14 @@ export function replayWords(
       }
       break;
     case 'MAX_RECORDS': {
-      const counts = /insert (\d+) record\(s\), more than the (\d+)/.exec(message);
-      if (counts) {
-        return (
-          `This replay would create ${count(Number(counts[1]))} record(s), more than the ` +
-          `${count(Number(counts[2]))} it may: nothing was written. The checkpoint's records ` +
-          `or ${target} changed since that count was taken: run its dry run again, and replay ` +
-          'with the count it gives (--max-records).'
-        );
-      }
+      const { countedBefore } = payload;
+      const past = replayPastItsBound(
+        message,
+        target,
+        count,
+        typeof countedBefore === 'number' ? countedBefore : undefined,
+      );
+      if (past !== undefined) return past;
       break;
     }
     case 'REPLACE_LEAVES_RECORDS': {

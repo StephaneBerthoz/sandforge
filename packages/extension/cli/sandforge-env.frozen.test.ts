@@ -466,9 +466,8 @@ describe('plan and apply a frozen resource', () => {
     expect(claims).toMatchObject({ resource: 'claims', exitCode: 1, status: 'failed' });
     // The load's own refusal, as its line says it, its code named, as a clone's.
     expect(claims?.refusal).toBe(
-      'refused (MAX_RECORDS): This load would insert 4 record(s), more than the 1 it may: ' +
-        'nothing was written. The dataset or the target changed since that count was taken: ' +
-        'preview the load again, and load with the count it gives.',
+      'refused (MAX_RECORDS): This load would insert 4 record(s), more than the 1 its plan ' +
+        'counted: nothing was written. The dataset or the target changed since. Plan again.',
     );
     expect(named('Account', 'claim')).toEqual([]);
   });
@@ -491,8 +490,8 @@ describe('plan and apply a frozen resource', () => {
     expect(ran.code).toBe(1);
     const [claims] = envRunResultSchema.parse(ran.answer).steps;
     const refusal =
-      'refused (MAX_RECORDS): This load would insert 4 record(s), more than the 1 it may: ' +
-      'nothing was written, [1 record Id] first.';
+      'refused (MAX_RECORDS): This load would insert 4 record(s), more than the 1 its plan ' +
+      'counted: nothing was written, [1 record Id] first.';
     expect(claims?.refusal).toContain(refusal);
     expect(ran.said).toContain(`      ${refusal}`);
     expect(ran.said).not.toContain('001000000000042');

@@ -783,7 +783,11 @@ describe('FrozenDatasetLoader — the records a load may insert', () => {
     expect(loadPlanRecords(plan)).toBe(3);
     expect(loadRecordsRefusal(3, 3)).toBeUndefined();
     expect(loadRecordsRefusal(3, undefined)).toBeUndefined();
-    expect(loadRecordsRefusal(4, 3)).toContain('would insert 4 record(s), more than the 3 it may');
+    // Two numbers compared: which of them is wrong, or whether something changed, is not known.
+    expect(loadRecordsRefusal(4, 3)).toBe(
+      'This load would insert 4 record(s), more than the 3 it may: nothing was written. Its dry ' +
+        'run counts them per object: to load them all, give a bound that holds them (--max-total).',
+    );
   });
 
   it('refuses a reload past the records it may insert before its purge and its first write, the mapping left as it was', async () => {
