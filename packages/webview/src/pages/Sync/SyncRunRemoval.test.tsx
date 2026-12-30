@@ -2041,6 +2041,54 @@ describe('SyncRunRemoval', () => {
     });
   });
 
+  it('names a job the org cannot be asked about, and asks for the removal again, typed, once told it has ended', () => {
+    const JOB = '750000000000001AAA';
+    render(<SyncRunRemoval runId="run-1" />);
+    const kept = {
+      info: { ...KEPT, left: [], deleted: 2, bringBack: [{ objectApiName: 'Contact', count: 2 }] },
+    };
+    answer('sync:removal:info', 'sync:removal:info:response', kept);
+    confirmRemoval();
+    answer('sync:remove', 'sync:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        objects: [],
+        undeleted: [
+          {
+            objectApiName: 'Contact',
+            planned: 2,
+            undeleted: 0,
+            alreadyBack: 0,
+            goneForGood: 0,
+            refused: 0,
+            underway: 2,
+            unreadJobs: [JOB],
+            reasons: [`Bulk API job ${JOB}, which deletes them, could not be read back`],
+          },
+        ],
+      },
+      operationId: 'req-1',
+    });
+
+    expect(screen.getByTestId('unread-jobs').textContent).toContain(
+      `SandForge could not read Bulk API job ${JOB} back from DEV-SANDBOX`,
+    );
+    const button = screen.getByTestId('unread-jobs-ended');
+    expect(button.textContent).toBe('Ended: run the removal again');
+
+    // It deletes: the org's name is typed again, and the word goes with it, once.
+    fireEvent.click(button);
+    expect(sentAll('sync:remove')).toHaveLength(1);
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+
+    expect(sentAll('sync:remove').at(-1)?.payload).toEqual({
+      runId: 'run-1',
+      acceptUnreadJobs: [JOB],
+    });
+  });
+
   it('says every count a removal left of what it brought back and gave back, brought back first, each part under its heading', () => {
     render(<SyncRunRemoval runId="run-1" />);
     answer('sync:removal:info', 'sync:removal:info:response', {

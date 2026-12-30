@@ -45,6 +45,7 @@ import {
   type RestoredResultWords,
   type UndeletedResultWords,
 } from '../../components/ui/RestoredResults';
+import { UnreadJobsEnded } from '../../components/ui/UnreadJobsEnded';
 import {
   ForgeRunRemovalMark,
   ForgeRunRemovalPlan,
@@ -612,6 +613,11 @@ const SyncRemovalSweep: React.FC<{
   );
 };
 
+/** The jobs a removal left records to that the org cannot be asked about. */
+function jobsWaitedFor({ undeleted = [], restored = [] }: SyncRemovalResult): string[] {
+  return [...new Set([...undeleted, ...restored].flatMap(({ unreadJobs }) => unreadJobs ?? []))];
+}
+
 /** What the card says of what a removal gave back of what the run wrote over. */
 const RESTORED_WORDS: RestoredResultWords = {
   title: 'runRemoval.sync.restoredTitle',
@@ -832,6 +838,8 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
    * run names: whether that list says nothing else of the run is left.
    */
   const [settledByList, setSettledByList] = useState<{ nothingLeft: boolean } | null>(null);
+  /** The jobs the person said have ended, which the removal asked next waits for no more. */
+  const [endedJobs, setEndedJobs] = useState<string[]>([]);
   /** The confirmation's box: the removal mutes what it fires, through the target's own bypass. */
   const [muteAutomation, setMuteAutomation] = useState(false);
   const info = useBridgeQuery<{ info: SyncRunRemovalInfo | null }>(
@@ -967,6 +975,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
           // For what the last list showed alone too: nothing else takes it.
           setSweep((callNamed && !kept.sweepRefused) || sweepAlone);
           setMuteAutomation(false);
+          setEndedJobs([]);
           setConfirming(true);
         }}
         data-testid={again ? 'sync-removal-remove-again' : 'sync-removal-remove'}
@@ -988,6 +997,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       ...asked,
       ...(again ? { again: true } : {}),
       ...(muteAutomation ? { muteAutomation: true } : {}),
+      ...(endedJobs.length > 0 ? { acceptUnreadJobs: endedJobs } : {}),
     });
     setSettledByList(null);
     setConfirming(false);
@@ -997,6 +1007,15 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
     setIncludeChanged(false);
     setSweep(true);
     setMuteAutomation(false);
+    setEndedJobs([]);
+    setConfirming(true);
+  };
+  /** The confirmation again, the jobs its last removal waited for said to have ended. */
+  const askOnceEnded = (jobs: string[]): void => {
+    setIncludeChanged(false);
+    setSweep(false);
+    setMuteAutomation(false);
+    setEndedJobs(jobs);
     setConfirming(true);
   };
   // Its call settled by the list above, nothing of the run left to take back
@@ -1205,6 +1224,14 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
               words={RESTORED_WORDS}
               userNames={result.userNames}
               testId="sync-removal-restored"
+            />
+          )}
+          {offered && !kept.refusal && (
+            <UnreadJobsEnded
+              jobs={jobsWaitedFor(result)}
+              orgName={org}
+              act="removal"
+              onEnded={askOnceEnded}
             />
           )}
           {result.readWhole && result.readWhole.length > 0 && (

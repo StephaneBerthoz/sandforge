@@ -199,13 +199,16 @@ export function refuseCallsNotNamed(
  * Refuse, before any org is contacted, a job or a call accepted that the
  * run's file does not name as open, or a removal from a summary
  * (`refuseJobsNotNamed`, {@link refuseCallsNotNamed}).
+ *
+ * @param own - Of a Sync run, its jobs that deleted records or wrote them over (`ownJobsOpen`).
  */
 export function refuseUnnamed(
   args: AcceptedArgs,
   run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls' | 'upsertsNamed' | 'jobs'>,
   fromFile: boolean,
+  own?: readonly string[],
 ): void {
-  refuseJobsNotNamed(args.acceptUnreadJobs, run, fromFile);
+  refuseJobsNotNamed(args.acceptUnreadJobs, run, fromFile, own);
   refuseCallsNotNamed(args.acceptUnreadCalls, run, fromFile);
 }
 
@@ -534,14 +537,18 @@ export function acceptSeedCalls(
  * what it deleted stays in the recycle bin, said so. Refused with the rest, a
  * call no sweep could check in a production org had no way out: its listing
  * named the word, and the word met the same refusal. So had a job the org can
- * no longer read, and the call beside it.
+ * no longer read, and the call beside it. A job that deleted records, or wrote
+ * them over, is no such word: it holds what a removal gives back, and none is
+ * made there.
  */
 export function settlesAtAWordAlone(
   args: AcceptedArgs & { sweep: boolean; muteAutomation: boolean },
   run: Pick<SyncRunKept, 'jobs'>,
 ): boolean {
+  const created = new Set((run.jobs ?? []).map(({ job }) => job));
+  const jobs = (args.acceptUnreadJobs ?? []).filter((job) => created.has(job));
   return (
-    (args.acceptUnreadCalls?.length ?? 0) + (args.acceptUnreadJobs?.length ?? 0) > 0 &&
+    (args.acceptUnreadCalls?.length ?? 0) + jobs.length > 0 &&
     !args.sweep &&
     !args.muteAutomation &&
     wordGoesAlone(run, args.acceptUnreadJobs)

@@ -2,10 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import { settleUnreadJobs } from './settledJobs.js';
 import {
+  callOfRecord,
+  ownJobsOpen,
   readUnansweredCalls,
   runCallsNow,
+  underwayOf,
+  unreadJobsAmong,
   unreadJobsOf,
   UnansweredCalls,
+  type CallStillRunning,
   type RunningCallsOrg,
   type UnansweredCall,
 } from './unansweredCalls.js';
@@ -309,6 +314,36 @@ describe('readUnansweredCalls', () => {
       running: [],
       ended: [],
     });
+  });
+});
+
+describe('the jobs a removal waits for that the org cannot be asked about', () => {
+  const underway = (job?: string): CallStillRunning => ({
+    call: call({ ids: [C1, C2] }),
+    why: 'could not be read back',
+    ...(job !== undefined ? { unreadJob: job } : {}),
+  });
+
+  it('are named once with the records counted, object by object and together', () => {
+    const OTHER = '750000000000002AAA';
+    const counted = underwayOf([C1, C2], callOfRecord([underway(JOB)]));
+
+    expect(counted).toEqual({ underway: 2, unreadJobs: [JOB] });
+    expect(underwayOf([C1], callOfRecord([underway()]))).toEqual({ underway: 1 });
+    expect(unreadJobsAmong([counted, { unreadJobs: [OTHER, JOB] }, {}])).toEqual({
+      unreadJobs: [JOB, OTHER],
+    });
+    expect(unreadJobsAmong([{}])).toEqual({});
+  });
+
+  it('are of the calls of the run’s file no line answers', () => {
+    expect(
+      ownJobsOpen({
+        deletesOpen: [call({ job: JOB }), call()],
+        overwritesOpen: [call({ job: '750000000000003AAA' })],
+      }),
+    ).toEqual([JOB, '750000000000003AAA']);
+    expect(ownJobsOpen({})).toEqual([]);
   });
 });
 

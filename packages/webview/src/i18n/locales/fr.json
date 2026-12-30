@@ -11517,7 +11517,8 @@
         "read": "C'est terminé : relire l'org",
         "rewind": "C'est terminé : relancer le retour arrière",
         "undo": "C'est terminé : relancer l'annulation",
-        "restore": "C'est terminé : relancer la restauration"
+        "restore": "C'est terminé : relancer la restauration",
+        "removal": "C'est terminé : relancer le retrait"
       }
     },
     "inFlightUnread": {

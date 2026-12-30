@@ -82,6 +82,19 @@ export async function settleUnreadJobs(
   }
 }
 
+/** What a person looks at, and says, to settle `jobs`, by the `flags` that say it on a command line. */
+export function endedJobsWords(jobs: readonly string[], flags: string): string {
+  return (
+    `Once Bulk Data Load Jobs in the org's Setup says ${jobs.length > 1 ? 'they have' : 'it has'} ` +
+    `ended, ${flags} says so to every command of this machine.`
+  );
+}
+
+/** The flags that say each of `jobs` has ended, as a command's line takes them. */
+export function unreadJobFlags(jobs: readonly string[]): string {
+  return jobs.map((job) => `${ACCEPT_UNREAD_JOB} ${job}`).join(' ');
+}
+
 /**
  * A refusal, in the words of a command line: with the flag that settles the
  * jobs it waits for that the org cannot be asked about. The panel has a button.
@@ -91,12 +104,5 @@ export function withUnreadJobFlag<
 >(refusal: Refusal): Refusal {
   const { message, unreadJobs: jobs = [] } = refusal;
   if (jobs.length === 0) return refusal;
-  const flags = jobs.map((job) => `${ACCEPT_UNREAD_JOB} ${job}`).join(' ');
-  return {
-    ...refusal,
-    message:
-      `${message} Once Bulk Data Load Jobs in the org's Setup says ` +
-      `${jobs.length > 1 ? 'they have' : 'it has'} ended, ${flags} says so to every command of ` +
-      'this machine.',
-  };
+  return { ...refusal, message: `${message} ${endedJobsWords(jobs, unreadJobFlags(jobs))}` };
 }

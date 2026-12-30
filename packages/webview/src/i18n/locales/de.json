@@ -11517,7 +11517,8 @@
         "read": "Beendet: Org erneut lesen",
         "rewind": "Beendet: erneut zurücksetzen",
         "undo": "Beendet: erneut rückgängig machen",
-        "restore": "Beendet: erneut wiederherstellen"
+        "restore": "Beendet: erneut wiederherstellen",
+        "removal": "Beendet: Entfernung erneut starten"
       }
     },
     "inFlightUnread": {

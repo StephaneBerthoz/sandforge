@@ -24,6 +24,8 @@ export interface BringBackCounts {
   underway?: number;
   /** When to ask again for `underway`, when that can be told. */
   retryAt?: string;
+  /** The jobs of `underway` the org cannot be asked about, by their ids. Absent when none. */
+  unreadJobs?: string[];
 }
 
 /**

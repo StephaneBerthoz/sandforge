@@ -11517,7 +11517,8 @@
         "read": "Ended: read the org again",
         "rewind": "Ended: rewind again",
         "undo": "Ended: undo again",
-        "restore": "Ended: restore again"
+        "restore": "Ended: restore again",
+        "removal": "Ended: run the removal again"
       }
     },
     "inFlightUnread": {

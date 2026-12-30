@@ -108,11 +108,13 @@ export function acceptedJobArgsOf(args: readonly string[]): AcceptedJobArgs {
  * job (exit 2).
  *
  * @param fromFile - Whether the run is taken back from its file.
+ * @param own - Of a Sync run, its jobs that deleted records or wrote them over (`ownJobsOpen`).
  */
 export function refuseJobsNotNamed(
   accepted: readonly string[] | undefined,
   run: Pick<SyncRunKept, 'jobs'>,
   fromFile: boolean,
+  own: readonly string[] = [],
 ): void {
   if (!accepted?.length) return;
   if (!fromFile) {
@@ -121,7 +123,8 @@ export function refuseJobsNotNamed(
         "none. Give the run's file, or its run id.",
     );
   }
-  const named = (run.jobs ?? []).flatMap((call) => (call.job !== undefined ? [call.job] : []));
+  const created = (run.jobs ?? []).flatMap((call) => (call.job !== undefined ? [call.job] : []));
+  const named = [...created, ...own];
   const unknown = accepted.filter((job) => !named.includes(job));
   if (unknown.length > 0) {
     badLine(

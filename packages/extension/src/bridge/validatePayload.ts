@@ -661,6 +661,8 @@ export const syncEarlierCopiesPayloadSchema = z.object({
   objects: z.array(sfApiNameSchema).max(MAX_OBJECTS_PER_REQUEST),
   configId: opaqueIdSchema.optional(),
 });
+/** Bulk API jobs the org cannot be asked about, which a person says have ended. */
+const acceptUnreadJobsSchema = z.array(z.string().regex(BULK_JOB_ID)).min(1).max(100);
 export const syncRemovePayloadSchema = z.object({
   runId: opaqueIdSchema,
   includeChanged: z.boolean().optional(),
@@ -670,6 +672,7 @@ export const syncRemovePayloadSchema = z.object({
   again: z.boolean().optional(),
   // Mute the target's automation for the run, through its own bypass.
   muteAutomation: z.boolean().optional(),
+  acceptUnreadJobs: acceptUnreadJobsSchema.optional(),
   ...sweepClassesShape,
 });
 // What a sweep asked with a Sync run's removal would take: the run, named as for its removal.
@@ -1093,8 +1096,6 @@ const dataOpsWriteAccordShape = {
   // Of a masking: it goes on beside another of the org under way in another program.
   acceptOtherMasking: z.boolean().optional(),
 };
-/** Bulk API jobs the org cannot be asked about, which a person says have ended. */
-const acceptUnreadJobsSchema = z.array(z.string().regex(BULK_JOB_ID)).min(1).max(100);
 /** Asked from the DataOps page, whose refusals name its confirmation and boxes, not flags. */
 const dataOpsAskedFromShape = { fromPage: z.literal(true).optional() };
 export const dataOpsRollbackPayloadSchema = z.object({

@@ -11517,7 +11517,8 @@
         "read": "Ya terminó: leer la org de nuevo",
         "rewind": "Ya terminó: retroceder de nuevo",
         "undo": "Ya terminó: deshacer de nuevo",
-        "restore": "Ya terminó: restaurar de nuevo"
+        "restore": "Ya terminó: restaurar de nuevo",
+        "removal": "Ya terminó: repetir la retirada"
       }
     },
     "inFlightUnread": {

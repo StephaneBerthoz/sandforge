@@ -420,6 +420,12 @@ export interface SyncRemoveRequest extends BaseMessage {
      */
     muteAutomation?: boolean;
     /**
+     * Bulk API jobs of the run the org cannot be asked about
+     * (`SyncUndeleteObjectResult.unreadJobs`), which the person read in its
+     * Setup have ended: the removal waits for them no more.
+     */
+    acceptUnreadJobs?: string[];
+    /**
      * With `sweep`, take too what the sweep lists as made late — tied to the
      * run, created a minute to fifteen minutes after its record, or by the
      * org's Automated Process user (`ForgeSweepListing.late`): kept otherwise.

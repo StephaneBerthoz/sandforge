@@ -171,6 +171,14 @@ export function unreadJobsOf(running: readonly CallStillRunning[]): { unreadJobs
   return jobs.length > 0 ? { unreadJobs: jobs } : {};
 }
 
+/** The jobs a person's word settles among what is counted of several objects; no key when there is none. */
+export function unreadJobsAmong(counted: ReadonlyArray<Pick<UnderwayCount, 'unreadJobs'>>): {
+  unreadJobs?: string[];
+} {
+  const jobs = [...new Set(counted.flatMap(({ unreadJobs }) => unreadJobs ?? []))];
+  return jobs.length > 0 ? { unreadJobs: jobs } : {};
+}
+
 /** What a read of the calls no line answers found. */
 export interface UnansweredRead {
   /** Those the org may still be running, in the order given. */
@@ -350,12 +358,23 @@ export async function readUnansweredCalls(
   };
 }
 
+/** What is said of the records of an object the org may still be running a call over. */
+export interface UnderwayCount {
+  underway?: number;
+  retryAt?: string;
+  /** Of those calls, the jobs a person's word settles: see {@link CallStillRunning.unreadJob}. */
+  unreadJobs?: string[];
+}
+
 /** One more record of an object the org may still be running a call over, in what is said of it. */
 export function countUnderway(
-  result: { underway?: number; retryAt?: string },
-  { retryAt }: Pick<CallStillRunning, 'retryAt'>,
+  result: UnderwayCount,
+  { retryAt, unreadJob }: Pick<CallStillRunning, 'retryAt' | 'unreadJob'>,
 ): void {
   result.underway = (result.underway ?? 0) + 1;
+  if (unreadJob !== undefined && !result.unreadJobs?.includes(unreadJob)) {
+    result.unreadJobs = [...(result.unreadJobs ?? []), unreadJob];
+  }
   if (retryAt !== undefined && !(Date.parse(retryAt) <= Date.parse(result.retryAt ?? ''))) {
     result.retryAt = retryAt;
   }
@@ -376,13 +395,27 @@ export function callOfRecord(
 export function underwayOf(
   ids: readonly string[],
   running: ReadonlyMap<string, CallStillRunning>,
-): { underway?: number; retryAt?: string } {
-  const counted: { underway?: number; retryAt?: string } = {};
+): UnderwayCount {
+  const counted: UnderwayCount = {};
   for (const id of ids) {
     const one = running.get(id.slice(0, 15));
     if (one) countUnderway(counted, one);
   }
   return counted;
+}
+
+/**
+ * The Bulk API jobs no line of the run's file answers that deleted records,
+ * or wrote them over: a removal reads each, and leaves what one still runs
+ * over to the next.
+ */
+export function ownJobsOpen(
+  run: Partial<Record<'deletesOpen' | 'overwritesOpen' | 'updatesOpen', readonly UnansweredCall[]>>,
+): string[] {
+  const calls = [run.deletesOpen, run.overwritesOpen, run.updatesOpen].flatMap(
+    (some) => some ?? [],
+  );
+  return [...new Set(calls.flatMap(({ job }) => job ?? []))];
 }
 
 /**

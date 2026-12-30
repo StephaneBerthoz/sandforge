@@ -1137,6 +1137,13 @@ export interface SyncUndeleteObjectResult {
    * running.
    */
   retryAt?: ISODateString;
+  /**
+   * Of the calls of {@link underway}, the Bulk API jobs the org cannot be
+   * asked about, by their ids: a person who reads in its Setup that they have
+   * ended says so, and the next removal waits for them no more. Absent when
+   * none.
+   */
+  unreadJobs?: string[];
   /** Records a stop kept the removal from reaching. Absent when none. */
   notReached?: number;
   /**
@@ -1240,6 +1247,13 @@ export interface SyncRestoreObjectResult {
    * running.
    */
   retryAt?: ISODateString;
+  /**
+   * Of the calls of {@link underway}, the Bulk API jobs the org cannot be
+   * asked about, by their ids: a person who reads in its Setup that they have
+   * ended says so, and the next removal waits for them no more. Absent when
+   * none.
+   */
+  unreadJobs?: string[];
   /** Records a stop kept the removal from reaching. Absent when none. */
   notReached?: number;
   /**

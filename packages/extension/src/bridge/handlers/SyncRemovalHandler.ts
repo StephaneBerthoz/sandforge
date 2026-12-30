@@ -87,6 +87,7 @@ import {
   type SyncRunKept,
   type SyncRunOverwritten,
 } from '../../modules/sync/SyncRunCreations.js';
+import { settleUnreadJobs } from '../../modules/sync/settledJobs.js';
 import { heldBeforeTheRun, removeSyncRun } from '../../modules/sync/SyncRunRemoval.js';
 import {
   bringBackSteps,
@@ -1428,6 +1429,7 @@ export class SyncRemovalHandler implements DomainHandler {
           sweepUntied: parsed.sweep === true && parsed.sweepUntied === true,
           again,
           muteAutomation: parsed.muteAutomation === true,
+          ...(parsed.acceptUnreadJobs ? { acceptUnreadJobs: parsed.acceptUnreadJobs } : {}),
         },
         pending,
       );
@@ -1452,6 +1454,8 @@ export class SyncRemovalHandler implements DomainHandler {
       sweepUntied?: boolean;
       again: boolean;
       muteAutomation?: boolean;
+      /** Jobs of the run the org cannot be asked about, which the person says have ended. */
+      acceptUnreadJobs?: readonly string[];
     },
     pending: PendingStart | undefined,
   ): Promise<void> {
@@ -1545,6 +1549,7 @@ export class SyncRemovalHandler implements DomainHandler {
 
     try {
       const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
+      await settleUnreadJobs(asked.acceptUnreadJobs, jsforceBulk(conn));
       const dates = datesIn(orgId, run.runId);
       // What the sweep is told is read before the removal writes anything:
       // the records a run that created nothing wrote over tell the user it

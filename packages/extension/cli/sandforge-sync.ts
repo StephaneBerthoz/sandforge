@@ -122,6 +122,7 @@ import {
   runGoingOnRefusal,
   syncRunLockIn,
 } from '../src/modules/sync/syncRunLock.js';
+import { ownJobsOpen, unreadJobsAmong } from '../src/modules/sync/unansweredCalls.js';
 import {
   alreadyLinkedLines,
   alreadyLinkedNotCounted,
@@ -249,6 +250,7 @@ import {
   restoredLines,
   type ConfigurationTold,
 } from './syncRemovalLines.js';
+import { settleOwnJobs, unreadJobsLines } from './removal/ownJobsUnread.js';
 import { undeletedLines } from './removal/undeletedLines.js';
 import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
 import { ownOptionWords, relayTakes } from './relayWords.js';
@@ -807,7 +809,10 @@ ${CHANGED_RULE_HELP}
                          asked about, at the removal once --sweep-list showed
                          nothing of it, never with --sweep-list; refused
                          (UNREAD_JOB_NOT_ENDED, exit 1) before the time it is
-                         priced to end. Repeated for each job.
+                         priced to end. Of a job that deleted records of the
+                         target, or wrote them over, which "unreadJobs" of
+                         --json names: brings back or gives back, that time,
+                         what waited for it. Repeated for each job.
 ${ACCEPT_UNREAD_CALL_HELP}${REMOVAL_STAGING_HELP}  --json                 print the removal as JSON; refused before its first
                          write, "refused": {"code", "message"}, the code its
                          line names: refused (CODE): ... — a production org
@@ -4104,7 +4109,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     }
   }
   let run = subject.run;
-  refuseUnnamed(args, run, subject.runs !== undefined);
+  refuseUnnamed(args, run, subject.runs !== undefined, ownJobsOpen(run));
   /** The Bulk API jobs no line of the run's file answered, as read back. */
   let jobs: Awaited<ReturnType<typeof readJobs>>['jobs'] = [];
   // A run with no end whose process is alive is still being written — by a
@@ -4181,6 +4186,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     mutedAutomation?: MutedAutomation,
     userNames?: Record<string, string>,
   ) => {
+    const waited = unreadJobsAmong([...(undeleted ?? []), ...(restored ?? [])]);
     if (args.json) {
       process.stdout.write(
         `${JSON.stringify(
@@ -4192,6 +4198,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             includeChanged: args.includeChanged,
             ...inFlightCallJson(call),
             ...jobsJson(jobs),
+            ...waited,
             apiRequests: { sent: requestsSent() },
             result: {
               status,
@@ -4211,7 +4218,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
           2,
         )}\n`,
       );
-      for (const line of automationHeldLines(objects, args)) say(line);
+      for (const line of [...automationHeldLines(objects, args), ...unreadJobsLines(waited)]) {
+        say(line);
+      }
       return;
     }
     // The sweep ran first, before the run's records went, and what the run
@@ -4221,6 +4230,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     for (const line of automationHeldLines(objects, args)) say(line);
     for (const line of undeleted ? undeletedLines(undeleted) : []) say(line);
     for (const line of restored ? restoredLines(restored, userNames) : []) say(line);
+    for (const line of unreadJobsLines(waited)) say(line);
     for (const line of configurationToldLines(subject.configId, told)) say(line);
     say(`\ndone in ${elapsedSince(t0)}ms`);
   };
@@ -4324,6 +4334,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // REST call, whose records the org gave no id of before the run stopped.
   if (call && !call.settled) say(inFlightCallLine(call, args.target));
   const plan = syncRemovalPlan(run);
+
+  await settleOwnJobs(run, args.acceptUnreadJobs, conn);
 
   if (args.sweepList) {
     const { listing } = await listed();

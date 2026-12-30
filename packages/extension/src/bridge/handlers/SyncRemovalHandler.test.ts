@@ -29,6 +29,7 @@ import { nodeSeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
 import { removeSyncRun } from '../../modules/sync/SyncRunRemoval.js';
 import { MOVED_DATES_FOLDER } from '../../modules/forge/movedDates.js';
 import { storageWrittenDirOf } from '../../modules/forge/storageWritten.js';
+import { JOBS_SETTLED_FOLDER } from '../../modules/sync/settledJobs.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
@@ -1313,6 +1314,60 @@ describe('SyncRemovalHandler', () => {
         level: 'warning',
         message: expect.stringContaining('Which Contact records came back') as string,
         params: { object: 'Contact', why: 'QUERY_TIMEOUT' },
+      });
+    });
+
+    it('leaves what a job the org cannot be asked about may still delete, naming it, and brings it back at the word that it has ended', async () => {
+      const JOB = '750000000000001AAA';
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 30 * 60_000 });
+      const recorder = creations.recorder({
+        runId: 'run-killed',
+        configId: 'cfg-1',
+        configName: 'Accounts',
+        sourceOrgId: 'org-source',
+        targetOrgId: TARGET,
+      });
+      recorder.toDelete?.('Contact', [C1, C2]);
+      await recorder.deleting?.('Contact', [C1, C2]);
+      await recorder.deleteOpened?.('Contact', JOB);
+      vi.useRealTimers();
+      // A run a closed window stopped: no process writes it.
+      const file = creations.pathOf('run-killed');
+      fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/,"writer":\{[^}]*\}/, ''));
+      const bulk2 = {
+        job: () => ({
+          check: () => Promise.reject(new Error('INSUFFICIENT_ACCESS: not your job')),
+          abort: async () => undefined,
+          getSuccessfulResults: async () => [],
+        }),
+      };
+      Object.assign(org, { ingestJobs: { bulk2 } });
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        soap: { undelete: (ids: string[]) => org.undelete(ids) },
+        bulk2,
+      } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>);
+
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+
+      expect(errors()).toEqual([]);
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        undeleted: [{ objectApiName: 'Contact', undeleted: 0, underway: 2, unreadJobs: [JOB] }],
+      });
+
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      await handler.handle(
+        buildMsg('sync:remove', { runId: 'run-killed', acceptUnreadJobs: [JOB] }),
+      );
+
+      expect(errors()).toEqual([]);
+      expect(answer()).toMatchObject({
+        status: 'success',
+        undeleted: [{ objectApiName: 'Contact', undeleted: 2 }],
+      });
+      fs.rmSync(path.join(path.dirname(storageWrittenDirOf()), JOBS_SETTLED_FOLDER), {
+        recursive: true,
+        force: true,
       });
     });
 

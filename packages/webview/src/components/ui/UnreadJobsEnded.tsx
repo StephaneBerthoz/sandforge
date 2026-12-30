@@ -3,18 +3,22 @@ import { useTranslation } from 'react-i18next';
 import { Button } from './Button';
 
 /** What the page goes on with once the person has said the jobs ended. */
-export type UnreadJobsAct = 'read' | 'rewind' | 'undo' | 'restore';
+export type UnreadJobsAct = 'read' | 'rewind' | 'undo' | 'restore' | 'removal';
 
 const ACT_KEYS: Readonly<Record<UnreadJobsAct, string>> = {
   read: 'errors.unreadJobs.ended.read',
   rewind: 'errors.unreadJobs.ended.rewind',
   undo: 'errors.unreadJobs.ended.undo',
   restore: 'errors.unreadJobs.ended.restore',
+  removal: 'errors.unreadJobs.ended.removal',
 };
 
 /** Props for {@link UnreadJobsEnded}. */
 export interface UnreadJobsEndedProps {
-  /** The jobs a refusal waits for that the org cannot be asked about (`unreadJobs`), as the host sent them. */
+  /**
+   * The jobs a refusal, or a removal's answer, waits for that the org cannot
+   * be asked about (`unreadJobs`), as the host sent them.
+   */
   jobs: unknown;
   /** The org, as the page names it. */
   orgName: string;
@@ -24,8 +28,8 @@ export interface UnreadJobsEndedProps {
 }
 
 /**
- * Under a rewind, an undo or a restore refused for the Bulk API jobs another
- * run left without an answer, those the org would not let be read: where to
+ * Under a rewind, an undo, a restore or a removal that waits for the Bulk API
+ * jobs a run left without an answer, those the org would not let be read: where to
  * look them up in its Setup, and the button that says they have ended. Such a
  * refusal held for the seven days the org keeps a job, with nothing to do
  * about it. Nothing for a refusal that names none: what it waits for ends by

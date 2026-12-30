@@ -51,6 +51,8 @@ import {
   callOfRecord,
   runCallsNow,
   underwayOf,
+  unreadJobsOf,
+  type UnderwayCount,
   type RunCallsNow,
 } from '../../src/modules/sync/unansweredCalls.js';
 import {
@@ -82,6 +84,7 @@ import { bringBackCounts, bringBackLines, type BringBackCounts } from './bringBa
 import { givenBackHere } from './givenBackHere.js';
 import { keptAsChangedWords } from './keptWords.js';
 import { lessWhatIsInBin } from './deletesInBin.js';
+import { unreadJobsLines } from './ownJobsUnread.js';
 import { callsUnderwayNotes, overwritesUnderwayWords } from './undeletedLines.js';
 import { namedIn, redatedByAutomationLines } from './redatedByAutomation.js';
 import {
@@ -160,7 +163,8 @@ export interface RunRemovalPreview {
  */
 export type GiveBackObject = { objectApiName: string; upTo: number } & Partial<
   Omit<GivenBackPreview, 'objectApiName' | 'planned'>
-> & { underway?: number; retryAt?: string };
+> &
+  UnderwayCount;
 
 /** What was read of an object none of whose records was. */
 const NONE_READ: Omit<GivenBackPreview, 'objectApiName' | 'planned'> = {
@@ -215,6 +219,8 @@ export function removalPreviewJson(answer: {
   sweepListing?: ForgeSweepListing;
   /** The REST call the run stopped during, whose records its file does not name. */
   inFlightCall?: InFlightCall;
+  /** The jobs the removal would wait for that the org cannot be asked about, by their ids. */
+  unreadJobs?: string[];
 }): string {
   return `${JSON.stringify(
     {
@@ -224,6 +230,7 @@ export function removalPreviewJson(answer: {
       target: answer.target,
       includeChanged: answer.includeChanged,
       ...inFlightCallJson(answer.inFlightCall),
+      ...(answer.unreadJobs ? { unreadJobs: answer.unreadJobs } : {}),
       preview: answer.preview,
       ...(answer.sweepListing ? { sweepListing: answer.sweepListing } : {}),
       refusals: answer.refusals.map(({ message }) => message),
@@ -476,6 +483,8 @@ export async function previewRemoval(
   const back = command.back;
   /** The calls of the run the org may still be running, once it was asked. */
   let calls: CallsLeft = { deleting: [], overwriting: [] };
+  /** Of these, the jobs a person's word settles. */
+  const waited = () => unreadJobsOf([...calls.deleting, ...calls.overwriting]);
   /** Whether the removal gives back or brings back anything before it deletes. */
   const backLeft = (back?.giveBack.length ?? 0) > 0 || (back?.bringBack.length ?? 0) > 0;
   const notes: string[] = [];
@@ -528,6 +537,7 @@ export async function previewRemoval(
           sent: requestsSent(),
           ...(sweepListing ? { sweepListing } : {}),
           ...(call ? { inFlightCall: call } : {}),
+          ...waited(),
         }),
       );
       return;
@@ -606,7 +616,7 @@ export async function previewRemoval(
   const now = await runCallsNow(run, reading, { leaveOpen: true });
   const { deleting, overwriting } = callsLeft(run, now);
   calls = { deleting: await lessWhatIsInBin(reading, deleting), overwriting };
-  notes.push(...callsUnderwayNotes(calls));
+  notes.push(...callsUnderwayNotes(calls), ...unreadJobsLines(waited()));
   const beingWritten = callOfRecord(calls.overwriting);
   // With --sweep, what it would take, found and listed as the removal's own
   // finds it before its first delete; nothing is deleted. What it takes holds
