@@ -9,8 +9,6 @@ import { keyForKind, keylessKindReason } from '../../modules/sync/accountKindKey
 import { withDirectRelations } from '../../modules/sync/directRelations.js';
 import { parentNotHeldMessage } from '../../modules/sync/matchKeyParents.js';
 import { matchKeyNotFoundMessage, resolveMatchKeys } from '../../modules/sync/syncMatchKeys.js';
-import { CHANGED_SINCE_SENT } from '../connection/sentAgain.js';
-import { mayHaveBeenWrittenWords } from './brokenCall.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 
 /** The keys the panel says a line by. */
@@ -427,24 +425,6 @@ describe('what a result says of the records it did not send, as the panel is tol
       'purge.notReadBack',
     ],
     ['Execution failed for Contact', 'stopped.object'],
-    [mayHaveBeenWrittenWords('socket hang up', true), 'answer.doneOrNot'],
-    [
-      `${CHANGED_SINCE_SENT}: This record was changed in the org while the connection was down: it ` +
-        'was left as it is. Set there what the run was to give it, if it still lacks it.',
-      'answer.changedMeanwhile',
-    ],
-    [
-      'ALL_OR_NONE_OPERATION_ROLLED_BACK: Not sent: another row of its call was not.',
-      'answer.notSentWithAnother',
-    ],
-    [
-      'The target did not say whether it is still empty (socket hang up): it was not set, which could have written over what someone set since.',
-      'forge.lookup.stillEmptyUnsaid',
-    ],
-    [
-      'Set to another record since the run left it empty: left as it is.',
-      'forge.lookup.setByOthers',
-    ],
   ])('words: %s', (line, key) => {
     expect(said(line)).toEqual([key]);
   });

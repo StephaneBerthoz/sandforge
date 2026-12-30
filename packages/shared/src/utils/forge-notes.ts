@@ -772,15 +772,6 @@ const CALL_SENTENCES: readonly Wording[] = [
     'The run was cancelled before they were filled in: they stay empty.',
   ),
   wording(
-    'runNotes.forge.lookup.setByOthers',
-    'Set to another record since the run left it empty: left as it is.',
-  ),
-  wording(
-    'runNotes.forge.lookup.stillEmptyUnsaid',
-    'The target did not say whether it is still empty ({{why}}): it was not set, which could ' +
-      'have written over what someone set since.',
-  ),
-  wording(
     'runNotes.forge.lookup.untold',
     'The target did not say which lookups the run retried left empty ({{why}}): none of these ' +
       'was filled in. Retry once it answers.',

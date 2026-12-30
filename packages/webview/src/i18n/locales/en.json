@@ -11286,8 +11286,6 @@
         "jobLost": "The target may hold any of these lookups: they are counted as left empty.",
         "jobUnsaid": "The Bulk API job may have written this update without saying so.",
         "cancelled": "The run was cancelled before they were filled in: they stay empty.",
-        "setByOthers": "Set to another record since the run left it empty: left as it is.",
-        "stillEmptyUnsaid": "The target did not say whether it is still empty ({{why}}): it was not set, which could have written over what someone set since.",
         "untold": "The target did not say which lookups the run retried left empty ({{why}}): none of these was filled in. Retry once it answers.",
         "retryFillsIn": "Left empty by the run retried on records it wrote: a retry updates those records to fill them in.",
         "nothingSays": "Empty in the target, or not read there, on records a run no longer in the history wrote, or that the target held before: nothing says which, and the retry fills in none. Set in the target those the clone was to fill in.",
@@ -11560,9 +11558,6 @@
     "answer": {
       "none": "The org gave no answer for it.",
       "noneOfTheJob": "The Bulk API job returned no result for this record.",
-      "doneOrNot": "The call was sent and its answer never came back: whether the org changed or deleted this record is unknown. Run this again once the org answers: doing it twice does no more than once.",
-      "changedMeanwhile": "This record was changed in the org while the connection was down: it was left as it is. Set there what the run was to give it, if it still lacks it.",
-      "notSentWithAnother": "Not sent: another row of its call was not.",
       "notProcessed": "The Bulk API job did not process this record."
     },
     "connection": {

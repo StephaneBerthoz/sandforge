@@ -11286,8 +11286,6 @@
         "jobLost": "El destino puede tener algunas de estas búsquedas: se cuentan como dejadas vacías.",
         "jobUnsaid": "El trabajo de Bulk API puede haber escrito esta actualización sin decirlo.",
         "cancelled": "La ejecución se canceló antes de rellenarlas: siguen vacías.",
-        "setByOthers": "Rellenada con otro registro desde que la ejecución la dejó vacía: se deja como está.",
-        "stillEmptyUnsaid": "El destino no dijo si sigue vacía ({{why}}): no se rellenó, porque podría haber sobrescrito lo que alguien puso desde entonces.",
         "untold": "El destino no dijo qué búsquedas dejó vacías la ejecución reintentada ({{why}}): no se rellenó ninguna de estas. Reinténtelo cuando responda.",
         "retryFillsIn": "La ejecución reintentada las dejó vacías en registros que escribió: un reintento actualiza esos registros para rellenarlas.",
         "nothingSays": "Vacías en el destino, o no leídas allí, en registros que escribió una ejecución que ya no está en el historial, o que el destino tenía antes: nada dice cuáles, y el reintento no rellena ninguna. Rellene en el destino las que el clon debía rellenar.",
@@ -11560,9 +11558,6 @@
     "answer": {
       "none": "La org no respondió por este registro.",
       "noneOfTheJob": "El trabajo de Bulk API no devolvió ningún resultado para este registro.",
-      "doneOrNot": "La llamada se envió y su respuesta nunca llegó: no se sabe si la org modificó o eliminó este registro. Repítalo cuando la org responda: hacerlo dos veces no hace más que una.",
-      "changedMeanwhile": "Este registro se modificó en la org mientras la conexión estaba cortada: se dejó como está. Ponga en él lo que la ejecución debía darle, si aún le falta.",
-      "notSentWithAnother": "No enviado: otra fila de su llamada no se envió.",
       "notProcessed": "El trabajo de Bulk API no procesó este registro."
     },
     "connection": {
