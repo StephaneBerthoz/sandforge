@@ -33,12 +33,14 @@ async function keep(
     source = 'SRC',
     sourceId,
     target = TARGET,
-  }: Partial<Record<'source' | 'sourceId' | 'target', string>> = {},
+    answered,
+  }: Partial<Record<'source' | 'sourceId' | 'target' | 'answered', string>> = {},
 ): Promise<void> {
   const journals = nodeRunJournal(dir);
   await journals.begin(id, target, new Date(startedAt), {
     sourceOrgId: source,
     ...(sourceId === undefined ? {} : { sourceSalesforceOrgId: sourceId }),
+    ...(answered === undefined ? {} : { targetSalesforceOrgId: answered }),
     fingerprint: 'a'.repeat(64),
   });
   const store = journals.open(id);
@@ -86,6 +88,17 @@ describe('clonesBetween', () => {
 
     expect(await found()).toEqual(['2026-12-01T10:00:00.000Z']);
     expect(await found({ ...PAIR, sourceId: undefined })).toEqual(['2026-12-02T10:00:00.000Z']);
+  });
+
+  it('knows a target by the Id it answered with, not the one the panel registered it with', async () => {
+    const REGISTERED = '00D000000000008AAA';
+    const now = { target: REGISTERED, answered: TARGET };
+    await keep('refreshed-since', '2026-12-01T10:00:00.000Z', now);
+    // Of the org that sandbox was, which kept the Id for its name.
+    const before = { target: TARGET, answered: REGISTERED };
+    await keep('of-before', '2026-12-02T10:00:00.000Z', before);
+
+    expect(await found()).toEqual(['2026-12-01T10:00:00.000Z']);
   });
 });
 

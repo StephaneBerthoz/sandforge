@@ -266,4 +266,30 @@ describe('AutopilotHandler, a second run between the same two orgs', () => {
       }),
     ]);
   });
+
+  it('names the org a sandbox refreshed since it was registered answers as, and still finds the runs kept before', async () => {
+    await run('first');
+    // The same runs, their target seen to answer with another Id since: the
+    // file of the first names the registered one alone.
+    deps.sandboxRefreshes = {
+      organizationIdOf: (id: string) => (id === 'tgt' ? '00D000000000009AAA' : undefined),
+      refreshesOf: () => [],
+    } as unknown as HandlerDeps['sandboxRefreshes'];
+
+    expect(await run('second')).toMatchObject({
+      earlierCopies: { takeBack: expect.stringContaining('run-first.ndjson') },
+    });
+    const kept = await autopilotRuns(dir).get('run-second');
+    expect(kept).toMatchObject({
+      sourceOrgId: ORGS['src']!.orgId,
+      targetOrgId: 'tgt',
+      targetAlias: 'My DEV',
+      targetOrganizationId: '00D000000000009AAA',
+    });
+    // And the run that names it is found by the one after it.
+    held = new Set([...held].slice(3));
+    expect(await run('third')).toMatchObject({
+      earlierCopies: { takeBack: expect.stringContaining('run-second.ndjson') },
+    });
+  });
 });

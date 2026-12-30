@@ -441,7 +441,9 @@ describe('sandforge-sync --remove, the job of a run of the page, its target name
   // target, the org's Organization Id, and no targetOrganizationId: the
   // command the card gives for a job, by the org's alias, was refused for it
   // (exit 2, "give --target 00D…"), and the job had no way out.
-  const pageRun = async (): Promise<string> => {
+  const pageRun = async (
+    target: { targetOrgId: string; targetOrganizationId?: string } = { targetOrgId: ORG_ID },
+  ): Promise<string> => {
     // Sent ten minutes ago: past the time the job is priced to end.
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 10 * 60_000 });
     try {
@@ -450,7 +452,7 @@ describe('sandforge-sync --remove, the job of a run of the page, its target name
         configId: 'cfg-1',
         configName: 'Contacts',
         sourceOrgId: 'org-source',
-        targetOrgId: ORG_ID,
+        ...target,
       });
       recorder.sending?.('Contact', 300);
       recorder.sending?.('Contact', 300, { job: JOB });
@@ -486,7 +488,17 @@ describe('sandforge-sync --remove, the job of a run of the page, its target name
     });
   });
 
-  it('refuses, once typed, an alias of another org, deleting nothing', async () => {
+  it('takes a run into a sandbox refreshed since it was registered by the Id its file says the org answered with', async () => {
+    const file = await pageRun({ targetOrgId: '00D000000000008AAA', targetOrganizationId: ORG_ID });
+
+    await main(
+      argv('--remove', file, '--target', 'DEV-SANDBOX', '--accept-unread-job', JOB, '--json'),
+    );
+
+    expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success' } });
+  });
+
+  it('refuses, once typed, an alias of another org, deleting nothing, and names the page of a run of the panel', async () => {
     const file = await pageRun();
     const other = '00D000000000009AAA';
     vi.mocked(makeConn).mockReturnValue({
@@ -504,6 +516,10 @@ describe('sandforge-sync --remove, the job of a run of the page, its target name
     ).rejects.toThrow('exit 1');
 
     expect(stderr + stdout).toContain(`OTHER is not the org the run wrote to (${ORG_ID})`);
+    expect(stderr).toContain(
+      'if OTHER is that sandbox, refreshed before the run, delete what the run created on the ' +
+        "Sync page's History tab.",
+    );
     expect(readFileSync(file, 'utf8')).not.toContain('"settledBy"');
   });
 });

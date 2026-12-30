@@ -285,6 +285,34 @@ describe('sandforge-seed --verify', () => {
     expect(stdout.join('')).toContain('verification: VERIFIED');
   });
 
+  it('verifies a run of the page into a sandbox refreshed since it was registered, and names the page for one whose file has the registered Id alone', async () => {
+    const REGISTERED = '00D000000000008AAA';
+    mkdirSync(join(dir, 'seed-runs'), { recursive: true });
+    const kept = (runId: string, targetOrganizationId?: string): void =>
+      writeFileSync(
+        join(dir, 'seed-runs', `${runId}.ndjson`),
+        runFileLines(runId, {
+          targetAlias: undefined,
+          targetOrgId: REGISTERED,
+          targetOrganizationId,
+        }),
+        'utf8',
+      );
+    kept('seed-now', TARGET_ORG);
+    expect(await run(['--verify', 'seed-now', '--target', 'TGT'])).toBeUndefined();
+    expect(stdout.join('')).toContain('verification: VERIFIED');
+
+    kept('seed-before');
+    expect(await run(['--verify', 'seed-before', '--target', 'TGT'])).toBe(1);
+    expect(stderr.join('')).toContain(
+      `refused (OTHER_ORG): TGT is not the org the run wrote to (${REGISTERED}), and what it ` +
+        'wrote is verified in that org only. Nothing of the run was read. The panel made this ' +
+        'run, and its file names the org by the Id it was registered with: if TGT is that ' +
+        'sandbox, refreshed before the run, verify the run under History on the Seed page.',
+    );
+    expect(verifierCalls).toHaveLength(1);
+  });
+
   it('exits 3 on a partial verdict and 4 on an unstable one', async () => {
     const path = file(runSummary());
     verifierAnswer = verification({ verdict: 'partial' });

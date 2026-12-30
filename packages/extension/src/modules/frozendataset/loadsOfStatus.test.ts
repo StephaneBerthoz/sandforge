@@ -137,6 +137,27 @@ describe('loadsOfStatus', () => {
     ]);
   });
 
+  it('tells the loads a key holds of the orgs its reader knows them by', async () => {
+    const dir = makeSas();
+    await loaded(dir, 'org-now');
+    killed(dir, 'org-now', [ACCOUNT_CREATED]);
+    await loaded(dir, 'org-before');
+    const asked: string[] = [];
+
+    const { loadRecords, loadsCutShort, since } = await loadsOfStatus(
+      dir,
+      guard,
+      200,
+      { load: (orgId) => (asked.push(orgId), false) },
+      (key) => (key === 'org-now' ? ['org-registered'] : []),
+    );
+
+    expect(loadRecords.map((load) => load.orgId)).toEqual(['org-registered']);
+    expect(loadsCutShort.map((load) => load.orgId)).toEqual(['org-registered']);
+    expect(asked).toEqual(['org-registered']);
+    expect(since('org-registered', FIRST_ENDED)).toEqual({ loadedSince: KILLED });
+  });
+
   it('names it no more once a removal took it back', async () => {
     const dir = makeSas();
     killed(dir, 'org-cut', [ACCOUNT_CREATED]);

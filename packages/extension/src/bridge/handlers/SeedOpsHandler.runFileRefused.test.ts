@@ -95,7 +95,11 @@ function runsOnADiskRefusing(refused: string): SeedRunCreations {
 }
 
 /** Runs the seed through the handler on that disk; `onCreate` is told of each create call. */
-async function seeded(refused: string, onCreate?: (registry: BackgroundOperationRegistry) => void) {
+async function seeded(
+  refused: string,
+  onCreate?: (registry: BackgroundOperationRegistry) => void,
+  orgs: Partial<Pick<HandlerDeps, 'orgManager' | 'sandboxRefreshes'>> = {},
+) {
   const registry = new BackgroundOperationRegistry();
   const created: string[] = [];
   const page = (records: unknown[]) => ({ done: true, totalSize: records.length, records });
@@ -146,12 +150,15 @@ async function seeded(refused: string, onCreate?: (registry: BackgroundOperation
       seedOrchestrator: (seedDeps: SeedOrchestratorDependencies) => new SeedOrchestrator(seedDeps),
     },
     nextId: () => String(++idCounter),
+    ...orgs,
   } as unknown as HandlerDeps;
   const handler = new SeedOpsHandler(deps);
   handler.setRegistry(registry);
   const tracker = new LiveOperationTracker();
   handler.setLiveOperationTracker(tracker);
-  handler.setRunCreations(runsOnADiskRefusing(refused));
+  const runs = runsOnADiskRefusing(refused);
+  const recorder = vi.spyOn(runs, 'recorder');
+  handler.setRunCreations(runs);
   await handler.handle(
     inboundRequest({
       id: OPERATION_ID,
@@ -185,6 +192,7 @@ async function seeded(refused: string, onCreate?: (registry: BackgroundOperation
     listed,
     live,
     ends,
+    started: recorder.mock.calls.map(([start]) => start),
   };
 }
 
@@ -237,5 +245,29 @@ describe('SeedOpsHandler — a seed its own file stopped', () => {
     expect(answer).not.toHaveProperty('stoppedByFile');
     expect(listed).toBe('aborted');
     expect(live?.status).toBe('cancelled');
+  });
+
+  it('names its org by the Id it answers with, beside the one it was registered with', async () => {
+    const orgManager = {
+      getOrg: () => ({ orgType: 'Sandbox', orgId: '00D000000000001AAA' }),
+    } as unknown as HandlerDeps['orgManager'];
+    const refreshed = {
+      organizationIdOf: () => '00D000000000002AAA',
+      refreshesOf: () => [],
+    } as unknown as HandlerDeps['sandboxRefreshes'];
+
+    const since = await seeded('"None"', undefined, { orgManager, sandboxRefreshes: refreshed });
+    expect(since.started).toEqual([
+      expect.objectContaining({
+        targetOrgId: 'org-1',
+        targetOrganizationId: '00D000000000002AAA',
+      }),
+    ]);
+
+    // One never seen refreshed answers with the Id it was registered with.
+    const never = await seeded('"None"', undefined, { orgManager });
+    expect(never.started).toEqual([
+      expect.objectContaining({ targetOrganizationId: '00D000000000001AAA' }),
+    ]);
   });
 });

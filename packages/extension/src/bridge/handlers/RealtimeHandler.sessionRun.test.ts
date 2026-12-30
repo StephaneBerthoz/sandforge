@@ -208,6 +208,8 @@ function setup(
     language?: string;
     /** The object the session watches and its fields; Lead when absent. */
     object?: { name: string; fields: DescribedField[] };
+    /** What says which orgs the session's two are; neither names an Organization Id when absent. */
+    orgs?: Partial<Pick<HandlerDeps, 'orgManager' | 'sandboxRefreshes'>>;
   } = {},
 ) {
   const broker = createMockBroker();
@@ -222,6 +224,7 @@ function setup(
     nextId: () => `ext-${++n}`,
     infraServices: { productionGuard: new ProductionGuard() },
     ...(options.language ? { say: sayIn(options.language) } : {}),
+    ...options.orgs,
   } as unknown as HandlerDeps;
   const transport = fakeTransport();
   const { name, fields } = options.object ?? { name: 'Lead', fields: LEAD_FIELDS };
@@ -375,6 +378,34 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     expect(access.identity).toHaveBeenCalledTimes(1);
     expect(access.identity).toHaveBeenCalledWith('org-target');
     expect((await runs.get(sessionId))?.runUserId).toBe(SESSION_USER);
+  });
+
+  it('names its orgs in its file by the Ids they answer with, beside those they were registered with', async () => {
+    const registered = { 'org-source': '00D000000000001AAA', 'org-target': '00D000000000002AAA' };
+    const { handler, transport, runs, ofType } = setup({
+      orgs: {
+        orgManager: {
+          getOrg: (id: keyof typeof registered) => ({ orgType: 'Sandbox', orgId: registered[id] }),
+        } as unknown as HandlerDeps['orgManager'],
+        // The target was refreshed since it was registered.
+        sandboxRefreshes: {
+          organizationIdOf: (id: string) =>
+            id === 'org-target' ? '00D000000000009AAA' : undefined,
+          refreshesOf: () => [],
+        } as unknown as HandlerDeps['sandboxRefreshes'],
+      },
+    });
+    await handler.handle(start());
+    const sessionId = String(ofType('realtime:started')[0].payload.sessionId);
+    transport.send('/data/LeadChangeEvent', leadChange(7, 'UPDATE', { Title: 'Buyer' }));
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(await runs.get(sessionId)).toMatchObject({
+      sourceOrgId: 'org-source',
+      sourceOrganizationId: '00D000000000001AAA',
+      targetOrgId: 'org-target',
+      targetOrganizationId: '00D000000000009AAA',
+    });
   });
 
   it('keeps what a session writes over, with its values from before, and ends it once the session stops', async () => {

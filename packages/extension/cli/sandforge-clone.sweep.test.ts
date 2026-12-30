@@ -214,9 +214,18 @@ describe('otherRunsOf', () => {
     from: string,
     to: string,
     created: Array<[string, string]>,
+    /** The Id the org answered with, for a clone of the panel, which names it by its registered one. */
+    answered?: string,
   ): Promise<string> {
     const journals = nodeRunJournal(dir);
-    await journals.begin(journalId, org, new Date(from));
+    await journals.begin(
+      journalId,
+      org,
+      new Date(from),
+      answered === undefined
+        ? undefined
+        : { sourceOrgId: 'SRC', fingerprint: 'a'.repeat(64), targetSalesforceOrgId: answered },
+    );
     const store = journals.open(journalId);
     store.beginPart(new Date(from));
     for (const [objectApiName, id] of created) {
@@ -300,6 +309,22 @@ describe('otherRunsOf', () => {
       ]),
     );
     expect(others).toHaveLength(3);
+  });
+
+  it('names those of a clone of the panel into the org by the Id it answered with, not its registered one', async () => {
+    const window = ['2026-10-15T09:01:00Z', '2026-10-15T09:02:00Z'] as const;
+    await cloneRan('panel', OTHER_ORG, ...window, [['Account', fakeId('001', 7)]], ORG);
+    await cloneRan('before', ORG, ...window, [['Account', fakeId('001', 8)]], OTHER_ORG);
+
+    expect(
+      await otherRunsOf({
+        organizationId: ORG,
+        alias: 'TGT',
+        span: SPAN,
+        own: OWN,
+        journalDir: dir,
+      }),
+    ).toEqual([{ ids: [fakeId('001', 7)] }]);
   });
 
   it('leaves out the run itself, the runs of another org, and those outside the window but for its minute after', async () => {

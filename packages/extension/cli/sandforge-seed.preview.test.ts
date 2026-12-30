@@ -286,6 +286,37 @@ describe('sandforge-seed --remove --preview', () => {
       expect(org.deletes.flatMap(({ ids }) => ids).sort()).toEqual([A1, A2, C1, C2]);
     });
 
+    it('takes it back from a sandbox refreshed since it was registered, and names the page when the file has the registered Id alone', async () => {
+      const REGISTERED = '00D000000000008AAA';
+      const store = nodeSeedRunCreations(dir);
+      const kept = async (runId: string, names: { targetOrganizationId?: string }) => {
+        const startedAt = new Date(Date.now() - 11 * 60_000).toISOString();
+        const run = { runId, targetOrgId: REGISTERED, startedAt };
+        await store.recorder({ ...run, ...names }).end({
+          ...run,
+          finishedAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+          status: 'success',
+          objectResults: [{ objectApiName: 'Contact', createdIds: [C1] }],
+        });
+        return store.pathOf(runId);
+      };
+      const now = await kept('seed-now', { targetOrganizationId: ORG_ID });
+      await main(argv('--remove', now, '--target', 'TGT', '--json'));
+      expect(org.deletes.flatMap(({ ids }) => ids)).toEqual([C1]);
+
+      const before = await kept('seed-before', {});
+      const exit = stubExit();
+      await expect(
+        main(argv('--remove', before, '--target', 'TGT', '--preview', '--json')),
+      ).rejects.toThrow('exit 1');
+      expect(exit.stderr()).toContain(
+        `refused (OTHER_ORG): TGT is not the org the run wrote to (${REGISTERED}): its records ` +
+          'are read in that org only. Nothing of the run was read. The panel made this run, and ' +
+          'its file names the org by the Id it was registered with: if TGT is that sandbox, ' +
+          'refreshed before the run, delete what the run created under History on the Seed page.',
+      );
+    });
+
     it('refuses the alias of another org, by the Id the file names, with nothing deleted', async () => {
       vi.mocked(makeConn).mockReturnValue({
         query: vi.fn(async (soql: string) =>

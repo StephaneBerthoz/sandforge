@@ -158,7 +158,6 @@ import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.j
 import { orgNotReachedOf } from '../../src/core/common/orgNotReached.js';
 import { auditMutedOf, type MutedAutomation } from '@sandforge/shared';
 import {
-  OTHER_ORG,
   RUN_WRITING,
   previewNextLine,
   refusedLine,
@@ -200,6 +199,7 @@ import {
 import { heldByAutomationNotes, heldCounted, previewObjectLines } from '../removal/previewWords.js';
 import { previewStaysLine, sweepListLeaves, sweepListStaysLine } from '../removal/previewStays.js';
 import { givenBackHere } from '../removal/givenBackHere.js';
+import { otherOrgCloneRefusal } from '../removal/otherOrgWords.js';
 import { reasonLines } from '../removal/reasonLines.js';
 import { namedIn } from '../removal/redatedByAutomation.js';
 import { removalStoppedLine } from '../removal/removalStopped.js';
@@ -1581,7 +1581,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   if (withCallsOpen.length > 0) {
     const { conn, org } = await reach();
     if (read.summary.targetOrgId !== undefined && !sameRecord(read.summary.targetOrgId, org.id)) {
-      refuseBeforeAnyRead(otherOrgRefusal(read.summary.targetOrgId));
+      refuseBeforeAnyRead(await otherOrgCloneRefusal(args.target, read.summary, 'delete'));
     }
     const recordsOf = (summary: RunSummary) =>
       recordsByRemovalsFile(journalsHere, toHold, args.summaryPath, summary);
@@ -1931,7 +1931,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   const refusal = args.sweepList ? undefined : productionRefusal(args.target, org, 'remove');
   if (refusal) endRefused({ code: 'PRODUCTION_TARGET', message: refusal });
   if (summary.targetOrgId !== undefined && !sameRecord(summary.targetOrgId, org.id)) {
-    refuseBeforeAnyRead(otherOrgRefusal(summary.targetOrgId));
+    refuseBeforeAnyRead(await otherOrgCloneRefusal(args.target, summary, 'delete'));
   }
   if (args.acceptNotVisible) {
     // A record sharing hides from the user is found nowhere too, and is there.
@@ -2237,16 +2237,6 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       );
     }
     return process.exit(1);
-  }
-
-  /** Why the removal is refused when the org is not the one the run wrote to. */
-  function otherOrgRefusal(wroteTo: string): RunRefusal {
-    return {
-      code: OTHER_ORG,
-      message:
-        `${args.target} is not the org the run wrote to (${wroteTo}), and its records are ` +
-        'deleted from that org only. Nothing was deleted.',
-    };
   }
 
   async function checkTheAutomation(swept: readonly string[]): Promise<void> {
@@ -2765,12 +2755,7 @@ async function previewRemoval(
     requestsSent = countRequests(conn);
     const org = await typeRunOrg(conn, args.target, 'read');
     if (summary.targetOrgId !== undefined && !sameRecord(summary.targetOrgId, org.id)) {
-      const refused = {
-        code: OTHER_ORG,
-        message:
-          `${args.target} is not the org the run wrote to (${summary.targetOrgId}): its records ` +
-          'are read in that org only. Nothing of the run was read.',
-      };
+      const refused = await otherOrgCloneRefusal(args.target, summary, 'preview');
       process.stderr.write(`${refusedLine(refused)}\n`);
       if (args.json) {
         process.stdout.write(

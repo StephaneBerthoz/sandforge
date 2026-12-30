@@ -154,6 +154,26 @@ describe('earlierAutopilotCopies', () => {
     expect(await of({ target: '00D000000000002' })).toHaveProperty('earlierCopies');
   });
 
+  it('finds the runs kept under the ids the panel registered the orgs with', async () => {
+    const runs = await twoObjects();
+    const registered = { source: '00D000000000001AAA', target: '00D000000000002AAA' };
+    const now = { source: '00D000000000001AAA', target: '00D000000000008AAA' };
+    const found = (of: Parameters<typeof earlierAutopilotCopies>[1]) =>
+      earlierAutopilotCopies(runs, of, ['Account'], ['Account'], all);
+
+    expect(await found({ ...pair(now), registered })).toHaveProperty('earlierCopies');
+    // Of a sandbox refreshed after the run, the target holds none of them.
+    expect(
+      await earlierAutopilotCopies(
+        runs,
+        { ...pair(now), registered },
+        ['Account'],
+        ['Account'],
+        async () => 0,
+      ),
+    ).toEqual({});
+  });
+
   /** The first of `kept` runs, and what the next one of the pair is told. */
   const kept = async (count: number) => {
     const { folder, runs } = store();

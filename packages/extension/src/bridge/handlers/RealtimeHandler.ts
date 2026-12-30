@@ -18,6 +18,7 @@ import {
   sendHandlerError,
   sendNotification,
 } from './HandlerTypes.js';
+import { organizationIdsNowOf } from './organizationIdNow.js';
 import {
   validatePayload,
   realtimeObjectsPayloadSchema,
@@ -694,19 +695,16 @@ export class RealtimeHandler implements DomainHandler {
   ): ApplierDeps['copiesLost'] {
     const runs = this.runCreations;
     if (!runs) return undefined;
-    const organizationId = this.deps.orgManager.getOrg(targetOrgId)?.orgId;
-    const sourceOrganizationId = this.deps.orgManager.getOrg(sourceOrgId)?.orgId;
+    const orgs = { sourceOrgId, targetOrgId };
+    const { sourceOrganizationId, ...named } = organizationIdsNowOf(this.deps, orgs);
     const copies = new CopiesLost(
       { id: '', sourceOrgId },
       {
         runs: {
           list: () => runs.list(),
           pathOf: (runId) => runs.pathOf(runId),
-          target: {
-            targetOrgId,
-            ...(organizationId ? { targetOrganizationId: organizationId } : {}),
-          },
-          ...(sourceOrganizationId ? { sourceOrganizationId } : {}),
+          target: { targetOrgId, ...named },
+          ...(sourceOrganizationId !== undefined ? { sourceOrganizationId } : {}),
           wayOut: panelWayOut,
         },
         query: (soql) => target.query(soql),
@@ -792,6 +790,7 @@ export class RealtimeHandler implements DomainHandler {
               sessionId,
               sourceOrgId: parsed.sourceOrgId,
               targetOrgId: parsed.targetOrgId,
+              ...organizationIdsNowOf(this.deps, parsed),
               plans,
               store: this.runCreations,
               ...(this.backupRecords ? { backups: this.backupRecords } : {}),

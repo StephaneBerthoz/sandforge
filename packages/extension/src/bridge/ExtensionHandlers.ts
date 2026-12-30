@@ -119,6 +119,7 @@ import { I18nHandler } from './handlers/I18nHandler.js';
 import { ReportHandler } from './handlers/ReportHandler.js';
 import type { BackgroundOperationRegistry } from '../core/engine/BackgroundOperationRegistry.js';
 import { SyncConfigStore } from '../modules/sync/SyncConfigStore.js';
+import { organizationIdNowOf } from './handlers/organizationIdNow.js';
 import { runPipelineSync, syncGuardVerdict } from './handlers/pipelineSync.js';
 import type { RewindCheckpoint } from './handlers/pipelineSteps.js';
 import { AuditTrailStore } from '../modules/audit/auditTrail.js';
@@ -942,9 +943,9 @@ export class ExtensionHandlers {
    * under, for a removal from a terminal to read them (`noteOrgsUnder`).
    */
   organizationIdNowOf(orgId: string): string | undefined {
-    return (
-      this.refreshDetector.organizationIdOf(orgId) ??
-      this.handlerDeps.orgManager.getOrg(orgId)?.orgId
+    return organizationIdNowOf(
+      { orgManager: this.handlerDeps.orgManager, sandboxRefreshes: this.refreshDetector },
+      orgId,
     );
   }
 

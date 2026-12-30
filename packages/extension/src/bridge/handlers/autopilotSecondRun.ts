@@ -20,6 +20,7 @@ import {
 import type { SchemaScanResult } from '../../modules/autopilot/SchemaScanner.js';
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import type { HandlerDeps } from './HandlerTypes.js';
+import { organizationIdNowOf, organizationIdsNowOf } from './organizationIdNow.js';
 
 /** The two orgs of a run, by the ids the panel knows them by. */
 interface PanelPair {
@@ -44,7 +45,12 @@ export class AutopilotSecondRun {
   /** Told of a run whose file the bound dropped though the org still holds records of it; the log is, whoever else is. */
   onDropped?: (dropped: AutopilotRunDropped) => void;
 
-  constructor(private readonly deps: Pick<HandlerDeps, 'log' | 'orgManager' | 'orgRegistry'>) {}
+  constructor(
+    private readonly deps: Pick<
+      HandlerDeps,
+      'log' | 'orgManager' | 'orgRegistry' | 'sandboxRefreshes'
+    >,
+  ) {}
 
   /** The folder the extension keeps its runs under: without it, none is kept or looked for. */
   setStorage(storagePath: string): void {
@@ -61,9 +67,9 @@ export class AutopilotSecondRun {
     return this.store;
   }
 
-  /** The Organization Id of an org, or the panel's own id of it. */
+  /** The Organization Id an org answers with now, or the panel's own id of it. */
   private organizationIdOf(orgId: string): string {
-    return this.deps.orgManager.getOrg(orgId)?.orgId || orgId;
+    return organizationIdNowOf(this.deps, orgId) ?? orgId;
   }
 
   /** The line that deletes what the run of `file` created, by the target's alias. */
@@ -82,6 +88,10 @@ export class AutopilotSecondRun {
       {
         source: this.organizationIdOf(pair.sourceOrgId),
         target: this.organizationIdOf(pair.targetOrgId),
+        registered: {
+          source: this.deps.orgManager.getOrg(pair.sourceOrgId)?.orgId,
+          target: this.deps.orgManager.getOrg(pair.targetOrgId)?.orgId,
+        },
         takeBack: (runId) => this.takeBackLine(runs.pathOf(runId), pair.targetOrgId),
       },
       writes.objects.flatMap(({ objectApiName, rows }) => (rows > 0 ? [objectApiName] : [])),
@@ -96,13 +106,13 @@ export class AutopilotSecondRun {
   keeperOf(runId: string, pair: PanelPair): AutopilotRunKeeper | undefined {
     const { runs } = this;
     if (!runs) return undefined;
-    const org = this.deps.orgManager.getOrg(pair.targetOrgId);
+    const alias = this.deps.orgManager.getOrg(pair.targetOrgId)?.alias;
     return new AutopilotRunKeeper(runs, {
       runId,
       sourceOrgId: this.organizationIdOf(pair.sourceOrgId),
       targetOrgId: pair.targetOrgId,
-      ...(org?.alias ? { targetAlias: org.alias } : {}),
-      ...(org?.orgId ? { targetOrganizationId: org.orgId } : {}),
+      ...(alias ? { targetAlias: alias } : {}),
+      ...organizationIdsNowOf(this.deps, { targetOrgId: pair.targetOrgId }),
     });
   }
 

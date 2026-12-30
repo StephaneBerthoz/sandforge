@@ -488,7 +488,6 @@ import type {
   RunCheckpointTaken,
 } from '@sandforge/shared';
 import {
-  OTHER_ORG,
   RUN_WRITING,
   nothingWrittenWords,
   refusalOfSummary,
@@ -590,6 +589,7 @@ import {
   withStagingRefusal,
 } from './clone/stagingAsk.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
+import { organizationIdOfJournal, otherOrgCloneRefusal } from './removal/otherOrgWords.js';
 import { resumeRemovedRefusal } from './removal/resumeRemoved.js';
 import { textNamedBy } from './savedText.js';
 import {
@@ -1316,11 +1316,12 @@ export async function resumeRefusal(
   const otherSource = otherSourceRefusal(head.resume, line.source, journalPath);
   if (otherSource) return otherSource;
   const run = namedAsKept(line, head.resume, line.source);
-  if (head.targetOrgId.slice(0, 15) !== run.targetOrgId.slice(0, 15)) {
+  const wroteTo = organizationIdOfJournal(head);
+  if (wroteTo.slice(0, 15) !== run.targetOrgId.slice(0, 15)) {
     return {
       code: 'RESUME_TARGET_CHANGED',
       message:
-        `${run.target} is not the org the run to take up wrote to (${head.targetOrgId}): it is ` +
+        `${run.target} is not the org the run to take up wrote to (${wroteTo}): it is ` +
         'taken up there only. Nothing was written.',
     };
   }
@@ -4814,12 +4815,7 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
   const conn = requests.counted('target', makeConn(session));
   const org = await typeRunOrg(conn, args.target, 'read');
   if (summary.targetOrgId !== undefined && !sameRecord(summary.targetOrgId, org.id)) {
-    refuse({
-      code: OTHER_ORG,
-      message:
-        `${args.target} is not the org the run wrote to (${summary.targetOrgId}), and its ` +
-        'records are verified in that org only. Nothing of the run was read.',
-    });
+    refuse(await otherOrgCloneRefusal(args.target, summary, 'verify'));
   }
   // Of a clone from records, its roots by their source ids, as its journal
   // names them: how many of those it wrote or linked to the target holds.

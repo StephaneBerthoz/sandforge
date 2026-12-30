@@ -82,10 +82,11 @@ import type {
 export const REFERENCEID_MAPPING_FILENAME = 'referenceid-mapping.json';
 
 /** The per-org file names, and the org each is of. */
-const PER_ORG_MAPPING = /^referenceid-mapping\.([A-Za-z0-9_-]{1,128})\.json$/;
+export const PER_ORG_MAPPING = /^referenceid-mapping\.([A-Za-z0-9_-]{1,128})\.json$/;
 
 /** The journal of a load into one registered org, and the org it is of: see {@link LoadJournal}. */
-const PER_ORG_JOURNAL = /^referenceid-mapping\.([A-Za-z0-9_-]{1,128})\.load-\d{1,16}\.ndjson$/;
+export const PER_ORG_JOURNAL =
+  /^referenceid-mapping\.([A-Za-z0-9_-]{1,128})\.load-\d{1,16}\.ndjson$/;
 
 /** A Salesforce id, as every id a journal holds is: they end up in deletes. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
@@ -981,6 +982,11 @@ export interface SasReferenceIdMappingStoreOptions {
    */
   orgId?: string;
   /**
+   * The id the reader knows the org by, which the loads read are told by, when
+   * its files are named after another (`sasOrgKeyOf`).
+   */
+  toldAs?: string;
+  /**
    * The id the target org answers with now (`Organization.Id`), or how to ask
    * it. Recorded on persist, and compared with the one recorded in the file
    * on load. Asked once, at the first read or write: a load reads nothing
@@ -1093,6 +1099,7 @@ function holdsACallOpen(load: LoadPayload): boolean {
 export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   private readonly guard: SasPathGuard;
   private readonly orgId: string;
+  private readonly toldAs: string | undefined;
   private readonly askOrganizationId: () => Promise<string | undefined>;
   private organizationId: Promise<string | undefined> | undefined;
   private readonly now: () => Date;
@@ -1104,6 +1111,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   ) {
     this.guard = options?.guard ?? new SasPathGuard();
     this.orgId = options?.orgId ?? '';
+    this.toldAs = options?.toldAs;
     const organizationId = options?.organizationId;
     this.askOrganizationId =
       typeof organizationId === 'function' ? organizationId : async () => organizationId;
@@ -1734,7 +1742,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
 
   private loadsOf(payload: MappingFilePayload | undefined): RecordedLoad[] {
     if (payload === undefined) return [];
-    const orgId = typeof payload.orgId === 'string' ? payload.orgId : '';
+    const orgId = this.toldAs ?? (typeof payload.orgId === 'string' ? payload.orgId : '');
     const last = loadPartsOf(payload);
     return [
       ...(last ? [this.recordedOf(last, orgId)] : []),

@@ -1641,6 +1641,18 @@ describe('sandforge-clone --summary', () => {
         'refused (RESUME_TARGET_CHANGED): TGT is not the org the run to take up wrote to',
       );
       expect(orgs.TGT.written).toEqual([]);
+
+      // Of the panel, into that org: registered under the Id a refresh replaced.
+      const [head = '', ...rest] = readFileSync(journal, 'utf8').split('\n');
+      const { run: kept, ...others } = JSON.parse(head) as {
+        run: { targetOrgId: string; resume: Record<string, unknown> };
+      };
+      const answered = { ...kept.resume, targetSalesforceOrgId: '00D000000000003AAA' };
+      const ofThePanel = { ...others, run: { ...kept, resume: answered } };
+      writeFileSync(journal, [JSON.stringify(ofThePanel), ...rest].join('\n'));
+      stderr = '';
+      await run(argv('--resume', journal));
+      expect(stderr).not.toContain('RESUME_TARGET_CHANGED');
     });
 
     /*

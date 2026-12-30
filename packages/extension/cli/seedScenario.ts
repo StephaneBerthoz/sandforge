@@ -57,9 +57,10 @@ import {
 import type { SeedObjectAccess } from '../src/modules/seed/SeedOrchestrator.js';
 import { nodeSeedRunCreations } from '../src/modules/seed/SeedRunCreations.js';
 import { organizationIdOfRun } from '../src/modules/sync/runOrganization.js';
-import { readRunFile } from '../src/modules/sync/SyncRunCreations.js';
+import { readRunFile, type SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { commandOf } from './invocation.js';
+import { panelRunNote } from './removal/otherOrgWords.js';
 import { saidLine, saidLines } from './saidLine.js';
 
 /** A pack the line names, read, or why it cannot be. */
@@ -357,7 +358,14 @@ export function parseTestFileArgs(argv: string[]): TestFileArgs {
 export function testFileRunOf(
   value: string,
   journalDir: string,
-): { runId: string; storagePath: string; targetOrganizationId?: string; targetOrgId?: string } {
+): {
+  runId: string;
+  storagePath: string;
+  targetOrganizationId?: string;
+  targetOrgId?: string;
+  /** The run as its file reads it. */
+  kept?: SyncRunKept;
+} {
   const byPath = existsSync(value) && value.endsWith('.ndjson');
   const file = byPath ? resolve(value) : nodeSeedRunCreations(journalDir).pathOf(value);
   const run = existsSync(file) ? readRunFile(readFileSync(file, 'utf8')) : undefined;
@@ -368,6 +376,7 @@ export function testFileRunOf(
     // `<storage>/seed-runs/<run id>.ndjson`: the companion is beside it.
     storagePath: dirname(dirname(file)),
     targetOrgId: run.targetOrgId,
+    kept: run,
     ...(targetOrganizationId !== undefined ? { targetOrganizationId } : {}),
   };
 }
@@ -445,7 +454,8 @@ export async function testFileMain(
   if (run.targetOrganizationId !== undefined) {
     const id = await target.organizationId();
     if (id !== undefined && id.slice(0, 15) !== run.targetOrganizationId.slice(0, 15)) {
-      stop(2, `${args.target} is not the org this run wrote to: give --target that org.`);
+      const note = run.kept ? panelRunNote(run.kept, args.target, 'tests') : '';
+      stop(2, `${args.target} is not the org this run wrote to: give --target that org.${note}`);
       return;
     }
   }

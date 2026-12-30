@@ -104,6 +104,7 @@ import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { mayHaveWrittenOf } from '../../core/engine/brokenCall.js';
 import { writeStops } from '../../core/engine/callLines.js';
+import { organizationIdsNowOf } from './organizationIdNow.js';
 import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 import type { PendingFkUpdate } from '../../modules/forge/stages/BatchWriter.js';
 import { idsTheTargetLacks } from '../../modules/forge/stages/TargetHolds.js';
@@ -1667,6 +1668,7 @@ export class SeedCloneHandler implements DomainHandler {
         runId: operationId,
         targetOrgId: parsed.targetOrgId,
         sourceOrgId: parsed.sourceOrgId,
+        ...organizationIdsNowOf(this.deps, { targetOrgId: parsed.targetOrgId }),
         startedAt: new Date(startedAt).toISOString(),
         origin: 'clone',
         // Told to keep the emails and phone numbers as read: its

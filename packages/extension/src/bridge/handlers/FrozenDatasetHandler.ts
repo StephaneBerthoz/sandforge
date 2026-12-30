@@ -166,6 +166,7 @@ import { takenByRemoval } from '../../modules/forge/previewedRemoval.js';
 import { previewedObjects, removalSpanOf } from '../../modules/frozendataset/loadRemovalReads.js';
 import { keepLoadDates, loadWindowOf } from '../../modules/frozendataset/removalWindow.js';
 import { loadsOfStatus } from '../../modules/frozendataset/loadsOfStatus.js';
+import { orgsOfSasKeys, sasOrgKeyOf } from '../../modules/frozendataset/sasOrgKey.js';
 import { targetDescribeOf } from '../../modules/frozendataset/targetDescribe.js';
 import {
   calledOf,
@@ -192,6 +193,7 @@ import {
 } from '../../modules/forge/removalOutcome.js';
 import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
+import { organizationIdNowOf, orgsNowOf } from './organizationIdNow.js';
 import type {
   BackgroundOperationRegistry,
   PendingStart,
@@ -2463,7 +2465,15 @@ export class FrozenDatasetHandler implements DomainHandler {
         return undefined;
       }
     };
-    return new SasReferenceIdMappingStore(sasDir, { orgId: targetOrgId, organizationId, guard });
+    // Its files, whichever of the page and the command line named them.
+    const now = organizationIdNowOf(this.deps, targetOrgId) ?? targetOrgId;
+    const orgId = sasOrgKeyOf(sasDir, targetOrgId, now, guard);
+    return new SasReferenceIdMappingStore(sasDir, {
+      orgId,
+      toldAs: targetOrgId,
+      organizationId,
+      guard,
+    });
   }
 
   /**
@@ -7606,6 +7616,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       guard,
       robustnessConfigOf(this.deps).bulk.threshold,
       stoppedByFile(this.deps.configStore),
+      orgsOfSasKeys(sasDir, orgsNowOf(this.deps), guard),
     );
 
     const status: FrozenStatusInfo = {

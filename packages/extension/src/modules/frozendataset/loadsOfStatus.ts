@@ -71,21 +71,27 @@ export function sinceVerified(
  *
  * @param byFile - What tells a load its own journal stopped from one whose
  *   window closed: the journal the disk refused cannot.
+ * @param orgsOf - The orgs the files of a key of the sas are told of, by the
+ *   ids their reader knows them by (`orgsOfSasKeys`): the key itself by default.
  */
 export async function loadsOfStatus(
   sasDir: string,
   guard: SasPathGuard,
   bulkThreshold: number,
   byFile?: Pick<StoppedByFile, 'load'>,
+  orgsOf: (key: string) => readonly string[] = (key) => [key],
 ): Promise<LoadsOfStatus> {
   const loadRecords: FrozenLoadRecordsInfo[] = [];
   const loadsCutShort: FrozenLoadCutShort[] = [];
   const byOrg = new Map<string, { loads: RecordedLoad[]; cutShort: LoadCutShort[] }>();
   try {
     const sas = guard.assertOutsideRepo(sasDir);
-    for (const orgId of await mappedOrgIds(sas, guard)) {
+    const told = (await mappedOrgIds(sas, guard)).flatMap((key) =>
+      orgsOf(key).map((orgId) => ({ key, orgId })),
+    );
+    for (const { key, orgId } of told) {
       try {
-        const store = new SasReferenceIdMappingStore(sas, { guard, orgId });
+        const store = new SasReferenceIdMappingStore(sas, { guard, orgId: key, toldAs: orgId });
         const { loads, cutShort } = await store.loadsAndCutShort();
         byOrg.set(orgId, { loads, cutShort });
         const load = loadToRemove(loads);

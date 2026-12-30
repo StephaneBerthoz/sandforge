@@ -219,6 +219,40 @@ describe('a start of a saved configuration while another run of it goes on', () 
     expect(after?.runningNow).toBeUndefined();
   });
 
+  it('keeps the Organization Ids its orgs answer with, not those they were registered with', async () => {
+    const ANSWERS = '00D000000000009AAA';
+    deps.sandboxRefreshes = {
+      organizationIdOf: () => ANSWERS,
+      refreshesOf: () => [],
+    } as unknown as HandlerDeps['sandboxRefreshes'];
+    const runs = nodeSyncRunCreations(dir);
+    const kept = vi.spyOn(runs, 'recorder');
+    handler.setRunCreations(runs);
+
+    await handler.executeScheduled(CONFIG);
+
+    expect(kept).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        sourceOrgId: 'src-org',
+        sourceOrganizationId: ANSWERS,
+        targetOrgId: 'tgt-org',
+        targetOrganizationId: ANSWERS,
+      }),
+    );
+    // And is held off by a run into the org it answers as, whoever made it.
+    const taken = syncRunLockIn({
+      storagePath: dir,
+      ranFrom: 'commandLine',
+      target: ANSWERS,
+      isSaved: () => true,
+      log: () => undefined,
+    })(CONFIG);
+    if (taken === undefined || !('release' in taken)) throw new Error('the lock was not taken');
+    const second = await handler.executeScheduled(CONFIG);
+    taken.release();
+    expect(second).toMatchObject({ refusedCode: 'SYNC_ALREADY_RUNNING' });
+  });
+
   it('refuses a run from the page under its code, and runs once the other has ended', async () => {
     const run = async (id: string): Promise<string[]> => {
       vi.mocked(deps.broker.postToWebview).mockClear();

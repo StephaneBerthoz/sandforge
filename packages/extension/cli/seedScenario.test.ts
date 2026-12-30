@@ -303,12 +303,25 @@ describe('the org --test-file writes the tests from', () => {
     for (const run of [file, 'run-7']) {
       const other = await written(run, OTHER);
       expect(other).toEqual({
-        said: 'TGT is not the org this run wrote to: give --target that org.\n',
+        said:
+          'TGT is not the org this run wrote to: give --target that org. The panel made this run, ' +
+          'and its file names the org by the Id it was registered with: if TGT is that sandbox, ' +
+          "refreshed before the run, write the run's tests under History on the Seed page. " +
+          'Refreshed after the run, it holds nothing of it.\n',
         exit: 2,
         asked: false,
       });
       expect((await written(run, WRITTEN)).asked).toBe(true);
     }
+  });
+
+  it('is the one a sandbox refreshed since it was registered answers as, which a run of the page names beside that Id', async () => {
+    const file = keep({ targetOrgId: OTHER, targetOrganizationId: WRITTEN });
+
+    expect((await written(file, WRITTEN)).asked).toBe(true);
+    expect((await written(file, OTHER)).said).toBe(
+      'TGT is not the org this run wrote to: give --target that org.\n',
+    );
   });
 
   it('is the alias the file names, of a run kept before it kept the Organization Id', async () => {

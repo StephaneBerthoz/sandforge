@@ -2,8 +2,9 @@
  * The orgs a run's file says the run wrote to and read, by Organization Id.
  *
  * A run of the command line keeps the Id beside the alias it was given
- * (`targetOrganizationId`). A run of the page names its org by the
- * registry's id, which is the Organization Id, and by nothing else: compared
+ * (`targetOrganizationId`). A run of the page keeps, beside the registry's id
+ * of the org, the one the org answers with. Before 1.96.0 it kept the
+ * registry's alone, the Organization Id the org was registered with: compared
  * with the alias typed, a seed of the page was refused its removal and its
  * verification from a terminal, with "give --target 00D…" for the only way.
  */

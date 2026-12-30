@@ -18,7 +18,10 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { writeCountingContract } from '../../modules/frozendataset/CountingContract.js';
 import { SasPathGuard } from '../../modules/frozendataset/SasPathGuard.js';
-import { SasReferenceIdMappingStore } from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
+import {
+  referenceIdMappingFileName,
+  SasReferenceIdMappingStore,
+} from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
@@ -210,9 +213,9 @@ describe('frozen:remove', () => {
     );
 
   /** The mapping the load wrote: what it created, and the standard book it matched. */
-  async function loaded(created = true): Promise<void> {
+  async function loaded(created = true, orgId = TARGET_ORG): Promise<void> {
     await new SasReferenceIdMappingStore(sasDir, {
-      orgId: TARGET_ORG,
+      orgId,
       organizationId: ORGANIZATION,
       now: () => new Date(LOAD_ENDED),
     }).persist(
@@ -313,6 +316,26 @@ describe('frozen:remove', () => {
       ],
     });
     expect(errors()).toEqual([]);
+  });
+
+  it('shows and removes a load of the command line into a sandbox refreshed since it was registered, whose files name the Id it answers with', async () => {
+    fs.rmSync(path.join(sasDir, referenceIdMappingFileName(TARGET_ORG)));
+    await loaded(true, ORGANIZATION);
+    Object.assign(deps.orgManager, { getAllOrgs: () => [{ id: TARGET_ORG }] });
+    deps.sandboxRefreshes = {
+      organizationIdOf: () => ORGANIZATION,
+      refreshesOf: () => [],
+    } as unknown as HandlerDeps['sandboxRefreshes'];
+
+    await handler.handle(buildMsg('frozen:status'));
+    const [{ payload }] = posted<BaseMessage & { payload: { status: FrozenStatusInfo } }>(
+      'frozen:status:response',
+    );
+    expect(payload.status.loadRecords).toMatchObject([{ orgId: TARGET_ORG, loadedAt: LOAD_ENDED }]);
+
+    await remove();
+    expect(errors()).toEqual([]);
+    expect(org.deletes.flatMap(({ ids }) => ids)).toEqual([CONTACTS[1], CONTACTS[0], ACCOUNT]);
   });
 
   it('removes the load, and shows it on the page first, from a folder no repository holds', async () => {

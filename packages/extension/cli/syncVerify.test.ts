@@ -600,6 +600,27 @@ describe('sandforge-sync --verify', () => {
     expect(verifierCalls[0]?.input.run.runId).toBe('sync-of-the-page');
   });
 
+  it('verifies a run of the page into a sandbox refreshed since it was registered, and names the page for one whose file has the registered Id alone', async () => {
+    const REGISTERED = '00D000000000008AAA';
+    const orgs = { sourceOrgId: 'SRC', targetOrgId: REGISTERED, targetAlias: undefined };
+    const lines = [
+      { object: 'Account', created: [fakeId('001', 1)], at: '2026-10-01T09:59:40.000Z' },
+    ];
+    runFileSaying('of-the-page', { ...orgs, targetOrganizationId: TARGET_ORG }, lines);
+    expect(await run(['--verify', 'of-the-page', '--target', 'TGT'])).toBeUndefined();
+    expect(verifierCalls[0]?.input.run.runId).toBe('of-the-page');
+
+    runFileSaying('kept-before', orgs, lines);
+    expect(await run(['--verify', 'kept-before', '--target', 'TGT'])).toBe(1);
+    expect(stderr.join('')).toContain(
+      `refused (OTHER_ORG): TGT is not the org the run wrote to (${REGISTERED}), and what it ` +
+        'wrote is verified in that org only. Nothing of the run was read. The panel made this ' +
+        'run, and its file names the org by the Id it was registered with: if TGT is that ' +
+        "sandbox, refreshed before the run, verify the run on the Sync page's History tab.",
+    );
+    expect(verifierCalls).toHaveLength(1);
+  });
+
   /** The file of a run named `runId`, whose head and lines say what it is given. */
   function runFileSaying(runId: string, head: Record<string, unknown>, lines: unknown[]): void {
     mkdirSync(join(dir, 'sync-runs'), { recursive: true });

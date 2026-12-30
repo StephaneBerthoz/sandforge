@@ -637,6 +637,64 @@ describe('sandforge-clone --remove', () => {
       expect(removeRunRecords).not.toHaveBeenCalled();
     });
 
+    /** The journal of a clone of the panel into the org registered as `registered`. */
+    async function journalOfThePanel(registered: string, answered: string): Promise<string> {
+      const journals = nodeRunJournal(join(dir, 'journal'));
+      await journals.begin('forge-run-1', registered, new Date('2026-10-01T10:00:00.000Z'), {
+        sourceOrgId: '00D000000000008AAA',
+        fingerprint: 'a'.repeat(64),
+        targetSalesforceOrgId: answered,
+        startedWith: {
+          graph: {
+            nodes: [],
+            edges: [],
+            totalRecords: 0,
+            estimatedSizeMB: 0,
+            estimatedDurationSeconds: 0,
+          },
+          config: {
+            inputMode: 'soql',
+            soqlQuery: 'SELECT Id FROM Account',
+            depth: 'direct',
+            sourceOrgId: '00D000000000008AAA',
+            targetOrgId: registered,
+            anonymizePII: false,
+            skipEmpty: false,
+            batchSize: 'auto',
+          },
+        },
+      });
+      const store = journals.open('forge-run-1');
+      store.beginPart(new Date('2026-10-01T10:00:00.000Z'));
+      store.setMapping('created', SRC('001', 1), SRC('001', 901), 'Account');
+      store.close();
+      return journals.pathOf('forge-run-1');
+    }
+
+    it('takes back a clone of the panel into a sandbox refreshed since it was registered, by the Id it answered with', async () => {
+      const journal = await journalOfThePanel('00D000000000007AAA', TARGET_ORG);
+
+      expect(await run(['--remove', journal, '--target', 'TGT'])).toBeUndefined();
+
+      expect(removeRunRecords).toHaveBeenCalledTimes(1);
+    });
+
+    it('names the Forge page for one of the panel whose journal names the Id it was registered with alone', async () => {
+      const registered = '00D000000000007AAA';
+      const journal = await journalOfThePanel(registered, registered);
+
+      expect(await run(['--remove', journal, '--target', 'TGT'])).toBe(1);
+
+      expect(stderr.join('')).toContain(
+        `refused (OTHER_ORG): TGT is not the org the run wrote to (${registered}), and its ` +
+          'records are deleted from that org only. Nothing was deleted. The panel made this run, ' +
+          'and its journal may name the org by the Id it was registered with: if TGT is that ' +
+          'sandbox, refreshed before the run, delete what the run created under History on the ' +
+          'Forge page. Refreshed after the run, it holds nothing of it.',
+      );
+      expect(removeRunRecords).not.toHaveBeenCalled();
+    });
+
     it('refuses a production org before reading or deleting anything', async () => {
       organization = { Id: TARGET_ORG, IsSandbox: false };
 

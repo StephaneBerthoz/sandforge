@@ -195,6 +195,7 @@ import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
 import { removalOrg } from '../../modules/forge/ForgeRunRemoval.js';
 import { datesIn } from '../../modules/forge/movedDates.js';
 import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../../core/engine/callLines.js';
+import { organizationIdsNowOf } from './organizationIdNow.js';
 import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 import { aiSentence, noAssistantSentence } from './ai/aiSentences.js';
 import { isUncopyableObject } from '@sandforge/shared';
@@ -2744,18 +2745,15 @@ export class SeedOpsHandler implements DomainHandler {
       // inserted with nothing to take it back from, the run being kept once
       // it ended. The orchestrator runs under its id, which its result and
       // the page's removal name.
-      // A pipeline's seed names its org by Organization Id too: run from the
-      // command line (`sandforge pipeline`), its removal there is by an alias,
-      // which reaches the org that Id names or is refused.
-      const organizationId = pipeline
-        ? this.deps.orgManager.getOrg(payload.orgId)?.orgId
-        : undefined;
       const kept = this.runCreations?.recorder({
         runId,
         targetOrgId: payload.orgId,
         startedAt,
         ...(pipeline ? { pipeline: pipeline.pipeline } : {}),
-        ...(organizationId ? { targetOrganizationId: organizationId } : {}),
+        // The Organization Id beside the name: its removal and its verification
+        // from the command line are by an alias, which reaches the org it names
+        // or is refused.
+        ...organizationIdsNowOf(this.deps, { targetOrgId: payload.orgId }),
         // The lookups it fills, as its template declares them: what its
         // verification checks each against, a seed having no source to read.
         links: seedRunLinksOf(payload.template as unknown as SeedTemplate),

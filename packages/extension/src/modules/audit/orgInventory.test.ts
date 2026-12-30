@@ -522,6 +522,42 @@ describe('readOrgInventory: a refreshed sandbox', () => {
     expect(rows.find((row) => row.runId === 'after')?.state).toBe('ended');
     expect(leavesSome({ state: 'beforeRefresh' })).toBe(false);
   });
+
+  it('tells the panel’s runs apart by the Id their target answered with, and counts one that names the registered Id alone as left', async () => {
+    const created: Array<[string, string[]]> = [['Account', [fakeId('001', 1)]]];
+    const REGISTERED = '00D000000000007AAA';
+    const of = { targetOrgId: REGISTERED };
+    runFile(storage, 'seed-runs', 'now', { ...of, targetOrganizationId: ORG }, created);
+    runFile(storage, 'seed-runs', 'before', { ...of, targetOrganizationId: FORMER }, created);
+    runFile(storage, 'seed-runs', 'untold', of, created);
+    runFile(storage, 'sync-runs', 'twice', { ...of, targetOrganizationId: REGISTERED }, created);
+
+    const { rows } = await read(
+      { panelStorage: storage },
+      org({ panelIds: [REGISTERED], formerOrganizationIds: [REGISTERED, FORMER] }),
+    );
+
+    expect(Object.fromEntries(rows.map(({ runId, state }) => [runId, state]))).toEqual({
+      now: 'ended',
+      before: 'beforeRefresh',
+      untold: 'ended',
+      twice: 'ended',
+    });
+  });
+
+  it('tells the Frozen loads of a sas by the org its files say they were into, whatever id names them', async () => {
+    const made = { 'ref-1': fakeId('001', 1) };
+    // Loaded from the page into a sandbox refreshed since it was registered:
+    // its file is named by the registered Id, which the command line has not.
+    frozenLoad(sas, FORMER, made, {}, ORG);
+    const cli = await read({}, org({ panelIds: [] }));
+    expect(cli.rows).toMatchObject([{ kind: 'frozen', state: 'ended' }]);
+
+    // Loaded before that refresh, it went with it.
+    frozenLoad(sas, FORMER, made, {}, FORMER);
+    const panel = await read({}, org({ panelIds: [FORMER], formerOrganizationIds: [FORMER] }));
+    expect(panel.rows).toMatchObject([{ kind: 'frozen', state: 'beforeRefresh' }]);
+  });
 });
 
 describe('readOrgInventory: clones', () => {

@@ -66,6 +66,7 @@ import {
   guardBlockedError,
   guardRefusalCode,
 } from './HandlerTypes.js';
+import { organizationIdNowOf, organizationIdsNowOf } from './organizationIdNow.js';
 import { SENT_TWICE_MESSAGE, SentTwiceError } from './sentTwice.js';
 import { endedByItsFile, endStoppedRun, withTheWayOut } from './stoppedRunEnd.js';
 import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../../core/engine/callLines.js';
@@ -1189,12 +1190,6 @@ export class SyncOpsHandler implements DomainHandler {
     );
   }
 
-  /** The source's Organization Id, when its registration says it, as a run's file keeps it. */
-  private sourceNamed({ sourceOrgId }: SyncConfig): { sourceOrganizationId?: string } {
-    const sourceOrganizationId = this.deps.orgManager.getOrg(sourceOrgId)?.orgId;
-    return sourceOrganizationId ? { sourceOrganizationId } : {};
-  }
-
   /**
    * The runs this window keeps, as a run of `config` reads them before its
    * first write (`earlierRunOpen`): its target by the names a run's file
@@ -1204,15 +1199,12 @@ export class SyncOpsHandler implements DomainHandler {
   private earlierRunsFor(config: SyncConfig): EarlierRuns | undefined {
     const runs = this.runCreations;
     if (!runs) return undefined;
-    const organizationId = this.deps.orgManager.getOrg(config.targetOrgId)?.orgId;
+    const { sourceOrganizationId, ...target } = organizationIdsNowOf(this.deps, config);
     return {
       list: () => runs.list(),
       pathOf: (runId) => runs.pathOf(runId),
-      target: {
-        targetOrgId: config.targetOrgId,
-        ...(organizationId ? { targetOrganizationId: organizationId } : {}),
-      },
-      ...this.sourceNamed(config),
+      target: { targetOrgId: config.targetOrgId, ...target },
+      ...(sourceOrganizationId !== undefined ? { sourceOrganizationId } : {}),
       running: (runId) => this.isRunning(runId),
       wayOut: panelWayOut,
     };
@@ -1230,7 +1222,7 @@ export class SyncOpsHandler implements DomainHandler {
     return syncRunLockIn({
       storagePath: runs.storagePath,
       ranFrom: this.deps.services?.runsFrom === 'commandLine' ? 'commandLine' : 'editor',
-      target: this.deps.orgManager.getOrg(config.targetOrgId)?.orgId ?? config.targetOrgId,
+      target: organizationIdNowOf(this.deps, config.targetOrgId) ?? config.targetOrgId,
       isSaved: (configId) => this.syncConfigStore.isSaved(configId),
       log: (line) => this.deps.log(`[SYNC] ${line}`),
     });
@@ -2917,13 +2909,6 @@ export class SyncOpsHandler implements DomainHandler {
     // The run's pause, found by `sync:pause` and `sync:resume` while it runs.
     const pauseGate = new PauseGate();
     this.pauseGates.set(operationId, pauseGate);
-    // A pipeline's run names its target by Organization Id too: run from the
-    // command line (`sandforge pipeline`), its removal there is by an alias,
-    // which reaches the org that Id names or is refused.
-    const targetOrganizationId =
-      triggeredBy === 'pipeline'
-        ? this.deps.orgManager.getOrg(config.targetOrgId)?.orgId
-        : undefined;
     // What the run creates, kept under its id as it writes it, whoever started
     // it: its removal takes that back, from the history or the results.
     const creations = this.runCreations?.recorder({
@@ -2931,9 +2916,11 @@ export class SyncOpsHandler implements DomainHandler {
       configId: config.id,
       configName: config.name ?? '',
       sourceOrgId: config.sourceOrgId,
-      ...this.sourceNamed(config),
       targetOrgId: config.targetOrgId,
-      ...(targetOrganizationId ? { targetOrganizationId } : {}),
+      // The Organization Ids beside the names: its removal and its verification
+      // from the command line are by an alias, which reaches the org they name
+      // or is refused.
+      ...organizationIdsNowOf(this.deps, config),
       // The key each object matched on, written as read: its verification
       // reads it once the configuration is neither saved nor in the history.
       matchFields: syncMatchFieldsOf(config.objects),

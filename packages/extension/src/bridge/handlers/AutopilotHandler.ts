@@ -24,6 +24,7 @@ import type {
 import { FORGE_MAX_RECORDS_PER_OBJECT_BOUND, guardTierOf, orgDisplayName } from '@sandforge/shared';
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import { AutopilotSecondRun } from './autopilotSecondRun.js';
+import { organizationIdNowOf } from './organizationIdNow.js';
 import type { EarlierRunsTold } from '../../modules/autopilot/autopilotRuns.js';
 import {
   buildResponse,
@@ -2787,7 +2788,7 @@ export class AutopilotHandler implements DomainHandler {
       );
       // The orgs by their own ids, as the audit trail names them: it said none.
       const organizationIdOf = (orgId: string): string =>
-        this.deps.orgManager.getOrg(orgId)?.orgId ?? orgId;
+        organizationIdNowOf(this.deps, orgId) ?? orgId;
       const report = this.orchestrator.generateReport(
         operation.profile,
         operation.rules,

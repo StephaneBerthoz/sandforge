@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { journalDirOf } from '../journalDir.js';
 import { ownOptionWords, relayTakes, relayedBy } from '../relayWords.js';
 import { heldLines, keptForThoseThatStay } from './keptWords.js';
+import { organizationIdOfJournal } from './otherOrgWords.js';
 import { reasonLines } from './reasonLines.js';
 import { idsOf, runPartName, type RunPart } from '../cloneRunParts.js';
 import type {
@@ -565,7 +566,7 @@ async function runSummaryOfJournal(
     version: 1,
     source: read.resume?.sourceOrgId ?? '',
     target,
-    targetOrgId: read.targetOrgId,
+    targetOrgId: organizationIdOfJournal(read),
     record: record ?? (objects ? undefined : ''),
     ...(objects ? { objects } : {}),
     ...(wholeOrg ? { wholeOrg: true } : {}),
@@ -1769,7 +1770,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     }
     try {
       const head = await headOrSaid(journals, path);
-      if (!head || !sameOrgId(head.targetOrgId, input.organizationId)) continue;
+      if (!head || !sameOrgId(organizationIdOfJournal(head), input.organizationId)) continue;
       const end = await journals.lastEndAt(path);
       const from = Date.parse(head.startedAt);
       const to = Date.parse(end?.at ?? '') || statSync(path).mtimeMs;

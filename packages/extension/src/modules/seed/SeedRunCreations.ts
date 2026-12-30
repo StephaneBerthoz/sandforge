@@ -104,10 +104,10 @@ export interface SeedRunStart {
   /** The pipeline whose Seed step runs the seed, by its name: absent for a run of the page. */
   pipeline?: { name: string };
   /**
-   * The target's own Organization id, for a run of the command line: its
-   * removal is refused from any other org, whatever org the alias names by
-   * then. A file written before named the alias in `targetOrgId`, and the
-   * Organization id here alone.
+   * The target's own Organization id, which the org answers with now: its
+   * removal by the command line is refused from any other org, whatever org
+   * the alias names by then. A file the command line wrote before named the
+   * alias in `targetOrgId`, and the Organization id here alone.
    */
   targetOrganizationId?: string;
   /**

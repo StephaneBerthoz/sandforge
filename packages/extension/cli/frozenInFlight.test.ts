@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ForgeSweepListing, FrozenRemovalResult } from '@sandforge/shared';
-import type { StoppedCall } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
+import {
+  SasReferenceIdMappingStore,
+  type StoppedCall,
+} from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { jobWords } from '../src/modules/frozendataset/loadCallSettle.js';
 import {
   acceptLoadCalls,
@@ -16,6 +20,7 @@ import {
   loadCallsOf,
   partialForItsCallsAlone,
   pastTheWindowWords,
+  sasStoreOf,
   settleLoadCall,
   type OwnCall,
 } from './frozenInFlight.js';
@@ -747,5 +752,31 @@ describe('settleLoadCall', () => {
     expect(settled.settled).toBe(false);
     expect(settled.line).toContain(' stays named: ');
     expect(marks).toEqual([]);
+  });
+});
+
+describe('sasStoreOf', () => {
+  it('reads a load of the page into a sandbox refreshed since it was registered, and tells it of the Id it answers with', async () => {
+    const REGISTERED = '00D000000000001AAA';
+    const NOW = '00D000000000002AAA';
+    const sas = mkdtempSync(join(tmpdir(), 'sandforge-frozen-in-flight-'));
+    try {
+      const ofThePage = new SasReferenceIdMappingStore(sas, {
+        orgId: REGISTERED,
+        organizationId: NOW,
+      });
+      await ofThePage.persist(new Map([['Account-1', '001000000000001AAA']]), {
+        created: [{ objectApiName: 'Account', referenceIds: ['Account-1'] }],
+        startedAt: new Date('2026-11-12T09:00:00.000Z'),
+      });
+
+      const store = sasStoreOf(sas, NOW);
+
+      expect(store.filePath).toBe(ofThePage.filePath);
+      expect(await store.recorded()).toMatchObject({ orgId: NOW });
+      expect((await sasStoreOf(sas, '00D000000000003AAA').recorded())?.created).toBeUndefined();
+    } finally {
+      rmSync(sas, { recursive: true, force: true });
+    }
   });
 });

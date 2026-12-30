@@ -114,6 +114,7 @@ import {
   type RunWriterHost,
 } from '../sync/runWriter.js';
 import { sasMarkOf } from '../frozendataset/otherSasLoads.js';
+import { organizationIdOfSasKey } from '../frozendataset/sasOrgKey.js';
 import { UsersRunStore, type UsersRunRecord } from '../users/usersRunStore.js';
 import { sameAuditOrg } from './auditOrgKeys.js';
 import { loadsElsewhere } from './loadsElsewhere.js';
@@ -200,6 +201,19 @@ function byName(org: InventoryOrg, name: string | undefined): boolean {
 /** Whether an id the panel filed a run under is the org's registry id. */
 function byPanelId(org: InventoryOrg, id: string): boolean {
   return org.panelIds.some((own) => sameAuditOrg(own, id));
+}
+
+/**
+ * The org of a run file of the panel: the one registered under the id it was
+ * given, as it is now, or as it was before a refresh, when the file names the
+ * Organization Id it had. One that names the registered id alone may be of
+ * either, and counts as the org's.
+ */
+function panelRunOf(org: InventoryOrg, run: SyncRunKept): Matched {
+  if (!byPanelId(org, run.targetOrgId)) return undefined;
+  const { targetOrganizationId: wroteTo } = run;
+  if (wroteTo === undefined || byPanelId(org, wroteTo)) return 'now';
+  return byOrganizationId(org, wroteTo) ?? 'now';
 }
 
 /**
@@ -603,11 +617,7 @@ async function runFileRows(
   ] as const) {
     for (const run of await runFilesIn(root, dir, dir, unread)) {
       if (module === 'autopilot') context.autopilotKept.add(run.runId);
-      const matched = panel
-        ? byPanelId(org, run.targetOrgId)
-          ? 'now'
-          : undefined
-        : cliRunOf(org, run);
+      const matched = panel ? panelRunOf(org, run) : cliRunOf(org, run);
       if (matched === undefined) continue;
       const file = join(root, dir, `${run.runId.replace(/[^A-Za-z0-9_-]/g, '_')}.ndjson`);
       const row = runFileRow(run, file, matched, panel, module, context);
@@ -974,7 +984,12 @@ async function frozenRows(
   const rows: HeldRow[] = [];
   try {
     for (const key of await mappedOrgIds(sasDir, guard)) {
-      const matched: Matched = byPanelId(org, key) ? 'now' : byOrganizationId(org, key);
+      // Of the org its files say they were loaded into: one refreshed since it
+      // was registered answers with another id than the page's files are named by.
+      const loadedInto = organizationIdOfSasKey(sasDir, key, guard);
+      const matched: Matched =
+        (loadedInto === undefined ? undefined : byOrganizationId(org, loadedInto)) ??
+        (byPanelId(org, key) ? 'now' : byOrganizationId(org, key));
       if (matched === undefined) continue;
       const store = new SasReferenceIdMappingStore(sasDir, { guard, orgId: key });
       const loads = await store.recordedLoads();

@@ -996,6 +996,50 @@ describe('a run taken up where it stopped', () => {
     expect((await history(handler))[0]?.resumable).toBe(true);
   });
 
+  describe('into a sandbox whose registered Id its refresh replaced', () => {
+    /** What the panel saw of the refresh: at `detectedAt`, the target answered as another org. */
+    const refreshedAt = (detectedAt: string) =>
+      ({
+        organizationIdOf: (id: string) => (id === 'tgt-org' ? REFRESHED_ORG : undefined),
+        refreshesOf: () => [{ detectedAt, organizationId: REFRESHED_ORG }],
+      }) as unknown as HandlerDeps['sandboxRefreshes'];
+
+    it('refuses to take up a run of before the refresh, whose records went with it', async () => {
+      const { stopped } = await cancelledRun();
+      const { handler, execute } = windowRunning(async () => DONE);
+
+      // The registry still names the Id the sandbox was registered with.
+      deps.sandboxRefreshes = refreshedAt(new Date(Date.now() + 60_000).toISOString());
+      await send(handler, 'wv-refreshed', 'forge:resume-run', { forgeId: stopped.forgeId });
+
+      expect(execute).not.toHaveBeenCalled();
+      expect(refusal('wv-refreshed')).toMatchObject({ code: 'RESUME_TARGET_CHANGED' });
+    });
+
+    it('takes up a run begun since, whose journal names the Id the sandbox answers with', async () => {
+      deps.sandboxRefreshes = refreshedAt('2026-01-01T00:00:00.000Z');
+      const { stopped } = await cancelledRun();
+      expect([...files.values()].join('')).toContain(`"targetSalesforceOrgId":"${REFRESHED_ORG}"`);
+      const { handler, execute } = windowRunning(async () => DONE);
+
+      await send(handler, 'wv-since', 'forge:resume-run', { forgeId: stopped.forgeId });
+
+      await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+      expect(refusal('wv-since')).toBeUndefined();
+    });
+
+    it('takes up a run begun since whose journal, of an earlier version, names the registered Id', async () => {
+      const { stopped } = await cancelledRun();
+      const { handler, execute } = windowRunning(async () => DONE);
+
+      deps.sandboxRefreshes = refreshedAt('2026-01-01T00:00:00.000Z');
+      await send(handler, 'wv-earlier', 'forge:resume-run', { forgeId: stopped.forgeId });
+
+      expect(refusal('wv-earlier')?.code).not.toBe('RESUME_TARGET_CHANGED');
+      await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    });
+  });
+
   it('refuses to take it up set up otherwise: another read ceiling, or another clone on the page', async () => {
     const { stopped } = await cancelledRun();
     const { handler, execute } = windowRunning(async () => DONE);

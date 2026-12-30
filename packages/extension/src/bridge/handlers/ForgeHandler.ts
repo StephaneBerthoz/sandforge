@@ -93,6 +93,7 @@ import {
   PRODUCTION_GUARD_MISSING,
   undeletableAsker,
 } from './HandlerTypes.js';
+import { organizationIdNowOf, wroteToAnotherOrg } from './organizationIdNow.js';
 import {
   acceptUnreadJobsSchema,
   checkpointFirstPayloadSchema,
@@ -6989,6 +6990,7 @@ export class ForgeHandler implements DomainHandler {
         entry: ForgeExecutionResult;
         journalId: string;
         head: ResumableHead;
+        startedAt: string;
         targetOrgId: string;
         end: { status: ForgeRunPartEndStatus; forgeId: string };
       }
@@ -7052,6 +7054,7 @@ export class ForgeHandler implements DomainHandler {
       entry,
       journalId: entry.journalId,
       head: { ...head.resume, startedWith },
+      startedAt: head.startedAt,
       targetOrgId: head.targetOrgId,
       end,
     };
@@ -7111,11 +7114,8 @@ export class ForgeHandler implements DomainHandler {
       );
       return;
     }
-    if (
-      head.targetSalesforceOrgId !== undefined &&
-      target.orgId &&
-      target.orgId.slice(0, 15) !== head.targetSalesforceOrgId.slice(0, 15)
-    ) {
+    const { targetSalesforceOrgId: keptId } = head;
+    if (wroteToAnotherOrg(this.deps, targetOrgId, { keptId, startedAt: found.startedAt })) {
       refuse(
         RESUME_TARGET_CHANGED,
         `${orgDisplayName(target, targetOrgId)} is no longer the org this run wrote to — refreshed ` +
@@ -7196,19 +7196,13 @@ export class ForgeHandler implements DomainHandler {
     anonymizationRules: ForgeAnonymizationRules | undefined,
     ceiling: number,
   ): ForgeRunResumeHead {
-    const targetSalesforceOrgId = this.targetSalesforceOrgIdOf(config);
+    const targetSalesforceOrgId = organizationIdNowOf(this.deps, config.targetOrgId);
     return {
       sourceOrgId: config.sourceOrgId,
       fingerprint: this.setupFingerprintOf(graph, config, anonymizationRules, ceiling),
       ...(targetSalesforceOrgId ? { targetSalesforceOrgId } : {}),
       startedWith: { graph, config, ...(anonymizationRules ? { anonymizationRules } : {}) },
     };
-  }
-
-  /** The Salesforce id of the org a run writes to, as the registry knows it; none when it does not. */
-  private targetSalesforceOrgIdOf(config: Pick<ForgeConfig, 'targetOrgId'>): string | undefined {
-    const orgId = this.deps.orgManager.getOrg(config.targetOrgId)?.orgId;
-    return orgId && SF_ID_RE.test(orgId) ? orgId : undefined;
   }
 
   /**
@@ -7228,7 +7222,7 @@ export class ForgeHandler implements DomainHandler {
       config,
       anonymizationRules,
       ceiling,
-      this.targetSalesforceOrgIdOf(config),
+      organizationIdNowOf(this.deps, config.targetOrgId),
     );
   }
 

@@ -109,7 +109,6 @@ import { onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
 import { DONE_EXIT, dryRunExit, endWith, PARTIAL_EXIT } from '../exitCodes.js';
 import { elapsedSince } from '../elapsedSince.js';
 import {
-  OTHER_ORG,
   previewNextLine,
   refusedLine,
   refusedRemovalSummary,
@@ -118,6 +117,7 @@ import {
 } from '../runRefused.js';
 import { removalUnconfirmed, type StagingArgs } from '../stagingGate.js';
 import { UNDELETABLE_NOT_LEFT } from '../undeletableAnswer.js';
+import { otherOrgRefusal } from './otherOrgWords.js';
 
 export { PREVIEW_UNREAD } from './previewWords.js';
 
@@ -606,12 +606,7 @@ export async function previewRemoval(
     subject.targetOrgId !== undefined &&
     subject.targetOrgId.slice(0, 15) !== org.id.slice(0, 15)
   ) {
-    const refused = {
-      code: OTHER_ORG,
-      message:
-        `${args.target} is not the org the run wrote to (${subject.targetOrgId}): its records ` +
-        'are read in that org only. Nothing of the run was read.',
-    };
+    const refused = otherOrgRefusal(args.target, { ...subject, run }, 'preview');
     process.stderr.write(`${refusedLine(refused)}\n`);
     if (args.json) {
       process.stdout.write(

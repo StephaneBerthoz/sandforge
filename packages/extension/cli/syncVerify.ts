@@ -27,7 +27,7 @@ import { DONE_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT } from './exitCodes.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { typedWord } from './invocation.js';
 import { ownOptionWords } from './relayWords.js';
-import { OTHER_ORG, refusalOfSummary, refusedLine, refusedSummaryWords } from './runRefused.js';
+import { refusalOfSummary, refusedLine, refusedSummaryWords } from './runRefused.js';
 import { saidLine, saidLines } from './saidLine.js';
 import { verificationLines } from './sandforge-clone.js';
 import { readRunSummary, removalsPathOf, runOfSummary } from './sandforge-sync.js';
@@ -40,6 +40,7 @@ import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { sayUnread, unreadWords } from '../src/core/storage/unreadKept.js';
 import { verifiedOrg, type SourceOrg } from '../src/modules/forge/RunVerifier.js';
 import { savedText } from './savedText.js';
+import { otherOrgRefusal } from './removal/otherOrgWords.js';
 import { SyncConfigStore } from '../src/modules/sync/SyncConfigStore.js';
 import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
 import { leftAsReadLines, leftAsReadOf, withLeftAsRead } from '../src/modules/sync/keysAsRead.js';
@@ -508,14 +509,7 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
     subject.targetOrgId !== undefined &&
     subject.targetOrgId.slice(0, 15) !== org.id.slice(0, 15)
   ) {
-    process.stderr.write(
-      `${refusedLine({
-        code: OTHER_ORG,
-        message:
-          `${args.target} is not the org the run wrote to (${subject.targetOrgId}), and what it ` +
-          'wrote is verified in that org only. Nothing of the run was read.',
-      })}\n`,
-    );
+    process.stderr.write(`${refusedLine(otherOrgRefusal(args.target, subject, 'verify'))}\n`);
     process.exit(1);
   }
   const sourceAlias = args.source ?? subject.source;

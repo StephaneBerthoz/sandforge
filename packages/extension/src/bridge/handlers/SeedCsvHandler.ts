@@ -82,6 +82,7 @@ import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { splitAllowanceAnswerOf } from '../../core/common/governorLimit.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { writeStops } from '../../core/engine/callLines.js';
+import { organizationIdsNowOf } from './organizationIdNow.js';
 import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
@@ -861,6 +862,7 @@ export class SeedCsvHandler implements DomainHandler {
       kept = this.runCreations?.recorder({
         runId: operationId,
         targetOrgId: parsed.orgId,
+        ...organizationIdsNowOf(this.deps, { targetOrgId: parsed.orgId }),
         startedAt: new Date().toISOString(),
         origin: 'csv',
         // Told to keep the emails and phone numbers as read: its

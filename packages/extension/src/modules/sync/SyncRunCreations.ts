@@ -65,7 +65,13 @@ import type { ClockReading, ReadClock } from './clockReadings.js';
 import type { FieldsNotAsRead } from './notAsRead.js';
 import { logger } from '../../logger.js';
 import { SyncIdMap, type SyncLinkPair } from './SyncIdMap.js';
-import { idsBesideNames, organizationIdOfRun, sameOrg, type RunOrgs } from './runOrganization.js';
+import {
+  idsBesideNames,
+  organizationIdOfRun,
+  sameOrg,
+  type OrgNamed,
+  type RunOrgs,
+} from './runOrganization.js';
 import { WritingTimes, type WritingPause } from './writingTimes.js';
 import { UnansweredCalls, type UnansweredCall } from './unansweredCalls.js';
 import { CallsOut, type CallingRun } from './callsOut.js';
@@ -311,9 +317,11 @@ const headSchema = z.object({
      */
     realtime: z.literal(true).optional(),
     /**
-     * The target's own Organization id, for a run whose orgs are named by
-     * the command line's aliases (`sandforge sync`): its removal is refused
-     * from any other org, whatever org the alias names by then.
+     * The target's own Organization id: its removal by the command line is
+     * refused from any other org, whatever org the alias names by then. The
+     * panel's runs keep the one the org answers with beside the id it was
+     * registered with; before 1.96.0, those of a pipeline alone kept one, and
+     * it was the registered id.
      */
     targetOrganizationId: idSchema.optional(),
     /**
@@ -2147,17 +2155,21 @@ function sameTarget(run: SyncRunKept, runs: readonly SyncRunKept[]): SyncRunKept
  * name it, as a run of the command line does beside the alias it was given;
  * by the name they give the org otherwise, the panel's registered id. Two
  * runs of the command line under two aliases of one org were taken for runs
- * of two targets. Read too of a run about to begin, by the names its own file
- * will give its target (`earlierRunOpen`).
+ * of two targets. An id that repeats the name says no more than the name does:
+ * a pipeline's run of the panel kept the registered id twice, in a sandbox
+ * refreshed since it was registered too, and the runs after it name the id
+ * that sandbox answers with. Read too of a run about to begin, by the names
+ * its own file will give its target (`earlierRunOpen`).
  */
 export function sameTargetOrg(
   a: Pick<SyncRunKept, 'targetOrgId' | 'targetOrganizationId'>,
   b: Pick<SyncRunKept, 'targetOrgId' | 'targetOrganizationId'>,
 ): boolean {
-  return sameOrg(
-    { name: a.targetOrgId, id: a.targetOrganizationId },
-    { name: b.targetOrgId, id: b.targetOrganizationId },
-  );
+  const named = ({ targetOrgId: name, targetOrganizationId: id }: typeof a): OrgNamed => ({
+    name,
+    id: id?.slice(0, 15) === name.slice(0, 15) ? undefined : id,
+  });
+  return sameOrg(named(a), named(b));
 }
 
 /**

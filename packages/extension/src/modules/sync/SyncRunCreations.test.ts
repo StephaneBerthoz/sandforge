@@ -1175,6 +1175,26 @@ describe('earlierRunsOf and writtenAgainBy — the runs of the same target', () 
     expect(writtenAgainBy(older, runs).map((run) => run.runId)).toEqual(['run-2']);
   });
 
+  it('takes the panel’s runs into a sandbox refreshed since it was registered for runs of the same target', async () => {
+    // A run of the panel names the org by the id it was registered under, and
+    // the one it answers with beside it: before, a pipeline's alone, which
+    // named the registered id twice.
+    const now = { targetOrgId: ORG, targetOrganizationId: OTHER_ORG };
+    for (const before of [{ targetOrgId: ORG }, { targetOrgId: ORG, targetOrganizationId: ORG }]) {
+      const { runs, newer } = await twoRuns(before, now);
+      expect(earlierRunsOf(newer, runs).map((run) => run.runId)).toEqual(['run-1']);
+    }
+    // And one of the command line, which knows the org by that id alone.
+    const both = await twoRuns(
+      { targetOrgId: OTHER_ORG, targetAlias: 'dev', targetOrganizationId: OTHER_ORG },
+      now,
+    );
+    expect(earlierRunsOf(both.newer, both.runs).map((run) => run.runId)).toEqual(['run-1']);
+    // A second refresh makes it another org.
+    const later = await twoRuns(now, { targetOrgId: ORG, targetOrganizationId: fakeId('00D', 3) });
+    expect(earlierRunsOf(later.newer, later.runs)).toEqual([]);
+  });
+
   it('reads the target by the name the runs give it when one names no Organization id, as the panel’s do', async () => {
     const same = await twoRuns({ targetOrgId: 'tgt-org' }, { targetOrgId: 'tgt-org' });
     expect(earlierRunsOf(same.newer, same.runs).map((run) => run.runId)).toEqual(['run-1']);

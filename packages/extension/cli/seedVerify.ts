@@ -31,13 +31,7 @@ import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { elapsedSince } from './elapsedSince.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT } from './exitCodes.js';
 import { journalDirOf } from './journalDir.js';
-import {
-  OTHER_ORG,
-  RUN_WRITING,
-  refusalOfSummary,
-  refusedLine,
-  refusedSummaryWords,
-} from './runRefused.js';
+import { RUN_WRITING, refusalOfSummary, refusedLine, refusedSummaryWords } from './runRefused.js';
 import { saidLine, saidLines } from './saidLine.js';
 import { verificationLines } from './sandforge-clone.js';
 import { readRunSummary, runOfSummary } from './sandforge-seed.js';
@@ -47,6 +41,7 @@ import { runFileOf } from './runFileOf.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { readOrgRecord, typeTarget } from './targetKind.js';
 import { savedText } from './savedText.js';
+import { otherOrgRefusal } from './removal/otherOrgWords.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { readKept, sayUnread } from '../src/core/storage/unreadKept.js';
 import { verifiedOrg } from '../src/modules/forge/RunVerifier.js';
@@ -394,14 +389,7 @@ export async function seedVerifyMain(argv: string[] = process.argv): Promise<voi
     subject.targetOrgId !== undefined &&
     subject.targetOrgId.slice(0, 15) !== org.id.slice(0, 15)
   ) {
-    process.stderr.write(
-      `${refusedLine({
-        code: OTHER_ORG,
-        message:
-          `${args.target} is not the org the run wrote to (${subject.targetOrgId}), and what it ` +
-          'wrote is verified in that org only. Nothing of the run was read.',
-      })}\n`,
-    );
+    process.stderr.write(`${refusedLine(otherOrgRefusal(args.target, subject, 'verify'))}\n`);
     process.exit(FAILED_EXIT);
   }
   // Its entry in this machine's audit trail, as the panel's Verify records

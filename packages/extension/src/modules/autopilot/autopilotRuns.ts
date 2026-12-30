@@ -156,6 +156,11 @@ export class AutopilotRunKeeper {
   }
 }
 
+/** Whether a run names an org by one of the ids it goes by. */
+function isOne(named: string, ...ids: ReadonlyArray<string | undefined>): boolean {
+  return ids.some((id) => id !== undefined && sameAuditOrg(named, id));
+}
+
 /** The runs of `runs` between two orgs, each with the line that deletes its records. */
 function runsBetween(
   runs: readonly SyncRunKept[],
@@ -164,8 +169,8 @@ function runsBetween(
   return runs
     .filter(
       (run) =>
-        sameAuditOrg(run.sourceOrgId, pair.source) &&
-        sameAuditOrg(run.targetOrganizationId ?? run.targetOrgId, pair.target),
+        isOne(run.sourceOrgId, pair.source, pair.registered?.source) &&
+        isOne(run.targetOrganizationId ?? run.targetOrgId, pair.target, pair.registered?.target),
     )
     .map((run) => ({ run, startedAt: run.startedAt, takeBack: pair.takeBack(run.runId) }));
 }
@@ -174,6 +179,13 @@ function runsBetween(
 export interface AutopilotPair {
   source: string;
   target: string;
+  /**
+   * The ids the panel registered the two orgs with, where it knows them: what
+   * its runs were kept under before 1.96.0, in a sandbox refreshed since too.
+   * A run of the org before its refresh is found by it as well, and nothing is
+   * said of it: the target holds none of its records.
+   */
+  registered?: { source?: string; target?: string };
   /** The line that deletes what a run of the store created. */
   takeBack: (runId: string) => string;
 }

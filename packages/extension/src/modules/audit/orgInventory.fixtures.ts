@@ -212,6 +212,7 @@ export function frozenLoad(
   key: string,
   created: Record<string, string>,
   linked: Record<string, string> = {},
+  organizationId?: string,
 ): void {
   mkdirSync(sas, { recursive: true });
   writeFileSync(
@@ -219,6 +220,7 @@ export function frozenLoad(
     JSON.stringify({
       version: 1,
       orgId: key,
+      ...(organizationId !== undefined ? { organizationId } : {}),
       updatedAt: '2026-12-03T08:00:00.000Z',
       mapping: { ...created, ...linked },
       created: [{ objectApiName: 'Account', referenceIds: Object.keys(created) }],

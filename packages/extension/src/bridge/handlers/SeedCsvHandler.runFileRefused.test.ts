@@ -308,4 +308,30 @@ describe('SeedCsvHandler — an import its writer stopped with no cancel', () =>
       expect.objectContaining({ outcome: 'stopped', details: { code: 'IMPORT_CANCELLED' } }),
     ]);
   });
+
+  it('names its org in its file by the Id it answers with, beside the one it was registered with', async () => {
+    vi.mocked(deps.orgManager.getOrg).mockReturnValue({
+      orgType: 'Sandbox',
+      orgId: '00D000000000001AAA',
+    } as unknown as ReturnType<HandlerDeps['orgManager']['getOrg']>);
+    deps.sandboxRefreshes = {
+      organizationIdOf: () => '00D000000000002AAA',
+      refreshesOf: () => [],
+    } as unknown as HandlerDeps['sandboxRefreshes'];
+    const recorder = vi.fn(() => {
+      throw new Error('the run stops here');
+    });
+    handler.setRunCreations({ recorder } as unknown as Parameters<
+      typeof handler.setRunCreations
+    >[0]);
+
+    await handler.handle(buildMsg('seed:csv:execute', payload));
+
+    expect(recorder).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        targetOrgId: 'tgt-org',
+        targetOrganizationId: '00D000000000002AAA',
+      }),
+    );
+  });
 });

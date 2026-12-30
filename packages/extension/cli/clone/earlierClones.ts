@@ -28,6 +28,7 @@ import type { ForgeWriteBoundary } from '../../src/modules/forge/ForgeExecutor.j
 import { RUN_CANCELLED } from '../../src/modules/forge/forgeAudit.js';
 import { nodeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
 import { headOrSaid, saySetupUnread } from '../../src/modules/forge/journalUnread.js';
+import { organizationIdOfJournal } from '../removal/otherOrgWords.js';
 import {
   earlierRunsUnreadLine,
   secondCopyLines,
@@ -75,7 +76,7 @@ export async function* clonesBetween(
   for (const name of names.filter((file) => file.endsWith('.ndjson'))) {
     const path = join(folder, name);
     const head = await headOrSaid(journals, path);
-    if (!head || !sameAuditOrg(head.targetOrgId, pair.targetId)) continue;
+    if (!head || !sameAuditOrg(organizationIdOfJournal(head), pair.targetId)) continue;
     saySetupUnread(path, head);
     if (!head.resume) continue;
     const { sourceOrgId, sourceSalesforceOrgId } = head.resume;

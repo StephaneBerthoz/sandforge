@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import {
+  organizationIdNowOf,
+  organizationIdsNowOf,
+  orgsNowOf,
+  wroteToAnotherOrg,
+  type OrgsAnswering,
+} from './organizationIdNow.js';
+
+const SOURCE = '00D000000000001AAA';
+const REGISTERED = '00D000000000002AAA';
+const NOW = '00D000000000003AAA';
+const DETECTED = '2026-11-10T09:00:00.000Z';
+
+/** Two registered orgs, the target seen since to answer with `now`. */
+function deps(now?: string, registered: string | undefined = REGISTERED): OrgsAnswering {
+  const orgs = new Map([
+    ['src', SOURCE],
+    ['tgt', registered],
+  ]);
+  return {
+    orgManager: {
+      getOrg: (id) => (orgs.has(id) ? { orgId: orgs.get(id) } : undefined),
+      getAllOrgs: () => [...orgs.keys()].map((id) => ({ id })),
+    },
+    sandboxRefreshes: {
+      organizationIdOf: (id) => (id === 'tgt' ? now : undefined),
+      refreshesOf: (id) =>
+        id === 'tgt' && now !== undefined ? [{ detectedAt: DETECTED, organizationId: now }] : [],
+    },
+  };
+}
+
+describe('organizationIdNowOf', () => {
+  it('is what the sandbox answered last, and the registered Id of one never seen to be another', () => {
+    expect(organizationIdNowOf(deps(NOW), 'tgt')).toBe(NOW);
+    expect(organizationIdNowOf(deps(), 'tgt')).toBe(REGISTERED);
+    expect(organizationIdNowOf({ orgManager: deps().orgManager }, 'tgt')).toBe(REGISTERED);
+  });
+
+  it('is of 18 characters, whichever length it was answered in', () => {
+    expect(organizationIdNowOf(deps('00D000000000003'), 'tgt')).toBe('00D000000000003EAA');
+  });
+
+  it('is nothing for an org not registered, or registered under no such Id', () => {
+    expect(organizationIdNowOf(deps(), 'gone')).toBeUndefined();
+    expect(organizationIdNowOf(deps(undefined, 'org-1'), 'tgt')).toBeUndefined();
+  });
+});
+
+describe('organizationIdsNowOf', () => {
+  it('names both orgs of a run, and leaves out one that does not say its Id', () => {
+    const run = { sourceOrgId: 'src', targetOrgId: 'tgt' };
+    expect(organizationIdsNowOf(deps(NOW), run)).toEqual({
+      sourceOrganizationId: SOURCE,
+      targetOrganizationId: NOW,
+    });
+    expect(organizationIdsNowOf(deps(NOW), { targetOrgId: 'tgt' })).toEqual({
+      targetOrganizationId: NOW,
+    });
+    expect(organizationIdsNowOf(deps(), { sourceOrgId: 'gone', targetOrgId: 'gone' })).toEqual({});
+  });
+});
+
+describe('orgsNowOf', () => {
+  it('gives every registered org with that Id, its own id standing for one that has none', () => {
+    expect(orgsNowOf(deps(NOW))).toEqual([
+      { id: 'src', organizationId: SOURCE },
+      { id: 'tgt', organizationId: NOW },
+    ]);
+    expect(orgsNowOf(deps(undefined, 'org-1'))[1]).toEqual({ id: 'tgt', organizationId: 'tgt' });
+    expect(orgsNowOf({ orgManager: { getOrg: () => undefined } })).toEqual([]);
+  });
+});
+
+describe('wroteToAnotherOrg', () => {
+  const BEFORE = '2026-11-01T09:00:00.000Z';
+  const SINCE = '2026-11-12T09:00:00.000Z';
+
+  it('is told of a run whose kept Id the org no longer answers with', () => {
+    expect(wroteToAnotherOrg(deps(NOW), 'tgt', { keptId: SOURCE, startedAt: SINCE })).toBe(true);
+    expect(wroteToAnotherOrg(deps(NOW), 'tgt', { keptId: REGISTERED, startedAt: BEFORE })).toBe(
+      true,
+    );
+  });
+
+  it('is not of a run that kept the Id it answers with, in either length', () => {
+    for (const keptId of [NOW, NOW.slice(0, 15)]) {
+      expect(wroteToAnotherOrg(deps(NOW), 'tgt', { keptId, startedAt: BEFORE })).toBe(false);
+    }
+    expect(wroteToAnotherOrg(deps(), 'tgt', { keptId: REGISTERED, startedAt: BEFORE })).toBe(false);
+  });
+
+  it('is not of a run that kept the registered Id once the refresh had been seen', () => {
+    expect(wroteToAnotherOrg(deps(NOW), 'tgt', { keptId: REGISTERED, startedAt: SINCE })).toBe(
+      false,
+    );
+  });
+
+  it('is not told when the run kept no Id, or the org says none', () => {
+    expect(wroteToAnotherOrg(deps(NOW), 'tgt', { keptId: undefined, startedAt: BEFORE })).toBe(
+      false,
+    );
+    expect(wroteToAnotherOrg(deps(), 'gone', { keptId: NOW, startedAt: BEFORE })).toBe(false);
+  });
+});

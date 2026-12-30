@@ -135,6 +135,7 @@ import {
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 import { bringBackCounts, bringBackLines } from './removal/bringBackLines.js';
+import { otherOrgRefusal } from './removal/otherOrgWords.js';
 import { previewRemoval } from './removal/previewRemoval.js';
 import { sweepListLeaves, sweepListStaysLine } from './removal/previewStays.js';
 import { removalStoppedLine } from './removal/removalStopped.js';
@@ -278,7 +279,6 @@ import {
   refusedLinesOf,
 } from './syncObjectLines.js';
 import {
-  OTHER_ORG,
   RUN_WRITING,
   refusalOfSummary,
   refusedLine,
@@ -4290,12 +4290,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     subject.targetOrgId !== undefined &&
     subject.targetOrgId.slice(0, 15) !== org.id.slice(0, 15)
   ) {
-    refuseTheRemoval({
-      code: OTHER_ORG,
-      message:
-        `${args.target} is not the org the run wrote to (${subject.targetOrgId}), and what it ` +
-        'created is deleted from that org only. Nothing was deleted.',
-    });
+    refuseTheRemoval(otherOrgRefusal(args.target, subject, 'delete'));
   }
   // The Bulk API jobs the run's file names that no line of it answers: a
   // run killed, or ended by an error, while one ran. The job ran on to its

@@ -21,6 +21,7 @@ import { viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { keepOrgClock, type ClockedConnection } from '../sync/clockReadings.js';
 import { keepRunUser, type RunIdentity } from '../sync/runUser.js';
 import { keepingRelations } from '../sync/relationsTaken.js';
+import { idsBesideNames } from '../sync/runOrganization.js';
 import {
   syncMatchFieldsOf,
   type HeldStamp,
@@ -57,6 +58,12 @@ export interface SessionRunDeps {
   sessionId: string;
   sourceOrgId: string;
   targetOrgId: string;
+  /**
+   * The Organization Ids the two orgs answer with, where known: what the
+   * removal of the session's file from the command line knows its target by.
+   */
+  sourceOrganizationId?: string;
+  targetOrganizationId?: string;
   /**
    * What it writes, and by which field it finds each record: named in its
    * file with whether it keeps the emails and phone numbers, for a later run
@@ -159,6 +166,7 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
     configName: '',
     sourceOrgId: deps.sourceOrgId,
     targetOrgId: deps.targetOrgId,
+    ...idsBesideNames({ source: deps.sourceOrganizationId, target: deps.targetOrganizationId }),
     realtime: true,
     ...(Object.keys(matchFields).length > 0 ? { matchFields } : {}),
     ...(plans.length > 0 && plans.every((plan) => plan.keepContactPoints === true)
