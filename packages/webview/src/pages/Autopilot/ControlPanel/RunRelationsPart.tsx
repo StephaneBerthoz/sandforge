@@ -11,7 +11,7 @@ import type { RunRelationsProps } from './RunRelations';
  * page's.
  */
 const LoadedRunRelations = lazyPart(() =>
-  withEnglish(() => import('./RunRelations'), [])().then((module) => ({
+  withEnglish(() => import('./RunRelations'), ['runResults-written'])().then((module) => ({
     default: module.RunRelations,
   })),
 );

@@ -17,7 +17,9 @@ export const SyncSchedulePanel = lazyPart(() =>
 
 /** The History tab. */
 export const SyncHistoryPanel = lazyPart(() =>
-  import('./SyncHistoryPanel').then((module) => ({ default: module.SyncHistoryPanel })),
+  withEnglish(() => import('./SyncHistoryPanel'), ['readAs', 'runResults-written'])().then(
+    (module) => ({ default: module.SyncHistoryPanel }),
+  ),
 );
 
 /** The Real-Time tab. */
@@ -32,7 +34,9 @@ export const ConflictListPanel = lazyPart(() =>
 
 /** Quick Sync's flow, loaded once for its `lazy` and its preload alike (`loadOnce`). */
 const loadQuickSyncFlow = loadOnce(() =>
-  import('./QuickSync/QuickSyncFlow').then((module) => ({ default: module.QuickSyncFlow })),
+  withEnglish(() => import('./QuickSync/QuickSyncFlow'), ['runResults-written'])().then(
+    (module) => ({ default: module.QuickSyncFlow }),
+  ),
 );
 
 /**
@@ -59,9 +63,10 @@ export function preloadQuickSyncFlow(): void {
 
 /** A simulation's results, loaded once for their `lazy` and their preload alike (`loadOnce`). */
 const loadSimulationResults = loadOnce(() =>
-  withEnglish(() => import('./SyncSimulationResults'), ['productionEndpoints', 'syncNotes'])().then(
-    (module) => ({ default: module.SyncSimulationResults }),
-  ),
+  withEnglish(
+    () => import('./SyncSimulationResults'),
+    ['productionEndpoints', 'readAs', 'runResults-written', 'syncNotes'],
+  )().then((module) => ({ default: module.SyncSimulationResults })),
 );
 
 /**
@@ -83,14 +88,16 @@ export function preloadSimulationResults(): void {
 
 /** What a run did, loaded once for its `lazy` and its preload alike (`loadOnce`). */
 const loadRunResult = loadOnce(() =>
-  import('./SyncRunResult').then((module) => ({ default: module.SyncRunResult })),
+  withEnglish(() => import('./SyncRunResult'), ['readAs', 'runResults-written'])().then(
+    (module) => ({ default: module.SyncRunResult }),
+  ),
 );
 
 /**
  * What a run did, which the page shows once one has ended: some 40 kB of
  * lines on what it wrote, linked, left out and had refused, which the page
  * parsed before it painted, past what a page may. Fetched once the Sync tab
- * has painted ({@link preloadRunResult}). Its words are the page's.
+ * has painted ({@link preloadRunResult}), with the words of a run's results.
  */
 export const SyncRunResult = lazyOnce(loadRunResult);
 

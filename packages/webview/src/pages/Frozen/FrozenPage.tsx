@@ -47,6 +47,7 @@ const LoadedFrozenLoadTab = lazyPart(() =>
       'productionEndpoints',
       'removalReasons',
       'runRemoval',
+      'runResults-written',
     ],
   )().then((module) => ({
     default: module.FrozenLoadTab,

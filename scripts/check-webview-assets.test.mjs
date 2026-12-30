@@ -35,6 +35,7 @@ import {
   namespacesHeld,
   panelRoutes,
   panelShellNamespaces,
+  pieceGaps,
   preloadGaps,
   requestedAssets,
   routeFirstPaint,
@@ -306,6 +307,67 @@ test('it reads the loaders of the English namespaces, and no route for one', () 
       ['forge', './chunks/forge-a1.js'],
       ['a11y', './chunks/a11y-b2.js'],
     ],
+  );
+});
+
+test('it reads the pieces of a namespace a page names, their loaders, and weighs them with the page', () => {
+  const source =
+    'zt={sync:()=>import(`./chunks/sync-a1.js`),"sync-results":()=>import(`./chunks/sync-results-b2.js`)},' +
+    'Ao={sync:L(()=>import(`./chunks/SyncPage-c3.js`),`SyncPage`,[`sync`,`sync-results`])};';
+  const built = new Map([
+    ['assets/index.js', source],
+    ['assets/chunks/SyncPage-c3.js', 'p'.repeat(20)],
+    ['assets/chunks/sync-a1.js', 's'.repeat(300)],
+    ['assets/chunks/sync-results-b2.js', 'r'.repeat(5000)],
+  ]);
+  const read = (path) => built.get(path);
+  const loaders = bundleEnglishLoaders('assets/index.js', read);
+  assert.equal(loaders.get('sync-results'), './chunks/sync-results-b2.js');
+  const [route] = panelRoutes(source);
+  assert.deepEqual(route.english, ['sync', 'sync-results']);
+  const paint = routeFirstPaint('assets/index.js', route, loaders, read);
+  assert.equal(paint.sizes.get('assets/chunks/sync-results-b2.js'), 5000);
+  assert.deepEqual(paint.unloaded, []);
+  // Named by its namespace alone, the page parses none of the piece.
+  const alone = routeFirstPaint('assets/index.js', { ...route, english: ['sync'] }, loaders, read);
+  assert.equal(paint.bytes - alone.bytes, 5000);
+});
+
+test('it finds a section of a piece in a chunk other than its own, and one its own does not hold', () => {
+  const catalogue = {
+    sync: {
+      title: 'Copy records from one org to another',
+      written: { left: 'Records the target org refused' },
+      related: { linked: 'Records linked to those written' },
+    },
+  };
+  const pieces = { 'sync-results': ['written', 'related'] };
+  const chunkOf = (name) => (name === 'sync-results' ? 'assets/chunks/results.js' : undefined);
+  const gapsOf = (built, listed = pieces) =>
+    pieceGaps(Object.keys(built), (path) => built[path], listed, catalogue, chunkOf);
+  const written = 'w=`Records the target org refused`;';
+  const related = 'r=`Records linked to those written`;';
+  const title = 't=`Copy records from one org to another`;';
+  assert.deepEqual(
+    gapsOf({ 'assets/chunks/sync.js': title, 'assets/chunks/results.js': written + related }),
+    [],
+  );
+  // Its namespace's chunk holds it too: the page parses it before it paints.
+  const twice = gapsOf({
+    'assets/chunks/sync.js': title + written,
+    'assets/chunks/results.js': written + related,
+  });
+  assert.equal(twice.length, 1);
+  assert.match(
+    twice[0],
+    /"sync\.written" is in assets\/chunks\/sync\.js, assets\/chunks\/results\.js/,
+  );
+  const lost = gapsOf({ 'assets/chunks/sync.js': title, 'assets/chunks/results.js': written });
+  assert.equal(lost.length, 1);
+  assert.match(lost[0], /"sync\.related" is in no file/);
+  assert.match(
+    gapsOf({ 'assets/chunks/sync.js': title }, { 'sync-other': ['written'] })[0],
+    /no loader fetches "sync-other"/,
   );
 });
 

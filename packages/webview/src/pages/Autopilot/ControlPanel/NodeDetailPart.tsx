@@ -6,11 +6,11 @@ import { PartSuspense } from '../../../components/ui/PartSuspense';
 
 /*
  * What an object of the run came to, loaded once its tab is opened: the
- * page's first screen, held to the files it may fetch, draws none of it. Its
- * words are the page's.
+ * page's first screen, held to the files it may fetch, draws none of it. It
+ * brings the words of a run's results.
  */
 const LoadedNodeDetail = lazyPart(() =>
-  withEnglish(() => import('./NodeDetail'), [])().then((module) => ({
+  withEnglish(() => import('./NodeDetail'), ['runResults-written'])().then((module) => ({
     default: module.NodeDetail,
   })),
 );

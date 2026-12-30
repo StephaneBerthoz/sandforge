@@ -25,6 +25,33 @@ describe('pageRoutes', () => {
   });
 });
 
+describe('the piece of a namespace a page names', () => {
+  it('is read with the English of its route, and listed with its chunk', () => {
+    const routes = pageRoutes(
+      "sync: page(() => import('./pages/Sync/SyncPage'), 'SyncPage', ['sync', 'sync-results']),",
+    );
+    expect(routes).toEqual([
+      { route: 'sync', module: './pages/Sync/SyncPage', english: ['sync', 'sync-results'] },
+    ]);
+    const chunk = (fileName: string, moduleIds: string[]): BuiltChunk => ({
+      fileName,
+      isEntry: false,
+      imports: [],
+      moduleIds,
+    });
+    const { manifest } = pagePreloadManifest(
+      routes,
+      [
+        chunk('assets/chunks/SyncPage.js', ['/src/pages/Sync/SyncPage.tsx']),
+        chunk('assets/chunks/sync.js', [englishModuleId('sync')]),
+        chunk('assets/chunks/sync-results.js', [englishModuleId('sync-results')]),
+      ],
+      () => ['/src/pages/Sync/SyncPage.tsx'],
+    );
+    expect(manifest.sync).toContain('assets/chunks/sync-results.js');
+  });
+});
+
 describe('pagePreloadManifest', () => {
   const chunk = (fileName: string, imports: string[], moduleIds: string[] = []): BuiltChunk => ({
     fileName,

@@ -4,6 +4,7 @@ import { englishNamespaceLoaders } from 'virtual:english-catalogue';
 import i18n from './index';
 import en from './locales/en.json';
 import panelCatalogue from './panelCatalogue';
+import { ENGLISH_PIECES } from './englishPieces';
 import { loadEnglishNamespaces, withEnglish } from './englishNamespaces';
 
 /**
@@ -23,15 +24,16 @@ afterEach(() => {
 });
 
 describe('the English of a part of the panel, loaded with it', () => {
-  it('has a loader for every namespace a panel does not start with, and none for those it does', () => {
+  it('has a loader for every namespace a panel does not start with and every piece of one, and none for those it does', () => {
     // A panel holds its shell's namespaces from the start and never asks for
     // them: a loader of one built a chunk nothing fetched.
     const shell = Object.keys(panelCatalogue);
     expect(shell).toContain('common');
     expect(Object.keys(englishNamespaceLoaders).sort()).toEqual(
-      Object.keys(en)
-        .filter((namespace) => !shell.includes(namespace))
-        .sort(),
+      [
+        ...Object.keys(en).filter((namespace) => !shell.includes(namespace)),
+        ...Object.keys(ENGLISH_PIECES),
+      ].sort(),
     );
   });
 
@@ -65,6 +67,21 @@ describe('the English of a part of the panel, loaded with it', () => {
     ).rejects.toThrow('The English catalogue has no namespace "noSuchNamespace"');
   });
 
+  it('gives those who ask for the same English at once the one fetch, and asks again after one that failed', async () => {
+    const grappe = vi
+      .spyOn(englishNamespaceLoaders, 'grappe')
+      .mockRejectedValueOnce(new Error('the chunk did not come'));
+    const both = await Promise.allSettled([
+      loadEnglishNamespaces(['grappe']),
+      loadEnglishNamespaces(['grappe']),
+    ]);
+    expect(both.map(({ status }) => status)).toEqual(['rejected', 'rejected']);
+    expect(grappe).toHaveBeenCalledTimes(1);
+    await loadEnglishNamespaces(['grappe']);
+    expect(grappe).toHaveBeenCalledTimes(2);
+    expect(i18n.t('grappe.partitions')).toBe(en.grappe.partitions);
+  });
+
   it('hands over what a part loaded once its English is in, and not before', async () => {
     let release: (() => void) | undefined;
     const held = new Promise<{ default: Record<string, unknown> }>((resolve) => {
@@ -83,5 +100,54 @@ describe('the English of a part of the panel, loaded with it', () => {
     await done;
     expect(loaded).toBe('the reports page');
     expect(i18n.t('reports.title')).toBe(en.reports.title);
+  });
+});
+
+/** What i18next holds of `runResults`, whose results' lines load apart from it. */
+const runResults = (): unknown =>
+  (i18n.getResourceBundle('en', 'translation') as { runResults?: unknown }).runResults;
+
+describe('a piece of a namespace, loaded apart from it', () => {
+  it('leaves its sections out of the namespace, and holds them alone', async () => {
+    const { default: rest } = await englishNamespaceLoaders.runResults();
+    const { default: written } = await englishNamespaceLoaders['runResults-written']();
+    expect(rest).toHaveProperty('checkpoint');
+    expect(rest).not.toHaveProperty('owners');
+    expect(Object.keys(written).sort()).toEqual([...ENGLISH_PIECES['runResults-written']].sort());
+    expect({ ...rest, ...written }).toEqual(en.runResults);
+  });
+
+  it.each([
+    ['after it', ['runResults', 'runResults-written']],
+    ['before it', ['runResults-written', 'runResults']],
+  ] as const)(
+    'is added under its namespace when it comes %s, each asked for once',
+    async (_, order) => {
+      const [first, second] = order;
+      const asked = order.map((name) => vi.spyOn(englishNamespaceLoaders, name));
+      await loadEnglishNamespaces([first]);
+      expect(runResults()).not.toEqual(en.runResults);
+      await loadEnglishNamespaces([second]);
+      expect(runResults()).toEqual(en.runResults);
+      expect(i18n.t('runResults.owners.title')).toBe(en.runResults.owners.title);
+      expect(i18n.t('runResults.checkpoint.option.wayBack')).toBe(
+        en.runResults.checkpoint.option.wayBack,
+      );
+      await loadEnglishNamespaces([...order]);
+      for (const loader of asked) expect(loader).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('comes with its namespace asked for at the same time', async () => {
+    await loadEnglishNamespaces(['runResults-written', 'runResults']);
+    expect(runResults()).toEqual(en.runResults);
+  });
+
+  it('is asked for by the names the catalogue has, checked as the panel is built', () => {
+    // @ts-expect-error No piece of that name.
+    void withEnglish(() => Promise.resolve(), ['runResults-noSuchPiece']);
+    // @ts-expect-error A section that comes with its namespace is not asked for apart.
+    void withEnglish(() => Promise.resolve(), ['runResults-checkpoint']);
+    void withEnglish(() => Promise.resolve(), ['runResults', 'runResults-written']);
   });
 });

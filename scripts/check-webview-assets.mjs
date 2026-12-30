@@ -38,7 +38,12 @@
  *    namespace `src/i18n/panelCatalogue.ts` leaves out, and holds the ones it
  *    names; every namespace is in some file the panel loads. Each namespace
  *    is found by its longest plain sentence. The base held both, 380 kB of
- *    the 874 every panel parsed, and every source-level test passed;
+ *    the 874 every panel parsed, and every source-level test passed. The
+ *    pieces of a namespace that load apart from it
+ *    (`src/i18n/englishPieces.ts`) are read as namespaces are;
+ *  - each section of those pieces is in the chunk of its piece, and in no
+ *    other: one its namespace's chunk held too would be parsed before the page
+ *    paints all the same;
  *  - the namespaces every panel starts with have no loader and are in no
  *    chunk outside that base: their chunks were built and shipped, and never
  *    fetched;
@@ -230,6 +235,45 @@ export function namespaceSentinels(catalogue) {
     if (plain.length > 0) sentinels.set(namespace, plain[0]);
   }
   return sentinels;
+}
+
+/**
+ * The sections of the pieces that a chunk other than their piece's holds, or
+ * that their piece's does not.
+ *
+ * @param paths - The built files.
+ * @param read - Reads a path relative to `webview-dist`.
+ * @param pieces - Each piece with its sections, as ENGLISH_PIECES.
+ * @param catalogue - The English catalogue.
+ * @param chunkOf - The chunk a loader fetches for a piece, relative to `webview-dist`.
+ * @returns One sentence per section out of its place.
+ */
+export function pieceGaps(paths, read, pieces, catalogue, chunkOf) {
+  // By section, each told from every other: a piece's chunk holds them all.
+  const sections = Object.fromEntries(
+    Object.entries(catalogue).flatMap(([namespace, strings]) =>
+      Object.entries(strings).map(([section, words]) => [`${namespace}.${section}`, words]),
+    ),
+  );
+  const sentinels = namespaceSentinels(sections);
+  return Object.entries(pieces).flatMap(([piece, names]) => {
+    const own = chunkOf(piece);
+    if (own === undefined) return [`no loader fetches "${piece}", a piece of the English`];
+    return names.flatMap((name) => {
+      const section = `${piece.split('-')[0]}.${name}`;
+      const sentinel = sentinels.get(section);
+      if (sentinel === undefined) return [];
+      const holding = paths.filter(
+        (path) => namespacesHeld([read(path) ?? ''], new Map([[section, sentinel]])).length > 0,
+      );
+      return holding.length === 1 && holding[0] === own
+        ? []
+        : [
+            `the English of "${section}" is in ${holding.join(', ') || 'no file'}, and loads with ` +
+              `"${piece}", whose chunk is ${own}: a section of a piece is in that chunk alone`,
+          ];
+    });
+  });
 }
 
 /**
@@ -448,7 +492,8 @@ export function zodGaps(paints, read, validating) {
 /**
  * The routes of the panel, read from the panel bundle: each `page()` call of
  * src/PanelRouter.tsx as the minifier leaves it, with the chunk the route
- * loads, the page's export and the namespaces of English its loader names.
+ * loads, the page's export and the English its loader names, by namespace or
+ * by piece of one.
  * The bundler may read the export off the chunk's namespace object
  * (`.then(e=>e.t)`) when another chunk imports the page too.
  *
@@ -461,20 +506,20 @@ export function panelRoutes(source) {
     route: match[1],
     chunk: match[3],
     page: match[5],
-    english: [...match[6].matchAll(/['"`](\w+)['"`]/g)].map((name) => name[1]),
+    english: [...match[6].matchAll(/['"`]([\w-]+)['"`]/g)].map((name) => name[1]),
   }));
 }
 
 /**
- * The loaders of the English catalogue's namespaces, read from the panel
- * bundle (vite.config.ts `englishCatalogue`): each namespace with the chunk
- * that holds it.
+ * The loaders of the English catalogue's namespaces and of their pieces, read
+ * from the panel bundle (vite.config.ts `englishCatalogue`): each with the
+ * chunk that holds it.
  *
  * @param source - The panel bundle's source.
  */
 export function englishLoaders(source) {
   const loader =
-    /[{,]\s*(['"`]?)([A-Za-z][A-Za-z0-9]*)\1\s*:\s*\(\)\s*=>\s*import\(\s*(['"`])(\.{1,2}\/[^'"`]+)\3\s*\)/g;
+    /[{,]\s*(['"`]?)([A-Za-z][A-Za-z0-9-]*)\1\s*:\s*\(\)\s*=>\s*import\(\s*(['"`])(\.{1,2}\/[^'"`]+)\3\s*\)/g;
   return new Map([...source.matchAll(loader)].map((match) => [match[2], match[4]]));
 }
 
@@ -783,7 +828,18 @@ async function main() {
         'utf8',
       ),
     );
-    const sentinels = namespaceSentinels(catalogue);
+    // Imported by a run alone, as `unpackCatalogue` is below.
+    const { ENGLISH_PIECES: pieces, englishOf } =
+      await import('../packages/webview/src/i18n/englishPieces.ts');
+    // Each chunk's own words: a namespace without its pieces, and each piece.
+    const sentinels = namespaceSentinels(
+      Object.fromEntries(
+        [...Object.keys(catalogue), ...Object.keys(pieces)].map((name) => [
+          name,
+          englishOf(name, catalogue),
+        ]),
+      ),
+    );
     const held = namespacesHeld(baseSources, sentinels);
     const shipped = namespacesHeld(
       [...loaded, ...requested.keys()]
@@ -816,9 +872,15 @@ async function main() {
           'starts with: its chunk is built, shipped and never fetched',
       );
     }
-    const panelChunks = bundleFiles(panelBundle, readBuilt).files.filter(
-      (path) => path !== panelBundle && readBuilt(path) !== undefined,
+    const panelFiles = bundleFiles(panelBundle, readBuilt).files.filter(
+      (path) => readBuilt(path) !== undefined,
     );
+    const chunkOf = (name) => {
+      const specifier = loaders.get(name);
+      return specifier && posix.normalize(posix.join(posix.dirname(panelBundle), specifier));
+    };
+    for (const gap of pieceGaps(panelFiles, readBuilt, pieces, catalogue, chunkOf)) note(gap);
+    const panelChunks = panelFiles.filter((path) => path !== panelBundle);
     for (const { namespace, path } of shellEnglishOutsideBase(
       panelChunks,
       base,

@@ -28,6 +28,7 @@ export const SeedGenerateFlow = lazyPart(() =>
       'removalReasons',
       'runRemoval',
       'runResults',
+      'runResults-written',
     ],
   )().then((module) => ({ default: module.SeedGenerateFlow })),
 );
@@ -46,6 +47,7 @@ export const QuickSeedFlow = lazyPart(() =>
       'removalReasons',
       'runRemoval',
       'runResults',
+      'runResults-written',
     ],
   )().then((module) => ({ default: module.QuickSeedFlow })),
 );
@@ -63,6 +65,7 @@ export const CsvUploadWizard = lazyPart(() =>
       'removalReasons',
       'runRemoval',
       'runResults',
+      'runResults-written',
     ],
   )().then((module) => ({ default: module.CsvUploadWizard })),
 );
@@ -81,6 +84,7 @@ export const CloneWizard = lazyPart(() =>
       'removalReasons',
       'runRemoval',
       'runResults',
+      'runResults-written',
     ],
   )().then((module) => ({ default: module.CloneWizard })),
 );
@@ -103,6 +107,7 @@ export const ScenarioFlow = lazyPart(() =>
       'removalReasons',
       'runRemoval',
       'runResults',
+      'runResults-written',
     ],
   )().then((module) => ({ default: module.ScenarioFlow })),
 );

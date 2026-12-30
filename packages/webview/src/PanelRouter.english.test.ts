@@ -6,6 +6,8 @@
  * overlay — brings the namespaces it renders beyond them (PanelRouter's
  * `page`, `withEnglish`). A namespace a part renders and does not name shows
  * its keys as text; one it names and does not render is parsed for nothing.
+ * So does a piece of a namespace (i18n/englishPieces.ts), the sections of it
+ * that load apart: a key of one is the piece's to bring, not its namespace's.
  *
  * The keys are read from the source, as the bundler reads it. Every key the
  * webview renders is written as a literal somewhere
@@ -14,7 +16,7 @@
  * or a namespace a tail-first builder appends to (`formatRelativeTimeI18n`).
  * Some are written in `@sandforge/shared` — the error catalogue's `errors.*`,
  * the templates' names — and reach a page through the function it imports
- * from there. A part's namespaces are those of the files it reaches: its value
+ * from there. What a part renders is what the files it reaches spell: its value
  * imports, followed through the webview's modules, through what it loads on
  * demand itself, and through the shared modules that define what it imports.
  */
@@ -24,6 +26,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import en from './i18n/locales/en.json';
+import { ENGLISH_PIECES, namespaceOf } from './i18n/englishPieces';
 import panelCatalogue from './i18n/panelCatalogue';
 
 const WEBVIEW_SRC = resolve(__dirname);
@@ -32,6 +35,13 @@ const MAIN = join(WEBVIEW_SRC, 'main.tsx');
 
 /** The namespaces of the English catalogue: its top-level sections. */
 const CATALOGUE_NAMESPACES: ReadonlySet<string> = new Set(Object.keys(en));
+
+/** The piece that holds each section loaded apart from its namespace, by its path: `dataops.verify`. */
+const PIECE_OF: ReadonlyMap<string, string> = new Map(
+  Object.entries(ENGLISH_PIECES).flatMap(([piece, sections]) =>
+    sections.map((section) => [`${namespaceOf(piece)}.${section}`, piece] as const),
+  ),
+);
 
 /**
  * Files whose dotted literals only look like catalogue keys, as the key gate
@@ -90,11 +100,30 @@ function namesAnEntry(text: string): boolean {
   );
 }
 
-/** The namespace a literal names, when it reads as a key of the catalogue. */
-function namespaceOfKey(text: string): string | undefined {
-  if (!/^[a-z][A-Za-z0-9]*\.[A-Za-z0-9_.]+$/.test(text)) return undefined;
-  const namespace = text.split('.')[0];
-  return CATALOGUE_NAMESPACES.has(namespace) && namesAnEntry(text) ? namespace : undefined;
+/** Whether a literal reads as a key of the catalogue. */
+function isKey(text: string): boolean {
+  return (
+    /^[a-z][A-Za-z0-9]*\.[A-Za-z0-9_.]+$/.test(text) &&
+    CATALOGUE_NAMESPACES.has(text.split('.')[0]) &&
+    namesAnEntry(text)
+  );
+}
+
+/**
+ * What a loader names to bring the keys `text` stands for: the piece their
+ * section loads with, or else their namespace. A head may stop inside the name
+ * of a section, and then stands for each one it begins.
+ */
+function broughtBy(text: string): string[] {
+  const [namespace, section = '', ...tail] = text.split('.');
+  // Nothing past the namespace: the code completes the name of a flat entry.
+  if (section === '') return [namespace];
+  const strings: object = en[namespace as keyof typeof en];
+  const sections =
+    tail.length > 0 || section in strings
+      ? [section]
+      : Object.keys(strings).filter((key) => key.startsWith(section));
+  return [...new Set(sections.map((key) => PIECE_OF.get(`${namespace}.${key}`) ?? namespace))];
 }
 
 function parse(name: string, text: string): ts.SourceFile {
@@ -195,17 +224,18 @@ const importsOf = (file: string): FileImports => {
   return imports;
 };
 
-/** The namespaces whose keys a source spells. */
-function namespacesIn(tree: ts.SourceFile): Set<string> {
-  const namespaces = new Set<string>();
+/** The keys a source spells, whole or by their head. */
+function keysIn(tree: ts.SourceFile): Set<string> {
+  const keys = new Set<string>();
+  const words = new Set<string>();
   const visit = (node: ts.Node): void => {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      const namespace = namespaceOfKey(node.text);
-      if (namespace) namespaces.add(namespace);
+      if (isKey(node.text)) keys.add(node.text);
+      else words.add(node.text);
     }
     if (ts.isTemplateExpression(node)) {
       const head = /^([a-z][A-Za-z0-9]*)\./.exec(node.head.text);
-      if (head && CATALOGUE_NAMESPACES.has(head[1])) namespaces.add(head[1]);
+      if (head && CATALOGUE_NAMESPACES.has(head[1])) keys.add(node.head.text);
     }
     if (
       ts.isCallExpression(node) &&
@@ -214,24 +244,34 @@ function namespacesIn(tree: ts.SourceFile): Set<string> {
     ) {
       for (const argument of node.arguments) {
         if (!ts.isStringLiteralLike(argument)) continue;
-        const namespace = argument.text.split('.')[0];
-        if (CATALOGUE_NAMESPACES.has(namespace)) namespaces.add(namespace);
+        if (CATALOGUE_NAMESPACES.has(argument.text.split('.')[0])) keys.add(argument.text);
       }
     }
     ts.forEachChild(node, visit);
   };
   visit(tree);
-  return namespaces;
+  // A head that stops at its namespace, completed by a word with a dot of its
+  // own, is a key of a section: `dataops.${'verify.done'}`.
+  for (const head of [...keys].filter((key) => /^\w+\.$/.test(key))) {
+    for (const word of words) {
+      if (/^\w+\.[\w.]+$/.test(word) && isKey(head + word)) keys.add(head + word);
+    }
+  }
+  return keys;
 }
 
+/** What a source needs brought: the namespaces, and the pieces of one, whose keys it spells. */
+const englishIn = (tree: ts.SourceFile): Set<string> =>
+  new Set([...keysIn(tree)].flatMap(broughtBy));
+
 const spelled = new Map<string, ReadonlySet<string>>();
-const namespacesSpelledIn = (file: string): ReadonlySet<string> => {
-  let namespaces = spelled.get(file);
-  if (namespaces === undefined) {
-    namespaces = NOT_CATALOGUE_KEYS.has(file) ? new Set() : namespacesIn(source(file));
-    spelled.set(file, namespaces);
+const keysSpelledIn = (file: string): ReadonlySet<string> => {
+  let keys = spelled.get(file);
+  if (keys === undefined) {
+    keys = NOT_CATALOGUE_KEYS.has(file) ? new Set() : keysIn(source(file));
+    spelled.set(file, keys);
   }
-  return namespaces;
+  return keys;
 };
 
 function sharedSources(dir = SHARED_SRC, acc: string[] = []): string[] {
@@ -315,7 +355,7 @@ function reachOnce(entry: string, followDynamic: boolean): CatalogueGraph {
       ? [
           ...imports.static,
           ...imports.dynamic
-            .filter(({ node }) => declaredNamespaces(node) === null)
+            .filter(({ node }) => declaredEnglish(node) === null)
             .map(({ spec }) => spec),
         ]
       : imports.static;
@@ -332,13 +372,15 @@ function reachOnce(entry: string, followDynamic: boolean): CatalogueGraph {
   return { files, shared };
 }
 
-/** The namespaces whose keys the files of `graph` spell. */
-function namespacesOf(graph: CatalogueGraph): Set<string> {
-  const namespaces = new Set<string>();
+/** What the files of `graph` need brought: the namespaces, and the pieces of one, whose keys they spell. */
+function englishOf(graph: CatalogueGraph): Set<string> {
+  const names = new Set<string>();
   for (const file of [...graph.files, ...graph.shared]) {
-    for (const namespace of namespacesSpelledIn(file)) namespaces.add(namespace);
+    for (const key of keysSpelledIn(file)) {
+      for (const name of broughtBy(key)) names.add(name);
+    }
   }
-  return namespaces;
+  return names;
 }
 
 /** A part of the panel loaded on demand, and the English its loader names. */
@@ -347,12 +389,12 @@ interface LazyPart {
   file: string;
   /** Where it is loaded from. */
   from: string;
-  /** The namespaces its loader names, or null when it names none. */
+  /** The namespaces and the pieces its loader names, or null when it names none. */
   declared: string[] | null;
 }
 
-/** The namespaces a dynamic import's loader names: the array its enclosing loader call ends with. */
-function declaredNamespaces(node: ts.Node): string[] | null {
+/** The English a dynamic import's loader names: the array its enclosing loader call ends with. */
+function declaredEnglish(node: ts.Node): string[] | null {
   for (let parent = node.parent; parent; parent = parent.parent) {
     if (
       ts.isCallExpression(parent) &&
@@ -375,7 +417,7 @@ function lazyParts(graph: CatalogueGraph): LazyPart[] {
   for (const from of graph.files) {
     for (const { spec, node } of importsOf(from).dynamic) {
       const file = resolveLocal(spec, from);
-      if (file) parts.push({ file, from, declared: declaredNamespaces(node) });
+      if (file) parts.push({ file, from, declared: declaredEnglish(node) });
     }
   }
   return parts;
@@ -390,7 +432,7 @@ function nestedParts(part: LazyPart): LazyPart[] {
   return lazyParts(reach(part.file, true)).filter((nested) => nested.declared !== null);
 }
 
-/** A part loaded on demand inside another, with the namespaces held when it renders. */
+/** A part loaded on demand inside another, with the English held when it renders. */
 interface HeldPart {
   part: LazyPart;
   /** The shell's, its page's, and those of every part loaded on the way to it. */
@@ -401,7 +443,7 @@ interface HeldPart {
  * Every part `part` loads on demand with English of its own, however deep:
  * Seed's flows load the verification of their results, and its history a
  * seed's removal and its verification, each a part inside a part. Each comes
- * with what is held when it renders: `held`, and the namespaces of every part
+ * with what is held when it renders: `held`, and the English of every part
  * loaded between.
  */
 function nestedPartsDeep(
@@ -425,13 +467,13 @@ const sorted = (values: Iterable<string>): string[] => [...values].sort();
 
 describe('the English a panel loads', () => {
   const shell = reach(MAIN, false);
-  const shellNamespaces = namespacesOf(shell);
+  const shellEnglish = englishOf(shell);
   const parts = lazyParts(shell);
   const needed = (part: LazyPart): string[] =>
-    sorted([...namespacesOf(reach(part.file, true))].filter((n) => !shellNamespaces.has(n)));
+    sorted([...englishOf(reach(part.file, true))].filter((n) => !shellEnglish.has(n)));
 
   it('reads a key written whole, as the head of a family, and through the tail-first builder', () => {
-    const read = (text: string): string[] => sorted(namespacesIn(parse('probe.tsx', text)));
+    const read = (text: string): string[] => sorted(englishIn(parse('probe.tsx', text)));
     expect(read("t('forgeRun.gaps.notRead')")).toEqual(['forgeRun']);
     expect(read("<Trans i18nKey='common.typeToConfirm' />")).toEqual(['common']);
     expect(read('t(`sync.history.status_${status}`)')).toEqual(['sync']);
@@ -440,20 +482,36 @@ describe('the English a panel loads', () => {
     expect(read("t('forge.noSuchKeyAnywhere'); route === 'forge'")).toEqual([]);
   });
 
+  it('reads a key of a section loaded apart as its piece’s, and any other as its namespace’s', () => {
+    const read = (text: string): string[] => sorted(englishIn(parse('probe.tsx', text)));
+    expect(read("t('runResults.owners.title')")).toEqual(['runResults-written']);
+    expect(read('t(`runResults.owners.${kind}`)')).toEqual(['runResults-written']);
+    expect(read("t('runResults.checkpoint.moreObjects')")).toEqual(['runResults']);
+    // A head that stops inside the name of a section is each one it begins.
+    expect(read('t(`runResults.c${rest}`)')).toEqual(['runResults', 'runResults-written']);
+    // One that stops at the namespace is a flat entry's, unless a word of the
+    // source completes it into a section.
+    expect(read('t(`runResults.${key}`)')).toEqual(['runResults']);
+    expect(read("const key = 'owners.title'; t(`runResults.${key}`)")).toEqual([
+      'runResults',
+      'runResults-written',
+    ]);
+  });
+
   it('follows a page into the shared modules that define what it imports', () => {
     const home = reach(join(WEBVIEW_SRC, 'pages', 'Home', 'HomePage.tsx'), true);
     // Through `panelWordingOf`, a webview hook reaches the error catalogue.
     expect(sorted([...home.shared].map((file) => relative(SHARED_SRC, file)))).toContain(
       join('utils', 'error-hints.ts'),
     );
-    expect(namespacesOf(home).has('errors')).toBe(true);
+    expect(englishOf(home).has('errors')).toBe(true);
   });
 
   it('starts every panel with the namespaces its shell renders, and only those', () => {
     // Positive control: the shell is read, and it renders the page names.
     expect(shell.files.has(join(WEBVIEW_SRC, 'PanelApp.tsx'))).toBe(true);
-    expect(shellNamespaces.has('nav')).toBe(true);
-    expect(sorted(Object.keys(panelCatalogue))).toEqual(sorted(shellNamespaces));
+    expect(shellEnglish.has('nav')).toBe(true);
+    expect(sorted(Object.keys(panelCatalogue))).toEqual(sorted(shellEnglish));
     for (const [namespace, strings] of Object.entries(panelCatalogue)) {
       expect(strings).toEqual(en[namespace as keyof typeof en]);
     }
@@ -495,25 +553,36 @@ describe('the English a panel loads', () => {
    * quarters of it the review's, the execution's and the results' words. The
    * steps past the input load those as they come (`forgeRun`), each beyond
    * the shell's and its page's namespaces, which are in when it renders.
+   *
+   * A part may be drawn from two places: the notes of a Sync run under its
+   * results, which hold the words of a run's results, and fetched ahead by the
+   * page, which does not. It names what one of them lacks.
    */
   it('loads each step a page loads on demand with the English it renders beyond its page’s', () => {
-    const offenders = parts.flatMap((part) =>
-      nestedPartsDeep(part, new Set([...shellNamespaces, ...(part.declared ?? [])])).flatMap(
-        ({ part: nested, held }) => {
-          const renders = sorted(
-            [...namespacesOf(reach(nested.file, true))].filter((n) => !held.has(n)),
-          );
-          const declared = sorted(nested.declared ?? []);
-          return declared.join() === renders.join()
-            ? []
-            : [
-                `${label(nested.file)} (loaded by ${label(nested.from)}) renders ` +
-                  `${renders.join(', ') || 'nothing'} beyond what its page and the parts ` +
-                  `around it hold, and loads ${declared.join(', ') || 'nothing'}`,
-              ];
-        },
-      ),
-    );
+    const drawn = parts
+      .flatMap((part) =>
+        nestedPartsDeep(part, new Set([...shellEnglish, ...(part.declared ?? [])])),
+      )
+      .map(({ part: nested, held }) => ({
+        where: `${label(nested.file)} (loaded by ${label(nested.from)})`,
+        declared: sorted(nested.declared ?? []),
+        renders: sorted([...englishOf(reach(nested.file, true))].filter((n) => !held.has(n))),
+      }));
+    const lacked = new Map<string, Set<string>>();
+    for (const { where, renders } of drawn) {
+      lacked.set(where, new Set([...(lacked.get(where) ?? []), ...renders]));
+    }
+    const offenders = drawn
+      .filter(
+        ({ where, declared, renders }) =>
+          renders.some((name) => !declared.includes(name)) ||
+          declared.some((name) => !lacked.get(where)?.has(name)),
+      )
+      .map(
+        ({ where, declared, renders }) =>
+          `${where} renders ${renders.join(', ') || 'nothing'} beyond what its page and the ` +
+          `parts around it hold, and loads ${declared.join(', ') || 'nothing'}`,
+      );
     const forge = parts.find((part) => label(part.file) === 'pages/Forge/ForgePage.tsx');
     // Positive control: the four steps, and the input's past runs, AI draft
     // and the question asked before a template goes, are read as parts of
@@ -553,7 +622,7 @@ describe('the English a panel loads', () => {
     };
     // Positive control: each panel renders the namespaces it is held to here.
     for (const [file, namespaces] of Object.entries(panels)) {
-      const renders = namespacesOf(reach(join(WEBVIEW_SRC, file), true));
+      const renders = englishOf(reach(join(WEBVIEW_SRC, file), true));
       expect(namespaces.filter((namespace) => !renders.has(namespace))).toEqual([]);
     }
     const page = needed(forge!);
@@ -615,7 +684,7 @@ describe('the English a panel loads', () => {
     const offenders = Object.entries(notLoaded).flatMap(([page, namespaces]) => {
       const part = parts.find((candidate) => label(candidate.file) === page);
       if (!part) return [`${page} is not a part the panel loads`];
-      const renders = needed(part);
+      const renders = needed(part).map(namespaceOf);
       return namespaces
         .filter((namespace) => renders.includes(namespace))
         .map((namespace) => `${page} renders keys of "${namespace}"`);
@@ -666,7 +735,7 @@ describe('the English a panel loads', () => {
     const offenders = Object.entries(notBeforePaint).flatMap(([page, namespaces]) => {
       const part = parts.find((candidate) => label(candidate.file) === page);
       if (!part) return [`${page} is not a part the panel loads`];
-      const loads = [...(part.declared ?? []), ...needed(part)];
+      const loads = [...(part.declared ?? []), ...needed(part)].map(namespaceOf);
       return namespaces
         .filter((namespace) => loads.includes(namespace))
         .map((namespace) => `${page} loads "${namespace}" before it paints`);
@@ -675,7 +744,7 @@ describe('the English a panel loads', () => {
     // Positive control: a seed's removal and the verification of what it
     // wrote are read as parts inside the parts of Seed that load them.
     const seed = parts.find((part) => label(part.file) === 'pages/Seed/SeedPage.tsx');
-    const inside = nestedPartsDeep(seed!, new Set(shellNamespaces)).map(({ part }) =>
+    const inside = nestedPartsDeep(seed!, new Set(shellEnglish)).map(({ part }) =>
       label(part.file),
     );
     expect(inside).toEqual(
@@ -717,20 +786,21 @@ describe('the English a panel loads', () => {
     ];
     expect(drawnLater.filter((file) => beforePaint.includes(file))).toEqual([]);
     // Positive control: the card that opens the flow is drawn on the first
-    // screen, and the flow is still a part the page reaches.
+    // screen, and the flow is still a part the page loads.
     expect(beforePaint).toContain('pages/Sync/QuickSync/QuickSyncCard.tsx');
-    expect(reach(sync!.file, true).files.has(join(WEBVIEW_SRC, drawnLater[0]))).toBe(true);
+    expect(nestedParts(sync!).map((part) => label(part.file))).toContain(drawnLater[0]);
   });
 
-  it('loads the namespaces of the keys the extension sends with the part that renders them', () => {
+  it('loads the English of the keys the extension sends with the part that renders them', () => {
     for (const { key, renderedBy } of HOST_SENT_KEYS) {
       expect(namesAnEntry(key)).toBe(true);
       const file = join(WEBVIEW_SRC, renderedBy);
-      const namespace = key.split('.')[0];
       const showing = parts.filter((part) => reach(part.file, true).files.has(file));
       expect(showing.length).toBeGreaterThan(0);
       for (const part of showing) {
-        expect([...shellNamespaces, ...(part.declared ?? [])]).toContain(namespace);
+        expect([...shellEnglish, ...(part.declared ?? [])]).toEqual(
+          expect.arrayContaining(broughtBy(key)),
+        );
       }
     }
   });

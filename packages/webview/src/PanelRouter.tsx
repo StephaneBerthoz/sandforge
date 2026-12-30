@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect, useState } from 'react';
-import { withEnglish, type EnglishNamespace } from './i18n/englishNamespaces';
+import { withEnglish } from './i18n/englishNamespaces';
+import type { EnglishName } from './i18n/englishPieces';
 import { Spinner } from './components/ui/Spinner';
 import { lazyOnce, loadOnce, loadedNow, type Thenable } from './utils/loadOnce';
 
@@ -30,7 +31,7 @@ interface PanelPage {
 function page<K extends string>(
   load: () => Promise<Record<K, React.FC>>,
   name: K,
-  english: readonly EnglishNamespace[],
+  english: readonly EnglishName[],
 ): PanelPage {
   const loadPage = loadOnce(() =>
     withEnglish(load, english)().then((module) => ({ default: module[name] })),
@@ -195,8 +196,6 @@ const panelComponents: Record<string, PanelPage> = {
     'moduleSummary',
     'pagination',
     'quickSync',
-    // Said on Review of a source read as a user without View All Data.
-    'readAs',
     'runResults',
     'sync',
     // The name field and the button its Review saves with are Migration's

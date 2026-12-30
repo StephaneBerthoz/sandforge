@@ -7,13 +7,15 @@ import { PartSuspense } from '../../../components/ui/PartSuspense';
 
 /*
  * What a limit of the target cost a run, loaded once a run has met one: the
- * page's first screen, held to the files it may fetch, draws none of it. Its
- * words are the page's.
+ * page's first screen, held to the files it may fetch, draws none of it. It
+ * brings the words of a run's results.
  */
 const LoadedSmallerCallsList = lazyPart(() =>
-  withEnglish(() => import('../../shared/SmallerCallsList'), [])().then((module) => ({
-    default: module.SmallerCallsList,
-  })),
+  withEnglish(() => import('../../shared/SmallerCallsList'), ['runResults-written'])().then(
+    (module) => ({
+      default: module.SmallerCallsList,
+    }),
+  ),
 );
 
 /** The calls of the run a limit of the target refused; nothing, and nothing fetched, when none was. */

@@ -41,6 +41,7 @@ const LoadedReplayCheckpoint = lazyPart(() =>
       'removalReasons',
       'runRemoval',
       'runResults',
+      'runResults-written',
     ],
   )().then((module) => ({
     default: module.ReplayCheckpoint,

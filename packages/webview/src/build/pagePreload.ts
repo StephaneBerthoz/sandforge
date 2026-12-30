@@ -11,7 +11,7 @@
  * round trip on a remote workspace.
  */
 
-/** A route of src/PanelRouter.tsx: its page's module, and the English it names. */
+/** A route of src/PanelRouter.tsx: its page's module, and the English it names, by namespace or piece. */
 export interface PageRoute {
   route: string;
   /** The page's module as PanelRouter imports it, e.g. `./pages/Forge/ForgePage`. */
@@ -31,7 +31,7 @@ export interface BuiltChunk {
 
 /**
  * The routes of src/PanelRouter.tsx, read from its source: each `page()`
- * call's route, the module it imports and the namespaces it names.
+ * call's route, the module it imports and the English it names.
  *
  * @param source - The text of PanelRouter.tsx.
  */
@@ -41,13 +41,16 @@ export function pageRoutes(source: string): PageRoute[] {
   return [...source.matchAll(call)].map((match) => ({
     route: match[1],
     module: match[2],
-    english: [...match[3].matchAll(/'(\w+)'/g)].map((name) => name[1]),
+    english: [...match[3].matchAll(/'([\w-]+)'/g)].map((name) => name[1]),
   }));
 }
 
-/** The id the module of a namespace of the English catalogue has (vite.config.ts `englishCatalogue`). */
-export function englishModuleId(namespace: string): string {
-  return `\0virtual:english-catalogue/${namespace}`;
+/**
+ * The id the module of a namespace of the English catalogue, or of a piece of
+ * one, has (vite.config.ts `englishCatalogue`).
+ */
+export function englishModuleId(name: string): string {
+  return `\0virtual:english-catalogue/${name}`;
 }
 
 /**

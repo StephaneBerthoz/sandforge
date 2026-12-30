@@ -76,6 +76,7 @@ const loadResults = loadOnce(() =>
       'orgAutomation',
       'removalReasons',
       'runRemoval',
+      'runResults-written',
     ],
   )().then((module) => ({
     default: module.ForgeResults,

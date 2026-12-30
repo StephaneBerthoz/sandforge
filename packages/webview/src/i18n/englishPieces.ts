@@ -1,0 +1,91 @@
+type Catalogue = typeof import('./locales/en.json');
+
+/** A namespace of the English catalogue: one of its top-level entries. */
+export type EnglishNamespace = keyof Catalogue;
+
+/** The sections of a namespace: its entries that hold keys of their own. */
+type SectionOf<N extends EnglishNamespace> = {
+  [S in keyof Catalogue[N]]: Catalogue[N][S] extends string ? never : S;
+}[keyof Catalogue[N]];
+
+/** Pieces by name, `<namespace>-<what says it>`, each with sections of that namespace. */
+export type PieceList = {
+  readonly [N in EnglishNamespace as `${N}-${string}`]: readonly SectionOf<N>[];
+};
+
+/**
+ * The pieces of the English catalogue: sections of a namespace loaded apart
+ * from the rest of it, each piece in a chunk of its own (`englishCatalogue` in
+ * vite.config.ts).
+ *
+ * A page brings its namespace before it paints, and brought with it the words
+ * of every tab, run and result past its first screen: DataOps parsed 117 kB of
+ * English for a screen that says 15 of them. What a part alone says is named
+ * by that part, as it names a namespace (`withEnglish`), and comes with it.
+ *
+ * No key moves: a piece is read out of en.json where it is, and added back
+ * under its namespace once loaded, so `t('dataops.verify.…')` reads the same.
+ * A piece is named after its namespace, then after what says it. Each is a
+ * request, so sections said together share one. A section left out of this
+ * list comes with its namespace; one listed is in its piece alone, and
+ * src/PanelRouter.english.test.ts reads which parts have to name it.
+ */
+export const ENGLISH_PIECES = {
+  // What a run wrote, left out and had refused, listed once it has ended. What
+  // is said before one, or on a page's first screen, stays in the namespace.
+  'runResults-written': [
+    'articles',
+    'currencies',
+    'heldInKeys',
+    'linkedWithout',
+    'owners',
+    'prices',
+    'recordTypeGiven',
+    'sentAgainForALock',
+    'smallerCalls',
+    'writtenWithoutFields',
+  ],
+} as const satisfies PieceList;
+
+/** A piece of a namespace, by its name. */
+export type EnglishPiece = keyof typeof ENGLISH_PIECES;
+
+/** What a loader names: a namespace, without its pieces, or a piece of one. */
+export type EnglishName = EnglishNamespace | EnglishPiece;
+
+const PIECES: Readonly<Record<string, readonly string[] | undefined>> = ENGLISH_PIECES;
+
+/** The namespace `name` is of: itself, or the one a piece is taken out of. */
+export function namespaceOf(name: string): string {
+  return name.split('-')[0];
+}
+
+/** The sections a piece holds; undefined of a namespace. */
+export function sectionsOfPiece(name: string): readonly string[] | undefined {
+  return PIECES[name];
+}
+
+/** The sections of `namespace` that its pieces hold, and its own chunk does not. */
+export function sectionsApart(namespace: string): string[] {
+  return Object.entries(ENGLISH_PIECES).flatMap(([piece, sections]) =>
+    namespaceOf(piece) === namespace ? [...sections] : [],
+  );
+}
+
+/**
+ * What the chunk of `name` holds: the sections of a piece, or a namespace
+ * less those of its pieces. Undefined of a name the catalogue does not have.
+ */
+export function englishOf(
+  name: string,
+  catalogue: Readonly<Record<string, unknown>>,
+): Record<string, unknown> | undefined {
+  const strings = catalogue[namespaceOf(name)];
+  if (typeof strings !== 'object' || strings === null) return undefined;
+  const piece = sectionsOfPiece(name);
+  if (!piece && namespaceOf(name) !== name) return undefined;
+  const apart = sectionsApart(name);
+  return Object.fromEntries(
+    Object.entries(strings).filter(([key]) => (piece ? piece.includes(key) : !apart.includes(key))),
+  );
+}

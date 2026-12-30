@@ -7,10 +7,11 @@ import type { RunFieldsKeptProps } from './RunFieldsKept';
 
 /*
  * Loaded once a run has such a field to name: the page's first screen, held to
- * the files it may fetch, draws none of it. Its words are the page's.
+ * the files it may fetch, draws none of it. It brings the words of a run's
+ * results.
  */
 const LoadedRunFieldsKept = lazyPart(() =>
-  withEnglish(() => import('./RunFieldsKept'), [])().then((module) => ({
+  withEnglish(() => import('./RunFieldsKept'), ['runResults-written'])().then((module) => ({
     default: module.RunFieldsKept,
   })),
 );

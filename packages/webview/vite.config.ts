@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { readFileSync } from 'fs';
 import { pagePreloadManifest, pageRoutes, type BuiltChunk } from './src/build/pagePreload.ts';
+import { ENGLISH_PIECES, englishOf } from './src/i18n/englishPieces.ts';
 
 const pkg = JSON.parse(
   readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf-8'),
@@ -16,7 +17,7 @@ const ENGLISH_CATALOGUE = path.resolve(import.meta.dirname, 'src/i18n/locales/en
 /** The English every panel starts with, the namespaces its shell renders. */
 const PANEL_CATALOGUE = path.resolve(import.meta.dirname, 'src/i18n/panelCatalogue.ts');
 
-/** The module of the loaders, one per namespace. */
+/** The module of the loaders, one per namespace and one per piece of one. */
 const ENGLISH_LOADERS_MODULE = 'virtual:english-catalogue';
 
 /**
@@ -37,8 +38,9 @@ function panelShellNamespaces(source: string): string[] {
 }
 
 /**
- * The English catalogue as one module per namespace, and a module of their
- * loaders (src/i18n/englishNamespaces.ts loads a page's with the page).
+ * The English catalogue as one module per namespace, one per piece of a
+ * namespace that loads apart from it, and a module of their loaders
+ * (src/i18n/englishNamespaces.ts loads a page's with the page).
  *
  * Every panel parsed the whole catalogue before its page could paint, about
  * 270 kB of it for a page that renders a few of its 37 namespaces. A JSON
@@ -46,6 +48,10 @@ function panelShellNamespaces(source: string): string[] {
  * whole into the chunk its importers share: named imports from several pages
  * would have put every namespace any of them reads back in the base. Each
  * namespace is a module of its own here, and the chunk of each holds it alone.
+ *
+ * So is each piece src/i18n/englishPieces.ts lists: the sections it names are
+ * in its chunk, and out of their namespace's. The keys stay where the catalogue
+ * has them.
  *
  * The namespaces of the panel's shell have no loader. A panel holds them from
  * the start (panelCatalogue.ts), and a namespace held is never asked for, so
@@ -71,19 +77,20 @@ export function englishCatalogue(): Plugin {
         if (shell.length === 0) {
           this.error(`no namespace read from the default export of ${PANEL_CATALOGUE}`);
         }
-        const loaders = Object.keys(catalogue)
-          .filter((namespace) => !shell.includes(namespace))
-          .map(
-            (namespace) =>
-              `  ${JSON.stringify(namespace)}: () => import(${JSON.stringify(prefix + namespace)}),`,
-          );
+        const loaders = [
+          ...Object.keys(catalogue).filter((namespace) => !shell.includes(namespace)),
+          ...Object.keys(ENGLISH_PIECES),
+        ].map(
+          (name) => `  ${JSON.stringify(name)}: () => import(${JSON.stringify(prefix + name)}),`,
+        );
         return `export const englishNamespaceLoaders = {\n${loaders.join('\n')}\n};\n`;
       }
-      const namespace = id.slice(prefix.length + 1);
-      if (!(namespace in catalogue)) {
-        this.error(`the English catalogue has no namespace "${namespace}"`);
+      const name = id.slice(prefix.length + 1);
+      const strings = englishOf(name, catalogue);
+      if (strings === undefined) {
+        this.error(`the English catalogue has no namespace "${name}", nor a piece of that name`);
       }
-      return `export default ${JSON.stringify(catalogue[namespace])};\n`;
+      return `export default ${JSON.stringify(strings)};\n`;
     },
   };
 }
