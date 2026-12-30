@@ -75,6 +75,7 @@ import { CRUD_FLS_DENIED } from '../src/core/metadata/CrudFlsGuard.js';
 import { DataOpsTemplateHandler } from '../src/bridge/handlers/DataOpsTemplateHandler.js';
 import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
 import { archivedWords } from '../src/modules/dataops/archivedActivities.js';
+import { tiedLines } from '../src/modules/dataops/tiedWords.js';
 import { valuesAheadLines } from '../src/modules/dataops/maskedValueWords.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
@@ -105,6 +106,7 @@ import type {
   MaskingHistoryObject,
   MaskingHistoryRun,
   MaskingTemplateGaps,
+  MaskingTiedObject,
   MaskingWaiting,
   SlicePlan,
   SlicePlanObject,
@@ -402,10 +404,17 @@ gives back, or not read, are counted apart. It reads only, at
 most --max-requests requests, its connection among them (default: 1000; 8 at
 least, exit 2 below), and the attestation --out writes
 holds counts and names, never a value nor a record Id: the SHA-256 of its JSON
-is in its Markdown. After its verdict it lists the maskings of the org that
-stopped before their end, and those another process still writes (waiting under
---json, goesOn on the latter): what they left, or have not masked yet, keeps its
-values, whatever was found, and changes no exit code. Exit codes of verify, and of a
+is in its Markdown. It then reads the records of other objects tied to those
+masked, which the masking was not asked for — the tasks and the events of the
+people and of the records masked, their cases, their emails — and says how many
+still hold a name, an address or a number it took away, by object and by field.
+That changes no exit code: the code says whether the masking did what it was
+asked, and those records are said beside it, with the line that masks them. An
+object it did not read to the end is named. After its verdict it lists the
+maskings of the org that stopped before their end, and those another process
+still writes (waiting under --json, goesOn on the latter): what they left, or
+have not masked yet, keeps its values, whatever was found, and changes no exit
+code. Exit codes of verify, and of a
 --verify that ran: 0 no value left and every record read; 1 values left,
 records not read or not kept, a run that did not say all it left, or the
 verification refused (a backup no masking kept: only a run's own snapshot, or
@@ -463,6 +472,12 @@ person's name may stay in the text: the run names the object under --json
 (PRODUCTION_TARGET); a dry run reads it, and says a run would be refused there.
 A --restore into a production org is refused too (PRODUCTION_TARGET), before any
 snapshot is read or written back.
+
+A run masks the objects it names, and no other. The records of other objects tied
+to them — the tasks and the events of the people and of the records masked, their
+cases, their emails — keep what they hold, a name or an address of these people
+among it: a dry run and the end of a run count them (tied under --json), with the
+line that masks those Salesforce lets anyone change.
 
 With --slices, each slice is backed up just before it is masked, and masked from
 that backup, so a record created since is never masked without one: a run says
@@ -1715,6 +1730,7 @@ export function dryRunLines(
       `  a run takes a snapshot of these ${total} record(s) first, and writes nothing without it`,
     );
   }
+  if (total > 0) lines.push(...tiedLines(coverage.tied as MaskingTiedObject[] | undefined));
   const checkpoint = coverage.checkpoint as ResumeOffered | undefined;
   if (checkpoint) {
     lines.push(

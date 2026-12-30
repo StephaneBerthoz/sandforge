@@ -154,6 +154,7 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
   };
   const query = async (soql: string) => {
     reads.push(soql);
+    if (!/ FROM Contact\b/.test(soql)) return { totalSize: 0, records: [], done: true };
     const read = readOf(soql);
     if (
       !soql.startsWith('SELECT COUNT() ') &&

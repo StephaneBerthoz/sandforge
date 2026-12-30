@@ -200,6 +200,42 @@ describe('the attestation of a masking', () => {
     expect(unknown.markdown).toContain('- Verdict: No value left in the fields the run masked:');
   });
 
+  it('attests the records tied to those masked, whose values the verdict does not count, and never one of their Ids', async () => {
+    const verified = await verifyMasking(
+      CLEAN_READS,
+      { ...TO_VERIFY },
+      {
+        verificationId: 'v-4',
+        org: { name: 'UAT', type: 'Sandbox' },
+        readTied: async () => [
+          {
+            objectApiName: 'EmailMessage',
+            read: 5,
+            holding: 5,
+            fields: [{ fieldApiName: 'ToAddress', as: 'email', records: 5, ids: [LEFT_OUT] }],
+            neverChanged: true,
+          },
+        ],
+      },
+    );
+
+    expect(verified.verdict).toBe('clean');
+    const markdown = attestationMarkdown(verified);
+    expect(markdown).toContain('- Verdict: No value left in the records masked:');
+    expect(markdown).toContain('it took away: 5 EmailMessage.');
+    expect(markdown).toContain('| EmailMessage | 5 | 5 | ToAddress (email address) on 5 |');
+    expect(attestationOf(verified).tied).toEqual([
+      {
+        objectApiName: 'EmailMessage',
+        read: 5,
+        holding: 5,
+        fields: [{ fieldApiName: 'ToAddress', as: 'email', records: 5 }],
+        neverChanged: true,
+      },
+    ]);
+    expect(attestationJson(verified).text).not.toContain(LEFT_OUT);
+  });
+
   it('says which records the run left with no copy in its snapshot, and never that they are masked', async () => {
     const verification = await verifyMasking(
       {

@@ -20,6 +20,7 @@ export * from './types/maskingsAhead.types.js';
 export * from './types/maskingStopped.types.js';
 export * from './types/restoreEnded.types.js';
 export * from './types/maskingVerification.types.js';
+export * from './types/tiedRecords.types.js';
 export * from './types/maskingWaiting.types.js';
 export * from './types/localCopies.types.js';
 export * from './types/inventory.types.js';

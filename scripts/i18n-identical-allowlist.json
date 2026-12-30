@@ -22,6 +22,7 @@
     "common.recordErrors.group",
     "compare.configSummary",
     "dataops.frameworks.pci_dss",
+    "dataops.tied.counted",
     "dataopsEmpty.note.object",
     "dataopsEmpty.note.record",
     "forge.soqlPlaceholder",

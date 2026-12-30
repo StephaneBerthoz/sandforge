@@ -256,6 +256,13 @@ function maskingLines(
         ? `not read: ${Math.max(found.recordsNotRead - found.recordsNotKept, 0)}; ` +
           `no copy of them kept: ${found.recordsNotKept}.`
         : `not read, or no copy of them kept: ${found.recordsNotRead}.`),
+    ...(found.tiedHolding !== undefined && found.tiedHolding > 0
+      ? [
+          `- Not masked: ${found.tiedHolding} record(s) of other objects tied to them, a task or ` +
+            'an email of someone masked, still hold a name, an address or a number of theirs. ' +
+            'Verify the masking in DataOps names them.',
+        ]
+      : []),
     '- Its attestation, counts and names with no value nor record Id: beside the handoff note ' +
       'of `sandforge env apply`, by `sandforge dataops verify --out`, or by Export attestation ' +
       'on Verify the masking in DataOps.',

@@ -5,8 +5,9 @@ import { slicesHeld, verificationRequests, type ObjectToVerify } from './verific
 const text = (count: number): Array<{ name: string; type: string }> =>
   Array.from({ length: count }, (_, i) => ({ name: `Text_${i}__c`, type: 'string' }));
 
-const contacts = (over: Partial<ObjectToVerify> = {}, fields: unknown[] = []): ObjectToVerify => ({
-  objectApiName: 'Contact',
+// An object no task, case nor email is tied to: its own reads alone.
+const invoices = (over: Partial<ObjectToVerify> = {}, fields: unknown[] = []): ObjectToVerify => ({
+  objectApiName: 'Invoice__c',
   described: { fields: [{ name: 'Email', type: 'email' }, ...fields], childRelationships: [] },
   masked: ['Id', 'Email'],
   slices: [100, 100, 50],
@@ -14,32 +15,32 @@ const contacts = (over: Partial<ObjectToVerify> = {}, fields: unknown[] = []): O
 });
 
 const HISTORY = [
-  { childSObject: 'ContactHistory', field: 'ContactId', relationshipName: 'Histories' },
+  { childSObject: 'Invoice__History', field: 'ParentId', relationshipName: 'Histories' },
 ];
 
 describe('verificationRequests', () => {
   it('counts a read for each two hundred records of a slice, which it reads one at a time', () => {
-    expect(verificationRequests([contacts()])).toBe(3);
-    expect(verificationRequests([contacts({ slices: [1000, 201] })])).toBe(5 + 2);
-    expect(verificationRequests([contacts({ slices: [] })])).toBe(0);
+    expect(verificationRequests([invoices()])).toBe(3);
+    expect(verificationRequests([invoices({ slices: [1000, 201] })])).toBe(5 + 2);
+    expect(verificationRequests([invoices({ slices: [] })])).toBe(0);
     expect(verificationRequests([])).toBe(0);
   });
 
   it('reads them once more for each hundred columns: the masked and the text fields, and the lookups at the objects masked with them', () => {
-    expect(verificationRequests([contacts({}, text(98))])).toBe(3);
-    expect(verificationRequests([contacts({}, text(99))])).toBe(6);
-    // A number is not read; a lookup at an account the run masks too is.
-    const lookup = { name: 'AccountId', type: 'reference', referenceTo: ['Account'] };
-    const wide = contacts({}, [...text(98), { name: 'Rank__c', type: 'double' }, lookup]);
+    expect(verificationRequests([invoices({}, text(98))])).toBe(3);
+    expect(verificationRequests([invoices({}, text(99))])).toBe(6);
+    // A number is not read; a lookup at a payment the run masks too is.
+    const lookup = { name: 'Payment__c', type: 'reference', referenceTo: ['Payment__c'] };
+    const wide = invoices({}, [...text(98), { name: 'Rank__c', type: 'double' }, lookup]);
     expect(verificationRequests([wide])).toBe(3);
-    const account: ObjectToVerify = { ...contacts(), objectApiName: 'Account', slices: [1] };
-    expect(verificationRequests([wide, account])).toBe(6 + 1);
+    const payment: ObjectToVerify = { ...invoices(), objectApiName: 'Payment__c', slices: [1] };
+    expect(verificationRequests([wide, payment])).toBe(6 + 1);
   });
 
   it('counts the sender an email holds under a picklist among the columns read, and no other picklist', () => {
     const picklist = (name: string): { name: string; type: string } => ({ name, type: 'picklist' });
     const asked = (name: string): number =>
-      verificationRequests([contacts({}, [...text(98), picklist(name)])]);
+      verificationRequests([invoices({}, [...text(98), picklist(name)])]);
 
     expect(asked('Status')).toBe(3);
     expect(asked('ValidatedFromAddress')).toBe(6);
@@ -54,29 +55,37 @@ describe('verificationRequests', () => {
           { name: 'ContactId', type: 'reference', referenceTo: ['Contact'] },
           { name: 'OwnerId', type: 'reference', referenceTo: ['Group', 'User'] },
         ],
+        // No other object is tied to them here.
+        childRelationships: [],
       },
       masked: ['Id', 'Description'],
       slices: [200, 200],
     };
     // Of each two hundred: the cases, their roles, their contacts and their owners.
-    expect(verificationRequests([cases], true)).toBe(2 * 4);
+    expect(verificationRequests([cases], { everyone: true })).toBe(2 * 4);
     expect(verificationRequests([cases])).toBe(2);
-    expect(verificationRequests([{ ...cases, masked: ['Id', 'Rank__c'] }], true)).toBe(2);
+    expect(
+      verificationRequests([{ ...cases, masked: ['Id', 'Rank__c'] }], { everyone: true }),
+    ).toBe(2);
     // One a role ties to a case may be past the filter of the contacts masked.
-    const people = { ...contacts({ slices: [] }), where: "LastName LIKE 'Q%'" };
-    expect(verificationRequests([cases, people], true)).toBe(2 * 4);
+    const people = invoices({
+      objectApiName: 'Contact',
+      slices: [],
+      where: "LastName LIKE 'Q%'",
+    });
+    expect(verificationRequests([cases, people], { everyone: true })).toBe(2 * 4);
   });
 
   it('counts the lines of field history over every record, two hundred at a time, where the object has one', () => {
-    const { fields } = contacts().described as { fields: unknown[] };
+    const { fields } = invoices().described as { fields: unknown[] };
     const described = { fields, childRelationships: HISTORY };
 
-    expect(verificationRequests([contacts({ described })])).toBe(3 + 2);
+    expect(verificationRequests([invoices({ described })])).toBe(3 + 2);
     // Of a field whose history keeps no value, no line holds one.
     const long = { name: 'Email', type: 'textarea', length: 32_000 };
     expect(
       verificationRequests([
-        contacts({ described: { fields: [long], childRelationships: HISTORY } }),
+        invoices({ described: { fields: [long], childRelationships: HISTORY } }),
       ]),
     ).toBe(3);
   });
@@ -86,10 +95,20 @@ describe('verificationRequests', () => {
 
     expect(
       verificationRequests([
-        contacts({}, [encrypted]),
-        { ...contacts({}, [encrypted]), objectApiName: 'Lead', slices: [10] },
+        invoices({}, [encrypted]),
+        { ...invoices({}, [encrypted]), objectApiName: 'Payment__c', slices: [10] },
       ]),
     ).toBe(3 + 1 + 1);
+  });
+
+  it('counts the reads of the tasks, cases and emails tied to them, for what the masking took away', () => {
+    const people = invoices({ objectApiName: 'Contact' });
+    const alone = verificationRequests([people]);
+    // Of each kind, its describe, then those of the 250 people two hundred at a time.
+    expect(alone).toBe(3 + 4 * (1 + 2) + 1);
+    // And the emails themselves, two hundred at a time, as many as the plan counted.
+    const tied = [{ objectApiName: 'EmailMessage', records: 401 }];
+    expect(verificationRequests([people], { tied })).toBe(alone + 3);
   });
 });
 

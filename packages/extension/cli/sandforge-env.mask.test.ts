@@ -412,8 +412,10 @@ describe('a mask resource', () => {
     expect(createHash('sha256').update(json, 'utf8').digest('hex')).toBe(kept!.sha256);
     expect(applied.result.steps[0]?.verification).toMatchObject({ sha256: kept!.sha256 });
     expect(readFileSync(handoff!.path, 'utf8')).toContain(
-      'masked and verified: every record it masked read again, no value left; attestation ' +
-        `\`${basename(kept!.markdown)}\` beside this note, SHA-256 of its JSON \`${kept!.sha256}\`.`,
+      // This org describes none of the objects tied to contacts: said, beside a masking verified.
+      'masked and verified: every record it masked read again, no value left; ' +
+        'Task, Event, Case, EmailMessageRelation and EmailMessage tied to them not read to the ' +
+        `end; attestation \`${basename(kept!.markdown)}\` beside this note, SHA-256 of its JSON \`${kept!.sha256}\`.`,
     );
     for (const text of [json, readFileSync(kept!.markdown, 'utf8')]) {
       for (const id of [...copied, own]) expect(text).not.toContain(id.slice(0, 15));

@@ -4230,6 +4230,7 @@
       "verdict": {
         "clean": "No value left: every record kept was read, and no value looked for was found in one.",
         "cleanMasked": "No value left in the fields the run masked: every record kept was read, and none holds in them a value it held before.",
+        "cleanRecords": "No value left in the records masked: every one kept was read, and no value looked for was found in one.",
         "left": "Values left: records still hold a value they held before the masking, in a field or in their field history.",
         "incomplete": "Incomplete: no value was found left, but some records were not read, no copy of them was kept, the name of someone they point at could not be read, or the run did not say all it left."
       },
@@ -4316,6 +4317,22 @@
       "refused": {
         "valuesGone": "The values this masking wrote over are no longer on this machine: the run may have kept none, or the retention, or a person, deleted them since. There is nothing to compare the org with.",
         "notAMasking": "This backup is no masking's: nothing in it says what a masking wrote. Verify the backup a masking run took, or its set of slices."
+      }
+    },
+    "tied": {
+      "notMasked": "Not masked: records of other objects tied to these, which keep what they hold, a name or an address of the people masked among it: {{counts}}.",
+      "counted": "{{formatted}} {{object}}",
+      "atLeast": "at least {{formatted}} {{object}}",
+      "notCounted": "{{object}} not counted ({{why}})",
+      "pastBound": "the bound of requests came first",
+      "together": "The template {{name}} masks {{objects}} in one run with the people they name, and finds those names in their texts.",
+      "togetherAfter": "The template {{name}} masks {{objects}} in one run with the people they name, and finds those names in their texts. The people this run masked are named otherwise by now: restore the values it kept first, or the names stay in those texts.",
+      "emails": "Salesforce lets no one change an email sent or received: delete those emails (EmailMessage, in the {{tab}} tab), or make the copy again, anonymized.",
+      "found": {
+        "none": "No record of another object is tied to them.",
+        "title": "Tied to them, and not masked by this run:",
+        "object": "{{object}}: {{read}} read, {{holding}} still holding a name, an address or a number the masking took away.",
+        "unread": "{{object}}: not read to the end ({{why}}), so more may hold one."
       }
     },
     "history": {

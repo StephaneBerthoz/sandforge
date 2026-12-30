@@ -5,12 +5,15 @@
  * with. 450 contacts took 40 requests, and their verification five more.
  */
 
+import type { MaskingTiedObject } from '@sandforge/shared';
+
 import { ENCRYPTED_FIELD_TYPE } from '../sync/encryptedFields.js';
 import { historyFieldNames, historyOf } from './maskingHistory.js';
 import { mayHoldAValueKept, readGroups, VERIFIED_TEXT_TYPES } from './maskingVerification.js';
 import { readsOfPeopleNotMasked } from './peopleNotMasked.js';
 import { lookupsAtPeople } from './peoplePointedAt.js';
 import { RECORDS_PER_CALL } from './RecordRemoval.js';
+import { tiedRequests } from './tiedRecordsHeld.js';
 
 /** An object a masking writes, as a verification of it would read it. */
 export interface ObjectToVerify {
@@ -58,8 +61,13 @@ export function slicesHeld(
  *   fields: whom the records point at and it does not mask is read too, for
  *   the texts it wrote: whom a relation ties to them past its first page is
  *   not counted.
+ * @param tied - The records of other objects tied to those, as the plan
+ *   counted them: read for the values the masking takes away (`tiedRequests`).
  */
-export function verificationRequests(objects: readonly ObjectToVerify[], everyone = false): number {
+export function verificationRequests(
+  objects: readonly ObjectToVerify[],
+  { everyone = false, tied = [] }: { everyone?: boolean; tied?: readonly MaskingTiedObject[] } = {},
+): number {
   const names = new Set(objects.map((o) => o.objectApiName.toLowerCase()));
   const whole = new Set(objects.filter((o) => !o.where?.trim()).map((o) => o.objectApiName));
   let sent = 0;
@@ -87,5 +95,10 @@ export function verificationRequests(objects: readonly ObjectToVerify[], everyon
       sent += Math.ceil(rows / RECORDS_PER_CALL);
     }
   }
-  return sent + (encrypted ? 1 : 0);
+  const read = objects.map(({ objectApiName, described, slices }) => ({
+    objectApiName,
+    described,
+    rows: slices.reduce((sum, each) => sum + each, 0),
+  }));
+  return sent + (encrypted ? 1 : 0) + tiedRequests(read, tied);
 }

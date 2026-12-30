@@ -99,6 +99,9 @@ function verificationOf(entry: AuditLogEntry): RecoveryVerification | undefined 
     ...(typeof details?.['recordsNotKept'] === 'number'
       ? { recordsNotKept: countOf(details, 'recordsNotKept') }
       : {}),
+    ...(typeof details?.['tiedHolding'] === 'number'
+      ? { tiedHolding: countOf(details, 'tiedHolding') }
+      : {}),
     ...leftByResumeOf(details),
   };
 }

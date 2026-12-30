@@ -12,6 +12,7 @@
  */
 
 import type { RunAnonymizationMode } from '../utils/anonymization-mode.js';
+import type { MaskingTiedVerified } from './tiedRecords.types.js';
 
 /**
  * Where the kept values come from: the snapshot of one run, a set of slices,
@@ -376,6 +377,14 @@ export interface MaskingVerification {
    * values, per object; null when it was not read.
    */
   history: MaskingHistoryLeft[] | null;
+  /**
+   * Of a masking, the records of other objects tied to those it masked, read
+   * for the addresses, the numbers and the names it took away: no rule named
+   * them, so the verdict does not count them, and it is never said without
+   * them. Empty when none is tied; absent of a clone, and of a verification
+   * that did not look.
+   */
+  tied?: MaskingTiedVerified[];
 }
 
 /** The format an attestation is written in. */

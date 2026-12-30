@@ -293,6 +293,9 @@ import {
   snapshotSentence,
 } from '../../modules/dataops/heldBySnapshot.js';
 import { filledSince, filledSinceSentence } from '../../modules/dataops/filledSince.js';
+import { approximateCount } from '../../modules/dataops/orgFigures.js';
+import { tiedSentence } from '../../modules/dataops/tiedWords.js';
+import { TiedCounts } from './tiedCounts.js';
 import {
   COUNT_FAILED,
   countGaveUp,
@@ -1326,6 +1329,9 @@ export class DataOpsHandler implements DomainHandler {
       this.heldTemplates.get(templateId)
     );
   }
+
+  /** The records tied to what a masking masks, counted before it writes. */
+  private readonly tied = new TiedCounts();
 
   /** The plans of the automatic template, made as a run of it needs them. */
   private automaticPlansKept: AutomaticMaskingPlans | undefined;
@@ -5154,6 +5160,11 @@ export class DataOpsHandler implements DomainHandler {
     if (blocked.length > 0) {
       throw refused(HISTORY_NOT_DELETABLE, historyNotDeletableMessage(blocked));
     }
+    const tied = await this.tied.count(
+      { conn, described },
+      payload.orgId,
+      work.filter((w) => w.tally.total > 0),
+    );
     const cap = this.backupCap();
     if (work.some((w) => w.tally.total > cap)) {
       throw refused(
@@ -5196,6 +5207,7 @@ export class DataOpsHandler implements DomainHandler {
       objects,
       records: objects.reduce((sum, object) => sum + object.records, 0),
       ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),
+      ...(tied.length > 0 ? { tied } : {}),
     };
   }
 
@@ -5259,40 +5271,6 @@ export class DataOpsHandler implements DomainHandler {
     const org = this.deps.orgManager.getOrg(orgId);
     return getQueryLimits(resolveOrgTier(org?.orgType === 'Sandbox' || org?.orgType === 'Scratch'))
       .defaultQueryLimit;
-  }
-
-  /**
-   * The org's own figure of an object's records (`/limits/recordCount`),
-   * standing in for a count it gave up on as too heavy, for a run in slices
-   * that reads by Id and needs a count only to plan: approximate, said so.
-   * Undefined for any other refusal, or when the org says nothing.
-   */
-  private async approximateCount(
-    conn: Connection,
-    objectApiName: string,
-    err: unknown,
-  ): Promise<number | undefined> {
-    if (!tooHeavyToRead(err)) return undefined;
-    try {
-      const answer = await conn.request<unknown>(
-        `/services/data/v${conn.version}/limits/recordCount?sObjects=${objectApiName}`,
-      );
-      const { recordCountsOf } = await import('../../modules/forge/WholeOrgDiscovery.js');
-      const figure = recordCountsOf(answer)?.get(objectApiName);
-      if (figure !== undefined) {
-        this.deps.log(
-          `[INFO] dataops:anonymize: the org gave up counting ${objectApiName}; its own figure, ` +
-            `${figure}, plans the slices, approximate.`,
-        );
-      }
-      return figure;
-    } catch (readErr: unknown) {
-      this.deps.log(
-        `[WARN] dataops:anonymize: the org's figure of ${objectApiName} was not read: ` +
-          extractErrorMessage(readErr),
-      );
-      return undefined;
-    }
   }
 
   /**
@@ -6299,7 +6277,7 @@ export class DataOpsHandler implements DomainHandler {
             // said to be approximate.
             const figure =
               sliceSize !== undefined && afterId === undefined && objectWhere === undefined
-                ? await this.approximateCount(conn, safeObj, err)
+                ? await approximateCount(conn, safeObj, err, this.deps.log)
                 : undefined;
             if (figure !== undefined) {
               approximate.add(safeObj);
@@ -6561,6 +6539,8 @@ export class DataOpsHandler implements DomainHandler {
       // Held to a number of requests, the run goes only if they reach the end
       // of its first slice: they were spent on its reads, and nothing masked.
       if (requests.cut) return refuseTooLow();
+      const filled = work.filter((w) => w.tally.total > 0 || carriesOn !== undefined);
+      const tiedAtEnd = await this.tied.ofRun({ conn, described }, payload.orgId, filled, room);
       sentBeforeWrite = room.sent();
       const lease = muteLeaseRequests(gated.answer.mutePlan);
       if (sliceSize !== undefined && room.most !== undefined) {
@@ -7820,6 +7800,7 @@ export class DataOpsHandler implements DomainHandler {
         else live?.complete(went());
       }
 
+      const tied = grandTotal > 0 ? await tiedAtEnd(halted() || sliceStop !== undefined) : [];
       const ranMessage = ranSentence(tallies, { ...ranTo, resumable });
       const resumeHint = resumeSentence(tallies, resumable);
       const duplicatesSaid = maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId));
@@ -7857,12 +7838,14 @@ export class DataOpsHandler implements DomainHandler {
         people.notReadSentence(copies?.snapshotId ?? sliceSet?.setId) +
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
         (historyWords ? ` ${historyWords}` : '') +
+        tiedSentence(tied, { onPage: replies.voice === 'page' }) +
         othersAtEndSentence(others, waitingWays(replies.voice, this.onCommandLine));
       const result: MaskingResult = {
         templateId: payload.templateId,
         ...others,
         anonymizationMode: automatic ? 'everything' : 'standard',
         ...(automatic ? { automatic } : {}),
+        ...(tied.length > 0 ? { tied } : {}),
         ...since,
         status,
         ...endings.maskingResultCounts(tallies),
@@ -8119,7 +8102,7 @@ export class DataOpsHandler implements DomainHandler {
           this.deps.log(
             `[WARN] dataops:anonymize:coverage: ${objectApiName} not counted: ${extractErrorMessage(err)}`,
           );
-          figure = await this.approximateCount(conn, objectApiName, err);
+          figure = await approximateCount(conn, objectApiName, err, this.deps.log);
         }
         toPlan.push({
           objectName,
@@ -8145,25 +8128,23 @@ export class DataOpsHandler implements DomainHandler {
           ...(filtered ? { filtered: true as const } : {}),
         });
       }
+      const masked = this.historyWork(parsed, template, planned);
       const size = openSet?.size ?? this.backupCap();
       // Planned in slices when asked, or when an object holds more rows than
       // a snapshot does: what the run would cost, the org's day among it.
       let planOnce: (() => Promise<SlicePlan>) | undefined;
+      const toVerify: ObjectToVerify[] = [];
       if (
         parsed.slices === true ||
         openSet !== undefined ||
         toPlan.some((o) => (o.rows ?? 0) > this.backupCap())
       ) {
-        const { people } = await this.peopleOf(
-          this.historyWork(parsed, template, planned),
-          described,
-          {
-            conn,
-            engine: { anonymizeAhead: (row) => row },
-            automatic,
-            about: 'dataops:anonymize:coverage',
-          },
-        );
+        const { people } = await this.peopleOf(masked, described, {
+          conn,
+          engine: { anonymizeAhead: (row) => row },
+          automatic,
+          about: 'dataops:anonymize:coverage',
+        });
         // A command asks what the org runs before its question: read here, it
         // is the same read, and the plan knows its cost and its duplicate rules.
         const written = toPlan.filter((o) => (o.rows ?? 0) > 0);
@@ -8176,14 +8157,13 @@ export class DataOpsHandler implements DomainHandler {
         const inputs = [];
         const ahead: SliceAhead[] = [];
         const left = [];
-        const toVerify: ObjectToVerify[] = [];
         for (const o of toPlan) {
           if (o.rows === undefined) continue;
           const objectRules = rulesOfObject(template, o.objectName);
           const personRules = personRulesOfObject(template, o.objectName);
           // The fields its snapshots keep weigh only on the disk: a describe
           // the org refuses leaves the template's own count of them.
-          const masked = await this.maskedFields(
+          const fieldsMasked = await this.maskedFields(
             described,
             sanitizeSoqlObjectName(o.objectName),
             this.maskingRules(o.objectName, objectRules),
@@ -8192,7 +8172,7 @@ export class DataOpsHandler implements DomainHandler {
             ({ select }) => select.split(',').map((field) => field.trim()),
             () => undefined,
           );
-          const fields = masked?.length ?? objectRules.length + personRules.length + 1;
+          const fields = fieldsMasked?.length ?? objectRules.length + personRules.length + 1;
           const objectApiName = sanitizeSoqlObjectName(o.objectName);
           const input = {
             objectApiName,
@@ -8208,11 +8188,17 @@ export class DataOpsHandler implements DomainHandler {
           const held = entry ? setRows({ objects: [entry] }) : 0;
           const past = entry?.done ? 0 : Math.max(0, o.rows - held);
           const rows = past + (entry ? rowsLeftInSlices(entry) : 0);
-          if (masked) {
+          if (fieldsMasked) {
             const slices = slicesHeld(entry?.slices ?? [], past, size);
             const describe = await described.describe(objectApiName);
             const where = whereOfObject(parsed, template, o.objectName);
-            toVerify.push({ objectApiName, where, described: describe, masked, slices });
+            toVerify.push({
+              objectApiName,
+              where,
+              described: describe,
+              masked: fieldsMasked,
+              slices,
+            });
           }
           const taken = aheadOf(entry, rows, input);
           left.push({ ...input, rows: taken.rows });
@@ -8239,26 +8225,20 @@ export class DataOpsHandler implements DomainHandler {
             diskBytes: toSend.diskBytes,
             ...(diskFree !== undefined ? { diskFree } : {}),
             seconds: toSend.seconds,
-            verify: verificationRequests(toVerify, automatic !== undefined),
             apiBudget: await this.apiBudgetFor(conn, sent.requests),
           };
         };
       }
       // What field history keeps of the fields the run writes, said before it writes them.
-      const written = this.historyWork(parsed, template, planned);
-      const history = await this.maskingHistoryOf(conn, described, written, {
+      const history = await this.maskingHistoryOf(conn, described, masked, {
         count: true,
         // The rules the org does not take on every record are said there too.
         onRules: (name, rules) => sayValuesAhead(objects, name, rules),
       });
       // What the run is refused over before it writes, said by what asks before it.
       const empty = new Set(objects.filter((o) => o.count === 0).map((o) => o.objectApiName));
-      const encrypted = await this.encryptedNotKept(
-        conn,
-        described,
-        written.filter((w) => !empty.has(sanitizeSoqlObjectName(w.objectName))),
-        !this.onCommandLine,
-      );
+      const filled = masked.filter((w) => !empty.has(sanitizeSoqlObjectName(w.objectName)));
+      const encrypted = await this.encryptedNotKept(conn, described, filled, !this.onCommandLine);
       const offered = await this.resumeOfferOf(
         conn,
         described,
@@ -8267,6 +8247,14 @@ export class DataOpsHandler implements DomainHandler {
         openSet,
       );
       const plan = await planOnce?.();
+      const tied = await this.tied.count({ conn, described }, parsed.orgId, filled, {
+        ...(command ? { requests: command } : {}),
+        ...(plan ? { plan } : {}),
+      });
+      if (plan) {
+        const everyone = automatic !== undefined;
+        plan.verify = verificationRequests(toVerify, { everyone, tied });
+      }
       const waiting = this.waiting.saidOn(parsed.orgId);
       const response = buildResponse(this.deps, msg, 'dataops:anonymize:coverage:response', {
         templateId: parsed.templateId,
@@ -8281,6 +8269,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),
         ...(encrypted !== undefined ? { encryptedNotKept: encrypted } : {}),
         ...(automatic ? { automatic } : {}),
+        ...(tied.length > 0 ? { tied } : {}),
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} objects=${objects.length}`);

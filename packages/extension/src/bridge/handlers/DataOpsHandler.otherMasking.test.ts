@@ -292,8 +292,9 @@ describe('DataOpsHandler — a masking while another program of this machine mas
 
     it('says from the start of its resume which run writes it, for the others to know it goes on', async () => {
       const seen: unknown[] = [];
-      beforeQuery = () => {
-        if (notedOf('run-2').begun) seen.push(point()?.['id']);
+      // The run gone through, what is tied to its records is counted: nothing is left to resume.
+      beforeQuery = (soql) => {
+        if (notedOf('run-2').begun && / FROM Contact\b/.test(soql)) seen.push(point()?.['id']);
       };
 
       await mask({ slices: true, snapshot: undefined, resumeFrom: point()?.['id'] }, 'run-2');

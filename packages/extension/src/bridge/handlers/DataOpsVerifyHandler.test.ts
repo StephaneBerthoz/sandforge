@@ -36,13 +36,30 @@ const NOW: Record<string, Record<string, unknown>> = {
   [ID_2]: { Id: ID_2, Email: 'robin@example.invalid', Description: null },
 };
 
-/** A connection over the contacts above, every query noted. */
+/** A task on the first contact, whose text the masking of the contacts left as it was. */
+const TASK_ID = '00T000000000001AAA';
+const TASK = { Id: TASK_ID, WhoId: ID_1, Subject: 'Call', Description: `Write to ${ADDRESS}` };
+
+/** The text fields of the objects tied to a contact, as this org describes them. */
+const TIED_FIELDS: Record<string, string> = {
+  Task: 'Description',
+  Event: 'Description',
+  Case: 'Description',
+  EmailMessage: 'TextBody',
+  EmailMessageRelation: 'RelationAddress',
+};
+
+/** A connection over the contacts above and their task, every query noted. */
 function connection() {
   /** What a read answers: rows by Id, each field as the org gives it. */
   type Answer = { totalSize: number; records: Array<Record<string, unknown>> };
   const query = vi.fn(async (statement: string): Promise<Answer> => {
     const columns = /^SELECT (.+) FROM/.exec(statement)![1]!.split(', ');
     const ids = [...statement.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
+    if (!statement.includes(' FROM Contact ')) {
+      const tasks = statement.includes(' FROM Task ') && ids.includes(ID_1) ? [TASK] : [];
+      return { totalSize: tasks.length, records: tasks };
+    }
     const records = ids.map((id) =>
       Object.fromEntries(columns.map((c) => [c, NOW[id]?.[c] ?? null])),
     );
@@ -50,13 +67,15 @@ function connection() {
   });
   return {
     query,
-    describe: vi.fn(async () => ({
-      name: 'Contact',
-      fields: [
-        { name: 'Id', type: 'id' },
-        { name: 'Email', type: 'email' },
-        { name: 'Description', type: 'textarea' },
-      ],
+    describe: vi.fn(async (name: string) => ({
+      name,
+      fields: TIED_FIELDS[name]
+        ? [{ name: TIED_FIELDS[name], type: 'textarea' }]
+        : [
+            { name: 'Id', type: 'id' },
+            { name: 'Email', type: 'email' },
+            { name: 'Description', type: 'textarea' },
+          ],
     })),
     limitInfo: {},
   };
@@ -146,10 +165,33 @@ describe('DataOpsVerifyHandler', () => {
     expect(found.objects[0]!.elsewhere).toEqual([
       { fieldApiName: 'Description', as: 'email', records: 1, ids: [ID_1] },
     ]);
-    // Reads only: a describe, then the records by Id.
-    expect(conn.query.mock.calls.map((c) => c[0])).toEqual([
+    // Reads only: a describe, then the records by Id; then those tied to them.
+    const read = conn.query.mock.calls.map((c) => c[0]);
+    expect(read[0]).toBe(
       `SELECT Id, Email, Description FROM Contact WHERE Id IN ('${ID_1}', '${ID_2}')`,
+    );
+    expect(read.slice(1).every((soql) => soql.startsWith('SELECT Id, '))).toBe(true);
+  });
+
+  it('finds the address left in a task of the contact masked, and opens that task', async () => {
+    await send('dataops:anonymize:verify', { orgId: 'UAT', backupId: 'run-1-snapshot' });
+
+    const found = answer<MaskingVerification>('dataops:anonymize:verify:response');
+    expect(found.tied).toEqual([
+      {
+        objectApiName: 'Task',
+        read: 1,
+        holding: 1,
+        fields: [{ fieldApiName: 'Description', as: 'email', records: 1, ids: [TASK_ID] }],
+      },
     ]);
+    const [entry] = new AuditTrailStore(deps.configStore).list().entries as AuditLogEntry[];
+    expect(entry?.details).toMatchObject({ tiedHolding: 1 });
+
+    const { verificationId } = found;
+    await send('dataops:anonymize:verify:open', { verificationId, recordId: TASK_ID });
+    // Listed: what stops it is the org of this test, which has no address.
+    expect(answer<{ message: string }>('dataops:error').message).not.toContain('is not one');
   });
 
   it('counts the lines of field history the masking left, and attests them', async () => {
@@ -165,8 +207,8 @@ describe('DataOpsVerifyHandler', () => {
       ],
     } as never);
     conn.query.mockImplementation(async (statement: string) =>
-      statement.startsWith('SELECT COUNT() FROM ContactHistory')
-        ? { totalSize: 2, records: [] }
+      !statement.includes(' FROM Contact ')
+        ? { totalSize: statement.includes(' FROM ContactHistory ') ? 2 : 0, records: [] }
         : {
             totalSize: 2,
             records: [ID_1, ID_2].map((id) => ({
@@ -183,7 +225,7 @@ describe('DataOpsVerifyHandler', () => {
     expect(found.history).toEqual([
       { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 2 },
     ]);
-    expect(conn.query.mock.calls.map((c) => c[0]).at(-1)).toBe(
+    expect(conn.query.mock.calls.map((c) => c[0])).toContain(
       "SELECT COUNT() FROM ContactHistory WHERE Field IN ('Email') AND ContactId IN " +
         `('${ID_1}', '${ID_2}')`,
     );
@@ -205,7 +247,8 @@ describe('DataOpsVerifyHandler', () => {
         verified: 2,
         valuesLeft: 0,
         foundElsewhere: 1,
-        requests: 2,
+        // A describe and a read of the contacts, and of each object tied to one.
+        requests: 12,
       },
     });
     expect(JSON.stringify(entry)).not.toContain('corp-sample');

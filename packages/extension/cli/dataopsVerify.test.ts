@@ -97,12 +97,35 @@ function contactsOf(count: number): Array<Record<string, unknown>> {
   }));
 }
 
+/** The objects whose records may be tied to a contact. */
+const TIED_TO_CONTACTS = ['Task', 'Event', 'Case', 'EmailMessage', 'EmailMessageRelation'];
+
 /**
  * An org of contacts, read and written as Salesforce does; `keeps` names
  * fields of a record an update leaves as they were, as a flow writing them
- * back would.
+ * back would; `beside` holds the records of other objects, found by a lookup.
  */
-function orgOf(rows: Array<Record<string, unknown>>, keeps: Record<string, string[]> = {}) {
+function orgOf(
+  rows: Array<Record<string, unknown>>,
+  keeps: Record<string, string[]> = {},
+  beside: Record<string, Array<Record<string, unknown>>> = {},
+) {
+  /** The records of another object a statement finds: those of a lookup, or every one it counts. */
+  const besideOf = (object: string, soql: string) => {
+    const [, field, list] = /\b(\w+) IN \(([^)]*)\)/.exec(soql) ?? [];
+    const found = (beside[object] ?? []).filter(
+      (row) => field === undefined || !(field in row) || list!.includes(`'${String(row[field])}'`),
+    );
+    const fields = /^SELECT (.+?) FROM /.exec(soql)![1]!.split(', ');
+    if (fields[0]!.startsWith('COUNT_DISTINCT(')) {
+      return { records: [{ tied: found.length }], done: true, totalSize: 1 };
+    }
+    return {
+      records: found.map((r) => Object.fromEntries(fields.map((f) => [f, r[f] ?? null]))),
+      done: true,
+      totalSize: found.length,
+    };
+  };
   const kept = (soql: string): Array<Record<string, unknown>> => {
     const after = /\bId > '(\w+)'/.exec(soql)?.[1];
     const inList = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
@@ -120,6 +143,8 @@ function orgOf(rows: Array<Record<string, unknown>>, keeps: Record<string, strin
       return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
     }
     if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
+    const of = / FROM (\w+)/.exec(soql)?.[1] ?? '';
+    if (TIED_TO_CONTACTS.includes(of)) return besideOf(of, soql);
     if (soql.startsWith('SELECT COUNT() ')) {
       return { records: [], done: true, totalSize: kept(soql).length };
     }
@@ -144,14 +169,17 @@ function orgOf(rows: Array<Record<string, unknown>>, keeps: Record<string, strin
   vi.mocked(getJsforceConnection).mockResolvedValue({
     query,
     queryMore: vi.fn(),
-    describe: vi.fn().mockResolvedValue({
-      name: 'Contact',
+    describe: vi.fn(async (object: string) => ({
+      name: TIED_TO_CONTACTS.includes(object) ? object : 'Contact',
       label: 'Contact',
       createable: true,
       updateable: true,
       deletable: true,
       queryable: true,
-      fields: CONTACT_FIELDS.map((name) => ({
+      fields: (TIED_TO_CONTACTS.includes(object)
+        ? ['Id', 'Subject', 'Description', 'SuppliedEmail', 'ToAddress']
+        : CONTACT_FIELDS
+      ).map((name) => ({
         name,
         label: name,
         type:
@@ -168,7 +196,7 @@ function orgOf(rows: Array<Record<string, unknown>>, keeps: Record<string, strin
       })),
       recordTypeInfos: [],
       childRelationships: [],
-    }),
+    })),
     sobject: vi.fn(() => ({ update, upsert: update })),
     soap: { undelete: vi.fn(async () => []) },
     limitInfo: {},
@@ -506,6 +534,53 @@ describe('sandforge dataops verify', () => {
     expect(stdout).toContain('Contact: 4 kept, 4 verified, 0 gone since, 0 not read');
     expect(stdout).toContain('No value left');
     expect(stdout).not.toContain('stopped before');
+  });
+
+  it('ends 0 on the masking it was asked for, and says the tasks, the cases and the emails that still name the people masked', async () => {
+    const [first] = contactsOf(1);
+    const contact = first!.Id;
+    orgOf(
+      contactsOf(2),
+      {},
+      {
+        Task: [
+          { Id: '00T000000000001', WhoId: contact, Subject: 'Call', Description: 'Prenom1 Nom1' },
+        ],
+        Case: [{ Id: '500000000000001', ContactId: contact, SuppliedEmail: first!.Email }],
+        EmailMessageRelation: [
+          { Id: '0Mr000000000001', RelationId: contact, EmailMessageId: '02s000000000001' },
+        ],
+        EmailMessage: [{ Id: '02s000000000001', ToAddress: first!.Email }],
+      },
+    );
+    const snapshot = await maskAll();
+    stdout = '';
+    const json = join(store, 'attestation.json');
+
+    expect(
+      await run('verify', '--org', 'ORG', '--backup', snapshot, '--out', json),
+    ).toBeUndefined();
+
+    expect(stdout).toContain("Description (person's name) on 1 record(s) — 00T000000000001");
+    expect(stdout).toContain('SuppliedEmail (email address) on 1 record(s) — 500000000000001');
+    expect(stdout).toContain('ToAddress (email address) on 1 record(s) — 02s000000000001');
+    expect(stdout).toContain('still hold a name, an address or a number it took away: 1 Task, 1');
+    expect(stdout).toContain('Salesforce lets no one change an email sent or received');
+    // Said with the verdict, never in its place.
+    expect(stdout).toContain('No value left in the records masked');
+    const attested = readFileSync(json, 'utf8');
+    expect(JSON.parse(attested)).toMatchObject({
+      verdict: 'clean',
+      tied: [
+        { objectApiName: 'Task', holding: 1 },
+        { objectApiName: 'Case', holding: 1 },
+        { objectApiName: 'EmailMessageRelation', holding: 0 },
+        { objectApiName: 'EmailMessage', holding: 1 },
+      ],
+    });
+    for (const text of [String(first!.Email), 'Prenom1', '00T000000000001']) {
+      expect(attested).not.toContain(text);
+    }
   });
 
   it('ends 1 on a value a flow wrote back, and writes an attestation with no value and no Id', async () => {

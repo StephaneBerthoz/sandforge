@@ -76,6 +76,9 @@ const FIELDS = [
   'SystemModstamp',
 ];
 
+/** What counting the records tied to contacts sends: tasks, events, cases, their emails and the relations of these. */
+const TIED_COUNTS = 5;
+
 /** The `n`-th contact id: ordered by the org as by its number. */
 function idOf(n: number): string {
   return `003${String(n).padStart(12, '0')}AAA`;
@@ -686,7 +689,8 @@ describe('DataOpsHandler — masking in slices', () => {
       expect(whole.answer?.slices).toMatchObject({ slicesLeft: false });
       config.delete('backupSet:whole');
       const org = orgThatMutes();
-      const short = await mask(org, { maxRequests: whole.sent - 1 }, 'run-1');
+      // Short of the check by one: what is tied to the records is counted past it, when it fits.
+      const short = await mask(org, { maxRequests: whole.sent - TIED_COUNTS - 1 }, 'run-1');
       const { requests } = (short.answer!.slices as SliceSetResult).lastCheckLeft!;
 
       const asked = { snapshot: undefined, resumeFrom: await checkpointId() };
@@ -1160,7 +1164,7 @@ describe('DataOpsHandler — masking in slices', () => {
     // Its set is open by the row it left: given up, for another run to begin.
     const { orgId, templateId, objects } = MASK;
     await send('dataops:anonymize', { orgId, templateId, objects, abandon: true }, 'abandon');
-    const bound = whole.answer.slices.requestsSpent - 1;
+    const bound = whole.answer.slices.requestsSpent - TIED_COUNTS - 1;
     const bounded = await masked('run-2', bound);
     expect(bounded).toMatchObject({
       asked: 0,

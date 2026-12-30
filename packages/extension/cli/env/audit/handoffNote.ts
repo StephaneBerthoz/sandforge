@@ -38,6 +38,7 @@ import {
   type EnvResource,
   type EnvRunResult,
   type EnvStepResult,
+  type MaskingTiedVerified,
   type UsersAppliedUser,
   type UsersChange,
 } from '@sandforge/shared';
@@ -50,6 +51,7 @@ import {
   notReachedWords,
   type SetShort,
 } from '../../../src/modules/dataops/slices/setReach.js';
+import { tiedInShort } from '../../../src/modules/dataops/tiedWords.js';
 import {
   code,
   handoffTitleOf,
@@ -283,10 +285,12 @@ function verifiedWords(step: EnvStepResult, kept: HandoffAttestation | undefined
               ? `masked, not verified whole: ${notCounted.join(', ')}`
               : 'masked, not verified whole: records it masked were not read again' +
                 `${unmasked}${uncounted}`;
+  const beside = tiedInShort(found.attestation['tied'] as MaskingTiedVerified[] | undefined);
+  const said = beside === undefined ? words : `${words}; ${beside}`;
   return kept !== undefined
-    ? `${words}; attestation ${code(basename(kept.markdown))} beside this note, SHA-256 of its ` +
+    ? `${said}; attestation ${code(basename(kept.markdown))} beside this note, SHA-256 of its ` +
         `JSON ${code(kept.sha256)}`
-    : `${words}; its attestation's SHA-256 ${code(found.sha256)}, in the apply's answer`;
+    : `${said}; its attestation's SHA-256 ${code(found.sha256)}, in the apply's answer`;
 }
 
 /** The Data section: what each resource wrote, by counts, and the starting point to reset to. */

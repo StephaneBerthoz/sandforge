@@ -22,6 +22,8 @@
  *   of time, `QUERY_TIMEOUT`, and so does a count when `countTimesOut`.
  * - Article versions (`…__kav`) are read by their ids or by one status: any
  *   other statement, a count included, is refused as a scratch org refuses it.
+ * - Its tasks, events, cases and emails are asked for as a masking of its
+ *   records looks for those tied to them: it holds none, unless its rows are.
  * - An encrypted field of `encryptedUnseen` is answered masked, as a user
  *   without View Encrypted Data reads it, and the org says that user has it not.
  * - An update of a row deleted since is refused `ENTITY_IS_DELETED`; an
@@ -56,6 +58,18 @@ import { VERSION_FILTER_REFUSAL } from './memoryKnowledgeOrg.js';
 import { conditionSent, orgStamp } from './memoryRemovalOrg.js';
 import { realFieldTakes, writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
 import { readAsTheOrg } from './realReads.js';
+
+/** What a masking looks for the records tied to its own in. */
+const TIED: ReadonlySet<string> = new Set([
+  'Task',
+  'Event',
+  'Case',
+  'EmailMessage',
+  'EmailMessageRelation',
+]);
+
+/** The one field said of those, of which the org holds no record. */
+const ID_FIELD = { name: 'Id', label: 'Id', type: 'id', createable: false, updateable: false };
 
 /** Who asks the real describes, as their survey names it. */
 const ASKED_BY = { fake: 'sliced' };
@@ -269,7 +283,11 @@ export class SlicedOrg {
         rest(options?.scanAll === true ? '/queryAll' : '/query', () => this.query(soql, options)),
       queryMore: (url: string) => rest(`${INSTANCE}${url}`, () => this.queryMore(url)),
       describe: (name?: string) =>
-        rest(`/sobjects/${name ?? this.objectApiName}/describe`, () => this.describe()),
+        rest(`/sobjects/${name ?? this.objectApiName}/describe`, () =>
+          name !== undefined && TIED.has(name) && name !== this.objectApiName
+            ? { ...this.describe(), name, label: name, keyPrefix: null, fields: [ID_FIELD] }
+            : this.describe(),
+        ),
       sobject: () => ({
         update: (
           batch: Array<Record<string, unknown>>,
@@ -395,6 +413,11 @@ export class SlicedOrg {
     }
     if (/ FROM \w+__kav\b/.test(soql) && !/\b(?:Id IN \(|PublishStatus = ')/.test(soql)) {
       throw refusal(VERSION_FILTER_REFUSAL.errorCode, VERSION_FILTER_REFUSAL.message);
+    }
+    const from = / FROM (\w+)/.exec(soql)?.[1] ?? '';
+    if (TIED.has(from) && from !== this.objectApiName) {
+      this.refuseAsTheOrg(soql);
+      return { records: [], done: true, totalSize: 0 };
     }
     const kept = this.answers(soql, options?.scanAll === true).filter(keeping(soql));
     if (soql.startsWith('SELECT COUNT() ')) {

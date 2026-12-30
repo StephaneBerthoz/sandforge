@@ -26,6 +26,7 @@ import type { PipelineSeedPreview } from '../../bridge/handlers/seedPipeline.js'
 import { dataOpsBackupPayloadSchema } from '../../bridge/validatePayload.js';
 import { archivedWords } from '../dataops/archivedActivities.js';
 import { HISTORY_SETUP_WAY } from '../dataops/maskingHistory.js';
+import { tiedSentence } from '../dataops/tiedWords.js';
 import type { ApiBudgetCheck } from '../forge/ForgeRunGate.js';
 import { seedStorageWords, type SeedStorageCheck } from '../seed/seedStorage.js';
 import type { PipelineSyncSimulation } from '../sync/SyncRunGate.js';
@@ -517,6 +518,7 @@ function dryAnonymize(runners: PipelineStepRunners) {
       const history = historyPlanWords(preview.history, purgeHistory, HISTORY_SETUP_WAY);
       const after =
         (history ? ` ${history}` : '') +
+        (preview.records > 0 ? tiedSentence(preview.tied, { onPage: false, after: false }) : '') +
         (verify
           ? ' Once it ended, the step would verify the masking against that snapshot: a value ' +
             'left fails it.'
@@ -530,6 +532,7 @@ function dryAnonymize(runners: PipelineStepRunners) {
           records: preview.records,
           objects: preview.objects,
           ...(preview.history ? { history: preview.history } : {}),
+          ...(preview.tied ? { tied: preview.tied } : {}),
           ...(purgeHistory ? { purgeHistory: true } : {}),
           ...(verify ? { verify: true } : {}),
         },

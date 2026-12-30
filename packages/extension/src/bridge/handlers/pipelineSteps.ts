@@ -1699,6 +1699,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       ...(purgeHistory ? { purgeHistory: true } : {}),
       ...(verify ? { verify: true } : {}),
       ...(result.history ? { history: result.history } : {}),
+      ...(result.tied ? { tied: result.tied } : {}),
     };
     const mutedSaid = mutedWords(result.mutedAutomation);
     // What it did with the field history of what it masked, said before the verdict.

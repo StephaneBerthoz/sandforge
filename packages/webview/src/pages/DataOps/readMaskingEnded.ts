@@ -1,4 +1,4 @@
-import type { RefusedRows } from '@sandforge/shared';
+import type { MaskingTiedObject, RefusedRows } from '@sandforge/shared';
 
 /** What the Masking tab says of a run that ended (`MaskingEnded.tsx`, fetched with the tab). */
 export interface MaskingEndedSaid {
@@ -19,6 +19,8 @@ export interface MaskingEndedSaid {
    * too, one list a masking: those are given up. Absent when there are none.
    */
   covered?: string[];
+  /** The records of other objects tied to those it masked, which keep what they hold. */
+  tied?: MaskingTiedObject[];
 }
 
 /** The objects of each masking an answer says the run gave up, having masked what it left. */
@@ -43,6 +45,9 @@ export function readMaskingEnded(answer: Record<string, unknown> | null): Maskin
     wroteNothing: answer?.wroteNothing === true,
     refusals: Array.isArray(answer?.refusals) ? (answer.refusals as RefusedRows[]) : [],
     ...(covered.length > 0 ? { covered } : {}),
+    ...(Array.isArray(answer?.tied) && answer.tied.length > 0
+      ? { tied: answer.tied as MaskingTiedObject[] }
+      : {}),
   };
 }
 

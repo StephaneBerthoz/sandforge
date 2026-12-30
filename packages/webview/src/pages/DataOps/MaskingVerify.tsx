@@ -1,6 +1,5 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ExternalLink } from 'lucide-react';
 import {
   AUTO_PERSONAL_TEMPLATE_ID,
   FIELDS_NOT_RECORDED,
@@ -17,6 +16,8 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { formatNumber } from '../../utils/formatters';
 import { objectReasonWords } from './dataOpsRefusal';
 import { LocalCopiesBefore } from './LocalCopiesBefore';
+import { RecordIds } from './RecordIds';
+import { TiedRecordsFound } from './TiedRecords';
 
 /**
  * How long the page waits for a verification: a describe of each object and a
@@ -62,46 +63,6 @@ const VERDICT_CLASS: Record<MaskingVerdict, string> = {
   incomplete: 'text-status-warning',
 };
 
-/** Props of {@link RecordIds}. */
-interface RecordIdsProps {
-  ids: readonly string[] | undefined;
-  count: number;
-  /** The object of the records, and the org they are in, which each button names. */
-  object: string;
-  org: string;
-  onOpen: (recordId: string) => void;
-}
-
-/**
- * Record Ids, the first ones when the host gave fewer than the records it
- * counted: each a button that has the host open the record in the org, named
- * for what it opens, as Forge's Id map opens the records a run created.
- */
-const RecordIds: React.FC<RecordIdsProps> = ({ ids, count, object, org, onOpen }) => {
-  const { t } = useTranslation();
-  if (!ids || ids.length === 0) return null;
-  return (
-    <p className="pl-4 font-mono text-[11px] text-text-secondary break-all select-text">
-      {t(ids.length < count ? 'dataops.verify.idsFirst' : 'dataops.verify.ids')}{' '}
-      {ids.map((id, at) => (
-        <React.Fragment key={id}>
-          {at > 0 && ', '}
-          <button
-            type="button"
-            onClick={() => onOpen(id)}
-            aria-label={t('dataops.verify.openRecord', { object, id, org })}
-            data-testid="masking-verify-open"
-            className="inline-flex items-center gap-1 font-mono text-text-primary underline decoration-dotted underline-offset-2 hover:decoration-solid"
-          >
-            {id}
-            <ExternalLink size={10} aria-hidden="true" className="shrink-0" />
-          </button>
-        </React.Fragment>
-      ))}
-    </p>
-  );
-};
-
 /**
  * What a verification found: its verdict, its counts, and per object each
  * masked field with a value left and each text field holding a value kept
@@ -113,7 +74,8 @@ const RecordIds: React.FC<RecordIdsProps> = ({ ids, count, object, org, onOpen }
  * to read again, which the verdict does not count. Either names the people its
  * records point at whom it could look for nowhere, their names unread, and,
  * under the verdict, what no verification sees: the name of someone the run
- * did not hold.
+ * did not hold. What records of other objects tied to those masked still hold
+ * is said after, apart from it.
  */
 export const VerificationResult: React.FC<{
   found: MaskingVerification;
@@ -131,7 +93,9 @@ export const VerificationResult: React.FC<{
   /** Whether a resume left fields personal in the org since its run began: said beside the verdict. */
   const resumeLeft = found.recognizedSince !== undefined || found.recognizedSinceUnread === true;
   const holdsToRead = (as: MaskingToReadAs): boolean =>
-    found.objects.some(({ toReadAgain = [] }) => toReadAgain.some((again) => again.as === as));
+    [...found.objects, ...(found.tied ?? [])].some(({ toReadAgain = [] }) =>
+      toReadAgain.some((again) => again.as === as),
+    );
   const sourceApart = (totals.sourceGone ?? 0) + (totals.changedInSource ?? 0);
   return (
     <div
@@ -151,7 +115,9 @@ export const VerificationResult: React.FC<{
             ? t(`dataops.verify.clone.verdict.${found.verdict}`)
             : found.verdict === 'clean' && resumeLeft
               ? t('dataops.verify.verdict.cleanMasked')
-              : t(`dataops.verify.verdict.${found.verdict}`)}
+              : found.verdict === 'clean' && (found.tied ?? []).length > 0
+                ? t('dataops.verify.verdict.cleanRecords')
+                : t(`dataops.verify.verdict.${found.verdict}`)}
       </p>
       {found.recognizedSince && (
         <p className="text-status-warning" data-testid="masking-verify-not-masked">
@@ -479,6 +445,7 @@ export const VerificationResult: React.FC<{
           )}
         </div>
       ))}
+      <TiedRecordsFound tied={found.tied} org={orgName} onOpen={onOpen} />
       {holdsToRead('sender') && (
         <p className="text-text-secondary" data-testid="masking-verify-to-read-again-note">
           {t('dataops.verify.clone.toReadAgainNote')}

@@ -20,6 +20,8 @@ import type {
   MaskingHistoryLeft,
   MaskingPeopleNotRead,
   MaskingReachableAs,
+  MaskingTiedField,
+  MaskingTiedVerified,
   MaskingToReadAs,
   MaskingVerdict,
   MaskingVerification,
@@ -35,6 +37,7 @@ import { AUTO_PERSONAL_TEMPLATE_ID, peopleNotLookedForWords } from '@sandforge/s
 import { sendersApartWords } from './namesInTexts.js';
 import { recognizedSinceKept, recognizedSinceWords } from './recognizedSince.js';
 import { notReachedWords } from './slices/setReach.js';
+import { tiedFieldWords, tiedVerdictWords } from './tiedWords.js';
 
 /** The version of the attestation's JSON, under its first key. */
 export const MASKING_ATTESTATION_VERSION = 1;
@@ -116,6 +119,27 @@ export interface MaskingAttestation {
   reads: MaskingVerifiedReads;
   /** What the field history still holds of the masked values, per object: null when not read. */
   history: MaskingHistoryLeft[] | null;
+  /**
+   * Of a masking, the records of other objects tied to those it masked, which
+   * no rule of it named and the verdict does not count: those that still hold
+   * a value it took away. Absent where they were not looked for.
+   */
+  tied?: AttestedTied[];
+}
+
+/** One object tied of an attestation: counts and names, never an Id. */
+export type AttestedTied = Omit<MaskingTiedVerified, 'fields' | 'toReadAgain'> & {
+  fields: Array<Omit<MaskingTiedField, 'ids'>>;
+  toReadAgain?: Array<{ fieldApiName: string; as: MaskingToReadAs; records: number }>;
+};
+
+/** The tied records of a verification, the Ids of its records left out. */
+export function tiedWithoutIds(tied: readonly MaskingTiedVerified[]): AttestedTied[] {
+  return tied.map(({ fields, toReadAgain, ...one }) => ({
+    ...one,
+    fields: fields.map(({ ids: _ids, ...field }) => field),
+    ...(toReadAgain ? { toReadAgain: toReadAgain.map(({ ids: _ids, ...again }) => again) } : {}),
+  }));
 }
 
 /** An attestation of a verification: its counts and names, never an Id of a record. */
@@ -203,6 +227,7 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
     ...(verification.slices ? { slices: { ...verification.slices } } : {}),
     reads: { ...verification.reads },
     history: verification.history ? verification.history.map((h) => ({ ...h })) : null,
+    ...(verification.tied ? { tied: tiedWithoutIds(verification.tied) } : {}),
   };
 }
 
@@ -256,12 +281,14 @@ const CLEAN_BUT_FOR_USERS =
 /**
  * What the verdict of a verification says, of a clone or of a masking. A
  * masking its resume left fields of is clean in those it masked alone: "none
- * holds a value it held before" was said with such a field in clear.
+ * holds a value it held before" was said with such a field in clear. The
+ * records tied to those it masked are said after: "No value left" was said
+ * alone while the emails and the tasks of the people masked held them all.
  */
 export function verdictWordsOf(
   found: Pick<
     MaskingVerification,
-    'from' | 'verdict' | 'ownersKept' | 'recognizedSince' | 'recognizedSinceUnread'
+    'from' | 'verdict' | 'ownersKept' | 'recognizedSince' | 'recognizedSinceUnread' | 'tied'
   >,
 ): string {
   if (found.from === 'clone') {
@@ -269,10 +296,18 @@ export function verdictWordsOf(
       ? CLEAN_BUT_FOR_USERS
       : CLONE_VERDICT_WORDS[found.verdict];
   }
-  return found.verdict === 'clean' && recognizedSinceWords(found).length > 0
-    ? 'No value left in the fields the run masked: every record kept was read, and none holds in ' +
-        'them a value it held before. Those it did not mask are named apart.'
-    : MASKING_VERDICT_WORDS[found.verdict];
+  const beside = tiedVerdictWords(found.tied);
+  if (found.verdict !== 'clean') return MASKING_VERDICT_WORDS[found.verdict] + beside;
+  if (recognizedSinceWords(found).length > 0) {
+    return (
+      'No value left in the fields the run masked: every record kept was read, and none holds in ' +
+      `them a value it held before. Those it did not mask are named apart.${beside}`
+    );
+  }
+  return beside === ''
+    ? MASKING_VERDICT_WORDS.clean
+    : 'No value left in the records masked: every one kept was read, and no value looked for was ' +
+        `found in one.${beside}`;
 }
 
 /**
@@ -637,6 +672,33 @@ export function attestationMarkdown(verification: MaskingVerification): string {
     );
   } else {
     lines.push('Not read: this attestation says nothing of what the field history keeps.', '');
+  }
+  if (attested.tied) {
+    lines.push(
+      '## Records tied to them',
+      '',
+      attested.tied.length === 0
+        ? 'No record of another object is tied to those masked.'
+        : 'Records of other objects tied to those masked: no rule of the masking named them, and ' +
+            'the verdict does not count them. Those that still hold a name, an address or a ' +
+            'number the masking took away:',
+      '',
+    );
+    if (attested.tied.length > 0) {
+      lines.push(
+        ...table(
+          ['Object', 'Records read', 'Still hold one', 'In', 'Not read to the end'],
+          attested.tied.map((one) => [
+            one.objectApiName,
+            one.read,
+            one.holding,
+            one.fields.map(tiedFieldWords).join(', '),
+            one.unread ?? '',
+          ]),
+        ),
+        '',
+      );
+    }
   }
   lines.push(`SHA-256 of the JSON attestation: \`${sha256}\``, '');
   return lines.join('\n');

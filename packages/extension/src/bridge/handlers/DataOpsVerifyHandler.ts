@@ -29,6 +29,7 @@ import {
 } from '../../modules/dataops/maskingVerification.js';
 import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
 import { lateNotCountedWords, notReachedWords } from '../../modules/dataops/slices/setReach.js';
+import { readTied } from '../../modules/dataops/tiedRecordsHeld.js';
 import { recordPageUrl } from '../../modules/forge/recordPageUrl.js';
 
 /** Message types handled by DataOpsVerifyHandler. */
@@ -233,6 +234,7 @@ export class DataOpsVerifyHandler implements DomainHandler {
           ...(org?.orgType ? { type: org.orgType } : {}),
         },
         maxRequests,
+        readTied,
         ...(requests.counting(conn) ? { sent: () => requests.sent() } : {}),
         ...(signal ? { signal } : {}),
       },
@@ -263,6 +265,9 @@ export class DataOpsVerifyHandler implements DomainHandler {
         // Both, as the entries kept so far count them; then the second apart.
         recordsNotRead: totals.notRead + totals.notKept,
         recordsNotKept: totals.notKept,
+        ...(verification.tied
+          ? { tiedHolding: verification.tied.reduce((sum, one) => sum + one.holding, 0) }
+          : {}),
         ...(verification.leftUnsaid ? { leftUnsaid: true } : {}),
         ...(verification.recognizedSince
           ? { recognizedSince: verification.recognizedSince.join(', ') }
@@ -462,7 +467,8 @@ export class DataOpsVerifyHandler implements DomainHandler {
  * A record a verification listed, with its object: among the Ids of the
  * values left in a masked field, those of the values found elsewhere, and,
  * of a clone, those of the contact points that still reach someone and of the
- * texts to read again, whichever length its Id is written in.
+ * texts to read again; or among those of the records tied to them, whichever
+ * length its Id is written in.
  */
 function listedRecord(
   verification: MaskingVerification,
@@ -478,6 +484,11 @@ function listedRecord(
     ];
     const id = ids.find((candidate) => candidate.slice(0, 15) === wanted);
     if (id) return { objectApiName: object.objectApiName, id };
+  }
+  for (const { objectApiName, fields, toReadAgain = [] } of verification.tied ?? []) {
+    const ids = [...fields, ...toReadAgain].flatMap((field) => field.ids ?? []);
+    const id = ids.find((candidate) => candidate.slice(0, 15) === wanted);
+    if (id) return { objectApiName, id };
   }
   return undefined;
 }

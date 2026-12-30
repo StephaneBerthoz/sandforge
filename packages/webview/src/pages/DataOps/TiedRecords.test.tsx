@@ -1,0 +1,119 @@
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TIED_PAST_BOUND } from '@sandforge/shared';
+import '../../i18n';
+import { TiedRecords, TiedRecordsFound } from './TiedRecords';
+
+afterEach(cleanup);
+
+describe('TiedRecords', () => {
+  it('counts before a run what it leaves as it is, with what masks it and what is left to do', () => {
+    render(
+      <TiedRecords
+        testId="tied"
+        tied={[
+          { objectApiName: 'Task', records: 1200 },
+          { objectApiName: 'Case', records: 3 },
+          { objectApiName: 'EmailMessage', records: 40, atLeast: true, neverChanged: true },
+        ]}
+      />,
+    );
+
+    const said = screen.getByTestId('tied').textContent;
+    expect(said).toContain('1,200 Task, 3 Case, at least 40 EmailMessage.');
+    expect(said).toContain('Recognized personal fields (automatic) masks Task, Case in one run');
+    expect(said).toContain('Salesforce lets no one change an email sent or received');
+    expect(said).toContain('in the Emptying tab');
+    // Nothing is masked yet: there is nothing to restore first.
+    expect(said).not.toContain('restore the values');
+  });
+
+  it('says once a run ended that the people it masked have another name by now', () => {
+    render(<TiedRecords testId="tied" after tied={[{ objectApiName: 'Task', records: 1200 }]} />);
+    const said = screen.getByTestId('tied').textContent;
+    expect(said).toContain('restore the values it kept first');
+    expect(said).not.toContain('Salesforce lets no one change');
+  });
+
+  it('names an object it could not count, by the bound or by the code of the refusal', () => {
+    render(
+      <TiedRecords
+        testId="tied"
+        tied={[
+          { objectApiName: 'Task', records: null, unread: TIED_PAST_BOUND },
+          { objectApiName: 'Case', records: null, unread: 'INVALID_TYPE' },
+        ]}
+      />,
+    );
+    const said = screen.getByTestId('tied').textContent;
+    expect(said).toContain('Task not counted (the bound of requests came first)');
+    expect(said).toContain('Case not counted (INVALID_TYPE)');
+  });
+
+  it('says nothing when no record is tied', () => {
+    const { container, rerender } = render(<TiedRecords testId="tied" tied={undefined} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<TiedRecords testId="tied" tied={[]} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('TiedRecordsFound', () => {
+  it('says object by object what still holds a value taken away, and opens the records', () => {
+    const onOpen = vi.fn();
+    render(
+      <TiedRecordsFound
+        org="DevSandbox"
+        onOpen={onOpen}
+        tied={[
+          {
+            objectApiName: 'Task',
+            read: 8,
+            holding: 2,
+            fields: [
+              { fieldApiName: 'Description', as: 'name', records: 2, ids: ['00T000000000001'] },
+            ],
+            toReadAgain: [
+              { fieldApiName: 'Subject', as: 'words', records: 1, ids: ['00T000000000002'] },
+            ],
+          },
+          { objectApiName: 'Case', read: 3, holding: 0, fields: [] },
+          {
+            objectApiName: 'EmailMessage',
+            read: 200,
+            holding: 0,
+            fields: [],
+            unread: TIED_PAST_BOUND,
+            neverChanged: true,
+          },
+        ]}
+      />,
+    );
+
+    const task = screen.getByTestId('masking-verify-tied-Task').textContent;
+    expect(task).toContain('Task: 8 read, 2 still holding a name');
+    expect(task).toContain("Task.Description holds a person's name on 2 records");
+    expect(task).toContain('Task.Subject holds words that may be the name of someone anonymized');
+    fireEvent.click(screen.getAllByTestId('masking-verify-open')[0]!);
+    expect(onOpen).toHaveBeenCalledWith('00T000000000001');
+    expect(screen.getByTestId('masking-verify-tied-EmailMessage').textContent).toContain(
+      'not read to the end (the bound of requests came first), so more may hold one',
+    );
+    const all = screen.getByTestId('masking-verify-tied').textContent;
+    expect(all).toContain('masks Task in one run');
+    // No email was found holding one: how to delete them is not said for nothing.
+    expect(all).not.toContain('Salesforce lets no one change');
+  });
+
+  it('says that none is tied, and nothing of a verification that did not look', () => {
+    const { container, rerender } = render(
+      <TiedRecordsFound tied={[]} org="DevSandbox" onOpen={vi.fn()} />,
+    );
+    expect(screen.getByTestId('masking-verify-tied-none').textContent).toBe(
+      'No record of another object is tied to them.',
+    );
+    rerender(<TiedRecordsFound tied={undefined} org="DevSandbox" onOpen={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Transport } from 'jsforce/lib/transport';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MaskingVerification, SliceSetResult } from '@sandforge/shared';
+import { TIED_PAST_BOUND, type MaskingVerification, type SliceSetResult } from '@sandforge/shared';
 
 /** The two orgs of a clone, by the aliases a test loads them with. */
 const ORGS = vi.hoisted(() => ({
@@ -172,7 +172,11 @@ describe('what a command that reads under a bound sends', () => {
         expect(reads!.reads.requests).toBe(counted);
         expect(reads!.reads.stoppedAtBound).toBe(most < whole);
         expect(reads!.totals.verified + reads!.totals.notRead).toBe(450);
-        expect(reads!.verdict).toBe(most < whole ? 'incomplete' : 'clean');
+        // The records masked first: a bound that holds them all cuts the reads of those tied to them.
+        const { notRead } = reads!.totals;
+        expect(reads!.verdict).toBe(notRead > 0 ? 'incomplete' : 'clean');
+        const cut = reads!.tied!.some(({ unread }) => unread === TIED_PAST_BOUND);
+        expect(cut || notRead > 0).toBe(most < whole);
       }
     });
 

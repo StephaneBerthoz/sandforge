@@ -4230,6 +4230,7 @@
       "verdict": {
         "clean": "Aucune valeur restante : chaque enregistrement conservé a été relu, et aucune des valeurs cherchées n'y a été trouvée.",
         "cleanMasked": "Aucune valeur restante dans les champs que l'exécution a masqués : chaque enregistrement conservé a été relu, et aucun n'y contient une valeur qu'il avait avant.",
+        "cleanRecords": "Aucune valeur restante dans les enregistrements masqués : chacun de ceux conservés a été relu, et aucune des valeurs cherchées n'y a été trouvée.",
         "left": "Valeurs restantes : des enregistrements contiennent encore une valeur qu'ils avaient avant le masquage, dans un champ ou dans leur historique des champs.",
         "incomplete": "Incomplet : aucune valeur restante trouvée, mais des enregistrements n'ont pas été relus, aucune copie n'en a été gardée, le nom d'une personne vers laquelle ils pointent n'a pas pu être lu, ou l'exécution n'a pas indiqué tout ce qu'elle a laissé."
       },
@@ -4316,6 +4317,22 @@
       "refused": {
         "valuesGone": "Les valeurs que ce masquage a écrasées ne sont plus sur cette machine : l'exécution n'en a peut-être conservé aucune, ou la rétention, ou une personne, les a supprimées depuis. Il n'y a rien à quoi comparer l'org.",
         "notAMasking": "Cette sauvegarde n'est pas celle d'un masquage : rien n'y dit ce qu'un masquage a écrit. Vérifiez la sauvegarde prise par une exécution de masquage, ou son ensemble de tranches."
+      }
+    },
+    "tied": {
+      "notMasked": "Non masqués : des enregistrements d'autres objets liés à ceux-ci, qui gardent ce qu'ils contiennent, dont un nom ou une adresse des personnes masquées : {{counts}}.",
+      "counted": "{{formatted}} {{object}}",
+      "atLeast": "au moins {{formatted}} {{object}}",
+      "notCounted": "{{object}} non comptés ({{why}})",
+      "pastBound": "la limite de requêtes a été atteinte avant",
+      "together": "Le modèle {{name}} masque {{objects}} dans la même exécution que les personnes qu'ils nomment, et trouve ces noms dans leurs textes.",
+      "togetherAfter": "Le modèle {{name}} masque {{objects}} dans la même exécution que les personnes qu'ils nomment, et trouve ces noms dans leurs textes. Les personnes que cette exécution a masquées portent désormais un autre nom : restaurez d'abord les valeurs qu'elle a conservées, sinon les noms restent dans ces textes.",
+      "emails": "Salesforce ne laisse personne modifier un e-mail envoyé ou reçu : supprimez ces e-mails (EmailMessage, dans l'onglet {{tab}}), ou refaites la copie, anonymisée.",
+      "found": {
+        "none": "Aucun enregistrement d'un autre objet ne leur est lié.",
+        "title": "Liés à eux, et non masqués par cette exécution :",
+        "object": "{{object}} : {{read}} lus, {{holding}} contiennent encore un nom, une adresse ou un numéro que le masquage a retiré.",
+        "unread": "{{object}} : pas lus jusqu'au bout ({{why}}), d'autres peuvent donc en contenir."
       }
     },
     "history": {

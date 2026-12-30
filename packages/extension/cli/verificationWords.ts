@@ -18,10 +18,15 @@ import {
   type MaskingVerification,
 } from '@sandforge/shared';
 
-import { cannotSeeWords, verdictWordsOf } from '../src/modules/dataops/maskingAttestation.js';
+import {
+  cannotSeeWords,
+  verdictWordsOf,
+  tiedWithoutIds,
+} from '../src/modules/dataops/maskingAttestation.js';
 import { sendersApartWords } from '../src/modules/dataops/namesInTexts.js';
 import { recognizedSinceWords } from '../src/modules/dataops/recognizedSince.js';
 import { notReachedWords } from '../src/modules/dataops/slices/setReach.js';
+import { tiedVerifiedLines } from '../src/modules/dataops/tiedWords.js';
 
 /** What a value found elsewhere was found as, in a line. */
 const FOUND_AS: Readonly<Record<string, string>> = {
@@ -223,6 +228,7 @@ export function verificationLines(verification: MaskingVerification): string[] {
     );
   }
   for (const words of recognizedSinceWords(verification)) lines.push(`  not masked: ${words}`);
+  lines.push(...tiedVerifiedLines(verification.tied, idsWords));
   lines.push(`  ${cannotSeeWords(verification)}`);
   lines.push(verdictWordsOf(verification));
   return lines;
@@ -256,6 +262,18 @@ const verificationSchema = z
     verdict: z.enum(['clean', 'left', 'incomplete']),
     verifiedAt: z.string().min(1),
     history: z.array(z.object({}).loose()).nullable(),
+    tied: z
+      .array(
+        z
+          .object({
+            objectApiName: z.string().min(1),
+            read: countSchema,
+            holding: countSchema,
+            fields: z.array(z.object({}).loose()),
+          })
+          .loose(),
+      )
+      .optional(),
   })
   .loose();
 
@@ -285,5 +303,6 @@ export function withoutRecordIds(verification: MaskingVerification): MaskingVeri
         ? { toReadAgain: object.toReadAgain.map(({ ids: _ids, ...again }) => again) }
         : {}),
     })),
+    ...(verification.tied ? { tied: tiedWithoutIds(verification.tied) } : {}),
   };
 }

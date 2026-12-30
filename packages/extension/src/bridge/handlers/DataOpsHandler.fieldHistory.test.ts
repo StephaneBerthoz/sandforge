@@ -163,6 +163,10 @@ function orgOf(
       return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
     }
     if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
+    // No task, case nor email is tied to them.
+    if (/ FROM (Task|Event|Case|EmailMessage\w*)\b/.test(soql)) {
+      return { records: [], done: true, totalSize: 0 };
+    }
     if (soql.includes('FROM ContactHistory')) {
       const found = historyOf(soql);
       return soql.startsWith('SELECT COUNT() ')

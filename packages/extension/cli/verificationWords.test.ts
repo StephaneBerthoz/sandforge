@@ -117,6 +117,33 @@ describe('the lines of a verification', () => {
   });
 });
 
+describe('the lines of the records tied to those verified', () => {
+  const tied = [
+    {
+      objectApiName: 'Task',
+      read: 2,
+      holding: 1,
+      fields: [{ fieldApiName: 'Description', as: 'name' as const, records: 1, ids: ['00T1'] }],
+      toReadAgain: [{ fieldApiName: 'Subject', as: 'words' as const, records: 1, ids: ['00T2'] }],
+    },
+  ];
+
+  it('say which still hold a value, and the verdict says them after what it says of the others', () => {
+    const lines = verificationLines({ ...VERIFICATION, verdict: 'clean', tied });
+    expect(lines).toContain("      Description (person's name) on 1 record(s) — 00T1");
+    expect(lines.at(-1)).toMatch(
+      /^No value left in the records masked: .* it took away: 1 Task\.$/,
+    );
+  });
+
+  it('name no record beyond this machine', () => {
+    const without = withoutRecordIds({ ...VERIFICATION, tied });
+    expect(JSON.stringify(without)).not.toContain('00T');
+    expect(without.tied).toMatchObject([{ objectApiName: 'Task', read: 2, holding: 1 }]);
+    expect(isMaskingVerification(without)).toBe(true);
+  });
+});
+
 describe('the lines of a clone’s verification', () => {
   it('say how many names were looked for in the texts about their own message alone', () => {
     const lines = verificationLines({ ...VERIFICATION, from: 'clone', sendersApart: 2 });

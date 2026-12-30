@@ -4230,6 +4230,7 @@
       "verdict": {
         "clean": "Ningún valor restante: se leyó cada registro conservado y en ninguno se encontró un valor buscado.",
         "cleanMasked": "Ningún valor restante en los campos que la ejecución enmascaró: se leyó cada registro conservado y ninguno contiene en ellos un valor que tenía antes.",
+        "cleanRecords": "Ningún valor restante en los registros enmascarados: se leyó cada uno de los conservados y en ninguno se encontró un valor buscado.",
         "left": "Valores restantes: hay registros que aún contienen un valor que tenían antes del enmascaramiento, en un campo o en su historial de campos.",
         "incomplete": "Incompleto: no se encontró ningún valor restante, pero hay registros que no se leyeron o de los que no se conservó ninguna copia, no se pudo leer el nombre de alguien a quien apuntan, o la ejecución no indicó todo lo que dejó."
       },
@@ -4316,6 +4317,22 @@
       "refused": {
         "valuesGone": "Los valores que este enmascaramiento sobrescribió ya no están en este equipo: la ejecución quizá no conservó ninguno, o la retención, o una persona, los eliminó desde entonces. No hay con qué comparar la org.",
         "notAMasking": "Este respaldo no es el de un enmascaramiento: nada en él dice lo que escribió un enmascaramiento. Verifique el respaldo que tomó una ejecución de enmascaramiento, o su conjunto de tramos."
+      }
+    },
+    "tied": {
+      "notMasked": "No enmascarados: registros de otros objetos vinculados a estos, que conservan lo que contienen, incluido un nombre o una dirección de las personas enmascaradas: {{counts}}.",
+      "counted": "{{formatted}} {{object}}",
+      "atLeast": "al menos {{formatted}} {{object}}",
+      "notCounted": "{{object}} no contados ({{why}})",
+      "pastBound": "antes se alcanzó el límite de solicitudes",
+      "together": "La plantilla {{name}} enmascara {{objects}} en la misma ejecución que las personas que nombran, y encuentra esos nombres en sus textos.",
+      "togetherAfter": "La plantilla {{name}} enmascara {{objects}} en la misma ejecución que las personas que nombran, y encuentra esos nombres en sus textos. Las personas que esta ejecución enmascaró ya tienen otro nombre: restaure primero los valores que conservó o los nombres quedarán en esos textos.",
+      "emails": "Salesforce no permite a nadie modificar un correo enviado o recibido: elimine esos correos (EmailMessage, en la pestaña {{tab}}) o vuelva a hacer la copia, anonimizada.",
+      "found": {
+        "none": "Ningún registro de otro objeto está vinculado a ellos.",
+        "title": "Vinculados a ellos y no enmascarados por esta ejecución:",
+        "object": "{{object}}: {{read}} leídos, {{holding}} aún contienen un nombre, una dirección o un número que el enmascaramiento quitó.",
+        "unread": "{{object}}: no leídos hasta el final ({{why}}), así que puede haber más."
       }
     },
     "history": {

@@ -50,6 +50,7 @@ import { unansweredWords } from './maskingUnanswered';
 import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
 import { DraftNotes, TemplateFromOrg, type TemplateDraft } from './TemplateFromOrg';
 import { TemplateGaps } from './TemplateGaps';
+import { TiedRecords } from './TiedRecords';
 import { AutomaticTemplatePlan } from './AutomaticTemplatePlan';
 import { resumeHintWords } from './resumeHint';
 import { ResumeLeaves } from './ResumeLeaves';
@@ -1082,6 +1083,10 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 )}
                 {/* Before Apply, which masks every row for good. */}
                 {selectedCoverage && <RestoreCoverage coverage={selectedCoverage} />}
+                {/* What it is not asked to mask, and which names these people too. */}
+                {!ended?.tied && (
+                  <TiedRecords tied={selectedCoverage?.tied} testId="anonymize-tied" />
+                )}
                 {/* A fixed value in a field the org holds unique goes on one record. */}
                 <ValuesAhead objects={selectedCoverage?.objects} />
                 {/* What field history keeps of the fields it masks: written
@@ -1290,6 +1295,9 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 )}
                 {isApplying && progress && <AnonymizeProgress progress={progress} />}
                 {ended && !isApplying && orgName && <MaskingEnded said={ended} org={orgName} />}
+                {ended?.tied && !isApplying && (
+                  <TiedRecords tied={ended.tied} after testId="anonymize-tied-after" />
+                )}
                 {sliceRun && !isApplying && (
                   <SliceRunResult run={sliceRun} {...(onOpenSet ? { onOpenSet } : {})} />
                 )}

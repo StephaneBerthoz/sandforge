@@ -1499,6 +1499,34 @@ mask:
   window masks as it did (see
   [Stopped, resumed, given up](#stopped-resumed-given-up)).
 
+#### What a masking leaves in the records tied to it
+
+A masking of the contacts alone leaves their names in the emails they received,
+in the description of a task, in the web form of a case: no rule named those
+objects. Since 1.96.0 it counts the records of other objects tied to those it
+masks -- the tasks and the events with a contact or a lead, or about a record
+masked, the cases of a contact or an account, the emails exchanged with them,
+about them or on their cases --, and says that they keep what they hold: before
+Apply, in a dry run, in a pipeline's simulation, and as the run ends (`tied`
+under `--json`). The line that masks them follows.
+
+- **Tasks, events and cases**: the template **Recognized personal fields**, or
+  `sandforge dataops anonymize --org <alias> --anonymize-everything` with no
+  `--object`, masks them in one run with the people they name, and finds those
+  names in their texts. Once the people were masked alone, they are named
+  otherwise: restore the values that run kept first, then mask everything in
+  one run
+- **Emails**: Salesforce lets no one change an email that was sent or received.
+  Delete those emails, on **Emptying** or with
+  `sandforge empty --target <alias> --objects EmailMessage`, or make the copy
+  again, anonymized
+- **What it counts.** One or two counts an object, before the run writes when
+  it is held to a filter, as it ends otherwise; the counts of the preview serve
+  the run that follows it within the hour. A record two lookups reach may be
+  counted twice: the number is then the greater of the two, said "at least".
+  A count the org refuses is named with its code. A run held to a number of
+  requests makes them with what it leaves of them, and says when it does not
+
 ### Masking in slices
 
 A backup holds at most `sandforge.backup.maxRecordsPerObject` records of an
@@ -2115,6 +2143,22 @@ those values. It writes nothing.
   that keeps no field history says so; a count the org refuses, or the bound
   of requests reached first, is named, and the verification is then
   incomplete
+- **The records tied to them.** A masking masks the objects it names. The
+  tasks and the events with the people masked or about the records masked,
+  their cases, and the emails of those, exchanged with them or about them, keep
+  what they hold unless the run masks those objects too. Since 1.96.0 the verification reads them, looks
+  in their text fields for the addresses, the numbers and the full names the
+  masking took away, and says object by object how many records still hold one,
+  and in which field, never the value. An email's people are read from its
+  relations (`RelationAddress`) as well. Words that may be a name are listed to
+  read again there too. What it did not read to the end -- past the bound of
+  requests, or an object the org refuses to show -- is named, with the code. It
+  is under `tied` in `--json` and in the attestation, and changes neither the
+  verdict nor the exit code: these say whether the masking did what it was
+  asked, and it was not asked for those records. The sentence of the verdict
+  says both: no value left in the records masked, then what the others hold.
+  [What a masking leaves in the records tied to
+  it](#what-a-masking-leaves-in-the-records-tied-to-it) says what takes it away
 - **Counted apart, never as verified**: the records the org no longer gives
   back by Id, deleted since or out of the user's sight; the records not read,
   past the bound or because the org refused the read, which is named by its
@@ -2150,7 +2194,9 @@ those values. It writes nothing.
   what a run given `--max-requests` left of them, those
   that connect to the org among them: a
   describe of each object, then a read of each 200 records, a few columns at a
-  time on a wide object, as a restore reads them. It says the requests it sent
+  time on a wide object, as a restore reads them, then the records tied to
+  them: a describe of each of their objects, and a read for each 200 records
+  masked and each 200 emails. It says the requests it sent
   and how long it took; past the bound, the records left are counted not read,
   and `sandforge dataops verify --max-requests` reads further
 - **What the page shows.** The counts, and for each value left or found
@@ -2202,7 +2248,8 @@ npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-gd
   snapshot of the run it resumes -- the first run, when a resume stopped
   short in turn and was resumed again
 - **Exit codes**: `0` no value left and every record read; `1` values left,
-  records not read or not kept, or the verification refused. With
+  records not read or not kept, or the verification refused. What records of
+  other objects tied to those masked still hold is said, and changes none. With
   `anonymize --verify`, the run's own code stands when it is not `0`
 - **In a pipeline**, an Anonymize step set to `verify` verifies its masking
   once it ended, against the snapshot it took, and fails on a value left, a

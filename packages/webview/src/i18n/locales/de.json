@@ -4230,6 +4230,7 @@
       "verdict": {
         "clean": "Kein Wert übrig: Jeder aufbewahrte Datensatz wurde gelesen, und in keinem wurde ein gesuchter Wert gefunden.",
         "cleanMasked": "Kein Wert übrig in den Feldern, die der Lauf maskiert hat: Jeder aufbewahrte Datensatz wurde gelesen, und keiner enthält darin einen Wert, den er vorher hatte.",
+        "cleanRecords": "Kein Wert übrig in den maskierten Datensätzen: Jeder aufbewahrte wurde gelesen, und in keinem wurde ein gesuchter Wert gefunden.",
         "left": "Werte übrig: Datensätze enthalten noch einen Wert, den sie vor der Maskierung hatten, in einem Feld oder in ihrem Feldverlauf.",
         "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze wurden nicht gelesen, es wurde keine Kopie von ihnen aufbewahrt, der Name einer Person, auf die sie verweisen, konnte nicht gelesen werden, oder der Lauf hat nicht alles angegeben, was er unverändert ließ."
       },
@@ -4316,6 +4317,22 @@
       "refused": {
         "valuesGone": "Die Werte, die diese Maskierung überschrieben hat, sind nicht mehr auf diesem Rechner: Der Lauf hat vielleicht keine aufbewahrt, oder die Aufbewahrung oder eine Person hat sie seitdem entfernt. Es gibt nichts, womit die Org verglichen werden kann.",
         "notAMasking": "Diese Sicherung gehört zu keiner Maskierung: Nichts darin sagt, was eine Maskierung geschrieben hat. Prüfen Sie die Sicherung, die ein Maskierungslauf erstellt hat, oder seinen Satz von Abschnitten."
+      }
+    },
+    "tied": {
+      "notMasked": "Nicht maskiert: Datensätze anderer Objekte, die mit diesen verknüpft sind und ihren Inhalt behalten, darunter einen Namen oder eine Adresse der maskierten Personen: {{counts}}.",
+      "counted": "{{formatted}} {{object}}",
+      "atLeast": "mindestens {{formatted}} {{object}}",
+      "notCounted": "{{object}} nicht gezählt ({{why}})",
+      "pastBound": "die Grenze der Anfragen kam vorher",
+      "together": "Die Vorlage {{name}} maskiert {{objects}} im selben Lauf wie die Personen, die sie nennen, und findet diese Namen in ihren Texten.",
+      "togetherAfter": "Die Vorlage {{name}} maskiert {{objects}} im selben Lauf wie die Personen, die sie nennen, und findet diese Namen in ihren Texten. Die von diesem Lauf maskierten Personen heißen inzwischen anders: Stellen Sie zuerst die aufbewahrten Werte wieder her, sonst bleiben die Namen in diesen Texten.",
+      "emails": "Salesforce lässt niemanden eine gesendete oder empfangene E-Mail ändern: Löschen Sie diese E-Mails (EmailMessage, auf der Registerkarte „{{tab}}“), oder erstellen Sie die Kopie erneut, anonymisiert.",
+      "found": {
+        "none": "Kein Datensatz eines anderen Objekts ist mit ihnen verknüpft.",
+        "title": "Mit ihnen verknüpft und von diesem Lauf nicht maskiert:",
+        "object": "{{object}}: {{read}} gelesen, {{holding}} enthalten noch einen Namen, eine Adresse oder eine Nummer, die die Maskierung entfernt hat.",
+        "unread": "{{object}}: nicht bis zum Ende gelesen ({{why}}), weitere können also etwas enthalten."
       }
     },
     "history": {

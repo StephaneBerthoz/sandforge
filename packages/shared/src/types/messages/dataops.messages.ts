@@ -5,6 +5,7 @@ import type { MaskingStopped } from '../maskingStopped.types.js';
 import type { MaskingWaiting, MaskingUnanswered } from '../maskingWaiting.types.js';
 import type { AutomaticMaskingPlan } from '../automaticMasking.types.js';
 import type { RestoreShortObject, RunNotice } from '../restoreEnded.types.js';
+import type { MaskingTiedObject } from '../tiedRecords.types.js';
 import type { RunAnonymizationMode } from '../../utils/anonymization-mode.js';
 import type { RefusedRows } from '../../utils/record-error-groups.js';
 import type {
@@ -555,6 +556,12 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
     encryptedNotKept?: { fields: string[]; message: string; unread?: string };
     /** Of the automatic template, the rules the run would mask with, drawn from the org. */
     automatic?: AutomaticMaskingPlan;
+    /**
+     * The records of objects the run does not mask that are tied to those it
+     * does, the tasks, the cases and the emails of a contact: they keep what
+     * they hold. Absent when none is.
+     */
+    tied?: MaskingTiedObject[];
   };
 }
 
@@ -1115,6 +1122,11 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
     anonymizationMode?: RunAnonymizationMode;
     /** Of the automatic template, the rules the run masked with. */
     automatic?: AutomaticMaskingPlan;
+    /**
+     * The records of objects it did not mask that are tied to those it did,
+     * counted before it wrote: they keep what they hold. Absent when none is.
+     */
+    tied?: MaskingTiedObject[];
     /**
      * Of a resume of the automatic template, the fields personal in the org
      * since the run it carries on began, each `Object.Field`: it left them as

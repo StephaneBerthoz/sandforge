@@ -5,6 +5,7 @@ import type {
   DataOpsWriteAccord,
   GuardTier,
   MaskingHistoryObject,
+  MaskingTiedObject,
   MaskingHistoryRun,
   MaskingVerification,
 } from '@sandforge/shared';
@@ -12,6 +13,7 @@ import { historyHoldsValues, pipelineWriteVerdict } from '@sandforge/shared';
 
 import type { GivenAnswer } from '../../core/precheck/ProductionGuard.js';
 import { lateNotCountedWords, notReachedWords } from '../../modules/dataops/slices/setReach.js';
+import { tiedVerdictWords } from '../../modules/dataops/tiedWords.js';
 import { dataOpsAnonymizePayloadSchema } from '../validatePayload.js';
 
 /**
@@ -109,6 +111,8 @@ export interface PipelineMaskingPreview {
    * absent when none does or it was not read.
    */
   history?: MaskingHistoryObject[];
+  /** The records of other objects tied to those it would mask, which it leaves as they are; absent when none is. */
+  tied?: MaskingTiedObject[];
 }
 
 /** How a pipeline's masking ended, once it ran. */
@@ -339,9 +343,16 @@ const FOUND_AS: Readonly<Record<string, string>> = {
  * holding one kept from a masked field, by object and in counts, and the
  * lines of field history still holding one; of records not read, how many
  * and why. Counts and names alone: the records' Ids are the DataOps page's,
- * whose Backups tab verifies the same snapshot and opens them.
+ * whose Backups tab verifies the same snapshot and opens them. What records of
+ * other objects tied to those masked still hold comes after, and fails no step:
+ * its masking was not asked for them.
  */
 export function verificationWords(verification: MaskingVerification): string {
+  return verdictSaid(verification) + tiedVerdictWords(verification.tied);
+}
+
+/** What the verdict of a verification says of the records masked. */
+function verdictSaid(verification: MaskingVerification): string {
   const { totals } = verification;
   const against =
     `Verified against the ${verification.from === 'slices' ? 'set of slices' : 'snapshot'} ` +

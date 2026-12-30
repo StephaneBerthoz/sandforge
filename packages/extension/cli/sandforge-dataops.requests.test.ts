@@ -119,6 +119,13 @@ describe('what a masking in slices sends its org', () => {
     return setup.filter((each, i) => setup.indexOf(each) !== i);
   };
 
+  /** What a run given no bound counted, but for the records tied to its own: one it is given leaves them last. */
+  const masksOn = ({ counted, asked }: Awaited<ReturnType<typeof run>>): number =>
+    counted -
+    asked.filter(({ what }) =>
+      /^SELECT COUNT.* FROM (Task|Event|Case|EmailMessage(Relation)?) /.test(what ?? ''),
+    ).length;
+
   /** The records that still hold the values they had. */
   const inClear = (held: SlicedOrg): number =>
     held.rows.filter((row) => String(row.Email).startsWith('person')).length;
@@ -163,7 +170,7 @@ describe('what a masking in slices sends its org', () => {
     for (let short = 1; short <= 6; short++) {
       rmSync(store, { recursive: true, force: true });
       const { org, held } = orgOf(382, TRACKED);
-      const most = String(whole.counted - short);
+      const most = String(masksOn(whole) - short);
       const stopped = await run(org, '--yes', '--purge-history', '--max-requests', most);
       if (stopped.code === undefined) continue;
       expect(inClear(held)).toBe(0);
@@ -308,7 +315,7 @@ describe('what a masking in slices sends its org', () => {
     const { org, held } = orgOf(382);
 
     // Short of the whole by its two counts of what came meanwhile.
-    const short = await run(org, '--yes', '--max-requests', String(whole.counted - 2));
+    const short = await run(org, '--yes', '--max-requests', String(masksOn(whole) - 2));
 
     expect(inClear(held)).toBe(0);
     expect(short.code).toBe(3);
@@ -423,7 +430,7 @@ describe('what a masking in slices sends its org', () => {
       for (let short = 1; short <= 2; short++) {
         rmSync(store, { recursive: true, force: true });
         const { org, held } = orgRefusing();
-        const most = String(whole.counted - short);
+        const most = String(masksOn(whole) - short);
         const stopped = await run(org, '--yes', '--max-requests', most);
         expect(stopped).toMatchObject({ code: 3, set: { slicesLeft: false } });
         expect(inClear(held)).toBe(5);

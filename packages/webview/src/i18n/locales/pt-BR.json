@@ -4230,6 +4230,7 @@
       "verdict": {
         "clean": "Nenhum valor restante: cada registro guardado foi lido, e em nenhum foi encontrado um valor procurado.",
         "cleanMasked": "Nenhum valor restante nos campos que a execução mascarou: cada registro guardado foi lido, e nenhum contém neles um valor que tinha antes.",
+        "cleanRecords": "Nenhum valor restante nos registros mascarados: cada um dos guardados foi lido, e em nenhum foi encontrado um valor procurado.",
         "left": "Valores restantes: há registros que ainda contêm um valor que tinham antes do mascaramento, em um campo ou no seu histórico de campos.",
         "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há registros que não foram lidos ou dos quais nenhuma cópia foi guardada, o nome de alguém para quem eles apontam não pôde ser lido, ou a execução não informou tudo o que deixou."
       },
@@ -4316,6 +4317,22 @@
       "refused": {
         "valuesGone": "Os valores que este mascaramento sobrescreveu não estão mais nesta máquina: a execução talvez não tenha guardado nenhum, ou a retenção, ou uma pessoa, os removeu desde então. Não há com o que comparar a org.",
         "notAMasking": "Este backup não é o de um mascaramento: nada nele diz o que um mascaramento gravou. Verifique o backup que uma execução de mascaramento fez, ou o conjunto de partes dela."
+      }
+    },
+    "tied": {
+      "notMasked": "Não mascarados: registros de outros objetos ligados a estes, que mantêm o que contêm, inclusive um nome ou um endereço das pessoas mascaradas: {{counts}}.",
+      "counted": "{{formatted}} {{object}}",
+      "atLeast": "pelo menos {{formatted}} {{object}}",
+      "notCounted": "{{object}} não contados ({{why}})",
+      "pastBound": "o limite de solicitações veio antes",
+      "together": "O modelo {{name}} mascara {{objects}} na mesma execução que as pessoas que eles citam, e encontra esses nomes em seus textos.",
+      "togetherAfter": "O modelo {{name}} mascara {{objects}} na mesma execução que as pessoas que eles citam, e encontra esses nomes em seus textos. As pessoas que esta execução mascarou já têm outro nome: restaure primeiro os valores que ela guardou, ou os nomes ficam nesses textos.",
+      "emails": "O Salesforce não deixa ninguém alterar um e-mail enviado ou recebido: exclua esses e-mails (EmailMessage, na aba {{tab}}) ou refaça a cópia, anonimizada.",
+      "found": {
+        "none": "Nenhum registro de outro objeto está ligado a eles.",
+        "title": "Ligados a eles e não mascarados por esta execução:",
+        "object": "{{object}}: {{read}} lidos, {{holding}} ainda contêm um nome, um endereço ou um número que o mascaramento tirou.",
+        "unread": "{{object}}: não lidos até o fim ({{why}}), portanto outros podem conter algum."
       }
     },
     "history": {

@@ -105,6 +105,11 @@ export class RequestTally {
     }
   }
 
+  /** What it may still send, but for what it keeps for the work owed; undefined when held to none. */
+  left(): number | undefined {
+    return this.most === undefined ? undefined : this.most - this.sent() - this.kept();
+  }
+
   /** Whether a call was not sent for the bound it is held to: what the work read is not whole. */
   get cut(): boolean {
     return this.refused;

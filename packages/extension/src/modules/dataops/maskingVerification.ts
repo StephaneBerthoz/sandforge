@@ -37,6 +37,11 @@
  * compares them. Nothing read is kept past the batch it is in, and nothing
  * of a value leaves the comparison: what comes out is counts, names, and the
  * Ids of the records with a value left, for the page to show.
+ *
+ * The records of other objects tied to those verified, a task or an email of
+ * someone masked, are read for the same values last (`tiedRecordsHeld.ts`),
+ * and said apart: no rule of the masking named them, and the verdict, which
+ * says whether it did its work, does not count them.
  */
 
 import type {
@@ -47,6 +52,7 @@ import type {
   MaskingFoundAs,
   MaskingFoundElsewhere,
   MaskingHistoryLeft,
+  MaskingTiedVerified,
   MaskingToReadAgain,
   MaskingVerdict,
   MaskingVerification,
@@ -61,6 +67,7 @@ import {
   NOT_ON_THIS_MACHINE,
   phoneDigits,
   SUBJECT_PHONE_MATCH_DIGITS,
+  TIED_PAST_BOUND,
 } from '@sandforge/shared';
 
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
@@ -76,7 +83,7 @@ import { isFilledValue } from './personalDataFields.js';
 import { recognizedSinceKept, type RecognizedSinceKept } from './recognizedSince.js';
 import type { MaskingRunKept } from './MaskingCheckpointStore.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
-import { keptPeople, type NamesFound } from './keptPeople.js';
+import { keptPeople, type KeptPeople, type NamesFound } from './keptPeople.js';
 import { PeopleAMaskingLeft } from './peopleAMaskingLeft.js';
 import { fieldsSomeoneWrites } from './runFullNames.js';
 import { lateRowsOf, type BackupSet, type BackupSetObject } from './slices/backupSet.js';
@@ -85,6 +92,7 @@ import { SNAPSHOT_DAMAGED, whatComesBack } from './snapshotRows.js';
 import { countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { linksOf, withPlainSeparators, wordsOf } from './textRedaction.js';
+import type { MaskedAndRead, TiedLook } from './tiedRecordsHeld.js';
 import type { WordsAsWritten } from './wordsAsWritten.js';
 
 /**
@@ -354,6 +362,12 @@ export interface VerifyOptions {
    * someone to read again, and no value the masking missed.
    */
   leavesLinks?: (rule: MaskingRuleKept) => boolean;
+  /**
+   * Reads the records of other objects tied to those a masking masked
+   * (`readTied`); absent, they are not looked for. A clone's are copies of its
+   * run, verified with it.
+   */
+  readTied?: (look: TiedLook) => Promise<MaskingTiedVerified[]>;
 }
 
 /**
@@ -656,6 +670,9 @@ export async function verifyMasking(
   };
   /** What the texts of the people themselves hold, said once all of them are read back. */
   const later: TextHolding[] = [];
+  /** What the masking took away of the records read back, for those tied to them. */
+  const tookAway: Needles = { emails: new Set(), phones: new Set() };
+  const readBack = new Map<string, MaskedAndRead>();
   for (const objectApiName of inOrder) {
     const parts = toVerify.parts.filter((p) => p.objectApiName === objectApiName);
     const notKept = (toVerify.notInSnapshot ?? []).reduce(
@@ -794,6 +811,7 @@ export async function verifyMasking(
     let refused = false;
     /** The records read back: those whose field history is counted. */
     const verifiedIds: string[] = [];
+    readBack.set(objectApiName, { objectApiName, described: describe, ids: verifiedIds });
 
     for (const part of parts) {
       const batches = await reads.kept(part.snapshotId, objectApiName, RECORDS_PER_CALL);
@@ -893,6 +911,8 @@ export async function verifyMasking(
             ),
           ];
           const needles = needlesOf(row, takenAway);
+          for (const address of needles.emails) tookAway.emails.add(address);
+          for (const number of needles.phones) tookAway.phones.add(number);
           const named = people !== undefined && !people.empty;
           const isNothingSought =
             needles.emails.size === 0 && needles.phones.size === 0 && !needles.name && !named;
@@ -967,6 +987,22 @@ export async function verifyMasking(
   }
 
   later.forEach(sayElsewhere);
+  /** Of the records masked alone: those tied to them change no verdict. */
+  const isCutShort = stoppedAtBound;
+  const tied =
+    options.readTied !== undefined && toVerify.from !== 'clone'
+      ? await options.readTied({
+          masked: objectNames.map((name) => readBack.get(name) ?? { objectApiName: name, ids: [] }),
+          describe: (name) => asked(() => reads.describe(name)),
+          query: counted,
+          room: () => maxRequests - requests(),
+          lookupsOf: (described) => people?.lookupsOf(described) ?? [],
+          held: heldInTied(tookAway, people),
+          idsShown,
+          ...(options.signal ? { signal: options.signal } : {}),
+        })
+      : undefined;
+  if (tied?.some((one) => one.unread === TIED_PAST_BOUND)) stoppedAtBound = true;
   /** In the order the masking names its objects, not the one they were read in. */
   const place = ({ objectApiName }: { objectApiName: string }): number =>
     objectNames.indexOf(objectApiName);
@@ -1007,7 +1043,7 @@ export async function verifyMasking(
       ? 'left'
       : totals.gone + totals.notRead + totals.notKept > 0 ||
           unseen ||
-          stoppedAtBound ||
+          isCutShort ||
           peopleNotRead.peopleNotRead !== undefined ||
           toVerify.leftUnsaid === true ||
           history.some((h) => h.unread !== undefined) ||
@@ -1052,6 +1088,31 @@ export async function verifyMasking(
     verdict,
     verifiedAt: new Date(now()).toISOString(),
     history: reads.history ? history : null,
+    ...(tied !== undefined ? { tied } : {}),
+  };
+}
+
+/**
+ * What a text of a record tied to those masked holds of what the masking took
+ * away: an address or a number of any of them, and the name of one, as their
+ * own texts are read for it.
+ */
+function heldInTied(tookAway: Needles, people: KeptPeople | undefined): TiedLook['held'] {
+  const written = new Map<unknown, ReadonlySet<string>>();
+  return (row, field, described) => {
+    const text = valueOf(row, field);
+    if (typeof text !== 'string' || text === '') return { found: [], doubt: false };
+    const { found } = foundIn(text, tookAway, false);
+    let someoneWrites = written.get(described);
+    if (!someoneWrites) written.set(described, (someoneWrites = fieldsSomeoneWrites(described)));
+    // A field nobody writes gives the name the record it points at holds now.
+    if (!people || people.empty || !someoneWrites.has(field.toLowerCase())) {
+      return { found, doubt: false };
+    }
+    const names = people.foundIn(text, row);
+    if (names && people.isLeft(names)) return { found: [...found, 'name'], doubt: false };
+    const doubts = people.doubtsIn(text, row);
+    return { found, doubt: doubts !== undefined && people.isLeft(doubts) };
   };
 }
 

@@ -1,0 +1,266 @@
+import { describe, expect, it } from 'vitest';
+
+import type { MaskingFoundAs } from '@sandforge/shared';
+
+import { readTied, tiedRequests, type MaskedAndRead, type TiedLook } from './tiedRecordsHeld.js';
+
+type Row = Record<string, unknown> & { Id: string };
+
+const CONTACT = '003000000000001AAA';
+const OTHER = '003000000000002AAA';
+
+const FIELDS: Record<string, Array<{ name: string; type: string }>> = {
+  Task: [
+    { name: 'Id', type: 'id' },
+    { name: 'WhoId', type: 'reference' },
+    { name: 'Subject', type: 'combobox' },
+    { name: 'Description', type: 'textarea' },
+    { name: 'ActivityDate', type: 'date' },
+  ],
+  Event: [{ name: 'Subject', type: 'combobox' }],
+  Case: [
+    { name: 'ContactId', type: 'reference' },
+    { name: 'Subject', type: 'string' },
+    { name: 'SuppliedEmail', type: 'email' },
+  ],
+  EmailMessageRelation: [{ name: 'RelationAddress', type: 'string' }],
+  EmailMessage: [
+    { name: 'ToAddress', type: 'string' },
+    { name: 'TextBody', type: 'textarea' },
+  ],
+};
+
+/** An org holding `rows`, that answers a statement by a lookup, `page` of them at a time. */
+function orgOf(rows: Record<string, Row[]>, options: { page?: number; room?: number } = {}) {
+  const asked: string[] = [];
+  const left = { room: options.room ?? 1_000 };
+  const look = (masked: MaskedAndRead[]): TiedLook => ({
+    masked,
+    describe: async (name) => {
+      asked.push(`describe ${name}`);
+      left.room -= 1;
+      if (!FIELDS[name]) throw Object.assign(new Error('none'), { errorCode: 'NOT_FOUND' });
+      return { name, fields: FIELDS[name] };
+    },
+    query: async (soql) => {
+      asked.push(soql);
+      left.room -= 1;
+      const read =
+        /^SELECT (.+) FROM (\w+) WHERE (?:\()?(\w+) IN \((.+?)\)(?: AND Id > '(\w+)')?\)?(?: AND IsDeleted = false)? ORDER BY Id LIMIT 2000$/.exec(
+          soql,
+        );
+      if (!read) throw new Error(`Not a statement this org reads: ${soql}`);
+      const [, columns, object, field, list, after] = read;
+      const ids = new Set([...list!.matchAll(/'(\w+)'/g)].map((m) => m[1]!));
+      const found = (rows[object!] ?? [])
+        .filter((row) => ids.has(String(row[field!])) && (after === undefined || row.Id > after))
+        .sort((a, b) => a.Id.localeCompare(b.Id));
+      const records = found
+        .slice(0, options.page ?? 2_000)
+        .map((row) => Object.fromEntries(columns!.split(', ').map((c) => [c, row[c] ?? null])));
+      return { totalSize: found.length, records };
+    },
+    room: () => left.room,
+    lookupsOf: () => [],
+    held: (row, field) => {
+      const text = String(row[field] ?? '');
+      const found: MaskingFoundAs[] = [
+        ...(text.includes('jeanne@corp-sample.test') ? ['email' as const] : []),
+        ...(text.includes('Jeanne Martinez') ? ['name' as const] : []),
+      ];
+      return { found, doubt: text.includes('mark stone') };
+    },
+    idsShown: 1,
+  });
+  return { asked, look };
+}
+
+const masked: MaskedAndRead[] = [{ objectApiName: 'Contact', ids: [CONTACT, OTHER] }];
+
+describe('readTied', () => {
+  it('says how many tasks, cases and emails still hold a value, object by object and field by field', async () => {
+    const org = orgOf({
+      Task: [
+        { Id: '00T1', WhoId: CONTACT, Description: 'Call Jeanne Martinez' },
+        { Id: '00T2', WhoId: OTHER, Description: 'write to jeanne@corp-sample.test' },
+        { Id: '00T3', WhoId: OTHER, Subject: 'Send the quote' },
+        { Id: '00T4', WhoId: '00Q000000000001AAA', Description: 'Jeanne Martinez' },
+      ],
+      Case: [{ Id: '5001', ContactId: CONTACT, SuppliedEmail: 'jeanne@corp-sample.test' }],
+    });
+
+    expect(await readTied(org.look(masked))).toEqual([
+      {
+        objectApiName: 'Task',
+        read: 3,
+        holding: 2,
+        fields: [
+          { fieldApiName: 'Description', as: 'name', records: 1, ids: ['00T1'] },
+          { fieldApiName: 'Description', as: 'email', records: 1, ids: ['00T2'] },
+        ],
+      },
+      {
+        objectApiName: 'Case',
+        read: 1,
+        holding: 1,
+        fields: [{ fieldApiName: 'SuppliedEmail', as: 'email', records: 1, ids: ['5001'] }],
+      },
+    ]);
+  });
+
+  it('finds an email by its relations, by its case and by its task, and counts it once', async () => {
+    const org = orgOf({
+      Task: [{ Id: '00T1', WhoId: CONTACT }],
+      Case: [{ Id: '5001', ContactId: CONTACT }],
+      EmailMessageRelation: [
+        {
+          Id: '0Mr1',
+          RelationId: CONTACT,
+          EmailMessageId: '02s1',
+          RelationAddress: 'jeanne@corp-sample.test',
+        },
+      ],
+      EmailMessage: [
+        { Id: '02s1', ParentId: '5001', ActivityId: '00T1', ToAddress: 'jeanne@corp-sample.test' },
+        { Id: '02s2', ParentId: '5001', TextBody: 'Jeanne Martinez wrote' },
+        { Id: '02s3', ActivityId: '00T1', TextBody: 'Hello' },
+        { Id: '02s4', TextBody: 'Jeanne Martinez' },
+      ],
+    });
+
+    const [, , relations, emails] = await readTied(org.look(masked));
+
+    expect(relations).toEqual({
+      objectApiName: 'EmailMessageRelation',
+      read: 1,
+      holding: 1,
+      fields: [{ fieldApiName: 'RelationAddress', as: 'email', records: 1, ids: ['0Mr1'] }],
+      neverChanged: true,
+    });
+    expect(emails).toMatchObject({
+      objectApiName: 'EmailMessage',
+      read: 3,
+      holding: 2,
+      neverChanged: true,
+    });
+  });
+
+  it('reads the activities that name one of them beside another, where the org shares activities', async () => {
+    const org = orgOf({
+      TaskRelation: [{ Id: '0RT1', RelationId: OTHER, TaskId: '00T9' }],
+      Task: [{ Id: '00T9', WhoId: '003000000000009AAA', Description: 'Jeanne Martinez' }].map(
+        (row) => ({ ...row, Id: '00T9' }),
+      ),
+    });
+    const described = {
+      childRelationships: [
+        { childSObject: 'TaskRelation', field: 'RelationId' },
+        { childSObject: 'Task', field: 'WhoId' },
+      ],
+    };
+
+    const [task] = await readTied(org.look([{ ...masked[0]!, described }]));
+
+    expect(task).toMatchObject({ objectApiName: 'Task', read: 1, holding: 1 });
+  });
+
+  it('follows the pages of a statement to its last record', async () => {
+    const tasks = Array.from({ length: 5 }, (_, i) => ({
+      Id: `00T${i}`,
+      WhoId: CONTACT,
+      Description: 'Jeanne Martinez',
+    }));
+    const org = orgOf({ Task: tasks }, { page: 2 });
+
+    const [task] = await readTied(org.look(masked));
+
+    expect(task).toMatchObject({ read: 5, holding: 5 });
+    expect(task!.fields[0]!.ids).toHaveLength(1);
+  });
+
+  it('reads the emails, the cases and the tasks of nothing it masks itself', async () => {
+    const org = orgOf({ Task: [{ Id: '00T1', WhoId: CONTACT, Description: 'Jeanne Martinez' }] });
+
+    const tied = await readTied(org.look([...masked, { objectApiName: 'Task', ids: ['00T1'] }]));
+
+    expect(tied).toEqual([]);
+    expect(org.asked.some((soql) => / FROM Task /.test(soql))).toBe(false);
+  });
+
+  it('says what the bound of requests left unread, and what the org refused, never that it holds nothing', async () => {
+    const rows = {
+      Task: [{ Id: '00T1', WhoId: CONTACT, Description: 'Jeanne Martinez' }],
+      Case: [{ Id: '5001', ContactId: CONTACT, Subject: 'Jeanne Martinez' }],
+    };
+    // A describe and a read of the tasks, then no more.
+    const short = await readTied(orgOf(rows, { room: 2 }).look(masked));
+    expect(short.map((one) => [one.objectApiName, one.read, one.unread])).toEqual([
+      ['Task', 1, undefined],
+      ['Event', 0, 'MAX_REQUESTS'],
+      ['Case', 0, 'MAX_REQUESTS'],
+      ['EmailMessageRelation', 0, 'MAX_REQUESTS'],
+      ['EmailMessage', 0, 'MAX_REQUESTS'],
+    ]);
+
+    const org = orgOf(rows).look(masked);
+    const refused = await readTied({
+      ...org,
+      describe: (name) =>
+        name === 'Case'
+          ? Promise.reject(Object.assign(new Error('no'), { errorCode: 'INSUFFICIENT_ACCESS' }))
+          : org.describe(name),
+    });
+    expect(refused.find((one) => one.objectApiName === 'Case')).toEqual({
+      objectApiName: 'Case',
+      read: 0,
+      holding: 0,
+      fields: [],
+      unread: 'INSUFFICIENT_ACCESS',
+    });
+  });
+
+  it('says apart the words that may be a name, on a text that holds none', async () => {
+    const org = orgOf({
+      Task: [{ Id: '00T1', WhoId: CONTACT, Description: 'please mark stone as delivered' }],
+    });
+
+    expect(await readTied(org.look(masked))).toEqual([
+      {
+        objectApiName: 'Task',
+        read: 1,
+        holding: 0,
+        fields: [],
+        toReadAgain: [{ fieldApiName: 'Description', as: 'words', records: 1, ids: ['00T1'] }],
+      },
+    ]);
+  });
+});
+
+describe('tiedRequests', () => {
+  it('announces at least what the read sends, in batches of two hundred', async () => {
+    const ids = Array.from({ length: 450 }, (_, i) => `003${String(i).padStart(15, '0')}`);
+    const org = orgOf({
+      Task: ids.slice(0, 300).map((id, i) => ({ Id: `00T${1000 + i}`, WhoId: id })),
+      Case: ids.slice(0, 30).map((id, i) => ({ Id: `500${1000 + i}`, ContactId: id })),
+      EmailMessageRelation: ids.slice(0, 10).map((id, i) => ({
+        Id: `0Mr${1000 + i}`,
+        RelationId: id,
+        EmailMessageId: `02s${1000 + i}`,
+      })),
+    });
+    const counts = [
+      { objectApiName: 'Task', records: 300 },
+      { objectApiName: 'Case', records: 30 },
+      { objectApiName: 'EmailMessage', records: 10 },
+    ];
+
+    await readTied(org.look([{ objectApiName: 'Contact', ids }]));
+
+    const announced = tiedRequests([{ objectApiName: 'Contact', rows: 450 }], counts);
+    expect(announced).toBe(org.asked.length);
+  });
+
+  it('announces nothing where no object is tied', () => {
+    expect(tiedRequests([{ objectApiName: 'Visit__c', rows: 1_000 }], [])).toBe(0);
+  });
+});
