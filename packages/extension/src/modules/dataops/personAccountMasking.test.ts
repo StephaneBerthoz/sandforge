@@ -6,10 +6,12 @@ import { ANONYMIZATION_TEMPLATES } from '../../bridge/templates/anonymizationTem
 import {
   contactFieldHeldIn,
   detectedOnPersonAccounts,
+  orgHasPersonAccounts,
   personAccountFieldOf,
   personAccountMasking,
   personAccountRules,
   personFieldsHidden,
+  personRulesOfObject,
   rulesOfRow,
   type MaskableField,
 } from './personAccountMasking.js';
@@ -377,5 +379,42 @@ describe('rulesOfRow', () => {
 
   it('masks a row of any other object by every rule', () => {
     expect(rulesOfRow('Contact', { Id: 'con' }, rules, personOnly)).toEqual(rules);
+  });
+});
+
+describe('the person accounts of an org', () => {
+  const org = (names: string[]) => ({
+    describe: async (name: string) => {
+      expect(name).toBe('Account');
+      return { fields: names.map((field) => ({ name: field })) };
+    },
+  });
+
+  it('are told by the flag of its accounts, and taken for none where it refuses to say', async () => {
+    const said: string[] = [];
+    const log = (line: string): void => void said.push(line);
+
+    expect(await orgHasPersonAccounts(org(['Id', 'IsPersonAccount']), log)).toBe(true);
+    expect(await orgHasPersonAccounts(org(['Id', 'Name']), log)).toBe(false);
+    expect(said).toEqual([]);
+
+    const refusing = { describe: () => Promise.reject(new Error('INVALID_TYPE: Account')) };
+    expect(await orgHasPersonAccounts(refusing, log)).toBe(false);
+    expect(said).toEqual([
+      '[WARN] dataops: whether the org has person accounts was not read: INVALID_TYPE: Account',
+    ]);
+  });
+
+  it('take rules on Account alone, whatever its case', () => {
+    const template = {
+      rules: [
+        { fieldPattern: 'Contact.Email', ruleType: 'mask' as const, config: {}, description: '' },
+      ],
+    };
+
+    expect(personRulesOfObject(template, 'account').map((r) => r.fieldPattern)).toEqual([
+      'Account.PersonEmail',
+    ]);
+    expect(personRulesOfObject(template, 'Contact')).toEqual([]);
   });
 });

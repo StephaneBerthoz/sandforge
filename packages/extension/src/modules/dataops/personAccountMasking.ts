@@ -23,6 +23,7 @@
 
 import type { AnonymizationTemplateRule, DataOpsAnonymizationRule } from '@sandforge/shared';
 
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   ACCOUNT,
   CONTACT,
@@ -41,6 +42,42 @@ import {
 
 /** The flag of an account that tells a person account's row, read with the rows a run masks. */
 export const PERSON_ACCOUNT_FLAG = 'IsPersonAccount';
+
+/**
+ * Whether an org has person accounts: its Account has `IsPersonAccount`. A
+ * describe the org refuses is taken for none, as before this was asked, and
+ * logged.
+ */
+export async function orgHasPersonAccounts(
+  conn: {
+    describe: (objectApiName: string) => Promise<{ fields: ReadonlyArray<{ name: string }> }>;
+  },
+  log: (line: string) => void,
+): Promise<boolean> {
+  try {
+    return (await conn.describe(ACCOUNT)).fields.some((f) => f.name === PERSON_ACCOUNT_FLAG);
+  } catch (err: unknown) {
+    log(
+      `[WARN] dataops: whether the org has person accounts was not read: ${extractErrorMessage(err)}`,
+    );
+    return false;
+  }
+}
+
+/**
+ * The rules a template derives for the person accounts of one object: its
+ * Contact rules on the fields of Account a person account holds them in
+ * ({@link personAccountRules}); none for any other object. They mask only
+ * where the org has person accounts, on those only.
+ */
+export function personRulesOfObject(
+  template: { rules: readonly AnonymizationTemplateRule[] },
+  objectName: string,
+): AnonymizationTemplateRule[] {
+  return objectName.toLowerCase() === ACCOUNT.toLowerCase()
+    ? personAccountRules(template.rules)
+    : [];
+}
 
 /**
  * The fields of a contact a person account holds under the same name: the
