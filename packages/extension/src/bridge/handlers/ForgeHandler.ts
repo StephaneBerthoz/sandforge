@@ -3594,11 +3594,7 @@ export class ForgeHandler implements DomainHandler {
           );
         const begun = resume
           ? journal.resuming(id).then(async () => {
-              const conn = await getJsforceConnection(
-                config.targetOrgId,
-                this.deps.orgRegistry,
-                this.deps.orgManager,
-              ).catch((err: unknown) => {
+              const conn = await this.connectTo(config.targetOrgId).catch((err: unknown) => {
                 throw unread(err);
               });
               const said: { err?: unknown } = {};
@@ -6742,11 +6738,7 @@ export class ForgeHandler implements DomainHandler {
     }
     const org = orgDisplayName(this.deps.orgManager.getOrg(run.targetOrgId), run.targetOrgId);
     try {
-      const conn = await getJsforceConnection(
-        run.targetOrgId,
-        this.deps.orgRegistry,
-        this.deps.orgManager,
-      );
+      const conn = await this.connectTo(run.targetOrgId);
       await settleUnreadJobs(run.acceptUnreadJobs, jsforceBulk(conn));
       const heard = heardInEntry(run.entry);
       const target = inFlightTargetOf(conn, this.runsBeside(run.targetOrgId, run));
@@ -9036,6 +9028,10 @@ export class ForgeHandler implements DomainHandler {
     return [...runs, ...beside.notListed(targetOrgId)];
   }
 
+  private connectTo(orgId: string): ReturnType<typeof getJsforceConnection> {
+    return getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
+  }
+
   /** The runs beside the calls a clone left open, for what the target holds of them to be told. */
   private runsBeside(orgId: string, run: { forgeId: string; journalId?: string }): RunsDuring {
     return runsDuringCalls(
@@ -9156,11 +9152,7 @@ export class ForgeHandler implements DomainHandler {
       const listing = await new TimeoutManager(SWEEP_LIST_TIMEOUT_MS).withTimeout(
         'forge:undo-sweep',
         async () => {
-          const conn = await getJsforceConnection(
-            targetOrgId,
-            this.deps.orgRegistry,
-            this.deps.orgManager,
-          );
+          const conn = await this.connectTo(targetOrgId);
           const beside = this.runsBeside(targetOrgId, entry);
           const run = await withCallsFound(entry, this.runJournal, async () => conn, beside);
           const input = await this.sweepInputOf(run, conn);
@@ -9931,7 +9923,7 @@ export class ForgeHandler implements DomainHandler {
           withCallsFound(
             entry,
             this.runJournal,
-            () => getJsforceConnection(targetOrgId, this.deps.orgRegistry, this.deps.orgManager),
+            () => this.connectTo(targetOrgId),
             this.runsBeside(targetOrgId, entry),
           ),
       );
