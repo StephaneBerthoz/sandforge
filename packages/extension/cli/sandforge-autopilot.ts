@@ -50,6 +50,7 @@ import { elapsedSince } from './elapsedSince.js';
 import { loadOrgPair } from './orgPair.js';
 import {
   ACCEPT_SECOND_COPY,
+  earlierRunsUnreadLine,
   secondCopyArgsOf,
   secondCopyHelp,
   secondCopyLines,
@@ -1528,7 +1529,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   // twice left two of each.
   const runs = autopilotRuns(journalDirOf());
   const sourceOrgId = sourceSession.orgId ?? args.source;
-  const earlierCopies = await earlierAutopilotCopies(
+  const { earlierCopies, earlierRunsUnread } = await earlierAutopilotCopies(
     runs,
     {
       source: sourceOrgId,
@@ -1539,6 +1540,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     args.objects,
     countInTargetOver(targetConn),
   );
+  if (earlierRunsUnread) log(earlierRunsUnreadLine('Autopilot runs', earlierRunsUnread));
   const again = { ...args, name: 'Autopilot run' as const };
   for (const line of secondCopyLines(earlierCopies, again)) log(line);
   const second = await secondCopyStop(earlierCopies, again, {
@@ -1661,6 +1663,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
             // What the last run between the two orgs created that a real run
             // makes again, still in the target: absent when none is.
             ...(earlierCopies ? { earlierCopies } : {}),
+            ...(earlierRunsUnread ? { earlierRunsUnread } : {}),
             // What a real run's mute would assign, silence, leave running
             // and lift beside, as the lines say it.
             ...dryRunMuteOf(mute),

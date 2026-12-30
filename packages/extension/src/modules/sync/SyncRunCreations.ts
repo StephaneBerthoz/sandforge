@@ -57,6 +57,7 @@ import {
   makeOwnerOnlyDir,
   shutOwnerOnly,
 } from '../../core/storage/ownerOnlyFiles.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
 import type { ClockReading, ReadClock } from './clockReadings.js';
@@ -3008,19 +3009,40 @@ export class SyncRunCreations {
       .join('\n');
   }
 
-  /** Every run kept, newest first. A file that names no run is left out. */
-  async list(): Promise<SyncRunKept[]> {
+  /**
+   * Every run kept, newest first. A file that names no run is left out.
+   *
+   * @param onUnread - Told of each file left out for want of being read, and
+   *   of the folder when it is the folder, with why; without it, a folder that
+   *   cannot be read throws. A file cut within its first line names no run,
+   *   and no call went before that line was whole.
+   */
+  async list(onUnread?: (file: string, why: string) => void): Promise<SyncRunKept[]> {
     const runs: SyncRunKept[] = [];
-    for (const file of await this.deps.listFiles(this.dir)) {
+    let files: SyncRunFileEntry[] = [];
+    try {
+      files = await this.deps.listFiles(this.dir);
+    } catch (err: unknown) {
+      if (!onUnread) throw err;
+      onUnread(this.dir, extractErrorMessage(err));
+    }
+    for (const file of files) {
       if (!file.name.endsWith('.ndjson')) continue;
+      const filePath = path.join(this.dir, file.name);
       let text: string;
       try {
-        text = await this.deps.readFile(path.join(this.dir, file.name));
-      } catch {
+        text = await this.deps.readFile(filePath);
+      } catch (err: unknown) {
+        // Removed between the listing and now, it is no run any more.
+        const gone = (err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
+        if (!gone) onUnread?.(filePath, extractErrorMessage(err));
         continue;
       }
       const run = readRunFile(text);
-      if (!run) continue;
+      if (!run) {
+        if (text.includes('\n')) onUnread?.(filePath, 'it does not read as the file of a run');
+        continue;
+      }
       const removal = await this.readRemoval(run.runId);
       runs.push(removal ? asMadeAgain({ ...run, removal }) : run);
     }

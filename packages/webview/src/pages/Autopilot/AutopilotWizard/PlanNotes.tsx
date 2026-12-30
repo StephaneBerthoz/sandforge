@@ -1,5 +1,6 @@
 import React from 'react';
-import type { AutopilotPlanPicklists, EarlierCopies } from '@sandforge/shared';
+import { useTranslation } from 'react-i18next';
+import type { AutopilotPlanPicklists, EarlierCopies, EarlierRunsUnread } from '@sandforge/shared';
 import { EarlierCopiesNotice } from '../../../components/ui/EarlierCopiesNotice';
 import { PlanPicklists } from './PlanPicklists';
 
@@ -7,6 +8,8 @@ import { PlanPicklists } from './PlanPicklists';
 export interface PlanNotesProps {
   /** What the last run between the two orgs left of these records, which this one makes again. */
   earlierCopies: EarlierCopies | null;
+  /** The runs kept that could not be read: one may have made such copies. */
+  runsUnread: EarlierRunsUnread | null;
   /** The picklist values the target does not take, which the run leaves out. */
   picklists: AutopilotPlanPicklists | null;
   /** The target, as the user knows it. */
@@ -14,16 +17,29 @@ export interface PlanNotesProps {
 }
 
 /** What the plan of a run says of its records beside its counts, before Run. */
-export const PlanNotes: React.FC<PlanNotesProps> = ({ earlierCopies, picklists, target }) => (
-  <>
-    {earlierCopies && (
-      <EarlierCopiesNotice
-        copies={earlierCopies}
-        run="autopilot"
-        target={target}
-        testId="step4-earlier-copies"
-      />
-    )}
-    {picklists && <PlanPicklists picklists={picklists} target={target} />}
-  </>
-);
+export const PlanNotes: React.FC<PlanNotesProps> = ({
+  earlierCopies,
+  runsUnread,
+  picklists,
+  target,
+}) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      {earlierCopies && (
+        <EarlierCopiesNotice
+          copies={earlierCopies}
+          run="autopilot"
+          target={target}
+          testId="step4-earlier-copies"
+        />
+      )}
+      {runsUnread && (
+        <p className="text-xs text-status-warning wrap-anywhere" data-testid="step4-earlier-unread">
+          {t('runResults.earlierCopies.autopilotUnread', { ...runsUnread })}
+        </p>
+      )}
+      {picklists && <PlanPicklists picklists={picklists} target={target} />}
+    </>
+  );
+};

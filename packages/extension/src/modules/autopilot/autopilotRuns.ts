@@ -10,7 +10,8 @@
  * `sandforge sync --remove` deletes the run's records from it.
  */
 
-import type { EarlierCopies, RunCheckpointTaken } from '@sandforge/shared';
+import path from 'node:path';
+import type { EarlierCopies, EarlierRunsUnread, RunCheckpointTaken } from '@sandforge/shared';
 import {
   earlierCopiesFound,
   type CountInTarget,
@@ -150,10 +151,28 @@ export interface AutopilotPair {
   takeBack: (runId: string) => string;
 }
 
+/** What a run about to write is told of those before it; empty when there is nothing to say. */
+export interface EarlierRunsTold {
+  earlierCopies?: EarlierCopies;
+  /** What could not be read of them: whether one made copies is not known then. */
+  earlierRunsUnread?: EarlierRunsUnread;
+}
+
+/** Files left unread, as one: the file and why, or the folder of several and how many. */
+function unreadOf(files: ReadonlyArray<EarlierRunsUnread>): EarlierRunsUnread | undefined {
+  const [first] = files;
+  if (!first || files.length === 1) return first;
+  return {
+    path: path.dirname(first.path),
+    reason: `${files.length} files, ${path.basename(first.path)} the first: ${first.reason}`,
+  };
+}
+
 /**
  * What the last run between these orgs created of the objects a plan writes
  * that the target still holds: this one makes each of them again. An
  * Autopilot run copies whole tables, so the same objects are the same records.
+ * A run whose file could not be read may be that one, and is said.
  *
  * @param objects - The objects the plan writes, in its order.
  * @param selected - Those the run was asked to copy: the others are their parents.
@@ -164,14 +183,21 @@ export async function earlierAutopilotCopies(
   objects: readonly string[],
   selected: readonly string[],
   countInTarget: CountInTarget,
-): Promise<EarlierCopies | undefined> {
-  if (objects.length === 0) return undefined;
+): Promise<EarlierRunsTold> {
+  if (objects.length === 0) return {};
   const written = new Set(objects);
   const asked = new Set(selected);
-  return earlierCopiesFound(
-    runsBetween(await runs.list(), pair),
+  const unread: EarlierRunsUnread[] = [];
+  const kept = await runs.list((file, reason) => unread.push({ path: file, reason }));
+  const earlierCopies = await earlierCopiesFound(
+    runsBetween(kept, pair),
     ({ run }) => leftOfRun(run, written),
     (objectApiName) => asked.has(objectApiName),
     countInTarget,
   );
+  const earlierRunsUnread = unreadOf(unread);
+  return {
+    ...(earlierCopies ? { earlierCopies } : {}),
+    ...(earlierRunsUnread ? { earlierRunsUnread } : {}),
+  };
 }

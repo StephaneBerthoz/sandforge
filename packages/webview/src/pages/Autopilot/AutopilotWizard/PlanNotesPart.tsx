@@ -18,7 +18,7 @@ const LoadedPlanNotes = lazyPart(() =>
 
 /** The notes of a plan; nothing, and nothing fetched, for a plan with none. */
 export const PlanNotesPart: React.FC<PlanNotesProps> = (props) =>
-  props.earlierCopies === null && props.picklists === null ? null : (
+  props.earlierCopies === null && props.runsUnread === null && props.picklists === null ? null : (
     <PartBoundary>
       <PartSuspense fallback={null}>
         <LoadedPlanNotes {...props} />

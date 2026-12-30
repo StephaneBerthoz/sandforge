@@ -110,7 +110,7 @@ describe('the file an Autopilot run keeps, given to sandforge sync --remove', ()
         ['Account'],
         count,
       ),
-    ).toBeUndefined();
+    ).toEqual({});
     expect(count).not.toHaveBeenCalled();
   });
 });

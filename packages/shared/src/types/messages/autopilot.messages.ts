@@ -25,7 +25,7 @@ import type {
   SentAgainForALock,
 } from '../common.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from '../checkpoint.types.js';
-import type { EarlierCopies } from '../earlierCopies.types.js';
+import type { EarlierCopies, EarlierRunsUnread } from '../earlierCopies.types.js';
 import type { ComplianceReport } from '../compliance.types.js';
 import type {
   ForgeContactPointsReport,
@@ -143,6 +143,8 @@ export interface AutopilotPlanReady extends BaseMessage {
      * asked before the first write. Absent when none is.
      */
     earlierCopies?: EarlierCopies;
+    /** Which of the runs kept could not be read: one may have copied these records already. Absent when all were. */
+    earlierRunsUnread?: EarlierRunsUnread;
     /**
      * The fields the target requires that the run does not write, and the
      * records that stay out for them, those under a refused one included.

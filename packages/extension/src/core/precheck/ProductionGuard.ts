@@ -5,6 +5,7 @@ import type {
   ForgeClassificationRead,
   ForgeCopiedAsRead,
   EarlierCopies,
+  EarlierRunsUnread,
   ForgeRemovalRisk,
   ForgeSampleDraw,
   ForgeSampleParents,
@@ -438,6 +439,8 @@ export interface WriteConfirmation {
    * inserts again. Absent when none is, and of any other run.
    */
   earlierCopies?: EarlierCopies;
+  /** Of an Autopilot run: the runs kept that could not be read, one of which may have left such copies. */
+  earlierRunsUnread?: EarlierRunsUnread;
   /**
    * Of those rows, the ones that went in a Bulk API job the org has not
    * ended: the job by its id, its state and the rows it processed, as the org

@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -196,6 +196,37 @@ describe('sandforge-autopilot: a second run between the same orgs', () => {
 
     expect(create).toHaveBeenCalledTimes(2);
     expect(err.join('')).not.toContain('inserts them again');
+  });
+
+  it('says which file, or that the folder, of the runs before could not be read, and goes on', async () => {
+    const { create } = orgs();
+    await main(argv('--json'));
+    const [file] = runFiles();
+    writeFileSync(file ?? '', 'not a run\n');
+    out = [];
+    err = [];
+
+    await main(argv('--json', '--dry-run'));
+    const said = (path: string) => `earlier Autopilot runs: ${path} could not be read (`;
+    const unknown = 'whether one already copied these records is not known: if one did, they are';
+    expect(err.join('')).toContain(said(file ?? ''));
+    expect(err.join('')).toContain(unknown);
+    expect(JSON.parse(out.join(''))).toMatchObject({
+      earlierRunsUnread: { path: file, reason: expect.any(String) },
+    });
+    err = [];
+    await main(argv('--json'));
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(err.join('')).toContain(said(file ?? ''));
+
+    // A file where the folder goes: nothing under it can be listed.
+    const folder = join(process.env['SANDFORGE_JOURNAL_DIR'] ?? '', 'autopilot-runs');
+    rmSync(folder, { recursive: true });
+    writeFileSync(folder, '');
+    err = [];
+    await main(argv('--json', '--dry-run'));
+    expect(err.join('')).toContain(said(folder));
+    expect(err.join('')).toContain(unknown);
   });
 
   it('keeps what it created in a file a removal reads whole', async () => {

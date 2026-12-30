@@ -14,7 +14,6 @@ import type {
   AutopilotPlanRequiredFields,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
-  EarlierCopies,
   ExecutionPlan,
   ComplianceProfile,
   AutopilotAnonymizationRule,
@@ -25,6 +24,7 @@ import type {
 import { FORGE_MAX_RECORDS_PER_OBJECT_BOUND, guardTierOf, orgDisplayName } from '@sandforge/shared';
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import { AutopilotSecondRun } from './autopilotSecondRun.js';
+import type { EarlierRunsTold } from '../../modules/autopilot/autopilotRuns.js';
 import {
   buildResponse,
   sendNotification,
@@ -834,7 +834,7 @@ export class AutopilotHandler implements DomainHandler {
       oneLineTexts,
       validationRules,
       duplicateRules,
-      earlierCopies,
+      earlierRuns,
     ] = await Promise.all([
       gateOf(),
       requiring,
@@ -860,7 +860,7 @@ export class AutopilotHandler implements DomainHandler {
         return undefined;
       }),
       // And the copies the last run between the two orgs left of what this
-      // one writes, which its run asks about.
+      // one writes, which its run asks about, or that it cannot be told.
       this.planEarlierCopies(msg, operation, plan, scanResult),
     ]);
     if ((operation.fit ?? operation).plan !== plan) return;
@@ -875,7 +875,7 @@ export class AutopilotHandler implements DomainHandler {
       ...requiredInTarget,
       ...(validationRules ? { validationRules } : {}),
       ...(duplicateRules ? { duplicateRules } : {}),
-      ...(earlierCopies ? { earlierCopies } : {}),
+      ...earlierRuns,
       ...(oneLineTexts ? { oneLineTexts } : {}),
       ...(fitNotApplied ? { fitNotApplied } : {}),
     });
@@ -1169,15 +1169,16 @@ export class AutopilotHandler implements DomainHandler {
 
   /**
    * What the last run between the two orgs left in the target of what a plan
-   * writes; a plan it could not be told of is shown without it.
+   * writes, and what of the runs could not be read; a plan it could not be
+   * told of is shown without it.
    */
   private async planEarlierCopies(
     msg: InboundRequest,
     operation: AutopilotOperation,
     plan: Pick<ExecutionPlan, 'waves'>,
     scan: SchemaScanResult | undefined,
-  ): Promise<EarlierCopies | undefined> {
-    if (!scan) return undefined;
+  ): Promise<EarlierRunsTold> {
+    if (!scan) return {};
     try {
       const objects = objectsHolding(plan, scan.recordCounts).map((objectApiName) => ({
         objectApiName,
@@ -1189,7 +1190,7 @@ export class AutopilotHandler implements DomainHandler {
         `[WARN] ${msg.type}: whether an earlier run left copies of these records could not be ` +
           `told (${extractErrorMessage(err)})`,
       );
-      return undefined;
+      return {};
     }
   }
 
@@ -1768,13 +1769,13 @@ export class AutopilotHandler implements DomainHandler {
     const namesAhead = (await this.oneLineTextsOf(operation))?.requests;
     // The same plan run again makes a second copy of each record: asked about
     // before the first write, with how many the last run left.
-    const earlierCopies = await this.again.copiesOf(operation, {
+    const earlierRuns = await this.again.copiesOf(operation, {
       objects: writePlan.objects,
       scan: scanResult,
     });
     const gate = await gateAutopilotWrite({
       plan: writePlan,
-      ...(earlierCopies ? { earlierCopies } : {}),
+      ...earlierRuns,
       storage: await this.readTargetDataStorage(operation.targetOrgId),
       readApiBudget: () => this.readApiBudgetOf(operation.targetOrgId),
       confirmAboveRecords: this.confirmAboveRecords(),

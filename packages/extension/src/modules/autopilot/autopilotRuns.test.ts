@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -105,7 +105,7 @@ describe('earlierAutopilotCopies', () => {
   };
 
   it('says the last run of the pair, what of it is still there, and what deletes it', async () => {
-    const found = await earlierAutopilotCopies(
+    const { earlierCopies: found } = await earlierAutopilotCopies(
       await twoObjects(),
       pair(),
       ['Account', 'Contact', 'Case'],
@@ -125,7 +125,7 @@ describe('earlierAutopilotCopies', () => {
   });
 
   it('asks nothing of a parent alone, which comes with the records asked for', async () => {
-    const found = await earlierAutopilotCopies(
+    const { earlierCopies: found } = await earlierAutopilotCopies(
       await twoObjects(),
       pair(),
       ['Account', 'Opportunity'],
@@ -145,12 +145,75 @@ describe('earlierAutopilotCopies', () => {
     const of = (over: { source?: string; target?: string }, objects = ['Account']) =>
       earlierAutopilotCopies(runs, pair(over), objects, objects, count);
 
-    expect(await of({ source: '00D000000000009AAA' })).toBeUndefined();
+    expect(await of({ source: '00D000000000009AAA' })).toEqual({});
     // A refresh gives the sandbox another Organization id, under the same name.
-    expect(await of({ target: '00D000000000008AAA' })).toBeUndefined();
-    expect(await of({}, ['Case'])).toBeUndefined();
+    expect(await of({ target: '00D000000000008AAA' })).toEqual({});
+    expect(await of({}, ['Case'])).toEqual({});
     expect(count).not.toHaveBeenCalled();
     // The same org by the fifteen characters some of its answers give.
-    expect(await of({ target: '00D000000000002' })).toBeDefined();
+    expect(await of({ target: '00D000000000002' })).toHaveProperty('earlierCopies');
   });
+
+  /** The first of `kept` runs, and what the next one of the pair is told. */
+  const kept = async (count: number) => {
+    const { folder, runs } = store();
+    const files: string[] = [];
+    for (let at = 1; at <= count; at++) {
+      const keeper = new AutopilotRunKeeper(runs, start({ runId: `run-${at}` }));
+      await keeper.insert('Contact', 1, async () => [written(fakeId('003', at))]);
+      await keeper.end({ status: 'success' });
+      files.push(keeper.file);
+    }
+    const told = () => earlierAutopilotCopies(runs, pair(), ['Contact'], ['Contact'], all);
+    return { folder: join(folder, AUTOPILOT_RUNS_DIR), files, told };
+  };
+
+  it('names the file of a run that is no run any more, and tells of the others', async () => {
+    const { files, told } = await kept(2);
+    writeFileSync(files[1] ?? '', '{"run":\nnot a run\n');
+
+    expect(await told()).toEqual({
+      earlierCopies: expect.objectContaining({ takeBack: 'delete run-1' }),
+      earlierRunsUnread: { path: files[1], reason: 'it does not read as the file of a run' },
+    });
+    // Cut before its first line was whole, it began no call.
+    writeFileSync(files[1] ?? '', '{"run":');
+    expect(await told()).not.toHaveProperty('earlierRunsUnread');
+  });
+
+  it('names the folder of several, with how many and why the first', async () => {
+    const { folder, files, told } = await kept(3);
+    for (const file of files) writeFileSync(file, 'not a run\n');
+
+    expect(await told()).toEqual({
+      earlierRunsUnread: {
+        path: folder,
+        reason: '3 files, run-1.ndjson the first: it does not read as the file of a run',
+      },
+    });
+  });
+
+  // Windows has no such modes, and root reads through them.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'names a file, or the folder, this user may not read',
+    async () => {
+      const { folder, files, told } = await kept(1);
+      const [file] = files;
+      chmodSync(file ?? '', 0o000);
+      expect(await told()).toEqual({
+        earlierRunsUnread: { path: file, reason: expect.stringContaining('EACCES') },
+      });
+      chmodSync(file ?? '', 0o600);
+
+      chmodSync(folder, 0o000);
+      try {
+        expect(await told()).toEqual({
+          earlierRunsUnread: { path: folder, reason: expect.stringContaining('EACCES') },
+        });
+      } finally {
+        chmodSync(folder, 0o700);
+      }
+      expect(await told()).toHaveProperty('earlierCopies');
+    },
+  );
 });

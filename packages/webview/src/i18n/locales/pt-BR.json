@@ -10387,6 +10387,7 @@
   "runResults": {
     "earlierCopies": {
       "autopilot": "A última execução do Autopilot entre estas duas orgs, iniciada em {{date}}, criou registros que ainda estão em {{target}}: {{objects}}. Este plano os insere de novo, e cada um fica então duplicado.",
+      "autopilotUnread": "Não foi possível ler o que uma execução anterior do Autopilot criou, em {{path}} ({{reason}}): não se sabe se alguma já copiou estes registros. Se sim, este plano os insere de novo, e cada um fica então duplicado.",
       "clone": "A última clonagem destes registros entre estas duas orgs, iniciada em {{date}}, criou registros que ainda estão em {{target}}: {{objects}}. Uma execução os insere de novo, e cada um fica então duplicado.",
       "unread": "Contado pelo que essa execução guardou: não foi possível perguntar a {{target}} quais ainda estão lá ({{reason}}).",
       "deleteFirst": "Para não deixar uma segunda cópia, remova primeiro essa execução no histórico, o que exclui os registros que ela criou.",

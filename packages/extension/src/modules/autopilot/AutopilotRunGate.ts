@@ -17,6 +17,7 @@
 
 import type {
   EarlierCopies,
+  EarlierRunsUnread,
   AutopilotFitReport,
   CheckpointRefusal,
   ExecutionPlan,
@@ -481,6 +482,8 @@ export interface AutopilotGateInput {
    * of them, and says it in any question it asks.
    */
   earlierCopies?: EarlierCopies;
+  /** The runs kept that could not be read: one may have made such copies, and the plan is asked about it. */
+  earlierRunsUnread?: EarlierRunsUnread;
   /**
    * The source the run reads its records from: a plan whose reads take more
    * of its daily API requests than it has left is refused. Absent, the
@@ -631,6 +634,7 @@ export async function gateAutopilotWrite(
     api.verdict !== 'near' &&
     sourceNear === undefined &&
     input.earlierCopies?.asked !== true &&
+    input.earlierRunsUnread === undefined &&
     !delivered
   ) {
     return go(false);
@@ -654,6 +658,7 @@ export async function gateAutopilotWrite(
     ...(sourceNear !== undefined ? { sourceApiRequests: sourceNear } : {}),
     ...(checkpoint !== undefined ? { checkpoint } : {}),
     ...(input.earlierCopies ? { earlierCopies: input.earlierCopies } : {}),
+    ...(input.earlierRunsUnread ? { earlierRunsUnread: input.earlierRunsUnread } : {}),
     ...emailsGate?.confirmation,
   });
   if (answer === 'confirmed') return go(true);

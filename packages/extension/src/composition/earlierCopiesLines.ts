@@ -2,18 +2,33 @@
  * What the question of a clone or of an Autopilot run says of the copies the
  * last one between the same two orgs left in the target, as the command line
  * says it: when it started, how many of each object are still there, that
- * this one makes them again, and what deletes them first.
+ * this one makes them again, and what deletes them first. And, of an
+ * Autopilot run, that those before it could not all be read.
  */
 
 import * as vscode from 'vscode';
 import type { WriteConfirmation } from '../core/precheck/ProductionGuard';
 
-/** The lines, none for a run that makes no second copy. `startedAt` is said as `saidAt` words it. */
+/** The lines, none for a run known to make no second copy. `startedAt` is said as `saidAt` words it. */
 export function earlierCopiesQuestionLines(
-  { earlierCopies, module, org }: Pick<WriteConfirmation, 'earlierCopies' | 'module' | 'org'>,
+  {
+    earlierCopies,
+    earlierRunsUnread,
+    module,
+    org,
+  }: Pick<WriteConfirmation, 'earlierCopies' | 'earlierRunsUnread' | 'module' | 'org'>,
   saidAt: (at: Date) => string,
 ): string[] {
-  if (!earlierCopies) return [];
+  const unreadRuns = earlierRunsUnread
+    ? [
+        vscode.l10n.t(
+          'What an earlier Autopilot run created could not be read, in {0} ({1}): whether one already copied these records is not known. If one did, this run inserts them again, and each is then there twice.',
+          earlierRunsUnread.path,
+          earlierRunsUnread.reason,
+        ),
+      ]
+    : [];
+  if (!earlierCopies) return unreadRuns;
   const { startedAt, objects, takeBack, unread } = earlierCopies;
   const at = new Date(startedAt);
   const started = Number.isNaN(at.getTime()) ? startedAt : saidAt(at);
@@ -52,5 +67,5 @@ export function earlierCopiesQuestionLines(
           takeBack,
         ),
   );
-  return lines;
+  return [...lines, ...unreadRuns];
 }

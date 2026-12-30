@@ -28,6 +28,7 @@ import type { ForgeWriteBoundary } from '../../src/modules/forge/ForgeExecutor.j
 import { RUN_CANCELLED } from '../../src/modules/forge/forgeAudit.js';
 import { nodeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
 import {
+  earlierRunsUnreadLine,
   secondCopyLines,
   secondCopyStop,
   takeBackLine,
@@ -165,9 +166,9 @@ export class SecondClone {
         this.count,
       );
     } catch (err: unknown) {
+      const journals = `the journals of ${join(journalDir, 'forge-runs')}`;
       return [
-        `earlier clones: the journals of ${join(journalDir, 'forge-runs')} could not be read ` +
-          `(${extractErrorMessage(err)}), so whether one already copied these records is not known.`,
+        earlierRunsUnreadLine('clones', { path: journals, reason: extractErrorMessage(err) }),
       ];
     }
     return secondCopyLines(this.copies, { ...args, name: 'clone' });

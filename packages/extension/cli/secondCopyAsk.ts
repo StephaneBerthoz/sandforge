@@ -14,7 +14,7 @@
  * a product two opportunities name — are said, and stop nothing.
  */
 
-import type { EarlierCopies } from '@sandforge/shared';
+import type { EarlierCopies, EarlierRunsUnread } from '@sandforge/shared';
 import { RUN_CANCELLED } from '../src/modules/forge/forgeAudit.js';
 import { commandOf, typedWord } from './invocation.js';
 import { confirm, type PromptStreams } from './prompt.js';
@@ -99,6 +99,17 @@ export function secondCopyLines(copies: EarlierCopies | undefined, run: SecondCo
     `${foundWords(copies, run)} ` +
       (copies.asked ? `${ACCEPT_SECOND_COPY} accepts it.` : `${deletedFirst(copies)}.`),
   ];
+}
+
+/** What a run says of those before it that could not be read, and goes on: `path` as its sentence names it. */
+export function earlierRunsUnreadLine(
+  runs: 'clones' | 'Autopilot runs',
+  { path, reason }: EarlierRunsUnread,
+): string {
+  return (
+    `earlier ${runs}: ${path} could not be read (${reason}), so whether one already copied ` +
+    'these records is not known: if one did, they are there twice once this one wrote them.'
+  );
 }
 
 /** Where a run stands when it comes to its first write. */

@@ -21,3 +21,14 @@ export interface EarlierCopies {
   /** Why the target could not be asked which are still there: the counts are then what that run kept. */
   unread?: string;
 }
+
+/**
+ * What earlier runs kept and could not be read as a run was about to write:
+ * whether one of them already copied its records is not known then.
+ */
+export interface EarlierRunsUnread {
+  /** The file of a run, or the runs' folder when it was the folder, or more than one of its files. */
+  path: string;
+  /** Why, as the system says it. */
+  reason: string;
+}

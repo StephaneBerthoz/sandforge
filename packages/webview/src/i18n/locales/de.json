@@ -10387,6 +10387,7 @@
   "runResults": {
     "earlierCopies": {
       "autopilot": "Der letzte Autopilot-Lauf zwischen diesen beiden Orgs, gestartet {{date}}, hat Datensätze erstellt, die noch in {{target}} sind: {{objects}}. Dieser Plan fügt sie erneut ein, jeder ist dann doppelt vorhanden.",
+      "autopilotUnread": "Was ein früherer Autopilot-Lauf erstellt hat, konnte in {{path}} nicht gelesen werden ({{reason}}): Ob einer diese Datensätze bereits kopiert hat, ist nicht bekannt. Wenn ja, fügt dieser Plan sie erneut ein, und jeder ist dann doppelt vorhanden.",
       "clone": "Der letzte Klon dieser Datensätze zwischen diesen beiden Orgs, gestartet {{date}}, hat Datensätze erstellt, die noch in {{target}} sind: {{objects}}. Ein Lauf fügt sie erneut ein, jeder ist dann doppelt vorhanden.",
       "unread": "Gezählt nach dem, was dieser Lauf aufbewahrt hat: {{target}} konnte nicht gefragt werden, welche noch vorhanden sind ({{reason}}).",
       "deleteFirst": "Um keine zweite Kopie zu hinterlassen, entfernen Sie zuerst diesen Lauf im Verlauf: Das löscht die Datensätze, die er erstellt hat.",

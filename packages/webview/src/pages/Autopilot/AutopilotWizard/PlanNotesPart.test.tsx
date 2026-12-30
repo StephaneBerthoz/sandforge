@@ -13,6 +13,7 @@ describe('PlanNotesPart', () => {
           asked: true,
           takeBack: 'npx sandforge sync --remove r.ndjson --target QA --preview',
         }}
+        runsUnread={{ path: '/runs/old.ndjson', reason: 'EACCES' }}
         picklists={{
           changes: [
             {
@@ -31,12 +32,15 @@ describe('PlanNotesPart', () => {
     const left = await screen.findByTestId('step4-earlier-copies');
     expect(left.textContent).toContain('Account (3)');
     expect(left.textContent).toContain('sync --remove r.ndjson --target QA --preview');
+    expect(screen.getByTestId('step4-earlier-unread').textContent).toContain(
+      'could not be read, in /runs/old.ndjson (EACCES)',
+    );
     expect(screen.getByTestId('step4-picklists').textContent).toContain('Case.Level__c');
   });
 
   it('is nothing for a plan with no note', () => {
     const { container } = render(
-      <PlanNotesPart earlierCopies={null} picklists={null} target="QA" />,
+      <PlanNotesPart earlierCopies={null} runsUnread={null} picklists={null} target="QA" />,
     );
 
     expect(container.innerHTML).toBe('');

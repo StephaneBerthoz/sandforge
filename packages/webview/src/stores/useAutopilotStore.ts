@@ -11,6 +11,7 @@ import type {
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   EarlierCopies,
+  EarlierRunsUnread,
   ExecutionPlan,
   ComplianceFrameworkType,
   RunCheckpointInfo,
@@ -156,6 +157,7 @@ const INITIAL_STATE = {
   validationRules: null as AutopilotPlanValidationRules | null,
   duplicateRules: null as AutopilotPlanDuplicateRules | null,
   earlierCopies: null as EarlierCopies | null,
+  earlierRunsUnread: null as EarlierRunsUnread | null,
   requiredInTarget: null as AutopilotPlanRequiredFields | null,
   /** The picklist values of the plan the target does not take, or null. */
   picklistValues: null as AutopilotPlanPicklists | null,
@@ -233,6 +235,8 @@ export interface AutopilotState {
   duplicateRules: AutopilotPlanDuplicateRules | null;
   /** What the last run between the two orgs left in the target of what the plan writes; null when none did. */
   earlierCopies: EarlierCopies | null;
+  /** The runs kept that could not be read: one may have copied these records already. */
+  earlierRunsUnread: EarlierRunsUnread | null;
   /**
    * The fields the target requires that its run does not write, and the
    * records left out for them; null before, or when the target asks no more.
@@ -295,7 +299,10 @@ export interface AutopilotState {
   /** Keep the target's duplicate rules the plan under review named. */
   setDuplicateRules: (duplicateRules: AutopilotPlanDuplicateRules | null) => void;
   /** Set what the last run left, as the plan was answered with it. */
-  setEarlierCopies: (earlierCopies: EarlierCopies | null) => void;
+  setEarlierCopies: (
+    earlierCopies: EarlierCopies | null,
+    earlierRunsUnread: EarlierRunsUnread | null,
+  ) => void;
   /** Set the fields the target requires that the plan's run does not write. */
   setRequiredInTarget: (requiredInTarget: AutopilotPlanRequiredFields | null) => void;
   /** The picklist values the plan's run will not write as read, from the same message. */
@@ -426,8 +433,11 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
     set({ duplicateRules });
   },
 
-  setEarlierCopies(earlierCopies: EarlierCopies | null): void {
-    set({ earlierCopies });
+  setEarlierCopies(
+    earlierCopies: EarlierCopies | null,
+    earlierRunsUnread: EarlierRunsUnread | null,
+  ): void {
+    set({ earlierCopies, earlierRunsUnread });
   },
 
   setPicklistValues(picklistValues: AutopilotPlanPicklists | null): void {

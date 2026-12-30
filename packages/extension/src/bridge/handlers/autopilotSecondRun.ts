@@ -5,13 +5,13 @@
  * In a module of its own so that the handler only calls it.
  */
 
-import type { EarlierCopies } from '@sandforge/shared';
 import { countInTargetOver } from '../../core/common/earlierCopies.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import {
   AutopilotRunKeeper,
   autopilotRuns,
   earlierAutopilotCopies,
+  type EarlierRunsTold,
 } from '../../modules/autopilot/autopilotRuns.js';
 import type { SchemaScanResult } from '../../modules/autopilot/SchemaScanner.js';
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
@@ -63,10 +63,10 @@ export class AutopilotSecondRun {
     return `npx sandforge sync --remove ${quoted(file)} --target ${quoted(name)} --preview`;
   }
 
-  /** What the last run between the two orgs left of what this one writes; nothing when none did. */
-  async copiesOf(pair: PanelPair, writes: RunWrites): Promise<EarlierCopies | undefined> {
+  /** What the last run between the two orgs left of what this one writes, and what of the runs could not be read. */
+  async copiesOf(pair: PanelPair, writes: RunWrites): Promise<EarlierRunsTold> {
     const { runs } = this;
-    if (!runs) return undefined;
+    if (!runs) return {};
     return earlierAutopilotCopies(
       runs,
       {

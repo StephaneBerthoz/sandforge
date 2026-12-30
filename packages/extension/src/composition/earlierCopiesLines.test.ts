@@ -52,4 +52,15 @@ describe('earlierCopiesQuestionLines', () => {
     );
     expect(lines[2]).toContain('npx sandforge sync --remove r.ndjson --target DEV --preview');
   });
+
+  it('says of an Autopilot run which of those before it could not be read, after the copies of another', () => {
+    const earlierRunsUnread = { path: '/runs/r.ndjson', reason: 'EACCES: permission denied' };
+    const said =
+      'What an earlier Autopilot run created could not be read, in /runs/r.ndjson (EACCES: permission denied): ' +
+      'whether one already copied these records is not known. If one did, this run inserts them again, and each is then there twice.';
+    const of = { org: 'DEV', module: 'autopilot' as const, earlierRunsUnread };
+
+    expect(earlierCopiesQuestionLines(of, saidAt)).toEqual([said]);
+    expect(earlierCopiesQuestionLines({ ...of, earlierCopies }, saidAt).at(-1)).toBe(said);
+  });
 });

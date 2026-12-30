@@ -10387,6 +10387,7 @@
   "runResults": {
     "earlierCopies": {
       "autopilot": "The last Autopilot run between these two orgs, started {{date}}, created records that are still in {{target}}: {{objects}}. This plan inserts them again, and each is then there twice.",
+      "autopilotUnread": "What an earlier Autopilot run created could not be read, in {{path}} ({{reason}}): whether one already copied these records is not known. If one did, this plan inserts them again, and each is then there twice.",
       "clone": "The last clone of these records between these two orgs, started {{date}}, created records that are still in {{target}}: {{objects}}. A run inserts them again, and each is then there twice.",
       "unread": "Counted from what that run kept: {{target}} could not be asked which are still there ({{reason}}).",
       "deleteFirst": "To leave no second copy, remove that run from the history first, which deletes the records it created.",

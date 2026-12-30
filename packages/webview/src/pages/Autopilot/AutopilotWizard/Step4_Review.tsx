@@ -139,6 +139,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   const picklistValues = useAutopilotStore((s) => s.picklistValues);
   const duplicateRules = useAutopilotStore((s) => s.duplicateRules);
   const earlierCopies = useAutopilotStore((s) => s.earlierCopies);
+  const runsUnread = useAutopilotStore((s) => s.earlierRunsUnread);
   const oneLineTexts = useAutopilotStore((s) => s.oneLineTexts);
 
   /** Why a lookup is left empty, in the interface language. */
@@ -379,7 +380,12 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
       )}
       {/* What the last run left of these records, which this one makes again,
           and the picklist values the target does not take. */}
-      <PlanNotesPart earlierCopies={earlierCopies} picklists={picklistValues} target={targetName} />
+      <PlanNotesPart
+        earlierCopies={earlierCopies}
+        runsUnread={runsUnread}
+        picklists={picklistValues}
+        target={targetName}
+      />
       {/* What the target requires that the run does not write, and all that
           stays out for it. */}
       {requiredInTarget && <RequiredInTarget required={requiredInTarget} target={targetName} />}

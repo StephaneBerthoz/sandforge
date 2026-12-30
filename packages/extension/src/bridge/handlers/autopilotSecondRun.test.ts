@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BaseMessage } from '@sandforge/shared';
@@ -210,6 +210,29 @@ describe('AutopilotHandler, a second run between the same two orgs', () => {
       earlierCopies: { asked: false, objects: [{ objectApiName: 'Account', count: 1 }] },
     });
     expect(questions).toEqual([]);
+  });
+
+  it('says on the plan, and asks before the first write, when a run kept or their folder could not be read', async () => {
+    await run('first');
+    const folder = join(dir, 'autopilot-runs');
+    const file = join(folder, 'run-first.ndjson');
+    writeFileSync(file, 'not a run\n');
+
+    answers = [false];
+    const plan = await run('second');
+    const unread = (path: string) => ({ earlierRunsUnread: { path, reason: expect.any(String) } });
+    expect(plan).toMatchObject(unread(file));
+    expect(plan).not.toHaveProperty('earlierCopies');
+    expect(questions).toMatchObject([{ stage: 'write', module: 'autopilot', ...unread(file) }]);
+    expect(executePlan).toHaveBeenCalledTimes(1);
+
+    // A file where the folder goes: nothing under it can be listed.
+    rmSync(folder, { recursive: true });
+    writeFileSync(folder, '');
+    questions = [];
+    expect(await run('third')).toMatchObject(unread(folder));
+    expect(questions).toMatchObject([unread(folder)]);
+    expect(executePlan).toHaveBeenCalledTimes(2);
   });
 
   it('keeps what a run created with the org it is in, and how it ended', async () => {
