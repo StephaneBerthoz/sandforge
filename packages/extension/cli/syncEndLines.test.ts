@@ -88,7 +88,13 @@ describe('the way on of a Sync run stopped before its end', () => {
 
   it('says that a saved configuration is refused until the call no answer came for is settled', () => {
     expect(
-      syncWayOnLine({ ...stop, keepsPairs: true, created: [], wrote: false, run: broke('Account', 50) }),
+      syncWayOnLine({
+        ...stop,
+        keepsPairs: true,
+        created: [],
+        wrote: false,
+        run: broke('Account', 50),
+      }),
     ).toBe(
       `${HOLDS}. The same run is refused until one of the two settles that call, then writes ` +
         'what is left and copies nothing twice',

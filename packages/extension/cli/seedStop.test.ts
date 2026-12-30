@@ -36,10 +36,9 @@ describe('what a seed stopped before its end says last', () => {
 
   describe('of a call no answer came for, whose records the org may hold', () => {
     const runFile = '/runs of a seed/sandforge-seed-1.ndjson';
-    const file = typedWord(runFile);
     const mayHold =
       'no answer came for 50 Asset it sent, and the org may hold them: ' +
-      `--remove ${file} --sweep-list lists them, deleting nothing, and --remove ${file} --sweep ` +
+      `--remove ${typedWord(runFile)} --sweep-list lists them, deleting nothing, and --remove ${typedWord(runFile)} --sweep ` +
       'deletes them';
 
     it('never says that it created nothing, nor to seed again before that call is settled', () => {
@@ -67,7 +66,7 @@ describe('what a seed stopped before its end says last', () => {
 
       expect(said).toBe(
         `interrupted: the seed stopped before it was through; ${runFile} keeps what it wrote, ` +
-          `and --remove ${file} deletes it; ${mayHold} with the rest; the same seed made again ` +
+          `and --remove ${typedWord(runFile)} deletes it; ${mayHold} with the rest; the same seed made again ` +
           'takes nothing up: it writes every record anew, so delete these and settle that first',
       );
     });
@@ -86,7 +85,7 @@ describe('what a seed stopped before its end says last', () => {
       expect(left).toEqual([{ objectApiName: 'Contact', recordCount: 30 }]);
       expect(seedLeftLines(left, { unanswered, runFile })).toEqual([
         'no answer came for 30 Contact it sent, and the org may hold them: ' +
-          `--remove ${file} --sweep-list lists them, deleting nothing, and --remove ${file} ` +
+          `--remove ${typedWord(runFile)} --sweep-list lists them, deleting nothing, and --remove ${typedWord(runFile)} ` +
           '--sweep deletes them with the rest',
         'not written, or refused: 30 Contact; the same seed made again takes nothing up: it ' +
           'writes every record anew, so delete these and settle that first',

@@ -779,10 +779,10 @@ describe('the file a run of sandforge-sync keeps', () => {
 
     describe('once the call that inserts the accounts broke', () => {
       const holds = (rest = ''): string => {
-        const file = typedWord(join(runsDir(), runFiles()[0]));
+        const file = join(runsDir(), runFiles()[0]);
         return (
           'stopped before its end: no answer came for 2 Account it sent, and TGT may hold them: ' +
-          `--remove ${file} --sweep-list lists them, deleting nothing, and --remove ${file} ` +
+          `--remove ${typedWord(file)} --sweep-list lists them, deleting nothing, and --remove ${typedWord(file)} ` +
           `--sweep deletes them${rest}. `
         );
       };
