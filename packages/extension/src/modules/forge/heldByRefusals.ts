@@ -39,7 +39,10 @@ export function heldForRefusals(
   const refused = new Map<string, string[]>();
   for (const holder of heldBy.keys()) {
     const object = refusedObjectOf(holder);
-    if (object !== undefined) refused.set(object, [...(refused.get(object) ?? []), holder]);
+    if (object === undefined) continue;
+    const ofObject = refused.get(object);
+    if (ofObject) ofObject.push(holder);
+    else refused.set(object, [holder]);
   }
   const found = new Map<string, Set<string>>();
   for (const [object, holders] of refused) {

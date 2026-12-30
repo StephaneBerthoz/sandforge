@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cpuTimer } from '../../test/cpuTime.js';
 import { heldByRefusedOf, heldForRefusals } from './heldByRefusals.js';
 
 const held = (of: Record<string, string[]>): Array<[string, ReadonlySet<string>]> =>
@@ -31,6 +32,21 @@ describe('heldForRefusals', () => {
   it('names nothing where what holds the records was not refused', () => {
     expect(heldForRefusals(held({ item: ['order'] }), refused({})).size).toBe(0);
     expect(heldForRefusals([['item', undefined]], refused({ item: 'Item' })).size).toBe(0);
+  });
+
+  it('follows two hundred thousand refused records of one object, in time that grows with their count', () => {
+    const items = Array.from({ length: 200_000 }, (_, at): [string, ReadonlySet<string>] => [
+      `item${at}`,
+      new Set([`order${at}`]),
+    ]);
+    const worked = cpuTimer();
+
+    const found = heldForRefusals(items, (key) => (key.startsWith('order') ? 'Order' : undefined));
+
+    // Copied whole for each of them, the list of the refused took minutes.
+    expect(worked()).toBeLessThan(20_000);
+    expect(found.size).toBe(200_000);
+    expect(found.get('item199999')).toEqual(new Set(['Order']));
   });
 });
 
