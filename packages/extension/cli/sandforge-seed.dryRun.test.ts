@@ -22,6 +22,7 @@ import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { main, parseArgs } from './sandforge-seed.js';
 import { commandOf } from './invocation.js';
+import { readThroughWords } from './mcpRunWouldBeRefused.js';
 
 /*
  * A seed's dry run types the org a real run would write to, as the real run
@@ -534,6 +535,16 @@ describe('a dry run whose records leave empty a field the org requires', () => {
     expect(stdout).toContain('Would create no record. 3 records would fail, as said above.');
     expect(stdout).not.toContain('A real run would go');
     expect(process.exitCode).toBe(1);
+  });
+
+  it('is a report to an assistant that asked for it, and no failure of the call', async () => {
+    const line = dryRunOf([{}], '--json');
+
+    await main(line);
+
+    const run = { script: 'sandforge-seed', args: line.slice(2) };
+    expect(process.exitCode).toBe(1);
+    expect(readThroughWords(run, 1, JSON.parse(stdout))).toContain('would fail');
   });
 
   it('counts each when some would go in, and ends on 3 where a partial run fails the job', async () => {

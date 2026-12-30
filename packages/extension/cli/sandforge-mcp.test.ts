@@ -1940,6 +1940,49 @@ describe('sandforge-mcp: a dry run whose run would be refused', () => {
     },
   );
 
+  it('answers a seed whose every record the org would refuse as the report it is, and the seed itself as a failure', async () => {
+    // Its dry run ends on 1 as the seed would, and nothing refuses that one
+    // before it writes: the call said the tool had failed.
+    const answer = {
+      tool: 'sandforge-seed',
+      dryRun: true,
+      wouldCreate: 0,
+      result: {
+        status: 'failure',
+        totalRecordsCreated: 0,
+        objectResults: [
+          {
+            objectApiName: 'Contract',
+            recordsCreated: 0,
+            recordsFailed: 3,
+            errors: Array.from(
+              { length: 3 },
+              () => 'REQUIRED_FIELD_MISSING: Required fields would stay empty: [AccountId]',
+            ),
+          },
+        ],
+      },
+    };
+    const { run } = scripts((_script, args) => ({
+      code: 1,
+      stdout: JSON.stringify({ ...answer, dryRun: args.includes('--dry-run') }),
+    }));
+    const c = client(run);
+    await c.initialized();
+    const seed = { org: 'SB', objects: [{ objectApiName: 'Contract', count: 3 }] };
+
+    const dry = await c.call('seed_run', { ...seed, dryRun: true });
+    const wrote = await c.call('seed_run', { ...seed, dryRun: false, confirm: 'SB' });
+    await c.close();
+
+    expect(dry).toMatchObject({ isError: false, structuredContent: { exitCode: 1, answer } });
+    expect(dry.structuredContent).not.toHaveProperty('refused');
+    expect(textOf(dry)).toMatch(/^exit 1: read through, nothing written: the run .* would fail/m);
+    expect(textOf(dry)).not.toContain('could not start');
+    expect(wrote.isError).toBe(true);
+    expect(textOf(wrote)).toContain('did nothing but fail');
+  });
+
   it('answers the estimate of a checkpoint that could not be taken as the report it is', async () => {
     const answer = { mode: 'all', refusal: { code: 'TOO_MANY_RECORDS', message: 'too many' } };
     const { run } = scripts(() => ({ code: 1, stdout: JSON.stringify(answer) }));

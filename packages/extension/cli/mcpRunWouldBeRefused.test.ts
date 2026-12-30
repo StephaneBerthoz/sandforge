@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runWouldBeRefused } from './mcpRunWouldBeRefused.js';
+import { readThroughWords } from './mcpRunWouldBeRefused.js';
 
 const CLONE = {
   script: 'sandforge-clone',
@@ -34,7 +34,9 @@ describe('a call whose run would be refused', () => {
       { steps: [{ name: 'Load' }], refusals: [{ code: 'PRODUCTION_TARGET' }], exit: 2 },
     ],
   ])('is read through: %s', (_what, run, answer) => {
-    expect(runWouldBeRefused(run, run.script === 'sandforge-pipeline' ? 2 : 1, answer)).toBe(true);
+    expect(readThroughWords(run, run.script === 'sandforge-pipeline' ? 2 : 1, answer)).toMatch(
+      /^read through, nothing written: the run it is of would be refused/,
+    );
   });
 
   it.each([
@@ -73,10 +75,64 @@ describe('a call whose run would be refused', () => {
       { steps: [{ name: 'Load' }], refusals: [{ code: 'PRODUCTION_TARGET' }], exit: 2 },
     ],
   ])('is not said of %s', (_what, run, answer) => {
-    expect(runWouldBeRefused(run, run.script === 'sandforge-pipeline' ? 2 : 1, answer)).toBe(false);
+    expect(
+      readThroughWords(run, run.script === 'sandforge-pipeline' ? 2 : 1, answer),
+    ).toBeUndefined();
   });
 
   it('is not said of a dry run stopped part way, whatever it had listed by then', () => {
-    expect(runWouldBeRefused(CLONE, 130, { dryRun: true, ...REFUSALS })).toBe(false);
+    expect(readThroughWords(CLONE, 130, { dryRun: true, ...REFUSALS })).toBeUndefined();
+  });
+});
+
+describe('a dry run whose records would all fail', () => {
+  const SEED = {
+    script: 'sandforge-seed',
+    args: ['--target', 'SB', '--object', 'Contract:3', '--dry-run', '--json'],
+  };
+  /** What a seed's dry run answers, of objects with these counts of records it would lose. */
+  const seeded = (...failed: number[]) => ({
+    dryRun: true,
+    result: {
+      status: 'failure',
+      objectResults: failed.map((recordsFailed) => ({ recordsCreated: 0, recordsFailed })),
+    },
+  });
+  /** What a clone's dry run answers, of a source it read but for these objects. */
+  const cloned = (failedCount: number, ...failedReads: string[]) => ({
+    dryRun: true,
+    result: { status: 'failure', wouldInsertCount: 0, failedCount, failedReads },
+  });
+
+  it.each([
+    ['a seed', SEED, seeded(3)],
+    ['a seed one object of which plans no record', SEED, seeded(0, 3)],
+    ['a clone', CLONE, cloned(2)],
+  ])('is read through: %s', (_what, run, answer) => {
+    expect(readThroughWords(run, 1, answer)).toMatch(
+      /^read through, nothing written: the run it is of would fail/,
+    );
+  });
+
+  it('is said refused of one the run would not begin either', () => {
+    expect(readThroughWords(SEED, 1, { ...seeded(3), ...REFUSALS })).toContain('would be refused');
+  });
+
+  it.each([
+    ['a seed that planned nothing, its template not holding', SEED, 1, seeded()],
+    ['a seed that lost no record', SEED, 1, seeded(0)],
+    ['a clone whose source was not read whole', CLONE, 1, cloned(2, 'Contact')],
+    ['a clone that lost no record', CLONE, 1, cloned(0)],
+    ['a dry run refused itself', SEED, 1, { ...seeded(3), refused: { code: 'USAGE' } }],
+    ['a dry run stopped on an error', SEED, 1, { ...seeded(3), error: { code: 'FAILED' } }],
+    ['a dry run stopped part way', SEED, 130, seeded(3)],
+    [
+      'the seed itself, every record refused',
+      { ...SEED, args: ['--target', 'SB', '--object', 'Contract:3', '--json'] },
+      1,
+      { ...seeded(3), dryRun: false },
+    ],
+  ])('is not said of %s', (_what, run, code, answer) => {
+    expect(readThroughWords(run, code, answer)).toBeUndefined();
   });
 });

@@ -153,7 +153,7 @@ import {
 } from './mcpRequiredValues.js';
 import { offDiskResult, summaryWords } from './mcpRunOffDisk.js';
 import { removalSaidOf, runUnderWayRefusal } from './mcpRunRemoval.js';
-import { runWouldBeRefused, WOULD_BE_REFUSED_WORDS } from './mcpRunWouldBeRefused.js';
+import { readThroughWords } from './mcpRunWouldBeRefused.js';
 import { readMessageLines } from './messageLines.js';
 import { rewindHint, withoutRewindAsks } from './rewindAsks.js';
 import {
@@ -4579,8 +4579,8 @@ function leftRecords(code: number, answer: unknown): boolean {
 
 /**
  * A run that is not a failure: done, partial or unstable, each said in its
- * answer. A dry run whose run would be refused is none either
- * (`runWouldBeRefused`).
+ * answer. A dry run whose run would be refused, or would fail, is none either
+ * (`readThroughWords`).
  */
 const ANSWERED: ReadonlySet<number> = new Set([DONE_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT]);
 
@@ -4672,12 +4672,11 @@ function resultPartsOf(
   after: (answer: unknown) => string[] = () => [],
 ): ResultParts {
   const answer = answerOf(ran.stdout);
-  // A dry run that says its run would be refused has not failed: it answers.
-  const refusedLater = runWouldBeRefused(run, ran.code, answer);
-  const isAnswer = ANSWERED.has(ran.code) || refusedLater;
-  const words = refusedLater
-    ? WOULD_BE_REFUSED_WORDS
-    : exitWords(leftRecords(ran.code, answer) ? PARTIAL_EXIT : ran.code);
+  // A dry run that says its run would be refused, or would fail, has not
+  // failed: it answers.
+  const readThrough = readThroughWords(run, ran.code, answer);
+  const isAnswer = ANSWERED.has(ran.code) || readThrough !== undefined;
+  const words = readThrough ?? exitWords(leftRecords(ran.code, answer) ? PARTIAL_EXIT : ran.code);
   const lines = [
     `ran: ${commandText(run.script, run.args)}`,
     `exit ${ran.code}: ${served.exits?.[ran.code] ?? words}`,

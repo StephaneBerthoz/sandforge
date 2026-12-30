@@ -1,6 +1,6 @@
 /**
  * Whether a call that says what a run would do, and does nothing, went
- * through and says that run would be refused.
+ * through and says that run would be refused, or would do nothing but fail.
  *
  * Its command ends on 1, as the run would, a pipeline's plan on 2, so that a
  * job which chains the two stops there. The tool has not failed: its answer
@@ -22,7 +22,7 @@ const said = z.array(z.unknown()).min(1);
 /** What a refusal keeps a report from being: the call's own, or an error it stopped on. */
 const NOT_THROUGH = { refused: z.undefined().optional(), error: z.undefined().optional() };
 
-const reportSchema = z.union([
+const refusedSchema = z.union([
   // A clone, a seed, an emptying; the preview of a removal, a replay.
   z.object({ ...NOT_THROUGH, wouldBeRefused: said }),
   z.object({ ...NOT_THROUGH, refusals: said }),
@@ -37,31 +37,52 @@ const reportSchema = z.union([
  */
 const planSchema = z.object({ ...NOT_THROUGH, steps: said, refusals: said });
 
-/** What the exit line of such a call says, in the place of a failure's. */
-export const WOULD_BE_REFUSED_WORDS =
+/**
+ * A dry run that planned its records and would lose every one, as a seed that
+ * leaves empty a field the org requires: nothing refuses its run before it
+ * writes, and `wouldBeRefused` stays out of it. A clone that could not read
+ * an object of its source counts records lost too, but has no whole report.
+ */
+const failingSchema = z.object({
+  ...NOT_THROUGH,
+  dryRun: z.literal(true),
+  result: z.union([
+    z.object({
+      objectResults: z
+        .array(z.object({ recordsFailed: z.number() }))
+        .refine((objects) => objects.some(({ recordsFailed }) => recordsFailed > 0)),
+    }),
+    z.object({ failedCount: z.number().positive(), failedReads: z.array(z.unknown()).max(0) }),
+  ]),
+});
+
+const WOULD_BE_REFUSED_WORDS =
   'read through, nothing written: the run it is of would be refused, for each reason said below';
 
+const WOULD_FAIL_WORDS =
+  'read through, nothing written: the run it is of would fail and write no record, for each ' +
+  'reason said below';
+
 /**
- * Whether the line went through and its answer says the run it is of would be
- * refused, so that the call answers a report and no error.
+ * What the exit line of a call says, in the place of a failure's, when it went
+ * through and its answer says the run it is of would be refused, or would
+ * lose every record: the call answers a report and no error. Nothing for any
+ * other.
  *
  * @param run - The script and the line the call ran.
  * @param code - The code it ended on: one stopped part way is no report.
  * @param answer - The JSON the script printed.
  */
-export function runWouldBeRefused(
+export function readThroughWords(
   run: { script: string; args: readonly string[] },
   code: number,
   answer: unknown,
-): boolean {
+): string | undefined {
   if (run.script === 'sandforge-pipeline') {
-    return (
-      run.args[0] === 'plan' && code === NO_TERMINAL_EXIT && planSchema.safeParse(answer).success
-    );
+    const planned = run.args[0] === 'plan' && code === NO_TERMINAL_EXIT;
+    return planned && planSchema.safeParse(answer).success ? WOULD_BE_REFUSED_WORDS : undefined;
   }
-  return (
-    run.args.some((word) => SAYS_ONLY.has(word)) &&
-    code === FAILED_EXIT &&
-    reportSchema.safeParse(answer).success
-  );
+  if (code !== FAILED_EXIT || !run.args.some((word) => SAYS_ONLY.has(word))) return undefined;
+  if (refusedSchema.safeParse(answer).success) return WOULD_BE_REFUSED_WORDS;
+  return failingSchema.safeParse(answer).success ? WOULD_FAIL_WORDS : undefined;
 }
