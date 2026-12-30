@@ -26,6 +26,7 @@ import {
   integerDigitsOf,
   sanitizeSoqlObjectName,
   guardTierOf,
+  seedTemplateKeyIssues,
   stillRunningOf,
   type ForgeAutomationWrite,
   type ForgeTargetAutomation,
@@ -80,6 +81,7 @@ import {
   type PipelineSeedRequest,
   type SeedAsked,
 } from './seedPipeline.js';
+import { blankFieldNames } from '../../modules/seed/blankFields.js';
 import { SeedTemplateStore } from '../../modules/seed/SeedTemplateStore.js';
 import { SeedTemplateManager } from '../../modules/seed/SeedTemplateManager.js';
 import { seedRunLinksOf } from '../../modules/seed/seedRunLinks.js';
@@ -1348,10 +1350,11 @@ export class SeedOpsHandler implements DomainHandler {
         return;
       }
       const checked = seedTemplatePayloadSchema.safeParse(read.template);
-      if (!checked.success) {
+      const unread = seedTemplateKeyIssues(read.template);
+      if (!checked.success || unread.length > 0) {
         answer({
           success: false,
-          issues: checked.error.issues
+          issues: [...unread, ...(checked.error?.issues ?? [])]
             .slice(0, IMPORT_ISSUES_SAID)
             .map((issue) => `${issue.path.join('.') || 'the template'}: ${issue.message}`),
         });
@@ -1380,7 +1383,14 @@ export class SeedOpsHandler implements DomainHandler {
       this.deps.log(
         `[TX] seed:template:import:response ${replaced ? 'replaced' : 'saved'} ${saved.id}`,
       );
-      answer({ success: true, id: saved.id, name: saved.name, replaced });
+      const blankFields = blankFieldNames(saved);
+      answer({
+        success: true,
+        id: saved.id,
+        name: saved.name,
+        replaced,
+        ...(blankFields.length > 0 ? { blankFields } : {}),
+      });
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'seed:template:import', 'seed:error', msg, err);
     }

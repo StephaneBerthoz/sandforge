@@ -266,7 +266,10 @@ Before execution, the Review step shows:
   machine, whatever orgs the file names, and saves it among the saved
   configurations, checked as a save is: a file that is not JSON, that holds no
   configuration, or that a run would refuse is refused, with where, and
-  nothing is saved. So is one that lists an object twice, whatever wrote it: a
+  nothing is saved. So is one with a key no run reads -- `filter` where an
+  object takes `where` --, here as by `--config-file`, naming the object, the
+  key and what goes there; a key starting with `_` is a note, and stays. So is
+  one that lists an object twice, whatever wrote it: a
   run wrote one of the two entries and left the other out. Join their filters by
   OR in one entry, or keep each entry in a configuration of its own. A name
   another saved configuration has is numbered; a file whose id a saved

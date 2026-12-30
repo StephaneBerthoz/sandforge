@@ -1673,6 +1673,38 @@ describe('SeedOpsHandler', () => {
       ]);
     });
 
+    it('refuses a file a key of which no run reads, naming the one that was meant, and saves nothing', async () => {
+      const template = JSON.parse(
+        seedTemplateFileText(validSeedTemplate() as unknown as SeedTemplate),
+      ) as { objects: Array<{ objectApiName: string; fieldRules: unknown[] }> };
+      template.objects[0]!.fieldRules = [
+        { fieldApiName: 'Name', ruleType: 'static', config: { value: 'Acme' } },
+      ];
+      const { answer, saved } = await importing(JSON.stringify(template));
+      expect(answer).toEqual({
+        success: false,
+        issues: [
+          `objects.0.fieldRules.0.config.value: ${template.objects[0]!.objectApiName}.Name: ` +
+            '"value" is not a key of a static rule’s config, which takes staticValue, maxLength. ' +
+            'Write staticValue in its place.',
+        ],
+      });
+      expect(await saved()).toEqual([]);
+    });
+
+    it('takes a field left blank on purpose, and names it', async () => {
+      const template = JSON.parse(
+        seedTemplateFileText(validSeedTemplate() as unknown as SeedTemplate),
+      ) as { objects: Array<{ objectApiName: string; fieldRules: unknown[] }> };
+      const [object] = template.objects;
+      object!.fieldRules.push({ fieldApiName: 'Fax', ruleType: 'static', config: {} });
+      const { answer } = await importing(JSON.stringify(template));
+      expect(answer).toMatchObject({
+        success: true,
+        blankFields: [`${object!.objectApiName}.Fax`],
+      });
+    });
+
     it('replaces the saved template of the same id: the file wins', async () => {
       const first = await importing(
         seedTemplateFileText(validSeedTemplate() as unknown as SeedTemplate),

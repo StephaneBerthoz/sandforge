@@ -16,6 +16,7 @@ import {
   TEMPLATE_NAME_MAX_LENGTH,
   TEMPLATE_SETTING_MAX,
   type TemplateFileProblem,
+  maskingRuleKeyIssues,
 } from '@sandforge/shared';
 
 import { anonymizationTemplateSavePayloadSchema } from '../../bridge/validatePayload.js';
@@ -102,6 +103,28 @@ function wordsOf(issue: z.core.$ZodIssue): string {
 }
 
 /**
+ * The keys of the rules that no run reads, which the save's schema drops: a
+ * file that wrote a Mask rule's `maskKeepLast` beside its config was imported,
+ * and masked every character.
+ */
+function unreadRuleKeys(rules: unknown): TemplateFileProblem[] {
+  return (Array.isArray(rules) ? rules : []).flatMap((rule: unknown, index) => {
+    const field = fieldOf(rules, index);
+    // `problemsText` ends each problem's sentence itself.
+    return maskingRuleKeyIssues(rule).map(({ path, message }) => {
+      const keys = String(path.at(-1));
+      return {
+        rule: index + 1,
+        ...(field ? { field } : {}),
+        code: /salt/i.test(keys) ? ('salt' as const) : ('ruleKeys' as const),
+        params: { keys },
+        message: message.replace(/\.$/, ''),
+      };
+    });
+  });
+}
+
+/**
  * The rules after the first that name a field again, whatever its case: the
  * save's schema refuses them in one sentence, which names neither.
  */
@@ -169,7 +192,10 @@ export function readTemplateFile(content: string, fileName: string): TemplateFil
 
   const checked = anonymizationTemplateSavePayloadSchema.safeParse(named);
   const twice = secondRules(rules);
-  if (checked.success && twice.length === 0) return { ok: true, template: checked.data };
+  const unread = unreadRuleKeys(rules);
+  if (checked.success && twice.length === 0 && unread.length === 0) {
+    return { ok: true, template: checked.data };
+  }
 
   const problems: TemplateFileProblem[] = [];
   for (const issue of checked.success ? [] : checked.error.issues) {
@@ -188,7 +214,7 @@ export function readTemplateFile(content: string, fileName: string): TemplateFil
       problems.push({ ...codeOf(issue), message: wordsOf(issue) });
     }
   }
-  problems.push(...twice);
+  problems.push(...twice, ...unread);
   problems.sort((a, b) => (a.rule ?? 0) - (b.rule ?? 0));
   return { ok: false, problems };
 }

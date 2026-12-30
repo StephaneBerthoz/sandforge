@@ -358,6 +358,43 @@ describe('parsePipelineFile: what a version-1 file must hold', () => {
     expect(issuesOf(file).map((i) => i.path)).toEqual(['orgs.reg-target', '']);
   });
 
+  it('refuses a key no run reads in a configuration or a template it holds, naming the one meant', () => {
+    const file = editable();
+    file.syncConfigs['cfg-accounts']['objects'] = [
+      { objectApiName: 'Account', filter: "Name = 'x'" },
+    ];
+    const held = file as unknown as Record<string, Record<string, Record<string, unknown>>>;
+    held['seedTemplates']['tpl-saved-1']['objects'] = [
+      {
+        objectApiName: 'Contact',
+        fieldRules: [{ fieldApiName: 'LastName', ruleType: 'static', config: { value: 'x' } }],
+      },
+    ];
+    held['maskingTemplates']['tpl-mask'] = {
+      id: 'tpl-mask',
+      rules: [{ fieldPattern: 'Contact.Phone', ruleType: 'mask', maskKeepLast: 4 }],
+    };
+    expect(issuesOf(file).map((i) => i.path)).toEqual([
+      'syncConfigs.cfg-accounts.objects.0.filter',
+      'seedTemplates.tpl-saved-1.objects.0.fieldRules.0.config.value',
+      'maskingTemplates.tpl-mask.rules.0.maskKeepLast',
+    ]);
+    expect(issuesOf(file)[1].message).toMatch(
+      /^Contact\.LastName: "value" is not a key .*Write staticValue in its place\.$/,
+    );
+  });
+
+  it('reads a file as it was exported, whatever an early release kept in what it holds', () => {
+    const d = draft();
+    (d.syncConfigs['cfg-accounts'] as Record<string, unknown>)['schedule'] = { cron: '0 2 * * *' };
+    const result = writePipelineFile(d);
+    if (!result.ok) throw new Error(JSON.stringify(result.issues));
+    expect(parsePipelineFile(JSON.parse(result.text))).toMatchObject({
+      ok: true,
+      digestMatches: true,
+    });
+  });
+
   it('never holds a username: an alias or a name shaped as one does not read', () => {
     const file = editable();
     file.orgs['reg-source']['alias'] = 'integration.user@acme.example';

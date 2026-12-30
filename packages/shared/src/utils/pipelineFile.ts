@@ -13,6 +13,7 @@ import type {
   PipelineFileWritten,
   SandforgePipelineFile,
 } from '../types/pipelineFile.types.js';
+import { heldKeyIssues } from '../schemas/unread-keys.js';
 import { isOwnAlias } from './org-name.js';
 import { sha256Hex } from './sha256.js';
 
@@ -455,6 +456,24 @@ function fileIssues(value: unknown): FoundIssue[] {
   return issues;
 }
 
+/**
+ * The keys no run reads in the configurations and the templates of a file
+ * edited since its export. As it was exported, a file holds what the editor
+ * keeps, an early release's keys included, and reads as it always did; what a
+ * person wrote into it since is held to the keys a run reads.
+ */
+function unreadKeysOf(value: unknown): PipelineFileIssue[] {
+  const file = fieldsOf(value);
+  return (['syncConfigs', 'seedTemplates', 'maskingTemplates'] as const).flatMap((map) =>
+    Object.entries(fieldsOf(file?.[map]) ?? {}).flatMap(([key, held]) =>
+      heldKeyIssues(map, held).map(({ path, message }) => ({
+        path: [map, key, ...path].join('.'),
+        message,
+      })),
+    ),
+  );
+}
+
 /** An issue of the schema, as a person reads it: the path, and the words of the check that failed. */
 function issueOf(issue: z.core.$ZodIssue): PipelineFileIssue {
   const message =
@@ -586,8 +605,10 @@ export function parsePipelineFile(value: unknown): PipelineFileRead {
     );
   }
   const read = issuesOf(value);
-  if (!read.ok) {
-    const count = read.issues.length;
+  const digestMatches = read.ok && pipelineFileDigest(read.file) === read.file.digest;
+  const issues = !read.ok ? read.issues : digestMatches ? [] : unreadKeysOf(value);
+  if (!read.ok || issues.length > 0) {
+    const count = issues.length;
     return {
       ok: false,
       refusal: {
@@ -595,16 +616,12 @@ export function parsePipelineFile(value: unknown): PipelineFileRead {
         message:
           `This pipeline file does not read: ${count} ${count === 1 ? 'issue' : 'issues'}. ` +
           'Fix the file, or export the pipeline again.',
-        issues: read.issues,
+        issues,
         ...(typeof version === 'number' ? { fileVersion: version } : {}),
       },
     };
   }
-  return {
-    ok: true,
-    file: read.file,
-    digestMatches: pipelineFileDigest(read.file) === read.file.digest,
-  };
+  return { ok: true, file: read.file, digestMatches };
 }
 
 /** A pipeline file read from its text: {@link parsePipelineFile}, once the text is JSON. */

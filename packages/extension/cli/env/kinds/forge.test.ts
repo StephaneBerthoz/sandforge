@@ -215,6 +215,16 @@ describe('a forge resource, converted', () => {
     ]);
   });
 
+  it('refuses an entry a key of which no clone reads, naming the one that was meant', () => {
+    const file = templates([{ ...ENTRY, config: { ...ENTRY.config, excludeObjects: ['Event'] } }]);
+
+    expect(refusedWith({ ...tables, template: { file, id: ENTRY.id } })).toEqual([
+      expect.stringMatching(
+        /^the template "case-with-history" of \.sandforge\/forge-templates\.json is refused by Forge's template schema at config\.excludeObjects: "excludeObjects" is not a key .*Write excludedObjects in its place\.$/,
+      ),
+    ]);
+  });
+
   it('refuses a template that brings orphan parents to a clone of tables, which reads its parents named', () => {
     const file = templates([{ ...ENTRY, config: { ...ENTRY.config, expandOrphanParents: true } }]);
 

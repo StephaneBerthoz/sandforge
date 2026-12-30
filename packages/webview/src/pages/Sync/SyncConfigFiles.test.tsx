@@ -212,6 +212,8 @@ describe('SyncConfigImport', () => {
       sourceOrgId: 'org-a',
       targetOrgId: 'org-b',
     });
+    // The file as it is goes beside it: the host names a key of it no run reads.
+    expect((sent as { file?: unknown }).file).toEqual(JSON.parse(fileOf()));
   });
 
   it('numbers a name another saved configuration has, and replaces one of the same id: the file wins', async () => {

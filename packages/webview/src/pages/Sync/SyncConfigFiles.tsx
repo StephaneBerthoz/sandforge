@@ -214,7 +214,7 @@ export const SyncConfigImport: React.FC<{
     const id = String(config['id']);
     const name = freeSyncConfigName(saved, String(picked.config['name']), id);
     setSent({ name, replaced: saved.some((each) => each.id === id) });
-    saving.mutate({ config: { ...config, name } });
+    saving.mutate({ config: { ...config, name }, file: picked.config });
   };
 
   const answer = saving.loading ? null : saving.data;

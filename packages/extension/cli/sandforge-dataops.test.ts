@@ -452,6 +452,31 @@ describe('sandforge-dataops', () => {
       });
     });
 
+    it('refuses a setting written beside a rule’s config, which the run would not read', () => {
+      const file = join(store, 'beside.json');
+      writeFileSync(
+        file,
+        JSON.stringify([{ fieldPattern: 'Contact.Phone', ruleType: 'mask', maskKeepLast: 4 }]),
+      );
+      let said = '';
+      vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+        said += String(chunk);
+        return true;
+      });
+      vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+        throw new Error(`exit ${String(code)}`);
+      }) as never);
+      expect(() =>
+        parseArgs(argv('anonymize', '--org', 'O', '--object', 'Contact', '--rules', file)),
+      ).toThrow('exit 2');
+      vi.mocked(process.stderr.write).mockRestore();
+      vi.mocked(process.exit).mockRestore();
+      expect(said).toContain(
+        'rules.0.maskKeepLast: "maskKeepLast" is not a key of a masking rule, which takes ' +
+          'fieldPattern, ruleType, config. Write it inside config.',
+      );
+    });
+
     it('masks every personal field with --anonymize-everything, or the variable when no template is named', () => {
       expect(parseArgs(argv('anonymize', '--org', 'O', '--anonymize-everything'))).toMatchObject({
         templateId: 'tpl-auto-personal',

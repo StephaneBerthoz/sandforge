@@ -66,6 +66,7 @@ import {
   seedObjectNames,
   seedObjectRecords,
   seedObjectsAtCounts,
+  seedTemplateKeyIssues,
 } from '@sandforge/shared';
 import { BulkApiManager } from '../src/core/engine/BulkApiManager.js';
 import { RetryableOperation } from '../src/core/engine/RetryableOperation.js';
@@ -193,6 +194,7 @@ import {
   recordTypeArgOf,
   recordTypesOfEntry,
 } from './seedRecordTypeArgs.js';
+import { blankFieldLines } from '../src/modules/seed/blankFields.js';
 import { seedObjectAccess, templateTheOrgTakes } from '../src/modules/seed/seedObjectAccess.js';
 import { seedLocaleOf } from '../src/modules/seed/seedLocale.js';
 import { rolesOfADryRun, seedTargetOf } from '../src/modules/seed/seedPlatformRoles.js';
@@ -1496,8 +1498,9 @@ export function readTemplateFile(
     };
   }
   const parsed = seedTemplatePayloadSchema.safeParse(raw);
-  if (!parsed.success) {
-    const { issues } = parsed.error;
+  // A key no run reads is refused with what the schema refuses: it drops one.
+  const issues = [...seedTemplateKeyIssues(raw), ...(parsed.error?.issues ?? [])];
+  if (!parsed.success || issues.length > 0) {
     const said = issues
       .slice(0, TEMPLATE_ISSUES_SAID)
       .map((issue) => `  ${issue.path.join('.') || '(the template)'}: ${issue.message}`);
@@ -2243,6 +2246,10 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
       log(line);
       notes.push(line.trim());
     }
+  }
+  for (const line of fileTemplate && template ? blankFieldLines(template) : []) {
+    log(`  ${line}`);
+    notes.push(line);
   }
   if (!template) {
     const objects: SeedTemplate['objects'] = [];

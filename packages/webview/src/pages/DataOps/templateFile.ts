@@ -16,6 +16,7 @@ const PROBLEM_KEYS: Readonly<Record<TemplateFileProblemCode, string>> = {
   fieldInvalid: 'dataops.templateEditor.fieldInvalid',
   twice: 'dataops.templateLibrary.file.problem.twice',
   method: 'dataops.templateLibrary.file.problem.method',
+  ruleKeys: 'dataops.templateLibrary.file.problem.ruleKeys',
   settingKeys: 'dataops.templateLibrary.file.problem.settingKeys',
   settingNotTaken: 'dataops.templateLibrary.file.problem.settingNotTaken',
   constantValueMissing: 'dataops.templateLibrary.file.problem.constantValue',

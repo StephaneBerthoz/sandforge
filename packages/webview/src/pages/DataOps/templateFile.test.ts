@@ -42,6 +42,7 @@ const PROBLEMS: ReadonlyArray<Omit<TemplateFileProblem, 'message'>> = [
   { rule: 1, field: 'Email', code: 'fieldInvalid' },
   { rule: 2, field: 'Contact.Email', code: 'twice', params: { rule: 1 } },
   { rule: 3, code: 'method', params: { methods: 'fake, mask' } },
+  { rule: 3, code: 'ruleKeys', params: { keys: 'maskKeepLast' } },
   { rule: 4, code: 'settingKeys', params: { keys: 'length' } },
   { rule: 5, code: 'settingNotTaken' },
   { rule: 6, code: 'constantValueMissing', params: { max: 255 } },

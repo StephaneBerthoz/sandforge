@@ -123,6 +123,7 @@ import {
   ANONYMIZE_EVERYTHING_FLAG,
   AUTO_PERSONAL_TEMPLATE_ID,
   formatDurationSec,
+  heldKeyIssues,
   MAX_SLICES_PER_SET,
   orgTypeOf,
   SLICE_REFUSAL,
@@ -719,8 +720,9 @@ function readRulesFile(file: string): FileRules {
       ? { ...given, name: `Rules from ${basename(file)}` }
       : given;
   const checked = anonymizationTemplateSavePayloadSchema.safeParse(named);
-  if (!checked.success) {
-    const issues = checked.error.issues
+  const unread = heldKeyIssues('maskingTemplates', named);
+  if (!checked.success || unread.length > 0) {
+    const issues = [...unread, ...(checked.error?.issues ?? [])]
       .map((issue) => `${issue.path.join('.') || '(file)'}: ${issue.message}`)
       .join('; ');
     refuseLine(`The rules in ${file} are not rules the panel saves: ${issues}`);

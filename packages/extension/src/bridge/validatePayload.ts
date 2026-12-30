@@ -555,7 +555,15 @@ export const syncSimulatePayloadSchema = z.object({
 });
 /** `sync:pause` / `sync:resume` — the run, by the id of the request that started it. */
 export const syncRunControlPayloadSchema = z.object({ operationId: opaqueIdSchema });
-export const syncConfigSavePayloadSchema = z.object({ config: syncConfigPayloadSchema });
+/**
+ * A configuration to save, and the file it was read from when it is an
+ * import's: the handler refuses the keys of the file no run reads
+ * (`syncConfigKeyIssues`), which the configuration's schema drops.
+ */
+export const syncConfigSavePayloadSchema = z.object({
+  config: syncConfigPayloadSchema,
+  file: z.record(z.string(), z.unknown()).optional(),
+});
 export const syncConfigIdPayloadSchema = z.object({ id: opaqueIdSchema });
 export const syncDescribeGlobalPayloadSchema = z.object({
   orgId: orgIdSchema,

@@ -1,5 +1,6 @@
 import type { SeedObjectConfig, FieldRule, SeedAiFallback, SeedRow } from '@sandforge/shared';
 import { phoneReplacement, type AIDataGenerator } from './AIDataGenerator';
+import { leftToTheOrg } from './blankFields';
 import type { FakerFallback } from './FakerFallback';
 import { fillDigitMask } from './LocaleData';
 import {
@@ -307,16 +308,6 @@ function toSentenceRule(rule: FieldRule): FieldRule {
     ruleType: 'faker',
     config: { fakerMethod: 'sentence' },
   };
-}
-
-/**
- * Whether a rule gives its field no value: a static one nothing was typed in.
- * The field is not sent, and the org gives it its own default, which it does
- * only for a field the request leaves out: sent empty, it stayed empty.
- */
-export function leftToTheOrg(rule: FieldRule): boolean {
-  const { staticValue } = rule.config;
-  return rule.ruleType === 'static' && (staticValue === undefined || staticValue === '');
 }
 
 /**

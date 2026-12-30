@@ -216,7 +216,8 @@ export interface SyncDescribeFieldsRequest extends BaseMessage {
 /** Request to save a sync configuration (create or update). */
 export interface SyncConfigSaveRequest extends BaseMessage {
   type: 'sync:config:save';
-  payload: { config: Record<string, unknown> };
+  /** `file` is the file an import read the configuration from, as it is: the host names a key of it no run reads. */
+  payload: { config: Record<string, unknown>; file?: Record<string, unknown> };
 }
 
 /** Request to load a sync configuration by ID. */

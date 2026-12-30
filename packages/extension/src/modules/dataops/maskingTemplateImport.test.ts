@@ -236,6 +236,43 @@ describe('problemsText', () => {
         'name: Too long.',
     );
   });
+
+  it('refuses a setting written beside a rule’s config, and a salt in a rule', () => {
+    const read = readTemplateFile(
+      JSON.stringify({
+        name: 'Beside',
+        rules: [
+          { fieldPattern: 'Contact.Phone', ruleType: 'mask', maskKeepLast: 4 },
+          { fieldPattern: 'Contact.Email', ruleType: 'hash', hashSalt: 'a-secret' },
+          { fieldPattern: 'Contact.Title', ruleType: 'redact', description: 'their job' },
+        ],
+      }),
+      'beside.json',
+    );
+    expect(read).toEqual({
+      ok: false,
+      problems: [
+        {
+          rule: 1,
+          field: 'Contact.Phone',
+          code: 'ruleKeys',
+          params: { keys: 'maskKeepLast' },
+          message:
+            '"maskKeepLast" is not a key of a masking rule, which takes fieldPattern, ruleType, ' +
+            'config. Write it inside config',
+        },
+        {
+          rule: 2,
+          field: 'Contact.Email',
+          code: 'salt',
+          params: { keys: 'hashSalt' },
+          message:
+            'A template carries no salt: the run draws its key as it starts. Take hashSalt out of ' +
+            'the file',
+        },
+      ],
+    });
+  });
 });
 
 describe('freeTemplateName', () => {

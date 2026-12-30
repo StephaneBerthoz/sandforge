@@ -948,6 +948,8 @@ export type TemplateFileProblemCode =
   | 'fieldInvalid'
   | 'twice'
   | 'method'
+  /** A key beside its field and its method, a setting written out of its `config` most of all. */
+  | 'ruleKeys'
   | 'settingKeys'
   | 'settingNotTaken'
   | 'constantValueMissing'

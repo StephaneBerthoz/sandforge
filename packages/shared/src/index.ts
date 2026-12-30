@@ -105,6 +105,7 @@ export * from './bridge/messageSchemas.js';
 // Barrel exports — Schemas
 export * from './schemas/seed-config.schema.js';
 export * from './schemas/sync-config.schema.js';
+export * from './schemas/unread-keys.js';
 export * from './schemas/autopilot.schema.js';
 export * from './schemas/forge.schema.js';
 export * from './schemas/soqlRoot.schema.js';
@@ -250,6 +251,7 @@ export * from './utils/masking-template-file.js';
 export * from './utils/yaml-text.js';
 export * from './utils/values-refused.js';
 export * from './utils/command-line.js';
+export { nearestWord } from './utils/near-word.js';
 export * from './utils/connection-symptoms.js';
 export * from './utils/sync-config-file.js';
 export * from './utils/seed-template-file.js';

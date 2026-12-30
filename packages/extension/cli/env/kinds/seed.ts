@@ -46,6 +46,7 @@ import {
   type EnvSeedRun,
   type SeedRelation,
   type SeedTemplate,
+  seedTemplateKeyIssues,
 } from '@sandforge/shared';
 import { seedTemplatePayloadSchema } from '../../../src/bridge/validatePayload.js';
 import { LOCALE_DATA } from '../../../src/modules/seed/LocaleData.js';
@@ -140,8 +141,9 @@ function templateFileOf(
     };
   }
   const checked = seedTemplatePayloadSchema.safeParse(read.template);
-  if (!checked.success) {
-    const [issue] = checked.error.issues;
+  const [unread] = seedTemplateKeyIssues(read.template);
+  if (!checked.success || unread) {
+    const issue = unread ?? checked.error?.issues[0];
     return {
       refusal: refusalAt(
         at,

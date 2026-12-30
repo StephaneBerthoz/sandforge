@@ -195,6 +195,21 @@ describe('readChoicesFile', () => {
     expect('file' in read && read.file.kind).toBe('template');
     expect(readChoicesFile('--template', JSON.stringify(CONFIG))).toHaveProperty('refusal');
   });
+
+  it('refuses a template a key of which no clone reads, naming the one that was meant', () => {
+    const read = readChoicesFile(
+      '--template',
+      JSON.stringify({ ...TEMPLATE, config: { ...TEMPLATE.config, excludeObjects: ['Event'] } }),
+    );
+
+    expect(read).toEqual({
+      refusal: [
+        expect.stringMatching(
+          /^--template \(config\.excludeObjects\): "excludeObjects" is not a key of a clone template’s config, .*Write excludedObjects in its place\.$/,
+        ),
+      ],
+    });
+  });
 });
 
 describe('--config', () => {

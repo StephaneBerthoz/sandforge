@@ -1555,8 +1555,9 @@ mask:
   `masking:` set of `sandforge.yaml` as they are.
   **Import…** reads such a file -- or a file of rules alone, named after the
   file, as `--rules` names it -- and saves it as a template of yours, held to
-  what the editor saves: a file holding a rule wrong, or a key beside its
-  `name` and its `rules`, is refused, `TEMPLATE_FILE_INVALID`, each such rule
+  what the editor saves: a file holding a rule wrong, a key beside its
+  `name` and its `rules`, or a setting written beside a rule's `config`, is
+  refused, `TEMPLATE_FILE_INVALID`, each such rule
   named by its number and its field, a salt said for what it is -- no
   template carries one, the run draws its key -- and nothing is saved;
   `--rules` and a `masking:` set of `sandforge.yaml` refuse them the same

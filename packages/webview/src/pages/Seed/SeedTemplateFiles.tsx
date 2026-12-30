@@ -140,6 +140,8 @@ export const SeedTemplateImport: React.FC<{ onImported: () => void }> = ({ onImp
           {answer.replaced
             ? t('seed.gallery.importReplaced', { name: answer.name })
             : t('seed.gallery.imported', { name: answer.name })}
+          {answer.blankFields &&
+            ` ${t('seed.gallery.importBlank', { fields: answer.blankFields.join(', ') })}`}
         </p>
       )}
       {(notRead ?? importing.error) && (

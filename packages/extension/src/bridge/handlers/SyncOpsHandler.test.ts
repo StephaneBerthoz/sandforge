@@ -733,6 +733,33 @@ describe('SyncOpsHandler', () => {
       expect(response.payload.id).toBe('cfg-1');
     });
 
+    it('refuses a file imported with a key no run reads, naming the one that was meant, and saves nothing', async () => {
+      const config = validSyncConfig();
+      const file = JSON.parse(JSON.stringify(config)) as {
+        objects: Array<Record<string, unknown>>;
+      };
+      file.objects[0]!['externalId'] = 'Ext_Id__c';
+
+      await handler.handle(
+        inboundRequest({
+          id: 'req-save-file',
+          type: 'sync:config:save',
+          timestamp: Date.now(),
+          payload: { config, file },
+        } as BaseMessage & { payload: Record<string, unknown> }),
+      );
+
+      const postToWebview = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
+      const response = postToWebview.mock.calls[0]![0] as BaseMessage & {
+        payload: { message: string };
+      };
+      expect(response.type).toBe('sync:error');
+      expect(response.payload.message).toContain('"externalId" is not a key');
+      expect(response.payload.message).toContain('Write externalIdField in its place');
+      expect(response.payload.message).toContain('Nothing was saved.');
+      expect(deps.configStore.set).not.toHaveBeenCalled();
+    });
+
     it.each([
       ['direction', 'target_to_source'],
       ['mode', 'incremental'],

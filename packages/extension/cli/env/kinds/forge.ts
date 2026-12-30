@@ -61,6 +61,7 @@ import { z } from 'zod';
 import {
   ANONYMIZE_EVERYTHING_FLAG,
   FORGE_MAX_TOTAL_DEFAULT,
+  forgeTemplateKeyIssues,
   forgeTemplateNamesNone,
   forgeTemplateObjectsSetAside,
   forgeTemplateSchema,
@@ -189,9 +190,10 @@ function templateEntryOf(
     );
   }
   const checked = forgeTemplateSchema.safeParse(found);
-  if (!checked.success) {
+  const unread = forgeTemplateKeyIssues(found);
+  if (!checked.success || unread.length > 0) {
     return {
-      refusals: checked.error.issues.map((issue) =>
+      refusals: [...unread, ...(checked.error?.issues ?? [])].map((issue) =>
         refusalAt(
           at,
           `the template "${ref.id}" of ${ref.file} is refused by Forge's template schema at ` +

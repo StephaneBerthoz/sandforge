@@ -48,6 +48,7 @@ import {
   forgeTemplateFieldsAsRead,
   forgeTemplateNamesNone,
   forgeTemplateObjectsSetAside,
+  forgeTemplateKeyIssues,
   forgeTemplateSchema,
   soqlRootIssueWords,
   soqlRootQuery,
@@ -1621,16 +1622,17 @@ export function readChoicesFile(
   } catch {
     return { refusal: [`${flag}: the file is not JSON`] };
   }
-  const issues = (error: z.ZodError): string[] =>
-    error.issues.map((issue) => {
+  const issues = (found: ReadonlyArray<Pick<z.core.$ZodIssue, 'path' | 'message'>>): string[] =>
+    found.map((issue) => {
       const at = issue.path.map(String).join('.');
       return `${flag}${at ? ` (${at})` : ''}: ${issue.message}`;
     });
   if (flag === '--template') {
     const checked = forgeTemplateSchema.safeParse(parsed);
-    return checked.success
+    const unread = forgeTemplateKeyIssues(parsed);
+    return checked.success && unread.length === 0
       ? { file: { kind: 'template', template: checked.data } }
-      : { refusal: issues(checked.error) };
+      : { refusal: issues([...unread, ...(checked.error?.issues ?? [])]) };
   }
   const checked = configFileSchema.safeParse(parsed);
   if (checked.success) {
@@ -1639,7 +1641,7 @@ export function readChoicesFile(
   }
   return {
     refusal: [
-      ...issues(checked.error),
+      ...issues(checked.error.issues),
       `${flag} takes ${[...CONFIG_FILE_KEYS, FORGE_ANONYMIZATION_CHOICES_KEY].join(', ')}; ` +
         'the other choices have flags of their own.',
     ],

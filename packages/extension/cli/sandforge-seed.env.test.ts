@@ -518,6 +518,30 @@ describe('--template-file', () => {
     expect(stderr.join('')).toContain('template: SFENV assets (1 object(s))');
   });
 
+  it('says the fields a file leaves blank, on its lines and in its summary, and seeds without them', async () => {
+    const { sent } = fakeOrg();
+    const file = join(dir, 'blank.json');
+    const given = templateJson();
+    (given.objects as Array<{ fieldRules: unknown[] }>)[0].fieldRules.push({
+      fieldApiName: 'SerialNumber',
+      ruleType: 'static',
+      config: {},
+    });
+    writeFileSync(file, JSON.stringify(given));
+
+    await main([
+      ...['node', 'sandforge-seed.ts', '--target', 'TGT', '--template-file', file],
+      ...['--locale', 'en_US', '--json'],
+    ]);
+
+    const line =
+      'Asset: SerialNumber left blank: a static rule with no staticValue sends nothing, and the ' +
+      'org gives the field its default value, if it has one';
+    expect(stderr.join('')).toContain(`  ${line}\n`);
+    expect((JSON.parse(stdout.join('')) as { notes: string[] }).notes).toEqual([line]);
+    expect(sent.flatMap((call) => call.records)[0]).not.toHaveProperty('SerialNumber');
+  });
+
   it('refuses a file the schema refuses, with each issue and where, before any org is reached', async () => {
     fakeOrg();
     vi.mocked(makeConn).mockClear();
@@ -540,6 +564,29 @@ describe('--template-file', () => {
     );
     expect(refusal).toMatch(/\n {2}name: /);
     expect(refusal).toMatch(/\n {2}objects\.0\.recordCount: /);
+  });
+
+  it('refuses a rule whose value is given under another key, naming the one it takes, before any org is reached', async () => {
+    fakeOrg();
+    vi.mocked(makeConn).mockClear();
+    const file = join(dir, 'misspelt.json');
+    const given = templateJson();
+    (given.objects as Array<Record<string, unknown>>)[0].fieldRules = [
+      { fieldApiName: 'Name', ruleType: 'static', config: { value: 'SFENV asset' } },
+    ];
+    writeFileSync(file, JSON.stringify(given));
+    const code = stubExit();
+
+    await expect(
+      main(['node', 'sandforge-seed.ts', '--target', 'TGT', '--template-file', file, '--dry-run']),
+    ).rejects.toThrow('exit 2');
+
+    expect(code()).toBe(2);
+    expect(makeConn).not.toHaveBeenCalled();
+    expect(stderr.join('')).toContain(
+      '\n  objects.0.fieldRules.0.config.value: Asset.Name: "value" is not a key of a static ' +
+        'rule’s config, which takes staticValue, maxLength. Write staticValue in its place.',
+    );
   });
 
   it('refuses a file that is not JSON, and one it cannot read', () => {

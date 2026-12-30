@@ -177,6 +177,35 @@ describe('a seed resource of a template file', () => {
     ]);
   });
 
+  it('refuses a template a key of which no run reads, naming the one that was meant', () => {
+    const [first] = saved().objects;
+    const file = exported(
+      saved({
+        objects: [
+          {
+            ...first!,
+            fieldRules: [
+              { fieldApiName: 'Name', ruleType: 'static', config: { value: 'x' } as never },
+            ],
+          },
+        ],
+        relations: [],
+      }),
+    );
+    const converted = seedRunOfResource(
+      'pool',
+      'accounts',
+      { kind: 'seed', template: { file } },
+      new Date(0),
+      dir,
+    );
+    expect('refusals' in converted && converted.refusals.map(refusalLine)).toEqual([
+      expect.stringMatching(
+        /^resources\.accounts\.template\.file: the template of accounts-and-contacts\.sandforge-seed\.json is refused by Seed's template schema at objects\.0\.fieldRules\.0\.config\.value: Account\.Name: "value" is not a key .*Write staticValue in its place\.$/,
+      ),
+    ]);
+  });
+
   it('fingerprints the rows a file holds, so a changed row replaces what the old one wrote', () => {
     /** What a resource of a file holding these rows writes, as its fingerprint reads it. */
     const written = (

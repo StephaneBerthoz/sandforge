@@ -525,13 +525,14 @@ export interface SeedTemplateImportRequest extends BaseMessage {
 
 /**
  * What an import did: the template saved, by its id and name, and whether it
- * replaced the saved template of the same id; or why the file was refused,
- * the first issues the schema found, each with where it is.
+ * replaced the saved template of the same id, with the fields the file leaves
+ * blank (`Contact.Title`); or why the file was refused, the first issues the
+ * schema found, each with where it is.
  */
 export interface SeedTemplateImportResponse extends BaseMessage {
   type: 'seed:template:import:response';
   payload:
-    | { success: true; id: string; name: string; replaced: boolean }
+    | { success: true; id: string; name: string; replaced: boolean; blankFields?: string[] }
     | { success: false; issues: string[] };
 }
 

@@ -55,6 +55,16 @@ describe('readTemplateFile', () => {
     expect(readTemplateFile('[]')).toEqual({ ok: false, reason: 'not_template', where: '' });
   });
 
+  it('refuses a key no clone reads, naming where it is', () => {
+    const misspelt = { ...TEMPLATE, config: { ...TEMPLATE.config, excludeObjects: ['Event'] } };
+
+    expect(readTemplateFile(JSON.stringify(misspelt))).toEqual({
+      ok: false,
+      reason: 'not_template',
+      where: 'config.excludeObjects',
+    });
+  });
+
   it('refuses a file larger than any template', () => {
     expect(readTemplateFile(' '.repeat(TEMPLATE_FILE_MAX_BYTES + 1))).toEqual({
       ok: false,

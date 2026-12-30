@@ -530,6 +530,18 @@ describe('a saved configuration on the command line', () => {
     });
   });
 
+  it('refuses a configuration a key of which no run reads, naming where and the one that was meant', () => {
+    const given = saved() as { objects: Array<Record<string, unknown>> };
+    given.objects[0]!['filter'] = "Name LIKE 'A%'";
+    given.objects[0]!['externalId'] = 'Ext_Id__c';
+    const read = readSavedConfig(JSON.stringify(given), { source: 'S', target: 'T' });
+    expect(read).toEqual({
+      refusal: expect.stringMatching(
+        /^is not a configuration a run takes: Account: "filter" is not a key of an object of a Sync configuration, .* Account: "externalId" is not a key .*Write externalIdField in its place\.$/,
+      ),
+    });
+  });
+
   it('keeps the anonymization a configuration says, which wins over the mode of the line', () => {
     const orgs = { source: 'S', target: 'T' };
     for (const anonymize of [true, false]) {

@@ -111,6 +111,25 @@ describe('SeedTemplateImport', () => {
       'Accounts and contacts',
     );
     expect(screen.getByTestId('seed-template-imported').textContent).toContain('replaced');
+    expect(screen.getByTestId('seed-template-imported').textContent).not.toContain('blank');
+  });
+
+  it('names the fields the file leaves blank, which the org gives their default', () => {
+    importing = {
+      ...importing,
+      data: {
+        success: true,
+        id: 'tpl-9',
+        name: 'Accounts and contacts',
+        replaced: false,
+        blankFields: ['Contact.Title', 'Contact.Phone'],
+      },
+    };
+    render(<SeedTemplateImport onImported={vi.fn()} />);
+    expect(screen.getByTestId('seed-template-imported').textContent).toContain(
+      'Left blank in the file: Contact.Title, Contact.Phone. The org gives each its default ' +
+        'value, if it has one.',
+    );
   });
 
   it('names where the host refused the file, and lists nothing new', () => {

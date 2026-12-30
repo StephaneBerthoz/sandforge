@@ -28,6 +28,7 @@ import {
   sanitizeSoqlObjectName,
   guardTierOf,
   recordWriteHeaders,
+  syncConfigKeyIssues,
   syncConfigNameRefused,
   orgDisplayName,
   anonymizationModeSettingOf,
@@ -1006,6 +1007,14 @@ export class SyncOpsHandler implements DomainHandler {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
     const parsed = validatePayload(syncConfigSavePayloadSchema, msg, 'sync:error', this.deps);
     if (!parsed) return;
+    // A file imported is held to its keys: the save drops one no run reads.
+    const unread = parsed.file === undefined ? [] : syncConfigKeyIssues(parsed.file);
+    if (unread.length > 0) {
+      const said = unread.map(({ message }) => message).join(' ');
+      const refusal = new Error(`${said} Nothing was saved.`);
+      sendHandlerError(this.deps, 'sync:config:save', 'sync:error', msg, refusal);
+      return;
+    }
     if (
       this.refusedFieldless(
         msg,

@@ -90,6 +90,7 @@ import {
   orgTypeOf,
   recordWriteHeaders,
   removalStepsBypassesOf,
+  syncConfigKeyIssues,
 } from '@sandforge/shared';
 import type { SyncRestoreObjectResult, SyncUndeleteObjectResult } from '@sandforge/shared';
 import {
@@ -1385,6 +1386,10 @@ export function readSavedConfig(
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return { refusal: 'is not a Sync configuration: it holds no object.' };
+  }
+  const unread = syncConfigKeyIssues(raw).map(({ message }) => message);
+  if (unread.length > 0) {
+    return { refusal: `is not a configuration a run takes: ${unread.join(' ')}` };
   }
   const parsed = syncExecutePayloadSchema.safeParse({
     config: { ...raw, sourceOrgId: orgs.source, targetOrgId: orgs.target },
