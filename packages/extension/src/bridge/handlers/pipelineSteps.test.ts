@@ -909,14 +909,14 @@ describe('registerPipelineSteps', () => {
       expect(deltaReadWords(objects, true)).toEqual([
         'the target sandbox was refreshed since the last run: every record of Account, Contact ' +
           'was read',
-        'the target holds none of its records: every record of Case was read',
+        'the target held none of its records: every record of Case was read',
         'its filter, fields, mapping, key or files changed since the last run: every record of Lead ' +
           'was read',
       ]);
       expect(deltaReadWords(objects, false)).toEqual([
         'the target sandbox was refreshed since the last run: every record of Account, Contact ' +
           'is read',
-        'the target holds none of its records: every record of Case is read',
+        'the target held none of its records: every record of Case is read',
         'its filter, fields, mapping, key or files changed since the last run: every record of Lead ' +
           'is read',
       ]);

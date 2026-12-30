@@ -3018,7 +3018,7 @@
         "removed": "Lecture complète (des copies déjà écrites ont été supprimées)",
         "related_only": "Lecture complète (seuls ses enregistrements liés sont lus, recherchés à chaque exécution)",
         "target_refreshed": "Lecture complète (la sandbox cible a été rafraîchie)",
-        "target_emptied": "Lecture complète (la cible ne contient aucun enregistrement de cet objet)",
+        "target_emptied": "Lecture complète (la cible ne contenait aucun enregistrement de cet objet)",
         "source_refreshed": "Lecture complète (la sandbox source a été rafraîchie)",
         "anonymization_changed": "Lecture complète (anonymisation activée ou désactivée, ou autre sel)",
         "anonymization_rule_changed": "Lecture complète (règles d'anonymisation mises à jour par SandForge)"
@@ -3028,7 +3028,7 @@
         "removed": "aussi : des copies déjà écrites ont été supprimées",
         "related_only": "aussi : seuls ses enregistrements liés sont lus, recherchés à chaque exécution",
         "target_refreshed": "aussi : la sandbox cible a été rafraîchie",
-        "target_emptied": "aussi : la cible ne contient aucun enregistrement de cet objet",
+        "target_emptied": "aussi : la cible ne contenait aucun enregistrement de cet objet",
         "source_refreshed": "aussi : la sandbox source a été rafraîchie",
         "anonymization_changed": "aussi : anonymisation activée ou désactivée, ou autre sel",
         "anonymization_rule_changed": "aussi : règles d'anonymisation mises à jour par SandForge"
@@ -3684,6 +3684,7 @@
       "personLookupsUnread": "Impossible de dire si des exécutions précédentes ont laissé des enregistrements sans le contact d'un compte personnel ({{why}}) : la prochaine exécution regarde de nouveau.",
       "owedUnsettled": "Les références à compléter que cette exécution a renseignées, trouvées renseignées ou trouvées disparues n'ont pas toutes pu être notées comme réglées ({{why}}) : la prochaine exécution les relit et les laisse telles quelles.",
       "watermarkUnsaved": "Le repère n'a pas pu être enregistré, donc la prochaine exécution lit à partir du précédent : {{why}}",
+      "emptiedUnkept": "La cible ne contenait aucun enregistrement de cet objet, et cela n'a pas pu être noté pour la prochaine exécution ({{why}}) : si cette exécution n'a pas écrit tous les enregistrements, lancez la prochaine fois la configuration en complet.",
       "ownWritesUnread": "L'heure à laquelle cette exécution a écrit ses enregistrements n'a pas pu être relue ({{why}}) : avec « Garder celui des deux modifié en dernier », la prochaine exécution peut prendre ces écritures pour des modifications faites dans la cible.",
       "rolesNotLookedUp": "Les rôles de contact que la plateforme a écrits avec les opportunités de l'exécution n'ont pas été cherchés, et ceux de la source ont été écrits tels que lus : une opportunité peut porter deux fois le rôle de son contact. {{why}}",
       "emailTasksNotLookedUp": "Les tâches que la plateforme a écrites pour les e-mails de l'exécution n'ont pas été cherchées, et celles de la source ont été écrites telles que lues : un e-mail peut avoir deux fois sa tâche. {{why}}",

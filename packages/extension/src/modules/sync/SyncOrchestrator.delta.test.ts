@@ -290,6 +290,7 @@ describe('SyncOrchestrator — delta runs', () => {
       load: (id) => (store.load(id) ? store.loadDelta(id) : null),
       record: (id, watermark) => store.recordWatermark(id, watermark),
       meetOrgs: (id, between, now) => store.deltaStore().meetOrgs?.(id, between, now),
+      markEmptied: (...marked) => store.deltaStore().markEmptied?.(...marked),
     };
   }
 
@@ -477,6 +478,140 @@ describe('SyncOrchestrator — delta runs', () => {
       orgs.targetSilent = true;
       const silent = await orchestrator().execute(config);
       expect(silent.objectResults[0].delta).toMatchObject({ read: 'delta' });
+    });
+
+    describe('and filled again part way', () => {
+      const config = deltaConfig();
+      const keysInTarget = () => [...orgs.target.values()].map((row) => row.Ext_Id__c).sort();
+      const EVERY_KEY = ['K-1', 'K-2', 'K-3'];
+
+      beforeEach(async () => {
+        await orchestrator().execute(config);
+        orgs.target.clear();
+      });
+
+      /** The run after a refill that did not end clean, and the one after it. */
+      async function theTwoAfter(): Promise<void> {
+        const dry = await orchestrator({ findInTarget: async () => new Map() }).simulate(config);
+        const second = await orchestrator().execute(config);
+        const third = await orchestrator().execute(config);
+
+        // It read from the watermark of before, and said success on what the refill left out.
+        expect(dry.objects[0].delta).toMatchObject({ read: 'full', reason: 'target_emptied' });
+        expect(second.objectResults[0].delta).toMatchObject({
+          read: 'full',
+          reason: 'target_emptied',
+          changed: 3,
+          recorded: '2026-10-13T09:00:00.000Z',
+        });
+        expect(keysInTarget()).toEqual(EVERY_KEY);
+        expect(third.objectResults[0].delta).toMatchObject({ read: 'delta' });
+      }
+
+      it('is read whole again after a run in which a record was refused', async () => {
+        orgs.refuseUpsert.add('K-1');
+        const first = await orchestrator().execute(config);
+        expect(first.status).toBe('partial');
+        expect(keysInTarget()).toEqual(['K-2', 'K-3']);
+        orgs.refuseUpsert.clear();
+
+        await theTwoAfter();
+      });
+
+      it('is read whole again after a run stopped once it had written a record', async () => {
+        const dataSync = orgs.dataSync();
+        const write = dataSync.write.bind(dataSync);
+        vi.spyOn(dataSync, 'write').mockImplementationOnce(async (object, records, ...rest) => {
+          await write(object, records.slice(2), ...rest);
+          throw new WriteCancelledError('Account', []);
+        });
+        const first = await orchestrator({ dataSync }).execute(config);
+        expect(first.cancelled).toBe(true);
+        expect(keysInTarget()).toEqual(['K-3']);
+
+        await theTwoAfter();
+      });
+
+      it('is read whole again after a run whose read a bound cut', async () => {
+        orgs.cutReads = true;
+        const querySource = async (...asked: Parameters<typeof orgs.querySource>) =>
+          (await orgs.querySource(...asked)).slice(1);
+        const first = await orchestrator({ querySource }).execute(config);
+        expect(first.objectResults[0].delta?.recorded).toBeUndefined();
+        expect(keysInTarget()).toEqual(['K-2', 'K-3']);
+        orgs.cutReads = false;
+
+        await theTwoAfter();
+      });
+
+      it('is read whole again after a run whose source gave no stamp', async () => {
+        orgs.noModstamp = true;
+        orgs.refuseUpsert.add('K-1');
+        const first = await orchestrator().execute(config);
+        expect(first.objectResults[0].delta).toMatchObject({
+          reason: 'no_modstamp',
+          otherReasons: ['target_emptied'],
+        });
+        orgs.noModstamp = false;
+        orgs.refuseUpsert.clear();
+
+        await theTwoAfter();
+      });
+
+      it('is read whole again once the configuration, changed for that run, is back as it was', async () => {
+        const changed = deltaConfig({ objects: [accountObject({ excludedFields: ['Type'] })] });
+        store.save(changed);
+        orgs.refuseUpsert.add('K-1');
+        const first = await orchestrator().execute(changed);
+        expect(first.objectResults[0].delta).toMatchObject({ reason: 'scope_changed' });
+        store.save(config);
+        orgs.refuseUpsert.clear();
+
+        await theTwoAfter();
+      });
+
+      it('is not kept as emptied by a dry run: filled since by someone else, it is read from its watermark', async () => {
+        const dry = await orchestrator({ findInTarget: async () => new Map() }).simulate(config);
+        expect(dry.objects[0].delta).toMatchObject({ reason: 'target_emptied' });
+        orgs.target.set('001T9', { Id: '001T9', Ext_Id__c: 'K-1', Name: 'Acme' });
+
+        const run = await orchestrator().execute(config);
+        expect(run.objectResults[0].delta).toMatchObject({ read: 'delta' });
+      });
+
+      it('says that it could not be kept as emptied, and how to have it read whole', async () => {
+        orgs.refuseUpsert.add('K-1');
+        const refusing: SyncDeltaStore = {
+          ...deltaStore(),
+          markEmptied: () => {
+            throw new Error('ENOSPC: no space left on device, write');
+          },
+        };
+
+        const run = await orchestrator({ deltaStore: refusing }).execute(config);
+
+        expect(run.objectResults[0].errors).toContain(
+          'The target held no record of this object, which could not be kept for the next run ' +
+            '(ENOSPC: no space left on device, write): unless this run wrote every record, run ' +
+            'the configuration in full the next time.',
+        );
+      });
+    });
+
+    it('is told before the first write: records the org makes under another object do not hide it', async () => {
+      const contact = accountObject({ objectApiName: 'Contact', insertOrder: 1 });
+      const config = deltaConfig({ objects: [accountObject(), contact] });
+      store.save(config);
+      await orchestrator().execute(config);
+      orgs.target.clear();
+
+      // An account written makes a contact of its own, as a flow or a person account does.
+      const run = await orchestrator().execute(config);
+
+      expect(run.objectResults.map(({ delta }) => delta?.reason)).toEqual([
+        'target_emptied',
+        'target_emptied',
+      ]);
     });
   });
 

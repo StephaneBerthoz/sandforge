@@ -118,6 +118,15 @@ describe('what a configuration keeps between two orgs, under other aliases of th
     expect(store.deltaStore(RUN).load('cfg-1')).not.toHaveProperty('state.awaitedNames');
   });
 
+  it('keeps an object found emptied in the target, whichever alias the run that found it used', () => {
+    store.deltaStore(RUN).record('cfg-1', watermark(RUN));
+
+    const emptiedAt = '2026-10-15T08:00:00.000Z';
+    store.deltaStore(RENAMED).markEmptied?.('cfg-1', names(RENAMED), ['Account'], emptiedAt);
+
+    expect(marksOf(RUN)).toEqual([{ ...watermark(RUN), ...IDS, emptiedAt }]);
+  });
+
   it('hands it the files copied between its orgs, and none a second time', () => {
     store.fileStore(RUN).record('cfg-1', copied(RUN, 1));
     store.fileStore(RENAMED).record('cfg-1', copied(RENAMED, 2));

@@ -91,6 +91,13 @@ export const syncWatermarkSchema = z.object({
    */
   removedAt: z.iso.datetime().optional(),
   /**
+   * When a run found the target without any record of the object, before it
+   * wrote one: the next run reads it whole too, until one ends clean and
+   * records over it. Asked of the target alone, a refill cut short left it
+   * holding some, and the next run read from the watermark of before.
+   */
+  emptiedAt: z.iso.datetime().optional(),
+  /**
    * When a sandbox refresh was noticed to have replaced the target: the org
    * that answers now holds none of what the runs wrote, so the next run reads
    * the object whole. The watermark stays for what the source deleted since: a
@@ -228,6 +235,13 @@ export interface SyncDeltaStore {
     configId: string,
     orgs: Pick<SyncWatermark, 'sourceOrgId' | 'targetOrgId'>,
     now: OrganizationIds,
+  ): void;
+  /** Mark the watermarks of the objects a run found the target without any record of. */
+  markEmptied?(
+    configId: string,
+    orgs: Pick<SyncWatermark, 'sourceOrgId' | 'targetOrgId'>,
+    objects: readonly string[],
+    at: string,
   ): void;
   /** The texts of an object that runs left out were written, by a run that keeps no watermark. */
   settleTexts?(
@@ -427,6 +441,7 @@ export function planObjectRead(
     reasons.push(sameSalt ? 'anonymization_rule_changed' : 'anonymization_changed');
   }
   if (entry.removedAt !== undefined) reasons.push('removed');
+  if (entry.emptiedAt !== undefined) reasons.push('target_emptied');
   reasons.push(...related);
   const [reason, ...otherReasons] = reasons;
   if (reason !== undefined) {
@@ -456,6 +471,24 @@ export function planObjectRead(
     ...(entry.textsOwed !== undefined ? { textsOwed: entry.textsOwed } : {}),
     ...(entry.fields !== undefined ? { fields: entry.fields } : {}),
   };
+}
+
+/** The reasons a watermark keeps until a clean run records over it, however the configuration changes. */
+const KEPT_REASONS: ReadonlySet<SyncFullReadReason> = new Set([
+  'target_refreshed',
+  'removed',
+  'target_emptied',
+]);
+
+/**
+ * Whether the target is worth asking if it still holds a record of an object
+ * planned so: it has a watermark, which a later run may read from, and
+ * nothing kept on it has the object read whole until a run ends clean.
+ */
+export function emptiedUntold(plan: ObjectReadPlan): boolean {
+  if (plan.read === 'delta') return true;
+  const reasons = [plan.reason, ...(plan.otherReasons ?? [])];
+  return plan.had !== undefined && !reasons.some((reason) => KEPT_REASONS.has(reason));
 }
 
 /**

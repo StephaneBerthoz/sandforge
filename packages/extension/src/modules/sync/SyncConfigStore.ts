@@ -123,6 +123,8 @@ export class SyncConfigStore {
         this.recordWatermark(configId, withIdsOf(watermark, ids), before),
       awaitNames: (configId, awaited) => this.awaitNames(configId, withIdsOf(awaited, ids), before),
       meetOrgs: (configId, orgs, now) => this.meetOrgs(configId, orgs, now),
+      markEmptied: (configId, orgs, objects, at) =>
+        this.markEmptied(configId, { ...withIdsOf(orgs, ids), ...before }, objects, at),
       settleTexts: (configId, orgs, objectApiName) =>
         this.settleTexts(configId, { ...withIdsOf(orgs, ids), ...before }, objectApiName),
     };
@@ -507,6 +509,23 @@ export class SyncConfigStore {
       this.keepDelta(id, state);
     }
     return marked;
+  }
+
+  /**
+   * Have the runs of `objects` read them whole until one ends clean: a run
+   * found the target without any record of them. An object without a watermark
+   * is read whole anyway.
+   */
+  private markEmptied(id: string, orgs: RunOrgs, objects: readonly string[], at: string): void {
+    const current = this.loadDelta(id);
+    if (current.kind !== 'stored') return;
+    const isFound = (entry: SyncWatermark): boolean =>
+      objects.includes(entry.objectApiName) && betweenSameOrgs(entry, orgs);
+    if (!current.state.entries.some(isFound)) return;
+    const entries = current.state.entries.map((entry) =>
+      isFound(entry) ? { ...entry, emptiedAt: at } : entry,
+    );
+    this.keepDelta(id, { ...current.state, entries });
   }
 
   /**

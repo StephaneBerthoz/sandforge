@@ -3018,7 +3018,7 @@
         "removed": "Vollständig gelesen (ein Entfernen hat geschriebene Kopien gelöscht)",
         "related_only": "Vollständig gelesen (nur seine verknüpften Datensätze werden gelesen, bei jedem Lauf neu gesucht)",
         "target_refreshed": "Vollständig gelesen (die Ziel-Sandbox wurde aktualisiert)",
-        "target_emptied": "Vollständig gelesen (das Ziel enthält keinen Datensatz dieses Objekts)",
+        "target_emptied": "Vollständig gelesen (das Ziel enthielt keinen Datensatz dieses Objekts)",
         "source_refreshed": "Vollständig gelesen (die Quell-Sandbox wurde aktualisiert)",
         "anonymization_changed": "Vollständig gelesen (Anonymisierung ein- oder ausgeschaltet oder anderes Salt)",
         "anonymization_rule_changed": "Vollständig gelesen (Anonymisierungsregeln von SandForge aktualisiert)"
@@ -3028,7 +3028,7 @@
         "removed": "außerdem: ein Entfernen hat geschriebene Kopien gelöscht",
         "related_only": "außerdem: nur seine verknüpften Datensätze werden gelesen, bei jedem Lauf neu gesucht",
         "target_refreshed": "außerdem: die Ziel-Sandbox wurde aktualisiert",
-        "target_emptied": "außerdem: das Ziel enthält keinen Datensatz dieses Objekts",
+        "target_emptied": "außerdem: das Ziel enthielt keinen Datensatz dieses Objekts",
         "source_refreshed": "außerdem: die Quell-Sandbox wurde aktualisiert",
         "anonymization_changed": "außerdem: Anonymisierung ein- oder ausgeschaltet oder anderes Salt",
         "anonymization_rule_changed": "außerdem: Anonymisierungsregeln von SandForge aktualisiert"
@@ -3684,6 +3684,7 @@
       "personLookupsUnread": "Ob frühere Läufe Datensätze ohne den Kontakt eines Personenaccounts gelassen haben, ließ sich nicht feststellen ({{why}}): Der nächste Lauf sieht erneut nach.",
       "owedUnsettled": "Die offenen Nachschlagefelder, die dieser Lauf gesetzt, bereits gesetzt oder nicht mehr vorgefunden hat, konnten nicht alle als erledigt festgehalten werden ({{why}}): Der nächste Lauf liest sie erneut und lässt sie, wie sie sind.",
       "watermarkUnsaved": "Das Wasserzeichen konnte nicht gespeichert werden, daher liest der nächste Lauf ab dem vorherigen: {{why}}",
+      "emptiedUnkept": "Das Ziel enthielt keinen Datensatz dieses Objekts, was für den nächsten Lauf nicht festgehalten werden konnte ({{why}}): Hat dieser Lauf nicht alle Datensätze geschrieben, führen Sie die Konfiguration beim nächsten Mal vollständig aus.",
       "ownWritesUnread": "Wann dieser Lauf seine Datensätze geschrieben hat, konnte nicht zurückgelesen werden ({{why}}): Bei „Den zuletzt geänderten der beiden behalten“ hält der nächste Lauf diese Schreibvorgänge möglicherweise für Änderungen im Ziel.",
       "rolesNotLookedUp": "Die Kontaktrollen, die die Plattform mit den Opportunities des Laufs geschrieben hat, wurden nicht gesucht und daher wie gelesen geschrieben: Eine Opportunity enthält die Rolle ihres Kontakts möglicherweise doppelt. {{why}}",
       "emailTasksNotLookedUp": "Die Aufgaben, die die Plattform für die E-Mails des Laufs geschrieben hat, wurden nicht gesucht und daher wie gelesen geschrieben: Eine E-Mail hat ihre Aufgabe möglicherweise doppelt. {{why}}",

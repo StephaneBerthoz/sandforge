@@ -3018,7 +3018,7 @@
         "removed": "Lectura completa (se eliminaron copias que había escrito)",
         "related_only": "Lectura completa (solo se leen sus registros relacionados, buscados en cada ejecución)",
         "target_refreshed": "Lectura completa (el sandbox de destino se actualizó)",
-        "target_emptied": "Lectura completa (el destino no contiene ningún registro de este objeto)",
+        "target_emptied": "Lectura completa (el destino no contenía ningún registro de este objeto)",
         "source_refreshed": "Lectura completa (el sandbox de origen se actualizó)",
         "anonymization_changed": "Lectura completa (anonimización activada o desactivada, u otra sal)",
         "anonymization_rule_changed": "Lectura completa (reglas de anonimización actualizadas por SandForge)"
@@ -3028,7 +3028,7 @@
         "removed": "también: se eliminaron copias que había escrito",
         "related_only": "también: solo se leen sus registros relacionados, buscados en cada ejecución",
         "target_refreshed": "también: el sandbox de destino se actualizó",
-        "target_emptied": "también: el destino no contiene ningún registro de este objeto",
+        "target_emptied": "también: el destino no contenía ningún registro de este objeto",
         "source_refreshed": "también: el sandbox de origen se actualizó",
         "anonymization_changed": "también: anonimización activada o desactivada, u otra sal",
         "anonymization_rule_changed": "también: reglas de anonimización actualizadas por SandForge"
@@ -3684,6 +3684,7 @@
       "personLookupsUnread": "No se pudo saber si las ejecuciones anteriores dejaron registros sin el contacto de una cuenta personal ({{why}}): la próxima ejecución vuelve a mirar.",
       "owedUnsettled": "No se pudo guardar que estaban resueltos todos los campos de búsqueda pendientes que esta ejecución rellenó, encontró rellenos o ya no encontró ({{why}}): la próxima ejecución los lee de nuevo y los deja como están.",
       "watermarkUnsaved": "No se pudo guardar la marca, así que la próxima ejecución lee desde la anterior: {{why}}",
+      "emptiedUnkept": "El destino no contenía ningún registro de este objeto, y no se pudo dejar constancia de ello para la próxima ejecución ({{why}}): si esta ejecución no escribió todos los registros, ejecute la configuración completa la próxima vez.",
       "ownWritesUnread": "No se pudo volver a leer cuándo escribió sus registros esta ejecución ({{why}}): con «Conservar el de los dos modificado por última vez», la próxima ejecución puede tomar estas escrituras por cambios hechos en el destino.",
       "rolesNotLookedUp": "No se buscaron las funciones de contacto que la plataforma escribió con las oportunidades de la ejecución, así que se escribieron tal como se leyeron: una oportunidad puede tener dos veces la función de su contacto. {{why}}",
       "emailTasksNotLookedUp": "No se buscaron las tareas que la plataforma escribió para los correos de la ejecución, así que se escribieron tal como se leyeron: un correo puede tener su tarea dos veces. {{why}}",

@@ -357,9 +357,9 @@ export interface SyncFilesStorage {
  *   for the object, so the copies its watermark counted on are gone;
  * - `target_refreshed`: a sandbox refresh replaced the target since its
  *   watermark was recorded, so nothing the runs wrote is there;
- * - `target_emptied`: the target holds no record of the object, emptied
+ * - `target_emptied`: the target held no record of the object, emptied
  *   since or never written: a delta read would leave out every record the
- *   source has not changed since;
+ *   source has not changed since. Kept until a run of it ends clean;
  * - `related_only`: the object is read for the records related to the others'
  *   (`SyncObjectConfig.relatedOnly`), and one becomes related without being
  *   edited: every run reads them all;

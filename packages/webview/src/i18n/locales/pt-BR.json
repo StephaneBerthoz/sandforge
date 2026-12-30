@@ -3018,7 +3018,7 @@
         "removed": "Leitura completa (uma remoção excluiu cópias já gravadas)",
         "related_only": "Leitura completa (apenas seus registros relacionados são lidos, procurados a cada execução)",
         "target_refreshed": "Leitura completa (a sandbox de destino foi atualizada)",
-        "target_emptied": "Leitura completa (o destino não contém nenhum registro deste objeto)",
+        "target_emptied": "Leitura completa (o destino não continha nenhum registro deste objeto)",
         "source_refreshed": "Leitura completa (a sandbox de origem foi atualizada)",
         "anonymization_changed": "Leitura completa (anonimização ligada ou desligada, ou outro salt)",
         "anonymization_rule_changed": "Leitura completa (regras de anonimização atualizadas pelo SandForge)"
@@ -3028,7 +3028,7 @@
         "removed": "também: uma remoção excluiu cópias já gravadas",
         "related_only": "também: apenas seus registros relacionados são lidos, procurados a cada execução",
         "target_refreshed": "também: a sandbox de destino foi atualizada",
-        "target_emptied": "também: o destino não contém nenhum registro deste objeto",
+        "target_emptied": "também: o destino não continha nenhum registro deste objeto",
         "source_refreshed": "também: a sandbox de origem foi atualizada",
         "anonymization_changed": "também: anonimização ligada ou desligada, ou outro salt",
         "anonymization_rule_changed": "também: regras de anonimização atualizadas pelo SandForge"
@@ -3684,6 +3684,7 @@
       "personLookupsUnread": "Não foi possível saber se execuções anteriores deixaram registros sem o contato de uma conta pessoal ({{why}}): a próxima execução verifica de novo.",
       "owedUnsettled": "Não foi possível guardar como resolvidas todas as referências pendentes que esta execução preencheu, encontrou preenchidas ou não encontrou mais ({{why}}): a próxima execução as lê de novo e as deixa como estão.",
       "watermarkUnsaved": "Não foi possível salvar a marca, então a próxima execução lê a partir da anterior: {{why}}",
+      "emptiedUnkept": "O destino não continha nenhum registro deste objeto, e não foi possível guardar isso para a próxima execução ({{why}}): se esta execução não gravou todos os registros, execute a configuração por completo na próxima vez.",
       "ownWritesUnread": "Não foi possível reler em que momento esta execução gravou seus registros ({{why}}): com \"Manter o dos dois alterado por último\", a próxima execução pode tomar essas gravações por alterações feitas no destino.",
       "rolesNotLookedUp": "Os papéis de contato que a plataforma gravou com as oportunidades da execução não foram procurados, então foram gravados como lidos: uma oportunidade pode ter duas vezes o papel do seu contato. {{why}}",
       "emailTasksNotLookedUp": "As tarefas que a plataforma gravou para os e-mails da execução não foram procuradas, então foram gravadas como lidas: um e-mail pode ter sua tarefa duas vezes. {{why}}",

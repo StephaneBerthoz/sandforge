@@ -269,6 +269,37 @@ describe('SyncConfigStore', () => {
     });
   });
 
+  describe('the objects a run found emptied in the target', () => {
+    const orgs = { sourceOrgId: 'src-org', targetOrgId: 'tgt-org' };
+    const AT = '2026-10-14T08:00:00.000Z';
+    const entries = () => {
+      const load = store.loadDelta('cfg-1');
+      return load.kind === 'stored' ? load.state.entries : [];
+    };
+
+    it('are marked on their watermark between these orgs, until a run records over it', () => {
+      store.recordWatermark('cfg-1', watermark());
+      store.recordWatermark('cfg-1', watermark({ objectApiName: 'Contact' }));
+      store.recordWatermark('cfg-1', watermark({ targetOrgId: 'other-org' }));
+
+      store.deltaStore().markEmptied?.('cfg-1', orgs, ['Account', 'Case'], AT);
+
+      expect(entries()).toEqual([
+        watermark({ emptiedAt: AT }),
+        watermark({ objectApiName: 'Contact' }),
+        watermark({ targetOrgId: 'other-org' }),
+      ]);
+      store.recordWatermark('cfg-1', watermark());
+      expect(entries()).toContainEqual(watermark());
+      expect(entries()).not.toContainEqual(watermark({ emptiedAt: AT }));
+    });
+
+    it('change nothing of a configuration that keeps no watermark', () => {
+      store.deltaStore().markEmptied?.('cfg-1', orgs, ['Account'], AT);
+      expect(store.loadDelta('cfg-1').kind).toBe('none');
+    });
+  });
+
   describe('where a run keeps its watermarks and copied files', () => {
     it('keeps them beside a saved configuration, read back by the next run', () => {
       store.save(createSyncConfig());

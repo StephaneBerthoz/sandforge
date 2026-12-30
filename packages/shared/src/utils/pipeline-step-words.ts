@@ -501,7 +501,7 @@ const STEP_WORDINGS: readonly Wording[] = [
     'sync.delta.full.target_refreshed',
     'the target sandbox was refreshed since the last run',
   ),
-  wording('sync.delta.full.target_emptied', 'the target holds none of its records'),
+  wording('sync.delta.full.target_emptied', 'the target held none of its records'),
   wording(
     'sync.delta.full.source_refreshed',
     'the source sandbox was refreshed since the last run',

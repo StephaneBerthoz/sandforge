@@ -115,12 +115,12 @@ describe('SyncDeltaLine', () => {
 
   it('says a full read of an object whose target table was emptied since the last run', () => {
     expect(lineText(outcome({ read: 'full', reason: 'target_emptied' }))).toMatch(
-      /^Full read \(the target holds no record of this object\) · 3 changed/,
+      /^Full read \(the target held no record of this object\) · 3 changed/,
     );
     cleanup();
     expect(
       lineText(outcome({ read: 'full', reason: 'no_modstamp', otherReasons: ['target_emptied'] })),
-    ).toContain('also: the target holds no record of this object');
+    ).toContain('also: the target held no record of this object');
   });
 
   it.each<[Partial<SyncDeltaOutcome>, RegExp]>([

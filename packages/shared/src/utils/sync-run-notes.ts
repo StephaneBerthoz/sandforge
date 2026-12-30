@@ -57,6 +57,11 @@ export const RUN_SENTENCES: readonly Wording[] = [
     'The watermark could not be saved, so the next run reads from the previous one: {{why}}',
   ),
   wording(
+    'syncNotes.run.emptiedUnkept',
+    'The target held no record of this object, which could not be kept for the next run ' +
+      '({{why}}): unless this run wrote every record, run the configuration in full the next time.',
+  ),
+  wording(
     'syncNotes.run.ownWritesUnread',
     'When this run wrote its records could not be read back ({{why}}): under newest wins, the ' +
       'next run may take these writes for edits made in the target.',

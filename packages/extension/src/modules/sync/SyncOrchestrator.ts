@@ -281,6 +281,7 @@ import {
   deltaOutcomeOf,
   fieldsKept,
   planObjectRead,
+  emptiedUntold,
   wholeWhereEmptied,
   sourceReadWhere,
   tallyDeletions,
@@ -2296,6 +2297,9 @@ export class SyncOrchestrator {
         amendErrors(name, RUN_NOTES.ownWritesUnread(unread));
       }
     };
+    // Before the first write: what the run makes of one object, a contact
+    // with its person account, would have another look as if it held some.
+    const emptiedUnkept = await this.keepEmptied(config, sortedObjects, deltaLoad);
     const links = linksBegunWith(earlier);
     if (earlier.persons?.length) this.deps.creations?.copies?.(CONTACT, earlier.persons);
     const recordTypes = this.recordTypesOnce();
@@ -2447,6 +2451,9 @@ export class SyncOrchestrator {
       if (earlier.unread !== undefined && !earlierSaid) {
         earlierSaid = true;
         said.push(RUN_NOTES.earlierRunsUnread(earlier.unread));
+      }
+      if (emptiedUnkept?.objects.delete(result.objectApiName)) {
+        said.push(RUN_NOTES.emptiedUnkept(emptiedUnkept.why));
       }
       if (failure !== undefined && !unkeptSaid) {
         unkeptSaid = true;
@@ -4186,14 +4193,54 @@ export class SyncOrchestrator {
     load: DeltaRun,
   ): Promise<ObjectReadPlan> {
     const plan = this.storedPlanOf(config, objectConfig, load);
+    if (plan.read !== 'delta') return plan;
+    return (await this.foundEmptied(objectConfig, plan, load)) ? wholeWhereEmptied(plan) : plan;
+  }
+
+  /** Whether the target holds no record of an object an upsert would write, asked once. */
+  private foundEmptied(
+    { objectApiName, operation }: SyncObjectConfig,
+    plan: ObjectReadPlan,
+    load: DeltaRun,
+  ): Promise<boolean> {
     const { deltaReads } = this.deps;
-    if (plan.read !== 'delta' || objectConfig.operation !== 'upsert' || !deltaReads) return plan;
-    const { objectApiName } = objectConfig;
+    if (operation !== 'upsert' || !deltaReads || !emptiedUntold(plan))
+      return Promise.resolve(false);
     const asked =
       load.emptied.get(objectApiName) ??
       Promise.resolve(deltaReads.targetHoldsNone?.(objectApiName) ?? false).catch(() => false);
     load.emptied.set(objectApiName, asked);
-    return (await asked) ? wholeWhereEmptied(plan) : plan;
+    return asked;
+  }
+
+  /**
+   * Keep, for the runs after this one, the objects the target holds no record
+   * of as this one begins to write: it may end before it wrote them all.
+   *
+   * @returns Those that could not be kept so, and why; undefined for none.
+   */
+  private async keepEmptied(
+    config: SyncConfig,
+    objects: readonly SyncObjectConfig[],
+    load: DeltaRun | undefined,
+  ): Promise<{ objects: Set<string>; why: string } | undefined> {
+    if (load?.stored?.kind !== 'stored') return undefined;
+    const emptied: string[] = [];
+    for (const object of objects) {
+      if (this.deps.signal?.aborted) return undefined;
+      const plan = this.storedPlanOf(config, object, load);
+      if (await this.foundEmptied(object, plan, load)) emptied.push(object.objectApiName);
+    }
+    if (emptied.length === 0) return undefined;
+    try {
+      this.deps.deltaStore?.markEmptied?.(config.id, config, emptied, new Date().toISOString());
+      return undefined;
+    } catch (err: unknown) {
+      return {
+        objects: new Set(emptied),
+        why: err instanceof Error ? err.message : String(err),
+      };
+    }
   }
 
   /**

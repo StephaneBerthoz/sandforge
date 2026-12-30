@@ -235,6 +235,29 @@ describe('planObjectRead', () => {
     expect(plan).toMatchObject({ read: 'full', reason: 'removed' });
   });
 
+  it('reads whole an object found emptied in the target, until a run records over the mark', () => {
+    const emptiedAt = '2026-10-14T08:00:00.000Z';
+    const planOf = (over: Partial<SyncWatermark>, where?: string) =>
+      planObjectRead(CONFIG, account(where !== undefined ? { where } : {}), {
+        kind: 'stored',
+        state: { version: 1, entries: [{ ...watermark(), ...over }] },
+      });
+
+    const plan = planOf({ emptiedAt });
+
+    expect(plan).toMatchObject({ read: 'full', reason: 'target_emptied' });
+    // What the source deleted since is still looked for from the watermark.
+    expect(deletionsFrom(plan)).toBe(deletionsFrom(planOf({})));
+    expect(planOf({ emptiedAt }, "Type = 'B'")).toMatchObject({
+      reason: 'scope_changed',
+      otherReasons: ['target_emptied'],
+    });
+    expect(readDeltaState({ version: 1, entries: [{ ...watermark(), emptiedAt }] })).toMatchObject({
+      kind: 'stored',
+      state: { entries: [{ emptiedAt }] },
+    });
+  });
+
   it('reads whole an object whose target a sandbox refresh replaced, whatever else changed since', () => {
     const refreshed = {
       kind: 'stored' as const,
