@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noFieldClassified } from '../src/test/noFieldClassified.js';
 
 // What the org runs as a masking writes its records: nothing.
 vi.mock('../src/modules/forge/TargetAutomationReader.js', async (importOriginal) => ({
@@ -110,7 +111,7 @@ describe('sandforge-dataops over emails', () => {
     emails = new SlicedOrg([email(1, SENT), email(2, SENT)], { objectApiName: 'EmailMessage' });
     vi.mocked(getJsforceConnection).mockResolvedValue(
       Object.assign(asOneOrg([emails]), {
-        tooling: { query: async () => ({ done: true, records: [] }) },
+        tooling: { query: async (soql: string) => noFieldClassified(soql) },
       }) as never,
     );
   });

@@ -13,6 +13,7 @@ import { hostname, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noFieldClassified } from '../src/test/noFieldClassified.js';
 
 // What the org runs as a masking writes its records: nothing.
 vi.mock('../src/modules/forge/TargetAutomationReader.js', async (importOriginal) => ({
@@ -139,7 +140,7 @@ describe('sandforge-dataops with several maskings stopped on one org', () => {
         (/ FROM Lead\b/.test(soql) ? ofLeads : ofContacts).query(soql, options),
       describe: (name: string) => (name === 'Lead' ? ofLeads : ofContacts).describe(name),
       sobject: (name: string) => (name === 'Lead' ? ofLeads : ofContacts).sobject(name),
-      tooling: { query: async () => ({ done: true, records: [] }) },
+      tooling: { query: async (soql: string) => noFieldClassified(soql) },
     } as never);
   });
 

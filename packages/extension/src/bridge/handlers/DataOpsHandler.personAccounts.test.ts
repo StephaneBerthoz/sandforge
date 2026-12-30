@@ -14,6 +14,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
+import { noFieldClassified } from '../../test/noFieldClassified.js';
 
 // What the org runs as a masking or a restore writes its records: nothing,
 // as an org without flows or triggers on them answers. The gate reads it
@@ -280,7 +281,7 @@ function orgOf(rows: Array<Record<string, unknown>>, described: readonly FakeFie
     sobject: vi.fn(() => ({ update, upsert })),
     soap: { undelete: vi.fn(async () => []) },
     // An org whose Setup classifies no field.
-    tooling: { query: vi.fn(async () => ({ done: true, records: [] })) },
+    tooling: { query: vi.fn(async (soql: string) => noFieldClassified(soql)) },
   };
   vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
   return { update, upsert };

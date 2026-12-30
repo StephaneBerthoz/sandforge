@@ -25,6 +25,7 @@ import {
   rowOf,
   type NumberField,
 } from '../../test/numberFields.js';
+import { noFieldClassified } from '../../test/noFieldClassified.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -76,7 +77,7 @@ describe("a masking of a person's numbers held as numbers", () => {
     });
     vi.mocked(getJsforceConnection).mockResolvedValue({
       ...org.connection,
-      tooling: { query: async () => ({ done: true, records: [] }) },
+      tooling: { query: async (soql: string) => noFieldClassified(soql) },
     } as never);
   }
 

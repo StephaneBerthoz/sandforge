@@ -21,6 +21,7 @@ import {
   keptByEarlierVersion,
   stoppingPointOf,
 } from '../../test/keptMaskings.js';
+import { fieldsClassified } from '../../test/noFieldClassified.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -82,14 +83,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
         return describe();
       },
       tooling: {
-        query: async () => ({
-          done: true,
-          records: [...classified].map((QualifiedApiName) => ({
-            EntityDefinition: { QualifiedApiName: 'Contact' },
-            QualifiedApiName,
-            ComplianceGroup: 'PII',
-          })),
-        }),
+        query: async (soql: string) => fieldsClassified(soql, { Contact: [...classified] }),
       },
     } as never);
   }

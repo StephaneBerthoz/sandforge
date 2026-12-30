@@ -15,6 +15,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { SlicedOrg, type SlicedOrgOptions, type SlicedRow } from '../../test/slicedOrg.js';
+import { noFieldClassified } from '../../test/noFieldClassified.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -72,7 +73,7 @@ describe('a masking of a field the org holds unique', () => {
     // What the org says of its day is read live, as jsforce's is.
     vi.mocked(getJsforceConnection).mockResolvedValue(
       Object.defineProperty(
-        { ...org.connection, tooling: { query: async () => ({ done: true, records: [] }) } },
+        { ...org.connection, tooling: { query: async (soql: string) => noFieldClassified(soql) } },
         'limitInfo',
         { get: () => org.limitInfo },
       ) as never,

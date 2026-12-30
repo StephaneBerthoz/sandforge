@@ -40,6 +40,7 @@ import { logger } from '../../logger.js';
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import type { LiveOperation } from '../../modules/monitor/LiveOperationTracker.js';
 import { MAX_DISCOVERIES } from '../../modules/forge/ForgeStops.js';
+import { noFieldClassified } from '../../test/noFieldClassified.js';
 
 vi.mock('../../logger.js', () => ({
   logger: {
@@ -5702,7 +5703,7 @@ describe('ForgeHandler', () => {
         async (orgId: string) =>
           ({
             query: async () => ({ records: [{ PermissionsViewAllData: orgId === 'tgt' }] }),
-            tooling: { query: async () => ({ done: true, records: [] }) },
+            tooling: { query: async (soql: string) => noFieldClassified(soql) },
           }) as never,
       );
     }

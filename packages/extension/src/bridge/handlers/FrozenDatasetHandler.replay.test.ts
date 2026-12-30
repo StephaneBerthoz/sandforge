@@ -50,6 +50,7 @@ import type {
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import { FrozenDatasetHandler } from './FrozenDatasetHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
+import { fieldsClassified } from '../../test/noFieldClassified.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -210,19 +211,7 @@ function connectionOf(
         ) {
           throw orgError('INSUFFICIENT_ACCESS', 'insufficient access rights on object id');
         }
-        const records = /FROM FieldDefinition/.test(soql)
-          ? Object.entries(world.classified ?? {}).flatMap(([object, fields]) =>
-              soql.includes(`'${object}'`)
-                ? fields.map((field) => ({
-                    EntityDefinition: { QualifiedApiName: object },
-                    QualifiedApiName: field,
-                    ComplianceGroup: 'GDPR',
-                    IsFieldHistoryTracked: false,
-                  }))
-                : [],
-            )
-          : [];
-        return { totalSize: records.length, done: true, records };
+        return fieldsClassified(soql, world.classified ?? {}, 'GDPR');
       },
       queryMore: async () => ({ totalSize: 0, done: true, records: [] }),
       describeGlobal: async () => ({ sobjects: [] }),

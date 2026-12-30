@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { noFieldClassified } from '../src/test/noFieldClassified.js';
 
 // What the org runs as a masking or a restore writes its records: nothing,
 // as an org without flows or triggers on them answers. The gate reads it
@@ -182,7 +183,7 @@ describe('sandforge-dataops in slices', () => {
     stderr = '';
     process.exitCode = undefined;
     // It classifies no field in Setup.
-    const tooling = { query: async () => ({ done: true, records: [] }) };
+    const tooling = { query: async (soql: string) => noFieldClassified(soql) };
     vi.mocked(getJsforceConnection).mockResolvedValue(
       Object.assign(org.connection, { tooling }) as never,
     );

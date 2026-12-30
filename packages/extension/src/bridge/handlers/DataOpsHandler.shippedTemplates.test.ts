@@ -16,6 +16,7 @@ import {
   MaskingCheckpointStore,
   maskingFingerprint,
 } from '../../modules/dataops/MaskingCheckpointStore.js';
+import { noFieldClassified } from '../../test/noFieldClassified.js';
 
 // What the org runs as a masking or a restore writes its records: nothing,
 // as an org without flows or triggers on them answers. The gate reads it
@@ -386,7 +387,7 @@ function fakeOrg() {
       ),
     })),
     // An org whose Setup classifies no field.
-    tooling: { query: vi.fn(async () => ({ done: true, records: [] })) },
+    tooling: { query: vi.fn(async (soql: string) => noFieldClassified(soql)) },
   };
   return { records, sent, locked, connection };
 }

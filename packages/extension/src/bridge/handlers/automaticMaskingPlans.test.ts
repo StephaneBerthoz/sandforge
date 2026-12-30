@@ -5,6 +5,7 @@ import type { AnonymizationTemplateRule } from '@sandforge/shared';
 import { RequestTally, tallied } from '../../core/connection/requestTally.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { AutomaticMaskingPlans, readsOfPlan } from './automaticMaskingPlans.js';
+import { fieldsClassified } from '../../test/noFieldClassified.js';
 
 /** An org whose contacts hold a first name, a last name and an email. */
 function contactOrg() {
@@ -167,10 +168,9 @@ describe('AutomaticMaskingPlans', () => {
     people.describe.mockResolvedValue({ ...contact, fields: [...contact.fields, title] });
     let classified = false;
     const tooling = {
-      query: vi.fn(async () => {
-        const records = classified ? [{ QualifiedApiName: 'Title', ComplianceGroup: 'PII' }] : [];
-        return { totalSize: records.length, done: true, records };
-      }),
+      query: vi.fn(async (soql: string) =>
+        fieldsClassified(soql, { Contact: classified ? ['Title'] : [] }),
+      ),
     };
     const run: { rules?: AnonymizationTemplateRule[] } = {};
     const plans = new AutomaticMaskingPlans({

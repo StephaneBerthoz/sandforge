@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { SyncConfig } from '@sandforge/shared';
+import { noFieldClassified } from '../src/test/noFieldClassified.js';
 
 vi.mock('../src/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -139,11 +140,11 @@ function syncOrgs(over: SyncOrgs = {}): ArrangedOrgs {
     }),
     describe: async () => described,
     tooling: {
-      query: async () => {
+      query: async (soql: string) => {
         if (side === 'source' && over.classificationFails !== undefined) {
           throw new Error(over.classificationFails);
         }
-        return page([]);
+        return noFieldClassified(soql);
       },
       queryMore: async () => page([]),
     },

@@ -13,6 +13,7 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { inboundRequest } from '../../test/mockFactories.js';
 import { FrozenDatasetHandler } from './FrozenDatasetHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
+import { noFieldClassified } from '../../test/noFieldClassified.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -183,14 +184,17 @@ function fakeOrg(
         tooling.push(soql);
         return {
           done: true,
-          records: classified
-            .filter(() => soql.includes("'Opportunity'"))
-            .map((c) => ({
-              EntityDefinition: { QualifiedApiName: 'Opportunity' },
-              QualifiedApiName: c.name,
-              ComplianceGroup: c.group,
-              SecurityClassification: null,
-            })),
+          records: [
+            ...noFieldClassified(soql).records,
+            ...classified
+              .filter(() => soql.includes("'Opportunity'"))
+              .map((c) => ({
+                EntityDefinition: { QualifiedApiName: 'Opportunity' },
+                QualifiedApiName: c.name,
+                ComplianceGroup: c.group,
+                SecurityClassification: null,
+              })),
+          ],
         };
       },
       queryMore: async () => ({ done: true, records: [] }),

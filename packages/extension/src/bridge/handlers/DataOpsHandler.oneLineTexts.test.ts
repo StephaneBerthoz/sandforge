@@ -16,6 +16,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { SlicedOrg, asOneOrg, type SlicedRow } from '../../test/slicedOrg.js';
+import { fieldsClassified } from '../../test/noFieldClassified.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -135,17 +136,14 @@ describe('DataOpsHandler — the texts of one line of a masking of everything re
       };
     };
     connection.tooling = {
-      query: async () => ({
-        done: true,
-        records: classified.map((path) => {
-          const [object, QualifiedApiName] = path.split('.');
-          return {
-            EntityDefinition: { QualifiedApiName: object },
-            QualifiedApiName,
-            ComplianceGroup: 'PII',
-          };
-        }),
-      }),
+      query: async (soql: string) => {
+        const byObject: Record<string, string[]> = {};
+        for (const path of classified) {
+          const [object, field] = path.split('.');
+          (byObject[object] ??= []).push(field);
+        }
+        return fieldsClassified(soql, byObject);
+      },
     };
     vi.mocked(getJsforceConnection).mockResolvedValue(connection as never);
   }

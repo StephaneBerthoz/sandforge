@@ -3,6 +3,7 @@ import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fieldsClassified } from '../src/test/noFieldClassified.js';
 
 /** What happens between what the command showed and the run it then asks for: nothing. */
 const meanwhile = vi.hoisted(() => ({ happens: undefined as (() => void) | undefined }));
@@ -145,14 +146,7 @@ describe('sandforge-dataops after a masking that stopped', () => {
     vi.mocked(getJsforceConnection).mockResolvedValue({
       ...org.connection,
       tooling: {
-        query: async () => ({
-          done: true,
-          records: classified.map((QualifiedApiName) => ({
-            EntityDefinition: { QualifiedApiName: 'Contact' },
-            QualifiedApiName,
-            ComplianceGroup: 'PII',
-          })),
-        }),
+        query: async (soql: string) => fieldsClassified(soql, { Contact: classified }),
       },
     } as never);
   });

@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
 import type { SyncSimulationResult } from '@sandforge/shared';
+import { noFieldClassified } from '../src/test/noFieldClassified.js';
 
 vi.mock('../src/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -118,7 +119,10 @@ function orgs(events: string[], readFails?: string): void {
       },
     }),
     describe: async () => DESCRIBED,
-    tooling: { query: async () => page([]), queryMore: async () => page([]) },
+    tooling: {
+      query: async (soql: string) => noFieldClassified(soql),
+      queryMore: async () => page([]),
+    },
     request: async () => ({
       DataStorageMB: { Max: 200, Remaining: 150 },
       FileStorageMB: { Max: 200, Remaining: 150 },

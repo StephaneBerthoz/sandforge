@@ -14,6 +14,7 @@
 import { followInFeed, type Followed } from './followedOrg.js';
 import { writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
 import { readAsTheOrg } from './realReads.js';
+import { noFieldClassified } from './noFieldClassified.js';
 
 /** Who asks the real describes, as their survey names it. */
 const ASKED_BY = { fake: 'writtenOver' };
@@ -74,7 +75,10 @@ export function writtenOverOrgs(count = 3, describes: RealDescribesOptions = {})
   const common = {
     queryMore: async () => page([]),
     request: async () => ({ DataStorageMB: { Max: 500, Remaining: 400 } }),
-    tooling: { query: async () => page([]), queryMore: async () => page([]) },
+    tooling: {
+      query: async (soql: string) => noFieldClassified(soql),
+      queryMore: async () => page([]),
+    },
     limitInfo: undefined,
   };
   const byKey = (row: Row): string | undefined =>

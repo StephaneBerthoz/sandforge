@@ -32,6 +32,7 @@ import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import type { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { callsOutIn } from '../../modules/sync/callsOut.js';
+import { noFieldClassified } from '../../test/noFieldClassified.js';
 
 // What the org runs as an erasure writes over or deletes the records it
 // found: nothing, as an org without flows or triggers on them answers,
@@ -158,7 +159,7 @@ function janeOrg() {
       soap: { getUserInfo: async () => ({ userId: '005000000000001AAA' }) },
       sobject: vi.fn(() => ({ update, destroy })),
       // It classifies none of these fields.
-      tooling: { query: async () => ({ done: true, records: [] }), queryMore: vi.fn() },
+      tooling: { query: async (soql: string) => noFieldClassified(soql), queryMore: vi.fn() },
     },
     query,
     update,
@@ -610,7 +611,10 @@ describe('DataOpsComplianceHandler', () => {
       { object: 'Contact', name: 'Registry', message: words, formula: 'ISCHANGED(LastName)' },
     ]);
     const tooling = {
-      query: async (soql: string) => ({ done: true, records: await rules.tooling(soql) }),
+      query: async (soql: string) =>
+        soql.includes('FROM FieldDefinition')
+          ? noFieldClassified(soql)
+          : { done: true, records: await rules.tooling(soql) },
       queryMore: vi.fn(),
     };
     vi.mocked(getJsforceConnection).mockResolvedValue({ ...org.conn, tooling } as never);

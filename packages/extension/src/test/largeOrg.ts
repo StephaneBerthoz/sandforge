@@ -30,6 +30,7 @@
 
 import { realColumns, type RealDescribesOptions } from './realDescribes.js';
 import { readAsTheOrg } from './realReads.js';
+import { noFieldClassified } from './noFieldClassified.js';
 
 /** Who asks the real describes, as their survey names it. */
 const ASKED_BY = { fake: 'large' };
@@ -732,7 +733,7 @@ export function countingConnection(org: LargeOrg, describes: RealDescribesOption
     tooling: {
       describeGlobal: async () => ({ sobjects: [] }),
       // Its admin classified none of its fields.
-      query: async () => ({ records: [], totalSize: 0, done: true as const }),
+      query: async (soql: string) => ({ ...noFieldClassified(soql), done: true as const }),
     },
   };
   /** Every call so far. */

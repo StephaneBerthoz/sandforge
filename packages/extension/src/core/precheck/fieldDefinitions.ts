@@ -56,8 +56,9 @@ export interface ObjectFieldDefinitions {
   /** By field API name in lower case. */
   fields: Map<string, FieldDefinitionFacts>;
   /**
-   * The org's answer when it refused the read: the fields are then unknown,
-   * not unclassified, and nothing may be concluded from their absence.
+   * The org's answer when it refused the read, or {@link NO_FIELD_LISTED}: the
+   * fields are then unknown, not unclassified, and nothing may be concluded
+   * from their absence.
    */
   refused?: string;
 }
@@ -146,6 +147,21 @@ function factsOf(row: z.infer<typeof rowSchema>): FieldDefinitionFacts {
 }
 
 /**
+ * What is said of an object the org answered without one field of it.
+ *
+ * `FieldDefinition` gives a row for each field, classified or not: asked live,
+ * 54 for Contact and 586 for ten standard objects. No row is no answer, and
+ * nothing says the user may not read it: taken for "nothing is classified", a
+ * masking left the field an admin had marked and ended a success.
+ */
+export const NO_FIELD_LISTED = 'the org listed no field there';
+
+/** What the org says of an object from the fields it listed: none, and it did not answer. */
+function definitionsOf(fields: Map<string, FieldDefinitionFacts>): ObjectFieldDefinitions {
+  return fields.size > 0 ? { fields } : { fields, refused: NO_FIELD_LISTED };
+}
+
+/**
  * Reads one group of objects in one statement, its pages followed when the
  * caller can: by object as given, its fields. Throws when the org refuses the
  * statement, answers more pages than the caller can follow, or a row the read
@@ -194,8 +210,8 @@ async function readGroup(
  * group, its pages followed when the caller can. A group the org refuses is
  * read again one object at a time, so that an object the org refuses does not
  * take the others with it; an object whose own read the org refuses, or
- * answers in more pages than the caller can follow, is kept with the org's
- * answer under `refused`, and the others are read all the same.
+ * answers in more pages than the caller can follow, or without one field of
+ * it, is kept with why under `refused`, and the others are read all the same.
  *
  * @param read - The Tooling reads of the org.
  * @param objectApiNames - The objects to read, each once.
@@ -213,7 +229,7 @@ export async function readFieldDefinitions(
   for (const group of statementGroups([...new Set(objectApiNames)])) {
     try {
       for (const [name, fields] of await readGroup(read, group, sent)) {
-        objects.set(name, { fields });
+        objects.set(name, definitionsOf(fields));
       }
       continue;
     } catch (err: unknown) {
@@ -225,7 +241,10 @@ export async function readFieldDefinitions(
     // Refused whole: each object alone, so that one refusal stays its own.
     for (const name of group) {
       try {
-        objects.set(name, { fields: (await readGroup(read, [name], sent)).get(name) ?? new Map() });
+        objects.set(
+          name,
+          definitionsOf((await readGroup(read, [name], sent)).get(name) ?? new Map()),
+        );
       } catch (err: unknown) {
         objects.set(name, { fields: new Map(), refused: extractErrorMessage(err) });
       }

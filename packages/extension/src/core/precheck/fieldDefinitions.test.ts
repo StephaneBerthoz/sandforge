@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { MAX_STATEMENT_URI_CHARS, uriLength } from '../common/wideRead.js';
 import {
+  NO_FIELD_LISTED,
   OBJECTS_PER_STATEMENT,
   fieldDefinitionsStatement,
   readFieldDefinitions,
@@ -165,16 +166,30 @@ describe('readFieldDefinitions', () => {
     const reader = readerOf({
       Contact: { done: true, records: [{ QualifiedApiName: 'Email', ComplianceGroup: 'GDPR' }] },
       Lead: { done: true, records: [{ QualifiedApiName: 'Phone' }] },
+    });
+
+    const { objects, requests } = await readFieldDefinitions(reader, ['Contact', 'Lead']);
+
+    expect(requests).toBe(1);
+    expect(reader.asked).toEqual([fieldDefinitionsStatement(['Contact', 'Lead'])]);
+    expect(objects.get('Contact')?.fields.get('email')?.complianceGroups).toEqual(['GDPR']);
+    expect([...(objects.get('Lead')?.fields.keys() ?? [])]).toEqual(['phone']);
+  });
+
+  it('takes an object the org answers without one field of it as not answered, alone or among others', async () => {
+    const reader = readerOf({
+      Contact: { done: true, records: [{ QualifiedApiName: 'Email' }] },
       Case: { done: true, records: [] },
     });
 
-    const { objects, requests } = await readFieldDefinitions(reader, ['Contact', 'Lead', 'Case']);
+    const among = await readFieldDefinitions(reader, ['Contact', 'Case']);
+    const alone = await readFieldDefinitions(reader, ['Case']);
 
-    expect(requests).toBe(1);
-    expect(reader.asked).toEqual([fieldDefinitionsStatement(['Contact', 'Lead', 'Case'])]);
-    expect(objects.get('Contact')?.fields.get('email')?.complianceGroups).toEqual(['GDPR']);
-    expect([...(objects.get('Lead')?.fields.keys() ?? [])]).toEqual(['phone']);
-    expect(objects.get('Case')).toEqual({ fields: new Map() });
+    expect(among.objects.get('Contact')?.refused).toBeUndefined();
+    expect(among.objects.get('Case')).toEqual({ fields: new Map(), refused: NO_FIELD_LISTED });
+    expect(alone.objects.get('Case')).toEqual({ fields: new Map(), refused: NO_FIELD_LISTED });
+    // No row of it is an answer: it is not asked again.
+    expect(among.requests).toBe(1);
   });
 
   it('gives a row to its object whatever the case the org writes it in', async () => {
@@ -237,7 +252,7 @@ describe('readFieldDefinitions', () => {
   it('takes no row of a statement of several objects that does not say its object, and reads each alone', async () => {
     const reader = readerOf({
       Contact: { done: true, records: [{ QualifiedApiName: 'Email' }] },
-      Lead: { done: true, records: [] },
+      Lead: { done: true, records: [{ QualifiedApiName: 'Phone' }] },
     });
     const statements: string[] = [];
     const bare: ToolingRead = {

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
+import { noFieldClassified } from '../src/test/noFieldClassified.js';
 
 vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 vi.mock('./sfSession.js', async (importOriginal) => {
@@ -126,7 +127,10 @@ function fakeOrg(
       return page(selectRows(rows, soql));
     },
     queryMore: async () => page([]),
-    tooling: { query: async () => page([]), queryMore: async () => page([]) },
+    tooling: {
+      query: async (soql: string) => noFieldClassified(soql),
+      queryMore: async () => page([]),
+    },
     request: async () => ({}),
     metadata: { read: async () => [] },
   };

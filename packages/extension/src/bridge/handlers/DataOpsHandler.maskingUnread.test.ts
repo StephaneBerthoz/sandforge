@@ -16,6 +16,7 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
+import { fieldsClassified } from '../../test/noFieldClassified.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -59,6 +60,8 @@ describe('a masking the org does not say the classification of', () => {
   let org: SlicedOrg;
   /** Whether the org gives its classification. */
   let readable: boolean;
+  /** Whether it answers a read of it with no row, rather than a refusal, when it does not. */
+  let silent: boolean;
   /** What the window is asked, and what it is answered; none, nobody is there. */
   let confirm: ReturnType<typeof vi.fn<(asked: UnreadClassificationQuestion) => Promise<boolean>>>;
 
@@ -106,22 +109,15 @@ describe('a masking the org does not say the classification of', () => {
     const rows = [contact(1), contact(2)];
     org = new SlicedOrg(rows, { fields: Object.keys(rows[0]) });
     readable = false;
+    silent = false;
     confirm = vi.fn(async () => false);
     vi.mocked(getJsforceConnection).mockResolvedValue({
       ...org.connection,
       tooling: {
-        query: async () => {
-          if (!readable) throw new Error(REFUSED);
-          return {
-            done: true,
-            records: [
-              {
-                EntityDefinition: { QualifiedApiName: 'Contact' },
-                QualifiedApiName: 'Badge__c',
-                ComplianceGroup: 'PII',
-              },
-            ],
-          };
+        query: async (soql: string) => {
+          if (readable) return fieldsClassified(soql, { Contact: ['Badge__c'] });
+          if (silent) return { done: true, records: [] };
+          throw new Error(REFUSED);
         },
       },
     } as never);
@@ -183,6 +179,22 @@ describe('a masking the org does not say the classification of', () => {
         'field is left as it is: --accept-unread-classification Contact. Nothing was masked.',
     );
     nothingWritten();
+  });
+
+  it('writes nothing when the org answers no field of the object, which says nothing of them', async () => {
+    silent = true;
+    const { payload } = await mask();
+
+    expect(payload.code).toBe('CLASSIFICATION_UNREAD');
+    expect(payload.message).toContain(
+      'did not say how it classifies in Setup the fields of Contact (the org listed no field there)',
+    );
+    nothingWritten();
+
+    expect(
+      (await mask({ acceptUnreadClassification: ['Contact'] }, 'run-2')).payload,
+    ).toMatchObject({ status: 'success', recordsProcessed: 2 });
+    expect(names()).not.toContain('Quist 1');
   });
 
   it('masks what it recognizes once the object is accepted by name, whatever its case', async () => {

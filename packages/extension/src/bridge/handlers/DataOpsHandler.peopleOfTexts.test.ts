@@ -17,6 +17,7 @@ import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { AUTOMATION_READ_ABOUT } from '../../modules/dataops/slices/slicePlan.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { SlicedOrg, asOneOrg, type SlicedRow } from '../../test/slicedOrg.js';
+import { noFieldClassified } from '../../test/noFieldClassified.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -132,7 +133,7 @@ class CasesAndContacts {
       };
     };
     // An org whose Setup classifies no field.
-    connection.tooling = { query: async () => ({ done: true, records: [] }) };
+    connection.tooling = { query: async (soql: string) => noFieldClassified(soql) };
     Object.defineProperty(connection, 'limitInfo', { get: () => this.usage });
     return connection;
   }

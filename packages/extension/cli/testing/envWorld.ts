@@ -77,6 +77,7 @@ import { main as seedMain } from '../sandforge-seed.js';
 import { GIVEN_BACK_VARIABLE, type CommandRun, type CommandRunner } from '../scriptRunner.js';
 import { loadOrg, makeConn } from '../sfSession.js';
 import { saidThrown } from '../saidLine.js';
+import { noFieldClassified } from '../../src/test/noFieldClassified.js';
 
 /** A field of a describe, as the scripts read one. */
 interface WorldField {
@@ -921,7 +922,10 @@ export class EnvWorld {
         return page([]);
       },
       queryMore: async (url: string) => this.org.queryMore(url),
-      tooling: { query: async () => page([]), queryMore: async () => page([]) },
+      tooling: {
+        query: async (soql: string) => noFieldClassified(soql),
+        queryMore: async () => page([]),
+      },
       identity: async () => ({ user_id: MEMORY_ORG_USER }),
       // What a Frozen load asks of the user it writes as, and of the org's clock.
       soap: {
@@ -1029,7 +1033,10 @@ export class EnvWorld {
             ? page([])
             : source.query(soql),
       queryMore: async (url: string) => source.queryMore(url),
-      tooling: { query: async () => page([]), queryMore: async () => page([]) },
+      tooling: {
+        query: async (soql: string) => noFieldClassified(soql),
+        queryMore: async () => page([]),
+      },
       request: async (request: { url?: string; body?: string } | string) => {
         const url = typeof request === 'string' ? request : (request.url ?? '');
         if (url.endsWith('/limits')) return DEVELOPER_LIMITS;

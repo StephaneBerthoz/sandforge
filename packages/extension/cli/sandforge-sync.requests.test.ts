@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { ForgeTargetAutomation } from '@sandforge/shared';
+import { noFieldClassified } from '../src/test/noFieldClassified.js';
 
 vi.mock('../src/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -295,9 +296,9 @@ function orgs(shape: TargetShape = {}): { targetRequests: string[]; targetStatem
       return { user_id: '005000000000007AAA', organization_id: '00D000000000002AAA' };
     };
     self.tooling = {
-      query: async () => {
+      query: async (soql: string) => {
         await send('/tooling/query');
-        return page([]);
+        return noFieldClassified(soql);
       },
       queryMore: async () => {
         await send('/tooling/query/next');

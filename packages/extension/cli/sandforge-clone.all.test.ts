@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
+import { noFieldClassified } from '../src/test/noFieldClassified.js';
 
 vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 vi.mock('./sfSession.js', async (importOriginal) => {
@@ -367,7 +368,7 @@ function fakeOrg({
     },
     queryMore: async () => page([]),
     tooling: {
-      query: async () => page([]),
+      query: async (soql: string) => noFieldClassified(soql),
       queryMore: async () => page([]),
       describeGlobal: async () => ({ sobjects: [{ name: 'ApexClass' }] }),
     },

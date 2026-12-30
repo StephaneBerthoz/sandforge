@@ -26,6 +26,7 @@ import type { Transport } from 'jsforce/lib/transport';
 
 import { conditionSent } from './memoryRemovalOrg.js';
 import { asOneOrg, type SlicedOrg } from './slicedOrg.js';
+import { noFieldClassified } from './noFieldClassified.js';
 
 /** The instance a wired org answers on. */
 export const WIRED_INSTANCE = 'https://example.my.salesforce.com';
@@ -374,6 +375,8 @@ export class WiredOrg {
     }
     const given = this.options.rowsOf?.[of];
     if (given) return rows(given);
+    // A row for each field of the objects named, none of them classified.
+    if (of === 'FieldDefinition') return noFieldClassified(soql);
     if (of === 'Organization') {
       const { sandbox = true } = this.options;
       return rows([

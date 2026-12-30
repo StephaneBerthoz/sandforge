@@ -24,6 +24,7 @@ import { nodeSyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import { FROZEN_SALT_SECRET_KEY, fingerprintOf } from '../../modules/frozendataset/FrozenSalt.js';
 import { clearDescribeCache } from '../../core/connection/describeCache.js';
 import { answeringDeliverability } from '../../test/deliverabilityOrg.js';
+import { noFieldClassified } from '../../test/noFieldClassified.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -139,7 +140,7 @@ function mockOrgs() {
         tooling: {
           query: vi.fn(async (soql: string) => {
             asked.push(`${orgId} tooling ${soql}`);
-            return { done: true, totalSize: 0, records: [] };
+            return noFieldClassified(soql);
           }),
           queryMore: vi.fn(),
         },

@@ -6,6 +6,7 @@ import { answerPiiScan } from './piiScan.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import { noFieldClassified } from '../../test/noFieldClassified.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -44,12 +45,13 @@ function source(refused = false) {
     tooling: {
       query: vi.fn(async (soql: string) => {
         if (refused) throw new Error('INSUFFICIENT_ACCESS: no access to FieldDefinition');
-        const records = /'Contact'/.test(soql)
+        const records: unknown[] = /'Contact'/.test(soql)
           ? CLASSIFIED.map((of) => ({
               ...of,
               EntityDefinition: { QualifiedApiName: 'Contact' },
             }))
           : [];
+        if (/'Product2'/.test(soql)) records.push(...noFieldClassified(soql).records);
         return { done: true, totalSize: records.length, records };
       }),
       queryMore: vi.fn(),

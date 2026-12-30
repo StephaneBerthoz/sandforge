@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
+import { noFieldClassified } from '../src/test/noFieldClassified.js';
 
 vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 // The sessions stay the real ones unless a test gives the orgs it runs against.
@@ -2333,7 +2334,7 @@ describe('sandforge-clone describes', () => {
           return { totalSize: records.length, records };
         },
         tooling: {
-          query: async () => ({ totalSize: 0, done: true, records: [] }),
+          query: async (soql: string) => noFieldClassified(soql),
           queryMore: async () => ({ totalSize: 0, done: true, records: [] }),
         },
         // Where a real connection sends every call, which the run counts.
@@ -2963,7 +2964,7 @@ describe('sandforge-clone describes', () => {
             return { totalSize: records.length, done: true, records };
           },
           tooling: {
-            query: async () => ({ totalSize: 0, done: true, records: [] }),
+            query: async (soql: string) => noFieldClassified(soql),
             queryMore: async () => ({ totalSize: 0, done: true, records: [] }),
           },
           request: async (url: unknown) => {

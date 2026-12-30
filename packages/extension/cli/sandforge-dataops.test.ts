@@ -8,6 +8,7 @@ import { sessionRenewedWords } from './sfFailure.js';
 import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { noFieldClassified } from '../src/test/noFieldClassified.js';
 
 /** What the org runs on the objects a test's run writes: nothing, unless the test says. */
 const orgRuns = vi.hoisted(() => ({
@@ -213,7 +214,7 @@ function orgOf(
     sobject: vi.fn(() => ({ update, upsert })),
     soap: { undelete: vi.fn(async () => []) },
     // It classifies no field in Setup.
-    tooling: { query: async () => ({ done: true, records: [] }) },
+    tooling: { query: async (soql: string) => noFieldClassified(soql) },
     identity: async () => ({ user_id: RUN_USER }),
   } as never);
   return { update, upsert, query };
@@ -309,7 +310,7 @@ function personAccountOrg(hidden: readonly string[] = []) {
     sobject: vi.fn(() => ({ update, upsert: update })),
     soap: { undelete: vi.fn(async () => []) },
     // It classifies no field in Setup.
-    tooling: { query: async () => ({ done: true, records: [] }) },
+    tooling: { query: async (soql: string) => noFieldClassified(soql) },
   } as never);
   return { update, rows };
 }

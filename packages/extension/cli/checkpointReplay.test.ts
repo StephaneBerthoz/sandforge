@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
 import type { ForgeTargetAutomation } from '@sandforge/shared';
+import { noFieldClassified } from '../src/test/noFieldClassified.js';
 
 vi.mock('../src/logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -230,7 +231,7 @@ function connectionOf(target: ReplayTargetOrg) {
             errorCode: 'INSUFFICIENT_ACCESS',
           });
         }
-        return page([]);
+        return noFieldClassified(soql);
       },
       queryMore: async () => page([]),
       describeGlobal: async () => ({ sobjects: [] }),

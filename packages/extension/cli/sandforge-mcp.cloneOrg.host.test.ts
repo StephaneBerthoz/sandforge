@@ -5,6 +5,7 @@ import { PassThrough } from 'node:stream';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
+import { noFieldClassified } from '../src/test/noFieldClassified.js';
 
 vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 vi.mock('./sfSession.js', async (importOriginal) => {
@@ -198,7 +199,7 @@ function sourceConn(org: SampleSourceOrg) {
       answer(soql, options?.scanAll === true),
     queryMore: (url: string) => org.queryMore(url),
     tooling: {
-      query: async () => page([]),
+      query: async (soql: string) => noFieldClassified(soql),
       queryMore: async () => page([]),
       describeGlobal: async () => ({ sobjects: [{ name: 'ApexClass' }] }),
     },
@@ -274,7 +275,7 @@ function targetConn(options: { interruptOn?: string; firstId?: number } = {}) {
     query: async (soql: string) => read(soql),
     queryMore: async () => page([]),
     tooling: {
-      query: async () => page([]),
+      query: async (soql: string) => noFieldClassified(soql),
       queryMore: async () => page([]),
       describeGlobal: async () => ({ sobjects: [{ name: 'ApexClass' }] }),
     },

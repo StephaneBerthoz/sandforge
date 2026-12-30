@@ -76,9 +76,9 @@ function orgs(over: { classificationRefused?: string } = {}) {
           : conn.query(soql),
       tooling: {
         ...conn.tooling,
-        query: async () => {
+        query: async (soql: string) => {
           if (over.classificationRefused !== undefined) throw new Error(over.classificationRefused);
-          return conn.tooling.query();
+          return conn.tooling.query(soql);
         },
       },
     },

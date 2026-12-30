@@ -37,6 +37,7 @@ import {
   type MemoryOrgRequest,
 } from '../../src/test/memoryRemovalOrg.js';
 import { runInProcess, type EnvWorld } from './envWorld.js';
+import { noFieldClassified } from '../../src/test/noFieldClassified.js';
 
 /** The fields every object's describe gives, which a checkpoint reads each record's stamps by. */
 const STAMP_FIELDS: readonly unknown[] = [
@@ -275,7 +276,9 @@ export function runnerWithCheckpoints(
     tooling: {
       describeGlobal: async () => ({ sobjects: [] }),
       query: async (soql: string) =>
-        page(options.automation === true && soql === TRIGGERS_SOQL ? [ACCOUNT_TRIGGER] : []),
+        options.automation === true && soql === TRIGGERS_SOQL
+          ? page([ACCOUNT_TRIGGER])
+          : noFieldClassified(soql),
       queryMore: async () => page([]),
     },
     sobject: (objectApiName: string) => ({

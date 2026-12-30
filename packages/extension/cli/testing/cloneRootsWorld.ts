@@ -13,6 +13,7 @@
 
 import type { Connection, DescribeSObjectResult } from 'jsforce';
 import { SampleSourceOrg } from '../../src/test/sampleSourceOrg.js';
+import { noFieldClassified } from '../../src/test/noFieldClassified.js';
 
 export const SOURCE_ORG = '00D000000000001AAA';
 export const TARGET_ORG = '00D000000000002AAA';
@@ -260,7 +261,7 @@ export function sourceConn(
       conn.request({ url: '/query', soql, all: options?.scanAll === true }),
     queryMore: (next: string) => conn.request({ url: '/query/next', next }),
     tooling: {
-      query: async () => page([]),
+      query: async (soql: string) => noFieldClassified(soql),
       queryMore: async () => page([]),
       describeGlobal: async () => ({ sobjects: [{ name: 'ApexClass' }] }),
     },
