@@ -96,7 +96,11 @@ describe('a run whose target does not say who the session is', () => {
     const scripts = readdirSync(__dirname)
       .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
       .filter((name) => readFileSync(join(__dirname, name), 'utf8').includes('keepRunUser('));
-    expect(scripts.sort()).toEqual(['sandforge-seed.ts', 'sandforge-sync.ts']);
+    expect(scripts.sort()).toEqual([
+      'sandforge-autopilot.ts',
+      'sandforge-seed.ts',
+      'sandforge-sync.ts',
+    ]);
     for (const name of scripts) {
       const source = readFileSync(join(__dirname, name), 'utf8');
       expect(source, name).toMatch(

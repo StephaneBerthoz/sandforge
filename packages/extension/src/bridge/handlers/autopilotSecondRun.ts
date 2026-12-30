@@ -18,6 +18,7 @@ import {
   type AutopilotRunDropped,
 } from '../../modules/autopilot/autopilotRunsDropped.js';
 import type { SchemaScanResult } from '../../modules/autopilot/SchemaScanner.js';
+import { keepRunUser } from '../../modules/sync/runUser.js';
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { organizationIdNowOf, organizationIdsNowOf } from './organizationIdNow.js';
@@ -107,13 +108,23 @@ export class AutopilotSecondRun {
     const { runs } = this;
     if (!runs) return undefined;
     const alias = this.deps.orgManager.getOrg(pair.targetOrgId)?.alias;
-    return new AutopilotRunKeeper(runs, {
+    const kept = new AutopilotRunKeeper(runs, {
       runId,
       sourceOrgId: this.organizationIdOf(pair.sourceOrgId),
       targetOrgId: pair.targetOrgId,
       ...(alias ? { targetAlias: alias } : {}),
       ...organizationIdsNowOf(this.deps, { targetOrgId: pair.targetOrgId }),
     });
+    // Who it writes as, for the sweep of its removal, once the target says.
+    keepRunUser(
+      kept,
+      async () =>
+        (
+          await getJsforceConnection(pair.targetOrgId, this.deps.orgRegistry, this.deps.orgManager)
+        ).identity(),
+      `autopilot:execute ${runId}`,
+    );
+    return kept;
   }
 
   /** The end of a run, told its file; one that could not all be kept is said in the log. */

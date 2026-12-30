@@ -358,7 +358,7 @@ describe('sandforge-autopilot --checkpoint-first', () => {
     await main(argv('--checkpoint-first', '--plan-only'));
 
     expect(out.join('')).toContain(
-      'a real run would be refused (API_BUDGET_EXCEEDED): The run takes about 70 API requests ' +
+      'a real run would be refused (API_BUDGET_EXCEEDED): The run takes about 71 API requests ' +
         '(68 of them for the checkpoint taken first, 1 to read back the record types the ' +
         'target gave), and TGT has 40 of its 15000 daily requests left',
     );

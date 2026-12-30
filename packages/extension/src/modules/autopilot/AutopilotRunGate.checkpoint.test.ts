@@ -108,14 +108,15 @@ describe('autopilotApiCheck, with a checkpoint taken first', () => {
     const readApiBudget = vi.fn();
     expect(await autopilotApiCheck(plan, storageOf(14_000), readApiBudget, estimateOf(9))).toEqual({
       verdict: 'fits',
-      estimate: 12,
+      estimate: 13,
       max: 15_000,
       remaining: 14_000,
-      parts: { run: 3, checkpoint: 9 },
+      parts: { run: 4, checkpoint: 9 },
     });
     expect(await autopilotApiCheck(plan, storageOf(14_000), readApiBudget)).toEqual({
       verdict: 'fits',
-      estimate: 3,
+      // Three calls, and who the run writes as.
+      estimate: 4,
       max: 15_000,
       remaining: 14_000,
     });
@@ -124,30 +125,30 @@ describe('autopilotApiCheck, with a checkpoint taken first', () => {
 
 describe('gateAutopilotWrite, with a checkpoint taken first', () => {
   it('lets the plan through with its requests and the checkpoint’s exactly what the target has left, and refuses one more before anything is taken, naming both parts', async () => {
-    // 3 for the plan, 68 for the checkpoint: 71.
-    const fits = inputOf(storageOf(71, 500), firstOf(estimateOf(68)));
+    // 4 for the plan, 68 for the checkpoint: 72.
+    const fits = inputOf(storageOf(72, 500), firstOf(estimateOf(68)));
     expect(await gateAutopilotWrite(fits.input)).toMatchObject({ go: true, checkpoint: TAKEN });
 
     const first = firstOf(estimateOf(68));
-    const over = inputOf(storageOf(70, 500), first);
+    const over = inputOf(storageOf(71, 500), first);
     const gate = await gateAutopilotWrite(over.input);
     expect(gate).toMatchObject({ go: false, code: 'API_BUDGET_EXCEEDED' });
     expect(gate.go ? '' : gate.message).toMatch(
-      /^The run takes about 71 API requests \(68 of them for the checkpoint taken first\), and DEV-SB has 70 of its 500 daily requests left/,
+      /^The run takes about 72 API requests \(68 of them for the checkpoint taken first\), and DEV-SB has 71 of its 500 daily requests left/,
     );
     expect(first.take).not.toHaveBeenCalled();
     expect(over.confirm).not.toHaveBeenCalled();
   });
 
   it('judges "near" on the sum, and the question says the parts', async () => {
-    // 1 550 left of 15 000: the plan's 3 leave 1 547; with the checkpoint's 90, 1 457.
+    // 1 550 left of 15 000: the plan's 4 leave 1 546; with the checkpoint's 90, 1 456.
     const { input, confirm } = inputOf(storageOf(1_550), firstOf(estimateOf(90)));
     await gateAutopilotWrite(input);
     expect(confirm.mock.calls[0][0].apiRequests).toEqual({
-      estimate: 93,
+      estimate: 94,
       remaining: 1_550,
       max: 15_000,
-      parts: { run: 3, checkpoint: 90 },
+      parts: { run: 4, checkpoint: 90 },
     });
   });
 

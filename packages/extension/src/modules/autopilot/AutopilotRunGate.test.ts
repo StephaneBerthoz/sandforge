@@ -261,8 +261,9 @@ describe('gateAutopilotWrite', () => {
     };
 
     expect(await allowed({ max: 15_000, remaining: 14_000 })).toBe(2_000);
-    // Five calls of 200, half of the 100 the target has left past them.
-    expect(await allowed({ max: 200, remaining: 105 })).toBe(50);
+    // Five calls of 200 and who the run writes as, half of the 100 the target
+    // has left past them.
+    expect(await allowed({ max: 200, remaining: 106 })).toBe(50);
     // The target did not say: the run keeps its own bound.
     expect(await allowed()).toBeUndefined();
   });
@@ -273,7 +274,7 @@ describe('gateAutopilotWrite', () => {
     const confirm = vi.fn();
     const outcome = await gateAutopilotWrite({
       plan: autopilotWritePlan(planOf('Lead'), new Map([['Lead', 1_000]])),
-      storage: { ...roomy, dailyApiRequests: { max: 15_000, remaining: 4 } },
+      storage: { ...roomy, dailyApiRequests: { max: 15_000, remaining: 5 } },
       readApiBudget: requestsReadApart,
       confirmAboveRecords: 2_000,
       org: 'TARGET',
@@ -282,8 +283,9 @@ describe('gateAutopilotWrite', () => {
     });
 
     expect(outcome).toMatchObject({ go: false, code: 'API_BUDGET_EXCEEDED' });
+    // Five calls, and who the run writes as.
     expect(outcome.go === false && outcome.message).toContain(
-      'The run takes about 5 API requests, and TARGET has 4 of its 15000 daily requests left',
+      'The run takes about 6 API requests, and TARGET has 5 of its 15000 daily requests left',
     );
     expect(confirm).not.toHaveBeenCalled();
   });
@@ -390,7 +392,7 @@ describe('gateAutopilotWrite', () => {
 
   it('asks about a plan whose writes would leave the target short of a tenth of its daily requests, as a seed is asked', async () => {
     // Only a target past what it had left refused; one the plan's writes
-    // would leave with 1 399 of its 15 000 requests went on without a word,
+    // would leave with 1 398 of its 15 000 requests went on without a word,
     // where a seed of the same records was asked.
     const confirm = vi.fn(async (_question: WriteConfirmation) => 'confirmed' as const);
     const near = {
@@ -407,7 +409,7 @@ describe('gateAutopilotWrite', () => {
     expect(confirm.mock.calls[0]?.[0]).toMatchObject({
       stage: 'write',
       module: 'autopilot',
-      apiRequests: { estimate: 1, remaining: 1_400, max: 15_000 },
+      apiRequests: { estimate: 2, remaining: 1_400, max: 15_000 },
     });
 
     // A question, not a refusal: declined, nothing is written.
@@ -416,7 +418,7 @@ describe('gateAutopilotWrite', () => {
 
     // With requests to spare, or a target whose limits list none, nothing is asked.
     for (const storage of [
-      { ...roomy, dailyApiRequests: { max: 15_000, remaining: 1_501 } },
+      { ...roomy, dailyApiRequests: { max: 15_000, remaining: 1_502 } },
       roomy,
     ]) {
       const unasked = vi.fn();
@@ -430,7 +432,7 @@ describe('gateAutopilotWrite', () => {
     const outcome = async (picklistReads: number) =>
       gateAutopilotWrite({
         plan: autopilotWritePlan(planOf('Lead'), new Map([['Lead', 3]])),
-        storage: { ...roomy, dailyApiRequests: { max: 15_000, remaining: 5 } },
+        storage: { ...roomy, dailyApiRequests: { max: 15_000, remaining: 6 } },
         readApiBudget: requestsReadApart,
         confirmAboveRecords: 2_000,
         org: 'TARGET',
@@ -440,7 +442,7 @@ describe('gateAutopilotWrite', () => {
       });
 
     expect(await outcome(4)).toMatchObject({ go: true });
-    // One write and five reads, for the five requests the day has left.
+    // One write, who the run writes as and five reads, for the six requests the day has left.
     expect(await outcome(5)).toMatchObject({ go: false, code: 'API_BUDGET_EXCEEDED' });
   });
 
@@ -597,7 +599,7 @@ describe('gateAutopilotWrite', () => {
     expect(outcome).toMatchObject({ go: true, asked: true });
     expect(confirm.mock.calls[0][0]).toMatchObject({
       emailsUnread: [{ limit: 'SingleEmail', emails: 40, unread: 'INSUFFICIENT_ACCESS' }],
-      apiRequests: { estimate: 1, remaining: 1_400, max: 15_000 },
+      apiRequests: { estimate: 2, remaining: 1_400, max: 15_000 },
     });
   });
 

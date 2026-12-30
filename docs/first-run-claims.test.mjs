@@ -365,7 +365,7 @@ test('the FAQ says what SandForge keeps on the machine, where the code keeps it'
     );
   }
 
-  // The run files of Sync and Seed, the links of a saved configuration and
+  // The run files of Sync, Seed and Autopilot, one store's, the links of a saved configuration and
   // the notes of the storage gates name records and orgs too: made as the
   // umask left them, 755 and 644, every local user read them, and a folder
   // an earlier version made stays so until it is shut.
@@ -373,6 +373,9 @@ test('the FAQ says what SandForge keeps on the machine, where the code keeps it'
   assert.match(ownerOnly, /export const OWNER_ONLY_DIR_MODE = 0o700;/);
   assert.match(ownerOnly, /export const OWNER_ONLY_FILE_MODE = 0o600;/);
   assert.match(ownerOnly, /chmod\(target, mode\)/);
+  const autopilotRuns = read(...modules, 'autopilot', 'autopilotRuns.ts');
+  assert.match(autopilotRuns, /AUTOPILOT_RUNS_DIR = 'autopilot-runs'/);
+  assert.match(autopilotRuns, /return nodeSyncRunCreations\(/);
   for (const store of [
     read(...modules, 'sync', 'SyncRunCreations.ts'),
     read(...modules, 'sync', 'SyncIdMap.ts'),
@@ -390,7 +393,7 @@ test('the FAQ says what SandForge keeps on the machine, where the code keeps it'
   );
   for (const [claim, what] of [
     [
-      '`sync-runs/` and `seed-runs/` beside them, ids and dates only, readable by your user alone',
+      '`sync-runs/`, `seed-runs/` and `autopilot-runs/` beside them, ids and dates only, readable by your user alone',
       'the command line’s run files',
     ],
     [

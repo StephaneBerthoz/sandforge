@@ -382,6 +382,10 @@ const WRITING_ACTIONS: ReadonlySet<AuditAction> = new Set<AuditAction>([
  * 1.96.0 dates the end alone, but for a load. A run that has not ended, or
  * was killed, has no entry: it is read where it was noted as it began
  * (`notedRunsOn`).
+ *
+ * An Autopilot run keeps a file, which its own removal reads, and is one of
+ * them all the same: a file that takes nothing stops no such run, so what it
+ * does not name may be the run's.
  */
 export const WRITES_WITH_NO_RUN_FILE: ReadonlySet<AuditAction> = new Set<AuditAction>([
   'autopilot_execute',

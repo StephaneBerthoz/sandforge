@@ -1943,7 +1943,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
   // The run removed may be the extension's, given by its journal or its file.
   const itself = input.own.runId ?? itsJournal;
   const unnamed = [
-    ...auditedRunsOf(entries, input.own.actions),
+    ...auditedRunsOf(entries, input.own.actions, itself),
     ...notedRunsOn(
       input.organizationId,
       {

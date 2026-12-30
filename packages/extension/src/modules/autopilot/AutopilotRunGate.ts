@@ -72,6 +72,7 @@ import {
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { emailTaskRequestsOfThePlan } from '../forge/emailTasksAtTheGate.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
+import { IDENTITY_REQUESTS } from '../../core/precheck/orgKindLive.js';
 import { IDS_PER_READ } from './SchemaScanner.js';
 import type { RunEmails } from '../forge/targetDeliverability.js';
 
@@ -212,7 +213,8 @@ export function autopilotReadBackOf(plan: Pick<WritePlan, 'objects'>): number {
  * daily requests and not the storage, and the run took both for unread. The
  * checkpoint the run takes first reads the target too, and so do the reads
  * back of the record types given and the read of whether the target delivers
- * its emails: their requests are counted beside the plan's.
+ * its emails: their requests are counted beside the plan's. Who the run writes
+ * as is counted with the plan's.
  *
  * @param readApiBudget - The target's daily API requests, read on their own.
  * @param checkpoint - What the checkpoint taken first would cost; absent when not asked.
@@ -239,6 +241,8 @@ export async function autopilotApiCheck(
   return apiBudgetCheckOf(
     {
       run:
+        // Who it writes as, for the sweep of its removal (`keepRunUser`).
+        IDENTITY_REQUESTS +
         picklistReads +
         runRequestsEstimate(
           plan.objects.flatMap(({ objectApiName, rows }) =>

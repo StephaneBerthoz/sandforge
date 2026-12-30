@@ -1,8 +1,10 @@
 /**
  * What each Autopilot run created in its target, kept on this machine as the
  * run writes it, in a Sync run's file under a folder of its own: each call
- * named before it goes, then the ids it answered with. Ids and dates alone,
- * never a value of a record.
+ * named before it goes, then the ids it answered with, and who the run writes
+ * as. Ids and dates alone, never a value of a record: of the rows of a call
+ * that is out, prints beside the file (`core/common/callPrints.ts`), which
+ * know the records of a call no answer came for.
  *
  * A run kept only how many records it created: started again between the same
  * orgs, it made a second copy of each, and neither its dry run nor its result
@@ -18,6 +20,7 @@ import {
   type EarlierRun,
 } from '../../core/common/earlierCopies.js';
 import type { SaveOutcome } from '../../core/common/existingRecordMatch.js';
+import type { PrintedRow } from '../../core/common/rowPrints.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { sameAuditOrg } from '../audit/auditOrgKeys.js';
 import { leftOfRun } from '../sync/syncEarlierCopies.js';
@@ -105,15 +108,27 @@ export class AutopilotRunKeeper {
   }
 
   /**
-   * One insert call, named in the file before it goes. A file that cannot take
-   * the line stops no run: {@link end} says it.
+   * Who the run writes as, whenever the target says it (`keepRunUser`): a run
+   * killed during its first call left no record to say whose its records are,
+   * and its removal could look for none of them.
+   */
+  runUser(userId: string): void {
+    this.recorder.runUser?.(userId);
+  }
+
+  /**
+   * One insert call, named in the file before it goes, with the prints of its
+   * rows. A file that cannot take the line stops no run: {@link end} says it.
+   *
+   * @param sent - The rows of the call, as it sends them.
    */
   async insert(
     objectApiName: string,
-    rows: number,
+    sent: readonly PrintedRow[],
     send: () => Promise<SaveOutcome[]>,
   ): Promise<SaveOutcome[]> {
-    await taken(this.recorder.sending?.(objectApiName, rows));
+    const rows = sent.length;
+    await taken(this.recorder.sending?.(objectApiName, rows, { sent }));
     let outcomes: SaveOutcome[];
     try {
       outcomes = await send();

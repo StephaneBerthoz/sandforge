@@ -54,12 +54,15 @@ describe('AutopilotHandler, a second run between the same two orgs', () => {
   const executePlan = vi.fn(async (...args: unknown[]) => {
     const { kept } = args.at(-1) as { kept?: AutopilotRunKeeper };
     const insert = (objectApiName: string, prefix: string, rows: number) =>
-      kept?.insert(objectApiName, rows, async () =>
-        Array.from({ length: rows }, () => {
-          const id = `${prefix}${String(++made).padStart(12, '0')}AAA`;
-          held.add(id);
-          return { success: true, id, errors: [] };
-        }),
+      kept?.insert(
+        objectApiName,
+        Array.from({ length: rows }, (_, n) => ({ Name: `Row ${n}` })),
+        async () =>
+          Array.from({ length: rows }, () => {
+            const id = `${prefix}${String(++made).padStart(12, '0')}AAA`;
+            held.add(id);
+            return { success: true, id, errors: [] };
+          }),
       );
     await insert('Account', '001', 1);
     await insert('Contact', '003', 2);
@@ -99,6 +102,7 @@ describe('AutopilotHandler, a second run between the same two orgs', () => {
       nextId: () => String(++n),
     } as unknown as HandlerDeps;
     vi.mocked(getJsforceConnection).mockResolvedValue({
+      identity: async () => ({ user_id: '005000000000007AAA' }),
       request: async () => ({ DataStorageMB: { Max: 200, Remaining: 150 } }),
       query: async (soql: string) => {
         const ids = /^SELECT COUNT\(\) FROM \w+ WHERE \(?Id IN \((.*?)\)/.exec(soql)?.[1];
@@ -263,6 +267,8 @@ describe('AutopilotHandler, a second run between the same two orgs', () => {
         sourceOrgId: ORGS['src']!.orgId,
         targetOrganizationId: ORGS['tgt']!.orgId,
         end: expect.objectContaining({ status: 'success' }),
+        // Who it wrote as: a run killed in its first call has no record to say it.
+        runUserId: '005000000000007AAA',
       }),
     ]);
   });

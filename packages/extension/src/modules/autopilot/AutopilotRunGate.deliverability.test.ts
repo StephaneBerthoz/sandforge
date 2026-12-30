@@ -130,8 +130,9 @@ describe('autopilotApiCheck', () => {
         vi.fn(),
       );
 
-    expect((await of('Opportunity')).estimate).toBe(3);
-    expect((await of('AccountContactRelation')).estimate).toBe(3 * 3);
+    // Who the run writes as, beside its calls.
+    expect((await of('Opportunity')).estimate).toBe(1 + 3);
+    expect((await of('AccountContactRelation')).estimate).toBe(1 + 3 * 3);
   });
 
   it('counts the reads and the updates of the tasks the target writes of emails', async () => {
@@ -146,12 +147,13 @@ describe('autopilotApiCheck', () => {
         )
       ).estimate;
 
-    expect(await of('EmailMessage', 'Opportunity')).toBe(2);
+    // Who the run writes as, and a call of each object.
+    expect(await of('EmailMessage', 'Opportunity')).toBe(1 + 2);
     // The task each email names and what it holds, then one update.
-    expect(await of('EmailMessage', 'Task')).toBe(2 + 3);
+    expect(await of('EmailMessage', 'Task')).toBe(1 + 2 + 3);
     // And, of emails tied to people, the emails and the tasks of each, the
     // task each of those emails names, and which email names the others.
-    expect(await of('EmailMessage', 'EmailMessageRelation', 'Task')).toBe(3 + 3 + 4);
+    expect(await of('EmailMessage', 'EmailMessageRelation', 'Task')).toBe(1 + 3 + 3 + 4);
   });
 });
 

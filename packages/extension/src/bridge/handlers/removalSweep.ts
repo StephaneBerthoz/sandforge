@@ -464,14 +464,21 @@ const CREATES_NO_RECORD: ReadonlySet<AuditAction> = new Set<AuditAction>([
  *
  * @param own - The actions of the module the sweep is for, which tells its own runs apart:
  *   `LOADS_OF_A_SAS`, for a load's or a replay's.
+ * @param itself - The id of the run removed, as {@link NotedBeside.itself}: an
+ *   Autopilot run keeps a file, and its own entry said that another run may
+ *   have written the records of its own call.
  */
 export function auditedRunsOf(
-  entries: ReadonlyArray<Pick<AuditLogEntry, 'action' | 'outcome' | 'timestamp' | 'details'>>,
+  entries: ReadonlyArray<
+    Pick<AuditLogEntry, 'action' | 'outcome' | 'timestamp' | 'details' | 'operationId'>
+  >,
   own: readonly AuditAction[] = [],
+  itself?: string,
 ): LocalRun[] {
   return entries
     .filter(
       (entry) =>
+        (itself === undefined || entry.operationId !== itself) &&
         WRITES_WITH_NO_RUN_FILE.has(entry.action) &&
         !own.includes(entry.action) &&
         entry.outcome !== 'stopped',

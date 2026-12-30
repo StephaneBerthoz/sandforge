@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,10 @@ import {
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 const written = (id: string): SaveOutcome => ({ id, success: true, errors: [] });
 const refused = (): SaveOutcome => ({ id: '', success: false, errors: ['REQUIRED_FIELD_MISSING'] });
+
+/** Rows of a call, each with a name of its own. */
+const contacts = (count: number) =>
+  Array.from({ length: count }, (_, n) => ({ LastName: `Copied ${n + 1}` }));
 
 const store = () => {
   const folder = mkdtempSync(join(tmpdir(), 'autopilot-runs-'));
@@ -42,7 +46,7 @@ describe('AutopilotRunKeeper', () => {
     const keeper = new AutopilotRunKeeper(runs, start());
     let atTheCall: ReturnType<typeof readRunFile>;
 
-    await keeper.insert('Contact', 2, async () => {
+    await keeper.insert('Contact', contacts(2), async () => {
       atTheCall = readRunFile(readFileSync(keeper.file, 'utf8'));
       return [written(fakeId('003', 1)), refused()];
     });
@@ -54,6 +58,36 @@ describe('AutopilotRunKeeper', () => {
       created: [{ objectApiName: 'Contact', ids: [fakeId('003', 1)] }],
       end: { status: 'partial' },
     });
+  });
+
+  it('keeps what knows the rows of a call by while it is out, no value of them, and nothing once it answered', async () => {
+    const { runs } = store();
+    const keeper = new AutopilotRunKeeper(runs, start());
+    const printsFile = runs.printsPathOf('run-1');
+    let atTheCall = '';
+
+    await keeper.insert('Contact', contacts(2), async () => {
+      atTheCall = readFileSync(printsFile, 'utf8');
+      return [written(fakeId('003', 1)), written(fakeId('003', 2))];
+    });
+    await keeper.end({ status: 'success' });
+
+    expect(JSON.parse(atTheCall)).toMatchObject({
+      calls: [{ object: 'Contact', fields: ['LastName'], shapes: [{ of: [0] }] }],
+    });
+    expect(atTheCall).not.toContain('Copied');
+    expect(existsSync(printsFile)).toBe(false);
+  });
+
+  it('says who the run writes as, which a run killed in its first call is swept by', async () => {
+    const { runs } = store();
+    const keeper = new AutopilotRunKeeper(runs, start());
+
+    keeper.runUser(fakeId('005', 7));
+    await keeper.insert('Contact', contacts(1), async () => [written(fakeId('003', 1))]);
+    await keeper.end({ status: 'success' });
+
+    expect((await runs.list())[0]?.runUserId).toBe(fakeId('005', 7));
   });
 
   it('names a call whose answer was lost once it was out, and none that never reached the org', async () => {
@@ -68,10 +102,10 @@ describe('AutopilotRunKeeper', () => {
       errorCode: 'INVALID_SESSION_ID',
     });
 
-    await expect(keeper.insert('Lead', 5, () => Promise.reject(lost))).rejects.toBe(lost);
-    await expect(keeper.insert('Case', 3, () => Promise.reject(refusedWhole))).rejects.toBe(
-      refusedWhole,
-    );
+    await expect(keeper.insert('Lead', contacts(5), () => Promise.reject(lost))).rejects.toBe(lost);
+    await expect(
+      keeper.insert('Case', contacts(3), () => Promise.reject(refusedWhole)),
+    ).rejects.toBe(refusedWhole);
     await keeper.end({ status: 'failure' });
 
     const run = readRunFile(readFileSync(keeper.file, 'utf8'));
@@ -84,7 +118,9 @@ describe('AutopilotRunKeeper', () => {
     writeFileSync(join(folder, AUTOPILOT_RUNS_DIR), '');
     const keeper = new AutopilotRunKeeper(runs, start());
 
-    const outcomes = await keeper.insert('Lead', 1, async () => [written(fakeId('00Q', 1))]);
+    const outcomes = await keeper.insert('Lead', contacts(1), async () => [
+      written(fakeId('00Q', 1)),
+    ]);
 
     expect(outcomes).toEqual([written(fakeId('00Q', 1))]);
     expect(await keeper.end({ status: 'success' })).toEqual(expect.any(String));
@@ -95,8 +131,8 @@ describe('earlierAutopilotCopies', () => {
   const twoObjects = async (over: Partial<AutopilotRunStart> = {}) => {
     const { runs } = store();
     const keeper = new AutopilotRunKeeper(runs, start(over));
-    await keeper.insert('Account', 1, async () => [written(fakeId('001', 1))]);
-    await keeper.insert('Contact', 2, async () => [
+    await keeper.insert('Account', contacts(1), async () => [written(fakeId('001', 1))]);
+    await keeper.insert('Contact', contacts(2), async () => [
       written(fakeId('003', 1)),
       written(fakeId('003', 2)),
     ]);
@@ -180,7 +216,7 @@ describe('earlierAutopilotCopies', () => {
     const files: string[] = [];
     for (let at = 1; at <= count; at++) {
       const keeper = new AutopilotRunKeeper(runs, start({ runId: `run-${at}` }));
-      await keeper.insert('Contact', 1, async () => [written(fakeId('003', at))]);
+      await keeper.insert('Contact', contacts(1), async () => [written(fakeId('003', at))]);
       await keeper.end({ status: 'success' });
       files.push(keeper.file);
     }

@@ -3499,7 +3499,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   ): Promise<SaveOutcome[]> {
     const send = (): Promise<SaveOutcome[]> => this.deps.insert(objectApiName, records);
     try {
-      return await (this.kept?.insert(objectApiName, records.length, send) ?? send());
+      return await (this.kept?.insert(objectApiName, records, send) ?? send());
     } catch (err: unknown) {
       if (whatTheWriteLeft(err) === 'may-have-written') this.lostInserts.add(objectApiName);
       throw err;

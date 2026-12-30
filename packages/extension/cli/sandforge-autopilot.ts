@@ -241,6 +241,7 @@ import {
 import { emptyCounts, noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
 import { auditCliRun, stoppedRunOutcome } from './auditTrail.js';
 import { beforeRunFailedWords } from '../src/modules/checkpoint/beforeRunCheckpoint.js';
+import { keepRunUser } from '../src/modules/sync/runUser.js';
 import { notedCalls } from '../src/modules/sync/sessionCallsOut.js';
 import { apiRequestsLine } from './clone/apiRequests.js';
 import { journalDirOf, targetAutomationReader } from './sandforge-clone.js';
@@ -1826,6 +1827,8 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     targetAlias: args.target,
     targetOrganizationId: typedTarget.id,
   });
+  // Who it writes as, for the sweep of its removal, once the target says.
+  keepRunUser(kept, () => targetConn.identity(), 'sandforge autopilot');
   log(
     `run file: ${kept.file} (to delete what the run creates: ` +
       `${takeBackLine('sync', kept.file, args.target)})`,

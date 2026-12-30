@@ -30,7 +30,7 @@ async function run(
     targetAlias: 'DEV',
     targetOrganizationId: TARGET,
   });
-  await keeper.insert('Account', 3, async () =>
+  await keeper.insert('Account', [{ Name: 'A' }, { Name: 'B' }, { Name: 'C' }], async () =>
     [1, 2, 3].map((n) => ({ id: fakeId('001', n), success: true, errors: [] })),
   );
   await keeper.end({ status: 'success' });
