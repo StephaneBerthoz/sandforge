@@ -90,6 +90,18 @@ describe('parseSoql and selectFrom', () => {
     expect(ids('SELECT Id FROM Account WHERE Name <> null')).toEqual([A1, A2]);
   });
 
+  it('finds under INCLUDES the rows that hold one of the values among theirs', () => {
+    const rows = [
+      { Id: 'a', Tags__c: 'Red;Blue' },
+      { Id: 'b', Tags__c: 'Blue' },
+      { Id: 'c', Tags__c: 'Blueish' },
+      { Id: 'd', Tags__c: null },
+    ];
+    const statement = parseSoql("SELECT Id FROM Account WHERE Tags__c INCLUDES ('Blue', 'Pink')");
+
+    expect(selectFrom(rows, statement).map(({ Id }) => Id)).toEqual(['a', 'b']);
+  });
+
   it('orders empty values first going up and last going down, dates as instants', () => {
     expect(ids('SELECT Id FROM Account ORDER BY Rating')).toEqual([A2, A3, A1]);
     expect(ids('SELECT Id FROM Account ORDER BY Rating DESC')).toEqual([A1, A3, A2]);

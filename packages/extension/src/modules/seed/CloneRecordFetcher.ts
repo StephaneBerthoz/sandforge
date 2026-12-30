@@ -127,7 +127,7 @@ export class CloneRecordFetcher {
   ): Promise<Record<string, unknown>[]> {
     return this.cleanRecords(
       await readColumnsApart(
-        this.buildSoql(columns, objectApiName, whereClause, sends),
+        this.columnsStatement(columns, objectApiName, whereClause, sends),
         async (statement) => {
           const rows: Record<string, unknown>[] = [];
           let result = await conn.query<Record<string, unknown>>(statement);
@@ -225,7 +225,7 @@ export class CloneRecordFetcher {
     sends: readonly string[] = [],
   ): Promise<Record<string, unknown>[]> {
     const fields = await this.getQueryFields(conn, objectApiName);
-    let soql = this.buildSoql(fields, objectApiName, whereClause, sends);
+    let soql = this.columnsStatement(fields, objectApiName, whereClause, sends);
     soql += ` LIMIT ${limit}`;
 
     return this.cleanRecords(
@@ -242,8 +242,8 @@ export class CloneRecordFetcher {
     return fieldsACloneReads(fields, this.writtenIn(objectApiName));
   }
 
-  /** Build SOQL query string. */
-  private buildSoql(
+  /** The SOQL {@link fetchColumns} reads these columns with, before a wide read is cut. */
+  columnsStatement(
     fields: string[],
     objectApiName: string,
     whereClause?: string,

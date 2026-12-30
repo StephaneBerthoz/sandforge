@@ -15,6 +15,8 @@
  *   exactly, as they did on a scratch org's 5,446 deleted records;
  * - `YESTERDAY`, the one relative date it reads, is the start of that day;
  * - `!=` keeps the rows whose field is empty, `<` and `>` never do;
+ * - `INCLUDES` keeps the rows whose multi-select picklist holds one of the
+ *   values named, whatever else it holds;
  * - ascending order puts empty values first, descending last.
  *
  * And it refuses, as the org does, a date alone compared to a field every
@@ -274,7 +276,7 @@ export function parseSoql(soql: string): SoqlStatement {
       expect('IN');
       operator = 'NOT IN';
     }
-    if (operator === 'IN' || operator === 'NOT IN') {
+    if (operator === 'IN' || operator === 'NOT IN' || operator === 'INCLUDES') {
       expect('(');
       const values: Literal[] = [literal()];
       while (peek() === ',') {
@@ -283,6 +285,13 @@ export function parseSoql(soql: string): SoqlStatement {
       }
       expect(')');
       const among = amongOf(values);
+      // A multi-select picklist holds its values one after the other.
+      if (operator === 'INCLUDES') {
+        return (row) =>
+          String(row[field] ?? '')
+            .split(';')
+            .some((each) => each !== '' && among(each));
+      }
       return operator === 'IN' ? (row) => among(row[field]) : (row) => !among(row[field]);
     }
     if (!['=', '!=', '<>', '<', '<=', '>', '>='].includes(operator)) {

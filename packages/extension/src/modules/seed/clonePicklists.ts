@@ -20,8 +20,10 @@ import {
   type ForgePicklistValuesChanged,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { asListed } from '../../core/common/listedSpelling.js';
 import { CURRENCY_FIELD } from '../../core/common/recordCurrencies.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../core/common/wideRead.js';
 import { inPool } from '../dataops/RecordRemoval.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import { reachesSomeone } from '../frozendataset/schemaWords.js';
@@ -202,6 +204,12 @@ export interface ClonePicklistPreviewInput {
     columns: string[],
     condition: string | undefined,
   ) => Promise<Row[]>;
+  /** The query {@link rowsOf} sends, the object's own conditions in it. */
+  readonly statementOf: (
+    objectApiName: string,
+    columns: string[],
+    condition: string | undefined,
+  ) => string;
   /** Told what could not be read, which the preview says too. */
   readonly log: (line: string) => void;
 }
@@ -209,62 +217,124 @@ export interface ClonePicklistPreviewInput {
 /** The objects read at once: a preview shares the source's connection with its samples. */
 const OBJECTS_AT_ONCE = 5;
 
-/** The characters of values one query lists at most: it goes in a URL, beside the user's filter. */
-const LISTED_PER_QUERY = 4_000;
-
 /** One query of a preview: the picklists it reads, and what keeps the records with a value to check. */
 interface PicklistQuery {
   readonly columns: string[];
   readonly condition?: string;
 }
 
+/** Whether a query of these columns, under this condition, is one the org takes whole. */
+type Fits = (columns: string[], condition: string) => boolean;
+
+/** The characters a query takes in the URL that carries it, where a quote goes as three. */
+function wireLength(statement: string): number {
+  return uriLength(statement) + 2 * (statement.split("'").length - 1);
+}
+
+const quoted = (values: Iterable<string>): string =>
+  [...values].map((value) => `'${sanitizeSoqlValue(value)}'`).join(', ');
+
+const anyOf = (conditions: readonly string[]): string => `(${conditions.join(' OR ')})`;
+
+/**
+ * The conditions that keep the records whose value of `field` the target does
+ * not list, one a query: none when no value the source lists is lacking.
+ *
+ * A picklist is asked by what the target lists, which finds a value the
+ * source no longer lists too, and gives no record when every value is there;
+ * by what the target lacks of the source's list, in as many queries as that
+ * takes, when the target's own fills more than one. A multi-select one has no
+ * condition for "holds another value than these": it is asked by what the
+ * target lacks, and a value the source no longer lists is the run's to say.
+ * One neither fits, or whose list the source does not say, is read of every
+ * record that holds a value; so is a multi-select one the target takes one
+ * value of, which refuses two it lists.
+ */
+function conditionsOf(
+  field: DescribedField,
+  known: ReadonlySet<string>,
+  multiInTarget: boolean,
+  fits: Fits,
+): { together: string } | { apart: string[] } {
+  const { name } = field;
+  const held = `${name} != null`;
+  const lacking = field.picklistValues?.flatMap(({ value }) =>
+    typeof value === 'string' && value !== '' && asListed(value, known) === undefined
+      ? [value]
+      : [],
+  );
+  const alone = (condition: string): boolean => fits([name], anyOf([condition]));
+  if (field.type === 'multipicklist') {
+    if (!multiInTarget || !lacking) return { together: held };
+    if (lacking.length === 0) return { apart: [] };
+    const includes = `${name} INCLUDES (${quoted(lacking)})`;
+    return { together: alone(includes) ? includes : held };
+  }
+  if (known.size === 0) return { together: held };
+  const notListed = `(${held} AND ${name} NOT IN (${quoted(known)}))`;
+  if (alone(notListed)) return { together: notListed };
+  if (!lacking) return { together: held };
+  const among = (values: readonly string[]): string => `${name} IN (${quoted(values)})`;
+  const chunks: string[][] = [];
+  for (const value of lacking) {
+    const last = chunks.at(-1);
+    if (last && alone(among([...last, value]))) last.push(value);
+    else if (alone(among([value]))) chunks.push([value]);
+    else return { together: held };
+  }
+  return { apart: chunks.map(among) };
+}
+
 /**
  * The queries that read the records of an object holding a value the target's
- * lists lack: one, as a rule, which gives no record when every value is
- * there. A multi-select picklist, and one whose list is too long for a query,
- * are read of every record that holds a value; one the source does not filter
- * by, of every record.
+ * lists lack: one, as a rule, for every picklist of the object. A picklist
+ * the source does not filter by is read of every record, unless the target
+ * lists every value of it.
  */
 function queriesOf(
   objectApiName: string,
   source: PicklistsDescribed,
   target: PicklistsDescribed,
+  fits: Fits,
 ): PicklistQuery[] {
   const { fields, values } = checkedPicklistsOf(objectApiName, target);
   const read = new Set(fieldsACloneReads(source.fields, target.fields));
-  const listed: Array<{ columns: string[]; conditions: string[]; length: number }> = [];
-  const held: string[] = [];
+  const shared: Array<{ columns: string[]; conditions: string[] }> = [];
+  const apart: PicklistQuery[] = [];
   const every: string[] = [];
   for (const field of source.fields) {
     const known = values.get(field.name);
     if (!known || !read.has(field.name)) continue;
     if (field.filterable === false) {
-      every.push(field.name);
+      const lists = field.picklistValues?.map(({ value }) => value ?? '');
+      if (!lists?.every((value) => asListed(value, known) !== undefined)) every.push(field.name);
       continue;
     }
-    const list = [...known].map((value) => `'${sanitizeSoqlValue(value)}'`).join(', ');
-    if (fields.get(field.name)?.multi || list === '' || list.length > LISTED_PER_QUERY) {
-      held.push(field.name);
+    const conditions = conditionsOf(field, known, fields.get(field.name)?.multi === true, fits);
+    if ('apart' in conditions) {
+      // Read alone: a record is then in one of them, and counted once.
+      apart.push(
+        ...conditions.apart.map((condition) => ({
+          columns: [field.name],
+          condition: anyOf([condition]),
+        })),
+      );
       continue;
     }
-    const condition = `(${field.name} != null AND ${field.name} NOT IN (${list}))`;
-    const last = listed.at(-1);
-    if (last && last.length + list.length <= LISTED_PER_QUERY) {
-      last.columns.push(field.name);
-      last.conditions.push(condition);
-      last.length += list.length;
+    const last = shared.at(-1);
+    const together = last && {
+      columns: [...last.columns, field.name],
+      conditions: [...last.conditions, conditions.together],
+    };
+    if (together && fits(together.columns, anyOf(together.conditions))) {
+      shared[shared.length - 1] = together;
     } else {
-      listed.push({ columns: [field.name], conditions: [condition], length: list.length });
+      shared.push({ columns: [field.name], conditions: [conditions.together] });
     }
   }
   return [
-    ...listed.map(({ columns, conditions }) => ({
-      columns,
-      condition: `(${conditions.join(' OR ')})`,
-    })),
-    ...(held.length > 0
-      ? [{ columns: held, condition: `(${held.map((name) => `${name} != null`).join(' OR ')})` }]
-      : []),
+    ...shared.map(({ columns, conditions }) => ({ columns, condition: anyOf(conditions) })),
+    ...apart,
     ...(every.length > 0 ? [{ columns: every }] : []),
   ];
 }
@@ -290,12 +360,18 @@ export async function picklistsPreviewed(
     const heldBackType = heldBack ? typesHeldBack(objectApiName, source, target) : undefined;
     const picklists = new ClonePicklists();
     try {
-      for (const { columns, condition } of queriesOf(objectApiName, source, target)) {
-        const rows = await input.rowsOf(
-          objectApiName,
-          heldBackType ? [...columns, 'RecordTypeId'] : columns,
-          condition,
-        );
+      const asRead = (columns: string[]): string[] =>
+        heldBackType ? [...columns, 'RecordTypeId'] : columns;
+      const queries = queriesOf(
+        objectApiName,
+        source,
+        target,
+        (columns, condition) =>
+          wireLength(input.statementOf(objectApiName, asRead(columns), condition)) <=
+          MAX_STATEMENT_URI_CHARS,
+      );
+      for (const { columns, condition } of queries) {
+        const rows = await input.rowsOf(objectApiName, asRead(columns), condition);
         const sent = rows.filter(
           ({ RecordTypeId: type }) => typeof type !== 'string' || !heldBackType?.(type),
         );

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MAX_STATEMENT_URI_CHARS } from '../../core/common/wideRead.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import {
   ClonePicklists,
@@ -173,12 +174,18 @@ describe('picklistsPreviewed', () => {
     target: Field[],
     rows: Row[],
     more: Partial<ClonePicklistPreviewInput> & {
+      own?: string;
       heldBack?: ClonePicklistPreviewInput['objects'][number]['heldBack'];
       recordTypeInfos?: { source: unknown; target: unknown };
     } = {},
   ) => {
-    const { heldBack, recordTypeInfos, ...over } = more;
+    const { heldBack, recordTypeInfos, own, ...over } = more;
     const asked: string[] = [];
+    const statementOf: ClonePicklistPreviewInput['statementOf'] = (name, columns, condition) => {
+      const conditions = [...(own ? [own] : []), ...(condition ? [condition] : [])];
+      const where = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
+      return `SELECT ${columns.join(', ')} FROM ${name}${where}`;
+    };
     const log = vi.fn();
     const said = await picklistsPreviewed({
       objects: [
@@ -193,9 +200,9 @@ describe('picklistsPreviewed', () => {
           ['Account', { fields: target, recordTypeInfos: recordTypeInfos?.target }],
         ]),
       },
+      statementOf,
       rowsOf: async (name, columns, condition) => {
-        const where = condition === undefined ? '' : ` WHERE ${condition}`;
-        const soql = `SELECT ${columns.join(', ')} FROM ${name}${where}`;
+        const soql = statementOf(name, columns, condition);
         asked.push(soql);
         return selectFrom(rows, parseSoql(soql)).map((row) =>
           Object.fromEntries(columns.map((column) => [column, row[column] ?? null])),
@@ -253,17 +260,39 @@ describe('picklistsPreviewed', () => {
     expect(held.others).toEqual([]);
   });
 
-  it('reads every record with a value of a multi-select picklist, whose condition no query can say', async () => {
-    const tags = (values: string[]) => [list('Tags__c', values, { type: 'multipicklist' })];
+  describe('of a multi-select picklist', () => {
+    const tags = (values: string[], said: Partial<Field> = {}) => [
+      list('Tags__c', values, { type: 'multipicklist', ...said }),
+    ];
+    const rows = [{ Tags__c: 'A;Z' }, { Tags__c: 'A' }, { Tags__c: 'Y' }, { Tags__c: null }];
 
-    const { said, asked } = await previewOf(tags(['A', 'Z']), tags(['A']), [
-      { Tags__c: 'A;Z' },
-      { Tags__c: 'A' },
-      { Tags__c: null },
-    ]);
+    it('reads the records that hold a value the target lacks, no other', async () => {
+      const { said, asked } = await previewOf(tags(['A', 'Z', 'Y']), tags(['A']), rows);
 
-    expect(said).toMatchObject({ picklistValuesChanged: [{ values: ['Z'], rows: 1 }] });
-    expect(asked).toEqual(['SELECT Tags__c FROM Account WHERE (Tags__c != null)']);
+      expect(said).toMatchObject({ picklistValuesChanged: [{ values: ['Y', 'Z'], rows: 2 }] });
+      expect(asked).toEqual(["SELECT Tags__c FROM Account WHERE (Tags__c INCLUDES ('Z', 'Y'))"]);
+    });
+
+    it('reads nothing when the target lists every value of the source', async () => {
+      const { said, asked } = await previewOf(tags(['A', 'b']), tags(['A', 'B', 'C']), [
+        { Tags__c: 'A;b' },
+      ]);
+
+      expect(said).toBeUndefined();
+      expect(asked).toEqual([]);
+    });
+
+    it('reads every record that holds a value when the source says no list, or the target takes one value alone', async () => {
+      const unsaid = await previewOf(tags([], { picklistValues: null }), tags(['A']), rows);
+      const single = await previewOf(tags(['A', 'Z']), [list('Tags__c', ['A', 'Z'])], rows);
+
+      for (const { asked } of [unsaid, single]) {
+        expect(asked).toEqual(['SELECT Tags__c FROM Account WHERE (Tags__c != null)']);
+      }
+      expect(single.said).toMatchObject({
+        picklistValuesChanged: [{ values: ['A;Z', 'Y'], rows: 2 }],
+      });
+    });
   });
 
   it('says nothing of a value the two orgs write in another case, which goes in as the target spells it', async () => {
@@ -276,28 +305,66 @@ describe('picklistsPreviewed', () => {
     expect(settled('Account', target, gold)).toEqual({ rows: [{ Tier__c: 'Gold' }], said: [] });
   });
 
-  it('splits lists too long for one query, and reads a field no query filters by of every record', async () => {
-    const long = Array.from({ length: 100 }, (_, i) => `Value number ${i} of the list`);
-    const fields = (values: string[]) => [
-      list('One__c', values),
-      list('Two__c', values),
-      list('Three__c', values.concat(values.map((value) => `${value}, again`))),
-      list('Four__c', ['A'], { filterable: false }),
-    ];
+  describe('of lists long enough to fill a query', () => {
+    /** The characters of a query on the wire, its quotes encoded as what sends it encodes them. */
+    const onTheWire = (soql: string): number =>
+      encodeURIComponent(soql).replaceAll("'", '%27').length;
+    /** Values of a list outside the Latin script: nine characters of the URL for each written. */
+    const kanji = (of: number, count: number) =>
+      Array.from({ length: count }, (_, i) => `選択リストの値その${of}の${i}番`);
 
-    const { said, asked } = await previewOf(fields(long), fields(long), [
-      { One__c: 'x', Two__c: 'y', Three__c: 'z', Four__c: 'B' },
-    ]);
+    it('measures each as the URL carries it, the conditions of the object with it', async () => {
+      const fields = Array.from({ length: 14 }, (_, i) => list(`List${i}__c`, kanji(i, 30)));
+      const row = Object.fromEntries(fields.map(({ name }) => [name, '廃止']));
 
-    expect(asked).toHaveLength(4);
-    expect(asked[2]).toBe('SELECT Three__c FROM Account WHERE (Three__c != null)');
-    expect(asked[3]).toBe('SELECT Four__c FROM Account');
-    expect(said?.picklistValuesChanged?.map(({ field }) => field)).toEqual([
-      'One__c',
-      'Two__c',
-      'Three__c',
-      'Four__c',
-    ]);
+      const alone = await previewOf(fields, fields, [row]);
+      const filtered = await previewOf(fields, fields, [row], {
+        own: `Name != '${'名'.repeat(600)}'`,
+      });
+
+      for (const { asked, said } of [alone, filtered]) {
+        expect(Math.max(...asked.map(onTheWire))).toBeLessThanOrEqual(MAX_STATEMENT_URI_CHARS);
+        expect(said?.picklistValuesChanged?.map(({ field, rows }) => [field, rows])).toEqual(
+          fields.map(({ name }) => [name, 1]),
+        );
+      }
+      expect(filtered.asked.length).toBeGreaterThan(alone.asked.length);
+    });
+
+    it('asks by the values the target lacks where the list of the target fills more than one, each record once', async () => {
+      const long = kanji(1, 400);
+      const lacked = [...kanji(2, 200), 'Gone'];
+      const { said, asked } = await previewOf(
+        [list('One__c', [...long, ...lacked]), list('Two__c', long), list('Three__c', ['A'])],
+        [list('One__c', long), list('Two__c', long), list('Three__c', ['B'])],
+        [
+          { One__c: lacked[0], Two__c: long[0], Three__c: 'A' },
+          { One__c: 'Gone', Two__c: null, Three__c: 'A' },
+          { One__c: long[1], Two__c: null, Three__c: 'B' },
+        ],
+      );
+
+      expect(asked.length).toBeGreaterThan(2);
+      expect(asked.filter((soql) => soql.includes('Two__c'))).toEqual([]);
+      expect(Math.max(...asked.map(onTheWire))).toBeLessThanOrEqual(MAX_STATEMENT_URI_CHARS);
+      expect(said).toMatchObject({
+        picklistValuesChanged: expect.arrayContaining([
+          expect.objectContaining({ field: 'One__c', rows: 2 }),
+          expect.objectContaining({ field: 'Three__c', rows: 2 }),
+        ]),
+      });
+    });
+  });
+
+  it('reads of every record a field no query filters by, unless the target lists every value of the source', async () => {
+    const fields = (values: string[]) => [list('Four__c', values, { filterable: false })];
+
+    const lacking = await previewOf(fields(['A', 'B']), fields(['A']), [{ Four__c: 'B' }]);
+    const whole = await previewOf(fields(['A']), fields(['A', 'B']), [{ Four__c: 'A' }]);
+
+    expect(lacking.asked).toEqual(['SELECT Four__c FROM Account']);
+    expect(lacking.said).toMatchObject({ picklistValuesChanged: [{ values: ['B'], rows: 1 }] });
+    expect(whole.asked).toEqual([]);
   });
 
   it('leaves out the records the run holds back for their record type', async () => {

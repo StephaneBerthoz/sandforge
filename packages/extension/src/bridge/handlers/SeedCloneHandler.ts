@@ -952,14 +952,17 @@ export class SeedCloneHandler implements DomainHandler {
       });
       // And those of a picklist value the target's list lacks, which the run
       // leaves out: sent, it had the whole record refused.
+      const sentUnder = (name: string, condition: string | undefined): string[] => [
+        ...(sendsOf.get(name) ?? []),
+        ...(condition === undefined ? [] : [condition]),
+      ];
       const inAnotherValue = await picklistsPreviewed({
         objects: inOrder,
         describes,
         rowsOf: (name, columns, condition) =>
-          fetcher.fetchColumns(conn, name, columns, copied.get(name), [
-            ...(sendsOf.get(name) ?? []),
-            ...(condition === undefined ? [] : [condition]),
-          ]),
+          fetcher.fetchColumns(conn, name, columns, copied.get(name), sentUnder(name, condition)),
+        statementOf: (name, columns, condition) =>
+          fetcher.columnsStatement(columns, name, copied.get(name), sentUnder(name, condition)),
         log: (line) => this.deps.log(`[WARN] seed:clone:preview ${line}`),
       });
       const previewObjects: ClonePreviewResult['objects'] = counted.map((object) => ({
