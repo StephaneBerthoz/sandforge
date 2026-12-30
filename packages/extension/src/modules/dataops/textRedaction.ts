@@ -375,14 +375,26 @@ const OPENS_A_QUOTE = /(?<![\p{L}\p{M}\p{N}])['\u2019](?=\p{L})/gu;
 const ENDS_ON_A_LINK = /(?:https?:\/\/|www\.)[^\s<>"']*$/i;
 const LINK_REACH = 300;
 
+/** A link up to the quotation mark right after it, one of those no address holds. */
+const LINK_IN_QUOTES =
+  /(?:https?:\/\/|www\.)[^\s<>"'\u201c-\u201e\u00ab\u00bb]*[\u201c-\u201e\u00ab\u00bb]/gi;
+const QUOTATION_MARK = /[\u201c-\u201e\u00ab\u00bb]/;
+
 /**
  * A text as a run that anonymizes everything looks it up: its spaces and
- * hyphens written as such ({@link withPlainSeparators}), and an apostrophe that
+ * hyphens written as such ({@link withPlainSeparators}), a quotation mark right
+ * after a link as the straight one that ends it, and an apostrophe that
  * opens a quote as the sign that does. Read as the one of "d'Anne", it hid
  * the civility after it, and the name with it.
  */
 export function asLookedUp(text: string): string {
-  const plain = withPlainSeparators(text);
+  const spaced = withPlainSeparators(text);
+  // A text with no link is told at once.
+  const mayHoldALink = spaced.includes('://') || /www\./i.test(spaced);
+  const plain =
+    mayHoldALink && QUOTATION_MARK.test(spaced)
+      ? spaced.replace(LINK_IN_QUOTES, (link) => `${link.slice(0, -1)}"`)
+      : spaced;
   if (!/['\u2019]/.test(plain)) return plain;
   return plain.replace(OPENS_A_QUOTE, (sign, at: number) =>
     sign === "'" && ENDS_ON_A_LINK.test(plain.slice(Math.max(0, at - LINK_REACH), at))

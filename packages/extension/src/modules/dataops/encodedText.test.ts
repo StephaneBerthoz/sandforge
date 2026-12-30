@@ -380,6 +380,14 @@ describe('a name beside a quote', () => {
     },
   );
 
+  it.each(['\u201d', '&rdquo;', '\u201c', ' \u00bb', '&raquo;'])(
+    'is replaced after a link in quotation marks: %s',
+    (mark) => {
+      const link = `voir \u201chttps://x.example/p${mark}`;
+      expect(ofAnother(`${link}Astrid Lindqvist`)).toBe(`${link}Rory Hale`);
+    },
+  );
+
   it('is left by rules someone wrote where they left it', () => {
     const text = "'Facture 45' Astrid Lindqvist, 'M. Lindqvist' a dit";
     expect(redactText(text, { names: around(), digest })).toBe(text);
