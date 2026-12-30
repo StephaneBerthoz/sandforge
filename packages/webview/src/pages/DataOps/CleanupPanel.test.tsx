@@ -252,6 +252,8 @@ describe('CleanupPanel', () => {
     states['dataops:cleanup:scan'].data = scanned;
     const panel = () => <CleanupPanel orgId="org-1" orgName="dev1" />;
     const { rerender } = render(panel());
+    const scanButton = (): HTMLButtonElement => screen.getByTestId('cleanup-scan-btn');
+    fireEvent.click(screen.getByTestId('cleanup-object-option-Account'));
     fireEvent.click(screen.getByTestId('cleanup-stale-delete'));
     states.plan.data = {
       objectApiName: 'Account',
@@ -260,6 +262,7 @@ describe('CleanupPanel', () => {
       truncated: false,
     };
     rerender(panel());
+    expect(scanButton().disabled).toBe(false);
     pressFromTheKeyboard(screen.getByTestId('cleanup-delete-btn'));
     states.remove.loading = true;
     await confirmFromTheKeyboard('dev1');
@@ -268,7 +271,7 @@ describe('CleanupPanel', () => {
     expect(screen.getByTestId('cleanup-deleting').textContent).toBe('Deleting these records…');
     // Closed now, or scanned over, the review would never say how it went.
     expect((screen.getByTestId('cleanup-review-close') as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId('cleanup-scan-btn') as HTMLButtonElement).disabled).toBe(true);
+    expect(scanButton().disabled).toBe(true);
 
     states.remove.loading = false;
     states.remove.data = {
@@ -282,6 +285,7 @@ describe('CleanupPanel', () => {
     expect(screen.queryByTestId('cleanup-deleting')).toBeNull();
     expect(keyboardOn()).toBe('removal-outcome');
     expect((screen.getByTestId('cleanup-review-close') as HTMLButtonElement).disabled).toBe(false);
+    expect(scanButton().disabled).toBe(false);
   });
 
   it('reads what fires on the records the dry run says the delete takes itself, while its review counts what goes along', () => {
