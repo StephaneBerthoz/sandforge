@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { sweepOrgOf } from '../../bridge/handlers/removalSweep.js';
+import { newPrintKey, printsOf } from '../../core/common/rowPrints.js';
 import { tiedTargetOrg, type TiedRow } from '../../test/tiedTargetOrg.js';
 import type { SweepInput, SweepOrg } from '../forge/ForgeRunSweep.js';
 import {
@@ -158,6 +159,82 @@ describe('observeOrgReaction', () => {
         "apart: Contact: 1 (at most 1 of them the run's own)",
     );
     expect(reaction.window).toEqual({ from: '2026-10-15T08:59:59Z', to: '2026-10-15T09:01:10Z' });
+  });
+
+  it('counts apart what the run may have written itself in a call no answer came for, and what is past that call as made', async () => {
+    const org = orgAfterRun();
+    const more = (n: number, at: string, by = RUN_USER) =>
+      org.add('Task', { ...row(id('00T', n), by, at, { WhatId: ACCOUNT }), Subject: CANARY });
+    const read = (rows: number, objectApiName = 'Task') =>
+      observeOrgReaction(
+        sweepOrg(org),
+        inputOf({ unansweredRows: [{ objectApiName, rows }] }),
+        options,
+      );
+
+    // One task hangs from the account, one from nothing: a call of five may
+    // have written both. Said to be made by an automation, the events of a
+    // lost call were, in an org where nothing fires on an event.
+    const all = await read(5);
+    expect(all.made).toEqual([]);
+    expect(all.untied).toEqual([]);
+    expect(all.ofCalls).toEqual([{ objectApiName: 'Task', count: 2 }]);
+    const lines = orgReactionLines(all);
+    expect(lines).toContain(
+      "  nothing else made by the target's automation tied to the run's records",
+    );
+    expect(lines).toContain(
+      '  what the run may have written itself, in a call no answer came for, counted apart: Task: 2',
+    );
+    expect(lines.join('\n')).not.toContain('tied to nothing of it');
+
+    // Three more the automation made, one of them late: past the rows of the
+    // call, what is tied to the run first.
+    more(4, DURING);
+    more(5, DURING);
+    more(6, '2026-10-15T09:05:00.000+0000');
+    const some = await read(2);
+    expect(some.made).toEqual([{ objectApiName: 'Task', count: 1 }]);
+    expect(some.late).toEqual([{ objectApiName: 'Task', count: 1 }]);
+    expect(some.untied).toEqual([{ objectApiName: 'Task', count: 1 }]);
+    expect(some.ofCalls).toEqual([{ objectApiName: 'Task', count: 2 }]);
+    expect(orgReactionLines(some)).toContain(
+      "  made by the target's automation, tied to the run's records: Task: 1",
+    );
+    expect(auditOrgReactionOf(some)).toMatchObject({
+      made: [{ objectApiName: 'Task', count: 1 }],
+      ofCalls: [{ objectApiName: 'Task', count: 2 }],
+    });
+
+    // A call of another object takes nothing off the tasks.
+    const other = await read(5, 'Contact');
+    expect(other.made).toEqual([{ objectApiName: 'Task', count: 3 }]);
+    expect(other).not.toHaveProperty('ofCalls');
+    expect(auditOrgReactionOf(other)).not.toHaveProperty('ofCalls');
+  });
+
+  it('counts as the run’s, never as made, those of a call known by the values it sent, and as many of the others as it carried more', async () => {
+    const org = orgAfterRun();
+    const contact = (n: number, Name: string) =>
+      row(id('003', n), RUN_USER, DURING, { Name, AccountId: ACCOUNT });
+    org.add('Contact', contact(2, 'Sent One'), contact(3, 'By a flow'), contact(4, 'By a flow'));
+    const prints = printsOf(newPrintKey(), 'Contact', [{ Name: 'Sent One' }, { Name: 'Sent Two' }]);
+
+    const reaction = await observeOrgReaction(
+      sweepOrg(org),
+      inputOf({
+        calledObjects: ['Contact'],
+        unansweredRows: [{ objectApiName: 'Contact', rows: 2 }],
+        calls: [{ objectApiName: 'Contact', at: '2026-10-15T09:00:04.000Z', ahead: 0, prints }],
+      }),
+      options,
+    );
+
+    expect(reaction.made).toEqual([
+      { objectApiName: 'Contact', count: 1 },
+      { objectApiName: 'Task', count: 1 },
+    ]);
+    expect(reaction.ofCalls).toEqual([{ objectApiName: 'Contact', count: 2 }]);
   });
 
   it("counts the run user's Apex jobs by type and status, a batch's workers left out", async () => {
@@ -531,6 +608,20 @@ describe('orgReactionAuditWords', () => {
         notLooked: 0,
       }),
     ).toBe(' · after: Task: 20 made by automation, 1 Apex job(s) (1 failed)');
+    expect(
+      orgReactionAuditWords({
+        made: [],
+        late: [],
+        untied: [],
+        ofCalls: [{ objectApiName: 'Event', count: 5 }],
+        jobs: [],
+        looked: 50,
+        notLooked: 0,
+      }),
+    ).toBe(
+      ' · after: nothing made by automation, Event: 5 perhaps written by the run in an ' +
+        'unanswered call',
+    );
     expect(
       orgReactionAuditWords({
         made: [],

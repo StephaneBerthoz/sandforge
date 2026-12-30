@@ -56,6 +56,10 @@ function headline(t: TFunction, answer: RunReactionAnswer): string {
   }
   const made = reaction.made.reduce((sum, { count }) => sum + count, 0);
   if (made > 0) return counted(t, 'runReaction.madeTotal', made);
+  // Found beside the run's records, and as likely its own: neither "the
+  // automation made 5 records" nor "it made nothing" can be said of them.
+  const ofCalls = (reaction.ofCalls ?? []).reduce((sum, { count }) => sum + count, 0);
+  if (ofCalls > 0) return counted(t, 'runReaction.ofCallsTotal', ofCalls);
   return t(notWhole(answer) ? 'runReaction.madeNoneFound' : 'runReaction.madeNone');
 }
 
@@ -115,12 +119,14 @@ const ReactionLines: React.FC<{ answer: RunReactionAnswer }> = ({ answer }) => {
   if (reaction.notObserved !== undefined && reaction.jobs.length === 0) return null;
   const counts = [
     ['made', reaction.made],
+    ['ofCalls', reaction.ofCalls ?? []],
     ['late', reaction.late],
     ['untied', reaction.untied],
     ['handWork', reaction.handWork],
   ] as const;
   const labels = {
     made: t('runReaction.made'),
+    ofCalls: t('runReaction.ofCalls'),
     late: t('runReaction.late'),
     untied: t('runReaction.untied'),
     handWork: t('runReaction.handWork'),

@@ -311,7 +311,7 @@ describe('RunReactionHandler', () => {
     clone = Promise.resolve(
       cloneReactionRun(entry, {
         writing: () => false,
-        callsOpen: () => 0,
+        openCalls: () => [],
         inputOf: async (_entry, _conn, read) => {
           const automation = await read.automation.read(TARGET_ORG, ['Account']);
           return {

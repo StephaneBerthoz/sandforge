@@ -11,7 +11,8 @@
  * requests, and the Apex jobs the run's user queued in the run's window,
  * read first so that a cut never loses them. Only counts come out: per
  * object, what is tied to the run's records, what came late, what is tied to
- * nothing of it and what is hand work; per job type and status, how many
+ * nothing of it, what is hand work and what the run may have written itself, in
+ * a call no answer came for; per job type and status, how many
  * jobs and errors. Never a record's id, name or value, never a job's class or
  * its `ExtendedStatus`, which can quote a record. It reads and writes nothing
  * else: the org it is handed writes nothing through it.
@@ -38,7 +39,7 @@ import {
   type SweepInput,
   type SweepOrg,
 } from '../forge/ForgeRunSweep.js';
-import { handWorkCounts, mayBeOfCalls } from '../forge/handWorkOfCalls.js';
+import { handWorkCounts, mayBeOfCalls, mostOfCalls } from '../forge/handWorkOfCalls.js';
 
 /**
  * The most objects the read counts the records of: the run's objects, the
@@ -236,15 +237,38 @@ async function readJobs(
   };
 }
 
-/** Per object, what a listing found in `classes`, summed; objects with none left out. */
+/**
+ * Per object, what a listing found of each class; objects with none left out.
+ * What the run may have written itself, in a call no answer came for, is taken
+ * off them, as many as the call carried, from what is tied to the run first:
+ * the events of a lost call, hung from the run's contacts, were said made by
+ * the automation of an org where nothing fires on an event.
+ */
 function classCounts(
-  listing: ForgeSweepListing,
-  classes: ReadonlyArray<'made' | 'madeOver' | 'late' | 'untied'>,
-): ForgeRemovalLeftCount[] {
-  return listing.found.flatMap(({ objectApiName, classes: counted }) => {
-    const count = classes.reduce((sum, name) => sum + (counted?.[name] ?? 0), 0);
-    return count > 0 ? [{ objectApiName, count }] : [];
-  });
+  listing: Pick<ForgeSweepListing, 'found'>,
+): Pick<RunOrgReaction, 'made' | 'late' | 'untied' | 'ofCalls'> {
+  const counts = { made: [], late: [], untied: [] } as Record<
+    'made' | 'late' | 'untied',
+    ForgeRemovalLeftCount[]
+  >;
+  const ofCalls: ForgeRemovalLeftCount[] = [];
+  for (const { objectApiName, classes, ofCalls } of listing.found) {
+    if (!classes) continue;
+    const most = mostOfCalls({ classes, ofCalls });
+    let left = most;
+    const found = {
+      made: classes.made + classes.madeOver,
+      late: classes.late,
+      untied: classes.untied,
+    };
+    for (const name of ['made', 'late', 'untied'] as const) {
+      const apart = Math.min(left, found[name]);
+      left -= apart;
+      if (found[name] > apart) counts[name].push({ objectApiName, count: found[name] - apart });
+    }
+    if (most > left) ofCalls.push({ objectApiName, count: most - left });
+  }
+  return { ...counts, ...(ofCalls.length > 0 ? { ofCalls } : {}) };
 }
 
 /** A read that said nothing, and why. */
@@ -384,9 +408,7 @@ export async function observeOrgReaction(
     return {
       window,
       readAfterMs,
-      made: classCounts(listing, ['made', 'madeOver']),
-      late: classCounts(listing, ['late']),
-      untied: classCounts(listing, ['untied']),
+      ...classCounts(listing),
       handWork: listing.handWork.map(({ objectApiName, count, ofCalls }) => ({
         objectApiName,
         count,
@@ -486,7 +508,7 @@ export function jobsStillRunning(reaction: Pick<RunOrgReaction, 'jobs'>): number
 /**
  * What a run's lines say of the read after it: one line when nothing
  * happened or nothing was read, else a block — what the automation made tied
- * to the run's records, what came late, what that user created tied to
+ * to the run's records, what the run may have written itself, what came late, what that user created tied to
  * nothing, the hand work, the Apex jobs, what of them still runs and what
  * counts it later, the objects looked at and not, and a cut. Counts and
  * object names only.
@@ -498,10 +520,12 @@ export function orgReactionLines(reaction: RunOrgReaction, later?: string): stri
   if (reaction.notObserved !== undefined) {
     return [`after the run: not observed: ${reaction.reason ?? reaction.notObserved}`];
   }
+  const ofCalls = reaction.ofCalls ?? [];
   const quiet =
     reaction.made.length === 0 &&
     reaction.late.length === 0 &&
     reaction.untied.length === 0 &&
+    ofCalls.length === 0 &&
     reaction.handWork.length === 0 &&
     reaction.jobs.length === 0 &&
     reaction.jobsUnread === undefined &&
@@ -529,7 +553,14 @@ export function orgReactionLines(reaction: RunOrgReaction, later?: string): stri
     `after the run (about ${seconds} s after its last write, as the user it wrote as):`,
     reaction.made.length > 0
       ? `  made by the target's automation, tied to the run's records: ${countsWords(reaction.made)}`
-      : "  nothing made by the target's automation tied to the run's records",
+      : `  nothing ${ofCalls.length > 0 ? 'else ' : ''}made by the target's automation tied to the ` +
+        "run's records",
+    ...(ofCalls.length > 0
+      ? [
+          '  what the run may have written itself, in a call no answer came for, counted apart: ' +
+            countsWords(ofCalls),
+        ]
+      : []),
     ...(reaction.late.length > 0
       ? [
           "  tied to the run's records, made late or by the org's Automated Process user: " +
@@ -615,6 +646,7 @@ export function auditOrgReactionOf(reaction: RunOrgReaction): AuditOrgReaction {
     made: counts(reaction.made),
     late: counts(reaction.late),
     untied: counts(reaction.untied),
+    ...(reaction.ofCalls !== undefined ? { ofCalls: counts(reaction.ofCalls) } : {}),
     jobs: reaction.jobs.map(({ jobType, status, count, errors }) => ({
       jobType,
       status,
@@ -637,12 +669,16 @@ export function orgReactionAuditWords(reaction: AuditOrgReaction | undefined): s
   if (!reaction) return '';
   if (reaction.notObserved !== undefined) return ' · after: not observed';
   const made = Array.isArray(reaction.made) ? reaction.made : [];
+  const ofCalls = Array.isArray(reaction.ofCalls) ? reaction.ofCalls : [];
   const jobs = Array.isArray(reaction.jobs) ? reaction.jobs : [];
   const count = jobs.reduce((sum, job) => sum + job.count, 0);
   const failed = jobs.reduce((sum, job) => sum + (job.status === 'Failed' ? job.count : 0), 0);
   return (
     ' · after: ' +
     (made.length > 0 ? `${countsWords(made)} made by automation` : 'nothing made by automation') +
+    (ofCalls.length > 0
+      ? `, ${countsWords(ofCalls)} perhaps written by the run in an unanswered call`
+      : '') +
     (count > 0 ? `, ${count} Apex job(s)${failed > 0 ? ` (${failed} failed)` : ''}` : '') +
     (reaction.cut === true ? ', cut at its budget' : '')
   );

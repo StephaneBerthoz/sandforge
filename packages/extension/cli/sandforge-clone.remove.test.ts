@@ -3064,6 +3064,22 @@ describe('sandforge-clone --remove', () => {
       expect(existsSync(removalsPath(path))).toBe(false);
     });
 
+    it('lists how many of an object the run may have written itself, in a call no answer came for', async () => {
+      const [task, ...rest] = LISTING.found;
+      vi.mocked(listSweep).mockResolvedValue({
+        ...LISTING,
+        found: [{ ...task, ofCalls: 1 }, ...rest],
+      });
+
+      await run(['--remove', file(runSummary()), '--target', 'TGT', '--sweep-list']);
+
+      expect(printed).toContain(
+        "  Task: 1 — 1 made for the run; at most 1 of them the run's own, written in a call no " +
+          'answer came for (Welcome call)',
+      );
+      expect(printed).toContain('  Asset: 1 — 1 made for the run (Insured risk)');
+    });
+
     it('lists what --sweep-untied would take beside it, which it took for a refused line before, and deletes nothing', async () => {
       vi.mocked(listSweep).mockResolvedValue({
         ...LISTING,

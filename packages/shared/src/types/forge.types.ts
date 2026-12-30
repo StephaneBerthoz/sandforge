@@ -2228,6 +2228,13 @@ export interface ForgeSweepFound {
    * never in what is kept.
    */
   callRecords?: ForgeSweepCallRecord[];
+  /**
+   * Of `count` less those of `classes.ofCall`, the most the run itself can
+   * have written: the rows of its calls and of its Bulk API jobs no answer
+   * came for, but those told to be its own. Absent when there is none, and
+   * past the bound.
+   */
+  ofCalls?: number;
 }
 
 /** A record a sweep takes for one a call of the run wrote: see {@link ForgeSweepFound.callRecords}. */
@@ -2632,6 +2639,13 @@ export interface RunOrgReaction {
   untied: ForgeRemovalLeftCount[];
   /** Hand work in the window: never counted as the run's. */
   handWork: ForgeSweepHandWork[];
+  /**
+   * Taken off the three lists above it: what the run may have written itself,
+   * in calls no answer came for, as many of an object as those calls carried
+   * of it. Nothing in the org tells such a record from one the automation
+   * made. Absent when every row it sent was answered, or when none was found.
+   */
+  ofCalls?: ForgeRemovalLeftCount[];
   jobs: RunOrgReactionJobs[];
   /** Set when the read of the jobs stopped at its bound: 200 or more. */
   jobsOverBound?: true;
@@ -2677,7 +2691,7 @@ export interface RunReactionAnswer {
   takenBack?: true;
   /**
    * Set for a run with a call or a job whose answer never came: the records
-   * it wrote are named by nothing, and may be counted as the automation's.
+   * it wrote are named by nothing, and are counted apart (`ofCalls`).
    */
   callsOpen?: true;
 }

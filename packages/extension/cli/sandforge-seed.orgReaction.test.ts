@@ -325,6 +325,35 @@ describe('sandforge seed, what the target did after the run', () => {
     );
   });
 
+  it('never says its own tasks made by the automation when a call of tasks broke once it was out', async () => {
+    fakeOrg();
+    const get = SyncRunCreations.prototype.get;
+    vi.spyOn(SyncRunCreations.prototype, 'get').mockImplementation(async function (
+      this: SyncRunCreations,
+      runId: string,
+    ) {
+      const kept = await get.call(this, runId);
+      const at = new Date().toISOString();
+      // Three tasks hang from the run's accounts: the call carried two.
+      return kept && { ...kept, brokenCalls: [{ objectApiName: 'Task', rows: 2, at }] };
+    });
+
+    await main(argv('--json'));
+
+    expect(summary()['orgReaction']).toMatchObject({
+      made: [{ objectApiName: 'Task', count: 1 }],
+      ofCalls: [{ objectApiName: 'Task', count: 2 }],
+    });
+    const said = stderr.join('');
+    expect(said).toContain("made by the target's automation, tied to the run's records: Task: 1");
+    expect(said).toContain(
+      'what the run may have written itself, in a call no answer came for, counted apart: Task: 2',
+    );
+    expect(trail().at(-1)).toMatchObject({
+      orgReaction: { ofCalls: [{ objectApiName: 'Task', count: 2 }] },
+    });
+  });
+
   it('reads nothing after a dry run, and prices the read as its observe part', async () => {
     const org = fakeOrg();
 

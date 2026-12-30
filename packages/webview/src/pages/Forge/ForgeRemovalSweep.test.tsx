@@ -105,6 +105,39 @@ const TOLD: ForgeSweepListing = {
 describe('ForgeRemovalSweep', () => {
   beforeEach(() => mockPostMessage.mockClear());
 
+  it('says how many of an object the run may have written itself, in a call no answer came for', () => {
+    const [task, asset] = TOLD.found;
+    render(
+      <ForgeSweepListingView listing={{ ...TOLD, found: [{ ...task, ofCalls: 4 }, asset] }} />,
+    );
+    expect(screen.getByTestId('forge-sweep-of-calls-Task').textContent).toBe(
+      '4 of them at most are what the run itself wrote, in a call no answer came for',
+    );
+    expect(screen.queryByTestId('forge-sweep-of-calls-Asset')).toBeNull();
+  });
+
+  it('says it of the others, where some are known as the call’s by the values sent', () => {
+    const [task] = TOLD.found;
+    render(
+      <ForgeSweepListingView
+        listing={{
+          ...TOLD,
+          found: [
+            {
+              ...task,
+              count: 5,
+              classes: { made: 5, ofCall: 3, madeOver: 0, late: 0, untied: 0 },
+              ofCalls: 1,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByTestId('forge-sweep-of-calls-Task').textContent).toBe(
+      '1 of the others at most is what the run itself wrote, in a call no answer came for',
+    );
+  });
+
   it('reads, for the run named, what a sweep would take, and lists it per object', () => {
     render(<ForgeRemovalSweep forgeId="forge-1" org="DEV-SANDBOX" />);
 

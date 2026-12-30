@@ -334,17 +334,22 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
   const reactionLine = (reaction: AuditOrgReaction): string => {
     if (reaction.notObserved !== undefined) return t('reports.orgReaction.notObserved');
     const made = Array.isArray(reaction.made) ? reaction.made : [];
+    const ofCalls = Array.isArray(reaction.ofCalls) ? reaction.ofCalls : [];
     const jobs = Array.isArray(reaction.jobs) ? reaction.jobs : [];
     const types = [...new Set(jobs.map((job) => job.jobType))];
     const ofType = (type: string, failedOnly: boolean): number =>
       jobs
         .filter((job) => job.jobType === type && (!failedOnly || job.status === 'Failed'))
         .reduce((sum, job) => sum + job.count, 0);
-    const madeWords = made.map((object) => `${object.objectApiName}: ${object.count}`).join(', ');
+    const perObject = (counts: AuditOrgReaction['made']): string =>
+      counts.map((object) => `${object.objectApiName}: ${object.count}`).join(', ');
     return [
       made.length > 0
-        ? t('reports.orgReaction.made', { list: madeWords })
+        ? t('reports.orgReaction.made', { list: perObject(made) })
         : t('reports.orgReaction.madeNothing'),
+      ...(ofCalls.length > 0
+        ? [t('reports.orgReaction.ofCalls', { list: perObject(ofCalls) })]
+        : []),
       ...(types.length > 0
         ? [
             t('reports.orgReaction.jobs', {

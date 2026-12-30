@@ -489,6 +489,23 @@ describe('what a removal without --sweep says it left of what the automation mad
     ]);
   });
 
+  it('says what of it the load may have written itself, in a call no answer came for', () => {
+    const found = [
+      {
+        objectApiName: 'Event',
+        count: 5,
+        names: [],
+        classes: { made: 5, madeOver: 0, late: 0, untied: 0 },
+        ofCalls: 4,
+      },
+    ];
+    expect(notSweptLines({ ...listing, found })[0]).toBe(
+      "not deleted: 5 record(s) the load's user created in its window stay, what the target's " +
+        'automation made for the load likely, or what the load wrote itself in a call no answer ' +
+        'came for (at most Event: 4): Event: 5',
+    );
+  });
+
   it('says nothing of a sweep that would find nothing, or was not read', () => {
     expect(notSweptLines({ ...listing, found: [] })).toEqual([]);
     expect(notSweptLines(undefined)).toEqual([]);

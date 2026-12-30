@@ -133,7 +133,12 @@ import {
   keptAgainstTheEnd,
 } from './duplicateRecordSets.js';
 import { rowsOfCalls, type PrintedCall } from './callRowsRecognized.js';
-import { handWorkCounted, handWorkFound, type UnansweredRows } from './handWorkOfCalls.js';
+import {
+  handWorkCounted,
+  handWorkFound,
+  ofCallsPart,
+  type UnansweredRows,
+} from './handWorkOfCalls.js';
 import { refusedRecordsOf } from './refusedRecords.js';
 import { callSpan, mayHaveWritten, type OtherRun } from './runsBesideCalls.js';
 import {
@@ -460,7 +465,8 @@ export interface SweepInput {
   calledObjects?: readonly string[];
   /**
    * The rows of the calls and of the Bulk API jobs of the run no answer came
-   * for: what of the hand work found the run may have written itself.
+   * for: how much of what is found, tied to the run or not, it may have
+   * written itself.
    */
   unansweredRows?: readonly UnansweredRows[];
   /**
@@ -1658,6 +1664,9 @@ function classify(
         if (row.changedBy === 'someone') changedDuring++;
       }
     }
+    // Those told apart are counted as the call's: these are of the others.
+    const mayBeOfCall =
+      ofCallsPart(objectApiName, kept.length - ofCall, unanswered, ofCall).ofCalls ?? 0;
     listing.found.push({
       objectApiName,
       count: kept.length,
@@ -1685,6 +1694,7 @@ function classify(
               })),
           }
         : {}),
+      ...(mayBeOfCall > 0 ? { ofCalls: mayBeOfCall } : {}),
     });
     if (classes.untied > 0) untied.push({ objectApiName, count: classes.untied });
     if (classes.late > 0) late.push({ objectApiName, count: classes.late });

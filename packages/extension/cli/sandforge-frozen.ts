@@ -197,6 +197,7 @@ import { LOADED_AT, leavesACallAlone, loadedAtArgOf, loadPicked } from './frozen
 import { ACCEPT_UNREAD_JOB, jobsJson } from './jobLines.js';
 import { orgClockNow } from './unreadJobs.js';
 import { jsforceBulk } from '../src/core/engine/jsforceBulk.js';
+import { mostOfCalls } from '../src/modules/forge/handWorkOfCalls.js';
 import { JOB_UNDERWAY } from '../src/modules/forge/jobsUnderway.js';
 import { loadDirectRelationsLines } from '../src/modules/frozendataset/loadDirectRelations.js';
 import { readLoadJobs, type LoadJobRead } from '../src/modules/frozendataset/loadJobs.js';
@@ -1854,6 +1855,11 @@ export function notSweptLines(
   const late = sum((classes) => classes.late);
   const untied = sum((classes) => classes.untied);
   const over = listing.found.filter((object) => object.overBound).map((o) => o.objectApiName);
+  // Those of a call of the load no answer came for hang from its records as
+  // the automation's do: they are said apart.
+  const ofCalls = listing.found.flatMap((o) =>
+    mostOfCalls(o) > 0 ? [`${o.objectApiName}: ${mostOfCalls(o)}`] : [],
+  );
   const ways = [
     ...(tied > 0
       ? [`${sweepTakenBy('--sweep', words)} deletes the ${tied} tied to the ${words.run}`]
@@ -1876,8 +1882,12 @@ export function notSweptLines(
   ];
   return [
     `not deleted: ${all}${atLeast} record(s) the ${words.run}'s user created in its window stay, ` +
-      `what the target's automation made for the ${words.run} likely: ` +
-      listing.found.map((object) => `${object.objectApiName}: ${object.count}`).join(', '),
+      `what the target's automation made for the ${words.run} likely` +
+      (ofCalls.length > 0
+        ? `, or what the ${words.run} wrote itself in a call no answer came for (at most ` +
+          `${ofCalls.join(', ')})`
+        : '') +
+      `: ${listing.found.map((object) => `${object.objectApiName}: ${object.count}`).join(', ')}`,
     ...ways.map((way) => `  ${way}`),
     `  ${sweepTakenBy('--sweep-list', words)} names them first: a record made by hand as that user ` +
       `in the ${words.run}'s window reads as the automation's, so check the names before a sweep`,

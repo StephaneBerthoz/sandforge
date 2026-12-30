@@ -160,6 +160,30 @@ describe('RunReaction', () => {
     },
   );
 
+  it('counts apart what the run may have written itself, in a call that got no answer', () => {
+    // Five events of a lost call were said made by the org's automation.
+    const ofCalls = [{ objectApiName: 'Event', count: 5 }];
+    found({ ofCalls }, { callsOpen: true });
+    expect(status().textContent).toBe(
+      "5 records found beside this run's may be its own, written in a call whose answer never " +
+        "came: nothing tells them from those the org's automation made.",
+    );
+    expect(lines()).toContain('in a call whose answer never came: Event: 5');
+    expect(lines()).toContain('counted apart');
+  });
+
+  it('still says what the automation made past those, with them on a line of their own', () => {
+    found({
+      made: [{ objectApiName: 'Event', count: 3 }],
+      ofCalls: [{ objectApiName: 'Event', count: 1200 }],
+    });
+    expect(status().textContent).toBe(
+      "The org's automation made 3 records tied to this run's records.",
+    );
+    expect(lines()).toContain("Tied to the run's records: Event: 3");
+    expect(lines()).toContain('never came: Event: 1,200');
+  });
+
   it('says a run removed since, a call with no answer, and jobs Salesforce may have cleared', () => {
     found({ readAfterMs: 9 * 24 * 60 * 60 * 1000 }, { takenBack: true, callsOpen: true });
     expect(lines()).toContain('deleted since');

@@ -5974,6 +5974,7 @@
     "orgReaction": {
       "made": "Tras la ejecución, la automatización del destino creó: {{list}}",
       "madeNothing": "Tras la ejecución, la automatización del destino no creó nada vinculado a los registros de la ejecución",
+      "ofCalls": "escritos quizá por la propia ejecución, en una llamada sin respuesta: {{list}}",
       "jobs": "Trabajos de Apex: {{list}}",
       "failed_one": "{{count}} fallido",
       "failed_other": "{{count}} fallidos",
@@ -10315,6 +10316,10 @@
       "leftInPlace": "Se dejan, se pida lo que se pida al barrido — registros de un objeto que la configuración desactiva y nunca elimina, y lo que solo depende de ellos: {{objects}}",
       "handWorkOfCalls_one": "{{object}}: {{formatted}} registro creado por el usuario de la ejecución en la ventana, sin vínculo con la ejecución, se deja: trabajo manual, o lo que la propia ejecución escribió en una llamada sin respuesta",
       "handWorkOfCalls_other": "{{object}}: {{formatted}} registros creados por el usuario de la ejecución en la ventana, sin vínculo con la ejecución, se dejan: trabajo manual o, en {{ofCalls}} de ellos como máximo, lo que la propia ejecución escribió en una llamada sin respuesta",
+      "ofCalls_one": "{{formatted}} de ellos como máximo es lo que escribió la propia ejecución, en una llamada sin respuesta",
+      "ofCalls_other": "{{formatted}} de ellos como máximo son lo que escribió la propia ejecución, en una llamada sin respuesta",
+      "ofCallsOthers_one": "{{formatted}} de los demás como máximo es lo que escribió la propia ejecución, en una llamada sin respuesta",
+      "ofCallsOthers_other": "{{formatted}} de los demás como máximo son lo que escribió la propia ejecución, en una llamada sin respuesta",
       "handWorkAlike": "{{record}}, que tiene los valores de una fila enviada por la llamada",
       "unread": "No examinado, {{object}}: {{reason}}",
       "unreadReason": {
@@ -10891,6 +10896,9 @@
     "madeNone": "Nada de lo que creó la automatización de la org está vinculado a los registros de esta ejecución.",
     "madeNoneFound": "No se encontró nada creado por la automatización de la org vinculado a los registros de esta ejecución, pero no se examinó todo: vea más abajo.",
     "made": "Vinculados a los registros de la ejecución:",
+    "ofCalls": "Escritos quizá por la propia ejecución, en una llamada sin respuesta:",
+    "ofCallsTotal_one": "{{formatted}} registro encontrado junto a los de esta ejecución puede ser suyo, escrito en una llamada sin respuesta: nada lo distingue de uno creado por la automatización de la org.",
+    "ofCallsTotal_other": "{{formatted}} registros encontrados junto a los de esta ejecución pueden ser suyos, escritos en una llamada sin respuesta: nada los distingue de los que creó la automatización de la org.",
     "late": "Vinculados a ellos, pero creados tarde o por el usuario Automated Process:",
     "untied": "Creados por el usuario de la ejecución mientras escribía, sin vínculo con sus registros:",
     "handWork": "Creados a mano, probablemente, mientras la ejecución escribía:",
@@ -10914,7 +10922,7 @@
     "flowsNotRead_other": "{{formatted}} flujos de los objetos de la ejecución no se leyeron: lo que crean puede faltar aquí.",
     "automationUnread": "No se pudo leer una parte de la automatización de la org, y lo que crea puede faltar aquí: {{reason}}",
     "takenBack": "Los registros de esta ejecución se eliminaron después, todos o en parte: solo se cuenta lo que queda en la org.",
-    "callsOpen": "La respuesta a una de las llamadas de la ejecución nunca llegó: los registros que escribió esa llamada pueden contarse aquí como de la automatización. La eliminación de la ejecución los busca.",
+    "callsOpen": "La respuesta a una de las llamadas de la ejecución nunca llegó: tantos registros como llevaba esa llamada se cuentan aparte, porque pueden ser de la propia ejecución. La eliminación de la ejecución los busca.",
     "noWindow": "No contado: la org no dijo cuándo guardó los registros de la ejecución, y lo que creó su automatización no se distingue del resto.",
     "noUser": "No contado: esta ejecución no guardó el usuario con el que escribió. Su eliminación, con el barrido marcado, encuentra ese usuario a partir de los registros y lista lo que creó la automatización.",
     "failed": "No contado: {{reason}}"

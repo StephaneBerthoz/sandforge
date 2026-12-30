@@ -5974,6 +5974,7 @@
     "orgReaction": {
       "made": "Nach dem Lauf hat die Automatisierung des Ziels erstellt: {{list}}",
       "madeNothing": "Nach dem Lauf hat die Automatisierung des Ziels nichts erstellt, das mit den Datensätzen des Laufs verknüpft ist",
+      "ofCalls": "vielleicht vom Lauf selbst geschrieben, in einem unbeantworteten Aufruf: {{list}}",
       "jobs": "Apex-Jobs: {{list}}",
       "failed_one": "{{count}} fehlgeschlagen",
       "failed_other": "{{count}} fehlgeschlagen",
@@ -10315,6 +10316,10 @@
       "leftInPlace": "Bleiben, was auch immer vom Aufräumen verlangt wird — Datensätze eines Objekts, das die Konfiguration deaktiviert und nie löscht, und was nur an ihnen hängt: {{objects}}",
       "handWorkOfCalls_one": "{{object}}: {{formatted}} Datensatz, den der Benutzer des Laufs im Zeitfenster erstellt hat, ohne Verbindung zum Lauf, bleibt: Handarbeit, oder was der Lauf selbst in einem unbeantworteten Aufruf geschrieben hat",
       "handWorkOfCalls_other": "{{object}}: {{formatted}} Datensätze, die der Benutzer des Laufs im Zeitfenster erstellt hat, ohne Verbindung zum Lauf, bleiben: Handarbeit, oder, bei höchstens {{ofCalls}} davon, was der Lauf selbst in einem unbeantworteten Aufruf geschrieben hat",
+      "ofCalls_one": "höchstens {{formatted}} davon hat der Lauf selbst geschrieben, in einem unbeantworteten Aufruf",
+      "ofCalls_other": "höchstens {{formatted}} davon hat der Lauf selbst geschrieben, in einem unbeantworteten Aufruf",
+      "ofCallsOthers_one": "höchstens {{formatted}} der übrigen hat der Lauf selbst geschrieben, in einem unbeantworteten Aufruf",
+      "ofCallsOthers_other": "höchstens {{formatted}} der übrigen hat der Lauf selbst geschrieben, in einem unbeantworteten Aufruf",
       "handWorkAlike": "{{record}} mit den Werten einer Zeile, die der Aufruf gesendet hat",
       "unread": "Nicht angesehen, {{object}}: {{reason}}",
       "unreadReason": {
@@ -10891,6 +10896,9 @@
     "madeNone": "Nichts, was die Automatisierung der Org erstellt hat, ist mit den Datensätzen dieses Laufs verbunden.",
     "madeNoneFound": "Es wurde nichts von der Automatisierung der Org Erstelltes gefunden, das mit den Datensätzen dieses Laufs verbunden ist, aber nicht alles wurde geprüft: siehe unten.",
     "made": "Mit den Datensätzen des Laufs verbunden:",
+    "ofCalls": "Vielleicht vom Lauf selbst geschrieben, in einem unbeantworteten Aufruf:",
+    "ofCallsTotal_one": "{{formatted}} neben denen dieses Laufs gefundener Datensatz kann sein eigener sein, in einem unbeantworteten Aufruf geschrieben: Nichts unterscheidet ihn von einem, den die Automatisierung der Org erstellt hat.",
+    "ofCallsTotal_other": "{{formatted}} neben denen dieses Laufs gefundene Datensätze können seine eigenen sein, in einem unbeantworteten Aufruf geschrieben: Nichts unterscheidet sie von denen, die die Automatisierung der Org erstellt hat.",
     "late": "Damit verbunden, aber spät oder vom Benutzer Automated Process erstellt:",
     "untied": "Vom Benutzer des Laufs erstellt, während er schrieb, ohne Verbindung zu seinen Datensätzen:",
     "handWork": "Wohl von Hand erstellt, während der Lauf schrieb:",
@@ -10914,7 +10922,7 @@
     "flowsNotRead_other": "{{formatted}} Flows auf den Objekten des Laufs wurden nicht gelesen: Was sie erstellen, kann hier fehlen.",
     "automationUnread": "Ein Teil der Automatisierung der Org konnte nicht gelesen werden, und was er erstellt, kann hier fehlen: {{reason}}",
     "takenBack": "Die Datensätze dieses Laufs wurden seitdem ganz oder teilweise gelöscht: Gezählt ist nur, was noch in der Org ist.",
-    "callsOpen": "Die Antwort auf einen Aufruf des Laufs kam nie an: Datensätze, die dieser Aufruf geschrieben hat, können hier als die der Automatisierung gezählt sein. Das Entfernen des Laufs sucht nach ihnen.",
+    "callsOpen": "Die Antwort auf einen Aufruf des Laufs kam nie an: So viele Datensätze, wie dieser Aufruf enthielt, sind getrennt gezählt, da sie vom Lauf selbst stammen können. Das Entfernen des Laufs sucht nach ihnen.",
     "noWindow": "Nicht gezählt: Die Org hat nicht gesagt, wann sie die Datensätze des Laufs gespeichert hat, und was ihre Automatisierung erstellt hat, lässt sich nicht vom Rest unterscheiden.",
     "noUser": "Nicht gezählt: Dieser Lauf hat nicht festgehalten, als welcher Benutzer er schrieb. Sein Entfernen mit angehaktem „Zuerst aufräumen“ findet diesen Benutzer anhand der Datensätze und listet auf, was die Automatisierung erstellt hat.",
     "failed": "Nicht gezählt: {{reason}}"

@@ -5974,6 +5974,7 @@
     "orgReaction": {
       "made": "Après l'exécution, l'automatisation de la cible a créé : {{list}}",
       "madeNothing": "Après l'exécution, l'automatisation de la cible n'a rien créé de lié à ses enregistrements",
+      "ofCalls": "écrits peut-être par l'exécution elle-même, dans un appel resté sans réponse : {{list}}",
       "jobs": "Jobs Apex : {{list}}",
       "failed_one": "{{count}} en échec",
       "failed_other": "{{count}} en échec",
@@ -10315,6 +10316,10 @@
       "leftInPlace": "Laissés, quoi qu'on demande au balayage — des enregistrements d'un objet que la configuration désactive et ne supprime jamais, et ce qui ne dépend que d'eux : {{objects}}",
       "handWorkOfCalls_one": "{{object}} : {{formatted}} enregistrement créé par l'utilisateur de l'exécution dans la plage horaire de celle-ci, sans lien avec elle, est laissé : travail à la main, ou ce que l'exécution a écrit elle-même dans un appel resté sans réponse",
       "handWorkOfCalls_other": "{{object}} : {{formatted}} enregistrements créés par l'utilisateur de l'exécution dans la plage horaire de celle-ci, sans lien avec elle, sont laissés : travail à la main, ou, pour {{ofCalls}} d'entre eux au plus, ce que l'exécution a écrit elle-même dans un appel resté sans réponse",
+      "ofCalls_one": "{{formatted}} d'entre eux au plus est ce que l'exécution a écrit elle-même, dans un appel resté sans réponse",
+      "ofCalls_other": "{{formatted}} d'entre eux au plus sont ce que l'exécution a écrit elle-même, dans un appel resté sans réponse",
+      "ofCallsOthers_one": "{{formatted}} des autres au plus est ce que l'exécution a écrit elle-même, dans un appel resté sans réponse",
+      "ofCallsOthers_other": "{{formatted}} des autres au plus sont ce que l'exécution a écrit elle-même, dans un appel resté sans réponse",
       "handWorkAlike": "{{record}}, qui porte les valeurs d'une ligne envoyée par l'appel",
       "unread": "Non examiné, {{object}} : {{reason}}",
       "unreadReason": {
@@ -10891,6 +10896,9 @@
     "madeNone": "Rien de ce que l'automatisation de l'org a créé n'est lié aux enregistrements de cette exécution.",
     "madeNoneFound": "Rien de créé par l'automatisation de l'org n'a été trouvé lié aux enregistrements de cette exécution, mais tout n'a pas été examiné : voir ci-dessous.",
     "made": "Liés aux enregistrements de l'exécution :",
+    "ofCalls": "Écrits par l'exécution elle-même, peut-être, dans un appel resté sans réponse :",
+    "ofCallsTotal_one": "{{formatted}} enregistrement trouvé à côté de ceux de cette exécution peut être le sien, écrit dans un appel resté sans réponse : rien ne le distingue d'un enregistrement créé par l'automatisation de l'org.",
+    "ofCallsTotal_other": "{{formatted}} enregistrements trouvés à côté de ceux de cette exécution peuvent être les siens, écrits dans un appel resté sans réponse : rien ne les distingue de ceux que crée l'automatisation de l'org.",
     "late": "Liés à eux, mais créés plus tard ou par l'utilisateur Automated Process :",
     "untied": "Créés par l'utilisateur de l'exécution pendant qu'elle écrivait, sans lien avec ses enregistrements :",
     "handWork": "Créés à la main, sans doute, pendant que l'exécution écrivait :",
@@ -10914,7 +10922,7 @@
     "flowsNotRead_other": "{{formatted}} Flows des objets de l'exécution n'ont pas été lus : ce qu'ils créent peut manquer ici.",
     "automationUnread": "Une partie de l'automatisation de l'org n'a pas pu être lue, et ce qu'elle crée peut manquer ici : {{reason}}",
     "takenBack": "Ce que cette exécution a créé a été supprimé depuis, en tout ou en partie : seul ce qui reste dans l'org est compté.",
-    "callsOpen": "La réponse à l'un des appels de l'exécution n'est jamais arrivée : les enregistrements écrits par cet appel peuvent être comptés ici comme ceux de l'automatisation. La suppression de l'exécution les cherche.",
+    "callsOpen": "La réponse à l'un des appels de l'exécution n'est jamais arrivée : autant d'enregistrements que cet appel en portait sont comptés à part, car ils peuvent être ceux de l'exécution. La suppression de l'exécution les cherche.",
     "noWindow": "Non compté : l'org n'a pas dit quand elle a enregistré ce que l'exécution a écrit, et ce que son automatisation a créé ne se distingue pas du reste.",
     "noUser": "Non compté : cette exécution n'a pas gardé l'utilisateur qui a écrit. Sa suppression, avec « Balayer d'abord » coché, retrouve cet utilisateur à partir de ses enregistrements et liste ce que l'automatisation a créé.",
     "failed": "Non compté : {{reason}}"

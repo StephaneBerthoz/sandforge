@@ -768,6 +768,7 @@ describe('AuditTrailViewer', () => {
         late: [],
         untied: [],
         jobs: [],
+        ofCalls: [{ objectApiName: 'Event', count: 5 }],
         looked: 50,
         notLooked: 0,
         cut: true,
@@ -797,7 +798,7 @@ describe('AuditTrailViewer', () => {
     const context = screen.getByTestId('audit-context-aud-observed');
     expect(context.compareDocumentPosition(said) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId('audit-org-reaction-aud-quiet').textContent).toBe(
-      "After the run, the target's automation made nothing tied to the run's records · read cut at its request budget",
+      "After the run, the target's automation made nothing tied to the run's records · perhaps written by the run itself, in a call whose answer never came: Event: 5 · read cut at its request budget",
     );
     expect(screen.getByTestId('audit-org-reaction-aud-skipped').textContent).toBe(
       'After the run: not observed',

@@ -3004,6 +3004,19 @@ describe('what a sweep lists', () => {
       code: 'handWork',
       objects: [{ objectApiName: 'Opportunity', count: 1, ofCalls: 1 }],
     });
+    expect(cut.found.some((found) => 'ofCalls' in found)).toBe(false);
+
+    // Tied to the run as the automation's are, those of a call of four tasks too.
+    const tasks = await listSweep(org, {
+      ...tiedInput(),
+      unansweredRows: [{ objectApiName: 'task', rows: 4 }],
+    });
+    expect(tasks.found.map(({ objectApiName, ofCalls }) => [objectApiName, ofCalls])).toEqual([
+      ['Task', 4],
+      ['FeedItem', undefined],
+      ['FeedComment', undefined],
+      ['Asset', undefined],
+    ]);
   });
 
   it('looks at the children of the run’s objects people work with, and at none of what the org keeps for itself', async () => {

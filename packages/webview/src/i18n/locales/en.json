@@ -5974,6 +5974,7 @@
     "orgReaction": {
       "made": "After the run, the target's automation made: {{list}}",
       "madeNothing": "After the run, the target's automation made nothing tied to the run's records",
+      "ofCalls": "perhaps written by the run itself, in a call whose answer never came: {{list}}",
       "jobs": "Apex jobs: {{list}}",
       "failed_one": "{{count}} failed",
       "failed_other": "{{count}} failed",
@@ -10315,6 +10316,10 @@
       "leftInPlace": "Left, whatever the sweep is asked — records of an object the configuration deactivates and never deletes, and what hangs from them alone: {{objects}}",
       "handWorkOfCalls_one": "{{object}}: {{formatted}} record the run's user created in the window, tied to nothing of the run, is left: hand work, or what the run itself wrote in a call no answer came for",
       "handWorkOfCalls_other": "{{object}}: {{formatted}} records the run's user created in the window, tied to nothing of the run, are left: hand work, or, for {{ofCalls}} of them at most, what the run itself wrote in a call no answer came for",
+      "ofCalls_one": "{{formatted}} of them at most is what the run itself wrote, in a call no answer came for",
+      "ofCalls_other": "{{formatted}} of them at most are what the run itself wrote, in a call no answer came for",
+      "ofCallsOthers_one": "{{formatted}} of the others at most is what the run itself wrote, in a call no answer came for",
+      "ofCallsOthers_other": "{{formatted}} of the others at most are what the run itself wrote, in a call no answer came for",
       "handWorkAlike": "{{record}}, which holds the values of a row the call sent",
       "unread": "Not looked at, {{object}}: {{reason}}",
       "unreadReason": {
@@ -10891,6 +10896,9 @@
     "madeNone": "Nothing the org's automation made is tied to this run's records.",
     "madeNoneFound": "Nothing the org's automation made was found tied to this run's records, but not everything was looked at: see below.",
     "made": "Tied to the run's records:",
+    "ofCalls": "Written by the run itself, perhaps, in a call whose answer never came:",
+    "ofCallsTotal_one": "{{formatted}} record found beside this run's may be its own, written in a call whose answer never came: nothing tells it from one the org's automation made.",
+    "ofCallsTotal_other": "{{formatted}} records found beside this run's may be its own, written in a call whose answer never came: nothing tells them from those the org's automation made.",
     "late": "Tied to them, but made late or by the Automated Process user:",
     "untied": "Created by the run's user while it wrote, tied to none of its records:",
     "handWork": "By hand, most likely, while the run wrote:",
@@ -10914,7 +10922,7 @@
     "flowsNotRead_other": "{{formatted}} Flows on the run's objects were not read: what they create may be missing here.",
     "automationUnread": "Part of the org's automation could not be read, and what it creates may be missing here: {{reason}}",
     "takenBack": "This run's records were deleted since, all or some: only what is left in the org is counted.",
-    "callsOpen": "An answer to one of the run's calls never came: records that call wrote may be counted here as the automation's. The run's removal looks for them.",
+    "callsOpen": "An answer to one of the run's calls never came: as many records as that call carried are counted apart, as they may be the run's own. The run's removal looks for them.",
     "noWindow": "Not counted: the org did not say when it saved the run's records, so what its automation made cannot be told from the rest.",
     "noUser": "Not counted: this run did not keep the user it wrote as. The run's removal, with Sweep first ticked, finds that user from its records and lists what the automation made.",
     "failed": "Not counted: {{reason}}"

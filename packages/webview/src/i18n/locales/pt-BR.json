@@ -5974,6 +5974,7 @@
     "orgReaction": {
       "made": "Após a execução, a automação do destino criou: {{list}}",
       "madeNothing": "Após a execução, a automação do destino não criou nada vinculado aos registros da execução",
+      "ofCalls": "gravados talvez pela própria execução, em uma chamada sem resposta: {{list}}",
       "jobs": "Trabalhos do Apex: {{list}}",
       "failed_one": "{{count}} com falha",
       "failed_other": "{{count}} com falha",
@@ -10315,6 +10316,10 @@
       "leftInPlace": "Deixados, seja o que for pedido à varredura — registros de um objeto que a configuração desativa e nunca exclui, e o que depende só deles: {{objects}}",
       "handWorkOfCalls_one": "{{object}}: {{formatted}} registro criado pelo usuário da execução na janela, sem vínculo com a execução, é deixado: trabalho manual, ou o que a própria execução gravou em uma chamada sem resposta",
       "handWorkOfCalls_other": "{{object}}: {{formatted}} registros criados pelo usuário da execução na janela, sem vínculo com a execução, são deixados: trabalho manual ou, em no máximo {{ofCalls}} deles, o que a própria execução gravou em uma chamada sem resposta",
+      "ofCalls_one": "no máximo {{formatted}} deles é o que a própria execução gravou, em uma chamada sem resposta",
+      "ofCalls_other": "no máximo {{formatted}} deles são o que a própria execução gravou, em uma chamada sem resposta",
+      "ofCallsOthers_one": "no máximo {{formatted}} dos demais é o que a própria execução gravou, em uma chamada sem resposta",
+      "ofCallsOthers_other": "no máximo {{formatted}} dos demais são o que a própria execução gravou, em uma chamada sem resposta",
       "handWorkAlike": "{{record}}, que tem os valores de uma linha enviada pela chamada",
       "unread": "Não examinado, {{object}}: {{reason}}",
       "unreadReason": {
@@ -10891,6 +10896,9 @@
     "madeNone": "Nada do que a automação da org criou está vinculado aos registros desta execução.",
     "madeNoneFound": "Nada criado pela automação da org foi encontrado vinculado aos registros desta execução, mas nem tudo foi examinado: veja abaixo.",
     "made": "Vinculados aos registros da execução:",
+    "ofCalls": "Gravados talvez pela própria execução, em uma chamada sem resposta:",
+    "ofCallsTotal_one": "{{formatted}} registro encontrado ao lado dos desta execução pode ser dela, gravado em uma chamada sem resposta: nada o distingue de um criado pela automação da org.",
+    "ofCallsTotal_other": "{{formatted}} registros encontrados ao lado dos desta execução podem ser dela, gravados em uma chamada sem resposta: nada os distingue dos que a automação da org criou.",
     "late": "Vinculados a eles, mas criados tarde ou pelo usuário Automated Process:",
     "untied": "Criados pelo usuário da execução enquanto ela gravava, sem vínculo com os registros dela:",
     "handWork": "Criados à mão, provavelmente, enquanto a execução gravava:",
@@ -10914,7 +10922,7 @@
     "flowsNotRead_other": "{{formatted}} fluxos dos objetos da execução não foram lidos: o que eles criam pode faltar aqui.",
     "automationUnread": "Parte da automação da org não pôde ser lida, e o que ela cria pode faltar aqui: {{reason}}",
     "takenBack": "Os registros desta execução foram excluídos depois, todos ou alguns: só é contado o que resta na org.",
-    "callsOpen": "A resposta a uma das chamadas da execução nunca chegou: os registros que essa chamada gravou podem ser contados aqui como da automação. A remoção da execução os procura.",
+    "callsOpen": "A resposta a uma das chamadas da execução nunca chegou: tantos registros quantos essa chamada levava são contados à parte, pois podem ser da própria execução. A remoção da execução os procura.",
     "noWindow": "Não contado: a org não disse quando salvou os registros da execução, e o que a automação dela criou não se distingue do resto.",
     "noUser": "Não contado: esta execução não guardou o usuário com que gravou. A remoção dela, com a varredura marcada, encontra esse usuário pelos registros e lista o que a automação criou.",
     "failed": "Não contado: {{reason}}"

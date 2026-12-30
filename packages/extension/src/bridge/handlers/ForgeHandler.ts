@@ -8817,7 +8817,7 @@ export class ForgeHandler implements DomainHandler {
       this.loadHistory().find((entry) => entry.forgeId === forgeId),
       {
         writing: (journalId) => this.journalBusy(journalId, 'remove') !== undefined,
-        callsOpen: (journalId) => this.runJournal?.callsInFlight(journalId) ?? 0,
+        openCalls: (journalId) => this.runJournal?.openCalls(journalId) ?? [],
         inputOf: (entry, conn, read) => this.sweepInputOf(entry, conn, read.signal, read),
       },
     );

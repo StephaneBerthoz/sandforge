@@ -6,7 +6,12 @@
 
 import type { ForgeExecutionResult } from '@sandforge/shared';
 import type { SweepInput } from '../../modules/forge/ForgeRunSweep.js';
-import { restCallsOpen } from '../../modules/sync/inFlightCall.js';
+import {
+  toldOfUnanswered,
+  unansweredOf,
+  type UnansweredRows,
+} from '../../modules/forge/handWorkOfCalls.js';
+import { unansweredRowsOf } from '../../modules/sync/inFlightCall.js';
 import type { SyncRunKept } from '../../modules/sync/SyncRunCreations.js';
 import type { ReactionRun } from './RunReactionHandler.js';
 
@@ -41,12 +46,15 @@ export function keptReactionRun(
 ): ReactionRun | { refused: string; code: string } {
   const wrote = [...run.created, ...(run.overwritten ?? [])].some(({ ids }) => ids.length > 0);
   if (!wrote) return REACTION_NOTHING_WRITTEN;
+  // What the run may have written itself is counted apart from what the
+  // automation made: the removal's own input names it for the sweep alone.
+  const unanswered = unansweredRowsOf(run);
   return {
     targetOrgId: run.targetOrgId,
     runUserId: run.runUserId,
     takenBack: (run.removal?.removalSpans ?? []).length > 0 || run.removal?.undo !== undefined,
-    callsOpen: restCallsOpen(run).length > 0 || (run.jobs ?? []).length > 0,
-    inputOf,
+    callsOpen: unanswered.length > 0,
+    inputOf: async (...read) => ({ ...(await inputOf(...read)), ...toldOfUnanswered(unanswered) }),
   };
 }
 
@@ -61,7 +69,7 @@ export function cloneReactionRun(
   entry: ForgeExecutionResult | undefined,
   kept: {
     writing: (journalId: string) => boolean;
-    callsOpen: (journalId: string) => number;
+    openCalls: (journalId: string) => readonly UnansweredRows[];
     inputOf: (
       entry: ForgeExecutionResult,
       ...read: Parameters<ReactionRun['inputOf']>
@@ -71,9 +79,11 @@ export function cloneReactionRun(
   if (!entry?.targetOrgId || !entry.idRemapCreated) return REACTION_NOT_KEPT;
   const { journalId } = entry;
   if (journalId !== undefined && kept.writing(journalId)) return REACTION_RUNNING;
-  let callsOpen = false;
+  // The entry says those of its own part, as it ended; the journal, those no
+  // resume settled since.
+  let unanswered = unansweredOf(entry.mayHaveBeenWritten).unansweredRows ?? [];
   try {
-    callsOpen = journalId !== undefined && kept.callsOpen(journalId) > 0;
+    if (journalId !== undefined) unanswered = [...kept.openCalls(journalId)];
   } catch {
     // A journal gone names no call: its ids are said gone by the read itself.
   }
@@ -81,11 +91,11 @@ export function cloneReactionRun(
     targetOrgId: entry.targetOrgId,
     runUserId: entry.runUserId,
     takenBack: entry.undo !== undefined || (entry.removalSpans ?? []).length > 0,
-    callsOpen,
+    callsOpen: unanswered.length > 0,
     inputOf: async (conn, read) => {
       const input = await kept.inputOf(entry, conn, read);
       if ('gone' in input) throw new Error(input.gone);
-      return input;
+      return { ...input, unansweredRows: [], ...toldOfUnanswered(unanswered) };
     },
   };
 }

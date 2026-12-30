@@ -5,6 +5,9 @@ import {
   handWorkCounts,
   handWorkFound,
   mayBeOfCalls,
+  mostOfCalls,
+  ofCallsPart,
+  toldOfUnanswered,
   unansweredOf,
 } from './handWorkOfCalls.js';
 
@@ -94,5 +97,39 @@ describe('hand work, told apart from what the run’s own calls may have written
     });
     expect(unansweredOf([])).toEqual({});
     expect(unansweredOf(undefined)).toEqual({});
+  });
+
+  it('tells a sweep each object once, and the rows of each call of it', () => {
+    const calls = [
+      { objectApiName: 'Event', rows: 5, at: '2026-10-15T09:00:00.000Z' },
+      { objectApiName: 'Event', rows: 2, at: '2026-10-15T09:00:01.000Z' },
+    ];
+    expect(toldOfUnanswered(calls)).toEqual({
+      calledObjects: ['Event'],
+      unansweredRows: [
+        { objectApiName: 'Event', rows: 5 },
+        { objectApiName: 'Event', rows: 2 },
+      ],
+    });
+    expect(toldOfUnanswered([])).toEqual({});
+  });
+
+  it('counts, of what is found of an object, no more than those calls carried', () => {
+    const calls = [{ objectApiName: 'Event', rows: 5 }];
+    expect(ofCallsPart('event', 8, calls)).toEqual({ ofCalls: 5 });
+    expect(ofCallsPart('Event', 3, calls)).toEqual({ ofCalls: 3 });
+    expect(ofCallsPart('Task', 3, calls)).toEqual({});
+    expect(ofCallsPart('Task', 3)).toEqual({});
+    // Two told by the values the call sent, that many fewer of the others are.
+    expect(ofCallsPart('Event', 8, calls, 2)).toEqual({ ofCalls: 3 });
+    expect(ofCallsPart('Event', 8, calls, 5)).toEqual({ ofCalls: 0 });
+  });
+
+  it('counts as the run’s those told by the values it sent, with what may be of the others', () => {
+    const classes = { made: 4, madeOver: 0, late: 0, untied: 0 };
+    expect(mostOfCalls({ classes: { ...classes, ofCall: 3 }, ofCalls: 1 })).toBe(4);
+    expect(mostOfCalls({ classes: { ...classes, ofCall: 3 } })).toBe(3);
+    expect(mostOfCalls({ classes, ofCalls: 2 })).toBe(2);
+    expect(mostOfCalls({})).toBe(0);
   });
 });

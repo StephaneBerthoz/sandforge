@@ -949,6 +949,21 @@ export const ForgeSweepListingView: React.FC<ForgeSweepListingViewProps> = ({
                   {classParts(t, found.classes).join(' · ')}
                 </p>
               )}
+              {found.ofCalls !== undefined && (
+                <p
+                  data-testid={`forge-sweep-of-calls-${found.objectApiName}`}
+                  className="ml-3 text-status-warning"
+                >
+                  {counted(
+                    t,
+                    // Those known by the values sent are said to be the call's above.
+                    found.classes?.ofCall
+                      ? 'runRemoval.sweep.ofCallsOthers'
+                      : 'runRemoval.sweep.ofCalls',
+                    found.ofCalls,
+                  )}
+                </p>
+              )}
               <RedatedByAutomationLine
                 redated={redatedIn(found.classes, ticked)}
                 userNames={listing.userNames}

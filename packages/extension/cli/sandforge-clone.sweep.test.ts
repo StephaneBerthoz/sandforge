@@ -1112,6 +1112,29 @@ describe('sweepListingLines', () => {
     );
     const said = lines.join('\n');
     expect(said).toContain('the same rows loaded again with another tool');
+    // Of a call that sent more rows than are known by their values, the others may be.
+    const [found] = lines.filter((line) => line.startsWith('  Account: 31'));
+    expect(found).not.toContain('at most');
+    const more = sweepListingLines(
+      {
+        ...TIED,
+        found: [
+          {
+            objectApiName: 'Account',
+            count: 31,
+            names: ['Riverside Clinic'],
+            classes: { made: 31, ofCall: 30, madeOver: 0, late: 0, untied: 0 },
+            ofCalls: 1,
+          },
+        ],
+      },
+      'TGT',
+    );
+    expect(more).toContain(
+      "  Account: 31 — 30 written by the run's call that got no answer, known by the values it sent, " +
+        "1 made for the run; at most 1 of the others the run's own, written in a call no answer " +
+        'came for (Riverside Clinic, …)',
+    );
     expect(said).toContain('Account: 2 (left): hand work, likely');
     expect(said).toContain(
       'Harbour School (001000000000001AAA) with the values of a row the call sent',

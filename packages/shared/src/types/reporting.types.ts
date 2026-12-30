@@ -405,6 +405,8 @@ export interface AuditOrgReaction {
   made: AuditOrgReactionCount[];
   late: AuditOrgReactionCount[];
   untied: AuditOrgReactionCount[];
+  /** Taken off the three: what the run may have written itself, in calls no answer came for. Absent when none. */
+  ofCalls?: AuditOrgReactionCount[];
   jobs: Array<{ jobType: string; status: string; count: number; errors: number }>;
   looked: number;
   notLooked: number;

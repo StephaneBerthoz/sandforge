@@ -24,6 +24,7 @@ import {
 } from '../src/modules/audit/orgReaction.js';
 import type { ApiBudgetCheck } from '../src/modules/forge/ForgeRunGate.js';
 import type { SweepInput, SweepOrg } from '../src/modules/forge/ForgeRunSweep.js';
+import { toldOfUnanswered } from '../src/modules/forge/handWorkOfCalls.js';
 import { seedSweepInput } from '../src/modules/seed/seedRunSweep.js';
 import { unansweredRowsOf } from '../src/modules/sync/inFlightCall.js';
 import type { SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
@@ -343,8 +344,7 @@ export function runFileReactionInput(ask: {
       { ...(ask.runUserId !== undefined ? { runUserId: ask.runUserId } : {}), ties },
       ORG_REACTION_DATING_STATEMENTS,
     );
-    const unanswered = unansweredRowsOf(run);
-    return unanswered.length > 0 ? { ...input, unansweredRows: unanswered } : input;
+    return { ...input, ...toldOfUnanswered(unansweredRowsOf(run)) };
   };
 }
 

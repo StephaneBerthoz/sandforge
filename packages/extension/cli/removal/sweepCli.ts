@@ -1169,6 +1169,10 @@ export function sweepListingLines(
             `  ${object.objectApiName}: ${object.count}` +
               (object.overBound ? ' or more (over the bound: none would be deleted)' : '') +
               (object.classes ? ` — ${classWords(object.classes, take ?? {})}` : '') +
+              (object.ofCalls
+                ? `; at most ${object.ofCalls} of ${object.classes?.ofCall ? 'the others' : 'them'} ` +
+                  "the run's own, written in a call no answer came for"
+                : '') +
               // All of a call's are named below, each.
               (object.names.length > 0 && object.count > (object.callRecords?.length ?? 0)
                 ? ` (${object.names.join(', ')}${object.count > object.names.length ? ', …' : ''})`
