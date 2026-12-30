@@ -475,6 +475,34 @@ describe('sandforge-sync --remove --preview', () => {
     expect(automationRead).not.toHaveBeenCalled();
   });
 
+  it('ends on 3 when the store of the values from before cannot be read, none of them given back, as the removal ends', async () => {
+    const runId = await runThatWroteOver();
+    // Where the folder was, a file: the store is refused, its values unread.
+    rmSync(backupsDir(), { recursive: true, force: true });
+    writeFileSync(backupsDir(), 'not a folder');
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview'));
+
+    expect(stdout).toContain(
+      '  Account: 0 of 1 to give back their values from before the run; 1 left, not read\n',
+    );
+    expect(process.exitCode).toBe(3);
+    expect(stdout.trimEnd().split('\n').at(-1)).toBe(
+      'a removal now would end partial, exit 3: 1 record(s) would keep what the run wrote ' +
+        '(Account: 1)',
+    );
+
+    stdout = '';
+    await expect(main(argv('--remove', runId, '--target', 'TGT', '--json'))).rejects.toThrow(
+      'exit 3',
+    );
+    expect(JSON.parse(stdout).result.status).toBe('partial');
+    expect(stderr).toContain(
+      'The values from before the run of 1 record(s) it wrote over could not be read here',
+    );
+    expect(target.all('Account')).toEqual([expect.objectContaining({ Id: HELD, Name: 'After' })]);
+  });
+
   it('says of such a run that a production org would refuse its removal, exit 1', async () => {
     const runId = await runThatWroteOver(false);
     rmSync(backupsDir(), { recursive: true, force: true });

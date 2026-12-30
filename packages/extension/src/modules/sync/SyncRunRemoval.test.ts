@@ -495,6 +495,26 @@ describe('removeSyncRun, of a run that wrote over records of the target', () => 
     expect(syncRestorePlan({ ...overwriting(), removal: store.state })).toHaveLength(1);
   });
 
+  it('is no success when the backups cannot be read here, every record it created gone or none to delete', async () => {
+    const without = async (org: MemoryRestoreOrg, created: SyncRunKept['created']) =>
+      (
+        await removeSyncRun({
+          run: { ...overwriting(), created },
+          org,
+          includeChanged: false,
+          store: stateStore(),
+        })
+      ).result.status;
+
+    // The account it created holds nothing back: it goes, and the contact keeps the run's values.
+    const apart = written();
+    apart.edit('Contact', HELD, { AccountId: OLD_ACCOUNT }, MEMORY_ORG_USER);
+    expect(await without(apart, overwriting().created)).toBe('partial');
+    expect(apart.all('Account').map(({ Id }) => Id)).toEqual([OLD_ACCOUNT]);
+
+    expect(await without(written(), [])).toBe('failure');
+  });
+
   it('says, for the checkpoints of the target, that it gives back what the run wrote over, held from its start to its last write, a contact with its account', () => {
     const over = overwriting();
     expect(heldBeforeTheRun(over)).toEqual({

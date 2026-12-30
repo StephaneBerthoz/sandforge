@@ -525,6 +525,9 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   // and a roll-up a delete recalculates would date it as changed since.
   let restored: SyncRestoreOutcome | undefined;
   let undeleted: SyncUndeleteOutcome | undefined;
+  // With no backup read, none of them is: said by the note above and the
+  // status, which was a success over records that keep the run's values.
+  const unread = back.length > 0 && !backups ? noneGivenBack(back) : undefined;
   const { options: readingWho, wroteOver } = whoChanged(run, input.org, input.runUserId);
   const late = await landedLate(input.org, run, [...overwrote, ...landing], {
     lastWriteAt: writtenUntil(run),
@@ -698,9 +701,13 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   let result: SyncRemovalResult = {
     runId: run.runId,
     status: withUndelete(
-      withRestore(removalStatus(outcome.objects, outcome.cancelled), outcome.objects, restored),
+      withRestore(
+        removalStatus(outcome.objects, outcome.cancelled),
+        outcome.objects,
+        restored ?? unread,
+      ),
       outcome.objects,
-      restored,
+      restored ?? unread,
       undeleted,
     ),
     includeChanged,
@@ -1349,6 +1356,25 @@ export function heldBeforeTheRun(run: SyncRunKept): DataChange {
     from: run.startedAt,
     to: writtenUntil(run) ?? new Date().toISOString(),
     objects: withPersonPair(objects.map(({ objectApiName }) => objectApiName)),
+  };
+}
+
+/** What a removal gave back of `back` when the store of its values from before could not be read: nothing. */
+function noneGivenBack(
+  back: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>,
+): Pick<SyncRestoreOutcome, 'objects' | 'cancelled'> {
+  return {
+    cancelled: false,
+    objects: back.map(({ objectApiName, ids }) => ({
+      objectApiName,
+      planned: ids.length,
+      restored: 0,
+      keptChanged: 0,
+      alreadyGone: 0,
+      refused: ids.length,
+      notKept: 0,
+      reasons: [],
+    })),
   };
 }
 

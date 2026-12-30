@@ -422,6 +422,11 @@ function backOf(
   }
   const giveBackOf = (objectApiName: string, ids: readonly string[]): GiveBackObject => {
     const waits = underwayOf(ids, beingWritten);
+    // With their store not read, the removal gives none of them back.
+    if (back.unread !== undefined) {
+      const unread = ids.length - (waits.underway ?? 0);
+      return { objectApiName, upTo: ids.length, toGiveBack: 0, unread, ...waits };
+    }
     if (read === undefined) return { objectApiName, upTo: ids.length, ...waits };
     const {
       objectApiName: named,
@@ -775,7 +780,7 @@ export async function previewRemoval(
       // the removal that followed deleted the set too.
       ...(subject.runUserId ? { runUserId: subject.runUserId } : {}),
       ...(wouldTake ? { automationMade: wouldTake } : {}),
-      ...(back
+      ...(back && back.unread === undefined
         ? {
             givesBack: back.giveBack.map(({ objectApiName, ids }) => ({
               objectApiName,
