@@ -580,6 +580,55 @@ describe('SyncOrchestrator, the key of a configuration changed between two runs'
     expect(names()).toHaveLength(3);
   });
 
+  it('ends a run, and its dry run, whose read of the copies the target refuses, with what it refused', async () => {
+    await runKept(config({}));
+    const held = structuredClone(target.held);
+    const refused = 'INVALID_FIELD: No such column Name';
+    const over = { queryTargetRows: async () => Promise.reject(new Error(refused)) };
+
+    await expect(runKept(byName, over)).rejects.toMatchObject({
+      name: 'SyncRunFailure',
+      message: refused,
+      result: { configId: byName.id, status: 'failure', error: refused, objectResults: [] },
+    });
+    expect(
+      await new SyncOrchestrator(deps({ ...keeping(byName), ...over })).simulate(byName),
+    ).toMatchObject({ configId: byName.id, objects: [], error: refused });
+    expect(target.held).toEqual(held);
+  });
+
+  it('ends as cancelled a run, and its dry run, stopped while it reads the copies', async () => {
+    await runKept(config({}));
+    const held = structuredClone(target.held);
+    /** Stopped as the first read of the target goes, whether the org answers it or it breaks. */
+    const stopped = (answer: (soql: string) => Row[]): Partial<SyncOrchestratorDeps> => {
+      const controller = new AbortController();
+      return {
+        signal: controller.signal,
+        queryTargetRows: async (soql) => {
+          controller.abort();
+          return answer(soql);
+        },
+      };
+    };
+    const broken = (): Row[] => {
+      throw new Error('The request was aborted');
+    };
+    for (const answer of [(soql: string) => target.query(soql), broken]) {
+      expect(await runKept(byName, stopped(answer))).toMatchObject({
+        cancelled: true,
+        totalProcessed: 0,
+        objectResults: [],
+      });
+      const simulated = await new SyncOrchestrator(
+        deps({ ...keeping(byName), ...stopped(answer) }),
+      ).simulate(byName);
+      expect(simulated).toMatchObject({ cancelled: true, objects: [] });
+      expect(simulated.error).toBeUndefined();
+    }
+    expect(target.held).toEqual(held);
+  });
+
   it('leaves as read still a name an earlier run matched on, so that the configuration may go back to it', async () => {
     await runKept(byName);
     const changed = await runKept(byKey);
