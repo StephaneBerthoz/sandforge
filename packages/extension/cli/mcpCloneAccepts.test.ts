@@ -1,3 +1,4 @@
+import { REPLAY_MAX_OBJECTS } from '@sandforge/shared';
 import { describe, expect, it } from 'vitest';
 import {
   acceptedOf,
@@ -59,6 +60,10 @@ describe('what the clone tools accept', () => {
     for (const bad of [true, [], ['Contact,Case'], ['--accept-emails'], ['a b']]) {
       expect(param.safeParse(bad).success, String(bad)).toBe(false);
     }
+    // As many as a replay takes objects: a refusal's list goes back whole.
+    const named = (count: number) => Array.from({ length: count }, (_, i) => `Area_${i}__c`);
+    expect(param.safeParse(named(REPLAY_MAX_OBJECTS)).success).toBe(true);
+    expect(param.safeParse(named(REPLAY_MAX_OBJECTS + 1)).success).toBe(false);
     expect(param.description).toContain('View Setup and Configuration');
     expect(CLONE_NAMED['--accept-unread-classification']).toContain('acceptUnreadClassification');
   });

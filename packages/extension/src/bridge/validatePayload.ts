@@ -4,6 +4,7 @@ import {
   CSV_IMPORT_MAX_COLUMNS,
   CSV_IMPORT_MAX_ROWS,
   MAX_SLICES_PER_SET,
+  REPLAY_MAX_OBJECTS,
   SEED_MAX_RECORDS_PER_OBJECT,
   SYNC_CONFLICT_STRATEGIES,
   isFileBodiedObject,
@@ -109,7 +110,10 @@ export const sfApiNameSchema = z
  */
 export const sweptObjectsSchema = z.array(sfApiNameSchema).max(300);
 /** The objects whose classification in Setup no org gave, accepted by name. */
-export const acceptUnreadClassificationSchema = z.array(sfApiNameSchema).min(1).max(300);
+export const acceptUnreadClassificationSchema = z
+  .array(sfApiNameSchema)
+  .min(1)
+  .max(REPLAY_MAX_OBJECTS);
 
 /** Bounded opaque identifier (operation ids, template ids, alert ids, config ids). */
 export const opaqueIdSchema = z.string().min(1).max(200);

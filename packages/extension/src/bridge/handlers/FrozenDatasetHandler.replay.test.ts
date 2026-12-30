@@ -837,6 +837,37 @@ describe('a checkpoint replayed masked whose classification neither org gives', 
     expect(replay.classificationRefused).toBeUndefined();
   });
 
+  it('takes the list its message gives, however many objects it names', async () => {
+    const names = Array.from(
+      { length: 301 },
+      (_, i) => `Area_${String(i + 1).padStart(3, '0')}__c`,
+    );
+    const world = await worldOf({
+      objects: names.map((objectApiName, i) => ({
+        objectApiName,
+        rows: [{ Id: idOf('a0A', i + 1), Name: `Area ${i + 1}` }],
+      })),
+    });
+    const { Account } = describedFields({ personAccounts: false, multiCurrency: false });
+    for (const name of names) world.target.withObject(name, Account);
+    world.classificationRefused = names;
+    const asked = { replay: replayOf({ mask: true }), maxRecords: names.length };
+
+    const refused = await send(world, 'frozen:load', asked);
+
+    const message = String(refused('frozen:load:error')[0].payload.message);
+    const [, list] = /--accept-unread-classification (\S+)\. Nothing was written\.$/.exec(message)!;
+    expect(list.split(',')).toHaveLength(301);
+    expect(names.flatMap((name) => world.target.org.all(name))).toEqual([]);
+
+    const written = await send(world, 'frozen:load', {
+      ...asked,
+      replay: { ...asked.replay, acceptUnreadClassification: list.split(',') },
+    });
+    expect(written('frozen:load:error').map((each) => each.payload.message)).toEqual([]);
+    expect(names.flatMap((name) => world.target.org.all(name))).toHaveLength(301);
+  });
+
   it('says it in its preview, with the refusal its load would meet, and none once its objects are accepted', async () => {
     const world = await worldOf();
     world.classificationRefused = ['Account', 'Contact'];

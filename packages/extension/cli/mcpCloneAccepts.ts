@@ -5,9 +5,13 @@
  * same; and what they say of the copies an earlier clone left.
  */
 
+import { REPLAY_MAX_OBJECTS } from '@sandforge/shared';
 import { z } from 'zod';
 
-import { ACCEPT_UNREAD_CLASSIFICATION } from '../src/core/precheck/unreadClassification.js';
+import {
+  ACCEPT_UNREAD_CLASSIFICATION,
+  acceptUnreadWords,
+} from '../src/core/precheck/unreadClassification.js';
 
 /** The flags a refusal of a clone names, and the parameter each stands for. */
 export const CLONE_ACCEPT_FLAGS = {
@@ -35,7 +39,7 @@ export function acceptUnreadClassification(): z.ZodOptional<z.ZodArray<z.ZodStri
   return z
     .array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/, 'an object API name'))
     .min(1)
-    .max(500)
+    .max(REPLAY_MAX_OBJECTS)
     .optional()
     .describe(
       'Of a clone that anonymizes, write these objects, by API name, although the source org did ' +
@@ -65,7 +69,7 @@ export function accordLine(args: Accepted): string[] {
     ...(args.acceptStaging === true ? ['--accept-staging'] : []),
     ...(args.acceptSecondCopy === true ? ['--accept-second-copy'] : []),
     ...(args.acceptUnreadClassification !== undefined
-      ? [ACCEPT_UNREAD_CLASSIFICATION, args.acceptUnreadClassification.join(',')]
+      ? acceptUnreadWords(args.acceptUnreadClassification)
       : []),
   ];
 }

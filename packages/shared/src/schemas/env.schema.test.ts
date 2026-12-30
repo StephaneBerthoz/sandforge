@@ -22,6 +22,7 @@ import {
   secretKeyOf,
   secretKeysIn,
 } from './env.schema.js';
+import { REPLAY_MAX_OBJECTS } from './checkpoint.schema.js';
 
 /**
  * The file a project's end-to-end tests of a Case flow would keep, reduced to
@@ -68,6 +69,9 @@ function example(): Record<string, unknown> {
 }
 
 /** The messages a parse refused with, each after the path it names. */
+/** As many objects of an org's own as told. */
+const areas = (count: number): string[] => Array.from({ length: count }, (_, i) => `Area_${i}__c`);
+
 function refusalsOf(document: unknown): string[] {
   const parsed = envFileSchema.safeParse(document);
   if (parsed.success) return [];
@@ -537,8 +541,9 @@ describe('a forge resource', () => {
       refusalsOf(withForge({ tables: [{ object: 'Case' }], accept: { unreadClassification } }));
 
     expect(accepting(['Contact', 'Dossier__c'])).toEqual([]);
+    expect(accepting(areas(REPLAY_MAX_OBJECTS))).toEqual([]);
     // Never all at once, nor a name no org gives an object.
-    for (const bad of [true, [], ['Contact Case'], ['*']]) {
+    for (const bad of [true, [], ['Contact Case'], ['*'], areas(REPLAY_MAX_OBJECTS + 1)]) {
       expect(accepting(bad), JSON.stringify(bad)).not.toEqual([]);
     }
   });
@@ -1514,10 +1519,15 @@ describe('a replay resource', () => {
       '"emails" is not a key of accept, which takes automation, unmask, erased, ' +
         'unreadClassification',
     );
-    // By name, never all at once, and each once.
-    for (const bad of [true, [], ['*'], ['Contact', 'contact']]) {
-      const said = refusalsOf(refreshedWith([...replay, 'accept'], { unreadClassification: bad }));
-      expect(said, JSON.stringify(bad)).not.toEqual([]);
+    const accepting = (unreadClassification: unknown) =>
+      refusalsOf(refreshedWith([...replay, 'accept'], { unreadClassification }));
+    expect(accepting(areas(REPLAY_MAX_OBJECTS))).toEqual([]);
+    // By name, never all at once, each once, and no more than the objects of a replay.
+    for (const bad of [
+      ...[true, [], ['*'], ['Contact', 'contact']],
+      areas(REPLAY_MAX_OBJECTS + 1),
+    ]) {
+      expect(accepting(bad), JSON.stringify(bad).slice(0, 80)).not.toEqual([]);
     }
     // A seed writes what it draws: no value from before a masking to accept.
     expect(

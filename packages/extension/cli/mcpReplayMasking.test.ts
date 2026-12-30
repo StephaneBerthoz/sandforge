@@ -1,7 +1,9 @@
+import { REPLAY_MAX_OBJECTS } from '@sandforge/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EVERYTHING_ADDS, replayMaskingWords } from './anonymizationWords.js';
 import {
   REPLAY_EVERYTHING_WORDS,
+  acceptReplayUnread,
   replayMaskingFlags,
   replayMaskingLines,
   replayRefusedFirst,
@@ -27,6 +29,19 @@ describe('the masking of checkpoint_replay', () => {
     vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
     expect(replayMaskingFlags({ dryRun: true, mask: false })).toEqual(['--anonymize-everything']);
     expect(replayMaskingFlags({ verify: true })).toEqual([]);
+  });
+
+  it('takes the objects accepted without their classification, as many as a replay takes', () => {
+    const param = acceptReplayUnread();
+    const named = (count: number) => Array.from({ length: count }, (_, i) => `Area_${i}__c`);
+
+    expect(param.safeParse(named(REPLAY_MAX_OBJECTS)).success).toBe(true);
+    expect(param.safeParse(named(REPLAY_MAX_OBJECTS + 1)).success).toBe(false);
+    expect(replayMaskingFlags({ mask: true, acceptUnreadClassification: named(2) })).toEqual([
+      '--mask',
+      '--accept-unread-classification',
+      'Area_0__c,Area_1__c',
+    ]);
   });
 
   it('refuses a key given as an argument without repeating it, and everything turned off', () => {

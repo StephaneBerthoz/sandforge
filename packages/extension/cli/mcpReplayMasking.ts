@@ -6,9 +6,12 @@
  * Its own module, so that the server's file gains the calls alone.
  */
 
-import type { RunAnonymizationMode } from '@sandforge/shared';
+import { REPLAY_MAX_OBJECTS, type RunAnonymizationMode } from '@sandforge/shared';
 import { z } from 'zod';
-import { ACCEPT_UNREAD_CLASSIFICATION } from '../src/core/precheck/unreadClassification.js';
+import {
+  ACCEPT_UNREAD_CLASSIFICATION,
+  acceptUnreadWords,
+} from '../src/core/precheck/unreadClassification.js';
 import { heldInReplayKeysLines } from '../src/modules/dataops/keysHolding.js';
 import { EVERYTHING_ADDS, replayMaskingWords } from './anonymizationWords.js';
 import { FAILED_EXIT } from './exitCodes.js';
@@ -53,7 +56,7 @@ export function replayMaskingFlags(args: MaskingArgs): string[] {
     ...(args.mask === true ? ['--mask'] : []),
     ...everythingFlagOf(args),
     ...(args.acceptUnreadClassification !== undefined
-      ? [ACCEPT_UNREAD_CLASSIFICATION, args.acceptUnreadClassification.join(',')]
+      ? acceptUnreadWords(args.acceptUnreadClassification)
       : []),
   ];
 }
@@ -63,7 +66,7 @@ export function acceptReplayUnread(): z.ZodOptional<z.ZodArray<z.ZodString>> {
   return z
     .array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/, 'an object API name'))
     .min(1)
-    .max(500)
+    .max(REPLAY_MAX_OBJECTS)
     .optional()
     .describe(
       'Of a replay that masks, write these objects, by API name, although neither the checkpoint ' +

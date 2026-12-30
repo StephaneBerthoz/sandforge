@@ -90,7 +90,7 @@ import {
 import { anonymizationWords } from '../../anonymizationWords.js';
 import { cloneReportsSchema } from '../../clone/linksLeftEmpty.js';
 import type { RunnableScript } from '../../scriptRunner.js';
-import { ACCEPT_UNREAD_CLASSIFICATION } from '../../../src/core/precheck/unreadClassification.js';
+import { acceptUnreadWords } from '../../../src/core/precheck/unreadClassification.js';
 import { ACCEPT_SECOND_COPY, secondCopyNote } from '../../secondCopyAsk.js';
 import { EVERYTHING_KEY, askedAbove, askerWords, type EverythingBy } from '../envEverything.js';
 import {
@@ -923,7 +923,7 @@ function forgeRunSwitches(input: ForgeRunLine): string[] {
         : []),
     ...(input.acceptAutomation ? ['--accept-automation'] : []),
     ...(input.acceptUnreadClassification !== undefined
-      ? [ACCEPT_UNREAD_CLASSIFICATION, input.acceptUnreadClassification.join(',')]
+      ? acceptUnreadWords(input.acceptUnreadClassification)
       : []),
     ACCEPT_SECOND_COPY,
   ];
@@ -962,7 +962,7 @@ function wholeOrgSwitches(
     ...(wholeOrg.fit !== undefined ? ['--fit', 'share', ...fitSwitches(wholeOrg.fit)] : []),
     ...(input.acceptAutomation ? ['--accept-automation'] : []),
     ...(input.acceptUnreadClassification !== undefined
-      ? [ACCEPT_UNREAD_CLASSIFICATION, input.acceptUnreadClassification.join(',')]
+      ? acceptUnreadWords(input.acceptUnreadClassification)
       : []),
     ACCEPT_SECOND_COPY,
   ];

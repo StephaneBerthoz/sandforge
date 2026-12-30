@@ -58,7 +58,7 @@ import {
   sameSandboxRefreshed,
   type ReplayGuardTarget,
 } from '../../../src/modules/checkpoint/replay/replaySourceGuard.js';
-import { ACCEPT_UNREAD_CLASSIFICATION } from '../../../src/core/precheck/unreadClassification.js';
+import { acceptUnreadWords } from '../../../src/core/precheck/unreadClassification.js';
 import { countedStorageBytes } from '../../../src/modules/forge/ForgeRunGate.js';
 import { replayMaskingWords } from '../../anonymizationWords.js';
 import { replayRefusedWords } from '../../checkpointReplay.js';
@@ -595,7 +595,7 @@ function replaySwitches(input: ReplayLine & { again: boolean }): string[] {
     ...(input.run.acceptUnmask === true ? ['--accept-unmask'] : []),
     ...(input.run.acceptErased === true ? ['--accept-erased'] : []),
     ...(input.run.acceptUnreadClassification !== undefined
-      ? [ACCEPT_UNREAD_CLASSIFICATION, input.run.acceptUnreadClassification.join(',')]
+      ? acceptUnreadWords(input.run.acceptUnreadClassification)
       : []),
   ];
 }

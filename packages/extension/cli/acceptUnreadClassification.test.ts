@@ -1,5 +1,7 @@
+import { REPLAY_MAX_OBJECTS } from '@sandforge/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { acceptUnreadWords } from '../src/core/precheck/unreadClassification.js';
 import {
   ACCEPT_UNREAD_CLASSIFICATION_HELP,
   acceptUnreadClassificationOf,
@@ -51,6 +53,28 @@ describe('acceptUnreadClassificationOf', () => {
     expect(said).toBe(
       '--accept-unread-classification takes the API names of objects, separated by commas, ' +
         `not "${wrong}". Run with --help.\n`,
+    );
+  });
+});
+
+describe('the list of a refusal, however long', () => {
+  const named = (count: number) => Array.from({ length: count }, (_, i) => `Area_${i}__c`);
+
+  it('is read whole, in flags no system refuses the length of', () => {
+    const objects = named(REPLAY_MAX_OBJECTS);
+    const words = acceptUnreadWords(objects);
+
+    expect(Math.max(...words.map((word) => word.length))).toBeLessThan(128 * 1024);
+    expect(acceptUnreadClassificationOf(words)).toEqual({ acceptUnreadClassification: objects });
+  });
+
+  it('is refused past the objects a replay takes', () => {
+    const words = acceptUnreadWords(named(REPLAY_MAX_OBJECTS + 1));
+
+    expect(() => acceptUnreadClassificationOf(words)).toThrow('exit 2');
+    expect(said).toBe(
+      '--accept-unread-classification takes 10000 objects at most, the most a replay writes, ' +
+        'not 10001. Run with --help.\n',
     );
   });
 });

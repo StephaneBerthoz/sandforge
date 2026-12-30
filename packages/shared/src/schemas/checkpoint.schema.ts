@@ -490,6 +490,14 @@ export const checkpointArchiveHeaderSchema = z.object({
 // ─── A replay into another org ───────────────────────────────────────────────
 
 /**
+ * The most objects a replay takes, and so the most a list names of those
+ * accepted without their classification (`acceptUnreadClassification`),
+ * whichever way it is given: a refusal names each object the run holds, and
+ * its list, given back, is taken whole.
+ */
+export const REPLAY_MAX_OBJECTS = 10_000;
+
+/**
  * What a replay is asked, from a page or a command line:
  * `CheckpointReplayChoices` (`types/checkpoint.types.ts`), pinned by the
  * types' test. Strict: a choice this SandForge does not know is refused, not
@@ -504,8 +512,8 @@ export const checkpointReplayChoicesSchema = z.strictObject({
   customSettings: z.boolean(),
   mask: z.boolean(),
   contactPoints: z.enum(['neutralized', 'kept']),
-  objects: z.array(apiNameSchema).max(10_000),
-  excluded: z.array(apiNameSchema).max(10_000),
+  objects: z.array(apiNameSchema).max(REPLAY_MAX_OBJECTS),
+  excluded: z.array(apiNameSchema).max(REPLAY_MAX_OBJECTS),
   link: z
     .array(
       z.strictObject({

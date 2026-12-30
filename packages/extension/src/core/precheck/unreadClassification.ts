@@ -62,6 +62,18 @@ export function acceptUnreadFlag(unread: readonly UnreadClassification[]): strin
   return `${ACCEPT_UNREAD_CLASSIFICATION} ${unread.map((o) => o.objectApiName).join(',')}`;
 }
 
+/** Names one flag takes on a command line: an argument of 128 KB, some 1,600 of the longest, is refused by Linux. */
+const NAMES_PER_FLAG = 1_000;
+
+/** The words of a command line that accept `objects`, the flag repeated past the names one takes. */
+export function acceptUnreadWords(objects: readonly string[]): string[] {
+  const words: string[] = [];
+  for (let at = 0; at < objects.length; at += NAMES_PER_FLAG) {
+    words.push(ACCEPT_UNREAD_CLASSIFICATION, objects.slice(at, at + NAMES_PER_FLAG).join(','));
+  }
+  return words;
+}
+
 /** What a refusal says of one run, where the run is no write into an org of what another holds. */
 interface UnreadRefusalWords {
   /** The org asked, as the message opens on it: `The source org`. */

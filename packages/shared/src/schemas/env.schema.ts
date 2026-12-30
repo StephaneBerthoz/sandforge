@@ -5,6 +5,7 @@ import {
 } from '../constants/defaults.js';
 import { SEED_RELATION_LIMITS } from '../utils/seed-relations.js';
 import {
+  REPLAY_MAX_OBJECTS,
   checkpointIdSchema,
   checkpointIgnoredFieldsSchema,
   checkpointNameSchema,
@@ -866,7 +867,7 @@ const forgeAcceptSchema = strictObject('accept', {
   /** Real people's data from a production source, written into the org to fill as read. */
   realData: z.boolean().optional(),
   /** The objects cloned although the source org does not say how it classifies their fields. */
-  unreadClassification: z.array(apiNameSchema).min(1).max(ENV_FORGE_MAX_TABLES).optional(),
+  unreadClassification: z.array(apiNameSchema).min(1).max(REPLAY_MAX_OBJECTS).optional(),
 });
 
 export const envForgeResourceSchema = strictObject('a forge resource', {
@@ -1323,7 +1324,7 @@ function replayObjectsSchema() {
   return z
     .array(apiNameSchema)
     .min(1)
-    .max(500)
+    .max(REPLAY_MAX_OBJECTS)
     .superRefine((objects, ctx) => {
       const seen = new Set<string>();
       objects.forEach((object, index) => {

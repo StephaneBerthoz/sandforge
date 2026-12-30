@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   acceptUnreadFlag,
+  acceptUnreadWords,
   classificationUnreadRefusal,
   unreadClassificationsOf,
   unreadGoesAsReadWords,
@@ -15,6 +16,23 @@ const UNREAD = [
   { objectApiName: 'Lead', message: 'QUERY_TIMEOUT' },
   { objectApiName: 'Case', message: NO_ACCESS },
 ];
+
+describe('acceptUnreadWords', () => {
+  it('is the flag and the objects, the flag once more past a thousand names', () => {
+    const objects = Array.from({ length: 1001 }, (_, i) => `Area_${i}__c`);
+
+    expect(acceptUnreadWords(['Contact', 'Lead'])).toEqual([
+      '--accept-unread-classification',
+      'Contact,Lead',
+    ]);
+    expect(acceptUnreadWords(objects)).toEqual([
+      '--accept-unread-classification',
+      objects.slice(0, 1000).join(','),
+      '--accept-unread-classification',
+      'Area_1000__c',
+    ]);
+  });
+});
 
 describe('unreadClassificationsOf', () => {
   it('is of the objects the org refused, not of those it classifies nothing of', () => {

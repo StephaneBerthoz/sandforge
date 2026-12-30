@@ -5,7 +5,7 @@
  * the one field an admin took the care to mark.
  */
 
-import type { AutomaticMaskingPlan } from '@sandforge/shared';
+import { REPLAY_MAX_OBJECTS, type AutomaticMaskingPlan } from '@sandforge/shared';
 
 import {
   ACCEPT_UNREAD_CLASSIFICATION,
@@ -43,6 +43,12 @@ export function acceptUnreadClassificationOf(
     refuseLineFor(
       `${ACCEPT_UNREAD_CLASSIFICATION} takes the API names of objects, separated by commas, ` +
         `not "${wrong}".`,
+    );
+  }
+  if (objects.length > REPLAY_MAX_OBJECTS) {
+    refuseLineFor(
+      `${ACCEPT_UNREAD_CLASSIFICATION} takes ${REPLAY_MAX_OBJECTS} objects at most, the most a ` +
+        `replay writes, not ${objects.length}.`,
     );
   }
   return objects.length > 0 ? { acceptUnreadClassification: objects } : {};
