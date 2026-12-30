@@ -1776,6 +1776,27 @@ describe('useForgeStore', () => {
       );
     });
 
+    it('says a run its target left part way by what took it, then that it is resumed, not to wait for an org that will not answer', () => {
+      runOnScreen();
+      const stopped = { forgeId: 'f-1', resumable: true };
+      post('forge:execute:error', 'wv-run-1', {
+        message:
+          'The target could no longer be written to (ORG_AUTH_EXPIRED: The session with "UAT" has ' +
+          'expired and could not be renewed.), and the run stopped there.',
+        code: 'EXECUTE_ERROR',
+        orgId: 'org-2',
+        connection: { org: 'UAT' },
+        sessionEnded: true,
+        targetLost: { loss: 'session', code: 'ORG_AUTH_EXPIRED' },
+        result: stopped,
+      });
+      const { orgAuthExpired, targetLost } = en.errors;
+      expect(getState().runError).toMatchObject({
+        message: `The session with UAT has expired. ${orgAuthExpired.action} ${targetLost.thenResume}`,
+        stoppedRun: stopped,
+      });
+    });
+
     it('keeps what the org answered of a permission set it would not assign', () => {
       runOnScreen();
       post('forge:execute:error', 'wv-run-1', {

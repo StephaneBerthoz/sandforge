@@ -1,4 +1,4 @@
-import type { ConnectionFacts, ErrorHint } from '@sandforge/shared';
+import { panelWordingOf, type ConnectionFacts, type ErrorHint } from '@sandforge/shared';
 import { dateTimeFormat, formatStoredDate } from './formatters';
 
 /** Translates a key in the interface language. */
@@ -49,12 +49,43 @@ export function endedSessionWords(
   );
 }
 
-/** The hint under a message: none of a refused session where the message says how it is renewed. */
+/** What took the target of a clone, by the code it is worded by when the host names none. */
+const LOSS_CODES: ReadonlyMap<unknown, string | undefined> = new Map([
+  ['session', 'ORG_AUTH_EXPIRED'],
+  ['unreached', 'ORG_NOT_REACHED'],
+  ['requests', undefined],
+]);
+
+/**
+ * A clone stopped part way, its target gone, in the interface language: what
+ * took the target, what sets it right, then that the run is taken up where it
+ * stopped, when it was kept so. Undefined for any other error.
+ */
+export function targetLostWords(
+  payload: Record<string, unknown>,
+  t: Translate,
+): string | undefined {
+  const { loss, code } = Object(payload.targetLost) as { loss?: unknown; code?: unknown };
+  if (!LOSS_CODES.has(loss)) return undefined;
+  const wording =
+    panelWordingOf(typeof code === 'string' ? code : null, connectionFactsOf(payload.connection)) ??
+    panelWordingOf(LOSS_CODES.get(loss));
+  const why = wording
+    ? `${t(wording.explanationKey, saidFacts(wording.vars ?? {}))} ${t(wording.actionKey)}`
+    : t('errors.targetLost.requests');
+  const { resumable } = Object(payload.result) as { resumable?: unknown };
+  // Nothing brings back a scratch org past its date, nor what the run wrote there.
+  const resumed = resumable === true && code !== 'SCRATCH_ORG_EXPIRED';
+  return resumed ? [why, t('errors.targetLost.thenResume')].join(' ') : why;
+}
+
+/** The hint under a message: none whose way out the message says already, a refused session's among them. */
 export function hintNotSaid(
   hint: ErrorHint | null,
   message: string,
   t: Translate,
 ): ErrorHint | null {
+  if (hint?.actionKey && message.includes(t(hint.actionKey))) return null;
   return hint?.code === 'INVALID_SESSION_ID' && message.includes(t('errors.orgAuthExpired.action'))
     ? null
     : hint;

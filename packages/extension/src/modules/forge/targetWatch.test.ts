@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
 
+import type { ConnectionFacts } from '@sandforge/shared';
+import { refusedByProxy } from '../../core/common/orgNotReached.js';
+import { tlsNotOpened } from '../../core/common/tlsNotOpened.js';
+import {
+  OrgConnectionError,
+  type OrgConnectionErrorCode,
+} from '../../core/connection/OrgConnectionError.js';
 import { ForgeTargetLostError, TargetWatch } from './targetWatch.js';
 
 const sessionExpired = () =>
@@ -93,6 +100,83 @@ describe('TargetWatch', () => {
       expect(stopped).toMatchObject({ loss, happened, message: `${happened} ${first}` });
     },
   );
+
+  /** An error of a session asked anew for a call, which then never went. */
+  const noConnection = (code: OrgConnectionErrorCode, detail: string, facts?: ConnectionFacts) =>
+    new OrgConnectionError(code, 'org-2', detail, undefined, facts);
+
+  // Its session over, a target was said not to answer: "resume the run once the target org
+  // answers again", of an org that never would.
+  it('says the session that ended when each call asked for it anew and had none', async () => {
+    const ended = () =>
+      noConnection('ORG_AUTH_EXPIRED', 'The session with "UAT" has expired. Reconnect it.', {
+        org: 'UAT',
+      });
+    const { write, stoppedBy } = watched(ended, ended, ended, ended);
+    for (let call = 0; call < 4; call++) await write();
+    const stopped = stoppedBy() as ForgeTargetLostError;
+    expect(stopped).toMatchObject({
+      loss: 'session',
+      trouble: { code: 'ORG_AUTH_EXPIRED', orgId: 'org-2', facts: { org: 'UAT' } },
+    });
+    expect(stopped.message).toBe(
+      'The target could no longer be written to (ORG_AUTH_EXPIRED: The session with "UAT" has ' +
+        'expired. Reconnect it.), and the run stopped there: what it wrote is kept, and nothing ' +
+        'after it was sent. Its session is over: connect to the target org again, then resume the run.',
+    );
+  });
+
+  it('says so of a pass whose last call alone had no session', async () => {
+    const { watch, write } = watched(() => noConnection('ORG_AUTH_EXPIRED', 'Reconnect it.'));
+    await write();
+    expect(() => watch.stopIfUnreached()).toThrow(
+      expect.objectContaining({ loss: 'session' }) as Error,
+    );
+  });
+
+  const untrusted = () =>
+    tlsNotOpened({ code: 'CERTIFICATE_NOT_TRUSTED', system: 'CERT_UNTRUSTED' }, 'UAT');
+
+  it('stops at the first call a certificate refuses, and has it set right before the resume', async () => {
+    const { write, stoppedBy } = watched(untrusted);
+    await write();
+    const stopped = stoppedBy() as ForgeTargetLostError;
+    expect(stopped).toMatchObject({
+      loss: 'unreached',
+      toSetRight: 'Do that first.',
+      trouble: { code: 'CERTIFICATE_NOT_TRUSTED', facts: { org: 'UAT', why: 'CERT_UNTRUSTED' } },
+    });
+    expect(stopped.message).toContain(untrusted().fix);
+    expect(stopped.message).toMatch(/ was sent\. Do that first\. Then resume the run\.$/);
+  });
+
+  it('says what sets a proxy right, where the error of the call does not', async () => {
+    const refused = () => refusedByProxy(407, 'acme.my.salesforce.com', undefined);
+    const bare = () => noConnection('PROXY_REFUSED', '"UAT" was not reached.', { org: 'UAT' });
+    const over = () => Object.assign(bare(), { cause: refused() });
+    const { write, stoppedBy } = watched(over, over, over, over);
+    for (let call = 0; call < 4; call++) await write();
+    expect(stoppedBy()).toMatchObject({
+      toSetRight: refused().fix,
+      trouble: { code: 'PROXY_REFUSED' },
+      message: expect.stringMatching(/ Then resume the run\.$/) as unknown,
+    });
+  });
+
+  it('keeps an org that does not answer waited for, and names no org it was not told', async () => {
+    const { write, stoppedBy } = watched(...Array.from({ length: 4 }, () => refusedConnection));
+    for (let call = 0; call < 4; call++) await write();
+    const stopped = stoppedBy() as ForgeTargetLostError;
+    expect(stopped.toSetRight).toBeUndefined();
+    expect(stopped.trouble).toEqual({ code: 'ORG_NOT_REACHED', facts: { why: 'ECONNREFUSED' } });
+  });
+
+  it('has no run resumed into a scratch org past its date', () => {
+    const gone = noConnection('SCRATCH_ORG_EXPIRED', 'It expired on 2026-01-31.');
+    expect(new ForgeTargetLostError(gone, 'unreached').message).toMatch(
+      /What the run wrote went with that org: run the clone again into another one\.$/,
+    );
+  });
 
   it('goes on past an org that runs too many requests at once', async () => {
     const { watch, write } = watched(requestLimit('ConcurrentRequests (Concurrent API Requests)'));

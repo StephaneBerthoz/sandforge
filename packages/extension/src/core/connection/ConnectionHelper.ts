@@ -11,6 +11,7 @@ import { networkFailureOf } from '../common/isNetworkError.js';
 import { beforeItsCall, PROXY_REFUSED } from '../common/orgNotReached.js';
 import { connectionCheck } from './connectionChecks.js';
 import { connectionTroubleOf } from './connectionTrouble.js';
+import { type CheckedWith, HeldBack } from './heldBack.js';
 import { OrgConnectionError } from './OrgConnectionError.js';
 import { sessionNotRenewed, sfDocumentOf } from './sfDocument.js';
 import { SfNoAnswerError } from './SfNoAnswerError.js';
@@ -19,6 +20,7 @@ import { askSf } from './sfRun.js';
 import { expiredScratchDate } from '@sandforge/shared';
 import { logger } from '../../logger.js';
 import { orgNameOf, proxiedConnection } from './proxiedConnection.js';
+import { proxyInForce } from './proxyFor.js';
 import { describingOnce } from './readOnce.js';
 import { hearRefusedSession, noteRefusedSession, noteTakenSession } from './refusedSession.js';
 import { tallyInForce } from './requestTally.js';
@@ -83,6 +85,9 @@ const BREAKER_CONFIG = {
  */
 const circuitBreakers = new Map<string, CircuitBreaker>();
 
+/** What each org a breaker holds back failed on, said again in the place of the breaker. */
+const heldBack = new HeldBack();
+
 /** Get the singleton ConnectionPool instance (for testing/monitoring) */
 export function getConnectionPool(): ConnectionPool {
   return connectionPool;
@@ -113,6 +118,7 @@ export function resetCircuitBreakers(): void {
     breaker.reset();
   }
   circuitBreakers.clear();
+  heldBack.clear();
 }
 
 /** What the identity check of a new connection said about the org it reached. */
@@ -645,6 +651,24 @@ function connectionFailed(orgId: string, alias: string, err: unknown): Error {
   return networkFailureOf(err) === undefined ? failed : beforeItsCall(failed);
 }
 
+/** The error of a scratch org past its expiration date, which `cause` found out. */
+function scratchExpired(
+  orgId: string,
+  alias: string,
+  expiredOn: string,
+  cause: string,
+): OrgConnectionError {
+  return new OrgConnectionError(
+    'SCRATCH_ORG_EXPIRED',
+    orgId,
+    `The scratch org "${alias}" expired on ${expiredOn}: Salesforce deletes a scratch ` +
+      `org when it expires, and no reconnect brings it back. ${expiredScratchWords()} ` +
+      `(cause: ${cause})`,
+    undefined,
+    { org: alias, why: expiredOn },
+  );
+}
+
 /** Steps 2 to 4 of {@link getJsforceConnection}, for the credentials stored of `org`. */
 async function checkedConnection(
   orgId: string,
@@ -665,14 +689,39 @@ async function checkedConnection(
 
   // Check this org's circuit breaker before attempting validation
   const circuitBreaker = getCircuitBreaker(orgId);
+  const asked: CheckedWith = {
+    accessToken: credentials.accessToken,
+    instanceUrl: credentials.instanceUrl,
+    proxy: proxyInForce(credentials.instanceUrl),
+    status: org.status,
+  };
   if (!circuitBreaker.acquirePermit()) {
-    throw new OrgConnectionError(
-      'ORG_TEMPORARILY_UNREACHABLE',
-      orgId,
-      `"${org.alias}" failed several times in a row, so SandForge waits a moment before ` +
-        `calling it again. Try again in a minute.`,
-    );
+    const why = heldBack.why(orgId, asked);
+    if (why !== 'ask') {
+      throw (
+        why ??
+        new OrgConnectionError(
+          'ORG_TEMPORARILY_UNREACHABLE',
+          orgId,
+          `"${org.alias}" failed several times in a row, so SandForge waits a moment before ` +
+            `calling it again. Try again in a minute.`,
+        )
+      );
+    }
+    circuitBreaker.reset();
   }
+  const failedOn = (failed: Error): Error => {
+    circuitBreaker.recordFailure();
+    heldBack.note(orgId, failed, {
+      ...asked,
+      status: orgManager.getOrg(orgId)?.status ?? asked.status,
+    });
+    return failed;
+  };
+  const answered = (): void => {
+    circuitBreaker.recordSuccess();
+    heldBack.forget(orgId);
+  };
 
   // Validate with a lightweight call, wrapped by the circuit breaker
   const start = Date.now();
@@ -687,7 +736,7 @@ async function checkedConnection(
       withDeadline(conn.identity(), IDENTITY_TIMEOUT_MS, identityTimeoutMessage),
     );
     const latency = Date.now() - start;
-    circuitBreaker.recordSuccess();
+    answered();
     refuseIfDisconnected();
     connectionPool.acquire(uid, credentials.instanceUrl, credentials.accessToken);
     connectionPool.recordLatency(uid, latency);
@@ -763,7 +812,7 @@ async function checkedConnection(
 
         // Recovered: an expired token is not an infrastructure failure, so
         // it must not count towards the circuit breaker threshold.
-        circuitBreaker.recordSuccess();
+        answered();
         connectionPool.acquire(uid, instanceUrl, fresh.accessToken);
         connectionPool.recordLatency(uid, latency);
         lastValidatedAt.set(orgId, Date.now());
@@ -785,12 +834,10 @@ async function checkedConnection(
           (networkFailureOf(recoveryErr) !== undefined ||
             extractErrorMessage(recoveryErr) === identityTimeoutMessage)
         ) {
-          circuitBreaker.recordFailure();
-          throw connectionFailed(orgId, org.alias, recoveryErr);
+          throw failedOn(connectionFailed(orgId, org.alias, recoveryErr));
         }
         // Refresh failed or the new token was rejected too: this DOES count
         // as a breaker failure, and the user gets an actionable message.
-        circuitBreaker.recordFailure();
         const cause = extractErrorMessage(recoveryErr);
         // The org is shown as expired everywhere, its card on Organizations
         // offering Reconnect: a run that met the expiry left it "connected".
@@ -800,32 +847,25 @@ async function checkedConnection(
           orgManager.updateStatus(orgId, 'expired');
         } else orgManager.endSession(orgId);
         if (expiredOn !== undefined) {
-          throw new OrgConnectionError(
-            'SCRATCH_ORG_EXPIRED',
-            orgId,
-            `The scratch org "${org.alias}" expired on ${expiredOn}: Salesforce deletes a scratch ` +
-              `org when it expires, and no reconnect brings it back. ${expiredScratchWords()} ` +
-              `(cause: ${cause})`,
-            undefined,
-            { org: org.alias, why: expiredOn },
-          );
+          throw failedOn(scratchExpired(orgId, org.alias, expiredOn, cause));
         }
-        throw new OrgConnectionError(
-          'ORG_AUTH_EXPIRED',
-          orgId,
-          `The session with "${org.alias}" has expired and could not be renewed` +
-            (notRenewed
-              ? ': its login has ended, or sf did not reach Salesforce. Try again first. If it ' +
-                'still fails: '
-              : '. ') +
-            `${sessionRenewalWords(org.alias, org.orgType)} (cause: ${cause})`,
-          undefined,
-          { org: org.alias },
+        throw failedOn(
+          new OrgConnectionError(
+            'ORG_AUTH_EXPIRED',
+            orgId,
+            `The session with "${org.alias}" has expired and could not be renewed` +
+              (notRenewed
+                ? ': its login has ended, or sf did not reach Salesforce. Try again first. If it ' +
+                  'still fails: '
+                : '. ') +
+              `${sessionRenewalWords(org.alias, org.orgType)} (cause: ${cause})`,
+            undefined,
+            { org: org.alias },
+          ),
         );
       }
     }
 
-    circuitBreaker.recordFailure();
     const message = extractErrorMessage(err);
     // A scratch org that expired while the editor was open: Salesforce answers
     // its stored token with HTTP 420 and an HTML page (2026-11-13), not an
@@ -833,17 +873,9 @@ async function checkedConnection(
     const expiredOn = scratchExpiredToday(org);
     if (expiredOn !== undefined) {
       orgManager.updateStatus(orgId, 'expired');
-      throw new OrgConnectionError(
-        'SCRATCH_ORG_EXPIRED',
-        orgId,
-        `The scratch org "${org.alias}" expired on ${expiredOn}: Salesforce deletes a scratch ` +
-          `org when it expires, and no reconnect brings it back. ${expiredScratchWords()} ` +
-          `(cause: ${message})`,
-        undefined,
-        { org: org.alias, why: expiredOn },
-      );
+      throw failedOn(scratchExpired(orgId, org.alias, expiredOn, message));
     }
-    throw connectionFailed(orgId, org.alias, err);
+    throw failedOn(connectionFailed(orgId, org.alias, err));
   } finally {
     // Always release the half-open permit, on every success/failure/refresh
     // path. Without this a failure in half-open leaves halfOpenInFlight stuck

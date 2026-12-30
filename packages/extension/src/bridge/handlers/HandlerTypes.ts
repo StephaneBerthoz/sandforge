@@ -26,7 +26,7 @@ import { isAuthError, isRefusalAlone } from '../../core/common/isAuthError.js';
 import { OrgNotReachedError } from '../../core/common/orgNotReached.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { refusedSession, sessionEndedWords } from '../../core/connection/refusedSession.js';
-import { ForgeTargetLostError } from '../../modules/forge/targetWatch.js';
+import { ForgeTargetLostError, type TargetLoss } from '../../modules/forge/targetWatch.js';
 import type { ErrorResolver, OperationContext } from '../../modules/ai/ErrorResolver.js';
 import type { MessageBroker } from '../MessageBroker.js';
 import type { OrgManager } from '../../core/connection/OrgManager.js';
@@ -615,6 +615,8 @@ interface ConnectionFailure {
   said?: string;
   /** Whether the org takes the session no longer, which its Reconnect renews. */
   sessionEnded: boolean;
+  /** What took the target of a clone stopped part way, and the code the panel words it by. */
+  targetLost?: { loss: TargetLoss; code?: OrgConnectionError['code'] };
 }
 
 /** An error that already says how the session is renewed. */
@@ -631,7 +633,8 @@ const SAYS_HOW_TO_RENEW = /\breconnect\b|\bsf org login\b/i;
  * records a masking left with their original values — keeps its words and
  * its handler's code, the org and what renews its session said after them:
  * here in English, for the log, and by the panel in its own language after
- * the words alone. A clone whose target went says that itself.
+ * the words alone. A clone whose target went says that itself, and the panel
+ * what took it: {@link targetLostOf}.
  */
 function connectionFailureOf(err: unknown): ConnectionFailure | undefined {
   const said = extractErrorMessage(err);
@@ -639,6 +642,7 @@ function connectionFailureOf(err: unknown): ConnectionFailure | undefined {
     const { orgId, code, facts } = err;
     return { orgId, code, message: said, facts, sessionEnded: code === 'ORG_AUTH_EXPIRED' };
   }
+  if (err instanceof ForgeTargetLostError) return targetLostOf(err);
   // A call that found no way to its org part way through the operation.
   if (err instanceof OrgNotReachedError && err.words !== undefined) {
     return { ...err.words, message: said, sessionEnded: false };
@@ -662,8 +666,8 @@ function connectionFailureOf(err: unknown): ConnectionFailure | undefined {
     );
     return connectionFailureOf(known);
   }
-  const saysIt = err instanceof ForgeTargetLostError || SAYS_HOW_TO_RENEW.test(said);
-  if (saysIt) return { orgId: refused.org, message: said, sessionEnded: true };
+  if (SAYS_HOW_TO_RENEW.test(said))
+    return { orgId: refused.org, message: said, sessionEnded: true };
   const sentence = `${said}${/[.!?]$/.test(said) ? '' : '.'}`;
   return {
     orgId: refused.org,
@@ -674,16 +678,37 @@ function connectionFailureOf(err: unknown): ConnectionFailure | undefined {
   };
 }
 
+/**
+ * A clone stopped part way, its target gone, under its handler's code: what
+ * took the target goes beside it, for the panel to say that, then to take the
+ * run up.
+ */
+function targetLostOf(err: ForgeTargetLostError): ConnectionFailure {
+  const { loss, trouble } = err;
+  // Refused by a call of the run, the session is of the org noted last.
+  const refused = loss === 'session' && trouble?.orgId === undefined ? refusedSession() : undefined;
+  const orgId = trouble?.orgId ?? refused?.org;
+  const facts = trouble?.facts ?? (refused && { org: refused.alias });
+  return {
+    message: err.message,
+    ...(orgId !== undefined ? { orgId } : {}),
+    ...(facts ? { facts } : {}),
+    sessionEnded: loss === 'session' && orgId !== undefined,
+    targetLost: { loss, ...(trouble ? { code: trouble.code } : {}) },
+  };
+}
+
 /** What the panel words `connection` by, and offers Reconnect on its org for, as an error's payload carries it. */
 function toldOf(connection: ConnectionFailure | undefined): Record<string, unknown> {
   if (connection === undefined) return {};
-  const { orgId, facts, said, sessionEnded } = connection;
+  const { orgId, facts, said, sessionEnded, targetLost } = connection;
   return {
     ...(orgId !== undefined ? { orgId } : {}),
     ...(facts ? { connection: facts } : {}),
     ...(said !== undefined ? { said } : {}),
     // Offers Reconnect on that org, under whatever code the error came.
     ...(sessionEnded ? { sessionEnded: true } : {}),
+    ...(targetLost ? { targetLost } : {}),
   };
 }
 

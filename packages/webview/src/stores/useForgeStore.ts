@@ -53,7 +53,7 @@ import {
   type PersonalFieldsRead,
 } from '../utils/forgePersonalFields';
 import { updateGraphNodeStatus } from '../utils/graphStoreUtils';
-import { endedSessionWords } from '../utils/connectionWords';
+import { endedSessionWords, targetLostWords } from '../utils/connectionWords';
 import { muteRefusalWords } from '../utils/muteRefusal';
 import { callsHoldWords } from '../utils/callsRunning';
 import { runWritingSentence } from '../utils/runWritingWords';
@@ -2310,9 +2310,10 @@ function takeRunMessage(event: MessageEvent): void {
     // lease left a sender running: the host's words name the command line's
     // flag. So a resume or a retry that waits for a run still writing, named
     // with how to stop it, or for a call its target may still be running.
-    // So a connection that failed, whose host names the org in English. Every
-    // other code keeps the page it has.
+    // So a connection that failed, whose host names the org in English, and
+    // the target a run lost part way. Every other code keeps the page it has.
     const message =
+      targetLostWords(payload, (key, options) => i18n.t(key, options)) ??
       muteRefusalWords(code, said, (key, options) => i18n.t(key, options)) ??
       runWritingSentence(payload.writing, (key, options) => i18n.t(key, options)) ??
       callsHoldWords(payload.callsRunning, 'retry', (key, options) => i18n.t(key, options)) ??

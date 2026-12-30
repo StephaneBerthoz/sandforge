@@ -1497,7 +1497,7 @@ describe('ConnectionHelper', () => {
       expect(breaker.getFailureCount()).toBe(0);
     });
 
-    it('counts a failed auth recovery as a breaker failure', async () => {
+    it('counts a failed auth recovery as a breaker failure, and says the session, not the pause', async () => {
       const org = makeOrg();
       const creds = makeCreds();
       const orgManager = createMockOrgManager(org);
@@ -1513,9 +1513,107 @@ describe('ConnectionHelper', () => {
       }
 
       expect(getCircuitBreaker('org-1').getState()).toBe('open');
-      await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).rejects.toThrow(
-        'ORG_TEMPORARILY_UNREACHABLE: ',
+      // "Try again in a minute" had the reader wait for an org that never would answer.
+      const [checks, renewals] = [mockIdentity, mockCliInvoker].map((of) => of.mock.calls.length);
+      await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).rejects.toMatchObject({
+        code: 'ORG_AUTH_EXPIRED',
+        orgId: 'org-1',
+        facts: { org: 'test-org' },
+        message: expect.stringMatching(
+          /^ORG_AUTH_EXPIRED: The session with "test-org" has expired and could not be renewed\. .*Reconnect/,
+        ) as unknown,
+      });
+      expect(mockIdentity).toHaveBeenCalledTimes(checks);
+      expect(mockCliInvoker).toHaveBeenCalledTimes(renewals);
+    });
+
+    /** Three checks of org-1 that fail as `thrown` does, which has it left alone. */
+    async function leftAlone(
+      thrown: () => Error,
+      orgRegistry: OrgRegistry,
+      orgManager: OrgManager,
+    ): Promise<void> {
+      for (let i = 0; i < 3; i++) {
+        mockIdentity.mockRejectedValueOnce(thrown());
+        await getJsforceConnection('org-1', orgRegistry, orgManager).catch(() => undefined);
+      }
+      expect(getCircuitBreaker('org-1').getState()).toBe('open');
+    }
+
+    it('connects at once on the session its Reconnect stored, without the pause', async () => {
+      mockCliInvoker.mockRejectedValue(new Error('sf not found') as never);
+      const orgManager = createMockOrgManager(makeOrg());
+      await leftAlone(
+        () => new Error('INVALID_SESSION_ID'),
+        createMockOrgRegistry(makeCreds()),
+        orgManager,
       );
+
+      mockIdentity.mockResolvedValueOnce({ user_id: 'u1' });
+      const renewed = createMockOrgRegistry(makeCreds({ accessToken: 'signed-in-again' }));
+      await expect(getJsforceConnection('org-1', renewed, orgManager)).resolves.toBeDefined();
+      expect(getCircuitBreaker('org-1').getState()).toBe('closed');
+    });
+
+    it('says the refusal of a proxy again, which an account is locked by when asked too often', async () => {
+      const [orgRegistry, orgManager] = [
+        createMockOrgRegistry(makeCreds()),
+        createMockOrgManager(makeOrg()),
+      ];
+      const refused = () => refusedByProxy(407, 'acme.my.salesforce.com', undefined);
+      await leftAlone(refused, orgRegistry, orgManager);
+
+      const checks = mockIdentity.mock.calls.length;
+      await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).rejects.toMatchObject({
+        code: 'PROXY_REFUSED',
+        facts: { org: 'test-org', status: 407 },
+      });
+      expect(mockIdentity).toHaveBeenCalledTimes(checks);
+    });
+
+    it.each([
+      [
+        'a certificate refused',
+        () => tlsNotOpened({ code: 'CERTIFICATE_NOT_TRUSTED', system: 'CERT_UNTRUSTED' }, 'acme'),
+        'CERTIFICATE_NOT_TRUSTED',
+      ],
+      [
+        'a name not found',
+        () => new Error('getaddrinfo ENOTFOUND acme.example'),
+        'ORG_NOT_REACHED',
+      ],
+    ])('tries again at once, and says %s as it is met', async (_what, thrown, code) => {
+      const [orgRegistry, orgManager] = [
+        createMockOrgRegistry(makeCreds()),
+        createMockOrgManager(makeOrg()),
+      ];
+      await leftAlone(thrown, orgRegistry, orgManager);
+
+      mockIdentity.mockRejectedValueOnce(thrown());
+      await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).rejects.toMatchObject({
+        code,
+      });
+      mockIdentity.mockResolvedValueOnce({ user_id: 'u1' });
+      await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).resolves.toBeDefined();
+    });
+
+    it('has an org that does not answer waited for, as before', async () => {
+      const [orgRegistry, orgManager] = [
+        createMockOrgRegistry(makeCreds()),
+        createMockOrgManager(makeOrg()),
+      ];
+      await leftAlone(
+        () => Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' }),
+        orgRegistry,
+        orgManager,
+      );
+
+      const checks = mockIdentity.mock.calls.length;
+      await expect(getJsforceConnection('org-1', orgRegistry, orgManager)).rejects.toThrow(
+        'ORG_TEMPORARILY_UNREACHABLE: "test-org" failed several times in a row, so SandForge ' +
+          'waits a moment before calling it again. Try again in a minute.',
+      );
+      expect(mockIdentity).toHaveBeenCalledTimes(checks);
     });
   });
 

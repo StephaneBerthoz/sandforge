@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 
+import { tlsNotOpened } from '../src/core/common/tlsNotOpened.js';
 import { ForgeTargetLostError } from '../src/modules/forge/targetWatch.js';
 import { ForgeAbortedError, ForgeJournalRefusedError } from '../src/modules/forge/forgeAborted.js';
 import type { ExecutionSummary } from '../src/modules/forge/ForgeExecutor.js';
@@ -46,6 +47,17 @@ describe('how a clone whose rows were not all sent goes on', () => {
       expect(targetLostLine(lost(loss), 'TGT', journal)).toBe(`${happened} ${first} ${takeUp}`);
     },
   );
+
+  it('has what stands on this machine set right, not an org waited for that no call goes to', () => {
+    const untrusted = tlsNotOpened(
+      { code: 'CERTIFICATE_NOT_TRUSTED', system: 'CERT_UNTRUSTED' },
+      'TGT',
+    );
+    const line = targetLostLine(new ForgeTargetLostError(untrusted, 'unreached'), 'TGT', journal);
+    expect(line).toContain(untrusted.fix);
+    expect(line).toContain(` was sent. Do that first. ${takeUp}`);
+    expect(line).not.toContain('wait until it answers');
+  });
 
   it('has a run that wrote nothing run again, which kept no journal', () => {
     expect(targetLostLine(lost('session'), 'TGT', undefined)).toMatch(

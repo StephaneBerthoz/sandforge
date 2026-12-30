@@ -213,11 +213,12 @@ export function interruptedLine(summaryPath: string | undefined): string {
 /** What there is to do in a terminal before a run stopped by `lost` goes on. */
 function firstOf(lost: unknown, target: string): string {
   const signIn = `"${signInLine(typedWord(target))}" signs in again, ${SANDBOX_HOST_WORDS}.`;
-  switch (lost instanceof ForgeTargetLostError ? lost.loss : undefined) {
+  const { loss, toSetRight } = lost instanceof ForgeTargetLostError ? lost : {};
+  switch (loss) {
     case 'session':
       return `The session of ${target} is over: ${signIn}`;
     case 'unreached':
-      return `No call reaches ${target}: wait until it answers.`;
+      return toSetRight ?? `No call reaches ${target}: wait until it answers.`;
     case 'requests':
       return `${target} gives no more API requests until its last 24 hours hold fewer: wait until it does.`;
     default:

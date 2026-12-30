@@ -12765,6 +12765,10 @@
       "named": "{{org}} war nicht erreichbar ({{why}}).",
       "action": "Prüfen Sie das Netzwerk dieses Rechners und versuchen Sie es dann erneut. Falls er über einen Proxy ins Netz geht, steht dieser in HTTPS_PROXY oder in der VS Code-Einstellung „http.proxy“."
     },
+    "targetLost": {
+      "requests": "Die Ziel-Org hat alle API-Anfragen ihrer letzten 24 Stunden vergeben. Warten Sie, bis diese 24 Stunden weniger enthalten; die Seite Monitor zeigt ihre API-Nutzung.",
+      "thenResume": "Setzen Sie danach den Lauf fort: Was er geschrieben hat, bleibt erhalten."
+    },
     "proxyNotReached": {
       "explanation": "Der Proxy, über den dieser Rechner geht, hat nicht geantwortet; die Org hat den Aufruf nie erhalten.",
       "named": "Der Proxy {{proxy}} hat nicht geantwortet ({{why}}); die Org hat den Aufruf nie erhalten.",

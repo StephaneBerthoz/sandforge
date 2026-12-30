@@ -15,9 +15,21 @@
  *
  * A call whose answer was lost once it was out (`may-have-written`) says
  * nothing of the next one: the run goes on, as before.
+ *
+ * A call made on a session asked anew fails with why that one could not be
+ * had, a login that ended or a certificate refused: the run stops for that,
+ * and says it, where "resume once the target org answers again" had whoever
+ * read it wait for an org that never would.
  */
+import type { ConnectionFacts } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { isAuthError } from '../../core/common/isAuthError.js';
+import { orgNotReachedOf, sentNothing } from '../../core/common/orgNotReached.js';
+import { connectionTroubleOf } from '../../core/connection/connectionTrouble.js';
+import {
+  OrgConnectionError,
+  type OrgConnectionErrorCode,
+} from '../../core/connection/OrgConnectionError.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { RESENDS_OF_AN_UNREACHED_CALL } from './unreachedCalls.js';
 
@@ -49,6 +61,53 @@ const FIRST: Readonly<Record<TargetLoss, string>> = {
     'It gives no more API requests until its last 24 hours hold fewer: resume the run once it does.',
 };
 
+/** Of a scratch org past its date, which nothing brings back. */
+const GONE_FOR_GOOD =
+  'What the run wrote went with that org: run the clone again into another one.';
+
+/** What took the target of a run, as the page words it: a connection's code, and what its words say of this one. */
+export interface TargetTrouble {
+  code: OrgConnectionErrorCode;
+  facts?: ConnectionFacts;
+  /** The target, when the connection said which it is. */
+  orgId?: string;
+}
+
+/** Why no session of the target is had any more, or no call reaches it, when `cause` says it. */
+function troubleOf(cause: unknown, loss: TargetLoss): TargetTrouble | undefined {
+  if (loss === 'requests') return undefined;
+  if (cause instanceof OrgConnectionError) {
+    const { code, facts, orgId } = cause;
+    return { code, orgId, ...(facts ? { facts } : {}) };
+  }
+  if (loss === 'session') return { code: 'ORG_AUTH_EXPIRED' };
+  const org = orgNotReachedOf(cause)?.words?.facts.org;
+  const found = connectionTroubleOf(cause, org ?? '');
+  if (found === undefined) return undefined;
+  const { org: named, ...facts } = found.facts;
+  return { code: found.code, facts: named ? { org: named, ...facts } : facts };
+}
+
+/** The codes under which what stands in the way is on this side of the org, and is set right there. */
+const ON_THIS_SIDE: ReadonlySet<OrgConnectionErrorCode> = new Set([
+  'CERTIFICATE_NOT_TRUSTED',
+  'CERTIFICATE_EXPIRED',
+  'CERTIFICATE_WRONG_NAME',
+  'TLS_FAILED',
+  'PROXY_NOT_TLS',
+  'PROXY_NOT_REACHED',
+  'PROXY_REFUSED',
+  'PROXY_ADDRESS_UNREADABLE',
+]);
+
+/** What is to be set right before any call goes through, as a sentence said after `said`; nothing for an org that does not answer. */
+function toSetRight(cause: unknown, said: string): string | undefined {
+  const trouble = connectionTroubleOf(cause, '');
+  if (trouble?.notReached === undefined || !ON_THIS_SIDE.has(trouble.code)) return undefined;
+  const { fix } = trouble.notReached;
+  return said.includes(fix) ? 'Do that first.' : fix;
+}
+
 /** What a call threw, under the code the org gave it, by which the page and the docs name what to do. */
 function whyOf(cause: unknown): string {
   const message = extractErrorMessage(cause);
@@ -60,6 +119,10 @@ function whyOf(cause: unknown): string {
 export class ForgeTargetLostError extends Error {
   /** What happened, without what to do about it: a command line says that in its own words. */
   readonly happened: string;
+  /** What took the target, for the page to say it in the reader's language. */
+  readonly trouble: TargetTrouble | undefined;
+  /** What is to be set right on this side before the run is taken up: see {@link toSetRight}. */
+  readonly toSetRight: string | undefined;
 
   constructor(
     cause: unknown,
@@ -68,9 +131,19 @@ export class ForgeTargetLostError extends Error {
     const happened =
       `The target could no longer be written to (${whyOf(cause)}), and the run ` +
       'stopped there: what it wrote is kept, and nothing after it was sent.';
-    super(`${happened} ${FIRST[loss]}`, { cause });
+    const trouble = troubleOf(cause, loss);
+    const setRight = loss === 'unreached' ? toSetRight(cause, happened) : undefined;
+    const first =
+      trouble?.code === 'SCRATCH_ORG_EXPIRED'
+        ? GONE_FOR_GOOD
+        : setRight === undefined
+          ? FIRST[loss]
+          : `${setRight} Then resume the run.`;
+    super(`${happened} ${first}`, { cause });
     this.name = 'ForgeTargetLostError';
     this.happened = happened;
+    this.trouble = trouble;
+    this.toSetRight = setRight;
   }
 }
 
@@ -80,7 +153,7 @@ export class TargetWatch {
   /** The writes in a row the target never had. */
   private unreached = 0;
   /** What the target said that no call gets past. */
-  private over: 'session' | 'requests' | undefined;
+  private over: TargetLoss | undefined;
 
   /** Nothing known of the target yet: a run begins. */
   begin(): void {
@@ -136,7 +209,10 @@ export class TargetWatch {
   }
 
   private stop(): never {
-    throw new ForgeTargetLostError(this.why, this.over ?? 'unreached');
+    // The calls never left, for want of a session: it is what there is to have again.
+    const noSession =
+      this.why instanceof OrgConnectionError && this.why.code === 'ORG_AUTH_EXPIRED';
+    throw new ForgeTargetLostError(this.why, this.over ?? (noSession ? 'session' : 'unreached'));
   }
 
   private note(err: unknown): void {
@@ -149,6 +225,10 @@ export class TargetWatch {
       this.why = err;
     } else if (left === 'not-received') {
       this.unreached += 1;
+      this.why = err;
+    } else if (sentNothing(err) && toSetRight(err, '') !== undefined) {
+      // Refused here, by a certificate say, as every call after it would be.
+      this.over = 'unreached';
       this.why = err;
     } else if (left !== 'may-have-written') {
       // Refused whole, the call was answered: the target is there.

@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { translateError } from '@sandforge/shared';
 import i18n from '../i18n';
-import { connectionFactsOf, endedSessionWords, hintNotSaid, saidFacts } from './connectionWords';
+import en from '../i18n/locales/en.json';
+import fr from '../i18n/locales/fr.json';
+import {
+  connectionFactsOf,
+  endedSessionWords,
+  hintNotSaid,
+  saidFacts,
+  targetLostWords,
+} from './connectionWords';
 
 const t = (key: string, options?: Record<string, unknown>): string => i18n.t(key, options);
 const RENEW = i18n.t('errors.orgAuthExpired.action');
@@ -55,6 +63,113 @@ describe('endedSessionWords', () => {
     ['of one whose org the host did not name', { ...error, connection: undefined }],
   ])('says nothing %s', (_case, payload) => {
     expect(endedSessionWords(payload, t)).toBeUndefined();
+  });
+});
+
+describe('targetLostWords', () => {
+  const { errors } = en;
+  const RESUME = errors.targetLost.thenResume;
+  const lost = (
+    loss: string,
+    code: string | undefined,
+    connection?: Record<string, unknown>,
+    resumable = true,
+  ) => ({
+    message: 'The target could no longer be written to (…), and the run stopped there.',
+    code: 'EXECUTE_ERROR',
+    targetLost: { loss, ...(code ? { code } : {}) },
+    ...(connection ? { connection } : {}),
+    result: { forgeId: 'f-1', ...(resumable ? { resumable: true } : {}) },
+  });
+
+  it.each([
+    [
+      'a session that ended',
+      lost('session', 'ORG_AUTH_EXPIRED', { org: 'UAT' }),
+      `The session with UAT has expired. ${RENEW} ${RESUME}`,
+    ],
+    [
+      'one whose org the host did not name',
+      lost('session', undefined),
+      `${errors.orgAuthExpired.explanation} ${RENEW} ${RESUME}`,
+    ],
+    [
+      'a certificate refused',
+      lost('unreached', 'CERTIFICATE_NOT_TRUSTED', { org: 'UAT', why: 'CERT_UNTRUSTED' }),
+      `${errors.certificateNotTrusted.named.replace('{{org}}', 'UAT').replace('{{why}}', 'CERT_UNTRUSTED')} ${errors.certificateNotTrusted.action} ${RESUME}`,
+    ],
+    [
+      'a name not found',
+      lost('unreached', 'ORG_NOT_REACHED', { org: 'UAT', why: 'ENOTFOUND' }),
+      `${errors.orgNotReached.named.replace('{{org}}', 'UAT').replace('{{why}}', 'ENOTFOUND')} ${errors.orgNotReached.action} ${RESUME}`,
+    ],
+    [
+      'an org that does not answer',
+      lost('unreached', 'ORG_TEMPORARILY_UNREACHABLE'),
+      `${errors.orgTemporarilyUnreachable.explanation} ${errors.orgTemporarilyUnreachable.action} ${RESUME}`,
+    ],
+    [
+      'what the host has no code for',
+      lost('unreached', undefined),
+      `${errors.orgNotReached.explanation} ${errors.orgNotReached.action} ${RESUME}`,
+    ],
+    [
+      'its API requests, all given',
+      lost('requests', undefined),
+      `${errors.targetLost.requests} ${RESUME}`,
+    ],
+  ])('says %s, and that the run is then resumed', (_what, payload, said) => {
+    expect(targetLostWords(payload, t)).toBe(said);
+  });
+
+  it('offers no resume of a run kept in no journal, nor into a scratch org past its date', () => {
+    const ended = `The session with UAT has expired. ${RENEW}`;
+    const gone = { org: 'UAT', why: '2026-01-31' };
+    expect(targetLostWords(lost('session', 'ORG_AUTH_EXPIRED', { org: 'UAT' }, false), t)).toBe(
+      ended,
+    );
+    expect(
+      targetLostWords(
+        { ...lost('session', 'ORG_AUTH_EXPIRED', { org: 'UAT' }), result: undefined },
+        t,
+      ),
+    ).toBe(ended);
+    expect(targetLostWords(lost('unreached', 'SCRATCH_ORG_EXPIRED', gone), t)).toMatch(
+      /^The scratch org UAT expired on Jan 31, 2026: .* disconnect the one that expired\.$/,
+    );
+  });
+
+  it('leaves any other error as it is', () => {
+    expect(targetLostWords({ message: 'No such column', code: 'EXECUTE_ERROR' }, t)).toBe(
+      undefined,
+    );
+    expect(targetLostWords({ targetLost: { loss: 'moved' } }, t)).toBeUndefined();
+    expect(targetLostWords({ targetLost: 'session' }, t)).toBeUndefined();
+  });
+
+  it('is the one thing a banner says, with no hint of the same under it', () => {
+    i18n.addResourceBundle('fr', 'translation', fr);
+    const french = i18n.getFixedT('fr');
+    const inFrench = (key: string, options?: Record<string, unknown>) => french(key, options);
+    expect(targetLostWords(lost('session', 'ORG_AUTH_EXPIRED', { org: 'UAT' }), inFrench)).toBe(
+      'La session avec UAT a expiré. Reconnectez-la depuis la page Organisations (Reconnecter, ' +
+        "sur sa carte). Reprenez ensuite l'exécution : ce qu'elle a écrit est gardé.",
+    );
+    const said = [
+      ['session', 'ORG_AUTH_EXPIRED', { org: 'UAT' }],
+      ['unreached', 'ORG_NOT_REACHED', { org: 'UAT', why: 'ENOTFOUND' }],
+      ['unreached', 'ORG_NOT_REACHED', { org: 'UAT', why: 'ECONNREFUSED' }],
+      ['unreached', 'PROXY_REFUSED', { org: 'UAT', status: 407 }],
+      ['unreached', 'CERTIFICATE_EXPIRED', { org: 'UAT', why: 'CERT_HAS_EXPIRED' }],
+      ['unreached', 'ORG_UNAVAILABLE', { org: 'UAT', status: 503 }],
+      ['requests', undefined, undefined],
+    ] as const;
+    for (const [loss, code, facts] of said) {
+      const words = targetLostWords(lost(loss, code, facts), inFrench) ?? '';
+      expect(words.endsWith(fr.errors.targetLost.thenResume)).toBe(true);
+      const hint = translateError(words, { code: 'EXECUTE_ERROR', module: 'forge' });
+      expect([words, hintNotSaid(hint, words, inFrench)]).toEqual([words, null]);
+    }
   });
 });
 

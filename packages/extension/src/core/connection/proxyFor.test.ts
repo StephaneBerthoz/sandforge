@@ -1,5 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { asItsAgentTakes, namedProxyFor, proxyFor, readEditorProxyBy } from './proxyFor.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  asItsAgentTakes,
+  namedProxyFor,
+  proxyFor,
+  proxyInForce,
+  readEditorProxyBy,
+} from './proxyFor.js';
 
 describe('proxyFor', () => {
   it('takes HTTPS_PROXY for an https instance, HTTP_PROXY failing it, and none NO_PROXY names', () => {
@@ -14,6 +20,27 @@ describe('proxyFor', () => {
       'http://proxy:3128',
     );
     expect(proxyFor('not a url', { HTTPS_PROXY: 'http://proxy:3128' })).toBeUndefined();
+  });
+});
+
+describe('proxyInForce', () => {
+  const at = 'https://acme.my.salesforce.com';
+
+  afterEach(() => {
+    readEditorProxyBy(() => undefined);
+    vi.unstubAllEnvs();
+  });
+
+  it('is the proxy of the editor when it names one, and the environment’s otherwise', () => {
+    for (const name of ['https_proxy', 'http_proxy', 'HTTP_PROXY', 'no_proxy', 'NO_PROXY'])
+      vi.stubEnv(name, undefined);
+    vi.stubEnv('HTTPS_PROXY', 'http://env.example.test:3128');
+    expect(proxyInForce(at)).toBe('http://env.example.test:3128');
+    readEditorProxyBy(() => ' http://editor.example.test:8080 ');
+    expect(proxyInForce(at)).toBe('http://editor.example.test:8080');
+    readEditorProxyBy(() => '');
+    vi.stubEnv('NO_PROXY', '.salesforce.com');
+    expect(proxyInForce(at)).toBeUndefined();
   });
 });
 

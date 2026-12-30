@@ -286,6 +286,30 @@ describe('sendHandlerError', () => {
       });
     });
 
+    it('tells the page what took the target of a clone, for it to say that in its language', () => {
+      const code = 'EXECUTE_ERROR';
+      expect(sent(new ForgeTargetLostError(refusal(), 'session'), code)).toMatchObject({
+        code,
+        orgId: 'org-2',
+        connection: { org: 'DEV' },
+        sessionEnded: true,
+        targetLost: { loss: 'session', code: 'ORG_AUTH_EXPIRED' },
+      });
+      const facts = { org: 'SRC', status: 407 };
+      const refused = new OrgConnectionError('PROXY_REFUSED', 'org-1', 'No.', undefined, facts);
+      const byProxy = sent(new ForgeTargetLostError(refused, 'unreached'), code);
+      expect(byProxy).toMatchObject({
+        code,
+        orgId: 'org-1',
+        connection: facts,
+        targetLost: { loss: 'unreached', code: 'PROXY_REFUSED' },
+      });
+      expect(byProxy).not.toHaveProperty('sessionEnded');
+      const spent = sent(new ForgeTargetLostError(new Error('No more'), 'requests'), code);
+      expect(spent).toMatchObject({ code, targetLost: { loss: 'requests' } });
+      expect(spent).not.toHaveProperty('orgId');
+    });
+
     it('changes nothing of another error, nor of one no org is known to have refused', () => {
       expect(sent(new Error('No such column')).code).toBe('UNKNOWN');
       forgetRefusedSessions();

@@ -12,6 +12,26 @@ describe('OrgConnectionError', () => {
     expect(err).toBeInstanceOf(Error);
   });
 
+  it('is made again whole, as another error', () => {
+    const cause = new Error('underneath');
+    const err = new OrgConnectionError(
+      'PROXY_REFUSED',
+      'org-1',
+      'No: PROXY_REFUSED: 407.',
+      { cause },
+      {
+        org: 'UAT',
+        status: 407,
+      },
+    );
+    expect(err.again()).toEqual(err);
+    expect(err.again()).not.toBe(err);
+    expect(err.again().cause).toBe(cause);
+    expect(new OrgConnectionError('ORG_AUTH_EXPIRED', 'org-1', 'No.').again()).not.toHaveProperty(
+      'cause',
+    );
+  });
+
   it("gives a module's error its code and org, where the handler named neither", () => {
     const postToWebview = vi.fn();
     const deps = { log: vi.fn(), broker: { postToWebview }, nextId: () => 'id-1' };

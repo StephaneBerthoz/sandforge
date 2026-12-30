@@ -44,4 +44,15 @@ export class OrgConnectionError extends Error {
     super(`${code}: ${detail}`, options);
     this.name = 'OrgConnectionError';
   }
+
+  /** The same failure for another operation: what one keeps by its error is not the other's. */
+  again(): OrgConnectionError {
+    return new OrgConnectionError(
+      this.code,
+      this.orgId,
+      this.message.slice(this.code.length + 2),
+      this.cause === undefined ? undefined : { cause: this.cause },
+      this.facts,
+    );
+  }
 }

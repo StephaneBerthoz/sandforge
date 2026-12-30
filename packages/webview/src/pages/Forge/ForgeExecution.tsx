@@ -141,9 +141,7 @@ export const ForgeExecution: React.FC = () => {
   const runErrorHint = useMemo(() => {
     if (!runError || runError.cancelled) return null;
     const hint = translateError(runError.message, { code: runError.code, module: 'forge' });
-    return hint?.actionKey && runError.message.includes(t(hint.actionKey))
-      ? null
-      : hintNotSaid(hint, runError.message, t);
+    return hintNotSaid(hint, runError.message, t);
   }, [runError, t]);
   /** Whether an abort was asked for and the run has not answered: it stops once its step is done. */
   const stopping = !stopped && stopRequestedAt !== null;

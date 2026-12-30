@@ -12765,6 +12765,10 @@
       "named": "{{org}} n'a pas pu être jointe ({{why}}).",
       "action": "Vérifiez le réseau de cette machine, puis réessayez. Si elle sort par un proxy, HTTPS_PROXY ou le paramètre « http.proxy » de VS Code le nomme."
     },
+    "targetLost": {
+      "requests": "L'org cible a donné toutes les requêtes API de ses dernières 24 heures. Attendez que ces 24 heures en comptent moins ; la page Moniteur affiche sa consommation d'API.",
+      "thenResume": "Reprenez ensuite l'exécution : ce qu'elle a écrit est gardé."
+    },
     "proxyNotReached": {
       "explanation": "Le proxy par lequel passe cette machine n'a pas répondu : l'org n'a jamais reçu l'appel.",
       "named": "Le proxy {{proxy}} n'a pas répondu ({{why}}) : l'org n'a jamais reçu l'appel.",

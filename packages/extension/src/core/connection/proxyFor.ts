@@ -158,6 +158,12 @@ export function readEditorProxyBy(read: () => string | undefined): void {
   editorProxy = read;
 }
 
+/** The proxy in force for the calls to `url`, as it is set, a password in it: to compare, never to say. */
+export function proxyInForce(url: string): string | undefined {
+  const editors = String(editorProxy() ?? '').trim();
+  return editors === '' ? proxyFor(url) : editors;
+}
+
 /**
  * The variable `name` as the environment writes it. Windows reads one in any
  * case: `HTTPS_PROXY`, read there as `https_proxy`, was said under a name its

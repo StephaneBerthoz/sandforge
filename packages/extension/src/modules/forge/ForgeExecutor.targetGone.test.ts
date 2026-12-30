@@ -12,6 +12,7 @@ import {
 import { ForgeExecutor } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { partialSummaryOf } from './interruptedRun.js';
+import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { ForgeTargetLostError } from './targetWatch.js';
 
 vi.mock('../../logger.js', () => ({
@@ -146,5 +147,54 @@ describe('ForgeExecutor, a target no update reaches any more', () => {
     expect(stopped).toBeInstanceOf(ForgeTargetLostError);
     expect(calls).toBe(sent);
     expect(partialSummaryOf(stopped)?.successCount).toBe(ROWS + 1);
+  });
+
+  // It ended "once the target org answers again", for a session that would never be back alone.
+  it('says the session that ended while its records were inserted, and keeps the run to be resumed', async () => {
+    const org = orgOf('Contact');
+    let inserted = 0;
+    const deps = {
+      ...org.deps,
+      insertRecords: async (...args: Parameters<typeof org.deps.insertRecords>) => {
+        if (args[1] === 'Contact') {
+          throw new OrgConnectionError(
+            'ORG_AUTH_EXPIRED',
+            'tgt',
+            'The session with "UAT" has expired and could not be renewed.',
+            undefined,
+            { org: 'UAT' },
+          );
+        }
+        inserted++;
+        return org.deps.insertRecords(...args);
+      },
+    };
+    const running = new ForgeExecutor(deps)
+      .execute(
+        graphOf(
+          [graphNode('Account', 0), graphNode('Contact', 1)],
+          [graphEdge('Account', 'Contact')],
+        ),
+        'src',
+        'tgt',
+        () => undefined,
+        {
+          rootRecordId: ACCOUNT,
+          rootObjectApiName: 'Account',
+          stream: { store: ForgeRunStore.open(memoryRunFile()) },
+        },
+      )
+      .catch((err: unknown) => err);
+    await vi.runAllTimersAsync();
+    const stopped = await running;
+
+    expect(stopped).toBeInstanceOf(ForgeTargetLostError);
+    expect(stopped).toMatchObject({
+      loss: 'session',
+      trouble: { code: 'ORG_AUTH_EXPIRED', orgId: 'tgt', facts: { org: 'UAT' } },
+    });
+    expect((stopped as Error).message).not.toContain('answers again');
+    expect(inserted).toBe(1);
+    expect(partialSummaryOf(stopped)?.successCount).toBe(1);
   });
 });
