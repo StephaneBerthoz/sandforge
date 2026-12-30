@@ -731,6 +731,48 @@ describe('plan and apply a forge resource', () => {
     expect((await stateOf())?.resources['cloned']?.status).toBe('partial');
   });
 
+  it('says what a clone the org ended part way left there and how to delete it, and the next apply takes it back', async () => {
+    let over = false;
+    const ending: CommandRunner = async (script, args, signal) => {
+      // The session ends once the accounts are in: the org refuses every call from then on.
+      if (args.includes('--summary')) {
+        world.onCreate = (object) => {
+          if (object !== 'Contact') return;
+          over = true;
+          throw Object.assign(new Error('INVALID_SESSION_ID: Session expired or invalid'), {
+            errorCode: 'INVALID_SESSION_ID',
+          });
+        };
+      }
+      try {
+        return await world.runner(script, args, signal);
+      } finally {
+        world.onCreate = undefined;
+      }
+    };
+
+    const applied = await run(['apply', '--org', 'TGT', '--yes', '--json', '--accept-no-state'], {
+      runner: ending,
+    });
+
+    expect(over).toBe(true);
+    expect(applied.code).toBe(3);
+    const lines = applied.said.trimEnd().split('\n');
+    expect(lines).toContain(
+      '  cloned run 1: exit 1, failed  Account 2 created; Contact 0 created, 2 refused',
+    );
+    expect(lines.at(-2)).toMatch(
+      /^ {2}what cloned created stays in TGT: apply again deletes it, then runs that resource again; .*env.* destroy --org TGT deletes all this environment created there$/,
+    );
+    expect(lines.at(-1)).toMatch(/^apply: partial; state serial \d+$/);
+
+    const again = await run(['apply', '--org', 'TGT', '--yes', '--json']);
+    expect(again.code, again.said).toBe(0);
+    expect(again.said).not.toContain('stays in TGT');
+    expect(marked('Account')).toHaveLength(2);
+    expect(marked('Contact')).toHaveLength(2);
+  });
+
   it('takes up a run stopped part way from its summary: the next apply takes it back and runs it whole', async () => {
     let stopped = false;
     const stopping: CommandRunner = async (script, args, signal) => {

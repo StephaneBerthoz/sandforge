@@ -998,6 +998,8 @@ apply: success; state serial 4
 
 It plans first, then, on a terminal, asks for the org's alias to be typed exactly as `--org` gives it -- `Type pool-1 to apply case-flow to it as planned:` --; with no terminal and no `--yes`, as in a CI step, it stops at the question, exit `2`, having written nothing. `--org` takes the org's alias, or the username it stands for, as `sf` does; an org `sf` does not know is refused before anything is read from it (`sf does not know …`), exit `1`. Before each run starts, the state names it; once it ends, the state says how. With `--json`, each step of the answer carries its script's exit code and its own `--json` answer, and, for a step its script refused or failed, why, in the script's own words, under `refusal`: what its answer says, or else the last line it said on stderr -- a clone its count gate refuses before its first write says it there alone. Each resource it did not run is named, with why, under `skipped` and in its last lines: `not run, it depends on accounts (partial)` when what it depends on was not applied whole, `not run, the apply stopped at accounts` when a step before it failed or was refused and the apply stopped there. A masking's step names the snapshot it took first under `snapshot`. Applied again, it writes nothing:
 
+An apply that stops part way -- the org refused every call once its first records were in, its session ended -- ends on what each run created and what the org refused, exit `3`, then names the resources whose records stay there: the next apply deletes them and runs those resources again, and the `destroy` line it prints deletes the whole environment.
+
 <!-- replay: then -->
 
 ```console

@@ -136,6 +136,7 @@ import {
 import { acquireEnvLock, checkpointLockRefusal, type EnvLockOperation } from './envLock.js';
 import { keptByOption, keptRegardlessWords, recordsOf } from './keptRegardless.js';
 import { leftByApply, modesOfRuns, runsInLess, wholeDestroyLine } from './envModeLeft.js';
+import { leftPartWayLines } from './leftPartWay.js';
 import {
   dryRunTotalOf,
   liveResources,
@@ -2703,12 +2704,14 @@ function replayStepLines(step: EnvStepResult): string[] {
 
 /**
  * The lines an apply or a destroy ends with; `said`, what came after its
- * steps — the audits, the handoff note —, before the last.
+ * steps — the audits, the handoff note —, before the last. `destroyLine`, the
+ * line that deletes the environment, is named by an apply stopped part way.
  */
 export function runResultLines(
   result: EnvRunResult,
   verb: 'apply' | 'destroy',
   said: readonly string[] = [],
+  destroyLine?: string,
 ): string[] {
   const lines: string[] = [''];
   for (const step of result.steps) {
@@ -2792,6 +2795,7 @@ export function runResultLines(
     lines.push(`${verb} refused: ${result.refusal}`);
   }
   lines.push(...said);
+  if (destroyLine !== undefined) lines.push(...leftPartWayLines(result, destroyLine));
   lines.push(`${verb}: ${result.status}; state serial ${result.state.serial}`);
   return lines;
 }

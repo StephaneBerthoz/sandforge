@@ -3184,7 +3184,9 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
         const after = ended
           ? await afterApply(prepared, args, outcome.result, say)
           : { result: outcome.result, before: [], after: [] };
-        for (const line of runResultLines(after.result, 'apply', after.before)) say(line);
+        const { result: ran, before } = after;
+        for (const line of runResultLines(ran, 'apply', before, envLine('destroy', args)))
+          say(line);
         for (const line of after.after) say(line);
         answerJson({
           ...after.result,
