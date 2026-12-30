@@ -10116,6 +10116,8 @@
       "stopComparing": "これらの項目の比較をやめる…",
       "stoppedComparing": "今後は比較しない項目: {{fields}}。これらを除いて {{org}} を読み直すには、もう一度巻き戻してください。",
       "requests": "使用した API 要求 {{used}} 件 · 今日の残り {{left}} 件",
+      "requestParts": "最初の書き込みの前 (組織の読み取りと確認): {{checks}} 件 · それ以降: {{writes}} 件",
+      "requestPartsEstimated": "最初の書き込みの前 (組織の読み取りと確認): {{checks}} 件 · それ以降: {{writes}} 件 · プレビューでの見積もり: 約 {{estimated}} 件",
       "undoUntil": "この巻き戻しは {{date}} まで元に戻せます。ごみ箱がいっぱいになると、それより早く戻せなくなります。",
       "undoCannot_other": "この巻き戻しで削除した {{object}} のレコード {{formatted}} 件は、元に戻す操作では復元できません。Salesforce は親レコードと一緒にしか復元しません。",
       "undoCannotBeforeParent_other": "この巻き戻しで、参照先のレコードより先に削除した {{object}} のレコード {{formatted}} 件は、元に戻す操作では復元できません。参照先のレコードもこの巻き戻しで続けて削除したため、その後 Salesforce は復元できません。",

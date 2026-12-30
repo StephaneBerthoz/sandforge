@@ -29,7 +29,14 @@ const CANCELLED = 'CANCELLED';
  * A run the page started: a rewind, with the preview the user confirmed, or
  * the undo of the org's last rewind.
  */
-export type RunShown = { kind: 'rewind'; diff: RewindDiff } | { kind: 'undo'; rewindId: string };
+export type RunShown =
+  | {
+      kind: 'rewind';
+      diff: RewindDiff;
+      /** The API requests its preview said it takes, about. */
+      estimatedRequests?: number;
+    }
+  | { kind: 'undo'; rewindId: string };
 
 /** Where the request that started the run stands, as its bridge hook says. */
 export interface RunState {
@@ -131,6 +138,9 @@ export const RewindRun: React.FC<RewindRunProps> = ({
         checkpoint={checkpoint}
         result={result}
         userNames={run.kind === 'rewind' ? run.diff.userNames : {}}
+        {...(run.kind === 'rewind' && run.estimatedRequests !== undefined
+          ? { estimatedRequests: run.estimatedRequests }
+          : {})}
         onUndo={() => onUndo(result.rewindId, result.undo?.cannot ?? [])}
         onRewindAgain={onRewindAgain}
         onIgnored={onIgnored}

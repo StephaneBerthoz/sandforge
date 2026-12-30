@@ -214,6 +214,12 @@ import {
   runReplays,
   type ReplayAsked,
 } from './checkpointReplay.js';
+import {
+  requestsOfTheCommand,
+  requestsUsedLine,
+  type ActRequests,
+  type SentBeforeTheAct,
+} from './checkpointRequests.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
 
 // The counts the bounds of a rewind are read by (`rewindBounds.ts`), which
@@ -704,10 +710,13 @@ JSON (--json), one value on stdout:
                       by?, byName?, count, ids, message?}], writtenOver?: [{object, by, byName?,
                       count, ids}], historyUnread?: [object], unread: [{object, reason}],
                       objects: [{object, deleted, givenBack, broughtBack, refused}],
-                      apiRequests: {used, leftToday}, result}:
+                      apiRequests: {used, leftToday, byPhase, estimated?}, result}:
                      status success, partial, unstable, failure or cancelled; result as the
                      extension answers it; apiRequests.used, every request the command sent the
-                     org, its preview's among them; residual's ids, the first 50 of each, and its
+                     org, byPhase naming them: connection, those that connected it; preview;
+                     checks, what the rewind read again before its first write; writes, those from
+                     that write on, its reads after them included; estimated, about how many its
+                     preview said of the last two; residual's ids, the first 50 of each, and its
                      reason refused, with message: a value of the checkpoint the org no longer
                      takes among them, the record's other values given back; undo.cannot's reason
                      deletedBeforeParent: deleted before a record they point at, which the
@@ -3589,7 +3598,7 @@ function stoppedBeforeWritingWords(orgName: string, checkpointName: string): str
 export function rewindLines(
   orgName: string,
   checkpoint: Pick<OrgCheckpoint, 'checkpointId' | 'name' | 'ignoredFields'>,
-  result: RewindResult,
+  result: CommandResult,
   names: Readonly<Record<string, string>> = {},
   store?: string,
 ): string[] {
@@ -3765,7 +3774,7 @@ export function rewindLines(
         'rewind of the org alone',
     );
   }
-  lines.push(requestsUsedLine(result));
+  lines.push(requestsUsedLine(result.apiRequests, count));
   return lines;
 }
 
@@ -3785,7 +3794,7 @@ function undoStoppedBeforeWritingWords(orgName: string): string {
 export function undoLines(
   orgName: string,
   checkpoint: Pick<OrgCheckpoint, 'name'>,
-  result: RewindResult,
+  result: CommandResult,
 ): string[] {
   const wrote = [...result.deleted, ...result.restored];
   const kept = sumOf(wrote, (o) => o.keptChanged);
@@ -3892,7 +3901,7 @@ export function undoLines(
   }
   lines.push(...linksLines('undo', orgName, result));
   lines.push(...followingLines('undo', result, {}));
-  lines.push(requestsUsedLine(result));
+  lines.push(requestsUsedLine(result.apiRequests, count));
   return lines;
 }
 
@@ -3983,21 +3992,20 @@ function followingLines(
   return lines;
 }
 
-/** The line of what a rewind or an undo sent the org. */
-function requestsUsedLine(result: Pick<RewindResult, 'apiRequests'>): string {
-  return (
-    `  sent ${count(result.apiRequests.used)} API requests to the org; ` +
-    `${count(result.apiRequests.leftToday)} left today`
-  );
-}
+/** A rewind's or an undo's result, its requests those the whole command sent, part by part. */
+type CommandResult = Omit<RewindResult, 'apiRequests'> & { apiRequests: ActRequests };
 
-/**
- * A rewind's or an undo's result, its requests those the whole command sent:
- * the org connected, and the preview a rewind shows first, among them.
- */
-function asCounted(result: RewindResult): RewindResult {
-  const used = Math.max(result.apiRequests.used, commandRequests().sent());
-  return { ...result, apiRequests: { ...result.apiRequests, used } };
+/** `result` with the requests of its command: see {@link requestsOfTheCommand}. */
+function asCounted(
+  result: RewindResult,
+  before: SentBeforeTheAct,
+  estimated?: number,
+): CommandResult {
+  const sent = commandRequests().sent();
+  return {
+    ...result,
+    apiRequests: requestsOfTheCommand(result.apiRequests, sent, before, estimated),
+  };
 }
 
 /** What `rewind --json` and `undo --json` print: see the help. */
@@ -4005,7 +4013,7 @@ export function resultJson(
   act: 'rewind' | 'undo',
   orgName: string,
   checkpoint: Pick<OrgCheckpoint, 'checkpointId' | 'name' | 'takenAt' | 'ignoredFields'>,
-  result: RewindResult,
+  result: CommandResult,
   diff?: Pick<RewindDiff, 'objects' | 'maskedSince' | 'erasedSince'>,
 ): Record<string, unknown> {
   const objects = new Map<
@@ -5141,6 +5149,7 @@ async function rewind(
   const objects = args.objects.length > 0 ? heldObjectsOrStop(checkpoint, args.objects) : undefined;
   const org = await context.connect(args.org);
   sameOrgOrStop(org, entry, checkpoint, args.org, 'rewind');
+  const connection = commandRequests().sent();
   const previewed = await host.request({
     type: 'checkpoint:preview',
     payload: {
@@ -5300,6 +5309,7 @@ async function rewind(
     if (answer !== args.org) throw new Stop({ code: 'DECLINED', message: 'Nothing was written.' });
   }
 
+  const before = { connection, preview: commandRequests().sent() };
   const sent = await stoppable(
     context.registry,
     'the rewind stops before its next call to the org, and leaves its journal: rewind again ' +
@@ -5345,6 +5355,8 @@ async function rewind(
         ? { ...refusal, message: stoppedBeforeWritingWords(args.org, checkpoint.name) }
         : rewindRefusalWords(refusal),
     ),
+    before,
+    preview.estimate.apiRequests,
   );
   const store = args.storeRoot !== defaultCheckpointStoreRoot() ? args.storeRoot : undefined;
   for (const line of rewindLines(args.org, checkpoint, result, preview.diff.userNames, store)) {
@@ -5508,6 +5520,7 @@ async function undo(
   if (staging && args.yes && !args.acceptStaging) throw new Stop(stagingRefusal(args.org, 'undo'));
   const org = await context.connect(args.org);
   sameOrgOrStop(org, entry, checkpoint, args.org, 'undo');
+  const connection = commandRequests().sent();
   if (!args.yes) {
     const question = `Type ${args.org} to undo its rewind:`;
     const answer = await typed(staging ? `${stagingWords(args.org)} ${question}` : question);
@@ -5544,6 +5557,7 @@ async function undo(
         ? { ...refusal, message: undoStoppedBeforeWritingWords(args.org) }
         : undoRefusalWords(refusal),
     ),
+    { connection },
   );
   for (const line of undoLines(args.org, checkpoint, result)) say(line);
   for (const line of result.mutedAutomation ? muteLines(result.mutedAutomation, args.org) : []) {

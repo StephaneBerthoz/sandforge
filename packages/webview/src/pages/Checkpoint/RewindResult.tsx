@@ -372,6 +372,8 @@ export interface RewindResultProps {
   result: RewindOutcome;
   /** The names of the users the confirmed preview read, by Id. */
   userNames: Readonly<Record<string, string>>;
+  /** The API requests the preview of a rewind said it takes, about. */
+  estimatedRequests?: number;
   /** Undo the rewind just made: its typed confirmation is the page's. */
   onUndo?: () => void;
   /** Read the org afresh for another rewind, which acts on a preview. */
@@ -406,6 +408,7 @@ export const RewindResult: React.FC<RewindResultProps> = ({
   checkpoint,
   result,
   userNames,
+  estimatedRequests,
   onUndo,
   onRewindAgain,
   onIgnored,
@@ -419,6 +422,7 @@ export const RewindResult: React.FC<RewindResultProps> = ({
   const [stopped, setStopped] = useState<string[]>([]);
   const groups = residualGroups(result);
   const settled = result.status === 'success';
+  const { used, beforeWriting } = result.apiRequests;
   const rewinding = kind === 'rewind';
   const outsideWent = Object.entries(result.outsideWent ?? {});
   // What an undo deleted of what the rewind made again, never sent back.
@@ -603,6 +607,24 @@ export const RewindResult: React.FC<RewindResultProps> = ({
           left: formatNumber(result.apiRequests.leftToday),
         })}
       </p>
+      {/* The preview says about how many, and the result how many: named
+          part by part, the two figures are of the same thing. */}
+      {beforeWriting !== undefined && (
+        <p className="text-text-secondary" data-testid="checkpoint-result-request-parts">
+          {t(
+            estimatedRequests === undefined
+              ? 'checkpoint.result.requestParts'
+              : 'checkpoint.result.requestPartsEstimated',
+            {
+              checks: formatNumber(beforeWriting),
+              writes: formatNumber(used - beforeWriting),
+              ...(estimatedRequests === undefined
+                ? {}
+                : { estimated: formatNumber(estimatedRequests) }),
+            },
+          )}
+        </p>
+      )}
 
       {undoUntil && until !== null && (
         <div className="flex flex-col gap-1" data-testid="checkpoint-result-undo">

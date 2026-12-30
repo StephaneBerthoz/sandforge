@@ -12,7 +12,6 @@ import type {
   CheckpointRewindResponse,
   CheckpointUndoResponse,
   OrgCheckpoint,
-  RewindDiff,
   RewindUndoCannot,
   RewindUndoCannotReason,
   SalesforceOrg,
@@ -49,7 +48,7 @@ import { undoCannotReasonOf, usableCheckpoints } from './checkpointFacts';
 import { NOTHING_ACCEPTED, sinceAccepted, sinceWaits } from './ChangedSinceBoxes';
 import type { ChangedSince } from './ChangedSinceBoxes';
 import { UndoChangedSince } from './UndoChangedSince';
-import type { RewindAcceptances } from './RewindPreview';
+import type { OnRewind } from './RewindPreview';
 import type { RunShown } from './RewindRun';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 
@@ -518,10 +517,11 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
         )
       : undefined;
   if (previewed) {
-    const rewind = (acceptances: RewindAcceptances, diff: RewindDiff): void => {
+    const rewind: OnRewind = (acceptances, diff, estimatedRequests) => {
       const asked = { checkpointId: previewed.checkpointId, ...acceptances, fromPage: true };
       rewinding.mutate(asked);
-      setRun({ kind: 'rewind', diff, checkpoint: previewed.checkpoint, asked });
+      const { checkpoint } = previewed;
+      setRun({ kind: 'rewind', diff, estimatedRequests, checkpoint, asked });
       setPreviewing(null);
       setMutedArrival(null);
     };

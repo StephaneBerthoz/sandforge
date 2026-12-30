@@ -20,7 +20,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 }));
 
 import { DataChangedSince } from './DataChangedSince';
-import { RewindPreview } from './RewindPreview';
+import { RewindPreview, type OnRewind } from './RewindPreview';
 
 const ID = 'ck-20261020-140512-a1b2';
 const MASKED = { fields: ['Contact.Email', 'Contact.Phone'], at: '2026-10-21T09:30:00.000Z' };
@@ -28,12 +28,14 @@ const ERASED = { objects: ['Contact'], at: '2026-10-21T10:00:00.000Z' };
 
 function renderPreview(withRewind = true) {
   const onRewind = vi.fn();
+  // What it is given beside, the requests the preview said, is the page's to show.
+  const asks: OnRewind = (acceptances, counted) => onRewind(acceptances, counted);
   render(
     <RewindPreview
       org={developerOrg()}
       checkpoint={readyCheckpoint()}
       onClose={vi.fn()}
-      {...(withRewind ? { onRewind } : {})}
+      {...(withRewind ? { onRewind: asks } : {})}
     />,
   );
   return { onRewind };

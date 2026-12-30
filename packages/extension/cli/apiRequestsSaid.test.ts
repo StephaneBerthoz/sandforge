@@ -47,6 +47,19 @@ function contactsOf(count: number, of = 'AAA'): SlicedRow[] {
   }));
 }
 
+/** What a rewind or an undo says of its requests with `--json`. */
+interface SaidOfAnAct {
+  used: number;
+  byPhase: Record<string, number>;
+  estimated?: number;
+}
+const totalOf = (byPhase: Record<string, number>): number =>
+  Object.values(byPhase).reduce((sum, of) => sum + of, 0);
+const wordsOf = (byPhase: Record<string, number>): string =>
+  Object.entries(byPhase)
+    .map(([phase, sent]) => `${phase} ${sent}`)
+    .join(', ');
+
 /** A user who sees and changes every record, as a checkpoint asks one. */
 const SEES_ALL = {
   UserPermissionAccess: [
@@ -164,7 +177,7 @@ describe('the API requests a command says it sent', () => {
     expect(said.apiRequests).toMatchObject({ sent: counted('ORG') });
   });
 
-  it('of a checkpoint and of a rewind to it is what their org counted, its connection and its preview among them', async () => {
+  it('of a checkpoint, of a rewind to it and of its undo is what their org counted, each part named', async () => {
     vi.useRealTimers();
     const orgs = { ORG: orgOf(450) };
     const store = ['--store', join(dir, 'checkpoints'), '--json'];
@@ -190,11 +203,30 @@ describe('the API requests a command says it sent', () => {
     );
 
     expect(requests?.total).toBe(takenCounted);
-    expect(Object.values(requests?.byPhase ?? {}).reduce((sum, of) => sum + of, 0)).toBe(
-      takenCounted,
-    );
+    expect(totalOf(requests?.byPhase ?? {})).toBe(takenCounted);
     expect(takeSaid).toContain(`sent ${takenCounted} API requests to the org`);
     expect(rewound.said.apiRequests).toMatchObject({ used: rewound.counted('ORG') });
-    expect(stderr).toContain(`sent ${rewound.counted('ORG')} API requests to the org`);
+    // What its preview said, about, is of the rewind alone: the rest is named beside it.
+    const { byPhase, estimated } = rewound.said.apiRequests as SaidOfAnAct;
+    expect(Object.keys(byPhase)).toEqual(['connection', 'preview', 'checks', 'writes']);
+    expect(totalOf(byPhase)).toBe(rewound.counted('ORG'));
+    expect(estimated).toBe(Number(/ · about (\d+) API requests of the /.exec(stderr)?.[1]));
+    expect(stderr).toContain(
+      `  sent ${rewound.counted('ORG')} API requests to the org: ${wordsOf(byPhase)} ` +
+        `(about ${estimated} estimated for the last two); `,
+    );
+
+    const undone = await run(
+      orgs,
+      checkpoint,
+      ...['undo', '--org', 'ORG', '--checkpoint', 'before', '--yes', ...store],
+    );
+    const ofUndo = undone.said.apiRequests as SaidOfAnAct;
+    expect(ofUndo).toMatchObject({ used: undone.counted('ORG') });
+    expect(Object.keys(ofUndo.byPhase)).toEqual(['connection', 'checks', 'writes']);
+    expect(totalOf(ofUndo.byPhase)).toBe(undone.counted('ORG'));
+    expect(stderr).toContain(
+      `  sent ${undone.counted('ORG')} API requests to the org: ${wordsOf(ofUndo.byPhase)}; `,
+    );
   });
 });

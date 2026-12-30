@@ -35,7 +35,12 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
   getVscodeApi: () => host.current?.api,
 }));
 
-import { RewindPreview, type MuteBoxOf, type RewindAcceptances } from './RewindPreview';
+import {
+  RewindPreview,
+  type MuteBoxOf,
+  type OnRewind,
+  type RewindAcceptances,
+} from './RewindPreview';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 
 /** The box that mutes what the rewind fires, as the Checkpoints page draws it. */
@@ -56,12 +61,14 @@ const ID = 'ck-20261020-140512-a1b2';
 function renderPreview(checkpoint: OrgCheckpoint = readyCheckpoint(), withRewind = true) {
   const onClose = vi.fn();
   const onRewind = vi.fn();
+  // What it is given beside, the requests the preview said, is the page's to show.
+  const asks: OnRewind = (acceptances, counted) => onRewind(acceptances, counted);
   render(
     <RewindPreview
       org={developerOrg()}
       checkpoint={checkpoint}
       onClose={onClose}
-      {...(withRewind ? { onRewind, muteBox: MUTE_BOX } : {})}
+      {...(withRewind ? { onRewind: asks, muteBox: MUTE_BOX } : {})}
     />,
   );
   return { onClose, onRewind };

@@ -54,6 +54,7 @@ function renderResult(
   result: RewindOutcome = rewindResult(),
   kind: RunKind = 'rewind',
   checkpoint: OrgCheckpoint = caseCheckpoint(),
+  said: { estimatedRequests?: number } = {},
 ) {
   const spies = {
     onUndo: vi.fn(),
@@ -68,6 +69,7 @@ function renderResult(
       checkpoint={checkpoint}
       result={result}
       userNames={{ [USERS.alice]: 'Alice Martin' }}
+      {...said}
       {...spies}
     />,
   );
@@ -164,6 +166,32 @@ describe('RewindResult', () => {
     expect(screen.getByTestId('checkpoint-result-requests').textContent).toBe(
       '96 API requests used · 14,804 left today',
     );
+  });
+
+  it('says how many requests went before its first write and after, beside what its preview said', () => {
+    renderResult(
+      rewindResult({ apiRequests: { used: 96, beforeWriting: 31, leftToday: 14_804 } }),
+      'rewind',
+      caseCheckpoint(),
+      { estimatedRequests: 1_090 },
+    );
+    expect(screen.getByTestId('checkpoint-result-request-parts').textContent).toBe(
+      'Before the first write, to read and check the org: 31 · from it on: 65 · said in the ' +
+        'preview: about 1,090',
+    );
+  });
+
+  it('says them of an undo, which no preview announced, and nothing of one that wrote nothing', () => {
+    renderResult(
+      rewindResult({ apiRequests: { used: 40, beforeWriting: 12, leftToday: 14_804 } }),
+      'undo',
+    );
+    expect(screen.getByTestId('checkpoint-result-request-parts').textContent).toBe(
+      'Before the first write, to read and check the org: 12 · from it on: 28',
+    );
+    cleanup();
+    renderResult();
+    expect(screen.queryByTestId('checkpoint-result-request-parts')).toBeNull();
   });
 
   it('says what it made again with new Ids, object by object, and what the org refused to make, in its words', () => {

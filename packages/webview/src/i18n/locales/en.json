@@ -11119,6 +11119,8 @@
       "stopComparing": "Stop comparing these fields…",
       "stoppedComparing": "Not compared from now on: {{fields}}. Rewind again to read {{org}} without them.",
       "requests": "{{used}} API requests used · {{left}} left today",
+      "requestParts": "Before the first write, to read and check the org: {{checks}} · from it on: {{writes}}",
+      "requestPartsEstimated": "Before the first write, to read and check the org: {{checks}} · from it on: {{writes}} · said in the preview: about {{estimated}}",
       "undoUntil": "This rewind can be undone until {{date}}, sooner if the recycle bin fills.",
       "undoCannot_one": "Undo could not bring back {{formatted}} {{object}} record this rewind deleted: Salesforce undeletes it only with its parent record.",
       "undoCannot_other": "Undo could not bring back {{formatted}} {{object}} records this rewind deleted: Salesforce undeletes them only with their parent record.",

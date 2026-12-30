@@ -241,13 +241,23 @@ function writtenOutcome(outcome: {
  * An act's result, its requests those the org counted: its own count takes
  * each call for one, and leaves out what the org runs and the storage it has
  * left, read over connections of their own.
+ *
+ * @param beforeWriting - Those it had sent as it was to write first; absent when it wrote nothing.
  */
-function withRequestsSent(result: RewindResult, sent: number): RewindResult {
+function withRequestsSent(
+  result: RewindResult,
+  sent: number,
+  beforeWriting?: number,
+): RewindResult {
   const { used, leftToday } = result.apiRequests;
-  if (sent <= used) return result;
+  const more = Math.max(0, sent - used);
   return {
     ...result,
-    apiRequests: { used: sent, leftToday: Math.max(0, leftToday - (sent - used)) },
+    apiRequests: {
+      used: used + more,
+      ...(beforeWriting !== undefined ? { beforeWriting } : {}),
+      leftToday: more > 0 ? Math.max(0, leftToday - more) : leftToday,
+    },
   };
 }
 
@@ -1671,7 +1681,7 @@ export class CheckpointHandler implements DomainHandler {
         conn,
         checkpoint,
         `Pipeline '${origin.pipeline}': rewinding ${orgName} to '${checkpoint.name}'`,
-        async (stop, onProgress) => {
+        async (stop, onProgress, writesNow) => {
           maskings = this.writers.maskingRuns?.(org.id);
           const outcome = await m.rewindOrg(
             {
@@ -1693,7 +1703,8 @@ export class CheckpointHandler implements DomainHandler {
                 );
                 return Promise.resolve(false);
               },
-              onWriting: (adds) =>
+              onWriting: (adds) => {
+                writesNow();
                 noteRunBegun(
                   {
                     action: 'checkpoint_rewind',
@@ -1702,7 +1713,8 @@ export class CheckpointHandler implements DomainHandler {
                     aim: rewindAim(checkpoint, objects),
                   },
                   m.addedStorageMB(adds),
-                ),
+                );
+              },
               onProgress: ({ percentage, step }) => onProgress(percentage, step),
               signal: stop,
               ...(config.muteAutomation ? { mute: this.muteOf(conn) } : {}),
@@ -3401,7 +3413,7 @@ export class CheckpointHandler implements DomainHandler {
         conn,
         checkpoint,
         `Rewinding ${orgName} to '${checkpoint.name}'`,
-        async (signal, onProgress) => {
+        async (signal, onProgress, writesNow) => {
           maskings = this.writers.maskingRuns?.(org.id);
           const acceptUnmask = parsed.acceptUnmask === true;
           const outcome = await m.rewindOrg(
@@ -3416,7 +3428,8 @@ export class CheckpointHandler implements DomainHandler {
                 'No record was read or written.',
               ),
               onUndeletable: undeletableAsker(this.deps, org.id, 'checkpoint:rewind'),
-              onWriting: (adds) =>
+              onWriting: (adds) => {
+                writesNow();
                 noteRunBegun(
                   {
                     action: 'checkpoint_rewind',
@@ -3425,7 +3438,8 @@ export class CheckpointHandler implements DomainHandler {
                     aim: rewindAim(checkpoint, objects),
                   },
                   m.addedStorageMB(adds),
-                ),
+                );
+              },
               onProgress: ({ percentage, step }) => onProgress(percentage, step),
               signal,
               ...(parsed.muteAutomation === true ? { mute: this.muteOf(conn) } : {}),
@@ -3517,7 +3531,7 @@ export class CheckpointHandler implements DomainHandler {
         conn,
         checkpoint,
         `Undoing the rewind of ${orgName} to '${checkpoint.name}'`,
-        async (signal, onProgress) => {
+        async (signal, onProgress, writesNow) => {
           maskings = this.writers.maskingRuns?.(org.id);
           const { rewindId } = parsed;
           const outcome = await m.undoCheckpoint(
@@ -3532,7 +3546,8 @@ export class CheckpointHandler implements DomainHandler {
                 'No record was read or written.',
               ),
               onUndeletable: undeletableAsker(this.deps, org.id, 'checkpoint:undo'),
-              onWriting: (adds) =>
+              onWriting: (adds) => {
+                writesNow();
                 noteRunBegun(
                   {
                     action: 'checkpoint_undo',
@@ -3541,7 +3556,8 @@ export class CheckpointHandler implements DomainHandler {
                     aim: { id: rewindId },
                   },
                   m.addedStorageMB(adds),
-                ),
+                );
+              },
               onProgress: ({ percentage, step }) => onProgress(percentage, step),
               signal,
               ...(parsed.muteAutomation === true ? { mute: this.muteOf(conn) } : {}),
@@ -3653,6 +3669,7 @@ export class CheckpointHandler implements DomainHandler {
    * gave, as it gave it.
    *
    * @param conn - The org's connection the act writes through, counted from here on.
+   * @param run - The act, which calls `writesNow` just before its first write.
    * @param stoppedBefore - Whether an error is the act's own stop before it
    *   wrote anything, answered `CANCELLED`.
    * @param options.rewindId - The rewind an undo takes back, recorded when it is refused.
@@ -3672,6 +3689,7 @@ export class CheckpointHandler implements DomainHandler {
     run: (
       signal: AbortSignal,
       onProgress: (percentage: number, step: string) => void,
+      writesNow: () => void,
     ) => Promise<WriteOutcome>,
     stoppedBefore: (err: unknown) => boolean,
     options: {
@@ -3714,7 +3732,11 @@ export class CheckpointHandler implements DomainHandler {
       const requests = tallyInForce() ?? new RequestTally();
       requests.count(conn);
       const before = requests.sent();
-      const outcome = await tallied(requests, () => run(stop.signal, onProgress));
+      let beforeWriting: number | undefined;
+      const writesNow = (): void => {
+        beforeWriting = requests.sent() - before;
+      };
+      const outcome = await tallied(requests, () => run(stop.signal, onProgress, writesNow));
       if (!outcome.done) {
         this.audit(at, act, org, checkpoint, 'stopped', {
           code: outcome.refusal.code,
@@ -3729,7 +3751,7 @@ export class CheckpointHandler implements DomainHandler {
         throw this.refusalOf(outcome.refusal, outcome.alsoRefused);
       }
       const { notes, deliverability } = outcome;
-      const result = withRequestsSent(outcome.result, requests.sent() - before);
+      const result = withRequestsSent(outcome.result, requests.sent() - before, beforeWriting);
       const emails = {
         ...(deliverability !== undefined ? { deliverability } : {}),
         ...(options.acceptEmails === true ? { acceptEmails: true } : {}),

@@ -1694,7 +1694,7 @@ function resultOf(h: Harness, requestId: string, type: string) {
     rewindId: string;
     status: string;
     residual: unknown[];
-    apiRequests: { used: number; leftToday: number };
+    apiRequests: { used: number; beforeWriting?: number; leftToday: number };
     removedJournals?: unknown[];
   };
 }
@@ -2960,7 +2960,11 @@ describe('CheckpointHandler — the rewind and its undo', () => {
       const result = resultOf(h, 'wv-rewind-1', 'checkpoint:rewind:response');
       expect(result.status).toBe('success');
       expect(stateOf(h.org).live).toEqual(atCheckpoint.live);
-      return result.apiRequests.used;
+      // What it read before its first write is told apart from the rest.
+      const { used, beforeWriting } = result.apiRequests;
+      expect(beforeWriting).toBeGreaterThan(0);
+      expect(beforeWriting).toBeLessThan(used);
+      return used;
     };
 
     const fresh = await run(false);

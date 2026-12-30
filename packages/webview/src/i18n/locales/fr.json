@@ -11119,6 +11119,8 @@
       "stopComparing": "Ne plus comparer ces champs…",
       "stoppedComparing": "Ne sont plus comparés : {{fields}}. Faites revenir l'org à ce point de nouveau pour relire {{org}} sans eux.",
       "requests": "{{used}} requêtes d'API utilisées · {{left}} restantes aujourd'hui",
+      "requestParts": "Avant la première écriture, pour relire et contrôler l'org : {{checks}} · ensuite : {{writes}}",
+      "requestPartsEstimated": "Avant la première écriture, pour relire et contrôler l'org : {{checks}} · ensuite : {{writes}} · annoncées dans l'aperçu : environ {{estimated}}",
       "undoUntil": "Ce retour arrière peut être annulé jusqu'au {{date}}, plus tôt si la corbeille se remplit.",
       "undoCannot_one": "L'annulation ne pourrait pas rétablir {{formatted}} enregistrement {{object}} que ce retour arrière a supprimé : Salesforce ne le restaure qu'avec son enregistrement parent.",
       "undoCannot_other": "L'annulation ne pourrait pas rétablir {{formatted}} enregistrements {{object}} que ce retour arrière a supprimés : Salesforce ne les restaure qu'avec leur enregistrement parent.",

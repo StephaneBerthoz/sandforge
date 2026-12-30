@@ -11119,6 +11119,8 @@
       "stopComparing": "Diese Felder nicht mehr vergleichen…",
       "stoppedComparing": "Ab jetzt nicht mehr verglichen: {{fields}}. Setzen Sie erneut zurück, um {{org}} ohne sie zu lesen.",
       "requests": "{{used}} API-Anfragen verbraucht · {{left}} heute noch übrig",
+      "requestParts": "Vor dem ersten Schreiben, um die Org zu lesen und zu prüfen: {{checks}} · danach: {{writes}}",
+      "requestPartsEstimated": "Vor dem ersten Schreiben, um die Org zu lesen und zu prüfen: {{checks}} · danach: {{writes}} · in der Vorschau genannt: etwa {{estimated}}",
       "undoUntil": "Dieses Zurücksetzen kann bis {{date}} rückgängig gemacht werden, früher, wenn sich der Papierkorb füllt.",
       "undoCannot_one": "Das Rückgängigmachen könnte {{formatted}} {{object}}-Datensatz, den dieses Zurücksetzen gelöscht hat, nicht zurückholen: Salesforce stellt ihn nur mit seinem übergeordneten Datensatz wieder her.",
       "undoCannot_other": "Das Rückgängigmachen könnte {{formatted}} {{object}}-Datensätze, die dieses Zurücksetzen gelöscht hat, nicht zurückholen: Salesforce stellt sie nur mit ihrem übergeordneten Datensatz wieder her.",

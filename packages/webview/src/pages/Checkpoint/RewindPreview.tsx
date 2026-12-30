@@ -287,6 +287,13 @@ export interface RewindAcceptances {
   erasedShownAt?: string;
 }
 
+/** Starts a rewind, given what its preview counted, and the API requests it said the rewind takes, about. */
+export type OnRewind = (
+  acceptances: RewindAcceptances,
+  diff: RewindDiff,
+  estimatedRequests: number,
+) => void;
+
 /** Props for {@link RewindPreview}. */
 export interface RewindPreviewProps {
   /** The org the checkpoint is of: a sandbox, a scratch org or a Developer Edition. */
@@ -300,7 +307,7 @@ export interface RewindPreviewProps {
    * typed to confirm it, and the diff the user confirmed: the run goes on
    * from there. Without it the preview offers no Rewind.
    */
-  onRewind?: (acceptances: RewindAcceptances, diff: RewindDiff) => void;
+  onRewind?: OnRewind;
   /**
    * The box that mutes what the rewind fires, beside it, drawn by the page
    * that starts the rewind (`AutomationMuteBox`) from the offer this preview
@@ -635,7 +642,7 @@ interface PreviewBodyProps {
   /** The last read again failed: what is shown may not be what is ticked. */
   readFailed: boolean;
   onReadAgain: () => void;
-  onRewind?: (acceptances: RewindAcceptances, diff: RewindDiff) => void;
+  onRewind?: OnRewind;
   muteBox?: MuteBoxOf;
   /** Whether the box that mutes is ticked, and its toggle. */
   mute: boolean;
@@ -961,7 +968,7 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
     });
   };
   const confirmed = (): void => {
-    if (confirming && onRewind) onRewind(confirming, counted);
+    if (confirming && onRewind) onRewind(confirming, counted, estimate.apiRequests);
     setConfirming(null);
   };
 

@@ -11119,6 +11119,8 @@
       "stopComparing": "Parar de comparar estes campos…",
       "stoppedComparing": "Não comparados a partir de agora: {{fields}}. Retroceda de novo para ler {{org}} sem eles.",
       "requests": "{{used}} solicitações de API usadas · {{left}} restantes hoje",
+      "requestParts": "Antes da primeira gravação, para ler e verificar a org: {{checks}} · depois: {{writes}}",
+      "requestPartsEstimated": "Antes da primeira gravação, para ler e verificar a org: {{checks}} · depois: {{writes}} · anunciadas na prévia: cerca de {{estimated}}",
       "undoUntil": "Este retrocesso pode ser desfeito até {{date}}, antes se a lixeira encher.",
       "undoCannot_one": "Desfazer não conseguiria recuperar {{formatted}} registro de {{object}} que este retrocesso excluiu: o Salesforce só o recupera com o registro pai.",
       "undoCannot_other": "Desfazer não conseguiria recuperar {{formatted}} registros de {{object}} que este retrocesso excluiu: o Salesforce só os recupera com o registro pai.",

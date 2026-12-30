@@ -464,6 +464,30 @@ describe('CheckpointPage', () => {
       expect(screen.queryByTestId('checkpoint-run-phase-bringBack')).toBeNull();
     });
 
+    it('says beside the requests the rewind sent, part by part, those its preview said', async () => {
+      render(<CheckpointPage />);
+      answerList();
+      await openPreview();
+      expect(screen.getByTestId('checkpoint-preview-cost')).toHaveTextContent(
+        `about ${previewAnswer().estimate.apiRequests} API requests of the`,
+      );
+      fireEvent.click(screen.getByTestId('checkpoint-preview-rewind'));
+      confirmTyped();
+      await screen.findByTestId('checkpoint-run');
+      act(() =>
+        host.current?.answer('checkpoint:rewind', 'checkpoint:rewind:response', {
+          result: rewindResult({
+            apiRequests: { used: 96, beforeWriting: 31, leftToday: 14_804 },
+          }),
+          operationId: 'op-rewind',
+        }),
+      );
+      expect(await screen.findByTestId('checkpoint-result-request-parts')).toHaveTextContent(
+        '31 · from it on: 65 · said in the preview: about ' +
+          `${previewAnswer().estimate.apiRequests}`,
+      );
+    });
+
     it('says what the rewind did, reads the list again, and comes back to its Rewind… on Done', async () => {
       render(<CheckpointPage />);
       answerList();

@@ -2198,7 +2198,15 @@ export interface RewindResult {
    */
   files?: RewindFilesResult;
   /** API requests it used, counted by SandForge, and the requests the org has left today. */
-  apiRequests: { used: number; leftToday: number };
+  apiRequests: {
+    used: number;
+    /**
+     * Those of `used` sent before its first write, which read the org again
+     * and what it runs. Absent from one that wrote nothing.
+     */
+    beforeWriting?: number;
+    leftToday: number;
+  };
   finishedAt: ISODateString;
   /**
    * A rewind's alone, limited to some of the checkpoint's objects: see
