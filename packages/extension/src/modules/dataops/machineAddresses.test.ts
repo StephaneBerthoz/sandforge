@@ -61,7 +61,9 @@ describe('the address of a machine in a text', () => {
   it.each([
     'Version 10.21.113.77 installed',
     'Chrome/10.21.113.177 on Windows',
-    'with SMTP Server id 14.13.123.223; ok',
+    'HeadlessChrome/10.21.113.177 Safari/10.21.113.178 Edg/10.21.113.179',
+    'Mozilla/5.0 (X11) Version/10.21.113.177 OPR/10.21.113.178',
+    'with Microsoft SMTP Server id 14.13.123.223; ok',
     'Upgraded from 4.2.1.0 to 4.2.2.0',
     'SQL Server 15.0.2.39',
     'See clause 4.1.2.3 and 4.1.2.4',
@@ -70,6 +72,19 @@ describe('the address of a machine in a text', () => {
     'Signed at 1.250.100.200 €',
   ])('leaves what has the shape of one and is none: %s', (text) => {
     expect(everything(text)).toBe(text);
+  });
+
+  it.each([
+    ['app01/193.252.19.130', 'app01/'],
+    ['relay=mail.example.com/193.252.19.130', 'relay=mail.example.com/'],
+    ['Session id 193.252.19.130 closed', 'Session id '],
+    ['Customer id: 193.252.19.130', 'Customer id: '],
+    ['with ESMTP id 193.252.19.130', 'with ESMTP id '],
+  ])('replaces one after an id, or after a name and a slash: %s', (text, before) => {
+    const said = everything(text);
+    expect(said).toMatch(new RegExp(String.raw`^\S.*\D${MADE_UP}(?: closed)?$`));
+    expect(said.startsWith(before)).toBe(true);
+    expect(said).not.toContain('193.252');
   });
 
   it.each([

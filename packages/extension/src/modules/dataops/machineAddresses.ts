@@ -30,9 +30,17 @@ const AS_A_PHONE = 8;
 /** How far around the numbers the words that say what they are are looked for. */
 const REACH = 40;
 
-/** What says, just before them, that they are a version, a clause or an id: "version ", "id ", "Chrome/". */
+/**
+ * What says, just before them, that they are a version or a clause: "version ",
+ * "art. ". Not "id ", nor a name and a slash, which stand before an address as
+ * well: "Session id ", "relay=mail.example/".
+ */
 const A_VERSION_BEFORE =
-  /(?:(?<!\p{L})(?:v|ver|vers|versi[oó]n|vers[aã]o|release|rel|build|rev|r[eé]vision|firmware|fw|patch|update|kernel|driver|sdk|id|art(?:icle)?|sect(?:ion)?|clause|chapitre|chapter|chap|para(?:graph)?e?|annexe|appendix)\.?\s*(?:n[°º]\s*|#\s*)?[:#]?\s*|§\s*|[\p{L}\d]\/)$/iu;
+  /(?:(?<!\p{L})(?:v|ver|vers|versi[oó]n|vers[aã]o|release|rel|build|rev|r[eé]vision|firmware|fw|patch|update|kernel|driver|sdk|smtp server id|art(?:icle)?|sect(?:ion)?|clause|chapitre|chapter|chap|para(?:graph)?e?|annexe|appendix)\.?\s*(?:n[°º]\s*|#\s*)?[:#]?\s*|§\s*)$/iu;
+
+/** The programs whose version a browser writes after a slash: "Chrome/". */
+const A_PROGRAM_BEFORE =
+  /(?<!\p{L})(?:(?:headless)?chrom(?:e|ium)|crios|firefox|fxios|safari|applewebkit|edg(?:e|a|ios)?|opr|opera|vivaldi|electron|version)\/$/iu;
 
 /** What says they are a phone: "Tel 22.33.44.55", "Fax : ", a country code. */
 const A_PHONE_BEFORE =
@@ -73,7 +81,8 @@ function* fourNumbersIn(text: string): Generator<MachineAddress> {
     const after = text.slice(end, end + REACH);
     const isMachine = A_MACHINE_BEFORE.test(before) || A_MACHINE_AFTER.test(after);
     if (!isMachine && (A_PHONE_BEFORE.test(before) || FOUR_PAIRS.test(found))) continue;
-    const isVersion = !isMachine && (!isLong || A_VERSION_BEFORE.test(before));
+    const isVersion =
+      !isMachine && (!isLong || A_VERSION_BEFORE.test(before) || A_PROGRAM_BEFORE.test(before));
     yield { start, end, replaced: !isVersion && !OF_NO_ONE.test(found) };
   }
 }

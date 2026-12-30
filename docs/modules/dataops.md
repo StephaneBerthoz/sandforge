@@ -1065,7 +1065,10 @@ mask:
   `Pour toute commande : 0612345678`. In the mode `everything`, the IP address
   of a machine, `[203.0.113.7]` or `[IPv6:2a01:e0a::1f:20]` in the headers of an
   email, becomes another of the ranges kept for documentation, `192.0.2.24` or
-  `2001:db8::3f1a:90c2`; a version, a mask and the address of a link stay. In
+  `2001:db8::3f1a:90c2`. Four numbers after a word that names a version or a
+  clause stay, `version 10.21.113.77`, `Chrome/10.21.113.77`, `clause 4.1.2.3`,
+  and so do a mask, the address of a link, and one of seven digits or fewer
+  that nothing beside it says is a machine's. In
   `standard`, one of eight digits or more is read as a phone number, and the
   others stay. What it does not
   recognize stays: the name of someone the record neither holds nor points at
