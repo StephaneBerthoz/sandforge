@@ -57,8 +57,8 @@ import {
   RESTRICTED_PICKLIST_REFUSAL,
   linkOfRefused,
   rehearsalGaps,
+  type ContactPointsOfTheRun,
   type RefusedRow,
-  type TargetContactPoints,
   type TargetPicklist,
   type TargetPicklists,
   type TargetValidationRule,
@@ -161,6 +161,13 @@ export interface RehearsalDeps {
    * Absent, the run writes every value as read.
    */
   writesItsOwn?: boolean;
+  /**
+   * Whether the run writes emails and phone numbers as read
+   * (`ForgeConfig.keepContactPoints`): refused, one goes in no other form,
+   * and the row goes without the field at once. Absent, the run writes them
+   * unreachable.
+   */
+  keepsContactPoints?: boolean;
   /**
    * Put the plan to the user before the first call. What it throws stops the
    * rehearsal there, with nothing sent to the target.
@@ -276,13 +283,15 @@ async function picklistsRefused(
  * The fields for an address or a number of the objects whose rows one of
  * `rules` refused, or a rule refused on a field that holds one no one is
  * reached at, as the target's describe says them, each object described once.
- * One it will not describe is left out.
+ * One it will not describe is left out. Null, and none described, for a run
+ * that keeps them as read.
  */
 async function contactPointsRefused(
   refused: readonly RefusedRow[],
   rules: readonly TargetValidationRule[],
-  deps: Pick<RehearsalDeps, 'targetFields'>,
-): Promise<TargetContactPoints> {
+  deps: Pick<RehearsalDeps, 'targetFields' | 'keepsContactPoints'>,
+): Promise<ContactPointsOfTheRun> {
+  if (deps.keepsContactPoints) return null;
   const describe = deps.targetFields;
   const ruled = new Set(
     rules

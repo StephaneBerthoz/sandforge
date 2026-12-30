@@ -94,6 +94,13 @@ const RANKED_CONTACT = object('Contact', '003', [
   },
 ]);
 
+/** The contact's describe with its address. */
+const CONTACT_WITH_EMAIL = object('Contact', '003', [
+  { name: 'LastName' },
+  { name: 'Email', type: 'email', length: 80 },
+  { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
+]);
+
 const HALTED = {
   body: [{ errorCode: 'PROCESSING_HALTED', message: 'halted' }],
   httpStatusCode: 400,
@@ -112,6 +119,7 @@ function fakeOrg({
   flows = false,
   partnerRecordType,
   refuseLevel = false,
+  refusedEmail,
   commits = false,
 }: {
   refuseContacts?: boolean;
@@ -124,6 +132,8 @@ function fakeOrg({
   partnerRecordType?: string;
   /** The target refuses the contact's Level__c, as a record type that does not select it does. */
   refuseLevel?: boolean;
+  /** The address the org's contact holds, which a validation rule of the target refuses. */
+  refusedEmail?: string;
   /**
    * The target commits the call: each row saved under an id of its object,
    * and the update that ends the call to roll it back saved too.
@@ -132,7 +142,9 @@ function fakeOrg({
 } = {}) {
   const describes: Record<string, DescribeSObjectResult> = partnerRecordType
     ? { ...DESCRIBES, Contact: RANKED_CONTACT }
-    : DESCRIBES;
+    : refusedEmail !== undefined
+      ? { ...DESCRIBES, Contact: CONTACT_WITH_EMAIL }
+      : DESCRIBES;
   const created: string[] = [];
   const composites: Array<{
     allOrNone: boolean;
@@ -147,6 +159,7 @@ function fakeOrg({
         LastName: 'Key',
         AccountId: ACCOUNT,
         ...(partnerRecordType ? { RecordTypeId: partnerRecordType, Level__c: 'Gold' } : {}),
+        ...(refusedEmail !== undefined ? { Email: refusedEmail } : {}),
       },
     ],
   };
@@ -241,7 +254,7 @@ function fakeOrg({
           (r) => r.attributes.type === 'Contact',
         ),
       );
-      if ((refuseContacts || refuseLevel) && at !== -1) {
+      if ((refuseContacts || refuseLevel || refusedEmail !== undefined) && at !== -1) {
         const records = (collections[at].body as { records: unknown[] }).records;
         const error = refuseLevel
           ? {
@@ -249,7 +262,9 @@ function fakeOrg({
               message: 'bad value for restricted picklist field: Gold',
               fields: ['Level__c'],
             }
-          : { statusCode: 'REQUIRED_FIELD_MISSING', message: 'Champs requis', fields: ['Email'] };
+          : refusedEmail !== undefined
+            ? { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'No', fields: ['Email'] }
+            : { statusCode: 'REQUIRED_FIELD_MISSING', message: 'Champs requis', fields: ['Email'] };
         answers[at] = {
           body: records.map(() => ({ success: false, errors: [error] })),
           httpStatusCode: 200,
@@ -414,6 +429,24 @@ describe('sandforge-clone --rehearse', () => {
       }),
     ]);
   });
+
+  it.each([
+    [[], ' (a real run first tries it again with another form', 'ignore'],
+    [['--keep-contact-points'], ' (a real run writes it again without the field)', 'leave_empty'],
+  ])(
+    'says what the run does with an address under .invalid in the source that a rule refuses: %j',
+    async (flags, words, defaultDecision) => {
+      const holding = () => fakeOrg({ refusedEmail: 'jane@acme.com.invalid' });
+      withOrgs(holding(), holding());
+
+      expect(await run(argv('--rehearse', '--skip-preflight', ...flags))).toBeUndefined();
+      expect(printed.find((line) => line.startsWith('  refused  Contact.Email'))).toContain(words);
+
+      expect(await run(argv('--rehearse', '--skip-preflight', '--json', ...flags))).toBeUndefined();
+      const { rehearsal } = JSON.parse(stdout) as { rehearsal: ForgeRehearsal };
+      expect(rehearsal.gaps).toMatchObject([{ field: 'Email', defaultDecision }]);
+    },
+  );
 
   it('sends nothing to a target that runs automation on insert without --accept-automation', async () => {
     withOrgs(fakeOrg({ flows: true }));

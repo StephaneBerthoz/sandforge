@@ -134,6 +134,43 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     }
   });
 
+  it('say no other form of an address or a number a run that keeps them as read holds, whoever made it unreachable', () => {
+    const refusedOn = (field: string, value: string) =>
+      refused('Contact', { [field]: value }, [
+        { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'No', fields: [field] },
+      ]);
+
+    // Read so from a sandbox an earlier clone filled: written as read, and refused, the row goes
+    // without the field at once.
+    for (const row of [
+      refusedOn('Email', 'jane@acme.com.invalid'),
+      refusedOn('Phone', '+33639981234'),
+    ]) {
+      const [gap] = rehearsalGaps([row], new Map(), new Map(), [], null);
+      expect(gap).toMatchObject({
+        severity: 'warning',
+        defaultDecision: 'leave_empty',
+        detail: { writtenWithoutTheField: true },
+      });
+      expect(gap.detail).not.toHaveProperty('otherFormsFirst');
+    }
+    // Nor does the run read the rule at the top of the page: the row stays refused.
+    const message = 'This address cannot be used';
+    const [top] = rehearsalGaps(
+      [
+        refused('Contact', { Email: 'jane@acme.com.invalid' }, [
+          { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message, fields: [] },
+        ]),
+      ],
+      new Map(),
+      new Map(),
+      [{ objectApiName: 'Contact', name: 'No_Invalid', message, reads: ['Email'] }],
+      null,
+    );
+    expect(top).toMatchObject({ severity: 'blocking', detail: { rule: 'No_Invalid' } });
+    expect(top.detail).not.toHaveProperty('readsUnreachable');
+  });
+
   it('say it of a gap one of whose rows the run writes in another form first', () => {
     const row = (email: string) =>
       refused('Contact', { Email: email }, [

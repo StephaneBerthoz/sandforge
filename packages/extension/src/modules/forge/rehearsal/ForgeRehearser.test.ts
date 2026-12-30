@@ -186,6 +186,44 @@ describe('a rehearsal of a run, through the run’s own executor', () => {
     expect(composite).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [undefined, 'jane@acme.com.invalid', 'ignore', true],
+    // Read under .invalid from a sandbox an earlier clone filled, and kept so.
+    [true, 'jane@acme.com.invalid', 'leave_empty', undefined],
+  ])(
+    'says a refused address goes in another form first only of a run that keeps none as read (keepContactPoints: %s)',
+    async (keepContactPoints, address, defaultDecision, otherFormsFirst) => {
+      const run = reads();
+      vi.mocked(run.queryRecords).mockImplementation(async (org, soql) => {
+        if (org !== 'src') return [];
+        if (/FROM Account\b/.test(soql)) return [{ Id: ACCOUNT_ID, Name: 'Acme' }];
+        if (!/FROM Contact\b/.test(soql)) return [];
+        return [{ Id: id('003', 1), LastName: 'Roe', Email: address, AccountId: ACCOUNT_ID }];
+      });
+      const errors = [
+        { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'No', fields: ['Email'] },
+      ];
+      const composite = vi.fn<Composite>(async () => ({
+        compositeResponse: [
+          HALTED,
+          { body: [{ success: false, errors }], httpStatusCode: 200 },
+          HALTED,
+        ],
+      }));
+
+      const result = await rehearser(run, composite).rehearse(
+        GRAPH,
+        { ...CONFIG, ...(keepContactPoints ? { keepContactPoints } : {}) },
+        { confirm: async () => {} },
+      );
+
+      expect(result.gaps).toMatchObject([
+        { field: 'Email', defaultDecision, detail: { writtenWithoutTheField: true } },
+      ]);
+      expect(result.gaps[0].detail?.['otherFormsFirst']).toBe(otherFormsFirst);
+    },
+  );
+
   it('lets the target’s assignment rules apply only when the run asks for them', async () => {
     const composite = everyRowPasses();
     await rehearser(reads(), composite).rehearse(

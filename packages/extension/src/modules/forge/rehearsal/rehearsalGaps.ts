@@ -204,6 +204,13 @@ export type TargetContactPoints = ReadonlyMap<
 >;
 
 /**
+ * What a run has to try for an address or a number refused: null for one that
+ * keeps them as read, which writes them in no other form, whoever made them
+ * unreachable.
+ */
+export type ContactPointsOfTheRun = TargetContactPoints | null;
+
+/**
  * What the target says of each field of a row, for an address or a number: of
  * an object it did not describe, the value says what it is.
  */
@@ -229,9 +236,10 @@ function goesInAnotherForm(
   row: RehearsedRow,
   error: SaveErrorDetail,
   field: string,
-  contactPoints: TargetContactPoints,
+  contactPoints: ContactPointsOfTheRun,
 ): boolean {
   return (
+    contactPoints !== null &&
     error.statusCode === VALIDATION_RULE_REFUSAL &&
     holdsSomethingUnreachable(row.fields[field]) &&
     nextFormOf(field, row.fields, contactPointsOf(row, contactPoints), new Map()) !== undefined
@@ -250,9 +258,9 @@ function writtenAgainFor(
   row: RehearsedRow,
   error: SaveErrorDetail,
   rules: readonly TargetValidationRule[],
-  contactPoints: TargetContactPoints,
+  contactPoints: ContactPointsOfTheRun,
 ): string[] {
-  if (error.fields.length > 0) return [];
+  if (contactPoints === null || error.fields.length > 0) return [];
   const reads = new Set(
     rules.flatMap((rule) => (rule.reads ?? []).map((field) => field.toLowerCase())),
   );
@@ -462,7 +470,7 @@ function gapsOfError(
   recordTypeNames: ReadonlyMap<string, string>,
   picklists: TargetPicklists,
   rules: readonly TargetValidationRule[],
-  contactPoints: TargetContactPoints,
+  contactPoints: ContactPointsOfTheRun,
 ): ForgeGap[] {
   const { row } = refused;
   const code = error.statusCode || NO_STATUS_CODE;
@@ -623,13 +631,14 @@ function heldToTheRowsSentAlone(
  *   so: a refusal of one is a gap that names it (`detail.rule`).
  * @param contactPoints - The target's fields for an address or a number, of
  *   the objects refused so: whether the run has anything to try for a row.
+ *   Null for a run that keeps its addresses and numbers as read.
  */
 export function rehearsalGaps(
   refused: readonly RefusedRow[],
   recordTypeNames: ReadonlyMap<string, string> = new Map(),
   picklists: TargetPicklists = new Map(),
   rules: readonly TargetValidationRule[] = [],
-  contactPoints: TargetContactPoints = new Map(),
+  contactPoints: ContactPointsOfTheRun = new Map(),
 ): ForgeGap[] {
   const byId = new Map<string, ForgeGap>();
   for (const entry of refused) {

@@ -6898,6 +6898,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           anonymizePII: args.anonymize,
           keepContactPoints: args.keepContactPoints,
         }),
+        keepsContactPoints: args.keepContactPoints,
         // Nobody to ask: --rehearse is the request, and --accept-automation
         // the acceptance of what the target runs, as for a real run.
         confirm: async (rehearsalPlan) => {

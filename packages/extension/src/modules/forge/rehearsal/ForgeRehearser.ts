@@ -139,6 +139,7 @@ export class ForgeRehearser {
         ? { validationRules: (objects) => validationRules(targetOrgId, objects) }
         : {}),
       writesItsOwn: writesValuesOfItsOwn(config),
+      keepsContactPoints: config.keepContactPoints === true,
       confirm: options.confirm,
       onProgress: options.onProgress,
       ...(options.signal ? { signal: options.signal } : {}),
