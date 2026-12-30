@@ -135,7 +135,9 @@ describe('MaskingVerify', () => {
       'No value left: every record kept was read, and no value looked for was found in one.',
     );
     expect(screen.getByTestId('masking-verify-cannot-see').textContent).toBe(
-      'This verification cannot see, in a text, the name of someone this masking did not mask.',
+      'This verification cannot see, in a text, a first or a last name alone of someone the ' +
+        'record is not about (but for a last name after a title), nor the name of someone this ' +
+        'masking did not mask.',
     );
   });
 

@@ -3674,7 +3674,7 @@
       "leftUnmasked_one": "{{object}}: Dieser Lauf hat {{formatted}} Datensatz nicht maskiert. Seine Sicherung enthält keine Kopie davon, daher blieb er unverändert. Ein weiterer Lauf maskiert ihn: Prüfen Sie dann die Sicherung dieses weiteren Laufs, denn diese hier bleibt unvollständig.",
       "leftUnmasked_other": "{{object}}: Dieser Lauf hat {{formatted}} Datensätze nicht maskiert. Seine Sicherung enthält keine Kopie davon, daher blieben sie unverändert. Ein weiterer Lauf maskiert sie: Prüfen Sie dann die Sicherung dieses weiteren Laufs, denn diese hier bleibt unvollständig.",
       "leftUnsaid": "Der Lauf hat in seiner Sicherung nicht alle Datensätze angegeben, die er unverändert ließ: Er wurde vor dem Ende angehalten, konnte nicht nach den währenddessen erstellten Datensätzen suchen oder konnte die Sicherung nicht aktualisieren. Einige können ihre Werte behalten, ohne hier gezählt zu sein. Setzen Sie den Lauf bis zum Ende fort oder klicken Sie erneut auf „Anwenden“, und prüfen Sie dann.",
-      "cannotSee": "Diese Überprüfung kann in einem Text den Namen einer Person nicht erkennen, die diese Maskierung nicht maskiert hat.",
+      "cannotSee": "Diese Überprüfung kann in einem Text weder einen Vor- oder Nachnamen allein von jemandem erkennen, um den es im Datensatz nicht geht (außer einem Nachnamen nach einer Anrede), noch den Namen einer Person, die diese Maskierung nicht maskiert hat.",
       "notMaskedSince": "Nicht maskiert: {{fields}}. Diese Felder gelten in der Org erst seit Beginn des Laufs als personenbezogen; er wurde mit seinen anfänglichen Regeln fortgesetzt, und sie behalten ihre Werte. Ein neuer Lauf maskiert sie.",
       "notMaskedSinceUnread": "Ob die Org seit Beginn des Laufs weitere personenbezogene Felder hat, ist nicht bekannt: Er wurde mit seinen anfänglichen Regeln fortgesetzt, und ein solches Feld behält seine Werte.",
       "slices": "Abschnitte: {{read}} gelesen, {{restored}} seitdem wiederhergestellt, {{notTaken}} nie gesichert. Datensätze, die kein Abschnitt aufbewahrt hat: {{notKept}}.",
@@ -3701,7 +3701,7 @@
           "left": "Werte übrig: Kopien enthalten noch einen Wert ihres Quelldatensatzes, in einem anonymisierten Feld oder in einem anderen Textfeld, oder eine Adresse oder Nummer, die jemanden erreicht.",
           "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Kopien wurden nicht gelesen, ihr Quelldatensatz ist verschwunden oder seit dem Durchlauf geändert, oder ein anonymisiertes Feld wurde nicht verglichen."
         },
-        "cannotSee": "Diese Überprüfung kann in einem Text den Namen einer Person nicht erkennen, die der Durchlauf nicht kopiert hat.",
+        "cannotSee": "Diese Überprüfung kann in einem Text weder einen Vor- oder Nachnamen allein von jemandem erkennen, um den es im Datensatz nicht geht (außer einem Nachnamen nach einer Anrede), noch den Namen einer Person, die der Durchlauf nicht kopiert hat.",
         "cannotSeeStandard": "Diese Überprüfung kann in einem Text weder einen Vor- oder Nachnamen allein erkennen noch den Namen einer Person, die der Durchlauf nicht kopiert hat.",
         "totals": "Kopiert: {{kept}} · Geprüft: {{verified}} · Aus der Kopie verschwunden: {{gone}} · Nicht gelesen: {{notRead}} · Anfragen an beide Orgs: {{requests}} · {{seconds}} s",
         "sourceApart": "Aus der Quelle verschwunden: {{gone}} · Seit dem Durchlauf in der Quelle geändert: {{changed}}. Eine Kopie, deren Quelle sich geändert hat, wird mit dem verglichen, was die Quelle jetzt enthält.",

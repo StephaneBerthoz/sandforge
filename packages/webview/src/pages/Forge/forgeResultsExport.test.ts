@@ -940,7 +940,9 @@ describe('what the run anonymized and its verifications, in the copied report', 
       /^- Values: CLEAN — .*, not read 0, to read again 3$/,
     );
     expect(lines).toContain(
-      '  - This verification cannot see, in a text, the name of someone the run did not copy',
+      '  - This verification cannot see, in a text, a first or a last name alone of someone the ' +
+        'record is not about (but for a last name after a title), nor the name of someone the run ' +
+        'did not copy',
     );
     expect(lines).toContain(
       "  - Case.Subject, to read again: holds a name given on a web form or by an email's sender " +

@@ -3674,7 +3674,7 @@
       "leftUnmasked_one": "{{object}}: esta execução não mascarou {{formatted}} registro. O backup dela não contém nenhuma cópia dele, então ficou como estava. Outra execução o mascara: verifique então o backup dessa outra execução, pois este continua incompleto.",
       "leftUnmasked_other": "{{object}}: esta execução não mascarou {{formatted}} registros. O backup dela não contém nenhuma cópia deles, então ficaram como estavam. Outra execução os mascara: verifique então o backup dessa outra execução, pois este continua incompleto.",
       "leftUnsaid": "A execução não informou, com o backup dela, todos os registros que deixou como estavam: foi interrompida antes do fim, não conseguiu procurar os registros criados enquanto avançava, ou não conseguiu atualizar o backup. Alguns podem manter seus valores sem serem contados aqui. Retome a execução até o fim, ou clique em Aplicar de novo, e depois verifique.",
-      "cannotSee": "Esta verificação não consegue ver, em um texto, o nome de alguém que este mascaramento não mascarou.",
+      "cannotSee": "Esta verificação não consegue ver, em um texto, um primeiro nome ou um sobrenome sozinho de alguém de quem o registro não trata (exceto um sobrenome depois de um tratamento), nem o nome de alguém que este mascaramento não mascarou.",
       "notMaskedSince": "Não mascarados: {{fields}}. Esses campos são pessoais na org desde que a execução começou; ela foi retomada com as regras com que começou, e eles mantêm seus valores. Uma nova execução os mascara.",
       "notMaskedSinceUnread": "Não se sabe se a org tem outros campos pessoais desde que a execução começou: ela foi retomada com as regras com que começou, e qualquer campo assim mantém seus valores.",
       "slices": "Partes: {{read}} lidas, {{restored}} restauradas desde então, {{notTaken}} nunca copiadas. Registros que nenhuma parte guardou: {{notKept}}.",
@@ -3701,7 +3701,7 @@
           "left": "Valores restantes: há cópias que ainda guardam um valor do seu registro de origem, em um campo anonimizado ou em outro campo de texto, ou um endereço ou um número que alcança alguém.",
           "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há cópias que não foram lidas, seu registro de origem sumiu ou mudou desde a execução, ou um campo anonimizado não foi comparado."
         },
-        "cannotSee": "Esta verificação não consegue ver, em um texto, o nome de alguém que a execução não copiou.",
+        "cannotSee": "Esta verificação não consegue ver, em um texto, um primeiro nome ou um sobrenome sozinho de alguém de quem o registro não trata (exceto um sobrenome depois de um tratamento), nem o nome de alguém que a execução não copiou.",
         "cannotSeeStandard": "Esta verificação não consegue ver, em um texto, um primeiro nome ou um sobrenome sozinho, nem o nome de alguém que a execução não copiou.",
         "totals": "Copiados: {{kept}} · Verificados: {{verified}} · Sumidos da cópia: {{gone}} · Não lidos: {{notRead}} · Solicitações às duas orgs: {{requests}} · {{seconds}} s",
         "sourceApart": "Sumidos da origem: {{gone}} · Alterados na origem desde a execução: {{changed}}. Uma cópia cuja origem mudou é comparada com o que a origem contém agora.",

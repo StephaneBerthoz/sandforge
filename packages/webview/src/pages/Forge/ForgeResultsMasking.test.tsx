@@ -374,6 +374,7 @@ describe('ForgeResultsMasking', () => {
         unmount();
       }
       expect(i18n.t(key)).toContain('the name of someone the run did not copy');
+      expect(i18n.t(key)).toContain('a first or a last name alone');
     },
   );
 

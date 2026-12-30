@@ -3674,7 +3674,7 @@
       "leftUnmasked_one": "{{object}}: this run did not mask {{formatted}} record. Its backup holds no copy of it, so it was left as it was. Another run masks it: verify that run's own backup, as this one stays incomplete.",
       "leftUnmasked_other": "{{object}}: this run did not mask {{formatted}} records. Its backup holds no copy of them, so they were left as they were. Another run masks them: verify that run's own backup, as this one stays incomplete.",
       "leftUnsaid": "The run did not say, with its backup, every record it left as it was: it was stopped before its end, could not look for the records created while it went, or could not update the backup. Some may hold their values and not be counted here. Resume the run to its end, or apply again, then verify.",
-      "cannotSee": "This verification cannot see, in a text, the name of someone this masking did not mask.",
+      "cannotSee": "This verification cannot see, in a text, a first or a last name alone of someone the record is not about (but for a last name after a title), nor the name of someone this masking did not mask.",
       "notMaskedSince": "Not masked: {{fields}}. These fields are personal in the org since the run began; it was resumed with the rules it began with, and they keep their values. A new run masks them.",
       "notMaskedSinceUnread": "Whether the org has other personal fields since the run began is not known: it was resumed with the rules it began with, and any such field keeps its values.",
       "slices": "Slices: {{read}} read, {{restored}} restored since, {{notTaken}} never backed up. Records no slice kept: {{notKept}}.",
@@ -3701,7 +3701,7 @@
           "left": "Values left: copies still hold a value of their source record, in an anonymized field or in another text field, or an address or a number that reaches someone.",
           "incomplete": "Incomplete: no value was found left, but copies were not read, their source record is gone or changed since the run, or an anonymized field was not compared."
         },
-        "cannotSee": "This verification cannot see, in a text, the name of someone the run did not copy.",
+        "cannotSee": "This verification cannot see, in a text, a first or a last name alone of someone the record is not about (but for a last name after a title), nor the name of someone the run did not copy.",
         "cannotSeeStandard": "This verification cannot see, in a text, a first or a last name alone, nor the name of someone the run did not copy.",
         "totals": "Copied: {{kept}} · Verified: {{verified}} · Gone from the copy: {{gone}} · Not read: {{notRead}} · Requests to both orgs: {{requests}} · {{seconds}} s",
         "sourceApart": "Gone from the source: {{gone}} · Changed in the source since the run: {{changed}}. A copy whose source changed is compared with what the source holds now.",

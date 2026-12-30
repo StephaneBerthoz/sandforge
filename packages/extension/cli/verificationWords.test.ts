@@ -207,15 +207,17 @@ describe('a verification read back', () => {
     );
     // What no verification sees, right before it.
     const unseen = 'the name of someone the run did not copy.';
-    expect(lines.at(-2)).toBe(
-      '  This verification cannot see, in a text, ' +
-        `${clone.anonymizationMode === 'everything' ? '' : 'a first or a last name alone, nor '}${unseen}`,
+    expect(verificationLines({ ...clone, anonymizationMode: 'standard' }).at(-2)).toBe(
+      `  This verification cannot see, in a text, a first or a last name alone, nor ${unseen}`,
     );
+    const alone =
+      'a first or a last name alone of someone the record is not about (but for a last name ' +
+      'after a title), nor ';
     expect(verificationLines({ ...clone, anonymizationMode: 'everything' }).at(-2)).toBe(
-      `  This verification cannot see, in a text, ${unseen}`,
+      `  This verification cannot see, in a text, ${alone}${unseen}`,
     );
     expect(verificationLines(VERIFICATION).at(-2)).toBe(
-      '  This verification cannot see, in a text, the name of someone this masking did not mask.',
+      `  This verification cannot see, in a text, ${alone}the name of someone this masking did not mask.`,
     );
     expect(verificationLines(VERIFICATION).join('\n')).not.toContain('already fictional');
     expect(withoutRecordIds(clone).objects[0]?.fields[0]).toMatchObject({ alreadyFictional: 2 });

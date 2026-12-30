@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import type { MaskingVerification } from '@sandforge/shared';
 
+import { PeopleOfTheRun } from '../forge/peopleOfTheRun.js';
+import { KeptPeople } from './keptPeople.js';
 import {
   MASKING_ATTESTATION_VERSION,
   attestationJson,
@@ -353,20 +355,51 @@ describe('the attestation of a masking', () => {
 });
 
 describe('cannotSeeWords', () => {
-  it('names who no verification finds, and a name alone where a mode looks for full ones', () => {
+  it('names who no verification finds, and a name alone in the texts it is not looked for in', () => {
+    const alone =
+      'a first or a last name alone of someone the record is not about (but for a last name ' +
+      'after a title), nor ';
     expect(cannotSeeWords({ from: 'snapshot' })).toBe(
-      'This verification cannot see, in a text, the name of someone this masking did not mask.',
+      `This verification cannot see, in a text, ${alone}the name of someone this masking did not mask.`,
     );
     expect(cannotSeeWords({ from: 'slices' })).toBe(cannotSeeWords({ from: 'snapshot' }));
     const copied = 'the name of someone the run did not copy.';
     expect(cannotSeeWords({ from: 'clone', anonymizationMode: 'everything' })).toBe(
-      `This verification cannot see, in a text, ${copied}`,
+      `This verification cannot see, in a text, ${alone}${copied}`,
     );
     for (const anonymizationMode of ['standard', undefined] as const) {
       expect(cannotSeeWords({ from: 'clone', anonymizationMode })).toBe(
         `This verification cannot see, in a text, a first or a last name alone, nor ${copied}`,
       );
     }
+  });
+
+  it('says what the search of a copy and of a masked record misses, and no more', () => {
+    const CONTACT = '003000000000001AAA';
+    const CASE = '500000000000001AAA';
+    const copied = new PeopleOfTheRun(true);
+    copied.addPerson(CONTACT, 'Astrid', 'Lindqvist');
+    const masked = new KeptPeople();
+    masked.takeFrom('Contact', { Id: CONTACT, FirstName: 'Astrid', LastName: 'Lindqvist' }, [
+      'FirstName',
+      'LastName',
+    ]);
+    const isFound = (text: string, record: Record<string, unknown>): [boolean, boolean] => [
+      copied.foundIn(text, record).size > 0,
+      masked.heldIn(text, record),
+    ];
+    const hers = { Id: CASE, ContactId: CONTACT };
+    const another = { Id: CASE, ContactId: null };
+    for (const alone of ['Lindqvist rappelle demain', 'Astrid rappelle demain']) {
+      // Of someone the record is about, it is looked for; of someone else, it is not.
+      expect(isFound(alone, hers), alone).toEqual([true, true]);
+      expect(isFound(alone, another), alone).toEqual([false, false]);
+    }
+    // But for a last name after a title; and a full name is in any text.
+    expect(isFound('Mme Lindqvist rappelle', another)).toEqual([true, true]);
+    expect(isFound('Astrid Lindqvist rappelle', another)).toEqual([true, true]);
+    // Someone the run does not hold.
+    expect(isFound('Mme Okafor rappelle, Tor Okafor aussi', hers)).toEqual([false, false]);
   });
 });
 

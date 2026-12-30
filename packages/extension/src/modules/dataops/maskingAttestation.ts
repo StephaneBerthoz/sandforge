@@ -257,18 +257,23 @@ export function verdictWordsOf(
 /**
  * What a verification cannot see, in one sentence, whatever its verdict: "no
  * copy keeps a personal value" was attested of copies whose texts named
- * someone the run did not copy, and, in the mode `standard`, called a contact
- * by their last name alone.
+ * someone the run did not copy, or called someone else's contact by their last
+ * name alone, which is looked for after a title and in the texts about them;
+ * in the mode `standard`, anyone so.
  */
 export function cannotSeeWords({
   from,
   anonymizationMode,
 }: Pick<MaskingVerification, 'from' | 'anonymizationMode'>): string {
-  if (from !== 'clone') {
-    return 'This verification cannot see, in a text, the name of someone this masking did not mask.';
-  }
-  const alone = anonymizationMode === 'everything' ? '' : 'a first or a last name alone, nor ';
-  return `This verification cannot see, in a text, ${alone}the name of someone the run did not copy.`;
+  const clone = from === 'clone';
+  const whose =
+    clone && anonymizationMode !== 'everything'
+      ? ''
+      : ' of someone the record is not about (but for a last name after a title)';
+  return (
+    `This verification cannot see, in a text, a first or a last name alone${whose}, nor the name ` +
+    `of someone ${clone ? 'the run did not copy' : 'this masking did not mask'}.`
+  );
 }
 
 /** What a value found elsewhere was found as. */

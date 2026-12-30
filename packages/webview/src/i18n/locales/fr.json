@@ -3674,7 +3674,7 @@
       "leftUnmasked_one": "{{object}} : cette exécution n'a pas masqué {{formatted}} enregistrement. Sa sauvegarde n'en contient pas de copie : il a été laissé tel quel. Une autre exécution le masque : vérifiez alors la sauvegarde de cette autre exécution, car celle-ci reste incomplète.",
       "leftUnmasked_other": "{{object}} : cette exécution n'a pas masqué {{formatted}} enregistrements. Sa sauvegarde n'en contient pas de copie : ils ont été laissés tels quels. Une autre exécution les masque : vérifiez alors la sauvegarde de cette autre exécution, car celle-ci reste incomplète.",
       "leftUnsaid": "L'exécution n'a pas indiqué, avec sa sauvegarde, tous les enregistrements qu'elle a laissés tels quels : elle a été arrêtée avant la fin, n'a pas pu chercher les enregistrements créés pendant qu'elle avançait, ou n'a pas pu mettre à jour la sauvegarde. Certains peuvent garder leurs valeurs sans être comptés ici. Reprenez l'exécution jusqu'au bout, ou appliquez à nouveau, puis vérifiez.",
-      "cannotSee": "Cette vérification ne peut pas voir, dans un texte, le nom d'une personne que ce masquage n'a pas masquée.",
+      "cannotSee": "Cette vérification ne peut pas voir, dans un texte, un prénom ou un nom de famille seul d'une personne que l'enregistrement ne concerne pas (sauf un nom de famille après une civilité), ni le nom d'une personne que ce masquage n'a pas masquée.",
       "notMaskedSince": "Non masqués : {{fields}}. Ces champs sont devenus personnels dans l’org depuis le début de l’exécution ; elle a été reprise avec ses règles du début, et ils gardent leurs valeurs. Une nouvelle exécution les masque.",
       "notMaskedSinceUnread": "Impossible de dire si l’org a d’autres champs personnels depuis le début de l’exécution : elle a été reprise avec ses règles du début, et un tel champ garde ses valeurs.",
       "slices": "Tranches : {{read}} relues, {{restored}} restaurées depuis, {{notTaken}} jamais sauvegardées. Enregistrements qu'aucune tranche n'a conservés : {{notKept}}.",
@@ -3701,7 +3701,7 @@
           "left": "Valeurs restantes : des copies gardent une valeur de leur enregistrement d'origine, dans un champ anonymisé ou dans un autre champ texte, ou une adresse ou un numéro qui joint quelqu'un.",
           "incomplete": "Incomplet : aucune valeur restante trouvée, mais des copies n'ont pas été lues, leur enregistrement d'origine a disparu ou changé depuis l'exécution, ou un champ anonymisé n'a pas été comparé."
         },
-        "cannotSee": "Cette vérification ne peut pas voir, dans un texte, le nom d'une personne que l'exécution n'a pas copiée.",
+        "cannotSee": "Cette vérification ne peut pas voir, dans un texte, un prénom ou un nom de famille seul d'une personne que l'enregistrement ne concerne pas (sauf un nom de famille après une civilité), ni le nom d'une personne que l'exécution n'a pas copiée.",
         "cannotSeeStandard": "Cette vérification ne peut pas voir, dans un texte, un prénom ou un nom de famille seul, ni le nom d'une personne que l'exécution n'a pas copiée.",
         "totals": "Copiés : {{kept}} · Vérifiés : {{verified}} · Disparus de la copie : {{gone}} · Non lus : {{notRead}} · Requêtes aux deux orgs : {{requests}} · {{seconds}} s",
         "sourceApart": "Disparus de la source : {{gone}} · Modifiés dans la source depuis l'exécution : {{changed}}. Une copie dont la source a changé est comparée à ce que la source contient maintenant.",
