@@ -8,6 +8,7 @@ import de from '../../i18n/locales/de.json';
 import es from '../../i18n/locales/es.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
 import ja from '../../i18n/locales/ja.json';
+import { SyncWrittenLines } from './SyncWrittenLines';
 import {
   SyncObjectNotes,
   SyncRunOutcome,
@@ -128,6 +129,24 @@ describe('syncOutcomeSentence', () => {
       'one the target refused whole',
       runOf([{ ...ACCOUNT, success: 0, failed: 100 }], { status: 'failure' }),
       'Nothing was written to UAT. 100 records failed.',
+    ],
+    [
+      // "6 records failed", and advice on records that were only to be sent again.
+      'one stopped during its first try',
+      runOf(
+        [
+          {
+            ...ACCOUNT,
+            success: 0,
+            failed: 7,
+            processed: 7,
+            notSentAgain: { records: 6, refusal: 'INVALID_CROSS_REFERENCE_KEY: invalid' },
+          },
+        ],
+        { status: 'failure', cancelled: true },
+      ),
+      'Stopped: nothing was written to UAT. 1 record failed. 6 records were not sent again: ' +
+        'run it again to write them.',
     ],
     [
       'one with nothing to write',
@@ -570,6 +589,35 @@ describe('SyncRunOutcome', () => {
       </SyncRunOutcome>,
     );
     expect(screen.getByTestId('sync-result-header').dataset.tone).toBe(tone);
+  });
+
+  it('draws no refusal of the records a stop left before they were sent again', () => {
+    const refusal = 'INVALID_CROSS_REFERENCE_KEY: invalid cross reference id';
+    const stopped = {
+      ...ACCOUNT,
+      success: 0,
+      failed: 6,
+      processed: 6,
+      notSentAgain: { records: 6, refusal },
+    };
+    render(
+      <SyncRunOutcome
+        result={runOf([stopped], { status: 'failure', cancelled: true })}
+        org="UAT"
+        testId="run"
+      >
+        <SyncWrittenLines result={stopped} testId="lines" />
+      </SyncRunOutcome>,
+    );
+    expect(screen.queryByTestId('run-refusals')).toBeNull();
+    expect(screen.getByTestId('run-summary').textContent).toBe(
+      'Total processed: 6Total success: 0Not sent again: 6',
+    );
+    expect(screen.getByTestId('lines-notSentAgain').textContent).toBe(
+      '6 records not sent again: the target refused them as first sent, and the run was stopped ' +
+        'before it sent them again without what was refused. Run it again: nothing is to change ' +
+        `first. The target's words: ${refusal}`,
+    );
   });
 });
 

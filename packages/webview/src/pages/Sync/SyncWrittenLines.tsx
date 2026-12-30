@@ -55,6 +55,7 @@ type WrittenResult = Pick<
   | 'encryptedUnread'
   | 'recordTypeGiven'
   | 'sentAgainForALock'
+  | 'notSentAgain'
 > &
   Partial<Pick<SyncObjectResult, 'objectApiName' | 'operation'>>;
 
@@ -99,7 +100,8 @@ export function hasWrittenLines(result: WrittenResult): boolean {
     result.pricesAtStandard !== undefined ||
     (result.encryptedLeftOut?.length ?? 0) > 0 ||
     (result.recordTypeGiven?.rows ?? 0) > 0 ||
-    (result.sentAgainForALock?.rows ?? 0) > 0
+    (result.sentAgainForALock?.rows ?? 0) > 0 ||
+    result.notSentAgain !== undefined
   );
 }
 
@@ -177,6 +179,12 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
   const encrypted = result.encryptedLeftOut ?? [];
   return (
     <ul className="flex flex-col gap-0.5 text-xs text-text-secondary" data-testid={testId}>
+      {result.notSentAgain && (
+        <li className="text-status-warning" data-testid={`${testId}-notSentAgain`}>
+          {t('sync.written.notSentAgain', { count: result.notSentAgain.records })}
+          {words(result.notSentAgain.refusal)}
+        </li>
+      )}
       {encrypted.length > 0 && (
         <li className="text-status-warning" data-testid={`${testId}-encrypted`}>
           {encryptedLeftOutText(t, encrypted, result.encryptedUnread)}

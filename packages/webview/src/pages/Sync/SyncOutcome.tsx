@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { SyncExecutionResult, SyncObjectResult } from '@sandforge/shared';
-import { syncCutShort } from '@sandforge/shared';
+import { syncCutShort, syncRefusedForGood } from '@sandforge/shared';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { RunDeletedLine } from '../../components/ui/RunDeletedLine';
@@ -18,6 +18,11 @@ import { useRunErrorText } from './useRunErrorText';
 /** The sum of one count over a run's objects. */
 function sumOf(result: SyncExecutionResult, count: (object: SyncObjectResult) => number): number {
   return result.objectResults.reduce((sum, object) => sum + count(object), 0);
+}
+
+/** The records of a run a stop left before they were sent again: failed, and written by the next run. */
+export function syncNotSentAgainOf(result: SyncExecutionResult): number {
+  return sumOf(result, (object) => object.notSentAgain?.records ?? 0);
 }
 
 /**
@@ -48,6 +53,8 @@ function countsOf(result: SyncExecutionResult): {
   deleted: number;
   /** Every record refused, written or deleted. */
   failed: number;
+  /** Those refused as first sent, that a stop left before they went again. */
+  notSentAgain: number;
 } {
   const set = sumOf(result, (object) => object.lookupsFromEarlierRuns?.set ?? 0);
   // The totals add an object the run deletes to those it writes.
@@ -55,13 +62,18 @@ function countsOf(result: SyncExecutionResult): {
     sumOf(result, (object) => (object.operation === 'delete' ? object[count] : 0));
   const removed = deletes('success');
   const written = result.totalSuccess - removed;
+  const notSentAgain = syncNotSentAgainOf(result);
   return {
     synced: written > 0 ? written : set,
     unwritten: written > 0 ? result.totalFailed - deletes('failed') : 0,
     notSent: sumOf(result, (object) => (object.operation === 'delete' ? 0 : (object.notSent ?? 0))),
     removed,
     deleted: sumOf(result, (object) => object.delta?.deleted ?? 0),
-    failed: result.totalFailed + sumOf(result, (object) => object.delta?.deleteFailed ?? 0),
+    failed:
+      result.totalFailed -
+      notSentAgain +
+      sumOf(result, (object) => object.delta?.deleteFailed ?? 0),
+    notSentAgain,
   };
 }
 
@@ -79,7 +91,7 @@ export function syncOutcomeSentence(
   result: SyncExecutionResult,
   org: string,
 ): string {
-  const { synced, unwritten, notSent, removed, deleted, failed } = countsOf(result);
+  const { synced, unwritten, notSent, removed, deleted, failed, notSentAgain } = countsOf(result);
   const where = org || t('syncParts.outcome.theTarget');
   const count = { count: synced, formatted: formatNumber(synced), org: where };
   const said: string[] = [];
@@ -133,6 +145,14 @@ export function syncOutcomeSentence(
   if (failed > 0) {
     said.push(t('syncParts.outcome.failed', { count: failed, formatted: formatNumber(failed) }));
   }
+  if (notSentAgain > 0) {
+    said.push(
+      t('syncParts.outcome.notSentAgain', {
+        count: notSentAgain,
+        formatted: formatNumber(notSentAgain),
+      }),
+    );
+  }
   return said.join(' ');
 }
 
@@ -178,7 +198,7 @@ const leftOutWhole = (object: SyncObjectResult): boolean => object.leftOutWhole 
 
 /** Whether the target refused some of an object: a record sent, or a delete the source called for. */
 const refusedSome = (object: SyncObjectResult): boolean =>
-  object.failed > 0 || (object.delta?.deleteFailed ?? 0) > 0;
+  syncRefusedForGood(object) > 0 || (object.delta?.deleteFailed ?? 0) > 0;
 
 /**
  * What a run notes of an object the target refused nothing of: records left
@@ -291,7 +311,7 @@ export const SyncRunOutcome: React.FC<SyncRunOutcomeProps> = ({
 }) => {
   const { t } = useTranslation();
   const noteText = useSyncNoteText();
-  const { synced, removed, deleted, failed } = countsOf(result);
+  const { synced, removed, deleted, failed, notSentAgain } = countsOf(result);
   const cancelled = result.cancelled === true;
   const refused = result.objectResults.filter(
     (object) => refusedSome(object) && object.errors.length > 0,
@@ -324,8 +344,8 @@ export const SyncRunOutcome: React.FC<SyncRunOutcomeProps> = ({
                   errors={object.errors}
                   {...(object.refusalsDropped
                     ? {
-                        recordsFailed: object.failed,
-                        recordsListed: object.failed - object.refusalsDropped,
+                        recordsFailed: syncRefusedForGood(object),
+                        recordsListed: syncRefusedForGood(object) - object.refusalsDropped,
                       }
                     : {})}
                   testIdPrefix={testId}
@@ -367,9 +387,15 @@ export const SyncRunOutcome: React.FC<SyncRunOutcomeProps> = ({
           {t('syncParts.totalSuccess')}:{' '}
           <strong className="text-text-primary">{result.totalSuccess}</strong>
         </span>
-        {result.totalFailed > 0 && (
+        {result.totalFailed - notSentAgain > 0 && (
           <span className="text-status-error">
-            {t('syncParts.totalFailed')}: <strong>{result.totalFailed}</strong>
+            {t('syncParts.totalFailed')}: <strong>{result.totalFailed - notSentAgain}</strong>
+          </span>
+        )}
+        {notSentAgain > 0 && (
+          <span data-testid={`${testId}-not-sent-again`}>
+            {t('syncParts.totalNotSentAgain')}:{' '}
+            <strong className="text-text-primary">{notSentAgain}</strong>
           </span>
         )}
       </div>

@@ -3356,6 +3356,8 @@
       "whoseNotKnown_other": "{{count}} records written without {{fields}}: it names another record, and the target org did not say if it did before the run. Left as it is: the next run sets it.",
       "notReached_one": "{{count}} record written without {{fields}}: the run was stopped before setting it.",
       "notReached_other": "{{count}} records written without {{fields}}: the run was stopped before setting it.",
+      "notSentAgain_one": "{{count}} record not sent again: the target refused it as first sent, and the run was stopped before it sent it again without what was refused. Run it again: nothing is to change first.",
+      "notSentAgain_other": "{{count}} records not sent again: the target refused them as first sent, and the run was stopped before it sent them again without what was refused. Run it again: nothing is to change first.",
       "runAgain": {
         "sets": "The same sync, run again, sets it.",
         "setsOnceSettled": "The same sync, run again, sets it once the call that was never answered is settled. Until then it is refused, and the refusal says what settles it.",
@@ -3471,6 +3473,8 @@
       "leftOut": "Left out of the run, as confirmed before it wrote: {{objects}}. The notes of each object say why.",
       "failed_one": "{{formatted}} record failed.",
       "failed_other": "{{formatted}} records failed.",
+      "notSentAgain_one": "{{formatted}} record was not sent again: run it again to write it.",
+      "notSentAgain_other": "{{formatted}} records were not sent again: run it again to write them.",
       "short_one": "{{formatted}} object is not whole in the target: a lookup, a field, a file or part of its records was left out. Its lines below say which.",
       "short_other": "{{formatted}} objects are not whole in the target: a lookup, a field, a file or part of their records was left out. Their lines below say which."
     },
@@ -3498,6 +3502,7 @@
     "totalProcessed": "Total processed",
     "totalSuccess": "Total success",
     "totalFailed": "Total failed",
+    "totalNotSentAgain": "Not sent again",
     "totalSkipped": "Total skipped",
     "readCut": "The read of the source org stopped at {{cap}} records, the bound: this run copied part of this object. To copy the rest, raise sandforge.sync.maxRecordsPerObject (50,000 at most), or read it in slices with a filter on CreatedDate, one range per run. To copy a sample of the source that fits the target instead, use Forge with Depth ALL and Records per object set to A sample that fits the target.",
     "readCutAtMost": "The read of the source org stopped at {{cap}} records, the most a run holds of an object: this run copied part of it. To copy the rest, read it in slices with a filter on CreatedDate, one range per run. To copy a sample of the source that fits the target instead, use Forge with Depth ALL and Records per object set to A sample that fits the target.",

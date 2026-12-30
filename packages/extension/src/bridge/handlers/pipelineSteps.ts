@@ -1193,6 +1193,8 @@ function syncHandler(runners: PipelineStepRunners): StepHandler {
           // Of those skipped, the records an earlier run of the configuration copied.
           ...(object.alreadyCopied !== undefined ? { alreadyCopied: object.alreadyCopied } : {}),
           ...(refusals.length > 0 ? { refusals } : {}),
+          // Refused as first sent, and left there by the stop: the next run writes them.
+          ...(object.notSentAgain ? { notSentAgain: object.notSentAgain } : {}),
           ...(object.delta ? { delta: object.delta } : {}),
         };
       }),

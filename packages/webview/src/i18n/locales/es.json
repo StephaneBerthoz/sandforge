@@ -3356,6 +3356,8 @@
       "whoseNotKnown_other": "{{count}} registros escritos sin {{fields}}: el campo indica otro registro, y la org de destino no dijo si ya lo hacía antes de la ejecución. Se dejó como está: la próxima ejecución lo rellena.",
       "notReached_one": "{{count}} registro escrito sin {{fields}}: la ejecución se detuvo antes de rellenarlo.",
       "notReached_other": "{{count}} registros escritos sin {{fields}}: la ejecución se detuvo antes de rellenarlo.",
+      "notSentAgain_one": "{{count}} registro no reenviado: la org de destino lo rechazó en el primer envío, y la ejecución se detuvo antes de reenviarlo sin lo rechazado. Vuelva a ejecutarla: no hay que cambiar nada antes.",
+      "notSentAgain_other": "{{count}} registros no reenviados: la org de destino los rechazó en el primer envío, y la ejecución se detuvo antes de reenviarlos sin lo rechazado. Vuelva a ejecutarla: no hay que cambiar nada antes.",
       "runAgain": {
         "sets": "La misma sincronización, ejecutada de nuevo, lo rellena.",
         "setsOnceSettled": "La misma sincronización, ejecutada de nuevo, lo rellena una vez resuelta la llamada que quedó sin respuesta. Hasta entonces se rechaza, y el rechazo dice qué la resuelve.",
@@ -3471,6 +3473,8 @@
       "leftOut": "Se dejó fuera, como se confirmó antes de escribir: {{objects}}. Las notas de cada objeto explican por qué.",
       "failed_one": "{{formatted}} registro fallido.",
       "failed_other": "{{formatted}} registros fallidos.",
+      "notSentAgain_one": "{{formatted}} registro no se reenvió: vuelva a ejecutarla para escribirlo.",
+      "notSentAgain_other": "{{formatted}} registros no se reenviaron: vuelva a ejecutarla para escribirlos.",
       "short_one": "{{formatted}} objeto no está completo en el destino: se dejó fuera un campo de búsqueda, otro campo, un archivo o parte de sus registros. Sus líneas de abajo dicen qué.",
       "short_other": "{{formatted}} objetos no están completos en el destino: se dejó fuera un campo de búsqueda, otro campo, un archivo o parte de sus registros. Sus líneas de abajo dicen qué."
     },
@@ -3498,6 +3502,7 @@
     "totalProcessed": "Total procesados",
     "totalSuccess": "Total exitosos",
     "totalFailed": "Total fallidos",
+    "totalNotSentAgain": "No reenviados",
     "totalSkipped": "Total omitidos",
     "readCut": "La lectura de la org de origen se detuvo en {{cap}} registros, el límite: esta ejecución copió una parte de este objeto. Para copiar el resto, suba sandforge.sync.maxRecordsPerObject (50.000 como máximo), o léalo por tramos con un filtro sobre CreatedDate, un rango por ejecución. Para copiar en su lugar una muestra del origen que quepa en el destino, use Forge con la profundidad ALL y Registros por objeto en Una muestra que quepa en el destino.",
     "readCutAtMost": "La lectura de la org de origen se detuvo en {{cap}} registros, lo máximo que una ejecución guarda de un objeto: esta ejecución copió una parte. Para copiar el resto, léalo por tramos con un filtro sobre CreatedDate, un rango por ejecución. Para copiar en su lugar una muestra del origen que quepa en el destino, use Forge con la profundidad ALL y Registros por objeto en Una muestra que quepa en el destino.",

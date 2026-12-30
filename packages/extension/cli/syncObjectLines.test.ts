@@ -187,6 +187,33 @@ describe('leftOutOfTheSync', () => {
       lostForGood: true,
     });
   });
+
+  it('says of the records a stop left unsent that running it again is enough, and no advice on their refusal', () => {
+    const refusal = 'INVALID_CROSS_REFERENCE_KEY: invalid cross reference id';
+    const stopped: SyncObjectResult = {
+      objectApiName: 'Account',
+      operation: 'upsert',
+      processed: 6,
+      success: 0,
+      failed: 6,
+      skipped: 0,
+      conflictCount: 0,
+      errors: [],
+      notSentAgain: { records: 6, refusal },
+    };
+    expect(leftOutOfTheSync([stopped])).toEqual([
+      {
+        objectApiName: 'Account',
+        count: 6,
+        lines: [
+          '  Account: 6 processed, 0 succeeded, 0 failed, 0 skipped, 6 not sent again',
+          `      6 record(s) not sent again: the target refused them as first sent (${refusal}), ` +
+            'and the run was stopped before it sent them again without what was refused. Run it ' +
+            'again: nothing is to change first.',
+        ],
+      },
+    ]);
+  });
 });
 
 describe('the lookups a stop left unset', () => {

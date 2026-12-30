@@ -90,6 +90,7 @@ import {
   recordWriteHeaders,
   removalStepsBypassesOf,
   syncConfigKeyIssues,
+  syncNotSentAgainLine,
 } from '@sandforge/shared';
 import type { SyncRestoreObjectResult, SyncUndeleteObjectResult } from '@sandforge/shared';
 import {
@@ -2210,10 +2211,14 @@ export function objectWrittenLines(
     | 'matchKey'
     | 'conflictsSettled'
     | 'delta'
+    | 'notSentAgain'
   > &
     Partial<Pick<SyncObjectResult, 'objectApiName' | 'linkedWithout'>>,
 ): string[] {
-  const lines: string[] = conflictsSettledLines(result);
+  const lines: string[] = [
+    ...(result.notSentAgain ? [syncNotSentAgainLine(result.notSentAgain)] : []),
+    ...conflictsSettledLines(result),
+  ];
   if (result.matchKey) lines.push(matchKeyLine(result.matchKey));
   if ((result.encryptedLeftOut ?? []).length > 0) {
     lines.push(encryptedLeftOutLine(result.encryptedLeftOut ?? [], result.encryptedUnread));

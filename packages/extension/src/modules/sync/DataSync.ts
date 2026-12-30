@@ -5,6 +5,7 @@ import type {
   SyncLookupsLeftOut,
   SyncLookupsSetAfter,
   SyncMatchKeyOutcome,
+  SyncNotSentAgain,
   SyncObjectConfig,
   SyncObjectResult,
   SyncOperation,
@@ -218,6 +219,13 @@ export interface OperationOutcome {
    * per kind, with how many records it held, rather than once per record.
    */
   heldBack?: true;
+  /**
+   * Set on a record refused as it was sent that the run would have sent again
+   * without what was refused, had the person not stopped it: the next run
+   * writes it, with nothing to change first. Counted as failed, apart
+   * (`SyncObjectResult.notSentAgain`).
+   */
+  notSentAgain?: true;
   /**
    * Set on a record the target refused because it could not lock a record
    * its write needed, and the write sent again: how many times it went
@@ -924,6 +932,40 @@ export class DataSync {
       prepared.notes.push(...standardAmountsUnreadNotes(unread));
       return send(payloads, places);
     };
+    const asRead = new Set(
+      key ? key.map((field) => field.name) : config.externalIdField ? [config.externalIdField] : [],
+    );
+    /** Send again the rows refused, by `sending`, each without what the target refused it for. */
+    const sendAgain = (
+      sending: typeof send,
+      rows: Record<string, unknown>[],
+      answers: OperationOutcome[],
+      keep: readonly ReadonlySet<string>[],
+      left: ReadonlyMap<number, LookupsLeftBefore>,
+    ): ReturnType<DataSync['retryRefused']> =>
+      this.retryRefused(
+        config,
+        sending,
+        rows,
+        answers,
+        target?.references ?? null,
+        keep,
+        // The fields the rows went in unreachable, which a validation rule of
+        // the target that refuses their form has sent again in another form.
+        contactPoints && target?.fields
+          ? {
+              neutralizer: contactPoints,
+              fieldOf: unreachableFieldsOf(
+                target.fields.filter((field) => !asRead.has(field.name)),
+                {},
+                config.operation === 'insert' && !key,
+              ),
+            }
+          : undefined,
+        config.operation === 'upsert' && target ? createOnlyFieldsOf(target) : undefined,
+        left,
+        target ? listedFieldsOf(target) : undefined,
+      );
     const everyPlace = prepared.payloads.map((_, at) => at);
     try {
       // Every record held back: nothing is sent.
@@ -945,7 +987,24 @@ export class DataSync {
       // and the lookups they were to be given once written.
       const owners = ownersLeftOutOf(ownerLeftOut, err.written);
       const without = lookupsLeftBeforeOf(leftBefore, err.written);
-      const sent = aligned(err.written);
+      // Of those sent, the refused were to go again once every row had gone.
+      const refusedAt = err.written.flatMap(({ success }, at) => (success ? [] : [at]));
+      const { outcomes: left } = await sendAgain(
+        () => Promise.reject(new WriteCancelledError(config.objectApiName)),
+        refusedAt.map((at) => prepared.payloads[at]),
+        refusedAt.map((at) => err.written[at]),
+        refusedAt.map((at) => settled[at]),
+        new Map(
+          refusedAt.flatMap((at, place) => {
+            const before = leftBefore.get(at);
+            return before ? [[place, before] as const] : [];
+          }),
+        ),
+      );
+      let next = 0;
+      const sent = aligned(
+        err.written.map((outcome) => (outcome.success ? outcome : left[next++])),
+      );
       if (contactPoints) {
         countSyncRowsWritten(contactPoints, config.objectApiName, prepared.payloads, err.written);
       }
@@ -971,32 +1030,7 @@ export class DataSync {
       );
     }
 
-    const asRead = new Set(
-      key ? key.map((field) => field.name) : config.externalIdField ? [config.externalIdField] : [],
-    );
-    const retried = await this.retryRefused(
-      config,
-      send,
-      prepared.payloads,
-      outcomes,
-      target?.references ?? null,
-      settled,
-      // The fields the rows went in unreachable, which a validation rule of
-      // the target that refuses their form has sent again in another form.
-      contactPoints && target?.fields
-        ? {
-            neutralizer: contactPoints,
-            fieldOf: unreachableFieldsOf(
-              target.fields.filter((field) => !asRead.has(field.name)),
-              {},
-              config.operation === 'insert' && !key,
-            ),
-          }
-        : undefined,
-      config.operation === 'upsert' && target ? createOnlyFieldsOf(target) : undefined,
-      leftBefore,
-      target ? listedFieldsOf(target) : undefined,
-    );
+    const retried = await sendAgain(send, prepared.payloads, outcomes, settled, leftBefore);
     if (run) for (const owner of retried.ownersRefused) run.links.noteOwnerRefused(owner);
     for (const place of retried.withoutCreateOnly) {
       withoutCreateOnly.set(place, prepared.payloads[place]);
@@ -1504,24 +1538,30 @@ export class DataSync {
       };
     const notes: string[] = [];
     let cancelledAt: WriteCancelledError | undefined;
+    /** The rows a stop left before they were sent again. */
+    const notSentAgain = new Set<number>();
 
     /** The owners a refusal named `OwnerId` for, as the rows were first sent. */
     const ownersNamed = new Set<string>();
     // A pass for the fields taken only as a record is created, a lookup's, one
     // for each other form of a field the run made unreachable and one without
-    // it, and one for each other value the target refuses in turn.
-    while (!cancelledAt) {
-      await this.rules.load(
-        merged.flatMap((outcome, index) =>
-          outcome.success ? [] : (asRefused(outcome, index) ?? []),
-        ),
-      );
+    // it, and one for each other value the target refuses in turn. Once
+    // stopped, one more look says which of the rows it did send again would
+    // have gone once more: nothing is read of the target, nor sent.
+    for (;;) {
       const forAList = (outcome: OperationOutcome, index: number): RefusedForAList => ({
         details: outcome.errorDetails,
         payload: current[index],
         left: fieldsLeft[index],
       });
-      await this.lists.load(config.objectApiName, merged.map(forAList), listed);
+      if (!cancelledAt) {
+        await this.rules.load(
+          merged.flatMap((outcome, index) =>
+            outcome.success ? [] : (asRefused(outcome, index) ?? []),
+          ),
+        );
+        await this.lists.load(config.objectApiName, merged.map(forAList), listed);
+      }
       const failedAt: number[] = [];
       const again: Record<string, unknown>[] = [];
       /** For each row sent again, why: the fields a refusal named, or which of the other two kinds. */
@@ -1529,7 +1569,7 @@ export class DataSync {
       /** By place, the values given a row in place of those its lists refused. */
       const givenAt = new Map<number, readonly LeftOut[]>();
       merged.forEach((outcome, index) => {
-        if (outcome.success) return;
+        if (outcome.success || notSentAgain.has(index)) return;
         const record = current[index];
         if (
           !tried[index].has('createOnly') &&
@@ -1619,6 +1659,10 @@ export class DataSync {
         });
         why.push(step.leftOut);
       });
+      if (cancelledAt) {
+        for (const at of failedAt) notSentAgain.add(at);
+        break;
+      }
       if (failedAt.length === 0) break;
 
       let second: OperationOutcome[];
@@ -1635,6 +1679,7 @@ export class DataSync {
         // those alone, and none of the records written before.
         second = err.written;
         cancelledAt = err;
+        for (const at of failedAt.slice(second.length)) notSentAgain.add(at);
       }
       second.forEach((outcome, position) => {
         const at = failedAt[position];
@@ -1654,7 +1699,7 @@ export class DataSync {
         merged[at] = outcome;
       });
       // One the write said nothing of would go again for the same refusal.
-      if (second.length < failedAt.length) break;
+      if (!cancelledAt && second.length < failedAt.length) break;
     }
 
     // Said of the rows written once sent again, beside the outcomes: a
@@ -1666,6 +1711,10 @@ export class DataSync {
     const ownersRefused = new Set(ownersNamed);
     merged.forEach((outcome, index) => {
       if (!outcome.success) {
+        if (notSentAgain.has(index)) {
+          merged[index] = { ...outcome, notSentAgain: true };
+          return;
+        }
         const note = byItsWords[index];
         if (note !== undefined) {
           merged[index] = { ...outcome, errors: saidAfter(outcome.errors, note) };
@@ -2347,6 +2396,7 @@ export function buildObjectResult(
   let kept = 0;
   let refusalsDropped = 0;
   let unanswered = false;
+  let notSentAgain: SyncNotSentAgain | undefined;
   const split = { created: 0, updated: 0 };
   const lockResent = { rows: 0, written: 0, stillLocked: 0 };
 
@@ -2374,6 +2424,12 @@ export function buildObjectResult(
       // Past them, the first of a call never answered is: it says the org may
       // hold records this counts as failed.
       if (outcome.heldBack) continue;
+      // A stop left it before it went again without what was refused.
+      if (outcome.notSentAgain) {
+        const refusal = notSentAgain?.refusal ?? outcome.errors[0] ?? '';
+        notSentAgain = { records: (notSentAgain?.records ?? 0) + 1, refusal };
+        continue;
+      }
       const lost = outcome.errors.some(neverAnswered);
       if (kept < MAX_RESULT_REFUSALS_PER_OBJECT || (lost && !unanswered)) {
         kept++;
@@ -2398,6 +2454,7 @@ export function buildObjectResult(
     ...(writtenWithoutFields ? { writtenWithoutFields } : {}),
     ...(lockResent.rows > 0 ? { sentAgainForALock: lockResent } : {}),
     ...(refusalsDropped > 0 ? { refusalsDropped } : {}),
+    ...(notSentAgain ? { notSentAgain } : {}),
     // What each upserted record became, as the org said: the audit trail
     // counts them as created or updated rather than as "upserted".
     ...(operation === 'upsert' ? { upsertSplit: split } : {}),

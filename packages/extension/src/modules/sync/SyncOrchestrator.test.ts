@@ -961,7 +961,12 @@ describe('a cancel that comes while the run waits on the target, before a write,
       totalFailed: 1,
     });
     expect(result.objectResults).toEqual([
-      expect.objectContaining({ objectApiName: 'Account', errors: [CROSS_REFERENCE] }),
+      // Refused as it was first sent, and not sent again: the next run writes it.
+      expect.objectContaining({
+        objectApiName: 'Account',
+        errors: [],
+        notSentAgain: { records: 1, refusal: CROSS_REFERENCE },
+      }),
     ]);
   });
 });

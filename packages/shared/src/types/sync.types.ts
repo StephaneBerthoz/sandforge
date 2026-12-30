@@ -1452,6 +1452,14 @@ export interface SyncObjectResult {
    */
   refusalsDropped?: number;
   /**
+   * Of the records failed, those the target refused as they were first sent
+   * and that a stop of the run left before they went again without what was
+   * refused — an owner it does not have, a field a rule named —: counted among
+   * `failed`, their refusals left out of `errors`, as running it again is
+   * enough. Absent when none.
+   */
+  notSentAgain?: SyncNotSentAgain;
+  /**
    * Of the records an upsert wrote, those it created and those it updated,
    * as the org said for each. A record the org said neither of is in
    * neither. Absent for the other operations.
@@ -1653,6 +1661,13 @@ export interface SyncObjectResult {
    * Absent when none was sent again.
    */
   sentAgainForALock?: SentAgainForALock;
+}
+
+/** See {@link SyncObjectResult.notSentAgain}. */
+export interface SyncNotSentAgain {
+  records: number;
+  /** The target's refusal of the first of them, in its words. */
+  refusal: string;
 }
 
 /** See {@link SyncObjectResult.conflictsSettled}. */

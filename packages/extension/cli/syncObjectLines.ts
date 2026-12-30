@@ -7,6 +7,7 @@ import {
   refusalAdviceLines,
   type SyncLookupsLeftOut,
   type SyncObjectResult,
+  syncRefusedForGood,
 } from '@sandforge/shared';
 import { linkedOfTheResult } from '../src/modules/sync/directRelations.js';
 import type { LeftOutOfTheRun } from './partialRun.js';
@@ -36,8 +37,9 @@ export function objectErrorLines(errors: readonly string[]): string[] {
  * counted linked, as the lines under it say them, not among the records
  * skipped: on a scratch org it read "0 processed, 0 succeeded, 0 failed, 1
  * skipped" over "1 record(s) linked to the contact role the platform wrote".
- * The result keeps them among its `skipped`. Those a stop kept from an object
- * are counted last, never sent.
+ * The result keeps them among its `skipped`. The records a stop left before
+ * they were sent again are counted apart too: `failed` says refused for good.
+ * Those it kept from an object are counted last, never sent.
  */
 export function objectCountsLine(
   result: Pick<SyncObjectResult, 'objectApiName'> &
@@ -53,6 +55,7 @@ export function objectCountsLine(
         | 'directRelations'
         | 'linkedToExisting'
         | 'linkedToCreated'
+        | 'notSentAgain'
       >
     >,
 ): string {
@@ -60,8 +63,10 @@ export function objectCountsLine(
   const skipped = Math.max(0, (result.skipped ?? 0) - linked);
   return (
     `${result.objectApiName}: ${result.processed ?? 0} processed, ${result.success ?? 0} ` +
-    `succeeded, ${result.failed ?? 0} failed, ${skipped} skipped` +
+    `succeeded, ${syncRefusedForGood({ failed: result.failed ?? 0, notSentAgain: result.notSentAgain })} ` +
+    `failed, ${skipped} skipped` +
     (linked > 0 ? `, ${linked} linked` : '') +
+    (result.notSentAgain ? `, ${result.notSentAgain.records} not sent again` : '') +
     (result.notSent ? `, ${result.notSent} never sent` : '')
   );
 }

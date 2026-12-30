@@ -1,7 +1,8 @@
 import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, cleanup } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
+import '../../i18n';
 
 const mockPostMessage = vi.fn();
 
@@ -506,6 +507,18 @@ describe('SyncHistoryDetail', () => {
 
     expect(screen.getByTestId('history-counts-OpportunityContactRole').textContent).toBe(
       'Processed: 3Succeeded: 2Failed: 0Skipped: 1Linked: 2',
+    );
+    // Refused as first sent, and left there by a stop: not failed for good.
+    cleanup();
+    entry.result.objectResults[1] = {
+      ...entry.result.objectResults[1],
+      failed: 3,
+      notSentAgain: { records: 2, refusal: 'INVALID_CROSS_REFERENCE_KEY: invalid' },
+    };
+    useSyncHistoryStore.setState({ selectedEntry: { ...entry } });
+    render(<SyncHistoryDetail />);
+    expect(screen.getByTestId('history-counts-OpportunityContactRole').textContent).toBe(
+      'Processed: 3Succeeded: 2Failed: 1Skipped: 1Not sent again: 2Linked: 2',
     );
     // Nothing linked, and no linked count.
     expect(screen.getByTestId('history-counts-Account').textContent).toBe(

@@ -3356,6 +3356,8 @@
       "whoseNotKnown_other": "{{count}} registros gravados sem {{fields}}: o campo indica outro registro, e a org de destino não informou se já o fazia antes da execução. Deixado como está: a próxima execução o preenche.",
       "notReached_one": "{{count}} registro gravado sem {{fields}}: a execução foi interrompida antes de preenchê-lo.",
       "notReached_other": "{{count}} registros gravados sem {{fields}}: a execução foi interrompida antes de preenchê-lo.",
+      "notSentAgain_one": "{{count}} registro não reenviado: a org de destino o recusou no primeiro envio, e a execução foi interrompida antes de reenviá-lo sem o que foi recusado. Execute novamente: não há nada a mudar antes.",
+      "notSentAgain_other": "{{count}} registros não reenviados: a org de destino os recusou no primeiro envio, e a execução foi interrompida antes de reenviá-los sem o que foi recusado. Execute novamente: não há nada a mudar antes.",
       "runAgain": {
         "sets": "A mesma sincronização, executada de novo, o preenche.",
         "setsOnceSettled": "A mesma sincronização, executada de novo, o preenche depois de resolvida a chamada que ficou sem resposta. Até lá ela é recusada, e a recusa diz o que a resolve.",
@@ -3471,6 +3473,8 @@
       "leftOut": "Deixado de fora, como confirmado antes de gravar: {{objects}}. As notas de cada objeto dizem por quê.",
       "failed_one": "{{formatted}} registro com falha.",
       "failed_other": "{{formatted}} registros com falha.",
+      "notSentAgain_one": "{{formatted}} registro não foi reenviado: execute novamente para gravá-lo.",
+      "notSentAgain_other": "{{formatted}} registros não foram reenviados: execute novamente para gravá-los.",
       "short_one": "{{formatted}} objeto não está completo no destino: um campo de pesquisa, outro campo, um arquivo ou parte dos registros ficou de fora. As linhas dele abaixo dizem o quê.",
       "short_other": "{{formatted}} objetos não estão completos no destino: um campo de pesquisa, outro campo, um arquivo ou parte dos registros ficou de fora. As linhas deles abaixo dizem o quê."
     },
@@ -3498,6 +3502,7 @@
     "totalProcessed": "Total processados",
     "totalSuccess": "Total com sucesso",
     "totalFailed": "Total com falha",
+    "totalNotSentAgain": "Não reenviados",
     "totalSkipped": "Total ignorados",
     "readCut": "A leitura da org de origem parou em {{cap}} registros, o limite: esta execução copiou uma parte deste objeto. Para copiar o restante, aumente sandforge.sync.maxRecordsPerObject (50.000 no máximo), ou leia-o em fatias com um filtro em CreatedDate, um intervalo por execução. Para copiar em vez disso uma amostra da origem que caiba no destino, use o Forge com a profundidade ALL e Registros por objeto em Uma amostra que caiba no destino.",
     "readCutAtMost": "A leitura da org de origem parou em {{cap}} registros, o máximo que uma execução mantém de um objeto: esta execução copiou uma parte dele. Para copiar o restante, leia-o em fatias com um filtro em CreatedDate, um intervalo por execução. Para copiar em vez disso uma amostra da origem que caiba no destino, use o Forge com a profundidade ALL e Registros por objeto em Uma amostra que caiba no destino.",

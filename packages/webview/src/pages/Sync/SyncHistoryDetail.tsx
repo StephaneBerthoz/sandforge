@@ -17,7 +17,7 @@ import { SyncRunRemoval, SyncRunVerify } from './syncRemovalParts';
 import { syncRunWroteRecords } from './syncRunWrote';
 import { SyncAlreadyCopiedLine } from './SyncWriteCheck';
 import { SyncEarlierCopiesNotice } from './SyncEarlierCopies';
-import { SyncObjectNotes, syncNotesOf, writtenOfObject } from './SyncOutcome';
+import { SyncObjectNotes, syncNotesOf, writtenOfObject, syncNotSentAgainOf } from './SyncOutcome';
 import { useSyncNoteText } from './syncNoteParts';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { ForgeCurrenciesResult } from '../Forge/ForgeCurrenciesResult';
@@ -35,6 +35,7 @@ import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { RewoundMark } from '../../components/ui/RewoundMark';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 import type { RewoundMark as RewoundMarkOf, SyncHistoryEntry } from '@sandforge/shared';
+import { syncRefusedForGood } from '@sandforge/shared';
 
 /** Map sync status to badge variant. */
 const statusVariant: Record<string, BadgeVariant> = {
@@ -155,7 +156,9 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
         <Card>
           <CardBody>
             <div className="text-center">
-              <div className="text-lg font-bold text-status-error">{result.totalFailed}</div>
+              <div className="text-lg font-bold text-status-error">
+                {result.totalFailed - syncNotSentAgainOf(result)}
+              </div>
               <div className="text-[10px] text-text-secondary">{t('syncParts.totalFailed')}</div>
             </div>
           </CardBody>
@@ -229,13 +232,18 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
                   {t('sync.history.successCount')}: {obj.success}
                 </span>
                 <span className="text-status-error">
-                  {t('sync.history.failedCount')}: {obj.failed}
+                  {t('sync.history.failedCount')}: {syncRefusedForGood(obj)}
                 </span>
                 {/* What the run linked rather than wrote is kept among the
                     result's skipped: counted linked, as the lines under it say. */}
                 <span>
                   {t('sync.history.skippedCount')}: {Math.max(0, obj.skipped - linkedOf(obj))}
                 </span>
+                {obj.notSentAgain && (
+                  <span>
+                    {t('syncParts.totalNotSentAgain')}: {obj.notSentAgain.records}
+                  </span>
+                )}
                 {linkedOf(obj) > 0 && (
                   <span>
                     {t('sync.history.linkedCount')}: {linkedOf(obj)}
@@ -324,8 +332,8 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
                     errors={obj.errors}
                     {...(obj.refusalsDropped
                       ? {
-                          recordsFailed: obj.failed,
-                          recordsListed: obj.failed - obj.refusalsDropped,
+                          recordsFailed: syncRefusedForGood(obj),
+                          recordsListed: syncRefusedForGood(obj) - obj.refusalsDropped,
                         }
                       : {})}
                     testIdPrefix="sync-history"

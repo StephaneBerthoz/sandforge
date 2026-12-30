@@ -490,6 +490,7 @@ function sumOfTurns(first: SyncObjectResult, then: SyncObjectResult): SyncObject
   const [a, b] = [first.writtenWithoutFields, then.writtenWithoutFields];
   const [locked, lockedThen] = [first.sentAgainForALock, then.sentAgainForALock];
   const [split, splitThen] = [first.upsertSplit, then.upsertSplit];
+  const [stopped, stoppedThen] = [first.notSentAgain, then.notSentAgain];
   return {
     ...first,
     ...then,
@@ -500,6 +501,9 @@ function sumOfTurns(first: SyncObjectResult, then: SyncObjectResult): SyncObject
     conflictCount: first.conflictCount + then.conflictCount,
     errors: joined(first.errors, then.errors),
     ...(dropped > 0 ? { refusalsDropped: dropped } : {}),
+    ...(stopped && stoppedThen
+      ? { notSentAgain: { ...stopped, records: stopped.records + stoppedThen.records } }
+      : {}),
     ...(lookups.length > 0 ? { lookupsLeftOut: lookups } : {}),
     ...(currencies.length > 0 ? { currenciesReplaced: currencies } : {}),
     ...(a && b

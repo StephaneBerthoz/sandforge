@@ -3356,6 +3356,8 @@
       "whoseNotKnown_other": "{{count}} Datensätze ohne {{fields}} geschrieben: Das Feld verweist auf einen anderen Datensatz, und die Ziel-Org hat nicht angegeben, ob das schon vor dem Lauf so war. So belassen, wie es ist: Der nächste Lauf setzt es.",
       "notReached_one": "{{count}} Datensatz ohne {{fields}} geschrieben: Der Lauf wurde angehalten, bevor es gesetzt wurde.",
       "notReached_other": "{{count}} Datensätze ohne {{fields}} geschrieben: Der Lauf wurde angehalten, bevor es gesetzt wurde.",
+      "notSentAgain_one": "{{count}} Datensatz nicht erneut gesendet: Die Ziel-Org hat ihn beim ersten Senden abgelehnt, und der Lauf wurde gestoppt, bevor er ihn ohne das Abgelehnte erneut gesendet hat. Starten Sie ihn erneut: Vorher ist nichts zu ändern.",
+      "notSentAgain_other": "{{count}} Datensätze nicht erneut gesendet: Die Ziel-Org hat sie beim ersten Senden abgelehnt, und der Lauf wurde gestoppt, bevor er sie ohne das Abgelehnte erneut gesendet hat. Starten Sie ihn erneut: Vorher ist nichts zu ändern.",
       "runAgain": {
         "sets": "Dieselbe Synchronisierung setzt es, wenn sie erneut gestartet wird.",
         "setsOnceSettled": "Dieselbe Synchronisierung setzt es, wenn sie erneut gestartet wird, sobald der Aufruf ohne Antwort geklärt ist. Bis dahin wird sie abgelehnt, und die Ablehnung sagt, was ihn klärt.",
@@ -3471,6 +3473,8 @@
       "leftOut": "Ausgelassen, wie vor dem Schreiben bestätigt: {{objects}}. Die Hinweise jedes Objekts sagen, warum.",
       "failed_one": "{{formatted}} Datensatz fehlgeschlagen.",
       "failed_other": "{{formatted}} Datensätze fehlgeschlagen.",
+      "notSentAgain_one": "{{formatted}} Datensatz wurde nicht erneut gesendet: Starten Sie den Lauf erneut, um ihn zu schreiben.",
+      "notSentAgain_other": "{{formatted}} Datensätze wurden nicht erneut gesendet: Starten Sie den Lauf erneut, um sie zu schreiben.",
       "short_one": "{{formatted}} Objekt ist im Ziel nicht vollständig: Eine Nachschlagebeziehung, ein Feld, eine Datei oder ein Teil seiner Datensätze wurde ausgelassen. Seine Zeilen unten sagen, was.",
       "short_other": "{{formatted}} Objekte sind im Ziel nicht vollständig: Eine Nachschlagebeziehung, ein Feld, eine Datei oder ein Teil ihrer Datensätze wurde ausgelassen. Ihre Zeilen unten sagen, was."
     },
@@ -3498,6 +3502,7 @@
     "totalProcessed": "Gesamt verarbeitet",
     "totalSuccess": "Gesamt erfolgreich",
     "totalFailed": "Gesamt fehlgeschlagen",
+    "totalNotSentAgain": "Nicht erneut gesendet",
     "totalSkipped": "Gesamt übersprungen",
     "readCut": "Das Lesen der Quell-Org endete bei {{cap}} Datensätzen, der Grenze: Dieser Lauf hat einen Teil dieses Objekts kopiert. Um den Rest zu kopieren, erhöhen Sie sandforge.sync.maxRecordsPerObject (höchstens 50.000) oder lesen Sie es in Abschnitten mit einem Filter auf CreatedDate, ein Bereich pro Lauf. Um stattdessen eine Stichprobe der Quelle zu kopieren, die in das Ziel passt, verwenden Sie Forge mit der Tiefe ALL und der Option „Datensätze pro Objekt“ auf „Eine Stichprobe, die in das Ziel passt“.",
     "readCutAtMost": "Das Lesen der Quell-Org endete bei {{cap}} Datensätzen, dem Höchsten, das ein Lauf von einem Objekt hält: Dieser Lauf hat einen Teil davon kopiert. Um den Rest zu kopieren, lesen Sie es in Abschnitten mit einem Filter auf CreatedDate, ein Bereich pro Lauf. Um stattdessen eine Stichprobe der Quelle zu kopieren, die in das Ziel passt, verwenden Sie Forge mit der Tiefe ALL und der Option „Datensätze pro Objekt“ auf „Eine Stichprobe, die in das Ziel passt“.",

@@ -620,7 +620,103 @@ describe('DataSync — a lookup the target does not have', () => {
       // Written again without its lookup, it says so.
       { id: '001AGAIN', success: true, errors: [], leftOut: [{ field: 'Key_Contact__c' }] },
       { id: '001KEPT', success: true, errors: [] },
-      crossRef,
+      { ...crossRef, notSentAgain: true },
+    ]);
+  });
+
+  it('counts a record the stop left before its second try apart from those refused for good', async () => {
+    // Stopped as its first call was out, the run said "6 failed" and advised
+    // to bring the owner into the org, when running it again was enough.
+    const noName = {
+      id: '',
+      success: false,
+      errors: ['REQUIRED_FIELD_MISSING: Required fields are missing: [Name]'],
+    };
+    const insert = vi
+      .fn()
+      .mockResolvedValueOnce([crossRef, noName, crossRef])
+      .mockRejectedValueOnce(new WriteCancelledError('Account'));
+    const sync = new DataSync(createDeps({ insert, describeTargetFields: describeWithLookup() }));
+
+    const stopped = (await sync
+      .sync(createConfig({ operation: 'insert', externalIdField: undefined }), [
+        { Name: 'Acme', Key_Contact__c: '003000000000042AAA' },
+        { Key_Contact__c: '003000000000044AAA' },
+        { Name: 'Initech', Key_Contact__c: '003000000000043AAA' },
+      ])
+      .catch((err: unknown) => err)) as WriteCancelledError;
+
+    expect(stopped).toBeInstanceOf(WriteCancelledError);
+    expect(stopped.written).toEqual([
+      { ...crossRef, notSentAgain: true },
+      noName,
+      { ...crossRef, notSentAgain: true },
+    ]);
+    expect(buildObjectResult('Account', 'insert', stopped.written)).toMatchObject({
+      processed: 3,
+      success: 0,
+      failed: 3,
+      errors: noName.errors,
+      notSentAgain: { records: 2, refusal: crossRef.errors[0] },
+    });
+  });
+
+  it('counts so those of a first write the stop cut between two of its calls', async () => {
+    const insert = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new WriteCancelledError('Account', [
+          { id: '001KEPT', success: true, errors: [] },
+          crossRef,
+        ]),
+      );
+    const sync = new DataSync(createDeps({ insert, describeTargetFields: describeWithLookup() }));
+
+    const stopped = (await sync
+      .sync(createConfig({ operation: 'insert', externalIdField: undefined }), [
+        { Name: 'Globex' },
+        { Name: 'Acme', Key_Contact__c: '003000000000042AAA' },
+        { Name: 'Never sent', Key_Contact__c: '003000000000043AAA' },
+      ])
+      .catch((err: unknown) => err)) as WriteCancelledError;
+
+    // Asked nothing more of the org.
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(stopped.written).toEqual([
+      { id: '001KEPT', success: true, errors: [] },
+      { ...crossRef, notSentAgain: true },
+    ]);
+  });
+
+  it('counts so a record sent again and refused for another field, that would have gone once more', async () => {
+    const byRule = (field: string) => ({
+      id: '',
+      success: false,
+      errors: [`FIELD_CUSTOM_VALIDATION_EXCEPTION: ${field} is not taken`],
+      errorDetails: [
+        {
+          statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+          message: `${field} is not taken`,
+          fields: [field],
+        },
+      ],
+    });
+    const insert = vi
+      .fn()
+      .mockResolvedValueOnce([crossRef, crossRef])
+      .mockRejectedValueOnce(new WriteCancelledError('Account', [byRule('Name')]));
+    const sync = new DataSync(createDeps({ insert, describeTargetFields: describeWithLookup() }));
+
+    const stopped = (await sync
+      .sync(createConfig({ operation: 'insert', externalIdField: undefined }), [
+        { Name: 'Acme', Key_Contact__c: '003000000000042AAA' },
+        { Name: 'Initech', Key_Contact__c: '003000000000043AAA' },
+      ])
+      .catch((err: unknown) => err)) as WriteCancelledError;
+
+    expect(stopped.written).toEqual([
+      { ...byRule('Name'), notSentAgain: true },
+      { ...crossRef, notSentAgain: true },
     ]);
   });
 

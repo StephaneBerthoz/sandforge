@@ -595,6 +595,7 @@ export {
   syncMatchKeyOf,
   syncMatchKeyRefusal,
 } from './utils/sync-match-key.js';
+export { syncNotSentAgainLine, syncRefusedForGood } from './utils/sync-not-sent-again.js';
 export { RUN_REACTION_MOST } from './utils/run-reaction.js';
 export { mayKeepEarlierAnonymization } from './utils/sync-conflicts.js';
 export { syncCutShort } from './utils/sync-cut-short.js';

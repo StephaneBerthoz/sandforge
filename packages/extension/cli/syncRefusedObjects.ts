@@ -5,7 +5,7 @@
  * keeps stderr showed a run that ended without a word of the records missing.
  */
 
-import type { SyncObjectResult } from '@sandforge/shared';
+import { syncNotSentAgainLine, type SyncObjectResult } from '@sandforge/shared';
 
 /** The lines of one object, which the command words for both modes. */
 export interface ObjectLines {
@@ -13,14 +13,18 @@ export interface ObjectLines {
   errors: (errors: readonly string[]) => string[];
 }
 
-/** Of `objects`, those with a refusal: a line of counts each, then why. */
+/** Of `objects`, those with a refusal, or records a stop left unsent: a line of counts each, then why. */
 export function refusedObjectLines(
   objects: readonly SyncObjectResult[],
   words: ObjectLines,
 ): string[] {
-  return objects.flatMap((object) =>
-    object.errors.length > 0
-      ? [`  ${words.counts(object)}`, ...words.errors(object.errors).map((line) => `      ${line}`)]
-      : [],
-  );
+  return objects.flatMap((object) => {
+    const why = [
+      ...(object.notSentAgain ? [syncNotSentAgainLine(object.notSentAgain)] : []),
+      ...words.errors(object.errors),
+    ];
+    return why.length > 0
+      ? [`  ${words.counts(object)}`, ...why.map((line) => `      ${line}`)]
+      : [];
+  });
 }
