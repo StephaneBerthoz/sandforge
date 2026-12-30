@@ -16472,6 +16472,22 @@
     "singleEmails": "cerca de {{number}} e-mails individuais, quando hoje restam {{left}} de {{max}}",
     "workflowEmails": "cerca de {{number}} e-mails de fluxo de trabalho, quando hoje restam {{left}} de {{max}}",
     "listed": "{{first}}; {{next}}",
+    "asApex": {
+      "notLoaded": "O Forge ainda não foi carregado nesta janela: peça de novo em alguns segundos.",
+      "underWay": "Uma classe de teste Apex já está sendo escrita nesta janela: peça de novo quando ela terminar e a caixa de salvamento for respondida. Nenhuma outra foi iniciada.",
+      "forgeRunning": "Uma execução do Forge está em andamento nesta janela: peça de novo quando ela terminar.",
+      "className": "{{file}} não nomeia nenhuma classe Apex: um nome começa com uma letra, contém letras, dígitos e sublinhados isolados, no máximo 40 caracteres, e não termina com sublinhado. Salve a classe com um nome assim.",
+      "fileThere": "{{file}} já existe: salve a classe com outro nome.",
+      "nothing": "O clone deste registro não cria nenhum registro: ele não foi lido, ou todos foram deixados de lado. Confira o ID do registro e se você pode vê-lo.",
+      "tooMany": "O registro e o que o clone leva com ele somam {{number}} registros, além dos {{max}} que uma classe de teste comporta. Leve menos: a profundidade Somente diretos, menos registros por objeto, ou um registro que tenha menos abaixo dele.",
+      "required": "{{names}} deve nomear um registro que a classe não cria: a org já o contém, e um teste não vê os registros da org. Parta desse registro, ou escolha a profundidade Profundo (5 níveis).",
+      "requiredNever": "{{names}} deve nomear um registro de {{objects}}, que nenhum clone cria, seja qual for a profundidade, e um teste não vê os da org. Parta de outro registro, como aquele a que ele pertence, ou escolha a profundidade Somente diretos se a escolhida for mais longe.",
+      "recordItself": "O clone não cria o próprio registro, e uma classe sem ele não serve para nada. Parta de um registro a que ele pertença.",
+      "recordItselfWhy": "O clone não cria o próprio registro ({{why}}), e uma classe sem ele não serve para nada. Parta de um registro a que ele pertença.",
+      "asRead": "O clone não anonimizou {{names}}, e a classe traria os dados pessoais da org como estão. Escolha uma profundidade menor para deixar de fora um registro relacionado, ou parta de um registro em que esse campo esteja vazio.",
+      "asReadAll": "O clone não anonimizou os registros, e a classe traria os dados pessoais da org como estão.",
+      "notWritten": "Nenhuma classe foi escrita."
+    },
     "notPlanned": {
       "title": "Nada foi planejado: parte da seleção não pode ser copiada como foi pedida.",
       "unknown": "A org de origem não mostra ao usuário nenhum objeto {{names}}: verifique o nome, ou dê a esse usuário a leitura dele.",
@@ -16523,6 +16539,12 @@
       "snapshotGone": "O que este ponto de verificação mantém de {{apiName}} não está mais nesta máquina.",
       "snapshotChanged": "O que este ponto de verificação mantém de {{apiName}} mudou nesta máquina desde que foi criado, ou está danificado: não serve para esse objeto.",
       "planCut": "O que foi lido para este retrocesso não está mais inteiro nesta máquina: faça a pré-visualização de novo.",
+      "timedOut": "A org não respondeu no tempo previsto ({{number}} ms). Tente de novo em instantes. Se algo estava sendo gravado, veja a org primeiro: o que foi enviado ainda pode ser concluído.",
+      "cliAnswer": "Não foi possível ler o que a Salesforce CLI respondeu: atualize-a (sf update) e tente de novo.",
+      "cliFailed": "A Salesforce CLI falhou sem resposta: {{why}}",
+      "consumerKey": "A chave do consumidor contém caracteres que a Salesforce CLI não aceita: copie-a de novo do aplicativo em Configuração.",
+      "cliSession": "O Salesforce abriu uma sessão que a Salesforce CLI não consegue guardar: conecte esta org de outra forma.",
+      "rewindJournal": "O que este retrocesso fez fica em um arquivo desta máquina que está faltando ou danificado: ele não pode mais ser desfeito daqui.",
       "checkpointFiles": "Um arquivo deste ponto de verificação não está nesta máquina, ou está danificado: crie outro ponto de verificação."
     },
     "runFailed": {

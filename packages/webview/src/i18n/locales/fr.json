@@ -16472,6 +16472,22 @@
     "singleEmails": "environ {{number}} e-mails individuels, quand il en reste {{left}} sur {{max}} aujourd'hui",
     "workflowEmails": "environ {{number}} e-mails de workflow, quand il en reste {{left}} sur {{max}} aujourd'hui",
     "listed": "{{first}} ; {{next}}",
+    "asApex": {
+      "notLoaded": "Forge n'est pas encore chargé dans cette fenêtre : redemandez dans quelques secondes.",
+      "underWay": "Une classe de test Apex est déjà en cours d'écriture dans cette fenêtre : redemandez quand elle sera terminée, sa boîte d'enregistrement fermée. Aucune autre n'a été lancée.",
+      "forgeRunning": "Une exécution Forge est en cours dans cette fenêtre : redemandez quand elle sera terminée.",
+      "className": "{{file}} ne nomme aucune classe Apex : un nom commence par une lettre, contient des lettres, des chiffres et des traits de soulignement isolés, 40 caractères au plus, et ne finit pas par un trait de soulignement. Enregistrez la classe sous un tel nom.",
+      "fileThere": "{{file}} existe déjà : enregistrez la classe sous un autre nom.",
+      "nothing": "Le clone de cet enregistrement ne crée aucun enregistrement : il n'a pas été lu, ou tous ont été laissés de côté. Vérifiez l'ID d'enregistrement, et que vous pouvez le voir.",
+      "tooMany": "L'enregistrement et ce que le clone prend avec lui font {{number}} enregistrements, au-delà des {{max}} qu'une classe de test contient. Prenez-en moins : la profondeur Direct uniquement, moins d'enregistrements par objet, ou un enregistrement qui en a moins sous lui.",
+      "required": "{{names}} : la valeur doit désigner un enregistrement que la classe ne crée pas. L'org le contient déjà, et un test ne voit pas les enregistrements de l'org. Partez plutôt de cet enregistrement, ou choisissez la profondeur Profond (5 niveaux).",
+      "requiredNever": "{{names}} : la valeur doit désigner un enregistrement de {{objects}}, qu'aucun clone ne crée, quelle que soit sa profondeur, et un test ne voit pas ceux de l'org. Partez d'un autre enregistrement, comme celui auquel il appartient, ou choisissez la profondeur Direct uniquement si celle choisie va plus loin.",
+      "recordItself": "Le clone ne crée pas l'enregistrement lui-même, et une classe sans lui ne sert à rien. Partez plutôt d'un enregistrement auquel il appartient.",
+      "recordItselfWhy": "Le clone ne crée pas l'enregistrement lui-même ({{why}}), et une classe sans lui ne sert à rien. Partez plutôt d'un enregistrement auquel il appartient.",
+      "asRead": "Le clone n'a pas anonymisé {{names}}, et la classe porterait les données personnelles de l'org telles quelles. Choisissez une profondeur moindre pour laisser de côté un enregistrement lié, ou partez d'un enregistrement où ce champ est vide.",
+      "asReadAll": "Le clone n'a pas anonymisé les enregistrements, et la classe porterait les données personnelles de l'org telles quelles.",
+      "notWritten": "Aucune classe n'a été écrite."
+    },
     "notPlanned": {
       "title": "Rien n'a été planifié : une partie de la sélection ne peut pas être copiée telle quelle.",
       "unknown": "L'org source ne montre à son utilisateur aucun objet {{names}} : vérifiez le nom, ou donnez à cet utilisateur la lecture de cet objet.",
@@ -16523,6 +16539,12 @@
       "snapshotGone": "Ce que ce point de contrôle garde de {{apiName}} n'est plus sur cette machine.",
       "snapshotChanged": "Ce que ce point de contrôle garde de {{apiName}} a changé sur cette machine depuis sa création, ou est abîmé : il ne peut pas servir pour cet objet.",
       "planCut": "Ce qui a été lu pour ce retour arrière n'est plus entier sur cette machine : refaites l'aperçu.",
+      "timedOut": "L'org n'a pas répondu dans le délai prévu ({{number}} ms). Réessayez dans un instant. Si une écriture était en cours, regardez d'abord l'org : ce qui a été envoyé peut encore aboutir.",
+      "cliAnswer": "Ce que la Salesforce CLI a répondu n'a pas pu être lu : mettez-la à jour (sf update), puis réessayez.",
+      "cliFailed": "La Salesforce CLI a échoué sans réponse : {{why}}",
+      "consumerKey": "La clé consommateur contient des caractères que la Salesforce CLI n'accepte pas : copiez-la à nouveau depuis l'application dans Configuration.",
+      "cliSession": "Salesforce a ouvert une session que la Salesforce CLI ne peut pas garder : connectez cette org autrement.",
+      "rewindJournal": "Ce que ce retour arrière a fait est gardé dans un fichier de cette machine qui manque ou est abîmé : il ne peut plus être annulé d'ici.",
       "checkpointFiles": "Un fichier de ce point de contrôle manque sur cette machine, ou est abîmé : créez un autre point de contrôle."
     },
     "runFailed": {

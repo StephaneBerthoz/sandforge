@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { BaseMessage, SalesforceOrg } from '@sandforge/shared';
 import i18n from '../../i18n';
 import de from '../../i18n/locales/de.json';
@@ -184,6 +184,33 @@ describe('ForgeRecordAsApex', () => {
     fireEvent.click(button());
     expect(screen.queryByRole('alert')).toBeNull();
     expect(sent()).toHaveLength(2);
+  });
+
+  it('says why no class was written in the interface language', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(draw());
+      fireEvent.click(button());
+      answer('forge:record-as-apex:error', {
+        code: 'APEX_NOT_ANONYMIZED',
+        message:
+          'The clone did not anonymize Contact.Email, and the class would hold the personal data ' +
+          'of the org as read. Choose a smaller depth to leave a related record out, or start ' +
+          'from a record that leaves the field empty. No class was written.',
+      });
+      await waitFor(() =>
+        expect(screen.getByTestId('forge-as-apex-error').textContent).toBe(
+          "Le clone n'a pas anonymisé Contact.Email, et la classe porterait les données " +
+            "personnelles de l'org telles quelles. Choisissez une profondeur moindre pour laisser " +
+            "de côté un enregistrement lié, ou partez d'un enregistrement où ce champ est vide. " +
+            "Aucune classe n'a été écrite.",
+        ),
+      );
+    } finally {
+      cleanup();
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('says nothing of another record once the field holds a new one', () => {

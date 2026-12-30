@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { refusalWords } from './refusal-words';
-import { NOT_PLANNED, NOT_READ } from './unread-refusals';
+import { NO_APEX_CLASS, NOT_PLANNED, NOT_READ } from './unread-refusals';
 
 describe('what stopped a request before it wrote', () => {
   it('says a selection nothing was planned of sentence by sentence, each object with its reason', () => {
@@ -74,6 +74,32 @@ describe('what stopped a request before it wrote', () => {
     ]);
   });
 
+  it('says of a record why no Apex test class was made of it, one sentence after another', () => {
+    expect(
+      refusalWords(
+        'Case.AccountId, Case.ContactId must name a record, and the one they name is not created ' +
+          "by the class: the org already holds it, and a test does not see the org's records. " +
+          'Start from that record instead, or choose the depth Deep. Event.CalendarId must name ' +
+          'a record of Calendar, which no clone creates, whatever its depth, and a test does not ' +
+          "see the org's own. Start from another record, such as the one it belongs to, or choose " +
+          'the depth Direct when the one set is deeper. No class was written.',
+      ),
+    ).toEqual([
+      { key: 'refusals.asApex.required', params: { names: 'Case.AccountId, Case.ContactId' } },
+      {
+        key: 'refusals.asApex.requiredNever',
+        params: { names: 'Event.CalendarId', objects: 'Calendar' },
+      },
+      { key: 'refusals.asApex.notWritten', params: {} },
+    ]);
+  });
+
+  it('never repeats the name the extension gives a request that ran out of time', () => {
+    expect(refusalWords('Operation "forge:undo-beside" timed out after 60000ms')).toEqual([
+      { key: 'refusals.notRead.timedOut', params: { number: '60000' } },
+    ]);
+  });
+
   it('reads no sentence of the org’s as one of these', () => {
     for (const text of [
       'INVALID_FIELD: No such column Foo__c on entity Account',
@@ -81,9 +107,11 @@ describe('what stopped a request before it wrote', () => {
       'The read of the file failed.',
     ]) {
       expect(refusalWords(text) ?? []).not.toContainEqual(
-        expect.objectContaining({ key: expect.stringMatching(/^refusals\.not(?:Read|Planned)\./) }),
+        expect.objectContaining({
+          key: expect.stringMatching(/^refusals\.(?:notRead|notPlanned|asApex)\./),
+        }),
       );
     }
-    expect(NOT_PLANNED.length + NOT_READ.length).toBeGreaterThan(50);
+    expect(NOT_PLANNED.length + NOT_READ.length + NO_APEX_CLASS.length).toBeGreaterThan(50);
   });
 });

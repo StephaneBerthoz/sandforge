@@ -16472,6 +16472,22 @@
     "singleEmails": "about {{number}} single emails, where {{left}} of {{max}} are left today",
     "workflowEmails": "about {{number}} workflow emails, where {{left}} of {{max}} are left today",
     "listed": "{{first}}; {{next}}",
+    "asApex": {
+      "notLoaded": "Forge is not loaded in this window yet: ask again in a few seconds.",
+      "underWay": "An Apex test class is already being written in this window: ask again once it has ended, its save dialog answered. No other was started.",
+      "forgeRunning": "A Forge run is under way in this window: ask again once it has ended.",
+      "className": "{{file}} names no Apex class: a name starts with a letter, holds letters, digits and single underscores, 40 characters at most, and does not end with an underscore. Save the class under such a name.",
+      "fileThere": "{{file}} is there already: save the class under another name.",
+      "nothing": "The clone of this record creates no record: the record was not read, or every record was held back. Check the Record ID and that you can see it.",
+      "tooMany": "The record and what the clone takes with it make {{number}} records, past the {{max}} a test class holds. Take fewer: the depth Direct only, a smaller number of records per object, or a record with less under it.",
+      "required": "{{names}} must name a record the class does not create: the org already holds it, and a test does not see the org's records. Start from that record instead, or choose the depth Deep (5 levels).",
+      "requiredNever": "{{names}} must name a record of {{objects}}, which no clone creates, whatever its depth, and a test does not see the org's own. Start from another record, such as the one it belongs to, or choose the depth Direct only when the one set is deeper.",
+      "recordItself": "The clone does not create the record itself, and a class without it is of no use. Start from a record it belongs to instead.",
+      "recordItselfWhy": "The clone does not create the record itself ({{why}}), and a class without it is of no use. Start from a record it belongs to instead.",
+      "asRead": "The clone did not anonymize {{names}}, and the class would hold the personal data of the org as read. Choose a smaller depth to leave a related record out, or start from a record that leaves the field empty.",
+      "asReadAll": "The clone did not anonymize the records, and the class would hold the personal data of the org as read.",
+      "notWritten": "No class was written."
+    },
     "notPlanned": {
       "title": "Nothing was planned: part of the selection cannot be copied as asked.",
       "unknown": "The source org shows its user no object {{names}}: check the name, or give that user Read on it.",
@@ -16523,6 +16539,12 @@
       "snapshotGone": "What this checkpoint keeps of {{apiName}} is not on this machine any more.",
       "snapshotChanged": "What this checkpoint keeps of {{apiName}} changed on this machine since it was taken, or is damaged: it cannot be used for that object.",
       "planCut": "What was read for this rewind is not whole on this machine any more: preview it again.",
+      "timedOut": "The org did not answer in the time this is given ({{number}} ms). Try again in a moment. If something was being written, look at the org first: what was sent may still go through.",
+      "cliAnswer": "What the Salesforce CLI answered could not be read: update it (sf update), then try again.",
+      "cliFailed": "The Salesforce CLI failed without an answer: {{why}}",
+      "consumerKey": "The consumer key holds characters the Salesforce CLI does not accept: copy it again from the app in Setup.",
+      "cliSession": "Salesforce opened a session the Salesforce CLI cannot keep: connect this org another way.",
+      "rewindJournal": "What this rewind did is kept in a file of this machine that is missing or damaged: it can no longer be undone from here.",
       "checkpointFiles": "A file of this checkpoint is missing from this machine, or damaged: take another checkpoint."
     },
     "runFailed": {

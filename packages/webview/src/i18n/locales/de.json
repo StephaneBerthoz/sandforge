@@ -16472,6 +16472,22 @@
     "singleEmails": "etwa {{number}} Einzel-E-Mails, wo heute noch {{left}} von {{max}} frei sind",
     "workflowEmails": "etwa {{number}} Workflow-E-Mails, wo heute noch {{left}} von {{max}} frei sind",
     "listed": "{{first}}; {{next}}",
+    "asApex": {
+      "notLoaded": "Forge ist in diesem Fenster noch nicht geladen: Versuchen Sie es in einigen Sekunden erneut.",
+      "underWay": "In diesem Fenster wird bereits eine Apex-Testklasse geschrieben: Versuchen Sie es erneut, sobald sie fertig und ihr Speicherdialog beantwortet ist. Eine weitere wurde nicht gestartet.",
+      "forgeRunning": "In diesem Fenster läuft ein Forge-Lauf: Versuchen Sie es erneut, sobald er beendet ist.",
+      "className": "{{file}} benennt keine Apex-Klasse: Ein Name beginnt mit einem Buchstaben, enthält Buchstaben, Ziffern und einzelne Unterstriche, höchstens 40 Zeichen, und endet nicht mit einem Unterstrich. Speichern Sie die Klasse unter einem solchen Namen.",
+      "fileThere": "{{file}} ist bereits vorhanden: Speichern Sie die Klasse unter einem anderen Namen.",
+      "nothing": "Der Klon dieses Datensatzes legt keinen Datensatz an: Er wurde nicht gelesen, oder alle wurden zurückgehalten. Prüfen Sie die Datensatz-ID und ob Sie ihn sehen können.",
+      "tooMany": "Der Datensatz und was der Klon mitnimmt ergeben {{number}} Datensätze, mehr als die {{max}}, die eine Testklasse fasst. Nehmen Sie weniger: die Tiefe Nur direkt, weniger Datensätze je Objekt oder einen Datensatz mit weniger darunter.",
+      "required": "{{names}} muss einen Datensatz nennen, den die Klasse nicht anlegt: Die Org enthält ihn bereits, und ein Test sieht die Datensätze der Org nicht. Gehen Sie stattdessen von diesem Datensatz aus, oder wählen Sie die Tiefe Tief (5 Ebenen).",
+      "requiredNever": "{{names}} muss einen Datensatz von {{objects}} nennen, den kein Klon anlegt, gleich in welcher Tiefe, und ein Test sieht die der Org nicht. Gehen Sie von einem anderen Datensatz aus, etwa dem, zu dem er gehört, oder wählen Sie die Tiefe Nur direkt, wenn die gewählte tiefer reicht.",
+      "recordItself": "Der Klon legt den Datensatz selbst nicht an, und eine Klasse ohne ihn nützt nichts. Gehen Sie stattdessen von einem Datensatz aus, zu dem er gehört.",
+      "recordItselfWhy": "Der Klon legt den Datensatz selbst nicht an ({{why}}), und eine Klasse ohne ihn nützt nichts. Gehen Sie stattdessen von einem Datensatz aus, zu dem er gehört.",
+      "asRead": "Der Klon hat {{names}} nicht anonymisiert, und die Klasse enthielte die personenbezogenen Daten der Org unverändert. Wählen Sie eine geringere Tiefe, um einen verknüpften Datensatz wegzulassen, oder gehen Sie von einem Datensatz aus, bei dem dieses Feld leer ist.",
+      "asReadAll": "Der Klon hat die Datensätze nicht anonymisiert, und die Klasse enthielte die personenbezogenen Daten der Org unverändert.",
+      "notWritten": "Es wurde keine Klasse geschrieben."
+    },
     "notPlanned": {
       "title": "Es wurde nichts geplant: Ein Teil der Auswahl kann nicht so kopiert werden.",
       "unknown": "Die Quell-Org zeigt ihrem Benutzer kein Objekt {{names}}: Prüfen Sie den Namen, oder geben Sie diesem Benutzer Lesezugriff darauf.",
@@ -16523,6 +16539,12 @@
       "snapshotGone": "Was dieser Prüfpunkt von {{apiName}} aufbewahrt, ist nicht mehr auf diesem Rechner.",
       "snapshotChanged": "Was dieser Prüfpunkt von {{apiName}} aufbewahrt, hat sich auf diesem Rechner seit seiner Erstellung geändert oder ist beschädigt: Für dieses Objekt ist er nicht verwendbar.",
       "planCut": "Was für dieses Zurücksetzen gelesen wurde, ist auf diesem Rechner nicht mehr vollständig: Rufen Sie die Vorschau erneut auf.",
+      "timedOut": "Die Org hat in der vorgesehenen Zeit ({{number}} ms) nicht geantwortet. Versuchen Sie es gleich noch einmal. Wurde gerade geschrieben, sehen Sie zuerst in der Org nach: Gesendetes kann noch durchgehen.",
+      "cliAnswer": "Die Antwort der Salesforce CLI ließ sich nicht lesen: Aktualisieren Sie sie (sf update), und versuchen Sie es erneut.",
+      "cliFailed": "Die Salesforce CLI ist ohne Antwort fehlgeschlagen: {{why}}",
+      "consumerKey": "Der Consumer Key enthält Zeichen, die die Salesforce CLI nicht annimmt: Kopieren Sie ihn erneut aus der App in Setup.",
+      "cliSession": "Salesforce hat eine Sitzung geöffnet, die die Salesforce CLI nicht aufbewahren kann: Verbinden Sie diese Org auf einem anderen Weg.",
+      "rewindJournal": "Was dieses Zurücksetzen getan hat, steht in einer Datei auf diesem Rechner, die fehlt oder beschädigt ist: Es lässt sich von hier aus nicht mehr rückgängig machen.",
       "checkpointFiles": "Eine Datei dieses Prüfpunkts fehlt auf diesem Rechner oder ist beschädigt: Erstellen Sie einen anderen Prüfpunkt."
     },
     "runFailed": {

@@ -1,8 +1,9 @@
 /**
  * What stopped a request before it wrote: a selection Autopilot can plan
  * nothing of, an answer of the org that could not be read whole, a file of
- * this machine that is not as it was written. Each stands with no code beside
- * it, and is one of the refusals `refusal-words.ts` reads.
+ * this machine that is not as it was written, a record no Apex test class can be
+ * made of. A page has no words of its own for their codes, where they have
+ * one: each is one of the refusals `refusal-words.ts` reads.
  */
 import { wording, type Wording } from './wordings.js';
 
@@ -37,6 +38,64 @@ export const NOT_PLANNED: readonly Wording[] = [
     'Or leave the object out of the selection, then start again.',
   ),
   wording('refusals.notPlanned.leaveOut', 'Leave it out of the selection, then start again.'),
+];
+
+/** Why no Apex test class was made of a record, and what makes one. */
+export const NO_APEX_CLASS: readonly Wording[] = [
+  wording(
+    'refusals.asApex.notLoaded',
+    'Forge is not loaded in this window yet: ask again in a few seconds.',
+  ),
+  wording(
+    'refusals.asApex.underWay',
+    'An Apex test class is already being written in this window: ask again once it has ended, its save dialog answered. No other was started.',
+  ),
+  wording(
+    'refusals.asApex.forgeRunning',
+    'A Forge run is under way in this window: ask again once it has ended.',
+  ),
+  wording(
+    'refusals.asApex.className',
+    '{{file}} names no Apex class: a letter first, then letters, digits and single underscores, 40 at most, no underscore last. Save it under such a name.',
+  ),
+  wording(
+    'refusals.asApex.fileThere',
+    '{{file}} is there already: save the class under another name.',
+  ),
+  wording('refusals.asApex.fileThere', '{{file}} is there already.'),
+  wording(
+    'refusals.asApex.nothing',
+    'The clone of this record creates no record: the record was not read, or every record was held back. Check the Record ID and that you can see it.',
+  ),
+  wording(
+    'refusals.asApex.tooMany',
+    'The record and what the clone takes with it make {{number}} records, past the {{max}} a test class holds. Take fewer: the depth Direct only, a smaller number of records per object, or a record with less under it.',
+  ),
+  wording(
+    'refusals.asApex.required',
+    "{{names}} must name a record, and the one [it names|they name] is not created by the class: the org already holds it, and a test does not see the org's records. Start from that record instead, or choose the depth Deep.",
+  ),
+  wording(
+    'refusals.asApex.requiredNever',
+    "{{names}} must name a record of {{objects}}, which no clone creates, whatever its depth, and a test does not see the org's own. Start from another record, such as the one it belongs to, or choose the depth Direct when the one set is deeper.",
+  ),
+  wording(
+    'refusals.asApex.recordItself',
+    'The clone does not create the record itself, and a class without it is of no use. Start from a record it belongs to instead.',
+  ),
+  wording(
+    'refusals.asApex.recordItselfWhy',
+    'The clone does not create the record itself ({{why}}), and a class without it is of no use. Start from a record it belongs to instead.',
+  ),
+  wording(
+    'refusals.asApex.asReadAll',
+    'The clone did not anonymize the records, and the class would hold the personal data of the org as read.',
+  ),
+  wording(
+    'refusals.asApex.asRead',
+    'The clone did not anonymize {{names}}, and the class would hold the personal data of the org as read. Choose a smaller depth to leave a related record out, or start from a record that leaves the field empty.',
+  ),
+  wording('refusals.asApex.notWritten', 'No class was written.'),
 ];
 
 /** What the org, or this machine, did not give back whole. */
@@ -193,6 +252,28 @@ export const NOT_READ: readonly Wording[] = [
   wording(
     'refusals.notRead.planCut',
     "The fresh diff's reads do not hold every record its classes name to delete.",
+  ),
+  wording('refusals.notRead.rewindJournal', 'The rewind’s journal {{_}}'),
+  wording('refusals.notRead.rewindJournal', 'No journal of this rewind is kept.'),
+  // The time a request is given, and the Salesforce CLI.
+  wording('refusals.notRead.timedOut', 'Operation "{{_}}" timed out after {{number}}ms'),
+  wording('refusals.notRead.cliFailed', 'SF CLI failed with no output: {{why}}'),
+  wording('refusals.notRead.cliAnswer', 'No JSON found in output ({{_}} chars): {{_}}'),
+  wording(
+    'refusals.notRead.cliAnswer',
+    'Failed to parse SF CLI JSON: {{_}}. Output starts with: {{_}}',
+  ),
+  wording(
+    'refusals.notRead.cliAnswer',
+    'Failed to parse "{{_}}" output: no JSON found. Ensure Salesforce CLI (sf) is installed and the org is authenticated.',
+  ),
+  wording(
+    'refusals.notRead.consumerKey',
+    'The consumer key holds characters the Salesforce CLI does not accept.',
+  ),
+  wording(
+    'refusals.notRead.cliSession',
+    'Salesforce issued a refresh token the Salesforce CLI cannot store (unexpected characters).',
   ),
   // Any other of its files: last, for it holds whatever follows.
   wording('refusals.notRead.checkpointFiles', 'The checkpoint’s {{_}}'),

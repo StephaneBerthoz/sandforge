@@ -169,6 +169,7 @@ const MORE_THAN_ONE: Record<string, readonly string[]> = {
     'refusals.apiPast',
     'refusals.apiPastParts',
     'refusals.apiReadsPast',
+    'refusals.asApex.tooMany',
     'refusals.leftOutMany',
     'refusals.notRead.cutShort',
     'refusals.notRead.cutShortAny',

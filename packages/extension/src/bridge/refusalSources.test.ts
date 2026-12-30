@@ -17,6 +17,7 @@ const SRC = join(__dirname, '..');
 const SOURCES: readonly string[] = [
   'bridge/handlers/AutopilotHandler.ts',
   'bridge/handlers/CompareHandler.ts',
+  'bridge/handlers/ForgeAsApexHandler.ts',
   'bridge/handlers/ForgeHandler.ts',
   'bridge/handlers/FrozenDatasetHandler.ts',
   'bridge/handlers/MigrationHandler.ts',
@@ -34,6 +35,7 @@ const SOURCES: readonly string[] = [
   'core/connection/OrgRegistry.ts',
   'core/connection/whoAnswered.ts',
   'core/engine/BulkApiExecutor.ts',
+  'core/engine/TimeoutManager.ts',
   'core/engine/ingestJobRead.ts',
   'core/engine/jsforceBulk.ts',
   'core/precheck/orgKindLive.ts',
@@ -48,6 +50,7 @@ const SOURCES: readonly string[] = [
   'modules/checkpoint/orgStreams.ts',
   'modules/checkpoint/previewCheckpoint.ts',
   'modules/checkpoint/relationsOutside.ts',
+  'modules/checkpoint/rewindJournal.ts',
   'modules/checkpoint/rewindDiff.ts',
   'modules/checkpoint/rewindOrg.ts',
   'modules/checkpoint/rewindPlan.ts',
@@ -60,6 +63,9 @@ const SOURCES: readonly string[] = [
   'modules/forge/GraphDiscoveryService.ts',
   'modules/forge/ScopedSoqlBuilder.ts',
   'modules/forge/WholeOrgDiscovery.ts',
+  'modules/forge/apexFixture/apexFiles.ts',
+  'modules/forge/apexFixture/apexTestClass.ts',
+  'modules/forge/apexFixture/recordAsApex.ts',
   'modules/forge/duplicateRecordSets.ts',
   'modules/forge/fileTransfer.ts',
   'modules/forge/movedDates.ts',
@@ -152,6 +158,11 @@ const NOT_WORDED: Readonly<Record<string, string>> = {
   '□ row □ names a record the run creates that its call does not hold': NEVER_MET,
   'Invalid token name □': NEVER_MET,
   'Unresolved placeholder(s) after render: □': NEVER_MET,
+  'A rewind’s journal is written under its org’s lock.': NEVER_MET,
+  'Each record that comes back with a parent is named beside that parent.': NEVER_MET,
+  'No removal was named to the journal before it.': NEVER_MET,
+  'Not a rewind to journal: □': NEVER_MET,
+  'These records are not of the plan the journal names: none was sent.': NEVER_MET,
   'A chunk of the snapshot reads □ records at most; □ were asked.': NEVER_MET,
   'A rewind acts on the preview it names: the one given is another.': NEVER_MET,
   "A rewind's plan is written to a folder of its own: □ is not empty.": NEVER_MET,
@@ -238,17 +249,37 @@ const NOT_WORDED: Readonly<Record<string, string>> = {
   'READ_CUT_SHORT: □ reached its bound of □ rows with more left in the org, and stopped rather than go on with part of them. Filter what it reads, or split it into smaller reads.':
     IN_PARTS,
   'The snapshot was read from □, not from □: it is not kept.': IN_PARTS,
+  'The clone does not create the record itself□, and a class without it is of no use. Start from a record it belongs to instead. No class was written.':
+    IN_PARTS,
+  '□ No class was written.': IN_PARTS,
+  '□, and the class would hold the personal data of the org as read. □No class was written.':
+    IN_PARTS,
   '□ was not changed: other commands kept writing it for □ s□. Run the command again once they end; if none runs, delete □ first.':
     IN_PARTS,
 };
 
+/** Whether an object is the refusal a caller throws, `{ ok: false, … }`. */
+const answersNo = (object: ts.Node): boolean =>
+  ts.isObjectLiteralExpression(object) &&
+  object.properties.some(
+    (property) =>
+      ts.isPropertyAssignment(property) &&
+      property.name.getText() === 'ok' &&
+      property.initializer.kind === ts.SyntaxKind.FalseKeyword,
+  );
+
 /** What a node says when it throws or sends an error, or nothing: after its code, where it has one. */
 function thrownBy(node: ts.Node): ts.Expression | undefined {
+  if (ts.isPropertyAssignment(node) && node.name.getText() === 'message') {
+    return answersNo(node.parent) ? node.initializer : undefined;
+  }
   const thrown =
-    (ts.isNewExpression(node) && /Error$/.test(node.expression.getText())) ||
+    (ts.isNewExpression(node) && /(?:Error|^Refused)$/.test(node.expression.getText())) ||
     (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.SuperKeyword);
   if (!thrown) return undefined;
-  const coded = ts.isNewExpression(node) && node.expression.getText() === 'CheckpointStoreError';
+  const coded =
+    ts.isNewExpression(node) &&
+    /^(?:CheckpointStoreError|Refused)$/.test(node.expression.getText());
   return node.arguments?.[coded ? 1 : 0];
 }
 
@@ -359,6 +390,19 @@ describe('what a module refuses', () => {
     'The snapshot was read from another org (00D000000000001AAA), not from Atlas: it is not kept.',
   ])('is worded in each of its forms: %s', (said) => {
     expect(refusalWords(said)).toHaveLength(1);
+  });
+
+  it.each([
+    'The clone does not create the record itself, and a class without it is of no use. Start from a record it belongs to instead. No class was written.',
+    'The clone does not create the record itself (REQUIRED_FIELD_MISSING: Name. Fill it in), and a class without it is of no use. Start from a record it belongs to instead. No class was written.',
+    'The clone did not anonymize the records, and the class would hold the personal data of the org as read. No class was written.',
+    'The clone did not anonymize Contact.Email, Lead.Phone, and the class would hold the personal data of the org as read. Choose a smaller depth to leave a related record out, or start from a record that leaves the field empty. No class was written.',
+    "Case.AccountId must name a record, and the one it names is not created by the class: the org already holds it, and a test does not see the org's records. Start from that record instead, or choose the depth Deep. No class was written.",
+    "Event.CalendarId must name a record of Calendar, which no clone creates, whatever its depth, and a test does not see the org's own. Start from another record, such as the one it belongs to, or choose the depth Direct when the one set is deeper. No class was written.",
+  ])('is worded, and says after it that no class was written: %s', (said) => {
+    const words = refusalWords(said)?.map(({ key }) => key);
+    expect(words).toHaveLength(2);
+    expect(words?.at(-1)).toBe('refusals.asApex.notWritten');
   });
 
   it('is worded when what a run asks to mute could not be', () => {
