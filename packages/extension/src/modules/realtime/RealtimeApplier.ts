@@ -668,7 +668,7 @@ export class RealtimeApplier {
         const since = outcome.success ? undefined : sent.editedAt(targetId);
         if (since !== undefined) {
           const targetLastModified = new Date(since).toISOString();
-          return this.editedSinceShown({ targetId, targetValues: {}, targetLastModified });
+          return this.editedSinceShown(change, { targetId, targetValues: {}, targetLastModified });
         }
         return outcome.success
           ? {
@@ -703,7 +703,7 @@ export class RealtimeApplier {
       const since = late.of(decided)?.held;
       if (since) {
         const shown = Object.keys(change.targetValues).filter((field) => field in since);
-        return this.editedSinceShown({
+        return this.editedSinceShown(change, {
           targetId: String(since['Id']),
           targetValues: Object.fromEntries(shown.map((field) => [field, since[field] ?? null])),
           targetLastModified: editedAt(since),
@@ -752,12 +752,16 @@ export class RealtimeApplier {
     }
   }
 
-  /** A decision that wrote nothing over an edit made since the page showed the record, and what it holds now. */
-  private editedSinceShown(now: NonNullable<Resolution['now']>): Resolution {
+  /**
+   * A decision that wrote nothing over an edit made since the page showed the
+   * record, and what it holds now: of one to delete, its date alone.
+   */
+  private editedSinceShown({ kind }: HeldChange, now: NonNullable<Resolution['now']>): Resolution {
+    const { editedSinceShown, editedSinceDeletionShown } = SESSION_TEXTS;
     return {
       success: false,
       resolvedValues: {},
-      error: this.say(SESSION_TEXTS.editedSinceShown),
+      error: this.say(kind === 'delete' ? editedSinceDeletionShown : editedSinceShown),
       now,
     };
   }

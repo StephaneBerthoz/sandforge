@@ -103,6 +103,9 @@ export const SESSION_TEXTS = {
   editedSinceShown:
     'Someone edited the record in the target after the change was shown for a decision, so nothing ' +
     'was written. Conflicts shows what the record holds now: decide again.',
+  editedSinceDeletionShown:
+    'Someone edited the record in the target after its deletion was shown for a decision, so ' +
+    'nothing was deleted. Open the record in the target, then decide again.',
   deletionDecidedWhole:
     'A deletion is decided whole: delete the record in the target, or keep it there.',
 

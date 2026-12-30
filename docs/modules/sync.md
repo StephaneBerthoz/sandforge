@@ -534,11 +534,13 @@ Before execution, the Review step shows:
   and the change says why.
 - **A held change edited again** -- A decision is taken on what Conflicts shows.
   When someone gives a field it writes another value in the target before it is
-  written, or edits a record to be deleted, the decision writes nothing, a
-  notification says so, and the change is shown again with what the record holds
-  now, to be decided again. When several changes of one record are held, each is
-  decided on the record as the decision before left it: whatever the order, or
-  all at once, the newest of the values written stays.
+  written, the decision writes nothing, a notification says so, and the change is
+  shown again with what the record holds now, to be decided again. When someone
+  edits a record to be deleted, the decision deletes nothing, and the deletion is
+  shown again with the date of that edit: open the record in the target to see
+  what it holds. When several changes of one record are held, each is decided on
+  the record as the decision before left it: whatever the order, or all at once,
+  the newest of the values written stays.
 - **A change that comes twice, late or after a stop** -- The org sends the changes
   of a record in their order. One it sends again is written again with the same
   values, unless someone edited the record since: the strategy then decides, as

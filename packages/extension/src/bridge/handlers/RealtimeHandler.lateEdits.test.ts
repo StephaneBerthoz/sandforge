@@ -763,7 +763,10 @@ describe('RealtimeHandler: what someone types between the reading of a record an
 
       expect(await answer).toMatchObject({
         success: false,
-        error: expect.stringMatching(/^Someone edited the record in the target after the change/),
+        // Conflicts shows no value of a record to delete: only its date moves there.
+        error:
+          'Someone edited the record in the target after its deletion was shown for a decision, ' +
+          'so nothing was deleted. Open the record in the target, then decide again.',
       });
       expect(session.target.held(TARGET_LEAD)).toMatchObject({ Phone: '0888' });
       expect(session.said('realtime:conflict').at(-1)).toMatchObject({

@@ -2457,7 +2457,7 @@
     "realtime": {
       "title": "Echtzeit-Sync",
       "conflictsTitle": "Konflikte",
-      "conflictsHint": "Die Änderungen, die die Echtzeit-Replikation zur Entscheidung zurückgehalten hat, Feld für Feld. Bearbeitet jemand eines dieser Felder oder einen zu löschenden Datensatz im Ziel, bevor Ihre Entscheidung geschrieben ist, schreibt sie nichts, und die Änderung erscheint hier erneut mit dem, was der Datensatz jetzt enthält. Ein Sync-Lauf entscheidet, was er vorfindet, nach der Wahl auf seinem ersten Schritt, und hält hier nichts zurück.",
+      "conflictsHint": "Die Änderungen, die die Echtzeit-Replikation zur Entscheidung zurückgehalten hat, Feld für Feld. Bearbeitet jemand eines dieser Felder im Ziel, bevor Ihre Entscheidung geschrieben ist, schreibt sie nichts, und die Änderung erscheint hier erneut mit dem, was der Datensatz jetzt enthält. Bearbeitet jemand einen zu löschenden Datensatz, wird er nicht gelöscht, und seine Löschung erscheint hier erneut mit dem Datum dieser Bearbeitung: Öffnen Sie den Datensatz im Ziel, bevor Sie erneut entscheiden. Ein Sync-Lauf entscheidet, was er vorfindet, nach der Wahl auf seinem ersten Schritt, und hält hier nichts zurück.",
       "start": "Start",
       "stop": "Stopp",
       "metrics": "Metriken",
