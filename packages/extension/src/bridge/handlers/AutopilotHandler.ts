@@ -95,7 +95,11 @@ import { fitBudgetOf } from '../../modules/forge/fitBudget.js';
 import { FORGE_QUERY_MAX_RECORDS } from '../../modules/forge/queryAllPages.js';
 import type { FieldInfo } from '../../modules/forge/ForgeExecutor.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
-import { autopilotAuditFitOf, planWriteGateOf } from '../../modules/autopilot/autopilotPlanGate.js';
+import {
+  autopilotAuditFitOf,
+  expectedRequestsOf,
+  planWriteGateOf,
+} from '../../modules/autopilot/autopilotPlanGate.js';
 import {
   autopilotRunStatus,
   directRelationsOfRun,
@@ -902,7 +906,7 @@ export class AutopilotHandler implements DomainHandler {
     if ((operation.fit ?? operation).plan !== plan) return;
     const said = withoutRelations({ plan, graph }, relationsLeftOut);
     const response = buildResponse(this.deps, msg, 'autopilot:plan-ready', {
-      plan: said.plan,
+      plan: { ...said.plan, estimatedApiCalls: expectedRequestsOf(plan, writeGate) },
       graph: withPersonalFields(
         said.graph,
         operation.profile?.autoDetectedPII ?? [],

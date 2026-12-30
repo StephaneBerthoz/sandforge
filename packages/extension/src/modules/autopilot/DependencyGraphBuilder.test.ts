@@ -316,7 +316,7 @@ describe('DependencyGraphBuilder', () => {
     expect(mutualCycle).toBeDefined();
   });
 
-  it('should compute estimatedApiCalls = ceil(recordCount / batchSize)', () => {
+  it('counts the read and the write of each batch of an object, and none for an empty one', () => {
     const describes = new Map<string, GraphObjectDescribe>([
       ['Account', makeDescribe('Account')],
       ['Contact', makeDescribe('Contact')],
@@ -336,13 +336,23 @@ describe('DependencyGraphBuilder', () => {
 
     // 0 records -> 0 API calls
     expect(accountNode?.estimatedApiCalls).toBe(0);
-    // 1 record / 200 batch = ceil(0.005) = 1
-    expect(contactNode?.estimatedApiCalls).toBe(1);
-    // 500 records / 200 batch = ceil(2.5) = 3
-    expect(leadNode?.estimatedApiCalls).toBe(3);
+    // 1 record: a batch, read then written.
+    expect(contactNode?.estimatedApiCalls).toBe(2);
+    // 500 records: three batches of 200 at most.
+    expect(leadNode?.estimatedApiCalls).toBe(6);
 
     expect(graph.stats.totalRecords).toBe(501);
-    expect(graph.stats.totalEstimatedApiCalls).toBe(4);
+    expect(graph.stats.totalEstimatedApiCalls).toBe(8);
+  });
+
+  it('counts the update that fills in the links of a cycle, once its objects are written', () => {
+    const graph = builder.build(
+      new Map([['Account', makeDescribe('Account', [{ fieldName: 'ParentId', referenceTo: ['Account'] }])]]),
+      new Map([['Account', 250]]),
+      200,
+    );
+    expect(graph.stats.cycleCount).toBe(1);
+    expect(graph.stats.totalEstimatedApiCalls).toBe(6);
   });
 
   it('should complete 50 objects in under 100ms', () => {

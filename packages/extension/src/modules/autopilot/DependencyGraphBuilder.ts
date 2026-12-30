@@ -78,7 +78,14 @@ export class DependencyGraphBuilder {
     const sccs = this.tarjanSCC(Array.from(describes.keys()), ordering);
     const cycles = this.resolveCycles(sccs, ordering);
     const { order, levels } = this.topologicalSort(Array.from(describes.keys()), ordering, sccs);
-    const nodes = this.buildNodes(describes, recordCounts, order, levels, batchSize);
+    const nodes = this.buildNodes(
+      describes,
+      recordCounts,
+      order,
+      levels,
+      batchSize,
+      new Set(cycles.flatMap(({ objects }) => objects)),
+    );
     const stats = this.computeStats(nodes, edges, cycles);
     return { nodes, edges, cycles, stats };
   }
@@ -429,6 +436,7 @@ export class DependencyGraphBuilder {
    * @param order - Insertion order per object.
    * @param levels - Depth level per object.
    * @param batchSize - Batch size for API call estimation.
+   * @param inACycle - The objects of a cycle, whose links the run fills in once all are written.
    * @returns Array of AutopilotNode.
    */
   private buildNodes(
@@ -437,6 +445,7 @@ export class DependencyGraphBuilder {
     order: Map<string, number>,
     levels: Map<string, number>,
     batchSize: number,
+    inACycle: ReadonlySet<string>,
   ): AutopilotNode[] {
     const nodes: AutopilotNode[] = [];
 
@@ -445,7 +454,10 @@ export class DependencyGraphBuilder {
       nodes.push({
         objectApiName,
         recordCount: count,
-        estimatedApiCalls: count === 0 ? 0 : Math.ceil(count / batchSize),
+        // A batch is read from the source, then written into the target, and
+        // a cycle's is updated with its links. The writes alone were counted,
+        // and a run counted four times the calls its plan had said.
+        estimatedApiCalls: Math.ceil(count / batchSize) * (inACycle.has(objectApiName) ? 3 : 2),
         piiFields: [],
         anonymizationRules: [],
         status: 'pending',

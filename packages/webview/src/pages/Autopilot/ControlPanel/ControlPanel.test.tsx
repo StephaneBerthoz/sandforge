@@ -1000,14 +1000,14 @@ describe('ControlPanel progress bars', () => {
   });
 
   it('counts the calls the run made, and gives the plan’s calls as the estimate they are', () => {
-    // The plan puts a call on each batch of the rows the scan counted, before
-    // anything is read: "10 / 50" under "API Calls" read the guess as the
+    // The plan counts the calls of the rows the scan counted, before anything
+    // is read: "10 / 50" under "API Calls" read the guess as the
     // calls the run would make, where the review had said it was estimated.
     render(<ControlPanel />);
     const calls = screen.getByTestId('live-stats-api-calls');
 
     expect(within(calls).getByText('10')).toBeDefined();
-    expect(within(calls).getByText('50 estimated API calls')).toBeDefined();
+    expect(within(calls).getByText(/^About 50 expected, to read the source and write into the target\./)).toBeDefined();
     expect(calls.textContent).not.toContain('/');
   });
 

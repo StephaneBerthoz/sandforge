@@ -9498,6 +9498,8 @@
       "stoppedNotWhole": "Nicht oder nicht vollständig geschrieben: {{list}}.",
       "recordsProcessed": "Verarbeitete Datensätze",
       "apiCalls": "API-Aufrufe",
+      "apiCallsExpected_other": "Etwa {{count}} erwartet, um die Quelle zu lesen und ins Ziel zu schreiben. Was der Lauf im Ziel nachschlägt oder erneut sendet, kommt hinzu.",
+      "apiCallsExpected_one": "Etwa {{count}} erwartet, um die Quelle zu lesen und ins Ziel zu schreiben. Was der Lauf im Ziel nachschlägt oder erneut sendet, kommt hinzu.",
       "elapsed": "Vergangene Zeit",
       "currentWave": "Aktuelle Welle",
       "noNodeSelected": "Wählen Sie ein Objekt im Graphen, um seine Details zu sehen",

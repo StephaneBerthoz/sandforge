@@ -9498,6 +9498,8 @@
       "stoppedNotWhole": "Not written, or not whole: {{list}}.",
       "recordsProcessed": "Records Processed",
       "apiCalls": "API Calls",
+      "apiCallsExpected_other": "About {{count}} expected, to read the source and write into the target. What the run looks up in the target or sends again adds to it.",
+      "apiCallsExpected_one": "About {{count}} expected, to read the source and write into the target. What the run looks up in the target or sends again adds to it.",
       "elapsed": "Elapsed Time",
       "currentWave": "Current Wave",
       "noNodeSelected": "Select an object on the graph to see its details",

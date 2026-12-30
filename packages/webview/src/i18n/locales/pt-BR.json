@@ -9498,6 +9498,8 @@
       "stoppedNotWhole": "Objetos não gravados, ou não por completo: {{list}}.",
       "recordsProcessed": "Registros processados",
       "apiCalls": "Chamadas de API",
+      "apiCallsExpected_other": "Cerca de {{count}} previstas, para ler a origem e gravar no destino. O que a execução procura no destino ou envia de novo se soma.",
+      "apiCallsExpected_one": "Cerca de {{count}} prevista, para ler a origem e gravar no destino. O que a execução procura no destino ou envia de novo se soma.",
       "elapsed": "Tempo decorrido",
       "currentWave": "Onda atual",
       "noNodeSelected": "Selecione um objeto no grafo para ver os detalhes",

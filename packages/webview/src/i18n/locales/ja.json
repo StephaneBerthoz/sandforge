@@ -8577,6 +8577,8 @@
       "stoppedNotWhole": "書き込まれていない、または一部のみのオブジェクト: {{list}}。",
       "recordsProcessed": "処理レコード数",
       "apiCalls": "API コール",
+      "apiCallsExpected_other": "ソースの読み取りとターゲットへの書き込みに約 {{count}} 回の見込み。ターゲットでの検索や再送信はこれに加わります。",
+      "apiCallsExpected_one": "ソースの読み取りとターゲットへの書き込みに約 {{count}} 回の見込み。ターゲットでの検索や再送信はこれに加わります。",
       "elapsed": "経過時間",
       "currentWave": "現在のウェーブ",
       "noNodeSelected": "グラフでオブジェクトを選択すると詳細が表示されます",

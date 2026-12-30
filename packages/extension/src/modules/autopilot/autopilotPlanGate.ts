@@ -15,6 +15,7 @@ import type {
   AutopilotFitReport,
   AutopilotPlanSourceRequests,
   AutopilotPlanWriteGate,
+  ExecutionPlan,
 } from '@sandforge/shared';
 import type { ApiBudgetCheck, StorageCheck, WritePlan } from '../forge/ForgeRunGate.js';
 
@@ -78,6 +79,20 @@ export function planWriteGateOf(
         }),
     ...(source ? { source: sourceOf(source) } : {}),
   };
+}
+
+/**
+ * The API requests a run of the plan is expected to take of its two orgs: what
+ * the gate weighs against each, which counts the reads its plan alone does
+ * not, or the plan's own count when an org did not say what it has left. The
+ * run counts the same as it goes, under the same name on the page.
+ */
+export function expectedRequestsOf(
+  plan: Pick<ExecutionPlan, 'estimatedApiCalls'>,
+  gate: AutopilotPlanWriteGate | undefined,
+): number {
+  const { apiRequests, source } = gate ?? {};
+  return Math.max(plan.estimatedApiCalls, (apiRequests?.estimate ?? 0) + (source?.estimate ?? 0));
 }
 
 /**

@@ -45,9 +45,10 @@ export const LiveStats: React.FC<LiveStatsProps> = ({ stopped = false }) => {
       </div>
 
       {/* API Calls: those the run made, and the plan's, which are a guess —
-          a call for each batch of the rows the scan counted — and are said
-          to be one. Written "10 / 50", the guess read as the calls the run
-          would make, where the review had called it an estimate. */}
+          what it reads of the source and writes into the target for the rows
+          the scan counted — and are said to be one, with what comes on top.
+          Written "10 / 50", the guess read as the calls the run would make,
+          where the review had called it an estimate. */}
       <div
         className="flex flex-col gap-1 p-3 rounded-sm bg-(--sf-bg-primary)"
         data-testid="live-stats-api-calls"
@@ -64,7 +65,7 @@ export const LiveStats: React.FC<LiveStatsProps> = ({ stopped = false }) => {
           ariaLabel={t('autopilot.control.apiCalls')}
         />
         <span className="text-[10px] text-text-secondary">
-          {t('common.estimatedApiCallCount', { count: liveStats.apiCallsEstimated })}
+          {t('autopilot.control.apiCallsExpected', { count: liveStats.apiCallsEstimated })}
         </span>
       </div>
 

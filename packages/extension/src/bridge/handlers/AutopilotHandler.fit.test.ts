@@ -349,6 +349,20 @@ describe('autopilot:fit-plan, the panel fitting a plan to its target', () => {
     expect(calls.filter((call) => call === 'limits')).toHaveLength(1);
   });
 
+  it('expects of a run the requests it then counts, its reads of the source among them', async () => {
+    orgs({ maxMB: 200, remainingMB: 150 });
+    await planned();
+    const ready = planReadyOf('plan-1');
+
+    await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
+
+    const counted = posted('autopilot:completed')[0]?.payload['totalApiCalls'];
+    expect([ready?.plan.estimatedApiCalls, counted]).toEqual([5, 5]);
+    expect(ready?.plan.estimatedApiCalls).toBeGreaterThanOrEqual(
+      (ready?.writeGate?.apiRequests?.estimate ?? 0) + (ready?.writeGate?.source?.estimate ?? 0),
+    );
+  });
+
   /**
    * The source, named SRC, saying it has `remaining` of its 15 000 daily
    * requests left; the questions put before a run in what it returns.

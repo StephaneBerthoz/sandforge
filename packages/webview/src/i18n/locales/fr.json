@@ -9498,6 +9498,8 @@
       "stoppedNotWhole": "Objets non écrits, ou pas en entier : {{list}}.",
       "recordsProcessed": "Enregistrements traités",
       "apiCalls": "Appels API",
+      "apiCallsExpected_other": "Environ {{count}} prévus, pour lire la source et écrire dans la cible. Ce que l'exécution recherche dans la cible ou renvoie s'y ajoute.",
+      "apiCallsExpected_one": "Environ {{count}} prévu, pour lire la source et écrire dans la cible. Ce que l'exécution recherche dans la cible ou renvoie s'y ajoute.",
       "elapsed": "Temps écoulé",
       "currentWave": "Vague actuelle",
       "noNodeSelected": "Sélectionnez un objet sur le graphe pour voir son détail",

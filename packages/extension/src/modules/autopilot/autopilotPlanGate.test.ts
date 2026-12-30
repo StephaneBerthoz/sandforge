@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { autopilotAuditFitOf, planWriteGateOf } from './autopilotPlanGate.js';
+import { autopilotAuditFitOf, expectedRequestsOf, planWriteGateOf } from './autopilotPlanGate.js';
 
 describe('planWriteGateOf', () => {
   it('says the storage and the requests a plan would meet, from one read of the limits', () => {
@@ -32,6 +32,24 @@ describe('planWriteGateOf', () => {
       verdict: 'unread',
       unread: 'REQUEST_LIMIT_EXCEEDED',
     });
+  });
+});
+
+describe('expectedRequestsOf', () => {
+  const gate = planWriteGateOf(
+    { totalRows: 400 },
+    { verdict: 'fits', estimateMB: 0.8, remainingMB: 150, maxMB: 200 },
+    { verdict: 'fits', estimate: 11, remaining: 14_000, max: 15_000 },
+    { org: 'SRC', check: { verdict: 'fits', estimate: 7, remaining: 14_000, max: 15_000 } },
+  );
+
+  it('adds what the gate counts of the target and of the source', () => {
+    expect(expectedRequestsOf({ estimatedApiCalls: 6 }, gate)).toBe(18);
+  });
+
+  it('keeps the plan’s own count when the orgs say less, or nothing', () => {
+    expect(expectedRequestsOf({ estimatedApiCalls: 30 }, gate)).toBe(30);
+    expect(expectedRequestsOf({ estimatedApiCalls: 6 }, undefined)).toBe(6);
   });
 });
 

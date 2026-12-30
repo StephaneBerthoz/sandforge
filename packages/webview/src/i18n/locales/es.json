@@ -9498,6 +9498,8 @@
       "stoppedNotWhole": "Objetos no escritos, o no por completo: {{list}}.",
       "recordsProcessed": "Registros procesados",
       "apiCalls": "Llamadas API",
+      "apiCallsExpected_other": "Se prevén alrededor de {{count}}, para leer el origen y escribir en el destino. Lo que la ejecución busca en el destino o vuelve a enviar se suma.",
+      "apiCallsExpected_one": "Se prevé alrededor de {{count}}, para leer el origen y escribir en el destino. Lo que la ejecución busca en el destino o vuelve a enviar se suma.",
       "elapsed": "Tiempo transcurrido",
       "currentWave": "Oleada actual",
       "noNodeSelected": "Seleccione un objeto en el grafo para ver su detalle",
