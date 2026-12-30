@@ -25,6 +25,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 import { callKey, callsOf } from './FrozenLoadCalls';
 import { FrozenLoadRemoval } from './FrozenLoadRemoval';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const DEV = {
   id: 'org-dev',
@@ -139,6 +140,24 @@ describe('FrozenLoadRemoval, the call no sweep can check of a load that named no
     // Of that org alone.
     rerender(<FrozenLoadRemoval records={undefined} shownOrgId="org-qa" onAnswered={onAnswered} />);
     expect(screen.queryByTestId('frozen-removal')).toBeNull();
+  });
+
+  it('keeps the keyboard on the button while the word is out, then on what became of the call', () => {
+    render(<FrozenLoadRemoval records={callAlone(false)} onAnswered={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('frozen-removal-call-looked'));
+    pressFromTheKeyboard(screen.getByTestId('frozen-removal-call-settle'));
+    expect(keyboardOn()).toBe('frozen-removal-call-settle');
+
+    given({ why: { code: 'stillRunning', retryAt: '2026-09-24T10:15:00Z' } });
+    expect(keyboardOn()).toBe('frozen-removal-call-said');
+  });
+
+  it('hands the keyboard to why the word was refused', () => {
+    render(<FrozenLoadRemoval records={callAlone(false)} onAnswered={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('frozen-removal-call-looked'));
+    pressFromTheKeyboard(screen.getByTestId('frozen-removal-call-settle'));
+    answer(WORD, `${WORD}:error`, { code: 'CALL_SETTLED', message: 'host', retryable: false });
+    expect(keyboardOn()).toBe('frozen-removal-call-word-error');
   });
 
   it('says from when the word is taken while the org may still run the call, and takes it again then', () => {

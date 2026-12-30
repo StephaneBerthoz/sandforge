@@ -9,6 +9,7 @@ import type {
   FrozenReplayRef,
 } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { actStarted, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { Button } from '../../components/ui/Button';
 import { CallStaysReason } from '../../components/ui/CallStaysReason';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
@@ -223,6 +224,8 @@ const FrozenCallOutcome: React.FC<CallWords & { call: FrozenLoadCallResult; atWo
 }) => {
   const { t } = useTranslation();
   const named = useCallNamed(words.run)(call);
+  // The button that gave the word goes with the call's block: this line takes the keyboard after it.
+  const outcome = useOutcomeFocus<HTMLParagraphElement>(atWord ? call : null);
   const said = !call.settled
     ? 'frozen.removal.callStillNamed'
     : call.joined !== undefined
@@ -233,8 +236,11 @@ const FrozenCallOutcome: React.FC<CallWords & { call: FrozenLoadCallResult; atWo
   return (
     <div className="flex flex-col gap-0.5" data-testid="frozen-removal-call-result">
       <p
+        ref={outcome}
         role={atWord ? 'status' : undefined}
-        className={`text-[11px] ${call.settled ? 'text-text-secondary' : 'text-status-warning'}`}
+        tabIndex={atWord ? -1 : undefined}
+        data-testid="frozen-removal-call-said"
+        className={`text-[11px] focus:outline-hidden ${call.settled ? 'text-text-secondary' : 'text-status-warning'}`}
       >
         {t(said, {
           call: named,
@@ -358,7 +364,10 @@ const FrozenCallWord: React.FC<CallWords & { call: FrozenLoadCallInfo; judged?: 
         icon={<Check size={11} />}
         loading={word.pending === callKey(call)}
         disabled={!looked || busy || out}
-        onClick={() => word.give(call)}
+        onClick={() => {
+          actStarted();
+          word.give(call);
+        }}
         data-testid="frozen-removal-call-settle"
         className="self-start text-[11px]"
       >
