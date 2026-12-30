@@ -58,6 +58,11 @@ export interface MaskedTextsOf {
    * send that and the update after it.
    */
   again: (ids: readonly string[]) => Promise<MaskedAgain[] | undefined>;
+  /**
+   * Told of the texts the org took in a call of their own, by record: a record
+   * whose other values it refused is read again with them, by this very run.
+   */
+  tookTexts?: (rows: readonly Row[]) => void;
 }
 
 /** The clock of the org of `conn`, asked once at most, and only while the run may still ask. */
@@ -91,16 +96,26 @@ export class MaskedTexts {
     );
   }
 
-  /** What an update held to `condition` is held for: its texts alone, every other value the run's own. */
-  held(condition: WriteCondition | undefined): HeldUpdate | undefined {
+  /** What an update of `rows` held to `condition` is held for: its texts alone, every other value the run's own. */
+  held(condition: WriteCondition | undefined, rows: readonly Row[]): HeldUpdate | undefined {
     return (
       condition && {
         condition,
         fields: this.texts,
         written: (ids) => {
           for (const id of ids) this.textsAlone.add(id);
+          this.deps.tookTexts?.(
+            rows.filter(({ Id }) => ids.includes(String(Id))).map((row) => this.textsOf(row)),
+          );
         },
       }
+    );
+  }
+
+  /** The Id of a row, and the texts it holds. */
+  private textsOf(row: Row): Row {
+    return Object.fromEntries(
+      Object.entries(row).filter(([field]) => field === 'Id' || this.texts.has(field)),
     );
   }
 

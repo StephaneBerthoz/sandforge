@@ -117,6 +117,18 @@ describe('the records of a snapshot that hold something else when they are maske
     expect(kept.map(({ Id }) => Id)).toEqual([second.Id]);
   });
 
+  it('are not taken for changed by a value of the run’s the org took ahead of the rest of the record', async () => {
+    const { changes, kept, tally } = await comparing();
+    await changes.keep(tally, [SNAPSHOT[0], SNAPSHOT[1]]);
+    changes.tookAlone(SNAPSHOT.map(({ Id }) => ({ Id, LastName: 'Hale' })));
+    await changes.keep(tally, [{ ...SNAPSHOT[0], LastName: 'Hale' }]);
+    expect(kept).toEqual([]);
+
+    // Changed once more before the rest of it goes, it is someone's.
+    await changes.keep(tally, [{ ...SNAPSHOT[1], LastName: 'Typed' }]);
+    expect(kept).toEqual([{ Id: idOf(2), now: { LastName: 'Typed' } }]);
+  });
+
   it('are kept of the rows read back that do not hold what was sent, and of none other', async () => {
     const { changes, kept, tally } = await comparing();
     const rows = SNAPSHOT.map((row) => ({ ...row, Phone: 'typed' }));

@@ -169,7 +169,7 @@ describe('MaskedTexts', () => {
     texts.reading();
     let takes = false;
     const apart = async (some: Row[], condition?: WriteCondition): Promise<UpdateAnswer[]> => {
-      texts.held(condition)?.written?.([caseId(1)]);
+      texts.held(condition, some)?.written?.([caseId(1)]);
       return some.map((row) => ({
         id: String(row.Id),
         success: takes || row.Id !== caseId(1),
@@ -185,12 +185,30 @@ describe('MaskedTexts', () => {
     expect(texts.holdsTextsAlone(caseId(1))).toBe(false);
   });
 
+  it('tells what it wrote in a call of its own, by record: its texts, and nothing of the rest', () => {
+    const tookTexts = vi.fn();
+    const texts = new MaskedTexts({
+      rules: RULES,
+      clock: new OrgClock({}),
+      again: async () => [],
+      tookTexts,
+    });
+    const rows = [1, 2].map((n) => ({
+      Id: caseId(n),
+      Subject: `Ada called ${n}`,
+      SuppliedName: 'Ada',
+    }));
+
+    texts.held({ unmodifiedSince: ORG_BEGAN }, rows)?.written?.([caseId(2)]);
+    expect(tookTexts.mock.calls).toEqual([[[{ Id: caseId(2), Subject: 'Ada called 2' }]]]);
+  });
+
   it('says no longer that the texts alone are masked once the org may have taken the rest', async () => {
     const { texts, rows } = run();
     texts.reading();
     const errors = [{ statusCode: 'MAY_BE_WRITTEN_THEN_CHANGED', message: 'lost' }];
     const apart = async (some: Row[], condition?: WriteCondition): Promise<UpdateAnswer[]> => {
-      texts.held(condition)?.written?.(some.map((row) => String(row.Id)));
+      texts.held(condition, some)?.written?.(some.map((row) => String(row.Id)));
       return some.map((row) => ({ id: String(row.Id), success: false, errors }));
     };
 

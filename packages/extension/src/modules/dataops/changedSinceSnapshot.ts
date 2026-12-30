@@ -247,6 +247,18 @@ export class ChangedSinceSnapshot {
   }
 
   /**
+   * The org took these values of a batch in a call of their own, and may refuse
+   * the others: read again before the batch is over, they are the run's.
+   */
+  tookAlone(rows: readonly Row[]): void {
+    for (const row of rows) {
+      const key = idKey(String(row.Id));
+      const last = this.last.get(key);
+      if (last) this.last.set(key, { ...last, ...row });
+    }
+  }
+
+  /**
    * Of an update the org answered, the rows that may hold what it sent though
    * it refused them: what it sent of each field is kept, for the resume that
    * reads them again to know it from what someone typed. Of contacts, what

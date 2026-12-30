@@ -6685,6 +6685,7 @@ export class DataOpsHandler implements DomainHandler {
         const texts = new MaskedTexts({
           rules: maskedRules,
           clock: orgClock,
+          tookTexts: (rows) => changes?.tookAlone(rows),
           again: async (ids) => {
             const reads = 2 + (await people.readsPerBatch(safeObj));
             if (halted() || !room.has(reads)) return undefined;
@@ -6839,7 +6840,7 @@ export class DataOpsHandler implements DomainHandler {
                 rows,
               };
               const answered = (await this.journals.calls.through(sent, () =>
-                updates.update(safeObj, rows, texts.held(condition)),
+                updates.update(safeObj, rows, texts.held(condition, rows)),
               )) as UpdateAnswer[];
               noteApiUsage(`dataops:anonymize update ${safeObj}`);
               return answered;
