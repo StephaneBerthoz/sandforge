@@ -612,17 +612,20 @@ describe('settleLoadCall', () => {
   } as unknown as ForgeSweepListing;
   const CREATED = [{ objectApiName: 'Account', ids: ['001000000000001AAA'] }];
 
-  /** The org: its clock as this machine's, the load's account dated as it wrote it. */
-  const org = {
-    serverTime: async () => new Date().toISOString(),
+  /** The org: its clock this machine's, `now` for both, the load's account dated as it wrote it. */
+  const orgAt = (now: () => Date) => ({
+    serverTime: async () => now().toISOString(),
     query: async () => ({ totalSize: 1, records: [{ PermissionsViewAllData: true }] }),
     queryDeleted: async () => ({
       records: [{ Id: '001000000000001AAA', CreatedDate: '2026-10-01T10:00:02.000+0000' }],
     }),
-  };
+  });
+  const readNow = () => new Date(SWEPT.readAt ?? '');
+  const org = orgAt(readNow);
 
   async function settle(over: Partial<Parameters<typeof settleLoadCall>[0]> = {}) {
     const marks: unknown[] = [];
+    const now = over.now ?? readNow;
     const settled = await settleLoadCall({
       store: {
         settleCall: async (...args) => {
@@ -632,9 +635,10 @@ describe('settleLoadCall', () => {
       },
       stopped: CALL_OPEN,
       created: CREATED,
-      removal: org,
+      removal: orgAt(now),
       listing: SWEPT,
       by: 'sweep-list',
+      now,
       ...over,
     });
     return { settled, marks };
@@ -644,7 +648,7 @@ describe('settleLoadCall', () => {
     const { settled, marks } = await settle();
 
     expect(settled.settled).toBe(true);
-    expect(marks).toEqual([[CALL_OPEN.call, LOADED_AT, 'sweep-list', expect.any(String)]]);
+    expect(marks).toEqual([[CALL_OPEN.call, LOADED_AT, 'sweep-list', SWEPT.readAt]]);
   });
 
   it('writes no mark while the org may still be running the call, and says from when it may', async () => {

@@ -150,7 +150,8 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<LoadCallS
   }
   // Before the word each of the two below sends to: nothing is to be found of a
   // call the org has yet to write, and the word is refused until then.
-  const now = (input.now?.() ?? new Date()).getTime();
+  const machineNow = () => (input.now?.() ?? new Date()).getTime();
+  const now = machineNow();
   const leftMs = callLeftMs(Date.parse(stopped.call.at), now);
   if (leftMs > 0) {
     const retryAt = endsAt(leftMs, now);
@@ -178,7 +179,7 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<LoadCallS
       unchecked: 'runGone',
     };
   }
-  const clock = orgClock();
+  const clock = orgClock(machineNow);
   clock.readsOrg(removal);
   await clock
     .of(() => removal.serverTime())()
