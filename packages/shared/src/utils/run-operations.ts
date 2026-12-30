@@ -411,6 +411,9 @@ const STEPS: readonly Wording[] = [
 
 const OPERATIONS: readonly Wording[] = [...RUNS, ...STEPS];
 
+/** What a line under the name of an object is said by, before its own words. */
+const OF_AN_OBJECT = 'monitor.liveOps.part.ofAnObject';
+
 /**
  * The keys a line may say more under than their words do: its counts, its
  * notes, why. A panel in English shows the line itself.
@@ -459,6 +462,33 @@ function counted({ key, params }: SyncNoteWords): RunOperationPart {
  * @returns What they say, or nothing for words no wording recognizes.
  */
 export function runOperationWords(text: string): RunOperationWords | undefined {
+  return wordsOfALine(text) ?? wordsUnderItsObject(text);
+}
+
+/** A line of its own words under the name of an object, `ContentVersion: Copying files: …`. */
+const UNDER_ITS_OBJECT = /^(\w+): (.+)$/s;
+
+/** What such a line says: another line's words, or notes. One neither knows is no line of a run. */
+function wordsUnderItsObject(text: string): RunOperationWords | undefined {
+  const [, apiName, rest] = UNDER_ITS_OBJECT.exec(text) ?? [];
+  if (rest === undefined) return undefined;
+  const line = wordsOfALine(rest);
+  const notes = line ? undefined : runLineParts(rest);
+  const parts = line
+    ? [{ key: line.key, params: line.params }, ...(line.parts ?? [])]
+    : (notes?.parts ?? []).map(counted);
+  if (parts.length === 0) return undefined;
+  const asWritten = line ? line.asWritten : notes?.asWritten;
+  return {
+    key: OF_AN_OBJECT,
+    params: { apiName },
+    partly: true,
+    parts,
+    ...(asWritten === undefined ? {} : { asWritten }),
+  };
+}
+
+function wordsOfALine(text: string): RunOperationWords | undefined {
   // Brackets in a wording hold a choice of words: a line's own mark is read bare.
   const said = wordsIn(text.replace(/^\[([\w-]+)\] /, '$1 '), OPERATIONS);
   if (said?.length !== 1) return undefined;
@@ -474,7 +504,7 @@ export function runOperationWords(text: string): RunOperationWords | undefined {
 
 /** The keys the panel must hold words under: what a run and its steps may be said by. */
 export function runOperationKeys(): string[] {
-  return [...new Set(OPERATIONS.flatMap(({ keys }) => keys))].sort();
+  return [...new Set([...OPERATIONS.flatMap(({ keys }) => keys), OF_AN_OBJECT])].sort();
 }
 
 /** Those, and the keys of the parts of a line. */

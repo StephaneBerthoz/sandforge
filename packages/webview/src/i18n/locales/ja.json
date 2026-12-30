@@ -871,6 +871,7 @@
         }
       },
       "part": {
+        "ofAnObject": "{{apiName}}",
         "succeeded": "書き込み {{number}} 件",
         "toInsert": "挿入予定 {{number}} 件",
         "fewerToInsert": "挿入予定から {{number}} 件減",
@@ -1055,6 +1056,8 @@
         "amountsGoInAs": "金額は {{into}} として書き込み",
         "withPriceKept_other": "それらを参照するレコード {{count}} 件は残した価格で書き込み",
         "withoutListPrice_other": "読み取ったリスト価格なしの注文商品 {{count}} 件: Salesforce の要件により、それぞれターゲット組織で参照する価格の金額になります",
+        "pricesAtStandard_other": "標準価格を使用する価格 {{count}} 件: Salesforce の要件により、読み取った金額ではなく、ターゲットが持つ標準価格の金額で書き込み",
+        "standardPricesUnread": "ターゲットにある標準価格を読み取れませんでした。標準価格を使用する価格はその価格自身の金額で書き込まれ、ターゲットの標準価格が別の金額の場合は拒否されます ({{refusal}})",
         "underSeries": "除外 {{number}} 件: {{apiName}} の参照先は定期シリーズで、書き込むのは各回だけです",
         "underUser": "除外 {{number}} 件: {{apiName}} の参照先はユーザーで、この実行はユーザーをコピーしません",
         "underTrackedChange": "除外 {{number}} 件: {{apiName}} の参照先は追跡された変更で、プラットフォームが自ら書き込みます",

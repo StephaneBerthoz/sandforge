@@ -16,6 +16,10 @@ import {
 import { COPIES_FOR_INVITEES, SERIES } from '../core/common/calendarRows.js';
 import { emailRelationUntied } from '../core/common/emailRelations.js';
 import { listPricesLeftOutClauses } from '../core/common/orderLineListPrices.js';
+import {
+  pricesAtStandardClauses,
+  standardAmountsUnreadNotes,
+} from '../core/common/standardPriceAmounts.js';
 import { currencyReplacementsNote } from '../core/common/recordCurrencies.js';
 import { writtenWithoutFieldsNote } from '../core/common/refusedFields.js';
 import {
@@ -229,6 +233,7 @@ const PICKLISTS: readonly NoteWritten[] = [
 ];
 
 const swapped = (how: Partial<CurrencyReplaced>): CurrencyReplaced => ({
+  objectApiName: 'Opportunity',
   from: 'GBP',
   to: 'USD',
   rows: 3,
@@ -303,6 +308,14 @@ const CURRENCIES: readonly NoteWritten[] = [
     'onePriceKept',
   ),
   loaded(listPricesLeftOutClauses(2).join(''), 'withoutListPrice'),
+  loaded(
+    [
+      ...pricesAtStandardClauses(3),
+      ...standardAmountsUnreadNotes('QUERY_TIMEOUT: too long, try again'),
+    ].join(', '),
+    'pricesAtStandard',
+    'standardPricesUnread',
+  ),
 ];
 
 const RULE = { field: 'Phone', reason: 'Give a number, please (or 2, at most).', rows: 3 } as const;

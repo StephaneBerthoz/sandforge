@@ -945,6 +945,7 @@
         }
       },
       "part": {
+        "ofAnObject": "{{apiName}}",
         "succeeded": "{{number}} geschrieben",
         "succeeded_one": "{{number}} geschrieben",
         "toInsert": "{{number}} einzufügen",
@@ -1192,6 +1193,9 @@
         "withPriceKept_other": "{{count}} Datensätze, die auf einen davon verweisen, mit dem behaltenen Preis geschrieben",
         "withoutListPrice_one": "{{count}} Auftragsprodukt ohne den gelesenen Listenpreis: Es übernimmt den Betrag des Preises, auf den es in der Ziel-Org verweist, wie Salesforce es verlangt",
         "withoutListPrice_other": "{{count}} Auftragsprodukte ohne den gelesenen Listenpreis: Jedes übernimmt den Betrag des Preises, auf den es in der Ziel-Org verweist, wie Salesforce es verlangt",
+        "pricesAtStandard_one": "{{count}} Preis, der den Standardpreis verwendet, mit dem Betrag geschrieben, den das Ziel dafür enthält, nicht mit dem gelesenen, wie Salesforce es verlangt",
+        "pricesAtStandard_other": "{{count}} Preise, die den Standardpreis verwenden, mit dem Betrag geschrieben, den das Ziel dafür enthält, nicht mit dem gelesenen, wie Salesforce es verlangt",
+        "standardPricesUnread": "die Standardpreise, die das Ziel enthält, konnten nicht gelesen werden: Ein Preis, der einen davon verwendet, wird mit seinem eigenen Betrag geschrieben, und das Ziel lehnt ihn ab, wenn sein Standardpreis einen anderen hat ({{refusal}})",
         "underSeries": "{{number}} ausgelassen: {{apiName}} verweist auf eine Serie, die nicht geschrieben wird, ihre Termine schon",
         "underUser": "{{number}} ausgelassen: {{apiName}} verweist auf einen Benutzer, und der Lauf kopiert keinen",
         "underTrackedChange": "{{number}} ausgelassen: {{apiName}} verweist auf eine verfolgte Änderung, die die Plattform selbst schreibt",

@@ -945,6 +945,7 @@
         }
       },
       "part": {
+        "ofAnObject": "{{apiName}}",
         "succeeded": "{{number}} gravados",
         "toInsert": "{{number}} a inserir",
         "fewerToInsert": "{{number}} a menos a inserir",
@@ -1192,6 +1193,9 @@
         "withPriceKept_other": "{{count}} registros que apontavam para um deles, gravados com o preço mantido",
         "withoutListPrice_one": "{{count}} produto do pedido sem o preço de lista lido: assume o valor do preço para o qual aponta na org de destino, como o Salesforce exige",
         "withoutListPrice_other": "{{count}} produtos do pedido sem o preço de lista lido: cada um assume o valor do preço para o qual aponta na org de destino, como o Salesforce exige",
+        "pricesAtStandard_one": "{{count}} preço que usa o preço padrão, gravado com o valor que o destino tem dele, não com o lido, como o Salesforce exige",
+        "pricesAtStandard_other": "{{count}} preços que usam o preço padrão, gravados com o valor que o destino tem dele, não com o lido, como o Salesforce exige",
+        "standardPricesUnread": "não foi possível ler os preços padrão que o destino contém: um preço que usa um deles é gravado com o próprio valor, e o destino o recusa se o preço padrão dele tem outro ({{refusal}})",
         "underSeries": "{{number}} deixados de fora: {{apiName}} aponta para uma série, que não é gravada, ao contrário das suas ocorrências",
         "underUser": "{{number}} deixados de fora: {{apiName}} aponta para um usuário, e a execução não copia nenhum",
         "underTrackedChange": "{{number}} deixados de fora: {{apiName}} aponta para uma alteração rastreada, que a própria plataforma grava",

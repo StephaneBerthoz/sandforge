@@ -945,6 +945,7 @@
         }
       },
       "part": {
+        "ofAnObject": "{{apiName}}",
         "succeeded": "{{number}} écrits",
         "toInsert": "{{number}} à insérer",
         "fewerToInsert": "{{number}} de moins à insérer",
@@ -1192,6 +1193,9 @@
         "withPriceKept_other": "{{count}} enregistrements qui en désignaient un écrits avec le prix gardé",
         "withoutListPrice_one": "{{count}} produit de commande sans le prix catalogue lu, prenant le montant du prix vers lequel il pointe dans l'org cible, comme Salesforce l'exige",
         "withoutListPrice_other": "{{count}} produits de commande sans le prix catalogue lu, chacun prenant le montant du prix vers lequel il pointe dans l'org cible, comme Salesforce l'exige",
+        "pricesAtStandard_one": "{{count}} prix qui utilise le prix standard, écrit au montant que la cible a pour celui-ci, et non à celui lu, comme Salesforce l'exige",
+        "pricesAtStandard_other": "{{count}} prix qui utilisent le prix standard, écrits au montant que la cible a pour celui-ci, et non à celui lu, comme Salesforce l'exige",
+        "standardPricesUnread": "les prix standard que contient la cible n'ont pas pu être lus : un prix qui en utilise un est écrit à son propre montant, et la cible le refuse si son prix standard en a un autre ({{refusal}})",
         "underSeries": "{{number}} laissés de côté : {{apiName}} désigne une série, qui n'est pas écrite, au contraire de ses occurrences",
         "underUser": "{{number}} laissés de côté : {{apiName}} désigne un utilisateur, et l'exécution n'en copie aucun",
         "underTrackedChange": "{{number}} laissés de côté : {{apiName}} désigne un changement suivi, que la plateforme écrit elle-même",

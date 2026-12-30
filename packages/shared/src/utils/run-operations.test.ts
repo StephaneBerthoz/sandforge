@@ -87,6 +87,30 @@ describe('runOperationWords', () => {
     expect(runOperationWords('Case [dry-run]: 4 record(s)')).toBeUndefined();
   });
 
+  it('reads a line under the name of its object, and the notes that stand alone there', () => {
+    expect(runOperationWords('ContentVersion: Copied 2 files of 3, 1 failed')).toEqual({
+      key: `${LIVE}.part.ofAnObject`,
+      params: { apiName: 'ContentVersion' },
+      partly: true,
+      parts: [
+        { key: `${LIVE}.forge.step.files`, params: { done: 2, of: 3 } },
+        { key: `${LIVE}.part.failed`, params: { number: 1 } },
+      ],
+    });
+    expect(
+      runOperationWords(
+        'PricebookEntry: 2 price(s) that use the standard price (UseStandardPrice) go in at the ' +
+          'amount the target org holds it at, not the one read, as Salesforce requires',
+      ),
+    ).toEqual({
+      key: `${LIVE}.part.ofAnObject`,
+      params: { apiName: 'PricebookEntry' },
+      partly: true,
+      parts: [{ key: `${LIVE}.part.pricesAtStandard`, params: { count: 2 } }],
+    });
+    expect(runOperationWords('Account: a word no line holds')).toBeUndefined();
+  });
+
   it('leaves alone what no run of these says', () => {
     for (const text of ['Clone 3 object(s) Cloning Case', 'Account', 'Sync 2 object(s)', '']) {
       expect(runOperationWords(text), text).toBeUndefined();

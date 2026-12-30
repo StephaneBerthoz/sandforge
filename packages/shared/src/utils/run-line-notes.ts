@@ -277,6 +277,17 @@ const CURRENCIES: readonly Wording[] = [
     '{{count}} order product(s) go in without the list price read: each takes the amount of the ' +
       'price it points to in the target org, as Salesforce requires',
   ),
+  wording(
+    'monitor.liveOps.part.pricesAtStandard',
+    '{{count}} price(s) that use the standard price (UseStandardPrice) go in at the amount the ' +
+      'target org holds it at, not the one read, as Salesforce requires',
+  ),
+  wording(
+    'monitor.liveOps.part.standardPricesUnread',
+    'The standard prices the target holds could not be read, so a price that uses one ' +
+      '(UseStandardPrice) goes at its own amount, which the target refuses where its standard ' +
+      'price has another. {{refusal}}',
+  ),
 ];
 
 const COPIES = "{{count}} [copy in an invitee's calendar|copies in invitees' calendars]";

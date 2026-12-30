@@ -887,6 +887,21 @@ const STEPS: readonly Line[] = [
     '[waiting] ContentDocumentLink: the answer to a call was lost (socket hang up). Sent again in 2 s (1 of 3).',
     'forge.step.waitingAfterCall',
   ],
+  // A line of its own words, or a note, under the name of the object it is about.
+  [
+    'modules/sync/SyncFiles.ts',
+    '`${objectApiName}: ${event.message}`',
+    'ContentVersion: Copying files: 1 of 3 copied so far',
+    'part.ofAnObject',
+  ],
+  [
+    `${STAGES}/orderLinePrices.ts`,
+    '`${before}${objectName}: ${note}`',
+    'PricebookEntry: The standard prices the target holds could not be read, so a price that uses ' +
+      'one (UseStandardPrice) goes at its own amount, which the target refuses where its standard ' +
+      'price has another. QUERY_TIMEOUT: too long',
+    'part.ofAnObject',
+  ],
 ];
 
 const LINES = [...RUNS, ...STEPS];

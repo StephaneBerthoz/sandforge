@@ -945,6 +945,7 @@
         }
       },
       "part": {
+        "ofAnObject": "{{apiName}}",
         "succeeded": "{{number}} written",
         "succeeded_one": "{{number}} written",
         "toInsert": "{{number}} to insert",
@@ -1192,6 +1193,9 @@
         "withPriceKept_other": "{{count}} records naming one of them written with the price kept",
         "withoutListPrice_one": "{{count}} order product without the list price read, taking the amount of the price it points to in the target org, as Salesforce requires",
         "withoutListPrice_other": "{{count}} order products without the list price read, each taking the amount of the price it points to in the target org, as Salesforce requires",
+        "pricesAtStandard_one": "{{count}} price that uses the standard price written at the amount the target holds it at, not the one read, as Salesforce requires",
+        "pricesAtStandard_other": "{{count}} prices that use the standard price written at the amount the target holds it at, not the one read, as Salesforce requires",
+        "standardPricesUnread": "the standard prices the target holds could not be read: a price that uses one is written at its own amount, and the target refuses it where its standard price has another ({{refusal}})",
         "underSeries": "{{number}} left out: {{apiName}} names a series, which is not written, its occurrences are",
         "underUser": "{{number}} left out: {{apiName}} names a user, and the run copies none",
         "underTrackedChange": "{{number}} left out: {{apiName}} names a tracked change, which the platform writes itself",

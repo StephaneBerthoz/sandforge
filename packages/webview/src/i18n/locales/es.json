@@ -945,6 +945,7 @@
         }
       },
       "part": {
+        "ofAnObject": "{{apiName}}",
         "succeeded": "{{number}} escritos",
         "toInsert": "{{number}} por insertar",
         "fewerToInsert": "{{number}} menos por insertar",
@@ -1192,6 +1193,9 @@
         "withPriceKept_other": "{{count}} registros que apuntaban a uno, escritos con el precio conservado",
         "withoutListPrice_one": "{{count}} producto de pedido sin el precio de lista leído: toma el importe del precio al que apunta en la org de destino, como exige Salesforce",
         "withoutListPrice_other": "{{count}} productos de pedido sin el precio de lista leído: cada uno toma el importe del precio al que apunta en la org de destino, como exige Salesforce",
+        "pricesAtStandard_one": "{{count}} precio que usa el precio estándar, escrito con el importe que el destino tiene de este, no con el leído, como exige Salesforce",
+        "pricesAtStandard_other": "{{count}} precios que usan el precio estándar, escritos con el importe que el destino tiene de este, no con el leído, como exige Salesforce",
+        "standardPricesUnread": "no se pudieron leer los precios estándar que el destino contiene: un precio que usa uno se escribe con su propio importe, y el destino lo rechaza si su precio estándar tiene otro ({{refusal}})",
         "underSeries": "{{number}} omitidos: {{apiName}} apunta a una serie, que no se escribe, a diferencia de sus repeticiones",
         "underUser": "{{number}} omitidos: {{apiName}} apunta a un usuario, y la ejecución no copia ninguno",
         "underTrackedChange": "{{number}} omitidos: {{apiName}} apunta a un cambio con seguimiento, que la plataforma escribe ella misma",

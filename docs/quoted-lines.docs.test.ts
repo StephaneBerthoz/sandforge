@@ -337,6 +337,11 @@ const SAID_BY_OTHERS: ReadonlyArray<{ page: string; phrase: string; by: string }
     phrase: 'No value left: every record kept was read, and none holds a value it held before.',
     by: 'SandForge 1.95.0, before the words changed',
   },
+  {
+    page: join('docs', 'upgrading.md'),
+    phrase: 'N masked but for a field',
+    by: 'SandForge 1.95.1, before the words changed',
+  },
 ];
 
 const saidByAnother = (page: string, phrase: string): boolean =>
