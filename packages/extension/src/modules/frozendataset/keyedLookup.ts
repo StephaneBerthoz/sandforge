@@ -10,7 +10,7 @@ import {
 } from '../../core/common/soqlValidator.js';
 import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../core/common/wideRead.js';
 import type { FrozenKeysShared } from '@sandforge/shared';
-import { INVALID_TLD } from '../forge/stages/contactPointForms.js';
+import { INVALID_TLD, TEST_TLD } from '../forge/stages/contactPointForms.js';
 import type { TargetObjectDescribe } from './loadTypes.js';
 
 /** What {@link findByKeys} reads of the target. */
@@ -57,25 +57,40 @@ function writtenAlikeByEveryRun({ fields: made }: KeyedRecord, held: KeyAsHeld):
   );
 }
 
+/** That record as a target that refused `.invalid` holds it: sent again under `.test`. */
+function underTest(record: KeyedRecord, { fields: held }: KeyAsHeld): KeyedRecord {
+  const again = Object.entries(held).map(([name, value]) => [
+    name,
+    `${String(value).trim()}${TEST_TLD}`,
+  ]);
+  return { ...record, fields: { ...record.fields, ...Object.fromEntries(again) } };
+}
+
 /**
  * What `records` are looked up by, one lookup after the other, a record found
- * by the first left out of the second: the value the source held, then the one
- * written, where it is the same in every run ({@link writtenAlikeByEveryRun}).
- * Looked up by what they write alone, a replay linked by email found none of
- * the contacts the target holds, their addresses made unreachable first, and
- * created every one again.
+ * by one left out of those after it: the value the source held, then the one
+ * written, where it is the same in every run ({@link writtenAlikeByEveryRun}),
+ * and the form it goes in where the target refused that one. Looked up by what
+ * they write alone, a replay linked by email found none of the contacts the
+ * target holds, their addresses made unreachable first, and created every one
+ * again.
  */
 function lookupsOf(
   records: readonly KeyedRecord[],
   asHeld: ReadonlyMap<string, KeyAsHeld> | undefined,
 ): KeyedRecord[][] {
-  const again = records.filter((record) => {
+  const alike = records.flatMap((record) => {
     const held = asHeld?.get(record.referenceId);
-    return held !== undefined && writtenAlikeByEveryRun(record, held);
+    return held && writtenAlikeByEveryRun(record, held) ? [{ record, held }] : [];
   });
   return [
     records.map((record) => withKeyAsHeld(record, asHeld)),
-    ...(again.length > 0 ? [again] : []),
+    ...(alike.length > 0
+      ? [
+          alike.map(({ record }) => record),
+          alike.map(({ record, held }) => underTest(record, held)),
+        ]
+      : []),
   ];
 }
 

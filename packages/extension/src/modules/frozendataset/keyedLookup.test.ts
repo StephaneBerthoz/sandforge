@@ -271,9 +271,13 @@ describe('findByKeys, of a key the dataset holds otherwise than its source', () 
   });
 
   it('then by the address made unreachable that an earlier run wrote', async () => {
-    const found = await lookup([{ Id: ADA, Email: 'ada@acme.com.invalid' }], { asHeld });
-
-    expect(Object.fromEntries(found)).toEqual({ 'Contact-1': ADA });
+    // Under `.test` where the target refused `.invalid`: the load sent it again so.
+    for (const Email of ['ada@acme.com.invalid', 'ada@acme.com.test']) {
+      const found = await lookup([{ Id: ADA, Email }], { asHeld });
+      expect(Object.fromEntries(found)).toEqual({ 'Contact-1': ADA });
+    }
+    // The other one is never looked up another way: the dataset holds it as its source does.
+    expect((await lookup([{ Id: BOB, Email: 'bob@acme.com.test' }], { asHeld })).size).toBe(0);
   });
 
   it('never by a number or an address drawn for the run, nor by the value a masking made up', async () => {
