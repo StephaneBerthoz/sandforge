@@ -110,7 +110,7 @@ import * as chosenMasking from './clone/anonymizationChoices.js';
 import { cloneClassificationRefusal } from './clone/classificationRefusal.js';
 import * as fieldsTakenUp from './clone/fieldsTakenUp.js';
 import { rootsChosenWords, windowWords } from './clone/rootsChosenWords.js';
-import { noRunToTakeUpWords, noSetupWords } from './clone/resumeUnread.js';
+import { fileNamed, noRunToTakeUpWords, noSetupWords } from './clone/resumeUnread.js';
 import { callsLookedFor, resumeHeld } from './clone/callsBeforeResume.js';
 
 import type {
@@ -1171,15 +1171,17 @@ export { readEarlierRemovals, removalsPath, runKey, type EarlierRemovals, type R
 
 /**
  * The journal file `--resume` names: the file it gives, the journal of the
- * run id it gives, or of the run whose summary it gives. Exported so it can be
- * tested.
+ * run id it gives, or of the run whose summary it gives. A name alone is a
+ * run id when a journal of it is kept, else the file of that name where there
+ * is one, which is what is said not to read. Exported so it can be tested.
  */
 export function resumedJournalPath(value: string, journals: ForgeRunJournal): string {
-  const run = runOfSummary(value);
+  const file = fileNamed(value);
+  const run = file === undefined ? undefined : runOfSummary(file);
   if (run) return run.journal;
-  return value.endsWith('.ndjson') || /[\\/]/.test(value)
-    ? resolvePath(value)
-    : journals.pathOf(value);
+  if (value.endsWith('.ndjson') || /[\\/]/.test(value)) return resolvePath(value);
+  const kept = journals.pathOf(value);
+  return file === undefined || existsSync(kept) ? kept : file;
 }
 
 /**

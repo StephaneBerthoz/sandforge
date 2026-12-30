@@ -5,7 +5,8 @@
  * there, and for a flag that had not changed.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { ForgeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
 import { typedWord } from '../invocation.js';
 import { parseRunSummary } from '../removal/sweepCli.js';
@@ -14,6 +15,15 @@ import { parseRunSummary } from '../removal/sweepCli.js';
 const GIVE_A_JOURNAL =
   'Every run that writes says its journal as it starts (journal: …), under ' +
   'SANDFORGE_JOURNAL_DIR when it is set: give that file, or its run id. Nothing was written.';
+
+/**
+ * The file `value` names from the folder the command runs in, when one is
+ * there: `clone.json` typed alone names it as `./clone.json` does.
+ */
+export function fileNamed(value: string): string | undefined {
+  const file = resolve(value);
+  return statSync(file, { throwIfNoEntry: false })?.isFile() === true ? file : undefined;
+}
 
 /** Why `--resume` finds no run at `path`: nothing there, or a file it cannot read as one. */
 export async function noRunToTakeUpWords(

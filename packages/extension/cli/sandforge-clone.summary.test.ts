@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
@@ -15,6 +15,7 @@ vi.mock('./sfSession.js', async (importOriginal) => {
   return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
 });
 
+import { noRunToTakeUpWords } from './clone/resumeUnread.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
 import { homedir } from 'node:os';
@@ -1726,6 +1727,34 @@ describe('sandforge-clone --summary', () => {
       writeFileSync(file, '{"run":{}}', 'utf8');
       expect(resumedJournalPath(file, journals)).toBe(file);
       expect(runOfSummary(join(dir, 'none.json'))).toBeUndefined();
+    });
+
+    it('takes a bare name for a file of the folder the command runs in, before a run id nothing is kept of', async () => {
+      const journals = nodeRunJournal(join(dir, 'kept'));
+      const file = join(dir, 'c2.json');
+      writeFileSync(file, '{"tool":"sandforge-clone","version":7}', 'utf8');
+      vi.spyOn(process, 'cwd').mockReturnValue(dir);
+
+      // Named as a run id would be, it was looked for among the journals, and said to be none.
+      expect(resumedJournalPath('c2.json', journals)).toBe(file);
+      expect(await noRunToTakeUpWords(journals, resumedJournalPath('c2.json', journals))).toMatch(
+        /^--resume \S+c2\.json (?!names no journal).+Every run that writes says its journal/,
+      );
+      expect(resumedJournalPath('c3.json', journals)).toBe(journals.pathOf('c3.json'));
+
+      // A run id stays one, whatever the folder holds: a file of its log, or a folder.
+      mkdirSync(join(dir, 'kept', 'forge-runs'), { recursive: true });
+      for (const id of ['sandforge-clone-run', 'sandforge-clone-other']) {
+        writeFileSync(join(dir, id), 'the log of the run\n', 'utf8');
+        if (id === 'sandforge-clone-run') writeFileSync(journals.pathOf(id), '', 'utf8');
+      }
+      expect(resumedJournalPath('sandforge-clone-run', journals)).toBe(
+        journals.pathOf('sandforge-clone-run'),
+      );
+      expect(resumedJournalPath('sandforge-clone-other', journals)).toBe(
+        join(dir, 'sandforge-clone-other'),
+      );
+      expect(resumedJournalPath('kept', journals)).toBe(journals.pathOf('kept'));
     });
 
     it('hands the run its journal, and keeps the ids there past 50 000 records', () => {
