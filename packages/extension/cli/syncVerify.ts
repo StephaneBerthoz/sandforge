@@ -44,6 +44,7 @@ import { toldByTheRunFile } from '../src/modules/sync/notAsRead.js';
 import { organizationIdOfRun } from '../src/modules/sync/runOrganization.js';
 import {
   LINE_RUN,
+  configOrgsOf,
   configTargetOf,
   nodeSyncRunCreations,
   readRemovalState,
@@ -481,10 +482,7 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
         configurationUnknown = `${args.store} keeps no configuration ${run.configId}`;
       }
       try {
-        const pairs = await nodeSyncIdMap(args.store).load(run.configId, {
-          sourceOrgId: run.sourceOrgId,
-          targetOrgId: configTargetOf(run),
-        });
+        const pairs = await nodeSyncIdMap(args.store).load(run.configId, configOrgsOf(run));
         earlierCopies = Object.fromEntries(pairs);
       } catch (err: unknown) {
         say(`the pairs ${args.store} keeps could not be read: ${extractErrorMessage(err)}`);

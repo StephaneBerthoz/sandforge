@@ -56,6 +56,24 @@ describe('withReplacedOrgs', () => {
     ]);
   });
 
+  it('leaves one of another org its alias named before, where the object has one of the orgs that answer', () => {
+    const now = { source: SOURCE, target: NEW };
+    const state = stateOf(
+      mark(),
+      mark({ targetOrgId: 'ci-uat', targetOrganizationId: NEW }),
+      mark({ objectApiName: 'Contact' }),
+    );
+
+    const met = withReplacedOrgs(state, between, now, AT);
+
+    expect(met.state.entries.map(({ refreshedAt }) => refreshedAt)).toEqual([
+      undefined,
+      undefined,
+      AT,
+    ]);
+    expect(met.targetReplaced).toBe(true);
+  });
+
   it.each([
     ['a watermark recorded without ids', stateOf(mark({ targetOrganizationId: undefined }))],
     ['one between other orgs', stateOf(mark({ targetOrgId: 'other' }))],

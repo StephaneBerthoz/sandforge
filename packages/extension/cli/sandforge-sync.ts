@@ -113,10 +113,12 @@ import {
 } from '../src/modules/forge/stages/contactPointForms.js';
 import { refusalReadsOf } from '../src/modules/forge/stages/refusalReads.js';
 import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.js';
+import { idsBesideNames } from '../src/modules/sync/runOrganization.js';
 import { earlierCopiesLines } from '../src/modules/sync/earlierRunCopies.js';
 import { owedLookupsLines, owesLookups } from '../src/modules/sync/owedLookups.js';
 import { elapsedSince } from './elapsedSince.js';
 import { cliEarlierRuns } from './syncEarlierRuns.js';
+import { orgsOfLine, storeKnowsOrgs } from './syncStoreOrgs.js';
 import { asCountRefusal, countRefusal } from './syncUncounted.js';
 import {
   runGoingOnLine,
@@ -2472,6 +2474,20 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     matchFields: syncMatchFieldsOf(config.objects),
     ...(config.keepContactPoints === true ? { keepContactPoints: true as const } : {}),
   });
+  // The orgs of the line, as a saved configuration's store keeps what its runs wrote.
+  const orgs = orgsOfLine(args, sourceSession, targetSession, typed);
+  const { store } = args;
+  const pairs =
+    saved && store !== undefined
+      ? savedConfigIdMap(nodeSyncIdMap(store), (configId) => saved.isSaved(configId), {
+          source: orgs.sourceOrganizationId,
+          target: orgs.targetOrganizationId,
+        })
+      : undefined;
+  if (saved && store !== undefined) {
+    const { dryRun } = args;
+    await storeKnowsOrgs({ store, configs: saved, configId: config.id, orgs, dryRun, say });
+  }
   // Who the run writes as, for the sweep of its removal: its file takes it
   // whenever the target says, and only an object settled by date waits for it,
   // not the end of the process, as `main` returns. Its summary says it too, once
@@ -2567,7 +2583,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     ) ||
     // And an insert that sets the lookups an earlier run of it left owed.
     (await owesLookups(
-      saved && args.store ? nodeSyncIdMap(args.store) : undefined,
+      pairs,
       config,
       async () => (await describeTargetFields('Account')).personAccounts === true,
     ));
@@ -3021,7 +3037,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       config,
       sourceConn,
       targetConn,
-      saved?.fileStore(),
+      saved?.fileStore(orgs),
       deletes,
       args.maxRecordsPerObject,
     );
@@ -3082,7 +3098,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // its lookups by.
     ...(saved && args.store !== undefined
       ? {
-          idMap: savedConfigIdMap(nodeSyncIdMap(args.store), (configId) => saved.isSaved(configId)),
+          idMap: pairs,
           // One run of it at a time: two jobs sharing the store created the same records twice.
           runLock: syncRunLockIn({
             storagePath: args.store,
@@ -3095,8 +3111,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       : {}),
     ...(saved
       ? {
-          deltaStore: saved.deltaStore(),
-          ownWrites: saved.ownWritesStore(),
+          deltaStore: saved.deltaStore(orgs),
+          ownWrites: saved.ownWritesStore(orgs),
           deltaReads: orgDeltaReads(
             {
               query: async (q, options) => sourceConn.query<Record<string, unknown>>(q, options),
@@ -3919,6 +3935,7 @@ export function runOfSummary(summary: RunSummary, removal?: SyncRunRemovalState)
     configName: summary.configId ?? 'sandforge-sync',
     sourceOrgId: summary.source,
     targetOrgId: summary.target,
+    ...idsBesideNames({ target: summary.targetOrgId }),
     startedAt: summary.startedAt ?? finishedAt,
     end: { at: finishedAt, status: summary.result.status },
     ...(created?.lastWrittenAt ? { lastWrittenAt: created.lastWrittenAt } : {}),

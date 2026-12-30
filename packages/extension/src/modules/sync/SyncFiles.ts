@@ -80,6 +80,7 @@ import { assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { sendNoted, type CallsOut } from './callsOut.js';
 import { assertSoqlDateTime, orgDateTime, soqlDateTimeOf } from './SyncDelta.js';
 import { writesNotedIn } from './writesOfDeps.js';
+import { organizationIdsShape } from './replacedOrgs.js';
 
 /**
  * Most copied files one configuration keeps a record of. Every file a run
@@ -99,6 +100,7 @@ const recordIdSchema = z.string().refine((value) => isRecordId(value), 'not a re
 export const syncCopiedFileSchema = z.object({
   sourceOrgId: z.string().min(1).max(200),
   targetOrgId: z.string().min(1).max(200),
+  ...organizationIdsShape,
   /** The object whose record the file was copied for. */
   objectApiName: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/),
   /** A Salesforce File, by its document; or a legacy attachment. */

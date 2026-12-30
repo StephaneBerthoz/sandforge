@@ -29,6 +29,7 @@ import {
   syncUndeletePlan,
   type SyncRunKept,
 } from './SyncRunCreations.js';
+import { sameSourceOrg } from './runOrganization.js';
 import {
   THIS_HOST,
   writtenElsewhere,
@@ -110,6 +111,8 @@ export interface EarlierRunsInput {
   configId: string;
   /** The source the run reads: a run of the configuration from another source copied other records. */
   sourceOrgId: string;
+  /** Its Organization Id, when known: see {@link EarlierRuns.sourceOrganizationId}. */
+  sourceOrganizationId?: string;
   target: EarlierRuns['target'];
   /** The objects the run inserts. */
   inserts: readonly string[];
@@ -167,7 +170,7 @@ export function earlierRunsOpen(input: EarlierRunsInput): EarlierRunOpen[] {
     // ran on and ended, and the next run copied their rows a second time.
     const ended = run.end !== undefined;
     if (run.configId !== input.configId || (ended && !run.brokenCalls?.length)) continue;
-    if (run.sourceOrgId !== input.sourceOrgId) continue;
+    if (!sameSourceOrg(input, run)) continue;
     if (!sameTargetOrg(input.target, run)) continue;
     if (input.running?.(run.runId) === true) continue;
     if (writtenElsewhere(run, input.self ?? THIS_HOST, input.checks)) continue;
@@ -292,6 +295,9 @@ export async function earlierRunOpenOf(
     runs,
     configId: config.id,
     sourceOrgId: config.sourceOrgId,
+    ...(earlierRuns.sourceOrganizationId !== undefined
+      ? { sourceOrganizationId: earlierRuns.sourceOrganizationId }
+      : {}),
     target: earlierRuns.target,
     inserts: inserts.map(({ objectApiName }) => objectApiName),
     pairs,

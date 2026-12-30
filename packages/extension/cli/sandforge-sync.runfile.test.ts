@@ -1182,7 +1182,7 @@ describe('the file a run of sandforge-sync keeps', () => {
     });
     const delta = savedConfigStore(store).loadDelta('cfg-accounts');
     expect(delta.kind === 'stored' ? delta.state.entries : []).toEqual([
-      { ...watermark, removedAt: expect.any(String) },
+      { ...watermark, targetOrganizationId: ORG_ID, removedAt: expect.any(String) },
     ]);
   });
 });

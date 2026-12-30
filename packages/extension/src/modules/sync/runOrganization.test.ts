@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { organizationIdOfRun, sameSourceOrg } from './runOrganization.js';
+import {
+  betweenSameOrgs,
+  idsBesideNames,
+  mayBeOfRemoval,
+  organizationIdOfRun,
+  sameNames,
+  sameSourceOrg,
+} from './runOrganization.js';
 
 const ORG = '00D000000000001AAA';
 
@@ -35,5 +42,51 @@ describe('whether two runs read the same org', () => {
     const run = { sourceOrgId: 'SRC', sourceOrganizationId: ORG };
     expect(sameSourceOrg(run, { sourceOrgId: 'SRC' })).toBe(true);
     expect(sameSourceOrg(run, { sourceOrgId: 'uat' })).toBe(false);
+  });
+});
+
+describe('whether two runs went between the same two orgs', () => {
+  const [source, target, other] = [1, 2, 3].map((n) => `00D00000000000${n}AAA`);
+  const run = {
+    sourceOrgId: 'prod',
+    sourceOrganizationId: source,
+    targetOrgId: 'uat',
+    targetOrganizationId: target,
+  };
+  const renamed = { ...run, sourceOrgId: 'ci-prod', targetOrgId: 'ci-uat' };
+
+  it('goes by the Organization Id of each, whatever aliases each was given', () => {
+    expect(betweenSameOrgs(run, renamed)).toBe(true);
+    expect(betweenSameOrgs(run, { sourceOrgId: source, targetOrgId: target })).toBe(true);
+    expect(betweenSameOrgs(run, { ...run, targetOrganizationId: other })).toBe(false);
+    expect(betweenSameOrgs(run, { ...run, sourceOrganizationId: other })).toBe(false);
+  });
+
+  it('goes by the names where either says no Id', () => {
+    const named = { sourceOrgId: 'prod', targetOrgId: 'uat' };
+    expect(betweenSameOrgs(run, named)).toBe(true);
+    expect(betweenSameOrgs(renamed, named)).toBe(false);
+    expect(betweenSameOrgs(run, { ...renamed, targetOrganizationId: undefined })).toBe(false);
+  });
+
+  it('is told of a removal by its target, and by its source where both say its Id', () => {
+    const summary = { sourceOrgId: 'prod', targetOrgId: 'uat', targetOrganizationId: target };
+    expect(mayBeOfRemoval(renamed, summary)).toBe(true);
+    expect(mayBeOfRemoval(renamed, run)).toBe(true);
+    expect(mayBeOfRemoval({ ...run, sourceOrganizationId: other }, run)).toBe(false);
+    expect(mayBeOfRemoval({ ...run, targetOrganizationId: other }, summary)).toBe(false);
+  });
+
+  it('is not whether they named them alike', () => {
+    expect(sameNames(run, { ...run, targetOrganizationId: other })).toBe(true);
+    expect(sameNames(run, renamed)).toBe(false);
+  });
+
+  it('keeps no id beside a name where none is known', () => {
+    expect(idsBesideNames({ source, target })).toEqual({
+      sourceOrganizationId: source,
+      targetOrganizationId: target,
+    });
+    expect(idsBesideNames({ target: undefined })).toEqual({});
   });
 });

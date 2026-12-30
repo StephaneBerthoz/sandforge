@@ -52,7 +52,7 @@ import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlVal
 import { queryAllPages, type PagedQuerySource, type QueryPage } from '../forge/queryAllPages.js';
 import { keyBatches, simulationKey, soqlLiteral } from './SyncSimulation.js';
 import { notSentAsRead } from './FieldMapping.js';
-import { ORGANIZATION_ID, type OrganizationIds } from './replacedOrgs.js';
+import { ORGANIZATION_ID, organizationIdsShape, type OrganizationIds } from './replacedOrgs.js';
 
 /** How far before its watermark a delta read starts. */
 export const DELTA_OVERLAP_MS = 5 * 60_000;
@@ -100,9 +100,7 @@ export const syncWatermarkSchema = z.object({
    * from the watermark, which dates from the org replaced.
    */
   sourceRefreshedAt: z.iso.datetime().optional(),
-  /** The Organization Ids of the two orgs, when they said them: see `replacedOrgs`. */
-  sourceOrganizationId: z.string().regex(ORGANIZATION_ID).optional(),
-  targetOrganizationId: z.string().regex(ORGANIZATION_ID).optional(),
+  ...organizationIdsShape,
   /**
    * The org's time, read before the watermark was: the next read starts five
    * minutes before it, or at the watermark when that is earlier. Absent from a
@@ -137,6 +135,7 @@ export const syncWatermarkSchema = z.object({
 const awaitedNamesSchema = z.object({
   sourceOrgId: z.string().min(1).max(200),
   targetOrgId: z.string().min(1).max(200),
+  ...organizationIdsShape,
   objects: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/)).max(MAX_WATERMARKS),
 });
 

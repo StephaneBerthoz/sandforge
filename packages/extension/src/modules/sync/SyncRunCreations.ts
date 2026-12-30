@@ -64,6 +64,7 @@ import type { ClockReading, ReadClock } from './clockReadings.js';
 import type { FieldsNotAsRead } from './notAsRead.js';
 import { logger } from '../../logger.js';
 import { SyncIdMap, type SyncLinkPair } from './SyncIdMap.js';
+import { idsBesideNames, organizationIdOfRun, sameOrg, type RunOrgs } from './runOrganization.js';
 import { WritingTimes, type WritingPause } from './writingTimes.js';
 import { UnansweredCalls, type UnansweredCall } from './unansweredCalls.js';
 import { CallsOut, type CallingRun } from './callsOut.js';
@@ -2084,6 +2085,25 @@ export function configTargetOf(run: Pick<SyncRunKept, 'targetOrgId' | 'targetAli
 }
 
 /**
+ * The two orgs a run was between, as its configuration keeps what its runs
+ * wrote under them ({@link configTargetOf}), with the Organization Ids its
+ * file gives: what a removal, or a verification, finds the configuration's
+ * pairs, watermarks and copied files by, whatever alias a later run was given.
+ */
+export function configOrgsOf(
+  run: Pick<
+    SyncRunKept,
+    'sourceOrgId' | 'sourceOrganizationId' | 'targetOrgId' | 'targetAlias' | 'targetOrganizationId'
+  >,
+): RunOrgs {
+  return {
+    sourceOrgId: run.sourceOrgId,
+    targetOrgId: configTargetOf(run),
+    ...idsBesideNames({ source: run.sourceOrganizationId, target: organizationIdOfRun(run) }),
+  };
+}
+
+/**
  * The runs of the same target that `run` came before, by when each started,
  * and not settled, as `runs` holds them.
  */
@@ -2105,10 +2125,10 @@ export function sameTargetOrg(
   a: Pick<SyncRunKept, 'targetOrgId' | 'targetOrganizationId'>,
   b: Pick<SyncRunKept, 'targetOrgId' | 'targetOrganizationId'>,
 ): boolean {
-  if (a.targetOrganizationId !== undefined && b.targetOrganizationId !== undefined) {
-    return a.targetOrganizationId.slice(0, 15) === b.targetOrganizationId.slice(0, 15);
-  }
-  return a.targetOrgId === b.targetOrgId;
+  return sameOrg(
+    { name: a.targetOrgId, id: a.targetOrganizationId },
+    { name: b.targetOrgId, id: b.targetOrganizationId },
+  );
 }
 
 /**

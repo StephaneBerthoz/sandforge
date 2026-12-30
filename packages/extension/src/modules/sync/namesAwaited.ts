@@ -13,6 +13,7 @@
 
 import type { SyncConfig } from '@sandforge/shared';
 import { logger } from '../../logger.js';
+import { betweenSameOrgs } from './runOrganization.js';
 import type {
   SyncAwaitedNames,
   SyncDeltaLoad,
@@ -28,14 +29,6 @@ export interface NamesOfARun {
   readonly namesMissing: boolean;
   /** Of the objects it did not give those of, those the next run may be given. */
   readonly namesMissedForNow: ReadonlySet<string>;
-}
-
-/** Whether two states of a configuration are of runs between the same orgs. */
-export function betweenSameOrgs(
-  a: Pick<SyncAwaitedNames, 'sourceOrgId' | 'targetOrgId'>,
-  b: Pick<SyncAwaitedNames, 'sourceOrgId' | 'targetOrgId'>,
-): boolean {
-  return a.sourceOrgId === b.sourceOrgId && a.targetOrgId === b.targetOrgId;
 }
 
 /** The names a configuration awaits, of each pair of orgs, those an earlier version kept among them. */

@@ -16,8 +16,10 @@ import {
   type SyncFileMapLoad,
   type SyncFileStore,
 } from './SyncFiles.js';
-import { awaitedNamesOf, betweenSameOrgs } from './namesAwaited.js';
+import { awaitedNamesOf } from './namesAwaited.js';
+import { asNamedBy, saidBy, withIdsOf } from './keptBetweenOrgs.js';
 import { withReplacedOrgs, type OrganizationIds } from './replacedOrgs.js';
+import { betweenSameOrgs, mayBeOfRemoval, sameNames, type RunOrgs } from './runOrganization.js';
 import { readOwnWrites, withOwnWrite, type SyncOwnWritesStore } from './ownWrites.js';
 
 /** Key prefix for sync config entries in the config store. */
@@ -57,6 +59,11 @@ const SYNC_WRITES_CATEGORY = 'syncWrites';
  * `SyncDelta`. So are the record of the files a configuration copied: see
  * `SyncFiles`; and the dates of its last writes, for one that settles by
  * date: see `ownWrites`. Deleting the configuration deletes them.
+ *
+ * Each is kept between two orgs, under the names its run gave them and their
+ * Organization Ids where the run knew them (`keptBetweenOrgs`): a run of the
+ * command line, which names its orgs by aliases, says both to the stores it
+ * is given, and finds what a run under other aliases of these orgs kept.
  */
 export class SyncConfigStore {
   /** @param configStore - The configuration store backend. */
@@ -95,45 +102,105 @@ export class SyncConfigStore {
    * Where a run keeps its watermarks: beside the saved configuration of the
    * same id, and nowhere for one that is not saved. The panel's runs and the
    * command line's runs of a saved configuration keep them here alike.
+   *
+   * @param run - The orgs of the run, where it names them by aliases.
    */
-  deltaStore(): SyncDeltaStore {
+  deltaStore(run?: RunOrgs): SyncDeltaStore {
+    const ids = idsOf(run);
     return {
-      load: (configId) => (this.isSaved(configId) ? this.loadDelta(configId) : null),
-      record: (configId, watermark) => this.recordWatermark(configId, watermark),
-      awaitNames: (configId, awaited) => this.awaitNames(configId, awaited),
+      load: (configId) =>
+        this.isSaved(configId) ? deltaNamedBy(this.loadDelta(configId), run) : null,
+      record: (configId, watermark) => this.recordWatermark(configId, withIdsOf(watermark, ids)),
+      awaitNames: (configId, awaited) => this.awaitNames(configId, withIdsOf(awaited, ids)),
       meetOrgs: (configId, orgs, now) => this.meetOrgs(configId, orgs, now),
       settleTexts: (configId, orgs, objectApiName) =>
-        this.settleTexts(configId, orgs, objectApiName),
+        this.settleTexts(configId, withIdsOf(orgs, ids), objectApiName),
     };
   }
 
   /**
    * Where a run keeps the files it copied: beside the saved configuration of
    * the same id, and nowhere for one that is not saved, which copies none.
+   *
+   * @param run - The orgs of the run, where it names them by aliases.
    */
-  fileStore(): SyncFileStore {
+  fileStore(run?: RunOrgs): SyncFileStore {
+    const load = (configId: string): SyncFileMapLoad => {
+      const files = this.loadFiles(configId);
+      if (!run || files.kind !== 'stored') return files;
+      const entries = asNamedBy(files.map.entries, run, {
+        keyOf: (entry) => idKey(entry.sourceId),
+      });
+      return { kind: 'stored', map: { ...files.map, entries } };
+    };
     return {
-      load: (configId) => (this.isSaved(configId) ? this.loadFiles(configId) : null),
-      record: (configId, entry) => this.recordFile(configId, entry),
+      load: (configId) => (this.isSaved(configId) ? load(configId) : null),
+      record: (configId, entry) => this.recordFile(configId, withIdsOf(entry, idsOf(run))),
     };
   }
 
   /**
    * Where a run that settles by date keeps when it wrote: beside the saved
    * configuration of the same id, and nowhere for one that is not saved.
+   *
+   * @param run - The orgs of the run, where it names them by aliases.
    */
-  ownWritesStore(): SyncOwnWritesStore {
+  ownWritesStore(run?: RunOrgs): SyncOwnWritesStore {
     const read = (configId: string) =>
       readOwnWrites(this.configStore.get<unknown>(`${SYNC_WRITES_PREFIX}${configId}`));
     return {
-      load: (configId) => (this.isSaved(configId) ? read(configId) : null),
+      load: (configId) => {
+        if (!this.isSaved(configId)) return null;
+        return run ? asNamedBy(read(configId), run) : read(configId);
+      },
       record: (configId, write) =>
         this.configStore.set(
           `${SYNC_WRITES_PREFIX}${configId}`,
-          withOwnWrite(read(configId), write),
+          withOwnWrite(read(configId), withIdsOf(write, idsOf(run))),
           SYNC_WRITES_CATEGORY,
         ),
     };
+  }
+
+  /**
+   * Say which orgs the two names of a run are, by their Organization Ids, of
+   * all a version that kept the names alone kept under them: the run takes it
+   * for its own, and another alias of these orgs finds it from then on.
+   *
+   * @param id - The configuration ID.
+   * @param run - The orgs of the run, by the names it was given and their ids.
+   */
+  sayOrgs(id: string, run: RunOrgs): void {
+    const delta = this.loadDelta(id);
+    if (delta.kind === 'stored') {
+      const { state } = delta;
+      const entries = saidBy(state.entries, run);
+      const awaited = awaitedNamesOf(state);
+      const names = saidBy(awaited, run);
+      if (entries !== state.entries || names !== awaited) {
+        const said: SyncDeltaState = { ...state, entries: [...entries] };
+        delete said.namesAwaited;
+        if (names.length > 0) said.awaitedNames = [...names];
+        this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, said, SYNC_DELTA_CATEGORY);
+      }
+    }
+    const files = this.loadFiles(id);
+    if (files.kind === 'stored') {
+      const entries = saidBy(files.map.entries, run);
+      if (entries !== files.map.entries) {
+        const map: SyncFileMap = { version: 1, entries: [...entries] };
+        this.configStore.set(`${SYNC_FILES_PREFIX}${id}`, map, SYNC_FILES_CATEGORY);
+      }
+    }
+    const writes = readOwnWrites(this.configStore.get<unknown>(`${SYNC_WRITES_PREFIX}${id}`));
+    const said = saidBy(writes, run);
+    if (said !== writes) {
+      this.configStore.set(
+        `${SYNC_WRITES_PREFIX}${id}`,
+        { version: 1, entries: said },
+        SYNC_WRITES_CATEGORY,
+      );
+    }
   }
 
   /**
@@ -182,10 +249,7 @@ export class SyncConfigStore {
     const current = this.loadDelta(id);
     const entries = current.kind === 'stored' ? current.state.entries : [];
     const kept = entries.filter(
-      (e) =>
-        e.sourceOrgId !== watermark.sourceOrgId ||
-        e.targetOrgId !== watermark.targetOrgId ||
-        e.objectApiName !== watermark.objectApiName,
+      (e) => !betweenSameOrgs(e, watermark) || e.objectApiName !== watermark.objectApiName,
     );
     const state: SyncDeltaState = {
       ...(current.kind === 'stored' ? current.state : {}),
@@ -220,17 +284,12 @@ export class SyncConfigStore {
    * Forget the texts runs left out of an object's records: one that read it
    * whole, and keeps no watermark, wrote them.
    */
-  private settleTexts(
-    id: string,
-    orgs: Pick<SyncWatermark, 'sourceOrgId' | 'targetOrgId'>,
-    objectApiName: string,
-  ): void {
+  private settleTexts(id: string, orgs: RunOrgs, objectApiName: string): void {
     const current = this.loadDelta(id);
     if (current.kind !== 'stored') return;
     const settled = (entry: SyncWatermark): boolean =>
       entry.textsOwed !== undefined &&
-      entry.sourceOrgId === orgs.sourceOrgId &&
-      entry.targetOrgId === orgs.targetOrgId &&
+      betweenSameOrgs(entry, orgs) &&
       entry.objectApiName === objectApiName;
     if (!current.state.entries.some(settled)) return;
     const entries = current.state.entries.map((entry) => {
@@ -259,7 +318,8 @@ export class SyncConfigStore {
   /**
    * Record one copied file, replacing what was kept of the same source file
    * between the same orgs. Kept as soon as the file exists in the target, so a
-   * run stopped right after never copies it again.
+   * run stopped right after never copies it again. Once the record is full,
+   * the files copied into an org one of its names was given to before make room.
    *
    * @param id - The configuration ID.
    * @param entry - The file as copied.
@@ -271,12 +331,10 @@ export class SyncConfigStore {
       throw new Error(`the record of copied files does not read: ${current.issue}`);
     }
     const entries = current.kind === 'stored' ? current.map.entries : [];
-    const kept = entries.filter(
-      (e) =>
-        e.sourceOrgId !== entry.sourceOrgId ||
-        e.targetOrgId !== entry.targetOrgId ||
-        e.sourceId !== entry.sourceId,
-    );
+    let kept = entries.filter((e) => !betweenSameOrgs(e, entry) || e.sourceId !== entry.sourceId);
+    if (kept.length >= SYNC_FILE_MAP_MAX) {
+      kept = kept.filter((e) => !sameNames(e, entry) || betweenSameOrgs(e, entry));
+    }
     if (kept.length >= SYNC_FILE_MAP_MAX) {
       throw new Error(`the record of copied files holds ${SYNC_FILE_MAP_MAX} files already`);
     }
@@ -296,20 +354,13 @@ export class SyncConfigStore {
    * @param targetIds - The copies deleted, by id, whichever length it is written in.
    * @returns The entries forgotten, with the object each was copied for.
    */
-  forgetFiles(
-    id: string,
-    orgs: { sourceOrgId: string; targetOrgId: string },
-    targetIds: readonly string[],
-  ): SyncCopiedFile[] {
+  forgetFiles(id: string, orgs: RunOrgs, targetIds: readonly string[]): SyncCopiedFile[] {
     const current = this.loadFiles(id);
     if (current.kind !== 'stored' || targetIds.length === 0) return [];
     const gone = new Set(targetIds.map((targetId) => targetId.slice(0, 15)));
     const forgotten: SyncCopiedFile[] = [];
     const kept = current.map.entries.filter((entry) => {
-      const goes =
-        entry.sourceOrgId === orgs.sourceOrgId &&
-        entry.targetOrgId === orgs.targetOrgId &&
-        gone.has(entry.targetId.slice(0, 15));
+      const goes = mayBeOfRemoval(entry, orgs) && gone.has(entry.targetId.slice(0, 15));
       if (goes) forgotten.push(entry);
       return !goes;
     });
@@ -335,14 +386,22 @@ export class SyncConfigStore {
     if (current.kind !== 'stored') return;
     const met = withReplacedOrgs(current.state, orgs, now, new Date().toISOString());
     if (met.state === current.state) return;
-    if (met.targetReplaced) this.forgetWrittenIn(id, orgs.targetOrgId);
+    if (met.targetReplaced) this.forgetWrittenIn(id, orgs.targetOrgId, true);
     this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, met.state, SYNC_DELTA_CATEGORY);
   }
 
-  /** Forget the copies of files a configuration made in an org replaced, and when it wrote there. */
-  private forgetWrittenIn(id: string, targetOrgId: string): void {
+  /**
+   * Forget the copies of files a configuration made in an org replaced, and when it wrote there.
+   *
+   * @param unsaid - Those alone that do not say the org's id: an alias may have
+   *   been given to another org while the one it named stands, its copies found
+   *   again by its id.
+   */
+  private forgetWrittenIn(id: string, targetOrgId: string, unsaid = false): void {
+    const stays = (entry: RunOrgs): boolean =>
+      entry.targetOrgId !== targetOrgId || (unsaid && entry.targetOrganizationId !== undefined);
     const writes = readOwnWrites(this.configStore.get<unknown>(`${SYNC_WRITES_PREFIX}${id}`));
-    const left = writes.filter((write) => write.targetOrgId !== targetOrgId);
+    const left = writes.filter(stays);
     if (left.length < writes.length) {
       this.configStore.set(
         `${SYNC_WRITES_PREFIX}${id}`,
@@ -352,7 +411,7 @@ export class SyncConfigStore {
     }
     const current = this.loadFiles(id);
     if (current.kind !== 'stored') return;
-    const kept = current.map.entries.filter((entry) => entry.targetOrgId !== targetOrgId);
+    const kept = current.map.entries.filter(stays);
     if (kept.length === current.map.entries.length) return;
     const map: SyncFileMap = { version: 1, entries: kept };
     this.configStore.set(`${SYNC_FILES_PREFIX}${id}`, map, SYNC_FILES_CATEGORY);
@@ -407,23 +466,12 @@ export class SyncConfigStore {
    * @param at - When the removal ended.
    * @returns The objects marked.
    */
-  markRemoved(
-    id: string,
-    orgs: { sourceOrgId: string; targetOrgId: string },
-    objects: readonly string[],
-    at: string,
-  ): string[] {
+  markRemoved(id: string, orgs: RunOrgs, objects: readonly string[], at: string): string[] {
     const current = this.loadDelta(id);
     if (current.kind !== 'stored' || objects.length === 0) return [];
     const marked: string[] = [];
     const entries = current.state.entries.map((entry) => {
-      if (
-        entry.sourceOrgId !== orgs.sourceOrgId ||
-        entry.targetOrgId !== orgs.targetOrgId ||
-        !objects.includes(entry.objectApiName)
-      ) {
-        return entry;
-      }
+      if (!mayBeOfRemoval(entry, orgs) || !objects.includes(entry.objectApiName)) return entry;
       marked.push(entry.objectApiName);
       return { ...entry, removedAt: at };
     });
@@ -449,4 +497,38 @@ export class SyncConfigStore {
     this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, state, SYNC_DELTA_CATEGORY);
     return cleared;
   }
+}
+
+/** The Organization Ids a run knows of its two orgs, where it names them by aliases. */
+function idsOf(run: RunOrgs | undefined): OrganizationIds {
+  return { source: run?.sourceOrganizationId, target: run?.targetOrganizationId };
+}
+
+/** An id by its first fifteen characters: the case-sensitive id both forms share. */
+function idKey(id: string): string {
+  return id.slice(0, 15);
+}
+
+/**
+ * A configuration's watermarks as a run between `run`'s orgs reads them
+ * (`asNamedBy`). One of an org that had a name of theirs stays, marked as one
+ * whose org was replaced (`withReplacedOrgs`), unless its object has one of
+ * the orgs that answer.
+ */
+function deltaNamedBy(load: SyncDeltaLoad, run: RunOrgs | undefined): SyncDeltaLoad {
+  if (!run || load.kind !== 'stored') return load;
+  const state: SyncDeltaState = {
+    ...load.state,
+    entries: asNamedBy(load.state.entries, run, {
+      keyOf: (entry) => entry.objectApiName,
+      replaced: true,
+    }),
+  };
+  const awaited = awaitedNamesOf(state);
+  if (awaited.length > 0) {
+    delete state.namesAwaited;
+    state.awaitedNames = asNamedBy(awaited, run, { keyOf: () => 'names' });
+  }
+  const at = new Date().toISOString();
+  return { kind: 'stored', state: withReplacedOrgs(state, run, idsOf(run), at).state };
 }

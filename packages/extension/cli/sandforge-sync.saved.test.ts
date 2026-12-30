@@ -162,11 +162,13 @@ describe('sandforge-sync --config-file', () => {
     stdout = '';
     await run();
 
+    // Beside the alias, the id the target says: another alias of it finds them too.
+    const target = { targetOrganizationId: '00D000000000002AAA' };
     expect(seen).toEqual([
       { delta: { kind: 'none' }, files: { kind: 'none' }, reads: true },
       {
-        delta: { kind: 'stored', state: { version: 1, entries: [watermark] } },
-        files: { kind: 'stored', map: { version: 1, entries: [file1] } },
+        delta: { kind: 'stored', state: { version: 1, entries: [{ ...watermark, ...target }] } },
+        files: { kind: 'stored', map: { version: 1, entries: [{ ...file1, ...target }] } },
         reads: true,
       },
     ]);

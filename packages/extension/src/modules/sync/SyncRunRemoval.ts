@@ -45,9 +45,10 @@ import {
 import { removalMark, removalStatus } from '../forge/removalOutcome.js';
 import type { SyncCopiedFile } from './SyncFiles.js';
 import type { SyncLinkForgetter } from './SyncIdMap.js';
+import type { RunOrgs } from './runOrganization.js';
 import {
   SYNC_FILE_OBJECTS,
-  configTargetOf,
+  configOrgsOf,
   syncRemovalPlan,
   syncRestorePlan,
   syncUndeletePlan,
@@ -114,17 +115,8 @@ export interface SyncRemovalStateStore {
 export interface SyncRemovalConfigs {
   /** Whether a configuration is still saved under that id. */
   isSaved(configId: string): boolean;
-  forgetFiles(
-    configId: string,
-    orgs: { sourceOrgId: string; targetOrgId: string },
-    targetIds: readonly string[],
-  ): SyncCopiedFile[];
-  markRemoved(
-    configId: string,
-    orgs: { sourceOrgId: string; targetOrgId: string },
-    objects: readonly string[],
-    at: string,
-  ): string[];
+  forgetFiles(configId: string, orgs: RunOrgs, targetIds: readonly string[]): SyncCopiedFile[];
+  markRemoved(configId: string, orgs: RunOrgs, objects: readonly string[], at: string): string[];
 }
 
 /** What a removal of a run's creations is given. */
@@ -833,10 +825,11 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   // The configuration forgets what is gone: the copies of files deleted, and
   // the watermarks of the objects whose copies went, those of the contacts of
   // person accounts included, which went with their accounts. It keeps them
-  // under the name it gives the target, the alias of a command line's run.
+  // under the name it gives the target, the alias of a command line's run,
+  // and under each org's own id.
   const configs = input.configs;
   if (configs && gone.size > 0 && configs.isSaved(run.configId)) {
-    const orgs = { sourceOrgId: run.sourceOrgId, targetOrgId: configTargetOf(run) };
+    const orgs = configOrgsOf(run);
     try {
       const filesGone = plan
         .filter((object) => SYNC_FILE_OBJECTS.includes(object.objectApiName))
@@ -877,7 +870,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   if (input.links?.broughtBack && undeleted) {
     const out = new Set([...undeleted.left, ...(undeleted.gone ?? [])]);
     const back = bringBack.flatMap(({ ids }) => ids.filter((id) => !out.has(id)));
-    const orgs = { sourceOrgId: run.sourceOrgId, targetOrgId: configTargetOf(run) };
+    const orgs = configOrgsOf(run);
     try {
       if (back.length > 0) await input.links.broughtBack(run.configId, orgs, back);
     } catch (err: unknown) {
@@ -894,11 +887,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   let linksForgotten: number | undefined;
   if (input.links && gone.size > 0) {
     try {
-      linksForgotten = await input.links.forget(
-        run.configId,
-        { sourceOrgId: run.sourceOrgId, targetOrgId: configTargetOf(run) },
-        [...gone],
-      );
+      linksForgotten = await input.links.forget(run.configId, configOrgsOf(run), [...gone]);
     } catch (err: unknown) {
       notes.push(
         `Which records of the target this removal deleted could not be forgotten ` +
@@ -921,7 +910,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
     try {
       const owedAgain = await input.links.reopenOwed(
         run.configId,
-        { sourceOrgId: run.sourceOrgId, targetOrgId: configTargetOf(run) },
+        configOrgsOf(run),
         run.runId,
         givenBack,
       );
@@ -942,7 +931,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   // So is what an insert gave an account of an earlier run from its contact:
   // the next insert reads the contact again once its pair is forgotten.
   if (input.links?.personsOf && givenBack.length > 0) {
-    const orgs = { sourceOrgId: run.sourceOrgId, targetOrgId: configTargetOf(run) };
+    const orgs = configOrgsOf(run);
     try {
       const persons = await input.links.personsOf(run.configId, orgs, givenBack);
       if (persons.length > 0) {

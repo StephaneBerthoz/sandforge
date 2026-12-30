@@ -22,6 +22,8 @@ import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import { sanitizeSoqlObjectName } from '@sandforge/shared';
 import { isRecordId } from '../dataops/RecordRemoval.js';
 import type { OperationOutcome } from './DataSync.js';
+import { organizationIdsShape } from './replacedOrgs.js';
+import { betweenSameOrgs } from './runOrganization.js';
 import { orgDateTime } from './SyncDelta.js';
 
 type Row = Record<string, unknown>;
@@ -41,6 +43,7 @@ const orgIdSchema = z.string().min(1).max(200);
 export const ownWriteSchema = z.object({
   sourceOrgId: orgIdSchema,
   targetOrgId: orgIdSchema,
+  ...organizationIdsShape,
   objectApiName: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/),
   /** The newest `LastModifiedDate` of the source records it wrote, as it read them. */
   readUpTo: z.iso.datetime(),
@@ -70,9 +73,7 @@ export function withOwnWrite(
   write: OwnWrite,
 ): { version: 1; entries: OwnWrite[] } {
   const same = (entry: OwnWrite): boolean =>
-    entry.sourceOrgId === write.sourceOrgId &&
-    entry.targetOrgId === write.targetOrgId &&
-    entry.objectApiName === write.objectApiName;
+    betweenSameOrgs(entry, write) && entry.objectApiName === write.objectApiName;
   const others = entries.filter((entry) => !same(entry));
   const kept = [...entries.filter(same), write].slice(-KEPT_PER_OBJECT);
   return { version: 1, entries: [...others, ...kept].slice(-KEPT_PER_CONFIG) };

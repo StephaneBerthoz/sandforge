@@ -273,6 +273,21 @@ describe('earlierRunsOpen', () => {
     ).toEqual([]);
   });
 
+  it('matches the source by its Organization id when both name it, whatever alias each was given', () => {
+    const [source, other] = [fakeId('00D', 1), fakeId('00D', 2)];
+    const earlier = run({ inFlight: call, sourceOrgId: 'prod', sourceOrganizationId: source });
+    const from = (sourceOrgId: string, sourceOrganizationId?: string) =>
+      earlierRunsOpen(input({ runs: [earlier], sourceOrgId, sourceOrganizationId }));
+
+    expect(from('ci-prod', source)).toHaveLength(1);
+    // The panel, which names its orgs by that id.
+    expect(from(source)).toHaveLength(1);
+    expect(from('prod')).toHaveLength(1);
+    // The alias of another org since, whose records the run never copied.
+    expect(from('prod', other)).toEqual([]);
+    expect(from('ci-prod')).toEqual([]);
+  });
+
   it('leaves out the files it created, which no pair ever names, and the records its removal took', () => {
     const contacts = [fakeId('003', 1)];
 
@@ -467,6 +482,27 @@ describe('earlierRunOpenOf, over the runs kept on disk', () => {
 
     expect(open.refusal).toContain(`${runs.pathOf('killed')} holds 2 Contact record(s)`);
     expect(open.refusal).toContain(`take back ${runs.pathOf('killed')}`);
+  });
+
+  it("reads a killed run of the run's source under another alias of it", async () => {
+    const source = fakeId('00D', 1);
+    const recorder = runs.recorder({
+      runId: 'killed',
+      configId: 'cfg',
+      configName: 'Contacts',
+      sourceOrgId: 'prod',
+      sourceOrganizationId: source,
+      targetOrgId: 'tgt',
+    });
+    recorder.sending?.('Contact', 2);
+    recorder.answered?.('Contact', [fakeId('003', 901), fakeId('003', 902)]);
+    await recorder.flush();
+    const open = (over: Partial<EarlierRuns>) =>
+      earlierRunOpenOf(earlierRuns(over), CONFIG, [{ objectApiName: 'Contact' }], new Map());
+
+    expect((await open({ sourceOrganizationId: source })).refusal).toContain('holds 2 Contact');
+    expect(await open({ sourceOrganizationId: fakeId('00D', 2) })).toEqual({});
+    expect(await open({})).toEqual({});
   });
 
   it('lets the run go once the removal of the run that deleted those records found the recycle bin emptied', async () => {

@@ -227,7 +227,7 @@ describe('audit --left, of a Sync run of a configuration kept in a store of its 
     // reads the object whole.
     const delta = savedConfigStore(store).loadDelta('cfg-accounts');
     expect(delta.kind === 'stored' ? delta.state.entries : []).toEqual([
-      { ...WATERMARK, removedAt: expect.any(String) },
+      { ...WATERMARK, targetOrganizationId: ORG_ID, removedAt: expect.any(String) },
     ]);
   });
 
