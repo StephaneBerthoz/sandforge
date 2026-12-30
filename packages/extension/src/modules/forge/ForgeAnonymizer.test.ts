@@ -768,6 +768,7 @@ describe('ForgeAnonymizer', () => {
         { name: 'Summary__c', type: 'textarea', createable: false, updateable: false },
         { name: 'AnnualRevenue', type: 'currency', createable: true, updateable: true },
         { name: 'Site', type: 'string', createable: true, updateable: true },
+        { name: 'Patient__c', type: 'reference', createable: true, updateable: true },
       ];
       const fieldsOf = (
         mode: 'standard' | 'everything' | undefined,
@@ -795,6 +796,20 @@ describe('ForgeAnonymizer', () => {
         nodes: [{ ...node, fieldCount: 0, piiFields: ['Badge__c'], anonymizeFields: [] }],
       };
       expect(fieldsOf('standard', classifiedAlone)).toEqual(['Phone', 'Backup_Phone__c']);
+
+      // A lookup an earlier version, or a template it saved, selected for its name.
+      const lookup = {
+        ...graph,
+        nodes: [
+          {
+            ...node,
+            piiFields: [...node.piiFields, 'Patient__c'],
+            anonymizeFields: ['Patient__c', ...node.anonymizeFields],
+          },
+        ],
+      };
+      expect(fieldsOf('standard', lookup)).toEqual(['Phone']);
+      expect(fieldsOf('everything', lookup)).toEqual(['Phone', 'Name', 'Description']);
 
       // A field anonymized whole is no short text read for what it holds.
       expect(

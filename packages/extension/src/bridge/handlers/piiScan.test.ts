@@ -21,6 +21,8 @@ const FIELDS: Record<string, ReturnType<typeof field>[]> = {
     // Neutral names, which the org classifies in Setup, but for the last one.
     field('Ref_9__c', 'string'),
     field('Flag_9__c', 'boolean'),
+    // The Id of a record, which a sync ties to the target's: no personal value.
+    field('Patient__c', 'reference'),
     field('Colour__c', 'string'),
   ],
   Product2: [field('Id', 'id'), field('ProductCode', 'string')],

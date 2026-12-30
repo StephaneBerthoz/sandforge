@@ -58,7 +58,14 @@ const FIELDS: Record<string, FieldInfo[]> = {
       referenceTo: ['Patient__c'],
       nillable: false,
     }),
+    field('Address__c', {
+      type: 'reference',
+      isReference: true,
+      referenceTo: ['Address__c'],
+      nillable: false,
+    }),
   ],
+  Address__c: [field('Id', { type: 'id' }), field('Email__c', { type: 'email' })],
   Patient__c: [
     field('Id', { type: 'id' }),
     field('Name'),
@@ -68,7 +75,15 @@ const FIELDS: Record<string, FieldInfo[]> = {
 };
 
 const ROWS: Record<string, Row[]> = {
-  Visit__c: [{ Id: 'a01000000000001AAA', Name: 'Check-up', Patient__c: 'a02000000000001AAA' }],
+  Visit__c: [
+    {
+      Id: 'a01000000000001AAA',
+      Name: 'Check-up',
+      Patient__c: 'a02000000000001AAA',
+      Address__c: 'a03000000000001AAA',
+    },
+  ],
+  Address__c: [{ Id: 'a03000000000001AAA', Email__c: 'mia.field@kept.test' }],
   Patient__c: [
     {
       Id: 'a02000000000001AAA',
@@ -198,9 +213,7 @@ describe('ForgeExecutor, a personal field the target requires', () => {
 
   it('is written so on a parent copied from outside the graph', async () => {
     const { deps, inserted } = orgs();
-    // The lookup, which the detector names after what it points at, is unticked.
     const graph = graphOf('Visit__c');
-    graph.nodes[0]!.piiFields = ['Patient__c'];
 
     const summary = await new ForgeExecutor(deps).execute(
       graph,
@@ -216,4 +229,36 @@ describe('ForgeExecutor, a personal field the target requires', () => {
     ]);
     expect(inserted['Visit__c']).toEqual([expect.objectContaining({ Patient__c: 'Patient__c-0' })]);
   });
+
+  it.each(['standard', 'everything'] as const)(
+    'leaves a lookup named like one tied to the copy of its record, in the mode %s, on a node that names it too',
+    async (mode) => {
+      for (const kept of [[], ['Patient__c', 'Address__c']]) {
+        const { deps, inserted } = orgs();
+        const graph = graphOf('Visit__c');
+        Object.assign(graph.nodes[0]!, { piiFields: kept, anonymizeFields: kept });
+        const named = (fields: Parameters<typeof personalFieldsByApiName>[1]): string[] =>
+          personalFieldsByApiName(new PIIDetector(), fields);
+
+        const summary = await new ForgeExecutor(deps).execute(
+          graph,
+          'src',
+          'tgt',
+          () => undefined,
+          options(graph, {
+            expandOrphanParents: true,
+            anonymization: runAnonymization(true, graph, {}, named, mode),
+          }),
+        );
+
+        expect(summary.errors).toEqual([]);
+        expect(inserted['Visit__c']).toEqual([
+          expect.objectContaining({ Patient__c: 'Patient__c-0', Address__c: 'Address__c-0' }),
+        ]);
+        // The address it points at is copied, its own personal field replaced.
+        expect(inserted['Address__c']).toHaveLength(1);
+        expect(inserted['Address__c']?.[0]).not.toMatchObject({ Email__c: 'mia.field@kept.test' });
+      }
+    },
+  );
 });

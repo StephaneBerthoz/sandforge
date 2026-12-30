@@ -36,11 +36,13 @@ export function scannedFieldsOf(
   fields: readonly ScannedField[],
   classified: ReadonlyMap<string, ClassifiedField>,
 ): ScannedObject['piiFields'] {
+  // A lookup holds the Id of a record, whatever its name says: a sync ties it to the target's.
+  const read = fields.filter(({ type }) => type !== 'reference');
   const found = new Map(
     detector
       .detectPII(
         objectName,
-        fields.map(({ name, label, type, length }) => ({ apiName: name, label, type, length })),
+        read.map(({ name, label, type, length }) => ({ apiName: name, label, type, length })),
       )
       .piiFields.map((field) => [field.fieldApiName, field]),
   );

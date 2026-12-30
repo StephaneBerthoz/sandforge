@@ -658,6 +658,18 @@ describe('PIIDetector', () => {
       ).toEqual(['Religious__c', 'Disability__c', 'Religion_Opt_Out__c']);
     });
 
+    it('leaves out a lookup its name gives to a person or an address, and names a text of the same name', () => {
+      const names = ['Patient__c', 'Address__c', 'Guardian_Email__c'];
+      const of = (type: string): string[] =>
+        personalFieldsByApiName(
+          new PIIDetector(),
+          names.map((name) => ({ name, type })),
+        );
+      // It holds the Id of a record, which is anonymized itself.
+      expect(of('reference')).toEqual([]);
+      expect(of('string')).toEqual(names);
+    });
+
     it('names them where the detector, given the API name for the label, misses them', () => {
       // What Forge's discovery was handed: the label is the API name. The
       // detector reads the words of `Notification_Email__c`; no pattern of

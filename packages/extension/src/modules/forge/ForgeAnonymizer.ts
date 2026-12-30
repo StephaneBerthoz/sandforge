@@ -331,6 +331,10 @@ export function fieldsNamedOn(node: ForgeGraph['nodes'][number]): string[] {
  * out of the selection is written as read, as they chose. Of what an insert or
  * an update writes alone: a field the org computes is never written.
  *
+ * A lookup is never among them, though its node selects it: a graph or a
+ * template of a version before 1.96.0 may name one for its name alone
+ * (`personalFieldsByApiName`), and it would no longer point at its record.
+ *
  * @param described - The object's source fields, as its describe gives them.
  */
 export function fieldsAnonymizedOn(
@@ -346,10 +350,12 @@ export function fieldsAnonymizedOn(
   const named = (read: readonly ShortTextField[]): string[] =>
     personalFieldsOf?.(read.map(keyedFieldOf), objectApiName) ?? [];
   if (selected === undefined) return named(described);
+  const lookups = new Set(described.flatMap((f) => (f.type === 'reference' ? [f.name] : [])));
+  const chosen = selected.filter((name) => !lookups.has(name));
   const known = shown?.[objectApiName];
-  if (known === undefined) return selected;
+  if (known === undefined) return chosen;
   const written = described.filter((f) => f.createable !== false || f.updateable !== false);
-  return [...selected, ...named(written).filter((name) => !known.has(name))];
+  return [...chosen, ...named(written).filter((name) => !known.has(name))];
 }
 
 /**

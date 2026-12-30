@@ -366,7 +366,10 @@ function wordRuns(words: readonly string[]): string[] {
  *
  * A checkbox that says what the person refused is none of them, whatever it is
  * of (`Religion_Opt_Out__c`): a run that anonymizes unticks a checkbox, and
- * the copy would say the person agreed ({@link saysAnOptOut}).
+ * the copy would say the person agreed ({@link saysAnOptOut}). Nor is a
+ * lookup, whatever its name (`Patient__c`, `Address__c`): it holds the Id of a
+ * record, which is anonymized itself, and a made-up value would cut the two
+ * apart.
  *
  * @param detector - The detector the session runs.
  * @param fields - The object's fields, in the describe's order, kept in it;
@@ -398,6 +401,7 @@ export function personalFieldsByApiName(
       .piiFields.map((p) => p.fieldApiName),
   );
   return fields
+    .filter((f) => f.type.toLowerCase() !== 'reference')
     .filter((f) => detected.has(f.name) || contactPointOf(f.name, f.type) !== undefined)
     .filter((f) => f.type.toLowerCase() !== 'boolean' || !saysAnOptOut(f.name, f.label ?? f.name))
     .map((f) => f.name);
