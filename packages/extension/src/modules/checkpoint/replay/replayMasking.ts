@@ -3,7 +3,8 @@
  * rule Forge's clone follows since 1.86, read on the other org's describe.
  *
  * - The fields the detector names by their API name and type are masked, each
- *   with the method of its category.
+ *   with the method of its category, a birthdate and a gender picked in a list
+ *   emptied among them.
  * - So are the fields the org's classification designates as personal
  *   (`replayClassification.ts`), a date, a picklist or a number among them:
  *   a field an admin put in GDPR is about someone whatever its type. A field
@@ -45,22 +46,14 @@ import { numberRoomOf } from '../../forge/describeBounds.js';
 import type { PIIFieldInfo } from '../../forge/ForgeAnonymizer.js';
 import { personalFieldsWithKeys } from '../../forge/uniquePersonalFields.js';
 
-/** The types whose values are no personal datum the detector reads: ids, flags, numbers and dates. */
-const NOT_DETECTED_TYPES: ReadonlySet<string> = new Set([
-  'id',
-  'reference',
-  'boolean',
-  'double',
-  'int',
-  'long',
-  'percent',
-  'currency',
-  'date',
-  'datetime',
-  'time',
-  'picklist',
-  'multipicklist',
-]);
+/**
+ * The types the detector is not asked about: an id, whose record is masked
+ * itself, a checkbox, which the mode `everything` alone unticks
+ * (`personalCheckboxes.ts`), and a time, which no method replaces. A date, a
+ * list and a number it names are masked as a clone's are: a `Birthdate` and a
+ * `Gender__c` were written as the checkpoint held them.
+ */
+const NOT_DETECTED_TYPES: ReadonlySet<string> = new Set(['id', 'reference', 'boolean', 'time']);
 
 /** A field of the other org's describe that the records replayed hold, with the digits it takes where it holds numbers. */
 export interface ReplayMaskedField extends NumberRoom {

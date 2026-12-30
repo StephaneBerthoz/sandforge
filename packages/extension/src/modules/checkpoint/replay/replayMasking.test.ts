@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OrgFieldClassification } from '@sandforge/shared';
 
-import { PIIDetector } from '../../../core/precheck/PIIDetector.js';
+import { PIIDetector, personalFieldsByApiName } from '../../../core/precheck/PIIDetector.js';
 import { COMPUTED_NUMBERS, LOOK_ALIKES, PERSONAL_NUMBERS } from '../../../test/numberFields.js';
 import { replayMaskingOf, type ReplayMaskedField } from './replayMasking.js';
 
@@ -66,6 +66,32 @@ describe('what a replay masks of an object', () => {
     });
     // The free text the org classifies is masked as its class says; the rest is redacted.
     expect(plan.redacted).toEqual(['Description']);
+  });
+
+  it('masks a date, a list and a number the detector names, as a clone does, in either mode, and leaves the others', () => {
+    const fields = [
+      field('Birthdate', 'date'),
+      field('Date_Of_Birth__c', 'datetime'),
+      field('Gender__c', 'picklist'),
+      field('Ethnicity__c', 'multipicklist'),
+      field('Disability_Rate__c', 'double'),
+      field('Hired__c', 'date'),
+      field('Level__c', 'picklist'),
+      field('Phone_Type__c', 'picklist'),
+      field('Children__c', 'double'),
+      field('Patient__c', 'reference'),
+      field('Best_Time_To_Call__c', 'time'),
+    ];
+    for (const mode of ['standard', 'everything'] as const) {
+      const plan = replayMaskingOf('Contact', fields, new Map(), mode, new PIIDetector());
+      expect(names(plan.fields), mode).toEqual([
+        'Birthdate',
+        'Date_Of_Birth__c',
+        'Gender__c',
+        'Ethnicity__c',
+        'Disability_Rate__c',
+      ]);
+    }
   });
 
   it('masks by the detector alone when the classification was not read', () => {
@@ -177,8 +203,11 @@ describe('what a replay masks of an object', () => {
       precision: 18,
       scale: 0,
     });
-    // The mode standard reads no number, as it did.
-    expect(planned('standard')).toEqual([]);
+    // The mode standard empties those a clone does, which the detector names, and no other.
+    expect(names(planned('standard'))).toEqual(
+      personalFieldsByApiName(new PIIDetector(), PERSONAL_NUMBERS),
+    );
+    expect(names(planned('standard'))).not.toContain('Mobile__c');
   });
 
   it('says which of the fields it masks the other org requires', () => {
