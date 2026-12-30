@@ -174,15 +174,20 @@ describe('DataOpsHandler — what someone types between the stop of a masking an
   async function resumed(
     options: { files?: boolean; slices?: boolean } = {},
     objects = MASK.objects,
+    templateId = MASK.templateId,
   ) {
     const { send } = processOver(options);
-    const { orgId, templateId } = MASK;
+    const { orgId } = MASK;
     const coverage = await send('dataops:anonymize:coverage', { orgId, templateId, objects });
     const resumeFrom = (coverage.checkpoint as { id: string } | undefined)?.id;
     expect(coverage).toMatchObject({ checkpoint: { id: 'run-1' } });
     // A resume of whole objects takes no snapshot again.
     const more = options.slices ? { slices: true, snapshot: true } : { snapshot: undefined };
-    return send('dataops:anonymize', { ...MASK, objects, ...more, resumeFrom }, 'run-2');
+    return send(
+      'dataops:anonymize',
+      { ...MASK, templateId, objects, ...more, resumeFrom },
+      'run-2',
+    );
   }
 
   /** The snapshot of the first run given back whole, once no call of it can land any more. */
@@ -535,19 +540,26 @@ describe('DataOpsHandler — what someone types between the stop of a masking an
     describe('the records of an object the org follows in their feed, whose texts go in a call of their own', () => {
       const WRITTEN = 'Write to person2@example.com first.';
 
-      /** The three contacts, with an address in the text of the second, and a rule that takes no phone with a star. */
-      function followed(afterItsText?: (org: SlicedOrg) => void) {
+      /** What the org says of a phone with a star, `afterItsText` run first. */
+      const noStar =
+        (afterItsText?: (org: SlicedOrg) => void) =>
+        (org: SlicedOrg, { Phone }: Record<string, unknown>): string | undefined => {
+          if (typeof Phone !== 'string' || !Phone.includes('*')) return undefined;
+          afterItsText?.(org);
+          return 'Phone: write it as a number.';
+        };
+
+      /** The three contacts, with an address in the text of the second, and a validation rule. */
+      function followed(
+        invalid: (org: SlicedOrg, row: Record<string, unknown>) => string | undefined,
+      ) {
         const org = changedOnTheWay();
         Object.assign(org.row(idOf(2))!, { Description: WRITTEN });
         const { connection } = org;
         followInFeed(connection as never, {
           ...{ objectApiName: 'Contact', fields: ['Description', 'Phone'] },
           recordOf: (id) => org.row(id),
-          invalid: ({ Phone }) => {
-            if (typeof Phone !== 'string' || !Phone.includes('*')) return undefined;
-            afterItsText?.(org);
-            return 'Phone: write it as a number.';
-          },
+          invalid: (row) => invalid(org, row),
         });
         vi.mocked(getJsforceConnection).mockResolvedValue(connection as never);
         return org;
@@ -560,7 +572,7 @@ describe('DataOpsHandler — what someone types between the stop of a masking an
         'takes for nobody\u2019s the text it wrote itself, read again once a phone was refused: the org runs %s',
         async (_what, trigger) => {
           runs = automation(trigger);
-          const org = followed();
+          const org = followed(noStar());
           const masked = await processOver().send('dataops:anonymize', NOTES, 'run-1');
           expect(masked).toMatchObject({ status: 'success', recordsProcessed: 3 });
           expect(org.row(idOf(2))?.Description).not.toContain('person2@example.com');
@@ -578,11 +590,13 @@ describe('DataOpsHandler — what someone types between the stop of a masking an
 
       it('gives back the text a colleague put over the one it had written, before the phone went again', async () => {
         let typed = false;
-        const org = followed((held) => {
-          if (typed) return;
-          typed = true;
-          types(held, 2, { Description: REWRITTEN }, COLLEAGUE);
-        });
+        const org = followed(
+          noStar((held) => {
+            if (typed) return;
+            typed = true;
+            types(held, 2, { Description: REWRITTEN }, COLLEAGUE);
+          }),
+        );
         const masked = await processOver().send('dataops:anonymize', NOTES, 'run-1');
         expect(masked).toMatchObject({ status: 'success', objects: [{ changedSince: 1 }] });
         expect(org.row(idOf(2))?.Description).not.toContain('Vance');
@@ -593,6 +607,46 @@ describe('DataOpsHandler — what someone types between the stop of a masking an
         });
       });
     });
+
+    it.each([
+      ['this version', true, undefined],
+      ['an earlier version, which kept nothing of what it had sent', false, 1],
+    ])(
+      'gives back the first text of a record whose text alone went before the masking stopped, by %s',
+      async (_which, kept, changedUnsure) => {
+        const org = changedOnTheWay();
+        Object.assign(org.row(idOf(2))!, { Description: 'Write to person2@example.com first.' });
+        const { connection } = org;
+        let locked = true;
+        followInFeed(connection as never, {
+          ...{ objectApiName: 'Contact', fields: ['Description', 'Phone'] },
+          recordOf: (id) => org.row(id),
+          invalid: (row) =>
+            locked && row.Id === idOf(2) && 'LastName' in row ? 'This name is locked.' : undefined,
+        });
+        vi.mocked(getJsforceConnection).mockResolvedValue(connection as never);
+        const first = await processOver().send('dataops:anonymize', NOTES, 'run-1');
+        expect(first).toMatchObject({
+          ...{ status: 'partial', objects: [{ textsAlone: { records: 1 } }] },
+        });
+        const backups = path.join(folder, 'backups');
+        const lines = readdirSync(backups).filter((name) => name.includes('_since_Contact'));
+        expect(lines).toHaveLength(1);
+        if (!kept) rmSync(path.join(backups, lines[0]));
+
+        locked = false;
+        const masked = await resumed({}, MASK.objects, 'tpl-notes');
+        expect(masked).toMatchObject({ status: 'success' });
+        const [said] = masked.objects as Array<Record<string, unknown>>;
+        expect(said).not.toHaveProperty('changedSince');
+        expect(said.changedUnsure).toBe(changedUnsure);
+
+        await restored();
+        expect(org.row(idOf(2))).toMatchObject({
+          ...{ Description: 'Write to person2@example.com first.', LastName: 'Vance' },
+        });
+      },
+    );
 
     it('keeps it in doubt, and says so, when the org may have written it for the user of the run', async () => {
       runs = automation(true);

@@ -598,7 +598,9 @@ mask:
   stopped keeps so, too, what is typed between its backup and its read of the
   page; one in slices asks the org, before each page of a slice, for the
   records changed since that slice was backed up. What the
-  run had sent itself is told apart, and never kept as typed.
+  run had sent itself is told apart, and never kept as typed. A masking stopped
+  by a version before 1.96.0 kept nothing of what it had sent on the records the
+  org refused: once resumed, what differs on one of those is in doubt, as below.
   Where the org runs a flow, a trigger, a process or a workflow rule, one can
   put a masked value on another record, and whoever saves that record next is
   the last author of all of it. So each field is judged by itself: a value the

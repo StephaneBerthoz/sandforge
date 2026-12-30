@@ -128,6 +128,8 @@ export class ChangedSinceSnapshot {
   private standing = new Map<string, number | string>();
   /** The rows of the snapshot known in advance to be read again. */
   private asked = new Map<string, Row | undefined>();
+  /** The records the runs before were refused, of which no line says what those may have left there. */
+  private unsaid = new Set<string>();
   /** The rows of the batch being written, as they were read. */
   private last = new Map<string, Row>();
   /** What the runs before, and this one, kept of the records. */
@@ -165,6 +167,9 @@ export class ChangedSinceSnapshot {
     this.last = new Map();
     this.noted = new Map(await keptSinceIn(await this.run.lines(snapshotId, objectApiName)));
     this.asked = new Map(ids.map((id) => [idKey(id), undefined]));
+    this.unsaid = new Set(
+      this.run.resumed ? [...this.asked.keys()].filter((key) => !this.noted.has(key)) : [],
+    );
     for (const [key, { sent }] of this.noted) if (sent) this.asked.set(key, undefined);
     return (rows) => {
       for (const row of rows) {
@@ -248,6 +253,12 @@ export class ChangedSinceSnapshot {
       const some = kept.filter(([, values]) => Object.keys(values).length > 0);
       return some.length > 0 ? [{ Id: String(row.Id), ...Object.fromEntries(some) }] : [];
     });
+    // Those that hold nothing of a call whose answer was lost are tried again: a run after this one is told so.
+    const said = new Set(lines.map(({ Id }) => Id));
+    for (const { Id } of rows) {
+      const of = sentOf.get(idKey(String(Id)));
+      if (of?.each !== undefined && !said.has(String(Id))) lines.push({ Id: String(Id), sent: {} });
+    }
     if (lines.length > 0) await this.write(lines);
     this.count(tally, lines);
     const rowOf = new Map(changed.map(({ row }) => [String(row.Id), row]));
@@ -293,10 +304,11 @@ export class ChangedSinceSnapshot {
   }
 
   /**
-   * Of an update the org answered, the rows that may hold what it sent though
-   * it refused them: what it sent of each field is kept, for the resume that
-   * reads them again to know it from what someone typed. Of contacts, what
-   * each one holds is, for its person account to be told by.
+   * Of an update the org answered, the rows it refused: those that may hold
+   * what it sent all the same have it kept, field by field, for the resume that
+   * reads them again to know it from what someone typed, and of the others it
+   * is said that they hold nothing of it. Of contacts, what each one holds is
+   * kept, for its person account to be told by.
    *
    * @param answers - The org's, row by row.
    * @param halves - The records a text alone of which it wrote.
@@ -317,13 +329,15 @@ export class ChangedSinceSnapshot {
       },
       (id) => this.last.get(idKey(id)),
     );
-    const rows = sentRows.filter(may);
-    if (rows.length === 0) return;
-    const sentOf = ({ Id: _id, ...values }: Row): SentValues =>
-      Object.fromEntries(
-        Object.entries(values).map(([field, value]) => [field, valueDigest(value)]),
-      );
-    await this.write(rows.map((row) => ({ Id: String(row.Id), sent: sentOf(row) })));
+    const lines = sentRows.flatMap((row, at): SinceLine[] => {
+      const { Id, ...values } = row;
+      if (may(row, at)) {
+        const each = Object.entries(values).map(([field, value]) => [field, valueDigest(value)]);
+        return [{ Id: String(Id), sent: Object.fromEntries(each) }];
+      }
+      return answers[at]?.success === false ? [{ Id: String(Id), sent: {} }] : [];
+    });
+    if (lines.length > 0) await this.write(lines);
   }
 
   /**
@@ -370,12 +384,14 @@ export class ChangedSinceSnapshot {
       );
     if (fields.length === 0 && own.length === 0) return [];
     const newly = own.filter((field) => noted?.sent?.[field] !== sent[field]);
+    const unsaid = !again && !unconfirmed && this.unsaid.has(key);
     return [
       {
         row,
         fields,
         sent: Object.fromEntries(newly.map((field) => [field, sent[field]])),
-        ...((unconfirmed && unconfirmed.each === undefined) ||
+        ...(unsaid ||
+        (unconfirmed && unconfirmed.each === undefined) ||
         (!contact && !again && this.run.people?.mayBeTheRuns(this.objectApiName, row, fields))
           ? { untold: true as const }
           : {}),

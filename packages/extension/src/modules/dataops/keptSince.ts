@@ -28,7 +28,7 @@ export interface SinceLine {
   now?: Row;
   /** Values it held then that nothing tells from what a masking makes up: kept, and not given back. */
   unsure?: Row;
-  /** What the run had sent of it, and may have left there. */
+  /** What the run had sent of it, and may have left there: nothing, of one the org refused whole. */
   sent?: SentValues;
   /**
    * Of a contact, digests of what each field the run masks held once it was

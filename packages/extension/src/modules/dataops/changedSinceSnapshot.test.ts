@@ -36,6 +36,14 @@ function tallyOf(objectApiName = 'Contact'): MaskingTally {
   };
 }
 
+/** What the run before kept, a line of it for each batch read. */
+const linesOf =
+  (...lines: SinceLine[]): ChangesOfARun['lines'] =>
+  async () =>
+    (async function* () {
+      yield lines as unknown as Array<Record<string, unknown>>;
+    })();
+
 const RESUMED: ResumedMasking = {
   stoppedAt: new Date(STOPPED).toISOString(),
   rebuilt: false,
@@ -112,11 +120,43 @@ describe('the records of a snapshot that hold something else when they are maske
     kept.length = 0;
     const [first, second] = SNAPSHOT.map(({ Id }) => ({ Id, Phone: '***' }));
     await changes.mayHold(
-      [first, second],
-      [{ errors: [{ statusCode: 'LOCKED' }] }, { errors: [{ statusCode: MAY_HOLD }] }],
+      [first, second, SNAPSHOT[2]],
+      [
+        { success: false, errors: [{ statusCode: 'LOCKED' }] },
+        { success: false, errors: [{ statusCode: MAY_HOLD }] },
+        { success: true },
+      ],
       [],
     );
-    expect(kept.map(({ Id }) => Id)).toEqual([second.Id]);
+    expect(kept).toEqual([
+      { Id: first.Id, sent: {} },
+      { Id: second.Id, sent: { Phone: expect.any(String) } },
+    ]);
+  });
+
+  it('of a record the run before was refused, are in doubt when no line says what that one left there', async () => {
+    const typed = { ...SNAPSHOT[1], Phone: '+1 22' };
+    for (const [lines, as] of [
+      [linesOf({ Id: idOf(1), sent: {} }), 'unsure'],
+      [linesOf({ Id: idOf(2), sent: {} }), 'now'],
+    ] as const) {
+      const run = { resumed: RESUMED, ids: [idOf(2)], lines };
+      const { changes, kept, tally } = await comparing(run);
+      await changes.keep(tally, [typed, { ...SNAPSHOT[2], Phone: '+1 33' }]);
+      expect(kept).toMatchObject([
+        { Id: idOf(2), [as]: { Phone: '+1 22' } },
+        // One it never came to holds nothing of its.
+        { Id: idOf(3), now: { Phone: '+1 33' } },
+      ]);
+    }
+  });
+
+  it('of a lost call, are said to hold nothing of it for a run after this one, when they do', async () => {
+    const { changes, kept, tally } = await comparing({ ids: [idOf(2)] });
+    const sent = unconfirmedRowOf({ Id: idOf(2), Phone: '***2' });
+    await changes.keep(tally, [SNAPSHOT[1]], sent, [idOf(2)]);
+    expect(kept).toEqual([{ Id: idOf(2), sent: {} }]);
+    expect(tally).not.toHaveProperty('changedSince');
   });
 
   it('are not taken for changed by a value of the run’s the org took ahead of the rest of the record', async () => {
@@ -231,6 +271,7 @@ describe('the records of a snapshot that hold something else when they are maske
     ] as const) {
       const other = await comparing({
         ...{ resumed: { ...RESUMED, maskedByAnother: () => fields }, last, ids: [idOf(2)] },
+        lines: linesOf({ Id: idOf(2), sent: {} }),
       });
       await other.changes.keep(other.tally, [changed]);
       expect(other.kept).toEqual([{ Id: idOf(2), ...kept }]);
