@@ -180,17 +180,20 @@ describe('a clone --resume takes up that a version before 1.96.0 began held to t
     });
   });
 
-  it('refuses one that anonymized a field this one copies as read, and names it', async () => {
+  it('goes on anonymizing a field its first part anonymized, which nothing names any more', async () => {
     expect((await run(line(), 'Account')).code).toBe(130);
     const journal = journalOfTheRun();
-    asBegunBefore(journal, { Account: ['Name', 'Industry'], Contact: ['LastName'] });
+    asBegunBefore(journal, { Account: ['Name'], Contact: ['LastName', 'Department'] });
 
     const taken = await run(line('--resume', journal));
 
-    expect(taken.code).toBe(1);
-    expect(taken.creates).toEqual([]);
-    expect(taken.said).toContain('refused (RESUME_CHANGED)');
-    expect(taken.said).toContain('it anonymized Account.Industry, which this one copies as read');
+    expect(taken.code).toBeUndefined();
+    const contacts = taken.creates.filter(({ name }) => name === 'Contact').flatMap((c) => c.rows);
+    expect(contacts).toHaveLength(2);
+    expect(contacts.map((row) => row['Department'])).not.toContain('Sales');
+    expect(JSON.parse(printed)).toMatchObject({
+      anonymizedFields: { Contact: ['Department', 'LastName'] },
+    });
   });
 
   it('takes up one of this version as it began, with nothing more to say', async () => {

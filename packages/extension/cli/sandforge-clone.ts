@@ -109,7 +109,9 @@ import { asApexMain } from './clone/asApex.js';
 import * as chosenMasking from './clone/anonymizationChoices.js';
 import { cloneClassificationRefusal } from './clone/classificationRefusal.js';
 import * as fieldsTakenUp from './clone/fieldsTakenUp.js';
+import { graphOfTheRunTakenUp, sinceJson, sinceLines } from './clone/graphTakenUp.js';
 import { rootsChosenWords, windowWords } from './clone/rootsChosenWords.js';
+import { configOtherwise, optionsBegun, optionsOtherwise } from './clone/optionsBegun.js';
 import { fileNamed, noRunToTakeUpWords, noSetupWords } from './clone/resumeUnread.js';
 import { callsLookedFor, resumeHeld } from './clone/callsBeforeResume.js';
 
@@ -1365,7 +1367,7 @@ export async function resumeRefusal(
     return {
       code: 'RESUME_CHANGED',
       message:
-        `The clone is set up otherwise than the run to take up: ${resumeChangedWords({ ...head.resume, setupUnread: head.setupUnread }, run)}.` +
+        `The clone is set up otherwise than the run to take up: ${resumeChangedWords({ ...head.resume, setupUnread: head.setupUnread }, { ...run, setup })}.` +
         `${run.anonymized ? resumeAnonymizedWords(head.resume.startedWith?.config, run.anonymized) : ''} ` +
         'Give the same record or tables, orgs, depth, choices and flags it ran with; or delete ' +
         `what it wrote with --remove ${typedWord(journalPath)}, and run the clone again as it is now. ` +
@@ -1375,47 +1377,19 @@ export async function resumeRefusal(
   return undefined;
 }
 
-/** What a config's keys are given by on the line, as a refused resume names what differs. */
-const SETUP_KEY_WORDS: Readonly<Record<string, string>> = {
-  sourceOrgId: '--source',
-  depth: '--depth',
-  customDepth: '--custom-depth',
-  soqlQuery: 'the first --object and its --where',
-  anonymizePII: '--anonymize',
-  keepContactPoints: '--keep-contact-points',
-  maxRecordsPerObject: '--max',
-  objectSoqlFilters: '--filter or --where',
-  excludedObjects: '--exclude-object',
-  fieldExclusions: '--exclude',
-  fieldMappings: '--map',
-  ownerMappings: '--owner-map',
-  owners: '--owners',
-  applyAssignmentRules: '--apply-assignment-rules',
-  sample: '--fit and its --fit-* flags',
-  picklistValueMappings: 'the decisions of --config or --template',
-  recordTypeMappings: 'the decisions of --config or --template',
-  defaultValues: 'the decisions of --config or --template',
-  truncateFields: 'the decisions of --config or --template',
-  skippedRows: 'the decisions of --config or --template',
-  ignoredGaps: 'the decisions of --config or --template',
-};
-
-/** What a journal's config holds that names no choice of the run: its target alias, its batch size. */
-const SETUP_KEYS_UNSAID = new Set(['inputMode', 'targetOrgId', 'skipEmpty', 'batchSize', 'dryRun']);
-
 /**
  * What differs between the run a journal began and the one the line sets
  * up, as far as the journal keeps it: the record, what the config it began
  * with holds — the source, depth, filters, exclusions, mappings, decisions,
- * sample — and the objects its graph took. The rest of the setup is in the
- * fingerprint alone: what differs there is named among the flags the journal
- * does not keep. "set up otherwise" named nothing, and the user compared
+ * sample — and the objects its graph took. The rest is named by the digest the
+ * journal keeps of each option, or, of one begun before 1.96.0, among the
+ * flags its journal does not keep. "set up otherwise" named nothing, and the user compared
  * every flag by hand. Exported so it can be tested.
  */
 export function resumeChangedWords(
-  head: Pick<ForgeRunResumeHead, 'recordId' | 'startedWith'> &
+  head: Pick<ForgeRunResumeHead, 'recordId' | 'startedWith' | 'options'> &
     Pick<ForgeRunJournalHead, 'setupUnread'>,
-  run: { graph: ForgeGraph; config?: ForgeConfig; record?: string },
+  run: { graph: ForgeGraph; config?: ForgeConfig; record?: string; setup?: unknown },
 ): string {
   const said: string[] = [];
   if (
@@ -1426,19 +1400,13 @@ export function resumeChangedWords(
     said.push(`--record (${head.recordId} then, ${run.record} now)`);
   }
   const before = head.startedWith;
+  const flags = head.options
+    ? optionsOtherwise(head.options, Object(run.setup)).filter(
+        (option) => option !== '--record' || said.length === 0,
+      )
+    : configOtherwise(before?.config, run.config);
+  if (flags.length > 0) said.push(`${flags.join(', ')} differ`);
   if (before && run.config) {
-    const then: Record<string, unknown> = { ...before.config };
-    const now: Record<string, unknown> = { ...run.config };
-    const keys = [...new Set([...Object.keys(then), ...Object.keys(now)])].filter(
-      (key) => !SETUP_KEYS_UNSAID.has(key) && key !== 'recordId',
-    );
-    const flags = new Set<string>();
-    for (const key of keys) {
-      if (JSON.stringify(then[key] ?? null) !== JSON.stringify(now[key] ?? null)) {
-        flags.add(SETUP_KEY_WORDS[key] ?? key);
-      }
-    }
-    if (flags.size > 0) said.push(`${[...flags].join(', ')} differ`);
     const taken = (graph: Pick<ForgeGraph, 'nodes'>): Set<string> =>
       new Set(
         graph.nodes
@@ -1446,25 +1414,15 @@ export function resumeChangedWords(
           .map((node) => node.objectApiName),
       );
     const thenTaken = taken(before.graph);
-    const nowTaken = taken(run.graph);
-    const onlyThen = [...thenTaken].filter((name) => !nowTaken.has(name));
-    const onlyNow = [...nowTaken].filter((name) => !thenTaken.has(name));
+    const known = new Set(before.graph.nodes.map((node) => node.objectApiName));
+    const nowTaken = [...taken(run.graph)].filter((name) => known.has(name));
+    const onlyThen = [...thenTaken].filter((name) => !nowTaken.includes(name));
+    const onlyNow = nowTaken.filter((name) => !thenTaken.has(name));
     if (onlyThen.length > 0) said.push(`it took ${namedSome(onlyThen)}, which this one leaves`);
     if (onlyNow.length > 0) said.push(`this one takes ${namedSome(onlyNow)}, which it left`);
     said.push(...fieldsTakenUp.anonymizedOtherwiseWords(head, run));
   }
-  if (said.length > 0) return said.join('; ');
-  if (head.setupUnread !== undefined) {
-    return (
-      'what differs cannot be named, as its journal says what it began with in a way this ' +
-      `version cannot read (${head.setupUnread})`
-    );
-  }
-  return (
-    'what differs is among what its journal does not keep: --upsert, --expand-orphans, ' +
-    '--max-orphans, --max-nodes, --max-records-per-object, --files, --keep-contact-points, ' +
-    '--exclude, --exclude-object, --owner-map, --map and the choices of --config or --template'
-  );
+  return said.length > 0 ? said.join('; ') : fieldsTakenUp.differsUnnamedWords(head);
 }
 
 /**
@@ -5846,20 +5804,26 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   say('discovery…');
   const discovery = new GraphDiscoveryService(discoveryDeps);
   const beforeDiscovery = { source: sentOf(args.source), target: sentOf(args.target) };
-  const discovered = wholeOrg
+  const found = wholeOrg
     ? await discoverTheWholeOrg(discovery, config, say)
     : await discovery.discover(
         config,
         args.maxNodes === undefined ? undefined : { maxNodes: args.maxNodes },
       );
+  // A run taken up goes on with the objects it began with, whatever moved in its source since.
+  const kept = nodeRunJournal(journalDirOf(), { readOnly: true });
+  const journalNamed = args.resume && resumedJournalPath(args.resume, kept);
+  const takenUp = await graphOfTheRunTakenUp(found, kept, journalNamed, args);
+  const discovered = takenUp.graph;
   // From here on the line's objects go by the graph's names, whatever the case typed.
   const names = await objectNamesRead(
     args,
-    discovered.nodes.map((node) => node.objectApiName),
+    [...discovered.nodes, ...(takenUp.begun?.leftOut ?? [])].map((o) => o.objectApiName),
     () => discoveryDeps.describeGlobal(args.source),
   );
   const asTyped = names.args;
-  args = chosenMasking.withListsOfNoneSetAside(asTyped, discovered);
+  const named = fieldsTakenUp.asDiscoveredThen(takenUp.begun) ?? discovered;
+  args = chosenMasking.withListsOfNoneSetAside(asTyped, named);
   if (args !== asTyped && args.fieldsSetAside) say(fieldsSetAsideLine(args.fieldsSetAside));
   // What discovery cost each org, said: of a whole org it lists every object,
   // counts each and describes those that hold records, and a dry run on a
@@ -5927,7 +5891,10 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         args.anonymizationMode,
       )
     : undefined;
-  const graph = chosenMasking.classifiedAsAsked(shaped, classification, args);
+  const graph = fieldsTakenUp.withFieldsBegun(
+    chosenMasking.classifiedAsAsked(shaped, classification, args),
+    takenUp.begun,
+  );
   if (classification) {
     for (const line of forgeClassificationLines(classification, args.fieldExclusions)) say(line);
   }
@@ -6038,9 +6005,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // before them, the record it clones, which a dry run is refused for too.
   // Beside them, the objects whose personal fields it cannot tell from the others.
   const classificationRefused = cloneClassificationRefusal(classification, args);
-  const namesRefused = [names.refused, exclusionsRefused, classificationRefused].filter(
-    (r) => r !== undefined,
-  );
+  // A run taken up began with its line's names: one deleted from its source since
+  // leaves nothing to leave out, and a name it did not begin with makes another setup.
+  const namesRefused = [
+    ...(takenUp.begun ? [] : [names.refused, exclusionsRefused]),
+    classificationRefused,
+  ].filter((r) => r !== undefined);
   const notThere =
     args.record !== undefined && args.roots === undefined && args.resume === undefined
       ? recordNotThereStop(discovered.nodes[0], args.objectSoqlFilters)
@@ -6257,6 +6227,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       muteAutomation = true;
     }
     say(`taking up the run of ${journalPath}`);
+    for (const line of sinceLines(takenUp.since, args.source)) say(line);
     // The insert calls the run had under way when it stopped, their answer
     // never kept: looked for in the target before anything is read or
     // written, and what it holds of them kept as the run's. Taken up from the
@@ -7831,6 +7802,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // past the bound, and what --resume takes the run up from.
     ...(keptJournal() !== undefined ? { journal: keptJournal() } : {}),
     ...(journalPart() !== undefined ? { part: journalPart() } : {}),
+    ...sinceJson(takenUp.since),
     // Of a clone of the whole org, the Bulk API jobs the org was still writing
     // as the mute was given back: their records may have gone in unmuted.
     ...(bulkJobsPastMute.length > 0 ? { bulkJobsPastMute } : {}),
@@ -8000,6 +7972,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           sourceOrgId: args.source,
           ...(sourceOrgId ? { sourceSalesforceOrgId: sourceOrgId } : {}),
           fingerprint,
+          options: optionsBegun(setupOfTheRun(targetOrgId, replayed?.sha256)),
           targetSalesforceOrgId: targetOrgId,
           ...(args.record ? { recordId: args.record } : {}),
           // Kept for the run to be muted again when it is taken up.

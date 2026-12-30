@@ -1630,9 +1630,7 @@ describe('sandforge-clone --summary', () => {
       stderr = '';
       expect(await run(argv('--resume', journal, '--exclude', 'Contact.LastName'))).toBe(1);
       expect(stderr).toContain('refused (RESUME_CHANGED): The clone is set up otherwise');
-      // The journal of a clone of a record keeps no exclusion: what differs
-      // is named among what it does not keep.
-      expect(stderr).toContain('what differs is among what its journal does not keep');
+      expect(stderr).toContain('than the run to take up: --exclude differ. Give the same');
 
       stderr = '';
       withOrgs(fakeOrg([], () => {}, '00D000000000003AAA'));

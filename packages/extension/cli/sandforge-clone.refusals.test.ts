@@ -33,6 +33,7 @@ import {
   wholeOrgRefusalWords,
   cliRunSetup,
 } from './sandforge-clone';
+import { optionsBegun } from './clone/optionsBegun.js';
 import { SfSessionError } from './sfFailure.js';
 import { CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY } from './relayWords.js';
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
@@ -670,10 +671,14 @@ describe('sandforge-clone, its refusals and what they name', () => {
         '--record (001000000000001AAA then, 001000000000002AAA now); --depth, --anonymize ' +
           'differ; it took Contact, which this one leaves',
       );
-      // A journal that keeps nothing to tell names the flags only its fingerprint holds.
+      // A journal that keeps nothing to tell says so, and lists nothing it could be.
       expect(resumeChangedWords({}, { graph: now })).toContain(
-        'what differs is among what its journal does not keep: --upsert',
+        'what differs cannot be named, as its journal, kept by an earlier version, says neither',
       );
+      // One that keeps each option names the one that differs, whatever else it keeps.
+      const setup = { upsert: true, maxNodes: 80 };
+      const options = optionsBegun({ upsert: false, maxNodes: 80 });
+      expect(resumeChangedWords({ options }, { graph: now, setup })).toBe('--upsert differ');
     });
   });
 

@@ -201,6 +201,12 @@ const resumeSchema = z.object({
    */
   sourceSalesforceOrgId: idSchema.optional(),
   fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  /**
+   * Each option the command line was given, by a digest of its value and
+   * never the value, since 1.96.0: what a refused `--resume` names the one
+   * that differs by.
+   */
+  options: z.record(z.string().max(60), z.string().max(64)).optional(),
   /** The target's own id, as Salesforce gives it, when the run knew it. */
   targetSalesforceOrgId: idSchema.optional(),
   /** The record a clone of one record started from. */

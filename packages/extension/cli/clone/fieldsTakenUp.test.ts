@@ -7,12 +7,15 @@ import type { CloneAnonymization } from '../anonymizationWords.js';
 import { commandOf } from '../invocation.js';
 import {
   anonymizedOtherwiseWords,
+  asDiscoveredThen,
   copiedAsReadBefore,
   copiedBefore,
   copiedBeforeJson,
   copiedBeforeLines,
   copiedBeforeSaid,
+  differsUnnamedWords,
   takesUpItsSetup,
+  withFieldsBegun,
 } from './fieldsTakenUp.js';
 
 /*
@@ -127,11 +130,91 @@ describe('takesUpItsSetup', () => {
   });
 });
 
+describe('takesUpItsSetup of a run whose source moved since', () => {
+  /** A run of this version, begun with these objects and the link between them. */
+  const begun: ForgeGraph = {
+    ...graphOf(node('Account', ['Name']), node('Contact', ['Email']), node('Task', [])),
+    leftAsChosen: true,
+    edges: [
+      { sourceObject: 'Account', targetObject: 'Task', relationshipName: '', type: 'lookup' },
+    ],
+  };
+
+  it('takes it up without the objects, the links and the fields its journal alone knows', () => {
+    const [account, contact] = begun.nodes as [ForgeGraphNode, ForgeGraphNode];
+    expect(takesUpItsSetup(headOf(begun, SETUP), graphOf(account, contact), SETUP)).toBe(true);
+    const more = { ...begun, nodes: [...begun.nodes, node('Lead', ['Email'])] };
+    expect(takesUpItsSetup(headOf(begun, SETUP), more, SETUP)).toBe(true);
+  });
+
+  it('takes it up with a personal field its graph never named, and refuses one it named and left', () => {
+    const added = graphOf(node('Account', ['Name', 'Fax']), node('Contact', ['Email']));
+    expect(takesUpItsSetup(headOf(begun, SETUP), added, SETUP)).toBe(true);
+    const left = graphOf(node('Account', ['Name', 'Fax'], ['Name']), node('Contact', ['Email']));
+    const head = headOf({ ...left, leftAsChosen: true }, SETUP);
+    expect(takesUpItsSetup(head, added, SETUP)).toBe(false);
+  });
+
+  it('refuses another option whatever moved, and holds a journal without a graph to the one of today', () => {
+    expect(takesUpItsSetup(headOf(begun, SETUP), begun, { ...SETUP, upsert: true })).toBe(false);
+    const { fingerprint } = headOf(begun, SETUP);
+    expect(takesUpItsSetup({ fingerprint }, begun, SETUP)).toBe(true);
+    expect(takesUpItsSetup({ fingerprint }, graphOf(node('Account', ['Name'])), SETUP)).toBe(false);
+  });
+});
+
+describe('withFieldsBegun', () => {
+  it('keeps anonymized a field the run began so and nothing names now', () => {
+    const begun = graphOf(node('Account', ['Name', 'Site']), node('Lead', ['Email']));
+    const { nodes } = withFieldsBegun(NOW, begun);
+    expect(nodes.map(({ anonymizeFields }) => anonymizeFields)).toEqual([
+      ['Name', 'Site'],
+      ['Email', 'LastName'],
+    ]);
+    expect(nodes[0]?.piiFields).toEqual(['Name', 'Site']);
+  });
+
+  it('leaves as read one that is named now and chosen to stay, and changes nothing of a run of its own', () => {
+    const left = graphOf(node('Account', ['Name', 'Site'], ['Name']));
+    expect(withFieldsBegun(left, graphOf(node('Account', ['Name', 'Site'])))).toEqual(left);
+    expect(withFieldsBegun(NOW, undefined)).toBe(NOW);
+    expect(withFieldsBegun(NOW, NOW)).toEqual(NOW);
+  });
+});
+
+describe('asDiscoveredThen', () => {
+  it('gives the fields of the run as discovery named them, without those its org alone classified', () => {
+    const begun = graphOf(
+      node('Account', ['Name', 'Segment__c'], undefined, {
+        piiFieldFacts: { Name: {} },
+        orgClassified: { Segment__c: { compliance: ['PII'] }, Name: { compliance: ['PII'] } },
+      } as unknown as Partial<ForgeGraphNode>),
+    );
+    expect(asDiscoveredThen(begun)?.nodes.map(({ piiFields }) => piiFields)).toEqual([['Name']]);
+    expect(asDiscoveredThen(undefined)).toBeUndefined();
+  });
+});
+
+describe('differsUnnamedWords', () => {
+  it('names the options a journal does not keep, only when it keeps what else could differ', () => {
+    const kept = differsUnnamedWords(headOf(NOW, SETUP));
+    expect(kept).toContain('--upsert');
+    expect(kept).not.toContain('emptied');
+
+    const none = differsUnnamedWords({});
+    expect(none).toContain('says neither the options nor the objects it began with');
+    expect(none).not.toContain('--upsert');
+
+    const unread = differsUnnamedWords({ setupUnread: 'graph.nodes[2].level: expected number' });
+    expect(unread).toContain('(graph.nodes[2].level: expected number)');
+  });
+});
+
 describe('anonymizedOtherwiseWords', () => {
   it('names the fields one of the two runs alone anonymizes, on the objects both take', () => {
     const then = graphOf(
-      node('Account', ['Site']),
-      node('Contact', ['Email']),
+      node('Account', ['Site', 'Name'], ['Site']),
+      node('Contact', ['Email', 'LastName'], ['Email']),
       node('Lead', ['Email']),
     );
     const now = { graph: NOW, config: CONFIG };
@@ -186,6 +269,18 @@ describe('copiedAsReadBefore', () => {
     ).toBeUndefined();
     const unread = graphOf(node('Account', [], [], { fieldCount: 0 }), node('Contact', ['Email']));
     expect(copiedAsReadBefore(headOf(unread), wrote, NOW)).toBeUndefined();
+  });
+
+  it('says a field its graph never named may have been copied, and none it named and left', () => {
+    const begun = {
+      ...graphOf(node('Account', ['Site'], []), node('Contact', ['Email'])),
+      leftAsChosen: true as const,
+    };
+    const now = graphOf(node('Account', ['Name', 'Site']), node('Contact', ['Email']));
+    expect(copiedAsReadBefore(headOf(begun), wrote, now)).toEqual({
+      objects: [{ objectApiName: 'Account', fields: ['Name'] }],
+      unsure: true,
+    });
   });
 
   it('says nothing of a run whose fields were read for it, or that copied none of them', () => {

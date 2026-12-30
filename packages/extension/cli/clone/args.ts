@@ -869,7 +869,11 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          never written again, the lookups and statuses it still
                          owed are given, and the rest is written. The same record, orgs,
                          depth, choices and flags as the run it takes up, or it
-                         is refused; a run that ended is refused too. One begun
+                         is refused; a run that ended is refused too. It goes on
+                         with the objects it began with, whatever moved in the
+                         source since: a table filled since is read too, an
+                         object made since is left out, and each is said, by
+                         name, before anything is written. A run begun
                          before 1.96.0 that anonymizes replaces, in what it has
                          left to write, the personal fields it had copied as
                          read, and names by object, before it writes, those the
