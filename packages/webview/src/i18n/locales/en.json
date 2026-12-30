@@ -2901,7 +2901,7 @@
         "notCreateable": "{{object}} (records: {{rows}}): the user the run writes as may not create its records in the target org. None of them can be written.",
         "notUpdateable": "{{object}} (records: {{rows}}): the user the run writes as may not edit its records in the target org. None of them can be written.",
         "unread": "{{object}} (records: {{rows}}): the target org did not describe it, so none of its records would be sent.",
-        "noFieldToSet": "{{object}} ({{rows}} records): the target org's describe of it names no field the user the run writes as may set, so which of its fields hold an email address, a phone number or a personal value is not known. None of them can be written. Give that user the right to create the object there and Edit access to its fields.",
+        "noFieldToSet": "{{object}} (records: {{rows}}): the target org's describe of it names no field the user the run writes as may set, so which of its fields hold an email address, a phone number or a personal value is not known. None of them can be written. Give that user the right to create the object there and Edit access to its fields.",
         "notAKey": "{{object}} (records: {{rows}}): its upsert matches on {{key}}, neither an External ID nor an idLookup field in the target org. None of them can be written.",
         "hint": "Started from the page, the run asks whether to leave these objects out and writes the rest; a scheduled run and the command line are refused.",
         "openCompare": "Open Compare",

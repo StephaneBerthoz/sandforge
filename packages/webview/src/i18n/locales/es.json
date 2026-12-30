@@ -2901,7 +2901,7 @@
         "notCreateable": "{{object}} (registros: {{rows}}): el usuario con el que escribe la ejecución no puede crear sus registros en la org de destino. No se puede escribir ninguno.",
         "notUpdateable": "{{object}} (registros: {{rows}}): el usuario con el que escribe la ejecución no puede editar sus registros en la org de destino. No se puede escribir ninguno.",
         "unread": "{{object}} (registros: {{rows}}): la org de destino no lo describió, así que no se enviaría ninguno de sus registros.",
-        "noFieldToSet": "{{object}} ({{rows}} registros): la descripción que da de él la org de destino no nombra ningún campo que el usuario con el que escribe la ejecución pueda rellenar, así que no se sabe cuáles contienen una dirección de correo, un número de teléfono o un valor personal. No se puede escribir ninguno. Dé a ese usuario, en esa org, permiso para crear el objeto y acceso de edición a sus campos.",
+        "noFieldToSet": "{{object}} (registros: {{rows}}): la descripción que da de él la org de destino no nombra ningún campo que el usuario con el que escribe la ejecución pueda rellenar, así que no se sabe cuáles contienen una dirección de correo, un número de teléfono o un valor personal. No se puede escribir ninguno. Dé a ese usuario, en esa org, permiso para crear el objeto y acceso de edición a sus campos.",
         "notAKey": "{{object}} (registros: {{rows}}): su upsert coincide por {{key}}, que no es un ID externo ni un campo idLookup en la org de destino. No se puede escribir ninguno.",
         "hint": "Iniciada desde la página, la ejecución pregunta si dejar fuera estos objetos y escribe el resto; una ejecución programada y la línea de comandos se rechazan.",
         "openCompare": "Abrir Comparación",

@@ -2901,7 +2901,7 @@
         "notCreateable": "{{object}} (registros: {{rows}}): o usuário com que a execução grava não pode criar seus registros na org de destino. Nenhum pode ser gravado.",
         "notUpdateable": "{{object}} (registros: {{rows}}): o usuário com que a execução grava não pode editar seus registros na org de destino. Nenhum pode ser gravado.",
         "unread": "{{object}} (registros: {{rows}}): a org de destino não o descreveu, então nenhum de seus registros seria enviado.",
-        "noFieldToSet": "{{object}} ({{rows}} registros): a descrição que a org de destino dá dele não nomeia nenhum campo que o usuário com que a execução grava possa preencher, então não se sabe quais contêm um endereço de e-mail, um número de telefone ou um valor pessoal. Nenhum pode ser gravado. Dê a esse usuário, nessa org, a permissão de criar o objeto e acesso de edição aos campos dele.",
+        "noFieldToSet": "{{object}} (registros: {{rows}}): a descrição que a org de destino dá dele não nomeia nenhum campo que o usuário com que a execução grava possa preencher, então não se sabe quais contêm um endereço de e-mail, um número de telefone ou um valor pessoal. Nenhum pode ser gravado. Dê a esse usuário, nessa org, a permissão de criar o objeto e acesso de edição aos campos dele.",
         "notAKey": "{{object}} (registros: {{rows}}): o upsert dele corresponde por {{key}}, que não é um ID externo nem um campo idLookup na org de destino. Nenhum deles pode ser gravado.",
         "hint": "Iniciada pela página, a execução pergunta se deve deixar esses objetos de fora e grava o resto; uma execução agendada e a linha de comando são recusadas.",
         "openCompare": "Abrir a Comparação",
