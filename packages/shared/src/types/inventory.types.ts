@@ -4,7 +4,7 @@
  * tab of that name and `sandforge audit --left` prints.
  *
  * What a run left was known to the store of its module alone, each read by
- * its own page: the Seed, Sync and Real-Time runs in their run files, the
+ * its own page: the Seed, Sync, Real-Time and Autopilot runs in their run files, the
  * clones in Forge's history, its removal plans and the journals of the
  * command line, the Frozen loads in their mapping files, the runs of
  * `sandforge users`, the environments' states, the assignments a mute made.
@@ -21,6 +21,8 @@ export type InventoryKind =
   | 'sync'
   /** A session of the Sync page's Real-Time tab. */
   | 'realtime'
+  /** A copy Autopilot made, of the panel or of the command line. */
+  | 'autopilot'
   | 'forge'
   | 'frozen'
   | 'users'
@@ -80,7 +82,8 @@ export type InventoryTool =
 export interface InventoryTakeBack {
   /**
    * The command line that takes it back, as the words that follow the tool:
-   * a run of the command line, which the panel never takes back itself.
+   * a run of the command line, which the panel never takes back itself, or an
+   * Autopilot run of the panel, which has no page that does.
    */
   command?: { tool: InventoryTool; words: string[] };
   /** The page of the panel whose list takes it back: a run of the panel. */
@@ -113,7 +116,10 @@ export interface InventoryJobUnanswered {
 /** One run, or one environment, and what it left. */
 export interface InventoryRow {
   kind: InventoryKind;
-  /** The module that wrote it: `seed`, `sync`, `forge`, `frozen`, `users`, `env`, `checkpoint`. */
+  /**
+   * The module that wrote it: `seed`, `sync`, `autopilot`, `forge`, `frozen`,
+   * `users`, `env`, `checkpoint`.
+   */
   module: string;
   /**
    * Where it was started; absent where the store does not say: a Frozen sas
@@ -215,7 +221,10 @@ export interface InventoryRow {
   takeBack: InventoryTakeBack;
 }
 
-/** A run that wrote records whose ids its module keeps nowhere on this machine. */
+/**
+ * A run that wrote records whose ids this machine does not keep: an Autopilot
+ * copy made before 1.96.0, or whose run file is gone.
+ */
 export interface InventoryNotTracked {
   /** The module, as its audit entry names it. */
   module: string;

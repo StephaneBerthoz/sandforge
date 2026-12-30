@@ -469,6 +469,22 @@ describe('--left', () => {
     );
   });
 
+  it('says of the line of an Autopilot run that it deletes, though it is the removal of a sync', async () => {
+    const target = { targetOrgId: ORG, targetAlias: 'TGT', targetOrganizationId: ORG };
+    const file = runFile(dir, 'autopilot-runs', 'sandforge-autopilot-1', target, [
+      ['Account', [fakeId('001', 1)]],
+    ]);
+
+    await main(argv('--org', 'TGT', '--left', '--module', 'autopilot'), deps());
+
+    const said = out.split('\n').map((line) => line.trim());
+    expect(said).toContain(
+      `delete: ${takeBackLine({ tool: 'sync', words: ['--remove', file, '--target', 'TGT', '--preview'] })}`,
+    );
+    expect(out).not.toContain('Not tracked');
+    expect(out).toContain('Left: 1 run(s), 1 record(s).');
+  });
+
   it('says under a take-back line that ends with --preview that it only previews, and that the same line without it runs the removal', async () => {
     await aDayOfRuns();
 

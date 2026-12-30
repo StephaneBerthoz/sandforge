@@ -152,12 +152,13 @@ Without --left it reads the trail on disk and nothing else: no org is
 contacted, nothing is written.
 
 --left reads what each module keeps of what its runs created, in that folder:
-the seeds and syncs by their run files, the clones by their journals, the
-Frozen loads in ~/.sandforge-sas and the --sas-dir given, the replays of
-checkpoints, the runs of sandforge users, the environments not destroyed, with
-the runs they applied under them, and the permission set assignments a mute
-made that no release took back, which --release-mute takes back. The replays of
-a checkpoint kept in another store are in it, read when --sas-dir names it.
+the seeds, syncs and Autopilot copies by their run files, the clones by their
+journals, the Frozen loads in ~/.sandforge-sas and the --sas-dir given, the
+replays of checkpoints, the runs of sandforge users, the environments not
+destroyed, with the runs they applied under them, and the permission set
+assignments a mute made that no release took back, which --release-mute takes
+back. The replays of a checkpoint kept in another store are in it, read when
+--sas-dir names it.
 The removal of a sync of a saved configuration is given the store folder its
 file names while that folder still holds the configuration, for it to be told
 what the removal deleted. A run of a seed or a sync stopped during a call names
@@ -180,16 +181,17 @@ stores are filed under, and reads no record; without it the runs are looked for
 under the alias alone, which it says, and nothing found so ends on 3, never 0:
 --org with that Id, 15 or 18 characters, looks for them all. A Frozen load this
 machine recorded in a sas that is not read is said so, and ends on 3 too when
-nothing else is left: --sas-dir with its folder reads it. An Autopilot copy
-keeps no Id of what it created: it is listed apart, with the dry run of a
-cleanup of its day. It is this machine's word: the runs of the VS Code panel,
-of another machine, of a CI job or a teammate are not here, and a record
-deleted by hand since, or a clone whose records were deleted from its summary
-before 1.89.0 or once its journal was gone from this machine, still reads as
-left. Only --recount reads records, at most --max-requests requests, the newest
-runs first; what it does not reach is said not recounted. Without
---release-mute it writes nothing to the org, and nothing on this machine but
---out.
+nothing else is left: --sas-dir with its folder reads it. The line of an
+Autopilot copy is the removal of a sync, which reads its file. One made before
+1.96.0, or whose file is gone, kept no Id of what it created: it is listed
+apart, with the dry run of a cleanup of its day. It is this machine's word: the
+runs of the VS Code panel, of another machine, of a CI job or a teammate are
+not here, and a record deleted by hand since, or a clone whose records were
+deleted from its summary before 1.89.0 or once its journal was gone from this
+machine, still reads as left. Only --recount reads records, at most
+--max-requests requests, the newest runs first; what it does not reach is said
+not recounted. Without --release-mute it writes nothing to the org, and nothing
+on this machine but --out.
 
 --release-mute takes back what the mutes of this machine's runs that ended
 left assigned: a lease past its end, whose process is gone, or that never
@@ -579,7 +581,9 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
   const take = row.takeBack;
   if (take.command) {
     lines.push(
-      `${pad}${TAKE_BACK_WORDS[take.command.tool] ?? 'delete'}: ${takeBackLine(take.command)}`,
+      // An Autopilot run only creates: its line is a Sync's, and gives nothing back.
+      `${pad}${row.module === 'autopilot' ? 'delete' : (TAKE_BACK_WORDS[take.command.tool] ?? 'delete')}: ` +
+        takeBackLine(take.command),
     );
     // Run as given, it removed nothing, and no line said what does.
     if (take.command.words.includes('--preview'))

@@ -1829,19 +1829,98 @@ describe('readOrgInventory: a run stopped during a call', () => {
   });
 });
 
+/** The entry of an Autopilot copy of three accounts, as the trail keeps it. */
+const autopilotEntry = (over: Partial<AuditLogEntry> = {}): AuditLogEntry =>
+  ({
+    id: 'a',
+    action: 'autopilot_execute',
+    module: 'autopilot',
+    orgId: ORG,
+    outcome: 'success',
+    surface: 'cli',
+    objects: [{ objectApiName: 'Account', created: 3, updated: 0, deleted: 0, failed: 0 }],
+    timestamp: '2026-12-03T15:00:00.000Z',
+    details: {},
+    ...over,
+  }) as AuditLogEntry;
+
+describe('readOrgInventory: the Autopilot copies', () => {
+  const target = { targetOrgId: ORG, targetOrganizationId: ORG };
+  const accounts: Array<[string, string[]]> = [
+    ['Account', [fakeId('001', 1), fakeId('001', 2), fakeId('001', 3)]],
+  ];
+
+  it('lists each by its run file, of the command line and of the panel alike, with the line that deletes what it created', async () => {
+    const cli = runFile(journal, 'autopilot-runs', 'sandforge-autopilot-1', target, accounts);
+    // The panel has no page that deletes them: its run is given the line too.
+    const panel = runFile(storage, 'autopilot-runs', 'panel-1', target, accounts);
+    const entry = autopilotEntry({ operationId: 'sandforge-autopilot-1', surface: 'mcp' });
+
+    const { rows, notTracked } = await read({ panelStorage: storage, trail: [entry] });
+
+    const line = (file: string): object => ({
+      command: { tool: 'sync', words: ['--remove', file, '--target', 'TGT', '--preview'] },
+    });
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'autopilot',
+          module: 'autopilot',
+          surface: 'mcp',
+          runId: 'sandforge-autopilot-1',
+          state: 'ended',
+          objects: [{ objectApiName: 'Account', left: 3 }],
+          takeBack: line(cli),
+        }),
+        expect.objectContaining({
+          kind: 'autopilot',
+          surface: 'panel',
+          runId: 'panel-1',
+          takeBack: line(panel),
+        }),
+      ]),
+    );
+    // Said once: its ids are kept, and the row says what is left of them.
+    expect(notTracked).toEqual([]);
+  });
+
+  it('offers one stopped during its first call the listing of what its user created then', async () => {
+    const file = runFile(journal, 'autopilot-runs', 'sandforge-autopilot-1', target, [], {
+      ended: false,
+      lines: [{ sending: { object: 'Account', rows: 3, at: '2026-12-01T10:03:00.000Z' } }],
+    });
+
+    const { rows } = await read();
+
+    expect(rows[0]).toMatchObject({
+      kind: 'autopilot',
+      state: 'unfinished',
+      inFlightCall: { objectApiName: 'Account', rows: 3 },
+      takeBack: {
+        command: { tool: 'sync', words: ['--remove', file, '--target', 'TGT', '--sweep-list'] },
+      },
+    });
+  });
+
+  it('says nothing more of one whose records were deleted, and names among those not tracked one with no file alone', async () => {
+    runFile(journal, 'autopilot-runs', 'sandforge-autopilot-1', target, accounts, {
+      removal: { removalLeft: [] },
+    });
+    const removed = autopilotEntry({ operationId: 'sandforge-autopilot-1' });
+    // Made before 1.96.0, or its file deleted since: what it created is known by its entry alone.
+    const older = autopilotEntry({ id: 'b', operationId: 'sandforge-autopilot-0' });
+
+    const { rows, notTracked } = await read({ trail: [removed, older] });
+
+    expect(rows).toEqual([]);
+    expect(notTracked).toHaveLength(1);
+  });
+});
+
 describe('readOrgInventory: what no store keeps, and what does not read', () => {
-  it('names an Autopilot copy, whose ids no store keeps, with the dry run of a cleanup of its day', async () => {
-    const entry = {
-      id: 'a',
-      action: 'autopilot_execute',
-      module: 'autopilot',
-      orgId: ORG,
-      outcome: 'success',
-      surface: 'cli',
-      objects: [{ objectApiName: 'Account', created: 3, updated: 0, deleted: 0, failed: 0 }],
-      timestamp: '2026-12-03T15:00:00.000Z',
-      details: {},
-    } as AuditLogEntry;
+  it('names an Autopilot copy with no run file, with the dry run of a cleanup of its day', async () => {
+    const entry = autopilotEntry();
 
     const { notTracked } = await read({ trail: [entry, { ...entry, id: 'b', orgId: OTHER }] });
 

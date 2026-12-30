@@ -5863,6 +5863,7 @@
         "seed": "Seed runs",
         "sync": "Sync runs",
         "realtime": "Real-Time sessions",
+        "autopilot": "Autopilot runs",
         "forge": "Forge clones",
         "frozen": "Frozen Dataset loads",
         "users": "Runs of sandforge users",

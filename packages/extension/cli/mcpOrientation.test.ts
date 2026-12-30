@@ -620,6 +620,28 @@ describe('runs_left: the call that takes each run back', () => {
     expect(lines.join('\n')).not.toContain('no preview');
   });
 
+  it('offers an Autopilot run the removal its line names, a Sync run’s, which only deletes', () => {
+    const { takeBack, lines } = taken({
+      kind: 'autopilot',
+      module: 'autopilot',
+      takeBack: {
+        line: `${commandOf('sync')} --remove /j/autopilot-runs/a.ndjson --target DEV --preview`,
+      },
+    });
+
+    // `run_remove` takes the file as a run of `sync`, whose removal reads it.
+    const named = { module: 'sync', org: 'DEV', run: '/j/autopilot-runs/a.ndjson' };
+    expect(takeBack.module).toBe('autopilot');
+    expect(takeBack.preview).toEqual({
+      name: 'run_remove',
+      arguments: { ...named, preview: true },
+    });
+    expect(takeBack.remove?.arguments).toEqual({ ...named, confirm: 'DEV' });
+    expect(lines.join('\n')).toContain('run_remove with module "sync"');
+    expect(lines.join('\n')).toContain('says what its removal would delete, deleting nothing');
+    expect(lines.join('\n')).not.toContain('give back');
+  });
+
   it('never offers a removal the server would refuse: the line that says why stands in its place, the preview kept', () => {
     const seed = taken({}, listed(['OTHER']));
     const sync = taken(

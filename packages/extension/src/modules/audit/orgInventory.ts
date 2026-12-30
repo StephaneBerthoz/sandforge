@@ -18,6 +18,7 @@
  * <panel storage>/forge-runs                  the journals of the panel's clones
  * <journal>/seed-runs, sync-runs              sandforge seed and sandforge sync
  * <journal>/forge-runs                        sandforge clone, and its .removals.json
+ * <either>/autopilot-runs                     the Autopilot copies, of the panel and of sandforge autopilot
  * <sas>/referenceid-mapping.<org>.json        the Frozen loads
  * <journal>/users/<Organization Id>/run-<n>.json        sandforge users
  * <journal>/env/<Organization Id>/<env>/state.json      sandforge env, its runs under it
@@ -64,6 +65,7 @@ import {
   type LocalCopiesFound,
   type OrgInventory,
 } from '@sandforge/shared';
+import { AUTOPILOT_RUNS_DIR } from '../autopilot/autopilotRuns.js';
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
 import { NAMED_STORE_REPLAYS_FOLDER, REPLAYS_FOLDER } from '../checkpoint/replay/replayStore.js';
 import { peekMuteLeases } from '../forge/AutomationMuteLease.js';
@@ -413,13 +415,13 @@ function surfacesOf(trail: readonly AuditLogEntry[]): Map<string, InventorySurfa
   return surfaces;
 }
 
-/** What a Seed or Sync run file leaves, as a row; undefined when it leaves nothing. */
+/** What a Seed, Sync or Autopilot run file leaves, as a row; undefined when it leaves nothing. */
 function runFileRow(
   run: SyncRunKept,
   file: string,
   matched: 'now' | 'before',
   panel: boolean,
-  module: 'seed' | 'sync',
+  module: 'seed' | 'sync' | 'autopilot',
   context: {
     org: InventoryOrg;
     surfaces: Map<string, InventorySurface>;
@@ -500,11 +502,13 @@ function runFileRow(
         ? { none: 'running' }
         : state === 'beforeRefresh'
           ? { none: 'beforeRefresh' }
-          : panel
+          : panel && module !== 'autopilot'
             ? { page: module }
             : {
                 command: {
-                  tool: module,
+                  // An Autopilot run's file is a Sync run's, whose removal
+                  // reads it: of the panel too, no page of which deletes it.
+                  tool: module === 'autopilot' ? 'sync' : module,
                   // A removal says first what it would take, a Sync run's
                   // what it gives back and brings back too. A run whose
                   // call is all it left is offered the listing of what its
@@ -565,12 +569,16 @@ async function withItsConfiguration(
   };
 }
 
-/** The Seed and Sync runs of one root: the panel's storage, or the journal folder. */
+/**
+ * The Seed, Sync and Autopilot runs of one root: the panel's storage, or the
+ * journal folder. The Autopilot runs that have a file are noted in
+ * `context.autopilotKept`, whatever is left of them.
+ */
 async function runFileRows(
   root: string,
   panel: boolean,
   org: InventoryOrg,
-  context: Parameters<typeof runFileRow>[5],
+  context: Parameters<typeof runFileRow>[5] & { autopilotKept: Set<string> },
   unread: InventoryUnread[],
   configurations: Configurations,
 ): Promise<HeldRow[]> {
@@ -578,8 +586,10 @@ async function runFileRows(
   for (const [dir, module] of [
     [SEED_RUNS_DIR, 'seed'],
     [SYNC_RUNS_DIR, 'sync'],
+    [AUTOPILOT_RUNS_DIR, 'autopilot'],
   ] as const) {
     for (const run of await runFilesIn(root, dir, dir, unread)) {
+      if (module === 'autopilot') context.autopilotKept.add(run.runId);
       const matched = panel
         ? byPanelId(org, run.targetOrgId)
           ? 'now'
@@ -1565,13 +1575,20 @@ function wroteTo(entry: AuditLogEntry, org: InventoryOrg): boolean {
 
 /**
  * The runs of the trail that created records no store of this machine keeps
- * the ids of: an Autopilot copy, from the panel or the command line alike,
- * which prints the ids it created in its `--json` alone. Each with the dry
- * run of the cleanup of what was created since its day.
+ * the ids of: an Autopilot copy with no run file, made before 1.96.0, which
+ * kept none, or whose file is gone. Each with the dry run of the cleanup of
+ * what was created since its day.
+ *
+ * @param kept - The Autopilot runs that have a file, listed by it or with nothing left.
  */
-function notTrackedOf(trail: readonly AuditLogEntry[], org: InventoryOrg): InventoryNotTracked[] {
+function notTrackedOf(
+  trail: readonly AuditLogEntry[],
+  org: InventoryOrg,
+  kept: ReadonlySet<string>,
+): InventoryNotTracked[] {
   return trail.flatMap((entry): InventoryNotTracked[] => {
     if (entry.action !== 'autopilot_execute' || entry.outcome === 'stopped') return [];
+    if (entry.operationId !== undefined && kept.has(entry.operationId)) return [];
     if (!ofTheOrg(entry, org) && !byName(org, entry.orgAlias)) return [];
     const objects = (entry.objects ?? [])
       .filter((object) => (object.created ?? 0) > 0)
@@ -1636,6 +1653,7 @@ export async function readOrgInventory(
     surfaces: surfacesOf(places.trail),
     self: places.self ?? THIS_HOST,
     checks: places.checks ?? {},
+    autopilotKept: new Set<string>(),
   };
   // One that is not there holds none; one that does not read is noted: the
   // line of its runs has no `--store`, and nothing said why.
@@ -1704,7 +1722,7 @@ export async function readOrgInventory(
   const rows = [
     ...panelRuns,
     ...found.seeds,
-    ...cliRuns.filter((row) => row.module === 'sync'),
+    ...cliRuns.filter((row) => row.module !== 'seed'),
     ...found.clones,
     ...panelClones,
     ...loads,
@@ -1726,7 +1744,7 @@ export async function readOrgInventory(
     readAt: new Date(places.now?.() ?? Date.now()).toISOString(),
     rows,
     ...(places.localCopies ? { localCopies: localCopiesOf(places.localCopies) } : {}),
-    notTracked: notTrackedOf(places.trail, org),
+    notTracked: notTrackedOf(places.trail, org, context.autopilotKept),
     unread: [
       ...unread,
       ...(places.localCopies?.unread ?? []).map(({ folder, reason }) => ({

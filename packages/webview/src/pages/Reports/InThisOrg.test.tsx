@@ -121,6 +121,27 @@ describe('InThisOrg', () => {
     );
   });
 
+  it('groups the Autopilot runs, and gives one of the panel the line that deletes what it created', () => {
+    const autopilot: InventoryRow = {
+      ...panelSeed,
+      kind: 'autopilot',
+      module: 'autopilot',
+      runId: 'autopilot-panel',
+      takeBack: {
+        command: { tool: 'sync', words: ['--remove', RUN_FILE, '--target', 'TGT', '--preview'] },
+      },
+    };
+    render(<InThisOrg {...props({ inventory: inventory({ rows: [autopilot] }) })} />);
+
+    expect(screen.getByTestId('in-this-org-kind-autopilot').textContent).toContain(
+      'Autopilot runs',
+    );
+    expect(screen.getByTestId('in-this-org-row-autopilot').textContent).toContain('Account');
+    expect(screen.getByTestId('in-this-org-row-autopilot-line').textContent).toContain(
+      `npx sandforge sync --remove ${RUN_FILE} --target TGT --preview`,
+    );
+  });
+
   it('says under the line of a run whose saved configuration it could not name to add its folder', () => {
     const sync = (runId: string, over: Partial<InventoryRow> = {}): InventoryRow => ({
       ...cliSeed,

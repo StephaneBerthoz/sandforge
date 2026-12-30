@@ -5863,6 +5863,7 @@
         "seed": "Seed-Läufe",
         "sync": "Sync-Läufe",
         "realtime": "Echtzeit-Sitzungen",
+        "autopilot": "Autopilot-Läufe",
         "forge": "Forge-Klone",
         "frozen": "Ladevorgänge des eingefrorenen Datasets",
         "users": "Läufe von sandforge users",

@@ -5301,6 +5301,7 @@
         "seed": "Seed の実行",
         "sync": "Sync の実行",
         "realtime": "リアルタイムセッション",
+        "autopilot": "Autopilot の実行",
         "forge": "Forge のクローン",
         "frozen": "凍結データセットのロード",
         "users": "sandforge users の実行",

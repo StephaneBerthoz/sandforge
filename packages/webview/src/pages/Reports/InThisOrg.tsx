@@ -41,6 +41,7 @@ const KINDS: readonly InventoryKind[] = [
   'seed',
   'sync',
   'realtime',
+  'autopilot',
   'forge',
   'frozen',
   'users',
@@ -284,8 +285,8 @@ const RunRow: React.FC<{
  * Reports' "In this org": what SandForge wrote to the selected org and left
  * there, as this machine keeps it, every store read together (`orgInventory.ts`
  * on the host), each run with how it is taken back — the page of the panel
- * that took it, or, of a run of the command line, the line that does, which
- * the panel never runs itself. Read only: a recount reads the org's records
+ * that took it, or, of a run of the command line and of an Autopilot run, the
+ * line that does, which the panel never runs itself. Read only: a recount reads the org's records
  * on a click, within its budget, and writes nothing.
  */
 export const InThisOrg: React.FC<InThisOrgProps> = ({

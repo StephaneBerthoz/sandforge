@@ -1,7 +1,7 @@
 /**
  * The stores of this machine as each module writes them, for the tests of
  * what SandForge left in an org (`orgInventory.ts`) and of the surfaces that
- * list it: the run files of the seeds and syncs, a clone's journal and what
+ * list it: the run files of the seeds, syncs and Autopilot copies, a clone's journal and what
  * its removal keeps beside it, a Frozen load's mapping, a run of `sandforge
  * users`, an environment's state, a mute's lease. Fake ids alone.
  */
@@ -34,13 +34,13 @@ export interface RunHead {
 }
 
 /**
- * A Seed or Sync run's file under `root`: its head, a line per object it
+ * A Seed, Sync or Autopilot run's file under `root`: its head, a line per object it
  * created, and its end unless `ended` is false; what its removals did beside
  * it when given.
  */
 export function runFile(
   root: string,
-  folder: 'seed-runs' | 'sync-runs',
+  folder: 'seed-runs' | 'sync-runs' | 'autopilot-runs',
   runId: string,
   head: RunHead,
   created: Array<[string, string[]]>,
@@ -52,7 +52,7 @@ export function runFile(
     {
       run: {
         runId,
-        configId: folder === 'seed-runs' ? 'sandforge-seed' : 'sandforge-sync',
+        configId: `sandforge-${folder.replace('-runs', '')}`,
         configName: runId,
         sourceOrgId: 'SRC',
         startedAt: at,

@@ -5863,6 +5863,7 @@
         "seed": "Exécutions de Seed",
         "sync": "Exécutions de Sync",
         "realtime": "Sessions temps réel",
+        "autopilot": "Runs d'Autopilot",
         "forge": "Clones Forge",
         "frozen": "Chargements du jeu de données figé",
         "users": "Exécutions de sandforge users",

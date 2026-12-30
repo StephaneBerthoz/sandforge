@@ -606,11 +606,11 @@ export const RUNS_LEFT_TOOL = {
   title: 'What SandForge left in an org',
   description:
     'What SandForge left in org, as this machine keeps it: each run of Seed, Forge, Sync, ' +
-    'Frozen, sandforge users, a checkpoint replay, an environment or a mute that left something ' +
-    'there, as sandforge audit --left --json says it, with the call that deletes or gives back ' +
-    'what it left (takeBack): run_remove, or checkpoint_replay_remove, preview: true first, then ' +
-    "confirm; or the line a terminal does it by. Reads this machine, and asks sf for the org's " +
-    'id; reads no record, writes nothing.',
+    'Autopilot, Frozen, sandforge users, a checkpoint replay, an environment or a mute that left ' +
+    'something there, as sandforge audit --left --json says it, with the call that deletes or ' +
+    'gives back what it left (takeBack): run_remove, or checkpoint_replay_remove, preview: true ' +
+    'first, then confirm; or the line a terminal does it by. Reads this machine, and asks sf for ' +
+    "the org's id; reads no record, writes nothing.",
   args: z.strictObject({
     org: z
       .string()
@@ -825,8 +825,16 @@ const leftAnswerSchema = z
 
 type LeftRow = z.infer<typeof leftRowSchema>;
 
-/** A take-back line's script modules a call of `run_remove` takes, by the `module` it is given. */
-const REMOVED_BY_RUN_REMOVE: ReadonlySet<string> = new Set(['seed', 'forge', 'sync']);
+/**
+ * The modules whose take-back line a call of `run_remove` takes, each by the
+ * `module` that call is given: an Autopilot run's file is a Sync run's.
+ */
+const REMOVED_BY_RUN_REMOVE: ReadonlyMap<string, 'seed' | 'forge' | 'sync'> = new Map([
+  ['seed', 'seed'],
+  ['forge', 'forge'],
+  ['sync', 'sync'],
+  ['autopilot', 'sync'],
+]);
 
 /** What a row's state says, as `audit --left` says it. */
 const STATE_WORDS: Readonly<Record<string, string>> = {
@@ -889,8 +897,8 @@ function rowLeavesSome(row: LeftRow): boolean {
 const RUN_ARGUMENT = /^[^-\r\n][^\r\n]*$/;
 
 /**
- * How a row is taken back, and the lines that say it. A Seed, Forge or Sync
- * run of the command line, of a pipeline or of this server is taken back by
+ * How a row is taken back, and the lines that say it. A Seed, Forge, Sync or
+ * Autopilot run of the command line, of a pipeline or of this server is taken back by
  * `run_remove`, from the file its take-back line names: a preview first, a
  * Sync run's too, and the removal itself, which needs confirm. Its write is
  * offered only where this server may write; elsewhere the line that says
@@ -997,7 +1005,8 @@ export function rowTakeBack(
       ],
     };
   }
-  const removal = REMOVED_BY_RUN_REMOVE.has(row.module) ? removalOfLine(line, platform) : undefined;
+  const module = REMOVED_BY_RUN_REMOVE.get(row.module);
+  const removal = module !== undefined ? removalOfLine(line, platform) : undefined;
   if (
     removal === undefined ||
     removal.switches.includes('--sweep-list') ||
@@ -1016,7 +1025,6 @@ export function rowTakeBack(
       ],
     };
   }
-  const module = row.module;
   const store = removal.store !== undefined ? { store: removal.store } : {};
   const named = { module, org, run: removal.run };
   const changed = removal.switches.includes('--include-changed');
@@ -1036,7 +1044,7 @@ export function rowTakeBack(
   const lines = [head, ...(callWords !== undefined ? [callWords] : [])];
   // A Sync removal gives values back and brings records back too: its preview says it.
   const does =
-    module === 'sync'
+    row.module === 'sync'
       ? 'would give back, bring back and delete, writing nothing'
       : 'would delete, deleting nothing';
   lines.push(

@@ -1684,8 +1684,7 @@ export class AutopilotHandler implements DomainHandler {
     // Asked to take a checkpoint of what it writes first, the run scopes it
     // from the objects of its plan and what still runs as it writes them —
     // what the mute keeps quiet held quiet — reading no record. Not scoped,
-    // the run is refused before its question: the option promised a rewind,
-    // the one way an Autopilot run is taken back.
+    // the run is refused before its question: the option promised a rewind.
     let checkpointFirst: AutopilotCheckpointFirst | undefined;
     if (payload.checkpointFirst !== undefined && writePlan.totalRows > 0) {
       read ??= await this.readTargetAutomation(operation.targetOrgId, plan);
