@@ -69,6 +69,12 @@ describe('wroteNothing', () => {
     expect(wroteNothing([half], undefined, undefined)).toEqual({});
   });
 
+  it('does not say so of a run whose rows were all refused, one of which may be masked all the same', () => {
+    // The answer to its update was lost, and someone changed it before it could go again.
+    const mayBe = [{ masked: 0, unanswered: 0, mayBeMasked: 1 }];
+    expect(wroteNothing(mayBe, undefined, undefined)).toEqual({});
+  });
+
   it('says so of a resume only when the runs before it wrote nothing either', () => {
     expect(wroteNothing(refused, { wroteNothing: true }, undefined)).toEqual({
       wroteNothing: true,
