@@ -152,6 +152,8 @@ interface Settled {
   readonly settled: ReadonlyMap<number, 'taken' | 'changed'>;
   /** The rows whose record the org dates no change of since. */
   readonly untouched: readonly number[];
+  /** Whether a record changed since holds a value it was sent, an empty one included, or one was not read: the org may have taken a send. */
+  readonly mayHaveCome: boolean;
 }
 
 /**
@@ -181,7 +183,7 @@ async function settledSince(
   const [places, untouched] = [true, false].map((was) =>
     [...rows.keys()].filter((at) => touched.has(keyOf(rows[at].id)) === was),
   );
-  if (places.length === 0) return { settled, untouched };
+  if (places.length === 0) return { settled, untouched, mayHaveCome: false };
   const changed = places.map((at) => rows[at]);
   const fields = new Set(
     changed.flatMap(({ values }) =>
@@ -198,6 +200,7 @@ async function settledSince(
     }
   }
   let cameThrough = false;
+  let mayHaveCome = false;
   const lacking = new Map<number, { readonly emptyOnly: boolean }>();
   for (const at of places) {
     const { id, values } = rows[at];
@@ -206,6 +209,7 @@ async function settledSince(
     const differs = given.filter(
       (field) => !(field in now && heldAsSent(values[field], now[field])),
     );
+    mayHaveCome ||= given.some((field) => !(field in now) || !differs.includes(field));
     cameThrough ||= given.some((field) => !isEmpty(values[field]) && !differs.includes(field));
     if (differs.length === 0) settled.set(at, 'taken');
     else {
@@ -220,7 +224,7 @@ async function settledSince(
     if (emptyOnly && !cameThrough && fillsIn(id)) continue;
     if (!(await own(touched.get(keyOf(id))))) settled.set(at, 'changed');
   }
-  return { settled, untouched };
+  return { settled, untouched, mayHaveCome };
 }
 
 /** The refusal of a row whose record someone changed: whether the org may have taken the first send. */
@@ -241,17 +245,20 @@ function saidOf(rows: Update['rows'], { settled }: Settled, before: SentBefore):
 /**
  * `answers`, a row each, once those left went again. A record someone changed
  * may hold what was sent, when the answer of a send was lost. It does not when
- * the org shows it never had that send: it holds none of its rows, and takes
- * now one it holds no change of, which it would have taken then.
+ * the org shows it never had that send: it holds no value of it in a record
+ * changed since, and takes now a row it holds no change of, which it would have
+ * taken then. That row alone does not show it: the org may have refused it the
+ * first time, for a lock.
  */
 function knownSince(
   rows: Update['rows'],
-  { settled, untouched }: Settled,
+  { settled, untouched, mayHaveCome }: Settled,
   before: SentBefore,
   answers: readonly unknown[],
 ): readonly unknown[] {
   const neverHad =
     before.answerLost &&
+    !mayHaveCome &&
     ![...settled.values()].includes('taken') &&
     untouched.some((at) => named(answers[at])['success'] === true);
   if (!neverHad) return answers;

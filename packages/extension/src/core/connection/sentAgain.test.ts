@@ -142,6 +142,27 @@ describe('an update or a delete the network breaks', () => {
       });
     });
 
+    it.each<[string, Row, unknown, string[]]>([
+      ['by the values it was given', sent, sent.Phone, []],
+      ['by the field it was to empty', { ...sent, Phone: null }, null, []],
+      ['by nothing, its values not read', sent, sent.Phone, ['Phone']],
+    ])(
+      'says that they may have when the org took it, but for another row it could not lock: it tells %s',
+      async (_, given, phone, lacking) => {
+        const org = new DroppingOrg({ Id: A, Phone: '1' }, { Id: B, Phone: '2' });
+        org.lacking = lacking;
+        org.drops = ['after'];
+        org.locked.add(B);
+        org.meanwhile = theDescriptionOfA;
+        const conn = await connectedTo(org);
+        const answers = await accounts(conn).update([A, B].map((Id) => ({ Id, ...given })));
+        // The other row goes in at the second send: that alone does not tell that the first never came.
+        expect(answers.map(({ success }) => success)).toEqual([false, true]);
+        expect(org.records.get(A)).toMatchObject({ Phone: phone, Description: 'By hand' });
+        expect(codeOf(answers[0])).toBe(MAY);
+      },
+    );
+
     it('says that they may have when a row of the call is refused by the org', async () => {
       const org = new DroppingOrg({ Id: A, Phone: '1' });
       org.drops = ['after'];
