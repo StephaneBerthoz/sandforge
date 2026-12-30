@@ -6,8 +6,8 @@ import {
   confirmByKeyboard,
   expectOutcomeFocused,
   expectWorkFocused,
+  pressByKeyboard,
 } from './helpers/confirmByKeyboard';
-import { expectWorkFocused, pressByKeyboard } from './helpers/confirmByKeyboard';
 import { HOST_THEMES, paintHostTheme } from './helpers/hostTheme';
 import { MOCK_ORGS } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';

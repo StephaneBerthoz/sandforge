@@ -636,7 +636,11 @@ describe('ForgeExecution', () => {
     expect(screen.getByTestId('forge-abort-button').getAttribute('aria-disabled')).toBe('true');
 
     mockStopRequestedAt = null;
-    mockRunError = { message: 'Forge execution was cancelled.', cancelled: true };
+    mockRunError = {
+      message: 'Forge execution was cancelled.',
+      stoppedRun: null,
+      cancelled: true,
+    };
     rerender(<ForgeExecution />);
     expect(keyboardOn()).toBe('forge-execution-error');
   });
