@@ -75,6 +75,7 @@ import type { LimitSplitting } from '../../../core/common/governorLimit.js';
 import type { TellsTime } from '../../../core/common/orgClock.js';
 import { deletePass, type PassObject, type PassRecords } from '../../../core/removal/deletePass.js';
 import type { DeleteOutcome, DeletionOrg } from '../../../core/removal/deleteRecords.js';
+import type { AboveOrg } from '../../../core/removal/keptAbove.js';
 import {
   backToDraft,
   putBackStatuses,
@@ -103,6 +104,7 @@ import { journalNotWritten, madeSinceUnread, refusedAgain, saidOfDrafts } from '
 /** What the deletes of an emptying need of the org: its deletes, and its ids read a page at a time. */
 export interface EmptyRunOrg {
   deletion: Pick<DeletionOrg, 'query' | 'destroy' | 'update' | 'bulkDestroy' | 'bulkHardDestroy'> &
+    Pick<AboveOrg, 'describe' | 'describeGlobal'> &
     TellsTime;
   ids: TableIdSource;
 }
@@ -495,6 +497,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
   const outcome = await deletePass(deletion, records, {
     mode: head.deleteMode,
     signal,
+    above: org.deletion,
     ...(deps.splitting ? { splitting: deps.splitting } : {}),
     ...(deps.wait ? { wait: deps.wait } : {}),
     onSettled: journalOf,

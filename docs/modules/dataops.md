@@ -2993,8 +2993,8 @@ brings the whole tree back; children go first only where Salesforce requires
 it, and each such pair is kept in the journal. A delete Salesforce refuses for
 a record still hanging from it is sent again in later rounds. One the network
 broke goes again too, but for a record someone changed meanwhile, which stays
-and is counted refused (`CHANGED_SINCE_SENT`): run the emptying again to delete
-it. The run is
+and is counted refused (`CHANGED_SINCE_SENT`), as is what it hangs from when
+that one was still to go: run the emptying again to delete them. The run is
 listed in Live Operations, whose **Cancel** stops it before its next call or
 job, and recorded in the audit trail as a cleanup delete, its details saying
 an emptying; its undo is recorded as an emptying undo. The simulation the run

@@ -112,6 +112,46 @@ describe('emptyPasses', () => {
     ]);
   });
 
+  it('keeps at its second try the account of a contact left as someone changed it', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const journal = await journalOf(
+      org,
+      [
+        { objectApiName: 'Account', records: 2 },
+        { objectApiName: 'Contact', records: 3 },
+      ],
+      'recycle',
+      [{ objectApiName: 'Order', condition: 'AccountId != null' }],
+    );
+    const destroy = org.destroy.bind(org);
+    let accounts = 0;
+    org.destroy = async (objectApiName, ids) => {
+      // The first turn of the account ends on a refusal, as an activated order gives one.
+      const refusal =
+        objectApiName === 'Account' && ++accounts === 1
+          ? { id: SALES.account1, statusCode: 'DELETE_FAILED' }
+          : { id: SALES.contact1, statusCode: 'CHANGED_SINCE_SENT' };
+      const sent = ids.filter((id) => id !== refusal.id);
+      const answers = (await destroy(objectApiName, sent)) as unknown[];
+      return ids.map((id) =>
+        id === refusal.id
+          ? { success: false, errors: [{ ...refusal, message: 'left', changedAt: org.nowMs }] }
+          : answers[sent.indexOf(id)],
+      );
+    };
+
+    const outcome = await emptyPasses({
+      org: { deletion: org, ids: org },
+      journal,
+      resumed: false,
+      wait: async () => undefined,
+    });
+
+    expect(org.live('Contact')).toEqual([SALES.contact1]);
+    expect(org.live('Account')).toContain(SALES.account1);
+    expect(outcome.passes[0].reasons.join()).toContain('Contact records that stay hang from them');
+  });
+
   it('counts its progress against what each pass read, never past it, where the preview said a pass sent fewer', async () => {
     const org = new MemoryEmptyOrg(emptySalesSpecs());
     const journal = await journalOf(

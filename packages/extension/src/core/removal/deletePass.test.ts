@@ -372,6 +372,61 @@ describe('deletePass, to the recycle bin', () => {
     }
   });
 
+  describe('once a record stays as someone changed it while its delete waited to go again', () => {
+    /** The account refused at its turn, as the org could not lock it, its first contact left as changed at its own. */
+    function changedUnderALockedAccount(): EmptiedOrg {
+      const org = accountWithContacts();
+      org.changeSchema('Contact', [
+        { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
+      ]);
+      org.locked.set(ACCOUNT, LOCK_RESENDS + 1);
+      const destroy = org.destroy.bind(org);
+      const errors = [{ statusCode: 'CHANGED_SINCE_SENT', message: 'changed', changedAt: 1_000 }];
+      org.destroy = async (objectApiName: string, ids: string[]) => {
+        const sent = ids.filter((id) => id !== CONTACTS[0]);
+        const answers = (await destroy(objectApiName, sent)) as unknown[];
+        return ids.map((id) =>
+          id === CONTACTS[0] ? { success: false, errors } : answers[sent.indexOf(id)],
+        );
+      };
+      return org;
+    }
+    const both = pass(['Account', [ACCOUNT]], ['Contact', CONTACTS]);
+
+    it('keeps the account it hangs from at its second try, which would take it along', async () => {
+      const org = changedUnderALockedAccount();
+
+      const outcome = await deletePass(org, both, { mode: 'recycle', wait, above: org });
+
+      expect(org.all('Contact').map((row) => row.Id)).toEqual([CONTACTS[0]]);
+      expect(org.all('Account')).toHaveLength(1);
+      expect(outcome.objects).toMatchObject([
+        { objectApiName: 'Account', deleted: 0, gone: 0, refused: 1 },
+        { objectApiName: 'Contact', deleted: 1, gone: 0, refused: 1 },
+      ]);
+      expect(outcome.objects[0].reasons).toContain(
+        'Kept: Contact records that stay hang from them, and the org deletes such records along.',
+      );
+    });
+
+    it('sends nothing a second time when the org would not say what it hangs from', async () => {
+      const org = changedUnderALockedAccount();
+
+      const outcome = await deletePass(org, both, {
+        mode: 'recycle',
+        wait,
+        above: {
+          query: (soql) => org.query(soql),
+          describe: () => Promise.reject(new Error('SERVER_UNAVAILABLE')),
+          describeGlobal: () => org.describeGlobal(),
+        },
+      });
+
+      expect(org.all('Account')).toHaveLength(1);
+      expect(outcome.objects[0].reasons.join()).toContain('SERVER_UNAVAILABLE');
+    });
+  });
+
   it('stops between two objects, and names the one it never reached', async () => {
     const org = accountWithContacts();
     const stop = new AbortController();

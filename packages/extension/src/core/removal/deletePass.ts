@@ -12,7 +12,9 @@
  * since, nor what hangs from a record: it deletes what it is handed, through
  * the same deletes ({@link sendDeletes}), the same Draft first for an order
  * past it ({@link backToDraft}), and the same rounds of tries of what the org
- * refused ({@link retryRounds}).
+ * refused ({@link retryRounds}). One record alone holds another back: one
+ * someone changed while its delete waited to go again stays, and what it hangs
+ * from is not sent a second time.
  */
 
 import { limitSplitting, type LimitSplitting } from '../common/governorLimit.js';
@@ -34,6 +36,7 @@ import {
   type DeletesEnd,
   type DeletionOrg,
 } from './deleteRecords.js';
+import { KeptAbove, type AboveOrg } from './keptAbove.js';
 import { backToDraft, namedDraftNote, putBackStatuses, type Drafted } from './recordsToDraft.js';
 import { readyRelatedAccounts, type AccountHolder } from './relatedAccounts.js';
 
@@ -78,6 +81,13 @@ export interface DeletePassOptions {
    * `heldBy` names what else keeps accounts, which keep their relations.
    */
   relationsFirst?: { heldBy: readonly AccountHolder[] };
+  /**
+   * What is read of a record that stays, someone having changed it while its
+   * delete waited to go again: what it hangs from, which stays with it. Absent,
+   * an account the org had refused at its turn goes at its second try with the
+   * contact the pass had left.
+   */
+  above?: AboveOrg;
   /** Told how many records are settled, after each delete. */
   onProgress?: (settled: number, total: number, objectApiName: string) => void;
   /**
@@ -179,20 +189,28 @@ class PassLedger {
         else this.gone++;
         return;
       }
-      const refusal: PassRefusal = {
+      this.refuse(id, {
         reason: outcome.reason,
         dependency: outcome.dependency,
         again:
           outcome.limit === undefined &&
           outcome.changed === undefined &&
           outcome.reason !== FILE_NOT_FOR_GOOD,
-      };
-      if (this.refused.has(id) || this.refused.size < REFUSED_KEPT) this.refused.set(id, refusal);
-      else {
-        this.refusedUnkept++;
-        this.note(outcome.reason);
-      }
+      });
     });
+  }
+
+  private refuse(id: string, refusal: PassRefusal): void {
+    if (this.refused.has(id) || this.refused.size < REFUSED_KEPT) this.refused.set(id, refusal);
+    else {
+      this.refusedUnkept++;
+      this.note(refusal.reason);
+    }
+  }
+
+  /** Leave the record for one that stays under it: not sent again. */
+  keep(id: string, reason: string): void {
+    this.refuse(id, { reason, dependency: false, again: false });
   }
 
   note(reason: string): void {
@@ -312,7 +330,28 @@ export async function deletePass(
       ...(hardRefused !== undefined ? { hardRefused } : {}),
     };
   };
-  const send = (ledger: PassLedger, ids: string[]): Promise<DeletesEnd> =>
+  const kept = options.above && new KeptAbove(options.above);
+  /** The records left as changed since the last send, whose parents are still to be read. */
+  let leftChanged: string[] = [];
+  /**
+   * Send `ids`, but what a record left as changed hangs from. At the first
+   * turn, what it hangs from in cascade went before it, or is known: only a
+   * second try waits for the org to say.
+   */
+  const send = async (ledger: PassLedger, all: string[], again = false): Promise<DeletesEnd> => {
+    const ids = all.filter((id) => {
+      if (!again && kept?.holdersOf(id)?.length === 0) return true;
+      const reason = kept?.reasonOf(id);
+      if (reason !== undefined) ledger.keep(id, reason);
+      return reason === undefined;
+    });
+    const ended = await sendTheRest(ledger, ids);
+    const left = leftChanged;
+    leftChanged = [];
+    if (left.length > 0) await kept?.leave(ledger.objectApiName, left);
+    return ended;
+  };
+  const sendTheRest = (ledger: PassLedger, ids: string[]): Promise<DeletesEnd> =>
     sendDeletes(org, ledger.objectApiName, ids, {
       mode,
       stopped,
@@ -322,6 +361,9 @@ export async function deletePass(
       settle: (sent, outcomes) => {
         const before = ledger.deleted + ledger.gone + ledger.refused.size + ledger.refusedUnkept;
         ledger.settle(sent, outcomes);
+        outcomes.forEach((outcome, at) => {
+          if (outcome.kind === 'refused' && outcome.changed) leftChanged.push(sent[at]);
+        });
         options.onSettled?.(ledger.objectApiName, sent, outcomes);
         settled +=
           ledger.deleted + ledger.gone + ledger.refused.size + ledger.refusedUnkept - before;
@@ -385,7 +427,7 @@ export async function deletePass(
       });
       if (relations > 0) ledger.note(relationsFirstNote(relations, mode));
       if (cut) return end(true);
-      const ended = await send(ledger, again);
+      const ended = await send(ledger, again, true);
       if (ended.stopped) return end(true, ended.hardRefused);
     }
   }
@@ -395,7 +437,7 @@ export async function deletePass(
     stopped,
     idsOf: (ledger, round) => (round === 0 ? ledger.toSendAgain() : ledger.heldByDependents()),
     send: async (ledger, ids) => {
-      const ended = await send(ledger, [...ids]);
+      const ended = await send(ledger, [...ids], true);
       refusedHard = ended.hardRefused;
       return ended.stopped;
     },
