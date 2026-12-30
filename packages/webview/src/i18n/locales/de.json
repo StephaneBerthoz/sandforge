@@ -7969,7 +7969,7 @@
           "false": "Angewendet"
         },
         "otherFormsFirst": {
-          "true": "Der Lauf schreibt die Zeile zuerst erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld, wenn jede abgelehnt wird",
+          "true": "Der Lauf schreibt die Zeile zuerst erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld, wenn jede Form abgelehnt wird",
           "false": "Der Lauf versucht keine andere Form des Werts"
         },
         "writtenWithoutTheField": {
