@@ -48,6 +48,7 @@ const RUN_ID = 'sandforge-autopilot-1';
  */
 describe('the file an Autopilot run keeps, given to sandforge sync --remove', () => {
   let stdout: string;
+  let stderr: string;
   let org: MemoryRemovalOrg;
 
   beforeEach(() => {
@@ -65,11 +66,15 @@ describe('the file an Autopilot run keeps, given to sandforge sync --remove', ()
       identity: async () => ({ user_id: fakeId('005', 7) }),
     } as unknown as Connection);
     stdout = '';
+    stderr = '';
     vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => {
       stdout += chunk;
       return true;
     }) as never);
-    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+      stderr += chunk;
+      return true;
+    }) as never);
     vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
       throw new Error(`exit ${code}`);
     }) as never);
@@ -102,6 +107,8 @@ describe('the file an Autopilot run keeps, given to sandforge sync --remove', ()
     await main(['node', 'sandforge-sync.ts', '--remove', keeper.file, '--target', 'TGT', '--json']);
 
     expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success', planned: 2 } });
+    // No saved configuration was run: none is asked the store of.
+    expect(stderr).not.toContain('saved configuration');
     expect(org.all('Account')).toEqual([]);
     expect(org.all('Contact')).toEqual([]);
     const count = vi.fn(async (_object: string, ids: readonly string[]) => ids.length);

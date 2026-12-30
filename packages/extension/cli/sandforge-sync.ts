@@ -379,6 +379,7 @@ import {
   type SfdmuLine,
   type SfdmuRun,
 } from './sfdmuExport.js';
+import { AUTOPILOT_RUN } from '../src/modules/autopilot/autopilotRuns.js';
 import { rulesMetOver } from '../src/modules/autopilot/autopilotValidationRules.js';
 import { automationLines } from '../src/modules/forge/TargetAutomationReader.js';
 import {
@@ -4122,7 +4123,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
           args,
           command: 'sandforge sync',
           ofCommand: () => true,
-          configIdOf: (run) => (run.configId !== LINE_RUN ? run.configId : undefined),
+          // Nor was an Autopilot run, whose file this removal takes too, of a saved one.
+          configIdOf: (run) =>
+            [LINE_RUN, AUTOPILOT_RUN].includes(run.configId) ? undefined : run.configId,
         })
       : await subjectOfSummary({ args, read: syncSummaryOfRun, say });
   const { earlier } = subject;
