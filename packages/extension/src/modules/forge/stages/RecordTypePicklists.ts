@@ -740,8 +740,9 @@ export function describePicklistChange(change: ForgePicklistValuesChanged): stri
     change.replacedBy === undefined
       ? 'left out'
       : change.replacement === 'first'
-        ? `replaced by "${change.replacedBy}", the first value record type ` +
-          `${change.recordType ?? ''} allows: the field is required and has no default there`
+        ? `replaced by "${change.replacedBy}", the first value ` +
+          (change.recordType ? `record type ${change.recordType} allows` : 'of its list') +
+          ': the field is required and has no default there'
         : `replaced by "${change.replacedBy}", the default of record type ${change.recordType ?? ''}`;
   return `${change.field} on ${rows}: ${values} ${why}, ${outcome}`;
 }

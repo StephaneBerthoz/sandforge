@@ -231,8 +231,8 @@ describe('AutopilotExecutor — the picklist values a target does not take', () 
     });
   });
 
-  it('refuses a record for a required field whose value the target does not take, and says which', async () => {
-    const { result } = await copy(
+  it('writes a record with the first value of the list in a required field with no default, and what hangs from it', async () => {
+    const { target, result } = await copy(
       ['Case', 'EmailMessage'],
       new RestrictedLists({ 'Case.Level__c': ['High', 'Low'] }, ['Case.Level__c']),
       {
@@ -241,6 +241,41 @@ describe('AutopilotExecutor — the picklist values a target does not take', () 
           field('Subject'),
           field('Level__c', 'picklist', list(['High', 'Low'], { nillable: false })),
         ],
+      },
+      {
+        ...rows(),
+        EmailMessage: [{ Id: SENT, Subject: 'About it', ParentId: CASE }],
+      },
+    );
+
+    expect(target.tables['Case']).toMatchObject([{ Subject: 'Broken', Level__c: 'High' }]);
+    expect(target.tables['EmailMessage']).toHaveLength(1);
+    expect(result.objectOutcomes?.['Case']).toMatchObject({
+      written: 1,
+      failed: 0,
+      picklistValuesChanged: [
+        {
+          field: 'Level__c',
+          reason: 'not-in-target',
+          values: ['Urgent'],
+          rows: 1,
+          replacedBy: 'High',
+          replacement: 'first',
+        },
+      ],
+    });
+    expect(result.objectOutcomes?.['Case']?.picklistValuesChanged?.[0]).not.toHaveProperty(
+      'recordType',
+    );
+  });
+
+  it('refuses a record for a required field whose list holds nothing in the target, and says which', async () => {
+    const { result } = await copy(
+      ['Case', 'EmailMessage'],
+      new RestrictedLists({ 'Case.Level__c': [] }, ['Case.Level__c']),
+      {
+        ...describes([]),
+        Case: [field('Subject'), field('Level__c', 'picklist', list([], { nillable: false }))],
       },
       {
         ...rows(),
@@ -257,6 +292,25 @@ describe('AutopilotExecutor — the picklist values a target does not take', () 
       /missing: \[Level__c\] \(the run left out .*Level__c: "Urgent" not a value of the field in the target, left out\)$/,
     );
     expect(refused).not.toHaveProperty('picklistValuesChanged');
+  });
+
+  it('says the value the source holds of a record refused on the one written in its place', async () => {
+    const { result } = await copy(
+      ['Case'],
+      new RestrictedLists({ 'Case.Level__c': ['Low'] }, ['Case.Level__c']),
+      {
+        Case: [
+          field('Subject'),
+          field('Level__c', 'picklist', list(['High', 'Low'], { nillable: false })),
+        ],
+      },
+    );
+
+    const refused = result.objectOutcomes?.['Case'];
+    expect(refused).toMatchObject({ written: 0, failed: 1 });
+    expect(refused?.refusals[0].message).toMatch(
+      /High \(the run replaced in the source's record what the target does not take: Level__c: "Urgent" not a value of the field in the target, replaced by "High", the first value of its list: the field is required and has no default there\)$/,
+    );
   });
 
   it('gives a record its record type default for a value the type does not take', async () => {

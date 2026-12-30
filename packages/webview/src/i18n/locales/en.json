@@ -10740,6 +10740,7 @@
       "controllingValue": "not allowed with the value of {{field}}",
       "replacedDefault": "replaced by {{value}}, the default of record type {{recordType}}",
       "replacedFirst": "replaced by {{value}}, the first value record type {{recordType}} allows: the field is required and has no default there",
+      "replacedFirstOfList": "replaced by {{value}}, the first value of its list: the field is required and has no default there",
       "leftOut": "left out",
       "address": "the address read",
       "plannedTitle": "Picklist values this run will not write as read",

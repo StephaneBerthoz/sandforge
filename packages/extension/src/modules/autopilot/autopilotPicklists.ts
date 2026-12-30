@@ -10,8 +10,11 @@
  *
  * A value a list of the target does not take is left out, or replaced by the
  * default of the record type the record goes in with, and counted per object
- * and field once the target took the record. One the describe and the record
- * type let through and the target refuses all the same goes again without it.
+ * and field once the target took the record. In a field the target requires
+ * and gives no default for, it is replaced by the first value its list holds,
+ * whether or not the object has record types: left out, it cost the record and
+ * what hangs from it. One the describe and the record type let through and the
+ * target refuses all the same goes again without it.
  */
 
 import type { ForgePicklistValuesChanged } from '@sandforge/shared';
@@ -29,6 +32,7 @@ import {
   type DescribedContactPoint,
 } from '../forge/stages/ContactPointNeutralizer.js';
 import { targetFieldSetsOf, type TargetFieldSets } from '../forge/stages/RecordCleaner.js';
+import { requiredChoices } from '../forge/stages/requiredPicklists.js';
 import {
   checkRowPicklists,
   describePicklistChange,
@@ -180,6 +184,7 @@ export class AutopilotPicklists {
       this.unread.push({ objectApiName, why: `${recordSummary}: ${messages.join(' ')}` });
       logger.warn(`[autopilot] ${objectApiName}: ${recordSummary}: ${messages.join(' ')}`);
     }
+    const choiceOf = requiredChoices(sets.fields, read, byRecordType);
     records.forEach((record, index) => {
       const changes = checkRowPicklists(
         record,
@@ -187,7 +192,14 @@ export class AutopilotPicklists {
         sets.picklistFields,
         recordTypeValuesOf(byRecordType, read[index][RECORD_TYPE]),
         NOT_CHECKED,
-      );
+      ).map((change): PicklistChange => {
+        const { field } = change;
+        if (record[field] !== undefined || !sets.picklistFields.get(field)?.required) return change;
+        const replacedBy = choiceOf(index, field, record);
+        if (replacedBy === undefined) return change;
+        record[field] = replacedBy;
+        return { ...change, replacedBy, replacement: 'first' };
+      });
       if (changes.length > 0) this.changes.set(record, changes);
     });
   }
@@ -226,9 +238,10 @@ export class AutopilotPicklists {
    * before the write says so. A record refused on anything else, or on a field
    * the target requires, keeps its refusal.
    *
-   * A record refused for want of a field whose value {@link settle} left out
-   * has that said after the target's words: they name the field, and not the
-   * value the source holds in it.
+   * A record refused for want of a field whose value {@link settle} left out,
+   * or for the first of its list written instead, has that said after the
+   * target's words: they name the field, and not the value the source holds in
+   * it.
    *
    * @param send - Sends records again; a stop answers nothing of those it kept.
    * @returns One answer per record, in order, one sent again holding its last.
@@ -268,27 +281,33 @@ export class AutopilotPicklists {
     return this.tally.list();
   }
 
-  /** An answer, with what {@link settle} left out of its record when the target wants it. */
+  /**
+   * An answer, with what {@link settle} left out of its record when the target
+   * wants it, or wrote in its place when the target refuses that too.
+   */
   private async saidLeftOut<A extends SaveAnswer>(
     objectApiName: string,
     record: Record<string, unknown>,
     answer: A,
   ): Promise<A> {
-    const left = await this.requiredLeftOutOf(objectApiName, record);
     const { errorDetails } = answer;
-    if (answer.success || !errorDetails || left.length === 0) return answer;
+    if (answer.success || !errorDetails) return answer;
+    const left = await this.requiredLeftOutOf(objectApiName, record);
+    const replaced = this.changesOf(record).filter(({ replacement }) => replacement === 'first');
+    if (left.length === 0 && replaced.length === 0) return answer;
+    const what = (changes: readonly PicklistChange[]): string =>
+      `the source's record what the target does not take: ${changesOfOne(objectApiName, changes)}`;
     return {
       ...answer,
       errorDetails: errorDetails.map((detail) => {
-        const of = left.filter(({ field }) => detail.fields.includes(field));
-        return of.length === 0
+        const named = ({ field }: PicklistChange): boolean => detail.fields.includes(field);
+        const said = [
+          ...(left.some(named) ? [`left out of ${what(left.filter(named))}`] : []),
+          ...(replaced.some(named) ? [`replaced in ${what(replaced.filter(named))}`] : []),
+        ];
+        return said.length === 0
           ? detail
-          : {
-              ...detail,
-              message:
-                `${detail.message} (the run left out of the source's record what the target does ` +
-                `not take: ${changesOfOne(objectApiName, of)})`,
-            };
+          : { ...detail, message: `${detail.message} (the run ${said.join('; it ')})` };
       }),
     };
   }

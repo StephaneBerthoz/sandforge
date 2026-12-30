@@ -78,9 +78,11 @@ export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({
               {change.replacedBy === undefined
                 ? t('runResults.picklists.leftOut')
                 : t(
-                    change.replacement === 'first'
-                      ? 'runResults.picklists.replacedFirst'
-                      : 'runResults.picklists.replacedDefault',
+                    change.replacement !== 'first'
+                      ? 'runResults.picklists.replacedDefault'
+                      : recordType
+                        ? 'runResults.picklists.replacedFirst'
+                        : 'runResults.picklists.replacedFirstOfList',
                     { value: change.replacedBy, recordType },
                   )}
             </li>

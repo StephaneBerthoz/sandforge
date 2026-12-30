@@ -41,6 +41,15 @@ const CHANGES: ForgePicklistValuesChanged[] = [
     values: ['Gone'],
     rows: 2,
   },
+  {
+    objectApiName: 'Invoice__c',
+    field: 'Zone__c',
+    reason: 'not-in-target',
+    values: ['East'],
+    rows: 1,
+    replacedBy: 'North',
+    replacement: 'first',
+  },
 ];
 
 describe('ForgePicklistsResult', () => {
@@ -57,6 +66,7 @@ describe('ForgePicklistsResult', () => {
       'Order__c.Entity__c — 1 row: East — not allowed for record type Retail, replaced by North, the first value record type Retail allows: the field is required and has no default there',
       'Order__c.Reason__c — 1 row: Late — not allowed with the value of Status__c, left out',
       'Invoice__c.Kind__c — 2 rows: Gone — not a value of the field in the target org, left out',
+      'Invoice__c.Zone__c — 1 row: East — not a value of the field in the target org, replaced by North, the first value of its list: the field is required and has no default there',
     ]);
   });
 

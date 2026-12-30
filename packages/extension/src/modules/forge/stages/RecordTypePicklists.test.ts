@@ -975,6 +975,16 @@ describe('describePicklistChange', () => {
     expect(
       describePicklistChange({
         ...base,
+        reason: 'not-in-target',
+        replacedBy: 'North',
+        replacement: 'first',
+      }),
+    ).toBe(
+      'Status__c on 2 rows: "Old" not a value of the field in the target, replaced by "North", the first value of its list: the field is required and has no default there',
+    );
+    expect(
+      describePicklistChange({
+        ...base,
         field: 'Reason__c',
         reason: 'controlling-value',
         recordType: 'Retail',

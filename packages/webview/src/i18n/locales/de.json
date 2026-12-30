@@ -10740,6 +10740,7 @@
       "controllingValue": "mit dem Wert von {{field}} nicht zulässig",
       "replacedDefault": "ersetzt durch {{value}}, den Standardwert des Datensatztyps {{recordType}}",
       "replacedFirst": "ersetzt durch {{value}}, den ersten Wert, den der Datensatztyp {{recordType}} zulässt: Das Feld ist ein Pflichtfeld und hat dort keinen Standardwert",
+      "replacedFirstOfList": "ersetzt durch {{value}}, den ersten Wert der Auswahlliste: Das Feld ist ein Pflichtfeld und hat dort keinen Standardwert",
       "leftOut": "weggelassen",
       "address": "die gelesene Adresse",
       "plannedTitle": "Auswahllistenwerte, die dieser Lauf nicht wie gelesen schreibt",

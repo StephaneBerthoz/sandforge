@@ -9743,6 +9743,7 @@
       "controllingValue": "{{field}} の値では許可されていません",
       "replacedDefault": "レコードタイプ {{recordType}} のデフォルト値 {{value}} に置き換えました",
       "replacedFirst": "レコードタイプ {{recordType}} が許可する最初の値 {{value}} に置き換えました（必須項目で、そこにはデフォルト値がありません）",
+      "replacedFirstOfList": "選択リストの最初の値 {{value}} に置き換えました（必須項目で、そこにはデフォルト値がありません）",
       "leftOut": "書き込みませんでした",
       "address": "読み取ったアドレス",
       "plannedTitle": "この実行が読み取ったとおりに書き込まない選択リスト値",

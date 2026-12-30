@@ -10740,6 +10740,7 @@
       "controllingValue": "non autorisée avec la valeur de {{field}}",
       "replacedDefault": "remplacée par {{value}}, la valeur par défaut du type d'enregistrement {{recordType}}",
       "replacedFirst": "remplacée par {{value}}, la première valeur qu'autorise le type d'enregistrement {{recordType}} : le champ est obligatoire et ce type d'enregistrement ne lui donne pas de valeur par défaut",
+      "replacedFirstOfList": "remplacée par {{value}}, la première valeur de la liste : le champ est obligatoire et n'y a pas de valeur par défaut",
       "leftOut": "laissée de côté",
       "address": "l'adresse lue",
       "plannedTitle": "Valeurs de liste de sélection que ce run n'écrira pas telles que lues",

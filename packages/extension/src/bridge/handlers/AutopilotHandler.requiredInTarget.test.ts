@@ -176,8 +176,8 @@ describe('autopilot:plan-ready, the fields only the target requires beside the p
     expect(last.payload.writeGate?.source?.readBefore?.scan).toBe(alike - 1);
   });
 
-  it('names the picklist values its list does not take, and refuses the record that needs one', async () => {
-    // A list the target restricts and requires, which holds none of the source's values.
+  it('names the picklist values its list does not take, and the first of the list written for one it requires', async () => {
+    // A list the target restricts and requires, which lacks one of the source's values.
     required = {
       ...REQUIRED,
       name: 'Name',
@@ -196,13 +196,28 @@ describe('autopilot:plan-ready, the fields only the target requires beside the p
           reason: 'not-in-target',
           values: ['One'],
           rows: 1,
+          replacedBy: 'Two',
+          replacement: 'first',
         },
       ],
     });
-    expect(ready?.requiredInTarget).toMatchObject({
-      fields: [{ field: 'Name', reason: 'valueNotInTarget', records: 1 }],
+    expect(ready).not.toHaveProperty('requiredInTarget');
+  });
+
+  it('refuses the records that need a value of a list that holds none there', async () => {
+    required = {
+      ...REQUIRED,
+      name: 'Name',
+      type: 'picklist',
+      ...{ restrictedPicklist: true, picklistValues: [] },
+    };
+    await scan();
+    await plan('none');
+
+    expect(readyOf('plan-none')?.requiredInTarget).toMatchObject({
+      fields: [{ field: 'Name', reason: 'valueNotInTarget', records: 2 }],
       heldBack: [
-        { objectApiName: 'Account', records: 1 },
+        { objectApiName: 'Account', records: 2 },
         { objectApiName: 'Contact', records: 1, under: ['Account'] },
       ],
     });

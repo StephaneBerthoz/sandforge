@@ -3313,8 +3313,9 @@ export interface ForgePicklistValuesChanged {
   replacedBy?: string;
   /**
    * How `replacedBy` was chosen: `default`, the record type's default for the
-   * field; `first`, the first value the record type allows, for a field the
-   * target requires that the record type sets no default for.
+   * field; `first`, the first value the record type allows, or the field's
+   * list holds where no record type was read, for a field the target requires
+   * and sets no default for.
    */
   replacement?: 'default' | 'first';
 }

@@ -64,11 +64,14 @@ const read = (
 
 describe('readPlanPicklists', () => {
   it('counts per field the values the target does not take, and the records it refuses for one', async () => {
-    const { list, refused, rowsOf } = await read([
-      picklist('Level__c', ['High', 'Low'], { nillable: false }),
-      picklist('Reason__c', ['Late']),
-      picklist('Target_Only__c', []),
-    ]);
+    const { list, refused, rowsOf } = await read(
+      [
+        picklist('Level__c', [], { nillable: false }),
+        picklist('Reason__c', ['Late']),
+        picklist('Target_Only__c', []),
+      ],
+      [CASES[0], { ...CASES[1], Level__c: null }],
+    );
 
     expect(rowsOf).toHaveBeenCalledExactlyOnceWith('Case', ['Level__c', 'Reason__c']);
     expect(list).toEqual({
@@ -106,6 +109,30 @@ describe('readPlanPicklists', () => {
       '  Case.Level__c on 1 row: "Urgent" not a value of the field in the target, left out',
       '  Case.Reason__c on 1 row: "Gone" not a value of the field in the target, left out',
     ]);
+  });
+
+  it('says the first value of the list a required field with no default goes in with, and refuses no record for it', async () => {
+    const { list, refused } = await read([
+      picklist('Level__c', ['High', 'Low'], { nillable: false }),
+      picklist('Reason__c', ['Late', 'Gone']),
+    ]);
+
+    expect(list.changes).toEqual([
+      {
+        objectApiName: 'Case',
+        field: 'Level__c',
+        reason: 'not-in-target',
+        values: ['Urgent'],
+        rows: 1,
+        replacedBy: 'High',
+        replacement: 'first',
+      },
+    ]);
+    expect(refused.size).toBe(0);
+    expect(planPicklistLines(list, 'TGT')).toContain(
+      '  Case.Level__c on 1 row: "Urgent" not a value of the field in the target, replaced by ' +
+        '"High", the first value of its list: the field is required and has no default there',
+    );
   });
 
   it('reads no record for a list the target does not restrict, a field a rule rewrites or the source lacks', async () => {

@@ -10740,6 +10740,7 @@
       "controllingValue": "não permitido com o valor de {{field}}",
       "replacedDefault": "substituído por {{value}}, o valor padrão do tipo de registro {{recordType}}",
       "replacedFirst": "substituído por {{value}}, o primeiro valor que o tipo de registro {{recordType}} permite: o campo é obrigatório e esse tipo de registro não lhe atribui um valor padrão",
+      "replacedFirstOfList": "substituído por {{value}}, o primeiro valor da lista: o campo é obrigatório e lá não tem um valor padrão",
       "leftOut": "deixado de fora",
       "address": "o endereço lido",
       "plannedTitle": "Valores de lista de opções que esta execução não gravará como foram lidos",

@@ -33,6 +33,12 @@ const ROWS: Record<string, LargeOrgRow[]> = {
   ],
 };
 
+/** The second contact names no account: it goes in whatever becomes of the other's. */
+const ONE_ALONE: typeof ROWS = {
+  ...ROWS,
+  Contact: ROWS['Contact'].map((row, n) => (n === 1 ? { ...row, AccountId: null } : row)),
+};
+
 /** A restricted list, as each org describes it. */
 const list = (name: string, values: string[], nillable = true) =>
   ({
@@ -58,13 +64,16 @@ const argv = (...rest: string[]) =>
     rest,
   );
 
-/** The two orgs, the target requiring a tier when `tierRequired`: it refuses what its lists do not hold. */
-function orgs(tierRequired: boolean) {
-  const inSource = fitOrg(ROWS);
+/**
+ * The two orgs, the target requiring a tier when `tierRequired`, of a list
+ * that holds `tiers`: it refuses what its lists do not hold.
+ */
+function orgs(tierRequired: boolean, tiers: string[] = ['Kept'], rows = ROWS) {
+  const inSource = fitOrg(rows);
   inSource.objects.get('Account')?.fields.push(list('Tier__c', ['Gone', 'Kept']));
   inSource.objects.get('Contact')?.fields.push(list('Mood__c', ['Gone']));
   const inTarget = fitOrg({});
-  inTarget.objects.get('Account')?.fields.push(list('Tier__c', ['Kept'], !tierRequired));
+  inTarget.objects.get('Account')?.fields.push(list('Tier__c', tiers, !tierRequired));
   inTarget.objects.get('Contact')?.fields.push(list('Mood__c', []));
   const source = fitConnection(inSource);
   const target = fitConnection(inTarget);
@@ -90,7 +99,8 @@ function orgs(tierRequired: boolean) {
           if (tierRequired && name === 'Account' && !record['Tier__c']) {
             return refused('REQUIRED_FIELD_MISSING', 'Tier__c');
           }
-          if (['Tier__c', 'Mood__c'].some((field) => record[field] === 'Gone')) {
+          const tier = record['Tier__c'];
+          if (record['Mood__c'] === 'Gone' || (tier && !tiers.includes(String(tier)))) {
             return refused('INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST', 'Tier__c');
           }
           return { id: id('zzz', ++next), success: true, errors: [] };
@@ -169,8 +179,32 @@ describe('sandforge-autopilot — the picklist values the target does not take',
     );
   });
 
+  it('says the first value of the list a required field goes in with, and the run writes every record', async () => {
+    orgs(true, ['Kept', 'Other']);
+
+    const plan = JSON.parse(await printed('--dry-run', '--json'));
+    const replaced = { replacedBy: 'Kept', replacement: 'first' };
+    expect(plan.picklistValues.changes).toEqual([
+      { ...change('Account', 'Tier__c', 1), ...replaced },
+      change('Contact', 'Mood__c', 2),
+    ]);
+    expect(plan).not.toHaveProperty('requiredInTarget');
+
+    const { result } = JSON.parse(await printed('--json'));
+    expect(result).toMatchObject({ totalSuccess: 4, totalFailure: 0 });
+    expect(result.objectOutcomes.Account.picklistValuesChanged).toEqual(
+      plan.picklistValues.changes.slice(0, 1),
+    );
+
+    const said =
+      'Tier__c on 1 row: "Gone" not a value of the field in the target, replaced by "Kept", ' +
+      'the first value of its list: the field is required and has no default there';
+    expect(await printed('--dry-run')).toContain(`  Account.${said}`);
+    expect(await printed()).toContain(`picklist values not written as read: ${said}`);
+  });
+
   it('announces refused the record whose required field it leaves without, and those under it, as the run refuses them', async () => {
-    orgs(true);
+    orgs(true, [], ONE_ALONE);
 
     const plan = JSON.parse(await printed('--dry-run', '--json'));
     expect(plan.requiredInTarget).toEqual({
@@ -190,12 +224,12 @@ describe('sandforge-autopilot — the picklist values the target does not take',
     });
 
     const { result } = JSON.parse(await printed('--json'));
-    expect(result.objectOutcomes.Account).toMatchObject({ written: 1, failed: 1 });
+    expect(result.objectOutcomes.Account).toMatchObject({ written: 0, failed: 1 });
     expect(result.objectOutcomes.Contact).toMatchObject({ written: 1, failed: 1 });
   });
 
   it('says it in the lines of the plan and of the run, with what keeps the records', async () => {
-    orgs(true);
+    orgs(true, [], ONE_ALONE);
 
     const plan = await printed('--dry-run');
     expect(plan).toContain(
@@ -209,10 +243,6 @@ describe('sandforge-autopilot — the picklist values the target does not take',
     expect(plan).toContain('or their lists take the values they do not.');
 
     const run = await printed();
-    expect(run).toContain(
-      'picklist values not written as read: Mood__c on 1 row: "Gone" not a value of the field in ' +
-        'the target, left out',
-    );
     expect(run).toContain('REQUIRED_FIELD_MISSING [Tier__c] x1: Tier__c (the run left out');
   });
 });
