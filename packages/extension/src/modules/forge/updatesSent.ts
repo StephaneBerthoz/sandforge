@@ -427,21 +427,13 @@ export async function updatesLanded(
       );
       const [ran] = [...ended, ...running.flatMap(({ wrote }) => wrote ?? [])];
       if (!ran || ran.unread !== undefined) continue;
-      const from = ran.from - (Date.parse(went) - Date.parse(update.at)) - CLOCK_DRIFT_MS;
-      const dates = new Map<string, number>();
-      for (const { fields, records } of update.rows) {
-        for (const [key, date] of await heldAsSent(
-          org,
-          update.objectApiName,
-          fields,
-          records,
-          user,
-        ))
-          if (date >= from && date <= ran.until) dates.set(key, date);
-      }
-      const together = update.job === undefined && !update.lastAt && ids.length <= SAVED_TOGETHER;
-      const last = together ? Math.min(...dates.values()) + SAVE_LASTS_MS : ran.until;
-      for (const [key, date] of dates) if (date <= last) landed.set(key, date);
+      const window = {
+        from: ran.from - (Date.parse(went) - Date.parse(update.at)) - CLOCK_DRIFT_MS,
+        until: ran.until,
+        sentOnce: update.job === undefined && !update.lastAt,
+      };
+      for (const [key, date] of await landedAsSent(org, update, user, window))
+        landed.set(key, date);
     }
   }
   const saves = [...new Set(landed.values())];
@@ -454,11 +446,37 @@ export async function updatesLanded(
 }
 
 /**
+ * The records `update` was sent that hold what it sent them and that `user`
+ * was the last to modify, from `from` to `until`, by key, each with when that
+ * was. The org saves those of one REST call together: one it dates well after
+ * the first of them was edited since, whatever it holds.
+ *
+ * @param window - `sentOnce` for a REST call that went once.
+ */
+export async function landedAsSent(
+  org: Pick<OrgSession, 'query'>,
+  { objectApiName, rows }: Pick<ForgeUpdateSent, 'objectApiName' | 'rows'>,
+  user: string,
+  { from, until, sentOnce }: { from: number; until: number; sentOnce: boolean },
+): Promise<Map<string, number>> {
+  const dates = new Map<string, number>();
+  for (const { fields, records } of rows) {
+    for (const [key, date] of await heldAsSent(org, objectApiName, fields, records, user)) {
+      if (date >= from && date <= until) dates.set(key, date);
+    }
+  }
+  const sent = rows.reduce((sum, { records }) => sum + records.length, 0);
+  if (!sentOnce || sent > SAVED_TOGETHER) return dates;
+  const last = Math.min(...dates.values()) + SAVE_LASTS_MS;
+  return new Map([...dates].filter(([, date]) => date <= last));
+}
+
+/**
  * Of `records`, of one object, those `user` was the last to modify and that
  * hold what they were sent for `fields`, by key, each with when that was. None
  * when the org does not let them be read.
  */
-export async function heldAsSent(
+async function heldAsSent(
   org: Pick<OrgSession, 'query'>,
   objectApiName: string,
   fields: readonly string[],

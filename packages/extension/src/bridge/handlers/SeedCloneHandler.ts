@@ -77,7 +77,6 @@ import {
   objectsToOffer,
   type CloneListedObject,
 } from '../../modules/seed/cloneFields.js';
-import { sendNoted, type CallsOut } from '../../modules/sync/callsOut.js';
 import { keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import { CloneReferenceLinker } from '../../modules/seed/CloneReferenceLinker.js';
@@ -175,7 +174,7 @@ import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/a
 import type { WriteRun } from '../../modules/audit/auditTrail.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import type { SeedRunCreations, SeedRunRecorder } from '../../modules/seed/SeedRunCreations.js';
-import { seedWriterCalls } from '../../modules/seed/seedRunCalls.js';
+import { seedWriterCalls, updateKept } from '../../modules/seed/seedRunCalls.js';
 import { RUN_CANCELLED, contactPointsAudit } from '../../modules/forge/forgeAudit.js';
 import {
   apiBudgetCheckOf,
@@ -3029,7 +3028,7 @@ export class SeedCloneHandler implements DomainHandler {
               // so, not as changes since the clone.
               filled: (objectApiName, id) => kept?.wroteAgain(objectApiName, [id]),
               splitting,
-              callsOut: kept?.callsOut,
+              kept,
               stopped: () => abortController.signal.aborted,
               report: (step) => {
                 sendOperationProgress(
@@ -3661,8 +3660,9 @@ function leaveForTheSecondPass(
  * @param input.splitting - The clone's sizes and smaller calls, which its
  *   records went by: a call a limit of the target's automation refuses goes
  *   again smaller.
- * @param input.callsOut - The clone's calls while they are out: each update is
- *   noted as its inserts are, for a rewind of the org to wait for.
+ * @param input.kept - The clone's recorder: each update is kept in its file
+ *   while it is out, for the clone's removal, and noted as its inserts are,
+ *   for a rewind of the org to wait for.
  * @param input.own - The clone's own records, read right before each call: a
  *   lookup someone set since stays, and is told to it.
  * @param input.filled - Told of each record the target took an update of.
@@ -3678,7 +3678,7 @@ async function fillOwedLookups(input: {
   own: OwnRecords;
   filled: (objectApiName: string, id: string) => void;
   splitting: LimitSplitting;
-  callsOut: CallsOut | undefined;
+  kept: Pick<SeedRunRecorder, 'updating' | 'callsOut'> | undefined;
   stopped: () => boolean;
   report: (step: string) => void;
 }): Promise<CloneSecondPass> {
@@ -3699,14 +3699,11 @@ async function fillOwedLookups(input: {
     leftOut: (lookup) =>
       refused.leftEmptyAt(lookup, input.notWritten.get(lookup.sourceRefId)?.objectApiName),
     updateRecords: async (_orgId, objectApiName, records, condition) => {
-      const answer = await sendNoted(
-        input.callsOut,
-        { doing: 'update', objectApiName, rows: records.length },
-        () =>
-          targetConn.sobject(objectApiName).update(records as unknown as Array<{ Id: string }>, {
-            allowRecursive: true,
-            headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
-          }),
+      const answer = await updateKept(input.kept, objectApiName, records, () =>
+        targetConn.sobject(objectApiName).update(records as unknown as Array<{ Id: string }>, {
+          allowRecursive: true,
+          headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
+        }),
       );
       return (Array.isArray(answer) ? answer : [answer]).map((result, index) => {
         const id = records[index]?.['Id'];

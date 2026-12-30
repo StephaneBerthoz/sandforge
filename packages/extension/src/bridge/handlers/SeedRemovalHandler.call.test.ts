@@ -194,7 +194,7 @@ function targetOrg() {
       ),
     }),
   };
-  return { conn, rows, session, lookups };
+  return { conn, rows, lookups, children, session };
 }
 
 /** Nothing of the target's automation runs on the seed's objects. */
@@ -418,6 +418,39 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
         .mock.calls.map(([line]) => line)
         .join('\n'),
     ).toContain('the call of 1 Contact row(s) the run stopped during is settled');
+  });
+
+  it('sweeps the links of a call to its cases to articles, which would hold them, and the cases go', async () => {
+    const [kase, link] = [id('500', 1), id('0bR', 1)];
+    runFileOf(
+      { object: 'Account', created: [ACCOUNT], at: WRITTEN_AT },
+      { object: 'Case', created: [kase], at: WRITTEN_AT },
+      { sending: { object: 'CaseArticle', rows: 1, at: CALL_AT } },
+    );
+    // The org ended the call half a minute after it went.
+    const linkedAt = '2026-09-20T10:02:35.000+0000';
+    org.rows.delete('Contact');
+    org.rows.set('Case', [rec(kase, USER, WRITTEN)]);
+    org.rows.set('CaseArticle', [rec(link, USER, linkedAt, { CaseId: kase })]);
+    org.lookups.set('CaseArticle', { CaseId: ['Case'] });
+    org.children.set('Case', [
+      { childSObject: 'CaseArticle', field: 'CaseId', cascadeDelete: true },
+    ]);
+
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed' }));
+    expect(removed()).toMatchObject({
+      status: 'partial',
+      inFlightCall: { objectApiName: 'CaseArticle', rows: 1, settled: false },
+    });
+    expect(org.rows.get('Case')).toHaveLength(1);
+
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+    expect(org.rows.get('Case')).toEqual([]);
+    expect(org.rows.get('CaseArticle')).toEqual([]);
+    expect(removed()).toMatchObject({
+      status: 'success',
+      inFlightCall: { objectApiName: 'CaseArticle', rows: 1, settled: true },
+    });
   });
 
   it('answers partial, the call still named and why, when the rows of a first call tie to nothing of the seed', async () => {

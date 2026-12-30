@@ -29,6 +29,7 @@ import {
   type KnowledgeOrg,
   type SeedKnowledgeDeps,
 } from './seedKnowledge';
+import { CALL_PRINTS } from '../../core/common/callPrints';
 import { callsOutIn } from '../sync/callsOut';
 import { removeSyncRun } from '../sync/SyncRunRemoval';
 import { RULE_WORDS, RULE_WORDS_SAID } from '../../test/refusalSaid';
@@ -261,6 +262,37 @@ async function removed(org: MemoryKnowledgeOrg, runs: SeedRunCreations) {
   return removeSyncRun({ run, org, includeChanged: false, store: runs });
 }
 
+/**
+ * A scenario seeded into `org` and killed during the call `isLast` tells,
+ * which the org ends thirty seconds after its line, then its run as kept.
+ */
+async function killedDuring(
+  org: MemoryKnowledgeOrg,
+  isLast: (what: 'publication' | 'links') => boolean,
+): Promise<SeedRunCreations> {
+  const slow = slowly(org);
+  let killed = (): void => undefined;
+  const during = new Promise<void>((resolve) => (killed = resolve));
+  const answering = async <Answer>(what: 'publication' | 'links', answer: PromiseLike<Answer>) => {
+    const written = await answer;
+    if (!isLast(what)) return written;
+    killed();
+    return new Promise<Answer>(() => undefined);
+  };
+  void seeded(org, await compiledFor(org), {
+    org: {
+      query: (soql) => slow.query(soql),
+      request: (request) => answering('publication', slow.request(request)),
+      sobject: (name) => ({
+        create: (records, options) =>
+          answering('links', slow.sobject(name).create(records, options)),
+      }),
+    },
+  });
+  await during;
+  return nodeSeedRunCreations(dir);
+}
+
 describe('seedKnowledge', () => {
   it('publishes every article the scenario wrote, under the id it wrote it with, and links each closed case to its article by the article', async () => {
     const org = scenarioOrg();
@@ -368,6 +400,49 @@ describe('seedKnowledge', () => {
     expect(result.objects.find((o) => o.objectApiName === 'Case')).toMatchObject({
       heldBy: [CASE_ARTICLE],
     });
+  });
+
+  it('takes back an article the org published once the run was killed, and keeps one someone else changed since', async () => {
+    for (const byAnother of [false, true]) {
+      const org = scenarioOrg();
+      let publications = 0;
+      const runs = await killedDuring(org, () => ++publications === 6);
+      const last = org.publications.at(-1)?.versionId;
+      if (byAnother) {
+        later(20);
+        Object.assign(org.all(ARTICLE_VERSION).find((row) => row.Id === last) ?? {}, {
+          LastModifiedDate: new Date().toISOString(),
+          LastModifiedById: '005000000000077AAA',
+        });
+      }
+
+      const { result } = await removed(org, runs);
+
+      expect(org.all(ARTICLE_VERSION).map((row) => row.Id)).toEqual(byAnother ? [last] : []);
+      expect(result.status).toBe(byAnother ? 'partial' : 'success');
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('names the call of links it was killed during, whose links hold their cases, and takes the articles they dated', async () => {
+    const org = scenarioOrg();
+    const runs = await killedDuring(org, (what) => what === 'links');
+
+    const kept = await runs.get('op-1');
+    expect(kept?.inFlight).toMatchObject({ objectApiName: CASE_ARTICLE, rows: 20 });
+    // Its links are told by their prints, as the records of any call of the run.
+    expect(kept?.[CALL_PRINTS]).toEqual([
+      expect.objectContaining({
+        objectApiName: CASE_ARTICLE,
+        fields: ['CaseId', 'KnowledgeArticleId'],
+      }),
+    ]);
+    const { result } = await removed(org, runs);
+
+    expect(result.objects.find((o) => o.objectApiName === 'Case')).toMatchObject({
+      heldBy: [CASE_ARTICLE],
+    });
+    expect(org.all(ARTICLE_VERSION)).toEqual([]);
   });
 
   it('takes back articles it published and linked to nothing, each publication kept as a write of the run', async () => {

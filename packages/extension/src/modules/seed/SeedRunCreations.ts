@@ -77,6 +77,7 @@ import type { ReadClock } from '../sync/clockReadings.js';
 import type { SyncRemovalStateStore } from '../sync/SyncRunRemoval.js';
 import { nodeSeedRunsDropped, type SeedRunsDropped } from './seedRunsDropped.js';
 import type { SeedRunLink } from './seedRunLinks.js';
+import { updateRowsOf, type UpdateKept } from '../forge/updatesSent.js';
 
 /** Runs removed with nothing left kept at most; the oldest of them goes past it. */
 export const SEED_RUNS_KEPT = 20;
@@ -217,6 +218,14 @@ export function seedRunKept(run: SeedRunEnded, removal?: SyncRunRemovalState): S
   });
 }
 
+/** An update of the run's own records, kept in its file while it is out. */
+export interface SeedUpdateKept extends UpdateKept {
+  /** Settled once the file has its lines, which the call waits for. */
+  readonly line: Promise<void>;
+  /** As `UpdateKept.opened`, settled once the file names the job. */
+  opened(job: string): Promise<void>;
+}
+
 /** Records, as one Seed run of the panel writes, what it creates: see the module's comment. */
 export interface SeedRunRecorder {
   /** The id the run's creations are kept under: its result's `operationId`. */
@@ -276,6 +285,19 @@ export interface SeedRunRecorder {
    * someone changed meanwhile (`SyncCreationRecorder.changedBefore`).
    */
   changedBefore?(found: ForgeLastModified): void;
+  /**
+   * An update of `records` of an object is about to go: of those the run
+   * created, which it writes and a digest of what it sends each, never the
+   * values, written at once, until the org answers it. Killed during it, the
+   * run's removal then tells what the org wrote for it after the run's last
+   * line from a change someone made.
+   *
+   * @returns Nothing for an update of no record the run created.
+   */
+  updating?(
+    objectApiName: ApiName,
+    records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  ): SeedUpdateKept | undefined;
   /**
    * The run took `taken`, a checkpoint of what it writes, before its first
    * write: written with the file's first line, never alone, a run that writes
@@ -430,6 +452,26 @@ export class SeedRunCreations implements SyncRemovalStateStore {
           (line) => recorder.note(objectApiName, line),
         ),
       changedBefore: (found) => recorder.changedBefore?.(found),
+      updating: (objectApiName, records) => {
+        const mine = records.filter(
+          ({ Id: id }) => typeof id === 'string' && noted.has(id.slice(0, 15)),
+        );
+        if (mine.length === 0) return undefined;
+        const rows = updateRowsOf(mine);
+        // What was sent is said by no line where the file takes none: the
+        // update goes all the same, as it did, and its records read as changed.
+        const said = (line: CallLine): Promise<void> =>
+          Promise.resolve(line).catch(() => undefined);
+        return {
+          line: said(recorder.rewriting?.(objectApiName, rows)),
+          again: () => void said(recorder.writing?.(objectApiName, mine.length)),
+          opened: (job) => said(recorder.overwriteOpened?.(objectApiName, job)),
+          answered: () => {
+            void said(recorder.writing?.(objectApiName, mine.length, true));
+            recorder.overwrote?.(objectApiName, []);
+          },
+        };
+      },
       checkpoint: (taken) => recorder.checkpoint?.(taken),
       runUser: (userId) => {
         if (!forgotten) recorder.runUser?.(userId);

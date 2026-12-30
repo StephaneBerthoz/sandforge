@@ -1443,7 +1443,7 @@ describe('SeedCloneHandler — the second pass', () => {
       const answer = writer.insert.getMockImplementation();
       writer.insert.mockImplementation(async (name: string, records: unknown[]) => {
         const calls = vi.mocked(BulkDataWriter).mock.calls.at(-1)?.[0].calls;
-        calls?.sending(name, 'insert', records.length);
+        await calls?.sending(name, 'insert', records.length);
         const outcomes = (await answer?.(name, records)) as OperationOutcome[];
         calls?.answered(name, 'insert', outcomes);
         return outcomes;
@@ -1546,9 +1546,12 @@ describe('SeedCloneHandler — the second pass', () => {
       };
       sourceRows(rows);
       targetGivesIds(rows);
+      insertsTellTheRun();
       let seen: unknown[] = [];
+      let kept: unknown;
       targetUpdate.mockImplementation(async () => {
         seen = callsOutIn('tgt-org');
+        kept = (await runs.get(RUN_ID))?.updatesOpen;
         throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
       });
 
@@ -1557,6 +1560,20 @@ describe('SeedCloneHandler — the second pass', () => {
 
       const update = { by: 'seed', doing: 'update', objectApiName: 'Account', rows: 1 };
       expect(seen).toEqual([expect.objectContaining(update)]);
+      // For its removal, the clone's own file says what the call sends each record, never a value.
+      expect(kept).toEqual([
+        {
+          objectApiName: 'Account',
+          ids: [inTarget(ACME)],
+          at: expect.any(String),
+          sent: [
+            {
+              fields: ['Key_Contact__c'],
+              records: [[inTarget(ACME), expect.stringMatching(/^[0-9a-f]{16}$/)]],
+            },
+          ],
+        },
+      ]);
       // No answer says what the org did of it: the org may run it still.
       expect(callsOutIn('tgt-org')).toEqual([expect.objectContaining(update)]);
     });

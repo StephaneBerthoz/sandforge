@@ -9,10 +9,13 @@
  * hand since the run, and its removal left them all holding the run's values.
  * Of the records such a call names, those the run's user was the last to
  * modify while the org could still run it are read as what it wrote. What
- * someone else changed stays theirs.
+ * someone else changed stays theirs. So does, of a call whose line says what
+ * it sent, a record given another value since, or saved well after the others:
+ * the run's own user came back to it.
  */
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import { landedAsSent } from '../forge/updatesSent.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
 import { orgAheadOf, stampsWritten, writerOnce } from './SyncRunRestore.js';
 import { runCallsNow, type CallLanding, type RunningCallsOrg } from './unansweredCalls.js';
@@ -47,7 +50,7 @@ export interface LandedLate {
  */
 export async function landedLate(
   org: Pick<RemovalOrg, 'query' | 'serverTime'> & Partial<Pick<RemovalOrg, 'userId'>>,
-  run: Pick<SyncRunKept, 'startedAt' | 'firstWrittenAt' | 'clock' | 'realtime' | 'pauses'>,
+  run: Pick<SyncRunKept, 'startedAt' | 'firstWrittenAt' | 'clock' | 'pauses'>,
   overwrote: readonly CallLanding[] = [],
   {
     lastWriteAt,
@@ -62,7 +65,10 @@ export async function landedLate(
   const stamps: Record<string, string> = {};
   if (overwrote.length === 0) return { stamps, counts: [], kept: [], notes: [] };
   const writerOf = runUserId ? async () => runUserId.slice(0, 15) : writerOnce(org);
-  const { end, pauses } = await wroteOnOrgClock(run, lastWriteAt, () => orgAheadOf(org));
+  // Of any run, the pauses its created records are read against, a session's or not.
+  const { end, pauses } = await wroteOnOrgClock({ ...run, realtime: true }, lastWriteAt, () =>
+    orgAheadOf(org),
+  );
   const counts = new Map<string, number>();
   const keptNotes: string[] = [];
   const kept = new Map<string, Set<string>>();
@@ -70,10 +76,21 @@ export async function landedLate(
     if (unread !== undefined && includeChanged) continue;
     const object = assertSoqlIdentifier(call.objectApiName);
     const found = await stampsWritten(org, object, call.ids, from - CLOCK_LEEWAY_MS, writerOf);
-    const late = Object.entries(found).filter(([id, dated]) => {
-      const at = Date.parse(dated);
+    const dated = Object.entries(found).filter(([id, date]) => {
+      const at = Date.parse(date);
       return !(at > until || id in stamps) && (at > end || withinAPause(pauses, at));
     });
+    if (dated.length === 0) continue;
+    const user = call.sent && (await writerOf());
+    const own =
+      call.sent && user !== undefined
+        ? await landedAsSent(org, { objectApiName: object, rows: call.sent }, user, {
+            from: from - CLOCK_LEEWAY_MS,
+            until,
+            sentOnce: call.job === undefined,
+          })
+        : undefined;
+    const late = own ? dated.filter(([id]) => own.has(id.slice(0, 15))) : dated;
     if (late.length === 0) continue;
     if (unread !== undefined) {
       kept.set(object, new Set([...(kept.get(object) ?? []), ...late.map(([id]) => id)]));

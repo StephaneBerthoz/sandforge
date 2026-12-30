@@ -27,9 +27,13 @@
  * with it as a write to its records (`SeedRunRecorder.wroteAgain`): the run's
  * last write then comes after them, and its removal does not read a version
  * the publication dated, or a case and a version a link dated, as changed
- * since the run and keep it. An org without Knowledge has no article written
- * — the object is optional and skipped with its reason — and nothing here is
- * done, said with that reason.
+ * since the run and keep it. Each is kept while it is out too. Killed during a
+ * publication, the run's removal takes the version the org published after for
+ * the run's; during a call of links, it takes so the versions the links date,
+ * and names the call, whose links would hold their cases: its sweep deletes
+ * them. An org without Knowledge has no
+ * article written — the object is optional and skipped with its reason — and
+ * nothing here is done, said with that reason.
  */
 
 import * as z from 'zod';
@@ -40,6 +44,7 @@ import type {
   SeedKnowledgeStep,
 } from '@sandforge/shared';
 import {
+  PUBLISHED,
   publishArticleVersion,
   RECORD_ID,
   type PublishingOrg,
@@ -49,8 +54,8 @@ import { onOneLine } from '../../core/common/onOneLine.js';
 import { refusalWords } from '../../core/common/refusalWords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
-import { sendNoted } from '../sync/callsOut.js';
 import type { SeedRowsWritten } from './SeedOrchestrator.js';
+import { insertKept, updateKept, whileInTheFile } from './seedRunCalls.js';
 import type { SeedRunRecorder } from './SeedRunCreations.js';
 
 /** The article version object of Lightning Knowledge, which a scenario writes. */
@@ -173,7 +178,10 @@ export interface SeedKnowledgeDeps {
    * Where the run keeps what it writes: each call dated as one of its writes,
    * and noted while it is out. Without it, as for a run nothing keeps, the calls are made all the same.
    */
-  journal?: Pick<SeedRunRecorder, 'wroteAgain' | 'callsOut'>;
+  journal?: Pick<
+    SeedRunRecorder,
+    'sending' | 'answered' | 'broken' | 'wroteAgain' | 'updating' | 'callsOut'
+  >;
   /** The run's cancel: looked at before each call, what is left unsent then named. */
   signal?: AbortSignal;
 }
@@ -268,10 +276,8 @@ async function publish(
       continue;
     }
     try {
-      await sendNoted(
-        deps.journal?.callsOut,
-        { doing: 'update', objectApiName: ARTICLE_VERSION_OBJECT, rows: 1 },
-        () => publishArticleVersion(deps.org, versionId),
+      await updateKept(deps.journal, ARTICLE_VERSION_OBJECT, asPublished([versionId]), () =>
+        publishArticleVersion(deps.org, versionId),
       );
       step.done++;
     } catch (err: unknown) {
@@ -283,6 +289,10 @@ async function publish(
   }
   return step;
 }
+
+/** `versionIds` as the org holds them once published, a link then dating them anew with nothing else. */
+const asPublished = (versionIds: readonly string[]): Array<{ Id: string; PublishStatus: string }> =>
+  versionIds.map((Id) => ({ Id, PublishStatus: PUBLISHED }));
 
 /** A link the run sends: the case's row and its id, the article's id and its version's. */
 interface Link {
@@ -347,19 +357,18 @@ async function link(
       }
       continue;
     }
+    const versionIds = [...new Set(call.map(({ versionId }) => versionId))];
+    const linked = asPublished(versionIds);
+    const links = call.map(({ caseId, articleId }) => ({
+      CaseId: caseId,
+      KnowledgeArticleId: articleId,
+    }));
     let answer: unknown;
     try {
-      answer = await sendNoted(
-        deps.journal?.callsOut,
-        { doing: 'insert', objectApiName: CASE_ARTICLE, rows: call.length },
-        () =>
-          deps.org.sobject(CASE_ARTICLE).create(
-            call.map(({ caseId, articleId }) => ({
-              CaseId: caseId,
-              KnowledgeArticleId: articleId,
-            })),
-            { headers: recordWriteHeaders() },
-          ),
+      answer = await whileInTheFile(deps.journal, ARTICLE_VERSION_OBJECT, linked, () =>
+        insertKept(deps.journal, CASE_ARTICLE, links, () =>
+          deps.org.sobject(CASE_ARTICLE).create(links, { headers: recordWriteHeaders() }),
+        ),
       );
     } catch (err: unknown) {
       const reason = `Not linked: ${extractErrorMessage(err)}`;
@@ -371,9 +380,7 @@ async function link(
         CASE,
         call.map(({ caseId }) => caseId),
       );
-      deps.journal?.wroteAgain(ARTICLE_VERSION_OBJECT, [
-        ...new Set(call.map(({ versionId }) => versionId)),
-      ]);
+      deps.journal?.wroteAgain(ARTICLE_VERSION_OBJECT, versionIds);
     }
     const rows = Array.isArray(answer) ? answer : [answer];
     if (rows.length === 0) continue;

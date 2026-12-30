@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg';
+import { updateRowsOf } from '../forge/updatesSent';
 import { landedLate } from './landedLate';
 import type { CallEnded } from './unansweredCalls';
 
@@ -47,6 +48,39 @@ describe('landedLate', () => {
     expect(notes).toEqual([
       expect.stringMatching(/^2 Contact record\(s\) .* not for a change made since\.$/),
     ]);
+  });
+
+  it('takes so what it wrote in a pause of a run that is no session', async () => {
+    const org = holding([{ at: 4 }]);
+    const run = { startedAt: RUN.startedAt, clock: RUN.clock, pauses: RUN.pauses };
+    const { stamps } = await landedLate(org, run, [ended(1, [idOf(1)])], TIMES);
+    expect(Object.keys(stamps)).toEqual([idOf(1)]);
+  });
+
+  it('leaves, of a call that says what it sent, a record given another value since, one saved well after the others, and one it does not read', async () => {
+    const org = holding([{ at: 4 }, { at: 4 }, { at: 6 }, { at: 4, by: COLLEAGUE }]);
+    const boss = idOf(9);
+    for (const row of org.all('Contact')) Object.assign(row, { ReportsToId: boss });
+    Object.assign(org.all('Contact')[1], { ReportsToId: null });
+    const ids = [1, 2, 3, 4].map(idOf);
+    const sent = updateRowsOf(ids.map((Id) => ({ Id, ReportsToId: boss })));
+    const call = ended(1, ids);
+    const landing = { ...call, call: { ...call.call, sent } };
+
+    const { stamps } = await landedLate(org, RUN, [landing], TIMES);
+    expect(Object.keys(stamps)).toEqual([idOf(1)]);
+
+    // A Bulk API job saves its records batch after batch, minutes apart.
+    const job = { ...landing, call: { ...landing.call, job: '750000000000001AAA' } };
+    const ofJob = await landedLate(org, RUN, [job], TIMES);
+    expect(Object.keys(ofJob.stamps)).toEqual([idOf(1), idOf(3)]);
+
+    const query = org.query.bind(org);
+    vi.spyOn(org, 'query').mockImplementation(async (soql: string) => {
+      if (soql.includes('ReportsToId')) throw new Error('No such column');
+      return query(soql);
+    });
+    expect((await landedLate(org, RUN, [landing], TIMES)).stamps).toEqual({});
   });
 
   it('takes what it wrote after the last write of the run', async () => {

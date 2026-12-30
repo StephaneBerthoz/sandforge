@@ -22,6 +22,7 @@ import {
   mayStillRunWords,
 } from '../../core/common/callStillRunning.js';
 import { readJobResults, type IngestJobReading } from '../../core/engine/ingestJobRead.js';
+import type { ForgeUpdateSent } from '@sandforge/shared';
 import { aheadAt, type ClockReading } from './clockReadings.js';
 import { jobPricedEnd } from './jobPricedEnd.js';
 import { jobSettled } from './settledJobs.js';
@@ -40,6 +41,11 @@ export interface UnansweredCall {
   at: string;
   /** The Bulk API job it is, once the org opened one. */
   job?: string;
+  /**
+   * What it was sent for some of those records, or all, by a digest of the
+   * values: one that holds another since is someone's change (`landedLate`).
+   */
+  sent?: ForgeUpdateSent['rows'];
 }
 
 /** Whether `call` was sent `ids`, told by the first of them and by how many they are. */
@@ -51,7 +57,7 @@ function sentThe(call: UnansweredCall, ids: readonly string[]): boolean {
 export class UnansweredCalls {
   private readonly open = new Map<string, UnansweredCall[]>();
   /** Per object, the records a call about to go names, until a line says it goes. */
-  private readonly toGo = new Map<string, Pick<UnansweredCall, 'ids' | 'at'>>();
+  private readonly toGo = new Map<string, Pick<UnansweredCall, 'ids' | 'at' | 'sent'>>();
   /** Those that broke once out: no line that follows is of theirs. */
   private readonly over = new Set<UnansweredCall>();
   /** The date of each object's last answer, none once a call of it was named since. */
@@ -84,10 +90,16 @@ export class UnansweredCalls {
    * A line names records a call would write over: it goes once a line after
    * these says so ({@link sent}). A run cancelled in between sent nothing.
    */
-  toWrite(objectApiName: string, ids: readonly string[], at: string): void {
-    const named = this.toGo.get(objectApiName);
+  toWrite(
+    objectApiName: string,
+    ids: readonly string[],
+    at: string,
+    sent?: ForgeUpdateSent['rows'][number],
+  ): void {
+    let named = this.toGo.get(objectApiName);
     if (named?.at === at) for (const id of ids) named.ids.push(id);
-    else this.toGo.set(objectApiName, { ids: [...ids], at });
+    else this.toGo.set(objectApiName, (named = { ids: [...ids], at }));
+    if (sent) (named.sent ??= []).push(sent);
   }
 
   /** The object's call goes at `at`: the one {@link toWrite} named, or the last again. */
@@ -96,6 +108,8 @@ export class UnansweredCalls {
     if (named) {
       this.toGo.delete(objectApiName);
       this.named(objectApiName, named.ids, at);
+      const going = this.open.get(objectApiName)?.at(-1);
+      if (going && named.sent) going.sent = named.sent;
       return;
     }
     const last = this.goingOf(objectApiName);

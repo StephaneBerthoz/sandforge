@@ -42,6 +42,7 @@ import type {
   ForgeLastModified,
   ForgeRemovalSpan,
   ForgeUndoMark,
+  ForgeUpdateSent,
   RunCheckpointTaken,
   SyncExecutionResult,
   SyncObjectConfig,
@@ -687,14 +688,20 @@ const overwritingJobSchema = z.object({
  * A line, after a call's `overwriting` ones and of their date, naming the
  * records it writes whose values from before are kept already, of every field
  * it writes: a Realtime session writes one record many times over; and those
- * the run created, whose removal deletes them. Nothing more is kept of them; a
- * removal is told the org may still be writing them.
+ * the run created, whose removal deletes them. Nothing more is kept of them,
+ * but for what a seed sends its own, by a digest of the values of `fields`, one
+ * to each of `ids`; a removal is told the org may still be writing them.
  */
 const overwritingAgainSchema = z.object({
   overwritingAgain: z.object({
     object: objectSchema,
     ids: z.array(idSchema).min(1).max(IDS_PER_LINE),
     at: dateSchema,
+    // One that does not read tells nothing of the values: the call is named all the same.
+    sent: z
+      .object({ fields: z.array(objectSchema).min(1), digests: z.array(z.string().max(64)) })
+      .optional()
+      .catch(undefined),
   }),
 });
 
@@ -1531,10 +1538,10 @@ export function readRunFile(
     }
     const overwritingAgain = overwritingAgainSchema.safeParse(value);
     if (overwritingAgain.success) {
-      const { object, ids, at } = overwritingAgain.data.overwritingAgain;
+      const { object, ids, at, sent } = overwritingAgain.data.overwritingAgain;
       wrote(at);
       times.wrote(at);
-      openOverwrites.toWrite(object, ids, at);
+      openOverwrites.toWrite(object, ids, at, sent && sentToEach(ids, sent));
       continue;
     }
     const overwriteBroke = overwriteBrokeSchema.safeParse(value);
@@ -1872,6 +1879,14 @@ export function readRunFile(
     ...(clock.length > 0 ? { clock } : {}),
     ...(checkpoint ? { checkpoint } : {}),
   };
+}
+
+/** What a call sent each of `ids`, as its line says it: a digest a record, in their order. */
+function sentToEach(
+  ids: readonly string[],
+  { fields, digests }: { fields: string[]; digests: readonly string[] },
+): ForgeUpdateSent['rows'][number] {
+  return { fields, records: ids.map((id, n) => [id, digests[n] ?? '']) };
 }
 
 /**
@@ -2471,6 +2486,15 @@ export interface SyncCreationRecorder {
     again?: readonly string[],
   ): void;
   /**
+   * A call is about to write again records of `objectApiName` the run created,
+   * which its removal deletes: `rows` says what each is sent, by a digest of
+   * the values. Its job, its answer and its break are said as those of
+   * {@link overwriting}.
+   *
+   * @returns Settled once the file has the lines, as {@link sending}'s.
+   */
+  rewriting?(objectApiName: string, rows: ForgeUpdateSent['rows']): CallLine;
+  /**
    * The call {@link overwriting} named records of is the Bulk API job `job`,
    * which the org has just opened.
    *
@@ -3040,6 +3064,25 @@ export class SyncRunCreations {
           const lineIds = over.slice(from, from + IDS_PER_LINE);
           append({ overwritingAgain: { object: objectApiName, ids: lineIds, at } });
         }
+      },
+      rewriting: (objectApiName, rows) => {
+        const sent = rows.reduce((sum, { records }) => sum + records.length, 0);
+        if (sent === 0 || !objectSchema.safeParse(objectApiName).success) return undefined;
+        const at = new Date().toISOString();
+        for (const { fields, records } of rows) {
+          for (let from = 0; from < records.length; from += IDS_PER_LINE) {
+            const line = records.slice(from, from + IDS_PER_LINE);
+            append({
+              overwritingAgain: {
+                object: objectApiName,
+                ids: line.map(([id]) => id),
+                at,
+                sent: { fields, digests: line.map(([, digest]) => digest) },
+              },
+            });
+          }
+        }
+        return append({ writing: { object: objectApiName, rows: sent, at } });
       },
       overwriteOpened: (objectApiName, job) => {
         const line = overwritingJobSchema.safeParse({
