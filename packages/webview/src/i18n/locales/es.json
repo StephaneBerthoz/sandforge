@@ -9216,7 +9216,13 @@
       "lookupsNotFilledTitle": "Escritos, con un campo de búsqueda vacío:",
       "lookupNotFilled_one": "{{object}}: {{count}} registro mantiene {{fields}} vacío ({{code}}).",
       "lookupNotFilled_other": "{{object}}: {{count}} registros mantienen {{fields}} vacío ({{code}}).",
-      "skipNamed": "Omitir {{object}}"
+      "skipNamed": "Omitir {{object}}",
+      "cutShort": "La ejecución se interrumpió: {{reason}}",
+      "cutShortWritten": "Escritos en {{org}} antes de eso, y todavía allí: {{objects}}.",
+      "cutShortUnanswered_one": "La org nunca respondió a una llamada con registros de {{objects}}: no se sabe cuáles escribió.",
+      "cutShortUnanswered_other": "La org nunca respondió a unas llamadas con registros de {{objects}}: no se sabe cuáles escribió.",
+      "cutShortLeftTitle": "Escritos, y dejados sin terminar:",
+      "deleteFromTerminal": "Para eliminar lo que creó esta ejecución, ejecute esta línea en una terminal. Cuenta los registros y no elimina ninguno; la misma línea sin --preview los elimina:"
     },
     "anonMethod": {
       "fake": "Ficticio",

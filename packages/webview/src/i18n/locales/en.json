@@ -9216,7 +9216,13 @@
       "lookupsNotFilledTitle": "Written, and left without a lookup:",
       "lookupNotFilled_one": "{{object}}: {{count}} record keeps {{fields}} empty ({{code}}).",
       "lookupNotFilled_other": "{{object}}: {{count}} records keep {{fields}} empty ({{code}}).",
-      "skipNamed": "Skip {{object}}"
+      "skipNamed": "Skip {{object}}",
+      "cutShort": "The run was cut short: {{reason}}",
+      "cutShortWritten": "Written to {{org}} before that, and still there: {{objects}}.",
+      "cutShortUnanswered_one": "The org never answered a call with records of {{objects}}: what it wrote of them is not known.",
+      "cutShortUnanswered_other": "The org never answered calls with records of {{objects}}: what it wrote of them is not known.",
+      "cutShortLeftTitle": "Written, and left unfinished:",
+      "deleteFromTerminal": "To delete what this run created, run this in a terminal. It counts the records and deletes none; the same line without --preview deletes them:"
     },
     "anonMethod": {
       "fake": "Fake",

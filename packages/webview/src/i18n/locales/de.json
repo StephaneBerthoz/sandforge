@@ -9216,7 +9216,13 @@
       "lookupsNotFilledTitle": "Geschrieben und mit leerem Nachschlagefeld geblieben:",
       "lookupNotFilled_one": "{{object}}: {{count}} Datensatz behält {{fields}} leer ({{code}}).",
       "lookupNotFilled_other": "{{object}}: {{count}} Datensätze behalten {{fields}} leer ({{code}}).",
-      "skipNamed": "{{object}} überspringen"
+      "skipNamed": "{{object}} überspringen",
+      "cutShort": "Der Lauf wurde abgebrochen: {{reason}}",
+      "cutShortWritten": "Davor in {{org}} geschrieben und weiterhin dort: {{objects}}.",
+      "cutShortUnanswered_one": "Die Org hat auf einen Aufruf mit Datensätzen von {{objects}} nie geantwortet: Was sie davon geschrieben hat, ist nicht bekannt.",
+      "cutShortUnanswered_other": "Die Org hat auf Aufrufe mit Datensätzen von {{objects}} nie geantwortet: Was sie davon geschrieben hat, ist nicht bekannt.",
+      "cutShortLeftTitle": "Geschrieben und unvollendet gelassen:",
+      "deleteFromTerminal": "Um zu löschen, was dieser Lauf erstellt hat, führen Sie diese Zeile in einem Terminal aus. Sie zählt die Datensätze und löscht keinen; dieselbe Zeile ohne --preview löscht sie:"
     },
     "anonMethod": {
       "fake": "Fiktiv",

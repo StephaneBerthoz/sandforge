@@ -8350,7 +8350,12 @@
       "statusNotApplied_other": "{{object}}：{{count}}件のレコードはドラフトのままです。状況が拒否されました ({{code}})。",
       "lookupsNotFilledTitle": "書き込まれたものの、参照項目が空のまま:",
       "lookupNotFilled_other": "{{object}}：{{count}}件のレコードで {{fields}} が空のままです ({{code}})。",
-      "skipNamed": "{{object}} をスキップ"
+      "skipNamed": "{{object}} をスキップ",
+      "cutShort": "実行は途中で中断されました: {{reason}}",
+      "cutShortWritten": "それまでに {{org}} に書き込まれ、残っているもの: {{objects}}。",
+      "cutShortUnanswered_other": "{{objects}} のレコードを送った呼び出しに組織からの応答がなく、何が書き込まれたかはわかりません。",
+      "cutShortLeftTitle": "書き込まれたものの、未完了のまま:",
+      "deleteFromTerminal": "この実行が作成したものを削除するには、ターミナルで次の行を実行します。レコードを数えるだけで何も削除しません。--preview を外した同じ行で削除します:"
     },
     "anonMethod": {
       "fake": "ダミー値",

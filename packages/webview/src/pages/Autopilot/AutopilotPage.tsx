@@ -88,6 +88,8 @@ export const AutopilotPage: React.FC = () => {
   const [showReport, setShowReport] = useState(false);
   /** What the last run came to: kept in the store, which outlives the page. */
   const outcome = useAutopilotStore((s) => s.runOutcome);
+  /** The run ended before its last object: stopped, or cut short by the org. */
+  const cutBeforeItsEnd = outcome?.stopped === true || outcome?.diedWith !== undefined;
   const run = useAutopilotStore((s) => s.run);
   /** Set once New run gave the wizard back: it takes the keyboard its button held. */
   const [startedOver, setStartedOver] = useState(false);
@@ -395,9 +397,11 @@ export const AutopilotPage: React.FC = () => {
           <div className="w-[40%] overflow-hidden">
             <ControlPanel
               runOperationId={run?.requestId ?? executeMutation.requestId}
-              notWritten={outcome?.stopped ? (outcome.notWritten ?? []) : undefined}
-              leftByStop={outcome?.stopped ? outcome.leftByStop : undefined}
-              emailsHeldForTheirTask={outcome?.stopped ? outcome.emailsHeldForTheirTask : undefined}
+              notWritten={cutBeforeItsEnd ? (outcome?.notWritten ?? []) : undefined}
+              diedWith={outcome?.diedWith}
+              takeBack={outcome?.takeBack}
+              leftByStop={cutBeforeItsEnd ? outcome?.leftByStop : undefined}
+              emailsHeldForTheirTask={cutBeforeItsEnd ? outcome?.emailsHeldForTheirTask : undefined}
               mutedAutomation={outcome?.mutedAutomation}
               cutSinceFit={outcome?.cutSinceFit}
               failureCount={outcome?.totalFailureCount}

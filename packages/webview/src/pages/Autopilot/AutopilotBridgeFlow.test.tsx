@@ -848,6 +848,46 @@ describe('Autopilot bridge flow', () => {
     expect(document.activeElement).toBe(tab);
   });
 
+  it('ends a run the org cut after its first write on what is in the target and the line that deletes it, never back on the review', () => {
+    render(<AutopilotPage />);
+    driveToReview();
+    fireEvent.click(screen.getByTestId('execute-button'));
+    const executeRequest = lastRequestOfType('autopilot:execute');
+    for (const [wave, objectName, status, recordCount] of [
+      [0, 'Account', 'completed', 100],
+      [1, 'Contact', 'stopped', 0],
+    ] as const) {
+      dispatchBridgeMessage(
+        'autopilot:node-progress',
+        { nodeId: objectName, objectName, status, wave, recordCount },
+        executeRequest.id,
+      );
+    }
+    const line = 'npx sandforge sync --remove /runs/run-1.ndjson --target DEV --preview';
+    dispatchBridgeMessage(
+      'autopilot:completed',
+      {
+        status: 'failure',
+        diedWith: 'LIMIT_EXCEEDED: too many requests',
+        takeBack: line,
+        notWritten: ['Contact'],
+        totalRecords: 180,
+        totalSuccessCount: 100,
+        totalFailureCount: 0,
+        totalElapsedMs: 5000,
+        totalApiCalls: 4,
+      },
+      executeRequest.id,
+    );
+
+    expect(screen.queryByTestId('execute-button')).toBeNull();
+    const said = screen.getByTestId('control-cut-short').textContent;
+    expect(said).toContain('The run was cut short: LIMIT_EXCEEDED: too many requests');
+    expect(said).toContain('Account (100)');
+    expect(said).toContain('Not written, or not whole: Contact.');
+    expect(screen.getByTestId('control-take-back').textContent).toBe(line);
+  });
+
   it('keeps the orgs picked while the selection is scanned: the earlier steps wait with Back', () => {
     // Connect could be clicked while the scan ran, and the target changed: the
     // review then named the new org over a run into the scanned one.

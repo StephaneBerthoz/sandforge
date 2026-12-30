@@ -201,7 +201,7 @@ describe('AutopilotHandler, a second run between the same two orgs', () => {
   });
 
   it('gives no such line of a run that created nothing', async () => {
-    executePlan.mockResolvedValueOnce({
+    vi.mocked(executePlan as () => Promise<unknown>).mockResolvedValueOnce({
       totalSuccess: 0,
       totalFailure: 3,
       totalSkipped: 0,

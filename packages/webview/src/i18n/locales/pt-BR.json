@@ -9216,7 +9216,13 @@
       "lookupsNotFilledTitle": "Gravados, e com um campo de pesquisa vazio:",
       "lookupNotFilled_one": "{{object}}: {{count}} registro mantém {{fields}} vazio ({{code}}).",
       "lookupNotFilled_other": "{{object}}: {{count}} registros mantêm {{fields}} vazio ({{code}}).",
-      "skipNamed": "Ignorar {{object}}"
+      "skipNamed": "Ignorar {{object}}",
+      "cutShort": "A execução foi interrompida: {{reason}}",
+      "cutShortWritten": "Gravados em {{org}} antes disso, e ainda lá: {{objects}}.",
+      "cutShortUnanswered_one": "A org nunca respondeu a uma chamada com registros de {{objects}}: não se sabe quais ela gravou.",
+      "cutShortUnanswered_other": "A org nunca respondeu a chamadas com registros de {{objects}}: não se sabe quais ela gravou.",
+      "cutShortLeftTitle": "Gravados, e deixados inacabados:",
+      "deleteFromTerminal": "Para excluir o que esta execução criou, execute esta linha em um terminal. Ela conta os registros e não exclui nenhum; a mesma linha sem --preview os exclui:"
     },
     "anonMethod": {
       "fake": "Fictício",

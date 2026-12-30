@@ -335,6 +335,54 @@ describe('ControlPanel', () => {
       );
     });
 
+    it('says of a run cut short why, what is in the target of each object, and what is not', () => {
+      mockStoreState.executionStatus = 'completed';
+      mockStoreState.graph = {
+        nodes: [
+          { objectApiName: 'Account', status: 'completed', successCount: 5 },
+          { objectApiName: 'Contact', status: 'completed', successCount: 1200 },
+          { objectApiName: 'Case', status: 'skipped', successCount: 0 },
+        ],
+      };
+      render(
+        <ControlPanel
+          runOperationId="exec-1"
+          runStatus="failure"
+          diedWith="LIMIT_EXCEEDED: too many requests"
+          notWritten={['Case']}
+          leftByStop={[{ objectApiName: 'Contact', lookupsLeftEmpty: 2 }]}
+        />,
+      );
+
+      const lines = [...screen.getByTestId('control-cut-short').querySelectorAll('p')].map(
+        (line) => line.textContent,
+      );
+      expect(lines[0]).toBe('The run was cut short: LIMIT_EXCEEDED: too many requests');
+      expect(lines[1]).toMatch(
+        /^Written to .* before that, and still there: Account \(5\) and Contact \(1,200\)\.$/,
+      );
+      expect(lines.slice(2)).toEqual(['Not written, or not whole: Case.']);
+      // Neither stopped by the user, nor a run that wrote no record.
+      expect(screen.queryByTestId('control-stopped')).toBeNull();
+      expect(screen.queryByTestId('control-run-status')).toBeNull();
+      expect(document.body.textContent).toContain('Written, and left unfinished:');
+      expect(document.body.textContent).not.toContain('by the stop');
+    });
+
+    it('gives the line that deletes what the run created, once it has ended', () => {
+      mockStoreState.executionStatus = 'completed';
+      const { rerender } = render(<ControlPanel runOperationId="exec-1" />);
+      expect(screen.queryByTestId('control-take-back')).toBeNull();
+
+      const line = 'npx sandforge sync --remove /runs/run-1.ndjson --target DEV --preview';
+      rerender(<ControlPanel runOperationId="exec-1" takeBack={line} />);
+      expect(screen.getByTestId('control-take-back').textContent).toBe(line);
+      expect(screen.getByTestId('control-take-back').parentElement?.textContent).toBe(
+        'To delete what this run created, run this in a terminal. It counts the records and deletes ' +
+          `none; the same line without --preview deletes them: ${line}`,
+      );
+    });
+
     it.each([
       [
         'beside the objects not written whole',

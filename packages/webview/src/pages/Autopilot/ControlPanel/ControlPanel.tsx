@@ -40,6 +40,8 @@ import { DuplicateRules } from '../DuplicateRules';
 import { OneLineTextsResult } from '../OneLineTexts';
 import { AutopilotFitResultLine } from '../AutopilotWizard/AutopilotFitPanel';
 import { orgDisplayName } from '@sandforge/shared';
+import { formatNumber } from '../../../utils/formatters';
+import { listWords } from '../../../utils/listWords';
 
 /**
  * Tab identifiers for the control panel: the run's progress, and the object
@@ -56,10 +58,14 @@ export interface ControlPanelProps {
    * extension registers the run: what `execution:abort` names to stop it.
    */
   runOperationId?: string | null;
-  /** Set once a stopped run has ended: the objects it did not write whole. */
+  /** Set once a run stopped, or cut short, has ended: the objects it did not write whole. */
   notWritten?: string[];
+  /** What cut the run short once it had written, in the org's words. */
+  diedWith?: string;
+  /** Once the run ended, the command line that deletes what it created. */
+  takeBack?: string;
   /**
-   * What a stopped run wrote and left unfinished, per object: records that
+   * What such a run wrote and left unfinished, per object: records that
    * keep a lookup empty, records left a draft.
    */
   leftByStop?: readonly AutopilotStopLeftover[];
@@ -109,6 +115,8 @@ export interface ControlPanelProps {
 export const ControlPanel: React.FC<ControlPanelProps> = ({
   runOperationId,
   notWritten,
+  diedWith,
+  takeBack,
   leftByStop = [],
   emailsHeldForTheirTask = 0,
   mutedAutomation,
@@ -200,6 +208,38 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         ? [t('autopilot.control.stoppedNotWhole', { list: others.join(', ') })]
         : []),
     ].join(' ');
+  };
+  /** What a run cut short says: why, what is in the target of each object, and what is not. */
+  const cutShortLines = (reason: string, left: readonly string[]): string[] => {
+    const written = nodesAtTheStop.filter((node) => (node.successCount ?? 0) > 0);
+    const others = left.filter((name) => !unanswered.includes(name));
+    return [
+      t('autopilot.control.cutShort', { reason }),
+      ...(written.length > 0
+        ? [
+            t('autopilot.control.cutShortWritten', {
+              org: orgDisplayName(target, targetOrgId ?? ''),
+              objects: listWords(
+                written.map(
+                  (node) => `${node.objectApiName} (${formatNumber(node.successCount ?? 0)})`,
+                ),
+                (key) => t(key),
+              ),
+            }),
+          ]
+        : []),
+      ...(unanswered.length > 0
+        ? [
+            t('autopilot.control.cutShortUnanswered', {
+              count: unanswered.length,
+              objects: unanswered.join(', '),
+            }),
+          ]
+        : []),
+      ...(others.length > 0
+        ? [t('autopilot.control.stoppedNotWhole', { list: others.join(', ') })]
+        : []),
+    ];
   };
   const updateNodeStatus = useAutopilotStore((s) => s.updateNodeStatus);
   const sendMessage = useSendMessage();
@@ -321,7 +361,19 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           role="status"
           data-testid="control-run-stopped"
         >
-          <p data-testid="control-stopped">{stoppedLine(notWritten)}</p>
+          {diedWith === undefined ? (
+            <p data-testid="control-stopped">{stoppedLine(notWritten)}</p>
+          ) : (
+            // The review gave the org's words alone: neither what they left
+            // in the target nor what deletes it was said anywhere.
+            <div className="flex flex-col gap-1" data-testid="control-cut-short">
+              {cutShortLines(diedWith, notWritten).map((line) => (
+                <p key={line} className="wrap-anywhere">
+                  {line}
+                </p>
+              ))}
+            </div>
+          )}
           {/* Read and waiting for the task each names, they were never
               sent and counted nowhere: the email node read as written. */}
           {emailsHeldForTheirTask > 0 && (
@@ -335,7 +387,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               knows what is left to fix. */}
           {leftByStop.length > 0 && (
             <>
-              <p className="mt-1">{t('autopilot.control.stoppedLeftTitle')}</p>
+              <p className="mt-1">
+                {diedWith === undefined
+                  ? t('autopilot.control.stoppedLeftTitle')
+                  : t('autopilot.control.cutShortLeftTitle')}
+              </p>
               <ul className="list-disc pl-4" data-testid="control-stopped-left">
                 {leftByStop.flatMap((left) => [
                   ...(left.lookupsLeftEmpty
@@ -495,10 +551,19 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           />
         </div>
       )}
-      {rewound && (
+      {rewound ? (
         <div className="px-4 py-2 border-b border-(--sf-border)">
           <RewoundMark mark={rewound} testId="control-rewound" />
         </div>
+      ) : (
+        takeBack !== undefined && (
+          <p className="px-4 py-2 text-xs text-text-secondary border-b border-(--sf-border)">
+            {t('autopilot.control.deleteFromTerminal')}{' '}
+            <code className="wrap-anywhere select-text" data-testid="control-take-back">
+              {takeBack}
+            </code>
+          </p>
+        )
       )}
 
       {/* Tab Content: focusable, a panel that scrolls and may hold no control. */}
