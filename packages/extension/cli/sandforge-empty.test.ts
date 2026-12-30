@@ -638,19 +638,31 @@ describe('sandforge-empty: the dry run', () => {
   });
 
   it('counts in what it sent the requests that connected the org and checked its connections, beside the dry run’s and the run’s', async () => {
+    interface Said {
+      apiRequests: { estimate: number; sent: number; byPhase: Record<string, number> };
+    }
     const dry = harness({ connecting: 5 });
     const run = harness({ org: withEmptyObjects(), connecting: 5 });
 
     const dryRun = JSON.parse(
       (await dry.run('--target', 'DEV', '--org', '--dry-run', '--json')).stdout,
-    ) as { apiRequests: { estimate: number; sent: number } };
+    ) as Said;
     const ran = JSON.parse(
       (await run.run('--target', 'DEV', '--org', '--yes', '--accept-no-undo', '--json')).stdout,
-    ) as { apiRequests: { estimate: number; sent: number } };
+    ) as Said;
 
     expect(dryRun.apiRequests.sent).toBe(dry.org.requestsSent() + 5);
     expect(ran.apiRequests.sent).toBe(run.org.requestsSent() + 5);
     expect(ran.apiRequests.sent).toBeLessThanOrEqual(ran.apiRequests.estimate);
+    // Each part named: the estimate is of the last two alone.
+    expect(dryRun.apiRequests.byPhase).toEqual({
+      connection: 5,
+      dryRun: dry.org.requestsSent(),
+    });
+    const { connection, dryRun: read, run: deleted, ...others } = ran.apiRequests.byPhase;
+    expect(others).toEqual({});
+    expect([connection, read! + deleted!]).toEqual([5, run.org.requestsSent()]);
+    expect(deleted).toBeGreaterThan(0);
   });
 
   it('lists the objects that hold records, and how many hold none, the JSON keeping every one', async () => {

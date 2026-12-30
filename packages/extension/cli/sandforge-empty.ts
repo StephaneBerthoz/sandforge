@@ -588,27 +588,38 @@ export type EmptyPreviewAnswer = DataOpsEmptyPreviewResponse['payload'];
 
 /**
  * What `--json` says of the API requests: `estimate`, what the dry run priced
- * the emptying at, its own reads and its run's together; and `sent`, every
- * request the command sent the org, counted as they were sent: connecting it
- * and checking the connections it read through (`connectingRequests`), then
- * its dry run's and its run's, through each connection they read and delete
- * through, the lease of a mute among them. The org's `/limits`, the only
- * other count, are the whole org's and read a minute or two late: a dry run
- * took 153 where the estimate said 25. Neither holds a checkpoint taken
- * first, which says its own. Exported so it can be tested.
+ * the emptying at, its own reads and its run's together; `sent`, every
+ * request the command sent the org, counted as they were sent; and
+ * `byPhase`, the parts of it: `connection`, connecting the org and checking
+ * the connections it read through (`connectingRequests`), which the estimate
+ * leaves out, then its dry run's and its run's or its undo's, through each
+ * connection they read and delete through, the lease of a mute among them.
+ * The org's `/limits`, the only other count, are the whole org's and read a
+ * minute or two late: a dry run took 153 where the estimate said 25. Neither
+ * holds a checkpoint taken first, which says its own. Exported so it can be
+ * tested.
+ *
+ * @param byPhase - The parts, in the order they went; one counted by nobody leaves out `sent` and all of them.
  */
 export function apiRequestsJson(
   estimate: number | undefined,
-  ...sent: Array<number | undefined>
-): { apiRequests: { estimate?: number; sent?: number } } | Record<string, never> {
-  const counted = sent.every((each) => each !== undefined)
-    ? sent.reduce<number>((sum, each) => sum + (each ?? 0), 0)
-    : undefined;
-  if (estimate === undefined && counted === undefined) return {};
+  byPhase: Readonly<Record<string, number | undefined>>,
+):
+  | { apiRequests: { estimate?: number; sent?: number; byPhase?: Record<string, number> } }
+  | Record<string, never> {
+  const parts = Object.entries(byPhase);
+  const counted = parts.filter((part): part is [string, number] => part[1] !== undefined);
+  const whole = counted.length === parts.length;
+  if (estimate === undefined && !whole) return {};
   return {
     apiRequests: {
       ...(estimate !== undefined ? { estimate } : {}),
-      ...(counted !== undefined ? { sent: counted } : {}),
+      ...(whole
+        ? {
+            sent: counted.reduce((sum, [, sent]) => sum + sent, 0),
+            byPhase: Object.fromEntries(counted),
+          }
+        : {}),
     },
   };
 }
@@ -1318,7 +1329,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
           runId: args.runId,
           dryRun: true,
           preview,
-          ...apiRequestsJson(undefined, connecting(), requestsSent),
+          ...apiRequestsJson(undefined, { connection: connecting(), dryRun: requestsSent }),
         });
         endWith(DONE_EXIT);
         return;
@@ -1369,12 +1380,11 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
         answerJson({
           runId: args.runId,
           result,
-          ...apiRequestsJson(
-            estimate === undefined ? undefined : estimate + read,
-            connecting(),
-            read,
-            result.requestsSent,
-          ),
+          ...apiRequestsJson(estimate === undefined ? undefined : estimate + read, {
+            connection: connecting(),
+            dryRun: read,
+            undo: result.requestsSent,
+          }),
         });
         endWith(emptyExitCode(result.status, sent.stoppedBy));
       } else {
@@ -1383,7 +1393,10 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
         answerJson({
           runId: args.runId,
           result,
-          ...apiRequestsJson(result.requestsEstimate, connecting(), result.requestsSent),
+          ...apiRequestsJson(result.requestsEstimate, {
+            connection: connecting(),
+            run: result.requestsSent,
+          }),
         });
         endWith(emptyExitCode(result.status, sent.stoppedBy));
       }
@@ -1436,7 +1449,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
       }
       answerJson({
         ...summary,
-        ...apiRequestsJson(estimate, connecting(), preview.requestsSent),
+        ...apiRequestsJson(estimate, { connection: connecting(), dryRun: preview.requestsSent }),
         ...(refusals.length > 0
           ? {
               wouldBeRefused: refusals.map((each) => each.message),
@@ -1452,7 +1465,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
       for (const each of refusals) process.stderr.write(`${refusedLine(each)}\n`);
       answerJson({
         ...summary,
-        ...apiRequestsJson(estimate, connecting(), preview.requestsSent),
+        ...apiRequestsJson(estimate, { connection: connecting(), dryRun: preview.requestsSent }),
         ...refusedJson(refusals),
       });
       endWith(FAILED_EXIT);
@@ -1485,7 +1498,11 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
     if (result.runId !== '') say(`journal: ${journals.root}`);
     answerJson({
       ...summary,
-      ...apiRequestsJson(estimate, connecting(), preview.requestsSent, result.requestsSent),
+      ...apiRequestsJson(estimate, {
+        connection: connecting(),
+        dryRun: preview.requestsSent,
+        run: result.requestsSent,
+      }),
       result,
     });
     endWith(emptyExitCode(result.status, sent.stoppedBy));

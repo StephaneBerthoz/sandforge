@@ -2628,7 +2628,9 @@ With `--json`, `apiRequests` gives `estimate`, what the dry run priced — for
 and `sent`, every request the command sent the org — connecting it, the `sf`
 commands that load it among them, its dry run and its run, a mute's
 permission sets among them — counted as the org counts them, a Tooling
-request twice and the identity URL on the login host not at all;
+request twice and the identity URL on the login host not at all, `byPhase`
+naming its parts: `connection`, which the estimate leaves out, then `dryRun`
+and `run`, or `undo`;
 `--accept-automation`,
 `--accept-emails` and `--mute-automation` are every DataOps script's. Its
 `change data capture:` lines say what Change Data Capture publishes as the
