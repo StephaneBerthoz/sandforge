@@ -1153,7 +1153,10 @@ mask:
   word too, "Long", "Petit" or "Rosa", stays there where the sentence may say
   the word, "a long call", "Petit colis perdu" or "una luz rosa", and is
   replaced where a title or the sentence says someone, "Mr Long" or "Long
-  called"; a street's stays, "rue Dupont". So is that of whoever one of the
+  called"; a street's stays, "rue Dupont". One that is a small word of any
+  sentence, "Le" or "Do", goes after a title or with its capital within a
+  sentence, "seen with Do", and stays elsewhere, in lower case or in a text all
+  in capitals. Replaced likewise is that of whoever one of the
   record's fields names, "Roy called" on the case whose web name is Jean Roy or
   Mrs Roy; a name written in one word in Japanese or Chinese, 佐藤健, is looked
   for by what it begins with, 佐藤様.

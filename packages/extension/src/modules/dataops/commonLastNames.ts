@@ -180,10 +180,16 @@ const PLACES = `
 
 /**
  * Last names of one to three letters that are the small words of a sentence:
- * "le", "do", "an". Looked for after a civility, or with their capital where
- * no name starts there: "Mme Le Goff" is no Mme Le.
+ * "le", "do", "an", and the abbreviations a text writes as often, "id", "tv".
+ * Looked for after a civility, or with their capital where no name starts
+ * there: "Mme Le Goff" is no Mme Le.
  */
-const SMALL = setOf(`
+const SMALL = setOf(
+  `
+  ad ae ag ah ai ao ap bi ci dj ea ed eg eh ep eq fa fe fi go ia id ie if io ip ir iv ko lu mo my nu
+  op ot ou oz pa pe pi po pu qa qi qu re ri ro sa si su te ti tv ua ue uh uk um ur us ut uv vi vr
+  yr`,
+  `
   a ab all am an any are art as at au auf aus auto be bei bin bis but by ca can car ce ces che chi co
   com con cual da dan das de del dem den der des dia die dir do don dos du e ein el elle em en er es
   est et etc eu ex far fin for from fur ganz gar gen get go ha had han has hat he her hi hier hin his
@@ -192,7 +198,8 @@ const SMALL = setOf(`
   oh ok on or os ou our out par pas per por pour pro qua que qui quo sa se see sein ses she si sich sie
   sin so son soy sua sub sul sun sur ta te tem than the they this to too tu tua tue two um un una und
   une uno up us va van ve vem via vo vom von vor vos vu was we wie wir wo ya yes you zu zum zur
-`);
+`,
+);
 
 /**
  * What a last name field holds that is no one's name: a service, a contact
@@ -232,14 +239,17 @@ const PARTICLE = setOf(`
 /** How a last name reads in a sentence: a small word of it, a common one, or no word at all. */
 export type ReadsAs = 'small' | 'word' | 'name';
 
+/** One letter, or two consonants, "tv", "kg", which only Ng and its like are a name of. */
+const ABBREVIATION = /^(?:[a-z]|(?!ng$)[b-df-hj-np-tv-xz]{2})$/;
+
 /**
- * How a last name of one word reads.
+ * How a last name of one word reads. One of two letters no sentence says is a
+ * name as any other: "wu a rappelé", "RAPPELER NG".
  *
  * @param last - The word, without its case nor its accents.
  */
 export function readsAs(last: string): ReadsAs {
-  // Two letters are as often an abbreviation: "LI", "HU".
-  if (SMALL.has(last) || /^[a-z]{1,2}$/.test(last)) return 'small';
+  if (SMALL.has(last) || ABBREVIATION.test(last)) return 'small';
   const isAWord =
     COMMON.has(last) ||
     CALENDAR.has(last) ||
@@ -255,9 +265,12 @@ export function isAParticle(word: string): boolean {
   return PARTICLE.has(word);
 }
 
-/** Whether what a last name field holds names no one: "Test", "Customer Service", "Inconnu". */
+/** Whether what a last name field holds names no one: "Test", "Customer Service", "Inconnu"; and not "Le" nor "Van". */
 export function isNoOnesName(lasts: readonly string[]): boolean {
-  return lasts.every((word) => NO_ONE.has(word) || isAParticle(word));
+  return (
+    lasts.some((word) => NO_ONE.has(word)) &&
+    lasts.every((word) => NO_ONE.has(word) || isAParticle(word))
+  );
 }
 
 /** Whether a word names no one, a service or a role a text says all day. */

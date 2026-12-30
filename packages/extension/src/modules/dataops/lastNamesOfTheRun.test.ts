@@ -201,6 +201,32 @@ describe('a last name that is a word as well, in a text about its person', () =>
   });
 });
 
+describe('a last name of two letters, in a text about its person', () => {
+  it.each([
+    ['Wu', 'wu a rappelé, dossier wu', 'Ashfield a rappelé, dossier Ashfield'],
+    ['Wu', 'Rappeler WU demain', 'Rappeler Ashfield demain'],
+    ['Ng', 'RAPPELER NG DEMAIN', 'RAPPELER Ashfield DEMAIN'],
+    ['Ng', 'parcel for ng lost', 'parcel for Ashfield lost'],
+    ['Xu', 'XU PREFERS MAIL. xu prefers mail', 'Ashfield PREFERS MAIL. Ashfield prefers mail'],
+    ['Do', 'Mr Do called. Do not call, i do', 'Mr Ashfield called. Do not call, i do'],
+    ['Le', 'Vu avec Le hier. Le colis, le client', 'Vu avec Ashfield hier. Le colis, le client'],
+    ['An', 'an order for An, AN ORDER', 'an order for Ashfield, AN ORDER'],
+  ])('%s: %s', (last, text, expected) => {
+    expect(read(naming('Astrid', last), text)).toBe(expected);
+  });
+
+  it('stays in a text about someone else, but after a title', () => {
+    const names = naming('Astrid', 'Wu');
+    for (const [text, expected] of [
+      ['wu a rappelé, WU aussi', 'wu a rappelé, WU aussi'],
+      ['vu Mme Wu', 'vu Mme Ashfield'],
+      ['vu mme wu', 'vu mme Ashfield'],
+    ]) {
+      expect(read(names, text, { ContactId: OTHER })).toBe(expected);
+    }
+  });
+});
+
 describe('a last name in a text of Japanese', () => {
   it('goes from a text about its person, with what it is called by or not', () => {
     const names = naming('太郎', '佐藤');

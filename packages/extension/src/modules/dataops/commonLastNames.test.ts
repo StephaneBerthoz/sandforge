@@ -29,9 +29,15 @@ describe('readsAs', () => {
     }
   });
 
-  it('keeps apart the small words, and any of two letters', () => {
-    for (const last of each('le do an so vu no la li wu ng')) {
+  it('keeps apart the small words, and the abbreviations of two letters', () => {
+    for (const last of each('le do an so vu no la li lu su re id ip tv rh kg qa m')) {
       expect(readsAs(last), last).toBe('small');
+    }
+  });
+
+  it('takes any other of two letters for a name', () => {
+    for (const last of each('wu xu ng hu yu fu gu ye yi ba ly')) {
+      expect(readsAs(last), last).toBe('name');
     }
   });
 });
@@ -41,6 +47,7 @@ describe('what a last name field holds that is no name', () => {
     expect(isNoOnesName(['service', 'client'])).toBe(true);
     expect(isNoOnesName(['test'])).toBe(true);
     expect(isNoOnesName(['test', 'lindqvist'])).toBe(false);
+    expect(isNoOnesName(['le'])).toBe(false);
     expect(isAWordOfWork('contact')).toBe(true);
     expect(isAWordOfWork('lindqvist')).toBe(false);
     for (const word of each('de la van der dos')) expect(isAParticle(word), word).toBe(true);
