@@ -11,7 +11,8 @@
  * empty, a status in Draft or a record undeleted, and nothing went back to it.
  *
  * What an insert may do is unchanged: it goes again only when what it threw
- * proves the org never had it (`whatTheWriteLeft`).
+ * proves the org never had it (`whatTheWriteLeft`). Nor does a call go again to
+ * a proxy that refused it for who calls, or for where it goes.
  *
  * An update that goes again after a wait may write over what someone changed
  * meanwhile. The connection looks before it sends one again
@@ -21,6 +22,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
+import { mayLetItThroughLater, proxyRefusalOf } from '../common/orgNotReached.js';
 import { SENT_AGAIN_WORDS, whatTheWriteLeft } from '../common/thrownWrite.js';
 import { RetryStrategy } from './RetryStrategy.js';
 
@@ -219,6 +221,12 @@ class AnswerLostError extends Error {
   }
 }
 
+/** Whether `err` is of a call a proxy refuses for a reason that stays: sent again, it is refused again. */
+function refusedForGood(err: unknown): boolean {
+  const refused = proxyRefusalOf(err);
+  return refused !== undefined && !mayLetItThroughLater(refused);
+}
+
 /** What a call that broke `last` throws, `lost` being what a send before it threw when its answer was lost. */
 function thrownAfter(lost: { error: unknown } | undefined, last: unknown): unknown {
   if (!lost || lost.error === last) return last;
@@ -254,7 +262,9 @@ export async function sendUntilAnswered<T>(
     } catch (err: unknown) {
       const left = whatTheWriteLeft(err);
       if (left === 'may-have-written') lost ??= { error: err };
-      const goes = left === 'not-received' || (how.sameTwice && left === 'may-have-written');
+      const goes =
+        (left === 'not-received' && !refusedForGood(err)) ||
+        (how.sameTwice && left === 'may-have-written');
       if (!goes || resends >= most || how.stopped?.() === true) {
         throw thrownAfter(lost, err);
       }

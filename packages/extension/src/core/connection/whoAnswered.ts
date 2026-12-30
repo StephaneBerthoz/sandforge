@@ -51,6 +51,7 @@ import {
 import { refusalWithoutFilterValues } from '@sandforge/shared';
 import { tlsNotOpened, tlsRefusalOf } from '../common/tlsNotOpened.js';
 import { holdsWebPage, refusedWithoutAnAnswer } from '../common/webPage.js';
+import { sayingWhatItsAgentMet, type CallThroughAnAgent } from './editorsAgent.js';
 import { holdsNoEarlierAnswer, onceItLeaves, type CallMade } from './freshConnection.js';
 import { goesAgainUnsent, goesTwice, sendingAgain } from './sentAgain.js';
 
@@ -120,7 +121,9 @@ function hearAnswers(): void {
     const call = calls.getStore();
     if (call === undefined) return;
     call.left ??= false;
-    onceItLeaves((message as { request: CallMade }).request, () => {
+    const { request } = message as { request: CallMade & CallThroughAnAgent };
+    sayingWhatItsAgentMet(request);
+    onceItLeaves(request, () => {
       call.left = true;
     });
   });

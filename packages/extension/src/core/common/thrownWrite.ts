@@ -7,13 +7,13 @@
  * whether the target got it:
  *
  * - it never reached the target — no connection (`ECONNREFUSED`), no address
- *   for the host (`ENOTFOUND`, `EAI_AGAIN`), the edge answering for the org
- *   that it is unavailable (503) or that the call came too soon (429), a proxy
- *   that refused the call before it left (`PROXY_REFUSED`), a connection lost
- *   before anything of the call was sent (`neverLeft`), no connection had for
- *   it, its session ended or not checked (`OrgConnectionError`, `neverMade`):
- *   the target holds none of its rows, and sent again they cannot be written
- *   twice;
+ *   for the host (`ENOTFOUND`, `EAI_AGAIN`), no way through the proxy, the edge
+ *   answering for the org that it is unavailable (503) or that the call came
+ *   too soon (429), a proxy that refused the call before it left
+ *   (`PROXY_REFUSED`), a connection lost before anything of the call was sent
+ *   (`neverLeft`), no connection had for it, its session ended or not checked
+ *   (`OrgConnectionError`, `neverMade`): the target holds none of its rows, and
+ *   sent again they cannot be written twice;
  * - the target answered and refused the call whole — an error code of its own,
  *   the edge refusing the request (4xx) — or the call threw before any request
  *   went out, a certificate refused among them: nothing was written;
@@ -40,10 +40,10 @@
 import { OrgConnectionError } from '../connection/OrgConnectionError.js';
 import { extractErrorMessage } from './extractErrorMessage.js';
 import {
-  NEVER_LEFT_WORDS,
   neverMade,
   OrgNotReachedError,
   proxyRefusalOf,
+  saysItNeverLeft,
   sentNothing,
 } from './orgNotReached.js';
 
@@ -154,7 +154,7 @@ export function whatTheWriteLeft(err: unknown): ThrownWrite {
   if (name !== undefined && CUT_ONCE_OUT.has(name)) return 'may-have-written';
   const message = extractErrorMessage(err);
   if (message.startsWith(REQUEST_LIMIT)) return 'request-limit';
-  if (NEVER_CONNECTED_RE.test(message) || message.includes(NEVER_LEFT_WORDS)) return 'not-received';
+  if (NEVER_CONNECTED_RE.test(message) || saysItNeverLeft(message)) return 'not-received';
   if (BROKEN_ONCE_OUT_RE.test(message)) return 'may-have-written';
   return 'not-written';
 }

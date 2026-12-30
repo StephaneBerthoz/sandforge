@@ -38,6 +38,14 @@ describe('isNetworkError', () => {
     expect(isNetworkError('ENOTFOUND login.salesforce.com')).toBe(true);
   });
 
+  it('matches what the agent of VS Code says of a proxy it found no way through, which has no code', () => {
+    const said =
+      'Failed to establish a socket connection to proxies: PROXY proxy.example.test:8080';
+    expect(isNetworkError(new Error(said))).toBe(true);
+    expect(isNetworkError(`request to DEV failed, reason: ${said}`)).toBe(true);
+    expect(networkFailureOf(new Error(said))).toBe('no connection');
+  });
+
   it('rejects Salesforce API errors (auth, validation, limits)', () => {
     expect(isNetworkError(new Error('INVALID_SESSION_ID: Session expired or invalid'))).toBe(false);
     expect(isNetworkError(new Error('FIELD_INTEGRITY_EXCEPTION: bad value'))).toBe(false);

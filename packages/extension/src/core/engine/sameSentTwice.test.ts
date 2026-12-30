@@ -124,6 +124,25 @@ describe('a call the network broke', () => {
     }
   });
 
+  it.each([
+    [407, false],
+    [403, false],
+    [429, true],
+    [502, true],
+    [503, true],
+    [504, true],
+  ])('goes again to a proxy that answered HTTP %i: %s', async (status, again) => {
+    const refused = refusedByProxy(status, 'acme.my.salesforce.com', undefined);
+    for (const sameTwice of [true, false]) {
+      const { send, waited, wait } = aCall([() => refused]);
+      const threw: unknown = await sendUntilAnswered(send, { sameTwice, most: 1, wait }).catch(
+        (err: unknown) => err,
+      );
+      expect(threw === refused).toBe(!again);
+      expect(waited).toHaveLength(again ? 1 : 0);
+    }
+  });
+
   it('neither waits nor goes again once the run is stopped', async () => {
     const stoppedFirst = aCall([lost]);
     await expect(

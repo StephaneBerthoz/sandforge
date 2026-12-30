@@ -1,5 +1,10 @@
 import { extractErrorMessage } from './extractErrorMessage.js';
-import { orgNotReachedOf, proxyRefusalOf, refusedOnTheWayOf } from './orgNotReached.js';
+import {
+  orgNotReachedOf,
+  proxyRefusalOf,
+  refusedOnTheWayOf,
+  saysItNeverLeft,
+} from './orgNotReached.js';
 import { tlsRefusalOf } from './tlsNotOpened.js';
 
 /**
@@ -27,7 +32,8 @@ const NETWORK_ERROR_CODES: readonly string[] = [
  * (name-based), undici fetch failures (`TypeError: fetch failed` wrapping the
  * real system error in `cause`, matched recursively) and, as a fallback, the
  * well-known codes / "timed out" / "socket hang up" wording inside the error
- * message.
+ * message, or what says there that the call was lost before it was sent
+ * (`saysItNeverLeft`).
  *
  * A proxy that refused the call, or a certificate, is none of them: connected
  * again, it is refused again, and a write queued to go later would go unasked
@@ -57,7 +63,7 @@ export function isNetworkError(err: unknown): boolean {
   if (NETWORK_ERROR_CODES.some((code) => message.includes(code))) {
     return true;
   }
-  if (message.includes('fetch failed')) {
+  if (message.includes('fetch failed') || saysItNeverLeft(message)) {
     return true;
   }
   return /\btimed out\b|\bsocket hang up\b/i.test(message);

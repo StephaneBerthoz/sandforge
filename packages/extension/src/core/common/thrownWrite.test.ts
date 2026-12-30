@@ -105,6 +105,16 @@ describe('whatTheWriteLeft', () => {
     );
   });
 
+  it('reads no way found through the proxy of VS Code as a call the org never had, but for one whose answer was lost first', () => {
+    const said =
+      'request to DEV failed, reason: Failed to establish a socket connection to proxies: PROXY ' +
+      'proxy.example.test:8080';
+    expect(whatTheWriteLeft(new Error(said))).toBe('not-received');
+    expect(whatTheWriteLeft(new Error(`socket hang up${SENT_AGAIN_WORDS}${said}`))).toBe(
+      'may-have-written',
+    );
+  });
+
   it('reads a call that failed before it was sent as one the org never had, whatever its code', () => {
     const url = 'https://acme.my.salesforce.com/services/data';
     for (const code of ['ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'ECONNABORTED']) {

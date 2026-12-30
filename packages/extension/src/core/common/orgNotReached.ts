@@ -217,6 +217,9 @@ const NEVER_CONNECTED = /^(?:getaddrinfo|connect) (E[A-Z_]+)(?: (\S+))?/;
 export const PROXY_HUNG_UP_WORDS = 'Proxy connection ended before receiving CONNECT response';
 const PROXY_HUNG_UP = /^Proxy connection ended before receiving CONNECT/;
 
+/** What the agent of VS Code says of any failure to get a call through its proxy, before the call is sent. */
+export const NO_WAY_THROUGH_WORDS = 'Failed to establish a socket connection to proxies';
+
 /**
  * Whether the connection that failed was the one to the proxy: a name looked
  * up that is not the org's, or a port that is not the org's. Node says no
@@ -285,13 +288,15 @@ const proxySilent = (proxy: NamedProxy, why: string): NotReachedWords => ({
   facts: { ...proxyFact(proxy), why },
 });
 
+/** What is said of a proxy that hung up before it said yes or no. */
+const HUNG_UP_WORDS = ' hung up without an answer.';
+
 /** The error of a call whose proxy hung up before it said yes or no: it was never sent. */
 export function proxyHungUp(proxy: NamedProxy): OrgNotReachedError {
-  return new OrgNotReachedError(
-    `${proxyWords(proxy)} hung up without an answer.`,
-    noAnswerFix(proxy),
-    { code: 'ECONNREFUSED', words: proxySilent(proxy, 'ECONNREFUSED') },
-  );
+  return new OrgNotReachedError(`${proxyWords(proxy)}${HUNG_UP_WORDS}`, noAnswerFix(proxy), {
+    code: 'ECONNREFUSED',
+    words: proxySilent(proxy, 'ECONNREFUSED'),
+  });
 }
 
 /** What a page says of an org nothing reached, by the system's word for it. */
@@ -358,8 +363,15 @@ const CONNECTION_LOST: ReadonlySet<string> = new Set([
   'ETIMEDOUT',
 ]);
 
-/** What says, in a message alone, that a call's connection was lost before anything of it went. */
+/** What is said of a call whose connection was lost before anything of it went. */
 export const NEVER_LEFT_WORDS = 'was lost before the call was sent';
+
+/** Whether `message`, all that is left of an error, says that the network failed a call before it was sent. */
+export function saysItNeverLeft(message: string): boolean {
+  return [NEVER_LEFT_WORDS, HUNG_UP_WORDS, NO_WAY_THROUGH_WORDS].some((said) =>
+    message.includes(said),
+  );
+}
 
 /** What a call threw with nothing of it sent, for a reason that stays: see {@link neverLeft}. */
 const nothingSent = new WeakSet<object>();
@@ -495,6 +507,16 @@ export function orgNotReachedOf(err: unknown): OrgNotReachedError | undefined {
   if (err instanceof OrgNotReachedError) return err;
   const cause = err instanceof Error ? err.cause : undefined;
   return cause instanceof OrgNotReachedError ? cause : undefined;
+}
+
+/**
+ * Whether what a proxy refused a call for may be over a moment later: it did
+ * not reach the org (502, 504), was not available (503), or was asked too often
+ * (429). One that asks who calls, or does not let the call through, says it
+ * again however often it is asked.
+ */
+export function mayLetItThroughLater(status: number): boolean {
+  return status === 429 || status >= 500;
 }
 
 /** What a message made of a refusal keeps of it: its code, then the status in the first brackets. */
