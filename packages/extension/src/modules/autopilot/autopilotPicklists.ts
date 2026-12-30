@@ -20,11 +20,8 @@
 import { isCopiedByThePlatform, type ForgePicklistValuesChanged } from '@sandforge/shared';
 import type { RecordTypePicklists } from '../../core/metadata/recordTypePicklists.js';
 import { CURRENCY_FIELD } from '../../core/common/recordCurrencies.js';
+import type { SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
 import type { FieldToLeaveOut } from '../../core/common/refusedFields.js';
-import {
-  sendWithoutRefusedValues,
-  type SaveAnswer,
-} from '../../core/common/restrictedValuesAgain.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import {
@@ -50,6 +47,12 @@ const RECORD_TYPE = 'RecordTypeId';
 
 /** The currency of a record is settled by the currencies of the two orgs, not as a picklist. */
 const NOT_CHECKED: ReadonlySet<string> = new Set([CURRENCY_FIELD]);
+
+/** What a save answered of a record, as far as the refusal of a value goes. */
+interface SaveAnswer {
+  readonly success: boolean;
+  readonly errorDetails?: SaveErrorDetail[];
+}
 
 /** A field of the target's describe, with what it says of the values it takes. */
 export interface DescribedTargetField extends DescribedContactPoint {
@@ -238,39 +241,34 @@ export class AutopilotPicklists {
   }
 
   /**
-   * Send again the records a restricted picklist of the target refused on a
-   * value the describe and the record type let through, without that value: a
+   * Leave out of a record, in place, the values restricted picklists of the
+   * target refused though the describe and the record type let them through: a
    * record type never given values of a field takes none, and nothing read
-   * before the write says so. A record refused on anything else, or on a field
-   * the target requires, keeps its refusal.
+   * before the write says so. They are counted once the target took it.
    *
-   * A record refused for want of a field whose value {@link settle} left out,
-   * or for the first of its list written instead, has that said after the
-   * target's words: they name the field, and not the value the source holds in
-   * it.
-   *
-   * @param send - Sends records again; a stop answers nothing of those it kept.
-   * @returns One answer per record, in order, one sent again holding its last.
+   * @param named - The fields refused, none of which the target requires.
    */
-  async sendWithoutRefused<A extends SaveAnswer>(
+  async leaveOutRefused(
+    objectApiName: string,
+    record: Record<string, unknown>,
+    named: readonly FieldToLeaveOut[],
+  ): Promise<void> {
+    if (named.length > 0) this.leaveOut(record, named, await this.setsOf(objectApiName));
+  }
+
+  /**
+   * The answers of a write, one per record: a record refused for want of a
+   * field whose value {@link settle} left out, or for the first of its list
+   * written instead, has that said after the target's words: they name the
+   * field, and not the value the source holds in it.
+   */
+  async saidOfTheRefused<A extends SaveAnswer>(
     objectApiName: string,
     records: readonly Record<string, unknown>[],
     answers: readonly A[],
-    send: (records: Record<string, unknown>[]) => Promise<ReadonlyArray<A | undefined>>,
   ): Promise<A[]> {
-    const last = await sendWithoutRefusedValues(
-      records,
-      answers,
-      async (record, named) => {
-        const sets = await this.setsOf(objectApiName);
-        if (named.some(({ field }) => sets?.picklistFields.get(field)?.required)) return false;
-        this.leaveOut(record, named, sets);
-        return true;
-      },
-      send,
-    );
     return Promise.all(
-      last.map((answer, index) =>
+      answers.map((answer, index) =>
         answer ? this.saidLeftOut(objectApiName, records[index], answer) : answer,
       ),
     );

@@ -188,8 +188,8 @@ ForgeOrchestrator.execute(graph, config)
        │       a row a validation rule, a restricted picklist or the lookup
        │       filter of a lookup the target lets be empty refuses on fields
        │       it names, or refused for an email address the target does not
-       │       take, is sent again without them, three rounds at most —
-       │       and a required parent copied from outside the graph once, its
+       │       take, is sent again without them, each refusal in turn —
+       │       as is a required parent copied from outside the graph, its
        │       picklist values checked first; a call that never reached the
        │       target, and a row it could not lock a record for, go again
        │       after a wait; an insert whose answer was lost is never sent
@@ -1340,8 +1340,11 @@ whose words say `<value>` for the address; a run recorded before a picklist's
 refusal was written again has none, and was a rule's), and the audit entry
 counts the rows so written, never their values. A row refused again on fields
 the refusals before did not name — a second rule speaking once the first is
-out of the way — goes again without them too, in a round of its own, three
-rounds at most: refused otherwise, or a fourth time, it fails with the last
+out of the way, a list once the address is — goes again without them too, in a
+round of its own. Each kind of refusal has its own rounds, whichever comes
+first: three at most for the rules, three for the lookup filters, and twenty
+each for the restricted picklists and the addresses, of which the target names
+one at a time. Refused otherwise, or past those, it fails with the last
 refusal, its sample saying what each before was. A cancel before such a call,
 or a call that throws — of the first write or of these — leaves the rows it
 would have sent failed with their last refusal, saying why they were not

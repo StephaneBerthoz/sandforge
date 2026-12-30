@@ -14,13 +14,7 @@
  * takes for none goes in without it, kept as read or not.
  */
 
-import {
-  addWrittenWithoutFields,
-  type FieldToLeaveOut,
-  type WrittenWithoutFields,
-} from '../../core/common/refusedFields.js';
-import { sendWithoutRefusedValues } from '../../core/common/restrictedValuesAgain.js';
-import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import type { WrittenWithoutFields } from '../../core/common/refusedFields.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import {
   unreachableFieldsOf,
@@ -90,25 +84,12 @@ export async function insertCopies(input: CloneInsert): Promise<CloneInserted> {
     if (neutralizer) countSyncRowsWritten(neutralizer, objectApiName, rows, err.written);
     return { outcomes: links.settled(err.written), stoppedBy: err };
   }
-  // Before the other forms: Salesforce checks its lists before the validation
-  // rules, which the row then meets without the value.
-  const { answers, leftOut, stoppedBy } = await withoutRefusedValues(input, first, send);
-  if (stoppedBy) {
-    if (neutralizer) countSyncRowsWritten(neutralizer, objectApiName, rows, answers);
-    const written = writtenWithout(answers, leftOut);
-    return {
-      outcomes: links.settled(answers),
-      stoppedBy,
-      ...(written ? { writtenWithoutFields: written } : {}),
-    };
-  }
-  const again = await sendInOtherForms(send, rows, answers, input.stopped, input.log, {
+  const again = await sendInOtherForms(send, rows, first, input.stopped, input.log, {
     neutralizer,
     objectApiName,
     fieldOf: neutralizer ? unreachableFieldsOf(fields, {}, true) : () => undefined,
     rules: input.rules,
     required: async () => requiredFieldsOf(fields),
-    leftOutBefore: leftOut,
     request: 'seed:clone:execute',
   });
   return {
@@ -116,74 +97,4 @@ export async function insertCopies(input: CloneInsert): Promise<CloneInserted> {
     ...(again.stoppedBy ? { stoppedBy: again.stoppedBy } : {}),
     ...(again.written ? { writtenWithoutFields: again.written } : {}),
   };
-}
-
-/**
- * The rows a restricted picklist of the target refused, sent again without the
- * values it named, which leave `rows` too: what is sent after it goes without
- * them. A row refused on a field the target requires keeps its refusal.
- */
-async function withoutRefusedValues(
-  { objectApiName, rows, fields, stopped, log }: CloneInsert,
-  first: readonly OperationOutcome[],
-  send: (
-    sent: Record<string, unknown>[],
-    at: readonly number[],
-  ) => Promise<readonly OperationOutcome[]>,
-): Promise<{
-  answers: OperationOutcome[];
-  leftOut: ReadonlyMap<number, FieldToLeaveOut[]>;
-  stoppedBy?: WriteCancelledError;
-}> {
-  const required = new Set(
-    fields.flatMap(({ name, nillable, defaultedOnCreate }) =>
-      nillable === false && defaultedOnCreate !== true ? [name] : [],
-    ),
-  );
-  const leftOut = new Map<number, FieldToLeaveOut[]>();
-  let stoppedBy: WriteCancelledError | undefined;
-  const answers = await sendWithoutRefusedValues(
-    rows,
-    first,
-    (row, named, index) => {
-      if (stoppedBy || stopped() || named.some(({ field }) => required.has(field))) return false;
-      for (const { field } of named) delete row[field];
-      leftOut.set(index, [...(leftOut.get(index) ?? []), ...named]);
-      return true;
-    },
-    async (sent, at) => {
-      try {
-        return await send(sent, at);
-      } catch (err: unknown) {
-        if (err instanceof WriteCancelledError) {
-          stoppedBy = err;
-          return err.written;
-        }
-        // Only rows already refused went again: they stay refused, and the
-        // rows written stay written.
-        log(
-          `[WARN] seed:clone:execute ${objectApiName}: ${sent.length} row(s) refused on a value ` +
-            `could not be sent again without it: ${extractErrorMessage(err)}`,
-        );
-        return [];
-      }
-    },
-  );
-  return { answers, leftOut, ...(stoppedBy ? { stoppedBy } : {}) };
-}
-
-/** What the rows written went without, per field and refusal. */
-function writtenWithout(
-  outcomes: readonly OperationOutcome[],
-  leftOut: ReadonlyMap<number, FieldToLeaveOut[]>,
-): WrittenWithoutFields | undefined {
-  let written: WrittenWithoutFields | undefined;
-  for (const [index, fields] of leftOut) {
-    if (!outcomes[index]?.success) continue;
-    written = addWrittenWithoutFields(written, {
-      rows: 1,
-      fields: fields.map((field) => ({ ...field, rows: 1 })),
-    });
-  }
-  return written;
 }

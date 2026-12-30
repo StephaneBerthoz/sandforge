@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SyncObjectConfig } from '@sandforge/shared';
 import { fillsIn } from '../../core/engine/sameSentTwice.js';
+import { REFUSALS, REFUSED_VALUES, answersInTurn, ordersOf } from '../../test/refusesInTurn.js';
 import { DataSync, type DataSyncDeps, type OperationOutcome } from './DataSync.js';
 import { SyncRunLinks } from './syncRowPreparation.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
@@ -50,6 +51,17 @@ function deps(insert: DataSyncDeps['insert'], update?: DataSyncDeps['update']): 
     describeTargetFields: CONTACT_TARGET,
   };
 }
+
+/** A Sync into a target that writes these fields of a contact, besides its name. */
+const intoFields = (insert: DataSyncDeps['insert'], fields: readonly string[]): DataSync =>
+  new DataSync({
+    ...deps(insert),
+    describeTargetFields: async () =>
+      targetWriteFieldsOf({
+        name: 'Contact',
+        fields: ['LastName', ...fields].map((name) => ({ name, type: 'string', createable: true })),
+      }),
+  });
 
 const crossReference: OperationOutcome = {
   id: '',
@@ -464,6 +476,44 @@ describe('DataSync — the run a write is part of', () => {
     expect(result.writtenWithoutFields?.fields.map((f) => [f.field, f.rows])).toEqual([
       ['Phone', 1],
     ]);
+  });
+
+  it('writes a row refused for four values, one a write, without each, whatever the order', async () => {
+    for (const [name, order] of ordersOf(['list', 'address', 'sender', 'price'])) {
+      const answer = answersInTurn(order.map((each) => REFUSALS[each]));
+      const insert = vi.fn(async (_object: string, rows: Record<string, unknown>[]) =>
+        rows.map(answer),
+      );
+
+      const result = await intoFields(insert, Object.keys(REFUSED_VALUES)).sync(objectConfig(), [
+        { LastName: 'Roe', ...REFUSED_VALUES },
+      ]);
+
+      expect(insert.mock.calls.at(-1)?.[1], name).toEqual([{ LastName: 'Roe' }]);
+      expect(result, name).toMatchObject({ success: 1, failed: 0, errors: [] });
+      expect(
+        result.writtenWithoutFields?.fields.map(({ field }) => field),
+        name,
+      ).toEqual(order.map((each) => REFUSALS[each].fields[0]));
+    }
+  });
+
+  it('gives up on a row a rule refuses for one field after another, a fourth time', async () => {
+    const fields = ['A__c', 'B__c', 'C__c', 'D__c'];
+    const answer = answersInTurn(
+      fields.map((field) => ({ ...REFUSALS.price, message: field, fields: [field] })),
+    );
+    const insert = vi.fn(async (_object: string, rows: Record<string, unknown>[]) =>
+      rows.map(answer),
+    );
+
+    const result = await intoFields(insert, fields).sync(objectConfig(), [
+      Object.fromEntries(fields.map((field) => [field, 1])),
+    ]);
+
+    expect(insert).toHaveBeenCalledTimes(4);
+    expect(result).toMatchObject({ success: 0, failed: 1 });
+    expect(result.errors).toEqual([`${REFUSALS.price.statusCode}: D__c`]);
   });
 
   it('says why a row sent again was refused again, in the target’s last words', async () => {

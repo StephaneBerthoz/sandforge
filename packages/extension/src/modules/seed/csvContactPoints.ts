@@ -23,7 +23,9 @@
  * one, and the row without the field once every form is refused — as Sync,
  * Forge, a seed from a template and Autopilot send it, a rule that names none
  * of these fields read by its words (`refusingRules.ts`). A row refused for
- * anything else stays refused, as it was before.
+ * the value of a restricted picklist, or for an address the target takes for
+ * none, goes in without it, whichever the target names first: it names one at
+ * a time. A row refused for anything else stays refused, as it was before.
  */
 
 import type { ForgeContactPointsReport } from '@sandforge/shared';
@@ -35,14 +37,14 @@ import {
 } from '../../core/common/refusedFields.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import { unreachableFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
+import { kindSpent } from '../../core/common/valuesInTurn.js';
 import {
-  PHONE_FORMS,
   formsOutcome,
   requiredFieldsOf,
   type FormsTried,
   type UnreachableField,
 } from '../forge/stages/contactPointForms.js';
-import { contactPointsRefused, refusedForAnAddress } from '../forge/stages/contactPointsRefused.js';
+import { refusedForAValue, valuesRefused } from '../forge/stages/contactPointsRefused.js';
 import {
   RefusingRules,
   goesAgainWith,
@@ -92,9 +94,10 @@ export interface CsvSentAgain {
   /** The stop, whose notes say why, once `cancelled`. */
   stoppedBy?: WriteCancelledError;
   /**
-   * The rows written once sent again without an address the target takes for
-   * none, which the write had kept as read: what those made unreachable went
-   * in with is said with the contact points. Absent when none.
+   * The rows written once sent again without the value of a restricted
+   * picklist, or without an address the target takes for none, which the write
+   * had kept as read: what those made unreachable went in with is said with
+   * the contact points. Absent when none.
    */
   written?: WrittenWithoutFields;
 }
@@ -118,8 +121,9 @@ export interface CsvContactPoints {
    * Send again, in its next form, each row a validation rule refused on a
    * field the import made unreachable — one it names, or one its formula reads
    * when it names none of them — and without the field once every form was
-   * refused. An import that keeps them sends again, without it, a row refused
-   * for an address the target takes for none, and nothing else.
+   * refused. A row refused for the value of a restricted picklist, or for an
+   * address the target takes for none, goes again without it, and is all an
+   * import that keeps them sends again.
    *
    * @param send - The import's write, given the rows to send; it answers per row.
    * @param rows - The rows as first sent, neutralized.
@@ -220,14 +224,8 @@ export interface Unreachable {
   fieldOf: (field: string) => UnreachableField | undefined;
   /** The validation rules of the target, read when a refusal names no field of these. */
   rules: RefusingRules;
-  /** The fields the target requires of a new row, in lower case; asked once a row is refused for an address. */
+  /** The fields the target requires of a new row, in lower case; asked once a row is refused for a value. */
   required: () => Promise<ReadonlySet<string>>;
-  /**
-   * By its place, the fields a row went without before it came here, a
-   * restricted picklist having refused their values: counted with the
-   * addresses, so that a row short of both is one row.
-   */
-  leftOutBefore?: ReadonlyMap<number, readonly FieldToLeaveOut[]>;
   matchField?: string;
   /** The request a line of the log names. */
   request: 'seed:csv:execute' | 'seed:clone:execute';
@@ -235,12 +233,13 @@ export interface Unreachable {
 
 /**
  * See {@link CsvContactPoints.sendAgain}: an import's rows, and those of a
- * copy of records from another org. A row goes again on its first refusal,
- * and again while its last send gave one of its fields another form; once
- * more without the fields every form of which was refused. What each row the
- * target took went in with is counted on the neutralizer, field by field, for
- * the result. A write that keeps them as read sends again the rows refused for
- * an address the target takes for none, without it.
+ * copy of records from another org. A row goes again for each value the target
+ * names, whatever came before: with another form of a field it made
+ * unreachable, then without it; without the value of a list, or an address the
+ * target takes for none (`valuesInTurn.ts`). Sent for its lists first and for
+ * its addresses after, one refused the other way round was left out. What each
+ * row the target took went in with is counted on the neutralizer, field by
+ * field, for the result.
  *
  * @param send - The write, given the rows to send and the place of each among `rows`.
  */
@@ -262,10 +261,12 @@ export async function sendInOtherForms(
   /** Each row as it was last sent. */
   const current = [...rows];
   const formsTried = rows.map((): FormsTried => new Map());
-  /** Per row, the fields it went without, every form of them refused. */
-  const fieldsLeft = rows.map((): FieldToLeaveOut[] => []);
-  /** Whether a row may go again: on its first refusal, then while its last send gave a form. */
-  const mayGoAgain = rows.map(() => true);
+  /** Per row, the fields each write sent again went without. */
+  const fieldsLeft = rows.map((): FieldToLeaveOut[][] => []);
+  /** The rows left refused: none of their fields is one to go without. */
+  const settled = rows.map(() => false);
+  /** One whose forms, not its times sent again, say when to stop. */
+  const isOther = ({ field }: FieldToLeaveOut): boolean => points.fieldOf(field) === undefined;
   /** Per row left refused, what its refusal's words say of what was tried. */
   const byItsWords = rows.map((): string | undefined => undefined);
   let cancelled = false;
@@ -282,31 +283,29 @@ export async function sendInOtherForms(
     contactPointsOnly: true,
   });
 
-  // The address's other form, each other form of a phone, and the row
-  // without the fields none of whose forms was taken.
-  for (let pass = 0; pass < 2 + PHONE_FORMS && !cancelled && !stopped(); pass++) {
+  // Each write gives a row another form of a field, or takes a field off it.
+  while (!cancelled && !stopped()) {
     const at: number[] = [];
     const again: Record<string, unknown>[] = [];
     const without: FieldToLeaveOut[][] = [];
     await points.rules.load(
       merged.flatMap((outcome, index) =>
-        outcome.success || !mayGoAgain[index] ? [] : [asRefused(outcome, index)],
+        outcome.success || settled[index] ? [] : [asRefused(outcome, index)],
       ),
     );
-    if (!required && merged.some((outcome) => refusedForAnAddress(outcome.errorDetails))) {
+    if (!required && merged.some((outcome) => refusedForAValue(outcome.errorDetails))) {
       required = await points.required().catch(() => new Set<string>());
     }
     merged.forEach((outcome, index) => {
-      if (outcome.success || !mayGoAgain[index]) return;
+      if (outcome.success || settled[index]) return;
       const record = current[index];
       const refused = asRefused(outcome, index);
       const tries = { tried: formsTried[index], rules: points.rules };
       const step = goesAgainWith(refused, {
-        // A field the import did not make unreachable, or a refusal that is
-        // neither a validation rule's nor of an address the target does not
-        // take in any form, is the row's refusal.
+        // A rule's refusal of a field the import did not make unreachable, or
+        // one of another kind, is the row's refusal.
         named: (details) =>
-          contactPointsRefused(details, record, {
+          valuesRefused(details, record, {
             fieldOf: points.fieldOf,
             ...(points.matchField === undefined ? {} : { keep: points.matchField }),
             ...(required ? { required } : {}),
@@ -314,12 +313,14 @@ export async function sendInOtherForms(
         ...tries,
       });
       byItsWords[index] = step ? undefined : readByItsWordsNote(refused, tries);
-      if (!step) return;
+      settled[index] =
+        !step ||
+        kindSpent(
+          step.leftOut.filter(isOther),
+          fieldsLeft[index].map((left) => left.filter(isOther)),
+        ) !== undefined;
+      if (!step || settled[index]) return;
       const leave = new Set(step.leftOut.map(({ field }) => field));
-      // The target may name one address it does not take at a time.
-      mayGoAgain[index] =
-        Object.keys(step.forms).length > 0 ||
-        step.leftOut.some(({ refusedBy }) => refusedBy === 'invalid-email');
       at.push(index);
       again.push({
         ...Object.fromEntries(Object.entries(record).filter(([field]) => !leave.has(field))),
@@ -337,8 +338,8 @@ export async function sendInOtherForms(
         // Only rows already refused went again: they stay refused, and the
         // rows written stay written.
         log(
-          `[WARN] ${points.request} ${points.objectApiName}: ${at.length} row(s) refused on an ` +
-            `email or a phone could not be sent again ${points.neutralizer ? 'in another form' : 'without it'}: ` +
+          `[WARN] ${points.request} ${points.objectApiName}: ${at.length} row(s) could not be ` +
+            `sent again in another form of the values the target refused, or without them: ` +
             extractErrorMessage(err),
         );
         break;
@@ -349,10 +350,12 @@ export async function sendInOtherForms(
     }
     answered.forEach((outcome, position) => {
       const index = at[position];
-      fieldsLeft[index].push(...without[position]);
+      fieldsLeft[index].push(without[position]);
       current[index] = again[position];
       merged[index] = outcome;
     });
+    // One the write said nothing of would go again for the same refusal.
+    if (answered.length < at.length) break;
   }
 
   let written: WrittenWithoutFields | undefined;
@@ -364,15 +367,13 @@ export async function sendInOtherForms(
       }
       return;
     }
+    const left = fieldsLeft[index].flat();
     points.neutralizer?.wrote(points.objectApiName, rows[index], {
       sent: current[index],
-      refused: formsOutcome(formsTried[index], fieldsLeft[index], points.fieldOf),
+      refused: formsOutcome(formsTried[index], left, points.fieldOf),
     });
     // Said with the contact points when the write made it unreachable.
-    const asRead = [
-      ...(points.leftOutBefore?.get(index) ?? []),
-      ...fieldsLeft[index].filter(({ field }) => points.fieldOf(field) === undefined),
-    ];
+    const asRead = left.filter(isOther);
     if (asRead.length > 0) {
       written = addWrittenWithoutFields(written, {
         rows: 1,

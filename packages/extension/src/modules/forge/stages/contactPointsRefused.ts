@@ -1,20 +1,22 @@
 /**
- * What a row refused on its contact points goes again without, in a write
- * that sends again nothing else: Autopilot's, a CSV import's, a copy of
- * records between orgs. Apart from their other forms (`contactPointForms.ts`),
- * which `refusedFields.ts` comes to need as it loads: it says a value that
- * reaches someone by what those forms are.
+ * What a refused row goes again without, in a write that sends again only the
+ * rows refused for a value the target does not take, or on their contact
+ * points: Autopilot's, a CSV import's, a copy of records between orgs. Apart
+ * from the other forms of a contact point (`contactPointForms.ts`), which
+ * `refusedFields.ts` comes to need as it loads: it says a value that reaches
+ * someone by what those forms are.
  */
 
 import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
 import {
   INVALID_EMAIL_REFUSAL,
+  RESTRICTED_PICKLIST_REFUSAL,
   refusedFields,
   type FieldToLeaveOut,
 } from '../../../core/common/refusedFields.js';
 import type { UnreachableField } from './contactPointForms.js';
 
-/** What a write that leaves nothing but contact points out of a row knows of its fields. */
+/** What such a write knows of the fields of its rows. */
 export interface ContactPointsOfAWrite {
   /** The contact point the write made unreachable by the payload's name for its field; none for a write that keeps them. */
   readonly fieldOf: (field: string) => UnreachableField | undefined;
@@ -24,30 +26,39 @@ export interface ContactPointsOfAWrite {
   readonly required?: ReadonlySet<string>;
 }
 
-/** Whether the target refused a row for an address it does not take for one. */
-export function refusedForAnAddress(details: readonly SaveErrorDetail[] | undefined): boolean {
-  return (details ?? []).some(({ statusCode }) => statusCode === INVALID_EMAIL_REFUSAL);
+/**
+ * Whether the target refused a row for a value it does not take: an address it
+ * takes for none, or one a restricted picklist does not hold for it.
+ */
+export function refusedForAValue(details: readonly SaveErrorDetail[] | undefined): boolean {
+  return (details ?? []).some(
+    ({ statusCode }) =>
+      statusCode === INVALID_EMAIL_REFUSAL || statusCode === RESTRICTED_PICKLIST_REFUSAL,
+  );
 }
 
 /**
- * The fields a row goes again without, in a write that sends again nothing but
- * its contact points — Autopilot's, a CSV import's, a copy of records between
- * orgs: those it made unreachable that a validation rule refused, once their
- * other forms are tried, and any address the target takes for none
- * (`refusedFields`), written unreachable or as read. Kept as read, such an
- * address had its whole record left out, and what hangs from it.
+ * The fields a row goes again without, in a write that sends again nothing
+ * else — Autopilot's, a CSV import's, a copy of records between orgs: those it
+ * made unreachable that a validation rule refused, once their other forms are
+ * tried; any address the target takes for none (`refusedFields`), written
+ * unreachable or as read; and the value of a restricted picklist that does not
+ * take it. Kept, such a value had its whole record left out, and what hangs
+ * from it.
  *
- * Nothing when the refusal is of anything else, or of an address the target
- * requires: the row stays refused in the target's words, which name the field.
+ * Nothing when the refusal is of anything else — a rule's on a field the write
+ * sent as read says how the record must be written, not that a value is none —
+ * or of a value the target requires: the row stays refused in the target's
+ * words, which name the field.
  */
-export function contactPointsRefused(
+export function valuesRefused(
   details: readonly SaveErrorDetail[] | undefined,
   payload: Record<string, unknown>,
   { fieldOf, keep, required }: ContactPointsOfAWrite,
 ): FieldToLeaveOut[] | undefined {
   const fields = refusedFields(details, payload, keep);
   const ours = fields?.every(({ field, refusedBy }) =>
-    refusedBy === 'invalid-email'
+    refusedBy === 'invalid-email' || refusedBy === 'restricted-picklist'
       ? required?.has(field.toLowerCase()) !== true
       : refusedBy === 'validation-rule' && fieldOf(field) !== undefined,
   );

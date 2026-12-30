@@ -113,7 +113,6 @@ import { ChangedBefore } from '../forge/changedBefore.js';
 import type { RefusalReads } from '../forge/stages/refusalReads.js';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
 import {
-  TIMES_SENT_AGAIN,
   errorsOfTheRefused,
   howSentAgain,
   recordsSentAgain,
@@ -5689,15 +5688,14 @@ export class FrozenDatasetLoader {
         });
       }
     };
-    // A write a round; past the last, what is still refused is only explained.
-    for (let round = 0; refused.length > 0; round++) {
+    // A write a round, until each record is in or has nothing left to go again with.
+    while (refused.length > 0) {
       const { again, failed } = await recordsSentAgain(refused, {
         objectApiName,
         rules: this.refusingRules,
         fields: async () =>
           (await this.deps.orgAccess.describe(options.orgId, objectApiName)).fields,
         picklistRuleFor: (field) => this.picklistRuleFor(objectApiName, field),
-        spent: round >= TIMES_SENT_AGAIN,
       });
       result.failed.push(...failed.map((record) => ({ objectApiName, ...record })));
       refused = [];

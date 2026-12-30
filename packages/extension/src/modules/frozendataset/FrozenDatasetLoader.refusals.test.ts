@@ -11,6 +11,7 @@ import { BulkDataWriter } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { createBulkDmlWriter } from './BulkDmlWriterAdapter.js';
 import { duplicateRuleOrg } from '../../test/duplicateRuleOrg.js';
+import { REFUSALS, REFUSED_VALUES } from '../../test/refusesInTurn.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
 import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
@@ -34,7 +35,7 @@ import type {
 /*
  * A record the target refuses on fields it names — a validation rule of its
  * own, or a restricted picklist refusing the record's value — is written
- * again once without them, as Forge writes one. A real trial showed why the
+ * again without them, as Forge writes one. A real trial showed why the
  * picklist matters: a record type never given values of a restricted picklist
  * takes none of them, while the UI API the alignment reads answers the field's
  * whole value set for it, so nothing before the write catches it. Refused, the
@@ -411,6 +412,45 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
     });
   });
 
+  it('writes a record refused for a price, an address and two lists, one a write, without each, and its children with it', async () => {
+    const refusals = [REFUSALS.price, REFUSALS.address, REFUSALS.list, REFUSALS.sender];
+    const dataset = accounts();
+    dataset.objects[0].records[0].fields = { Name: 'Anon One', ...REFUSED_VALUES };
+    const all = describes();
+    all.Account.fields.push(
+      field({ name: 'Email', type: 'email' }),
+      field({ name: 'Sender__c', type: 'string' }),
+      field({ name: 'Price__c', type: 'currency' }),
+    );
+    const sent: Sent[] = [];
+    const deps = makeDeps({
+      dataset,
+      describes: all,
+      writer: targetWriter(sent, (objectApiName, row) => {
+        const refused = refusals.find(({ fields }) => fields.some((name) => name in row));
+        return objectApiName === 'Account' && row.Name === 'Anon One' && refused
+          ? [{ ...refused, fields: [...refused.fields] }]
+          : undefined;
+      }),
+    });
+
+    const report = await new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset));
+
+    expect(callsOf(sent, 'Account').at(-1)).toEqual([{ Name: 'Anon One' }]);
+    const account = report.perObject.find((o) => o.objectApiName === 'Account');
+    expect(account).toMatchObject({ inserted: 2, failed: [] });
+    expect(account?.writtenWithoutFields?.fields.map((left) => left.field)).toEqual([
+      'Price__c',
+      'Email',
+      'Tier__c',
+      'Sender__c',
+    ]);
+    expect(report.perObject.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+      inserted: 1,
+      failed: [],
+    });
+  });
+
   it('writes again without its field a record a validation rule refused on it', async () => {
     const dataset = accounts();
     const sent: Sent[] = [];
@@ -747,13 +787,13 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
     ).toBeUndefined();
   });
 
-  it('lists as failed, with both refusals, a record the target refused again, and sends it no third time', async () => {
+  it('lists as failed, with its first and last refusals, a record the target goes on refusing without what it named', async () => {
     const dataset = accounts();
     const sent: Sent[] = [];
     const deps = makeDeps({
       dataset,
       // The picklist is checked before the rules run: the rule's refusal
-      // comes once the tier is gone.
+      // comes once the tier is gone, and again without the phone it names.
       writer: targetWriter(sent, (objectApiName, row) => {
         if (objectApiName !== 'Account' || row.Name !== 'Anon One') return undefined;
         return row.Tier__c ? [picklistRefusal('Gold')] : [ruleRefusal('Phone')];
@@ -762,16 +802,15 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
 
     const report = await new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset));
 
-    expect(callsOf(sent, 'Account')).toHaveLength(2);
+    expect(callsOf(sent, 'Account')).toHaveLength(3);
     expect(report.status).toBe('completed-with-errors');
     expect(report.perObject.find((o) => o.objectApiName === 'Account')?.failed).toEqual([
       {
         objectApiName: 'Account',
         referenceId: 'Account-000001',
         errors: [
-          'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33… [Phone] — Already sent ' +
-            'again for a field a refusal named, which a load does once, it was not sent again.',
-          `Sent again without Tier__c after the first refusal: ${GOLD_REFUSED} [Tier__c]`,
+          'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33… [Phone]',
+          `Sent again without Tier__c, Phone after the first refusal: ${GOLD_REFUSED} [Tier__c]`,
         ],
       },
     ]);
@@ -1178,7 +1217,7 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
     ).toEqual({ UnitPrice: ['PricebookEntry-000001', 'PricebookEntry-000002'] });
   });
 
-  it('says the value it sent again when the target refused that one too', async () => {
+  it('writes without the field a record whose replacing value the target refused too', async () => {
     // A record type that takes none of the field's values refuses the rule's
     // value as it refused the record's own.
     const dataset = accounts();
@@ -1191,17 +1230,17 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
 
     const report = await new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset));
 
-    expect(callsOf(sent, 'Account')).toHaveLength(2);
-    expect(report.perObject.find((o) => o.objectApiName === 'Account')?.failed).toEqual([
+    expect(callsOf(sent, 'Account')).toHaveLength(3);
+    expect(callsOf(sent, 'Account').at(-1)?.[0]).not.toHaveProperty('Tier__c');
+    const account = report.perObject.find((o) => o.objectApiName === 'Account');
+    expect(account).toMatchObject({ inserted: 2, failed: [] });
+    expect(account?.writtenWithoutFields?.fields).toEqual([
       {
-        objectApiName: 'Account',
-        referenceId: 'Account-000001',
-        errors: [
-          'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Silver ' +
-            '[Tier__c] — Already sent again for a field a refusal named, which a load does once, ' +
-            'it was not sent again.',
-          `Sent again with Tier__c set to "Silver" after the first refusal: ${GOLD_REFUSED} [Tier__c]`,
-        ],
+        field: 'Tier__c',
+        refusedBy: 'restricted-picklist',
+        reason:
+          'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Silver',
+        rows: 1,
       },
     ]);
   });

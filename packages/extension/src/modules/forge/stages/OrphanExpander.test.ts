@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { REFUSALS, REFUSED_VALUES, answersInTurn, ordersOf } from '../../../test/refusesInTurn.js';
 import { OrphanExpander, type OrphanExpansionInput } from './OrphanExpander.js';
 import { IdRemapper } from '../IdRemapper.js';
 import { RecordScopeCache } from '../RecordScopeCache.js';
@@ -1780,6 +1781,49 @@ describe('OrphanExpander', () => {
           ],
         },
       ]);
+    });
+
+    it('writes a parent refused for several values, one a write, without each, whatever the order', async () => {
+      const fields = Object.keys(REFUSED_VALUES).filter((name) => name !== 'Tier__c');
+      const described: FieldInfo[] = [
+        ...PARENT_FIELDS,
+        ...fields.map((name) => ({
+          name,
+          queryable: true,
+          createable: true,
+          isReference: false,
+          type: 'string',
+          nillable: true,
+        })),
+      ];
+      for (const [name, order] of ordersOf(['list', 'address', 'sender', 'price'])) {
+        const answer = answersInTurn(
+          order.map((each) => REFUSALS[each]),
+          '001NEW',
+        );
+        const insertRecords = vi.fn<ExpanderDeps['insertRecords']>(async (_org, _object, rows) =>
+          rows.map(answer),
+        );
+        const deps = makeDeps({
+          describeFields: vi.fn<ExpanderDeps['describeFields']>().mockResolvedValue(described),
+          queryRecords: vi
+            .fn<ExpanderDeps['queryRecords']>()
+            .mockResolvedValue([{ ...PARENT_ROW, ...REFUSED_VALUES }]),
+          insertRecords,
+        });
+        const written: WrittenWithoutFields[] = [];
+        const { input } = makeInput(deps, {
+          onWrittenWithoutFields: (_object, without) => written.push(without),
+        });
+
+        await new OrphanExpander(deps).expandForNode(input);
+
+        expect(input.remapper.get(ORPHAN_ID), name).toBe('001NEW');
+        expect(
+          written[0]?.fields.map(({ field }) => field),
+          name,
+        ).toEqual(order.map((each) => REFUSALS[each].fields[0]));
+      }
     });
 
     it('sends once a parent a validation rule refused without naming a field', async () => {

@@ -21,6 +21,10 @@ const NAMES = '[\\w.]+(?:, [\\w.]+)*';
 
 /** Why the write sent the record no more while a form of what the rule reads was left. */
 export const SENT_SO_OFTEN = 'lready sent again (?<max>\\d+) times, the most a load does';
+export const SENT_FOR_RULES =
+  'lready sent again (?<forRules>\\d+) times without the fields the validation rules of the ' +
+  'target refused, the most a load does';
+/** Of the runs that sent a record again once at most, kept to be read. */
 export const SENT_ONCE_WITHOUT =
   'lready sent again for a field a refusal named, which a load does once';
 
@@ -32,7 +36,7 @@ const NOT_FOLLOWED =
 
 /** What came of the forms of what the rule reads. */
 const ENDS =
-  `(?:(?<stopped>refused for something else too|a${SENT_SO_OFTEN}|a${SENT_ONCE_WITHOUT}), ` +
+  `(?:(?<stopped>refused for something else too|a${SENT_SO_OFTEN}|a${SENT_FOR_RULES}|a${SENT_ONCE_WITHOUT}), ` +
   'it was not sent again|(?<none>none of the other forms that reach no one was taken)' +
   '(?:, and a row never goes without (?<guess>a field on a guess)' +
   `|, and the target requires (?<required>${NAMES})|, nor the row without (?<spared>${NAMES}))?)`;
@@ -61,6 +65,7 @@ export const RULE_NOTE_KEYS = [
   'common.rowNote.wroteUnreachable',
   'common.rowNote.refusedOtherwise',
   'common.rowNote.sentSoOften',
+  'common.rowNote.sentForRules',
   'common.rowNote.sentOnceWithout',
   'common.rowNote.noFormTaken',
   'common.rowNote.noFormOnAGuess',
@@ -89,8 +94,11 @@ function whichRule({ rules, shownOn }: Held): Said {
 }
 
 /** What came of the forms tried of what the rule reads. */
-function whatCameOfIt({ stopped, max, reads, guess, required, spared }: Held): Said {
+function whatCameOfIt({ stopped, max, forRules, reads, guess, required, spared }: Held): Said {
   if (max !== undefined) return say('common.rowNote.sentSoOften', { max: Number(max) });
+  if (forRules !== undefined) {
+    return say('common.rowNote.sentForRules', { max: Number(forRules) });
+  }
   if (stopped !== undefined) {
     return say(
       stopped.startsWith('refused')

@@ -9,6 +9,7 @@ import {
   writtenWithoutFieldsNote,
   type WriteNodeInput,
 } from './BatchWriter.js';
+import { REFUSALS, REFUSED_VALUES, answersInTurn, ordersOf } from '../../../test/refusesInTurn.js';
 import type { ForgeBatchStrategy, ResolvedBatchStrategy } from '../ForgeBatchStrategy.js';
 import { IdRemapper } from '../IdRemapper.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
@@ -2424,7 +2425,41 @@ describe('BatchWriter — a row a validation rule refused on fields it named', (
     });
   });
 
-  it('sends a row no fifth time: three rounds without fields at most, each refusal said', async () => {
+  it('writes a row refused for four values, one a round, without each, whatever the order', async () => {
+    for (const [name, order] of ordersOf(['list', 'address', 'sender', 'price'])) {
+      const answer = answersInTurn(order.map((each) => REFUSALS[each]));
+      const insertRecords = vi.fn<InsertImpl>(async (_org, _object, rows) => rows.map(answer));
+
+      const result = await new BatchWriter({ insertRecords }).writeNode(
+        contacts([{ Id: '003OLD1', LastName: 'Doe', ...REFUSED_VALUES }]),
+      );
+
+      expect(insertRecords.mock.calls.at(-1)?.[2], name).toEqual([{ LastName: 'Doe' }]);
+      expect(result, name).toMatchObject({ successCount: 1, failureCount: 0 });
+      expect(
+        result.writtenWithoutFields?.fields.map(({ field }) => field),
+        name,
+      ).toEqual(order.map((each) => REFUSALS[each].fields[0]));
+    }
+  });
+
+  it('gives up on a row a list refuses for one value after another, past the most a run tries', async () => {
+    const fields = Array.from({ length: 21 }, (_, at) => `List${at}__c`);
+    const answer = answersInTurn(fields.map((field) => ({ ...REFUSALS.list, fields: [field] })));
+    const insertRecords = vi.fn<InsertImpl>(async (_org, _object, rows) => rows.map(answer));
+
+    const result = await new BatchWriter({ insertRecords }).writeNode(
+      contacts([{ Id: '003OLD1', ...Object.fromEntries(fields.map((field) => [field, 'Gold'])) }]),
+    );
+
+    expect(insertRecords).toHaveBeenCalledTimes(21);
+    expect(result).toMatchObject({ successCount: 0, failureCount: 1 });
+    expect(result.errorSamples[0]?.messages.at(-1)).toBe(
+      'Not sent again: a row goes again without the fields the target refused 20 times at most.',
+    );
+  });
+
+  it('sends a row no fifth time for its rules: three rounds at most, each refusal said', async () => {
     const insertRecords = vi
       .fn<InsertImpl>()
       .mockResolvedValueOnce([byRule(['Phone'], 'Phone rule')])
@@ -2454,7 +2489,8 @@ describe('BatchWriter — a row a validation rule refused on fields it named', (
       'Sent again without Phone after the first refusal: FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone rule [Phone]',
       'Sent again without Email too after the second refusal: FIELD_CUSTOM_VALIDATION_EXCEPTION: Email rule [Email]',
       'Sent again without Title too after the third refusal: FIELD_CUSTOM_VALIDATION_EXCEPTION: Title rule [Title]',
-      'Not sent again: a row goes again without the fields the target refused 3 times at most.',
+      'Not sent again: a row goes again 3 times at most without the fields the validation rules ' +
+        'of the target refused, or its lookup filters.',
     ]);
   });
 
@@ -3489,7 +3525,7 @@ describe('BatchWriter — a row the target refused for an owner inactive there',
     ]);
   });
 
-  it('sends a row no fifth time when its owner is refused after three rounds without fields', async () => {
+  it('sends a row a fifth time without its owner, refused after three rounds for its rules', async () => {
     const byRule = (field: string): InsertResult =>
       refused({
         statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
@@ -3516,11 +3552,9 @@ describe('BatchWriter — a row the target refused for an owner inactive there',
 
     const result = await new BatchWriter({ insertRecords }).writeNode(input);
 
-    expect(insertRecords).toHaveBeenCalledTimes(4);
-    expect(result).toMatchObject({ successCount: 0, failureCount: 1 });
-    expect(result.errorSamples[0]?.messages.at(-1)).toBe(
-      'Not sent again: a row goes again without the fields the target refused 3 times at most.',
-    );
+    expect(insertRecords).toHaveBeenCalledTimes(5);
+    expect(insertRecords.mock.calls[4]?.[2]).toEqual([{ Name: 'Acme' }]);
+    expect(result).toMatchObject({ successCount: 1, failureCount: 0 });
   });
 
   it('leaves the row a failure, saying why, when a cancel comes before the call that writes it again', async () => {

@@ -93,6 +93,7 @@ import {
   type FieldToLeaveOut,
   type WrittenWithoutFields,
 } from '../../../core/common/refusedFields.js';
+import { isOfAValue, kindSpent, type KindSpent } from '../../../core/common/valuesInTurn.js';
 import { whatTheWriteLeft, type ThrownWrite } from '../../../core/common/thrownWrite.js';
 import type { BulkApiManager } from '../../../core/engine/BulkApiManager.js';
 import { buildBulkCsv } from '../../../core/engine/bulkCsv.js';
@@ -237,14 +238,6 @@ export const WRITE_API_MAX_BATCH: Readonly<Record<ResolvedBatchStrategy['api'], 
  * transaction held the lock past the ten seconds the platform waits for one.
  */
 const RESENDS_OF_A_LOCKED_ROW = 3;
-
-/**
- * Rounds a row goes again without the fields the target refused it on: a
- * refusal on another field, once the first are left out, gets a round of its
- * own — a contact refused for its phone by one rule, then for its title by
- * another.
- */
-const ROUNDS_WITHOUT_FIELDS = 3;
 
 /** Wait `ms` milliseconds. */
 function sleep(ms: number): Promise<void> {
@@ -1082,6 +1075,15 @@ function sentAgainNote(
   firstRefusal: readonly string[],
 ): string {
   return `Sent again without ${fieldList(leftOut)} after the first refusal: ${firstRefusal.join('; ')}`;
+}
+
+/** Why a row whose refusal names fields it could go without goes no further. */
+export function notSentAgainNote(spent: KindSpent): string {
+  return isOfAValue(spent)
+    ? `Not sent again: a row goes again without the fields the target refused ${spent.times} ` +
+        'times at most.'
+    : `Not sent again: a row goes again ${spent.times} times at most without the fields the ` +
+        'validation rules of the target refused, or its lookup filters.';
 }
 
 /** Which refusal of a row each of its rounds answered: one per round. */
@@ -2901,9 +2903,14 @@ export class BatchWriter {
     const leftOut = refused
       ? step?.leftOut
       : fieldsToLeaveOut(result, payload, write.upsertField, mayBeEmpty, { inactiveOwner });
-    const roundsLeft =
-      row.refusals.filter((refusal) => refusal.formed === undefined).length < ROUNDS_WITHOUT_FIELDS;
-    if (leftOut && roundsLeft) {
+    // The target names one refusal at a time: each kind has rounds of its own.
+    const spent =
+      leftOut &&
+      kindSpent(
+        leftOut,
+        row.refusals.flatMap((refusal) => (refusal.formed === undefined ? [refusal.leftOut] : [])),
+      );
+    if (leftOut && !spent) {
       const leaving = new Set(leftOut.map(({ field }) => field));
       lockAnswer('goes-on');
       write.refusedOnTheirFields.push({
@@ -2990,12 +2997,7 @@ export class BatchWriter {
                 'the write needed.',
             ]
           : []),
-        ...(leftOut && !roundsLeft
-          ? [
-              `Not sent again: a row goes again without the fields the target refused ` +
-                `${ROUNDS_WITHOUT_FIELDS} times at most.`,
-            ]
-          : []),
+        ...(spent ? [notSentAgainNote(spent)] : []),
         ...this.onNoFieldNote(
           result,
           refused && readByItsWordsNote(refused, { tried: formsTried, rules }),

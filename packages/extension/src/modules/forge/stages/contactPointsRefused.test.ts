@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { UnreachableField } from './contactPointForms.js';
-import { contactPointsRefused } from './contactPointsRefused.js';
+import { refusedForAValue, valuesRefused } from './contactPointsRefused.js';
 
 /** The one field the write made unreachable. */
 const fieldOf = (field: string): UnreachableField | undefined =>
   field.toLowerCase() === 'email' ? { kind: 'email', maxLength: 80 } : undefined;
 
-describe('contactPointsRefused — a write that leaves out nothing but contact points', () => {
+describe('valuesRefused — a write that leaves out nothing but what the target does not take', () => {
   const refused = (statusCode: string, ...fields: string[]) => [
     { statusCode, message: 'as the org says it', fields },
   ];
@@ -16,7 +16,7 @@ describe('contactPointsRefused — a write that leaves out nothing but contact p
   it('leaves out an address the target takes for none, made unreachable or kept as read', () => {
     for (const of of [fieldOf, keeps]) {
       expect(
-        contactPointsRefused(refused('INVALID_EMAIL_ADDRESS', 'Email'), row, { fieldOf: of }),
+        valuesRefused(refused('INVALID_EMAIL_ADDRESS', 'Email'), row, { fieldOf: of }),
       ).toMatchObject([{ field: 'Email', refusedBy: 'invalid-email' }]);
     }
   });
@@ -25,23 +25,49 @@ describe('contactPointsRefused — a write that leaves out nothing but contact p
     const details = refused('INVALID_EMAIL_ADDRESS', 'Email');
 
     expect(
-      contactPointsRefused(details, row, { fieldOf: keeps, required: new Set(['email']) }),
+      valuesRefused(details, row, { fieldOf: keeps, required: new Set(['email']) }),
     ).toBeUndefined();
-    expect(contactPointsRefused(details, row, { fieldOf: keeps, keep: 'Email' })).toBeUndefined();
+    expect(valuesRefused(details, row, { fieldOf: keeps, keep: 'Email' })).toBeUndefined();
+  });
+
+  it('leaves out the value a restricted picklist refuses, beside such an address or alone, but in a field required', () => {
+    const list = refused('INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST', 'Badge__c');
+    const both = [...refused('INVALID_EMAIL_ADDRESS', 'Email'), ...list];
+
+    expect(valuesRefused(list, row, { fieldOf })).toMatchObject([
+      { field: 'Badge__c', refusedBy: 'restricted-picklist' },
+    ]);
+    expect(valuesRefused(both, row, { fieldOf: keeps })?.map(({ field }) => field)).toEqual([
+      'Email',
+      'Badge__c',
+    ]);
+    for (const over of [{ required: new Set(['badge__c']) }, { keep: 'Badge__c' }]) {
+      expect(valuesRefused(list, row, { fieldOf, ...over })).toBeUndefined();
+    }
   });
 
   it('leaves out for a validation rule those made unreachable alone, and nothing for another refusal', () => {
     const rule = refused('FIELD_CUSTOM_VALIDATION_EXCEPTION', 'Email');
 
-    expect(contactPointsRefused(rule, row, { fieldOf })).toMatchObject([{ field: 'Email' }]);
-    expect(contactPointsRefused(rule, row, { fieldOf: keeps })).toBeUndefined();
+    expect(valuesRefused(rule, row, { fieldOf })).toMatchObject([{ field: 'Email' }]);
+    expect(valuesRefused(rule, row, { fieldOf: keeps })).toBeUndefined();
     for (const other of [
       refused('FIELD_CUSTOM_VALIDATION_EXCEPTION', 'Badge__c'),
-      refused('INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST', 'Badge__c'),
       [...refused('INVALID_EMAIL_ADDRESS', 'Email'), ...refused('REQUIRED_FIELD_MISSING', 'Name')],
       undefined,
     ]) {
-      expect(contactPointsRefused(other, row, { fieldOf })).toBeUndefined();
+      expect(valuesRefused(other, row, { fieldOf })).toBeUndefined();
     }
+  });
+});
+
+describe('refusedForAValue', () => {
+  it('knows an address taken for none and a value a list does not hold, and nothing else', () => {
+    const of = (statusCode: string) => [{ statusCode, message: '', fields: [] }];
+
+    expect(refusedForAValue(of('INVALID_EMAIL_ADDRESS'))).toBe(true);
+    expect(refusedForAValue(of('INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST'))).toBe(true);
+    expect(refusedForAValue(of('FIELD_CUSTOM_VALIDATION_EXCEPTION'))).toBe(false);
+    expect(refusedForAValue(undefined)).toBe(false);
   });
 });

@@ -15,16 +15,16 @@
  * Never without a field the run settled: the lookup a relation filled, a
  * reference rule's, the record type the run chose — written without it, the
  * row would stand alone or as another kind of record. The target names one
- * refusal at a time, so a row goes again at most twice without fields, each
- * time without the fields its last refusal named; a row refused again keeps
- * the target's last word on it.
+ * refusal at a time, so a row goes again for each in turn, each time without
+ * the fields its last refusal named, each kind of refusal counted apart
+ * (`valuesInTurn.ts`); a row refused again keeps the target's last word on it.
  *
  * Before an address or a number the seed drew goes, a validation rule
  * refusing it has the row sent again with its next form, as unreachable
  * (`contactPointForms`): an address under `.test`, a number in up to three
  * other layouts of the same fictional one. Run into that client sandbox
  * again, the seeded contacts went in without their phone, which the rule took
- * as `+33 (0)6 39 98 …`. A form tried is no time without fields: the row goes
+ * as `+33 (0)6 39 98 …`. A form tried counts for none of these: the row goes
  * without the field once every form is refused. A rule that shows its error at
  * the top of the page names no field: the row goes again so on those its
  * formula reads (`refusingRules.ts`).
@@ -39,8 +39,8 @@ import {
   type FieldToLeaveOut,
   type WrittenWithoutFields,
 } from '../../core/common/refusedFields.js';
+import { kindSpent } from '../../core/common/valuesInTurn.js';
 import {
-  PHONE_FORMS,
   drawnContactPointOf,
   formsOutcome,
   type FormsTried,
@@ -54,9 +54,6 @@ import {
   type RefusedRow,
 } from '../forge/stages/refusingRules.js';
 import type { InsertResult, InsertedRow } from './SeedOrchestrator.js';
-
-/** How many times a refused row is sent again without fields, at most. */
-const MAX_PASSES = 2;
 
 /** Of one field, the rows written under another form of what the seed drew, and without it. */
 export type DrawnFormsOutcome = Omit<ForgeContactPointRefusal, 'objectApiName'>;
@@ -138,10 +135,10 @@ export async function sendRefusedRowsAgain(
   }
   const rows: InsertedRow[] = [...answered];
   const current = [...records];
-  const leftOut = records.map((): FieldToLeaveOut[] => []);
-  /** Per row, the other forms of what the seed drew sent, and the times it went without fields. */
+  /** Per row, the fields each time sent again went without. */
+  const leftOut = records.map((): FieldToLeaveOut[][] => []);
+  /** Per row, the other forms of what the seed drew sent. */
   const formsTried = records.map((): FormsTried => new Map());
-  const timesWithout = records.map(() => 0);
   let required: ReadonlySet<string> | undefined;
   /** What a field of a row holds that the seed drew unreachable, as the row was first sent. */
   const drawnIn =
@@ -165,7 +162,7 @@ export async function sendRefusedRowsAgain(
   let cancelled = false;
   let stoppedBecause: string | undefined;
 
-  for (let pass = 0; pass < MAX_PASSES + PHONE_FORMS && !stopped(); pass++) {
+  while (!stopped()) {
     const at: number[] = [];
     const again: Record<string, unknown>[] = [];
     const named: FieldToLeaveOut[][] = [];
@@ -192,10 +189,10 @@ export async function sendRefusedRowsAgain(
         }
         return;
       }
-      if (Object.keys(step.forms).length === 0) {
-        if (timesWithout[index] >= MAX_PASSES) return;
-        timesWithout[index]++;
-      }
+      // What the seed drew goes as long as it has a form left.
+      const others = (left: readonly FieldToLeaveOut[]): FieldToLeaveOut[] =>
+        left.filter(({ field }) => drawnIn(index)(field) === undefined);
+      if (kindSpent(others(step.leftOut), leftOut[index].map(others))) return;
       at.push(index);
       again.push({ ...without(current[index], step.leftOut), ...step.forms });
       named.push(step.leftOut);
@@ -226,32 +223,31 @@ export async function sendRefusedRowsAgain(
       const index = at[position];
       rows[index] = row;
       current[index] = again[position];
-      leftOut[index].push(...named[position]);
+      leftOut[index].push(named[position]);
     });
     if (second.stopped) {
       cancelled = true;
       stoppedBecause = second.stoppedBecause;
       break;
     }
+    // One the insert said nothing of would go again for the same refusal.
+    if (back.length < at.length) break;
   }
 
   let written: WrittenWithoutFields | undefined;
   const forms = new Map<string, DrawnFormsOutcome>();
   rows.forEach((row, index) => {
     if (!row.id) return;
-    for (const { field, kind, how } of formsOutcome(
-      formsTried[index],
-      leftOut[index],
-      drawnIn(index),
-    )) {
+    const left = leftOut[index].flat();
+    for (const { field, kind, how } of formsOutcome(formsTried[index], left, drawnIn(index))) {
       const known = forms.get(field) ?? { field, kind, otherForm: 0, withoutField: 0 };
       known[how] += 1;
       forms.set(field, known);
     }
-    if (leftOut[index].length === 0) return;
+    if (left.length === 0) return;
     written = addWrittenWithoutFields(written, {
       rows: 1,
-      fields: leftOut[index].map((field) => ({ ...field, rows: 1 })),
+      fields: left.map((field) => ({ ...field, rows: 1 })),
     });
   });
   return {

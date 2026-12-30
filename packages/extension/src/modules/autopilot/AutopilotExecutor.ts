@@ -52,14 +52,13 @@ import {
   unreachableFieldsOf,
 } from '../forge/stages/ContactPointNeutralizer.js';
 import {
-  PHONE_FORMS,
   formsOutcome,
   requiredFieldsOf,
   type FormOutcome,
   type FormsTried,
   type UnreachableField,
 } from '../forge/stages/contactPointForms.js';
-import { contactPointsRefused, refusedForAnAddress } from '../forge/stages/contactPointsRefused.js';
+import { refusedForAValue, valuesRefused } from '../forge/stages/contactPointsRefused.js';
 import {
   RefusingRules,
   goesAgainWith,
@@ -72,6 +71,7 @@ import {
   type FieldToLeaveOut,
   type WrittenWithoutFields,
 } from '../../core/common/refusedFields.js';
+import { kindSpent } from '../../core/common/valuesInTurn.js';
 import type { FieldInfo, ForgeWriteGateAnswer } from '../forge/ForgeExecutor.js';
 import {
   ContactsCreated,
@@ -1092,6 +1092,11 @@ interface ObjectState {
   directRelations?: DirectRelationsSaid;
   /** See `ObjectOutcome.linkedWithout`. */
   linkedWithout?: LinkedWithoutField[];
+}
+
+/** Whether a restricted picklist refused the value of a field. */
+function isOfAList({ refusedBy }: FieldToLeaveOut): boolean {
+  return refusedBy === 'restricted-picklist';
 }
 
 /**
@@ -3491,19 +3496,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     const { outcomes, refused } = await this.sendFormsAgain(
       objectApiName,
       payload,
-      await this.picklists.sendWithoutRefused(
-        objectApiName,
-        payload,
-        await this.insertSendingLocksAgain(objectApiName, payload, state),
-        async (records) =>
-          untilTheStop(
-            await refusedWhenItThrows(
-              (name, again) => this.insertInCalls(name, again, state),
-              objectApiName,
-              records,
-            ),
-          ),
-      ),
+      await this.insertSendingLocksAgain(objectApiName, payload, state),
       state,
     );
 
@@ -3770,9 +3763,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * one (`contactPointForms`) — and, once every form of a field is refused,
    * without it, unless the target requires it. One refused for an address the
    * target takes for none goes again without it, whether the run made it
-   * unreachable or kept it as read. One outcome per record, in order, a record
-   * sent again holding its last; and what each record written went in with, by
-   * the record.
+   * unreachable or kept it as read, and one refused for the value of a list
+   * without that value: the target names one refusal at a time, and each is
+   * answered in its turn, whatever came before (`valuesInTurn.ts`). One outcome
+   * per record, in order, a record sent again holding its last; and what each
+   * record written went in with, by the record.
    *
    * Run into a client sandbox, its rules refused the address under `.invalid`
    * and the fictional phone, and the contact was not written: a run sends no
@@ -3794,9 +3789,12 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   }> {
     const refused = new Map<Record<string, unknown>, readonly FormOutcome[]>();
     if (outcomes.every((outcome) => outcome?.success !== false)) return { outcomes, refused };
-    // Kept as read, nothing but an address the target takes for none is left out.
-    if (!this.contactPoints && !outcomes.some((o) => o && refusedForAnAddress(o.errorDetails))) {
-      return { outcomes, refused };
+    // Kept as read, nothing but a value the target takes in no record is left out.
+    if (!this.contactPoints && !outcomes.some((o) => o && refusedForAValue(o.errorDetails))) {
+      return {
+        outcomes: await this.picklists.saidOfTheRefused(objectApiName, payload, outcomes),
+        refused,
+      };
     }
     const fields = await this.deps.describeFields?.(objectApiName).catch(() => undefined);
     const unreachable =
@@ -3806,7 +3804,9 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     const rules = this.refusingRules;
     const merged = [...outcomes];
     const tried = payload.map((): FormsTried => new Map());
-    const leftOut = payload.map((): FieldToLeaveOut[] => []);
+    const leftOut = payload.map((): FieldToLeaveOut[][] => []);
+    /** One whose forms, not its times sent again, say when to stop. */
+    const isOther = ({ field }: FieldToLeaveOut): boolean => fieldOf(field) === undefined;
     const byItsWords = payload.map((): string | undefined => undefined);
     const asRefused = (outcome: SaveOutcome, record: Record<string, unknown>): RefusedRow => ({
       objectApiName,
@@ -3815,8 +3815,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       fieldOf,
       contactPointsOnly: true,
     });
-    for (let pass = 0; pass <= PHONE_FORMS && !this.stopped(); pass++) {
+    // Each write gives a record another form of a field, or takes a field off it.
+    while (!this.stopped()) {
       const at: number[] = [];
+      const ofLists: FieldToLeaveOut[][] = [];
       await rules.load(
         payload.flatMap((record, index) => {
           const outcome = merged[index];
@@ -3829,20 +3831,26 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         const refusedRow = asRefused(outcome, record);
         const step = goesAgainWith(refusedRow, {
           named: (details) =>
-            contactPointsRefused(details, record, { fieldOf, ...(required ? { required } : {}) }),
+            valuesRefused(details, record, { fieldOf, ...(required ? { required } : {}) }),
           tried: tried[index],
           rules,
         });
         byItsWords[index] = step
           ? undefined
           : readByItsWordsNote(refusedRow, { tried: tried[index], rules });
-        if (!step) return;
-        for (const { field } of step.leftOut) delete record[field];
+        const before = leftOut[index].map((left) => left.filter(isOther));
+        if (!step || kindSpent(step.leftOut.filter(isOther), before)) return;
+        const lists = step.leftOut.filter(isOfAList);
+        for (const left of step.leftOut) if (!isOfAList(left)) delete record[left.field];
         Object.assign(record, step.forms);
-        leftOut[index].push(...step.leftOut);
+        leftOut[index].push(step.leftOut);
+        ofLists.push(lists);
         at.push(index);
       });
       if (at.length === 0) break;
+      for (const [position, index] of at.entries()) {
+        await this.picklists.leaveOutRefused(objectApiName, payload[index], ofLists[position]);
+      }
       const answers = await refusedWhenItThrows(
         (name, records) => this.insertInCalls(name, records, state),
         objectApiName,
@@ -3860,16 +3868,21 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       if (outcome && byItsWords[index] !== undefined) {
         merged[index] = { ...outcome, errors: saidAfter(outcome.errors, byItsWords[index]) };
       }
-      if (!outcome?.success || (tried[index].size === 0 && leftOut[index].length === 0)) return;
-      refused.set(payload[index], formsOutcome(tried[index], leftOut[index], fieldOf));
-      const asRead = leftOut[index].filter(({ field }) => fieldOf(field) === undefined);
+      // Those of a list are said with the picklist values the run changed.
+      const left = leftOut[index].flat().filter((field) => !isOfAList(field));
+      if (!outcome?.success || (tried[index].size === 0 && left.length === 0)) return;
+      refused.set(payload[index], formsOutcome(tried[index], left, fieldOf));
+      const asRead = left.filter(isOther);
       if (asRead.length === 0) return;
       state.writtenWithoutFields = addWrittenWithoutFields(state.writtenWithoutFields, {
         rows: 1,
         fields: asRead.map((field) => ({ ...field, rows: 1 })),
       });
     });
-    return { outcomes: merged, refused };
+    return {
+      outcomes: await this.picklists.saidOfTheRefused(objectApiName, payload, merged),
+      refused,
+    };
   }
 
   /**

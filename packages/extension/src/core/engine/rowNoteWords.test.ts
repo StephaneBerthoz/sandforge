@@ -84,9 +84,16 @@ const LINES: readonly Line[] = [
   ],
   [
     WRITER,
-    '`Not sent again: a row goes again without the fields the target refused ` +',
+    '`Not sent again: a row goes again without the fields the target refused ${spent.times} ` +',
     'Not sent again: a row goes again without the fields the target refused 7 times at most.',
     'notAgain',
+  ],
+  [
+    WRITER,
+    "'validation rules of the target refused, or its lookup filters.'",
+    'Not sent again: a row goes again 3 times at most without the fields the validation rules ' +
+      'of the target refused, or its lookup filters.',
+    'notAgainForRules',
   ],
   [
     WRITER,
@@ -304,6 +311,21 @@ const BY_RULE: ReadonlyArray<
     ],
   ],
   [
+    'one shown on another field, sent as often as a load sends for the rules',
+    {
+      row: rowOf({ details: [refusal('Level__c')] as never }),
+      rule: { names: ['A'], reads: ['Email'] },
+      why:
+        'already sent again 3 times without the fields the validation rules of the target ' +
+        'refused, the most a load does',
+    },
+    [
+      ['refusedByRuleOn', { rules: 'A', shownOn: 'Level__c' }],
+      ['ruleReads', { fields: 'Email' }],
+      ['sentForRules', { max: 3 }],
+    ],
+  ],
+  [
     'one shown on another field, whose formula reads a field not followed',
     {
       row: rowOf({ details: [refusal('Level__c')] as never }),
@@ -476,37 +498,43 @@ describe('what a run writes under a row the target refused, as the panel is told
   it('recognizes why a frozen load sent a record no more', async () => {
     const outcome = { success: false, errors: [WHY] };
     const record = { referenceId: 'r', payload: { Name: 'A' }, outcome };
+    /** What it says once it went again `times` times for what `refusedBy` says, and is refused so again. */
     const stopped = async (
-      input: Partial<Parameters<typeof recordsSentAgain>[1]>,
-      sent?: object,
+      statusCode: string,
+      refusedBy: 'restricted-picklist' | 'validation-rule',
+      times: number,
     ): Promise<string> => {
-      const { failed } = await recordsSentAgain([{ ...record, ...sent } as never], {
+      const again = {
+        ...record,
+        outcome: {
+          ...outcome,
+          errorDetails: [{ statusCode, message: 'bad value', fields: ['Tier__c'] }],
+        },
+        payload: { Tier__c: 'Gold' },
+        sent: {
+          fields: [],
+          firstErrors: [WHY],
+          tried: new Map(),
+          othersLeft: Array.from({ length: times }, () => [{ refusedBy }]),
+        },
+      };
+      const { failed } = await recordsSentAgain([again as never], {
         objectApiName: 'Contact',
         rules: RULES({}),
         fields: async () => [],
         picklistRuleFor: () => ({ action: 'keep' }) as never,
-        ...input,
       });
       return failed[0]?.errors[0] ?? '';
     };
-    expect(rowNoteWords(await stopped({ spent: true }))).toEqual({
+    const after = { text: WHY, joint: ' — ' };
+    expect(rowNoteWords(await stopped(PICKLIST, 'restricted-picklist', 20))).toEqual({
       key: 'common.rowNote.sentSoOften',
-      params: { max: expect.any(Number) },
-      after: { text: WHY, joint: ' — ' },
+      params: { max: 20 },
+      after,
     });
-    const named = {
-      outcome: {
-        ...outcome,
-        errorDetails: [{ statusCode: PICKLIST, message: 'bad value', fields: ['Tier__c'] }],
-      },
-      payload: { Tier__c: 'Gold' },
-      sent: { fields: [], firstErrors: [WHY], tried: new Map(), formed: false, othersLeft: true },
-    };
-    expect(rowNoteWords(await stopped({}, named))).toEqual({
-      key: 'common.rowNote.sentOnceWithout',
-      params: {},
-      after: { text: WHY, joint: ' — ' },
-    });
+    expect(
+      rowNoteWords(await stopped('FIELD_CUSTOM_VALIDATION_EXCEPTION', 'validation-rule', 3)),
+    ).toEqual({ key: 'common.rowNote.sentForRules', params: { max: 3 }, after });
   });
 
   it.each(BY_RULE)('recognizes what a rule read by its words left: %s', (_, said, keys) => {
@@ -541,6 +569,8 @@ describe('what a run writes under a row the target refused, as the panel is told
       ...FROZEN.map(([key]) => key),
       ...BY_RULE.flatMap(([, , parts]) => parts.map(([key]) => key)),
       'sentSoOften',
+      'sentForRules',
+      // Of the runs recorded when a load sent a record again once.
       'sentOnceWithout',
     ].map((key) => `common.rowNote.${key}`);
     expect(rowNoteKeys()).toEqual([...new Set(written)].sort());

@@ -1,6 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { WriteCancelledError } from '../sync/WriteCancelledError.js';
+import {
+  REFUSALS,
+  VALUES_REFUSED_FOR_THEMSELVES,
+  answersInTurn,
+  ordersOf,
+} from '../../test/refusesInTurn.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import { CSV_CONTACT_POINTS_UNREAD, readCsvContactPoints } from './csvContactPoints.js';
 
@@ -302,18 +308,12 @@ describe('sendAgain', () => {
       { LastName: 'Poe', Email: 'joe@acme.com' },
     ];
     points.neutralize(rows);
-    const picklist: OperationOutcome = {
+    const tooLong: OperationOutcome = {
       success: false,
-      errors: ['INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value'],
-      errorDetails: [
-        {
-          statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
-          message: 'bad value',
-          fields: ['Email'],
-        },
-      ],
+      errors: ['STRING_TOO_LONG: too long'],
+      errorDetails: [{ statusCode: 'STRING_TOO_LONG', message: 'too long', fields: ['Email'] }],
     };
-    const first = [refusedOn('LastName'), refusedOn('Email', 'LastName'), picklist];
+    const first = [refusedOn('LastName'), refusedOn('Email', 'LastName'), tooLong];
     const send = vi.fn();
 
     const sent = await points.sendAgain(send, rows, first);
@@ -331,6 +331,60 @@ describe('sendAgain', () => {
 
     expect(send).not.toHaveBeenCalled();
     expect(sent).toEqual({ outcomes: first, cancelled: false });
+  });
+
+  describe('a row the target refuses for several values, one a write', () => {
+    const row = { LastName: 'Doe', ...VALUES_REFUSED_FOR_THEMSELVES };
+
+    it.each(ordersOf(['list', 'address', 'sender']))(
+      'goes in without each, named, refused for its %s',
+      async (_, order) => {
+        const answer = answersInTurn(order.map((each) => REFUSALS[each]));
+        const points = await contactPoints({ keep: true }).read;
+        const send = vi.fn(async (again: Record<string, unknown>[]) => again.map(answer));
+
+        const sent = await points.sendAgain(send, [row], [answer(row)]);
+
+        expect(send.mock.calls.map(([again]) => again).at(-1)).toEqual([{ LastName: 'Doe' }]);
+        expect(send).toHaveBeenCalledTimes(3);
+        expect(sent.outcomes).toMatchObject([{ success: true }]);
+        expect(sent.written).toMatchObject({
+          rows: 1,
+          fields: order.map((each) => ({ field: REFUSALS[each].fields[0], rows: 1 })),
+        });
+      },
+    );
+
+    it('stays refused for one the target requires, or the import matches by', async () => {
+      const answer = answersInTurn([REFUSALS.address, REFUSALS.list]);
+      const required = await contactPoints({
+        keep: true,
+        fields: [{ name: 'Tier__c', createable: true, type: 'picklist', nillable: false }],
+      }).read;
+      const matched = await contactPoints({ keep: true, matchField: 'Tier__c' }).read;
+
+      for (const points of [required, matched]) {
+        const send = vi.fn(async (again: Record<string, unknown>[]) => again.map(answer));
+        const sent = await points.sendAgain(send, [row], [answer(row)]);
+
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(sent.outcomes[0].errors).toEqual([
+          `${REFUSALS.list.statusCode}: ${REFUSALS.list.message}`,
+        ]);
+        expect(sent.written).toBeUndefined();
+      }
+    });
+
+    it('goes no further when a write answers nothing of it', async () => {
+      const points = await contactPoints({ keep: true }).read;
+      const send = vi.fn(async () => []);
+      const first = [answersInTurn([REFUSALS.list])(row)];
+
+      const sent = await points.sendAgain(send, [row], first);
+
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(sent).toEqual({ outcomes: first, cancelled: false });
+    });
   });
 
   describe('an import that keeps them, of a row whose address the target takes for none', () => {

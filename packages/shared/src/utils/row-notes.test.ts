@@ -59,6 +59,30 @@ describe('rowNoteWords', () => {
     });
   });
 
+  it('tells a row the lists refuse too often from one the rules do', () => {
+    expect(
+      rowNoteWords(
+        'Not sent again: a row goes again without the fields the target refused 20 times at most.',
+      ),
+    ).toEqual({ key: 'common.rowNote.notAgain', params: { max: 20 } });
+    expect(
+      rowNoteWords(
+        'Not sent again: a row goes again 3 times at most without the fields the validation ' +
+          'rules of the target refused, or its lookup filters.',
+      ),
+    ).toEqual({ key: 'common.rowNote.notAgainForRules', params: { max: 3 } });
+    expect(
+      rowNoteWords(
+        'A: b — Already sent again 3 times without the fields the validation rules of the ' +
+          'target refused, the most a load does, it was not sent again.',
+      ),
+    ).toEqual({
+      key: 'common.rowNote.sentForRules',
+      params: { max: 3 },
+      after: { text: 'A: b', joint: ' — ' },
+    });
+  });
+
   it('tells why a row did not go again, at the end of the line another text begins', () => {
     const noField =
       'A validation rule of the target, or a trigger with its code, refused the row without ' +

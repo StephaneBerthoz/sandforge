@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { sendRefusedRowsAgain } from './sendRefusedRowsAgain';
 import type { InsertResult, InsertedRow } from './SeedOrchestrator';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
+import { REFUSALS, REFUSED_VALUES, answersInTurn, ordersOf } from '../../test/refusesInTurn.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 
 const PHONE_RULE = {
@@ -120,7 +121,7 @@ describe('sendRefusedRowsAgain', () => {
     ]);
   });
 
-  it('goes again a second time for the next field the target names, never a third', async () => {
+  it('goes again a second time for the next field the target names, then no more', async () => {
     // The target names one refusal at a time: the phone first, then the mobile.
     const send = ruledTarget();
     const records = [{ LastName: 'A', Phone: '+44 20 7946 0100', MobilePhone: '+44 20 7946 0101' }];
@@ -136,6 +137,53 @@ describe('sendRefusedRowsAgain', () => {
     expect(send.mock.calls[2][0]).toEqual([{ LastName: 'A' }]);
     expect(result.successIds).toHaveLength(1);
     expect(written?.fields.map((f) => f.field)).toEqual(['Phone', 'MobilePhone']);
+  });
+
+  it('writes a row refused for four values, one a write, without each, whatever the order', async () => {
+    const row = { LastName: 'A', ...REFUSED_VALUES };
+    for (const [name, order] of ordersOf(['list', 'address', 'sender', 'price'])) {
+      const answered = answersInTurn(order.map((each) => REFUSALS[each]));
+      const send = vi.fn(async (rows: Record<string, unknown>[]) =>
+        answer(
+          rows.map((sent): InsertedRow => {
+            const { id, success, errors, errorDetails } = answered(sent);
+            return success ? { id } : { error: errors[0], errorDetails };
+          }),
+        ),
+      );
+
+      const { result, written } = await sendRefusedRowsAgain(
+        send,
+        [row],
+        await send([row]),
+        new Set(),
+      );
+
+      expect(send.mock.calls.at(-1)?.[0], name).toEqual([{ LastName: 'A' }]);
+      expect(result.successIds, name).toHaveLength(1);
+      expect(
+        written?.fields.map(({ field }) => field),
+        name,
+      ).toEqual(order.map((each) => REFUSALS[each].fields[0]));
+    }
+  });
+
+  it('gives up on a row a rule refuses for one field after another, a fourth time', async () => {
+    const fields = ['A__c', 'B__c', 'C__c', 'D__c'];
+    const row = Object.fromEntries(fields.map((field) => [field, 1]));
+    const send = vi.fn(async (rows: Record<string, unknown>[]) =>
+      answer(
+        rows.map((sent) =>
+          refused({ ...PHONE_RULE, fields: [fields.find((field) => field in sent) ?? ''] }),
+        ),
+      ),
+    );
+
+    const { result } = await sendRefusedRowsAgain(send, [row], await send([row]), new Set());
+
+    expect(send).toHaveBeenCalledTimes(4);
+    expect(send.mock.calls[3][0]).toEqual([{ D__c: 1 }]);
+    expect(result.successIds).toEqual([]);
   });
 
   it('keeps the target’s last word on a row refused a third time', async () => {

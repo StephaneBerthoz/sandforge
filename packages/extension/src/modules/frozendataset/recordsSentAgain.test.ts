@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
 import type { SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
+import { REFUSALS, REFUSED_VALUES, answersInTurn, ordersOf } from '../../test/refusesInTurn.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import {
   errorsOfTheRefused,
@@ -40,11 +41,7 @@ const refusal = (
 });
 
 /** Decide on `refused` in an org that holds one rule, which reads the address. */
-async function decide(
-  refused: RecordRefused[],
-  rule: PicklistRule = { action: 'clear' },
-  { spent = false } = {},
-) {
+async function decide(refused: RecordRefused[], rule: PicklistRule = { action: 'clear' }) {
   const org = new ValidationRulesOrg([
     { object: 'Account', name: 'Ours', message: 'Not so', formula: 'ISBLANK(Email__c)' },
   ]);
@@ -54,7 +51,6 @@ async function decide(
     rules: new RefusingRules(org.reads()),
     fields,
     picklistRuleFor: () => rule,
-    spent,
   });
   return { ...decided, fields, org };
 }
@@ -66,8 +62,8 @@ describe('recordsSentAgain', () => {
     const cleared = await decide(refused);
     expect(cleared.again[0]).toMatchObject({
       payload: { Name: 'A', Email__c: ADDRESS },
-      formed: false,
     });
+    expect(howSentAgain(cleared.again[0].fields)).toBe('without Tier__c');
     expect(cleared.again[0].payload).not.toHaveProperty('Tier__c');
     expect(cleared.fields).not.toHaveBeenCalled();
     expect(cleared.org.asked).toEqual([]);
@@ -86,7 +82,6 @@ describe('recordsSentAgain', () => {
     const [sent] = first.again;
     expect(sent).toMatchObject({
       payload: { Name: 'A', Email__c: 'user-0a1b2c3d@example.test' },
-      formed: true,
     });
     expect(howSentAgain(sent.fields)).toBe(
       'without Tier__c and with another form of Email__c that reaches no one',
@@ -114,7 +109,6 @@ describe('recordsSentAgain', () => {
 
     expect(again[0]).toMatchObject({
       payload: { Name: 'A', Email__c: 'a@acme.com.test; b@acme.com.test' },
-      formed: true,
     });
   });
 
@@ -124,11 +118,7 @@ describe('recordsSentAgain', () => {
       refusal({ Name: 'A', Badge__c: '+33639981234', Phone: '+33639981235' }, named),
     ]);
 
-    expect(again[0]).toMatchObject({
-      payload: { Name: 'A', Phone: '+33639981235' },
-      formed: false,
-    });
-    expect(again[0].payload).not.toHaveProperty('Badge__c');
+    expect(again[0].payload).toEqual({ Name: 'A', Phone: '+33639981235' });
   });
 
   describe('refused for a picklist first, then for its address', () => {
@@ -158,41 +148,110 @@ describe('recordsSentAgain', () => {
       expect(howSentAgain(third.again[0].fields)).toBe('without Tier__c, Email__c');
     });
 
-    it('goes no second time without a field that is neither, and says so', async () => {
+    it('goes again without another list the target names once the first is gone, and for both at once', async () => {
       const refusedNext = await withoutTier({ Status__c: 'Open' });
 
       const alone = await decide([refusedNext(STATUS)]);
-      expect(alone.again).toEqual([]);
-      expect(alone.failed[0].errors[0]).toBe(
-        'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Gold ' +
-          '— Already sent again for a field a refusal named, which a load does once, it was ' +
-          'not sent again.',
-      );
+      expect(alone.again[0].payload).toEqual({ Name: 'A', Email__c: ADDRESS });
+      expect(howSentAgain(alone.again[0].fields)).toBe('without Tier__c, Status__c');
 
       const both = await decide([refusedNext(STATUS, unnamed)]);
-      expect(both.again).toEqual([]);
-      expect(both.failed[0].errors[0]).toContain(
-        'Validation rule Ours of the target refused the row without naming a field. It reads ' +
-          'Email__c, which the run wrote unreachable: already sent again for a field a ' +
-          'refusal named, which a load does once, it was not sent again.',
-      );
+      expect(both.again[0].payload).toEqual({
+        Name: 'A',
+        Email__c: 'user-0a1b2c3d@example.test',
+      });
     });
+  });
 
-    it('goes no further once it went as many times as a load sends one, the rule read all the same', async () => {
-      const refusedNext = await withoutTier();
-      const last = await decide([refusedNext(unnamed)], { action: 'clear' }, { spent: true });
+  /** Send a record again as a load does until it is in, or goes no further. */
+  async function untilSettled(
+    payload: Record<string, unknown>,
+    answer: (row: Record<string, unknown>) => RecordRefused['outcome'],
+    rule?: PicklistRule,
+  ) {
+    let writes = 1;
+    let last: RecordRefused = { referenceId: 'Account-000001', payload, outcome: answer(payload) };
+    for (;;) {
+      if (last.outcome.success) return { writes, sent: last.sent, failed: [] };
+      const { again, failed } = await decide([last], rule);
+      if (again.length === 0) return { writes, sent: last.sent, failed };
+      const [sent] = again;
+      last = {
+        referenceId: 'Account-000001',
+        payload: sent.payload,
+        outcome: answer(sent.payload),
+        sent,
+      };
+      writes++;
+    }
+  }
 
-      expect(last.again).toEqual([]);
-      expect(last.failed[0].errors[0]).toContain(
-        'It reads Email__c, which the run wrote unreachable: already sent again 7 times, the ' +
-          'most a load does, it was not sent again.',
-      );
-      expect(last.failed[0].errors[0]).not.toContain('something else');
-      const named = await decide([refusedNext(STATUS)], { action: 'clear' }, { spent: true });
-      expect(named.failed[0].errors[0]).toContain(
-        'Already sent again 7 times, the most a load does, it was not sent again.',
-      );
-    });
+  it('goes in without each of four values the target refuses, one a write, whatever the order', async () => {
+    for (const [name, order] of ordersOf(['list', 'address', 'sender', 'price'])) {
+      const answer = answersInTurn(order.map((each) => REFUSALS[each]));
+      const { writes, sent } = await untilSettled({ Name: 'A', ...REFUSED_VALUES }, answer);
+
+      expect(writes, name).toBe(5);
+      expect(sent?.payload, name).toEqual({ Name: 'A' });
+      expect(
+        sent?.fields.map(({ field }) => field),
+        name,
+      ).toEqual(order.map((each) => REFUSALS[each].fields[0]));
+    }
+  });
+
+  it('goes without a value its declared rule gives once that one is refused too', async () => {
+    const { writes, sent } = await untilSettled(
+      { Name: 'A', Tier__c: 'Gold' },
+      answersInTurn([REFUSALS.list]),
+      { action: 'replace', value: 'Silver' },
+    );
+
+    expect(writes).toBe(3);
+    expect(sent?.payload).toEqual({ Name: 'A' });
+    expect(howSentAgain(sent?.fields ?? [])).toBe('without Tier__c');
+  });
+
+  it('goes no further once rules refused it three times, and says so, the address its last one reads named', async () => {
+    const fields = ['A__c', 'B__c', 'C__c', 'D__c'];
+    const byRules = answersInTurn(
+      fields.map((field) => ({ ...REFUSALS.price, message: 'Not so', fields: [field] })),
+    );
+    const row = Object.fromEntries(fields.map((field) => [field, 1]));
+
+    const { writes, failed } = await untilSettled(row, byRules);
+    expect(writes).toBe(4);
+    expect(failed[0].errors[0]).toBe(
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not so — Already sent again 3 times without the ' +
+        'fields the validation rules of the target refused, the most a load does, it was not ' +
+        'sent again.',
+    );
+
+    const gone = Array.from({ length: 3 }, () => [
+      { field: 'A__c', refusedBy: 'validation-rule' as const, reason: '' },
+    ]);
+    const payload = { D__c: 1, Email__c: ADDRESS };
+    const readsIt = ValidationRulesOrg.refusal('Not so', ['D__c']);
+    const last = await decide([
+      {
+        ...refusal(payload, readsIt),
+        sent: {
+          referenceId: 'Account-000001',
+          payload,
+          fields: [],
+          errors: [],
+          firstErrors: ['first'],
+          tried: new Map([['Email__c', { first: ADDRESS, tried: 9 }]]),
+          othersLeft: gone,
+        },
+      },
+    ]);
+    expect(last.again).toEqual([]);
+    expect(last.failed[0].errors[0]).toContain(
+      'none of the other forms that reach no one was taken. Already sent again 3 times without ' +
+        'the fields the validation rules of the target refused, the most a load does, it was ' +
+        'not sent again.',
+    );
   });
 
   it("leaves refused a record for any other error, its words the target's own", async () => {

@@ -107,41 +107,31 @@ describe('AutopilotPicklists', () => {
     expect(records).toEqual([{ Level__c: 'Old' }]);
   });
 
-  it('sends a refused record again without each field named, one refusal after the other', async () => {
-    const picklists = over(level(), level({ name: 'Kind__c' }), level({ name: 'Must__c' }));
-    const records = [{ Level__c: 'High', Kind__c: 'High', Must__c: 'High' }];
-    const sent: unknown[] = [];
+  it('leaves out of a record what a list refused though the describe holds it, and counts it once written', async () => {
+    const picklists = over(level(), level({ name: 'Kind__c' }));
+    const record = { Level__c: 'High', Kind__c: 'High' };
+    const named = (field: string) => [
+      { field, refusedBy: 'restricted-picklist' as const, reason: 'bad value' },
+    ];
 
-    const [answer] = await picklists.sendWithoutRefused(
-      'Case',
-      records,
-      [refusal('Level__c')],
-      async ([record]) => {
-        sent.push({ ...record });
-        return ['Kind__c' in record ? refusal('Kind__c') : { success: true }];
-      },
-    );
+    await picklists.leaveOutRefused('Case', record, named('Level__c'));
+    await picklists.leaveOutRefused('Case', record, named('Kind__c'));
+    expect(record).toEqual({});
+    expect(picklists.list()).toEqual([]);
 
-    expect(answer.success).toBe(true);
-    expect(sent).toEqual([{ Kind__c: 'High', Must__c: 'High' }, { Must__c: 'High' }]);
+    picklists.wrote('Case', record);
+    expect(picklists.list()).toMatchObject([
+      { objectApiName: 'Case', field: 'Level__c' },
+      { objectApiName: 'Case', field: 'Kind__c' },
+    ]);
   });
 
-  it('sends nothing again of a record refused on a required field, or for another reason, and none a stop kept', async () => {
-    const picklists = over(level({ nillable: false }), level({ name: 'Kind__c' }));
-    const other = {
-      success: false,
-      errorDetails: [{ statusCode: 'STRING_TOO_LONG', message: 'too long', fields: ['Name'] }],
-    };
-    const send = vi.fn(async () => [undefined]);
+  it('leaves the answers of the records it changed nothing of as they came', async () => {
+    const picklists = over(level());
+    const answers = [refusal('Level__c'), { success: true }];
 
-    const answers = await picklists.sendWithoutRefused(
-      'Case',
-      [{ Level__c: 'High' }, { Name: 'x' }, { Kind__c: 'High' }],
-      [refusal('Level__c'), other, refusal('Kind__c')],
-      send,
-    );
-
-    expect(send).toHaveBeenCalledOnce();
-    expect(answers).toEqual([refusal('Level__c'), other, refusal('Kind__c')]);
+    expect(
+      await picklists.saidOfTheRefused('Case', [{ Level__c: 'High' }, { Name: 'x' }], answers),
+    ).toEqual(answers);
   });
 });

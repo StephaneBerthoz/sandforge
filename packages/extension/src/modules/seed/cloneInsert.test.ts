@@ -3,6 +3,12 @@ import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import type { RefusalReads } from '../forge/stages/refusalReads.js';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
+import {
+  REFUSALS,
+  VALUES_REFUSED_FOR_THEMSELVES,
+  answersInTurn,
+  ordersOf,
+} from '../../test/refusesInTurn.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import type { WriterCalls } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
@@ -330,6 +336,45 @@ describe('insertCopies — a value a restricted picklist of the target refuses',
         { field: 'Email', refusedBy: 'invalid-email', rows: 1 },
       ],
     });
+  });
+
+  it.each(ordersOf(['list', 'address', 'sender']))(
+    'writes a record refused for its %s, each named, whatever the order',
+    async (_, order) => {
+      const answer = answersInTurn(order.map((each) => REFUSALS[each]));
+      const run = await copy(
+        [{ LastName: 'Doe', ...VALUES_REFUSED_FOR_THEMSELVES }],
+        (sent) => sent.map(answer),
+        undefined,
+        true,
+      );
+
+      expect(run.calls).toHaveLength(4);
+      expect(run.calls[3]).toEqual([{ LastName: 'Doe' }]);
+      expect(run.outcomes).toMatchObject([{ success: true }]);
+      expect(run.writtenWithoutFields).toMatchObject({
+        rows: 1,
+        fields: order.map((each) => ({ field: REFUSALS[each].fields[0], rows: 1 })),
+      });
+    },
+  );
+
+  it('writes a record a rule refuses for its address first, then a list for its value', async () => {
+    const run = await copy([{ LastName: 'Doe', Email: 'jane@acme.com', Tier__c: 'Gold' }], (sent) =>
+      sent.map((row) =>
+        String(row['Email']).endsWith('.invalid')
+          ? refusedOn('Email')
+          : answersInTurn([REFUSALS.list])(row),
+      ),
+    );
+
+    expect(run.calls.slice(1)).toEqual([
+      [{ LastName: 'Doe', Email: 'jane@acme.com.test', Tier__c: 'Gold' }],
+      [{ LastName: 'Doe', Email: 'jane@acme.com.test' }],
+    ]);
+    expect(run.outcomes).toMatchObject([{ success: true }]);
+    expect(run.writtenWithoutFields).toMatchObject({ rows: 1, fields: [{ field: 'Tier__c' }] });
+    expect(run.report?.refusedForms).toMatchObject([{ field: 'Email', otherForm: 1 }]);
   });
 
   it('leaves refused a record the target takes no other way, and says nothing went without', async () => {

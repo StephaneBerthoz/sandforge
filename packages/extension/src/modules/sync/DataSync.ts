@@ -26,6 +26,7 @@ import {
   type FieldToLeaveOut,
   type WrittenWithoutFields,
 } from '../../core/common/refusedFields.js';
+import { kindSpent } from '../../core/common/valuesInTurn.js';
 import { lookupsAmong } from '../../core/common/ruleMatchedFields.js';
 import {
   addressedBy,
@@ -59,7 +60,6 @@ import {
   type ContactPointNeutralizer,
 } from '../forge/stages/ContactPointNeutralizer.js';
 import {
-  PHONE_FORMS,
   formsOutcome,
   type FormsTried,
   type UnreachableField,
@@ -1470,11 +1470,10 @@ export class DataSync {
     /** Per row, the lookups and the named fields it went without. */
     const lookupsLeft = records.map((_, index) => [...(leftBefore.get(index)?.fields ?? [])]);
     const fieldsLeft = records.map(() => [] as FieldToLeaveOut[]);
-    /** Per row, the other forms of its unreachable fields sent, and whether the last send gave one. */
+    /** Per row, the other forms of its unreachable fields sent. */
     const formsTried = records.map((): FormsTried => new Map());
-    const formsLast = records.map(() => false);
-    /** Per row, whether it went without a field the run did not make unreachable. */
-    const othersLeft = records.map(() => false);
+    /** Per row, the fields the run did not make unreachable each write sent again went without. */
+    const othersLeft = records.map((): FieldToLeaveOut[][] => []);
     /** Per row left failed, what its refusal's words say of what was tried. */
     const byItsWords = records.map((): string | undefined => undefined);
     const isOther = ({ field }: FieldToLeaveOut): boolean => !unreachable?.fieldOf(field);
@@ -1494,12 +1493,10 @@ export class DataSync {
 
     /** The owners a refusal named `OwnerId` for, as the rows were first sent. */
     const ownersNamed = new Set<string>();
-    // A pass for the fields taken only as a record is created, a lookup's, a
-    // pass for the fields, one for each other form of a phone, and one without
-    // the fields none of whose forms was taken, on top of one without another
-    // field their rule shows its error on, and one for each list that refuses
-    // a value of the row.
-    for (let pass = 0; pass < 4 + PHONE_FORMS + MOST_LISTS && !cancelledAt; pass++) {
+    // A pass for the fields taken only as a record is created, a lookup's, one
+    // for each other form of a field the run made unreachable and one without
+    // it, and one for each other value the target refuses in turn.
+    while (!cancelledAt) {
       await this.rules.load(
         merged.flatMap((outcome, index) =>
           outcome.success ? [] : (asRefused(outcome, index) ?? []),
@@ -1583,17 +1580,11 @@ export class DataSync {
         if (!step) return;
         // The first of its list, given in place of a value refused, is refused too.
         if (step.leftOut.some(({ field }) => isReplaced(fieldsLeft[index], field))) return;
-        // Sent again once without the fields the run did not make unreachable,
-        // again while its last send gave one it did another form, and for each
-        // list the target names in its turn.
-        const others = step.leftOut.some(isOther);
-        const lists = step.leftOut.every(
-          (left) => !isOther(left) || left.refusedBy === 'restricted-picklist',
-        );
-        if (others && othersLeft[index] && !formsLast[index] && !lists) return;
-        othersLeft[index] ||= others;
+        // Each kind of refusal the target names in its turn has its own count,
+        // for the fields the run did not make unreachable; those it did go as
+        // long as one has a form left.
+        if (kindSpent(step.leftOut.filter(isOther), othersLeft[index])) return;
         const leave = new Set(step.leftOut.map(({ field }) => field));
-        formsLast[index] = Object.keys(step.forms).length > 0;
         failedAt.push(index);
         again.push({
           ...Object.fromEntries(Object.entries(record).filter(([f]) => !leave.has(f))),
@@ -1634,10 +1625,13 @@ export class DataSync {
           );
         } else if (fields !== 'createOnly') {
           fieldsLeft[at].push(...fields);
+          othersLeft[at].push(fields.filter(isOther));
         }
         current[at] = again[position];
         merged[at] = outcome;
       });
+      // One the write said nothing of would go again for the same refusal.
+      if (second.length < failedAt.length) break;
     }
 
     // Said of the rows written once sent again, beside the outcomes: a
@@ -1810,9 +1804,6 @@ const NOT_WRITABLE_CODE = 'INVALID_FIELD_FOR_INSERT_UPDATE';
  * the row's own.
  */
 type SentAgainFor = FieldToLeaveOut[] | 'lookup' | 'createOnly' | 'firstOfList';
-
-/** How many lists that refuse a value of a row it goes again for: the target names one at a time. */
-const MOST_LISTS = 20;
 
 /** The code a target refuses a record with for a field it requires and was sent none of. */
 const REQUIRED_MISSING = 'REQUIRED_FIELD_MISSING';

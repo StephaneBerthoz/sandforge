@@ -21,6 +21,12 @@ import {
 } from './AutopilotExecutor.js';
 import { toSaveOutcomes, type SaveOutcome } from '../../core/common/existingRecordMatch.js';
 import { fillsIn } from '../../core/engine/sameSentTwice.js';
+import {
+  REFUSALS,
+  VALUES_REFUSED_FOR_THEMSELVES,
+  answersInTurn,
+  ordersOf,
+} from '../../test/refusesInTurn.js';
 import { lockedParentOrg, type LockedParentOrg } from '../../test/lockedParentOrg.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import { accountsOfPersonContactsSoql, type SoqlQuery } from '../../core/common/platformRecords.js';
@@ -5956,6 +5962,85 @@ describe('AutopilotExecutor — emails and phone numbers', () => {
         refusals: [{ statusCode: 'INVALID_EMAIL_ADDRESS', fields: ['Email'] }],
       });
       expect(result.objectOutcomes?.['Contact']).not.toHaveProperty('writtenWithoutFields');
+    });
+  });
+
+  describe('a contact the target refuses for several values, one a write', () => {
+    /** Write one contact holding them, kept as read or not, into a target that refuses so. */
+    async function refusedInTurn(
+      order: ReadonlyArray<keyof typeof REFUSALS>,
+      keepContactPoints: boolean,
+      required?: string,
+    ) {
+      const calls: Record<string, unknown>[] = [];
+      const answer = answersInTurn(order.map((each) => REFUSALS[each]));
+      const deps = makeDeps({
+        describeFields: async () => [
+          ...(await describeFields()),
+          ...['Tier__c', 'Sender__c'].map((name) => ({
+            name,
+            type: 'picklist',
+            createable: true,
+            queryable: true,
+            isReference: false,
+            restrictedPicklist: true,
+            picklistValues: ['Gold', 'desk'],
+            nillable: name !== required,
+          })),
+        ],
+        insert: async (_object, records) =>
+          records.map((record): SaveOutcome => {
+            calls.push({ ...record });
+            return answer(record);
+          }),
+      });
+      vi.mocked(deps.query).mockResolvedValueOnce([
+        { Id: 'src1', LastName: 'Doe', ...VALUES_REFUSED_FOR_THEMSELVES },
+      ]);
+      const result = await new AutopilotExecutor(deps).execute(
+        makePlan([{ order: 0, objects: ['Contact'], dependsOn: [] }], 1),
+        [],
+        [],
+        new Map([['Contact', 1]]),
+        undefined,
+        new Map(),
+        { keepContactPoints },
+      );
+      return { calls, outcome: result.objectOutcomes?.['Contact'] };
+    }
+
+    it.each(ordersOf(['list', 'address', 'sender']))(
+      'goes in without each, named, refused for its %s',
+      async (_, order) => {
+        const { calls, outcome } = await refusedInTurn(order, true);
+
+        expect(calls).toHaveLength(4);
+        expect(calls[3]).toMatchObject({ LastName: 'Doe' });
+        for (const field of Object.keys(VALUES_REFUSED_FOR_THEMSELVES))
+          expect(calls[3]).not.toHaveProperty(field);
+        expect(outcome).toMatchObject({ written: 1, failed: 0 });
+        expect(outcome?.writtenWithoutFields?.fields.map(({ field }) => field)).toEqual(['Email']);
+        expect(outcome?.picklistValuesChanged?.map(({ field }) => field).sort()).toEqual([
+          'Sender__c',
+          'Tier__c',
+        ]);
+      },
+    );
+
+    it('goes in so once its address made unreachable is refused in every form', async () => {
+      const { calls, outcome } = await refusedInTurn(['address', 'list'], false);
+
+      expect(calls.at(-1)).not.toHaveProperty('Email');
+      expect(calls.at(-1)).not.toHaveProperty('Tier__c');
+      expect(outcome).toMatchObject({ written: 1, failed: 0 });
+    });
+
+    it('stays refused, in the words of its last refusal, for a list the target requires', async () => {
+      const { calls, outcome } = await refusedInTurn(['address', 'list'], true, 'Tier__c');
+
+      expect(calls).toHaveLength(2);
+      expect(outcome).toMatchObject({ written: 0, failed: 1 });
+      expect(outcome?.refusals[0]).toMatchObject({ fields: ['Tier__c'] });
     });
   });
 

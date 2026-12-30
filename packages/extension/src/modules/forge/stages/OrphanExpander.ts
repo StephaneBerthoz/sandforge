@@ -87,13 +87,16 @@ import { KeptCall } from './keptCall.js';
 import type { AnonymizedWrite } from '../anonymizedAsWritten.js';
 import {
   fieldsToLeaveOut,
+  notSentAgainNote,
   sentAgainNotes,
   without,
+  type FieldToLeaveOut,
   type InsertCallJournal,
   type RefusalOnFields,
   type WrittenWithoutFields,
 } from './BatchWriter.js';
 import { refusedFields } from '../../../core/common/refusedFields.js';
+import { kindSpent } from '../../../core/common/valuesInTurn.js';
 import {
   formsOutcome,
   requiredFieldsOf,
@@ -1080,7 +1083,7 @@ export class OrphanExpander {
    * Send a parent, and again as its refusals say, until the target takes it or
    * nothing is left to change: its contact points in their other forms, then
    * without them, on the same decision as the run's rows (`goesAgainWith`);
-   * and once at most without any other field.
+   * and without each other value it refuses in turn, as often as those rows.
    */
   private async sendUntilSettled(
     input: OrphanExpansionInput,
@@ -1133,12 +1136,18 @@ export class OrphanExpander {
             rules,
           })
         : named && { forms: {}, leftOut: named };
-      const isOther = ({ field }: { readonly field: string }): boolean => !how.fieldOf?.(field);
-      const again =
+      const others = (left: readonly FieldToLeaveOut[]): FieldToLeaveOut[] =>
+        left.filter(({ field }) => !how.fieldOf?.(field));
+      const spent =
         step &&
-        !(step.leftOut.some(isOther) && refusals.some(({ leftOut }) => leftOut.some(isOther)));
-      if (!again) {
-        note = refused && readByItsWordsNote(refused, { tried, rules });
+        kindSpent(
+          others(step.leftOut),
+          refusals.map(({ leftOut }) => others(leftOut)),
+        );
+      if (!step || spent) {
+        note = spent
+          ? notSentAgainNote(spent)
+          : refused && readByItsWordsNote(refused, { tried, rules });
         break;
       }
       const formed = Object.keys(step.forms);

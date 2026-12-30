@@ -15,6 +15,7 @@ import {
   RULE_NOTE_KEYS,
   ruleNoteSentences,
   SENT_ONCE_WITHOUT,
+  SENT_FOR_RULES,
   SENT_SO_OFTEN,
   type NoteSentence,
 } from './rule-notes.js';
@@ -127,6 +128,10 @@ const NOTES: readonly Note[] = [
     said: /^Not sent again: a row goes again without the fields the target refused (?<max>\d+) times at most\.$/,
   },
   {
+    key: 'common.rowNote.notAgainForRules',
+    said: /^Not sent again: a row goes again (?<max>\d+) times at most without the fields the validation rules of the target refused, or its lookup filters\.$/,
+  },
+  {
     key: 'common.rowNote.noField',
     said: ending(
       'A validation rule of the target, or a trigger with its code, refused the row without ' +
@@ -136,6 +141,10 @@ const NOTES: readonly Note[] = [
   {
     key: 'common.rowNote.sentSoOften',
     said: ending(`A${SENT_SO_OFTEN}, it was not sent again\\.`),
+  },
+  {
+    key: 'common.rowNote.sentForRules',
+    said: ending(`A${SENT_FOR_RULES.replace('forRules', 'max')}, it was not sent again\\.`),
   },
   {
     key: 'common.rowNote.sentOnceWithout',

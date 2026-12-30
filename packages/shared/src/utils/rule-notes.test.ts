@@ -64,6 +64,13 @@ describe('ruleNoteSentences', () => {
           'the most a load does, it was not sent again.',
       )?.at(-1),
     ).toEqual(['sentSoOften', { max: 8 }]);
+    expect(
+      said(
+        `${RULE}. It reads Email, which the run wrote unreachable: already sent again 3 times ` +
+          'without the fields the validation rules of the target refused, the most a load does, ' +
+          'it was not sent again.',
+      )?.at(-1),
+    ).toEqual(['sentForRules', { max: 3 }]);
   });
 
   it('knows no other text, and says each sentence by a key it lists', () => {
