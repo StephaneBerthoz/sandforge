@@ -85,6 +85,7 @@ import {
   isPersonAccountRow,
   RECORD_CREATED_POST,
 } from '../../core/common/platformRecords.js';
+import { COPY_FLAG, EVENT } from '../../core/common/calendarRows.js';
 import { LONGEST_CALL_MS } from '../../core/common/callStillRunning.js';
 import { limitSplitting, type LimitSplitting } from '../../core/common/governorLimit.js';
 import { readOtherColumns, wideStatement } from '../../core/common/wideRead.js';
@@ -631,14 +632,14 @@ interface SweptObject {
   /** A feed item: its `Type` is read, to tell the posts of these types the platform wrote. */
   posts?: ReadonlySet<string>;
   /**
-   * An account-contact relation: its `IsDirect` is read. A direct one is the
-   * relation the platform writes with a contact for its account, by no
-   * automation, and goes with it: it is left out as it is read, of the count
-   * the bound holds too. Live, the read after a seed of contacts under
-   * accounts counted three of them as made by the target's automation, where
-   * the clone of the same said them the platform's.
+   * The flag of a record the platform writes with another, by no automation,
+   * and deletes with it, which is left out as it is read, of the count the
+   * bound holds too: `IsDirect` of an account-contact relation, `IsChild` of
+   * the copy of an event in an invitee's calendar. Live, the read after a seed
+   * of contacts under accounts counted three relations as made by the target's
+   * automation, where the clone of the same said them the platform's.
    */
-  directFlag?: true;
+  alongFlag?: string;
 }
 
 /** The flag of an account-contact relation that tells the one the platform writes with its contact. */
@@ -813,7 +814,8 @@ async function sweptObjectOf(
     fields.has(RECORD_CREATED_POST.field)
       ? { posts: postsReadAsPlatforms(described.name, calledObjects) }
       : {}),
-    ...(relation ? { directFlag: true as const } : {}),
+    ...(relation ? { alongFlag: DIRECT_FLAG } : {}),
+    ...(sameName(described.name, EVENT) && fields.has(COPY_FLAG) ? { alongFlag: COPY_FLAG } : {}),
   };
 }
 
@@ -1071,7 +1073,7 @@ async function readTiedRows(
         object.nameField,
         object.personFlag ? PERSON_ACCOUNT_FLAG : undefined,
         object.posts ? RECORD_CREATED_POST.field : undefined,
-        object.directFlag ? DIRECT_FLAG : undefined,
+        object.alongFlag,
         ...object.references,
       ]
         .filter((column): column is string => column !== undefined)
@@ -1105,7 +1107,7 @@ async function readTiedRows(
       const created = epochOf(row.CreatedDate);
       if (!creators.has(creator) || !(created >= span.from && created <= span.to)) continue;
       if (excluded(recordKey(row.Id))) continue;
-      if (object.directFlag && row[DIRECT_FLAG] === true) continue;
+      if (object.alongFlag && row[object.alongFlag] === true) continue;
       const modifiedBy = object.modifiedBy ? row[object.modifiedBy] : undefined;
       const named = object.nameField ? row[object.nameField] : undefined;
       const references: TiedRow['references'] = [];

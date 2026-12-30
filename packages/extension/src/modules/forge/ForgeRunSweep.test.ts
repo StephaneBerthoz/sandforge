@@ -515,6 +515,63 @@ describe('listSweep: the direct relation of a contact', () => {
   });
 });
 
+describe('listSweep: the copies of an event in the calendars of its invitees', () => {
+  const USER_ID = '005000000000001AAA';
+  const EVENT_ID = '00U000000000001AAA';
+  const FIRST = '2026-12-02T10:00:00.000Z';
+  const LAST = '2026-12-02T10:05:00.000Z';
+  const IN_WINDOW = '2026-12-02T10:01:00.000Z';
+
+  it('counts none, which the platform makes with the event, as made for the run', async () => {
+    const org = tiedTargetOrg(USER_ID);
+    org.shape('Event', {
+      fields: [
+        'Id',
+        'IsChild',
+        'CreatedById',
+        'CreatedDate',
+        'LastModifiedDate',
+        'LastModifiedById',
+      ],
+      references: { WhatId: ['Account'] },
+    });
+    org.shape('Account', {
+      children: [{ childSObject: 'Event', field: 'WhatId', cascadeDelete: true }],
+    });
+    const event = (Id: string, more: Record<string, unknown>) => ({
+      Id,
+      WhatId: '001000000000001AAA',
+      CreatedById: USER_ID,
+      CreatedDate: IN_WINDOW,
+      LastModifiedDate: IN_WINDOW,
+      LastModifiedById: USER_ID,
+      ...more,
+    });
+    org.add(
+      'Event',
+      event(EVENT_ID, { IsChild: false }),
+      event('00U000000000002AAA', { IsChild: true }),
+      event('00U000000000003AAA', { IsChild: true }),
+      // A flow's own event on the account the run made.
+      event('00U000000000004AAA', { IsChild: false }),
+    );
+
+    const listing = await listSweep(sweepOrgOf(org.conn as never, 'test'), {
+      writtenBetween: { first: FIRST, last: LAST },
+      created: [
+        { objectApiName: 'Account', ids: ['001000000000001AAA'] },
+        { objectApiName: 'Event', ids: [EVENT_ID] },
+      ],
+      remap: new Set([EVENT_ID.slice(0, 15), '001000000000001']),
+      automation: { creates: [] },
+      runUserId: USER_ID,
+      ties: {},
+    });
+
+    expect(listing.found).toMatchObject([{ objectApiName: 'Event', count: 1 }]);
+  });
+});
+
 describe('listSweep: the contact of a person account', () => {
   const USER_ID = '005000000000001AAA';
   const PERSON = '001000000000001AAA';

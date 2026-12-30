@@ -41,6 +41,7 @@ import {
   statusCategories,
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
+import { COPY_FLAG, EVENT, isCopyForAnInvitee } from '../../core/common/calendarRows.js';
 import { POST_COUNTS, unansweredPlatformPost } from '../../core/common/platformPosts.js';
 import { archivedAsked } from '../dataops/archivedActivities.js';
 import { describedObjectSchema } from '../dataops/DataQualityScanner.js';
@@ -447,6 +448,10 @@ interface PlatformAdded {
  *   of 150 contacts read as records that stay and kept the contacts until
  *   `--include-changed`. Read by its contact, whatever its date; an indirect
  *   relation is someone's and is read by its dates.
+ * - `Event` that is a copy in the calendar of a user the event invites
+ *   (`IsChild`): written, changed and deleted with its event, whose own dates
+ *   say whose it is. An invitee who set a reminder on theirs since the run
+ *   would have kept the account the event is on.
  *
  * The same clone had the platform write QuoteHistory, Pricebook2History and
  * ContentDocumentHistory rows, which this check never reads (the org gives
@@ -477,6 +482,7 @@ const PLATFORM_ADDED: Readonly<Record<string, PlatformAdded>> = {
     cameWithRun: (row, runRecords) =>
       row.IsDirect === true && isRunRecord(row.ContactId, runRecords),
   },
+  [EVENT]: { ends: [COPY_FLAG], cameWithRun: (row) => isCopyForAnInvitee(EVENT, row) },
   ContentVersion: {
     ends: ['ContentDocumentId'],
     cameWithRun: (row, runRecords) => isRunRecord(row.ContentDocumentId, runRecords),

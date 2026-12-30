@@ -77,6 +77,7 @@ import {
   PERSON_ACCOUNT_FLAG,
   RECORD_CREATED_POST,
 } from '../../core/common/platformRecords.js';
+import { COPY_FLAG, EVENT, isCopyForAnInvitee } from '../../core/common/calendarRows.js';
 import { buildBulkCsv, cellsKey } from '../../core/engine/bulkCsv.js';
 import type { JsforceIngestJobResults } from '../../core/engine/BulkApiExecutor.js';
 import { readJobResults, type JobResultsRead } from '../../core/engine/ingestJobRead.js';
@@ -403,6 +404,8 @@ interface WrittenAside {
  * - the contact of a person account, written with the account: no call
  *   inserts one. The journal names those the run looked up, and says nothing
  *   of them where that read failed.
+ * - the copies of an event in the calendars of the users it invites, which
+ *   hold what the call sent of the event: no call inserts one.
  * - the posts of a record's creation and of its changes, where every call says
  *   which its rows hold (`feedPosts`, by call id): one of a kind none of them
  *   sent. The API takes an insert of two of the three kinds, so a call that
@@ -414,6 +417,9 @@ function writtenAside(
   feedPosts: ReadonlyMap<string, readonly string[]>,
 ): WrittenAside | undefined {
   if (objectApiName === CONTACT) return { column: PERSON_ACCOUNT_FLAG, is: isPersonAccountRow };
+  if (objectApiName === EVENT) {
+    return { column: COPY_FLAG, is: (row) => isCopyForAnInvitee(EVENT, row) };
+  }
   if (objectApiName !== RECORD_CREATED_POST.objectApiName) return undefined;
   if (!calls.every((call) => feedPosts.has(call.callId))) return undefined;
   const sent = new Set(calls.flatMap((call) => feedPosts.get(call.callId) ?? []));

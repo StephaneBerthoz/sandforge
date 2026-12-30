@@ -1777,6 +1777,32 @@ describe('what the platform writes with a record, beside a call under way', () =
     },
   );
 
+  it('matches an event a call wrote, and none of its copies in the calendars of its invitees, which hold the same values', async () => {
+    const event = { Subject: 'Visit', DurationInMinutes: 60 };
+    const text = journal((_, send) => {
+      send('Event', [[idOf('00US', 1), event]]);
+    });
+    const file = memoryRunFile(text);
+    const org = orgOf({
+      Event: [
+        { Id: idOf('00UT', 1), ...born, ...event, IsChild: true },
+        { Id: idOf('00UT', 2), ...born, ...event, IsChild: false },
+        { Id: idOf('00UT', 3), ...born, ...event, IsChild: true },
+      ],
+    });
+
+    const outcome = await reconcileInFlight(file, org);
+
+    expect(outcome).toMatchObject({
+      found: [{ objectApiName: 'Event', rows: 1 }],
+      uncertain: [],
+      unread: [],
+    });
+    expect(added(text, file.text()).filter(([tag]) => tag === 'c')).toEqual([
+      ['c', idOf('00US', 1), idOf('00UT', 2), 'Event', 'found-owed'],
+    ]);
+  });
+
   it('reads the contacts of an org without person accounts, which has no such column, by the rest', async () => {
     const contact = { LastName: 'Marked 1', Email: 'person1@example.com.invalid' };
     const text = journal((_, send) => {
