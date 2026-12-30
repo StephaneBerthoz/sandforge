@@ -1280,6 +1280,7 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
           writeFile: async (_file, content) => void (kept = content),
           rename: async () => {},
           mkdir: async () => {},
+          listFiles: async () => [],
         });
         handler.setForgeOrchestrator(
           { on: vi.fn() } as never,

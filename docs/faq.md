@@ -358,7 +358,7 @@ That look has four limits:
 
 `… is kept, and does not read: …` names a file of this machine, or an entry of one, and what of it does not read. It was cut short, by a full disk or a computer switched off, changed by hand, or written by another version of SandForge. A command says it on standard error, the panel in **View > Output**, **SandForge**, once each, and goes on without it.
 
-SandForge leaves it where it is: an entry stays in its file, beside those written after it, and a file that has to be written again is first kept beside it, its name ending in `.unread-` and a number. What says only that a step was done, or when a schedule starts next, is written anew the next time. The plans and the answers the [MCP server](mcp.md) keeps are the exception: they last a day, whether they read or not.
+SandForge leaves it where it is: an entry stays in its file, beside those written after it, and a file that has to be written again is first kept beside it, its name ending in `.unread-` and a number. While one of them stands for the plans of the panel's clones, `forge-removal-plans.json.unread-…`, no journal of a clone that ended is deleted, as that file may be what names it: delete it once you no longer need what it says. What says only that a step was done, or when a schedule starts next, is written anew the next time. The plans and the answers the [MCP server](mcp.md) keeps are the exception: they last a day, whether they read or not.
 
 What says which records a run wrote or deleted is not gone without. Deleting the run, verifying it, taking it up again, restoring the DataOps backup a Sync run took, loading into the folder of a Frozen Dataset and `sandforge env state recover` then stop before they write anything, and name the file:
 

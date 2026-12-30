@@ -653,59 +653,86 @@ describe('a run taken up where it stopped', () => {
 
   const unreadSetup = (text: string): string => text.replace('"config":{', '"config":7,"was":{');
 
+  const PLANS = `/storage/${REMOVAL_PLANS_FILE}`;
+
+  /** The removal plans, beside the journals of the window. */
+  function plansOnMemory(): ForgeRemovalPlanStore {
+    return new ForgeRemovalPlanStore({
+      storagePath: '/storage',
+      readFile: async (file) => {
+        const text = files.get(file);
+        if (text === undefined) throw Object.assign(new Error('none'), { code: 'ENOENT' });
+        return text;
+      },
+      writeFile: async (file, text) => void files.set(file, text),
+      rename: async (from, to) => {
+        files.set(to, files.get(from) ?? '');
+        files.delete(from);
+      },
+      mkdir: async () => {},
+      listFiles: async () => [...files.keys()].map((file) => path.basename(file)),
+    });
+  }
+
+  /** A window closed under a run that had created the one contact; gives its journal's path. */
+  async function closedUnderARun(edit: (text: string) => string): Promise<string> {
+    const first = windowRunning(async (_graph, _config, options) => {
+      const store = options?.stream?.store;
+      store?.beginPart(new Date());
+      store?.setMapping('created', CONTACT, NEW_CONTACT, 'Contact');
+      store?.flush();
+      return new Promise<ForgeExecutionResult>(() => {});
+    });
+    void send(first.handler, 'wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+    await vi.waitFor(() => expect(first.execute).toHaveBeenCalled());
+    return editJournal(edit);
+  }
+
+  const olderRuns = () => posted('forge:history:list:response').at(-1)?.payload.olderRuns;
+
   it('keeps a run a closed window stopped whose setup it cannot read removable, and its journal as it is', async () => {
     const said = vi.fn();
     sayUnreadThrough(said);
     try {
-      const first = windowRunning(async (_graph, _config, options) => {
-        const store = options?.stream?.store;
-        store?.beginPart(new Date());
-        store?.setMapping('created', CONTACT, NEW_CONTACT, 'Contact');
-        store?.flush();
-        return new Promise<ForgeExecutionResult>(() => {});
-      });
-      void send(first.handler, 'wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
-      await vi.waitFor(() => expect(first.execute).toHaveBeenCalled());
-      const path = editJournal(unreadSetup);
+      const journalPath = await closedUnderARun(unreadSetup);
 
-      const { handler } = windowRunning(
-        async () => DONE,
-        journalOnMemory(files),
-        new ForgeRemovalPlanStore({
-          storagePath: '/storage',
-          readFile: async (file) => {
-            const text = files.get(file);
-            if (text === undefined) throw Object.assign(new Error('none'), { code: 'ENOENT' });
-            return text;
-          },
-          writeFile: async (file, text) => void files.set(file, text),
-          rename: async (from, to) => {
-            files.set(to, files.get(from) ?? '');
-            files.delete(from);
-          },
-          mkdir: async () => {},
-        }),
-      );
+      const { handler } = windowRunning(async () => DONE, journalOnMemory(files), plansOnMemory());
       await history(handler);
       await history(handler);
-      const older = posted('forge:history:list:response').at(-1)?.payload.olderRuns;
-      expect(older).toEqual([
+      expect(olderRuns()).toEqual([
         expect.objectContaining({
           targetOrgId: 'tgt-org',
           objects: [expect.objectContaining({ objectApiName: 'Contact', ids: [NEW_CONTACT] })],
         }),
       ]);
-      expect(files.get(path)).toContain(NEW_CONTACT);
+      expect(files.get(journalPath)).toContain(NEW_CONTACT);
       const words = /was set up is kept, and does not read: run\.resume\.startedWith\.config/;
       expect(said.mock.calls).toEqual([[expect.stringMatching(words)]]);
 
       // Its records removed, its plan goes, and nothing names the journal any more.
-      files.set(`/storage/${REMOVAL_PLANS_FILE}`, '{"version":1,"plans":[7]}');
+      files.set(PLANS, '{"version":1,"plans":[7]}');
       await history(handler);
-      expect(files.has(path)).toBe(true);
-      files.delete(`/storage/${REMOVAL_PLANS_FILE}`);
+      expect(files.has(journalPath)).toBe(true);
+
+      // Nor does the next plan kept, which sets a file that does not read aside.
+      files.set(PLANS, '{"version":2,"plans":[]}');
+      await plansOnMemory().put({
+        forgeId: 'forge-later',
+        targetOrgId: 'tgt-org',
+        timestamp: '2026-09-20T10:05:00.000Z',
+        duration: 1_000,
+        status: 'success',
+        objects: [{ objectApiName: 'Contact', ids: [NEW_CONTACT] }],
+        linked: 0,
+      });
+      const aside = [...files.keys()].filter((file) => file.startsWith(`${PLANS}.unread-`));
+      expect(aside).toHaveLength(1);
       await history(handler);
-      expect(files.has(path)).toBe(false);
+      expect(files.has(journalPath)).toBe(true);
+
+      files.delete(aside[0] ?? '');
+      await history(handler);
+      expect(files.has(journalPath)).toBe(false);
     } finally {
       sayUnreadThrough();
     }

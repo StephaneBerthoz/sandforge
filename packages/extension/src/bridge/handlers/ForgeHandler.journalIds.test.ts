@@ -271,6 +271,7 @@ function memoryPlans(): ForgeRemovalPlanStore {
     },
     rename: async () => {},
     mkdir: async () => {},
+    listFiles: async () => [],
   });
 }
 

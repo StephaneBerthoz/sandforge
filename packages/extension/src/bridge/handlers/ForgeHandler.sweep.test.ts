@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type {
   BaseMessage,
   ForgeExecutionResult,
@@ -239,6 +239,7 @@ function memoryPlans(): ForgeRemovalPlanStore {
       disk.delete(from);
     },
     mkdir: async () => undefined,
+    listFiles: async () => [...disk.keys()].map((path) => basename(path)),
   });
 }
 

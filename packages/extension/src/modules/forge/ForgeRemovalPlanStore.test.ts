@@ -45,6 +45,10 @@ function memoryDisk() {
         files.set(to, content);
       },
       mkdir: async () => undefined,
+      listFiles: async (dirPath: string) =>
+        [...files.keys()]
+          .filter((filePath) => path.dirname(filePath) === dirPath)
+          .map((filePath) => path.basename(filePath)),
     },
   };
 }
@@ -367,6 +371,36 @@ describe('ForgeRemovalPlanStore', () => {
     expect((await store.list()).map((p) => p.forgeId)).toEqual(['forge-good']);
     expect(await store.get('forge-good')).toEqual(plan('forge-good'));
     expect(await store.get('forge-bad-id')).toBeUndefined();
+  });
+
+  it('does not read whole while a file set aside, whose plans are not known, stands beside the new one', async () => {
+    const disk = memoryDisk();
+    const store = new ForgeRemovalPlanStore(disk.deps);
+    expect(await store.readsWhole()).toBe(true);
+    disk.files.set(FILE, JSON.stringify({ version: 2, plans: [plan('forge-0')] }));
+    expect(await store.readsWhole()).toBe(false);
+
+    await store.put(plan('forge-1'));
+
+    expect(await store.list()).toEqual([plan('forge-1')]);
+    expect(await store.readsWhole()).toBe(false);
+    const aside = [...disk.files.keys()].filter((name) => name.startsWith(`${FILE}.unread-`));
+    expect(aside).toHaveLength(1);
+    disk.files.delete(aside[0] ?? '');
+    expect(await store.readsWhole()).toBe(true);
+  });
+
+  it('reads whole where its folder was never made, and does not say so of a folder it cannot list', async () => {
+    const { deps } = memoryDisk();
+    const listing = (code: string) =>
+      new ForgeRemovalPlanStore({
+        ...deps,
+        listFiles: async () => {
+          throw Object.assign(new Error(code), { code });
+        },
+      }).readsWhole();
+    expect(await listing('ENOENT')).toBe(true);
+    await expect(listing('EACCES')).rejects.toThrow('EACCES');
   });
 });
 

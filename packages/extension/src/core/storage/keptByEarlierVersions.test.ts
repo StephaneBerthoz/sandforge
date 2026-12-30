@@ -1,5 +1,5 @@
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { ForgeTemplate } from '@sandforge/shared';
@@ -251,6 +251,7 @@ describe('what an earlier version kept in a file of its own', () => {
         writeFile: (path, content) => writeFile(path, content),
         rename,
         mkdir: async (path) => void (await mkdir(path, { recursive: true })),
+        listFiles: (path) => readdir(path),
       });
     const [plan] = await store().list();
     expect(plan?.objects.map(({ objectApiName, ids }) => [objectApiName, ids.length])).toEqual([

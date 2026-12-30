@@ -32,6 +32,9 @@ export const REMOVAL_PLANS_FILE = 'forge-removal-plans.json';
  */
 export const SWEEP_MADE_FILE = 'forge-sweep-made.json';
 
+/** What the name of a file set aside adds to its own, before a number. */
+const ASIDE = '.unread-';
+
 /** Runs whose sweeps' finds are kept at most: the newest, as a run's removals come soon after it. */
 export const SWEEP_MADE_RUNS_KEPT = 50;
 
@@ -49,6 +52,8 @@ export interface ForgeRemovalPlanStoreDeps {
   writeFile: (filePath: string, content: string) => Promise<void>;
   rename: (from: string, to: string) => Promise<void>;
   mkdir: (dirPath: string) => Promise<void>;
+  /** The names of the files of a folder. */
+  listFiles: (dirPath: string) => Promise<string[]>;
   /** The bound on bytes; {@link REMOVAL_PLANS_MAX_BYTES} unless a test sets another. */
   maxBytes?: number;
   /** The bound for runs not removed yet; {@link REMOVAL_PLANS_HARD_MAX_BYTES} unless a test sets another. */
@@ -240,11 +245,15 @@ export class ForgeRemovalPlanStore {
     return this.enqueue(async () => (await this.read(onUnread)).plans);
   }
 
-  /** Whether every plan kept reads: what one that does not names is not known. */
+  /**
+   * Whether every plan kept reads, a file set aside counted: what one that
+   * does not read names is not known, and is not once a new file stands in
+   * its place either.
+   */
   readsWhole(): Promise<boolean> {
     return this.enqueue(async () => {
       const { unread, broken } = await this.read(() => undefined);
-      return unread.length === 0 && broken !== true;
+      return unread.length === 0 && broken !== true && !(await this.hasOneAside());
     });
   }
 
@@ -423,9 +432,25 @@ export class ForgeRemovalPlanStore {
 
   /** Put a file that does not read out of the way of the one about to be written, and say where. */
   private async setAside(file: string): Promise<void> {
-    const aside = `${file}.unread-${Date.now()}`;
+    const aside = `${file}${ASIDE}${Date.now()}`;
     await this.deps.rename(file, aside);
-    sayKept(`${file} did not read: it is kept as ${aside}, and a new one takes its place.`);
+    sayKept(
+      `${file} did not read: it is kept as ${aside}, and a new one takes its place.` +
+        (file === this.file
+          ? ' While it is there, no journal of a clone that ended is deleted.'
+          : ''),
+    );
+  }
+
+  /** Whether a file of plans that did not read stands aside. */
+  private async hasOneAside(): Promise<boolean> {
+    try {
+      const names = await this.deps.listFiles(this.deps.storagePath);
+      return names.some((name) => name.startsWith(`${REMOVAL_PLANS_FILE}${ASIDE}`));
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return false;
+      throw err;
+    }
   }
 
   private enqueue<T>(work: () => Promise<T>): Promise<T> {

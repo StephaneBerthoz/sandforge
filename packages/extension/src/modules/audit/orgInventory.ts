@@ -755,6 +755,7 @@ async function panelForgeRows(
     writeFile: NO_WRITE,
     rename: NO_WRITE,
     mkdir: NO_WRITE,
+    listFiles: (folder) => readdir(folder),
   });
   const plansUnread = (reason: string): void => {
     unread.push({ store: 'forge-removal-plans', folder: storage, reason });

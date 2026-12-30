@@ -1910,6 +1910,7 @@ describe('forge:undo', () => {
             disk.delete(from);
           },
           mkdir: async () => undefined,
+          listFiles: async () => [...disk.keys()].map((file) => path.basename(file)),
         });
         files = new Map();
         const journal = new ForgeRunJournal({
@@ -2106,6 +2107,7 @@ describe('forge:undo', () => {
           disk.delete(from);
         },
         mkdir: async () => undefined,
+        listFiles: async () => [...disk.keys()].map((file) => path.basename(file)),
       });
     });
 

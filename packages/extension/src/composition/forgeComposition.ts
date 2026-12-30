@@ -965,6 +965,7 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
               writeFile: (path, content) => fs.writeFile(path, content, 'utf-8'),
               rename: (from, to) => fs.rename(from, to),
               mkdir: (path) => fs.mkdir(path, { recursive: true }).then(() => undefined),
+              listFiles: (path) => fs.readdir(path),
             })
           : undefined;
 
