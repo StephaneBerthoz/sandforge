@@ -42,6 +42,7 @@ import {
   SfSessionError,
 } from './sfFailure.js';
 import {
+  asItsAgentTakes,
   namedProxyFor,
   proxyFor,
   sfEnvironment,
@@ -413,7 +414,7 @@ function connectionOf(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Connect
     instanceUrl: org.instanceUrl,
     accessToken: org.accessToken,
     version: API_VERSION,
-    ...(proxy !== undefined ? { httpProxy: proxy } : {}),
+    ...(proxy !== undefined ? { httpProxy: asItsAgentTakes(proxy) } : {}),
   });
   if (proxy === undefined) conn._transport = new HttpProxyTransport('');
   startFirstCountAt(conn, takeLoadingRequests(org));

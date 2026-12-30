@@ -16,7 +16,7 @@
  */
 
 import type { Connection, ConnectionConfig } from 'jsforce';
-import { namedProxyFor, proxyFor } from './proxyFor.js';
+import { asItsAgentTakes, namedProxyFor, proxyFor } from './proxyFor.js';
 import { withTokenFreeIdentity } from './tokenFreeIdentity.js';
 import { sayingWhoAnswered } from './whoAnswered.js';
 
@@ -37,7 +37,7 @@ export async function proxiedConnection(
   const proxy = proxyFor(config.instanceUrl ?? config.loginUrl ?? LOGIN_URL, env);
   const conn = new jsforce.Connection({
     ...config,
-    ...(proxy !== undefined ? { httpProxy: proxy } : {}),
+    ...(proxy !== undefined ? { httpProxy: asItsAgentTakes(proxy) } : {}),
   });
   if (proxy === undefined) conn._transport = new HttpProxyTransport('');
   return withTokenFreeIdentity(sayingWhoAnswered(conn, (url) => namedProxyFor(url, env)));

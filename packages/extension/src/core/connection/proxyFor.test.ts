@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { namedProxyFor, proxyFor, readEditorProxyBy } from './proxyFor.js';
+import { asItsAgentTakes, namedProxyFor, proxyFor, readEditorProxyBy } from './proxyFor.js';
 
 describe('proxyFor', () => {
   it('takes HTTPS_PROXY for an https instance, HTTP_PROXY failing it, and none NO_PROXY names', () => {
@@ -127,5 +127,31 @@ describe('namedProxyFor', () => {
     });
     readEditorProxyBy(() => '');
     expect(namedProxyFor(at, { HTTPS_PROXY: 'http://proxy:3128' })?.namedBy).toBe('HTTPS_PROXY');
+  });
+});
+
+describe('asItsAgentTakes', () => {
+  it('gives the parts of a proxy called over TLS, with the protocol to offer it', () => {
+    expect(asItsAgentTakes('https://jane:s%23cret@[::1]:3129')).toEqual({
+      protocol: 'https:',
+      hostname: '::1',
+      port: '3129',
+      auth: 'jane:s#cret',
+      ALPNProtocols: ['http/1.1'],
+    });
+    // No port: the agent takes 443 for it.
+    expect(asItsAgentTakes('https://proxy.example')).toMatchObject({ port: '' });
+    expect(asItsAgentTakes('https://proxy.example')).not.toHaveProperty('auth');
+  });
+
+  it('leaves any other address as it is written', () => {
+    for (const address of [
+      'http://jane:pw@proxy.example:3128',
+      'proxy.example:3128',
+      'https://',
+      'https://jane:50%cret@proxy.example:3129',
+    ]) {
+      expect(asItsAgentTakes(address)).toBe(address);
+    }
   });
 });

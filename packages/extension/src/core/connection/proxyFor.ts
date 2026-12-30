@@ -101,6 +101,31 @@ function userOf(address: string): string {
 }
 
 /**
+ * `proxy` as the agent of jsforce is given it. One called over TLS goes in
+ * parts, with the protocol it is to be offered: of its address alone, the
+ * agent (`https-proxy-agent` 5.0.1) offers `http 1.1`, which is the name of
+ * none, and a proxy that reads it refuses every call.
+ */
+export function asItsAgentTakes(proxy: string): string {
+  // One nothing can read is left whole: no call is made through it, and what is wrong with it is said.
+  if (!/^https:\/\//i.test(proxy) || !URL.canParse(proxy) || holdsABareCode(userOf(proxy))) {
+    return proxy;
+  }
+  const { protocol, hostname, port, username, password } = new URL(proxy);
+  const parts = {
+    protocol,
+    hostname: hostname.replace(/^\[|\]$/g, ''),
+    port,
+    ...(username === '' && password === ''
+      ? {}
+      : { auth: `${decodeURIComponent(username)}:${decodeURIComponent(password)}` }),
+    ALPNProtocols: ['http/1.1'],
+  };
+  // Typed as its address alone, and handed on as it is to an agent that takes either.
+  return parts as unknown as string;
+}
+
+/**
  * The proxy at `address`, named by `namedBy`, as it can be said. Its user and
  * its password are all that stands before the last `@`, a password written
  * with a `/`, a `#` or an `@` of its own among them; an address that reads as

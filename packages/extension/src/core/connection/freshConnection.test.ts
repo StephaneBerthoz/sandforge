@@ -82,13 +82,21 @@ describe('a call through a proxy of this machine that opens TLS itself', () => {
     expect(await proxy.served()).toBe(200);
   });
 
-  it.each([
-    ['that asks for a user and a password', { user: 'jane:s3cret' }],
-    ['called over TLS', { secure: true }],
-    ['at an IPv6 address', { host: '::1' }],
-  ])('reaches the org behind one %s', async (_which, options) => {
+  /** Each connection behind each proxy: its name, the proxy's, and how it listens. */
+  const BEHIND = EACH.flatMap(([whose, connect]) =>
+    (
+      [
+        ['that asks for a user and a password', { user: 'jane:s3cret' }],
+        ['called over TLS', { secure: true }],
+        ['called over TLS, that asks for both', { secure: true, user: 'jane.doe:s%23%40cret' }],
+        ['at an IPv6 address', { host: '::1' }],
+        ['at an IPv6 address, called over TLS', { host: '::1', secure: true }],
+      ] as const
+    ).map(([which, options]) => ({ whose, which, connect, options })),
+  );
+  it.each(BEHIND)('reaches the org from $whose behind one $which', async ({ connect, options }) => {
     proxy = await inspectingProxy(options);
-    const conn = await CONNECTIONS['the panel'](proxy);
+    const conn = await connect(proxy);
     busyAsTlsBegins();
     expect(await conn.request(CREATION, ONCE)).toEqual({ served: 1 });
   });

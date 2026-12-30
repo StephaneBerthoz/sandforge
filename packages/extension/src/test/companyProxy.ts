@@ -66,11 +66,16 @@ export function selfSigned(): { key: string; cert: string } {
       0xa3,
       der(
         SEQUENCE,
-        // Its own authority, and the names it is good for: a host, an address.
+        // Its own authority, and the names it is good for: a host, two addresses.
         extension('551d13', der(SEQUENCE, der(0x01, hex('ff')))),
         extension(
           '551d11',
-          der(SEQUENCE, der(0x82, Buffer.from(ORG_HOST)), der(0x87, hex('7f000001'))),
+          der(
+            SEQUENCE,
+            der(0x82, Buffer.from(ORG_HOST)),
+            der(0x87, hex('7f000001')),
+            der(0x87, hex('00000000000000000000000000000001')),
+          ),
         ),
       ),
     ),

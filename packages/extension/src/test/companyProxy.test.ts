@@ -10,6 +10,7 @@ describe('the org of a company network', () => {
 
     expect(read.checkHost(ORG_HOST)).toBe(ORG_HOST);
     expect(read.checkIP('127.0.0.1')).toBe('127.0.0.1');
+    expect(read.checkIP('::1')).toBe('::1');
     expect(read.verify(read.publicKey)).toBe(true);
   });
 

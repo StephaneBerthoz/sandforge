@@ -34,7 +34,7 @@ const PROXY = `
     response.end(JSON.stringify({ served }));
   });
   const proxy = http.createServer();
-  const signsIn = user && 'Basic ' + Buffer.from(user).toString('base64');
+  const signsIn = user && 'Basic ' + Buffer.from(decodeURIComponent(user)).toString('base64');
   proxy.on('connect', (request, client) => {
     client.on('error', () => client.destroy());
     if (signsIn && request.headers['proxy-authorization'] !== signsIn) {
@@ -45,7 +45,8 @@ const PROXY = `
     org.emit('connection', client);
   });
   const server = secure
-    ? tls.createServer({ key, cert }, (client) => proxy.emit('connection', client))
+    ? tls.createServer({ key, cert, ALPNProtocols: ['http/1.1'] }, (client) =>
+        proxy.emit('connection', client))
     : proxy;
   parentPort.on('message', () => parentPort.postMessage(served));
   server.listen(0, host, () => parentPort.postMessage(server.address().port));
@@ -64,8 +65,10 @@ export interface InspectingProxy {
  * Such a proxy, whose certificate is good for `ORG_HOST` (`companyProxy.ts`).
  *
  * @param options.host - Where it listens: `127.0.0.1` unless told otherwise.
- * @param options.secure - Whether it is itself called over TLS, `https://`.
- * @param options.user - The `user:password` it asks for, none by default.
+ * @param options.secure - Whether it is itself called over TLS, `https://`: it
+ *   then hangs up on who offers it another protocol than its own.
+ * @param options.user - The `user:password` it asks for, as its address
+ *   writes it; none by default.
  * @param options.trusted - Whether this process trusts its certificate, as it
  *   does unless told otherwise.
  */
