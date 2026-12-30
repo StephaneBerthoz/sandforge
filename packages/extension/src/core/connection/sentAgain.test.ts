@@ -329,14 +329,47 @@ describe('an update or a delete the network breaks', () => {
     const link = (conn: Connection, ...ids: string[]) =>
       fillingIn(() => accounts(conn).update(ids.map((Id) => ({ Id, ParentId: PARENT }))));
 
-    it('sets it when another field of the record changed meanwhile', async () => {
-      const org = new DroppingOrg({ Id: A, Name: 'Acme' });
-      org.drops = ['before'];
-      org.meanwhile = (records) =>
-        void records.set(A, { Id: A, Name: 'By hand', ...changedOn(LATER) });
+    /** The answers of {@link link}, and the records told as someone's. */
+    async function linkedAndTold(conn: Connection, ...ids: string[]) {
+      const told: string[] = [];
+      const answers = await inItsOwnRun(() => {
+        listensForChanges((_, theirs) => told.push(...theirs));
+        return link(conn, ...ids);
+      });
+      return { answers, told };
+    }
+
+    it.each([
+      ['a colleague', COLLEAGUE],
+      ['the user the run writes as', RUN_USER],
+    ])(
+      'sets it when %s changed another field meanwhile, and tells whose record it is',
+      async (_, user) => {
+        const org = new DroppingOrg({ Id: A, Name: 'Acme' }, { Id: B, Name: 'Bolt' });
+        org.drops = ['before'];
+        org.meanwhile = (records) =>
+          void records.set(A, { Id: A, Name: 'By hand', ...changedOn(LATER, user) });
+        const conn = await connectedTo(org);
+        const { answers, told } = await linkedAndTold(conn, A, B);
+        expect(answers).toMatchObject([{ success: true }, { success: true }]);
+        expect(org.records.get(A)).toMatchObject({ Name: 'By hand', ParentId: PARENT });
+        expect(told).toEqual([A]);
+      },
+    );
+
+    it('tells nothing of a record the run made the moment before, nor of a lookup the org emptied itself', async () => {
+      const org = new DroppingOrg();
       const conn = await connectedTo(org);
-      expect(await link(conn, A)).toMatchObject([{ success: true }]);
-      expect(org.records.get(A)).toMatchObject({ Name: 'By hand', ParentId: PARENT });
+      const [{ id }] = await accounts(conn).create([{ Name: 'New' }]);
+      for (const drop of ['before', 'after'] as const) {
+        org.drops = [drop];
+        org.meanwhile = (records) =>
+          void records.set(String(id), { ...records.get(String(id)), ParentId: null });
+        const { answers, told } = await linkedAndTold(conn, String(id));
+        expect(answers).toMatchObject([{ success: true }]);
+        expect(org.records.get(String(id))?.['ParentId']).toBe(PARENT);
+        expect(told).toEqual([]);
+      }
     });
 
     it('leaves it empty when the org took the send, and someone emptied it since', async () => {

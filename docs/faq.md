@@ -347,6 +347,8 @@ When the answer to the first update was lost, Salesforce may have taken the valu
 
 What SandForge does with the run later leaves such a record too, though it was changed by the user the run writes as: the removal of a clone, a seed, a Sync run, a Frozen load or a replay, the `destroy` of an environment, the restore of a masking, the undo of a rewind. The run keeps the ids in its file, and under `changedAsItWrote` in the summary `--json` prints, from which a removal reads them. It counts the record with those changed since the run, ends on exit `3`, and takes it with `--include-changed`; an undo has no such option.
 
+The same goes for a record they changed in another field than those the call carried. The org holds there what the run sent, or takes it at the next try: the run counts the record as written, and keeps its id with the others. A record the run created, which someone worked on while a lookup it still owed it waited, is one of these. When Salesforce had taken the call and only its answer was lost, the date alone tells a change of the user the run writes as from the run's own: one made before the connection broke or in the second after, or in one go on every record of the call, counts as the run's.
+
 That look has four limits:
 
 - An object whose records have no `LastModifiedDate`, the link of a file to a record for one, goes again without it.

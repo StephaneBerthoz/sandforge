@@ -238,8 +238,13 @@ async function settledSince(
   const theirs = await changedBeside(asSent, own, before);
   for (const [at, { emptyOnly }] of lacking) {
     const { id } = rows[at];
-    if (emptyOnly && !cameThrough && fillsIn(id)) continue;
-    if (await own(touched.get(keyOf(id)))) continue;
+    const change = touched.get(keyOf(id));
+    if (await own(change)) continue;
+    if (emptyOnly && !cameThrough && fillsIn(id)) {
+      // It goes again, on a record someone works on: only its date tells it where nobody is named.
+      if (typeof change?.by === 'string' || !change?.own) theirs.push(at);
+      continue;
+    }
     settled.set(at, 'changed');
     theirs.push(at);
   }
