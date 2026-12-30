@@ -10845,6 +10845,7 @@
     "listPricesLeftOut_other": "{{count}} Auftragsprodukte werden ohne den gelesenen Listenpreis geschrieben: Jedes übernimmt den Betrag des Preises, auf den es in der Ziel-Org verweist, wie Salesforce es verlangt.",
     "pricesAtStandard_one": "{{count}} Preis, der den Standardpreis verwendet, wird mit dessen Betrag in der Ziel-Org geschrieben, nicht mit dem gelesenen Betrag, wie Salesforce es verlangt.",
     "pricesAtStandard_other": "{{count}} Preise, die den Standardpreis verwenden, werden mit dessen Betrag in der Ziel-Org geschrieben, nicht mit dem gelesenen Betrag, wie Salesforce es verlangt.",
+    "standardPricesUnread": "Die Standardpreise der Ziel-Org konnten nicht gelesen werden: Ein Preis, der einen davon verwendet, wird mit seinem eigenen Betrag geschrieben, und die Ziel-Org lehnt ihn ab, wenn ihr Standardpreis einen anderen hat. {{why}}",
     "emailRelationsUntied": {
       "target": "Davon E-Mail-Beziehungen ohne Zuordnung, weil im Ziel keine Entsprechung für ihren Kontakt, Lead oder Benutzer gefunden wurde: {{count}}",
       "dataset": "Davon E-Mail-Beziehungen ohne Zuordnung, weil ihr Kontakt, Lead oder Benutzer nicht im Dataset ist: {{count}}",

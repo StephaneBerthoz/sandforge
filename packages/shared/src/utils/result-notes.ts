@@ -524,6 +524,21 @@ const EMAIL_TASK_SENTENCES: readonly Wording[] = [
   wording('runNotes.emailTasks.heldUnsaid', 'the target did not say what it held'),
 ];
 
+/** How many prices go in at the amount of the target's standard one, as an object's result says it. */
+const PRICES_AT_STANDARD = wording(
+  'runResults.pricesAtStandard',
+  '{{count}} price(s) that use the standard price (UseStandardPrice) go in at the amount the ' +
+    'target org holds it at, not the one read, as Salesforce requires.',
+);
+
+/** Why each went at its own instead: the last words are the org's. A Sync's notes say it too. */
+export const STANDARD_PRICES_UNREAD = wording(
+  'runResults.standardPricesUnread',
+  'The standard prices the target holds could not be read, so a price that uses one ' +
+    '(UseStandardPrice) goes at its own amount, which the target refuses where its standard ' +
+    'price has another. {{why}}',
+);
+
 /** Every sentence of this file told by what surrounds the org's words, or by itself. */
 export const RESULT_SENTENCES: readonly Wording[] = [
   ...TEMPLATE_SENTENCES,
@@ -539,6 +554,7 @@ export const RESULT_SENTENCES: readonly Wording[] = [
   ...SCENARIO_SENTENCES,
   ...EMAIL_TASK_SENTENCES,
   ...CHANGED_SENTENCES,
+  PRICES_AT_STANDARD,
 ];
 
 const FOR_SOME_FIELDS =
@@ -547,6 +563,7 @@ const IN_ANOTHER_FORM = 'with another form of {{fields}} that reaches no one';
 
 /** What a result says before the words of an org: asked last, as each takes in whatever follows it. */
 export const RESULT_WORDS_BEFORE_THE_ORGS: readonly Wording[] = [
+  STANDARD_PRICES_UNREAD,
   wording(
     'runNotes.linkedWithout.refused',
     `${LINKED_WITHOUT}the target refused the update, {{why}}`,

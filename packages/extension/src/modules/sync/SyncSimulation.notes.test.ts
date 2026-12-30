@@ -16,6 +16,7 @@ import {
   type LeftToThePlatform,
 } from '../../core/common/platformRecords.js';
 import { describeCurrencyReplaced } from '../../core/common/recordCurrencies.js';
+import { standardAmountsUnreadNotes } from '../../core/common/standardPriceAmounts.js';
 import { describeSettledPrices } from '../forge/stages/PriceCurrencies.js';
 import { deletionsKeptWords, type NotCarriedBecause } from './deletionsKept.js';
 import {
@@ -383,6 +384,9 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       ),
     ).toEqual([['pricesLinked'], ['pricesLinked'], ['pricesUnread']]);
     expect(pricesLinkedNotes(0)).toEqual([]);
+    expect(wordsOf(...standardAmountsUnreadNotes('INSUFFICIENT_ACCESS'))).toEqual([
+      { key: 'runResults.standardPricesUnread', params: { why: 'INSUFFICIENT_ACCESS' } },
+    ]);
   });
 
   it('knows the contacts of person accounts, one or several', async () => {

@@ -413,7 +413,7 @@ export function standardAmountsUnreadNotes(unread: string | undefined): string[]
   if (unread === undefined) return [];
   return [
     'The standard prices the target holds could not be read, so a price that uses one ' +
-      '(UseStandardPrice) goes at the amount read in the source, which the target refuses where ' +
-      `its standard price has another. ${unread}`,
+      '(UseStandardPrice) goes at its own amount, which the target refuses where its standard ' +
+      `price has another. ${unread}`,
   ];
 }

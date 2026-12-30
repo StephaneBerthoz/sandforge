@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { describePicklistChange } from '../../modules/forge/stages/RecordTypePicklists.js';
 import { personContactsOfTheClone } from '../../modules/seed/clonePersonAccounts.js';
 import { recordParentsRefusals } from '../../modules/seed/existingParents.js';
+import { seedPricesNotes } from '../../modules/seed/seedPrices.js';
 import { SeedValidator, refusalText } from '../../modules/seed/SeedValidator.js';
 import { keyForKind, keylessKindReason } from '../../modules/sync/accountKindKey.js';
 import { withDirectRelations } from '../../modules/sync/directRelations.js';
@@ -20,6 +21,7 @@ import { targetRefusalMessage } from '../../modules/sync/targetWriteFields.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { describesNoField, targetDescribesNoField } from '../metadata/describesNoField.js';
 import { savedOf } from '../connection/updateWithoutPost.js';
+import { standardAmountsUnreadNotes } from '../common/standardPriceAmounts.js';
 
 /** The keys the panel says a line by. */
 const said = (line: string): string[] | undefined =>
@@ -590,5 +592,23 @@ describe('what a result says of the records it did not send, as the panel is tol
           'view it, where the source lets them do with it what they may do with the record: no.',
       ),
     ).toEqual(['forge.file.otherRights']);
+  });
+
+  it('words how many prices went in at the target’s standard one, and why others went at their own', () => {
+    expect(
+      seedPricesNotes({ atStandard: 3, unread: 'INSUFFICIENT_ACCESS' }).map(
+        (note) => runNoteWords(note)?.words,
+      ),
+    ).toEqual([
+      [{ key: 'runResults.pricesAtStandard', params: { count: 3 } }],
+      [{ key: 'runResults.standardPricesUnread', params: { why: 'INSUFFICIENT_ACCESS' } }],
+    ]);
+    // A copy says it after what the target refused the price for.
+    const [unread] = standardAmountsUnreadNotes('INSUFFICIENT_ACCESS');
+    expect(runNoteWords(`FIELD_INTEGRITY_EXCEPTION: field integrity exception ${unread}`)).toEqual({
+      before: 'FIELD_INTEGRITY_EXCEPTION: field integrity exception ',
+      words: [{ key: 'runResults.standardPricesUnread', params: { why: 'INSUFFICIENT_ACCESS' } }],
+      after: '',
+    });
   });
 });

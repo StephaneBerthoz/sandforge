@@ -15,6 +15,7 @@ import {
   type Wording,
   type WordingLists,
 } from './wordings.js';
+import { STANDARD_PRICES_UNREAD } from './result-notes.js';
 import { RUN_NOTE_LISTS, RUN_SENTENCES } from './sync-run-notes.js';
 
 const HELD_BACK = '{{count}} {{object}} record[|s] held back, not sent: ';
@@ -664,6 +665,7 @@ const SENTENCES: readonly Wording[] = [
     'The prices the target holds already could not be read, so one of them is counted here among ' +
       'the records to create, where the run links it. {{why}}',
   ),
+  STANDARD_PRICES_UNREAD,
   wording(
     'syncNotes.linkedToEarlierCopy',
     'Of the {{number}} record(s) the run links, {{count}} would be linked to a copy the run of ' +

@@ -57,6 +57,27 @@ describe('SeedObjectNotes', () => {
     expect([...items].map((item) => item.textContent)).toEqual([NOTE, 'and a second note']);
   });
 
+  it('says in the page’s language how many prices took the org’s standard one, and that it would not say it', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    const notes = [
+      '2 price(s) that use the standard price (UseStandardPrice) go in at the amount the target ' +
+        'org holds it at, not the one read, as Salesforce requires.',
+      'The standard prices the target holds could not be read, so a price that uses one ' +
+        '(UseStandardPrice) goes at its own amount, which the target refuses where its standard ' +
+        'price has another. INSUFFICIENT_ACCESS',
+    ];
+    render(<SeedObjectNotes result={{ notes }} testId="notes-PricebookEntry" />);
+
+    // The words of a run's notes are loaded with the first page that has one.
+    await screen.findByText(/^2 prix/);
+    const items = screen.getByTestId('notes-PricebookEntry').querySelectorAll('li');
+    expect([...items].map((item) => item.textContent)).toEqual([
+      "2 prix qui utilisent le prix standard sont écrits au montant de celui-ci dans l'org cible, et non au montant lu, comme Salesforce l'exige.",
+      "Les prix standard que détient l'org cible n'ont pas pu être lus : un prix qui en utilise un est écrit à son propre montant, et l'org cible le refuse si son prix standard en a un autre. INSUFFICIENT_ACCESS",
+    ]);
+  });
+
   it('says which fields of its template it replaced, and names the box that keeps them where there is one', () => {
     const result = {
       contactPointsReplaced: [
