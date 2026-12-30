@@ -1497,6 +1497,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
               ? {
                   picklists: {
                     recordTypePicklists: executorDeps().recordTypePicklists,
+                    describeRecordTypes: executorDeps().describeRecordTypes,
                     recordTypeMappings: planRecordTypes.mappings,
                   },
                 }

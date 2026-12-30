@@ -135,3 +135,110 @@ describe('AutopilotPicklists', () => {
     ).toEqual(answers);
   });
 });
+
+describe('AutopilotPicklists — a field the target requires, of a record of a type', () => {
+  const RETAIL = { source: '012000000000001AAA', target: '012000000000011AAA' };
+  const ENERGY = '012000000000012AAA';
+  const active = (...values: string[]) => values.map((value) => ({ value, active: true }));
+  const required = level({
+    nillable: false,
+    picklistValues: active('Low', 'Mid', 'High'),
+  });
+  const typed: DescribedTargetField = { name: 'RecordTypeId', type: 'reference', createable: true };
+  const type = (recordTypeId: string, developerName: string, isDefault = false) => ({
+    recordTypeId,
+    developerName,
+    name: developerName,
+    available: true,
+    active: true,
+    master: false,
+    defaultRecordTypeMapping: isDefault,
+  });
+  /** A target whose types take of the level what `takes` says, by id; energy is the user's default. */
+  const inA = (takes: Record<string, string[]>, ...fields: DescribedTargetField[]) => {
+    const asked: string[] = [];
+    const picklists = new AutopilotPicklists({
+      describeFields: async () => targetFieldInfosOf(fields),
+      describeRecordTypes: async () => [
+        type(RETAIL.target, 'Retail'),
+        type(ENERGY, 'Energy', true),
+      ],
+      recordTypePicklists: async (_object, id) => {
+        asked.push(id);
+        if (!takes[id]) throw new Error('FUNCTIONALITY_NOT_ENABLED');
+        return new Map([['Level__c', { values: takes[id], defaultValue: null }]]);
+      },
+    });
+    return { picklists, asked };
+  };
+  const mapped = {
+    recordTypeIdOf: () => RETAIL.source,
+    recordTypeMappings: [
+      { sourceId: RETAIL.source, targetId: RETAIL.target, developerName: 'Retail' } as never,
+    ],
+  };
+  const LEVEL = { field: 'Level__c', refusedBy: 'restricted-picklist', reason: '' } as const;
+  const saidOf = (picklists: AutopilotPicklists, record: Record<string, unknown>) => {
+    picklists.wrote('Case', record);
+    return picklists.list();
+  };
+
+  it('gives a record that names no type the first the type it is given takes, not the first of the list', async () => {
+    const { picklists, asked } = inA({ [ENERGY]: ['High', 'Mid'] }, required, typed);
+    const records = [{ Level__c: 'Urgent' }, { Level__c: 'Mid' }];
+
+    await picklists.settle('Case', records, PLAIN);
+
+    expect(records).toEqual([{ Level__c: 'High' }, { Level__c: 'Mid' }]);
+    expect(asked).toEqual([ENERGY]);
+    expect(picklists.requests).toBe(1);
+    expect(saidOf(picklists, records[0])).toMatchObject([
+      { values: ['Urgent'], recordType: 'Energy', replacedBy: 'High', replacement: 'first' },
+    ]);
+  });
+
+  it('gives the first of the list where the target does not say what the type takes', async () => {
+    const { picklists } = inA({}, required, typed);
+    const records = [{ Level__c: 'Urgent' }];
+
+    await picklists.settle('Case', records, PLAIN);
+
+    expect(records).toEqual([{ Level__c: 'Low' }]);
+    expect(saidOf(picklists, records[0])[0]).not.toHaveProperty('recordType');
+  });
+
+  it('sends a record its type refused again with the first it takes, asked once, and says the value read', async () => {
+    const { picklists, asked } = inA({ [RETAIL.target]: ['Mid', 'High'] }, required, typed);
+    // The value the mapping's read let through, and the target refuses all the same.
+    const records = [{ Level__c: 'Mid', RecordTypeId: RETAIL.target }];
+    await picklists.settle('Case', records, mapped);
+
+    expect(await picklists.leaveOutRefused('Case', records[0], [LEVEL])).toBe(true);
+    expect(records).toEqual([{ Level__c: 'High', RecordTypeId: RETAIL.target }]);
+    expect(asked).toEqual([RETAIL.target]);
+    expect(saidOf(picklists, records[0])).toMatchObject([
+      {
+        reason: 'record-type',
+        values: ['Mid'],
+        recordType: 'Retail',
+        replacedBy: 'High',
+        replacement: 'first',
+      },
+    ]);
+  });
+
+  it('gives one value once: refused with that too, a record keeps its refusal and says both', async () => {
+    const { picklists } = inA({}, required);
+    const records = [{ Level__c: 'Urgent' }];
+    await picklists.settle('Case', records, PLAIN);
+
+    expect(await picklists.leaveOutRefused('Case', records[0], [LEVEL])).toBe(true);
+    expect(records).toEqual([{ Level__c: 'Mid' }]);
+    expect(await picklists.leaveOutRefused('Case', records[0], [LEVEL])).toBe(false);
+    expect(records).toEqual([{ Level__c: 'Mid' }]);
+    const [answer] = await picklists.saidOfTheRefused('Case', records, [refusal('Level__c')]);
+    expect(answer.errorDetails?.[0].message).toMatch(
+      /the run replaced in the source's record what the target does not take: Level__c: "Urgent" not a value of the field in the target, replaced by "Mid"/,
+    );
+  });
+});

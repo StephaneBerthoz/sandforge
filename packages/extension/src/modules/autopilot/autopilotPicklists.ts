@@ -11,13 +11,15 @@
  * A value a list of the target does not take is left out, or replaced by the
  * default of the record type the record goes in with, and counted per object
  * and field once the target took the record. In a field the target requires
- * and gives no default for, it is replaced by the first value its list holds,
- * whether or not the object has record types: left out, it cost the record and
- * what hangs from it. One the describe and the record type let through and the
- * target refuses all the same goes again without it.
+ * and gives no default for, it is replaced by the first value the record type
+ * it goes in with takes (`requiredLists.ts`), or the first of its list on an
+ * object without any: left out, it cost the record and what hangs from it. One
+ * the describe and the record type let through and the target refuses all the
+ * same goes again without it, or, in such a field, with that first value.
  */
 
 import { isCopiedByThePlatform, type ForgePicklistValuesChanged } from '@sandforge/shared';
+import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
 import type { RecordTypePicklists } from '../../core/metadata/recordTypePicklists.js';
 import { CURRENCY_FIELD } from '../../core/common/recordCurrencies.js';
 import type { SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
@@ -32,6 +34,7 @@ import { targetFieldSetsOf, type TargetFieldSets } from '../forge/stages/RecordC
 import {
   checkRowPicklists,
   describePicklistChange,
+  MASTER_RECORD_TYPE_ID,
   MASTER_RECORD_TYPE_NAME,
   PicklistChangeTally,
   RecordTypePicklistReads,
@@ -39,6 +42,8 @@ import {
   recordTypeValuesOf,
   type PicklistChange,
 } from '../forge/stages/RecordTypePicklists.js';
+import { defaultTypeOf } from '../forge/stages/refusalReads.js';
+import { RequiredLists, type LeftOut, type TypeOfARecord } from '../forge/stages/requiredLists.js';
 import type { RecordTypeMapping } from '../sync/RecordTypeMapper.js';
 import { logger } from '../../logger.js';
 
@@ -100,6 +105,10 @@ export interface PicklistReads {
     objectApiName: string,
     recordTypeId: string,
   ) => Promise<RecordTypePicklists>;
+  /** The target's record types of an object: which one it gives a record that names none. */
+  readonly describeRecordTypes?: (
+    objectApiName: string,
+  ) => Promise<readonly RecordTypeAvailability[]>;
 }
 
 /** The records of a call, as the rule checks them. */
@@ -126,22 +135,74 @@ function changesOfOne(objectApiName: string, changes: readonly PicklistChange[])
 export class AutopilotPicklists {
   private readonly sets = new Map<string, Promise<TargetFieldSets | undefined>>();
   private readonly byRecordType: RecordTypePicklistReads;
+  /** What a record a list refused in a required field goes again with. */
+  private readonly lists: RequiredLists;
   private readonly tally = new PicklistChangeTally();
   private readonly changes = new WeakMap<Record<string, unknown>, PicklistChange[]>();
+  /** What each record sent again went without, or was given, for a refusal. */
+  private readonly given = new WeakMap<Record<string, unknown>, LeftOut[]>();
   private readonly unread: Array<{ objectApiName: string; why: string }> = [];
   /** The target's record types by id, as the matching of the two orgs names them. */
   private readonly recordTypeNames = new Map<string, string>();
+  /** By object, the type a record that names none goes in with, asked once one needs it. */
+  private readonly givenTypes = new Map<string, Promise<TypeOfARecord | undefined>>();
   private sent = 0;
 
   constructor(private readonly reads: PicklistReads) {
-    const read = reads.recordTypePicklists;
-    this.byRecordType = new RecordTypePicklistReads(
-      read &&
-        ((objectApiName, recordTypeId) => {
-          this.sent++;
-          return read(objectApiName, recordTypeId);
-        }),
-    );
+    const read = this.onceEach(reads.recordTypePicklists);
+    this.byRecordType = new RecordTypePicklistReads(read);
+    this.lists = new RequiredLists({
+      ...(read
+        ? {
+            recordTypePicklists: async (objectApiName, recordTypeId) => {
+              const id = recordTypeId ?? (await this.givenTypeOf(objectApiName))?.id;
+              if (id === undefined) throw new Error('The record type it gives was not read');
+              return read(objectApiName, id);
+            },
+          }
+        : {}),
+    });
+  }
+
+  /** The read, sent once for an object and a record type: before a write or after a refusal. */
+  private onceEach(
+    read: PicklistReads['recordTypePicklists'],
+  ): NonNullable<PicklistReads['recordTypePicklists']> | undefined {
+    if (!read) return undefined;
+    const answers = new Map<string, Promise<RecordTypePicklists>>();
+    return (objectApiName, recordTypeId) => {
+      const key = `${objectApiName}|${recordTypeId}`;
+      let answer = answers.get(key);
+      if (!answer) {
+        this.sent++;
+        answer = read(objectApiName, recordTypeId);
+        answers.set(key, answer);
+      }
+      return answer;
+    };
+  }
+
+  /**
+   * The type the target gives a record that names none: the default of the
+   * user the run writes as, or Master on an object without record types.
+   * Undefined where the target did not say.
+   */
+  private givenTypeOf(objectApiName: string): Promise<TypeOfARecord | undefined> {
+    let given = this.givenTypes.get(objectApiName);
+    if (!given) {
+      given = (async () => {
+        const sets = await this.setsOf(objectApiName);
+        if (!sets?.fields.some(({ name }) => name === RECORD_TYPE)) {
+          return { id: MASTER_RECORD_TYPE_ID, developerName: MASTER_RECORD_TYPE_NAME };
+        }
+        const types = (await this.reads.describeRecordTypes?.(objectApiName)) ?? [];
+        const id = defaultTypeOf(types);
+        const developerName = types.find((type) => type.recordTypeId === id)?.developerName;
+        return { id, developerName: developerName ?? MASTER_RECORD_TYPE_NAME };
+      })().catch(() => undefined);
+      this.givenTypes.set(objectApiName, given);
+    }
+    return given;
   }
 
   /** The requests sent to the target for what its record types allow. */
@@ -192,15 +253,32 @@ export class AutopilotPicklists {
       this.unread.push({ objectApiName, why: `${recordSummary}: ${messages.join(' ')}` });
       logger.warn(`[autopilot] ${objectApiName}: ${recordSummary}: ${messages.join(' ')}`);
     }
-    records.forEach((record, index) => {
-      const changes = checkRowPicklists(
+    const changes = records.map((record, index) =>
+      checkRowPicklists(
         record,
         sets.picklistValuesByField,
         sets.picklistFields,
         recordTypeValuesOf(byRecordType, read[index][RECORD_TYPE]),
         NOT_CHECKED,
+      ),
+    );
+    if (sets.fields.some(({ name }) => name === RECORD_TYPE)) {
+      const written = new Map((recordTypeMappings ?? []).map((type) => [type.sourceId, type]));
+      await this.lists.asTheirTypeTakes(
+        objectApiName,
+        records,
+        changes,
+        async (index) => {
+          const type = written.get(String(read[index][RECORD_TYPE]));
+          return type
+            ? { id: type.targetId, developerName: type.developerName }
+            : this.givenTypeOf(objectApiName);
+        },
+        sets.fields,
       );
-      if (changes.length > 0) this.changes.set(record, changes);
+    }
+    records.forEach((record, index) => {
+      if (changes[index].length > 0) this.changes.set(record, changes[index]);
     });
   }
 
@@ -235,16 +313,32 @@ export class AutopilotPicklists {
    * Leave out of a record, in place, the values restricted picklists of the
    * target refused though the describe and the record type let them through: a
    * record type never given values of a field takes none, and nothing read
-   * before the write says so. They are counted once the target took it.
+   * before the write says so. In a field the target requires, it goes with the
+   * first value the record type takes, once. They are counted once the target
+   * took it.
    *
-   * @param named - The fields refused, none of which the target requires.
+   * @param named - The fields refused; none, and the record is left as it is.
+   * @returns Whether it may go again: not when such a field has no other value
+   *   to give, or was given one already, the record then keeping its refusal.
    */
   async leaveOutRefused(
     objectApiName: string,
     record: Record<string, unknown>,
     named: readonly FieldToLeaveOut[],
-  ): Promise<void> {
-    if (named.length > 0) this.leaveOut(record, named, await this.setsOf(objectApiName));
+  ): Promise<boolean> {
+    if (named.length === 0) return true;
+    const sets = await this.setsOf(objectApiName);
+    const settled = await this.lists.withoutOrGiven(
+      objectApiName,
+      record,
+      named,
+      (field) => sets?.picklistFields.get(field)?.required === true,
+      this.given.get(record),
+      sets?.fields,
+    );
+    if (!settled) return false;
+    await this.leaveOut(objectApiName, record, settled, sets);
+    return true;
   }
 
   /**
@@ -307,31 +401,42 @@ export class AutopilotPicklists {
     };
   }
 
-  /** Leave out of a record the values the target refused, and remember them. */
-  private leaveOut(
+  /**
+   * Leave out of a record the values the target refused, or give it the ones in
+   * their place, and remember them. The first of a list {@link settle} wrote
+   * and the record's type refused stands for the value read, which is said.
+   */
+  private async leaveOut(
+    objectApiName: string,
     record: Record<string, unknown>,
-    named: readonly FieldToLeaveOut[],
+    settled: readonly LeftOut[],
     sets: TargetFieldSets | undefined,
-  ): void {
+  ): Promise<void> {
     const changes = [...this.changesOf(record)];
-    for (const { field } of named) {
+    const recordType =
+      this.recordTypeNames.get(String(record[RECORD_TYPE])) ??
+      (await this.givenTypeOf(objectApiName))?.developerName ??
+      MASTER_RECORD_TYPE_NAME;
+    for (const { field, replacedWith } of settled) {
       const value = String(record[field]);
       const listed = sets?.picklistValuesByField?.get(field)?.has(value) !== false;
+      const before = changes.findIndex(
+        (change) => change.field === field && change.replacement === 'first',
+      );
+      const [first] = before < 0 ? [] : changes.splice(before, 1);
       // The describe lists it: what refused it is the record type the record
       // goes in with, whose answer let it through.
       changes.push({
         field,
-        reason: listed ? 'record-type' : 'not-in-target',
-        values: [value],
-        ...(listed
-          ? {
-              recordType:
-                this.recordTypeNames.get(String(record[RECORD_TYPE])) ?? MASTER_RECORD_TYPE_NAME,
-            }
-          : {}),
+        reason: first?.reason ?? (listed ? 'record-type' : 'not-in-target'),
+        values: first?.values ?? [value],
+        ...(listed || replacedWith !== undefined ? { recordType } : {}),
+        ...(replacedWith === undefined ? {} : { replacedBy: replacedWith, replacement: 'first' }),
       });
-      delete record[field];
+      if (replacedWith === undefined) delete record[field];
+      else record[field] = replacedWith;
     }
+    this.given.set(record, [...(this.given.get(record) ?? []), ...settled]);
     this.changes.set(record, changes);
   }
 

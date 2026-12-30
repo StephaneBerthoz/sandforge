@@ -54,7 +54,7 @@ export interface RefusalReads {
 }
 
 /** The type the org gives a record that names none, of the user its describe answers. */
-function defaultTypeOf(types: readonly RecordTypeAvailability[]): string {
+export function defaultTypeOf(types: readonly RecordTypeAvailability[]): string {
   const given =
     types.find(({ defaultRecordTypeMapping }) => defaultRecordTypeMapping) ??
     types.find(({ master }) => master);

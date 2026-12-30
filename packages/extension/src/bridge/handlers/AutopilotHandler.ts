@@ -65,7 +65,10 @@ import { consultProductionGuard } from '../../core/precheck/consultProductionGua
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import { describedLookups } from '../../core/metadata/describedLookups.js';
-import { parseRecordTypeInfos } from '../../core/metadata/recordTypeAvailability.js';
+import {
+  parseRecordTypeInfos,
+  type RecordTypeAvailability,
+} from '../../core/metadata/recordTypeAvailability.js';
 import type { PlanPicklistReads } from '../../modules/autopilot/planPicklists.js';
 import {
   relationsWithoutAddress,
@@ -303,8 +306,8 @@ interface AutopilotOperation {
    * plan is seen.
    */
   targetFields?: Map<string, Promise<readonly FieldDescribeResult[]>>;
-  /** Of each object so described, how many record types the target has besides Master. */
-  targetRecordTypes?: Map<string, number>;
+  /** The target's record types of each object so described, Master among them. */
+  targetRecordTypes?: Map<string, readonly RecordTypeAvailability[]>;
   /**
    * The requests that read what is under a record refused for such a field,
    * and those that counted the email relations left out, plan after plan.
@@ -976,7 +979,7 @@ export class AutopilotHandler implements DomainHandler {
         .then(({ fields, recordTypeInfos }) => {
           (operation.targetRecordTypes ??= new Map()).set(
             objectApiName,
-            parseRecordTypeInfos(recordTypeInfos).filter(({ master }) => !master).length,
+            parseRecordTypeInfos(recordTypeInfos),
           );
           return fields;
         })
@@ -1020,10 +1023,11 @@ export class AutopilotHandler implements DomainHandler {
         'autopilot:required-fields',
         read,
       );
+    const targetFields = this.targetFieldsOf(operation, until);
     const { list, picklists, requests, picklistRequests } = await readRequiredInTarget(
       {
-        targetFields: this.targetFieldsOf(operation, until),
-        picklists: await this.planPicklistReadsOf(operation, plan, within),
+        targetFields,
+        picklists: await this.planPicklistReadsOf(operation, plan, targetFields, within),
         source: {
           query: (soql) => within(() => source.query(soql)),
           queryMore: (url) =>
@@ -1099,10 +1103,12 @@ export class AutopilotHandler implements DomainHandler {
    * of its two orgs, matched, and what each of the target's allows.
    */
   private async planPicklistReadsOf(
-    { targetOrgId, connections }: AutopilotOperation,
+    operation: AutopilotOperation,
     plan: ExecutionPlan,
+    targetFields: (objectApiName: string) => Promise<readonly FieldDescribeResult[]>,
     within: <T>(read: () => Promise<T>) => Promise<T>,
   ): Promise<PlanPicklistReads> {
+    const { targetOrgId, connections } = operation;
     const [{ matchRecordTypes }, { readRecordTypePicklists }] = await Promise.all([
       import('../../modules/autopilot/autopilotRecordTypes.js'),
       import('../../core/metadata/recordTypePicklists.js'),
@@ -1126,6 +1132,11 @@ export class AutopilotHandler implements DomainHandler {
         );
         return within(() => readRecordTypePicklists(conn, objectApiName, recordTypeId));
       },
+      // From the describe the plan's fields are read of: no request of its own.
+      describeRecordTypes: async (objectApiName) => {
+        await targetFields(objectApiName);
+        return operation.targetRecordTypes?.get(objectApiName) ?? [];
+      },
     };
   }
 
@@ -1138,7 +1149,9 @@ export class AutopilotHandler implements DomainHandler {
     const fieldsOf = this.targetFieldsOf(operation, Date.now() + LIMITS_TIMEOUT_MS);
     return picklistReadsOf(writePlan.objects, async (objectApiName) => ({
       fields: await fieldsOf(objectApiName),
-      recordTypes: operation.targetRecordTypes?.get(objectApiName) ?? 0,
+      recordTypes: (operation.targetRecordTypes?.get(objectApiName) ?? []).filter(
+        ({ master }) => !master,
+      ).length,
     }));
   }
 

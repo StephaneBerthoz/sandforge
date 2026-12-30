@@ -6039,10 +6039,10 @@ describe('AutopilotExecutor — emails and phone numbers', () => {
       expect(outcome).toMatchObject({ written: 1, failed: 0 });
     });
 
-    it('stays refused, in the words of its last refusal, for a list the target requires', async () => {
+    it('stays refused, in the words of its last refusal, for a list the target requires that refuses the value given too', async () => {
       const { calls, outcome } = await refusedInTurn(['address', 'list'], true, 'Tier__c');
 
-      expect(calls).toHaveLength(2);
+      expect(calls.map((sent) => sent['Tier__c'])).toEqual(['Gold', 'Gold', 'desk']);
       expect(outcome).toMatchObject({ written: 0, failed: 1 });
       expect(outcome?.refusals[0]).toMatchObject({ fields: ['Tier__c'] });
     });

@@ -284,14 +284,36 @@ describe('AutopilotExecutor — the picklist values a target does not take', () 
     expect(refused).not.toHaveProperty('picklistValuesChanged');
   });
 
-  it('says the value the source holds of a record refused on the one written in its place', async () => {
-    const { result } = await copy(
+  it('writes a record refused on the first of the list with the next one, in a field the target requires', async () => {
+    const { target, result } = await copy(
       ['Case'],
       new RestrictedLists({ 'Case.Level__c': ['Low'] }, ['Case.Level__c']),
       {
         Case: [
           field('Subject'),
           field('Level__c', 'picklist', list(['High', 'Low'], { nillable: false })),
+        ],
+      },
+    );
+
+    expect(target.tables['Case']).toMatchObject([{ Subject: 'Broken', Level__c: 'Low' }]);
+    expect(result.objectOutcomes?.['Case']).toMatchObject({
+      written: 1,
+      failed: 0,
+      picklistValuesChanged: [
+        { field: 'Level__c', values: ['Urgent'], rows: 1, replacedBy: 'Low', replacement: 'first' },
+      ],
+    });
+  });
+
+  it('says the value the source holds of a record refused on the one written in its place', async () => {
+    const { result } = await copy(
+      ['Case'],
+      new RestrictedLists({ 'Case.Level__c': [] }, ['Case.Level__c']),
+      {
+        Case: [
+          field('Subject'),
+          field('Level__c', 'picklist', list(['High'], { nillable: false })),
         ],
       },
     );

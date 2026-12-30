@@ -3804,7 +3804,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * without it, unless the target requires it. One refused for an address the
    * target takes for none goes again without it, whether the run made it
    * unreachable or kept it as read, and one refused for the value of a list
-   * without that value: the target names one refusal at a time, and each is
+   * without that value, or with the first its record type takes in a field the
+   * target requires: the target names one refusal at a time, and each is
    * answered in its turn, whatever came before (`valuesInTurn.ts`). One outcome
    * per record, in order, a record sent again holding its last; and what each
    * record written went in with, by the record.
@@ -3858,20 +3859,23 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     // Each write gives a record another form of a field, or takes a field off it.
     while (!this.stopped()) {
       const at: number[] = [];
-      const ofLists: FieldToLeaveOut[][] = [];
       await rules.load(
         payload.flatMap((record, index) => {
           const outcome = merged[index];
           return !outcome || outcome.success ? [] : [asRefused(outcome, record)];
         }),
       );
-      merged.forEach((outcome, index) => {
+      for (const [index, outcome] of merged.entries()) {
         const record = payload[index];
-        if (!outcome || outcome.success || !record) return;
+        if (!outcome || outcome.success || !record) continue;
         const refusedRow = asRefused(outcome, record);
         const step = goesAgainWith(refusedRow, {
           named: (details) =>
-            valuesRefused(details, record, { fieldOf, ...(required ? { required } : {}) }),
+            valuesRefused(details, record, {
+              fieldOf,
+              ...(required ? { required } : {}),
+              givesRequiredLists: true,
+            }),
           tried: tried[index],
           rules,
         });
@@ -3879,18 +3883,15 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           ? undefined
           : readByItsWordsNote(refusedRow, { tried: tried[index], rules });
         const before = leftOut[index].map((left) => left.filter(isOther));
-        if (!step || kindSpent(step.leftOut.filter(isOther), before)) return;
+        if (!step || kindSpent(step.leftOut.filter(isOther), before)) continue;
         const lists = step.leftOut.filter(isOfAList);
+        if (!(await this.picklists.leaveOutRefused(objectApiName, record, lists))) continue;
         for (const left of step.leftOut) if (!isOfAList(left)) delete record[left.field];
         Object.assign(record, step.forms);
         leftOut[index].push(step.leftOut);
-        ofLists.push(lists);
         at.push(index);
-      });
-      if (at.length === 0) break;
-      for (const [position, index] of at.entries()) {
-        await this.picklists.leaveOutRefused(objectApiName, payload[index], ofLists[position]);
       }
+      if (at.length === 0) break;
       const answers = await refusedWhenItThrows(
         (name, records) => this.insertInCalls(name, records, state),
         objectApiName,

@@ -35,7 +35,10 @@ import type { SchemaScanResult } from './SchemaScanner.js';
 const RECORD_TYPE = 'RecordTypeId';
 
 /** What the picklists of a plan are read through. */
-export interface PlanPicklistReads extends Pick<PicklistReads, 'recordTypePicklists'> {
+export interface PlanPicklistReads extends Pick<
+  PicklistReads,
+  'recordTypePicklists' | 'describeRecordTypes'
+> {
   /**
    * The record types of the two orgs matched, asked once a record carries
    * one: absent, or failing, none is known in the target.
@@ -59,7 +62,9 @@ export interface PlanPicklists {
 /**
  * The most requests a run sends the target for what its record types allow of
  * an object's picklists: one a record type besides Master, or the master's
- * alone of an object without any, when a list of it is restricted.
+ * alone of an object without any, when a list of it is restricted; and the
+ * master's too when the target requires such a list, for a record without a
+ * record type.
  *
  * @param recordTypes - The target's record types of the object, Master aside.
  */
@@ -77,8 +82,11 @@ function picklistReadsAtMost(
       name !== CURRENCY_FIELD &&
       !isCopiedByThePlatform(objectApiName, name),
   );
-  if (written.has(RECORD_TYPE)) return restricted.length > 0 ? recordTypes : 0;
-  return restricted.some(([, field]) => field.controllerName !== undefined) ? 1 : 0;
+  const required = restricted.some(([, field]) => field.required);
+  if (written.has(RECORD_TYPE)) {
+    return restricted.length > 0 ? recordTypes + (required ? 1 : 0) : 0;
+  }
+  return required || restricted.some(([, field]) => field.controllerName !== undefined) ? 1 : 0;
 }
 
 /**
@@ -161,6 +169,7 @@ export async function readPlanPicklists(
   const picklists = new AutopilotPicklists({
     describeFields: async (name) => described.get(name) ?? [],
     ...(reads.recordTypePicklists ? { recordTypePicklists: reads.recordTypePicklists } : {}),
+    ...(reads.describeRecordTypes ? { describeRecordTypes: reads.describeRecordTypes } : {}),
   });
   let mappings: Promise<readonly RecordTypeMapping[] | undefined> | undefined;
   const refused = new Map<string, RefusedForAValue>();

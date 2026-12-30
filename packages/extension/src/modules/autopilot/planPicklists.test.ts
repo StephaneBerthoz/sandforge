@@ -44,7 +44,7 @@ const read = (
   more: Partial<Parameters<typeof readPlanPicklists>[2]> &
     Parameters<typeof readPlanPicklists>[0] = {},
 ) => {
-  const { recordTypeMappings, recordTypePicklists, ...of } = more;
+  const { recordTypeMappings, recordTypePicklists, describeRecordTypes, ...of } = more;
   const rowsOf = vi.fn(async () => {
     if (rows instanceof Error) throw rows;
     return rows.map((row) => ({ ...row }));
@@ -53,6 +53,7 @@ const read = (
     {
       ...(recordTypeMappings ? { recordTypeMappings } : {}),
       ...(recordTypePicklists ? { recordTypePicklists } : {}),
+      ...(describeRecordTypes ? { describeRecordTypes } : {}),
     },
     { rowsOf },
     {
@@ -191,6 +192,39 @@ describe('readPlanPicklists', () => {
     expect(refused.size).toBe(0);
   });
 
+  it('says the first value of the type the target gives a record that names none, as the run writes it', async () => {
+    const recordTypePicklists = vi.fn(
+      async () => new Map([['Level__c', { values: ['Low', 'High'], defaultValue: null }]]),
+    );
+    const { list } = await read(
+      [
+        picklist('Level__c', ['High', 'Low'], { nillable: false }),
+        { name: 'RecordTypeId', type: 'reference', createable: true },
+      ],
+      CASES,
+      {
+        recordTypePicklists,
+        describeRecordTypes: async () => [
+          {
+            recordTypeId: TYPE.target,
+            developerName: 'Support',
+            name: 'Support',
+            available: true,
+            active: true,
+            master: false,
+            defaultRecordTypeMapping: true,
+          },
+        ],
+      },
+    );
+
+    expect(recordTypePicklists).toHaveBeenCalledExactlyOnceWith('Case', TYPE.target);
+    expect(planPicklistLines(list, 'TGT')).toContain(
+      '  Case.Level__c on 1 row: "Urgent" not a value of the field in the target, replaced by ' +
+        '"Low", the first value record type Support allows: the field is required and has no default there',
+    );
+  });
+
   it('says of which object nothing is told, and why', async () => {
     const { list } = await read([picklist('Level__c', [])], new Error('QUERY_TIMEOUT'));
 
@@ -205,7 +239,7 @@ describe('readPlanPicklists', () => {
 });
 
 describe('picklistReadsOf', () => {
-  it('counts a request a record type of an object with a restricted list, and the master’s for a dependent one', async () => {
+  it('counts a request a record type of an object with a restricted list, and the master’s for a dependent one and for one the target requires', async () => {
     const restricted = picklist('Level__c', ['High']);
     const typed = { name: 'RecordTypeId', type: 'reference', createable: true };
     const said: Record<string, { fields: DescribedTargetField[]; recordTypes: number }> = {
@@ -216,6 +250,8 @@ describe('picklistReadsOf', () => {
       },
       Asset__c: { fields: [restricted], recordTypes: 0 },
       Part__c: { fields: [{ ...restricted, controllerName: 'Kind__c' }], recordTypes: 0 },
+      Must__c: { fields: [{ ...restricted, nillable: false }], recordTypes: 0 },
+      Typed__c: { fields: [{ ...restricted, nillable: false }, typed], recordTypes: 2 },
       Empty__c: { fields: [restricted, typed], recordTypes: 9 },
     };
 
@@ -230,6 +266,7 @@ describe('picklistReadsOf', () => {
       },
     );
 
-    expect(reads).toBe(4);
+    // Three for Case, one for Part__c, one for Must__c, three for Typed__c.
+    expect(reads).toBe(8);
   });
 });

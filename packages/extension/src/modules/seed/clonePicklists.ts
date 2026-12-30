@@ -32,10 +32,9 @@ import {
   checkRowPicklists,
   picklistFieldsOf,
   PicklistChangeTally,
-  type PicklistChange,
   type PicklistField,
 } from '../forge/stages/RecordTypePicklists.js';
-import type { RequiredLists } from '../forge/stages/requiredLists.js';
+import type { RequiredLists, TypeOfARecord } from '../forge/stages/requiredLists.js';
 import { fieldsACloneReads, type CloneField } from './cloneFields.js';
 import {
   recordTypesRead,
@@ -157,51 +156,22 @@ export class ClonePicklists {
       checked = checkedPicklistsOf(objectApiName, target);
       this.checked.set(objectApiName, checked);
     }
-    const { fields, values } = checked;
+    const { infos, fields, values, types, givenType } = checked;
     if (values.size === 0) return;
     const tally = this.tallies.get(objectApiName) ?? new PicklistChangeTally();
     this.tallies.set(objectApiName, tally);
     const changes = rows.map((row) => checkRowPicklists(row, values, fields, undefined));
-    await this.asTheirTypeTakes(objectApiName, checked, rows, changes);
+    /** The type a row goes in with: its own, or the one the target gives it. */
+    const typeOf = (index: number): TypeOfARecord | undefined => {
+      const own = rows[index][RECORD_TYPE];
+      const id = typeof own === 'string' ? own : givenType;
+      const developerName = id === undefined ? undefined : types.get(id);
+      return id === undefined || developerName === undefined ? undefined : { id, developerName };
+    };
+    await this.lists.asTheirTypeTakes(objectApiName, rows, changes, typeOf, infos);
     for (const change of changes) {
       tally.add(objectApiName, counted ? change.filter((c) => counted.includes(c.field)) : change);
     }
-  }
-
-  /**
-   * Put the first value its record type takes in each row given the first of a
-   * field's list. A type the target would not say, or that takes none, leaves
-   * the row as it is: the target answers for it.
-   */
-  private async asTheirTypeTakes(
-    objectApiName: string,
-    { infos, types, givenType }: CheckedPicklists,
-    rows: readonly Row[],
-    changes: PicklistChange[][],
-  ): Promise<void> {
-    if (types.size === 0) return;
-    const typeOf = (row: Row): string | undefined =>
-      typeof row[RECORD_TYPE] === 'string' ? row[RECORD_TYPE] : givenType;
-    const isGivenTheFirst = ({ replacement }: PicklistChange): boolean => replacement === 'first';
-    const given = rows.filter((_, index) => changes[index].some(isGivenTheFirst));
-    const asSent = (row: Row): Row => ({ ...row, [RECORD_TYPE]: typeOf(row) });
-    await this.lists.readFor(objectApiName, given.map(asSent), infos);
-    rows.forEach((row, index) => {
-      changes[index] = changes[index].map((change) => {
-        const recordType = types.get(String(typeOf(row)));
-        if (!isGivenTheFirst(change) || recordType === undefined) return change;
-        const { field, values } = change;
-        const replacedBy = this.lists.valueOfItsType(
-          objectApiName,
-          asSent(row),
-          field,
-          values.join(';'),
-        );
-        if (replacedBy === undefined) return change;
-        row[field] = replacedBy;
-        return { ...change, replacedBy, recordType };
-      });
-    });
   }
 
   /** The values of an object not written as read, per field, with their rows. */

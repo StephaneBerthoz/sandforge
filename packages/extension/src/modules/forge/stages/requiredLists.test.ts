@@ -11,6 +11,7 @@ import {
   type ListedField,
   type RefusedForAList,
 } from './requiredLists.js';
+import type { PicklistChange } from './RecordTypePicklists.js';
 
 vi.mock('../../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -187,5 +188,124 @@ describe('the value a record goes in with in place of the one its list refused',
     await lists.load('Visit__c', [refused({ RecordTypeId: RETAIL })]);
     expect(describe).toHaveBeenCalledTimes(1);
     expect(recordTypePicklists).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a record refused on a value of a list, as it goes again', () => {
+  const KIND: ListedField = { name: 'Kind__c', picklistValues: ['Low', 'Mid', 'High'] };
+  const TIER: ListedField = { name: 'Tier__c', picklistValues: ['Gold'] };
+  const requires =
+    (...fields: string[]) =>
+    (field: string) =>
+      fields.includes(field);
+  const record = { Kind__c: 'Low', Tier__c: 'Tin', RecordTypeId: RETAIL };
+
+  it('goes without the value, or with the first its record type takes where the target requires one', async () => {
+    const recordTypePicklists = vi.fn(
+      async (): Promise<RecordTypePicklists> =>
+        new Map([['Kind__c', { values: ['Low', 'High'], defaultValue: null }]]),
+    );
+    const lists = new RequiredLists({ recordTypePicklists });
+    const named = [left('Kind__c'), left('Tier__c')];
+
+    expect(
+      await lists.withoutOrGiven('Visit__c', record, named, requires(), [], [KIND, TIER]),
+    ).toEqual(named);
+    expect(recordTypePicklists).not.toHaveBeenCalled();
+    expect(
+      await lists.withoutOrGiven('Visit__c', record, named, requires('Kind__c'), [], [KIND, TIER]),
+    ).toEqual([left('Kind__c', { replacedWith: 'High' }), left('Tier__c')]);
+    expect(recordTypePicklists).toHaveBeenCalledExactlyOnceWith('Visit__c', RETAIL);
+    // What it goes again with is said, and the record given is left as it was.
+    expect(record).toMatchObject({ Kind__c: 'Low', Tier__c: 'Tin' });
+  });
+
+  it('keeps its refusal with no value to give in one of them, or refused on one given already', async () => {
+    const lists = new RequiredLists();
+    const both = requires('Kind__c', 'Tier__c');
+    const gold = { ...record, Tier__c: 'Gold' };
+
+    expect(
+      await lists.withoutOrGiven(
+        'Visit__c',
+        gold,
+        [left('Kind__c'), left('Tier__c')],
+        both,
+        [],
+        [KIND, TIER],
+      ),
+    ).toBeUndefined();
+    expect(
+      await lists.withoutOrGiven('Visit__c', record, [left('Kind__c')], both, [
+        left('Kind__c', { replacedWith: 'Low' }),
+      ]),
+    ).toBeUndefined();
+  });
+});
+
+describe('a record a check gave the first of a field’s list, before it is written', () => {
+  const KIND: ListedField = { name: 'Kind__c', picklistValues: ['Low', 'Mid', 'High'] };
+  const first = (more: Partial<PicklistChange> = {}): PicklistChange => ({
+    field: 'Kind__c',
+    reason: 'not-in-target',
+    values: ['Gone'],
+    replacedBy: 'Low',
+    replacement: 'first',
+    ...more,
+  });
+  const retail = { id: RETAIL, developerName: 'Retail' };
+
+  it('holds the first its record type takes instead, and the change says the type', async () => {
+    const recordTypePicklists = vi.fn(
+      async (): Promise<RecordTypePicklists> =>
+        new Map([['Kind__c', { values: ['High', 'Mid'], defaultValue: null }]]),
+    );
+    const lists = new RequiredLists({ recordTypePicklists });
+    const records = [
+      { Kind__c: 'Low' },
+      { Kind__c: 'Low' },
+      { Kind__c: 'Low' },
+      { Kind__c: 'Low' },
+    ];
+    const known = first({ recordType: 'Energy' });
+    const changes = [[first()], [known], [], [first()]];
+
+    await lists.asTheirTypeTakes(
+      'Visit__c',
+      records,
+      changes,
+      (index) => (index === 3 ? undefined : retail),
+      [KIND],
+    );
+
+    // Checked by its type already, holding a value of its own, or of a type not known: left as is.
+    expect(records.map(({ Kind__c }) => Kind__c)).toEqual(['High', 'Low', 'Low', 'Low']);
+    expect(changes).toEqual([
+      [first({ replacedBy: 'High', recordType: 'Retail' })],
+      [known],
+      [],
+      [first()],
+    ]);
+    expect(recordTypePicklists).toHaveBeenCalledExactlyOnceWith('Visit__c', RETAIL);
+  });
+
+  it('is left as it is where the target does not say, or takes no value of the field for the type', async () => {
+    for (const recordTypePicklists of [
+      async (): Promise<RecordTypePicklists> => {
+        throw new Error('No access');
+      },
+      async (): Promise<RecordTypePicklists> => new Map(),
+      async (): Promise<RecordTypePicklists> =>
+        new Map([['Kind__c', { values: [], defaultValue: null }]]),
+    ]) {
+      const lists = new RequiredLists({ recordTypePicklists });
+      const records = [{ Kind__c: 'Low' }];
+      const changes = [[first()]];
+
+      await lists.asTheirTypeTakes('Visit__c', records, changes, () => retail, [KIND]);
+
+      expect(records).toEqual([{ Kind__c: 'Low' }]);
+      expect(changes).toEqual([[first()]]);
+    }
   });
 });

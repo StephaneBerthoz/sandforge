@@ -25,10 +25,13 @@ import type {
   RecordTypePicklists,
 } from '../../../core/metadata/recordTypePicklists.js';
 import { logger } from '../../../logger.js';
+import type { PicklistChange } from './RecordTypePicklists.js';
 import type { RefusalReads } from './refusalReads.js';
 
 /** The code a target refuses a record with for a field it requires and was sent none of. */
 const REQUIRED_MISSING = 'REQUIRED_FIELD_MISSING';
+
+const RECORD_TYPE = 'RecordTypeId';
 
 /** A field of the target, as far as its list goes: described by the org, or as a run holds it. */
 export interface ListedField {
@@ -43,6 +46,12 @@ export interface ListedField {
 
 /** A field a record went without, a list of the target having refused its value. */
 export type LeftOut = FieldToLeaveOut;
+
+/** The record type of the target a record goes in with. */
+export interface TypeOfARecord {
+  readonly id: string;
+  readonly developerName: string;
+}
 
 const isSame = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
@@ -73,9 +82,13 @@ function listedOf(field: ListedField | undefined): string[] {
   );
 }
 
+/** Whether a check gave a record the first of a field's list, what its type takes not known to it. */
+const isTheFirstOfTheList = ({ replacement, recordType }: PicklistChange): boolean =>
+  replacement === 'first' && recordType === undefined;
+
 /** The id of the record type a record names; none for one the target gives its default. */
 function recordTypeOf(payload: Readonly<Record<string, unknown>>): string | undefined {
-  const id = payload['RecordTypeId'];
+  const id = payload[RECORD_TYPE];
   return typeof id === 'string' && id !== '' ? id : undefined;
 }
 
@@ -198,6 +211,49 @@ export class RequiredLists {
     return settled;
   }
 
+  /**
+   * Put the first value its record type takes in each record a check gave the
+   * first of a field's list, before any write: that type may not keep it, and
+   * refuses it as it would have the value read. A type the target would not
+   * say, or that takes none, leaves the record as it is: the target answers
+   * for it. Changes `records` and `changes` in place.
+   *
+   * @param changes - What the check changed of each record, by its place.
+   * @param typeOf - The type a record goes in with, by its place; none known,
+   *   the record is left as it is.
+   */
+  async asTheirTypeTakes(
+    objectApiName: string,
+    records: readonly Record<string, unknown>[],
+    changes: PicklistChange[][],
+    typeOf: (index: number) => TypeOfARecord | undefined | Promise<TypeOfARecord | undefined>,
+    fields?: readonly ListedField[],
+  ): Promise<void> {
+    const given: Array<{ index: number; type: TypeOfARecord; sent: Record<string, unknown> }> = [];
+    for (const [index, record] of records.entries()) {
+      if (!changes[index].some(isTheFirstOfTheList)) continue;
+      const type = await typeOf(index);
+      if (type) given.push({ index, type, sent: { ...record, [RECORD_TYPE]: type.id } });
+    }
+    await this.readFor(
+      objectApiName,
+      given.map(({ sent }) => sent),
+      fields,
+    );
+    for (const { index, type, sent } of given) {
+      changes[index] = changes[index].map((change) => {
+        const { field, values } = change;
+        const replacedBy = isTheFirstOfTheList(change)
+          ? this.valueOfItsType(objectApiName, sent, field, values.join(';'))
+          : undefined;
+        if (replacedBy === undefined) return change;
+        sent[field] = replacedBy;
+        records[index][field] = replacedBy;
+        return { ...change, replacedBy, recordType: type.developerName };
+      });
+    }
+  }
+
   /** Read what the record types of `payloads` take, each once. */
   async readFor(
     objectApiName: string,
@@ -236,11 +292,8 @@ export class RequiredLists {
     return this.firstBut(refused, takes, objectApiName, field);
   }
 
-  /**
-   * The same, by what the record type takes alone: nothing where the target
-   * did not say, for a caller that has the first of the field's list already.
-   */
-  valueOfItsType(
+  /** The same, by what the record type takes alone: nothing where the target did not say. */
+  private valueOfItsType(
     objectApiName: string,
     payload: Readonly<Record<string, unknown>>,
     field: string,
