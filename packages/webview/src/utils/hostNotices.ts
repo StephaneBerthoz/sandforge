@@ -150,6 +150,11 @@ export const NOTIFICATION_CODE_KEYS: Readonly<
     message: 'common.scheduleToasts.configGone',
     title: 'common.scheduleToasts.failedTitle',
   },
+  SYNC_SCHEDULE_STOPPED: {
+    message: 'common.scheduleToasts.stopped',
+    why: 'common.scheduleToasts.cancelledWhy',
+    title: 'common.scheduleToasts.stoppedTitle',
+  },
   SYNC_SCHEDULE_FAILED: {
     message: 'common.scheduleToasts.failed',
     why: 'common.scheduleToasts.why',

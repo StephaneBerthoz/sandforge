@@ -2245,6 +2245,18 @@ describe('DataOpsPage', () => {
       expect(screen.queryByTestId('restore-brought-back')).toBeNull();
     });
 
+    it('says the restore was stopped, from its answer, where it gave its counts alone', () => {
+      mockRollbackMutationState = {
+        ...mockRollbackMutationState,
+        data: { status: 'partial', cancelled: true, totalRestored: 3, totalFailed: 0 },
+      };
+      selectBackup();
+
+      expect(screen.getByTestId('restore-result').textContent).toMatch(
+        /^You stopped the restore of .+ before its end: the same restore puts the rest back\. Last/,
+      );
+    });
+
     it('says how many records the restore brought back from the recycle bin, from its answer', () => {
       // 800 contacts back in the org, and the tab said "written: 0" alone.
       mockRollbackMutationState = {

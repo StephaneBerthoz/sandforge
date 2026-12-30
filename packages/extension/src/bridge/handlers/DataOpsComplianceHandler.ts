@@ -630,6 +630,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
           at: new Date().toISOString(),
           mode,
           outcome: 'stopped',
+          code,
           operationId,
           objects: [],
         });
@@ -875,7 +876,11 @@ export class DataOpsComplianceHandler implements DomainHandler {
         kind: 'erased',
         at,
         mode,
-        outcome: result.outcome.status,
+        // Every record it had come to was erased: said "done", a request
+        // stopped half way read as one its person was wholly gone after.
+        ...(result.cancelled
+          ? { outcome: 'partial', cancelled: true }
+          : { outcome: result.outcome.status }),
         operationId: result.operationId,
         objects: result.outcome.objects,
         ...(classifiedHidden > 0 ? { classifiedHidden } : {}),

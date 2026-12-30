@@ -342,6 +342,11 @@ const SAID_BY_OTHERS: ReadonlyArray<{ page: string; phrase: string; by: string }
     phrase: 'N masked but for a field',
     by: 'SandForge 1.95.1, before the words changed',
   },
+  {
+    page: join('docs', 'upgrading.md'),
+    phrase: 'The org said: its posts were not counted to the end: the run stopped before',
+    by: 'SandForge 1.95.1, before the words changed',
+  },
 ];
 
 const saidByAnother = (page: string, phrase: string): boolean =>

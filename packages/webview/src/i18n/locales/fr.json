@@ -574,6 +574,8 @@
       "skipped": "{{name}} : une autre exécution de sa configuration était en cours.",
       "cancelled": "{{name}} : l'exécution a été annulée. Son entrée dans l'historique des synchronisations contient ce qu'elle a écrit.",
       "cancelledWhy": "{{name}} : {{said}} Son entrée dans l'historique des synchronisations contient ce qu'elle a écrit.",
+      "stoppedTitle": "Planification Sync arrêtée avant la fin",
+      "stopped": "{{name}} : l'exécution s'est arrêtée avant la fin. Son entrée dans l'historique des synchronisations contient ce qu'elle a écrit.",
       "failed": "{{name}} : l'exécution a échoué. Son entrée dans l'historique des synchronisations donne les détails.",
       "withErrors": "{{name}} : des enregistrements ont échoué. Son entrée dans l'historique des synchronisations donne les détails."
     }
@@ -4461,7 +4463,9 @@
         "success": "faite",
         "partial": "faite en partie",
         "failure": "échec",
-        "stopped": "arrêtée par Production Guard"
+        "stopped": "arrêtée par Production Guard",
+        "cancelled": "arrêtée par l'utilisateur avant la fin",
+        "refused": "refusée avant la première écriture"
       },
       "classifiedLeft_one": "{{formatted}} champ classé par l'org laissé tel quel : caché à l'utilisateur sous lequel l'effacement s'est exécuté.",
       "classifiedLeft_other": "{{formatted}} champs classés par l'org laissés tels quels : cachés à l'utilisateur sous lequel l'effacement s'est exécuté."
@@ -9815,9 +9819,9 @@
       "stopping": "Arrêt en cours : le chargement s'arrête avant sa prochaine écriture. Ce qu'il a écrit reste dans l'org, nommé dans le mapping pour une suppression ou un rechargement.",
       "cancelRefused": "Impossible d'arrêter le chargement",
       "cancelRefusedDetail": "Le chargement n'est plus en cours, ou il n'a pas été lancé depuis cette fenêtre.",
-      "sweptBeforeEnd": "Avant la fin du chargement, son balayage avait déjà fait ceci :",
-      "sentAgainBeforeEnd": "Avant la fin du chargement, il avait renvoyé ceci pour un verrou d'enregistrement :",
-      "writtenBeforeEnd": "Avant la fin du chargement, il avait écrit ceci :",
+      "sweptBeforeEnd": "Avant l'arrêt du chargement, son balayage avait déjà fait ceci :",
+      "sentAgainBeforeEnd": "Avant l'arrêt du chargement, il avait renvoyé ceci pour un verrou d'enregistrement :",
+      "writtenBeforeEnd": "Avant l'arrêt du chargement, il avait écrit ceci :",
       "pilotHint": "Charge un enregistrement racine et ce qui en dépend, pour essayer le chargement avant tout le jeu de données.",
       "reloadHint": "Supprime de la cible ce que les chargements antérieurs de ce jeu de données ont créé et que celui-ci ne retrouve pas, puis charge.",
       "runReload": "Supprimer et recharger",
@@ -14252,7 +14256,7 @@
       "running": "Rejeu dans {{target}}…",
       "runningObject": "Rejeu dans {{target}} : {{object}}…",
       "stopping": "Arrêt en cours : le rejeu s'arrête dès que l'appel en cours a reçu sa réponse. Ce qu'il a créé d'ici là est gardé avec les rejeux de ce point de contrôle, et pourra être supprimé.",
-      "writtenBeforeEnd": "Avant la fin du rejeu, il avait écrit ceci :",
+      "writtenBeforeEnd": "Avant l'arrêt du rejeu, il avait écrit ceci :",
       "stopRefused": "Impossible d'arrêter le rejeu",
       "stopRefusedDetail": "Le rejeu n'est plus en cours, ou il n'a pas été lancé depuis cette fenêtre.",
       "verify": "Vérifier",

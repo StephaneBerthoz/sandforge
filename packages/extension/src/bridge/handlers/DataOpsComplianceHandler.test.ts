@@ -866,6 +866,12 @@ describe('DataOpsComplianceHandler', () => {
             restoreBroken: { said, notices: [words] },
           },
         });
+        // Each record it had come to was erased: the log read "done".
+        expect(new SubjectRequestLogView(deps).list()[0].events[1]).toMatchObject({
+          outcome: 'partial',
+          cancelled: true,
+          objects: [{ objectApiName: 'Contact', done: 1, failed: 0 }],
+        });
         return;
       }
       const reply = answer<{ outcome: unknown; duplicates?: unknown }>(
@@ -1052,6 +1058,7 @@ describe('DataOpsComplianceHandler', () => {
       kind: 'erased',
       mode: 'anonymize',
       outcome: 'stopped',
+      code: 'AUTOMATION_NOT_ACCEPTED',
     });
 
     await erase({ acceptAutomation: true });

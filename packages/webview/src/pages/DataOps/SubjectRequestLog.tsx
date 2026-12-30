@@ -25,6 +25,14 @@ function when(iso: string): string {
     : dateTimeFormat({ dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
+type Erased = Extract<SubjectRequestEvent, { kind: 'erased' }>;
+
+/** How an erasure ended: stopped by its user, or refused, told from what else ends it. */
+function outcomeOf(event: Erased): Erased['outcome'] | 'cancelled' | 'refused' {
+  if (event.cancelled) return 'cancelled';
+  return event.outcome === 'stopped' && event.code !== undefined ? 'refused' : event.outcome;
+}
+
 /**
  * The local log of the subject requests handled on an org: when each was
  * opened, what its searches found, when it was exported and how it was
@@ -78,7 +86,7 @@ export const SubjectRequestLog: React.FC<SubjectRequestLogProps> = ({ orgId, ver
           event.mode === 'delete' ? 'dataops.dsrLog.deleted' : 'dataops.dsrLog.anonymized',
           {
             at: when(event.at),
-            outcome: t(`dataops.dsrLog.outcome.${event.outcome}`),
+            outcome: t(`dataops.dsrLog.outcome.${outcomeOf(event)}`),
             count: done,
             formatted: number(done),
             failed: number(failed),

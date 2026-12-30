@@ -46,6 +46,8 @@ const eventSchema = z.discriminatedUnion('kind', [
     at: z.string(),
     mode: z.enum(['anonymize', 'delete']),
     outcome: z.enum(['success', 'partial', 'failure', 'stopped']),
+    cancelled: z.literal(true).optional(),
+    code: z.string().optional(),
     operationId: z.string(),
     objects: z.array(objectCountsSchema),
   }),

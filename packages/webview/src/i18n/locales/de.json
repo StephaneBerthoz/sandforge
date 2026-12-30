@@ -574,6 +574,8 @@
       "skipped": "{{name}}: Ein anderer Lauf der Konfiguration war im Gange.",
       "cancelled": "{{name}}: Der Lauf wurde abgebrochen. Sein Eintrag im Sync-Verlauf enthält, was er geschrieben hat.",
       "cancelledWhy": "{{name}}: {{said}} Der Eintrag im Sync-Verlauf enthält, was der Lauf geschrieben hat.",
+      "stoppedTitle": "Sync-Zeitplan vor dem Ende gestoppt",
+      "stopped": "{{name}}: Der Lauf hat vor seinem Ende gestoppt. Sein Eintrag im Sync-Verlauf enthält, was er geschrieben hat.",
       "failed": "{{name}}: Der Lauf ist fehlgeschlagen. Sein Eintrag im Sync-Verlauf enthält die Einzelheiten.",
       "withErrors": "{{name}}: Einige Datensätze sind fehlgeschlagen. Der Eintrag im Sync-Verlauf enthält die Einzelheiten."
     }
@@ -4461,7 +4463,9 @@
         "success": "erledigt",
         "partial": "teilweise erledigt",
         "failure": "fehlgeschlagen",
-        "stopped": "von Production Guard gestoppt"
+        "stopped": "von Production Guard gestoppt",
+        "cancelled": "vom Benutzer vor dem Ende gestoppt",
+        "refused": "vor dem ersten Schreibvorgang abgelehnt"
       },
       "classifiedLeft_one": "{{formatted}} von der Org klassifiziertes Feld blieb: verborgen für den Benutzer, unter dem die Löschung lief.",
       "classifiedLeft_other": "{{formatted}} von der Org klassifizierte Felder blieben: verborgen für den Benutzer, unter dem die Löschung lief."
@@ -9815,9 +9819,9 @@
       "stopping": "Wird gestoppt: Der Ladevorgang endet vor seinem nächsten Schreibvorgang. Was er geschrieben hat, bleibt in der Org und ist in der Zuordnung für ein Entfernen oder ein Neuladen benannt.",
       "cancelRefused": "Der Ladevorgang konnte nicht gestoppt werden",
       "cancelRefusedDetail": "Der Ladevorgang läuft nicht mehr, oder er wurde nicht aus diesem Fenster gestartet.",
-      "sweptBeforeEnd": "Bevor der Ladevorgang endete, hatte sein Aufräumen bereits Folgendes getan:",
-      "sentAgainBeforeEnd": "Bevor der Ladevorgang endete, hatte er Folgendes wegen einer Datensatzsperre erneut gesendet:",
-      "writtenBeforeEnd": "Bevor der Ladevorgang endete, hatte er Folgendes geschrieben:",
+      "sweptBeforeEnd": "Bevor der Ladevorgang stoppte, hatte sein Aufräumen bereits Folgendes getan:",
+      "sentAgainBeforeEnd": "Bevor der Ladevorgang stoppte, hatte er Folgendes wegen einer Datensatzsperre erneut gesendet:",
+      "writtenBeforeEnd": "Bevor der Ladevorgang stoppte, hatte er Folgendes geschrieben:",
       "pilotHint": "Lädt einen Stammdatensatz und was darunter hängt, um das Laden vor dem ganzen Dataset zu erproben.",
       "reloadHint": "Löscht aus dem Ziel, was frühere Ladevorgänge dieses Datasets erstellt haben und dieser nicht wiederfindet, und lädt dann.",
       "runReload": "Löschen und neu laden",
@@ -14252,7 +14256,7 @@
       "running": "Wiedergabe in {{target}}…",
       "runningObject": "Wiedergabe in {{target}}: {{object}}…",
       "stopping": "Wird gestoppt: Die Wiedergabe endet, sobald der laufende Aufruf beantwortet ist. Was sie bis dahin angelegt hat, wird mit den Wiedergaben dieses Prüfpunkts aufbewahrt, und ein Entfernen löscht es.",
-      "writtenBeforeEnd": "Bevor die Wiedergabe endete, hatte sie Folgendes geschrieben:",
+      "writtenBeforeEnd": "Bevor die Wiedergabe stoppte, hatte sie Folgendes geschrieben:",
       "stopRefused": "Die Wiedergabe konnte nicht gestoppt werden",
       "stopRefusedDetail": "Die Wiedergabe läuft nicht mehr, oder sie wurde nicht aus diesem Fenster gestartet.",
       "verify": "Prüfen",

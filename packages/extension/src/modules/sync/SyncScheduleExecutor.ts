@@ -1,4 +1,5 @@
 import type { SyncScheduleEntry, SyncConfig, SyncExecutionResult } from '@sandforge/shared';
+import { syncCutShort } from '@sandforge/shared';
 import {
   cronFieldsMissing,
   nextCronRun,
@@ -328,9 +329,20 @@ export class SyncScheduleExecutor {
               after: 'Its entry in the sync history has what it wrote.',
             });
           }
+        } else if (syncCutShort(result)) {
+          // Nobody cancelled it: what stopped it, where a record refused
+          // before that was given as the reason, or none at all. One its own
+          // file stopped is no failure: whoever asks of its end is told too.
+          const ofItsEnd = result.status !== 'failure' && schedule.notifyOnComplete;
+          if (schedule.notifyOnFailure || ofItsEnd) {
+            this.tell('SYNC_SCHEDULE_STOPPED', schedule.name, saidOf(result.error), {
+              instead: 'the run stopped before its end.',
+              after: 'Its entry in the sync history has what it wrote.',
+            });
+          }
         } else if (result.status === 'failure') {
           if (schedule.notifyOnFailure) {
-            const firstError = result.objectResults.flatMap((o) => o.errors)[0];
+            const firstError = result.error ?? result.objectResults.flatMap((o) => o.errors)[0];
             this.tell('SYNC_SCHEDULE_FAILED', schedule.name, saidOf(firstError), {
               instead: 'the run failed; its entry in the sync history has the details.',
             });

@@ -574,6 +574,8 @@
       "skipped": "{{name}}: había otra ejecución de su configuración en curso.",
       "cancelled": "{{name}}: la ejecución se canceló. Su entrada en el historial de sincronizaciones contiene lo que escribió.",
       "cancelledWhy": "{{name}}: {{said}} Su entrada en el historial de sincronizaciones contiene lo que escribió.",
+      "stoppedTitle": "Programación de Sync detenida antes del final",
+      "stopped": "{{name}}: la ejecución se detuvo antes del final. Su entrada en el historial de sincronizaciones contiene lo que escribió.",
       "failed": "{{name}}: la ejecución falló. Su entrada en el historial de sincronizaciones da los detalles.",
       "withErrors": "{{name}}: algunos registros fallaron. Su entrada en el historial de sincronizaciones da los detalles."
     }
@@ -4461,7 +4463,9 @@
         "success": "hecho",
         "partial": "hecho en parte",
         "failure": "fallido",
-        "stopped": "detenido por Production Guard"
+        "stopped": "detenido por Production Guard",
+        "cancelled": "detenido por el usuario antes del final",
+        "refused": "rechazado antes de la primera escritura"
       },
       "classifiedLeft_one": "{{formatted}} campo que la org clasifica se dejó como estaba: oculto para el usuario con el que se ejecutó.",
       "classifiedLeft_other": "{{formatted}} campos que la org clasifica se dejaron como estaban: ocultos para el usuario con el que se ejecutó."
@@ -9815,9 +9819,9 @@
       "stopping": "Deteniendo: la carga termina antes de su próxima escritura. Lo que escribió queda en la org, nombrado en la correspondencia de Ids para una eliminación o una recarga.",
       "cancelRefused": "No se pudo detener la carga",
       "cancelRefusedDetail": "La carga ya no está en curso, o no se inició desde esta ventana.",
-      "sweptBeforeEnd": "Antes de que terminara la carga, su barrido ya había hecho esto:",
-      "sentAgainBeforeEnd": "Antes de que terminara la carga, había enviado de nuevo esto por un bloqueo de registro:",
-      "writtenBeforeEnd": "Antes de que terminara la carga, había escrito esto:",
+      "sweptBeforeEnd": "Antes de que se detuviera la carga, su barrido ya había hecho esto:",
+      "sentAgainBeforeEnd": "Antes de que se detuviera la carga, había enviado de nuevo esto por un bloqueo de registro:",
+      "writtenBeforeEnd": "Antes de que se detuviera la carga, había escrito esto:",
       "pilotHint": "Carga un registro raíz y lo que cuelga de él, para probar la carga antes de todo el dataset.",
       "reloadHint": "Elimina del destino lo que las cargas anteriores de este dataset crearon y esta no vuelve a encontrar, y luego carga.",
       "runReload": "Eliminar y recargar",
@@ -14252,7 +14256,7 @@
       "running": "Reproduciendo en {{target}}…",
       "runningObject": "Reproduciendo en {{target}}: {{object}}…",
       "stopping": "Deteniendo: la reproducción termina en cuanto se responde la llamada en curso. Lo que creó hasta entonces se guarda con las reproducciones de este punto de control, y quitar la reproducción lo elimina.",
-      "writtenBeforeEnd": "Antes de que terminara la reproducción, había escrito esto:",
+      "writtenBeforeEnd": "Antes de que se detuviera la reproducción, había escrito esto:",
       "stopRefused": "No se pudo detener la reproducción",
       "stopRefusedDetail": "La reproducción ya no está en curso, o no se inició desde esta ventana.",
       "verify": "Verificar",

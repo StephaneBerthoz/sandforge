@@ -574,6 +574,8 @@
       "skipped": "{{name}}: outra execução da configuração estava em andamento.",
       "cancelled": "{{name}}: a execução foi cancelada. A entrada dela no histórico de sincronizações contém o que ela gravou.",
       "cancelledWhy": "{{name}}: {{said}} A entrada dela no histórico de sincronizações contém o que ela gravou.",
+      "stoppedTitle": "Agendamento do Sync interrompido antes do fim",
+      "stopped": "{{name}}: a execução parou antes do fim. A entrada dela no histórico de sincronizações contém o que ela gravou.",
       "failed": "{{name}}: a execução falhou. A entrada dela no histórico de sincronizações traz os detalhes.",
       "withErrors": "{{name}}: alguns registros falharam. A entrada no histórico de sincronizações traz os detalhes."
     }
@@ -4461,7 +4463,9 @@
         "success": "concluído",
         "partial": "parcialmente concluído",
         "failure": "falhou",
-        "stopped": "interrompido pelo Production Guard"
+        "stopped": "interrompido pelo Production Guard",
+        "cancelled": "interrompido pelo usuário antes do fim",
+        "refused": "recusado antes da primeira gravação"
       },
       "classifiedLeft_one": "{{formatted}} campo que a org classifica foi deixado: oculto para o usuário com o qual foi executado.",
       "classifiedLeft_other": "{{formatted}} campos que a org classifica foram deixados: ocultos para o usuário com o qual foi executado."
@@ -9815,9 +9819,9 @@
       "stopping": "Parando: a carga termina antes da próxima gravação. O que ela gravou fica na org, nomeado no mapeamento para uma remoção ou uma recarga.",
       "cancelRefused": "Não foi possível parar a carga",
       "cancelRefusedDetail": "A carga não está mais em andamento, ou não foi iniciada a partir desta janela.",
-      "sweptBeforeEnd": "Antes de a carga terminar, a varredura dela já tinha feito isto:",
-      "sentAgainBeforeEnd": "Antes de a carga terminar, ela tinha enviado isto de novo por um bloqueio de registro:",
-      "writtenBeforeEnd": "Antes de a carga terminar, ela tinha gravado isto:",
+      "sweptBeforeEnd": "Antes de a carga parar, a varredura dela já tinha feito isto:",
+      "sentAgainBeforeEnd": "Antes de a carga parar, ela tinha enviado isto de novo por um bloqueio de registro:",
+      "writtenBeforeEnd": "Antes de a carga parar, ela tinha gravado isto:",
       "pilotHint": "Carrega um registro raiz e o que está abaixo dele, para testar a carga antes do dataset inteiro.",
       "reloadHint": "Exclui do destino o que as cargas anteriores deste dataset criaram e esta não reencontra, depois carrega.",
       "runReload": "Excluir e recarregar",
@@ -14252,7 +14256,7 @@
       "running": "Reproduzindo em {{target}}…",
       "runningObject": "Reproduzindo em {{target}}: {{object}}…",
       "stopping": "Parando: a reprodução termina assim que a chamada em andamento for respondida. O que ela criou até lá é guardado com as reproduções deste ponto de verificação, e uma remoção o exclui.",
-      "writtenBeforeEnd": "Antes de a reprodução terminar, ela tinha gravado isto:",
+      "writtenBeforeEnd": "Antes de a reprodução parar, ela tinha gravado isto:",
       "stopRefused": "Não foi possível parar a reprodução",
       "stopRefusedDetail": "A reprodução não está mais em andamento, ou não foi iniciada nesta janela.",
       "verify": "Verificar",

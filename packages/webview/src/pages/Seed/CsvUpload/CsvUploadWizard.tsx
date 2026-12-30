@@ -534,7 +534,7 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                       })}
                     </Badge>
                   ) : (
-                    <Badge variant="success">
+                    <Badge variant={csv.executionResult.insertedCount > 0 ? 'success' : 'default'}>
                       {t('seed.csv.wizard.inserted', { count: csv.executionResult.insertedCount })}
                     </Badge>
                   )}

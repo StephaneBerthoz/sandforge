@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { SyncExecutionResult, SyncObjectResult } from '@sandforge/shared';
+import { syncCutShort } from '@sandforge/shared';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { RunDeletedLine } from '../../components/ui/RunDeletedLine';
@@ -64,9 +65,9 @@ function countsOf(result: SyncExecutionResult): {
   };
 }
 
-/** Whether the run ended before its last object: at the person's cancel, or at its own file's. */
+/** Whether the run ended before its last object: at the person's cancel, or by itself. */
 const stoppedEarly = (result: SyncExecutionResult): boolean =>
-  result.cancelled === true || result.stoppedByFile === true;
+  result.cancelled === true || syncCutShort(result);
 
 /**
  * The run in one sentence: what it wrote and where, what it deleted, as its

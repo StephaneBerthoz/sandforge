@@ -1068,6 +1068,88 @@ describe('SyncScheduleExecutor', () => {
       // Stored as its partial status, the schedule's badge read "Partial".
       expect(lastSaved(deps)?.lastResult).toBe('cancelled');
     });
+
+    it.each([
+      [
+        'its own file stopped',
+        { status: 'partial', stoppedByFile: true, error: 'The disk is full. Stopped before Case.' },
+        'The disk is full. Stopped before Case.',
+      ],
+      [
+        'an error ended after its first records',
+        { status: 'failure', error: 'The session with dev expired.' },
+        'The session with dev expired.',
+      ],
+    ] as const)('says stopped before its end, and by what, a run %s', async (_, ended, said) => {
+      // It read as completed with errors, "some records failed", or for the
+      // reason of a record refused before the stop.
+      const entry = createScheduleEntry({
+        notifyOnComplete: true,
+        notifyOnFailure: true,
+        nextRunAt: '2026-03-27T09:00:00.000Z',
+      });
+      const refused = {
+        objectApiName: 'Contact',
+        operation: 'insert' as const,
+        processed: 41,
+        success: 40,
+        failed: 1,
+        skipped: 0,
+        conflictCount: 0,
+        errors: ['REQUIRED_FIELD_MISSING'],
+      };
+      deps = createMockDeps({
+        scheduleStore: storeHolding([entry]),
+        onExecute: vi.fn(async () => ({
+          ...createSuccessResult(),
+          objectResults: [refused],
+          ...ended,
+        })),
+      });
+      executor = new SyncScheduleExecutor(deps);
+      executor.start();
+
+      await executor.tick();
+
+      expect(vi.mocked(deps.notificationCenter.notify).mock.calls.slice(1)).toEqual([
+        [
+          'error',
+          'Sync schedule stopped before its end',
+          `Daily Account Sync: ${said} Its entry in the sync history has what it wrote.`,
+          expect.objectContaining({ code: 'SYNC_SCHEDULE_STOPPED', said: [said] }),
+        ],
+      ]);
+    });
+
+    it.each([
+      ['partial', 'SYNC_SCHEDULE_STOPPED'],
+      ['failure', undefined],
+    ] as const)(
+      'tells whoever asks of its end alone that its own file stopped a run, and nothing of one that failed (%s)',
+      async (status, code) => {
+        const entry = createScheduleEntry({
+          notifyOnComplete: true,
+          notifyOnFailure: false,
+          nextRunAt: '2026-03-27T09:00:00.000Z',
+        });
+        deps = createMockDeps({
+          scheduleStore: storeHolding([entry]),
+          onExecute: vi.fn(async () => ({
+            ...createSuccessResult(),
+            status,
+            stoppedByFile: true as const,
+            error: 'The disk is full. Stopped before Case.',
+          })),
+        });
+        executor = new SyncScheduleExecutor(deps);
+        executor.start();
+
+        await executor.tick();
+
+        const told = vi.mocked(deps.notificationCenter.notify).mock.calls.slice(1);
+        expect(told.map((call) => call[3]?.code)).toEqual(code === undefined ? [] : [code]);
+      },
+    );
   });
 
   describe('getSchedules', () => {

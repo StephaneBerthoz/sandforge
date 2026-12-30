@@ -207,6 +207,17 @@ describe('syncOutcomeSentence', () => {
       'Stopped after syncing 100 records into UAT.',
     ],
     [
+      // As above: a session that expired after the first records.
+      'one an error ended once it had written',
+      runOf([ACCOUNT], { status: 'failure', error: 'The session with UAT expired.' }),
+      'Stopped after syncing 100 records into UAT.',
+    ],
+    [
+      'one refused before it wrote',
+      runOf([], { status: 'failure', error: 'The session with UAT expired.' }),
+      'Nothing was written to UAT.',
+    ],
+    [
       'one that wrote all it sent, some of which its file could not keep',
       runOf([ACCOUNT], { status: 'partial', error: 'Not all kept.' }),
       'Synced 100 records into UAT.',

@@ -865,7 +865,7 @@ describe('ReplayCheckpoint', () => {
     );
     expect(screen.getByTestId('checkpoint-replay-error')).toBeInTheDocument();
     const written = screen.getByTestId('checkpoint-replay-error-written');
-    expect(written).toHaveTextContent('Before the replay ended, it had written this:');
+    expect(written).toHaveTextContent('Before the replay stopped, it had written this:');
     const account = within(written).getByText('Account').closest('tr');
     expect(
       within(account as HTMLElement)

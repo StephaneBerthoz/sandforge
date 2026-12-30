@@ -36,6 +36,8 @@ import { latestErased, type RestoreRefused } from './restoreRefused';
 
 /** What the last restore did, as its answer counts it. */
 export interface RestoreCounts {
+  /** Whether its user stopped it before its end: the same restore puts the rest back. */
+  cancelled?: boolean;
   /** Rows written back. */
   written: number;
   /** Records deleted since the backup and brought back from the recycle bin, written over or not. */
@@ -725,6 +727,9 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
           role="status"
           data-testid="restore-result"
         >
+          {lastRestore.cancelled &&
+            orgName &&
+            `${t('common.restoreEnded.cancelled', { org: orgName })} `}
           {t('dataops.restoreResult', {
             written: lastRestore.written,
             unchanged: lastRestore.unchanged,

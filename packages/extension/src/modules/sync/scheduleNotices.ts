@@ -5,6 +5,7 @@ const NOTICES = {
   SYNC_SCHEDULE_SKIPPED: ['info', 'Sync schedule skipped'],
   SYNC_SCHEDULE_CANCELLED: ['info', 'Sync schedule cancelled'],
   SYNC_SCHEDULE_FAILED: ['error', 'Sync schedule failed'],
+  SYNC_SCHEDULE_STOPPED: ['error', 'Sync schedule stopped before its end'],
   SYNC_SCHEDULE_WITH_ERRORS: ['warning', 'Sync schedule completed with errors'],
   SYNC_SCHEDULE_PART_COPIED: ['warning', 'Sync schedule copied part of the source'],
   SYNC_SCHEDULE_NAMES_UNREAD: ['warning', 'Sync schedule did not read every name'],

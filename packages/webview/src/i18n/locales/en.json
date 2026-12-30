@@ -574,6 +574,8 @@
       "skipped": "{{name}}: another run of its configuration was under way.",
       "cancelled": "{{name}}: the run was cancelled. Its entry in the sync history has what it wrote.",
       "cancelledWhy": "{{name}}: {{said}} Its entry in the sync history has what it wrote.",
+      "stoppedTitle": "Sync schedule stopped before its end",
+      "stopped": "{{name}}: the run stopped before its end. Its entry in the sync history has what it wrote.",
       "failed": "{{name}}: the run failed. Its entry in the sync history has the details.",
       "withErrors": "{{name}}: some records failed. Its entry in the sync history has the details."
     }
@@ -4461,7 +4463,9 @@
         "success": "done",
         "partial": "partly done",
         "failure": "failed",
-        "stopped": "stopped by Production Guard"
+        "stopped": "stopped by Production Guard",
+        "cancelled": "stopped by its user before its end",
+        "refused": "refused before its first write"
       },
       "classifiedLeft_one": "{{formatted}} field the org classifies was left: hidden from the user it ran as.",
       "classifiedLeft_other": "{{formatted}} fields the org classifies were left: hidden from the user it ran as."
@@ -9815,9 +9819,9 @@
       "stopping": "Stopping: the load ends before its next write. What it wrote stays in the org, named in the mapping for a removal or a reload.",
       "cancelRefused": "Could not stop the load",
       "cancelRefusedDetail": "The load is no longer in progress, or it was not started from this window.",
-      "sweptBeforeEnd": "Before the load ended, its sweep had already done this:",
-      "sentAgainBeforeEnd": "Before the load ended, it had sent these again for a record lock:",
-      "writtenBeforeEnd": "Before the load ended, it had written this:",
+      "sweptBeforeEnd": "Before the load stopped, its sweep had already done this:",
+      "sentAgainBeforeEnd": "Before the load stopped, it had sent these again for a record lock:",
+      "writtenBeforeEnd": "Before the load stopped, it had written this:",
       "pilotHint": "Loads one root record and what hangs under it, to try the load before the whole dataset.",
       "reloadHint": "Deletes from the target what earlier loads of this dataset created and this one does not find again, then loads.",
       "runReload": "Delete and reload",
@@ -14252,7 +14256,7 @@
       "running": "Replaying into {{target}}…",
       "runningObject": "Replaying into {{target}}: {{object}}…",
       "stopping": "Stopping: the replay ends once the call under way is answered. What it created by then is kept with this checkpoint’s replays, and a removal deletes it.",
-      "writtenBeforeEnd": "Before the replay ended, it had written this:",
+      "writtenBeforeEnd": "Before the replay stopped, it had written this:",
       "stopRefused": "Could not stop the replay",
       "stopRefusedDetail": "The replay is no longer in progress, or it was not started from this window.",
       "verify": "Verify",

@@ -69,6 +69,30 @@ describe('SubjectRequestLog', () => {
     expect(request.textContent).toContain('deleted — partly done: 1 record deleted, 1 refused');
   });
 
+  it.each([
+    [{ outcome: 'partial', cancelled: true }, 'stopped by its user before its end'],
+    [{ outcome: 'stopped', code: 'HISTORY_NOT_DELETABLE' }, 'refused before its first write'],
+    [{ outcome: 'stopped' }, 'stopped by Production Guard'],
+  ] as const)(
+    'says of an erasure that ended before its last record what ended it: %j',
+    (how, said) => {
+      const base = entry('cccccccc-0000-4000-8000-000000000000');
+      const erased = {
+        kind: 'erased' as const,
+        at: '2026-09-23T10:10:00.000Z',
+        mode: 'delete' as const,
+        operationId: 'op-3',
+        objects: [{ objectApiName: 'Contact', done: 3, failed: 0 }],
+      };
+      logState.data = { entries: [{ ...base, events: [{ ...erased, ...how }] }] };
+      render(<SubjectRequestLog orgId="org-1" version={0} />);
+
+      expect(screen.getByTestId('dsr-log-cccccccc').textContent).toContain(
+        `deleted — ${said}: 3 records deleted, 0 refused`,
+      );
+    },
+  );
+
   it('says how many fields the org classifies an erasure in place left, hidden from the user it ran as', () => {
     const base = entry('bbbbbbbb-0000-4000-8000-000000000000');
     logState.data = {

@@ -366,7 +366,7 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
         );
       });
       const swept = screen.getByTestId('frozen-load-error-sweeps');
-      expect(swept).toHaveTextContent('Before the load ended, its sweep had already done this:');
+      expect(swept).toHaveTextContent('Before the load stopped, its sweep had already done this:');
       expect(swept).toHaveTextContent('What the sweep did for the load of 2026-10-22');
       expect(within(swept).getByTestId('forge-sweep-result-Task')).toHaveTextContent('200');
       expect(within(swept).getAllByTestId('forge-sweep-result')).toHaveLength(1);
@@ -411,7 +411,7 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
       });
       const sent = screen.getByTestId('frozen-load-error-sent-again-for-a-lock');
       expect(sent).toHaveTextContent(
-        'Before the load ended, it had sent these again for a record lock:',
+        'Before the load stopped, it had sent these again for a record lock:',
       );
       expect(
         within(sent).getByTestId('frozen-load-error-sentAgainForALock-insert-Contact'),
@@ -508,7 +508,7 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
         );
       });
       const written = screen.getByTestId('frozen-load-error-written');
-      expect(written).toHaveTextContent('Before the load ended, it had written this:');
+      expect(written).toHaveTextContent('Before the load stopped, it had written this:');
       const account = within(written).getByText('Account').closest('tr');
       expect(account).not.toBeNull();
       expect(

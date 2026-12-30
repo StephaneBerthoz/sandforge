@@ -731,6 +731,20 @@ describe('BackupPanel', () => {
     );
   });
 
+  it('says a restore its user stopped was, before its counts', () => {
+    render(
+      <BackupPanel
+        backups={backups}
+        orgName="dev1"
+        lastRestore={{ cancelled: true, written: 200, unchanged: 0, failed: 0 }}
+      />,
+    );
+    expect(screen.getByTestId('restore-result').textContent).toBe(
+      'You stopped the restore of dev1 before its end: the same restore puts the rest back. ' +
+        'Last restore — written: 200 · already as in the backup, left alone: 0 · refused: 0',
+    );
+  });
+
   it('says nothing of the last restore while another writes', () => {
     render(
       <BackupPanel

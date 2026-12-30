@@ -595,6 +595,7 @@ export {
 } from './utils/sync-match-key.js';
 export { RUN_REACTION_MOST } from './utils/run-reaction.js';
 export { mayKeepEarlierAnonymization } from './utils/sync-conflicts.js';
+export { syncCutShort } from './utils/sync-cut-short.js';
 export { type SyncNoteValue, type SyncNoteWords } from './utils/wordings.js';
 export { syncNoteKeys, syncNoteWords } from './utils/sync-notes.js';
 export { stepPieces, stepWordings, stepWordKeys } from './utils/pipeline-step-words.js';

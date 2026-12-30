@@ -621,6 +621,10 @@ export type SubjectRequestEvent =
       at: ISODateString;
       mode: SubjectEraseMode;
       outcome: 'success' | 'partial' | 'failure' | 'stopped';
+      /** Whether its user stopped it before its end: `objects` says what it had done by then. */
+      cancelled?: true;
+      /** Of one `stopped` before its first write, by what other than Production Guard: its refusal. */
+      code?: string;
       /** The run's id in the audit trail. */
       operationId: string;
       objects: Array<{ objectApiName: ApiName; done: number; failed: number }>;

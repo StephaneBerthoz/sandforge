@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import i18n from '../../../i18n';
 import fr from '../../../i18n/locales/fr.json';
 import en from '../../../i18n/locales/en.json';
@@ -345,6 +345,21 @@ describe('CsvUploadWizard, once the import is asked to run', () => {
       render(<CsvUploadWizard onBack={vi.fn()} />);
       expect(screen.queryByTestId('csv-checkpoint-now')).toBeNull();
     });
+  });
+
+  it.each([
+    ['what an import wrote as a success', 3, 1, true],
+    ['an import whose rows were all refused as none', 0, 4, false],
+  ])('shows %s', (_, insertedCount, failedCount, success) => {
+    // "0 records inserted" stood on the green of an import that went through.
+    csvState = executeStep({
+      executionStatus: 'complete',
+      executionResult: { insertedCount, failedCount, errors: ['REQUIRED_FIELD_MISSING'] },
+    });
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+
+    const inserted = within(screen.getByTestId('csv-outcome')).getByText(/inserted/);
+    expect(inserted.classList.contains('bg-status-success')).toBe(success);
   });
 
   it('offers no removal of an import that created nothing', () => {
