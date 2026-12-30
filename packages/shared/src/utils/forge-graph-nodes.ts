@@ -1,5 +1,7 @@
 import type {
   ForgeExecutionResult,
+  ForgeGraph,
+  ForgeGraphEdge,
   ForgeGraphNode,
   ForgeNodeStatus,
 } from '../types/forge.types.js';
@@ -92,6 +94,19 @@ export function leftOutByTheUser(
   node: Pick<ForgeGraphNode, 'included' | 'leftOutByUser' | 'errors'>,
 ): boolean {
   return !node.included && node.leftOutByUser === true && node.errors.length === 0;
+}
+
+/**
+ * The relations of a graph that discovery followed from an object it walked:
+ * those a read of one record goes down, and those the picture of the graph
+ * draws. The others (`followed: false`) are what the lookups of the objects
+ * it reached last say of the rest of the graph: they tell what a record
+ * arrives without and what goes in before what, and bring no record. Followed
+ * as well, a clone of one account one level deep would take the cases its
+ * contacts have at other accounts.
+ */
+export function followedEdges(graph: Pick<ForgeGraph, 'edges'>): ForgeGraphEdge[] {
+  return graph.edges.filter((edge) => edge.followed !== false);
 }
 
 /**

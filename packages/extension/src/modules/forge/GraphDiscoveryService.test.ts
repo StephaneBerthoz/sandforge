@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GraphDiscoveryService } from './GraphDiscoveryService.js';
 import type { GraphDiscoveryDeps, ObjectDescribe } from './GraphDiscoveryService.js';
 import type { ForgeConfig } from '@sandforge/shared';
-import { buildSyntheticForgeGraph } from '@sandforge/shared';
+import { buildSyntheticForgeGraph, leftOutCosts } from '@sandforge/shared';
 import { TimeoutError } from '../../core/engine/TimeoutManager.js';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
 
@@ -526,6 +526,139 @@ describe('GraphDiscoveryService', () => {
       expect(objectNames).toContain('Account');
       expect(objectNames).toContain('Contact');
       expect(objectNames).not.toContain('Task');
+    });
+
+    describe('the relations between the objects it reaches last', () => {
+      const lookup = (name: string, parent: string, nillable = true, isMasterDetail = false) => ({
+        name,
+        type: 'reference',
+        referenceTo: [parent],
+        relationshipName: name.replace(/Id$/, ''),
+        isMasterDetail,
+        nillable,
+        createable: true,
+        updateable: true,
+      });
+      const CONTACT_CHILDREN: ObjectDescribe['childRelationships'] = ['Case', 'Task'].map(
+        (childSObject) => ({
+          childSObject,
+          field: 'ContactId',
+          relationshipName: `${childSObject}s`,
+          isCascadeDelete: false,
+        }),
+      );
+      /** A case names its contact, as its account's relation does, which cannot go without it. */
+      const describing = (objectName: string): ObjectDescribe => ({
+        name: objectName,
+        fields: [
+          {
+            name: 'Id',
+            type: 'id',
+            referenceTo: [],
+            relationshipName: null,
+            isMasterDetail: false,
+          },
+          ...({
+            Account: [],
+            Contact: [lookup('AccountId', 'Account'), lookup('OwnerId', 'User')],
+            Case: [
+              lookup('AccountId', 'Account'),
+              lookup('ContactId', 'Contact'),
+              lookup('AssetId', 'Asset'),
+            ],
+            AccountContactRelation: [
+              lookup('AccountId', 'Account', false),
+              lookup('ContactId', 'Contact', false),
+            ],
+          }[objectName] ?? []),
+        ],
+        childRelationships:
+          objectName === 'Account'
+            ? ['Contact', 'Case', 'AccountContactRelation'].map((childSObject) => ({
+                childSObject,
+                field: 'AccountId',
+                relationshipName: `${childSObject}s`,
+                isCascadeDelete: false,
+              }))
+            : objectName === 'Contact'
+              ? CONTACT_CHILDREN
+              : [],
+      });
+
+      beforeEach(() => {
+        vi.mocked(deps.describeObject).mockImplementation(async (_orgId, name) => describing(name));
+      });
+
+      it('are in the graph, marked as followed by no read, and bring no object with them', async () => {
+        const graph = await service.discover(createConfig({ depth: 'direct' }));
+
+        expect(graph.nodes.map((n) => n.objectApiName)).toEqual([
+          'Account',
+          'Contact',
+          'Case',
+          'AccountContactRelation',
+        ]);
+        expect(vi.mocked(deps.describeObject)).toHaveBeenCalledTimes(4);
+        expect(graph.edges.filter((e) => e.sourceObject === 'Contact')).toEqual([
+          {
+            sourceObject: 'Contact',
+            targetObject: 'Case',
+            relationshipName: 'Contact',
+            type: 'lookup',
+            required: false,
+            followed: false,
+          },
+          {
+            sourceObject: 'Contact',
+            targetObject: 'AccountContactRelation',
+            relationshipName: 'Contact',
+            type: 'lookup',
+            required: true,
+            followed: false,
+          },
+        ]);
+        // Those discovery followed from the account stay as they were, and
+        // say now what the child's own field says of them.
+        expect(graph.edges.filter((e) => e.sourceObject === 'Account')).toEqual([
+          expect.not.objectContaining({ followed: false }),
+          expect.not.objectContaining({ followed: false }),
+          expect.objectContaining({
+            targetObject: 'AccountContactRelation',
+            relationshipName: 'AccountContactRelations',
+            required: true,
+          }),
+        ]);
+        expect(graph.edges.map((e) => e.sourceObject)).not.toContain('Asset');
+      });
+
+      it('say what leaving one of them out costs the others', async () => {
+        const graph = await service.discover(createConfig({ depth: 'direct' }));
+        const nodes = graph.nodes.map((node) =>
+          node.objectApiName === 'Contact'
+            ? { ...node, included: false, leftOutByUser: true }
+            : node,
+        );
+
+        expect(leftOutCosts({ ...graph, nodes })).toEqual([
+          { leftOut: 'Contact', object: 'AccountContactRelation', kind: 'lookup' },
+          { leftOut: 'Contact', object: 'Case', kind: 'optional' },
+        ]);
+      });
+
+      it('are followed as any other a level deeper, and of an empty table are not looked for', async () => {
+        const deeper = await service.discover(createConfig({ depth: 'custom', customDepth: 2 }));
+        expect(
+          deeper.edges.filter((e) => e.sourceObject === 'Contact').map((e) => e.followed),
+        ).toEqual([undefined, undefined, undefined]);
+
+        vi.mocked(deps.queryCount).mockImplementation(async (_orgId, soql) =>
+          String(soql).includes('Case') ? 0 : 10,
+        );
+        const graph = await service.discover(createConfig({ depth: 'direct' }));
+        expect(
+          graph.edges.filter((e) => e.sourceObject === 'Contact').map((e) => e.targetObject),
+        ).toEqual(['AccountContactRelation']);
+      });
     });
 
     it('should traverse deeper with depth=full (max 5)', async () => {
@@ -1245,11 +1378,27 @@ describe('GraphDiscoveryService', () => {
         expect(edgeOf(graph, 'Contact', 'Account')).not.toHaveProperty('settable');
       });
 
-      it('lets the pair order the write when only the parent’s list of its children names it', async () => {
-        // Rooted at the contact one level deep: the account is described, and
-        // its own lookups are never walked, so nothing says whether its field
-        // can be set.
+      it('says it of an object reached last, whose lookups are read and not walked', async () => {
+        // Rooted at the contact one level deep, the account's own field says
+        // no write sets it: the contact's list of its children could not.
         personAccountOrg([personContactId]);
+
+        const graph = await service.discover(
+          createConfig({ recordId: '003XXXXXXXXXXXX', depth: 'direct' }),
+        );
+
+        expect(edgeOf(graph, 'Contact', 'Account')).toMatchObject({ settable: false });
+        expect(edgeOf(graph, 'Contact', 'Account')).not.toHaveProperty('followed');
+      });
+
+      it('lets the pair order the write when only the parent’s list of its children names it', async () => {
+        // The account's describe failed: nothing says whether its field can be set.
+        personAccountOrg([personContactId]);
+        const described = vi.mocked(deps.describeObject).getMockImplementation()!;
+        vi.mocked(deps.describeObject).mockImplementation(async (orgId, objectName) => {
+          if (objectName === 'Account') throw new Error('INSUFFICIENT_ACCESS');
+          return described(orgId, objectName);
+        });
 
         const graph = await service.discover(
           createConfig({ recordId: '003XXXXXXXXXXXX', depth: 'direct' }),

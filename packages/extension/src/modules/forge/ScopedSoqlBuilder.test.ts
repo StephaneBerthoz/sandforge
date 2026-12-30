@@ -603,6 +603,33 @@ describe('ScopedSoqlBuilder', () => {
       expect(result.byIdCount).toBe(1);
     });
 
+    it('reads nothing under a parent whose relation discovery did not follow', () => {
+      // A case of another account, named by a contact of the one cloned, is
+      // not of a clone one level deep.
+      const cache = new RecordScopeCache();
+      cache.addRead('Account', ['001AAA']);
+      cache.addRead('Contact', ['003AAA']);
+      const casesOf = (sourceObject: string): ForgeGraphEdge => ({
+        sourceObject,
+        targetObject: 'Case',
+        relationshipName: 'Cases',
+        type: 'lookup',
+      });
+      const result = new ScopedSoqlBuilder().build({
+        node: makeNode('Case'),
+        fields: [lookup('AccountId', 'Account'), lookup('ContactId', 'Contact')],
+        selectFields: ['Id'],
+        edges: [casesOf('Account'), { ...casesOf('Contact'), followed: false }],
+        cache,
+        rootObjectApiName: 'Account',
+        rootRecordId: '001AAA',
+        everyEdge: true,
+      });
+
+      expect(result.statements).toEqual(["SELECT Id FROM Case WHERE AccountId IN ('001AAA')"]);
+      expect(result.parentObjectsUsed).toEqual(['Account']);
+    });
+
     it('reads it by the cached ids alone when not asked for every edge', () => {
       const result = new ScopedSoqlBuilder().build({
         node: makeNode('Contact'),

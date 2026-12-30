@@ -160,4 +160,11 @@ describe('branchOf', () => {
     expect(branchOf(GRAPH, 'Case')).toEqual(['Case']);
     expect(branchOf(GRAPH, 'Parent__c')).toEqual(['Parent__c']);
   });
+
+  it('goes down the relations discovery followed alone', () => {
+    // Known from the lines' own lookup, and no way to them from the contacts.
+    const known = { ...edge('Contact', 'OpportunityLineItem'), followed: false };
+    const graph = { ...GRAPH, edges: [...GRAPH.edges, known] };
+    expect(branchOf(graph, 'Opportunity').sort()).toEqual(['Opportunity', 'OpportunityLineItem']);
+  });
 });

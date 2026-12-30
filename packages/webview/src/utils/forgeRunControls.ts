@@ -10,7 +10,7 @@
  * A config that holds none of a kind says nothing of it.
  */
 import type { ForgeConfig, ForgeGraph, ForgeOwnersChoice } from '@sandforge/shared';
-import { forgeConfigSchema } from '@sandforge/shared';
+import { followedEdges, forgeConfigSchema } from '@sandforge/shared';
 
 /** The parts of a config the controls write, each checked by the schema the run is checked by. */
 export type ForgeControlKey =
@@ -115,7 +115,7 @@ export function withFieldRename(
 export function branchOf(graph: ForgeGraph, objectApiName: string): string[] {
   const children = new Map<string, string[]>();
   const pointedAt = new Set<string>();
-  for (const edge of graph.edges) {
+  for (const edge of followedEdges(graph)) {
     if (edge.sourceObject === edge.targetObject) continue;
     const list = children.get(edge.sourceObject) ?? [];
     list.push(edge.targetObject);

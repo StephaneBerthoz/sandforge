@@ -12,7 +12,7 @@ import {
 import type { Dimensions, Node, Edge, FitViewOptions } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import dagre from '@dagrejs/dagre';
-import type { ForgeGraph, ForgeGraphEdge } from '@sandforge/shared';
+import { followedEdges, type ForgeGraph, type ForgeGraphEdge } from '@sandforge/shared';
 import { ProgressNode } from './ProgressNode';
 import type { ProgressNodeData } from './ProgressNode';
 import { AnimatedEdge } from './AnimatedEdge';
@@ -100,7 +100,7 @@ function computeLayout(graph: ForgeGraph): Map<string, { x: number; y: number }>
   for (const node of graph.nodes) {
     g.setNode(node.objectApiName, { width: NODE_WIDTH, height: NODE_HEIGHT });
   }
-  for (const edge of graph.edges) {
+  for (const edge of followedEdges(graph)) {
     g.setEdge(edge.sourceObject, edge.targetObject);
   }
 
@@ -127,6 +127,7 @@ function buildFlowNodesFromLayout(
   onIncludeToggle?: (objectName: string) => void,
   highlighted?: ReadonlySet<string>,
 ): Node<ProgressNodeData>[] {
+  const edges = followedEdges(graph);
   return graph.nodes.map((n) => {
     const pos = positions.get(n.objectApiName) ?? { x: 0, y: 0 };
     const size = sizes.get(n.objectApiName);
@@ -149,7 +150,7 @@ function buildFlowNodesFromLayout(
         hasPII: n.piiFields.length > 0,
         piiCount: n.piiFields.length,
         errorCount: n.errors.length,
-        edgeType: getEdgeTypeForNode(n.objectApiName, graph.edges),
+        edgeType: getEdgeTypeForNode(n.objectApiName, edges),
         highlighted: highlighted?.has(n.objectApiName) === true,
         onSelect: onNodeClick,
         onIncludeToggle,
@@ -162,7 +163,7 @@ function buildFlowNodesFromLayout(
  * Convert ForgeGraph edges into React Flow Edges with AnimatedEdge type.
  */
 function buildFlowEdges(graph: ForgeGraph): Edge<AnimatedEdgeData>[] {
-  return graph.edges.map((e, idx) => ({
+  return followedEdges(graph).map((e, idx) => ({
     id: `edge-${e.sourceObject}-${e.targetObject}-${idx}`,
     source: e.sourceObject,
     target: e.targetObject,
@@ -280,7 +281,7 @@ export const LiveGraph: React.FC<LiveGraphProps> = ({
       .map((n) => n.objectApiName)
       .sort()
       .join(',');
-    const edgeKeys = graph.edges
+    const edgeKeys = followedEdges({ edges: graph.edges })
       .map((e) => `${e.sourceObject}->${e.targetObject}`)
       .sort()
       .join(',');

@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { forgeNodeStatusSchema } from '../schemas/forge.schema.js';
 import {
   countedEmpty,
+  followedEdges,
   FORGE_NODE_STATUSES,
   isForgeNodeStatus,
   leftOutAsEmptyTable,
@@ -48,6 +49,20 @@ describe('countedEmpty', () => {
     ['whose count failed', { status: 'error' as const, errors: ['Record count unavailable'] }],
   ])('does not hold for one %s', (_what, over) => {
     expect(countedEmpty({ ...empty, ...over })).toBe(false);
+  });
+});
+
+describe('followedEdges', () => {
+  it('keeps the relations discovery walked, and leaves those its last describes alone told', () => {
+    const edge = (targetObject: string, over: { followed?: boolean } = {}) => ({
+      sourceObject: 'Account',
+      targetObject,
+      relationshipName: `${targetObject}s`,
+      type: 'lookup' as const,
+      ...over,
+    });
+    const edges = [edge('Contact'), edge('Case', { followed: false }), edge('Asset')];
+    expect(followedEdges({ edges }).map((e) => e.targetObject)).toEqual(['Contact', 'Asset']);
   });
 });
 

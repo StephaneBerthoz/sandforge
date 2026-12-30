@@ -637,6 +637,43 @@ export class GraphDiscoveryService {
       edgeMap.set(key, required ? { ...kept, required } : kept);
     };
 
+    /** Add the edge of a lookup of `child` at `parent`, and say whether no row goes without it. */
+    const addLookup = (
+      child: string,
+      field: ObjectDescribe['fields'][number],
+      parent: string,
+    ): boolean => {
+      // A lookup no insert or update can set — a person account's contact, a
+      // quote's account — is the platform's to fill: the edge stays, for what
+      // a scoped read reaches through it, and orders nothing (`settable`).
+      // Nor is it one the record cannot be written without, whatever
+      // `nillable` says: the record never carries it.
+      const settable = isSettableField(field);
+      // A lookup the platform will not let the record omit. The object behind
+      // it has to be in the graph or the child cannot be written. Not always
+      // what the describe says: a handful of standard objects are enforced in
+      // the platform's own code and read as nullable — see
+      // `platform-required-fields.ts`.
+      const required = settable && isRequiredLookup(child, field.name, field.nillable);
+      addEdge(
+        {
+          sourceObject: parent,
+          targetObject: child,
+          relationshipName: field.relationshipName ?? field.name,
+          type: field.isMasterDetail ? 'master-detail' : 'lookup',
+          required,
+        },
+        field.name,
+        settable,
+        // Written with the row or never: the second pass cannot fill it in,
+        // so its parent goes first where nothing forces otherwise.
+        isInsertOnlyField(field),
+      );
+      return required;
+    };
+    /** The fields of the objects at the last depth, described and not walked from. */
+    const reachedLast = new Map<string, ObjectDescribe['fields']>();
+
     // BFS queue: [objectApiName, currentDepth]
     const queue: Array<[string, number]> = [[rootObject, 0]];
     visitedObjects.add(rootObject);
@@ -849,38 +886,13 @@ export class GraphDiscoveryService {
         const stopsHere =
           options?.stopWithoutRecord === true && !!recordNotThere(config, { nodes: [node] });
 
+        if (depth >= maxDepth && placesIt && !stopsHere)
+          reachedLast.set(objectName, describe.fields);
         if (depth < maxDepth && placesIt && !stopsHere) {
           for (const field of describe.fields) {
             if (field.referenceTo.length === 0) continue;
-            // A lookup no insert or update can set — a person account's
-            // contact, a quote's account — is the platform's to fill: the
-            // edge stays, for what a scoped read reaches through it, and
-            // orders nothing (`settable`). Nor is it one the record cannot
-            // be written without, whatever `nillable` says: the record never
-            // carries it.
-            const settable = isSettableField(field);
-            // A lookup the platform will not let the record omit. The object
-            // behind it has to be in the graph or the child cannot be written.
-            // Not always what the describe says: a handful of standard
-            // objects are enforced in the platform's own code and read as
-            // nullable — see `platform-required-fields.ts`.
-            const required = settable && isRequiredLookup(objectName, field.name, field.nillable);
-            // Written with the row or never: the second pass cannot fill it
-            // in, so its parent goes first where nothing forces otherwise.
-            const insertOnly = isInsertOnlyField(field);
             for (const targetObject of field.referenceTo) {
-              addEdge(
-                {
-                  sourceObject: targetObject,
-                  targetObject: objectName,
-                  relationshipName: field.relationshipName ?? field.name,
-                  type: field.isMasterDetail ? 'master-detail' : 'lookup',
-                  required,
-                },
-                field.name,
-                settable,
-                insertOnly,
-              );
+              const required = addLookup(objectName, field, targetObject);
               // An object the cap turned away is still marked visited, so
               // without this it can never come back — and the first thing to
               // meet it is usually an optional child relationship, long
@@ -962,6 +974,21 @@ export class GraphDiscoveryService {
     const truncated = waiting.length > 0;
     const examinedItsMost = placed < nodeBudget && nodes.length >= examinedCeiling;
 
+    // What the lookups of the objects reached last say of the others the graph
+    // holds, their describes read: a case's contact, a relation's contact. With
+    // Contact left out of a clone one level deep, Review had no word of the
+    // case that came without it, nor of the relation refused for want of it.
+    // Known, and followed by no read: each clone reads what it read.
+    const followed = new Set(edgeMap.keys());
+    const inTheGraph = new Set(nodes.map((node) => node.objectApiName));
+    for (const [child, fields] of reachedLast) {
+      for (const field of fields) {
+        for (const parent of field.referenceTo) {
+          if (inTheGraph.has(parent)) addLookup(child, field, parent);
+        }
+      }
+    }
+
     const totalRecords = nodes.reduce((sum, n) => sum + n.recordCount, 0);
     // A lookup no write sets is listed among the child's fields and, in the
     // parent's describe, among its children: a real sandbox lists a quote's
@@ -975,6 +1002,7 @@ export class GraphDiscoveryService {
         marked = { ...marked, settable: false };
       }
       if (sightings.some((s) => s.insertOnly === true)) marked = { ...marked, insertOnly: true };
+      if (!followed.has(key)) marked = { ...marked, followed: false };
       return marked;
     });
 

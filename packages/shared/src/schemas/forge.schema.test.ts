@@ -938,6 +938,16 @@ describe('forgeGraphEdgeSchema', () => {
       forgeGraphEdgeSchema.parse({ ...createValidForgeGraphEdge(), insertOnly: 'yes' }),
     ).toThrow();
   });
+
+  it('keeps the flag of a relation no read follows, which the graph carries back from the page to a run', () => {
+    // Stripped on the way, a clone one level deep read the cases its contacts
+    // have at other accounts.
+    const result = forgeGraphEdgeSchema.parse({ ...createValidForgeGraphEdge(), followed: false });
+    expect(result.followed).toBe(false);
+    expect(() =>
+      forgeGraphEdgeSchema.parse({ ...createValidForgeGraphEdge(), followed: 'no' }),
+    ).toThrow();
+  });
 });
 
 // ─── Graph Schema Tests ──────────────────────────────────────────────────────

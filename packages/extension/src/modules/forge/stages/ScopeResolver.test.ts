@@ -81,6 +81,23 @@ describe('sortNodesForExecution', () => {
     expect(sorted.map((n) => n.objectApiName)).toEqual(['Account', 'Contact']);
   });
 
+  it('goes by the relations discovery followed, where the writes go by every one', () => {
+    const graph = makeGraph(
+      [makeNode('Case'), makeNode('Contact')],
+      [
+        {
+          sourceObject: 'Contact',
+          targetObject: 'Case',
+          relationshipName: 'Contact',
+          type: 'lookup',
+          followed: false,
+        },
+      ],
+    );
+    expect(sortNodesForExecution(graph).map((n) => n.objectApiName)).toEqual(['Case', 'Contact']);
+    expect(sortNodesForWriting(graph).map((n) => n.objectApiName)).toEqual(['Contact', 'Case']);
+  });
+
   it('appends cycle members after acyclic nodes', () => {
     const graph = makeGraph(
       [makeNode('A'), makeNode('B'), makeNode('Standalone')],

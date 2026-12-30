@@ -357,6 +357,7 @@ export {
 } from './utils/forge-id-map.js';
 export {
   countedEmpty,
+  followedEdges,
   FORGE_NODE_STATUSES,
   isForgeNodeStatus,
   leftOutAsEmptyTable,

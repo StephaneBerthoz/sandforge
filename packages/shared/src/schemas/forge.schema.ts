@@ -671,6 +671,7 @@ export const forgeGraphEdgeSchema = z.object({
   required: z.boolean().optional(),
   settable: z.boolean().optional(),
   insertOnly: z.boolean().optional(),
+  followed: z.boolean().optional(),
 });
 
 /** Zod schema for ForgeLeftOutReason */

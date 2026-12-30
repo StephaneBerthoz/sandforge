@@ -171,6 +171,30 @@ describe('LiveGraph', () => {
     expect(screen.getByText('Contact')).toBeDefined();
   });
 
+  it('draws the relations discovery followed, and none a last describe alone told', () => {
+    const graph = makeSampleGraph();
+    const known = {
+      sourceObject: 'Contact',
+      targetObject: 'Account',
+      relationshipName: 'PrimaryContact__r',
+      type: 'lookup' as const,
+      followed: false,
+    };
+    const drawn = () => ({
+      edges: (received.flow.edges as { source: string; target: string }[]).map(
+        ({ source, target }) => [source, target],
+      ),
+      at: (received.flow.nodes as { position: unknown }[]).map(({ position }) => position),
+    });
+    const { unmount } = render(<LiveGraph graph={graph} />);
+    const before = drawn();
+    expect(before.edges).toEqual([['Account', 'Contact']]);
+    unmount();
+
+    render(<LiveGraph graph={{ ...graph, edges: [...graph.edges, known] }} />);
+    expect(drawn()).toEqual(before);
+  });
+
   it('should call onNodeClick when a node is clicked', () => {
     const handler = vi.fn();
     render(<LiveGraph graph={makeSampleGraph()} onNodeClick={handler} />);

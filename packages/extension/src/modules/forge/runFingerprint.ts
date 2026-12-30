@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  followedEdges,
   FORGE_SAMPLE_DEFAULTS,
   leftOutAsEmptyTable,
   type ForgeGraph,
@@ -154,21 +155,32 @@ export function rootsFingerprintOf(roots: unknown): unknown {
  * Whether `fingerprint`, kept in a run's journal, is the fingerprint of this
  * graph and setup: as {@link forgeRunFingerprint} takes it, or as a journal
  * written before an empty table counted as a table the run takes did, by
- * whether discovery included each object. A run stopped under the earlier
- * fingerprint is taken up all the same, from a graph discovery built alike.
+ * whether discovery included each object, or before discovery said what the
+ * rows of the objects it reaches last cannot go without. A run stopped under
+ * an earlier fingerprint is taken up all the same, from a graph discovery
+ * built alike.
  *
  * Or as a version before 1.96.0 took it, its names in the order of the
  * machine's language: where that is Czech or Danish, another order than in
  * English, and a run stopped in a terminal was refused to a scheduled job.
  */
 export function sameRunSetup(fingerprint: string, graph: ForgeGraph, setup: unknown): boolean {
+  const last = Math.max(0, ...graph.nodes.map((node) => node.level));
+  const reachedLast = new Set(
+    graph.nodes.filter((node) => node.level === last).map((node) => node.objectApiName),
+  );
+  const before: ForgeGraph = {
+    ...graph,
+    edges: graph.edges.map((edge) =>
+      reachedLast.has(edge.targetObject) ? { ...edge, required: false } : edge,
+    ),
+  };
   const asCounted = (node: ForgeGraphNode): boolean => node.included;
-  return (
-    fingerprint === forgeRunFingerprint(graph, setup) ||
-    fingerprint === fingerprintOf(graph, setup, asCounted) ||
-    [takenByARun, asCounted].some(
-      (taken) => fingerprint === fingerprintOf(graph, setup, taken, new Intl.Collator()),
-    )
+  const orders = [NAMES_IN_ORDER, new Intl.Collator()];
+  return [graph, before].some((one) =>
+    [takenByARun, asCounted].some((taken) =>
+      orders.some((order) => fingerprint === fingerprintOf(one, setup, taken, order)),
+    ),
   );
 }
 
@@ -194,7 +206,9 @@ function fingerprintOf(
       anonymizeFields: [...(node.anonymizeFields ?? [])].sort(),
     }))
     .sort((a, b) => compare(a.objectApiName, b.objectApiName));
-  const edges = graph.edges
+  // The others choose no record, and a journal written before the graph held
+  // them is of the same run.
+  const edges = followedEdges(graph)
     .map((edge) => ({
       sourceObject: edge.sourceObject,
       targetObject: edge.targetObject,

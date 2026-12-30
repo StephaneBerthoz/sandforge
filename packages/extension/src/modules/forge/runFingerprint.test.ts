@@ -250,6 +250,39 @@ describe('sameRunSetup', () => {
       expect(sameRunSetup(inTheOrderOf('cs'), taken, { ...setup, x: 1 })).toBe(false);
     });
   });
+
+  it('takes the fingerprint a journal kept before discovery told the lookups of the objects it reaches last', () => {
+    const relation = {
+      sourceObject: 'Account',
+      targetObject: 'AccountContactRelation',
+      relationshipName: 'AccountContactRelations',
+      type: 'lookup' as const,
+    };
+    const walked = graph([
+      node('Account'),
+      node('Contact', { level: 1 }),
+      node('AccountContactRelation', { level: 1 }),
+    ]);
+    const before = { ...walked, edges: [...walked.edges, relation] };
+    const now = {
+      ...walked,
+      edges: [
+        ...walked.edges,
+        { ...relation, required: true },
+        { ...relation, sourceObject: 'Contact', required: true, followed: false },
+      ],
+    };
+    const kept = forgeRunFingerprint(before, setup);
+    expect(kept).not.toBe(forgeRunFingerprint(now, setup));
+    expect(sameRunSetup(kept, now, setup)).toBe(true);
+    // The object whose rows it is of is walked: what it says is of the setup.
+    const deeper = {
+      ...now,
+      nodes: [...now.nodes, node('Case', { level: 2 })],
+    };
+    const keptDeeper = forgeRunFingerprint({ ...before, nodes: deeper.nodes }, setup);
+    expect(sameRunSetup(keptDeeper, deeper, setup)).toBe(false);
+  });
 });
 
 describe('the fingerprint of a sample of the whole org', () => {

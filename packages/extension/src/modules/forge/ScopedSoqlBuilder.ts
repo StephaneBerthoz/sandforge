@@ -339,7 +339,9 @@ export class ScopedSoqlBuilder {
     let totalScopeIds = 0;
 
     for (const edge of opts.edges) {
-      if (edge.targetObject !== opts.node.objectApiName) continue;
+      // Nor does one discovery did not follow: a case of another account, named
+      // by a contact of the one cloned, is not of the clone.
+      if (edge.targetObject !== opts.node.objectApiName || edge.followed === false) continue;
       if (opts.under && !opts.under.has(edge.sourceObject)) continue;
       // A lookup from an object to itself (`ParentId`, `ReportsToId`) brings
       // nothing: discovery keeps no such edge, and read under this node's own

@@ -820,6 +820,15 @@ export interface ForgeGraphEdge {
    * an edge that does not say is one an update can set.
    */
   insertOnly?: boolean;
+  /**
+   * False for a relation between two objects of the graph that discovery read
+   * at its last depth and did not walk through: it says what a row of the
+   * child goes without when the parent is left out, and which of the two is
+   * written first, and brings nothing — no read takes the rows under that
+   * parent, and the picture of the graph does not draw it. Optional: an edge
+   * that does not say is one discovery followed.
+   */
+  followed?: boolean;
 }
 
 /**

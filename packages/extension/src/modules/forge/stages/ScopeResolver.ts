@@ -20,6 +20,7 @@ import {
   PRICEBOOK_OBJECT,
   SELLING_MODEL_OBJECT,
   SELLING_MODEL_OPTION_OBJECT,
+  followedEdges,
   isInsertOnlyField,
   isRequiredLookup,
   isSettableField,
@@ -182,13 +183,17 @@ export function objectsOfId(
  * algorithm), with the root object brought to the front when
  * `rootObjectApiName` is provided (record-scoped mode).
  *
+ * By the edges discovery followed: a clone from records reads each object
+ * under those read before it, and what it reads turns on their order. What
+ * it writes goes in by every edge ({@link sortNodesForWriting}).
+ *
  * @throws Error when the root is missing from the graph or excluded.
  */
 export function sortNodesForExecution(
   graph: ForgeGraph,
   rootObjectApiName?: string,
 ): ForgeGraphNode[] {
-  const sorted = topologicalSort(graph);
+  const sorted = topologicalSort(graph, followedEdges(graph));
   return rootObjectApiName ? bringRootToFront(sorted, rootObjectApiName) : sorted;
 }
 
@@ -232,7 +237,7 @@ export interface CatalogNodeAskedAgain {
  *
  * @param putOff - The nodes put off, in the order the first pass met them.
  * @param catalog - The catalog nodes to read again, put off or read at their turn.
- * @param edges - The graph's edges (parent→child).
+ * @param edges - The graph's edges a read follows (parent→child).
  */
 export function sortNodesAskedAgain(
   putOff: readonly ForgeGraphNode[],
@@ -1262,8 +1267,10 @@ function bringRootToFront(nodes: ForgeGraphNode[], rootObjectApiName: string): F
  * then their outgoing edges are removed, revealing the next layer.
  * If cycles exist, remaining nodes are appended at the end.
  */
-function topologicalSort(graph: ForgeGraph, edges?: readonly ForgeGraphEdge[]): ForgeGraphNode[] {
-  const graphEdges = edges ?? graph.edges;
+function topologicalSort(
+  graph: ForgeGraph,
+  graphEdges: readonly ForgeGraphEdge[],
+): ForgeGraphNode[] {
   const nodeMap = new Map<string, ForgeGraphNode>();
   for (const node of graph.nodes) {
     nodeMap.set(node.objectApiName, node);

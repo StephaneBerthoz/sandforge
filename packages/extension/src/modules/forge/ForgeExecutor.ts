@@ -46,6 +46,7 @@ import {
   BYTES_PER_MB,
   FORGE_SAMPLE_DEFAULTS,
   fileCopyRefusal,
+  followedEdges,
   isFileContentField,
 } from '@sandforge/shared';
 import { IdRemapper } from './IdRemapper.js';
@@ -3411,7 +3412,9 @@ function parentsStillToReadOf(
   const cache = state.scopeCache;
   if (!cache) return [];
   const readUnder = new Set(
-    state.graph.edges.filter((e) => e.targetObject === objectApiName).map((e) => e.sourceObject),
+    followedEdges(state.graph)
+      .filter((e) => e.targetObject === objectApiName)
+      .map((e) => e.sourceObject),
   );
   const parents = new Set<string>();
   for (const field of fieldInfos) {
@@ -6898,7 +6901,7 @@ export class ForgeExecutor {
     const deferred = sortNodesAskedAgain(
       state.deferredNodes.splice(0, state.deferredNodes.length),
       state.catalogNodes,
-      graph.edges,
+      followedEdges(graph),
     );
     const lastOfTheCatalog = deferred
       .map((node) => CATALOG_OBJECTS.has(node.objectApiName))
@@ -13009,7 +13012,7 @@ export class ForgeExecutor {
     if (!cache || level >= READ_AGAIN_DEPTH) return;
     const { config } = state;
     const under = new Set(
-      state.graph.edges
+      followedEdges(state.graph)
         .filter((e) => e.sourceObject === objectApiName && e.targetObject !== objectApiName)
         .map((e) => e.targetObject),
     );
@@ -16413,7 +16416,7 @@ export class ForgeExecutor {
         [...(cache.get(objectApiName) ?? [])].filter((id) => !before?.has(id) && !taken?.has(id)),
       );
       const under = new Set(
-        state.graph.edges
+        followedEdges(state.graph)
           .filter((e) => e.targetObject === objectApiName && added.has(e.sourceObject))
           .map((e) => e.sourceObject),
       );
