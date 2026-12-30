@@ -371,7 +371,9 @@ describe('ForgeExecutor, a lookup that can name a user or a record the run copie
     owners: 'same' | 'me',
     source: Record<string, FakeRow[]> = SOURCE,
     dryRun = false,
+    ownerMappings: Record<string, string> = {},
   ) {
+    const lines: string[] = [];
     const sent: Record<string, Record<string, unknown>[]> = {};
     const users: FakeRow[] = [
       { Id: RUNNING_USER, Username: 'me@example.com', IsActive: true, UserType: 'Standard' },
@@ -403,13 +405,20 @@ describe('ForgeExecutor, a lookup that can name a user or a record the run copie
       nodes: [node('Case', 0), node('Contact', 1), node('CaseTeamMember', 1)],
       edges: [edge('Contact', 'Case'), edge('Case', 'CaseTeamMember', true)],
     };
-    const summary = await new ForgeExecutor(deps).execute(graph, 'src', 'tgt', () => undefined, {
-      rootRecordId: CASE,
-      rootObjectApiName: 'Case',
-      owners,
-      dryRun,
-    });
-    return { summary, members: (sent['CaseTeamMember'] ?? []).map((row) => row['MemberId']) };
+    const summary = await new ForgeExecutor(deps).execute(
+      graph,
+      'src',
+      'tgt',
+      ({ message }) => {
+        if (message) lines.push(message);
+      },
+      { rootRecordId: CASE, rootObjectApiName: 'Case', owners, dryRun, ownerMappings },
+    );
+    return {
+      summary,
+      members: (sent['CaseTeamMember'] ?? []).map((row) => row['MemberId']),
+      line: lines.filter((line) => line.includes('CaseTeamMember')).at(-1),
+    };
   }
 
   it('goes under same for the same user, by Id or by username, and for the copy of a contact', async () => {
@@ -439,13 +448,68 @@ describe('ForgeExecutor, a lookup that can name a user or a record the run copie
             messages: [
               expect.stringContaining(
                 'Not written: MemberId may not be left empty, and names a user the target has ' +
-                  'nobody for. Give the target an active user of the same username.',
+                  'nobody for. Give the target an active user of the same username: in VS Code,',
               ),
             ],
           },
         ],
       }),
     ]);
+  });
+
+  describe('of a member the target has nobody the same of', () => {
+    const gone = '005SRC000000009AAA';
+    const wayOut =
+      'held back, naming a user the target has nobody for (--owners same finds one of the same ' +
+      'username, --owner-map gives another)';
+    const naming = (...members: string[]) => ({
+      ...SOURCE,
+      CaseTeamMember: teamOf(...members),
+      User: [...SOURCE['User'], { Id: gone, Username: 'gone@example.com' }],
+    });
+
+    it.each([false, true])(
+      'says it on the line of the object, with the way out (dry run: %s)',
+      async (dryRun) => {
+        const { line } = await cloneTheTeam('same', naming(CONTACT, gone, SOURCE_REP), dryRun);
+
+        expect(line).toContain(`1 failed, 1 of them ${wayOut}`);
+        expect(line).not.toContain('parent');
+      },
+    );
+
+    it('says it of an object held back whole', async () => {
+      const { line } = await cloneTheTeam('same', naming(gone));
+
+      expect(line).toContain(`every record is ${wayOut}.`);
+    });
+
+    it.each([false, true])(
+      'sends the member for the user of the target it is mapped to, and says nothing failed (dry run: %s)',
+      async (dryRun) => {
+        const { summary, members } = await cloneTheTeam(
+          'same',
+          naming(CONTACT, gone, SOURCE_REP),
+          dryRun,
+          { [gone]: RUNNING_USER },
+        );
+
+        expect(members).toEqual(
+          dryRun ? [] : [expect.stringMatching(/^ConT/), RUNNING_USER, TARGET_REP],
+        );
+        expect(summary).toMatchObject({ failedCount: 0, errors: [] });
+        // The user mapped owns no record of the clone, and was not mapped for nothing.
+        expect(summary.owners?.mappedNotMet).toBeUndefined();
+      },
+    );
+
+    it('leaves the member whose user the target holds to that user, whatever its owner is mapped to', async () => {
+      const { members } = await cloneTheTeam('same', naming(SOURCE_REP), false, {
+        [SOURCE_REP]: RUNNING_USER,
+      });
+
+      expect(members).toEqual([TARGET_REP]);
+    });
   });
 
   it('holds the same member back in a simulation, which writes nothing', async () => {

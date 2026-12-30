@@ -19378,18 +19378,25 @@ export class ForgeExecutor {
       });
       // And a row that names, where it can name a record the run copies too, a
       // user the target has nobody for: see `rowsOfNobodyThere`.
+      const mapped = new Map<Readonly<Record<string, unknown>>, Record<string, string>>();
       const ofNobody = await rowsOfNobodyThere({
         objectApiName: node.objectApiName,
         fieldInfos,
         records: toWrite,
         carried,
         sameUsers: state.sameOwners,
+        ownerMappings: config.ownerMappings,
+        mapped,
         ...(config.referenceFallback === 'keep'
           ? { lacking: (fields, rows) => this.idsTheTargetLacks(state, fields, rows, () => true) }
           : {}),
       });
       for (const [index, why] of ofNobody) {
         if (!withoutParent.has(index)) withoutParent.set(index, why);
+      }
+      // A user mapped served, though it owns none of the records.
+      for (const [row, users] of mapped) {
+        for (const field of Object.keys(users)) state.ownersRead.add([row], field);
       }
       // And a relation of a contact without an account in the target: see `PrivateContacts`.
       const ofPrivate = await state.privateContacts.held(node.objectApiName, toWrite, state);
@@ -19696,7 +19703,10 @@ export class ForgeExecutor {
         writtenObjects: state.writtenObjects,
         neverCopied: (objectApiName) => neverCopiedIn(state, objectApiName),
         ownerMappings: config.ownerMappings,
-        ...(team.lookups.size > 0 ? { resolvedLookups: team.lookups } : {}),
+        // Never both: a team names its users in a lookup at a user alone.
+        ...(team.lookups.size + mapped.size > 0
+          ? { resolvedLookups: team.lookups.size > 0 ? team.lookups : mapped }
+          : {}),
         ...(targetLacks && targetLacks.size > 0 ? { targetLacks } : {}),
         ...(inactiveOwners ? { inactiveOwners } : {}),
         // Whose the rows go in as past the owner mappings, and what became

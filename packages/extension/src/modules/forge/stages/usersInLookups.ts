@@ -91,19 +91,30 @@ export interface RowsNamingUsers {
   ) => Promise<ReadonlySet<string>>;
   /** The source's users found the same in the target, of a run that keeps the owners. */
   readonly sameUsers?: Pick<OwnersInTarget, 'learn' | 'userId'> | null;
+  /** The target's user the owners mapped give a source user. */
+  readonly ownerMappings?: Readonly<Record<string, string>>;
+  /** Filled with the lookups that go for a user mapped, per row: nobody else is there for theirs. */
+  readonly mapped?: Map<Readonly<Record<string, unknown>>, Record<string, string>>;
 }
+
+/** Why a line says the rows naming a user with nobody the same in the target were held back. */
+export const OF_NOBODY_THERE =
+  'held back, naming a user the target has nobody for (--owners same finds one of the same ' +
+  'username, --owner-map gives another)';
 
 /**
  * The rows that cannot be written for want of a user, by index: through a
  * lookup they may not leave empty and that can name a user beside a record the
  * run copies, each names one the target has nobody for. Sent, each was refused
  * by the target, for the lookup it went without or for an id it does not hold.
+ * A user mapped to one of the target goes for that one instead, as a mapped
+ * owner does: the way out when nobody there has the same username.
  * None of a run that neither keeps the owners nor carries ids as read: it
  * looks for no user. The relations of the emails are held to the target by
  * their own rule (`leaveUntied`).
  */
 export async function rowsOfNobodyThere(run: RowsNamingUsers): Promise<Map<number, UserNotThere>> {
-  const { objectApiName, records, lacking, sameUsers } = run;
+  const { objectApiName, records, lacking, sameUsers, ownerMappings = {}, mapped } = run;
   const held = new Map<number, UserNotThere>();
   if ((!lacking && !sameUsers) || objectApiName === EMAIL_RELATION) return held;
   const lookups = run.fieldInfos.filter(
@@ -129,13 +140,25 @@ export async function rowsOfNobodyThere(run: RowsNamingUsers): Promise<Map<numbe
   if (nobody.size === 0) return held;
   // The command line has no retry of a run whose records were refused.
   const wayOut = sameUsers
-    ? 'Give the target an active user of the same username. In VS Code, Retry failed then writes ' +
-      'it. From the command line, delete what the run created with --remove, then run it again.'
+    ? 'Give the target an active user of the same username: in VS Code, Retry failed then writes ' +
+      'it. Or map that user to one the target has, under Owners (Review → Controls, or ' +
+      '--owner-map on the command line). For a mapping, or from the command line, delete what ' +
+      'the run created with --remove, then run it again.'
     : 'A run that keeps the owners (--owners same) finds it by username, when the target has an ' +
-      'active user of the same one.';
+      'active user of the same one. A user mapped (--owner-map) goes for the one it is given.';
   records.forEach((row, index) => {
-    const field = lookups.find(({ name }) => namesAUser(row[name]) && nobody.has(row[name]))?.name;
-    if (field === undefined) return;
+    const unmet: Record<string, string | undefined> = {};
+    for (const { name } of lookups) {
+      const user = row[name];
+      if (namesAUser(user) && nobody.has(user)) unmet[name] = ownerMappings[user];
+    }
+    const names = Object.keys(unmet);
+    if (names.length === 0) return;
+    const field = names.find((name) => unmet[name] === undefined);
+    if (field === undefined) {
+      mapped?.set(row, unmet as Record<string, string>);
+      return;
+    }
     held.set(index, {
       field,
       parentObject: USER,

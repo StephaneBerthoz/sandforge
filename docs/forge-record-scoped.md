@@ -840,7 +840,8 @@ case team is a contact or a user — holds a record to the contacts of the clone
 alone under `--owners me`, the default: a user cannot be written, and the note
 says that `--owners same` brings those members. Under `--owners same` the
 members who are users are read with the others, and each goes for the same user
-of the target ([owners](forge-reference.md#whose-the-records-go-in-as)). SOQL
+of the target ([owners](forge-reference.md#whose-the-records-go-in-as)), or
+for the one its user is mapped to where the target has nobody the same. SOQL
 cannot tell a user by its Id, so the read then takes every member of the cases,
 and the run keeps those who are users or contacts of the clone: a cap on the
 records of each object counts them all.

@@ -15,6 +15,7 @@ import {
   notWrittenReason,
   outsideTheCloneReason,
 } from './privateContacts.js';
+import { OF_NOBODY_THERE } from './stages/usersInLookups.js';
 import { IdRemapper } from './IdRemapper.js';
 import type { ExecutionObjectError } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
@@ -1276,6 +1277,7 @@ describe('what a line says of the rows held back', () => {
     reason: outsideTheCloneReason(one(ACCOUNT_OUT)),
     ofAPrivateContact: true as const,
   };
+  const ofNobody = { field: 'RelationId', parentObject: 'User', reason: 'nobody there' };
 
   it('counts the relations of contacts without an account apart from the rows that want their parent', () => {
     expect(
@@ -1285,6 +1287,21 @@ describe('what a line says of the rows held back', () => {
       { count: 1, why: OF_A_PRIVATE_CONTACT },
     ]);
     expect(heldByTheirWhy([], 'held back for want of their parent')).toEqual([]);
+  });
+
+  it('counts the rows naming a user the target has nobody for apart, with the way out', () => {
+    expect(heldByTheirWhy([ofNobody, parent, ofNobody], 'want')).toEqual([
+      { count: 1, why: 'want' },
+      { count: 2, why: OF_NOBODY_THERE },
+    ]);
+    // One held back for a user the run was to write names a parent as any other.
+    expect(heldByTheirWhy([{ field: 'UserId', parentObject: 'User' }], 'want')).toEqual([
+      { count: 1, why: 'want' },
+    ]);
+    expect(everyRecordHeldBack([ofNobody])).toBe(`every record is ${OF_NOBODY_THERE}.`);
+    expect(everyRecordOfThePagesHeldBack(['want', OF_NOBODY_THERE])).toBe(
+      `every record points at a parent this run did not write, or is ${OF_NOBODY_THERE}.`,
+    );
   });
 
   it('says why every row of an object read page by page was held back, from the reasons its pages counted', () => {

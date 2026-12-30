@@ -3864,6 +3864,28 @@ describe('ForgeResults', () => {
     }
   });
 
+  it('says why an invitee was held back, and what to do, as the page opens', () => {
+    const reason =
+      'Not written: RelationId may not be left empty, and names a user the target has nobody ' +
+      'for. Give the target an active user of the same username, or map that user.';
+    mockResult = Object.assign(makeMockResult(), {
+      errors: [
+        {
+          objectApiName: 'EventRelation',
+          stage: 'scope' as const,
+          failedCount: 2,
+          attemptedCount: 0,
+          samples: [{ recordSummary: 'RelationId → User (2 records)', messages: [reason] }],
+        },
+      ],
+    });
+    render(<ForgeResults />);
+
+    const samples = screen.getByTestId('forge-errors-samples').textContent;
+    expect(samples).toContain('RelationId → User (2 records)');
+    expect(samples).toContain(reason);
+  });
+
   describe('the notes of the run', () => {
     /** Rows the target refused: a failure. */
     const refused = {

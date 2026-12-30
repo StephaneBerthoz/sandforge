@@ -400,10 +400,10 @@ export class OwnersRead {
   /** Whether the run read every row it set out to: until then, an owner not met may still be. */
   private whole = false;
 
-  /** Note the owners `rows` name, as read. */
-  add(rows: ReadonlyArray<Readonly<Record<string, unknown>>>): void {
+  /** Note the owners `rows` name, as read: in `field`, of a lookup a mapping gave a user. */
+  add(rows: ReadonlyArray<Readonly<Record<string, unknown>>>, field = 'OwnerId'): void {
     for (const row of rows) {
-      const owner = row['OwnerId'];
+      const owner = row[field];
       if (typeof owner === 'string') this.owners.add(owner);
     }
   }

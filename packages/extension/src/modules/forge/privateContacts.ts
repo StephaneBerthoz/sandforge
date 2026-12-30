@@ -66,6 +66,7 @@ import {
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import { uniqueValueKey } from './describeBounds.js';
+import { OF_NOBODY_THERE } from './stages/usersInLookups.js';
 
 /** The lookup of a contact at its account, which a private contact goes without. */
 const ACCOUNT_OF_A_CONTACT = 'AccountId';
@@ -258,6 +259,11 @@ export interface HeldRelation {
   reason?: string;
   /** Set on the relation of a contact without an account: said apart on the line. */
   ofAPrivateContact?: true;
+}
+
+/** Whether a row was held back for a user the target has nobody for (`rowsOfNobodyThere`, a team's member). */
+function namesNobodyThere({ parentObject, reason }: HeldRelation): boolean {
+  return parentObject === 'User' && reason !== undefined;
 }
 
 /** What tells whether a record was written by the run, in this part. */
@@ -1220,8 +1226,9 @@ export class PrivateContacts {
 
 /**
  * The rows held back for want of their parent, as a line says them: those of
- * contacts without an account apart, each reason with how many it holds back.
- * None when there are none.
+ * contacts without an account apart, and those naming a user the target has
+ * nobody for, each reason with how many it holds back. None when there are
+ * none.
  *
  * @param wantOfTheirParent - How a line says the others.
  */
@@ -1231,33 +1238,26 @@ export function heldByTheirWhy(
 ): Array<{ count: number; why: string }> {
   let parents = 0;
   let privateContacts = 0;
+  let nobody = 0;
   for (const entry of held) {
     if (entry.ofAPrivateContact === true) privateContacts++;
+    else if (namesNobodyThere(entry)) nobody++;
     else parents++;
   }
   return [
     ...(parents > 0 ? [{ count: parents, why: wantOfTheirParent }] : []),
     ...(privateContacts > 0 ? [{ count: privateContacts, why: OF_A_PRIVATE_CONTACT }] : []),
+    ...(nobody > 0 ? [{ count: nobody, why: OF_NOBODY_THERE }] : []),
   ];
 }
 
 /**
  * Why every row of an object was held back before its write, as the line that
  * ends it says it: for want of their parent, as a relation of a contact
- * without an account, or both.
+ * without an account, for a user the target has nobody for, or several.
  */
 export function everyRecordHeldBack(held: Iterable<HeldRelation>): string {
-  return everyRecordHeldFor(new Set([...held].map((entry) => entry.ofAPrivateContact === true)));
-}
-
-/** The words of {@link everyRecordHeldBack}, from whether each reason is a contact's. */
-function everyRecordHeldFor(reasons: ReadonlySet<boolean>): string {
-  const parents = 'points at a parent this run did not write';
-  const privateContact =
-    'is a relation of a contact without an account in the target, which refuses it';
-  if (!reasons.has(true)) return `every record ${parents}.`;
-  if (!reasons.has(false)) return `every record ${privateContact}.`;
-  return `every record ${parents}, or ${privateContact}.`;
+  return everyRecordOfThePagesHeldBack(heldByTheirWhy(held, '').map(({ why }) => why));
 }
 
 /**
@@ -1268,5 +1268,16 @@ function everyRecordHeldFor(reasons: ReadonlySet<boolean>): string {
  * this run did not write".
  */
 export function everyRecordOfThePagesHeldBack(reasons: Iterable<string>): string {
-  return everyRecordHeldFor(new Set([...reasons].map((why) => why === OF_A_PRIVATE_CONTACT)));
+  const met = new Set(reasons);
+  const whys = [
+    ...(met.size === 0 ||
+    [...met].some((why) => why !== OF_A_PRIVATE_CONTACT && why !== OF_NOBODY_THERE)
+      ? ['points at a parent this run did not write']
+      : []),
+    ...(met.has(OF_A_PRIVATE_CONTACT)
+      ? ['is a relation of a contact without an account in the target, which refuses it']
+      : []),
+    ...(met.has(OF_NOBODY_THERE) ? [`is ${OF_NOBODY_THERE}`] : []),
+  ];
+  return `every record ${whys.join(', or ')}.`;
 }

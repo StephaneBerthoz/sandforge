@@ -888,6 +888,9 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          e.g. --owner-map 005AB...=005XY...
                          Useful when source records were authored by users
                          that don't exist on the target sandbox (ex-employees).
+                         The member of a case team and the invitee of an event
+                         who are that user go for the one it is mapped to,
+                         where the target has nobody the same.
                          A target user the target holds inactive is refused
                          before anything is read (OWNER_MAP_INACTIVE), unless
                          the user the clone writes as has Update Records with

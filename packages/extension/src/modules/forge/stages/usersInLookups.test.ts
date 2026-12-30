@@ -109,8 +109,10 @@ describe('rowsOfNobodyThere', () => {
       parentObject: 'User',
       reason:
         'MemberId may not be left empty, and names a user the target has nobody for. Give the ' +
-        'target an active user of the same username. In VS Code, Retry failed then writes it. ' +
-        'From the command line, delete what the run created with --remove, then run it again.',
+        'target an active user of the same username: in VS Code, Retry failed then writes it. ' +
+        'Or map that user to one the target has, under Owners (Review → Controls, or ' +
+        '--owner-map on the command line). For a mapping, or from the command line, delete ' +
+        'what the run created with --remove, then run it again.',
     });
     // Never the contact, whose copy the run knows of.
     expect(users.learn).toHaveBeenCalledWith([ADA, BEN, CY], { absentById: false });
@@ -134,6 +136,33 @@ describe('rowsOfNobodyThere', () => {
 
     expect([...held.keys()]).toEqual([2, 3]);
     expect(held.get(2)?.reason).toContain('(--owners same)');
+    expect(held.get(2)?.reason).toContain('(--owner-map)');
+  });
+
+  it('sends the rows of a user mapped to one of the target for that one, when nobody there is the same', async () => {
+    const mapped: NonNullable<RowsNamingUsers['mapped']> = new Map();
+    const DEE = '005000000000008AAA';
+    const ownerMappings = { [ADA]: DEE, [BEN]: DEE };
+
+    const held = await heldOf({ sameUsers: sameUsers(), ownerMappings, mapped });
+
+    // Ben is there under his username, and stays himself.
+    expect([...held.keys()]).toEqual([3]);
+    expect([...mapped]).toEqual([[members[1], { MemberId: DEE }]]);
+  });
+
+  it('holds a row back whole when one of the two users it names is mapped and the other not', async () => {
+    const mapped: NonNullable<RowsNamingUsers['mapped']> = new Map();
+    const held = await heldOf({
+      sameUsers: sameUsers(),
+      fieldInfos: ['MemberId', 'OtherId'].map((name) => lookup(name, ['Contact', 'User'])),
+      records: [{ Id: '0B7', MemberId: ADA, OtherId: CY }],
+      ownerMappings: { [ADA]: BEN },
+      mapped,
+    });
+
+    expect(held.get(0)?.field).toBe('OtherId');
+    expect(mapped.size).toBe(0);
   });
 
   it('asks nothing when no row names a user, or when the target holds them all', async () => {
