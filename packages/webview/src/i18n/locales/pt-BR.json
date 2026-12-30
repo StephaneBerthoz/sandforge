@@ -4713,7 +4713,7 @@
         "confirmDescription": "Cada parte volta em ordem, a partir do seu próprio backup: as linhas alteradas desde então recebem de volta os valores do backup, não importa quem as alterou. Interrompida, a mesma restauração continua na primeira parte não restaurada.",
         "cost": "Cerca de {{requests}} solicitações, nenhum lote da Bulk API.",
         "result": "Partes restauradas: {{restored}}. Restauradas antes, não gravadas de novo: {{skipped}}.",
-        "lifted": "Este mascaramento foi desfeito: cada registro que ele sobrescreveu contém de novo os valores que tinha antes de ser mascarado, todos lidos de novo. Um retrocesso, o desfazer dele e uma reprodução não perguntam mais sobre ele.",
+        "lifted": "Este mascaramento foi desfeito: cada registro que ele sobrescreveu contém de novo seus valores de antes do mascaramento, todos lidos de novo. Um retrocesso, o desfazer dele e uma reprodução não perguntam mais sobre ele.",
         "latest_one": "{{formatted}} registro tinha mudado entre o backup e o mascaramento dele: contém os últimos valores que tinha.",
         "latest_other": "{{formatted}} registros tinham mudado entre o backup e o mascaramento deles: contêm os últimos valores que tinham.",
         "unsure_one": "{{formatted}} registro continha outros valores em alguns campos quando foi mascarado, e nada diz se alguém os digitou ou se um mascaramento os pôs ali: esses campos contêm os primeiros valores deles, e uma exportação do backup mostra os outros.",

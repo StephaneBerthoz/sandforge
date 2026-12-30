@@ -4713,7 +4713,7 @@
         "confirmDescription": "Jeder Abschnitt wird der Reihe nach aus seiner eigenen Sicherung zurückgeschrieben: Seitdem geänderte Zeilen erhalten die Werte der Sicherung zurück, egal wer sie geändert hat. Angehalten, macht dieselbe Wiederherstellung beim ersten nicht wiederhergestellten Abschnitt weiter.",
         "cost": "Etwa {{requests}} Anfragen, kein Bulk-API-Batch.",
         "result": "Wiederhergestellte Abschnitte: {{restored}}. Schon vorher wiederhergestellt, nicht erneut geschrieben: {{skipped}}.",
-        "lifted": "Diese Maskierung ist aufgehoben: Jeder Datensatz, den sie überschrieben hat, enthält wieder die Werte, die er vor der Maskierung hatte, alle nachgelesen. Ein Zurücksetzen, dessen Rücknahme und eine Wiedergabe fragen nicht mehr danach.",
+        "lifted": "Diese Maskierung ist aufgehoben: Jeder Datensatz, den sie überschrieben hat, enthält wieder seine Werte aus der Zeit vor der Maskierung, alle nachgelesen. Ein Zurücksetzen, dessen Rücknahme und eine Wiedergabe fragen nicht mehr danach.",
         "latest_one": "{{formatted}} Datensatz hatte sich zwischen der Sicherung und seiner Maskierung geändert: Er enthält die Werte, die er zuletzt hatte.",
         "latest_other": "{{formatted}} Datensätze hatten sich zwischen der Sicherung und ihrer Maskierung geändert: Sie enthalten die Werte, die sie zuletzt hatten.",
         "unsure_one": "{{formatted}} Datensatz enthielt in manchen Feldern andere Werte, als er maskiert wurde, und nichts sagt, ob jemand sie eingegeben oder eine Maskierung sie dorthin geschrieben hat: Diese Felder enthalten ihre ersten Werte, und ein Export der Sicherung zeigt die anderen.",

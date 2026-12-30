@@ -4713,7 +4713,7 @@
         "confirmDescription": "Each slice goes back in order, from its own backup: rows changed since get the backup's values back, whoever changed them. Stopped, the same Restore carries on from the first slice not restored.",
         "cost": "About {{requests}} requests, no Bulk API batch.",
         "result": "Slices restored: {{restored}}. Restored before, not written again: {{skipped}}.",
-        "lifted": "This masking is lifted: every record it wrote over holds the values it held before it was masked again, each read back. A rewind, its undo and a replay no longer ask about it.",
+        "lifted": "This masking is lifted: every record it wrote over holds its values from before the masking once more, each read back. A rewind, its undo and a replay no longer ask about it.",
         "latest_one": "{{formatted}} record had changed between the backup and its masking: it holds the values it held last.",
         "latest_other": "{{formatted}} records had changed between the backup and their masking: they hold the values they held last.",
         "unsure_one": "{{formatted}} record held other values in some fields when it was masked, and nothing tells whether someone typed them or a masking put them there: those fields hold their first values, and an export of the backup shows the others.",

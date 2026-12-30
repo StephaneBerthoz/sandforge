@@ -4713,7 +4713,7 @@
         "confirmDescription": "Chaque tranche est remise dans l'ordre, depuis sa propre sauvegarde : les lignes modifiées depuis reprennent les valeurs de la sauvegarde, quel que soit l'auteur de la modification. Arrêtée, la même restauration reprend à la première tranche non restaurée.",
         "cost": "Environ {{requests}} requêtes, aucun lot de l'API Bulk.",
         "result": "Tranches restaurées : {{restored}}. Restaurées avant, non réécrites : {{skipped}}.",
-        "lifted": "Ce masquage est levé : chaque enregistrement qu'il avait réécrit contient de nouveau les valeurs qu'il avait avant d'être masqué, toutes relues. Un retour arrière, son annulation et un rejeu ne posent plus la question.",
+        "lifted": "Ce masquage est levé : chaque enregistrement qu'il avait réécrit contient de nouveau ses valeurs d'avant le masquage, toutes relues. Un retour arrière, son annulation et un rejeu ne posent plus la question.",
         "latest_one": "{{formatted}} enregistrement avait changé entre la sauvegarde et son masquage : il contient les dernières valeurs qu'il avait.",
         "latest_other": "{{formatted}} enregistrements avaient changé entre la sauvegarde et leur masquage : ils contiennent les dernières valeurs qu'ils avaient.",
         "unsure_one": "{{formatted}} enregistrement contenait d'autres valeurs dans certains champs quand il a été masqué, et rien ne dit si quelqu'un les a saisies ou si un masquage les y a mises : ces champs contiennent leurs premières valeurs, et un export de la sauvegarde montre les autres.",

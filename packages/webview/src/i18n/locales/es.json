@@ -4713,7 +4713,7 @@
         "confirmDescription": "Cada tramo se devuelve en orden, desde su propio respaldo: las filas modificadas desde entonces recuperan los valores del respaldo, quienquiera que las haya cambiado. Detenida, la misma restauración continúa en el primer tramo no restaurado.",
         "cost": "Unas {{requests}} solicitudes, ningún lote de la API Bulk.",
         "result": "Tramos restaurados: {{restored}}. Restaurados antes, no escritos de nuevo: {{skipped}}.",
-        "lifted": "Este enmascaramiento queda anulado: cada registro que sobrescribió vuelve a contener los valores que tenía antes de enmascararse, todos leídos de nuevo. Un retroceso, su anulación y una reproducción ya no preguntan por él.",
+        "lifted": "Este enmascaramiento queda anulado: cada registro que sobrescribió vuelve a contener sus valores de antes del enmascaramiento, todos leídos de nuevo. Un retroceso, su anulación y una reproducción ya no preguntan por él.",
         "latest_one": "{{formatted}} registro había cambiado entre el respaldo y su enmascaramiento: contiene los últimos valores que tenía.",
         "latest_other": "{{formatted}} registros habían cambiado entre el respaldo y su enmascaramiento: contienen los últimos valores que tenían.",
         "unsure_one": "{{formatted}} registro contenía otros valores en algunos campos cuando se enmascaró, y nada dice si alguien los escribió o si los puso ahí un enmascaramiento: esos campos contienen sus primeros valores, y una exportación del respaldo muestra los otros.",
