@@ -97,9 +97,8 @@ import { backupSetSummaryOf, type BackupSet } from '../src/modules/dataops/slice
 import { fileRunKeys } from '../src/modules/dataops/slices/runKeyStore.js';
 import { isSafeSoqlWhere, SOQL_WHERE_RULE } from '../src/core/common/soqlValidator.js';
 import { ACCEPT_UNREAD_JOB, withUnreadJobFlag } from '../src/modules/sync/settledJobs.js';
-import { nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
+import { snapshotElsewhereWords, syncRunsOfStore } from './snapshotElsewhere.js';
 import { acceptedJobArgsOf } from './unreadJobs.js';
-import { journalDirOf } from './sandforge-clone.js';
 import { commandLineGuard } from './commandLineGuard.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { confirm } from './prompt.js';
@@ -690,10 +689,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       // Said with where it looked alone, the store a CI job's cache restores
       // under another name read as a snapshot lost.
       process.stderr.write(
-        `No snapshot "${args.restoreId}" in ${args.storeDir}. "${commandOf('backup')} --list ` +
-          `--org ${args.org} --store ${typedWord(args.storeDir)}" names those it keeps; a ` +
-          'snapshot taken with another --store, or with SANDFORGE_JOURNAL_DIR set otherwise, is ' +
-          'restored with that --store. Nothing was written.\n',
+        `No snapshot "${args.restoreId}" in ${args.storeDir}. ` +
+          `${snapshotElsewhereWords(args.storeDir, args.restoreId, args.org)}\n`,
       );
       process.exit(1);
     }
@@ -925,9 +922,9 @@ async function handlerOf(
   // are Node's, under the directory given. Its retention runs first, to its end.
   handler.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(args.storeDir)));
   await handler.swept();
-  // The Sync runs the command line kept: a restore of a run's snapshot reads
-  // when the run last wrote, and leaves what changed since as it is.
-  handler.setSyncRuns(nodeSyncRunCreations(journalDirOf()));
+  // The Sync runs kept beside the store, or by the command line: a restore of a
+  // run's snapshot reads when the run last wrote, and leaves what changed since as it is.
+  handler.setSyncRuns(syncRunsOfStore(args.storeDir));
   return handler;
 }
 

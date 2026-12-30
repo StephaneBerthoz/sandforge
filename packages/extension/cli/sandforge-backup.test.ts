@@ -57,6 +57,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => 
 
 const validateConnection = vi.hoisted(() => vi.fn());
 
+import { keepPageSyncRun } from '../src/test/pageSyncRun.js';
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { main, parseArgs, snapshotListing, snapshotTaken } from './sandforge-backup.js';
@@ -692,6 +693,37 @@ describe('against an org', () => {
       expect(
         fileConfigStore(join(store, 'snapshots.json')).get('backup:sync-before-run-7'),
       ).toBeUndefined();
+    });
+  });
+
+  it('reads the Sync run a snapshot is of beside the store it is given, not in its own folder alone', async () => {
+    await inStore(async (home) => {
+      const store = join(home, 'backups');
+      orgIs('Developer Edition');
+      const rows = contactsOf(1);
+      orgOf(rows);
+      const backup = await run(store, '--org', 'ORG', '--object', 'Contact');
+      const id = snapshotOf(backup.posted);
+      const listed = fileConfigStore(join(store, 'snapshots.json'));
+      const meta = listed.get<Record<string, unknown>>(`backup:${id}`);
+      listed.set(`backup:${id}`, { ...meta, origin: 'sync', runId: 'run-1' }, 'backups');
+      const restored = async (): Promise<string> => {
+        const { posted } = await run(store, '--org', 'ORG', '--restore', id, '--yes');
+        const answer = posted.find((m) => m.type === 'dataops:rollback:response');
+        return String((answer?.payload as { message?: unknown } | undefined)?.message);
+      };
+      // Not kept anywhere, when it last wrote is unknown.
+      expect(await restored()).toContain('the run is no longer kept here');
+
+      await keepPageSyncRun(home, {
+        runId: 'run-1',
+        sourceOrgId: '00D000000000009AAA',
+        targetOrgId: '00D000000000001AAA',
+        before: { Contact: [{ Id: rows[0].Id }] },
+      });
+      const said = await restored();
+      expect(said).toContain('Rollback');
+      expect(said).not.toContain('no longer kept');
     });
   });
 

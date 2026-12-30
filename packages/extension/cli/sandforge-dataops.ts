@@ -90,8 +90,7 @@ import {
 } from '../src/modules/dataops/slices/slicesReached.js';
 import { bytesWords, diskNeeded } from '../src/modules/dataops/slices/slicePlan.js';
 import { ACCEPT_UNREAD_JOB } from '../src/modules/sync/settledJobs.js';
-import { nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
-import { journalDirOf } from './sandforge-clone.js';
+import { snapshotElsewhereWords, syncRunsOfStore } from './snapshotElsewhere.js';
 import { ProductionGuard } from '../src/core/precheck/ProductionGuard.js';
 import { BackgroundOperationRegistry } from '../src/core/engine/BackgroundOperationRegistry.js';
 import { AuthProvider } from '../src/core/connection/AuthProvider.js';
@@ -2207,9 +2206,9 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   handler.setRunKeyStore(kept.keys);
   handler.setBackupRecordStore(kept.records);
   await handler.swept();
-  // The Sync runs the command line kept: a restore of a run's snapshot reads
-  // when the run last wrote, and leaves what changed since as it is.
-  handler.setSyncRuns(nodeSyncRunCreations(journalDirOf()));
+  // The Sync runs kept beside the store, or by the command line: a restore of a
+  // run's snapshot reads when the run last wrote, and leaves what changed since as it is.
+  handler.setSyncRuns(syncRunsOfStore(args.storeDir));
   // Relayed by an environment, whose mask resources never mute, a refusal
   // names no --mute-automation.
   handler.setMuteOffered(relayTakes('--mute-automation'));
@@ -2322,7 +2321,10 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       rewriteAll: args.rewriteAll,
     });
     if (!target) {
-      fail(`No snapshot or set of slices "${restoreId}" in ${args.storeDir}.`);
+      fail(
+        `No snapshot or set of slices "${restoreId}" in ${args.storeDir}. ` +
+          snapshotElsewhereWords(args.storeDir, restoreId, args.org),
+      );
       return;
     }
     // None of its records left in the store: it asked its question, read the
