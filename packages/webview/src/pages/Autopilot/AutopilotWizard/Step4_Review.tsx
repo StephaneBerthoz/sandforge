@@ -386,8 +386,8 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
         picklists={picklistValues}
         target={targetName}
       />
-      {/* What the target requires that the run does not write, and all that
-          stays out for it. */}
+      {/* What the target requires that records of the run go without, and all
+          that stays out for it. */}
       {requiredInTarget && <RequiredInTarget required={requiredInTarget} target={targetName} />}
       {oneLineTexts && <OneLineTextsReview texts={oneLineTexts} />}
       {/* The target's rules that may refuse the inserts, and what lifts each

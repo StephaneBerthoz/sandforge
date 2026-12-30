@@ -8653,7 +8653,7 @@
       "refusedUnlisted": "Rechazado por una regla de validación del destino, que el plan no pudo listar."
     },
     "required": {
-      "title": "Campos que {{target}} exige y que esta ejecución no escribe",
+      "title": "Campos que {{target}} exige y que faltarían en registros de esta ejecución",
       "intro": "{{target}} rechaza cada registro que carece de uno, y la ejecución retiene los registros que apuntan a uno rechazado.",
       "notInSource": "El origen no tiene ningún campo con ese nombre, o lo oculta al usuario con el que lee SandForge.",
       "emptyInSource": "El origen también tiene este campo. Registros que lo dejan vacío: hasta {{formatted}}. Rellénelo en el origen; de lo contrario, quedan fuera.",

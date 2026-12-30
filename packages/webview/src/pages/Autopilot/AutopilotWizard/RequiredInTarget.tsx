@@ -4,8 +4,8 @@ import type { AutopilotPlanRequiredFields } from '@sandforge/shared';
 import { formatNumber } from '../../../utils/formatters';
 
 /**
- * The fields the target requires that the run of a plan does not write, or
- * that records of the source leave empty, as Review says them before Run: each with why, then the records that stay out
+ * The fields the target requires that records of a plan's run go without, as
+ * Review says them before Run: each with why, then the records that stay out
  * of the run for them, object by object, those under a refused one included,
  * and what keeps them. Nothing of a target that asks no more than the source
  * and could be asked. Run for real, a plan of 1,287 records named no field,

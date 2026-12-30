@@ -371,7 +371,7 @@ export async function readRequiredInTarget(
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-/** Why the run does not write a field, as a line says it. */
+/** Why records go without a field, as a line says it. */
 const REASON_WORDS: Readonly<Record<AutopilotRequiredField['reason'], string>> = {
   notInSource: 'the source has no field of that name, or hides it from the user the run reads as',
   emptyInSource: 'the source has it too, and leaves it empty',
@@ -384,7 +384,7 @@ const REASON_WORDS: Readonly<Record<AutopilotRequiredField['reason'], string>> =
 
 /**
  * What the command's lines say of a plan's required fields: each field with
- * why the run does not write it, then the records that stay out, object by
+ * why records go without it, then the records that stay out, object by
  * object, and what keeps them. Nothing when the target asks no more than the
  * source, and could be asked.
  *
@@ -394,8 +394,8 @@ export function requiredInTargetLines(list: AutopilotPlanRequiredFields, target:
   const lines: string[] = [];
   if (list.fields.length > 0) {
     lines.push(
-      `fields ${target} requires that the run does not write: it refuses each record without ` +
-        'one, REQUIRED_FIELD_MISSING, and the run holds back the records that name it',
+      `fields ${target} requires that records of this run would go without: it refuses each of ` +
+        'them, REQUIRED_FIELD_MISSING, and the run holds back the records that name one',
     );
     for (const field of list.fields) {
       const of = field.personAccountsOnly ? ', of person accounts' : '';

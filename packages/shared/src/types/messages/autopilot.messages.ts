@@ -146,7 +146,7 @@ export interface AutopilotPlanReady extends BaseMessage {
     /** Which of the runs kept could not be read: one may have copied these records already. Absent when all were. */
     earlierRunsUnread?: EarlierRunsUnread;
     /**
-     * The fields the target requires that the run does not write, and the
+     * The fields the target requires that records of the run go without, and the
      * records that stay out for them, those under a refused one included.
      * Absent when they were not read.
      */

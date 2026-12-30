@@ -33,7 +33,9 @@ describe('RequiredInTarget', () => {
     render(<RequiredInTarget required={REQUIRED} target="QA" />);
 
     const section = screen.getByRole('alert');
-    expect(section.textContent).toContain('Fields QA requires that this run does not write');
+    expect(section.textContent).toContain(
+      'Fields QA requires that records of this run would go without',
+    );
     expect(screen.getByTestId('step4-required-field').textContent).toBe(
       'Account.Target_Only__c' +
         'The source has no field of that name, or hides it from the user SandForge reads as.',
@@ -135,7 +137,7 @@ describe('RequiredInTarget', () => {
     render(<RequiredInTarget required={REQUIRED} target="QA" />);
 
     expect(screen.getByRole('alert').textContent).toContain(
-      "Champs que QA exige et que cette exécution n'écrit pas",
+      'Champs que QA exige et qui manqueraient à des enregistrements de cette exécution',
     );
   });
 

@@ -244,8 +244,8 @@ describe('sandforge-autopilot — a field only the target requires', () => {
 
     const printed = out.join('');
     expect(printed).toContain(
-      'fields TGT requires that the run does not write: it refuses each record without one, ' +
-        'REQUIRED_FIELD_MISSING, and the run holds back the records that name it\n' +
+      'fields TGT requires that records of this run would go without: it refuses each of them, ' +
+        'REQUIRED_FIELD_MISSING, and the run holds back the records that name one\n' +
         `  Account.${ONLY} (string): the source has no field of that name, or hides it from the ` +
         'user the run reads as\n' +
         '  left out for them: up to 2 Account records; up to 3 Contact records naming Account or ' +

@@ -1648,8 +1648,8 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
             },
             // The target's rules that may refuse its inserts, and what lifts each.
             ...(validationRules ? { validationRules } : {}),
-            // The fields it requires that the run does not write, and the
-            // records left out for them: absent when it asks no more.
+            // The fields it requires that records of the run go without, and
+            // the records left out for them: absent when it asks no more.
             ...(requiredInTarget ? { requiredInTarget } : {}),
             // The picklist values it does not take, which the run does not
             // write as read, as a real run's objectOutcomes count them: absent

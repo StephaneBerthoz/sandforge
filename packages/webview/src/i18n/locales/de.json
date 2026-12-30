@@ -8653,7 +8653,7 @@
       "refusedUnlisted": "Abgelehnt von einer Validierungsregel des Ziels, die der Plan nicht auflisten konnte."
     },
     "required": {
-      "title": "Felder, die {{target}} verlangt und dieser Lauf nicht schreibt",
+      "title": "Felder, die {{target}} verlangt und die Datensätzen dieses Laufs fehlen würden",
       "intro": "{{target}} lehnt jeden Datensatz ohne ein solches Feld ab, und der Lauf hält die Datensätze zurück, die auf einen abgelehnten verweisen.",
       "notInSource": "Die Quelle hat kein Feld dieses Namens oder verbirgt es vor dem Benutzer, mit dem SandForge liest.",
       "emptyInSource": "Auch die Quelle hat dieses Feld. Datensätze, bei denen es dort leer ist: bis zu {{formatted}}. Füllen Sie es in der Quelle aus, sonst bleiben sie außen vor.",
