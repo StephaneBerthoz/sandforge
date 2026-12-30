@@ -4239,6 +4239,7 @@
       "mayHoldBack": "Estos registros pueden impedir que se eliminen algunos de ellos; si la org los elimina de todos modos, elimina también estos: {{holders}}.",
       "holdersFirst": "Elimine primero estos registros en Salesforce y vuelva a revisar.",
       "holdersFirstHere": "Elimínelos primero, aquí o en Salesforce, y vuelva a revisar. O anonimice in situ: así no se elimina nada, y nada lo impide.",
+      "holdersPastOne": "Un borrado admite como máximo {{max}} registros de un objeto, y {{limit}} objetos: elimine primero estos en Salesforce y vuelva a revisar: {{holders}}. O anonimice in situ: así no se elimina nada, y nada lo impide.",
       "holdersActivated": "Un pedido activado solo se elimina cuando vuelve a Borrador: cambie primero su estado en Salesforce.",
       "holdersPortalUser": "Salesforce nunca elimina a un usuario: desactive primero el usuario de cliente o de socio desde la página del contacto en Salesforce.",
       "activated_one": "La org se niega a eliminar {{formatted}} de ellos: un pedido activado y sus productos solo se eliminan cuando el pedido vuelve a Borrador. Cambie primero su estado en Salesforce.",

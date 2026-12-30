@@ -4239,6 +4239,7 @@
       "mayHoldBack": "Estes registros podem impedir a exclusão de alguns deles; se a org os excluir mesmo assim, exclui estes também: {{holders}}.",
       "holdersFirst": "Exclua primeiro estes registros no Salesforce e revise de novo.",
       "holdersFirstHere": "Exclua-os primeiro, aqui ou no Salesforce, e revise de novo. Ou anonimize diretamente na org: nada é excluído, e nada impede.",
+      "holdersPastOne": "Um apagamento aceita no máximo {{max}} registros de um objeto, e {{limit}} objetos: exclua primeiro estes no Salesforce e revise de novo: {{holders}}. Ou anonimize diretamente na org: nada é excluído, e nada impede.",
       "holdersActivated": "Um pedido ativado só é excluído depois de voltar a Rascunho: mude primeiro o status dele no Salesforce.",
       "holdersPortalUser": "O Salesforce nunca exclui um usuário: desative primeiro o usuário de cliente ou de parceiro na página do contato no Salesforce.",
       "activated_one": "A org recusa excluir {{formatted}} deles: um pedido ativado e seus produtos só são excluídos depois que o pedido volta a Rascunho. Mude primeiro o status dele no Salesforce.",

@@ -4239,6 +4239,7 @@
       "mayHoldBack": "Ces enregistrements peuvent empêcher d'en supprimer certains ; si l'org les supprime tout de même, elle supprime ceux-ci aussi : {{holders}}.",
       "holdersFirst": "Supprimez d'abord ces enregistrements dans Salesforce, puis examinez de nouveau.",
       "holdersFirstHere": "Supprimez-les d'abord, ici ou dans Salesforce, puis examinez de nouveau. Ou anonymisez sur place : rien n'est alors supprimé, et rien ne l'empêche.",
+      "holdersPastOne": "Un effacement prend au plus {{max}} enregistrements d'un objet, et {{limit}} objets : supprimez d'abord ceux-ci dans Salesforce, puis examinez de nouveau : {{holders}}. Ou anonymisez sur place : rien n'est alors supprimé, et rien ne l'empêche.",
       "holdersActivated": "Une commande activée ne se supprime qu'une fois remise en brouillon : changez d'abord son statut dans Salesforce.",
       "holdersPortalUser": "Salesforce ne supprime jamais un utilisateur : depuis la page du contact dans Salesforce, désactivez d'abord l'utilisateur client ou partenaire.",
       "activated_one": "L'org refuse d'en supprimer {{formatted}} : une commande activée et ses produits ne se suppriment qu'une fois la commande remise en brouillon. Changez d'abord son statut dans Salesforce.",

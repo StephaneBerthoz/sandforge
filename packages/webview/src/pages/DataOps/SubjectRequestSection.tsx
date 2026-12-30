@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  COMPLIANCE_MAX_OBJECTS,
   isSubjectEmail,
   isSubjectName,
   isSubjectPhone,
@@ -141,6 +142,25 @@ export function withHolders(
     named.set(objectApiName, known);
   }
   return [...named].map(([objectApiName, ids]) => ({ objectApiName, ids: [...ids] }));
+}
+
+/**
+ * Those of `holders` one erasure can still take beside `targets`, each object
+ * whole or not at all: past its bounds the extension refuses the request.
+ */
+export function holdersFitting<T extends { objectApiName: string; ids: string[] }>(
+  targets: ReadonlyArray<{ objectApiName: string; ids: string[] }>,
+  holders: readonly T[],
+): T[] {
+  let all = withHolders(targets, []);
+  return holders.filter((holder) => {
+    const more = withHolders(all, [holder]);
+    const fits =
+      more.length <= COMPLIANCE_MAX_OBJECTS &&
+      more.every(({ ids }) => ids.length <= SUBJECT_SEARCH_LIMIT);
+    if (fits) all = more;
+    return fits;
+  });
 }
 
 /**
@@ -622,6 +642,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
                 mode={mode}
                 plan={plan}
                 onTakeHolders={(more) => takeHolders([...more])}
+                holdersFitting={(all) => holdersFitting(targets, all)}
               />
               <FieldHistoryNotice history={plannedHistory} act="erasure" testId="dsr-history" />
               <div>

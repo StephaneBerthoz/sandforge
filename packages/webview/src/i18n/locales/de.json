@@ -4239,6 +4239,7 @@
       "mayHoldBack": "Diese Datensätze können das Löschen einiger davon verhindern; löscht die Org sie trotzdem, löscht sie auch diese: {{holders}}.",
       "holdersFirst": "Löschen Sie zuerst diese Datensätze in Salesforce und prüfen Sie dann erneut.",
       "holdersFirstHere": "Löschen Sie diese zuerst, hier oder in Salesforce, und prüfen Sie dann erneut. Oder anonymisieren Sie direkt: Dabei wird nichts gelöscht, und nichts steht im Weg.",
+      "holdersPastOne": "Eine Löschung umfasst höchstens {{max}} Datensätze eines Objekts und {{limit}} Objekte: Löschen Sie diese zuerst in Salesforce und prüfen Sie dann erneut: {{holders}}. Oder anonymisieren Sie direkt: Dabei wird nichts gelöscht, und nichts steht im Weg.",
       "holdersActivated": "Ein aktivierter Auftrag lässt sich erst löschen, wenn er wieder ein Entwurf ist: Ändern Sie zuerst seinen Status in Salesforce.",
       "holdersPortalUser": "Salesforce löscht nie einen Benutzer: Deaktivieren Sie zuerst den Kunden- oder Partnerbenutzer auf der Seite des Kontakts in Salesforce.",
       "activated_one": "Die Org lehnt es ab, {{formatted}} davon zu löschen: Ein aktivierter Auftrag und seine Produkte lassen sich erst löschen, wenn der Auftrag wieder ein Entwurf ist. Ändern Sie zuerst seinen Status in Salesforce.",

@@ -6,7 +6,11 @@ import type {
   RemovalPlanObject,
   SubjectEraseMode,
 } from '@sandforge/shared';
-import { orgClassificationLabel } from '@sandforge/shared';
+import {
+  COMPLIANCE_MAX_OBJECTS,
+  orgClassificationLabel,
+  SUBJECT_SEARCH_LIMIT,
+} from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber } from '../../utils/formatters';
@@ -24,7 +28,15 @@ export interface RemovalPlanViewProps {
    * Deletes the records that keep others in the org with them, before them:
    * offered where the page can, on the review of a person's erasure.
    */
-  onTakeHolders?: (holders: ReadonlyArray<{ objectApiName: string; ids: string[] }>) => void;
+  onTakeHolders?: (holders: readonly RemovalTarget[]) => void;
+  /** Of the records that keep others there, those the page can still take: every one, when absent. */
+  holdersFitting?: (holders: readonly RemovalTarget[]) => readonly RemovalTarget[];
+}
+
+/** The records of one object an erasure names. */
+export interface RemovalTarget {
+  objectApiName: string;
+  ids: string[];
 }
 
 /** Total records a plan acts on, the objects it leaves alone aside. */
@@ -39,7 +51,8 @@ export function plannedRecords(plan: readonly RemovalPlanObject[]): number {
 const Holders: React.FC<{
   object: RemovalPlanObject;
   onTake: RemovalPlanViewProps['onTakeHolders'];
-}> = ({ object, onTake }) => {
+  fitting: RemovalPlanViewProps['holdersFitting'];
+}> = ({ object, onTake, fitting = (all) => all }) => {
   const { t } = useTranslation();
   const blocking = object.blocking ?? [];
   const named = (holders: readonly RemovalBlocker[]): string =>
@@ -56,12 +69,14 @@ const Holders: React.FC<{
   const maybe = blocking.filter(({ how }) => how === 'maybe');
   const heldBack = object.heldBack ?? 0;
   const activated = object.activated ?? 0;
-  const taken = blocking.flatMap(({ objectApiName, ids }) =>
-    ids && ids.length > 0 ? [{ objectApiName, ids }] : [],
-  );
-  const takes = taken.reduce((sum, { ids }) => sum + ids.length, 0);
   const deletable = blocking.filter(({ how }) => how === 'refused' || how === 'maybe');
   const refusedToo = deletable.reduce((sum, each) => sum + (each.refusedToo ?? 0), 0);
+  // Those to delete that no erasure names yet, and of them those this one can still take.
+  const others = deletable.filter((each) => each.records > (each.refusedToo ?? 0));
+  const offered = others.map(({ objectApiName, ids = [] }) => ({ objectApiName, ids }));
+  const taken = onTake ? fitting(offered.filter(({ ids }) => ids.length > 0)) : [];
+  const left = others.filter((_, at) => !taken.includes(offered[at]));
+  const takes = taken.reduce((sum, { ids }) => sum + ids.length, 0);
   return (
     <div className="flex flex-col gap-1 text-status-warning" data-testid="removal-plan-holders">
       {activated > 0 && (
@@ -90,8 +105,18 @@ const Holders: React.FC<{
           })}
         </p>
       )}
-      {deletable.some((each) => each.records > (each.refusedToo ?? 0)) && (
-        <p>{t(onTake ? 'dataops.removal.holdersFirstHere' : 'dataops.removal.holdersFirst')}</p>
+      {others.length > 0 && (
+        <p>
+          {left.length === 0
+            ? t('dataops.removal.holdersFirstHere')
+            : onTake
+              ? t('dataops.removal.holdersPastOne', {
+                  max: formatNumber(SUBJECT_SEARCH_LIMIT),
+                  limit: formatNumber(COMPLIANCE_MAX_OBJECTS),
+                  holders: named(left),
+                })
+              : t('dataops.removal.holdersFirst')}
+        </p>
       )}
       {blocking.some(({ how }) => how === 'activated') && (
         <p>{t('dataops.removal.holdersActivated')}</p>
@@ -121,7 +146,12 @@ const Holders: React.FC<{
  * deletes along with the records and what keeps some of them there. Read from
  * the extension's dry run, which wrote nothing.
  */
-export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan, onTakeHolders }) => {
+export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({
+  mode,
+  plan,
+  onTakeHolders,
+  holdersFitting,
+}) => {
   const { t } = useTranslation();
   const number = (n: number): string => formatNumber(n);
 
@@ -223,7 +253,7 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan, on
           ) : (
             <>
               {((object.blocking?.length ?? 0) > 0 || object.activated !== undefined) && (
-                <Holders object={object} onTake={onTakeHolders} />
+                <Holders object={object} onTake={onTakeHolders} fitting={holdersFitting} />
               )}
               {object.blockingUncounted && object.blockingUncounted.length > 0 && (
                 <p className="text-status-warning" data-testid="removal-plan-holders-uncounted">

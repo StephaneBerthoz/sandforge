@@ -4239,6 +4239,7 @@
       "mayHoldBack": "These records may keep some of them from being deleted; if the org deletes them all the same, it deletes these too: {{holders}}.",
       "holdersFirst": "Delete these records first in Salesforce, then review again.",
       "holdersFirstHere": "Delete them first, here or in Salesforce, then review again. Or anonymize in place: that deletes nothing, so nothing holds it back.",
+      "holdersPastOne": "One erasure takes at most {{max}} records of an object, and {{limit}} objects: delete these first in Salesforce, then review again: {{holders}}. Or anonymize in place: that deletes nothing, so nothing holds it back.",
       "holdersActivated": "An activated order is deleted only once it is back in Draft: change its status in Salesforce first.",
       "holdersPortalUser": "Salesforce never deletes a user: from the contact's page in Salesforce, disable the customer or partner user first.",
       "activated_one": "The org refuses to delete {{formatted}} of them: an activated order and its products are deleted only once the order is back in Draft. Change its status in Salesforce first.",

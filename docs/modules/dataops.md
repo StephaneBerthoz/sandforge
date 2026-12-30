@@ -2810,7 +2810,9 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   keep a record there — a contract under its account, an
   opportunity closed won — are said so. **Delete these records too, before them**
   adds what keeps them to the erasure, which deletes it first, and reviews the
-  whole again. An erasure in place deletes nothing, so nothing holds it back.
+  whole again. One erasure takes at most 200 records of an object, and 10 objects:
+  the records past that are named, to delete in Salesforce first. An erasure in
+  place deletes nothing, so nothing holds it back.
   A record the org refuses all the same is named by its Id, with what to do and
   the org's own words. What is deleted
   along runs none of its delete automation, and the review says so: Salesforce runs

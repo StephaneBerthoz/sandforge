@@ -788,6 +788,17 @@ describe('dataOpsSubjectErasePayloadSchema', () => {
     expect(erase({})).toBe(true);
   });
 
+  it('takes 200 records of an object and 10 objects, and no more: the page offers what fits', () => {
+    const ids = (count: number): string[] =>
+      Array.from({ length: count }, (_, at) => `003${String(at).padStart(12, '0')}AAA`);
+    const objects = (count: number) =>
+      Array.from({ length: count }, (_, at) => ({ objectApiName: `Object${at}__c`, ids: ids(1) }));
+    expect(erase({ records: [{ objectApiName: 'Contact', ids: ids(200) }] })).toBe(true);
+    expect(erase({ records: [{ objectApiName: 'Contact', ids: ids(201) }] })).toBe(false);
+    expect(erase({ records: objects(10) })).toBe(true);
+    expect(erase({ records: objects(11) })).toBe(false);
+  });
+
   it('refuses an Id that would change the query it lands in', () => {
     expect(erase({ records: [{ objectApiName: 'Contact', ids: ["003' OR Id != '"] }] })).toBe(
       false,

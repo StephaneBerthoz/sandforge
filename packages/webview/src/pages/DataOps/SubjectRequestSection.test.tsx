@@ -5,6 +5,7 @@ import type { MutedAutomation, SubjectSearchResult } from '@sandforge/shared';
 import {
   SubjectRequestSection,
   erasedHolding,
+  holdersFitting,
   selectedRecords,
   withHolders,
 } from './SubjectRequestSection';
@@ -308,6 +309,112 @@ describe('SubjectRequestSection', () => {
       { objectApiName: 'Case', ids: ['a', 'b'] },
       { objectApiName: 'Order', ids: ['c'] },
     ]);
+  });
+
+  describe('past what one erasure takes', () => {
+    const idsOf = (prefix: string, count: number): string[] =>
+      Array.from({ length: count }, (_, at) => `${prefix}${String(at + 1).padStart(12, '0')}AAA`);
+
+    it.each([
+      ['200 records of an object', 150, 50, true],
+      ['201 records of an object', 150, 51, false],
+    ])('takes %s or not', (_said, ticked, held, fits) => {
+      const holders = [{ objectApiName: 'Case', ids: idsOf('501', held) }];
+      const fitting = holdersFitting(
+        [{ objectApiName: 'Case', ids: idsOf('500', ticked) }],
+        holders,
+      );
+      expect(fitting).toEqual(fits ? holders : []);
+    });
+
+    it.each([
+      ['10 objects', 9, true],
+      ['11 objects', 10, false],
+    ])('takes %s or not', (_said, ticked, fits) => {
+      const targets = Array.from({ length: ticked }, (_, at) => ({
+        objectApiName: `Object${at}__c`,
+        ids: idsOf('a01', 1),
+      }));
+      const holders = [{ objectApiName: 'Entitlement', ids: idsOf('550', 1) }];
+      expect(holdersFitting(targets, holders)).toEqual(fits ? holders : []);
+    });
+
+    it('counts together what it takes at once, and leaves out what would go past it alone', () => {
+      const [cases, orders, more] = [
+        { objectApiName: 'Case', ids: idsOf('500', 1) },
+        { objectApiName: 'Order', ids: idsOf('801', 1) },
+        { objectApiName: 'Contact', ids: idsOf('004', 200) },
+      ];
+      const targets = Array.from({ length: 8 }, (_, at) => ({
+        objectApiName: at === 0 ? 'Contact' : `Object${at}__c`,
+        ids: idsOf('003', 1),
+      }));
+      const last = { objectApiName: 'Asset', ids: idsOf('02i', 1) };
+      expect(holdersFitting(targets, [more, cases, orders, last])).toEqual([cases, orders]);
+    });
+
+    it('offers what still fits, and sends to Salesforce for the rest', () => {
+      const listed = (objectApiName: string, ids: string[]) => ({
+        status: 'searched' as const,
+        objectApiName,
+        label: objectApiName,
+        counted: ids.length,
+        records: ids.map((id) => ({ id, name: 'Jane Doe', matchedBy: ['Email'] })),
+        truncated: false,
+        searched: [],
+      });
+      const [accounts, cases] = [idsOf('001', 1), idsOf('500', 150)];
+      states['dataops:dsr:search'].data = {
+        ...found,
+        objects: [listed('Account', accounts), listed('Case', cases)],
+      };
+      const blocker = (objectApiName: string, ids: string[]) => ({
+        objectApiName,
+        label: objectApiName,
+        records: ids.length,
+        how: 'refused' as const,
+        holds: 1,
+        ids,
+      });
+      const entitlement = blocker('Entitlement', idsOf('550', 1));
+      states.review.data = {
+        requestId: REQUEST,
+        mode: 'delete',
+        dryRun: true,
+        plan: [
+          {
+            objectApiName: 'Account',
+            label: 'Account',
+            records: 1,
+            related: [],
+            uncounted: [],
+            blocking: [blocker('Case', idsOf('501', 100)), entitlement],
+            heldBack: 1,
+          },
+        ],
+      };
+      section();
+      fireEvent.click(screen.getByTestId('dsr-mode-delete'));
+
+      expect(screen.getByTestId('removal-plan-holders').textContent).toContain(
+        'One erasure takes at most 200 records of an object, and 10 objects: delete these first ' +
+          'in Salesforce, then review again: Case: 100 records.',
+      );
+      const take = screen.getByTestId('removal-plan-take-holders');
+      expect(take.textContent).toBe('Delete this record too, before them');
+      states.review.mutate.mockClear();
+      fireEvent.click(take);
+      // The extension refused the request the button built, in the words of its shape.
+      expect(states.review.mutate).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          records: [
+            { objectApiName: 'Account', ids: accounts },
+            { objectApiName: 'Case', ids: cases },
+            { objectApiName: 'Entitlement', ids: entitlement.ids },
+          ],
+        }),
+      );
+    });
   });
 
   it('erases only once the plan is shown and the confirmation typed', () => {
