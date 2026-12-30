@@ -293,6 +293,19 @@ export const listsOnly = (
 const listOf = (relation: Readonly<Record<string, unknown>>): string | undefined =>
   RECIPIENTS.find((type) => text(type) === text(relation['RelationType']));
 
+/** Whether an email, as read, lists the address of a relation among those of its kind. */
+export function listsItsAddress(
+  relation: Readonly<Record<string, unknown>>,
+  email: Readonly<Record<string, unknown>> | undefined,
+): boolean {
+  const list = listOf(relation);
+  const address = text(relation[RELATION_ADDRESS]);
+  return (
+    list !== undefined &&
+    addressesOf(String(email?.[list] ?? '')).some((listed) => text(listed) === address)
+  );
+}
+
 /** Whether a relation is of one of the addresses an email lists. */
 const isRecipient = (relation: Readonly<Record<string, unknown>>): boolean =>
   listOf(relation) !== undefined;

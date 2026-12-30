@@ -7,6 +7,7 @@ import {
   readsOfRelations,
   refusedForWantOfAnAddress,
   hasTheListOf,
+  listsItsAddress,
   listsOnly,
   settleEmailRelations,
   settlingReads,
@@ -319,6 +320,18 @@ describe('hasTheListOf', () => {
     expect(hasTheListOf({ RelationType: 'CcAddress' }, undefined)).toBe(true);
     expect([has('OtherAddress'), has(undefined)]).toEqual([true, true]);
     expect(listsOnly(email)).toEqual({ ToAddress: 'kim@example.com', CcAddress: null });
+  });
+});
+
+describe('listsItsAddress', () => {
+  it('is whether the list of its kind holds the address, whatever its case or the name before it', () => {
+    const email = { ToAddress: 'Kim <Kim@example.com>; lee@example.com', CcAddress: null };
+
+    expect(listsItsAddress(relation(), email)).toBe(true);
+    expect(listsItsAddress(relation({ RelationAddress: 'im@example.com' }), email)).toBe(false);
+    expect(listsItsAddress(relation({ RelationType: 'CcAddress' }), email)).toBe(false);
+    expect(listsItsAddress(relation({ RelationType: 'OtherAddress' }), email)).toBe(false);
+    expect(listsItsAddress(relation(), undefined)).toBe(false);
   });
 });
 

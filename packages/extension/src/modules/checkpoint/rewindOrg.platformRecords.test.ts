@@ -738,8 +738,11 @@ describe('the relations of an email made again', () => {
 
   const people = [1, 2, 3, 4];
 
-  /** An email tied to four contacts, one an address, and its relations to `gone` deleted since the checkpoint. */
-  const untied = async (gone = people): Promise<{ t: Taken; org: EmailOrg }> => {
+  /** An email tied to four contacts, one an address, and its relations to `gone` deleted since the checkpoint of `objects`. */
+  const untied = async (
+    gone = people,
+    objects = ['Account', 'Contact', EMAIL, TIES],
+  ): Promise<{ t: Taken; org: EmailOrg }> => {
     const org = new EmailOrg();
     const t = await taken(
       () => {
@@ -765,7 +768,7 @@ describe('the relations of an email made again', () => {
         }
       },
       org,
-      ['Account', 'Contact', EMAIL, TIES],
+      objects,
     );
     clock.now = SINCE;
     for (const n of gone) goneForGood(t, TIES, tie(n));
@@ -777,12 +780,25 @@ describe('the relations of an email made again', () => {
     return String(read?.checkpoint?.lastRewind?.rewindId);
   };
 
-  describe('to an address its user is not shown', () => {
-    const relationsOf = async (t: Taken): Promise<unknown> => {
-      const result = resultOf(await rewound(t, (await previewed(t)).previewId, RECREATE));
-      return result.recreated?.find((object) => object.objectApiName === TIES);
-    };
+  const relationsOf = async (t: Taken) => {
+    const result = resultOf(await rewound(t, (await previewed(t)).previewId, RECREATE));
+    return result.recreated?.find((object) => object.objectApiName === TIES);
+  };
 
+  it('says of one whose email holds another address now that it cannot be made again, and never to delete that email', async () => {
+    const { t, org } = await untied([4], ['Account', 'Contact', TIES]);
+    org.edit(EMAIL, email, { ToAddress: 'person1@example.com; moved@example.com' });
+
+    const made = await relationsOf(t);
+
+    expect(made).toMatchObject({ planned: 1, created: 0, refused: 1 });
+    expect(made?.reasons).toEqual([
+      'The email in the org does not hold the address of this relation, and Salesforce takes no ' +
+        'new one on an email already saved: the relation cannot be made again.',
+    ]);
+  });
+
+  describe('to an address its user is not shown', () => {
     it.each([[['BccAddress']], [['ToAddress']], [['FromAddress', 'ToAddress', 'CcAddress']]])(
       'makes the one deleted since, which the email lists all the same: %s hidden',
       async (hidden) => {

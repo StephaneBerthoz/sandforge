@@ -40,6 +40,7 @@ import {
   allRowsOf,
   byIds,
   writtenBefore,
+  type EmailsHeld,
   type PlatformRecordsOrg,
 } from './rewindPlatformRecords.js';
 import { giveTasksAsTheyStand, type RemadeValuesOrg } from './remadeValues.js';
@@ -99,7 +100,7 @@ export interface BatchToMake {
 }
 
 /** See the head of the file. */
-export class EmailsMadeAgain {
+export class EmailsMadeAgain implements EmailsHeld {
   /** By the key of a task, the email of the checkpoint that names it. */
   private readonly naming = new Map<string, { email: string; onACase: boolean }>();
   /** The emails, by key, that go in without the task they name. */
@@ -175,6 +176,17 @@ export class EmailsMadeAgain {
       const task = this.heldKeyOf(row[EMAIL_TASK_FIELD]);
       if (planned.has(task)) this.naming.set(task, { email: key, onACase: emailOnACase(row) });
     }
+  }
+
+  /** See `EmailsHeld`. */
+  async heldOf(ids: readonly string[], made: Recreated): Promise<OrgRow[]> {
+    const { folder, checkpoint } = this.input;
+    const { snapshotId } = checkpoint;
+    const index = await SnapshotIndex.read(folder, snapshotId, EMAIL_MESSAGE, made);
+    const rows: OrgRow[] = [];
+    const batches = await index.chunk(ids).batches(snapshotId, EMAIL_MESSAGE, ROWS_PER_READ);
+    for await (const batch of batches ?? []) rows.push(...batch);
+    return rows;
   }
 
   /** The key the checkpoint holds a record by, whichever Id names it. */

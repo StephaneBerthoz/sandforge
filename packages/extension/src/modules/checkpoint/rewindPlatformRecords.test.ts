@@ -346,17 +346,60 @@ describe('the relations of an email made again', () => {
     expect(writer.create.mock.calls).toEqual([[EMAIL_RELATION, [relations[1]]]]);
     expect(told).toEqual([[relationId(9)]]);
     expect(answers).toEqual([
-      {
-        success: false,
-        error:
-          'The email in the org does not hold the address of this relation, and Salesforce takes ' +
-          'no new one on an email already saved. Let the user who rewinds read and write the ' +
-          'addresses of emails (FromAddress, ToAddress, CcAddress, BccAddress), delete that ' +
-          'email and empty it from the recycle bin, then rewind again: it is made with the ' +
-          'addresses the checkpoint holds of it.',
-      },
+      { success: false, error: CANNOT },
       { success: true, id: relationId(50) },
     ]);
+  });
+
+  const CANNOT =
+    'The email in the org does not hold the address of this relation, and Salesforce takes no new ' +
+    'one on an email already saved: the relation cannot be made again.';
+
+  it('says how to have it of an email a rewind made again without an address the checkpoint holds of it, and of no other', async () => {
+    const [remade, lacking] = [id('02s', 7), id('02s', 8)];
+    const org = emailOrg([], []);
+    const lists = (rows: string[]) => rows.map((Id) => ({ Id, ToAddress: null }));
+    vi.mocked(org.query).mockImplementation(async (soql) => ({
+      done: true,
+      records: soql.includes(` FROM ${EMAIL_RELATION} `) ? [] : lists([email, remade, lacking]),
+    }));
+    const made = Recreated.of([
+      { from: id('02s', 5), to: remade },
+      { from: id('02s', 6), to: lacking },
+    ]);
+    const heldOf = vi.fn(async () => [
+      { Id: remade, ToAddress: 'Old <Old@example.com>; grace@example.com' },
+      { Id: lacking, ToAddress: null },
+    ]);
+    const relations = [email, remade, lacking].map((EmailMessageId) =>
+      by({ EmailMessageId, RelationId: contact(1), RelationAddress: 'old@example.com' }),
+    );
+    const errorsWith = async (emails: {
+      heldOf: () => Promise<Array<Record<string, unknown>>>;
+    }) => {
+      const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, made, BEGUN, emails);
+      const never = { create: vi.fn(), update: vi.fn() };
+      const journal = { recreating: async () => undefined, wrote: async () => undefined };
+      const answers = await theirs.create(never, [], journal);
+      expect(never.create).not.toHaveBeenCalled();
+      return answers.map((answer) => answer?.error);
+    };
+
+    expect(await errorsWith({ heldOf })).toEqual([
+      CANNOT,
+      'The email in the org does not hold the address of this relation, and Salesforce takes no ' +
+        'new one on an email already saved. A rewind made that email again without it. To have ' +
+        'it, let the user who rewinds read and write the addresses of emails (FromAddress, ' +
+        'ToAddress, CcAddress, BccAddress), delete that email and empty it from the recycle bin, ' +
+        'then rewind again: it is made with the addresses the checkpoint holds of it. The ' +
+        'content of its attachments is lost, as no checkpoint holds it.',
+      CANNOT,
+    ]);
+    expect(heldOf).toHaveBeenCalledExactlyOnceWith([remade, lacking], made);
+
+    // What the checkpoint holds of them not read, no email is said to be made with it.
+    const unread = { heldOf: async () => Promise.reject(new Error('damaged')) };
+    expect(await errorsWith(unread)).toEqual([CANNOT, CANNOT, CANNOT]);
   });
 
   it.each([

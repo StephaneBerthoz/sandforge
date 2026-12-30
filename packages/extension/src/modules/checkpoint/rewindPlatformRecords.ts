@@ -17,6 +17,7 @@
 import type { CheckpointObject } from '@sandforge/shared';
 import {
   EMAIL_RELATION,
+  listsItsAddress,
   refusedForWantOfAnAddress,
   settleEmailRelations,
 } from '../../core/common/emailRelations.js';
@@ -213,11 +214,54 @@ export class PlatformRecords {
 }
 
 /** Why a relation of an email is not made again, as the org would refuse it. */
-const NO_ADDRESS =
+const NOT_HELD =
   'The email in the org does not hold the address of this relation, and Salesforce takes no new ' +
-  'one on an email already saved. Let the user who rewinds read and write the addresses of ' +
-  'emails (FromAddress, ToAddress, CcAddress, BccAddress), delete that email and empty it from ' +
-  'the recycle bin, then rewind again: it is made with the addresses the checkpoint holds of it.';
+  'one on an email already saved';
+
+/** {@link NOT_HELD}, of an email the rewind leaves there: nothing gives it that address. */
+const CANNOT_BE_MADE = `${NOT_HELD}: the relation cannot be made again.`;
+
+/**
+ * {@link NOT_HELD}, of an email a rewind made again without an address the
+ * checkpoint holds of it: made once more, by a user who may write it, the
+ * email has it. No other email is to be deleted for one of its relations.
+ */
+const MADE_WITHOUT_IT =
+  `${NOT_HELD}. A rewind made that email again without it. To have it, let the user who rewinds ` +
+  'read and write the addresses of emails (FromAddress, ToAddress, CcAddress, BccAddress), delete ' +
+  'that email and empty it from the recycle bin, then rewind again: it is made with the addresses ' +
+  'the checkpoint holds of it. The content of its attachments is lost, as no checkpoint holds it.';
+
+/** What a checkpoint holds of emails. */
+export interface EmailsHeld {
+  /** Its rows of the emails of `ids`, the Ids they have now. */
+  heldOf(
+    ids: readonly string[],
+    made: Recreated,
+  ): Promise<ReadonlyArray<Readonly<Record<string, unknown>>>>;
+}
+
+/** Of `places`, relations whose email does not hold their address, those {@link MADE_WITHOUT_IT} is true of. */
+async function ofEmailsMadeWithoutIt(
+  records: ReadonlyArray<Record<string, unknown>>,
+  places: Iterable<number>,
+  made: Recreated,
+  emails: EmailsHeld | undefined,
+): Promise<Set<number>> {
+  const emailOf = (place: number): string => String(records[place]['EmailMessageId']);
+  const again = [...places].filter((place) => made.originalOf(keyOf(emailOf(place))) !== undefined);
+  if (again.length === 0 || !emails) return new Set();
+  try {
+    const rows = await emails.heldOf([...new Set(again.map(emailOf))], made);
+    const held = new Map(rows.map((row) => [keyOf(String(row['Id'])), row]));
+    return new Set(
+      again.filter((place) => listsItsAddress(records[place], held.get(keyOf(emailOf(place))))),
+    );
+  } catch {
+    // Not read: nothing says that making the email again would give it the address.
+    return new Set();
+  }
+}
 
 /** The key the org knows a record by, whichever length its Id is written in. */
 const keyOf = (id: string): string => id.slice(0, 15);
@@ -314,6 +358,7 @@ async function rolesWritten(
  *
  * @param made - The records made again so far, those of this pass included.
  * @param begun - When the rewind began, epoch milliseconds.
+ * @param emails - What the checkpoint holds of the emails a rewind made again.
  */
 export async function platformRecordsOf(
   org: PlatformRecordsOrg,
@@ -321,13 +366,17 @@ export async function platformRecordsOf(
   records: ReadonlyArray<Record<string, unknown>>,
   made: Recreated,
   begun: number,
+  emails?: EmailsHeld,
 ): Promise<PlatformRecords> {
   const reads: Partial<Record<string, () => Promise<Map<number, string>>>> = {
     [ACCOUNT_CONTACT_RELATION]: () => directAccountContactRelations(query, records),
     [OPPORTUNITY_CONTACT_ROLE]: () => rolesWritten(query, records, made),
     [EMAIL_RELATION]: async () => {
       const { held, untied } = await settleEmailRelations(query, records);
-      for (const place of untied.keys()) refused.set(place, NO_ADDRESS);
+      const without = await ofEmailsMadeWithoutIt(records, untied.keys(), made, emails);
+      for (const place of untied.keys()) {
+        refused.set(place, without.has(place) ? MADE_WITHOUT_IT : CANNOT_BE_MADE);
+      }
       const dated = await byIds(
         query,
         held.values(),

@@ -172,7 +172,11 @@ describe('an email tied to its contacts, made again', () => {
         created: 0,
         refused: 3,
         // That of nobody by name too, which no org is sent.
-        reasons: [expect.stringContaining('does not hold the address of this relation')],
+        reasons: [
+          expect.stringMatching(
+            /delete that email and empty it from the recycle bin.*The content of its attachments is lost/,
+          ),
+        ],
       });
       expect(relationsOf(t.org).filter(([, to]) => to !== null)).toEqual([]);
 
