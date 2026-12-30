@@ -31,6 +31,7 @@ import { MutedAutomationResult } from '../../../components/ui/MutedAutomationRes
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { RewoundMark } from '../../../components/ui/RewoundMark';
 import { StatusesGivenShortNote } from '../../../components/ui/StatusesGivenShortNote';
+import { useOutcomeFocus } from '../../../hooks/useOutcomeFocus';
 import { useRewoundMarks } from '../../../hooks/useRewoundMarks';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
@@ -205,6 +206,19 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const isPaused = executionStatus === 'paused';
   const isExecuting = executionStatus === 'executing' || executionStatus === 'paused';
 
+  /*
+   * The run's end takes its actions off the page, and what says how it went
+   * comes in their place: a sentence for a run that did not write everything,
+   * else its figures, in the open tab.
+   */
+  const stopped = notWritten !== undefined;
+  const short = !stopped && (runStatus === 'partial' || runStatus === 'failure');
+  const stoppedSaid = useOutcomeFocus<HTMLDivElement>(stopped ? 'stopped' : null);
+  const shortSaid = useOutcomeFocus<HTMLParagraphElement>(short ? runStatus : null);
+  const figures = useOutcomeFocus<HTMLDivElement>(
+    executionStatus === 'completed' && !stopped && !short ? 'completed' : null,
+  );
+
   const tabs: { id: ControlTab; label: string }[] = [
     { id: 'stats', label: t('common.progress') },
     { id: 'node', label: t('autopilot.control.nodeDetail') },
@@ -234,7 +248,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
    * sent after it.
    */
   const handleStop = (): void => {
-    if (!runOperationId) return;
+    if (!runOperationId || stopping) return;
     sendMessage(
       buildMessage<{ operationId: string }>('execution:abort', { operationId: runOperationId }),
     );
@@ -292,8 +306,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
       {notWritten !== undefined && (
         <div
+          ref={stoppedSaid}
+          tabIndex={-1}
           className="px-4 py-2 text-xs text-text-primary border-b border-(--sf-border)"
           role="status"
+          data-testid="control-run-stopped"
         >
           <p data-testid="control-stopped">{stoppedLine(notWritten)}</p>
           {/* Read and waiting for the task each names, they were never
@@ -343,8 +360,10 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           word of it: the graph alone told it from one that wrote everything,
           and a record left without its lookup not even there. A stopped run
           says how it ended above. */}
-      {notWritten === undefined && (runStatus === 'partial' || runStatus === 'failure') && (
+      {short && (
         <p
+          ref={shortSaid}
+          tabIndex={-1}
           className="px-4 py-2 text-xs text-text-primary border-b border-(--sf-border)"
           role="status"
           data-testid="control-run-status"
@@ -475,6 +494,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
       {/* Tab Content: focusable, a panel that scrolls and may hold no control. */}
       <div
+        ref={figures}
         className="flex-1 overflow-y-auto p-4"
         role="tabpanel"
         id={`control-tabpanel-${activeTab}`}
@@ -531,9 +551,10 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           </button>
           {runOperationId && (
             <button
-              className="px-3 py-1.5 text-xs font-medium rounded-sm bg-(--sf-bg-input) text-status-error hover:bg-(--sf-bg-hover) transition-colors disabled:opacity-50"
+              className="px-3 py-1.5 text-xs font-medium rounded-sm bg-(--sf-bg-input) text-status-error hover:bg-(--sf-bg-hover) transition-colors aria-disabled:opacity-50"
               onClick={handleStop}
-              disabled={stopping}
+              // Not `disabled`, which would take the keyboard from it until the run ends.
+              aria-disabled={stopping || undefined}
               data-testid="control-stop"
             >
               {stopping ? t('autopilot.control.stopping') : t('common.stopRun')}

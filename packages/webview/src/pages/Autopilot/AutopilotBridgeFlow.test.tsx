@@ -11,6 +11,7 @@ import type {
 import i18n from '../../i18n';
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { AutopilotPage } from './AutopilotPage';
 import { useAutopilotStore } from '../../stores/useAutopilotStore';
 
@@ -807,6 +808,44 @@ describe('Autopilot bridge flow', () => {
     expect(contact?.status).toBe('skipped');
     expect(screen.getByTestId('control-stopped').textContent).toContain('Contact');
     expect(screen.queryByTestId('control-stop')).toBeNull();
+  });
+
+  it.each([
+    ['written whole', { status: 'success' }, 'control-tabpanel-stats'],
+    ['that the target refused part of', { status: 'partial' }, 'control-run-status'],
+    ['stopped', { stopped: true, notWritten: ['Contact'] }, 'control-run-stopped'],
+  ])(
+    'keeps the keyboard on the running view, on its Stop once pressed, then on what says how it ended, of a run %s',
+    (_case, over, said) => {
+      // Stop turned disabled as it was pressed and went as the run ended: the
+      // focus fell to the page twice, and nothing said how the run ended.
+      render(<AutopilotPage />);
+      driveToReview();
+      pressFromTheKeyboard(screen.getByTestId('execute-button'));
+      const { id } = lastRequestOfType('autopilot:execute');
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { name: en.autopilot.title }),
+      );
+      if ('stopped' in over) {
+        pressFromTheKeyboard(screen.getByTestId('control-stop'));
+        expect(keyboardOn()).toBe('control-stop');
+      }
+
+      dispatchBridgeMessage('autopilot:completed', ended(over), id);
+
+      expect(keyboardOn()).toBe(said);
+    },
+  );
+
+  it('takes the keyboard of nobody who moved it while the run went on', () => {
+    render(<AutopilotPage />);
+    driveToReview();
+    pressFromTheKeyboard(screen.getByTestId('execute-button'));
+    const { id } = lastRequestOfType('autopilot:execute');
+    const tab = screen.getByTestId('control-tab-stats');
+    act(() => tab.focus());
+    dispatchBridgeMessage('autopilot:completed', ended({ status: 'partial' }), id);
+    expect(document.activeElement).toBe(tab);
   });
 
   it('keeps the orgs picked while the selection is scanned: the earlier steps wait with Back', () => {

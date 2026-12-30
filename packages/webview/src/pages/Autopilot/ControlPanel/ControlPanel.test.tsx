@@ -289,8 +289,13 @@ describe('ControlPanel', () => {
       expect(mockSendMessage).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'execution:abort', payload: { operationId: 'exec-1' } }),
       );
-      expect(screen.getByTestId('control-stop')).toHaveProperty('disabled', true);
-      expect(screen.getByTestId('control-stop').textContent).toBe('Stopping…');
+      const stop = screen.getByTestId('control-stop');
+      expect(stop.getAttribute('aria-disabled')).toBe('true');
+      expect(stop.textContent).toBe('Stopping…');
+      // Focusable all the same, and sent once.
+      expect(stop).toHaveProperty('disabled', false);
+      fireEvent.click(stop);
+      expect(mockSendMessage).toHaveBeenCalledTimes(1);
     });
 
     it('is offered while the run goes or stands paused, and not once it has ended', () => {

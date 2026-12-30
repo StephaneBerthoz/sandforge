@@ -1,5 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import { MockBridge } from './helpers';
+import {
+  expectOutcomeFocused,
+  expectWorkFocused,
+  pressByKeyboard,
+} from './helpers/confirmByKeyboard';
 import { MOCK_ORGS } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';
 
@@ -516,7 +521,7 @@ test.describe('Autopilot — Wizard Flow', () => {
     await expect(page.getByRole('group', { name: 'Review plan', exact: true })).toBeFocused();
   });
 
-  test('hands the keyboard to the running view’s heading when Execute starts the run', async ({
+  test('hands the keyboard to the running view’s heading when Execute starts the run, leaves it on Stop once pressed, then hands it to how the run ended', async ({
     page,
   }) => {
     // Execute leaves with the wizard, and the focus it held fell to the page.
@@ -528,8 +533,23 @@ test.describe('Autopilot — Wizard Flow', () => {
     await page.keyboard.press('Enter');
 
     await expect(page.getByTestId('autopilot-graph-area')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Autopilot', exact: true })).toBeFocused();
+    await expectWorkFocused(page.getByRole('heading', { name: 'Autopilot', exact: true }));
     expect(await outgoing(page, 'autopilot:execute')).toHaveLength(1);
+
+    // Stop turned disabled under the keyboard, and went with the run.
+    await pressByKeyboard(page, page.getByTestId('control-stop'));
+    await expect(page.getByTestId('control-stop')).toHaveText('Stopping…');
+    await expect(page.getByTestId('control-stop')).toBeFocused();
+    await respondToAll(page, 'autopilot:execute', 'autopilot:completed', {
+      totalRecords: 100,
+      totalSuccessCount: 40,
+      totalFailureCount: 0,
+      totalElapsedMs: 900,
+      totalApiCalls: 1,
+      stopped: true,
+      notWritten: ['Contact'],
+    });
+    await expectOutcomeFocused(page.getByTestId('control-run-stopped'));
   });
 
   test('takes the keyboard back to the review when the Production Guard refuses the run', async ({

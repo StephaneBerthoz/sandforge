@@ -25,6 +25,7 @@ import { ribbonOrg } from '../../components/ui/ribbonOrg';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { RUN_OUTLIVED_WAIT } from '../../hooks/useMessageResponse';
+import { actStarted, useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import { AutopilotWizard } from './AutopilotWizard';
 import { ControlPanel } from './ControlPanel';
@@ -167,6 +168,7 @@ export const AutopilotPage: React.FC = () => {
 
   /** Start execution: flip to the execution view and post `autopilot:execute`. */
   const handleExecute = useCallback((): void => {
+    actStarted();
     setRefusedAtSource(undefined);
     setStartedOver(false);
     const store = useAutopilotStore.getState();
@@ -251,17 +253,12 @@ export const AutopilotPage: React.FC = () => {
   }, [forgetRequest]);
 
   // Execute leaves with the wizard, and the focus it held fell to the page:
-  // the running view takes it, announced by its heading. A page opened on a
-  // run already under way has nothing to hand on, and leaves the focus alone.
-  const executionHeading = useRef<HTMLHeadingElement>(null);
-  const stepBefore = useRef(step);
-  useEffect(() => {
-    const before = stepBefore.current;
-    stepBefore.current = step;
-    if (step !== 'executing' || !WIZARD_STEPS.includes(before)) return;
-    const focused = document.activeElement;
-    if (focused === null || focused === document.body) executionHeading.current?.focus();
-  }, [step]);
+  // the running view takes it, announced by its heading, until what says how
+  // the run ended does. A page opened on a run already under way has nothing
+  // to hand on, and leaves the focus alone.
+  const executionHeading = useWorkFocus<HTMLHeadingElement>(
+    step === 'executing' ? 'executing' : null,
+  );
 
   // Removed once the page is open, the selected org takes neither a run
   // between two others off the screen, nor the plan under review.

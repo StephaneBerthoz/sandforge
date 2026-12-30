@@ -346,6 +346,10 @@ describe('AutopilotPage', () => {
     rerender(<AutopilotPage />);
 
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: en.autopilot.title }));
+
+    mockAutopilotState = { ...mockAutopilotState, step: 'completed', executionStatus: 'completed' };
+    rerender(<AutopilotPage />);
+    expect(document.activeElement).toBe(screen.getByRole('tabpanel', { name: en.common.progress }));
   });
 
   it('leaves the focus alone when the page opens on a run already under way', () => {

@@ -361,7 +361,7 @@ describe('Step4_Review', () => {
 
   it('should disable execute button when executing', () => {
     render(<Step4Review {...defaultProps} isExecuting />);
-    expect(screen.getByTestId('execute-button')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('execute-button').getAttribute('aria-disabled')).toBe('true');
   });
 
   it('says what the plan copies of each object, and every lookup it leaves empty with why', () => {
