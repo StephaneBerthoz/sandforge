@@ -114,6 +114,25 @@ describe('a mask resource over emails', () => {
     expect(maskDryRunCount(answer).notes).toBeUndefined();
   });
 
+  it('has the values it kept put back first where the run masked some, never where the org refused all', () => {
+    const noteOf = (more: object) =>
+      maskRunCount({
+        tool: 'sandforge-dataops',
+        command: 'run',
+        org: 'TGT',
+        posted: [
+          {
+            type: 'dataops:anonymize:response',
+            payload: { objects: [], tied: [{ objectApiName: 'Task', records: 3 }], ...more },
+          },
+        ],
+      }).notes?.join('\n');
+    expect(noteOf({ status: 'partial' })).toContain('restore the values it kept first');
+    const refused = noteOf({ status: 'failure', wroteNothing: true });
+    expect(refused).toContain('3 Task');
+    expect(refused).not.toContain('restore the values');
+  });
+
   it('counts the records of another object the org refused any change of, under its code, and names none', () => {
     const answer: MaskRunAnswer = {
       tool: 'sandforge-dataops',

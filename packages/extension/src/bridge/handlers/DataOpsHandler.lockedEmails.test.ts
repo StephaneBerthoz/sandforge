@@ -67,8 +67,9 @@ describe('a masking of records Salesforce lets no one change', () => {
   let contacts: SlicedOrg;
   let emails: SlicedOrg;
   let posts: SlicedOrg;
-  /** What the org answers to the update of a post, or nothing where it takes it. */
+  /** What the org answers to the update of a post, or of a contact, or nothing where it takes it. */
   let ofAPost: { statusCode: string; message: string } | undefined;
+  let ofAContact: { statusCode: string; message: string } | undefined;
   let templateId: string;
   /** The rows of a slice, where not the setting's own. */
   let rowsPerSlice: number | undefined;
@@ -78,9 +79,13 @@ describe('a masking of records Salesforce lets no one change', () => {
   beforeEach(async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'sandforge-locked-emails-'));
     ofAPost = undefined;
+    ofAContact = undefined;
     rowsPerSlice = undefined;
     afterEmails = () => undefined;
-    contacts = new SlicedOrg([contact(1)], { objectApiName: 'Contact' });
+    contacts = new SlicedOrg([contact(1)], {
+      objectApiName: 'Contact',
+      refuses: () => ofAContact,
+    });
     emails = new SlicedOrg([email(1, SENT), email(2, RECEIVED), email(3, DRAFT)], {
       objectApiName: 'EmailMessage',
       afterUpdate: () => afterEmails(),
@@ -204,11 +209,15 @@ describe('a masking of records Salesforce lets no one change', () => {
   });
 
   it.each([
-    ['kept their values', true, /restore the values it kept first/],
-    ['kept none of them', false, /it kept no copy of their values, so no masking finds/],
+    ['kept their values', true, /restore the values it kept first/, false],
+    ['kept none of them', false, /it kept no copy of their values, so no masking finds/, false],
+    // They have the names they had: nothing is to be restored first, nor lost.
+    ['was refused every one', true, /--anonymize-everything, with no --object\. /, true],
+    ['kept none and was refused every one', false, /with no --object\. /, true],
   ])(
     'says what is left to do of the tasks tied to the contacts, of a run that %s',
-    async (_which, snapshot, way) => {
+    async (_which, snapshot, way, refused) => {
+      if (refused) ofAContact = { statusCode: 'CANNOT_UPDATE', message: 'a rule of the org' };
       const conn = await getJsforceConnection(ORG, deps.orgRegistry, deps.orgManager);
       const query = conn.query.bind(conn) as (...args: unknown[]) => unknown;
       vi.spyOn(conn, 'query').mockImplementation(((soql: string, ...rest: unknown[]) =>
@@ -220,7 +229,8 @@ describe('a masking of records Salesforce lets no one change', () => {
 
       expect(result.tied).toContainEqual({ objectApiName: 'Task', records: 2 });
       expect(result.message).toMatch(way);
-      expect(result.message.includes('restore the values')).toBe(snapshot);
+      expect(result.message.includes('restore the values')).toBe(snapshot && !refused);
+      expect(result.message.includes('it kept no copy')).toBe(!snapshot && !refused);
     },
   );
 

@@ -934,6 +934,8 @@ const resultSchema = z
     // Those the org refused to say whom the texts are about in: their names may stay there.
     namesNotRead: z.array(z.string().max(255)).optional(),
     tied: tiedSchema.optional(),
+    // The org refused every record: nothing was masked.
+    wroteNothing: z.literal(true).optional(),
     message: z.string().optional(),
     errors: z.array(z.object({ objectApiName: z.string(), message: z.string() })).optional(),
   })
@@ -1081,7 +1083,8 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
   const verification =
     answer.verification !== undefined ? maskVerificationOf(answer.verification) : undefined;
   // Its values are kept by the snapshot it took first, or its slices.
-  const notes = tiedNotes(data.tied, { alias: answer.org, kept: true });
+  const kept = data.wroteNothing !== true;
+  const notes = tiedNotes(data.tied, { alias: answer.org, kept });
   return {
     objects,
     ...(snapshotId !== undefined ? { snapshotId } : {}),

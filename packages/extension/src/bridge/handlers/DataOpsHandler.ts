@@ -7820,6 +7820,8 @@ export class DataOpsHandler implements DomainHandler {
       }
 
       const tied = grandTotal > 0 ? await tiedAtEnd(halted() || sliceStop !== undefined) : [];
+      const nothing = wroteNothing(tallies, carried, sliceSet);
+      const kept = keptIn !== null;
       const ranMessage = ranSentence(tallies, { ...ranTo, resumable });
       const resumeHint = resumeSentence(tallies, resumable);
       const duplicatesSaid = maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId));
@@ -7859,7 +7861,7 @@ export class DataOpsHandler implements DomainHandler {
         (historyWords ? ` ${historyWords}` : '') +
         neverChangedSentence(tallies, saidWhere) +
         notAllowedSentence(tallies) +
-        tiedSentence(tied, { ...saidWhere, kept: keptIn !== null }) +
+        tiedSentence(tied, { ...saidWhere, ...(nothing.wroteNothing ? {} : { kept }) }) +
         otherObjectsSentence(automatic, { ...saidWhere, tied }) +
         othersAtEndSentence(others, waitingWays(replies.voice, this.onCommandLine));
       const result: MaskingResult = {
@@ -7876,7 +7878,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(namesNotRead.length > 0 ? { namesNotRead } : {}),
         message,
         ...refusals.said(),
-        ...wroteNothing(tallies, carried, sliceSet),
+        ...nothing,
         ...(cancelled ? { cancelled: true } : {}),
         ...(limitHit ? { stoppedAtApiLimit: true } : {}),
         ...(snapshot ? { snapshot } : {}),

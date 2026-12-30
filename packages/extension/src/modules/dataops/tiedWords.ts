@@ -64,7 +64,7 @@ function tiedSaid(tied: readonly MaskingTiedObject[]): string {
         `masked, and keep it: ${tiedCounts(tied)}`;
 }
 
-/** Of a run that ended, whether it kept the values it wrote over; unset before one. */
+/** Of a run that wrote, whether it kept the values it wrote over; unset before it, and of one that masked nothing. */
 interface RunEnded {
   kept?: boolean;
 }

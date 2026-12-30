@@ -40,6 +40,10 @@ describe('readMaskingEnded', () => {
       expect(readMaskingEnded({ recordsProcessed: 4, tied, valuesKeptIn })).toEqual(
         said({ processed: 4, tied, kept: valuesKeptIn !== null }),
       );
+      // Nothing was masked: the people have the names they had.
+      expect(
+        readMaskingEnded({ recordsProcessed: 0, tied, valuesKeptIn, wroteNothing: true }),
+      ).toEqual(said({ tied, wroteNothing: true }));
     }
     expect(readMaskingEnded({ status: 'partial' })).toBeNull();
     expect(readMaskingEnded(null)).toBeNull();

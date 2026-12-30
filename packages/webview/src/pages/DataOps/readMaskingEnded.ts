@@ -21,7 +21,7 @@ export interface MaskingEndedSaid {
   covered?: string[];
   /** The records of other objects tied to those it masked, which keep what they hold. */
   tied?: MaskingTiedObject[];
-  /** Whether it kept the values it wrote over: said of those records alone. */
+  /** Whether it kept the values it wrote over: said of those records alone, where it wrote. */
   kept?: boolean;
 }
 
@@ -39,16 +39,20 @@ export function readMaskingEnded(answer: Record<string, unknown> | null): Maskin
   if (typeof processed !== 'number') return null;
   const count = (value: unknown): number => (typeof value === 'number' ? value : 0);
   const covered = readCovered(answer?.covered);
+  const wroteNothing = answer?.wroteNothing === true;
   return {
     processed,
     notMasked: count(answer?.recordsNotMasked),
     nothingToMask: count(answer?.recordsNothingToMask),
     refused: answer?.slices === undefined ? count(answer?.recordsFailed) : 0,
-    wroteNothing: answer?.wroteNothing === true,
+    wroteNothing,
     refusals: Array.isArray(answer?.refusals) ? (answer.refusals as RefusedRows[]) : [],
     ...(covered.length > 0 ? { covered } : {}),
     ...(Array.isArray(answer?.tied) && answer.tied.length > 0
-      ? { tied: answer.tied as MaskingTiedObject[], kept: typeof answer.valuesKeptIn === 'string' }
+      ? {
+          tied: answer.tied as MaskingTiedObject[],
+          ...(wroteNothing ? {} : { kept: typeof answer.valuesKeptIn === 'string' }),
+        }
       : {}),
   };
 }
