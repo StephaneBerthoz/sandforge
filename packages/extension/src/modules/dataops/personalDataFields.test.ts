@@ -127,6 +127,38 @@ describe('personal data fields', () => {
     expect(plan.fields.map((e) => e.field.name)).toEqual(['Comments__c', 'Name']);
   });
 
+  it.each([
+    'Fiche : https://crm.example/?email=ana%40acme.example&n=2',
+    '<p>&Eacute;crire &agrave; ana&#64;acme.example</p>',
+    'De : =?UTF-8?B?YW5hQGFjbWUuZXhhbXBsZQ==?=',
+    'Contact : ana (at) acme [dot] example',
+    'ana@ac\u00adme.example',
+  ])('erases an address a text writes otherwise than by its letters: %s', (text) => {
+    const task: DescribedObject = {
+      name: 'Task',
+      label: 'Task',
+      fields: [field('Description', 'textarea', { filterable: false })],
+    };
+    const detected = detectPersonalData(new PIIDetector(), 'Task', task.fields, [
+      { Id: '00T000000000001AAA', Description: text },
+    ]);
+    expect(detected.map((d) => d.pattern)).toEqual(['email_content']);
+    expect(planErasure(task, detected).fields.map((e) => e.field.name)).toEqual(['Description']);
+  });
+
+  it('erases no text that only looks like it writes one', () => {
+    const detected = detectPersonalData(
+      new PIIDetector(),
+      'Task',
+      [field('Description', 'textarea')],
+      [
+        { Id: '00T000000000001AAA', Description: 'arrive (at) noon, 3 @ 5 EUR' },
+        { Id: '00T000000000002AAA', Description: 'https://shop.example/a%20b?tag=caf%C3%A9' },
+      ],
+    );
+    expect(detected).toEqual([]);
+  });
+
   it('looks for a name in the record name, but never in a number the org assigns', () => {
     expect(subjectNameField(contact)?.name).toBe('Name');
     const caseObject: DescribedObject = {

@@ -15,6 +15,7 @@ import type { FieldDescribe, PIIDetector, PIIField } from '../../core/precheck/P
 import { PERSONA_FIELD_MAP } from '../autopilot/SmartAnonymizer.js';
 import type { DescribedField, DescribedObject } from './DataQualityScanner.js';
 import { isCheckbox, personalCheckboxesOf } from './personalCheckboxes.js';
+import { asItReads } from './textAsRead.js';
 
 /**
  * Which fields of a record hold a person's data, what a subject search looks
@@ -115,7 +116,10 @@ export function isWrittenByPeople(field: DescribedField): boolean {
  * The records as the detector reads their values: only the fields people
  * write. The org's own values — a photo URL, an id — are strings of capitals
  * and digits that the detector's bank-account pattern takes for an IBAN:
- * measured on a sandbox, `PhotoUrl` read as one on every contact sampled.
+ * measured on a sandbox, `PhotoUrl` read as one on every contact sampled. A
+ * text is read in every form it writes an address or a number in, one a link
+ * escapes among them (`textAsRead.ts`): a run that anonymizes everything
+ * replaces it there.
  */
 function valuesPeopleWrote(
   fields: readonly DescribedField[],
@@ -124,7 +128,10 @@ function valuesPeopleWrote(
   const written = fields.filter(isWrittenByPeople).map((f) => f.name);
   return records.map((record) => {
     const values: Record<string, unknown> = {};
-    for (const name of written) values[name] = record[name];
+    for (const name of written) {
+      const value = record[name];
+      values[name] = typeof value === 'string' ? asItReads(value) : value;
+    }
     return values;
   });
 }

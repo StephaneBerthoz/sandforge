@@ -102,6 +102,34 @@ describe('prepareErasure', () => {
     expect(contact.plan.fields?.map((f) => f.fieldApiName)).not.toContain('Title');
   });
 
+  it('plans to overwrite a text that writes an address in a link, and says so before it runs', async () => {
+    const note = {
+      name: 'Note__c',
+      label: 'Note',
+      type: 'textarea',
+      updateable: true,
+      nillable: true,
+    };
+    const describe = { ...contactDescribe, fields: [...contactDescribe.fields, note] };
+    const target = org(describe);
+    const rows = found.map((row, at) => ({
+      ...row,
+      Note__c: at === 0 ? 'Fiche : https://crm.example/?email=jane%40example.com' : 'Rappeler',
+    }));
+    target.query.mockImplementation(async (soql: string) =>
+      soql.startsWith('SELECT COUNT()')
+        ? { totalSize: 0, records: [] }
+        : { totalSize: rows.length, records: rows },
+    );
+    const [contact] = await prepareErasure(target, new PIIDetector(), 'anonymize', targets);
+
+    expect(contact.plan.fields).toContainEqual({
+      fieldApiName: 'Note__c',
+      label: 'Note',
+      method: 'nullify',
+    });
+  });
+
   it('overwrites the address a task the org archived holds, and counts the archived ones a delete takes along', async () => {
     const archived = '00T000000000001AAA';
     const query = archivingOrg({

@@ -1630,8 +1630,10 @@ export const joinedOnALine = (one: string, other: string): string =>
  *   is one word in the first and two in the other.
  */
 export function linesReadIn(text: string, encoded = false): string[] {
-  if (!/[<&]/.test(text)) return [text];
-  const tags = [...matchesOf(MARKUP, text)];
+  if (!/[<&]/.test(text)) return [encoded ? readable(text, encoded).text : text];
+  const tags = [...matchesOf(MARKUP, text)].filter(
+    ({ index, found }) => !encoded || !isWithinAWord(text, index, index + found.length),
+  );
   const said = tags.flatMap(({ found: tag }) => {
     if (tag.startsWith('<!--')) return [LINE_ENDS, tag.slice(4, -3)];
     if (!tag.includes('=')) return [];
