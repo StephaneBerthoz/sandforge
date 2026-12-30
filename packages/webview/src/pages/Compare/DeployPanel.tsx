@@ -18,7 +18,7 @@ import type {
 } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useOperationProgress } from '../../hooks/useOperationProgress';
-import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { actStarted, useOutcomeFocus, useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -142,6 +142,7 @@ export const DeployPanel: React.FC<DeployPanelProps> = ({ result, report, orgs }
   const currentKey = JSON.stringify([pickedCandidates.map(candidateKey), testLevel, runTests]);
 
   const busy = validation.loading || deployment.loading;
+  const progressLine = useWorkFocus<HTMLParagraphElement>(busy ? 'working' : null);
   const validated = validation.data?.report;
   const deployed = deployment.data?.report;
   const leftRunning = useOutcomeFocus<HTMLDivElement>(
@@ -177,6 +178,7 @@ export const DeployPanel: React.FC<DeployPanelProps> = ({ result, report, orgs }
     if (pickedCandidates.length === 0 || testsProblem || targetRefused) return;
     deployment.reset();
     setValidatedKey(currentKey);
+    actStarted();
     validation.mutate({
       sourceOrgId: result.sourceOrgId,
       targetOrgId: result.targetOrgId,
@@ -407,7 +409,13 @@ export const DeployPanel: React.FC<DeployPanelProps> = ({ result, report, orgs }
       </div>
 
       {busy && (
-        <p role="status" className="text-xs text-text-secondary" data-testid="deploy-progress">
+        <p
+          ref={progressLine}
+          role="status"
+          tabIndex={-1}
+          className="text-xs text-text-secondary focus:outline-hidden"
+          data-testid="deploy-progress"
+        >
           {progress
             ? t(`compare.deployment.progress.${progress.currentStep}`, {
                 done: progress.processedRecords,

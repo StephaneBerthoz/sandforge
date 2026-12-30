@@ -73,6 +73,7 @@ export const DeploymentReportView: React.FC<DeploymentReportViewProps> = ({
         ref={verdictRef}
         tabIndex={-1}
         className="flex flex-wrap items-center gap-2 text-xs text-text-primary focus:outline-hidden"
+        data-testid={`${testId}-outcome`}
       >
         <Badge variant={report.success ? 'success' : 'error'} data-testid={`${testId}-badge`}>
           {t(`compare.deployment.report.badge.${badge}`)}

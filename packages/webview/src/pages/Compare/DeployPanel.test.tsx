@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import '../../i18n';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { OrgSafetyTier } from '@sandforge/shared';
 import type {
   CompareItem,
@@ -316,6 +317,36 @@ describe('DeployPanel', () => {
       validationId: '0Af000000000001',
       targetOrgId: 'org-2',
     });
+  });
+
+  it('keeps the keyboard on the line that says where a validation, then a deployment, stands, then on its verdict', async () => {
+    const compared = result();
+    const panel = () => (
+      <DeployPanel result={compared} report={enrichDiffs(compared.diffs)} orgs={ORGS} />
+    );
+    const { rerender } = render(panel());
+    pick('ApexClass:Invoicing');
+    pressFromTheKeyboard(validateButton());
+    validation.loading = true;
+    rerender(panel());
+    expect(keyboardOn()).toBe('deploy-progress');
+
+    validation.loading = false;
+    validation.data = { report: validated() };
+    rerender(panel());
+    expect(keyboardOn()).toBe('deploy-validation-report-outcome');
+
+    // Its Deploy goes once confirmed: nothing else of the page says it runs.
+    pressFromTheKeyboard(screen.getByTestId('deploy-deploy-btn'));
+    deployment.loading = true;
+    await confirmFromTheKeyboard('Dev');
+    expect(screen.queryByTestId('deploy-deploy-btn')).toBeNull();
+    expect(keyboardOn()).toBe('deploy-progress');
+
+    deployment.loading = false;
+    deployment.data = { report: validated({ checkOnly: false }) };
+    rerender(panel());
+    expect(keyboardOn()).toBe('deploy-deployment-report-outcome');
   });
 
   it('offers no deployment once what is picked has changed since the validation', () => {

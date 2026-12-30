@@ -3,6 +3,13 @@ import { test, expect, type Page } from '@playwright/test';
 
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
 import { MOCK_ORGS, DEV_SANDBOX, QA_SANDBOX } from './fixtures';
+import {
+  askByKeyboard,
+  confirmByKeyboard,
+  expectOutcomeFocused,
+  expectWorkFocused,
+  pressByKeyboard,
+} from './helpers/confirmByKeyboard';
 import { sendExtensionMessage } from './mocks/vscode-api';
 
 /**
@@ -1007,7 +1014,8 @@ test.describe('Compare panel — Deploy from Diff', () => {
     await page.getByTestId('deploy-pick-ApexTrigger:AccountTrigger').check();
     // Apex picked: the risk card advises the target's own tests.
     await expect(page.getByTestId('deploy-test-level-RunLocalTests')).toBeChecked();
-    await page.getByTestId('deploy-validate-btn').click();
+    await pressByKeyboard(page, page.getByTestId('deploy-validate-btn'));
+    await expectWorkFocused(page.getByTestId('deploy-progress'));
 
     const validation = await lastRequest(page, 'compare:validate-deployment');
     expect(validation.payload).toEqual({
@@ -1026,9 +1034,9 @@ test.describe('Compare panel — Deploy from Diff', () => {
       'QASandbox lists it in Setup › Deployment Status, as 0Af000000000001.',
     );
 
-    await page.getByTestId('deploy-deploy-btn').click();
-    await page.getByTestId('danger-input').fill('QASandbox');
-    await page.getByTestId('danger-confirm-btn').click();
+    await askByKeyboard(page, page.getByTestId('deploy-deploy-btn'));
+    await confirmByKeyboard(page, 'QASandbox');
+    await expectWorkFocused(page.getByTestId('deploy-progress'));
 
     const deployment = await lastRequest(page, 'compare:deploy');
     expect(deployment.payload).toEqual({
@@ -1041,6 +1049,7 @@ test.describe('Compare panel — Deploy from Diff', () => {
     await expect(page.getByTestId('deploy-deployment-report-verdict')).toHaveText(
       'Deployed to QASandbox.',
     );
+    await expectOutcomeFocused(page.getByTestId('deploy-deployment-report-outcome'));
     // One validation, one deployment: the button does not come back.
     await expect(page.getByTestId('deploy-deploy-btn')).toHaveCount(0);
   });
