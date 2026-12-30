@@ -17,6 +17,8 @@ import type {
 import { FrozenDatasetHandler } from './FrozenDatasetHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
+import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
+import { inItsOwnRun } from '../../core/engine/runStop.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { SasReferenceIdMappingStore } from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
@@ -122,6 +124,33 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
     for (const contact of CONTACTS) changed('Contact', contact, '10:03:03', INTEGRATION);
   };
 
+  const keys = (prefix: string, ids: string[]): Array<[string, string]> =>
+    ids.map((record, i) => [`${prefix}-${String(i + 1).padStart(6, '0')}`, record]);
+  /** The load, its connection having told it that someone changed the contacts `told`. */
+  const loaded = async (...told: string[]): Promise<void> => {
+    const accounts = keys('Account', ACCOUNTS);
+    const contacts = keys('Contact', CONTACTS);
+    const store = new SasReferenceIdMappingStore(sasDir, {
+      orgId: TARGET_ORG,
+      organizationId: ORGANIZATION,
+      now: () => new Date(LOAD_ENDED),
+    });
+    await inItsOwnRun(async () => {
+      const journal = store.journal(new Date(LOAD_STARTED));
+      changedAsItWrote('Contact', told);
+      await store.persist(new Map([...accounts, ...contacts]), {
+        created: [
+          { objectApiName: 'Account', referenceIds: accounts.map(([key]) => key) },
+          { objectApiName: 'Contact', referenceIds: contacts.map(([key]) => key) },
+        ],
+        startedAt: new Date(LOAD_STARTED),
+        writtenBetween: { first: at('10:01:00'), last: at('10:05:00') },
+        runUserId: MEMORY_ORG_USER,
+      });
+      await journal.close();
+    });
+  };
+
   beforeEach(async () => {
     vi.clearAllMocks();
     sasDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-frozen-meanwhile-'));
@@ -208,23 +237,7 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
       }),
     } as never);
 
-    const keys = (prefix: string, ids: string[]): Array<[string, string]> =>
-      ids.map((record, i) => [`${prefix}-${String(i + 1).padStart(6, '0')}`, record]);
-    const accounts = keys('Account', ACCOUNTS);
-    const contacts = keys('Contact', CONTACTS);
-    await new SasReferenceIdMappingStore(sasDir, {
-      orgId: TARGET_ORG,
-      organizationId: ORGANIZATION,
-      now: () => new Date(LOAD_ENDED),
-    }).persist(new Map([...accounts, ...contacts]), {
-      created: [
-        { objectApiName: 'Account', referenceIds: accounts.map(([key]) => key) },
-        { objectApiName: 'Contact', referenceIds: contacts.map(([key]) => key) },
-      ],
-      startedAt: new Date(LOAD_STARTED),
-      writtenBetween: { first: at('10:01:00'), last: at('10:05:00') },
-      runUserId: MEMORY_ORG_USER,
-    });
+    await loaded();
   });
 
   afterEach(() => {
@@ -248,6 +261,23 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
     const second = await remove();
     expect(of(second, 'Contact')).toMatchObject({ deleted: 0, keptChangedDuring: 1 });
     expect(org.all('Contact').map((row) => row.Id)).toEqual([CONTACTS[0]]);
+
+    await remove({ includeChanged: true });
+    expect(org.all('Contact')).toEqual([]);
+    expect(org.all('Account')).toEqual([]);
+  });
+
+  it('keeps the contact the load’s own user changed while a call of it waited, with its account, twice, and takes it once told to', async () => {
+    changed('Contact', CONTACTS[0], '10:04:00', MEMORY_ORG_USER);
+    await loaded(CONTACTS[0]);
+
+    const first = await remove();
+
+    expect(first.status).toBe('partial');
+    expect(of(first, 'Contact')).toMatchObject({ deleted: 5, keptChanged: 1 });
+    expect(of(first, 'Account')).toMatchObject({ deleted: 2, keptDependents: 1 });
+    expect(of(await remove(), 'Contact')).toMatchObject({ deleted: 0, keptChanged: 1 });
+    expect(org.all('Contact')).toMatchObject([{ Id: CONTACTS[0], Description: 'changed' }]);
 
     await remove({ includeChanged: true });
     expect(org.all('Contact')).toEqual([]);

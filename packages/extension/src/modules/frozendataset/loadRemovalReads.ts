@@ -29,6 +29,9 @@ const THE_LOAD = 'load';
  * made by hand under its account five seconds after for the load's, and it
  * went with the account.
  *
+ * One someone changed while a call of the load waited to go again is kept too,
+ * the load's own user included, as the load was told of it (`changedAsItWrote`).
+ *
  * A record someone else changed while the load was still writing is kept
  * (`readWhoChanged`), told by all the load created: as long as no removal
  * took any, since the mapping forgets what one takes. What the first of them
@@ -48,6 +51,7 @@ export function removalSpanOf(
   | 'removalSpans'
   | 'runUserId'
   | 'readWhoChanged'
+  | 'changedAsItWrote'
   | 'ofPart'
 > {
   const span = load.writtenBetween;
@@ -71,6 +75,7 @@ export function removalSpanOf(
     removalSpans: load.removalSpans,
     ...(load.runUserId ? { runUserId: load.runUserId } : {}),
     readWhoChanged: true,
+    ...(load.changedAsItWrote ? { changedAsItWrote: load.changedAsItWrote } : {}),
     ofPart: {
       part: THE_LOAD,
       ...(whole

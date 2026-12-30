@@ -49,6 +49,7 @@ import {
   sayUnread,
   unreadWords,
 } from '../../core/storage/unreadKept.js';
+import { ChangedAsItWrote } from '../../core/engine/changedAsItWrote.js';
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { SWEEP_MADE_PER_OBJECT } from '../forge/ForgeRemovalPlanStore.js';
 import { CallsOut } from '../sync/callsOut.js';
@@ -177,6 +178,9 @@ const clockReadingSchema = z.object({
 });
 const journalClockSchema = z.object({ clock: clockReadingSchema });
 
+/** One line of a journal: records someone changed while a call of the load waited to go again. */
+const journalChangedSchema = z.object({ changedAsItWrote: z.array(z.string().regex(RECORD_ID)) });
+
 /** The last line a load writes in a journal it leaves behind: the load is over, though its process may go on. */
 const journalEndedSchema = z.object({ loadEnded: z.string().min(1).max(40) });
 
@@ -262,6 +266,7 @@ function readJournal(text: string): JournalRead | undefined {
   let loadEnded: string | undefined;
   let unknownLine = false;
   const clock: ClockReading[] = [];
+  const theirs = new ChangedAsItWrote();
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     let value: unknown;
@@ -303,6 +308,11 @@ function readJournal(text: string): JournalRead | undefined {
     const reading = journalClockSchema.safeParse(value);
     if (reading.success) {
       clock.push(reading.data.clock);
+      continue;
+    }
+    const changed = journalChangedSchema.safeParse(value);
+    if (changed.success) {
+      theirs.tell('', changed.data.changedAsItWrote);
       continue;
     }
     const over = journalEndedSchema.safeParse(value);
@@ -370,6 +380,7 @@ function readJournal(text: string): JournalRead | undefined {
       calls: { first: firstSent ?? head.startedAt, last },
       ...(clock.length > 0 ? { clock } : {}),
       ...(head.runUserId ? { runUserId: head.runUserId } : {}),
+      ...theirs.kept,
       // Kept with the load once a mapping holds it: its journal then goes,
       // and the call with it, which a removal or a reload never named again.
       ...unanswered,
@@ -679,6 +690,13 @@ interface LoadPayload {
   /** The user the load wrote as. Absent from files written before it was recorded. */
   runUserId?: string;
   /**
+   * Its records someone changed while a call of the load, or of one after it,
+   * waited to go again (`changedAsItWrote.ts`), by record id: changed since
+   * the load for its removal, though the target dates them within it and
+   * names the user it wrote as. Absent when no call told one.
+   */
+  changedAsItWrote?: string[];
+  /**
    * What sweeps of the load's removals found the target's automation made for
    * it, by record id: tied to it once, those stay its own for the next sweep,
    * after the lookup that told it may be gone.
@@ -878,6 +896,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
   const personContacts = readAs(keyLinksSchema, raw.personContacts);
   const withTheirRecord = readAs(keyLinksSchema, raw.withTheirRecord);
   const runUserId = readAs(recordIdSchema, raw.runUserId);
+  const changedAsItWrote = readAs(z.array(recordIdSchema), raw.changedAsItWrote);
   const madeEarlier = readAs(z.array(recordIdSchema), raw.madeEarlier);
   const lateEarlier = readAs(z.array(recordIdSchema), raw.lateEarlier);
   const countedEarlier = readAs(lastModifiedSchema, raw.countedEarlier);
@@ -901,6 +920,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
     ...(personContacts ? { personContacts } : {}),
     ...(withTheirRecord ? { withTheirRecord } : {}),
     ...(runUserId ? { runUserId } : {}),
+    ...(changedAsItWrote ? { changedAsItWrote } : {}),
     ...(madeEarlier ? { madeEarlier } : {}),
     ...(lateEarlier ? { lateEarlier } : {}),
     ...(countedEarlier ? { countedEarlier } : {}),
@@ -1099,6 +1119,8 @@ export interface RecordedLoad extends WithCallPrints {
   withTheirRecord?: Readonly<Record<string, string>>;
   /** The user the load wrote as. Undefined when the file does not say. */
   runUserId?: string;
+  /** Its records someone changed as it wrote, by record id: see `LoadPayload.changedAsItWrote`. */
+  changedAsItWrote?: readonly string[];
   /** What sweeps of its removals found made for the load, by record id: see `recordMade`. */
   madeEarlier?: readonly string[];
   /** What they found made late for it and left, by record id: see `recordMade`. */
@@ -1227,19 +1249,38 @@ function withoutRecords(load: LoadPayload, keys: ReadonlySet<string>): LoadPaylo
   const stamps = Object.fromEntries(
     Object.entries(load.removalStamps ?? {}).filter(([id]) => !keys.has(recordKey(id))),
   );
+  const changed = load.changedAsItWrote?.filter((id) => !keys.has(recordKey(id))) ?? [];
   // Copied, then the parts set afresh: a stamp of a record that went, spread
   // from the file as it was, would outlive the record.
   const next: LoadPayload = { ...load, mapping };
   delete next.removalStamps;
+  delete next.changedAsItWrote;
   delete next.personContacts;
   delete next.withTheirRecord;
   return {
     ...next,
     ...(created ? { created } : {}),
     ...(Object.keys(stamps).length > 0 ? { removalStamps: stamps } : {}),
+    ...(changed.length > 0 ? { changedAsItWrote: changed } : {}),
     ...(Object.keys(personContacts).length > 0 ? { personContacts } : {}),
     ...(Object.keys(withTheirRecord).length > 0 ? { withTheirRecord } : {}),
   };
+}
+
+/** `load`, with those of `changed` it names among its records someone changed as a load wrote. */
+function withChanged<Load extends Pick<LoadPayload, 'mapping' | 'changedAsItWrote'>>(
+  load: Load,
+  changed: readonly string[],
+): Load {
+  if (changed.length === 0) return load;
+  const named = new Set(Object.values(load.mapping).map(recordKey));
+  const theirs = new ChangedAsItWrote();
+  theirs.tell('', load.changedAsItWrote ?? []);
+  theirs.tell(
+    '',
+    changed.filter((id) => named.has(recordKey(id))),
+  );
+  return { ...load, ...theirs.kept };
 }
 
 /**
@@ -1355,6 +1396,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     () => CallsUnanswered & Pick<LoadPayload, 'calls' | 'clock'>
   >();
 
+  /** The records someone changed as the load of each journal being written wrote, by path. */
+  private readonly changedAsTheyWrote = new Map<string, ChangedAsItWrote>();
+
   /**
    * The journal of the load that begins at `startedAt`: see {@link LoadJournal}.
    * Its file is begun with the load's first call, and goes once the load's
@@ -1438,6 +1482,8 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       await fs.rm(file, { force: true });
     };
     this.retiring.set(file, retire);
+    const theirs = ChangedAsItWrote.heard((_, ids) => void append({ changedAsItWrote: ids }));
+    this.changedAsTheyWrote.set(file, theirs);
     this.leftUnanswered.set(file, () => {
       const left = calls.ofAnEndedLoad();
       if (!left.unanswered) return {};
@@ -1520,6 +1566,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         return failure;
       },
       close: async () => {
+        theirs.stop();
         await writes;
         this.retiring.delete(file);
         this.leftUnanswered.delete(file);
@@ -1528,6 +1575,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         const printed = prints.ended();
         if (printed === 'none') await dropLoadPrints(printsFile);
         else if (printed !== undefined) await keepLoadPrints(printsFile, printed);
+        this.changedAsTheyWrote.delete(file);
         // Kept when it names records, or a call no answer came for, that no
         // mapping holds: a load that stopped.
         const named = createdSome || calls.ofAnEndedLoad().unanswered !== undefined;
@@ -2111,6 +2159,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...(load.personContacts ? { personContacts: load.personContacts } : {}),
       ...(load.withTheirRecord ? { withTheirRecord: load.withTheirRecord } : {}),
       ...(load.runUserId ? { runUserId: load.runUserId } : {}),
+      ...(load.changedAsItWrote ? { changedAsItWrote: load.changedAsItWrote } : {}),
       ...(load.madeEarlier ? { madeEarlier: load.madeEarlier } : {}),
       ...(load.lateEarlier ? { lateEarlier: load.lateEarlier } : {}),
       ...(load.countedEarlier ? { countedEarlier: load.countedEarlier } : {}),
@@ -2390,12 +2439,26 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const personContacts = named(load?.personContacts);
     const withTheirRecord = named(load?.withTheirRecord);
     const before = await this.deactivatedIn(payload);
+    // Whichever load names one: what a reload keeps as its own was told of by
+    // the load before it, and what it leaves that one by a call of its own.
+    const changed = load
+      ? (this.changedAsTheyWrote.get(this.journalPath(load.startedAt))?.ids ?? [])
+      : [];
+    const changedBefore = [loadPartsOf(payload), ...(payload ? earlierOf(payload) : [])].flatMap(
+      (one) => one?.changedAsItWrote ?? [],
+    );
+    const mapped = withChanged(
+      {
+        mapping: Object.fromEntries([...mapping.entries()].sort(([a], [b]) => a.localeCompare(b))),
+      },
+      load ? [...changedBefore, ...changed] : [],
+    );
     await this.write({
       version: 1,
       orgId: this.orgId,
       ...(organizationId !== undefined ? { organizationId } : {}),
       updatedAt: endedAt,
-      mapping: Object.fromEntries([...mapping.entries()].sort(([a], [b]) => a.localeCompare(b))),
+      ...mapped,
       ...(load
         ? {
             created: load.created
@@ -2415,7 +2478,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
             ...this.leftUnanswered.get(this.journalPath(load.startedAt))?.(),
           }
         : {}),
-      ...(kept.length > 0 ? { earlier: kept } : {}),
+      ...(kept.length > 0 ? { earlier: kept.map((one) => withChanged(one, changed)) } : {}),
       deactivated: {
         ids: [...new Set([...before.ids, ...(load?.earlier?.deactivated ?? []).map(recordKey)])],
         whole: before.whole || !holdsSomeOf(payload, kept, mapping, load),

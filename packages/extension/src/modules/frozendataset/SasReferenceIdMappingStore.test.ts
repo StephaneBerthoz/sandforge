@@ -2,6 +2,8 @@ import { describe, expect, it, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
+import { inItsOwnRun } from '../../core/engine/runStop.js';
 import { SWEEP_MADE_PER_OBJECT } from '../forge/ForgeRemovalPlanStore.js';
 import { loadRecordsLeft } from './loadRecords.js';
 import { callsOutIn } from '../sync/callsOut.js';
@@ -1541,6 +1543,86 @@ describe('SasReferenceIdMappingStore', () => {
         expect(JSON.parse(fs.readFileSync(store.filePath, 'utf8'))).toMatchObject({
           organizationId: NOW,
         });
+      });
+    });
+
+    describe('the records someone changed while a call of the load waited to go again', () => {
+      const KEYS = ['Contact-000002', 'Contact-000003'];
+      /** A load that wrote two contacts, told that someone changed the first, twice. */
+      const wrote = async (store: SasReferenceIdMappingStore) => {
+        const journal = store.journal(KILLED);
+        await journal.sending('Contact', 2);
+        journal.created('Contact', [
+          [KEYS[0], CONTACTS[0]],
+          [KEYS[1], CONTACTS[1]],
+        ]);
+        changedAsItWrote('Contact', [CONTACTS[0]]);
+        changedAsItWrote('Contact', [CONTACTS[0]]);
+        await journal.flush();
+        return journal;
+      };
+      const contactsOf = (...keys: string[]) =>
+        new Map(keys.map((key): [string, string] => [key, CONTACTS[KEYS.indexOf(key)]]));
+
+      it('are in its journal once a call told of them, for a load killed since', async () => {
+        const dir = makeTmpDir();
+        await inItsOwnRun(async () => wrote(storeOf(dir)));
+
+        const file = path.join(dir, `referenceid-mapping.org-dev.load-${KILLED.getTime()}.ndjson`);
+        const text = fs.readFileSync(file, 'utf8');
+        expect(text.match(/changedAsItWrote/g)).toHaveLength(1);
+        expect(loadOfJournal(text)?.load.changedAsItWrote).toEqual([CONTACTS[0]]);
+      });
+
+      it('are kept with it, until a removal took them', async () => {
+        const store = storeOf(makeTmpDir());
+        await inItsOwnRun(async () => {
+          const journal = await wrote(store);
+          await store.persist(contactsOf(...KEYS), {
+            created: [{ objectApiName: 'Contact', referenceIds: KEYS }],
+            startedAt: KILLED,
+          });
+          await journal.close();
+        });
+        const [load] = await store.recordedLoads();
+        expect(load.changedAsItWrote).toEqual([CONTACTS[0]]);
+
+        await store.recordRemoval(load.endedAt, { gone: [CONTACTS[1]], stamps: {} });
+        expect((await store.recorded())?.changedAsItWrote).toEqual([CONTACTS[0]]);
+        await store.recordRemoval(load.endedAt, { gone: [CONTACTS[0]], stamps: {} });
+        expect((await store.recorded())?.changedAsItWrote).toBeUndefined();
+      });
+
+      it('are kept with the load that names them once another came after it', async () => {
+        const store = storeOf(makeTmpDir());
+        const created = (key: string) => [{ objectApiName: 'Contact', referenceIds: [key] }];
+        await store.persist(contactsOf(KEYS[0]), {
+          created: created(KEYS[0]),
+          startedAt: new Date(KILLED.getTime() - 60_000),
+        });
+        // The load after it writes to a contact of the first one.
+        await inItsOwnRun(async () => {
+          const journal = store.journal(KILLED);
+          journal.created('Contact', [[KEYS[1], CONTACTS[1]]]);
+          changedAsItWrote('Contact', [CONTACTS[0]]);
+          await store.persist(contactsOf(KEYS[1]), {
+            created: created(KEYS[1]),
+            startedAt: KILLED,
+            earlier: { settled: [] },
+          });
+          await journal.close();
+        });
+        const told = async () =>
+          (await store.recordedLoads()).map((load) => load.changedAsItWrote ?? []);
+        expect(await told()).toEqual([[], [CONTACTS[0]]]);
+
+        // One that finds it again keeps it as its own, changed still.
+        await store.persist(contactsOf(...KEYS), {
+          created: created(KEYS[0]),
+          startedAt: new Date(KILLED.getTime() + 60_000),
+          earlier: { settled: [...CONTACTS] },
+        });
+        expect(await told()).toEqual([[CONTACTS[0]]]);
       });
     });
 
