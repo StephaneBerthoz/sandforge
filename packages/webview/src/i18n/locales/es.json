@@ -3527,6 +3527,8 @@
       "notInTarget": "{{object}} — no está en la org de destino",
       "notCreateable": "{{object}} — no se puede crear en la org de destino"
     },
+    "notInSource": "{{org}} no tiene estos objetos del conjunto, o su usuario no puede leerlos: {{objects}}. Se quedan en el conjunto, y nada de ellos se puede copiar desde esa org.",
+    "notInSourceRemove": "Quitarlos del conjunto",
     "operations": {
       "insert": "Insertar",
       "update": "Actualizar",
@@ -3559,6 +3561,8 @@
       "sfdmuHint": "Un export.json de SFDMU aparece aquí una vez que Importación SFDMU lo convierte en una configuración guardada.",
       "openSfdmu": "Abrir {{module}}",
       "ofSaved": "Configuración guardada: {{name}}",
+      "putAway": "La configuración guardada {{name}} está cerrada y sin cambios: estos pasos muestran el borrador propio del asistente, con sus propias orgs y sus propios objetos. Para ejecutar {{name}} entre otras orgs, expórtela en la pestaña Guardadas y luego importe el archivo entre las dos que elija.",
+      "reopen": "Volver a abrir {{name}}",
       "gone": "Esta configuración ya no está guardada: no se ejecutó nada.",
       "reading": "Leyendo la configuración guardada, para decir lo que hace cada uno de sus objetos antes de ejecutarla…",
       "resetDelta": "Ejecutar completo la próxima vez",

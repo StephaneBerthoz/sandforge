@@ -1514,8 +1514,11 @@ describe('useSyncPageData', () => {
     it('is put away once the wizard’s own steps are opened again: Run is the wizard’s then', () => {
       const { result } = openedFromMigration();
 
+      expect(result.current.putAwayConfig).toBeNull();
       act(() => result.current.setCurrentStep(SYNC_STEP.review));
       expect(result.current.openedConfigLabel).toBeNull();
+      // The steps show the wizard's draft: the page says whose they are not.
+      expect(result.current.putAwayConfig).toEqual({ id: 'cfg-9', label: 'Nightly accounts' });
       act(() => result.current.handleAddObject('Contact'));
       act(() => result.current.setCurrentStep(SYNC_STEP.execute));
       act(() => result.current.handleExecute());
@@ -1568,6 +1571,9 @@ describe('useSyncPageData', () => {
       expect(result.current.openedConfigLabel).toBeNull();
       expect(result.current.sourceOrgId).toBe('org-a');
       expect(result.current.objectEntries.map((e) => e.objectApiName)).toEqual(['Lead']);
+      expect(result.current.putAwayConfig?.label).toBe('Nightly accounts');
+      act(() => result.current.handleOpenSavedConfig('cfg-9', 'Nightly accounts'));
+      expect(result.current.putAwayConfig).toBeNull();
     });
 
     it('runs a saved configuration that deletes only from the execute step that says so', () => {

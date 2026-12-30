@@ -2230,6 +2230,40 @@ describe('SyncPage', () => {
       expect(screen.getByTestId('sync-objects-error')).toBeDefined();
       expect(screen.getByTestId('object-entry-Account')).toBeDefined();
     });
+
+    // The set was gone from the page while they were read, with nothing said
+    // of the objects the source picked instead does not hold.
+    it('keeps the set when another source is picked, and names the objects it does not hold', () => {
+      draft.value = draftWith(['Account', 'Asset', 'Order']);
+      objectsRead({ loading: true });
+      useOrgStore.setState({ orgs: mockOrgs });
+      const { rerender } = render(<SyncPage />);
+      expect(screen.getByTestId('object-entry-Asset')).toBeDefined();
+      expect(screen.queryByTestId('sync-objects-skeleton')).toBeNull();
+      expect(screen.queryByTestId('sync-not-in-source')).toBeNull();
+
+      mockObjectsQueryState = {
+        data: {
+          objects: ['Account', 'Contact'],
+          unwritable: [{ objectApiName: 'Order', why: 'notCreateable' }],
+        },
+        loading: false,
+        error: null,
+        refetch: mockObjectsRefetch,
+      };
+      rerender(<SyncPage />);
+      // The target takes no Order, which the page says apart: the source holds it.
+      expect(screen.getByTestId('sync-not-in-source').textContent).toContain(
+        `${mockOrgs[0].alias} does not have these objects of the set, or its user may not read them: Asset.`,
+      );
+      expect(screen.getByTestId('object-entry-Asset')).toBeDefined();
+
+      fireEvent.click(screen.getByTestId('sync-not-in-source-remove'));
+      expect(screen.queryByTestId('object-entry-Asset')).toBeNull();
+      expect(screen.getByTestId('object-entry-Account')).toBeDefined();
+      expect(screen.getByTestId('object-entry-Order')).toBeDefined();
+      expect(screen.queryByTestId('sync-not-in-source')).toBeNull();
+    });
   });
 
   it('explains a refused run under the host’s message by the code it came with, in the page’s language', () => {

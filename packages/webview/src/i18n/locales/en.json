@@ -3527,6 +3527,8 @@
       "notInTarget": "{{object}} — not in the target org",
       "notCreateable": "{{object}} — may not be created in the target org"
     },
+    "notInSource": "{{org}} does not have these objects of the set, or its user may not read them: {{objects}}. They stay in the set, and nothing of them can be copied from that org.",
+    "notInSourceRemove": "Take them off the set",
     "operations": {
       "insert": "Insert",
       "update": "Update",
@@ -3559,6 +3561,8 @@
       "sfdmuHint": "An SFDMU export.json is listed here once SFDMU Import has turned it into a saved configuration.",
       "openSfdmu": "Open {{module}}",
       "ofSaved": "Saved configuration: {{name}}",
+      "putAway": "The saved configuration {{name}} is closed, and unchanged: these steps show the wizard's own draft, with its own orgs and objects. To run {{name}} between other orgs, export it on the Saved tab, then import the file between the two you pick.",
+      "reopen": "Open {{name}} again",
       "gone": "This configuration is no longer saved: nothing was run.",
       "reading": "Reading the saved configuration, to say what each of its objects does before it runs…",
       "resetDelta": "Run full next time",

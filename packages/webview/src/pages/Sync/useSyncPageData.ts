@@ -356,6 +356,16 @@ export interface SyncPageData {
   openedConfigMatched: readonly MatchedOnly[];
   /** Whether the configuration opened is no longer saved: Run then has nothing to run. */
   openedConfigGone: boolean;
+  /**
+   * The saved configuration that was open until the wizard's own steps were,
+   * which show the wizard's draft; null when none was, or once it is opened
+   * again or another sync is begun.
+   */
+  putAwayConfig: { id: string; label: string } | null;
+  /** The objects of the set the source org does not hold; none until it has said which it does. */
+  notInSource: string[];
+  /** Take those objects off the set. */
+  removeNotInSource: () => void;
   /** Whether a saved configuration asked to run is being read back, before its run starts. */
   savedRunStarting: boolean;
   /** Whether the configuration on screen is the one the host last confirmed saving. */
@@ -653,6 +663,7 @@ export function useSyncPageData(): SyncPageData {
       ? { id: intent.syncConfig.id, label: intent.syncConfig.name }
       : null;
   });
+  const [putAwayConfig, setPutAwayConfig] = useState<{ id: string; label: string } | null>(null);
   const initialDraft = useRef(startingDraft);
   const clearNavigationIntent = useAppStore((s) => s.clearNavigationIntent);
   useEffect(() => {
@@ -971,6 +982,27 @@ export function useSyncPageData(): SyncPageData {
   // Derive available objects from bridge query
   const availableObjects = objectsQuery.data?.objects ?? [];
   const unwritableObjects = objectsQuery.data?.unwritable ?? NO_UNWRITABLE;
+  // Another source keeps the set, and may hold less of it. An object read for
+  // its related records alone is one the source's list leaves out.
+  const notInSource =
+    objectsQuery.data && !objectsQuery.loading
+      ? objectEntries
+          .filter(({ relatedOnly }) => !relatedOnly)
+          .map(({ objectApiName }) => objectApiName)
+          .filter(
+            (name) =>
+              !availableObjects.includes(name) &&
+              !unwritableObjects.some(({ objectApiName }) => objectApiName === name),
+          )
+      : [];
+  const removeNotInSource = (): void => {
+    setObjectEntries((prev) => prev.filter((entry) => !notInSource.includes(entry.objectApiName)));
+    setTransforms((prev) =>
+      prev.filter(
+        (rule) => rule.objectApiName === undefined || !notInSource.includes(rule.objectApiName),
+      ),
+    );
+  };
 
   // Derive fields from bridge mutation
   const sourceFields = fieldsMutation.data?.sourceFields ?? [];
@@ -1244,6 +1276,7 @@ export function useSyncPageData(): SyncPageData {
   const handleTakeQuickSync = useCallback(
     (pick: { sourceOrgId: string; targetOrgId: string; objects: string[] }) => {
       setOpenedConfig(null);
+      setPutAwayConfig(null);
       setSourceOrgId(pick.sourceOrgId);
       setAcceptedUnread(NO_OBJECT);
       setTargetOrgId(pick.targetOrgId);
@@ -1492,6 +1525,7 @@ export function useSyncPageData(): SyncPageData {
     simulateMutation.reset();
     setSavedRunLabel(null);
     setOpenedConfig({ id: configId, label });
+    setPutAwayConfig(null);
     setCurrentStep(SYNC_STEP.execute);
   };
 
@@ -1508,6 +1542,7 @@ export function useSyncPageData(): SyncPageData {
     simulateMutation.reset();
     setSavedRunLabel(null);
     setOpenedConfig(null);
+    setPutAwayConfig(null);
     setObjectEntries([]);
     setMappingsByObject({});
     setMappedObject('');
@@ -1606,10 +1641,16 @@ export function useSyncPageData(): SyncPageData {
    * steps are the wizard's again: a saved configuration opened here is put
    * away, and Simulate and Run are the wizard's when they come round again.
    */
-  const goToStep = useCallback((step: number) => {
-    if (step < SYNC_STEP.execute) setOpenedConfig(null);
-    setCurrentStep(step);
-  }, []);
+  const goToStep = useCallback(
+    (step: number) => {
+      if (step < SYNC_STEP.execute && openedConfig !== null) {
+        setPutAwayConfig(openedConfig);
+        setOpenedConfig(null);
+      }
+      setCurrentStep(step);
+    },
+    [openedConfig],
+  );
 
   const canGoNext = (): boolean => {
     switch (currentStep) {
@@ -1728,6 +1769,9 @@ export function useSyncPageData(): SyncPageData {
     openedConfigEntries,
     openedConfigMatched,
     openedConfigGone,
+    putAwayConfig,
+    notInSource,
+    removeNotInSource,
     savedRunStarting: loadConfigMutation.loading,
     // Only while the configuration on screen is the one the host confirmed.
     configSaved: savedIdOnScreen !== null,

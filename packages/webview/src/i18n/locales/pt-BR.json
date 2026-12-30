@@ -3527,6 +3527,8 @@
       "notInTarget": "{{object}} — não está na org de destino",
       "notCreateable": "{{object}} — não pode ser criado na org de destino"
     },
+    "notInSource": "A {{org}} não tem estes objetos do conjunto, ou o usuário dela não pode lê-los: {{objects}}. Eles ficam no conjunto, e nada deles pode ser copiado dessa org.",
+    "notInSourceRemove": "Retirá-los do conjunto",
     "operations": {
       "insert": "Inserir",
       "update": "Atualizar",
@@ -3559,6 +3561,8 @@
       "sfdmuHint": "Um export.json do SFDMU aparece aqui depois que a Importação SFDMU o converte em uma configuração salva.",
       "openSfdmu": "Abrir {{module}}",
       "ofSaved": "Configuração salva: {{name}}",
+      "putAway": "A configuração salva {{name}} está fechada e sem alterações: estas etapas mostram o rascunho do próprio assistente, com suas orgs e seus objetos. Para executar {{name}} entre outras orgs, exporte-a na aba Salvas e depois importe o arquivo entre as duas que você escolher.",
+      "reopen": "Abrir {{name}} novamente",
       "gone": "Esta configuração não está mais salva: nada foi executado.",
       "reading": "Lendo a configuração salva, para dizer o que cada um de seus objetos faz antes de executá-la…",
       "resetDelta": "Executar completo na próxima vez",

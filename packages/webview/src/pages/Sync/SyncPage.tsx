@@ -70,6 +70,7 @@ import { Input } from '../../components/ui/Input';
 import { SyncRunControls } from './SyncRunControls';
 import { SyncPersonalFields } from './SyncPersonalFields';
 import { SyncReviewObjects } from './SyncReviewObjects';
+import { ConfigPutAway, NotInSource } from './SyncSetNotes';
 import { handleTabListKeyDown } from '../../components/ui/tabListKeys';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
@@ -357,6 +358,9 @@ export const SyncPage: React.FC = () => {
     openedConfigEntries,
     openedConfigMatched,
     openedConfigGone,
+    putAwayConfig,
+    notInSource,
+    removeNotInSource,
     savedRunStarting,
     configSaved,
     savedConfigs,
@@ -675,6 +679,14 @@ export const SyncPage: React.FC = () => {
             canGoBack={!busy}
             canRevisitSteps={!busy}
           >
+            {/* The wizard's own steps, opened from a saved configuration's. */}
+            {currentStep < SYNC_STEP.execute && putAwayConfig !== null && (
+              <ConfigPutAway
+                name={putAwayConfig.label}
+                onReopen={() => handleOpenSavedConfig(putAwayConfig.id, putAwayConfig.label)}
+              />
+            )}
+
             {/* Step 0: Select orgs + Configure objects (merged) */}
             {currentStep === SYNC_STEP.select && (
               <div className="flex flex-col gap-4" data-testid="sync-step-orgs">
@@ -733,8 +745,9 @@ export const SyncPage: React.FC = () => {
                     testId="sync-objects"
                   />
                 )}
+                {/* The set stays on the page while another source's objects are read. */}
                 {sourceOrgId &&
-                  (objectsLoading ? (
+                  (objectsLoading && objectEntries.length === 0 ? (
                     <div
                       className="flex flex-col gap-(--sf-space-3)"
                       data-testid="sync-objects-skeleton"
@@ -754,6 +767,13 @@ export const SyncPage: React.FC = () => {
                       matchOnFields
                     />
                   ))}
+                {sourceOrgId && (
+                  <NotInSource
+                    objects={notInSource}
+                    org={orgDisplayName(sourceOrg, sourceOrgId)}
+                    onRemove={removeNotInSource}
+                  />
+                )}
 
                 {/* What a run does with a record the target already holds,
                   asked once an object finds one: an upsert by its key, an

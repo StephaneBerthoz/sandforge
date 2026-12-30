@@ -3527,6 +3527,8 @@
       "notInTarget": "{{object}} — absent de l'org cible",
       "notCreateable": "{{object}} — création non autorisée dans l'org cible"
     },
+    "notInSource": "{{org}} n'a pas ces objets de l'ensemble, ou son utilisateur ne peut pas les lire : {{objects}}. Ils restent dans l'ensemble, et rien d'eux ne peut être copié depuis cette org.",
+    "notInSourceRemove": "Les retirer de l'ensemble",
     "operations": {
       "insert": "Insertion",
       "update": "Mise à jour",
@@ -3559,6 +3561,8 @@
       "sfdmuHint": "Un export.json SFDMU figure ici une fois qu'Import SFDMU l'a converti en configuration enregistrée.",
       "openSfdmu": "Ouvrir {{module}}",
       "ofSaved": "Configuration enregistrée : {{name}}",
+      "putAway": "La configuration enregistrée {{name}} est refermée, inchangée : ces étapes montrent le brouillon de l'assistant, avec ses propres orgs et ses propres objets. Pour lancer {{name}} entre d'autres orgs, exportez-la dans l'onglet Enregistrées, puis importez le fichier entre les deux que vous choisissez.",
+      "reopen": "Rouvrir {{name}}",
       "gone": "Cette configuration n'est plus enregistrée : rien n'a été exécuté.",
       "reading": "Lecture de la configuration enregistrée, pour dire ce que fait chacun de ses objets avant son exécution…",
       "resetDelta": "Tout relire la prochaine fois",

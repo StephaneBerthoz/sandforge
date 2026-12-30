@@ -3527,6 +3527,8 @@
       "notInTarget": "{{object}} — nicht in der Ziel-Org",
       "notCreateable": "{{object}} — darf in der Ziel-Org nicht erstellt werden"
     },
+    "notInSource": "{{org}} hat diese Objekte der Gruppe nicht, oder ihr Benutzer darf sie nicht lesen: {{objects}}. Sie bleiben in der Gruppe, und nichts davon kann aus dieser Org kopiert werden.",
+    "notInSourceRemove": "Aus der Gruppe nehmen",
     "operations": {
       "insert": "Einfügen",
       "update": "Aktualisieren",
@@ -3559,6 +3561,8 @@
       "sfdmuHint": "Eine SFDMU-export.json erscheint hier, sobald SFDMU-Import sie in eine gespeicherte Konfiguration umgewandelt hat.",
       "openSfdmu": "{{module}} öffnen",
       "ofSaved": "Gespeicherte Konfiguration: {{name}}",
+      "putAway": "Die gespeicherte Konfiguration {{name}} ist geschlossen und unverändert: Diese Schritte zeigen den eigenen Entwurf des Assistenten mit seinen eigenen Orgs und Objekten. Um {{name}} zwischen anderen Orgs auszuführen, exportieren Sie sie auf der Registerkarte „Gespeichert“ und importieren Sie die Datei zwischen den beiden Orgs Ihrer Wahl.",
+      "reopen": "{{name}} wieder öffnen",
       "gone": "Diese Konfiguration ist nicht mehr gespeichert: Es wurde nichts ausgeführt.",
       "reading": "Die gespeicherte Konfiguration wird gelesen, um vor dem Lauf zu sagen, was jedes ihrer Objekte tut…",
       "resetDelta": "Nächstes Mal vollständig ausführen",
