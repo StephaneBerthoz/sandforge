@@ -89,6 +89,11 @@ const FIELDS: Record<string, unknown[]> = {
     field('Description', 'textarea'),
     field('Status', 'picklist'),
     { ...field('TaskSubtype', 'picklist'), updateable: false },
+    {
+      ...field('Nature__c', 'picklist'),
+      restrictedPicklist: true,
+      picklistValues: [{ value: 'Call', active: true }],
+    },
     lookup('WhoId', ['Contact', 'Lead']),
     lookup('WhatId', ['Account', 'Case']),
   ],
@@ -227,6 +232,26 @@ describe('SeedCloneHandler — the tasks of an email tied to its contacts', () =
     const tasks = kept?.created.find(({ objectApiName }) => objectApiName === 'Task');
     expect(new Set(tasks?.ids)).toEqual(new Set(target.tables['Task'].map(({ Id: id }) => id)));
     expect(tasks?.ids).toHaveLength(2);
+  });
+
+  it('says the picklist values the target does not list, which the update that gives theirs leaves out', async () => {
+    // The task is the one Salesforce wrote, and the value is lost all the same.
+    for (const task of rows['Task']) {
+      task['Nature__c'] = task['Id'] === TASK_OF_KIM ? 'Visit' : 'Call';
+    }
+
+    const result = await clone();
+
+    expect(target.tables['Task'].map((task) => task['Nature__c'] ?? null).sort()).toEqual([
+      'Call',
+      null,
+    ]);
+    expect(tasksOf(result)).toMatchObject({
+      linkedCount: 2,
+      picklistValuesChanged: [
+        { field: 'Nature__c', reason: 'not-in-target', values: ['Visit'], rows: 1 },
+      ],
+    });
   });
 
   it('names what the target refused of them, and is partial', async () => {

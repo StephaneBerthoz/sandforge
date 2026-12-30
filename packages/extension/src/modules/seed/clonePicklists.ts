@@ -124,15 +124,8 @@ export class ClonePicklists {
    *
    * @param target - The object as the target describes it; one it did not
    *   describe has nothing checked.
-   * @param counted - Whether {@link changedOf} says them: not of rows sent for
-   *   a record the platform wrote.
    */
-  settle(
-    objectApiName: string,
-    target: PicklistsDescribed | undefined,
-    rows: Row[],
-    counted = true,
-  ): void {
+  settle(objectApiName: string, target: PicklistsDescribed | undefined, rows: Row[]): void {
     let checked = this.checked.get(objectApiName);
     if (!checked) {
       checked = checkedPicklistsOf(objectApiName, target);
@@ -142,7 +135,7 @@ export class ClonePicklists {
     if (values.size === 0) return;
     const firstOf = requiredChoices(infos, []);
     const tally = this.tallies.get(objectApiName) ?? new PicklistChangeTally();
-    if (counted) this.tallies.set(objectApiName, tally);
+    this.tallies.set(objectApiName, tally);
     rows.forEach((row, at) => {
       const changes = checkRowPicklists(row, values, fields, undefined).map(
         (refused): PicklistChange => {
@@ -158,7 +151,7 @@ export class ClonePicklists {
           return { ...change, replacedBy, replacement: 'first' };
         },
       );
-      if (counted) tally.add(objectApiName, changes);
+      tally.add(objectApiName, changes);
     });
   }
 

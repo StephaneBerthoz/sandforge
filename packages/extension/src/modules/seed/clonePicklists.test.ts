@@ -25,9 +25,9 @@ const list = (name: string, values: string[], said: Partial<Field> = {}): Field 
 const text = (name: string): Field => ({ name, type: 'string', createable: true });
 
 /** Rows of an object settled against its target, and what is said of them. */
-const settled = (objectApiName: string, fields: Field[], rows: Row[], counted?: boolean) => {
+const settled = (objectApiName: string, fields: Field[], rows: Row[]) => {
   const picklists = new ClonePicklists();
-  picklists.settle(objectApiName, { fields }, rows, counted);
+  picklists.settle(objectApiName, { fields }, rows);
   return { rows, said: picklists.changedOf(objectApiName) };
 };
 
@@ -143,18 +143,6 @@ describe('ClonePicklists', () => {
 
     expect(said).toMatchObject([{ field: 'Sent_From__c', values: ['Old'], rows: 3 }]);
     expect(clonePicklistsLine(said)).toBe('Sent_From__c on 3, left out');
-  });
-
-  it('settles rows it is not to count, and says nothing of them', () => {
-    const { rows, said } = settled(
-      'Account',
-      [list('Tier__c', ['Gold'])],
-      [{ Tier__c: 'Tin' }],
-      false,
-    );
-
-    expect(rows).toEqual([{}]);
-    expect(said).toEqual([]);
   });
 
   it('checks nothing of an object the target did not describe', () => {

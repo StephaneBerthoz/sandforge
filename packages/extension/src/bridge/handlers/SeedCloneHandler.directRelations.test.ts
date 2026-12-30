@@ -47,6 +47,11 @@ const FIELDS: Readonly<Record<string, ReturnType<typeof field>[]>> = {
     field('IsActive', { type: 'boolean' }),
     field('WorkEmail__c', { type: 'email' }),
     lookup('Replaces__c', RELATION),
+    field('Standing__c', {
+      type: 'picklist',
+      restrictedPicklist: true,
+      picklistValues: [{ value: 'Key', active: true }],
+    }),
     field('IsDirect', { type: 'boolean', createable: false, updateable: false }),
   ],
 };
@@ -328,6 +333,25 @@ describe('SeedCloneHandler, the relation of a contact with its own account', () 
       directRelations: { records: 2, given: 2 },
     });
     expect(ofRelations(result)?.idMappings).toHaveLength(3);
+  });
+
+  it('says the picklist values the target does not list, which the update leaves out of them', async () => {
+    const target = new Org();
+
+    const result = await clone(target, false, (from) => {
+      from.rows[RELATION][0]['Standing__c'] = 'Dormant';
+      from.rows[RELATION][1]['Standing__c'] = 'Key';
+    });
+
+    expect(target.sentOfRelations('update').map((row) => row['Standing__c'])).toEqual([
+      undefined,
+      'Key',
+    ]);
+    expect(ofRelations(result)).toMatchObject({
+      picklistValuesChanged: [
+        { field: 'Standing__c', reason: 'not-in-target', values: ['Dormant'], rows: 1 },
+      ],
+    });
   });
 
   it('gives them in a currency the target holds active, their amounts converted, as a record it writes', async () => {

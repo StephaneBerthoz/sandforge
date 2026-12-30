@@ -1909,18 +1909,17 @@ export class SeedCloneHandler implements DomainHandler {
        * insert's or the fields given to a role the platform wrote: without
        * the encrypted fields read masked, the users the target lacks and the
        * picklist values its lists do not hold, its email addresses and phone
-       * numbers made unreachable.
-       *
-       * @param counted - As for {@link asTheyGo}, of the picklist values.
+       * numbers made unreachable. A value left out so is said of every row, one
+       * linked to a record the platform wrote too: the update that gives it
+       * the others does not give that one.
        */
       const makeReadyToGo = async (
         objectApiName: string,
         rows: Record<string, unknown>[],
-        counted = true,
       ): Promise<void> => {
         await withoutMaskedFields(objectApiName, rows);
         await withoutUsersTheTargetLacks(objectApiName, rows);
-        picklists.settle(objectApiName, describeMap.get(objectApiName), rows, counted);
+        picklists.settle(objectApiName, describeMap.get(objectApiName), rows);
         makeUnreachable(objectApiName, rows);
       };
 
@@ -1929,9 +1928,8 @@ export class SeedCloneHandler implements DomainHandler {
        * record it holds: made ready, and in a currency it holds active.
        *
        * @param sourceRecords - The records as read, index-aligned with the rows.
-       * @param counted - Whether the result says those put in another currency,
-       *   or without a picklist value: not the rows linked to a record the
-       *   platform wrote.
+       * @param counted - Whether the result says those put in another currency:
+       *   not the rows linked to a record the platform wrote.
        */
       const asTheyGo = async (
         objectApiName: string,
@@ -1939,7 +1937,7 @@ export class SeedCloneHandler implements DomainHandler {
         sourceRecords: readonly Record<string, unknown>[],
         counted = true,
       ): Promise<void> => {
-        await makeReadyToGo(objectApiName, writeRecords, counted);
+        await makeReadyToGo(objectApiName, writeRecords);
         await currencies.convert(
           objectApiName,
           describeMap.get(objectApiName),
