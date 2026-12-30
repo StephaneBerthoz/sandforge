@@ -21,6 +21,8 @@ export interface MaskingObjectNotesSaid {
   leftSince: ReadonlyArray<{ object: string; records: number }>;
   /** The objects the org refused to give whom the masked texts are about in. */
   namesNotRead: readonly string[];
+  /** The objects whose names it masked, which records that pointed at them may keep. */
+  namesElsewhere: readonly string[];
   /** Per object, the values the org did not take as the rules write them, and the records left for it. */
   objects: DataOpsAnonymizeResponse['payload']['objects'];
 }
@@ -33,6 +35,9 @@ const records = (value: unknown): Array<Record<string, unknown>> =>
         (item): item is Record<string, unknown> => typeof item === 'object' && item !== null,
       )
     : [];
+
+const names = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : [];
 
 /** Those of a masking's answer. */
 export function readMaskingObjectNotes(
@@ -51,9 +56,8 @@ export function readMaskingObjectNotes(
     leftSince: objects
       .map((of) => ({ object: String(of.objectApiName), records: count(of.leftSince) }))
       .filter((of) => of.records > 0),
-    namesNotRead: (Array.isArray(answer?.namesNotRead) ? answer.namesNotRead : []).filter(
-      (name: unknown) => typeof name === 'string',
-    ),
+    namesNotRead: names(answer?.namesNotRead),
+    namesElsewhere: names(answer?.namesElsewhere),
     objects: objects as unknown as MaskingObjectNotesSaid['objects'],
   };
 }
@@ -64,7 +68,8 @@ export function readMaskingObjectNotes(
  * nothing; any other field whose value it did not take, and the method that
  * field takes; the emails no one may change, and the records the org refused
  * any change of. Then the records of the backup the run no longer found, and
- * the objects whose people it was refused, whose names may stay in the texts.
+ * the objects whose people it was refused, whose names may stay in the texts;
+ * and those whose names other records may keep, which no masking reads.
  */
 export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({ said }) => {
   const { t } = useTranslation();
@@ -89,6 +94,10 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
     said.namesNotRead.length > 0
       ? [t('dataops.snapshot.namesNotRead', { objects: said.namesNotRead.join(', ') })]
       : [];
+  const namesElsewhere =
+    said.namesElsewhere.length > 0
+      ? [t('dataops.snapshot.namesElsewhere', { objects: said.namesElsewhere.join(', ') })]
+      : [];
   const lines = [
     ...contactPoints,
     ...maskedValueLines(t, said.objects),
@@ -96,6 +105,7 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
     ...notAllowedLines(t, said.objects),
     ...leftSince,
     ...namesNotRead,
+    ...namesElsewhere,
   ];
   if (lines.length === 0) return null;
   return (

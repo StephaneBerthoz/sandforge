@@ -4174,6 +4174,7 @@
       "createdDuring_other": "{{formatted}} registros se crearon durante la ejecución, demasiado tarde para enmascararlos ({{objects}}): conservan sus valores. Reanudar, si se ofrece, enmascara solo esos; Aplicar vuelve a enmascarar cada registro.",
       "createdUntold": "La ejecución no pudo comprobar si se crearon registros en {{objects}} mientras estaba en curso. Si los hay, conservan sus valores. Pulse Aplicar de nuevo mientras nada más escriba en la org.",
       "namesNotRead": "La org se negó a indicar, en {{objects}}, de quién hablan los textos enmascarados: sus nombres pueden seguir en ellos. «Verificar el enmascaramiento» los encuentra, si antes se guardaron los valores en un respaldo. Para quitarlos, restaure ese respaldo, dé al usuario conectado acceso de lectura a {{objects}} y pulse Aplicar de nuevo.",
+      "namesElsewhere": "Otros registros pueden guardar aún nombres de antes: donde cambió una referencia a {{objects}}, como el contacto de un caso, el registro guarda ambos nombres en su historial de campos y su feed. Un enmascaramiento y su verificación no los leen, ni Field Audit Trail. La documentación de DataOps, en «Out of reach», dice cómo eliminarlos.",
       "byRunUser_one": "{{formatted}} de los registros que quedaron lo creó el usuario con el que escribe esta ejecución ({{objects}}), muy probablemente mediante un flujo o un desencadenador que inician sus actualizaciones: otra ejecución dejaría registros nuevos.",
       "byRunUser_other": "{{formatted}} de los registros que quedaron los creó el usuario con el que escribe esta ejecución ({{objects}}), muy probablemente mediante un flujo o un desencadenador que inician sus actualizaciones: otra ejecución dejaría registros nuevos.",
       "byRunUserMute": "Para evitarlo, marque «{{box}}» cuando Aplicar le pida confirmar, si esa casilla aparece, o desactive esas automatizaciones mientras dure el enmascaramiento.",
@@ -4415,6 +4416,21 @@
         "leftAtLeast_one": "{{feed}}: al menos {{formatted}} publicación aún guarda un valor de un campo que se acaba de sobrescribir, de un cambio anterior. La casilla que elimina el historial de campos también la elimina.",
         "leftAtLeast_other": "{{feed}}: al menos {{formatted}} publicaciones aún guardan un valor de un campo que se acaba de sobrescribir, de cambios anteriores. La casilla que elimina el historial de campos también las elimina.",
         "leftUnknown": "{{feed}}: no se sabe si sus publicaciones aún guardan un valor de un campo que se acaba de sobrescribir."
+      },
+      "elsewhere": {
+        "title": "En otros registros",
+        "lines_one": "{{object}}: {{formatted}} línea de su historial de campos ({{history}}) nombra a esta persona, de un cambio de {{fields}}.",
+        "lines_other": "{{object}}: {{formatted}} líneas de su historial de campos ({{history}}) nombran a esta persona, de cambios de {{fields}}.",
+        "posts_one": "{{object}}: {{formatted}} publicación de su feed ({{history}}) nombra a esta persona, de un cambio de {{fields}}.",
+        "posts_other": "{{object}}: {{formatted}} publicaciones de su feed ({{history}}) nombran a esta persona, de cambios de {{fields}}.",
+        "lastOnly": "Solo se leyeron las últimas: puede haber más.",
+        "unread": "{{object}}: no se leyó lo que sus registros dicen de esta persona. La org respondió: {{reason}}",
+        "unreadAll": "No se leyó lo que otros registros dicen de esta persona. La org respondió: {{reason}}",
+        "purge": "Después eliminar lo que otros registros dicen de esta persona (irreversible)",
+        "purgeBoth": "Después eliminar el historial de campos de lo que sobrescribe este borrado, las publicaciones de su feed y lo que otros registros dicen de esta persona (irreversible)",
+        "hint": "Las líneas del historial y las publicaciones que dicen que otro registro apuntaba a esta persona se eliminan para siempre; ese registro se queda como está. Sin marcar, se quedan, y un borrado posterior ya no las encuentra todas.",
+        "left_one": "{{history}}: {{formatted}} línea o publicación aún nombra a esta persona.",
+        "left_other": "{{history}}: {{formatted}} líneas o publicaciones aún nombran a esta persona."
       },
       "notRead": "No se pudo leer {{apiName}}: {{why}}",
       "linesNotCounted": "No se pudieron contar sus líneas: {{why}}"

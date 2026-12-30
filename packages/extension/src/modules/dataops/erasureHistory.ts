@@ -67,7 +67,10 @@ export function outOfFeedSession(
   log: (line: string) => void,
 ): OrgSession {
   const updates = updatesOutOfFeed(conn, describe, log);
-  return { ...session, update: (name, records) => updates.update(name, records) };
+  return {
+    ...session,
+    update: (name, records, condition) => updates.update(name, records, condition && { condition }),
+  };
 }
 
 /** Whether a row of a write's answer says the org saved its record. */
@@ -75,26 +78,40 @@ function saved(row: unknown): boolean {
   return typeof row === 'object' && row !== null && 'success' in row && row.success === true;
 }
 
+/** Told of each record an erasure overwrote or deleted, by object. */
+export type ErasedTold = Pick<HistoryPurge, 'add'>;
+
 /**
- * The session an erasure writes through, each record the org saved handed to
- * the purge of its history: only what was overwritten has its lines deleted.
+ * The session an erasure writes through, each record the org saved, or
+ * deleted, told to `told`: what deletes the history of what was overwritten,
+ * and what names the person elsewhere, goes by it.
  */
 export function historyWrittenSession(
   session: OrgSession,
-  purge: Pick<HistoryPurge, 'add'>,
+  told: readonly ErasedTold[],
 ): OrgSession {
+  const tell = (objectApiName: string, answer: unknown, ids: readonly unknown[]): void => {
+    const rows: unknown[] = Array.isArray(answer) ? answer : [answer];
+    const done = rows.flatMap((row, at) => {
+      const id = ids[at];
+      return saved(row) && typeof id === 'string' ? [id] : [];
+    });
+    for (const one of told) one.add(objectApiName, done);
+  };
   return {
     ...session,
     update: async (objectApiName, records, condition) => {
       const answer = await session.update(objectApiName, records, condition);
-      const rows: unknown[] = Array.isArray(answer) ? answer : [answer];
-      purge.add(
+      tell(
         objectApiName,
-        rows.flatMap((row, at) => {
-          const id = records[at]?.Id;
-          return saved(row) && typeof id === 'string' ? [id] : [];
-        }),
+        answer,
+        records.map((record) => record.Id),
       );
+      return answer;
+    },
+    destroy: async (objectApiName, ids) => {
+      const answer = await session.destroy(objectApiName, ids);
+      tell(objectApiName, answer, ids);
       return answer;
     },
   };

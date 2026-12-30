@@ -120,4 +120,13 @@ describe('MaskingObjectNotes', () => {
       cleanup();
     }
   });
+
+  it('says where names from before the masking may stay that it does not read', () => {
+    render(
+      <MaskingObjectNotes said={readMaskingObjectNotes({ namesElsewhere: ['Contact', 'Lead'] })} />,
+    );
+    expect(screen.getByTestId('anonymize-object-notes').textContent).toMatch(
+      /^Other records may still hold names from before: where a lookup at Contact, Lead changed/,
+    );
+  });
 });

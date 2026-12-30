@@ -4174,6 +4174,7 @@
       "createdDuring_other": "{{formatted}} Datensätze wurden während des Laufs erstellt, zu spät, um noch maskiert zu werden ({{objects}}): Sie behalten ihre Werte. „Fortsetzen“ maskiert, falls angeboten, nur sie; „Anwenden“ maskiert jeden Datensatz erneut.",
       "createdUntold": "Der Lauf konnte nicht prüfen, ob währenddessen Datensätze in {{objects}} erstellt wurden. Falls ja, behalten diese ihre Werte. Klicken Sie erneut auf „Anwenden“, während nichts anderes in die Org schreibt.",
       "namesNotRead": "Die Org hat verweigert, in {{objects}} zu nennen, von wem die maskierten Texte handeln: Die Namen dieser Personen können darin stehen geblieben sein. „Maskierung prüfen“ findet sie, sofern die Werte zuvor in einer Sicherung aufbewahrt wurden. Um sie zu entfernen, stellen Sie diese Sicherung wieder her, geben Sie dem verbundenen Benutzer Lesezugriff auf {{objects}} und klicken Sie erneut auf „Anwenden“.",
+      "namesElsewhere": "Andere Datensätze können noch frühere Namen enthalten: Wo sich ein Verweis auf {{objects}} geändert hat, etwa der Kontakt eines Kundenvorgangs, behält der Datensatz beide Namen in seinem Feldverlauf und seinem Feed. Eine Maskierung und ihre Prüfung lesen sie nicht, ebenso wenig Field Audit Trail. Die Dokumentation von DataOps sagt unter „Out of reach“, wie man sie löscht.",
       "byRunUser_one": "{{formatted}} der übrig gelassenen Datensätze wurde von dem Benutzer erstellt, unter dem dieser Lauf schreibt ({{objects}}), höchstwahrscheinlich durch einen Flow oder Auslöser, den seine Aktualisierungen starten: Ein weiterer Lauf würde neue hinterlassen.",
       "byRunUser_other": "{{formatted}} der übrig gelassenen Datensätze wurden von dem Benutzer erstellt, unter dem dieser Lauf schreibt ({{objects}}), höchstwahrscheinlich durch einen Flow oder Auslöser, den seine Aktualisierungen starten: Ein weiterer Lauf würde neue hinterlassen.",
       "byRunUserMute": "Um das zu vermeiden, setzen Sie bei der Bestätigung von „Anwenden“ das Häkchen bei „{{box}}“, falls es dort angeboten wird, oder schalten Sie diese Automatisierungen während der Maskierung aus.",
@@ -4415,6 +4416,21 @@
         "leftAtLeast_one": "{{feed}}: Mindestens {{formatted}} Beitrag enthält noch einen Wert eines soeben überschriebenen Felds, aus einer früheren Änderung. Das Häkchen, das den Feldverlauf löscht, löscht auch ihn.",
         "leftAtLeast_other": "{{feed}}: Mindestens {{formatted}} Beiträge enthalten noch einen Wert eines soeben überschriebenen Felds, aus früheren Änderungen. Das Häkchen, das den Feldverlauf löscht, löscht auch sie.",
         "leftUnknown": "{{feed}}: Ob seine Beiträge noch einen Wert eines soeben überschriebenen Felds enthalten, ist nicht bekannt."
+      },
+      "elsewhere": {
+        "title": "In anderen Datensätzen",
+        "lines_one": "{{object}}: {{formatted}} Zeile seines Feldverlaufs ({{history}}) nennt diese Person, aus einer Änderung von {{fields}}.",
+        "lines_other": "{{object}}: {{formatted}} Zeilen seines Feldverlaufs ({{history}}) nennen diese Person, aus Änderungen von {{fields}}.",
+        "posts_one": "{{object}}: {{formatted}} Beitrag seines Feeds ({{history}}) nennt diese Person, aus einer Änderung von {{fields}}.",
+        "posts_other": "{{object}}: {{formatted}} Beiträge seines Feeds ({{history}}) nennen diese Person, aus Änderungen von {{fields}}.",
+        "lastOnly": "Nur die letzten wurden gelesen: Es können weitere vorhanden sein.",
+        "unread": "{{object}}: Was seine Datensätze über diese Person sagen, wurde nicht gelesen. Die Org antwortete: {{reason}}",
+        "unreadAll": "Was andere Datensätze über diese Person sagen, wurde nicht gelesen. Die Org antwortete: {{reason}}",
+        "purge": "Danach löschen, was andere Datensätze über diese Person sagen (nicht umkehrbar)",
+        "purgeBoth": "Danach den Feldverlauf dessen löschen, was diese Löschung überschreibt, die Beiträge seines Feeds und was andere Datensätze über diese Person sagen (nicht umkehrbar)",
+        "hint": "Die Zeilen des Feldverlaufs und die Beiträge, die sagen, dass ein anderer Datensatz auf diese Person verwies, werden endgültig gelöscht; dieser Datensatz bleibt, wie er ist. Ohne Häkchen bleiben sie, und eine spätere Löschung findet sie nicht mehr alle.",
+        "left_one": "{{history}}: {{formatted}} Zeile oder Beitrag nennt diese Person noch.",
+        "left_other": "{{history}}: {{formatted}} Zeilen oder Beiträge nennen diese Person noch."
       },
       "notRead": "{{apiName}} konnte nicht gelesen werden: {{why}}",
       "linesNotCounted": "Seine Zeilen konnten nicht gezählt werden: {{why}}"

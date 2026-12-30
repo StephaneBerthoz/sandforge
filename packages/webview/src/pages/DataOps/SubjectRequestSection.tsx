@@ -87,9 +87,9 @@ interface EraseAnswer {
   outcome?: RemovalOutcome;
   /** What the erasure's mute assigned, kept quiet and took back, when its box was ticked. */
   mutedAutomation?: MutedAutomation;
-  /** An erasure in place's review: what field history keeps of the fields it overwrites. */
+  /** Its review: what field history keeps of the fields it overwrites, and what other records say of the person. */
   history?: MaskingHistoryObject[];
-  /** An erasure in place's: what it did with that history, when it deleted it. */
+  /** What it did with them, when it deleted them, or what it left. */
   historyRun?: MaskingHistoryRun;
 }
 
@@ -319,7 +319,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
    * its delete automation as it goes, and is counted in the plan alone.
    */
   const plannedWritten = review.data?.dryRun ? review.data.written : undefined;
-  /** What field history keeps of the fields an erasure in place overwrites, for the person. */
+  /** What field history keeps of the fields an erasure in place overwrites, and what other records say of the person. */
   const plannedHistory = review.data?.dryRun ? review.data.history : undefined;
   const written = useMemo(
     () =>
@@ -359,7 +359,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
     const given = accord;
     setAccord(NO_ACCORD);
     // Only where every line it would leave can be deleted: the box is offered then.
-    const purge = mode === 'anonymize' ? historyAskedFor(purgeHistory, plannedHistory) : {};
+    const purge = historyAskedFor(purgeHistory, plannedHistory);
     setPurgeHistory(NOTHING_DELETED);
     if (!result || targets.length === 0) return;
     setErasing(targets);
@@ -579,9 +579,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
                 {t(mode === 'delete' ? 'dataops.dsr.planDelete' : 'dataops.dsr.planAnonymize')}
               </p>
               <RemovalPlanView mode={mode} plan={plan} />
-              {mode === 'anonymize' && (
-                <FieldHistoryNotice history={plannedHistory} act="erasure" testId="dsr-history" />
-              )}
+              <FieldHistoryNotice history={plannedHistory} act="erasure" testId="dsr-history" />
               <div>
                 <Button
                   variant="danger"
@@ -645,17 +643,16 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
             confirmText={orgName}
             {...(automationHeld !== undefined ? { held: automationHeld } : {})}
           >
-            {/* What field history keeps of what it overwrites, with the box
-                that deletes it once written. */}
-            {mode === 'anonymize' && (
-              <FieldHistoryNotice
-                history={plannedHistory}
-                purge={purgeHistory}
-                onPurgeChange={setPurgeHistory}
-                act="erasure"
-                testId="dsr-confirm-history"
-              />
-            )}
+            {/* What field history keeps of what it overwrites, and what other
+                records say of the person, with the box that deletes it once
+                written. */}
+            <FieldHistoryNotice
+              history={plannedHistory}
+              purge={purgeHistory}
+              onPurgeChange={setPurgeHistory}
+              act="erasure"
+              testId="dsr-confirm-history"
+            />
             {/* What the org runs as the person's records are written over or
                 deleted: an erasure fired its flows on them unasked. */}
             {confirmOpen && written.length > 0 && (

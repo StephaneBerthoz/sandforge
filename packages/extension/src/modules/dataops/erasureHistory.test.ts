@@ -65,7 +65,7 @@ describe('historyWrittenSession', () => {
       ]),
     } as unknown as OrgSession;
 
-    const answer = await historyWrittenSession(session, { add }).update('Contact', [
+    const answer = await historyWrittenSession(session, [{ add }]).update('Contact', [
       { Id: JANE, Email: 'masked@example.invalid' },
       { Id: JOHN, Email: 'masked@example.invalid' },
     ]);

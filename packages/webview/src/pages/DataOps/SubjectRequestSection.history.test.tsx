@@ -171,6 +171,32 @@ describe('SubjectRequestSection — field history', () => {
     );
   });
 
+  it('says what other records keep of a person deleted, and deletes it by the box of the confirmation', () => {
+    states['dataops:dsr:search'].data = found;
+    states.review.data = {
+      ...{ requestId: REQUEST, mode: 'delete', dryRun: true },
+      plan: [
+        { objectApiName: 'Contact', label: 'Contact', records: 1, related: [], uncounted: [] },
+      ],
+      history: [
+        {
+          ...{ objectApiName: 'Case', historyObject: 'CaseHistory', elsewhere: true },
+          ...{ trackedFields: ['ContactId'], rows: 2, deletable: true },
+        },
+      ],
+    };
+    section();
+    fireEvent.click(screen.getByTestId('dsr-mode-delete'));
+    expect(screen.getByTestId('dsr-history-elsewhere-Case').textContent).toContain('2 lines');
+    fireEvent.click(screen.getByTestId('dsr-erase-btn'));
+    fireEvent.click(screen.getByTestId('dsr-confirm-history-purge'));
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev1' } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    expect(states.erase.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: 'delete', dryRun: false, purgeHistory: true }),
+    );
+  });
+
   it('offers no box where the user may not delete the lines, and sends no delete', () => {
     reviewed(false);
     section();

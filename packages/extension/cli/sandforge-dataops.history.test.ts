@@ -412,4 +412,10 @@ describe('resultLines', () => {
       '  field history ContactHistory         deleted 4  refused 1  left 1  not reached 2 masked record(s)',
     );
   });
+
+  it('says last where names from before the run may stay that it does not read', () => {
+    const lines = resultLines({ objects: [], namesElsewhere: ['Contact'] }, (id) => id);
+    expect(lines.at(-1)).toContain('records that point at a masked Contact keep the names');
+    expect(resultLines({ objects: [] }, (id) => id)).toEqual([]);
+  });
 });

@@ -1,0 +1,502 @@
+/**
+ * What the records that point at a person keep of them once they are erased.
+ *
+ * A lookup that changes leaves the name of who it pointed at in the field
+ * history of its record, and in the post its feed makes of the change: the
+ * case that was Jane's, the account whose contact she was. Neither goes with
+ * her record, overwritten or deleted, and nothing of hers leads to them: the
+ * record may point at someone else since. So they are looked for from the
+ * lookups: of each object that has one at the object of the person, the lines
+ * and the posts of a change of it that hold her Id, or her name.
+ *
+ * The history of a lookup holds a change twice, a line with the two Ids and
+ * one with the two names: the line of the names is hers when the one of the
+ * Ids, of the same record, field and moment, is. A change with no Id beside it
+ * is hers by her name, which someone else may bear.
+ *
+ * Neither column can be filtered on: the last {@link LINES_READ} lines of an
+ * object are read, and its last {@link POSTS_READ} posts; past them, what is
+ * found is said as at least. An object that keeps neither is not asked: the
+ * list of the org's objects says which do.
+ *
+ * Counts, object and field names only: never a value a line or a post holds.
+ */
+
+import type { MaskingHistoryObject, MaskingHistoryRunObject } from '@sandforge/shared';
+import * as z from 'zod';
+
+import { formatSaveError } from '../../core/common/existingRecordMatch.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { describedObjectSchema, type DescribedObject } from './DataQualityScanner.js';
+import { changesOfPost, FEED_POSTS } from './maskingFeed.js';
+import type { HistoryOrg } from './maskingHistory.js';
+import { subjectNameField } from './personalDataFields.js';
+import { idLists, inPool, isRecordId, RECORDS_PER_CALL } from './RecordRemoval.js';
+import type { PreparedErasure } from './SubjectErasure.js';
+
+/** The lines of history read of one object, its last. */
+export const LINES_READ = 20_000;
+
+/** The posts read of the feed of one object, its last. */
+export const POSTS_READ = 5_000;
+
+/** The posts one statement reads: the most a user without "View All Data" may ask of a feed. */
+const POSTS_PER_READ = 1_000;
+
+/** The objects read at once. */
+const OBJECTS_AT_ONCE = 4;
+
+const API_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
+
+/** What the reads and the deletes ask of an org. */
+export interface ElsewhereOrg extends Pick<HistoryOrg, 'describe' | 'rows' | 'destroy'> {
+  describeGlobal(): Promise<unknown>;
+}
+
+const globalSchema = z
+  .object({
+    sobjects: z.array(z.object({ name: z.string(), feedEnabled: z.boolean().optional() }).loose()),
+  })
+  .loose();
+
+const lineSchema = z
+  .object({
+    Id: z.string(),
+    Field: z.string(),
+    CreatedDate: z.unknown(),
+    OldValue: z.unknown(),
+    NewValue: z.unknown(),
+  })
+  .loose();
+
+/** The people of an erasure, each by the Id of their record: by every Id a lookup may hold of them, and by name. */
+interface People {
+  ids: Map<string, string>;
+  named: Map<string, string[]>;
+}
+
+/** An Id by the characters both its lengths share. */
+const keyOf = (id: string): string => id.slice(0, 15);
+const wordsOf = (value: unknown): string => String(value).trim().toLowerCase();
+
+/** A line of history, or a post, that names people of the erasure. */
+interface Naming {
+  id: string;
+  /** The people it names. */
+  of: string[];
+  /** The comments people left under it. */
+  comments: number;
+}
+
+/** What one history object, or one feed, holds of them. */
+interface Found {
+  said: MaskingHistoryObject;
+  naming: Naming[];
+}
+
+/** One object whose lookups may have pointed at a person of the erasure. */
+interface Pointing {
+  objectApiName: string;
+  lookups: string[];
+  historyObject?: string;
+  feed?: string;
+}
+
+/** Whether an erasure does away with the name of the records of an object: a delete, or one that overwrites it. */
+function losesItsName({ ids, erased }: PreparedErasure): boolean {
+  if (ids) return true;
+  return (erased ?? []).some(({ field }) => /^(?:Name|FirstName|LastName)$/i.test(field.name));
+}
+
+/** The contact a person account is, which a lookup at a contact holds the Id of. */
+const PERSON_CONTACT = 'PersonContactId';
+
+/** The people an erasure does away with, and the lookups the org has at their objects. */
+async function peopleOf(
+  org: ElsewhereOrg,
+  prepared: readonly PreparedErasure[],
+): Promise<{ people: People; lookups: Map<string, string[]> }> {
+  const people: People = { ids: new Map(), named: new Map() };
+  const lookups = new Map<string, string[]>();
+  const describe = async (name: string): Promise<DescribedObject> => {
+    const described = describedObjectSchema.parse(await org.describe(name));
+    for (const { childSObject, field } of described.childRelationships ?? []) {
+      if (!API_NAME.test(childSObject) || !API_NAME.test(field)) continue;
+      const of = lookups.get(childSObject) ?? [];
+      if (!of.includes(field)) of.push(field);
+      lookups.set(childSObject, of);
+    }
+    return described;
+  };
+  for (const object of prepared) {
+    if (object.plan.refused || !losesItsName(object)) continue;
+    const ids = (object.ids ?? (object.records ?? []).map((record) => record.Id)).filter(
+      isRecordId,
+    );
+    if (ids.length === 0) continue;
+    const described = await describe(object.objectApiName);
+    for (const id of ids) people.ids.set(keyOf(id), keyOf(id));
+    const name = subjectNameField(described)?.name;
+    const columns = [
+      ...(name !== undefined && API_NAME.test(name) ? [name] : []),
+      ...described.fields.flatMap((f) => (f.name === PERSON_CONTACT ? [f.name] : [])),
+    ];
+    if (columns.length === 0) continue;
+    let contacts = false;
+    for (const list of idLists(ids)) {
+      const rows = await org.rows(
+        `SELECT Id, ${columns.join(', ')} FROM ${described.name} WHERE Id IN (${list})`,
+      );
+      for (const row of rows) {
+        if (!isRecordId(row.Id)) continue;
+        const person = keyOf(row.Id);
+        const words = name === undefined ? '' : wordsOf(row[name] ?? '');
+        if (words !== '') people.named.set(words, [...(people.named.get(words) ?? []), person]);
+        const contact = row[PERSON_CONTACT];
+        if (!isRecordId(contact)) continue;
+        contacts = true;
+        people.ids.set(keyOf(contact), person);
+      }
+    }
+    if (contacts) await describe('Contact');
+  }
+  return { people, lookups };
+}
+
+/** Of the objects with a lookup, those the org keeps the history or the feed of. */
+async function pointingAt(
+  org: ElsewhereOrg,
+  lookups: ReadonlyMap<string, string[]>,
+): Promise<Pointing[]> {
+  const { sobjects } = globalSchema.parse(await org.describeGlobal());
+  const there = new Map(sobjects.map((o) => [o.name, o]));
+  return [...lookups].flatMap(([objectApiName, fields]): Pointing[] => {
+    const own = there.get(objectApiName);
+    if (!own) return [];
+    // `X__c` keeps its own as `X__History` and `X__Feed`; an opportunity, as `OpportunityFieldHistory`.
+    const stem = objectApiName.replace(/__c$/, '__');
+    const historyObject = [`${stem}History`, `${stem}FieldHistory`].find((name) => there.has(name));
+    const feed = `${stem}Feed`;
+    const followed = own.feedEnabled === true && there.has(feed);
+    if (historyObject === undefined && !followed) return [];
+    return [
+      {
+        ...{ objectApiName, lookups: fields },
+        ...(historyObject !== undefined ? { historyObject } : {}),
+        ...(followed ? { feed } : {}),
+      },
+    ];
+  });
+}
+
+/** The people one change names: by an Id it holds, or, when it holds none, by a name. */
+function namedBy(values: readonly unknown[], people: People): string[] {
+  const texts = values.filter((value) => typeof value === 'string');
+  const ids = texts.filter(isRecordId).map(keyOf);
+  const byId = ids.flatMap((id) => people.ids.get(id) ?? []);
+  if (byId.length > 0) return byId;
+  return ids.length > 0 ? [] : texts.flatMap((text) => people.named.get(wordsOf(text)) ?? []);
+}
+
+/** A lookup by the names its changes go under: `ContactId`, which a history writes `Contact`. */
+const namesOf = (lookup: string): string[] =>
+  lookup.endsWith('Id') && lookup.length > 2 ? [lookup, lookup.slice(0, -2)] : [lookup];
+
+/** The lookup of `lookups` a change is of, by the name it goes under, its object before it or not. */
+function lookupOf(name: string, lookups: readonly string[]): string | undefined {
+  const bare = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+  return lookups.find((lookup) => namesOf(lookup).some((one) => one.toLowerCase() === bare));
+}
+
+/** The lines of history of an object that name people of the erasure. */
+async function linesNaming(
+  org: ElsewhereOrg,
+  { objectApiName, lookups }: Pointing,
+  historyObject: string,
+  people: People,
+): Promise<{ naming: Naming[]; fields: string[]; atLeast: boolean }> {
+  const parent = objectApiName.endsWith('__c') ? 'ParentId' : `${objectApiName}Id`;
+  const names = lookups.flatMap(namesOf).map((name) => `'${name}'`);
+  const rows = await org.rows(
+    `SELECT Id, ${parent}, Field, OldValue, NewValue, CreatedDate FROM ${historyObject} ` +
+      `WHERE Field IN (${names.join(', ')}) ORDER BY Id DESC LIMIT ${LINES_READ}`,
+  );
+  /** The lines of one change: that of the Ids, and that of the names. */
+  const changes = new Map<string, Array<z.infer<typeof lineSchema>>>();
+  for (const row of rows) {
+    const line = lineSchema.safeParse(row);
+    if (!line.success || !isRecordId(line.data.Id)) continue;
+    const change = [row[parent], line.data.Field, line.data.CreatedDate].map(String).join('|');
+    changes.set(change, [...(changes.get(change) ?? []), line.data]);
+  }
+  const naming: Naming[] = [];
+  const fields: string[] = [];
+  for (const lines of changes.values()) {
+    const of = namedBy(
+      lines.flatMap((line) => [line.OldValue, line.NewValue]),
+      people,
+    );
+    if (of.length === 0) continue;
+    const field = lookupOf(lines[0].Field, lookups) ?? lines[0].Field;
+    if (!fields.includes(field)) fields.push(field);
+    for (const { Id: id } of lines) naming.push({ id, of, comments: 0 });
+  }
+  return { naming, fields, atLeast: rows.length >= LINES_READ };
+}
+
+/** The posts of the feed of an object that name people of the erasure. */
+async function postsNaming(
+  org: ElsewhereOrg,
+  { lookups }: Pointing,
+  feed: string,
+  people: People,
+): Promise<{ naming: Naming[]; fields: string[]; atLeast: boolean }> {
+  const naming: Naming[] = [];
+  const fields: string[] = [];
+  let before: string | undefined;
+  for (let read = 0; read < POSTS_READ; read += POSTS_PER_READ) {
+    const rows = await org.rows(
+      'SELECT Id, CommentCount, (SELECT FieldName, OldValue, NewValue FROM FeedTrackedChanges) ' +
+        `FROM ${feed} WHERE Type = 'TrackedChange'` +
+        `${before === undefined ? '' : ` AND Id < '${before}'`} ` +
+        `ORDER BY Id DESC LIMIT ${POSTS_PER_READ}`,
+    );
+    for (const row of rows) {
+      const post = changesOfPost(row);
+      if (!post) continue;
+      const of = new Set<string>();
+      for (const { name, values } of post.changes) {
+        const field = lookupOf(name, lookups);
+        const named = field === undefined ? [] : namedBy(values, people);
+        if (field === undefined || named.length === 0) continue;
+        if (!fields.includes(field)) fields.push(field);
+        for (const id of named) of.add(id);
+      }
+      if (of.size > 0) naming.push({ id: post.id, of: [...of], comments: post.comments });
+    }
+    const last = rows.at(-1)?.Id;
+    if (rows.length < POSTS_PER_READ || !isRecordId(last)) {
+      return { naming, fields, atLeast: false };
+    }
+    before = last;
+  }
+  return { naming, fields, atLeast: true };
+}
+
+/** What one history object, or one feed, holds of the people; nothing when it holds none of them. */
+async function foundIn(
+  org: ElsewhereOrg,
+  of: Pointing,
+  where: { historyObject: string; feed: boolean },
+  people: People,
+): Promise<Found[]> {
+  const { historyObject, feed } = where;
+  const said: MaskingHistoryObject = {
+    ...{ objectApiName: of.objectApiName, historyObject, elsewhere: true },
+    ...(feed ? { feed: true as const } : {}),
+    ...{ trackedFields: of.lookups, deletable: false },
+  };
+  try {
+    const { naming, fields, atLeast } = await (feed ? postsNaming : linesNaming)(
+      org,
+      of,
+      historyObject,
+      people,
+    );
+    if (naming.length === 0) return [];
+    const commented = naming.filter(({ comments }) => comments > 0).length;
+    const describedAs = z
+      .object({ deletable: z.boolean().optional() })
+      .loose()
+      .parse(await org.describe(feed ? FEED_POSTS : historyObject));
+    return [
+      {
+        said: {
+          ...said,
+          ...{ trackedFields: fields, rows: naming.length },
+          ...(atLeast ? { atLeast: true as const } : {}),
+          ...(commented > 0 ? { commented } : {}),
+          deletable: describedAs.deletable === true,
+        },
+        naming,
+      },
+    ];
+  } catch (err: unknown) {
+    return [{ said: { ...said, unread: extractErrorMessage(err) }, naming: [] }];
+  }
+}
+
+const deleteAnswerSchema = z.array(
+  z
+    .object({
+      success: z.boolean(),
+      errors: z.array(z.union([z.object({ message: z.string() }).loose(), z.string()])).optional(),
+    })
+    .loose(),
+);
+
+/**
+ * The lines of field history and the posts of the records that point, or
+ * pointed, at the people of an erasure: found before it writes, while the org
+ * still knows their names, and deleted once it has, when it was asked to.
+ */
+export class PersonNamedElsewhere {
+  /** The people it erased so far. */
+  private readonly erased = new Set<string>();
+  private run: MaskingHistoryRunObject[] | undefined;
+
+  private constructor(
+    private readonly org: ElsewhereOrg,
+    private readonly found: readonly Found[],
+  ) {}
+
+  /**
+   * Find them: nothing of an erasure that leaves the names as they are. What
+   * the org would not say is among what is found, `unread`: it stops nothing.
+   */
+  static async read(
+    org: ElsewhereOrg,
+    prepared: readonly PreparedErasure[],
+  ): Promise<PersonNamedElsewhere> {
+    try {
+      return await PersonNamedElsewhere.find(org, prepared);
+    } catch (err: unknown) {
+      const objectApiName = prepared.map((object) => object.objectApiName).join(', ');
+      const about = { objectApiName, historyObject: '', elsewhere: true as const };
+      const said = { ...about, trackedFields: [], deletable: false };
+      return new PersonNamedElsewhere(org, [
+        { said: { ...said, unread: extractErrorMessage(err) }, naming: [] },
+      ]);
+    }
+  }
+
+  private static async find(
+    org: ElsewhereOrg,
+    prepared: readonly PreparedErasure[],
+  ): Promise<PersonNamedElsewhere> {
+    const { people, lookups } = await peopleOf(org, prepared);
+    if (people.ids.size === 0 || lookups.size === 0) return new PersonNamedElsewhere(org, []);
+    const found = await inPool(
+      (await pointingAt(org, lookups)).flatMap((of) =>
+        [
+          { historyObject: of.historyObject, feed: false },
+          { historyObject: of.feed, feed: true },
+        ].flatMap(({ historyObject, feed }) =>
+          historyObject === undefined
+            ? []
+            : [() => foundIn(org, of, { historyObject, feed }, people)],
+        ),
+      ),
+      OBJECTS_AT_ONCE,
+    );
+    return new PersonNamedElsewhere(org, found.flat());
+  }
+
+  /** What was found, as the review of the erasure says it. */
+  get said(): MaskingHistoryObject[] {
+    return this.found.map(({ said }) => said);
+  }
+
+  /** Records the erasure overwrote or deleted: what names them can go. */
+  add(_objectApiName: string, ids: readonly string[]): void {
+    for (const id of ids) this.erased.add(keyOf(id));
+  }
+
+  private namingErased({ naming }: Found): Naming[] {
+    return naming.filter(({ of }) => of.some((id) => this.erased.has(id)));
+  }
+
+  /**
+   * Delete, for good, the lines and the posts that name a person erased, by
+   * two hundred, each on its own. A post people commented on stays unless
+   * asked. A stop is honoured before each call: what it left is said.
+   */
+  async delete(options: { commented?: boolean; stop: () => boolean }): Promise<void> {
+    const run: MaskingHistoryRunObject[] = [];
+    this.run = run;
+    for (const found of this.found) {
+      const { said } = found;
+      const naming = this.namingErased(found);
+      if (naming.length === 0) continue;
+      const toDelete = naming.filter(
+        ({ comments }) => comments === 0 || options.commented === true,
+      );
+      const done = { deleted: 0, refused: 0, commentsDeleted: 0 };
+      const errors: string[] = [];
+      const note = (message: string): void => {
+        if (!errors.includes(message) && errors.length < 5) errors.push(message);
+      };
+      for (let at = 0; at < toDelete.length && !options.stop(); at += RECORDS_PER_CALL) {
+        const part = toDelete.slice(at, at + RECORDS_PER_CALL);
+        try {
+          const answer = deleteAnswerSchema.safeParse(
+            await this.org.destroy(
+              said.feed ? FEED_POSTS : said.historyObject,
+              part.map(({ id }) => id),
+            ),
+          );
+          const rows = answer.success ? answer.data : [];
+          rows.forEach((row, i) => {
+            if (row.success) {
+              done.deleted++;
+              done.commentsDeleted += part[i]?.comments ?? 0;
+              return;
+            }
+            done.refused++;
+            note(formatSaveError(row.errors?.[0] ?? 'The org gave no reason.'));
+          });
+          // An answer that names fewer rows than were sent says nothing of the rest.
+          done.refused += Math.max(0, part.length - rows.length);
+        } catch (err: unknown) {
+          done.refused += part.length;
+          note(extractErrorMessage(err));
+        }
+      }
+      const { commentsDeleted, ...counts } = done;
+      const kept = naming.length - toDelete.length;
+      run.push({
+        ...this.about(said),
+        ...counts,
+        left: naming.length - done.deleted,
+        ...(kept > 0 ? { commented: kept } : {}),
+        ...(commentsDeleted > 0 ? { commentsDeleted } : {}),
+        ...(errors.length > 0 ? { unread: errors.join(' ') } : {}),
+      });
+    }
+  }
+
+  private about({
+    objectApiName,
+    historyObject,
+    feed,
+    trackedFields,
+    atLeast,
+  }: MaskingHistoryObject): MaskingHistoryRunObject {
+    return {
+      ...{ objectApiName, historyObject, elsewhere: true, trackedFields },
+      ...(feed ? { feed } : {}),
+      ...(atLeast ? { atLeast } : {}),
+    };
+  }
+
+  /** What the erasure's end says of them: what it deleted, or what it left. */
+  result(): MaskingHistoryRunObject[] {
+    const unread = this.found.flatMap(({ said }) =>
+      said.unread === undefined ? [] : [{ ...this.about(said), unread: said.unread }],
+    );
+    if (this.run) return [...this.run, ...unread];
+    const left = this.found.flatMap((found): MaskingHistoryRunObject[] => {
+      const naming = this.namingErased(found);
+      const commented = naming.filter(({ comments }) => comments > 0).length;
+      if (naming.length === 0) return [];
+      return [
+        {
+          ...this.about(found.said),
+          left: naming.length,
+          ...(commented > 0 ? { commented } : {}),
+        },
+      ];
+    });
+    return [...left, ...unread];
+  }
+}

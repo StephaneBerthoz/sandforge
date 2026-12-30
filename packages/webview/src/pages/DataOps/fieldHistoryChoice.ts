@@ -29,7 +29,9 @@ export function mayHoldCommentedPosts(
 ): boolean {
   return (history ?? []).some(
     (o) =>
-      o.feed === true && ((o.commented ?? 0) > 0 || o.atLeast === true || o.rows === undefined),
+      o.feed === true &&
+      historyHoldsValues(o) &&
+      ((o.commented ?? 0) > 0 || o.atLeast === true || o.rows === undefined),
   );
 }
 

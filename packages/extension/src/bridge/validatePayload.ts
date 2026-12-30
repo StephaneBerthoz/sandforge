@@ -1380,29 +1380,35 @@ export const seedOpenRecordPayloadSchema = z
   .strict();
 
 /** `dataops:dsr:erase`: records of the request, per object, and how to erase them. */
-export const dataOpsSubjectErasePayloadSchema = dataOpsSubjectRequestPayloadSchema.extend({
-  mode: z.enum(['anonymize', 'delete']),
-  records: z
-    .array(
-      z.object({
-        objectApiName: sfApiNameSchema,
-        ids: z.array(recordIdSchema).min(1).max(SUBJECT_SEARCH_LIMIT),
-      }),
-    )
-    .min(1)
-    .max(COMPLIANCE_MAX_OBJECTS)
-    .refine(
-      (records) =>
-        new Set(records.map((r) => r.objectApiName.toLowerCase())).size === records.length,
-      { message: 'Each object may be named once per request' },
-    ),
-  dryRun: z.boolean(),
-  // In place: delete the field history, and the feed posts, of what it overwrites.
-  purgeHistory: z.boolean().optional(),
-  // With it, the feed posts people commented on too, their comments with them.
-  purgeCommentedPosts: z.boolean().optional(),
-  ...dataOpsWriteAccordShape,
-});
+export const dataOpsSubjectErasePayloadSchema = dataOpsSubjectRequestPayloadSchema
+  .extend({
+    mode: z.enum(['anonymize', 'delete']),
+    records: z
+      .array(
+        z.object({
+          objectApiName: sfApiNameSchema,
+          ids: z.array(recordIdSchema).min(1).max(SUBJECT_SEARCH_LIMIT),
+        }),
+      )
+      .min(1)
+      .max(COMPLIANCE_MAX_OBJECTS)
+      .refine(
+        (records) =>
+          new Set(records.map((r) => r.objectApiName.toLowerCase())).size === records.length,
+        { message: 'Each object may be named once per request' },
+      ),
+    dryRun: z.boolean(),
+    // Delete the field history, and the feed posts, of what it overwrites, and
+    // what those of other records say of the person.
+    purgeHistory: z.boolean().optional(),
+    // With it, the feed posts people commented on too, their comments with them.
+    purgeCommentedPosts: z.boolean().optional(),
+    ...dataOpsWriteAccordShape,
+  })
+  .refine((payload) => payload.purgeCommentedPosts !== true || payload.purgeHistory === true, {
+    message: 'The posts people commented on are deleted with the field history: give purgeHistory',
+    path: ['purgeCommentedPosts'],
+  });
 
 /** A cleanup recommendation, as the page names one. */
 const cleanupRecommendationSchema = z.discriminatedUnion('kind', [

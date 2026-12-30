@@ -11,6 +11,7 @@ import {
   NOTHING_DELETED,
   type FieldHistoryChoice,
 } from './fieldHistoryChoice';
+import { NamedElsewhereNotice, NamedElsewhereResult } from './NamedElsewhere';
 import { RecordFeedNotice, RecordFeedResult } from './RecordFeed';
 
 /** What of a field history was not read, and why: in the words of the org where it gave them alone. */
@@ -40,7 +41,8 @@ export interface FieldHistoryNoticeProps {
  *
  * The posts Salesforce made of a change of those fields say the same in the
  * feed of the records ({@link RecordFeedNotice}): said beside it, and deleted
- * by the same box.
+ * by the same box. So is what other records say of a person erased
+ * ({@link NamedElsewhereNotice}).
  *
  * Where the user may delete every such line and post, the box that deletes
  * those of the records written, for good, once they are written, and under
@@ -57,16 +59,22 @@ export const FieldHistoryNotice: React.FC<FieldHistoryNoticeProps> = ({
   const { t } = useTranslation();
   const hintId = useId();
   const commentedHintId = useId();
-  const lines = (history ?? []).filter((o) => !o.feed);
+  const own = (history ?? []).filter((o) => !o.elsewhere);
+  const elsewhere = (history ?? []).filter((o) => o.elsewhere === true);
+  const lines = own.filter((o) => !o.feed);
   // A feed that holds no value of what is written has nothing to say.
-  const feeds = (history ?? []).filter((o) => o.feed === true && historyHoldsValues(o));
-  if (lines.length + feeds.length === 0) return null;
+  const feeds = own.filter((o) => o.feed === true && historyHoldsValues(o));
+  if (lines.length + feeds.length + elsewhere.length === 0) return null;
   // A field tracked without its value — a long text, a rich text — leaves no
   // line to delete: only the objects whose history holds values ask for it.
-  const holding = [...lines, ...feeds].filter(historyHoldsValues);
+  const holding = [...lines, ...feeds, ...elsewhere].filter(historyHoldsValues);
   const deletable = historyDeletable(holding);
-  const box =
-    act === 'erasure'
+  const ownHolding = holding.some((o) => !o.elsewhere);
+  const box = holding.some((o) => o.elsewhere)
+    ? ownHolding
+      ? 'dataops.history.elsewhere.purgeBoth'
+      : 'dataops.history.elsewhere.purge'
+    : act === 'erasure'
       ? feeds.length > 0
         ? 'dataops.history.feed.purgeErasure'
         : 'dataops.history.purgeErasure'
@@ -110,12 +118,13 @@ export const FieldHistoryNotice: React.FC<FieldHistoryNoticeProps> = ({
         ))}
       </ul>
       <RecordFeedNotice feeds={feeds} testId={testId} />
-      {!historyDeletable(lines) && (
+      <NamedElsewhereNotice objects={elsewhere} testId={testId} />
+      {!historyDeletable(holding.filter((o) => !o.feed)) && (
         <p className="text-text-primary" data-testid={`${testId}-not-deletable`}>
           {t('dataops.history.notDeletable')}
         </p>
       )}
-      {!historyDeletable(feeds) && (
+      {!historyDeletable(holding.filter((o) => o.feed)) && (
         <p className="text-text-primary" data-testid={`${testId}-feed-not-deletable`}>
           {t('dataops.history.feed.notDeletable')}
         </p>
@@ -140,9 +149,10 @@ export const FieldHistoryNotice: React.FC<FieldHistoryNoticeProps> = ({
           </label>
           <p id={hintId} className="text-text-secondary">
             {lines.some(historyHoldsValues) && `${t('dataops.history.purgeHint')} `}
-            {feeds.length > 0 && t('dataops.history.feed.purgeHint')}
+            {feeds.length > 0 && `${t('dataops.history.feed.purgeHint')} `}
+            {holding.some((o) => o.elsewhere) && t('dataops.history.elsewhere.hint')}
           </p>
-          {purge.history && mayHoldCommentedPosts(feeds) && (
+          {purge.history && mayHoldCommentedPosts(holding) && (
             <>
               <label className="flex items-start gap-2 text-text-primary">
                 <input
@@ -182,9 +192,11 @@ export interface FieldHistoryResultProps {
  */
 export const FieldHistoryResult: React.FC<FieldHistoryResultProps> = ({ run, testId }) => {
   const { t } = useTranslation();
-  const feeds = (run?.objects ?? []).filter((o) => o.feed === true);
-  const lines = run?.purge ? run.objects.filter((o) => !o.feed) : [];
-  if (lines.length + feeds.length === 0) return null;
+  const own = (run?.objects ?? []).filter((o) => !o.elsewhere);
+  const elsewhere = (run?.objects ?? []).filter((o) => o.elsewhere === true);
+  const feeds = own.filter((o) => o.feed === true);
+  const lines = run?.purge ? own.filter((o) => !o.feed) : [];
+  if (lines.length + feeds.length + elsewhere.length === 0) return null;
   return (
     <div
       className="flex flex-col gap-1 text-xs text-text-primary"
@@ -216,6 +228,7 @@ export const FieldHistoryResult: React.FC<FieldHistoryResultProps> = ({ run, tes
         ))}
       </ul>
       <RecordFeedResult feeds={feeds} testId={testId} />
+      <NamedElsewhereResult objects={elsewhere} testId={testId} />
     </div>
   );
 };

@@ -189,6 +189,7 @@ import {
   verifyBound,
 } from './maskingRequests.js';
 import { VERIFY_MAX_REQUESTS } from '../src/modules/dataops/maskingVerification.js';
+import { namesElsewhereSaid } from '../src/modules/dataops/namesElsewhere.js';
 import { getQueryLimits, resolveOrgTier } from '../src/core/common/queryLimits.js';
 import { DataOpsVerifyHandler } from '../src/bridge/handlers/DataOpsVerifyHandler.js';
 import { gapLines, parseTemplatesArgs, runTemplates } from './dataopsTemplates.js';
@@ -1144,6 +1145,8 @@ export function resultLines(
   const set = payload.slices as SliceSetResult | undefined;
   if (set) lines.push(...sliceSetLines(set, nothingToPutBack ? undefined : restoreLine));
   lines.push(...historyResultLines(payload.history as MaskingHistoryRun | undefined));
+  const elsewhere = namesElsewhereSaid(payload.namesElsewhere as string[] | undefined);
+  if (elsewhere) lines.push(elsewhere);
   return lines;
 }
 

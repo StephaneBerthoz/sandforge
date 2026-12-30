@@ -180,25 +180,47 @@ const postSchema = z
 
 const filled = (value: unknown): boolean => value !== null && value !== undefined && value !== '';
 
-/** What a row of a feed is to the run: the post, when it holds a value of its fields. */
-function trackedPostOf(row: unknown, names: ReadonlySet<string>): TrackedPost | undefined {
+/** A post Salesforce made for the changes of one save. */
+export interface PostOfChanges {
+  id: string;
+  /** The comments people left under it. */
+  comments: number;
+  /** Each change: the field, as the post names it, and the values before and after. */
+  changes: Array<{ name: string; values: readonly unknown[] }>;
+}
+
+/** The changes a row of a feed, read with its `FeedTrackedChanges`, says; nothing of a row that is no post. */
+export function changesOfPost(row: unknown): PostOfChanges | undefined {
   const parsed = postSchema.safeParse(row);
   if (!parsed.success || !isRecordId(parsed.data.Id)) return undefined;
+  const { Id: id, CommentCount: comments, FeedTrackedChanges: under } = parsed.data;
+  return {
+    id,
+    comments: comments ?? 0,
+    changes: (under?.records ?? []).map(({ FieldName: name, OldValue, NewValue }) => ({
+      name,
+      values: [OldValue, NewValue],
+    })),
+  };
+}
+
+/** What a row of a feed is to the run: the post, when it holds a value of its fields. */
+function trackedPostOf(row: unknown, names: ReadonlySet<string>): TrackedPost | undefined {
+  const post = changesOfPost(row);
+  if (!post) return undefined;
   const fields: string[] = [];
   let others = false;
-  for (const change of parsed.data.FeedTrackedChanges?.records ?? []) {
-    const bare = change.FieldName.slice(change.FieldName.lastIndexOf('.') + 1);
-    if (!names.has(bare.toLowerCase()) && !names.has(change.FieldName.toLowerCase())) {
+  for (const { name, values } of post.changes) {
+    const bare = name.slice(name.lastIndexOf('.') + 1);
+    if (!names.has(bare.toLowerCase()) && !names.has(name.toLowerCase())) {
       others = true;
       continue;
     }
     // A long text is followed without its value: such a change says nothing of it.
-    if (filled(change.OldValue) || filled(change.NewValue)) {
-      if (!fields.includes(bare)) fields.push(bare);
-    }
+    if (values.some(filled) && !fields.includes(bare)) fields.push(bare);
   }
   if (fields.length === 0) return undefined;
-  return { id: parsed.data.Id, comments: parsed.data.CommentCount ?? 0, fields, others };
+  return { id: post.id, comments: post.comments, fields, others };
 }
 
 /**

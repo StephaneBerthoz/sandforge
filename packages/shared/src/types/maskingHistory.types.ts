@@ -33,6 +33,12 @@ export interface MaskingHistoryObject {
    */
   feed?: true;
   /**
+   * Set of an object other than those an erasure is of, whose records point,
+   * or pointed, at the person: `rows` then counts what names them there, and
+   * `trackedFields` says the lookups that did.
+   */
+  elsewhere?: true;
+  /**
    * The fields the run writes whose changes the history keeps now, values with
    * them, by API name; of a feed, those its posts already hold a value of.
    */
@@ -71,6 +77,8 @@ export interface MaskingHistoryRunObject {
   historyObject: string;
   /** Set of the object's feed: what is counted is posts. */
   feed?: true;
+  /** Set of an object whose records point, or pointed, at a person erased. */
+  elsewhere?: true;
   /** The fields it wrote whose changes the history keeps, by API name. */
   trackedFields: string[];
   /** Lines it deleted for good; absent when it was not asked to delete any. */

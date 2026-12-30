@@ -794,6 +794,11 @@ describe('dataOpsSubjectErasePayloadSchema', () => {
     );
   });
 
+  it('takes the posts people commented on with the history alone, in either way of erasing', () => {
+    expect(erase({ purgeHistory: true, purgeCommentedPosts: true })).toBe(true);
+    expect(erase({ purgeCommentedPosts: true })).toBe(false);
+  });
+
   it('refuses a way of erasing it does not know', () => {
     expect(erase({ mode: 'hardDelete' })).toBe(false);
   });

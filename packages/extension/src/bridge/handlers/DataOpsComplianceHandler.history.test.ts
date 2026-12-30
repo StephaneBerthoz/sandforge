@@ -366,4 +366,96 @@ describe('DataOpsComplianceHandler — field history of an erasure in place', ()
     expect(feed.posts).toEqual([post, written]);
     expect(destroy).not.toHaveBeenCalled();
   });
+
+  /** Jane's org, one case of which was hers before it was John's: its history says it by Ids and by names. */
+  function caseOfJaneOrg(deletable = true) {
+    const org = janeOrg(true);
+    const JOHN_ID = '003000000000002AAA';
+    const change = { CaseId: '500000000000001AAA', Field: 'Contact', CreatedDate: '2026-11-05' };
+    const lines = [
+      { ...{ Id: '017000000000901AAA', ...change }, OldValue: JANE_ID, NewValue: JOHN_ID },
+      { ...{ Id: '017000000000902AAA', ...change }, OldValue: 'Jane Doe', NewValue: 'John Roe' },
+    ];
+    const { describe: ofContact, query, destroy } = org.conn;
+    const describeObject = ofContact.getMockImplementation()!;
+    const answer = query.getMockImplementation()!;
+    const ownDestroy = destroy.getMockImplementation()!;
+    ofContact.mockImplementation(async (name: string) => {
+      if (name === 'CaseHistory') return { name, deletable, fields: [] };
+      const described = await describeObject(name);
+      if (name !== 'Contact') return described;
+      const lookup = { childSObject: 'Case', field: 'ContactId', relationshipName: 'Cases' };
+      return {
+        ...{ ...contactDescribe, deletable: true },
+        childRelationships: [...contactDescribe.childRelationships, lookup],
+      };
+    });
+    org.conn.describeGlobal.mockResolvedValue({
+      sobjects: ['Contact', 'Case', 'ContactHistory', 'CaseHistory'].map((name) => ({
+        ...{ name, label: name },
+      })),
+    } as never);
+    query.mockImplementation(async (soql: string) =>
+      soql.includes('FROM CaseHistory')
+        ? ({ totalSize: lines.length, records: [...lines], done: true } as never)
+        : answer(soql),
+    );
+    destroy.mockImplementation(async (type: string, ids: string[]) => {
+      if (type !== 'CaseHistory') return ownDestroy(type, ids);
+      lines.splice(0, lines.length, ...lines.filter(({ Id }) => !ids.includes(Id)));
+      return ids.map((id) => ({ id, success: true, errors: [] }));
+    });
+    const removed = vi.fn(async (ids: string[]) => ids.map((id) => ({ id, success: true })));
+    org.conn.sobject.mockReturnValue({ update: org.update, destroy: removed } as never);
+    return { ...org, lines, removed };
+  }
+  const OF_CASES = { objectApiName: 'Case', historyObject: 'CaseHistory', elsewhere: true };
+
+  it.each(['anonymize', 'delete'])(
+    'says in the review of an erasure that will %s what other records say of the person, and deletes it once done',
+    async (mode) => {
+      const { lines } = caseOfJaneOrg();
+
+      await eraseJane({ dryRun: true, mode });
+      const { history } = answer<{ history: unknown[] }>('dataops:dsr:erase:response');
+      expect(history.at(-1)).toEqual({
+        ...{ ...OF_CASES, trackedFields: ['ContactId'], rows: 2, deletable: true },
+      });
+      expect(JSON.stringify(history)).not.toMatch(/Jane|John/);
+
+      await eraseJane({ dryRun: false, mode, purgeHistory: true });
+      const { historyRun } = answer<{ historyRun: { purge: boolean; objects: unknown[] } }>(
+        'dataops:dsr:erase:response',
+      );
+      expect(historyRun.purge).toBe(true);
+      expect(historyRun.objects.at(-1)).toEqual({
+        ...{ ...OF_CASES, trackedFields: ['ContactId'], deleted: 2, refused: 0, left: 0 },
+      });
+      expect(lines).toEqual([]);
+    },
+  );
+
+  it('says at the end of an erasure not asked to delete it what other records still say of the person', async () => {
+    const { lines, removed } = caseOfJaneOrg();
+
+    await eraseJane({ dryRun: false, mode: 'delete' });
+
+    expect(removed).toHaveBeenCalledWith([JANE_ID]);
+    expect(answer<{ historyRun?: unknown }>('dataops:dsr:erase:response').historyRun).toEqual({
+      purge: false,
+      objects: [{ ...OF_CASES, trackedFields: ['ContactId'], left: 2 }],
+    });
+    expect(lines).toHaveLength(2);
+  });
+
+  it('erases nothing when it is to delete what other records say and the user may not', async () => {
+    const { removed } = caseOfJaneOrg(false);
+
+    await eraseJane({ dryRun: false, mode: 'delete', purgeHistory: true });
+
+    const error = answer<{ code?: string; message: string }>('dataops:error');
+    expect(error.code).toBe('HISTORY_NOT_DELETABLE');
+    expect(error.message).toContain('what other records say of the person erased (CaseHistory)');
+    expect(removed).not.toHaveBeenCalled();
+  });
 });

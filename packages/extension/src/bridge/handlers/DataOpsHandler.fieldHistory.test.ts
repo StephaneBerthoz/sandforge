@@ -674,6 +674,7 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
     expect(rows[0].Description).not.toContain('person1@example.com');
     expect(String(rows[0].LastName)).not.toContain('Scoped');
     expect(feed.posts).toEqual([]);
+    expect(last('dataops:anonymize:response')?.payload.namesElsewhere).toEqual(['Contact']);
     // The text alone goes in the update held to its read, which only REST can hold.
     const [[held, options]] = update.mock.calls as unknown as [
       [Array<Record<string, unknown>>, { headers: Record<string, string> }],

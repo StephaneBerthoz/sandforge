@@ -4174,6 +4174,7 @@
       "createdDuring_other": "{{formatted}} enregistrements ont été créés pendant l'exécution, trop tard pour qu'elle les masque ({{objects}}) : ils gardent leurs valeurs. « Reprendre », si l'option est proposée, ne masque qu'eux ; « Appliquer » masque de nouveau chaque enregistrement.",
       "createdUntold": "L'exécution n'a pas pu vérifier si des enregistrements ont été créés dans {{objects}} pendant qu'elle était en cours. S'il y en a, ils gardent leurs valeurs. Cliquez à nouveau sur Appliquer pendant que rien d'autre n'écrit dans l'org.",
       "namesNotRead": "L'org a refusé de dire, dans {{objects}}, de qui parlent les textes masqués : leurs noms peuvent y rester. « Vérifier le masquage » les trouve, si les valeurs ont d'abord été gardées dans une sauvegarde. Pour les retirer, restaurez cette sauvegarde, donnez à l'utilisateur connecté l'accès en lecture à {{objects}}, puis cliquez à nouveau sur Appliquer.",
+      "namesElsewhere": "D’autres enregistrements peuvent encore garder des noms d’avant : quand une référence vers {{objects}} a changé, comme le contact d’une requête, l’enregistrement garde les deux noms dans son historique des champs et son fil. Un masquage et sa vérification ne les lisent pas, ni Field Audit Trail. La documentation de DataOps, sous « Out of reach », dit comment les supprimer.",
       "byRunUser_one": "{{formatted}} des enregistrements laissés a été créé par l'utilisateur sous lequel l'exécution écrit ({{objects}}), très probablement par un Flow ou un déclencheur que ses mises à jour lancent : une autre exécution en laisserait de nouveaux.",
       "byRunUser_other": "{{formatted}} des enregistrements laissés ont été créés par l'utilisateur sous lequel l'exécution écrit ({{objects}}), très probablement par un Flow ou un déclencheur que ses mises à jour lancent : une autre exécution en laisserait de nouveaux.",
       "byRunUserMute": "Pour l'éviter, cochez « {{box}} » quand « Appliquer » vous demande de confirmer, si cette case s'y trouve, ou désactivez ces automatisations pendant le masquage.",
@@ -4415,6 +4416,21 @@
         "leftAtLeast_one": "{{feed}} : au moins {{formatted}} publication garde encore une valeur d’un champ qui vient d’être écrasé, d’un changement fait avant. La case qui supprime l’historique des champs la supprime aussi.",
         "leftAtLeast_other": "{{feed}} : au moins {{formatted}} publications gardent encore une valeur d’un champ qui vient d’être écrasé, de changements faits avant. La case qui supprime l’historique des champs les supprime aussi.",
         "leftUnknown": "{{feed}} : on ne sait pas si ses publications gardent encore une valeur d’un champ qui vient d’être écrasé."
+      },
+      "elsewhere": {
+        "title": "Sur d’autres enregistrements",
+        "lines_one": "{{object}} : {{formatted}} ligne de son historique des champs ({{history}}) nomme cette personne, d’un changement de {{fields}}.",
+        "lines_other": "{{object}} : {{formatted}} lignes de son historique des champs ({{history}}) nomment cette personne, de changements de {{fields}}.",
+        "posts_one": "{{object}} : {{formatted}} publication de son fil ({{history}}) nomme cette personne, d’un changement de {{fields}}.",
+        "posts_other": "{{object}} : {{formatted}} publications de son fil ({{history}}) nomment cette personne, de changements de {{fields}}.",
+        "lastOnly": "Seules les dernières ont été lues : il peut y en avoir d’autres.",
+        "unread": "{{object}} : ce que ses enregistrements disent de cette personne n’a pas été lu. L’org a répondu : {{reason}}",
+        "unreadAll": "Ce que d’autres enregistrements disent de cette personne n’a pas été lu. L’org a répondu : {{reason}}",
+        "purge": "Puis supprimer ce que d’autres enregistrements disent de cette personne (irréversible)",
+        "purgeBoth": "Puis supprimer l’historique des champs de ce que cet effacement écrase, les publications de son fil, et ce que d’autres enregistrements disent de cette personne (irréversible)",
+        "hint": "Les lignes d’historique et les publications qui disent qu’un autre enregistrement pointait vers cette personne partent pour de bon ; cet enregistrement reste tel quel. Case décochée, elles restent, et un effacement suivant ne les retrouve plus toutes.",
+        "left_one": "{{history}} : {{formatted}} ligne ou publication nomme encore cette personne.",
+        "left_other": "{{history}} : {{formatted}} lignes ou publications nomment encore cette personne."
       },
       "notRead": "{{apiName}} n'a pas pu être lu : {{why}}",
       "linesNotCounted": "Ses lignes n'ont pas pu être comptées : {{why}}"

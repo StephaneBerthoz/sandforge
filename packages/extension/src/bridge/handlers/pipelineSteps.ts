@@ -48,6 +48,7 @@ import type { PipelineSyncSimulation } from '../../modules/sync/SyncRunGate.js';
 import { earlierCopiesWords } from '../../modules/sync/earlierRunCopies.js';
 import { runReadCutSaid } from '../../modules/sync/syncReadCap.js';
 import { textsOwedSaid } from '../../modules/sync/textsOwed.js';
+import { namesElsewhereSaid } from '../../modules/dataops/namesElsewhere.js';
 import { namesNotReadSaid } from '../../modules/dataops/namesInTexts.js';
 import {
   RetryableStepFailure,
@@ -1686,6 +1687,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       ...(result.leftNotKept ? { leftNotKept: true } : {}),
       ...(result.lateNotCounted ? { lateNotCounted: result.lateNotCounted } : {}),
       ...(result.namesNotRead ? { namesNotRead: result.namesNotRead } : {}),
+      ...(result.namesElsewhere ? { namesElsewhere: result.namesElsewhere } : {}),
       // Counts and names: the Ids stay with the run, not in a pipeline's history.
       objects: result.objects.map(
         ({
@@ -1707,8 +1709,14 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
     };
     const mutedSaid = mutedWords(result.mutedAutomation);
     // What it did with the field history of what it masked, said before the verdict.
-    const historySaid = result.history ? historyRunSentence(result.history.objects) : '';
-    const historyWords = historySaid ? ` ${historySaid}` : '';
+    // And where names it masked may stay that it does not read.
+    const historyWords = [
+      result.history ? historyRunSentence(result.history.objects) : '',
+      namesElsewhereSaid(result.namesElsewhere),
+    ]
+      .filter((said) => said !== '')
+      .map((said) => ` ${said}`)
+      .join('');
     if (result.cancelled) {
       throw new StepCancelledError(
         `${who} was cancelled: it masked ${recordsMasked} in ${org}${nothingWords} ` +

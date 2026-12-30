@@ -1195,6 +1195,13 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
      */
     namesNotRead?: string[];
     /**
+     * The objects whose names the run masked: a record that pointed at one of
+     * theirs and points at another since keeps both names, in its field
+     * history and its feed, which neither the run nor its verification reads.
+     * Absent when it masked no name.
+     */
+    namesElsewhere?: string[];
+    /**
      * Of a resume that read back by Id the rows of the call the run it carries
      * on stopped during, those that already held what the call had sent:
      * counted done, and not written again. Absent when it read none back.
@@ -1402,9 +1409,11 @@ export interface DataOpsSubjectEraseRequest extends BaseMessage {
     records: Array<{ objectApiName: string; ids: string[] }>;
     dryRun: boolean;
     /**
-     * In place: delete the lines of field history of the fields it overwrites
-     * for the records it overwrites, and the posts of their feed that hold a
-     * value of them, once they are written over, for good.
+     * Once it wrote, delete for good what keeps the person: in place, the
+     * lines of field history of the fields it overwrites, for the records it
+     * overwrites, and the posts of their feed that hold a value of them; and,
+     * deleted or in place, the lines and the posts of the records that point,
+     * or pointed, at the person, which name them.
      */
     purgeHistory?: boolean;
     /** With `purgeHistory`, delete the posts people commented on too, their comments with them. */
@@ -1437,12 +1446,12 @@ export interface DataOpsSubjectEraseResponse extends BaseMessage {
      */
     duplicates?: MaskingDuplicatesWritten;
     /**
-     * An erasure in place's dry run: what field history, and the feed, keep of
-     * the fields it overwrites, for the person's records. Absent when neither
-     * keeps any.
+     * A dry run's: what field history, and the feed, keep of the fields an
+     * erasure in place overwrites, for the person's records; and what those of
+     * other records say of the person (`elsewhere`). Absent when none keeps any.
      */
     history?: MaskingHistoryObject[];
-    /** An erasure in place's: what it did with them once it wrote, or the posts it left. */
+    /** What it did with them once it wrote, or what it left of the posts, and on other records. */
     historyRun?: MaskingHistoryRun;
   };
 }

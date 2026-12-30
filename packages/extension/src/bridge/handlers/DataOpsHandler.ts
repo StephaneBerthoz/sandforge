@@ -176,12 +176,8 @@ import {
   recognizedSinceSentence,
   type RecognizedSince,
 } from '../../modules/dataops/recognizedSince.js';
-import {
-  fieldsToRestore,
-  restoreDenied,
-  rowToRestore,
-  writesAField,
-} from '../../modules/dataops/restoreFields.js';
+import { fieldsToRestore, restoreDenied, rowToRestore, writesAField } from '../../modules/dataops/restoreFields.js';
+import { namesElsewhereOf } from '../../modules/dataops/namesElsewhere.js';
 import { ValuesNotPutBack } from '../../modules/dataops/putBackWithout.js';
 import { LeftAsHeld } from '../../modules/dataops/leftAsHeld.js';
 import { runsPutBackOf } from '../../modules/dataops/maskingsAhead.js';
@@ -7843,6 +7839,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(leftNotKept !== undefined ? { leftNotKept: true } : {}),
         ...(told ? {} : { lateNotCounted }),
         ...(namesNotRead.length > 0 ? { namesNotRead } : {}),
+        ...namesElsewhereOf(work),
         message,
         ...refusals.said(),
         ...nothing,

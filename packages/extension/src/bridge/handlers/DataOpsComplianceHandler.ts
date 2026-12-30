@@ -88,6 +88,7 @@ import {
   outOfFeedSession,
 } from '../../modules/dataops/erasureHistory.js';
 import { historyPurgeOf } from '../../modules/dataops/historyPurge.js';
+import { PersonNamedElsewhere } from '../../modules/dataops/personNamedElsewhere.js';
 
 /** How long the read of what the org runs may take before an erasure: Seed's and Forge's bound. */
 const AUTOMATION_TIMEOUT_MS = 60_000;
@@ -554,6 +555,10 @@ export class DataOpsComplianceHandler implements DomainHandler {
               feedsOnly: !dryRun && !purges,
             })
           : [];
+      // And what the records that point, or pointed, at the person say of them,
+      // which nothing of theirs leads to once erased: found while the org
+      // still knows their name.
+      const elsewhere = await this.namedElsewhere(orgId, prepared);
       if (dryRun) {
         const response = buildResponse(this.deps, msg, 'dataops:dsr:erase:response', {
           requestId,
@@ -561,7 +566,9 @@ export class DataOpsComplianceHandler implements DomainHandler {
           dryRun,
           plan,
           written,
-          ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),
+          ...(history.length + elsewhere.said.length > 0
+            ? { history: [...history.map(saidOfHistory), ...elsewhere.said] }
+            : {}),
         });
         this.deps.broker.postToWebview(response);
         this.deps.log(`[TX] ${response.type} id=${response.id} plan objects=${plan.length}`);
@@ -581,7 +588,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
 
       // Asked to delete the field history of what it overwrites, an erasure
       // where the user may not writes nothing, and says the two gestures.
-      const blocked = purges ? notDeletable(history) : [];
+      const blocked = purges ? notDeletable([...history, ...elsewhere.said]) : [];
       if (blocked.length > 0) {
         const operationId = crypto.randomUUID();
         recordWriteRun(this.deps, {
@@ -776,7 +783,10 @@ export class DataOpsComplianceHandler implements DomainHandler {
           run: async (onObject, signal) => {
             await keptOfErasure({ kind: 'erasing', objects: actingObjects, run: erasure });
             const done = await runErasure(
-              tellingWhatItSends(purge ? historyWrittenSession(writing, purge) : writing, sent),
+              tellingWhatItSends(
+                historyWrittenSession(writing, purge ? [purge, elsewhere] : [elsewhere]),
+                sent,
+              ),
               engine,
               prepared,
               onObject,
@@ -784,7 +794,11 @@ export class DataOpsComplianceHandler implements DomainHandler {
               this.maskingKey,
               tooling,
             );
-            await purge?.flushAll(() => signal?.aborted === true);
+            const stop = (): boolean => signal?.aborted === true;
+            await purge?.flushAll(stop);
+            if (purges) {
+              await elsewhere.delete({ commented: parsed.purgeCommentedPosts, stop });
+            }
             return done;
           },
           beforeEnd: endWrites,
@@ -854,7 +868,11 @@ export class DataOpsComplianceHandler implements DomainHandler {
         });
         return;
       }
-      const historyRun = purge?.said().history;
+      const historyObjects = [...(purge?.result() ?? []), ...elsewhere.result()];
+      const historyRun =
+        purges || historyObjects.length > 0
+          ? { purge: purges, objects: historyObjects }
+          : undefined;
       const response = buildResponse(this.deps, msg, 'dataops:dsr:erase:response', {
         requestId,
         mode,
@@ -911,6 +929,23 @@ export class DataOpsComplianceHandler implements DomainHandler {
       );
       return [];
     }
+  }
+
+  /**
+   * What the history and the feeds of other records say of the people an
+   * erasure does away with ({@link PersonNamedElsewhere}). An org that does
+   * not say which objects point at them is said, and stops nothing.
+   */
+  private async namedElsewhere(
+    orgId: string,
+    prepared: Parameters<typeof PersonNamedElsewhere.read>[1],
+  ): Promise<PersonNamedElsewhere> {
+    const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
+    const org = historyOrgOf(conn, undefined, describedOnce(conn));
+    return PersonNamedElsewhere.read(
+      { ...org, describeGlobal: () => conn.describeGlobal() },
+      prepared,
+    );
   }
 
   /** Answer `dataops:dsr:log`: every request, the newest first. */

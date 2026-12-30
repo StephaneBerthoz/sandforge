@@ -19,4 +19,12 @@ describe('historyHoldsValues', () => {
     expect(historyHoldsValues({ ...feed, rows: 0, atLeast: true })).toBe(true);
     expect(historyHoldsValues({ ...feed, rows: 0 })).toBe(false);
   });
+
+  it('says one of the records that point at a person where something was found, read whole or not', () => {
+    const elsewhere = { trackedFields: ['ContactId'], elsewhere: true as const };
+    expect(historyHoldsValues({ ...elsewhere, rows: 2 })).toBe(true);
+    expect(historyHoldsValues({ ...elsewhere, feed: true, rows: 1 })).toBe(true);
+    expect(historyHoldsValues({ ...elsewhere, unread: 'QUERY_TIMEOUT' })).toBe(false);
+    expect(historyHoldsValues({ ...elsewhere, feed: true, unread: 'QUERY_TIMEOUT' })).toBe(false);
+  });
 });

@@ -4174,6 +4174,7 @@
       "createdDuring_other": "{{formatted}} records were created while the run was under way, too late for it to mask them ({{objects}}): they keep their values. Resume, when offered, masks them alone; Apply masks every record again.",
       "createdUntold": "The run could not check whether records were created in {{objects}} while it was under way. Any that were keep their values. Apply again while nothing else writes to the org.",
       "namesNotRead": "The org refused to give, in {{objects}}, whom the masked texts are about: their names may stay in those texts. Verify the masking finds them, when the values were kept in a backup first. To take them out, restore that backup, let the connected user read {{objects}}, and apply again.",
+      "namesElsewhere": "Other records may still hold names from before: where a lookup at {{objects}} changed, as a case does for its contact, the record keeps both names in its field history and its feed. A masking and its verification do not read them, nor Field Audit Trail. The documentation of DataOps, under “Out of reach”, says how to delete them.",
       "byRunUser_one": "{{formatted}} of the records left was created by the user this run writes as ({{objects}}), most likely by a flow or a trigger that its updates start: another run would leave new ones.",
       "byRunUser_other": "{{formatted}} of the records left were created by the user this run writes as ({{objects}}), most likely by a flow or a trigger that its updates start: another run would leave new ones.",
       "byRunUserMute": "To avoid it, tick “{{box}}” when Apply asks you to confirm, if that box is there, or turn that automation off while the masking runs.",
@@ -4415,6 +4416,21 @@
         "leftAtLeast_one": "{{feed}}: at least {{formatted}} post still holds a value of a field just written over, from a change made before. The box that deletes the field history deletes it too.",
         "leftAtLeast_other": "{{feed}}: at least {{formatted}} posts still hold a value of a field just written over, from changes made before. The box that deletes the field history deletes them too.",
         "leftUnknown": "{{feed}}: whether its posts still hold a value of a field just written over is not known."
+      },
+      "elsewhere": {
+        "title": "On other records",
+        "lines_one": "{{object}}: {{formatted}} line of its field history ({{history}}) names this person, from a change of {{fields}}.",
+        "lines_other": "{{object}}: {{formatted}} lines of its field history ({{history}}) name this person, from changes of {{fields}}.",
+        "posts_one": "{{object}}: {{formatted}} post of its feed ({{history}}) names this person, from a change of {{fields}}.",
+        "posts_other": "{{object}}: {{formatted}} posts of its feed ({{history}}) name this person, from changes of {{fields}}.",
+        "lastOnly": "The last ones alone were read: there may be more.",
+        "unread": "{{object}}: what its records say of this person was not read. The org said: {{reason}}",
+        "unreadAll": "What other records say of this person was not read. The org said: {{reason}}",
+        "purge": "Then delete what other records say of this person (cannot be undone)",
+        "purgeBoth": "Then delete the field history of what this erasure overwrites, the posts of its feed, and what other records say of this person (cannot be undone)",
+        "hint": "The lines of field history and the posts that say another record pointed at this person go for good; that record stays as it is. Unticked, they stay, and a later erasure no longer finds them all.",
+        "left_one": "{{history}}: {{formatted}} line or post still names this person.",
+        "left_other": "{{history}}: {{formatted}} lines or posts still name this person."
       },
       "notRead": "{{apiName}} could not be read: {{why}}",
       "linesNotCounted": "Its lines could not be counted: {{why}}"

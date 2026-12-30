@@ -732,9 +732,17 @@ export function historyNotDeletableMessage(objects: readonly MaskingHistoryObjec
     of.map((o) => o.historyObject || o.objectApiName).join(', ');
   const lines = objects.filter((o) => !o.feed);
   const feeds = objects.filter((o) => o.feed === true);
+  const own = (of: readonly MaskingHistoryObject[]): MaskingHistoryObject[] =>
+    of.filter((o) => !o.elsewhere);
+  const elsewhere = objects.filter((o) => o.elsewhere === true);
   const what = [
-    ...(lines.length > 0 ? [`the field history of what the run writes (${named(lines)})`] : []),
-    ...(feeds.length > 0 ? [`the posts of its feed (${named(feeds)})`] : []),
+    ...(own(lines).length > 0
+      ? [`the field history of what the run writes (${named(own(lines))})`]
+      : []),
+    ...(own(feeds).length > 0 ? [`the posts of its feed (${named(own(feeds))})`] : []),
+    ...(elsewhere.length > 0
+      ? [`what other records say of the person erased (${named(elsewhere)})`]
+      : []),
   ].join(' and ');
   return (
     `Nothing was written: this user cannot delete ${what}. ` +
