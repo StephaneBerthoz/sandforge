@@ -22,7 +22,6 @@ import { isOtherFirstNameField } from '../dataops/firstNameFields.js';
 import {
   PeoplePointedAt,
   PEOPLE_OBJECTS,
-  PEOPLE_PER_PAGE,
   lookupsAtPeople,
   peopleReachedFrom,
   type PointingField,
@@ -67,7 +66,7 @@ export class PeopleOfTheCopies {
     this.people = new PeoplePointedAt(
       {
         describe: org.describe,
-        query: (soql) => this.everyRowOf(soql),
+        query: (soql, onCut) => this.rowsOf(soql, onCut),
         users: org.users,
         before: () => this.hold(),
         take: ({ selected }, rows) => {
@@ -202,21 +201,10 @@ export class PeopleOfTheCopies {
     this.unread.set(key, said);
   }
 
-  /** Every row of a statement by ids, past the first page of its answer: an account may have thousands of contacts. */
-  private async everyRowOf(soql: string): Promise<Row[]> {
-    const rows: Row[] = [];
-    let after: string | undefined;
-    for (;;) {
-      if (after !== undefined) this.hold();
-      const past = after === undefined ? '' : ` AND Id > '${after}'`;
-      const { records, totalSize } = await this.org.query(
-        `${soql}${past} ORDER BY Id LIMIT ${PEOPLE_PER_PAGE}`,
-      );
-      for (const record of records) rows.push((record ?? {}) as Row);
-      const last = rows[rows.length - 1]?.['Id'];
-      const isWhole = records.length >= totalSize && totalSize < PEOPLE_PER_PAGE;
-      if (isWhole || records.length === 0 || typeof last !== 'string') return rows;
-      after = last;
-    }
+  /** The rows a statement answers in one request, those left for the next said. */
+  private async rowsOf(soql: string, onCut: () => void): Promise<Row[]> {
+    const { records, totalSize } = await this.org.query(soql);
+    if (records.length < totalSize) onCut();
+    return records.map((record) => (record ?? {}) as Row);
   }
 }

@@ -188,29 +188,8 @@ function hidesAName(objectApiName: string, fields: ReadonlyArray<{ name: string 
   return hiddenNamesOf(objectApiName, shown).length > 0;
 }
 
-/** The most rows a request may answer fewer than without them being all there are. */
+/** As many rows as the smallest page an org gives: fewer are all there are. */
 const PAGE_AT_LEAST = 200;
-
-/**
- * Every row a statement answers, by a read that gives its first page alone:
- * the next one starts past the last id it gave. As many rows as the smallest
- * page an org gives may be all there are, or not: one more read says.
- */
-async function everyRowOf(
-  read: (soql: string) => Promise<Record<string, unknown>[]>,
-  soql: string,
-): Promise<Record<string, unknown>[]> {
-  if (/ (?:ORDER BY|LIMIT) /.test(soql) || !soql.includes(' WHERE ')) return read(soql);
-  const rows: Record<string, unknown>[] = [];
-  let after = '';
-  for (;;) {
-    const page = await read(`${soql}${after} ORDER BY Id LIMIT ${NAMES_PAGE}`);
-    rows.push(...page);
-    const last = page.at(-1)?.['Id'];
-    if (page.length < PAGE_AT_LEAST || typeof last !== 'string') return rows;
-    after = ` AND Id > '${last}'`;
-  }
-}
 
 /**
  * How the names of the run are read in its source: of each object, the
@@ -270,7 +249,13 @@ function namesReadOf(
     as: (objectApiName, fields) =>
       anonymizedAs(NO_FIELDS, objectApiName, ruledOf(scope, objectApiName), fields, {}),
     pages,
-    query: (soql) => everyRowOf(read, soql),
+    // The read gives the first page of an answer alone: one as full as the
+    // smallest an org gives may be all there is, or not.
+    query: async (soql, onCut) => {
+      const rows = await read(soql);
+      if (rows.length >= PAGE_AT_LEAST) onCut?.();
+      return rows;
+    },
     // Asked of a run that takes up another, which Autopilot never does.
     prefixOf: () => Promise.resolve(undefined),
     perRequest: (objectApiName) => (scope.parentIds.has(objectApiName) ? IDS_PER_READ : NAMES_PAGE),

@@ -32,7 +32,7 @@ export interface FrozenCoverageNotesProps {
   valuesNotKept?: readonly FrozenValuesNotKept[];
   /** First and last names of people, as `Object.Field`, the source's user does not see. */
   hiddenNames?: readonly string[];
-  /** People its records point at whose name the source did not give, by object. */
+  /** People its records point at whose name it did not read, by object. */
   peopleNotRead?: readonly FrozenPeopleNotRead[];
   /** The tasks and events the source archived, left out or taken. */
   archivedActivities?: readonly FrozenArchivedActivities[];
@@ -70,6 +70,8 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
       .filter((of) => of.taken === taken && of.count !== 0)
       .map((of) => `${of.objectApiName} (${of.count ?? t('frozen.coverage.archivedUncounted')})`)
       .join(', ');
+  const notGiven = peopleNotRead.filter(({ past }) => past === undefined);
+  const past = peopleNotRead.filter((each) => each.past !== undefined);
   const archivedLeftOut = archived(false);
   const archivedTaken = archived(true);
   if (
@@ -174,14 +176,22 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
           {t('frozen.coverage.valuesNotKept', { fields: fieldsCounted(valuesNotKept) })}
         </li>
       )}
-      {peopleNotRead.length > 0 && (
+      {notGiven.length > 0 && (
         <li className="text-[11px] text-status-warning">
           {t('frozen.coverage.peopleNotRead', {
-            people: peopleNotRead
+            people: notGiven
               .map(({ object, people }) =>
                 people === undefined ? object : `${object} (${formatNumber(people)})`,
               )
               .join(', '),
+          })}
+        </li>
+      )}
+      {past.length > 0 && (
+        <li className="text-[11px] text-status-warning">
+          {t('frozen.coverage.peoplePast', {
+            most: formatNumber(past[0]?.past ?? 0),
+            objects: past.map(({ object }) => object).join(', '),
           })}
         </li>
       )}

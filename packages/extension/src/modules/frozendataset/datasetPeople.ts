@@ -13,12 +13,14 @@
  * hold.
  *
  * The names stay with the raw extraction, in memory: none is written, logged
- * or told. Those the source did not give are counted, for the dataset to say.
+ * or told. Those the source did not give are counted, for the dataset to say,
+ * and so is an object whose people are more than are kept
+ * ({@link RUN_NAMES_MOST}): one account may have a million contacts.
  */
 
 import { PEOPLE_OBJECTS, PeoplePointedAt, type PeopleRead } from '../dataops/peoplePointedAt.js';
 import { isOtherFirstNameField } from '../dataops/firstNameFields.js';
-import { RunNames } from '../dataops/runNames.js';
+import { RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
 import type { NameFound, NamesAround } from '../dataops/textRedaction.js';
 import type { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
@@ -32,22 +34,29 @@ export type PeopleSource = Pick<PeopleRead, 'describe' | 'query' | 'stopped'>;
 /**
  * Read, in the source, the people the records of a dataset point at, where a
  * record holds a text the rules redact: nothing is asked otherwise.
+ *
+ * @param most - The most of them it reads.
  */
 export async function peopleOfADataset(
   { objects }: Pick<ExtractedDataset, 'objects'>,
   rules: PseudonymRulesFile,
   source: PeopleSource,
+  most: number = RUN_NAMES_MOST,
 ): Promise<PeopleOfADataset> {
   const named: Array<{ objectApiName: string; rows: readonly Row[] }> = [];
   const notRead = new Map<string, number>();
+  const past = new Set<string>();
+  let room = most;
   const people = new PeoplePointedAt(
     {
       ...source,
       users: true,
-      take: ({ objectApiName }, rows) => named.push({ objectApiName, rows }),
-      // As many as the records point at: the dataset's budget bounds them.
-      room: () => Infinity,
-      leftOut: () => undefined,
+      take: ({ objectApiName }, rows) => {
+        room -= rows.length;
+        named.push({ objectApiName, rows });
+      },
+      room: () => room,
+      leftOut: (objectApiName) => past.add(objectApiName),
       refused: (objectApiName, _err, count) =>
         notRead.set(objectApiName, (notRead.get(objectApiName) ?? 0) + count),
     },
@@ -69,11 +78,14 @@ export async function peopleOfADataset(
   }
   return {
     named,
-    notRead: [...notRead].map(([object, count]) => ({
-      object,
-      // A relation refused leads to no one knows how many.
-      ...(count > 0 ? { people: count } : {}),
-    })),
+    notRead: [
+      ...[...notRead].map(([object, count]) => ({
+        object,
+        // A relation refused leads to no one knows how many.
+        ...(count > 0 ? { people: count } : {}),
+      })),
+      ...[...past].map((object) => ({ object, past: most })),
+    ],
   };
 }
 
@@ -104,7 +116,8 @@ const asOneName = (name: string): string =>
 
 /** The names of the people of a dataset, as its texts are read for them. */
 export class DatasetNames {
-  private readonly names = new RunNames();
+  /** Everyone read: how many is bounded as they are ({@link peopleOfADataset}). */
+  private readonly names = new RunNames(Infinity);
 
   /** The full names it writes: one of them left in a text is no one's of the source. */
   private readonly drawn = new Set<string>();

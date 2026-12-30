@@ -19,18 +19,35 @@ export function hiddenFromTheSourceLines(hidden: readonly string[] | undefined):
 
 /**
  * Whom the records of a dataset point at and whose name the source did not
- * give an extraction, by object: said once, with whose access gives it.
+ * give an extraction, by object: said once, with whose access gives it; and
+ * the objects whose people are more than an extraction reads.
  */
 export function peopleNotReadByAnExtractionLines(
-  people: readonly FrozenPeopleNotRead[] | undefined,
+  people: readonly FrozenPeopleNotRead[] = [],
 ): string[] {
-  if (people === undefined || people.length === 0) return [];
-  const of = people.map((each) => (each.people ? `${each.people} of ${each.object}` : each.object));
-  return [
-    `people its records point at whose name the source did not give: ${of.join(', ')}: a text of ` +
-      'the dataset may still say them. Give the user the source is read as Read access to them ' +
-      'and extract again to have them looked for in the texts',
-  ];
+  const lines: string[] = [];
+  const notGiven = people.filter(({ past }) => past === undefined);
+  if (notGiven.length > 0) {
+    const of = notGiven.map((each) =>
+      each.people ? `${each.people} of ${each.object}` : each.object,
+    );
+    lines.push(
+      `people its records point at whose name the source did not give: ${of.join(', ')}: a text ` +
+        'of the dataset may still say them. Give the user the source is read as Read access to ' +
+        'them and extract again to have them looked for in the texts',
+    );
+  }
+  const [met] = people.flatMap(({ past }) => (past === undefined ? [] : [past]));
+  if (met !== undefined) {
+    const of = people.flatMap(({ object, past }) => (past === undefined ? [] : [object]));
+    lines.push(
+      `its records point at more people than the ${met.toLocaleString('en-US')} an extraction ` +
+        `reads the names of: ${of.join(', ')}: a text of the dataset may still say the others. ` +
+        'Extract fewer of the records they are tied to at a time to have them looked for in the ' +
+        'texts',
+    );
+  }
+  return lines;
 }
 
 /**

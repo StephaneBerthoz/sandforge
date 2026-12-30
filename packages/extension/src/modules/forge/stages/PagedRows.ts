@@ -107,6 +107,20 @@ export function pagesOfStatement(
 }
 
 /**
+ * Every row of `soql`, gathered, for a statement that bounds its own rows: not
+ * held to the most rows a run reads of an object where the deps give the org's
+ * cursor. Without one, `onTruncated` says that the read stopped there.
+ */
+export function rowsOfStatement(
+  deps: PagedReadDeps,
+  orgId: string,
+  soql: string,
+  onTruncated?: () => void,
+): Promise<SourceRow[]> {
+  return everyRowOf(pagesOfStatement(deps, orgId, soql, undefined, onTruncated));
+}
+
+/**
  * `deps`, reading a statement too wide for one query URI in column groups
  * (`core/common/wideRead`): the statement as written naming its first group,
  * the others read by the ids it returned. Every read of a run goes through

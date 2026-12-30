@@ -408,12 +408,17 @@ export interface FrozenExclusionCost {
   note: string;
 }
 
-/** People the records of a dataset point at whose name the source did not give. */
+/** People the records of a dataset point at whose name it did not read. */
 export interface FrozenPeopleNotRead {
   /** The object their records are of, or the one that ties them to a record. */
   object: string;
   /** How many they are; absent where the source did not say who they are. */
   people?: number;
+  /**
+   * The most people an extraction reads, which it met: those past them are
+   * left. Absent for people the source did not give the name of.
+   */
+  past?: number;
 }
 
 /**

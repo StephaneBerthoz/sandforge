@@ -18,7 +18,10 @@
  *
  * They are read by their ids, each once, as many as a request takes, up to a
  * bound; or, for a run that writes before it has read every record, the whole
- * table of the object, when its names fit in the bound. Nothing of a name is
+ * table of the object, when its names fit in the bound. What a relation ties
+ * is read a page at a time in the order of its ids, as a table is: one account
+ * may have more contacts than a run reads of an object, and a read cut there
+ * is taken up past its last row, never taken for all of them. Nothing of a name is
  * kept here, logged or told: an object the org refuses is told with why and
  * how many people it leaves unread, and the read goes on without it.
  */
@@ -181,8 +184,12 @@ export interface PersonFields<F extends PointingField = PointingField> {
 export interface PeopleRead<F extends PointingField = PointingField> {
   /** The fields of an object, in the org the records come from. */
   describe: (objectApiName: string) => Promise<readonly F[]>;
-  /** The rows a statement answers, all of them. */
-  query: (soql: string) => Promise<readonly Row[]>;
+  /**
+   * The rows a statement answers.
+   *
+   * @param onCut - Told that the org holds more of them than were given.
+   */
+  query: (soql: string, onCut: () => void) => Promise<readonly Row[]>;
   /** How many rows a statement counts; undefined when no count answers. */
   count?: (soql: string) => Promise<number | undefined>;
   /** Whether the users are looked for: not by a run that keeps the owners by their name. */
@@ -198,8 +205,8 @@ export interface PeopleRead<F extends PointingField = PointingField> {
   take: (person: PersonFields<F>, rows: readonly Row[]) => void;
   /** How many more people are taken. */
   room: () => number;
-  /** Told that people were left unread, the bound met. */
-  leftOut: () => void;
+  /** Told that people of an object, or whom its records tie, were left unread, the bound met. */
+  leftOut: (objectApiName: string) => void;
   /**
    * Told an object the org refused, or people of it whose name it did not
    * give, how many more of them, and why.
@@ -207,6 +214,15 @@ export interface PeopleRead<F extends PointingField = PointingField> {
   refused: (objectApiName: string, err: unknown, people: number) => void;
   /** Whether the run was cancelled. */
   stopped: () => boolean;
+}
+
+/** Rows read a page at a time, for the people they are or name. */
+interface PagesOfPeople {
+  objectApiName: string;
+  columns: readonly string[];
+  take: (page: readonly Row[]) => void;
+  /** Whether no more of them are held. */
+  full?: () => boolean;
 }
 
 /** The first or the last name of an object's people is hidden from the user, as a refusal says it. */
@@ -493,24 +509,68 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     }
     // Of people whose names the user does not see, how many they are.
     const columns = person ? (person.hidden ? ['Id'] : columnsOf(person)) : ['Id', ...at];
-    const from = `SELECT ${columns.join(', ')} FROM ${assertSoqlIdentifier(objectApiName)}`;
+    const read: PagesOfPeople = {
+      objectApiName,
+      columns,
+      take: (page) => {
+        if (person && !person.hidden) this.give(person, this.unknownOf(page));
+        else this.collect(page, person ? ['Id'] : at, wanted);
+      },
+      // Someone more than would be taken is held already: the others would be for nothing.
+      full: () => {
+        let held = 0;
+        for (const ids of wanted.values()) held += ids.size;
+        return held > Math.min(this.org.room(), this.most - this.asked);
+      },
+    };
     for (const list of idLists(parents)) {
-      if (this.org.stopped() || this.isFull()) return;
+      const end = await this.inPages(read, [`${by} IN (${list})`]);
+      if (end === 'read') continue;
+      if (end === 'stopped') return;
+      this.refusals.set(objectApiName, end.refused);
+      if (mayBeAbsent && hasNoSuchObject(end.refused)) return;
+      this.org.refused(objectApiName, end.refused, 0);
+      this.missing(parents);
+      return;
+    }
+  }
+
+  /**
+   * Read rows a page at a time, in the order of their ids: a page as full as
+   * one is, or cut short before its end, is followed by the rows past its last.
+   */
+  private async inPages(
+    { objectApiName, columns, take, full }: PagesOfPeople,
+    where: readonly string[],
+  ): Promise<'read' | 'stopped' | { refused: unknown }> {
+    const from = `SELECT ${columns.join(', ')} FROM ${assertSoqlIdentifier(objectApiName)}`;
+    let after: string | undefined;
+    for (;;) {
+      if (this.org.stopped() || this.isFull(objectApiName, full)) return 'stopped';
+      const past = [...where, ...(after ? [`Id > '${after}'`] : [])].join(' AND ');
+      const soql = `${from}${past ? ` WHERE ${past}` : ''} ORDER BY Id LIMIT ${PEOPLE_PER_PAGE}`;
       this.org.before?.(objectApiName);
+      let cut = false;
+      let page: readonly Row[];
       try {
-        const read = await askedAgain(
-          () => this.org.query(`${from} WHERE ${by} IN (${list})`),
-          this.org.stopped,
-        );
-        if (person && !person.hidden) this.give(person, this.unknownOf(read));
-        else this.collect(read, person ? ['Id'] : at, wanted);
+        page = await askedAgain(() => {
+          cut = false;
+          return this.org.query(soql, () => {
+            cut = true;
+          });
+        }, this.org.stopped);
       } catch (err: unknown) {
-        this.refusals.set(objectApiName, err);
-        if (mayBeAbsent && hasNoSuchObject(err)) return;
-        this.org.refused(objectApiName, err, 0);
-        this.missing(parents);
-        return;
+        return { refused: err };
       }
+      take(page);
+      if (!cut && page.length < PEOPLE_PER_PAGE) return 'read';
+      const last = page.at(-1)?.['Id'];
+      if (!isRecordId(last)) {
+        // Cut before its first row: nothing to take the read up from.
+        this.org.leftOut(objectApiName);
+        return 'stopped';
+      }
+      after = last;
     }
   }
 
@@ -542,9 +602,9 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
   }
 
   /** Whether no more people are taken: said once met. */
-  private isFull(): boolean {
-    if (this.org.room() > 0 && this.asked < this.most) return false;
-    this.org.leftOut();
+  private isFull(objectApiName: string, full?: () => boolean): boolean {
+    if (this.org.room() > 0 && this.asked < this.most && full?.() !== true) return false;
+    this.org.leftOut(objectApiName);
     return true;
   }
 
@@ -580,13 +640,14 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     }
     const from = `SELECT ${columnsOf(person).join(', ')} FROM ${objectApiName}`;
     for (let at = 0; at < ids.length; at += RECORDS_PER_CALL) {
-      if (this.org.stopped() || this.isFull()) return;
+      if (this.org.stopped() || this.isFull(objectApiName)) return;
       const asked = ids.slice(at, at + RECORDS_PER_CALL);
       this.org.before?.(objectApiName);
       let read: readonly Row[];
       try {
         read = await askedAgain(
-          () => this.org.query(`${from} WHERE Id IN (${idLists(asked)[0]})`),
+          // As many as the smallest page an org gives: none is cut.
+          () => this.org.query(`${from} WHERE Id IN (${idLists(asked)[0]})`, () => undefined),
           this.org.stopped,
         );
       } catch (err: unknown) {
@@ -688,33 +749,25 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     // Refused, or hidden from the user: told as someone is pointed at.
     if (!table || !person) return;
     if (table.people === undefined) {
-      this.org.leftOut();
+      this.org.leftOut(objectApiName);
       return;
     }
     const people = whereTheyArePeople(objectApiName);
-    let after: string | undefined;
-    for (;;) {
-      if (this.org.stopped() || this.isFull()) return;
-      const where = [
-        ...(people ? [people.replace(' WHERE ', '')] : []),
-        ...(after ? [`Id > '${after}'`] : []),
-      ].join(' AND ');
-      const soql =
-        `SELECT ${columnsOf(person).join(', ')} FROM ${objectApiName}` +
-        `${where ? ` WHERE ${where}` : ''} ORDER BY Id LIMIT ${PEOPLE_PER_PAGE}`;
-      this.org.before?.(objectApiName);
-      let read: readonly Row[];
-      try {
-        read = await askedAgain(() => this.org.query(soql), this.org.stopped);
-      } catch (err: unknown) {
-        this.refusals.set(objectApiName, err);
-        this.org.refused(objectApiName, err, 0);
-        return;
-      }
-      if (this.give(person, this.unknownOf(read))) this.beyond = true;
-      const last = read[read.length - 1]?.['Id'];
-      if (read.length < PEOPLE_PER_PAGE || !isRecordId(last)) break;
-      after = last;
+    const end = await this.inPages(
+      {
+        objectApiName,
+        columns: columnsOf(person),
+        take: (page) => {
+          if (this.give(person, this.unknownOf(page))) this.beyond = true;
+        },
+      },
+      people ? [people.replace(' WHERE ', '')] : [],
+    );
+    if (end === 'stopped') return;
+    if (end !== 'read') {
+      this.refusals.set(objectApiName, end.refused);
+      this.org.refused(objectApiName, end.refused, 0);
+      return;
     }
     this.tables.add(objectApiName);
   }

@@ -78,6 +78,7 @@ function sourceOf(rows: Record<string, Row[]>, refuses: readonly string[] = []) 
     ],
     Contact: names,
     User: names,
+    Account: [{ name: 'Id' }, { name: 'Description' }],
   };
   const source: PeopleSource = {
     describe: async (name) => described[name] ?? [],
@@ -88,7 +89,11 @@ function sourceOf(rows: Record<string, Row[]>, refuses: readonly string[] = []) 
         throw Object.assign(new Error('refused'), { errorCode: 'INSUFFICIENT_ACCESS' });
       }
       const [, name, list] = /(\w+) IN \(([^)]*)\)/.exec(soql) ?? [];
-      return (rows[from] ?? []).filter((row) => list.includes(`'${String(row[name])}'`));
+      const [, after = ''] = /Id > '(\w+)'/.exec(soql) ?? [];
+      const [, most = Infinity] = /LIMIT (\d+)$/.exec(soql) ?? [];
+      return (rows[from] ?? [])
+        .filter((row) => list.includes(`'${String(row[name])}'`) && String(row['Id']) > after)
+        .slice(0, Number(most));
     },
     stopped: () => false,
   };
@@ -125,6 +130,29 @@ describe('peopleOfADataset', () => {
       'Contact',
       'Contact',
     ]);
+  });
+
+  it('reads no more people than it keeps the names of, and says so', async () => {
+    const account = idOf('001', 1);
+    const contacts = Array.from({ length: 2_500 }, (_, n) => ({
+      ...ASTRID_ROW,
+      Id: idOf('003', n + 1),
+      AccountId: account,
+    }));
+    const { source, soqls } = sourceOf({ Contact: contacts, AccountContactRelation: [] });
+    const dataset = datasetOf({ Account: [{ Id: account, Description: 'a text' }] });
+    const rules = rulesOf({ 'Account.Description': { generator: 'redact' } });
+
+    const people = await peopleOfADataset(dataset, rules, source, 2_000);
+
+    expect(people.named.map(({ rows }) => rows.length)).toEqual([2_000]);
+    // Whom the relations would have named is not known either.
+    expect(people.notRead).toEqual([
+      { object: 'Contact', past: 2_000 },
+      { object: 'AccountContactRelation', past: 2_000 },
+    ]);
+    expect(soqls.filter((soql) => / FROM Contact /.test(soql))).toHaveLength(1);
+    expect((await peopleOfADataset(dataset, rules, source)).notRead).toEqual([]);
   });
 
   it('asks nothing where no record holds a text the rules redact', async () => {

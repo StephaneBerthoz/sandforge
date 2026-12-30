@@ -17,6 +17,7 @@ import type {
   ForgeWriteBoundary,
 } from './ForgeExecutor.js';
 import { anonymizedOfRun, verifyCloneMasking, type CloneOrg } from './forgeMaskingVerify.js';
+import { queryAllPages, type QueryPage } from './queryAllPages.js';
 import { finishedRunStatus } from './runResult.js';
 
 vi.mock('../../logger.js', () => ({
@@ -228,6 +229,7 @@ async function clone(
     graphReadIn = mode,
     leftOut = [],
     countsRequests = false,
+    readsAtOnce,
   }: {
     refuse?: (soql: string) => boolean;
     /** Whether the connection drops on a statement. */
@@ -245,6 +247,12 @@ async function clone(
     leftOut?: readonly string[];
     /** Whether the deps say how many requests they sent. */
     countsRequests?: boolean;
+    /**
+     * The most rows a read that holds its rows gives, as
+     * `--max-records-per-object` sets it, and whether the deps read a
+     * statement no other way.
+     */
+    readsAtOnce?: { most: number; alone: boolean };
   } = {},
 ): Promise<Ran> {
   const target = new Map<string, Map<string, Row>>();
@@ -271,15 +279,33 @@ async function clone(
       if (!source[object]) throw noSuchObject('NOT_FOUND', object);
       return source[object].fields;
     },
-    queryRecords: async (org, soql) => (org === 'src' ? read(soql) : []),
-    queryPages: (org, soql) =>
-      (async function* pages(): AsyncGenerator<Row[]> {
-        const rows = org === 'src' ? read(soql) : [];
-        for (let at = 0; at < Math.max(1, rows.length); at += rowsPerPage) {
-          onPage?.(soql);
-          yield rows.slice(at, at + rowsPerPage);
-        }
-      })(),
+    queryRecords: async (org, soql, onTruncated) => {
+      const rows = org === 'src' ? read(soql) : [];
+      const page = (at: number): QueryPage<Row> => ({
+        records: rows.slice(at, at + 200),
+        done: at + 200 >= rows.length,
+        nextRecordsUrl: String(at + 200),
+      });
+      const { records, truncated } = await queryAllPages<Row>(
+        { query: async () => page(0), queryMore: async (next) => page(Number(next)) },
+        soql,
+        readsAtOnce?.most,
+      );
+      if (truncated) onTruncated?.();
+      return records;
+    },
+    ...(readsAtOnce?.alone
+      ? {}
+      : {
+          queryPages: (org, soql) =>
+            (async function* pages(): AsyncGenerator<Row[]> {
+              const rows = org === 'src' ? read(soql) : [];
+              for (let at = 0; at < Math.max(1, rows.length); at += rowsPerPage) {
+                onPage?.(soql);
+                yield rows.slice(at, at + rowsPerPage);
+              }
+            })(),
+        }),
     countRecords: async (_org, soql) => {
       const statement = parseSoql(soql.replace('COUNT()', 'Id'));
       return selectFrom(source[statement.object]?.rows ?? [], statement).length;
@@ -1521,11 +1547,46 @@ describe('a clone in the mode everything, the people its records point at', () =
     // among them, and the case's lookup asks for no one more.
     expect(asked).toEqual([
       'SELECT Id, FirstName, LastName, AccountId FROM Contact ' +
-        `WHERE AccountId IN (${accounts})`,
-      `SELECT Id, ContactId FROM AccountContactRelation WHERE AccountId IN (${accounts})`,
+        `WHERE AccountId IN (${accounts}) ORDER BY Id LIMIT 2000`,
+      'SELECT Id, ContactId FROM AccountContactRelation ' +
+        `WHERE AccountId IN (${accounts}) ORDER BY Id LIMIT 2000`,
       `SELECT Id, FirstName, LastName FROM Lead WHERE Id IN ('${LEO}')`,
     ]);
   });
+
+  it.each<[string, ExecuteOptions, boolean]>([
+    ['by its ids', { beforeWrite: async () => undefined }, false],
+    ['by its ids, from deps with no cursor', { beforeWrite: async () => undefined }, true],
+    ['in its whole table', { stream: { pageSize: 200 } }, false],
+    ['in its whole table, from deps with no cursor', { stream: { pageSize: 200 } }, true],
+  ])(
+    'reads every contact of an account of more than the run reads of an object, %s',
+    async (_way, how, alone) => {
+      const source = pointing();
+      const some = Array.from({ length: 1_501 }, (_, n) => ({
+        Id: id('003', 100 + n),
+        FirstName: 'Remy',
+        LastName: `Fernford${String.fromCharCode(97 + (n % 26))}`,
+        AccountId: ATLAS,
+        Description: null,
+      }));
+      Object.assign(some.at(-1)!, { FirstName: 'Astrid', LastName: 'Ozanne' });
+      source.Contact.rows.push(...some);
+      source.Account.rows[2]['Description'] = 'Suivi par Astrid Ozanne.';
+      const { copies, summary } = await clone('everything', how, {
+        source,
+        leftOut: LEFT_OUT,
+        rowsPerPage: 200,
+        readsAtOnce: { most: 1_000, alone },
+      });
+
+      expect(copies.get(ATLAS)!['Description']).toMatch(
+        /^Suivi par (?!Astrid)\S+ (?!Ozanne)\S+\.$/,
+      );
+      expect(summary.namesInTexts?.past).toBeUndefined();
+      expect(finishedRunStatus(summary)).toBe('success');
+    },
+  );
 
   it('changes nothing in the mode standard, and asks nothing of them', async () => {
     const { copies, timeline, summary } = await clone(

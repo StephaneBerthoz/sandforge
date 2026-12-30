@@ -263,8 +263,8 @@ export interface NamesRead {
     most: number,
     afterId?: string,
   ) => AsyncIterable<SourceRow[]>;
-  /** The rows of the source a statement answers. */
-  query: (soql: string) => Promise<SourceRow[]>;
+  /** The rows of the source a statement answers; `onCut` is told that it holds more of them. */
+  query: (soql: string, onCut?: () => void) => Promise<SourceRow[]>;
   /** What the ids of the object's records begin with, where it is known. */
   prefixOf: (objectApiName: string) => Promise<string | null | undefined>;
   /**

@@ -120,7 +120,8 @@ describe('whom the lookups of records point at', () => {
     ]);
 
     expect(asked).toEqual([
-      `SELECT Id, ContactId FROM CaseContactRole WHERE CasesId IN ('${id('500', 1)}')`,
+      `SELECT Id, ContactId FROM CaseContactRole WHERE CasesId IN ('${id('500', 1)}') ` +
+        'ORDER BY Id LIMIT 2000',
     ]);
   });
 
@@ -349,6 +350,78 @@ describe('people whose name cannot be read', () => {
 
     expect(taken).toHaveLength(200);
     expect(left).toHaveBeenCalled();
+  });
+
+  describe('of an account of more contacts than a read gives', () => {
+    const CONTACTS = Array.from({ length: 2_500 }, (_, n) =>
+      contact(n + 1, { AccountId: id('001', 1) }),
+    );
+    const ACCOUNT = [{ Id: id('001', 1) }];
+    const RELATED = { Contact: CONTACTS, AccountContactRelation: [] };
+
+    /** An org whose reads stop at `most` rows, and say so. */
+    const cutAt = (most: number): Pick<PeopleRead, 'query'> => ({
+      query: async (soql, onCut) => {
+        const statement = parseSoql(soql);
+        const rows = selectFrom(RELATED[statement.object as keyof typeof RELATED], statement);
+        if (rows.length > most) onCut();
+        return rows.slice(0, most);
+      },
+    });
+
+    it('reads them all, a page at a time in the order of their ids', async () => {
+      const { people, taken, asked, left } = org(RELATED, { room: () => 10_000 });
+      await people.readFor('Account', [], ACCOUNT);
+
+      expect(taken).toHaveLength(2_500);
+      const where = `WHERE AccountId IN ('${id('001', 1)}')`;
+      expect(asked.filter((soql) => soql.includes('FROM Contact '))).toEqual([
+        expect.stringContaining(`${where} ORDER BY Id LIMIT 2000`),
+        expect.stringContaining(`${where} AND Id > '${id('003', 2_000)}' ORDER BY Id LIMIT 2000`),
+      ]);
+      expect(left).not.toHaveBeenCalled();
+    });
+
+    it('goes on from the last row of a read cut short, and takes no table cut so for whole', async () => {
+      const { people, taken, told } = org(RELATED, { ...cutAt(1_000), room: () => 10_000 });
+      await people.readFor('Account', [], ACCOUNT);
+      expect(taken).toHaveLength(2_500);
+
+      const whole = org(RELATED, { ...cutAt(1_000), room: () => 10_000 });
+      await whole.people.readWhole('Contact');
+      expect(whole.taken).toHaveLength(2_500);
+      expect([...told, ...whole.told]).toEqual([]);
+    });
+
+    it('stops once no more names are kept, and says so', async () => {
+      const kept: Row[] = [];
+      const { people, asked, left } = org(RELATED, {
+        room: () => 2_000 - kept.length,
+        take: (_person, rows) => kept.push(...rows),
+      });
+      await people.readFor('Account', [], ACCOUNT);
+
+      expect(kept).toHaveLength(2_000);
+      expect(asked.filter((soql) => soql.includes('FROM Contact '))).toHaveLength(1);
+      expect(left).toHaveBeenCalled();
+    });
+
+    it('reads no more of whom a relation names than would be asked for', async () => {
+      const relations = CONTACTS.map(({ Id }, n) => ({
+        Id: id('07k', n + 1),
+        AccountId: id('001', 1),
+        ContactId: Id,
+      }));
+      const { people, asked, left } = org(
+        { Contact: [], AccountContactRelation: relations },
+        { room: () => 300 },
+      );
+      await people.readFor('Account', [], ACCOUNT);
+
+      const of = (object: string) => asked.filter((soql) => soql.includes(` FROM ${object} `));
+      expect(of('AccountContactRelation')).toHaveLength(1);
+      expect(left).toHaveBeenCalled();
+    });
   });
 
   it('lets through what stops the run before a request goes', async () => {

@@ -235,9 +235,9 @@ async function namesThere(
         requests += 1;
         return read.describe(name);
       },
-      query: (soql) => {
+      query: (soql, onCut) => {
         requests += 1;
-        return read.query(soql);
+        return read.query(soql, onCut);
       },
       users: read.users,
       take: ({ objectApiName, selected }, rows) => {

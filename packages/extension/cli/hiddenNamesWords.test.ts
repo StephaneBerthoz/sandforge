@@ -34,6 +34,20 @@ describe('the names of people hidden from a run', () => {
     expect(peopleNotReadByAnExtractionLines(undefined)).toEqual([]);
   });
 
+  it('are said by an extraction whose records point at more people than it reads', () => {
+    const [given, past, ...rest] = peopleNotReadByAnExtractionLines([
+      { object: 'User', people: 1 },
+      { object: 'Contact', past: 200_000 },
+    ]);
+    expect(given).toContain('the source did not give: 1 of User: a text');
+    expect(past).toBe(
+      'its records point at more people than the 200,000 an extraction reads the names of: ' +
+        'Contact: a text of the dataset may still say the others. Extract fewer of the records ' +
+        'they are tied to at a time to have them looked for in the texts',
+    );
+    expect(rest).toEqual([]);
+  });
+
   it('are told apart by a replay: those its checkpoint lacks, those the other org hides', () => {
     const [held, shown, ...rest] = hiddenFromAReplayLines(
       { checkpoint: ['Contact.FirstName'], target: ['Lead.LastName'] },
@@ -65,7 +79,6 @@ describe('the names of people hidden from a run', () => {
     expect(peopleNotReadByAReplayLines([], 'DEV2')).toEqual([]);
     expect(peopleNotReadByAReplayLines(undefined, 'DEV2')).toEqual([]);
   });
-});
 
   it('are said by a replay that read them in the other org alone, which may hold another name', () => {
     expect(
@@ -85,3 +98,4 @@ describe('the names of people hidden from a run', () => {
     expect(peopleNamedByTheTargetLines([], 'DEV2')).toEqual([]);
     expect(peopleNamedByTheTargetLines(undefined, 'DEV2')).toEqual([]);
   });
+});

@@ -173,7 +173,12 @@ import {
   syncedQuoteWriteEdges,
   type QuoteLineToPair,
 } from './stages/SyncedQuoteLines.js';
-import { inPagesOf, pagesOfStatement, readingInColumnGroups } from './stages/PagedRows.js';
+import {
+  inPagesOf,
+  pagesOfStatement,
+  readingInColumnGroups,
+  rowsOfStatement,
+} from './stages/PagedRows.js';
 import { explainRefusedUnread, fitToTheRecordsHeld, sayHeldUnread } from './stages/UpsertedOver.js';
 import { SimulatedSecondPass, type JudgesTheSecondPass } from './stages/SimulatedSecondPass.js';
 import { simulatedWrites } from './stages/SimulatedWrites.js';
@@ -5685,7 +5690,7 @@ export class ForgeExecutor {
               sourceOrgId,
               namesStatement(name, select, this.filterOf(state, name), most, afterId),
             ),
-      query: (soql) => this.deps.queryRecords(sourceOrgId, soql),
+      query: (soql, onCut) => rowsOfStatement(this.deps, sourceOrgId, soql, onCut),
       prefixOf: async (name) => (await this.objectInfoOf(sourceOrgId, name))?.keyPrefix,
       ...(config.writtenBefore.size > 0
         ? {

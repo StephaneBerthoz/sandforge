@@ -767,7 +767,7 @@ describe('the people a record an earlier run wrote points at', () => {
 
     expect(asked).toEqual([
       `SELECT Id, ContactId FROM Case WHERE Id IN ('${CASE}')`,
-      `SELECT Id, ContactId FROM CaseContactRole WHERE CasesId IN ('${CASE}')`,
+      `SELECT Id, ContactId FROM CaseContactRole WHERE CasesId IN ('${CASE}') ORDER BY Id LIMIT 2000`,
       `SELECT Id, FirstName, LastName FROM Contact WHERE Id IN ('${MARIE.Id}')`,
     ]);
     expect(found(names, COMMENT.CommentBody)).toEqual([

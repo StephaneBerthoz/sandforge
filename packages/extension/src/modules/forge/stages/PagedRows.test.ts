@@ -3,6 +3,7 @@ import {
   inPagesOf,
   pagesOfStatement,
   readingInColumnGroups,
+  rowsOfStatement,
   type PagedReadDeps,
   type SourceRow,
 } from './PagedRows.js';
@@ -62,6 +63,27 @@ describe('the pages of a read', () => {
     expect(pages.map((page) => page.length)).toEqual([2, 2, 2]);
     expect(queryPages).toHaveBeenCalledWith('src', 'SELECT Id FROM Account');
     expect(queryRecords).not.toHaveBeenCalled();
+  });
+
+  it('gathers every row of a statement through the cursor, past what a read at once is held to', async () => {
+    const cut = vi.fn();
+    const queryRecords = vi.fn(async (_org: string, _soql: string, onTruncated?: () => void) => {
+      onTruncated?.();
+      return rows(4);
+    });
+    const queryPages = vi.fn(() => from([rows(4), rows(4, 4)]));
+
+    expect(
+      await rowsOfStatement({ queryPages, queryRecords }, 'src', 'SELECT Id FROM Contact', cut),
+    ).toEqual(rows(8));
+    expect(queryRecords).not.toHaveBeenCalled();
+    expect(cut).not.toHaveBeenCalled();
+
+    // Without a cursor, a read cut short says so.
+    expect(await rowsOfStatement({ queryRecords }, 'src', 'SELECT Id FROM Contact', cut)).toEqual(
+      rows(4),
+    );
+    expect(cut).toHaveBeenCalledTimes(1);
   });
 
   it('reads the statement whole and cuts it when the deps give no cursor, saying a bound stopped it', async () => {
