@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +10,9 @@ import {
   SALES,
   emptySalesSpecs,
 } from '../../../test/memoryEmptyOrg.js';
+import { storageWrittenDirOf } from '../../forge/storageWritten.js';
 import { callsOutIn } from '../../sync/callsOut.js';
+import { JOBS_SETTLED_FOLDER } from '../../sync/settledJobs.js';
 import { runEmptyAct, previewEmptyAct, undoEmptyAct, type EmptyActContext } from './emptyAct.js';
 import { EmptyJournalStore } from './emptyJournal.js';
 
@@ -182,6 +184,50 @@ describe('the undo of an emptying whose delete got no answer', () => {
 
     clock += 10 * 60_000;
     const undone = await undoEmptyAct(processOf(org), { runId, accord: {} });
+
+    expect(undone.ran && undone.result.status).toBe('success');
+    expect(org.live('Contact')).toEqual(CONTACTS);
+  });
+
+  it('names the job the org would not let be read, and goes at the word that it has ended', async () => {
+    const JOB = '750000000000001AAA';
+    const org = contactsOrg();
+    const runId = await killedDuringItsDelete(org);
+    const journal = await new EmptyJournalStore(root).open(EMPTY_ORG_ID, runId);
+    await journal.call('Contact', { job: JOB });
+    await org.memory.destroy('Contact', CONTACTS);
+    const ingestJobs = {
+      bulk2: {
+        job: () => ({
+          check: () => Promise.reject(new Error('INSUFFICIENT_ACCESS: not your job')),
+        }),
+      },
+    } as unknown as NonNullable<EmptyActContext['org']['ingestJobs']>;
+    Object.assign(org, { ingestJobs });
+    // Priced to have ended long ago, but the org will not say so.
+    clock += 24 * 60 * 60_000;
+
+    const waits = await undoEmptyAct(processOf(org), { runId, accord: {} });
+
+    expect(waits).toEqual({
+      ran: false,
+      refusal: {
+        code: 'RUN_WRITING',
+        message: expect.stringContaining(JOB),
+        unreadJobs: [JOB],
+      },
+    });
+    expect(org.live('Contact')).toEqual([]);
+
+    const undone = await undoEmptyAct(processOf(org), {
+      runId,
+      accord: {},
+      acceptUnreadJobs: [JOB],
+    });
+    rmSync(join(dirname(storageWrittenDirOf()), JOBS_SETTLED_FOLDER), {
+      recursive: true,
+      force: true,
+    });
 
     expect(undone.ran && undone.result.status).toBe('success');
     expect(org.live('Contact')).toEqual(CONTACTS);

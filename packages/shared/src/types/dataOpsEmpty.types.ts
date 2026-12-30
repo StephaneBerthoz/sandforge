@@ -347,6 +347,12 @@ export interface DataOpsEmptyRefusal {
   message: string;
   /** Of a refusal that waiting ends, when the same act may go. */
   retryAt?: ISODateString;
+  /**
+   * The Bulk API jobs it waits for that the org would not let be read: asked
+   * again with them (`acceptUnreadJobs`), the undo takes a person's word that
+   * they have ended.
+   */
+  unreadJobs?: string[];
 }
 
 /** How an emptying or its undo ended, once it ran. */

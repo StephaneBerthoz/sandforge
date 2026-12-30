@@ -1,6 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import {
@@ -37,7 +45,10 @@ import { AuditTrailStore } from '../src/modules/audit/auditTrail.js';
 import { organizationKey } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 import { STAGING_FILE, keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
+import { JOURNAL_FILE } from '../src/modules/dataops/empty/emptyJournal.js';
 import { ASSIGN_RIGHT_SOQL, NO_ASSIGN_RIGHT } from '../src/modules/forge/AutomationMuteLease.js';
+import { storageWrittenDirOf } from '../src/modules/forge/storageWritten.js';
+import { JOBS_SETTLED_FOLDER } from '../src/modules/sync/settledJobs.js';
 import {
   EMPTY_ORG_ID,
   MemoryEmptyOrg,
@@ -1653,6 +1664,68 @@ describe('sandforge-empty: a stop, its resume and its undo', () => {
     expect(JSON.parse(undone.stdout)).toMatchObject({
       refused: { code: 'RUN_WRITING', retryAt: expect.stringMatching(/^\d{4}-/) },
     });
+  });
+
+  it('names with --undo the flag that settles a job the org would not let be read, and goes with it', async () => {
+    const JOB = '750000000000001AAA';
+    const h = harness();
+    const broken = vi.spyOn(h.org, 'destroy').mockRejectedValue(new Error('socket hang up'));
+    const ran = await h.run('--target', 'DEV', '--objects', 'Contact', '--yes', '--json');
+    broken.mockRestore();
+    const { result } = JSON.parse(ran.stdout) as { result: DataOpsEmptyRunResult };
+    // The journal of a run killed once its delete was a job, an hour ago.
+    const [orgKey] = readdirSync(h.journalRoot);
+    const file = join(h.journalRoot, orgKey ?? '', result.runId, JOURNAL_FILE);
+    const anHourAgo = new Date(Date.now() - 3_600_000).toISOString();
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8')
+        .replaceAll(/^.*"call":\{"settled":true\}.*\n/gm, '')
+        .replaceAll('"broke":true', `"job":"${JOB}"`)
+        .replaceAll(/"call":\{"at":"[^"]*"/g, `"call":{"at":"${anHourAgo}"`),
+    );
+    await h.org.memory.destroy('Contact', [SALES.contact1, SALES.contact2, SALES.contactAlone]);
+    const check = (): Promise<never> =>
+      Promise.reject(new Error('INSUFFICIENT_ACCESS: not your job'));
+    Object.assign(h.org, { ingestJobs: { bulk2: { job: () => ({ check }) } } });
+    const undo = ['--target', 'DEV', '--undo', result.runId, '--yes', '--json'];
+
+    const waits = await h.run(...undo);
+
+    expect(waits.code).toBe(1);
+    expect(waits.stderr).toContain(`--accept-unread-job ${JOB} says so to every command`);
+    expect(JSON.parse(waits.stdout)).toMatchObject({
+      refused: { code: 'RUN_WRITING', unreadJobs: [JOB] },
+    });
+
+    const undone = await h.run(...undo, '--accept-unread-job', JOB);
+    rmSync(join(dirname(storageWrittenDirOf()), JOBS_SETTLED_FOLDER), {
+      recursive: true,
+      force: true,
+    });
+
+    expect(undone.code).toBe(0);
+    expect(h.org.live('Contact')).toHaveLength(3);
+  });
+
+  it.each([
+    [['--resume', 'em-20261112-100000-ab12', '--yes']],
+    [['--undo', 'em-20261112-100000-ab12', '--dry-run']],
+    [['--objects', 'Contact', '--yes']],
+  ])('refuses --accept-unread-job, exit 2, beside %j', async (line) => {
+    const h = harness();
+    const { code, stderr } = await h.run(
+      '--target',
+      'DEV',
+      ...line,
+      '--accept-unread-job',
+      '750000000000001AAA',
+    );
+    expect([code, stderr]).toEqual([
+      2,
+      expect.stringContaining('--accept-unread-job goes with --undo <run> --yes'),
+    ]);
+    expect(h.sent).toEqual([]);
   });
 
   it('names with --undo what its preview said no undo would bring back, once the run went through', async () => {

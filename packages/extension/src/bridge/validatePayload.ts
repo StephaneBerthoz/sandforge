@@ -1529,6 +1529,7 @@ export const dataOpsEmptyCancelPayloadSchema = z.object({ operationId: opaqueIdS
 export const dataOpsEmptyUndoPayloadSchema = z.object({
   orgId: orgIdSchema,
   runId: z.string().regex(/^em-\d{8}-\d{6}-[a-z0-9]{4}$/),
+  acceptUnreadJobs: acceptUnreadJobsSchema.optional(),
   ...dataOpsWriteAccordShape,
   ...dataOpsAskedFromShape,
 });

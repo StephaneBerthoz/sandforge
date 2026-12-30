@@ -1,7 +1,7 @@
 /**
- * The Bulk API jobs a removal waits for where the org cannot be asked about
- * them — a job someone else sent, or one every read of fails —: the line that
- * names what settles them, and the settling.
+ * The Bulk API jobs a removal, or the undo of an emptying, waits for where
+ * the org cannot be asked about them — a job someone else sent, or one every
+ * read of fails —: the line that names what settles them, and the settling.
  *
  * Such a job held what the run deleted or wrote over for the seven days the
  * org keeps it: the removal named the job and no way past it, though a person
@@ -20,14 +20,13 @@ import type { SyncRunKept } from '../../src/modules/sync/SyncRunCreations.js';
 import { ownJobsOpen } from '../../src/modules/sync/unansweredCalls.js';
 import { ownOptionWords } from '../relayWords.js';
 
-/** What settles the jobs a removal waits for, said on a line of its own; none when it waits for none. */
-export function unreadJobsLines({
-  unreadJobs = [],
-}: {
-  readonly unreadJobs?: readonly string[];
-}): string[] {
+/** What settles the jobs `act` waits for, said on a line of its own; none when it waits for none. */
+export function unreadJobsLines(
+  { unreadJobs = [] }: { readonly unreadJobs?: readonly string[] },
+  act: 'removal' | 'undo' = 'removal',
+): string[] {
   if (unreadJobs.length === 0) return [];
-  const flags = ownOptionWords(ACCEPT_UNREAD_JOB, 'removal').replace(ACCEPT_UNREAD_JOB, () =>
+  const flags = ownOptionWords(ACCEPT_UNREAD_JOB, act).replace(ACCEPT_UNREAD_JOB, () =>
     unreadJobFlags(unreadJobs),
   );
   return [endedJobsWords(unreadJobs, flags)];

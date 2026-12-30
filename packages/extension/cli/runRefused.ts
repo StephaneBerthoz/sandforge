@@ -15,6 +15,8 @@ export interface RunRefusal {
   message: string;
   /** When the same line may go, by this machine's clock: of a refusal that waiting alone ends. */
   retryAt?: string;
+  /** The Bulk API jobs it waits for that the org would not let be read: `--accept-unread-job` settles them. */
+  unreadJobs?: string[];
 }
 
 /**

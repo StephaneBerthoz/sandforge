@@ -72,6 +72,7 @@ import { muteLeaseRequests, muteLines } from '../../forge/AutomationMuteLease.js
 import type { ApiBudget } from '../../forge/ForgeRunGate.js';
 import { CLOCK_LEEWAY_MS } from '../../forge/ForgeRunRemoval.js';
 import { notedCalls } from '../../sync/sessionCallsOut.js';
+import { settleUnreadJobs } from '../../sync/settledJobs.js';
 import { orgAheadOf } from '../../sync/SyncRunRestore.js';
 import type { BeforeRunAsk, BeforeRunCheckpoints } from '../../checkpoint/beforeRunCheckpoint.js';
 import {
@@ -265,6 +266,8 @@ export type EmptyRunAnswer =
 export interface EmptyUndoAsk {
   runId: string;
   accord: DataOpsWriteAccord;
+  /** The jobs a refused undo named (`unreadJobs`), which a person says have ended. */
+  acceptUnreadJobs?: readonly string[];
 }
 
 /** What an undo answers. */
@@ -1465,6 +1468,7 @@ export async function undoEmptyAct(
   try {
     // Under the lock, nothing else runs the emptying: a job it left open is
     // one no process will close, and is ended as it is read.
+    if (org.ingestJobs) await settleUnreadJobs(ask.acceptUnreadJobs, org.ingestJobs);
     const underway = await callsUnderway(journal, org, now);
     if (underway) return { ran: false, refusal: underway };
     const holding = await holdDataOpsMute(

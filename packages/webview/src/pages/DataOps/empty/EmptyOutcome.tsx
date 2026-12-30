@@ -15,6 +15,7 @@ import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { MutedAutomationResult } from '../../../components/ui/MutedAutomationResult';
 import { ProgressAnnouncer, ProgressBar } from '../../../components/ui/ProgressBar';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
+import { UnreadJobsEnded } from '../../../components/ui/UnreadJobsEnded';
 import { formatNumber } from '../../../utils/formatters';
 import { holdsRecords } from './emptyFacts';
 import { countWords, UNDO_LOST_KEYS } from './EmptyPreview';
@@ -46,6 +47,8 @@ export interface EmptyActState {
   requestId: string | null;
   error: string | null;
   errorCode: string | null;
+  /** What its refusal came with beside its message: the jobs an undo waits for (`unreadJobs`). */
+  errorPayload?: Record<string, unknown> | null;
 }
 
 /** Props for {@link EmptyOutcome}. */
@@ -63,6 +66,8 @@ export interface EmptyOutcomeProps {
   onStop: () => void;
   /** Open the confirmation of the undo of `runId`. */
   onUndo: (runId: string) => void;
+  /** Ask the undo again, the jobs it was refused for said to have ended. */
+  onJobsEnded?: (jobs: string[]) => void;
   /** Read the org afresh for another emptying; absent when no preview was asked here. */
   onPreviewAgain?: () => void;
   onDone: () => void;
@@ -88,6 +93,7 @@ export const EmptyOutcome: React.FC<EmptyOutcomeProps> = ({
   stopRequested,
   onStop,
   onUndo,
+  onJobsEnded,
   onPreviewAgain,
   onDone,
 }) => {
@@ -178,11 +184,21 @@ export const EmptyOutcome: React.FC<EmptyOutcomeProps> = ({
     );
   } else {
     body = (
-      <ErrorBanner
-        message={state.error ?? ''}
-        code={state.errorCode}
-        data-testid="empty-outcome-error"
-      />
+      <>
+        <ErrorBanner
+          message={state.error ?? ''}
+          code={state.errorCode}
+          data-testid="empty-outcome-error"
+        />
+        {kind === 'undo' && onJobsEnded && (
+          <UnreadJobsEnded
+            jobs={state.errorPayload?.unreadJobs}
+            orgName={orgName}
+            act="undo"
+            onEnded={onJobsEnded}
+          />
+        )}
+      </>
     );
   }
 

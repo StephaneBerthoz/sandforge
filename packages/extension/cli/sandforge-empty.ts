@@ -73,11 +73,13 @@ import {
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { emptyVerdict } from './moduleVerdicts.js';
 import { maskingsOfStore } from './maskingsOfStore.js';
+import { unreadJobsLines } from './removal/ownJobsUnread.js';
 import { reasonLines } from './removal/reasonLines.js';
 import { relayedBy } from './relayWords.js';
 import { rewindAsksLines } from './rewindAsks.js';
 import { lostSessionFirst } from './lostSession.js';
 import { refusedJson, refusedLine, wouldBeRefusedLine, type RunRefusal } from './runRefused.js';
+import { acceptedJobArgsOf, type AcceptedJobArgs } from './unreadJobs.js';
 import {
   ACCEPT_STAGING,
   stagingArgsOf,
@@ -107,6 +109,7 @@ import {
   EmptyJournalStore,
   isEmptyRunId,
 } from '../src/modules/dataops/empty/emptyJournal.js';
+import { ACCEPT_UNREAD_JOB } from '../src/modules/sync/settledJobs.js';
 
 const TOOL = 'sandforge-empty';
 
@@ -217,6 +220,12 @@ Undo and resume:
                          clear behind a masking of sandforge dataops left
                          stopped there, which the undo says before its first
                          write too; nothing is written
+  --accept-unread-job <id>
+                         with --undo --yes: say that a Bulk API job of the run
+                         has ended, one the org would not let be read, which
+                         the refusal names ("unreadJobs" under --json), once
+                         Bulk Data Load Jobs in the org's Setup shows it ended.
+                         Repeat for more
   --resume <run>         take up the org's last emptying where it stopped, on
                          what its journal confirmed: records already gone count
                          as deleted
@@ -297,7 +306,15 @@ const FLAGS: CommandFlags = {
     '--checkpoint-first',
     ...DATAOPS_AUTOMATION_SWITCHES,
   ],
-  values: ['--target', '--objects', '--exclude-object', '--undo', '--resume', '--audit'],
+  values: [
+    '--target',
+    '--objects',
+    '--exclude-object',
+    '--undo',
+    '--resume',
+    '--audit',
+    ACCEPT_UNREAD_JOB,
+  ],
 };
 
 /** An object's API name, as `--objects` and `--exclude-object` take one. */
@@ -313,7 +330,7 @@ export type EmptyArgs =
       acceptNoUndo: boolean;
       checkpointFirst: boolean;
     } & CommonArgs)
-  | ({ act: 'undo' | 'resume'; runId: string; dryRun?: true } & CommonArgs);
+  | ({ act: 'undo' | 'resume'; runId: string; dryRun?: true } & AcceptedJobArgs & CommonArgs);
 
 interface CommonArgs extends StagingArgs {
   target: string;
@@ -426,6 +443,10 @@ export function parseArgs(argv: readonly string[]): EmptyArgs {
   const yes = has('--yes');
   if (dryRun && yes) badLine('--dry-run and --yes go apart: a dry run writes nothing.');
   if (dryRun && audit !== undefined) badLine('--audit records a run: a dry run adds no entry.');
+  const acceptedJobs = acceptedJobArgsOf(args);
+  if (acceptedJobs.acceptUnreadJobs && (undo === undefined || dryRun)) {
+    badLine(`${ACCEPT_UNREAD_JOB} goes with --undo <run> --yes.`);
+  }
 
   if (undo !== undefined || resume !== undefined) {
     const flag = undo !== undefined ? '--undo' : '--resume';
@@ -455,7 +476,7 @@ export function parseArgs(argv: readonly string[]): EmptyArgs {
     const act = undo !== undefined ? 'undo' : 'resume';
     if (dryRun) return { act, runId, dryRun, ...common };
     if (!yes) refuseUnasked(common, act);
-    return { act, runId, ...common };
+    return { act, runId, ...acceptedJobs, ...common };
   }
 
   if (objectsValue !== undefined && wholeOrg !== undefined) {
@@ -1108,8 +1129,16 @@ function stopOf(answer: PanelAnswer, what: string, stoppedBy?: StopSignal): Stop
     return new Stop({ code, message }, stopExitCode(stoppedBy));
   }
   const { retryAt } = payload;
+  const waited = Array.isArray(payload.unreadJobs)
+    ? { unreadJobs: payload.unreadJobs.map(String) }
+    : {};
   return new Stop(
-    refusalWords({ code, message, ...(typeof retryAt === 'string' ? { retryAt } : {}) }),
+    refusalWords({
+      code,
+      message: [message, ...unreadJobsLines(waited, 'undo')].join(' '),
+      ...(typeof retryAt === 'string' ? { retryAt } : {}),
+      ...waited,
+    }),
     FAILED_EXIT,
     also.map((each) => refusalWords(each)),
   );
@@ -1358,7 +1387,12 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
           host.request({
             type: undoing ? 'dataops:empty:undo' : 'dataops:empty:run',
             payload: undoing
-              ? { orgId: org.id, runId: args.runId, ...accord }
+              ? {
+                  orgId: org.id,
+                  runId: args.runId,
+                  ...(args.acceptUnreadJobs ? { acceptUnreadJobs: args.acceptUnreadJobs } : {}),
+                  ...accord,
+                }
               : {
                   orgId: org.id,
                   resumeRunId: args.runId,

@@ -318,6 +318,8 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
     timeoutMs: WRITE_RUN_TIMEOUT_MS,
     runOutlivesWait: true,
   });
+  /** The undo as last asked: asked again as it was once its jobs have ended. */
+  const undoAsked = useRef<Record<string, unknown>>({});
   const previewStop = useEmptyStop(preview.loading ? preview.requestId : null);
   const actRequest = shown === 'undo' ? undo : run;
   const actStop = useEmptyStop(actRequest.loading ? actRequest.requestId : null);
@@ -420,7 +422,9 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
     };
     if (askedAct.act === 'undo') {
       setShown('undo');
-      undo.mutate({ orgId, runId: askedAct.runId, ...accord });
+      const payload = { orgId, runId: askedAct.runId, ...accord };
+      undoAsked.current = payload;
+      undo.mutate(payload);
     } else {
       setShown('run');
       run.mutate({
@@ -759,6 +763,7 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
           stopRequested={actStop.requested}
           onStop={actStop.stop}
           onUndo={(runId) => openAct('undo', runId)}
+          onJobsEnded={(jobs) => undo.mutate({ ...undoAsked.current, acceptUnreadJobs: jobs })}
           // An undo asked from the history had no preview here to read again.
           {...(asked ? { onPreviewAgain: readAgain } : {})}
           onDone={() => {

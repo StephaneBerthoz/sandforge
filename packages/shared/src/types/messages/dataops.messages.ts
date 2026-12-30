@@ -1735,7 +1735,13 @@ export interface DataOpsEmptyCancelResponse extends BaseMessage {
 /** Bring back from the recycle bin what the org's last emptying deleted. */
 export interface DataOpsEmptyUndoRequest extends BaseMessage {
   type: 'dataops:empty:undo';
-  payload: { orgId: string; runId: string } & DataOpsWriteAccord & DataOpsAskedFrom;
+  payload: {
+    orgId: string;
+    runId: string;
+    /** The jobs a refused undo named (`unreadJobs`), which a person says have ended. */
+    acceptUnreadJobs?: string[];
+  } & DataOpsWriteAccord &
+    DataOpsAskedFrom;
 }
 
 /** Result of `dataops:empty:undo`. */

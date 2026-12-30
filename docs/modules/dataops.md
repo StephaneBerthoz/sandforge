@@ -3049,6 +3049,11 @@ with the rest, whatever a second try of the run was answered. It is refused the
 same way after a run cut off as it set orders back to Draft, for ten minutes at
 most: undone at once, it would leave them in Draft.
 
+A job the org would not let be read, one another user sent, holds the undo for
+the seven days the org keeps it. The refusal names it (`refused.unreadJobs` under
+`--json`): look it up under **Setup › Bulk Data Load Jobs**, then press **Ended:
+undo again** under the refusal, or add `--accept-unread-job <id>` to `--undo`.
+
 A run stopped part way — cancelled, failed, its process gone — is open: the
 org's next emptying is refused until it is taken up, which deletes what is
 left of what its simulation confirmed, or undone. Taken up, a run whose every

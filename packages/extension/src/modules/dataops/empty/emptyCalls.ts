@@ -27,6 +27,7 @@ import type { BulkDeleteAnswer, DeletionOrg } from '../../../core/removal/delete
 import { sendNoted, type CallsOut } from '../../sync/callsOut.js';
 import {
   readUnansweredCalls,
+  unreadJobsOf,
   type RunningCallsOrg,
   type UnansweredCall,
   type UnansweredRead,
@@ -317,5 +318,6 @@ export async function callsUnderway(
       `Undone now, it would end as undone, and they would ${comes} after it. ` +
       'Nothing was brought back.',
     ...(last !== undefined ? { retryAt: last } : {}),
+    ...unreadJobsOf(running),
   };
 }

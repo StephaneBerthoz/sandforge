@@ -12,6 +12,7 @@ interface HookState {
   loading: boolean;
   error: string | null;
   errorCode: string | null;
+  errorPayload?: Record<string, unknown>;
   reset: ReturnType<typeof vi.fn>;
   requestId: string | null;
   refetch: ReturnType<typeof vi.fn>;
@@ -361,6 +362,40 @@ describe('EmptyPanel', () => {
       orgId: 'org-1',
       runId: RUN_ID,
       fromPage: true,
+    });
+  });
+
+  it('names the job a refused undo waits for, and asks the undo again once told it has ended', () => {
+    const JOB = '750000000000001AAA';
+    hooks['dataops:empty:run'] = { ...idle(), data: { operationId: 'r', result: runResultOf() } };
+    hooks['dataops:empty:preview'] = { ...idle(), data: previewAnswer() };
+    const { rerender } = render(<EmptyPanel orgId="org-1" orgName="dev" />);
+    fireEvent.click(screen.getByTestId('empty-pick-option-Account'));
+    fireEvent.click(screen.getByTestId('empty-objects-preview'));
+    fireEvent.click(screen.getByTestId('empty-preview-empty'));
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev' } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    fireEvent.click(screen.getByTestId('empty-result-undo'));
+    fireEvent.click(screen.getByTestId('empty-act-accept-automation'));
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev' } });
+    hooks['dataops:empty:undo'] = {
+      ...idle(),
+      error: 'The org may not be through.',
+      errorCode: 'RUN_WRITING',
+      errorPayload: { unreadJobs: [JOB] },
+    };
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    rerender(<EmptyPanel orgId="org-1" orgName="dev" />);
+
+    expect(screen.getByTestId('unread-jobs')).toHaveTextContent(JOB);
+    fireEvent.click(screen.getByTestId('unread-jobs-ended'));
+
+    expect(lastPayload('dataops:empty:undo')).toEqual({
+      orgId: 'org-1',
+      runId: RUN_ID,
+      acceptAutomation: true,
+      fromPage: true,
+      acceptUnreadJobs: [JOB],
     });
   });
 

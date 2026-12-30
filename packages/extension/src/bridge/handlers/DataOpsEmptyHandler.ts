@@ -434,15 +434,12 @@ export class DataOpsEmptyHandler implements DomainHandler {
       sendHandlerError(this.deps, msg.type, 'dataops:error', msg, err, {
         code: err.refusal.code,
         retryable: false,
-        ...(err.alsoRefused.length > 0 || err.mutedAutomation || err.refusal.retryAt !== undefined
-          ? {
-              extraPayload: {
-                ...(err.refusal.retryAt !== undefined ? { retryAt: err.refusal.retryAt } : {}),
-                ...(err.alsoRefused.length > 0 ? { alsoRefused: [...err.alsoRefused] } : {}),
-                ...(err.mutedAutomation ? { mutedAutomation: err.mutedAutomation } : {}),
-              },
-            }
-          : {}),
+        extraPayload: {
+          ...(err.refusal.retryAt !== undefined ? { retryAt: err.refusal.retryAt } : {}),
+          ...(err.refusal.unreadJobs ? { unreadJobs: err.refusal.unreadJobs } : {}),
+          ...(err.alsoRefused.length > 0 ? { alsoRefused: [...err.alsoRefused] } : {}),
+          ...(err.mutedAutomation ? { mutedAutomation: err.mutedAutomation } : {}),
+        },
       });
       return;
     }
@@ -833,7 +830,11 @@ export class DataOpsEmptyHandler implements DomainHandler {
         (context) =>
           undoEmptyAct(
             { ...context, onWriting: notesItsStart('empty_undo', parsed.orgId, msg.id) },
-            { runId: parsed.runId, accord: parsed },
+            {
+              runId: parsed.runId,
+              accord: parsed,
+              ...(parsed.acceptUnreadJobs ? { acceptUnreadJobs: parsed.acceptUnreadJobs } : {}),
+            },
           ),
         (outcome, extra) =>
           recordWriteRun(this.deps, {
