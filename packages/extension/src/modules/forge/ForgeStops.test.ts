@@ -30,8 +30,10 @@ describe('ForgeStops', () => {
     stops.beginRun('wv-run', new AbortController());
 
     expect(stops.resolve('wv-run')).toEqual({ stops: { kind: 'run' } });
+    expect(stops.runRequestId).toBe('wv-run');
     stops.endRun('wv-run');
     expect(stops.resolve('wv-run')).toEqual({ refused: 'none' });
+    expect(stops.runRequestId).toBeUndefined();
   });
 
   it('keeps every discovery up to the number walked at once, then supersedes the oldest', () => {

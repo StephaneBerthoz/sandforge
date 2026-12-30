@@ -1230,6 +1230,87 @@ describe('AutopilotHandler', () => {
       tracker.dispose();
     });
 
+    it('can be let go on from Live Operations once its page was closed, by the id it is listed under', async () => {
+      recordingStore();
+      const tracker = new LiveOperationTracker();
+      handler.setLiveOperationTracker(tracker);
+      const { registry, running } = await startStoppableRun(PART_WRITTEN);
+      expect(tracker.get('exec-stop')?.pausable).toBe(true);
+
+      // Paused from its page, which names it by its request, then from the list.
+      await handler.handle(
+        inboundRequest({
+          id: 'pause-page',
+          type: 'autopilot:pause',
+          timestamp: Date.now(),
+          payload: { requestId: 'exec-stop' },
+        } as BaseMessage),
+      );
+      await handler.handle(
+        inboundRequest({
+          id: 'resume-list',
+          type: 'autopilot:resume',
+          timestamp: Date.now(),
+          payload: { operationId: 'exec-stop' },
+        } as BaseMessage),
+      );
+
+      const answers = postedMessages(deps).filter((m) => /^autopilot:(pause|resume):/.test(m.type));
+      expect(answers).toEqual([
+        expect.objectContaining({
+          type: 'autopilot:pause:response',
+          correlationId: 'pause-page',
+          payload: {
+            success: true,
+            operationId: 'exec-stop',
+            requestId: 'exec-stop',
+            paused: true,
+          },
+        }),
+        expect.objectContaining({
+          type: 'autopilot:resume:response',
+          correlationId: 'resume-list',
+          payload: {
+            success: true,
+            operationId: 'exec-stop',
+            requestId: 'exec-stop',
+            paused: false,
+          },
+        }),
+      ]);
+      expect(tracker.get('exec-stop')?.status).toBe('running');
+
+      await abort(registry);
+      await running;
+      tracker.dispose();
+    });
+
+    it('holds no other run in place of one named that is not under way', async () => {
+      recordingStore();
+      const tracker = new LiveOperationTracker();
+      handler.setLiveOperationTracker(tracker);
+      const { registry, running } = await startStoppableRun(PART_WRITTEN);
+
+      await handler.handle(
+        inboundRequest({
+          id: 'pause-other',
+          type: 'autopilot:pause',
+          timestamp: Date.now(),
+          payload: { requestId: 'exec-other' },
+        } as BaseMessage),
+      );
+
+      expect(postedMessages(deps).find((m) => m.correlationId === 'pause-other')).toMatchObject({
+        type: 'autopilot:pause:response',
+        payload: { success: false, requestId: 'exec-other', paused: false },
+      });
+      expect(tracker.get('exec-stop')?.status).toBe('running');
+
+      await abort(registry);
+      await running;
+      tracker.dispose();
+    });
+
     it('records a run stopped after it wrote as cancelled, with what it never sent', async () => {
       const store = recordingStore();
       const { registry, running } = await startStoppableRun(PART_WRITTEN);
@@ -1501,7 +1582,10 @@ describe('AutopilotHandler', () => {
         connections: { source: ROOMY_CONN, target: ROOMY_CONN },
         sourceDescribes: new Map(),
       };
-      expect(vi.mocked(orchestrator.executePlan).mock.calls[0].at(-1)).toEqual(ofItsScan);
+      expect(vi.mocked(orchestrator.executePlan).mock.calls[0].at(-1)).toEqual({
+        ...ofItsScan,
+        runId: 'exec-guard',
+      });
 
       await scanAndPlan(orchestrator);
       await handler.handle(
@@ -1514,6 +1598,7 @@ describe('AutopilotHandler', () => {
       );
       expect(vi.mocked(orchestrator.executePlan).mock.calls[1].at(-1)).toEqual({
         ...ofItsScan,
+        runId: 'exec-keep',
         keepContactPoints: true,
       });
     });

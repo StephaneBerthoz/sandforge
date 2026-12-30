@@ -30,6 +30,7 @@ import { SkeletonPanel } from '../../components/ui/SkeletonPanel';
 import { AlertsPanel } from './AlertsPanel';
 import { PredictionsTile } from './PredictionsTile';
 import { useMonitorPageData } from './useMonitorPageData';
+import { useRunPause } from './useRunPause';
 import { LiveOperationsPanel } from './LiveOperationsPanel';
 import { StorageBreakdownPanel } from './StorageBreakdownPanel';
 import { DeploymentTimeline } from './DeploymentTimeline';
@@ -55,7 +56,6 @@ import type {
   LiveOperationSnapshot,
   LiveOperationsChanged,
   ExecutionAbortResponse,
-  SyncRunControlAnswer,
 } from '@sandforge/shared';
 import { bannerHintOf, registeredOrgType, orgDisplayName, translateError } from '@sandforge/shared';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
@@ -318,31 +318,8 @@ export const MonitorPage: React.FC = () => {
     refetchLiveOps();
   }, [abortReply, abortError, addNotification, refetchLiveOps, t]);
 
-  /*
-   * Pause and resume go out on `sync:pause` and `sync:resume`, the channels
-   * the Sync page uses: a Sync run is the one run Live Operations can pause,
-   * and the panel offers it on no other. The answer is read as the cancel's
-   * is: a refusal is said, and the list is read again either way, so the row
-   * shows the status the run is now in.
-   */
-  const pauseMutation = useBridgeMutation<SyncRunControlAnswer>('sync:pause');
-  const resumeMutation = useBridgeMutation<SyncRunControlAnswer>('sync:resume');
-  const controlReply = pauseMutation.data ?? resumeMutation.data;
-  const controlError = pauseMutation.error ?? resumeMutation.error;
-  useEffect(() => {
-    if (!controlReply && !controlError) return;
-    if (controlError || !controlReply?.success) {
-      addNotification({
-        level: 'warning',
-        category: 'monitor',
-        title: t('common.runPauseRefused'),
-        message: t('common.runPauseRefusedDetail'),
-      });
-    }
-    refetchLiveOps();
-  }, [controlReply, controlError, addNotification, refetchLiveOps, t]);
-  const pauseRun = pauseMutation.mutate;
-  const resumeRun = resumeMutation.mutate;
+  // A pausable run is held, and let go on, on the channels of its own page.
+  const runPause = useRunPause(liveOperations, refetchLiveOps);
 
   /*
    * A Forge clone that stopped part way is taken up from here as from the
@@ -385,8 +362,6 @@ export const MonitorPage: React.FC = () => {
     });
   }, [resumeRunCode, resumeRunBegan, resumeRunError, resumeRunWriting, addNotification, t]);
   const resumeForgeRun = resumeRunMutation.mutate;
-  const resetPause = pauseMutation.reset;
-  const resetResume = resumeMutation.reset;
 
   /*
    * The list is read again on each dashboard refresh, manual or automatic, so
@@ -830,15 +805,8 @@ export const MonitorPage: React.FC = () => {
               <LiveOperationsPanel
                 operations={liveOperations}
                 onCancel={(opId) => abortMutation.mutate({ operationId: opId })}
-                // Each clears the other's answer, so the one read is the last asked.
-                onPause={(opId) => {
-                  resetResume();
-                  pauseRun({ operationId: opId });
-                }}
-                onResume={(opId) => {
-                  resetPause();
-                  resumeRun({ operationId: opId });
-                }}
+                onPause={runPause.pause}
+                onResume={runPause.resume}
                 onResumeRun={(forgeId) => {
                   resumeForgeRun({ forgeId });
                   refetchLiveOps();

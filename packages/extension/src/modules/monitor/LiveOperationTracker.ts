@@ -37,9 +37,9 @@ export interface LiveOperation {
   error?: string;
   /**
    * Whether the run can be held before its next step and let go on from Live
-   * Operations: a Sync run, through `sync:pause` and `sync:resume`. Absent
-   * for every other run, which can be cancelled and not paused, and for a
-   * sync's simulation, which has no pause.
+   * Operations: a Sync, a Forge or an Autopilot run, through the pause and
+   * the resume of its module. Absent for every other run, which can be
+   * cancelled and not paused, and for a sync's simulation, which has no pause.
    */
   pausable?: boolean;
   /**

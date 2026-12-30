@@ -1,6 +1,7 @@
 import type { StatusesGivenShort } from '../../constants/status-children.js';
 import type { MutedAutomation } from '../../utils/automation-mute.js';
 import type { BaseMessage } from './base.messages.js';
+import type { RunPauseAnswer, RunPauseAsked } from './run.messages.js';
 import type {
   AutopilotGraph,
   AutopilotObjectListing,
@@ -305,14 +306,32 @@ export interface AutopilotNodeProgress extends BaseMessage {
   };
 }
 
-/** Request to pause autopilot execution */
+/**
+ * Request to hold an Autopilot run before its next write: the one named,
+ * listed in Live Operations under its request; the last one started when none
+ * is.
+ */
 export interface AutopilotPauseRequest extends BaseMessage {
   type: 'autopilot:pause';
+  payload?: RunPauseAsked;
 }
 
-/** Request to resume autopilot execution */
+/** Request to let a paused Autopilot run go on, named as `autopilot:pause` names it. */
 export interface AutopilotResumeRequest extends BaseMessage {
   type: 'autopilot:resume';
+  payload?: RunPauseAsked;
+}
+
+/** What a pause of an Autopilot run came to. */
+export interface AutopilotPauseResponse extends BaseMessage {
+  type: 'autopilot:pause:response';
+  payload: RunPauseAnswer;
+}
+
+/** What a resume of an Autopilot run came to. */
+export interface AutopilotResumeResponse extends BaseMessage {
+  type: 'autopilot:resume:response';
+  payload: RunPauseAnswer;
 }
 
 /** Request to skip a node during execution */

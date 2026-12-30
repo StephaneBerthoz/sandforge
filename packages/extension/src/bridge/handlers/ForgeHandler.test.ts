@@ -2028,6 +2028,74 @@ describe('ForgeHandler', () => {
       expect(seen).toEqual(['paused', 'running']);
     });
 
+    /** What answered a pause or a resume, in order. */
+    const pauseAnswers = (): unknown[] =>
+      vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map(([m]) => m as BaseMessage & { payload: unknown })
+        .filter((m) => /^forge:(pause|resume):response$/.test(m.type))
+        .map((m) => [m.type, m.payload]);
+
+    it('can be let go on from Live Operations once its page was closed, by the id it is listed under', async () => {
+      const seen: unknown[] = [];
+      let id = '';
+      vi.mocked(orchestrator.execute).mockImplementation(async () => {
+        id = tracker.getAll()[0].operationId;
+        seen.push(tracker.get(id)?.pausable);
+        // Paused from its page, which names it by its request, then from the list.
+        await handler.handle(buildMsg('forge:pause', { requestId: 'wv-run' }));
+        seen.push(tracker.get(id)?.status);
+        await handler.handle(buildMsg('forge:resume', { operationId: id }));
+        seen.push(tracker.get(id)?.status);
+        return createMockResult();
+      });
+
+      await handler.handle({
+        ...buildMsg('forge:execute', { graph: createMockGraph(), config: createMockConfig() }),
+        id: 'wv-run' as InboundRequest['id'],
+      });
+
+      expect(seen).toEqual([true, 'paused', 'running']);
+      expect(orchestrator.pause).toHaveBeenCalledOnce();
+      // Once as it begins, for what an earlier run was left on, and once asked.
+      expect(orchestrator.resume).toHaveBeenCalledTimes(2);
+      // Said to every panel, the run by both its ids.
+      expect(pauseAnswers()).toEqual([
+        [
+          'forge:pause:response',
+          { success: true, operationId: id, requestId: 'wv-run', paused: true },
+        ],
+        [
+          'forge:resume:response',
+          { success: true, operationId: id, requestId: 'wv-run', paused: false },
+        ],
+      ]);
+    });
+
+    it('holds no other clone in place of one named that is not under way', async () => {
+      let status: string | undefined;
+      vi.mocked(orchestrator.execute).mockImplementation(async () => {
+        await handler.handle(buildMsg('forge:pause', { requestId: 'wv-waiting-on-the-guard' }));
+        status = tracker.getAll()[0].status;
+        return createMockResult();
+      });
+
+      await execute();
+
+      expect(status).toBe('running');
+      expect(orchestrator.pause).not.toHaveBeenCalled();
+      expect(pauseAnswers()).toEqual([
+        [
+          'forge:pause:response',
+          expect.objectContaining({
+            success: false,
+            requestId: 'wv-waiting-on-the-guard',
+            paused: false,
+          }),
+        ],
+      ]);
+    });
+
     it('moves object by object, with the records of the objects the run is through', async () => {
       let listener: ProgressListener | undefined;
       vi.mocked(orchestrator.on).mockImplementation((_type, l) => {
@@ -4520,24 +4588,17 @@ describe('ForgeHandler', () => {
     });
   });
 
-  describe('forge:pause', () => {
-    it('delegates to orchestrator.pause', async () => {
-      const msg = buildMsg('forge:pause');
-      const handled = await handler.handle(msg);
+  it.each(['forge:pause', 'forge:resume'])('answers %s when no run is under way', async (type) => {
+    expect(await handler.handle(buildMsg(type))).toBe(true);
 
-      expect(handled).toBe(true);
-      expect(orchestrator.pause).toHaveBeenCalledOnce();
-    });
-  });
-
-  describe('forge:resume', () => {
-    it('delegates to orchestrator.resume', async () => {
-      const msg = buildMsg('forge:resume');
-      const handled = await handler.handle(msg);
-
-      expect(handled).toBe(true);
-      expect(orchestrator.resume).toHaveBeenCalledOnce();
-    });
+    expect(orchestrator.pause).not.toHaveBeenCalled();
+    expect(orchestrator.resume).not.toHaveBeenCalled();
+    expect(deps.broker.postToWebview).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        type: `${type}:response`,
+        payload: expect.objectContaining({ success: false, paused: false }),
+      }),
+    );
   });
 
   describe('forge:abort', () => {

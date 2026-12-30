@@ -14,6 +14,7 @@ import type {
   FrozenSmallerCalls,
   MutedAutomation,
   NamesInTexts,
+  RunPauseAsked,
   StatusesGivenShort,
 } from '@sandforge/shared';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
@@ -234,9 +235,17 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
     if (selectedNodeName !== null && selectedNodeName !== before) setActiveTab('node');
   }, [selectedNodeName]);
 
-  /** Pause/resume — fire-and-forget bridge commands, optimistic local status. */
+  /**
+   * Pause/resume of the run on screen, named: another may be under way, into
+   * another org. Its status is shown at once, then as the extension says it.
+   */
   const handlePauseResume = (): void => {
-    sendMessage(buildMessage(isPaused ? 'autopilot:resume' : 'autopilot:pause'));
+    sendMessage(
+      buildMessage<RunPauseAsked>(
+        isPaused ? 'autopilot:resume' : 'autopilot:pause',
+        runOperationId ? { requestId: runOperationId } : {},
+      ),
+    );
     setExecutionStatus(isPaused ? 'executing' : 'paused');
   };
 

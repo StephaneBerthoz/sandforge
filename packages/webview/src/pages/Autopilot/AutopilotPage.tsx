@@ -5,6 +5,8 @@ import type {
   AutopilotCompleted,
   AutopilotGraph as AutopilotGraphType,
   AutopilotNodeProgress,
+  AutopilotPauseResponse,
+  AutopilotResumeResponse,
   AutopilotOneLineTexts,
   AutopilotPlanDuplicateRules,
   AutopilotPlanPicklists,
@@ -39,6 +41,7 @@ import {
   applyNodeProgress,
   applyRunCompleted,
   applyRunError,
+  applyRunHeld,
   backToReview,
   followRunWhileAway,
   runRefusalWords,
@@ -131,6 +134,8 @@ export const AutopilotPage: React.FC = () => {
   });
 
   useMessageListener<AutopilotNodeProgress>('autopilot:node-progress', applyNodeProgress);
+  useMessageListener<AutopilotPauseResponse>('autopilot:pause:response', applyRunHeld);
+  useMessageListener<AutopilotResumeResponse>('autopilot:resume:response', applyRunHeld);
   useMessageListener<AutopilotCompleted>('autopilot:completed', applyRunCompleted);
 
   // Left while its run writes, the page still learns how it went.

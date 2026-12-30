@@ -266,6 +266,14 @@ describe('ControlPanel', () => {
     );
   });
 
+  it('names the run it pauses: another may be under way, into another org', () => {
+    render(<ControlPanel runOperationId="wv-run-1" />);
+    fireEvent.click(screen.getByTestId('control-pause-resume'));
+    expect(mockSendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'autopilot:pause', payload: { requestId: 'wv-run-1' } }),
+    );
+  });
+
   it('should post autopilot:resume when paused and resume is clicked', () => {
     mockStoreState.executionStatus = 'paused';
     render(<ControlPanel />);

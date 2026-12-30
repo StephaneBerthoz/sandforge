@@ -30,9 +30,9 @@ import { runFileStopWords } from '../../utils/runFileStop';
  * a Forge clone and the removal of what one created, a record clone, a CSV
  * import, a Frozen dataset load, an Autopilot run, a DataOps backup, restore,
  * masking run, cleanup delete or erasure, a pipeline run, a real-time
- * session. Every one can be cancelled. A Sync run can
- * be paused and resumed too, through the pause its engine waits on before
- * each object and batch, as on the Sync page; the extension says which runs
+ * session. Every one can be cancelled. A Sync, a Forge or an Autopilot run
+ * can be paused and resumed too, through the pause its engine waits on before
+ * each object and batch, as on its own page; the extension says which runs
  * can (`pausable`), and no other is offered a Pause. The buttons this panel
  * used to offer on every run reached a handler that only knows pipeline runs,
  * and every click answered "No active operation found to pause."

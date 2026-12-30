@@ -2178,6 +2178,30 @@ describe('useForgeStore', () => {
       expect(elapsed()).toBe(30);
     });
 
+    it('is held, and let go on, as the extension says it, whoever asked', () => {
+      startedAtTen();
+      const said = (type: string, payload: Record<string, unknown>): void =>
+        post(type, 'monitor-1', { success: true, operationId: 'forge-execute-1', ...payload });
+      const held = (): boolean => getState().runClock?.pausedSince != null;
+
+      // Paused, then let go on, from Live Operations.
+      said('forge:pause:response', { requestId: 'wv-run-1', paused: true });
+      expect(held()).toBe(true);
+      later(30);
+      said('forge:resume:response', { requestId: 'wv-run-1', paused: false });
+      expect(held()).toBe(false);
+      expect(elapsed()).toBe(0);
+
+      // The run of another panel.
+      said('forge:pause:response', { requestId: 'wv-other', paused: true });
+      expect(held()).toBe(false);
+
+      // Paused here while Production Guard asked its question: nothing was held.
+      getState().pauseRun();
+      said('forge:pause:response', { success: false, requestId: 'wv-run-1', paused: false });
+      expect(held()).toBe(false);
+    });
+
     it('is not paused once the run has stopped, nor while an abort is asked of it', () => {
       startedAtTen();
       stopped('INVALID_SESSION_ID');

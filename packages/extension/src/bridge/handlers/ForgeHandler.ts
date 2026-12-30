@@ -2,7 +2,6 @@ import type {
   AuditFit,
   AuditOutcome,
   AuditRunContext,
-  BaseMessage,
   EarlierCopies,
   ForgeConfig,
   ForgeEmailLimit,
@@ -502,6 +501,7 @@ import { assertRecordThere, discoveryErrorAnswer } from '../../modules/forge/rec
 import type { DiscoveryStop, LiveDiscovery } from '../../modules/forge/ForgeStops.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { listForgeRunEnded, listForgeRunStopped } from './forgeRunListed.js';
+import { answerRunPause, runPausePayloadSchema, type RunPauseAction } from './runPause.js';
 
 /** Strict Salesforce record/org ID format. */
 const SF_ID_RE = /^[A-Za-z0-9]{15}([A-Za-z0-9]{3})?$/;
@@ -2127,10 +2127,10 @@ export class ForgeHandler implements DomainHandler {
         await this.handleExecute(msg);
         return true;
       case 'forge:pause':
-        this.handlePause(msg);
+        this.handleRunPause(msg, 'pause');
         return true;
       case 'forge:resume':
-        this.handleResume(msg);
+        this.handleRunPause(msg, 'resume');
         return true;
       case 'forge:abort':
         this.handleAbort(msg);
@@ -3017,7 +3017,9 @@ export class ForgeHandler implements DomainHandler {
     const releaseRun = this.trackRun(operationId, operationLabel, runController, true);
     // Listed in Live Operations while it runs, where Cancel reaches it
     // through the registry, as a Sync or a Seed run is.
-    this.liveTracker?.register(operationId, 'forge', operationLabel);
+    this.liveTracker?.register(operationId, 'forge', operationLabel, 0, { pausable: true });
+    // Paused from here on, it is held before its first write: what an earlier run was left on goes.
+    this.orchestrator?.resume();
     this.executeOperationId = operationId;
     this.writingTo = dryRun ? null : config.targetOrgId;
     this.stops.beginRun(msg.id, runController);
@@ -4621,18 +4623,31 @@ export class ForgeHandler implements DomainHandler {
     };
   }
 
-  private handlePause(_msg: BaseMessage): void {
-    this.orchestrator?.pause();
-    // Live Operations lists the run paused, as a paused Sync run: it read
-    // Running while it waited on the user.
-    if (this.executeOperationId) this.liveTracker?.pause(this.executeOperationId);
-    logger.info('Forge paused');
-  }
-
-  private handleResume(_msg: BaseMessage): void {
-    this.orchestrator?.resume();
-    if (this.executeOperationId) this.liveTracker?.resume(this.executeOperationId);
-    logger.info('Forge resumed');
+  /**
+   * Hold the run under way before its next write, or let it go on, asked from
+   * its page or from Live Operations, which lists it paused meanwhile. One
+   * named that is not under way is said so, and no other takes its place.
+   */
+  private handleRunPause(msg: InboundRequest, action: RunPauseAction): void {
+    const channel = action === 'pause' ? 'forge:pause:response' : 'forge:resume:response';
+    const asked = parsePayload(runPausePayloadSchema, msg, 'forge:execute:error', this.deps);
+    if (asked === null) return;
+    const { executeOperationId: operationId } = this;
+    const requestId = this.stops.runRequestId;
+    const isIt =
+      (asked?.operationId ?? operationId) === operationId &&
+      (asked?.requestId ?? requestId) === requestId;
+    if (!isIt || operationId === null) {
+      answerRunPause(this.deps, msg, channel, asked, undefined);
+      return;
+    }
+    this.orchestrator?.[action]();
+    this.liveTracker?.[action](operationId);
+    answerRunPause(this.deps, msg, channel, asked, {
+      operationId,
+      ...(requestId !== undefined ? { requestId } : {}),
+      paused: action === 'pause',
+    });
   }
 
   /**

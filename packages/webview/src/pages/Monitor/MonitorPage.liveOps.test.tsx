@@ -55,6 +55,7 @@ let abortReply: { success: boolean; operationId?: string; error?: string } | nul
 
 const mockPauseMutate = vi.fn();
 const mockResumeMutate = vi.fn();
+const mockForgeResumeMutate = vi.fn();
 const mockResumeRunMutate = vi.fn();
 
 /** The code of the extension's refusal of the last `forge:resume-run`, as the page sees it. */
@@ -96,6 +97,13 @@ const liveOperations = [
     description: 'Executing forge operation',
     status: 'cancelled',
     resumeRun: 'forge-77',
+  }),
+  makeOperation({
+    operationId: 'op-6',
+    module: 'forge',
+    description: 'Executing forge operation',
+    status: 'paused',
+    pausable: true,
   }),
 ];
 
@@ -145,6 +153,15 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
     if (type === 'sync:resume') {
       return { mutate: mockResumeMutate, data: null, loading: false, error: null, reset: vi.fn() };
     }
+    if (type === 'forge:resume') {
+      return {
+        mutate: mockForgeResumeMutate,
+        data: null,
+        loading: false,
+        error: null,
+        reset: vi.fn(),
+      };
+    }
     if (type === 'forge:resume-run') {
       return {
         mutate: mockResumeRunMutate,
@@ -182,6 +199,7 @@ describe('MonitorPage live-operation controls', () => {
     mockAbortMutate.mockClear();
     mockPauseMutate.mockClear();
     mockResumeMutate.mockClear();
+    mockForgeResumeMutate.mockClear();
     mockResumeRunMutate.mockClear();
     resumeRunError = null;
     resumeRunPayload = null;
@@ -211,6 +229,14 @@ describe('MonitorPage live-operation controls', () => {
     fireEvent.click(screen.getByTestId('resume-op-3'));
     expect(mockResumeMutate).toHaveBeenCalledWith({ operationId: 'op-3' });
     expect(screen.queryByTestId('pause-op-3')).toBeNull();
+  });
+
+  it('lets go on, on its own channel, a clone paused from a page closed since', () => {
+    // Listed paused, it had no way but Stop: its Resume went with its page.
+    render(<MonitorPage />);
+    fireEvent.click(screen.getByTestId('resume-op-6'));
+    expect(mockForgeResumeMutate).toHaveBeenCalledWith({ operationId: 'op-6' });
+    expect(mockResumeMutate).not.toHaveBeenCalled();
   });
 
   it('offers no pause nor resume on a run the extension does not say can pause', () => {

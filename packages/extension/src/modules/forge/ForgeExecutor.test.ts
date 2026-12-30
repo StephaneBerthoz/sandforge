@@ -1380,6 +1380,29 @@ describe('ForgeExecutor', () => {
       expect(deps.insertRecords).toHaveBeenCalledTimes(2); // 200 + 200
     });
 
+    it('writes nothing when paused before it was handed the run, until it is let go on', async () => {
+      // The run is listed, and can be paused, while its checkpoint is taken
+      // and its mute assigned: said paused then, it went on writing.
+      vi.useFakeTimers();
+      vi.mocked(deps.queryRecords).mockResolvedValue([{ Id: '001OLD0', Name: 'Record 0' }]);
+      vi.mocked(deps.insertRecords).mockResolvedValue([
+        { id: '001NEW0', success: true, errors: [] },
+      ]);
+      executor.pause();
+
+      const running = executor.execute(
+        makeGraph([makeNode('Account', { recordCount: 1, batchStrategy: 'rest' })]),
+        'src',
+        'tgt',
+        onProgress,
+      );
+      await vi.advanceTimersByTimeAsync(50);
+      expect(deps.insertRecords).not.toHaveBeenCalled();
+
+      executor.resume();
+      expect((await running).successCount).toBe(1);
+    });
+
     it('should abort execution when abort is called', async () => {
       const records = Array.from({ length: 400 }, (_, i) => ({
         Id: `001OLD${i}`,

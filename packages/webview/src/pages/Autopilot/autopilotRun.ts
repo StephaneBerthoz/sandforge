@@ -4,6 +4,8 @@ import type {
   AutopilotNodeProgress,
   AutopilotNodeRunStatus,
   AutopilotNodeStatus,
+  AutopilotPauseResponse,
+  AutopilotResumeResponse,
   BaseMessage,
 } from '@sandforge/shared';
 import { subscribeToMessages } from '../../hooks/useMessageBus';
@@ -230,6 +232,18 @@ export function applyNodeProgress(msg: AutopilotNodeProgress): void {
   });
 }
 
+/**
+ * Whether the run is held, as the extension says it: paused, or let go on,
+ * from Live Operations as from the page, which said it paused while it wrote.
+ * One the extension did not find under way is not held.
+ */
+export function applyRunHeld({ payload }: AutopilotPauseResponse | AutopilotResumeResponse): void {
+  const store = useAutopilotStore.getState();
+  // Another panel's run, or one that has ended.
+  if (!store.run || payload.requestId !== store.run.requestId) return;
+  store.setExecutionStatus(payload.success && payload.paused ? 'paused' : 'executing');
+}
+
 /** A run's end, and what its result says. */
 export function applyRunCompleted(msg: AutopilotCompleted): void {
   const store = useAutopilotStore.getState();
@@ -304,6 +318,8 @@ export function applyLeftRunError(msg: AutopilotRunError): void {
 export function followRunWhileAway(): () => void {
   const subscriptions = [
     subscribeToMessages<AutopilotNodeProgress>('autopilot:node-progress', applyNodeProgress),
+    subscribeToMessages<AutopilotPauseResponse>('autopilot:pause:response', applyRunHeld),
+    subscribeToMessages<AutopilotResumeResponse>('autopilot:resume:response', applyRunHeld),
     subscribeToMessages<AutopilotCompleted>('autopilot:completed', applyRunCompleted),
     subscribeToMessages<AutopilotRunError>('autopilot:error', (msg) => {
       const { run } = useAutopilotStore.getState();

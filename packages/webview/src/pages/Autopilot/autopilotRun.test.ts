@@ -69,6 +69,31 @@ describe('the messages of an Autopilot run', () => {
     expect(runRefusalWords('AUTOPILOT_STORAGE_EXCEEDED', undefined)).toBeUndefined();
   });
 
+  it('shows its run held, or let go on, as the extension says it, page drawn or not', () => {
+    const stop = followRunWhileAway();
+    const said = (type: string, payload: Record<string, unknown>): string => {
+      const answer = { success: true, operationId: 'run-1', requestId: 'run-1', ...payload };
+      const data = { id: 'ext-1', type, timestamp: 0, correlationId: 'monitor-1', payload: answer };
+      window.dispatchEvent(new MessageEvent('message', { data }));
+      return useAutopilotStore.getState().executionStatus;
+    };
+
+    // Paused, then let go on, from Live Operations.
+    expect(said('autopilot:pause:response', { paused: true })).toBe('paused');
+    expect(said('autopilot:resume:response', { paused: false })).toBe('executing');
+    // The run of another panel.
+    expect(said('autopilot:pause:response', { requestId: 'run-2', paused: true })).toBe(
+      'executing',
+    );
+    // Paused here while Production Guard asked its question: nothing was held.
+    useAutopilotStore.getState().setExecutionStatus('paused');
+    expect(said('autopilot:pause:response', { success: false, paused: false })).toBe('executing');
+    // Ended, it is held no more, whatever comes late.
+    useAutopilotStore.setState({ run: null, executionStatus: 'completed' });
+    expect(said('autopilot:pause:response', { paused: true })).toBe('completed');
+    stop();
+  });
+
   it('follows its own run alone, until told to stop', () => {
     const stop = followRunWhileAway();
     const post = (data: unknown): void => {

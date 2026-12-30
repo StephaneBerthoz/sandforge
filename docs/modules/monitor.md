@@ -97,12 +97,12 @@ are listed too):
   came back counts as a change, as the org may hold its records. The run's
   results and its History say the same
 
-A Sync run, started from its page or by a schedule, also offers Pause and
-Resume here, the ones of its Sync page: Pause holds it before its next object
-or batch, and it is listed as paused until it is resumed, from either place;
-its Cancel still stops it. No other run can be paused here, and neither can a
-Sync simulation, which offers Cancel alone; a Forge clone or an Autopilot run
-paused from its own page is listed as paused until it is resumed there.
+A Sync run, started from its page or by a schedule, a Forge clone and an
+Autopilot run also offer Pause and Resume here, the ones of their page: Pause
+holds the run before its next object or batch, and it is listed as paused until
+it is resumed, from either place, its page open or closed; each place says what
+the other did. Its Cancel still stops it. No other run can be paused here, and
+neither can a simulation, which offers Cancel alone.
 The list follows the runs as they go: the extension sends it again whenever it
 changes — a run that starts, its progress, its end — at most twice a second,
 without asking the org anything, so a run started after the Monitor opened is

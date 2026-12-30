@@ -209,7 +209,7 @@ describe('autopilot:execute, the emails of what still runs', () => {
       buildCompliance: vi.fn().mockReturnValue({ profile: {}, rules: [] }),
       generatePlan: vi.fn().mockReturnValue(PLAN),
       executePlan,
-      pause: vi.fn(),
+      pause: vi.fn(() => calls.push('held')),
       resume: vi.fn(),
       skip: vi.fn(),
     } as unknown as Parameters<AutopilotHandler['setOrchestrator']>[0]);
@@ -418,6 +418,30 @@ describe('autopilot:execute, the emails of what still runs', () => {
       });
     },
   );
+
+  it('holds before its first write a run paused while its mute is assigned', async () => {
+    // Listed, it can be paused, and there is no execution to hold yet: it was
+    // said paused, and wrote all the same.
+    target('all', 14_000, (kind) => {
+      if (kind !== 'insert') return;
+      void handler.handle(
+        inboundRequest({
+          id: 'pause-1',
+          type: 'autopilot:pause',
+          timestamp: Date.now(),
+          payload: { requestId: 'exec-1' },
+        } as BaseMessage),
+      );
+    });
+
+    await run(WELCOME, { muteAutomation: true });
+
+    expect(posted('autopilot:pause:response')[0]?.payload).toMatchObject({
+      success: true,
+      paused: true,
+    });
+    expect(calls.slice(calls.indexOf('written'))).toEqual(['written', 'held', 'assignment delete']);
+  });
 
   it('refuses the run before its first write when the lease read back does not hold what it was to keep quiet', async () => {
     const { org } = target('all');

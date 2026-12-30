@@ -185,8 +185,8 @@ describe('docs/modules/sync.md', () => {
     expect(source('packages/webview/src/pages/Monitor/LiveOperationsPanel.tsx')).toContain(
       'data-testid={`pause-${operation.operationId}`}',
     );
-    expect(source('packages/webview/src/pages/Monitor/MonitorPage.tsx')).toContain(
-      "useBridgeMutation<SyncRunControlAnswer>('sync:resume')",
+    expect(source('packages/webview/src/pages/Monitor/useRunPause.ts')).toContain(
+      "useBridgeMutation<RunPauseAnswer>('sync:resume')",
     );
     expect(SYNC_HANDLER).toContain('{ pausable: true }');
     expect(DOC).toContain(

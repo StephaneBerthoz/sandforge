@@ -406,6 +406,8 @@ import type {
   AutopilotCompleted,
   AutopilotComplianceReportReady,
   AutopilotErrorResponse,
+  AutopilotPauseResponse,
+  AutopilotResumeResponse,
 } from './autopilot.messages.js';
 import type {
   ForgePreviewRequest,
@@ -447,6 +449,8 @@ import type {
   ForgeDiscoverErrorMessage,
   ForgeAbortErrorMessage,
   ForgeExecuteResponse,
+  ForgePauseResponse,
+  ForgeResumeResponse,
   ForgeProgressMessage,
   ForgeExecuteErrorMessage,
   ForgeTemplatesListResponse,
@@ -1242,6 +1246,8 @@ export type ExtensionToWebViewMessage =
   | AutopilotCompleted
   | AutopilotComplianceReportReady
   | AutopilotErrorResponse
+  | AutopilotPauseResponse
+  | AutopilotResumeResponse
   // Forge
   | ForgePreviewResponse
   | ForgePreviewErrorMessage
@@ -1250,6 +1256,8 @@ export type ExtensionToWebViewMessage =
   | ForgeDiscoverErrorMessage
   | ForgeAbortErrorMessage
   | ForgeExecuteResponse
+  | ForgePauseResponse
+  | ForgeResumeResponse
   | ForgeProgressMessage
   | ForgeExecuteErrorMessage
   | ForgeTemplatesListResponse

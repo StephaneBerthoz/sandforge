@@ -241,6 +241,8 @@ describe('autopilot:execute, the record type the target gave', () => {
       keepContactPoints: true,
       connections: { source: expect.anything(), target: expect.anything() },
       sourceDescribes: new Map(),
+      // What a pause names it by.
+      runId: 'exec-1',
       // What its gate lets it send again smaller, out of what the day leaves.
       splitAllowance: 2_000,
     });

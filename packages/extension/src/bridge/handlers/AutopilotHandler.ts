@@ -35,6 +35,7 @@ import {
   guardBlockedError,
 } from './HandlerTypes.js';
 import { sendAutopilotNotice } from './autopilotNotices.js';
+import { answerRunPause, runPausePayloadSchema, type RunPauseAction } from './runPause.js';
 import {
   validatePayload,
   autopilotListObjectsPayloadSchema,
@@ -331,13 +332,12 @@ export class AutopilotHandler implements DomainHandler {
   private readonly operations = new Map<string, AutopilotOperation>();
   /** Operation that follow-up requests attach to (protocol carries no operation id). */
   private currentOperationId?: string;
-  /** Operations currently inside executePlan — the target of pause/resume/skip. */
-  private readonly executingOperations = new Set<string>();
   /**
-   * The runs writing now, from the request until their end, by the id of
-   * their request: Live Operations lists each under it.
+   * Operations currently inside executePlan — the target of pause/resume/skip
+   * —, each with the request of its run, which Live Operations lists it
+   * under, and whether it is held.
    */
-  private readonly runningRequests = new Set<string>();
+  private readonly executingOperations = new Map<string, { requestId: string; held: boolean }>();
   /**
    * The target orgs a run writes to now, from its request on — before the
    * guard's question, which waits on a person — until it ends, each with the
@@ -470,10 +470,10 @@ export class AutopilotHandler implements DomainHandler {
         await this.handleExecute(msg);
         return true;
       case 'autopilot:pause':
-        this.handlePause(msg);
+        this.handleRunPause(msg, 'pause');
         return true;
       case 'autopilot:resume':
-        this.handleResume(msg);
+        this.handleRunPause(msg, 'resume');
         return true;
       case 'autopilot:skip-node':
         this.handleSkipNode(msg);
@@ -1539,7 +1539,6 @@ export class AutopilotHandler implements DomainHandler {
       return;
     }
     this.writingTargets.set(operation.targetOrgId, msg.id);
-    this.runningRequests.add(msg.id);
     try {
       await this.executeRun(
         msg,
@@ -1550,7 +1549,6 @@ export class AutopilotHandler implements DomainHandler {
       );
     } finally {
       this.writingTargets.delete(operation.targetOrgId);
-      this.runningRequests.delete(msg.id);
     }
   }
 
@@ -1833,7 +1831,10 @@ export class AutopilotHandler implements DomainHandler {
       return;
     }
 
-    this.liveTracker?.register(msg.id, 'autopilot', 'Autopilot run', totalRecords);
+    // Held and let go on from there as from the page, which may be closed since.
+    this.liveTracker?.register(msg.id, 'autopilot', 'Autopilot run', totalRecords, {
+      pausable: true,
+    });
     // Let through: what it is about to write, for a gate of the same target
     // to take off until its entry ends it. Two runs into one org at once did
     // not see each other.
@@ -1841,7 +1842,8 @@ export class AutopilotHandler implements DomainHandler {
       { action: 'autopilot_execute', orgId: operation.targetOrgId, operationId: msg.id },
       { mb: gate.check.estimateMB, rowBytes: rowBytesOf(writePlan) },
     );
-    this.executingOperations.add(operation.id);
+    const underWay = { requestId: msg.id, held: false };
+    this.executingOperations.set(operation.id, underWay);
     /** Per object, what the run wrote, as each node settles. */
     const written = new Map<string, AuditObjectCounts>();
     // The compliance report counts what this run wrote, once it asks.
@@ -2061,6 +2063,8 @@ export class AutopilotHandler implements DomainHandler {
         // target gave: see `AutopilotRunOptions`.
         {
           ...(operation.connections ? { connections: operation.connections } : {}),
+          // What a pause and a resume name it by.
+          runId: msg.id,
           ...(payload.keepContactPoints === true ? { keepContactPoints: true } : {}),
           // What tells the encrypted fields read masked and, under the framework
           // that reads them, the texts of one line.
@@ -2082,6 +2086,9 @@ export class AutopilotHandler implements DomainHandler {
           ...(kept ? { kept } : {}),
         },
       );
+      // Paused while its mute was assigned, before there was an execution to
+      // hold: said paused, it went on writing.
+      if (underWay.held) this.orchestrator.pause(msg.id);
       const result = await ran.finally(async () => {
         if (held) mutedAutomation = await held.release();
       });
@@ -2692,44 +2699,52 @@ export class AutopilotHandler implements DomainHandler {
     return this.executingOperations.size > 0;
   }
 
-  private handlePause(msg: InboundRequest): void {
+  /**
+   * Hold a run before its next write, or let it go on: the one named, or the
+   * last one started. Paused from its page, a run was let go on from there
+   * alone: that page closed, Live Operations listed it paused with no way but
+   * to stop it. With two runs under way, into two orgs, the one held and the
+   * ones listed paused were not the same.
+   */
+  private handleRunPause(msg: InboundRequest, action: RunPauseAction): void {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    if (!this.orchestrator) {
+    const { orchestrator } = this;
+    if (!orchestrator) {
       this.refuseNotReady(msg);
       return;
     }
-    if (!this.hasExecutingOperation()) {
+    const asked = validatePayload(runPausePayloadSchema, msg, 'autopilot:error', this.deps);
+    if (asked === null) return;
+    const pausing = action === 'pause';
+    const channel = pausing ? 'autopilot:pause:response' : 'autopilot:resume:response';
+    const underWay = [...this.executingOperations.values()];
+    const named = asked?.operationId ?? asked?.requestId;
+    const run =
+      named === undefined ? underWay.at(-1) : underWay.find((one) => one.requestId === named);
+    if (run === undefined) {
       sendAutopilotNotice(this.deps, 'AUTOPILOT_NOT_RUNNING');
+      answerRunPause(this.deps, msg, channel, asked, undefined);
       return;
     }
+    const { requestId } = run;
     try {
-      this.orchestrator.pause();
+      orchestrator[action](requestId);
+      run.held = pausing;
       // Listed paused in Live Operations, as a paused Sync run is.
-      for (const requestId of this.runningRequests) this.liveTracker?.pause(requestId);
-      sendAutopilotNotice(this.deps, 'AUTOPILOT_PAUSED');
+      this.liveTracker?.[action](requestId);
+      sendAutopilotNotice(this.deps, pausing ? 'AUTOPILOT_PAUSED' : 'AUTOPILOT_RESUMED');
+      answerRunPause(this.deps, msg, channel, asked, {
+        operationId: requestId,
+        requestId,
+        paused: pausing,
+      });
     } catch (err: unknown) {
-      sendHandlerError(this.deps, 'autopilot:pause', 'autopilot:error', msg, err);
-      sendAutopilotNotice(this.deps, 'AUTOPILOT_PAUSE_FAILED', { error: err });
-    }
-  }
-
-  private handleResume(msg: InboundRequest): void {
-    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    if (!this.orchestrator) {
-      this.refuseNotReady(msg);
-      return;
-    }
-    if (!this.hasExecutingOperation()) {
-      sendAutopilotNotice(this.deps, 'AUTOPILOT_NOT_RUNNING');
-      return;
-    }
-    try {
-      this.orchestrator.resume();
-      for (const requestId of this.runningRequests) this.liveTracker?.resume(requestId);
-      sendAutopilotNotice(this.deps, 'AUTOPILOT_RESUMED');
-    } catch (err: unknown) {
-      sendHandlerError(this.deps, 'autopilot:resume', 'autopilot:error', msg, err);
-      sendAutopilotNotice(this.deps, 'AUTOPILOT_RESUME_FAILED', { error: err });
+      sendHandlerError(this.deps, `autopilot:${action}`, 'autopilot:error', msg, err);
+      sendAutopilotNotice(
+        this.deps,
+        pausing ? 'AUTOPILOT_PAUSE_FAILED' : 'AUTOPILOT_RESUME_FAILED',
+        { error: err },
+      );
     }
   }
 

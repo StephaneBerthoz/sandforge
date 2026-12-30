@@ -1735,6 +1735,7 @@ describe('forge:undo', () => {
         execute: vi.fn().mockRejectedValue(error),
         on: vi.fn().mockReturnValue(vi.fn()),
         abort: vi.fn(),
+        resume: vi.fn(),
       } as unknown as ForgeOrchestrator);
       store.set('forge:history', [], 'forge');
       await handler.handle(
@@ -1959,6 +1960,7 @@ describe('forge:undo', () => {
             execute: vi.fn(),
             on: vi.fn().mockReturnValue(vi.fn()),
             abort: vi.fn(),
+            resume: vi.fn(),
           } as unknown as ForgeOrchestrator,
           { removalPlans: plans, runJournal: journal },
         );
@@ -2137,6 +2139,7 @@ describe('forge:undo', () => {
           execute: vi.fn().mockResolvedValue(result),
           on: vi.fn().mockReturnValue(vi.fn()),
           abort: vi.fn(),
+          resume: vi.fn(),
         } as unknown as ForgeOrchestrator,
         { removalPlans: plans },
       );

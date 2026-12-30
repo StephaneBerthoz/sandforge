@@ -782,6 +782,41 @@ describe('AutopilotOrchestrator — execution isolation (real executors)', () =>
     expect(resultB.totalSuccess).toBe(2);
   });
 
+  it('pauses the execution named, though another started after it', async () => {
+    const { deps, created } = createRealExecutorDeps();
+    const orchestrator = new AutopilotOrchestrator(deps);
+    const counts = new Map([['Account', 4]]);
+    const said: string[] = [];
+    const gates: Array<ReturnType<typeof deferred<Record<string, unknown>[]>>> = [];
+    const runs = ['run-a', 'run-b'].map((runId, index) => {
+      const gate = deferred<Record<string, unknown>[]>();
+      gates.push(gate);
+      const run = orchestrator.executePlan(
+        mockPlan(),
+        mockGraph(),
+        [],
+        counts,
+        undefined,
+        undefined,
+        undefined,
+        { runId },
+      );
+      created[index].query.mockImplementationOnce(() => gate.promise).mockResolvedValue([]);
+      created[index].executor.on('paused', () => said.push(`${runId} paused`));
+      created[index].executor.on('resumed', () => said.push(`${runId} resumed`));
+      return run;
+    });
+
+    orchestrator.pause('run-a');
+    // One that is not under way holds none of them.
+    orchestrator.pause('run-c');
+    orchestrator.resume('run-a');
+    expect(said).toEqual(['run-a paused', 'run-a resumed']);
+
+    for (const gate of gates) gate.resolve([{ Id: 'x1' }, { Id: 'x2' }]);
+    await Promise.all(runs);
+  });
+
   it('skipping an object targets one execution only, not simultaneous ones', async () => {
     const { deps, created } = createRealExecutorDeps();
     const orchestrator = new AutopilotOrchestrator(deps);

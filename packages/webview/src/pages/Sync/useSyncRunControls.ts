@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { ExecutionAbortResponse, SyncRunControlAnswer } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useNotificationStore } from '../../stores/useNotificationStore';
+import { useSyncRunsHeld } from './syncRunsHeld';
 
 /** What the page can do with the run, or the simulation, it started. */
 export interface SyncRunControls {
@@ -43,12 +44,11 @@ export function useSyncRunControls(
   const pauseMutation = useBridgeMutation<SyncRunControlAnswer>('sync:pause');
   const resumeMutation = useBridgeMutation<SyncRunControlAnswer>('sync:resume');
 
-  const [paused, setPaused] = useState(false);
+  const paused = useSyncRunsHeld((s) => operationId !== null && s.held.has(operationId));
   const [cancelRequested, setCancelRequested] = useState(false);
 
   // Another run starts as nothing has been asked of it.
   useEffect(() => {
-    setPaused(false);
     setCancelRequested(false);
   }, [operationId]);
 
@@ -84,17 +84,15 @@ export function useSyncRunControls(
     const reply = controlReply ?? controlError;
     if (!reply || answered.current === reply) return;
     answered.current = reply;
-    if (controlReply?.success) {
-      if (controlReply.operationId === operationId) setPaused(controlReply.paused);
-      return;
-    }
+    // Whether it is held is kept for every page that shows the run: `useSyncRunsHeld`.
+    if (controlReply?.success) return;
     addNotification({
       level: 'warning',
       category: 'sync',
       title: t('common.runPauseRefused'),
       message: t('common.runPauseRefusedDetail'),
     });
-  }, [controlReply, controlError, operationId, addNotification, t]);
+  }, [controlReply, controlError, addNotification, t]);
 
   const pauseMutate = pauseMutation.mutate;
   const resetResume = resumeMutation.reset;

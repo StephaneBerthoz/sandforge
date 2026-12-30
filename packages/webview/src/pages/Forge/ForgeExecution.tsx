@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { SplitView } from '../../components/ui/SplitView';
 import { LiveGraph } from '../../components/graph/lazyGraph';
-import type { ForgeGraph as SharedForgeGraph } from '@sandforge/shared';
+import type { ForgeGraph as SharedForgeGraph, RunPauseAsked } from '@sandforge/shared';
 import { LogStream } from '../../components/ui/LogStream';
 import type { LogFilter } from '../../components/ui/LogStream';
 import { KPICard } from '../../components/ui/KPICard';
@@ -263,8 +263,13 @@ export const ForgeExecution: React.FC = () => {
     else pauseRun();
     // Read now, not at the next tick: the clock stands where the pause left it.
     setNow(Date.now());
-    // Routed through the broker: the envelope is mandatory since 1.5.0.
-    sendBridgeMessage(isPaused ? 'forge:resume' : 'forge:pause');
+    // Routed through the broker: the envelope is mandatory since 1.5.0. It
+    // names the run on screen, as Stop does, and no other run is held for it.
+    const requestId = useForgeStore.getState().executionRequestId;
+    sendBridgeMessage<RunPauseAsked>(
+      isPaused ? 'forge:resume' : 'forge:pause',
+      requestId === null ? {} : { requestId },
+    );
   }, [isPaused, pauseRun, resumeRun]);
 
   const handleAbort = useCallback(() => {

@@ -5850,7 +5850,8 @@ export class ForgeExecutor {
   ): Promise<ExecutionSummary> {
     this.isAborted = false;
     this.journalRefused = undefined;
-    this.isPaused = false;
+    // A pause asked before it stands: the run is listed, and can be paused,
+    // while its checkpoint is taken and its mute assigned.
     this.pauseResolve = null;
     this.target.begin();
     // Before the first describe of the objects the run adds: every request

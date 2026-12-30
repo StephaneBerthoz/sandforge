@@ -120,6 +120,11 @@ export class ForgeStops {
     this.run = { requestId, controller };
   }
 
+  /** The request of the run the executor holds; none when none is under way. */
+  get runRequestId(): string | undefined {
+    return this.run?.requestId;
+  }
+
   /** The run under `requestId` settled. */
   endRun(requestId: string): void {
     if (this.run?.requestId === requestId) this.run = null;

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import '../../i18n';
 import { useSyncRunControls } from './useSyncRunControls';
+import { useSyncRunsHeld } from './syncRunsHeld';
 
 const posted = vi.hoisted(() => ({ messages: [] as Array<Record<string, unknown>> }));
 const notified = vi.hoisted(() => ({ calls: [] as Array<Record<string, unknown>> }));
@@ -55,6 +56,7 @@ function answer(type: string, to: Record<string, unknown>, payload: Record<strin
 
 describe('useSyncRunControls', () => {
   beforeEach(() => {
+    useSyncRunsHeld.setState({ held: new Set() });
     posted.messages = [];
     notified.calls = [];
   });
@@ -131,6 +133,39 @@ describe('useSyncRunControls', () => {
       paused: false,
     });
     expect(result.current.paused).toBe(false);
+  });
+
+  it('comes back paused, with its Resume, once the History tab was looked at meanwhile', () => {
+    const { result, unmount } = renderHook(() => useSyncRunControls('wv-run-1', 'run'));
+    act(() => result.current.pause());
+    answer('sync:pause:response', sent('sync:pause'), {
+      success: true,
+      operationId: 'wv-run-1',
+      paused: true,
+    });
+    unmount();
+
+    const again = renderHook(() => useSyncRunControls('wv-run-1', 'run'));
+    expect(again.result.current.paused).toBe(true);
+  });
+
+  it('follows the pause and the resume asked from Live Operations', () => {
+    const { result } = renderHook(() => useSyncRunControls('wv-run-1', 'run'));
+    const fromTheMonitor = { id: 'monitor-1' };
+
+    answer('sync:pause:response', fromTheMonitor, {
+      success: true,
+      operationId: 'wv-run-1',
+      paused: true,
+    });
+    expect(result.current.paused).toBe(true);
+    answer('sync:resume:response', fromTheMonitor, {
+      success: true,
+      operationId: 'wv-run-1',
+      paused: false,
+    });
+    expect(result.current.paused).toBe(false);
+    expect(notified.calls).toEqual([]);
   });
 
   it('says a pause was refused for a run that is no longer there, and stays unpaused', () => {

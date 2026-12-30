@@ -186,7 +186,7 @@ export class AutopilotOrchestrator {
    * pause/resume/skip target the latest one — the fixed message protocol
    * carries no operation id, so "latest wins" matches the handler semantics.
    */
-  private readonly runningExecutors: AutopilotExecutor[] = [];
+  private readonly runningExecutors: Array<{ executor: AutopilotExecutor; runId?: string }> = [];
   /**
    * Skips registered while no execution is running. They are applied to the
    * next execution (historical "skip before execute" semantics) and consumed,
@@ -510,13 +510,16 @@ export class AutopilotOrchestrator {
     parentIds?: ReadonlyMap<string, readonly string[]>,
     /**
      * Whether the run keeps the emails and phone numbers as read: see
-     * `AutopilotRunOptions`. And the two orgs its executor is made for.
+     * `AutopilotRunOptions`. And the two orgs its executor is made for, and
+     * the id a pause and a resume name the run by.
      */
     {
       connections,
+      runId,
       ...options
     }: AutopilotRunOptions & {
       connections?: AutopilotRunConnections;
+      runId?: string;
     } = {},
   ): Promise<ExecutionResult> {
     const totalRecords = Array.from(recordCounts.values()).reduce((s, c) => s + c, 0);
@@ -561,7 +564,8 @@ export class AutopilotOrchestrator {
       executor.skip(skipped);
     }
     this.pendingSkips.clear();
-    this.runningExecutors.push(executor);
+    const running = { executor, ...(runId !== undefined ? { runId } : {}) };
+    this.runningExecutors.push(running);
     let result: ExecutionResult;
     try {
       result = await executor.execute(
@@ -574,7 +578,7 @@ export class AutopilotOrchestrator {
         options,
       );
     } finally {
-      this.runningExecutors.splice(this.runningExecutors.indexOf(executor), 1);
+      this.runningExecutors.splice(this.runningExecutors.indexOf(running), 1);
       offCompleted();
       offFailed();
       offWaves();
@@ -682,23 +686,28 @@ export class AutopilotOrchestrator {
     };
   }
 
-  /** Most recently started execution still running ("latest wins" target). */
-  private latestRunningExecutor(): AutopilotExecutor | undefined {
-    return this.runningExecutors[this.runningExecutors.length - 1];
+  /** The running execution of `runId`, or, naming none, the most recently started one. */
+  private runningExecutor(runId?: string): AutopilotExecutor | undefined {
+    const running =
+      runId === undefined
+        ? this.runningExecutors.at(-1)
+        : this.runningExecutors.find((one) => one.runId === runId);
+    return running?.executor;
   }
 
   /**
-   * Pause the most recently started running execution. Other simultaneous
-   * executions keep running; a pause with no execution in flight is a no-op
-   * (it must not leak into the next execution).
+   * Pause the running execution of `runId`, the most recently started one
+   * when none is named. Other simultaneous executions keep running; a pause
+   * with no such execution in flight is a no-op (it must not leak into the
+   * next execution).
    */
-  pause(): void {
-    this.latestRunningExecutor()?.pause();
+  pause(runId?: string): void {
+    this.runningExecutor(runId)?.pause();
   }
 
-  /** Resume the most recently started running execution after a pause. */
-  resume(): void {
-    this.latestRunningExecutor()?.resume();
+  /** Resume a paused execution: the one of `runId`, or the most recently started. */
+  resume(runId?: string): void {
+    this.runningExecutor(runId)?.resume();
   }
 
   /**
@@ -708,7 +717,7 @@ export class AutopilotOrchestrator {
    * @param objectApiName - The object to skip.
    */
   skip(objectApiName: string): void {
-    const running = this.latestRunningExecutor();
+    const running = this.runningExecutor();
     if (running) {
       running.skip(objectApiName);
       return;

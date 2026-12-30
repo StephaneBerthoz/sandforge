@@ -31,6 +31,7 @@ import type {
   RunAnonymizationMode,
   RunCheckpointEstimate,
   RunCheckpointInfo,
+  RunPauseAnswer,
 } from '@sandforge/shared';
 import {
   FILE_COPY_DEFAULT_MAX_MB,
@@ -2400,9 +2401,32 @@ function withPersonalFieldsReadEnded(
   return read?.reading ? { personalFieldsRead: personalFieldsReadAfter(read, graph, notRead) } : {};
 }
 
+/**
+ * Whether the run on screen is held, as the extension says it: paused, or let
+ * go on, from Live Operations as from its own page, which said it paused
+ * while it wrote, and running while it waited. One the extension did not
+ * find under way — its question to Production Guard still open — is not held.
+ */
+function takeRunHeld(event: MessageEvent): void {
+  // SECURITY: Validate origin — only accept messages from the VSCode webview host.
+  if (event.origin && !event.origin.startsWith('vscode-webview://')) return;
+  const data = event.data as
+    | { type?: unknown; payload?: Partial<RunPauseAnswer> }
+    | null
+    | undefined;
+  if (!data || typeof data !== 'object') return;
+  if (data.type !== 'forge:pause:response' && data.type !== 'forge:resume:response') return;
+  const { requestId, success, paused } = data.payload ?? {};
+  const store = useForgeStore.getState();
+  if (store.executionRequestId === null || requestId !== store.executionRequestId) return;
+  if (success === true && paused === true) store.pauseRun();
+  else store.resumeRun();
+}
+
 /** What the store takes of the extension's messages, whatever screen is shown. */
 function takeMessage(event: MessageEvent): void {
   takeRunMessage(event);
+  takeRunHeld(event);
   takePlanMessage(event);
 }
 

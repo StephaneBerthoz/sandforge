@@ -168,8 +168,9 @@ export interface LiveOperationSnapshot {
   error?: string;
   /**
    * Whether Live Operations can hold the run before its next step and let it
-   * go on: a Sync run, through `sync:pause` and `sync:resume`. Absent for any
-   * other run, and for a sync's simulation.
+   * go on: a Sync, a Forge or an Autopilot run, through the pause and the
+   * resume of its module (`sync:pause`, `forge:pause`, `autopilot:pause`).
+   * Absent for any other run, and for a sync's simulation.
    */
   pausable?: boolean;
   /**

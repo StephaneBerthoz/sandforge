@@ -1,5 +1,6 @@
 import type { BaseMessage } from './base.messages.js';
 import type { SaveRefused } from './file.messages.js';
+import type { RunPauseAnswer, RunPauseAsked } from './run.messages.js';
 import type {
   ForgeAnonymizationCategory,
   ForgeCallsAwaited,
@@ -99,14 +100,33 @@ export interface ForgeExecuteRequest extends BaseMessage {
   };
 }
 
-/** `forge:pause`. WebView -> Extension. Pause the running forge operation (no payload). */
+/**
+ * `forge:pause`. WebView -> Extension. Hold the clone under way before its
+ * next write, one clone being under way at a time. Named, another is not held
+ * in its place: a page whose run waits on Production Guard held the run of
+ * another panel.
+ */
 export interface ForgePauseRequest extends BaseMessage {
   type: 'forge:pause';
+  payload?: RunPauseAsked;
 }
 
-/** `forge:resume`. WebView -> Extension. Resume a paused forge operation (no payload). */
+/** `forge:resume`. WebView -> Extension. Let a paused clone go on, named as `forge:pause` names it. */
 export interface ForgeResumeRequest extends BaseMessage {
   type: 'forge:resume';
+  payload?: RunPauseAsked;
+}
+
+/** `forge:pause:response`. Extension -> WebView. What a `forge:pause` came to. */
+export interface ForgePauseResponse extends BaseMessage {
+  type: 'forge:pause:response';
+  payload: RunPauseAnswer;
+}
+
+/** `forge:resume:response`. Extension -> WebView. What a `forge:resume` came to. */
+export interface ForgeResumeResponse extends BaseMessage {
+  type: 'forge:resume:response';
+  payload: RunPauseAnswer;
 }
 
 /**
