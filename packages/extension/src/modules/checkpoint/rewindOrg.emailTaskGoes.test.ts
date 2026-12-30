@@ -204,6 +204,46 @@ describe('a rewind of emails alone', () => {
   });
 });
 
+describe('a checkpoint of emails that holds no tasks', () => {
+  const objects = EMAIL_OBJECTS.filter((name) => name !== 'Task');
+
+  it('counts the task of an email made since among what goes outside it, and asks before', async () => {
+    const t = await anEmailTaken(objects);
+    sendsAnEmail(t.org);
+
+    const diff = await previewed(t);
+    expect(diff.objects.find(({ objectApiName }) => objectApiName === EMAIL)?.outside).toEqual([
+      { objectApiName: 'Task', count: 1, parents: 1 },
+    ]);
+    const asked = await rewind(t);
+
+    expect(liveIds(t.org, EMAIL)).toEqual([email(1), email(2)]);
+    expect(liveIds(t.org, 'Task')).toEqual([task(1), task(2), task(3)]);
+    expect(asked.residual).toContainEqual(
+      expect.objectContaining({ objectApiName: EMAIL, reason: 'kept', ids: [email(2)] }),
+    );
+
+    clock.now += 60_000;
+    const result = await rewind(t, { request: { acceptOutside: true } });
+
+    expect(result.status).toBe('success');
+    expect(liveIds(t.org, 'Task')).toEqual([task(1), task(2)]);
+    expect(result.outsideWent).toEqual({ Task: 1 });
+  });
+
+  it('counts none of an email whose task was there before it, which keeps the email', async () => {
+    const t = await anEmailTaken(objects);
+    t.org.add(EMAIL, { Id: email(2), Subject: 'On the same task', ActivityId: task(2) });
+
+    const diff = await previewed(t);
+    expect(diff.objects.find(({ objectApiName }) => objectApiName === EMAIL)?.outside).toEqual([]);
+    await rewind(t, { request: { acceptOutside: true } });
+
+    expect(liveIds(t.org, EMAIL)).toEqual([email(1), email(2)]);
+    expect(liveIds(t.org, 'Task')).toEqual([task(1), task(2)]);
+  });
+});
+
 describe('an email and its tasks the rewind made again', () => {
   it('are all deleted by its undo, none of them gone before it', async () => {
     const t = await anEmailTaken();

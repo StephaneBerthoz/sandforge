@@ -259,6 +259,7 @@ import {
   type OutsideHeld,
   type PlatformRowsRead,
 } from './platformRowsUnder.js';
+import { emailTasksOutside } from './emailTasksOutside.js';
 import { outsideOfFiles, readFileAnchors, tellFiles, type FileAnchors } from './fileLinksDiff.js';
 import { fingerprintOf, schemaDrift, type ObjectFingerprint } from './checkpointFingerprint.js';
 import { OrgReadStopped, type CompositeReader, type OrgRow } from './compositeQueries.js';
@@ -2206,7 +2207,9 @@ async function* deletedFirst(previewDir: string, told: Told): AsyncGenerator<str
  * in — the relationships the deletion's own check of dependents reads. The
  * records to delete they hang from are written to the preview's folder
  * (`outsideParents`), each with how many hang from it: a rewind of picked
- * objects keeps those unless what hangs from them is accepted to go too.
+ * objects keeps those unless what hangs from them is accepted to go too. So
+ * is the task an email to delete names, which goes with it though none of its
+ * relationships lists it ({@link emailTasksOutside}).
  *
  * What Salesforce wrote of its own about those records is counted apart
  * (`platformRows`, {@link platformRowsUnder}), and keeps none of them: it asks
@@ -2237,10 +2240,10 @@ async function outsideOf(
       relationship.cascadeDelete === true &&
       !inCheckpoint.has(relationship.childSObject.toLowerCase()),
   );
-  if (cascades.length === 0) return { outside: [] };
-  const workedIn = await worked();
+  const emailOfTask = inCheckpoint.has(TASK.toLowerCase()) ? undefined : told.emailOfTask;
+  if (cascades.length === 0 && emailOfTask === undefined) return { outside: [] };
+  const workedIn = cascades.length > 0 ? await worked() : new Map<string, string>();
   const workedUnder = cascades.filter((relationship) => workedIn.has(relationship.childSObject));
-  if (workedUnder.length === 0) return { outside: [] };
   // A Standard User given View All and Modify All on Account read the feed
   // items under the accounts to delete by their parent, and the org answered
   // "Implementation restriction: FeedItem requires a filter by Id": the
@@ -2251,7 +2254,7 @@ async function outsideOf(
     ]),
   );
   const relationships = workedUnder.filter(({ childSObject }) => !unseen.has(childSObject));
-  if (relationships.length === 0) return { outside: [] };
+  if (relationships.length === 0 && emailOfTask === undefined) return { outside: [] };
 
   const t1 = Date.parse(input.checkpoint.takenAt);
   if (!Number.isFinite(t1)) throw new Error(`Not a date: ${input.checkpoint.takenAt}`);
@@ -2267,7 +2270,18 @@ async function outsideOf(
   // stamp instead: a link is made and seldom changed, and one changed since
   // that it takes along is counted with those made since, never left out.
   const datedBy = new Map<string, 'CreatedDate' | 'SystemModstamp'>();
-  for await (const ids of deletedFirst(previewDir, told)) {
+  // No relationship lists the task an email names, which goes with it.
+  const tasks = await emailTasksOutside(input.reader, emailOfTask ?? new Map(), from, input.signal);
+  for (const { task, email } of tasks) {
+    const held = byObject.get(TASK) ?? { records: new Set(), parents: new Set() };
+    byObject.set(TASK, held);
+    held.records.add(task);
+    held.parents.add(email);
+    const under = parentIds.get(email) ?? { Id: email, held: {} };
+    parentIds.set(email, under);
+    under.held[TASK] = (under.held[TASK] ?? 0) + 1;
+  }
+  for await (const ids of relationships.length > 0 ? deletedFirst(previewDir, told) : []) {
     let pending = relationships;
     while (pending.length > 0) {
       const reads: Array<{

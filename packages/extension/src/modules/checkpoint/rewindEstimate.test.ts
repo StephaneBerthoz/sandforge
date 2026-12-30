@@ -650,6 +650,17 @@ describe('the bricks, as they send their requests to the org', () => {
       outside: { all: 3, worked: 0 },
     });
   });
+
+  it('counts among what a read asks outside the checkpoint the task each email names, which none lists', () => {
+    const outside = (...held: string[]) =>
+      relationshipsOf(
+        { name: 'EmailMessage', childRelationships: [] },
+        { inCheckpoint: new Set(held), worked: new Set(['Task']) },
+      ).outside;
+
+    expect(outside('emailmessage')).toEqual({ all: 0, worked: 1 });
+    expect(outside('emailmessage', 'task')).toEqual({ all: 0, worked: 0 });
+  });
 });
 
 /** A checkpoint of three objects, and what a preview found of two of them. */

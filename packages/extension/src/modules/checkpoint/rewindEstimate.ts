@@ -1048,14 +1048,16 @@ export interface ObjectRelationships {
    * outside the checkpoint, and of them those to an object a person works
    * in. A read of what changed since describes the org's objects once when
    * an object it would delete records of has the first, and reads the
-   * second under every two hundred of those records. Absent, both are
-   * counted from the objects outside the last read found records in.
+   * second under every two hundred of those records — of emails, the task
+   * each names too, which no relationship lists. Absent, both are counted
+   * from the objects outside the last read found records in.
    */
   outside?: { all: number; worked: number };
 }
 
 const childRelationshipsSchema = z
   .object({
+    name: z.string().nullish(),
     childRelationships: z
       .array(
         z
@@ -1099,7 +1101,8 @@ export interface CheckpointBounds {
  * sharing rows and feed, which the check never reads.
  */
 export function relationshipsOf(describe: unknown, bounds?: CheckpointBounds): ObjectRelationships {
-  const children = childRelationshipsSchema.parse(describe).childRelationships ?? [];
+  const { name: objectApiName, childRelationships } = childRelationshipsSchema.parse(describe);
+  const children = childRelationships ?? [];
   const cascading = children.filter((r) => r.cascadeDelete === true);
   const workedIn = bounds?.worked;
   const relationships: ObjectRelationships = {
@@ -1130,7 +1133,10 @@ export function relationshipsOf(describe: unknown, bounds?: CheckpointBounds): O
   const worked = outside.filter(
     (r) => r.childSObject !== undefined && bounds.worked?.has(r.childSObject) === true,
   );
-  return { ...relationships, outside: { all: outside.length, worked: worked.length } };
+  // The task an email names goes with it, and is read beside them.
+  const tasks =
+    objectApiName === EMAIL_MESSAGE && !bounds.inCheckpoint.has(TASK.toLowerCase()) ? 1 : 0;
+  return { ...relationships, outside: { all: outside.length, worked: worked.length + tasks } };
 }
 
 /**
