@@ -3920,7 +3920,7 @@
         "masked": "処理済み",
         "restored": "リストア済み",
         "restoredOn": "{{date}} にリストア済み",
-        "restoredBut": "{{date}} にリストア済み（組織が拒否した {{fields}} の値を除く）"
+        "restoredBut": "{{date}} にリストア済み（{{fields}} に別の値が残っているレコードがある可能性があります）"
       },
       "set": {
         "kindMasking": "分割マスク、{{date}}",

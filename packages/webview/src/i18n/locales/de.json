@@ -4402,7 +4402,7 @@
         "masked": "Durchlaufen",
         "restored": "Wiederhergestellt",
         "restoredOn": "Wiederhergestellt am {{date}}",
-        "restoredBut": "Wiederhergestellt am {{date}}, ohne die von der Org abgelehnten Werte in {{fields}}"
+        "restoredBut": "Wiederhergestellt am {{date}}, doch Datensätze können in {{fields}} noch einen anderen Wert enthalten"
       },
       "set": {
         "kindMasking": "Maskieren in Abschnitten, {{date}}",

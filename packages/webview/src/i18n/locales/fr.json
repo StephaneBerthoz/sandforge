@@ -4402,7 +4402,7 @@
         "masked": "Parcourue",
         "restored": "Restaurée",
         "restoredOn": "Restaurée le {{date}}",
-        "restoredBut": "Restaurée le {{date}}, sans les valeurs de {{fields}} refusées par l'org"
+        "restoredBut": "Restaurée le {{date}}, mais des enregistrements peuvent garder une autre valeur dans {{fields}}"
       },
       "set": {
         "kindMasking": "Masquage par tranches, {{date}}",

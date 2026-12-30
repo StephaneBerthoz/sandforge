@@ -144,36 +144,66 @@ describe('LeftAsHeld', () => {
     );
   });
 
-  it('notes the slice it is of as put back but for them, and leaves alone one with rows refused', async () => {
-    const slice = { index: 2, state: 'restored', restoredAt: 'then' } as BackupSlice;
-    const refused = { index: 3, state: 'masked' } as BackupSlice;
+  it('has a slice noted without its fields until they are compared, then without those that differ alone', async () => {
+    const slice = (index: number, state: BackupSlice['state'] = 'restored') =>
+      ({ index, state }) as BackupSlice;
+    const [differs, same, refused, before] = [
+      slice(1),
+      slice(2),
+      slice(3, 'masked'),
+      { ...slice(4), restoredBut: { at: 'then', fields: ['Email'] } },
+    ];
     const set = { lastActivityAt: 'then' } as BackupSet;
     const save = vi.fn();
-    const results = [{ index: 2, valuesRefused: 1 }, { index: 3 }];
+    const results = [{ index: 1, valuesRefused: 1 }, { index: 2 }, { index: 3 }, { index: 4 }];
     const { left } = comparison();
-    for (const of of [slice, refused]) {
-      left.of({ objectApiName: 'Case', slice: of }, { closed: ['ClosedDate'], gone: [] });
+    const partOf = new Map<BackupSlice, Part>();
+    for (const of of [differs, same, refused, before]) {
+      const part = { objectApiName: 'Case', slice: of };
+      partOf.set(of, part);
+      left.of(part, { closed: ['ClosedDate'], gone: ['Old__c'] });
     }
-    let n = 0;
+    // Rows of the two others were refused: they are not noted put back.
+    for (const of of [differs, same]) {
+      const part = partOf.get(of) as Part;
+      expect([...left.putBackBut(part, new Set(['Email']))]).toEqual([
+        'Email',
+        'ClosedDate',
+        'Old__c',
+      ]);
+    }
+    const whole = { objectApiName: 'Account' };
+    expect(left.putBackBut(whole, new Set())).toEqual(new Set());
+
     await left.compare({
       ...reads([], []),
-      rows: async () =>
+      rows: async (part) =>
         (async function* () {
-          yield [{ Id: id(++n), ClosedDate: 'a' }];
+          yield [{ Id: id(part.slice?.index ?? 0), ClosedDate: 'a' }];
         })(),
       org: {
-        query: async () => ({ totalSize: 1, records: [{ Id: id(n), ClosedDate: 'b' }] }),
+        query: async (soql: string) => ({
+          totalSize: 1,
+          records: [1, 2, 3, 4]
+            .filter((n) => soql.includes(id(n)))
+            .map((n) => ({ Id: id(n), ClosedDate: n === 2 ? 'a' : 'b' })),
+        }),
       },
       results,
       set: { of: set, save },
     });
-    expect(slice.restoredAt).toBeUndefined();
-    expect(slice.restoredBut?.fields).toEqual(['ClosedDate']);
+
+    expect(differs.restoredBut?.fields).toEqual(['ClosedDate', 'Email']);
+    // Held as the backup has it, nothing is left of it but what the org refused.
+    expect(same.restoredBut?.fields).toEqual(['Email']);
     expect(refused).toEqual({ index: 3, state: 'masked' });
+    expect(before.restoredBut?.fields).toEqual(['ClosedDate', 'Email']);
     expect(results).toEqual([
-      { index: 2, valuesRefused: 2 },
+      { index: 1, valuesRefused: 2 },
+      { index: 2 },
       { index: 3, valuesRefused: 1 },
+      { index: 4, valuesRefused: 1 },
     ]);
-    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledTimes(3);
   });
 });

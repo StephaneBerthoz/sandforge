@@ -4402,7 +4402,7 @@
         "masked": "Gone through",
         "restored": "Restored",
         "restoredOn": "Restored {{date}}",
-        "restoredBut": "Restored {{date}}, without the {{fields}} values the org refused"
+        "restoredBut": "Restored {{date}}, but some records may hold another value in {{fields}}"
       },
       "set": {
         "kindMasking": "Masking in slices, {{date}}",

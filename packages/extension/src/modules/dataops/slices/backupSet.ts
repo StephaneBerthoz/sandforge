@@ -102,8 +102,10 @@ const sliceSchema = z.object({
   /** When a restore last wrote it back. */
   restoredAt: ISO_DATE.optional(),
   /**
-   * When one last wrote it back but for values the org refused, and the fields
-   * that held them: a restore of the set takes it up again.
+   * When one last wrote it back but for some values, and the fields that held
+   * them: the org refused them, or the user may not write the field, and its
+   * records hold another value or were not compared. A restore of the set takes
+   * it up again.
    */
   restoredBut: z.object({ at: ISO_DATE, fields: z.array(z.string().max(255)) }).optional(),
 });
@@ -284,24 +286,24 @@ export function sliceSummaryOf(
   };
 }
 
-/** Whether a restore put back all the org took of a slice, its refused values aside. */
+/** Whether a restore put back all it could of a slice, the values of `restoredBut` aside. */
 export function isPutBack(slice: Pick<BackupSlice, 'restoredAt' | 'restoredBut'>): boolean {
   return slice.restoredAt !== undefined || slice.restoredBut !== undefined;
 }
 
-/** Note a slice as put back now, whole or but for a value of each of the fields `refused`. */
+/** Note a slice as put back now, whole or but for a value of each of the fields `without`. */
 export function notePutBack(
   set: BackupSet,
   slice: BackupSlice,
-  refused: ReadonlySet<string>,
+  without: ReadonlySet<string>,
 ): void {
   const at = new Date().toISOString();
   set.lastActivityAt = at;
   slice.state = 'restored';
   delete slice.restoredAt;
   delete slice.restoredBut;
-  if (refused.size === 0) slice.restoredAt = at;
-  else slice.restoredBut = { at, fields: [...refused].sort() };
+  if (without.size === 0) slice.restoredAt = at;
+  else slice.restoredBut = { at, fields: [...without].sort() };
 }
 
 /** Rows created during the run that no slice holds yet: past the last slice, and in ranges masked. */

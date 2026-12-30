@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { BackupSetSummary, BaseMessage } from '@sandforge/shared';
 import { DataOpsHandler } from './DataOpsHandler.js';
@@ -169,6 +169,20 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     const org = new SlicedOrg(rows, { fields: FIELDS, ...options });
     vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
     return org;
+  }
+
+  /** The org as a user sees it whose edit access to phones was taken away. */
+  function phoneClosed({ connection }: SlicedOrg): Record<string, unknown> {
+    const describeNow = connection.describe as () => Promise<{ fields: Array<{ name: string }> }>;
+    const closed = { createable: false, updateable: false, permissionable: true };
+    return {
+      ...connection,
+      describe: async () => {
+        const of = await describeNow();
+        const fields = of.fields.map((f) => (f.name === 'Phone' ? { ...f, ...closed } : f));
+        return { ...of, fields };
+      },
+    };
   }
 
   async function send(type: string, payload: Record<string, unknown>, id: string): Promise<void> {
@@ -750,19 +764,7 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     it('leaves a field closed to its user since, named with every record, and the same restore puts it back once they may edit it', async () => {
       const org = orgOf(contactsOf(150));
       await send('dataops:anonymize', { ...ASKED, snapshot: true, slices: true }, 'run-1');
-      const { connection } = org;
-      const describeNow = connection.describe as () => Promise<{ fields: Array<{ name: string }> }>;
-      const closed = { createable: false, updateable: false, permissionable: true };
-      vi.mocked(getJsforceConnection).mockResolvedValue({
-        ...connection,
-        describe: async () => {
-          const of = await describeNow();
-          return {
-            ...of,
-            fields: of.fields.map((f) => (f.name === 'Phone' ? { ...f, ...closed } : f)),
-          };
-        },
-      } as never);
+      vi.mocked(getJsforceConnection).mockResolvedValue(phoneClosed(org) as never);
 
       await restore('rb-1');
       expect(org.row(idOf(1))?.Email).toBe('person1@example.com');
@@ -785,7 +787,7 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       expect(String(answer()?.message)).not.toContain('The org lets no one write');
       expect(await masked()).toEqual(['Contact.Phone']);
 
-      vi.mocked(getJsforceConnection).mockResolvedValue(connection as never);
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
       await restore('rb-2');
       expect(answer()).toMatchObject({
         status: 'success',
@@ -1404,6 +1406,94 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       code: 'BACKUP_READ_TOO_HEAVY',
       params: { object: 'Contact', halved: 3, count: 0, slices: 0 },
     });
+  });
+
+  it.each(['stopped', 'cut off'])(
+    'takes up again the slices a restore %s part way put back without a field closed to its user, until that field is back too',
+    async (how) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      onTestFinished(() => void vi.useRealTimers());
+      settings['backup.maxRecordsPerObject'] = 100;
+      const rows = contactsOf(150);
+      const org = orgOf(rows);
+      await send('backup:execute', { orgId: 'org-1', objects: ['Contact'], slices: true }, 'bk-1');
+      for (const row of org.rows) Object.assign(row, { Phone: 'changed', FirstName: 'changed' });
+      const restore = (id: string) =>
+        send('dataops:rollback', { orgId: 'org-1', operationId: 'bk-1' }, id);
+      const answer = () => last('dataops:rollback:response')?.payload;
+      const slices = () => new BackupSetStore(config).get('bk-1')?.objects[0].slices ?? [];
+      const closed = phoneClosed(org);
+      const second = idOf(101);
+      const query = closed.query as (soql: string, options?: unknown) => Promise<unknown>;
+      const sobject = closed.sobject as (name: string) => {
+        upsert: (sent: SlicedRow[], ...more: unknown[]) => Promise<unknown>;
+      };
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        ...closed,
+        query: async (soql: string, options?: unknown) => {
+          if (how === 'stopped' && soql.includes('IsDeleted = true') && soql.includes(second)) {
+            registry.abort('rb-1');
+          }
+          return query(soql, options);
+        },
+        sobject: (name: string) => ({
+          ...sobject(name),
+          upsert: async (sent: SlicedRow[], ...more: unknown[]) => {
+            if (sent.some(({ Id }) => Id === second)) throw new Error('ECONNRESET');
+            return sobject(name).upsert(sent, ...more);
+          },
+        }),
+      } as never);
+
+      await restore('rb-1');
+      expect(org.row(idOf(5))).toMatchObject({ FirstName: 'First5', Phone: 'changed' });
+      expect(org.row(second)?.FirstName).toBe('changed');
+      expect(slices()[0]).toMatchObject({ state: 'restored', restoredBut: { fields: ['Phone'] } });
+      expect(slices()[0]).not.toHaveProperty('restoredAt');
+      expect(slices()[1]).not.toHaveProperty('restoredBut');
+
+      vi.mocked(getJsforceConnection).mockResolvedValue(closed as never);
+      if (how === 'cut off') {
+        // The org may still be running the call nobody answered: it is waited for.
+        await restore('rb-too-soon');
+        expect(last('dataops:error')?.payload).toMatchObject({ code: 'RESTORE_CALL_UNDERWAY' });
+        expect(org.row(second)?.FirstName).toBe('changed');
+        vi.setSystemTime(Date.now() + 11 * 60_000);
+      }
+
+      // The same line names the records of both slices.
+      await restore('rb-2');
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        totalRestored: 50,
+        valuesRefused: { total: 150, fields: [{ field: 'Phone', leftOut: 'notWritable' }] },
+        slices: [
+          { index: 1, unchanged: 100, valuesRefused: 100 },
+          { index: 2, restored: 50, valuesRefused: 50 },
+        ],
+      });
+
+      // And puts the field back in both, once the user may edit it.
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      await restore('rb-3');
+      expect(answer()).toMatchObject({ status: 'success', totalRestored: 150 });
+      for (const row of rows) expect(valuesOf(org.row(row.Id))).toEqual(valuesOf(row));
+      expect(slices().every((slice) => slice.restoredAt && !slice.restoredBut)).toBe(true);
+    },
+  );
+
+  it('notes a slice restored whole when the fields closed to its user hold the values of the backup', async () => {
+    const org = orgOf(contactsOf(3));
+    await send('backup:execute', { orgId: 'org-1', objects: ['Contact'], slices: true }, 'bk-1');
+    Object.assign(org.row(idOf(2)) ?? {}, { FirstName: 'changed' });
+    vi.mocked(getJsforceConnection).mockResolvedValue(phoneClosed(org) as never);
+
+    await send('dataops:rollback', { orgId: 'org-1', operationId: 'bk-1' }, 'rb-1');
+
+    expect(last('dataops:rollback:response')?.payload).toMatchObject({ status: 'success' });
+    const [slice] = new BackupSetStore(config).get('bk-1')?.objects[0].slices ?? [];
+    expect(slice).toMatchObject({ state: 'restored', restoredAt: expect.any(String) });
+    expect(slice).not.toHaveProperty('restoredBut');
   });
 
   it('says of each slice of a set how many of its records came back from the recycle bin', async () => {

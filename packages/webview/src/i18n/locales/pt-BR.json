@@ -4402,7 +4402,7 @@
         "masked": "Percorrida",
         "restored": "Restaurada",
         "restoredOn": "Restaurada em {{date}}",
-        "restoredBut": "Restaurada em {{date}}, sem os valores de {{fields}} que a org recusou"
+        "restoredBut": "Restaurada em {{date}}, mas alguns registros podem manter outro valor em {{fields}}"
       },
       "set": {
         "kindMasking": "Mascaração em partes, {{date}}",

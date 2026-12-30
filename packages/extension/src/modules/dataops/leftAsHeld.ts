@@ -71,6 +71,8 @@ export interface LeftAsHeldReads<P extends Part> {
 /** See the head of the file. */
 export class LeftAsHeld<P extends Part> {
   private readonly parts = new Map<P, Pick<FieldsToRestore, 'closed' | 'gone'>>();
+  /** The slices noted before they are compared, each with the fields of the values the org refused. */
+  private readonly noted = new Map<P, ReadonlySet<string>>();
 
   constructor(
     private readonly values: ValuesNotPutBack,
@@ -82,6 +84,20 @@ export class LeftAsHeld<P extends Part> {
     if (closed.length + gone.length > 0) this.parts.set(part, { closed, gone });
   }
 
+  /**
+   * What a slice is noted put back but for as soon as its rows are written
+   * (`notePutBack`): the fields the org refused a value of, and these, until
+   * {@link compare} has read them. Noted whole, the slices of a restore that
+   * stopped, failed or was killed before that were never taken up again, and
+   * a set ended in success over records that kept another value there.
+   */
+  putBackBut(part: P, refused: ReadonlySet<string>): ReadonlySet<string> {
+    const fields = this.parts.get(part);
+    if (!fields) return refused;
+    this.noted.set(part, refused);
+    return new Set([...refused, ...fields.closed, ...fields.gone]);
+  }
+
   /** Name every record that holds another value than its backup in one of them. */
   async compare(reads: LeftAsHeldReads<P>): Promise<void> {
     for (const [part, fields] of this.parts) {
@@ -90,22 +106,24 @@ export class LeftAsHeld<P extends Part> {
       for await (const rows of await reads.rows(part)) {
         await this.batch(part.objectApiName, rows, fields, reads, short);
       }
-      if (short.size === 0) continue;
-      this.log(
-        `[WARN] Rollback on ${part.objectApiName}: ${this.values.total() - before} record(s) ` +
-          `hold, or may hold, another value than the backup's in ${[...short].sort().join(', ')}, ` +
-          'which the restore does not write',
-      );
-      if (!part.slice) continue;
-      const { index } = part.slice;
-      const result = reads.results?.find((slice) => slice.index === index);
       const more = this.values.total() - before;
+      if (short.size > 0) {
+        this.log(
+          `[WARN] Rollback on ${part.objectApiName}: ${more} record(s) hold, or may hold, another ` +
+            `value than the backup's in ${[...short].sort().join(', ')}, which the restore does ` +
+            'not write',
+        );
+      }
+      if (!part.slice) continue;
+      const { index, state, restoredBut } = part.slice;
+      const result = reads.results?.find((slice) => slice.index === index);
       if (result && more > 0) result.valuesRefused = (result.valuesRefused ?? 0) + more;
-      // A slice with rows refused, or held otherwise, is taken up again all the same.
-      if (!reads.set || part.slice.state !== 'restored') continue;
-      // Put back but for these: the next restore of its set takes it up again.
-      const { restoredBut } = part.slice;
-      notePutBack(reads.set.of, part.slice, new Set([...(restoredBut?.fields ?? []), ...short]));
+      // One with rows refused now, or held otherwise, is taken up again all the
+      // same: of one put back before, what it lacks now is noted alone.
+      const again = state === 'restored' && short.size > 0;
+      const refused = this.noted.get(part) ?? (again ? (restoredBut?.fields ?? []) : undefined);
+      if (!reads.set || refused === undefined) continue;
+      notePutBack(reads.set.of, part.slice, new Set([...refused, ...short]));
       reads.set.save(reads.set.of);
     }
   }

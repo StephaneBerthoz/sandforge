@@ -4424,11 +4424,11 @@ export class DataOpsHandler implements DomainHandler {
             ...(backCount > 0 ? { broughtBack: backCount } : {}),
             ...(shortCount > 0 ? { valuesRefused: shortCount } : {}),
           });
-          // Noted once it is written back, but for values the org refused:
-          // after a cancel, or rows it refused or holds otherwise, it is not,
-          // and the same restore takes it up again.
+          // Noted once it is written back, but for values the org refused and
+          // fields not compared yet: after a cancel, or rows it refused or holds
+          // otherwise, it is not, and the same restore takes it up again.
           if (!cancelled && restoreSet && failureCount + notHeldCount === 0) {
-            notePutBack(restoreSet, obj.slice, shortOf);
+            notePutBack(restoreSet, obj.slice, leftAsHeld.putBackBut(obj, shortOf));
             this.sliceSets.save(restoreSet);
           }
         }
