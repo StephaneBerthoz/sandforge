@@ -14,6 +14,7 @@ import type {
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
+import { nextScreenTakesTheKeyboard, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { developerOrg, productionOrg } from '../Checkpoint/testing/checkpointFixtures';
 import { ForgeResults, ID_REMAP_VIRTUALIZE_THRESHOLD } from './ForgeResults';
 import { FORGE_GUIDE_URL } from '@sandforge/shared';
@@ -1728,7 +1729,7 @@ describe('ForgeResults', () => {
       failedRun();
       render(<ForgeResults />);
 
-      fireEvent.click(screen.getByTestId('forge-retry-failed'));
+      pressFromTheKeyboard(screen.getByTestId('forge-retry-failed'));
 
       const [request] = sent<Record<string, unknown>>('forge:execute');
       expect(request).toMatchObject({ config: RUN_CONFIG, retryOf: 'forge-partial' });
@@ -1742,6 +1743,7 @@ describe('ForgeResults', () => {
       expect(mockSetExecutionRequestId).toHaveBeenCalledWith(envelope.payload.id);
       expect(mockSetPhase).toHaveBeenCalledWith('execution');
       expect(mockSetGraph).not.toHaveBeenCalled();
+      expect(nextScreenTakesTheKeyboard()).toBe(true);
     });
 
     it('offers to take a run that stopped up where it stopped, sending the run as the page holds it', () => {
@@ -1759,7 +1761,7 @@ describe('ForgeResults', () => {
       expect(screen.getByTestId('forge-resume-hint').textContent).toBe(
         'Resume takes this run up from the journal SandForge kept of it: a clone of whole tables reads each object after the last record this run wrote, a clone of one record reads its records again and links to those this run wrote, and the lookups and statuses it still owed are filled in. Nothing it wrote is written a second time.',
       );
-      fireEvent.click(screen.getByTestId('forge-resume'));
+      pressFromTheKeyboard(screen.getByTestId('forge-resume'));
 
       const [request] = sent<Record<string, unknown>>('forge:resume-run');
       expect(request).toMatchObject({ forgeId: 'forge-stopped', config: RUN_CONFIG });
@@ -1770,6 +1772,7 @@ describe('ForgeResults', () => {
       expect(mockResetNodeStatuses).toHaveBeenCalledTimes(1);
       expect(mockMarkRetry).toHaveBeenCalledTimes(1);
       expect(mockSetPhase).toHaveBeenCalledWith('execution');
+      expect(nextScreenTakesTheKeyboard()).toBe(true);
     });
 
     it('retries and resumes muted as the run was started from Review, and unmuted otherwise', () => {

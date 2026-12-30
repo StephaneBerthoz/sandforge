@@ -40,6 +40,7 @@ import { useGrappeStore } from '../../stores/useGrappeStore';
 import { useSyncPageData, OFFERED_CONFLICT_STRATEGIES, SYNC_STEP } from './useSyncPageData';
 import { QuickSyncCard } from './QuickSync/QuickSyncCard';
 import { useMessageListener } from '../../hooks/useMessageBus';
+import { useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { useSyncHistoryMessages } from './useSyncHistoryMessages';
 import {
   ConflictListPanel,
@@ -374,6 +375,10 @@ export const SyncPage: React.FC = () => {
     overallPercent,
     elapsedMs,
   } = useSyncPageData();
+  // Reading a saved configuration back starts its run: the wizard's buttons
+  // are not offered meanwhile.
+  const busy = isRunning || isSimulating || savedRunStarting;
+  const progressGroup = useWorkFocus<HTMLDivElement>(busy ? 'running' : null);
   /** The wizard's run the extension has begun, by its id: sent alone, it waits as Quick Sync's does. */
   const [wizardRunBegun, setWizardRunBegun] = React.useState<string | null>(null);
   useMessageListener<OperationStarted>('operation:started', ({ payload }) => {
@@ -495,9 +500,6 @@ export const SyncPage: React.FC = () => {
       value,
       label: t(`sync.conflicts.${value}`),
     }));
-  // Reading a saved configuration back starts its run: the wizard's buttons
-  // are not offered meanwhile.
-  const busy = isRunning || isSimulating || savedRunStarting;
 
   return (
     <div className="flex flex-col gap-(--sf-space-4) p-(--sf-space-4)" data-testid="sync-page">
@@ -1421,19 +1423,32 @@ export const SyncPage: React.FC = () => {
                     </div>
                   </>
                 )}
-                <ProgressBar
-                  value={overallPercent}
-                  max={100}
-                  label={
-                    isSimulating
-                      ? t('sync.simulation.running')
-                      : isRunning
-                        ? t('sync.running')
-                        : `${Math.round(overallPercent)}%`
-                  }
-                  showPercent
-                  variant={overallPercent >= 100 ? 'success' : 'default'}
-                />
+                <div
+                  ref={progressGroup}
+                  tabIndex={-1}
+                  className="focus:outline-hidden"
+                  {...(busy
+                    ? {
+                        role: 'group',
+                        'aria-label': t(isSimulating ? 'sync.simulation.running' : 'sync.running'),
+                      }
+                    : {})}
+                  data-testid="sync-run-progress"
+                >
+                  <ProgressBar
+                    value={overallPercent}
+                    max={100}
+                    label={
+                      isSimulating
+                        ? t('sync.simulation.running')
+                        : isRunning
+                          ? t('sync.running')
+                          : `${Math.round(overallPercent)}%`
+                    }
+                    showPercent
+                    variant={overallPercent >= 100 ? 'success' : 'default'}
+                  />
+                </div>
                 <ProgressAnnouncer
                   message={t('a11y.progressAnnouncement', {
                     name: t('nav.sync'),

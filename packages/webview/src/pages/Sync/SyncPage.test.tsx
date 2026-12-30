@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, within, fireEvent, act } from '@testing-library/react';
 import '../../i18n';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { useConflictStore } from '../../stores/useConflictStore';
@@ -2977,6 +2978,42 @@ describe('SyncPage simulation, pause and cancel', () => {
     expect(screen.queryByTestId('sync-pause')).toBeNull();
     expect(screen.getByTestId('sync-cancel').textContent).toBe('Stop the simulation');
     expect(screen.getByText('Simulating...')).toBeDefined();
+  });
+
+  it('keeps the keyboard on the progress of the run it starts, then on the sentence that says how it ended', () => {
+    const { rerender } = render(<SyncPage />);
+    pressFromTheKeyboard(screen.getByTestId('sync-run'));
+    mockExecuteMutationState = { ...idleExecute, loading: true, requestId: 'sync-run-1' } as never;
+    rerender(<SyncPage />);
+    expect(keyboardOn()).toBe('sync-run-progress');
+    expect(screen.getByRole('group', { name: 'Syncing data...' })).toBe(document.activeElement);
+
+    mockExecuteMutationState = { ...idleExecute, data: historyEntry.result } as never;
+    rerender(<SyncPage />);
+    expect(keyboardOn()).toBe('sync-result-sentence');
+  });
+
+  it('keeps the keyboard on the progress of a simulation, then on what it says a run would write', () => {
+    const { rerender } = render(<SyncPage />);
+    pressFromTheKeyboard(screen.getByTestId('sync-simulate'));
+    mockSimulateMutationState = { ...idleSimulate, loading: true, requestId: 'sync-sim-1' };
+    rerender(<SyncPage />);
+    expect(screen.getByRole('group', { name: 'Simulating...' })).toBe(document.activeElement);
+
+    mockSimulateMutationState = {
+      ...idleSimulate,
+      data: {
+        configId: 'c',
+        operationId: 'sync-sim-1',
+        direction: 'source_to_target',
+        conflictStrategy: 'source_wins',
+        objects: [],
+        duration: 3,
+        timestamp: '2026-10-06T00:00:00.000Z',
+      },
+    };
+    rerender(<SyncPage />);
+    expect(keyboardOn()).toBe('sync-simulation-summary');
   });
 
   it('shows the results step in its simulation state once a simulation answers', () => {

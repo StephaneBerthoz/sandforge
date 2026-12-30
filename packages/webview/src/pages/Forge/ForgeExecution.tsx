@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useFileSave } from '../../hooks/useFileSave';
+import { useOutcomeFocus, useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { useTranslation } from 'react-i18next';
 import { m } from 'framer-motion';
 import {
@@ -144,6 +145,10 @@ export const ForgeExecution: React.FC = () => {
   );
   /** Whether an abort was asked for and the run has not answered: it stops once its step is done. */
   const stopping = !stopped && stopRequestedAt !== null;
+  const statusLine = useWorkFocus<HTMLSpanElement>(
+    stopped ? null : stopping ? 'stopping' : 'running',
+  );
+  const errorCard = useOutcomeFocus<HTMLDivElement>(runError);
   /** Whether the run is held paused: its clock stands still until it is resumed. */
   const isPaused = runClock !== null && runClock.pausedSince !== null && runClock.endedAt === null;
 
@@ -298,6 +303,8 @@ export const ForgeExecution: React.FC = () => {
           colour, not as an error the abort's words would name. */}
       {runError && (
         <m.div
+          ref={errorCard}
+          tabIndex={-1}
           variants={slideUp}
           initial="hidden"
           animate="visible"
@@ -305,7 +312,7 @@ export const ForgeExecution: React.FC = () => {
           data-testid="forge-execution-error"
           data-cancelled={runError.cancelled ? 'true' : undefined}
           className={cn(
-            'flex items-start gap-2 rounded-md border px-3 py-2 text-xs text-text-primary',
+            'flex items-start gap-2 rounded-md border px-3 py-2 text-xs text-text-primary focus:outline-hidden',
             runError.cancelled
               ? 'border-subtle bg-surface-1'
               : 'border-status-error/40 bg-status-error/10',
@@ -405,7 +412,14 @@ export const ForgeExecution: React.FC = () => {
         <div className="flex items-center justify-between text-sm">
           <span className="flex items-center gap-2 font-bold text-hue-forge">
             <Flame size={16} />
-            <span data-testid="forge-execution-status">{t(STATUS_KEYS[shownStatus])}</span>
+            <span
+              ref={statusLine}
+              tabIndex={-1}
+              className="focus:outline-hidden"
+              data-testid="forge-execution-status"
+            >
+              {t(STATUS_KEYS[shownStatus])}
+            </span>
           </span>
           <span className="flex items-center gap-3 text-text-secondary tabular-nums">
             <span data-testid="forge-execution-timer">
@@ -655,6 +669,7 @@ export const ForgeExecution: React.FC = () => {
             icon={isPaused ? <Play size={14} /> : <Pause size={14} />}
             onClick={handlePauseToggle}
             disabled={stopping}
+            focusableWhenDisabled
             data-testid="forge-pause-button"
           >
             {isPaused ? t('forgeRun.resume') : t('forgeRun.pause')}
@@ -665,6 +680,7 @@ export const ForgeExecution: React.FC = () => {
             icon={<Square size={14} />}
             onClick={handleAbort}
             disabled={stopping}
+            focusableWhenDisabled
             data-testid="forge-abort-button"
           >
             {/* Named as its confirmation names it: it said Abort, the

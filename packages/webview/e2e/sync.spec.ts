@@ -4,6 +4,11 @@ import type { Page } from '@playwright/test';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
 import { MOCK_ORGS, DEV_SANDBOX, QA_SANDBOX } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';
+import {
+  expectOutcomeFocused,
+  expectWorkFocused,
+  pressByKeyboard,
+} from './helpers/confirmByKeyboard';
 
 /**
  * Sync panel E2E tests.
@@ -189,10 +194,14 @@ test.describe('Sync panel — simulate, then run', () => {
   }) => {
     const bridge = await openSyncOnDraft(page);
 
-    await page.getByTestId('sync-simulate').click();
+    await pressByKeyboard(page, page.getByTestId('sync-simulate'));
     const request = await bridge.waitForMessage('sync:simulate', { timeout: 10_000 });
     const config = (request.payload as { config: Record<string, unknown> }).config;
     expect(config.conflictStrategy).toBe('target_wins');
+    // Simulate goes as it starts: its progress has the keyboard, then its Stop.
+    await expectWorkFocused(page.getByTestId('sync-run-progress'));
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('sync-cancel')).toBeFocused();
     expect(await bridge.getMessages('sync:execute')).toEqual([]);
 
     // While it reads, only a stop: a simulation writes nothing to hold.
@@ -203,6 +212,7 @@ test.describe('Sync panel — simulate, then run', () => {
 
     const summary = page.getByTestId('sync-simulation-summary');
     await expect(summary).toContainText('Simulation — nothing written');
+    await expectOutcomeFocused(summary);
     await expect(summary).toContainText('In conflict: 3');
     await expect(page.getByTestId('sync-simulation-object-Account')).toContainText(
       'Fields that differ: Phone, Name.',
@@ -264,8 +274,9 @@ test.describe('Sync panel — simulate, then run', () => {
   }) => {
     const bridge = await openSyncOnDraft(page);
 
-    await page.getByTestId('sync-run').click();
+    await pressByKeyboard(page, page.getByTestId('sync-run'));
     const run = await bridge.waitForMessage('sync:execute', { timeout: 10_000 });
+    await expectWorkFocused(page.getByTestId('sync-run-progress'));
 
     await page.getByTestId('sync-pause').click();
     const pause = await bridge.waitForMessage('sync:pause');
@@ -283,11 +294,12 @@ test.describe('Sync panel — simulate, then run', () => {
     const paused = await checkAccessibility(page);
     expect(paused.violations, formatViolations(paused.violations)).toEqual([]);
 
-    await page.getByTestId('sync-cancel').click();
+    await pressByKeyboard(page, page.getByTestId('sync-cancel'));
     await page.getByTestId('danger-confirm-btn').click();
     const abort = await bridge.waitForMessage('execution:abort');
     expect(abort.payload).toEqual({ operationId: run.id });
     await expect(page.getByTestId('sync-run-state')).toContainText('Stopping');
+    await expect(page.getByTestId('sync-cancel')).toBeFocused();
   });
 
   test('a configuration that copies files is saved from beside Run, which then runs it as saved', async ({

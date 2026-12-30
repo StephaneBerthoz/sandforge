@@ -1,5 +1,6 @@
 import type { ForgeExecuteRequest } from '@sandforge/shared';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
+import { actStarted } from '../../hooks/useOutcomeFocus';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { filesBlockExecute } from './ReviewFilesOption';
 import { useForgeRunGateStore } from './runGate';
@@ -46,6 +47,8 @@ export function startForgeRun(options: StartForgeRunOptions = {}): boolean {
   const state = useForgeStore.getState();
   const { graph, config } = state;
   if (!graph || !config || filesBlockExecute(state)) return false;
+  // The button that starts it goes with its screen: the run holds the keyboard until it says how it ended.
+  actStarted();
   // Clear the previous run's node statuses first: they live as long as the
   // panel, so a run after an abort opened already half "done" and sat there.
   state.resetNodeStatuses();

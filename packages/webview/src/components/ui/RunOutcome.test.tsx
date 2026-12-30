@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import '../../i18n';
+import { keyboardOn } from '../../test/keyboardFocus';
+import { actStarted } from '../../hooks/useOutcomeFocus';
 import {
   RunOutcome,
   runDrawnAsFailed,
@@ -129,6 +131,17 @@ describe('RunOutcome', () => {
     expect(screen.getByTestId('outcome-header').getAttribute('data-tone')).toBe('failed');
     rerender(<RunOutcome kind="nothing" sentence="Nothing was written." testId="outcome" />);
     expect(screen.getByTestId('outcome-header').getAttribute('data-tone')).toBe('quiet');
+  });
+
+  it('hands its sentence the keyboard of the run it answers, and takes none of a page that shows a past one', () => {
+    render(<RunOutcome kind="done" sentence="Wrote 3 records." testId="past" />);
+    expect(keyboardOn()).toBeNull();
+
+    const { rerender } = render(<button data-testid="start">Run</button>);
+    act(() => screen.getByTestId('start').focus());
+    actStarted();
+    rerender(<RunOutcome kind="done" sentence="Wrote 4 records." testId="run" />);
+    expect(keyboardOn()).toBe('run-sentence');
   });
 
   it('draws no empty slot and no fold when there is nothing to put in them', () => {

@@ -41,6 +41,7 @@ import {
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { useLatestRef } from '../../hooks/useLatestRef';
+import { actStarted } from '../../hooks/useOutcomeFocus';
 import { useStoppedRunCheckpoint } from '../../hooks/useStoppedRunCheckpoint';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
@@ -1416,6 +1417,7 @@ export function useSyncPageData(): SyncPageData {
     checkpoint: boolean,
   ): void => {
     if (busy) return;
+    actStarted();
     setError(null);
     executeMutation.reset();
     simulateMutation.reset();
@@ -1445,6 +1447,7 @@ export function useSyncPageData(): SyncPageData {
       return;
     }
     if (!sourceOrgId || !targetOrgId || busy || filesNeedSave || transformsNeedField) return;
+    actStarted();
     setError(null);
 
     const config = buildConfig(
@@ -1554,6 +1557,7 @@ export function useSyncPageData(): SyncPageData {
       return;
     }
     if (!sourceOrgId || !targetOrgId || busy || filesNeedSave || transformsNeedField) return;
+    actStarted();
     setError(null);
 
     // Under the saved id too: a simulation of a delta configuration reads

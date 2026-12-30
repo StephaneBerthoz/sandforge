@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { cn } from '../../theme';
 
 /**
@@ -99,7 +100,7 @@ export interface RunOutcomeProps {
   /** What the run did, in detail, folded. */
   detail?: React.ReactNode;
   /** The sentence's heading, for the page to hand the keyboard to. */
-  headingRef?: React.Ref<HTMLHeadingElement>;
+  headingRef?: React.RefObject<HTMLHeadingElement | null>;
   testId: string;
 }
 
@@ -109,6 +110,9 @@ export interface RunOutcomeProps {
  * then the detail, folded. A first-time reader answers "did it work, what did
  * not, what now" from the top of the panel; the same page drew six to nine
  * equal cards first, and a run with refused records under a green trophy.
+ *
+ * Its sentence takes the keyboard of the run it answers, which the run's
+ * start, its question or its Stop left with what went with the run.
  */
 export const RunOutcome: React.FC<RunOutcomeProps> = ({
   kind,
@@ -124,6 +128,7 @@ export const RunOutcome: React.FC<RunOutcomeProps> = ({
   testId,
 }) => {
   const { t } = useTranslation();
+  const heading = useOutcomeFocus<HTMLHeadingElement>('ended', headingRef);
   const tone = toneOf(kind, failed);
   const { icon: Mark, mark, edge } = TONES[tone];
   return (
@@ -134,7 +139,7 @@ export const RunOutcome: React.FC<RunOutcomeProps> = ({
         data-tone={tone}
       >
         <h2
-          ref={headingRef}
+          ref={heading}
           tabIndex={-1}
           className="flex items-start gap-2 text-lg leading-snug font-semibold text-text-primary outline-none [overflow-wrap:anywhere]"
           data-testid={`${testId}-sentence`}

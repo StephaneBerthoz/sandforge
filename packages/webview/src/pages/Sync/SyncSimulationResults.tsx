@@ -16,6 +16,7 @@ import { ListPricesLeftOutLine } from '../shared/ListPricesLeftOutLine';
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
 import { ProductionEndpointsLine } from '../shared/ProductionEndpointsLine';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { SyncCreateOnlyKeptLine } from './SyncCreateOnlyKeptLine';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
@@ -69,6 +70,7 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
   onRun,
 }) => {
   const { t } = useTranslation();
+  const summary = useOutcomeFocus<HTMLDivElement>(simulation);
   const totals = totalsOf(simulation.objects);
   const emails = simulation.writeCheck?.deliverability;
   const bidirectional = simulation.direction === 'bidirectional';
@@ -83,7 +85,9 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
   return (
     <div className="flex flex-col gap-3" data-testid="sync-simulation-results">
       <div
-        className="flex items-center gap-3 text-xs flex-wrap"
+        ref={summary}
+        tabIndex={-1}
+        className="flex items-center gap-3 text-xs flex-wrap focus:outline-hidden"
         data-testid="sync-simulation-summary"
       >
         <Badge variant="info">

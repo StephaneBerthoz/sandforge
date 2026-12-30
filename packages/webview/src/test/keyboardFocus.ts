@@ -1,5 +1,7 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { createElement } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect } from 'vitest';
+import { useWorkFocus } from '../hooks/useOutcomeFocus';
 
 /** The real one, under a test's fake timers too. */
 const nextTurn = globalThis.setTimeout;
@@ -39,4 +41,19 @@ export function keyboardOn(): string | null {
   // A button that stopped answering has it no more in a browser, which jsdom does not follow.
   if (focused === null || focused === document.body || focused.matches(':disabled')) return null;
   return focused.getAttribute('data-testid') ?? focused.id ?? focused.tagName;
+}
+
+/** The next screen of an act: the line that says it is under way. */
+const NextScreen = () => {
+  const line = useWorkFocus<HTMLParagraphElement>('under way');
+  return createElement('p', { ref: line, tabIndex: -1, 'data-testid': 'next-screen' });
+};
+
+/**
+ * Whether the button just pressed handed the keyboard on: the screen that
+ * says the act is under way, drawn by another component, takes it as it comes.
+ */
+export function nextScreenTakesTheKeyboard(): boolean {
+  render(createElement(NextScreen));
+  return keyboardOn() === 'next-screen';
 }

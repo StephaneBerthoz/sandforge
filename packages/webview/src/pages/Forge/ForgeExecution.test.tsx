@@ -4,6 +4,7 @@ import { PROTOCOL_VERSION } from '@sandforge/shared';
 import type { ForgeExecutionResult, ForgeGraph } from '@sandforge/shared';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import type { ForgeLogEntry, ForgeRunClock, ForgeRunError } from '../../stores/useForgeStore';
 import { ForgeExecution, STOP_ANSWER_WAIT_MS } from './ForgeExecution';
 import { FORGE_GUIDE_URL } from '@sandforge/shared';
@@ -451,7 +452,7 @@ describe('ForgeExecution', () => {
       allSettled();
       render(<ForgeExecution />);
       expect(screen.getByTestId('forge-pause-button').hasAttribute('disabled')).toBe(false);
-      expect(screen.getByTestId('forge-abort-button').hasAttribute('disabled')).toBe(false);
+      expect(screen.getByTestId('forge-abort-button').getAttribute('aria-disabled')).toBeNull();
     });
 
     it('says it is paused, not finishing, while the user holds it', () => {
@@ -619,16 +620,32 @@ describe('ForgeExecution', () => {
       'Stop asked: the run stops once the step under way is done, then says what it wrote.',
     );
     // Nothing left to pause or abort again, and no time left to estimate.
-    expect(screen.getByTestId('forge-pause-button').hasAttribute('disabled')).toBe(true);
-    expect(screen.getByTestId('forge-abort-button').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByTestId('forge-pause-button').getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByTestId('forge-abort-button').getAttribute('aria-disabled')).toBe('true');
     expect(screen.queryByTestId('forge-execution-eta')).toBeNull();
+  });
+
+  it('keeps the keyboard on where the run stands once its stop is confirmed, then on why it ended', async () => {
+    mockRunClock = startedAgo(5);
+    const { rerender } = render(<ForgeExecution />);
+    pressFromTheKeyboard(screen.getByTestId('forge-abort-button'));
+    await confirmFromTheKeyboard();
+
+    expect(keyboardOn()).toBe('forge-execution-status');
+    expect(screen.getByTestId('forge-execution-status').textContent).toBe('STOPPING...');
+    expect(screen.getByTestId('forge-abort-button').getAttribute('aria-disabled')).toBe('true');
+
+    mockStopRequestedAt = null;
+    mockRunError = { message: 'Forge execution was cancelled.', cancelled: true };
+    rerender(<ForgeExecution />);
+    expect(keyboardOn()).toBe('forge-execution-error');
   });
 
   it('says it is stopping when it comes back while the abort is not answered', () => {
     mockStopRequestedAt = Date.now();
     render(<ForgeExecution />);
     expect(screen.getByTestId('forge-execution-status').textContent).toBe('STOPPING...');
-    expect(screen.getByTestId('forge-abort-button').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByTestId('forge-abort-button').getAttribute('aria-disabled')).toBe('true');
   });
 
   describe('an abort the run does not answer', () => {

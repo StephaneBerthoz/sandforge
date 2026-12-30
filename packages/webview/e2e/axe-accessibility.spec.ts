@@ -7,6 +7,7 @@ import {
   confirmByKeyboard,
   expectOutcomeFocused,
   expectWorkFocused,
+  pressByKeyboard,
 } from './helpers/confirmByKeyboard';
 import { themeContrastShortfalls } from './helpers/theme-contrast';
 import { NEWEST_WHATS_NEW, WHATS_NEW_RELEASES } from './helpers/whatsNewReleases';
@@ -4192,7 +4193,9 @@ for (const theme of SCANNED_THEMES) {
     }) => {
       const request = await startForgeRun(bridge, page, theme);
       await forgeProgress(page, request, 'Account', 'done');
-      await page.getByTestId('forge-abort-button').click();
+      // Where the run stands holds the keyboard: the button that started it went with Review.
+      await expectWorkFocused(page.getByTestId('forge-execution-status'));
+      await pressByKeyboard(page, page.getByTestId('forge-abort-button'));
       await page.getByTestId('danger-confirm-btn').click();
       await bridge.waitForMessage('forge:abort', { timeout: 10_000 });
 
@@ -4200,6 +4203,7 @@ for (const theme of SCANNED_THEMES) {
       // screen, and the answer carrying what the run wrote reached none.
       await page.getByTestId('forge-execution-stopping').waitFor({ timeout: 10_000 });
       await expect(page.getByTestId('forge-execution-status')).toHaveText('STOPPING...');
+      await expectWorkFocused(page.getByTestId('forge-execution-status'));
       const stopping = await checkAccessibility(page);
       expectNoViolations(stopping);
       expect(
@@ -4231,6 +4235,7 @@ for (const theme of SCANNED_THEMES) {
           },
         },
       });
+      await expectOutcomeFocused(page.getByTestId('forge-execution-error'));
       await page.getByTestId('forge-execution-see-stopped').click();
 
       // Dated as stopped, and what it never reached offered to write.

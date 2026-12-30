@@ -42,6 +42,7 @@ import {
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { translateError, localDay } from '@sandforge/shared';
+import { actStarted } from '../../hooks/useOutcomeFocus';
 import type { ErrorHint } from '@sandforge/shared';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { KPICard } from '../../components/ui/KPICard';
@@ -871,6 +872,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
         muteAutomation,
       } = useForgeStore.getState();
       if (!retried) return;
+      actStarted();
       // A fix the retry runs with is the run's configuration from then on: its
       // results, a template saved from them and a retry of it carry the fix.
       const retriedConfig = fix ? { ...config, ...fix } : config;
@@ -920,6 +922,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     useForgeRunGateStore.getState().clear();
     const resumed = useForgeStore.getState().graph;
     if (!resumed) return;
+    actStarted();
     // Muted as the run it takes up was asked to be, from Review's box: the
     // extension's journal does not keep the choice.
     const { muteAutomation } = useForgeStore.getState();

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ForgeConfig, ForgeGraph } from '@sandforge/shared';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { startForgeRun } from './startForgeRun';
+import { nextScreenTakesTheKeyboard } from '../../test/keyboardFocus';
 
 const mockSendBridgeMessage = vi.fn((type: string, payload?: unknown) => {
   void payload;
@@ -116,6 +117,15 @@ describe('startForgeRun', () => {
     expect(state.phase).toBe('execution');
     expect(state.executionRequestId).toBe('wv-run-1');
     expect(state.reviewSkipped).toBe(false);
+  });
+
+  it('hands the keyboard of the button that started it to the screen of the run', () => {
+    const execute = document.createElement('button');
+    document.body.append(execute);
+    execute.focus();
+    startForgeRun();
+    execute.remove();
+    expect(nextScreenTakesTheKeyboard()).toBe(true);
   });
 
   it('sends the files once their copy is on and accepted as they are', () => {
