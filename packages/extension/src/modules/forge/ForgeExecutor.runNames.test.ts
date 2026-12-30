@@ -1072,7 +1072,7 @@ describe('a clone in the mode everything, the names of its other records', () =>
     expect(summary.namesInTexts).toBeDefined();
     expect(summary.namesInTexts).not.toHaveProperty('wholeTables');
     expect(namesInTextsLines(summary.namesInTexts, false)[0]).toMatch(
-      /^texts read for the names of the run: .*someone the run does not copy\)$/,
+      /^texts read for the names of the run: .*does not copy and none of its records points at\)$/,
     );
   });
 

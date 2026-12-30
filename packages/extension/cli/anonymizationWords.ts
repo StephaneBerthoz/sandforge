@@ -55,8 +55,8 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
     replaced:
       'the names of people and accounts, emails, phone numbers, birthdates, addresses, websites, ' +
       'what the source org classifies as personal, and, in texts, emails, phone numbers, the ' +
-      "record's own names, the full names of the run's other people and the company the record " +
-      'is tied to',
+      "record's own names, the full names of the other people the run copies or its records point " +
+      'at and the company the record is tied to',
     left:
       `in a text, ${NAME_ALONE_LEFT}, the ` +
       'name of someone whose record the run does not read, a postal address, a date and most links; ' +

@@ -36,7 +36,8 @@ describe('ReviewTextsLikeNames', () => {
     shown({});
     expect(screen.getByTestId('texts-like-names-found').textContent).toContain(
       '2 text fields hold values that read as a first and last name, and no rule replaces them. ' +
-        'The clone writes there the names of the people it copies; anyone else’s goes to the target as it is:',
+        'The clone replaces there the names of the people it copies or its records point at; ' +
+        'anyone else’s goes to the target as it is:',
     );
     expect(screen.getByTestId('texts-like-names-Case.Referred_By__c').textContent).toContain(
       'Case.Referred_By__c 12 of 200 rows read',

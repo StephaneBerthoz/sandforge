@@ -14,7 +14,7 @@ describe('NamesInTextsResult', () => {
       'Every text was also read for the names of the run: 1,234 people by first and last name, ' +
         'and 1 company on the records tied to them. The first or last name alone of someone the ' +
         'record is not about stays, but for a last name after a title such as Mrs, and so does ' +
-        'the name of someone the run does not copy.',
+        'the name of someone the run does not copy and none of its records points at.',
     );
     expect(screen.queryByTestId('names-in-texts-past')).toBeNull();
     expect(screen.queryByTestId('names-in-texts-unread')).toBeNull();

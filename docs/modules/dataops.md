@@ -980,10 +980,18 @@ mask:
   case takes the names the run writes on his record; his first or his last
   name alone is replaced there, by the rule of the short texts below, and
   stays in a record about someone else whose text does not say his full name,
-  but for his last name after a title such as Mr, "M. Roy", replaced in any. For that a run masks the objects with a text to redact
+  but for his last name after a title such as Mr, "M. Roy", replaced in any. A run of
+  **Recognized personal fields (automatic)** (`--anonymize-everything`)
+  replaces the names of the people those records point at whether it masks
+  their own record or not -- the contact of a case masked without the
+  contacts, the user who owns it --, each by a made-up one, the same in every
+  text of the run; their own record keeps their name.
+  For that a run masks the objects with a text to redact
   before the people, reads the lookups of the rows that hold a text, two
   hundred a request, then each person once, and leaves the name of anyone its
-  own filter leaves as they are. A first name the run leaves is read as well,
+  own filter leaves as they are, but for the automatic template, which looks
+  for them too. These requests are in the ones the plan counts, and under
+  `--max-requests`. A first name the run leaves is read as well,
   a request more for two hundred people whose own texts it redacts, and stays
   there: "Marie Dupont called" becomes "Marie Oakdale called" where the last
   name alone is masked. A read the connection dropped is asked
@@ -1038,7 +1046,8 @@ mask:
   the record's own phone are still replaced, and so are the ten or eleven
   digits after one zero a phone is dialled by at home,
   `Pour toute commande : 0612345678`. What it does not
-  recognize stays: the name of someone the record neither holds nor points at, a street
+  recognize stays: the name of someone the record neither holds nor points at
+  -- under the automatic template, no record of the run --, a street
   written out in the text. A text grows when an address or a number is
   replaced by a longer one, and a field shorter than the text then refuses
   the record, with what the org said. For a field that is personal as a

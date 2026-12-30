@@ -32,8 +32,9 @@ describe('OneLineTextsReview', () => {
       'The run will read 3 one-line text fields for the personal data in them',
     );
     expect(textOf('step4-one-line-texts-names')).toBe(
-      'It reads these names before its first write, from Contact (4,000), Account (20): 3 ' +
-        'requests to the source, besides those of the records.',
+      'It reads these names before its first write, from Contact (4,000), Account (20) and from ' +
+        'the people its records point at: 3 requests to the source at most, besides those of the ' +
+        'records.',
     );
     expect(textOf('step4-one-line-texts')).toContain(
       'The first or last name alone of someone the record is not about stays, but for a last ' +

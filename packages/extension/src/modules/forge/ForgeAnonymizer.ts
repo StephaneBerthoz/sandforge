@@ -146,7 +146,7 @@ export interface ForgeRunAnonymization {
 /**
  * What a clone in the mode `everything` says of its short texts, beside the
  * fields it anonymizes: what it reads them for, the names of its other
- * records among it, and what stays.
+ * records and of the people they point at among it, and what stays.
  *
  * @param ofWholeTables - Whether it looks for the names of whole tables, those
  *   of records it does not copy among them (`readsNamesOfWholeTables`).
@@ -157,7 +157,10 @@ export function shortTextsLine(ofWholeTables: boolean): string {
         'the people it reads in the source, those of records it does not copy included',
         'a name it does not read stays',
       ]
-    : ['the people the clone copies', 'the name of someone it does not copy stays'];
+    : [
+        'the people the clone copies or its records point at',
+        'the name of someone it does not copy and none of its records points at stays',
+      ];
   return (
     'anonymize, mode everything: each text field of one line no rule names is read for an ' +
     'address, an IBAN, a card or a social security number whose check holds, a phone number after ' +

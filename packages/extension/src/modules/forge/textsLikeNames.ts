@@ -1,9 +1,9 @@
 /**
  * The texts of a run's objects whose values read as the first and last name of
  * a person, "Marie Dupont", in a field no rule replaces: a contact typed in
- * `Referred_By__c`. A run that anonymizes everything writes there the names of
- * the people it copies, and leaves those of anyone else; the mode `standard`
- * leaves both. Nothing said which fields to look at, so Review reads the last
+ * `Referred_By__c`. A run that anonymizes everything replaces there the names of
+ * the people it copies or its records point at, and leaves those of anyone else;
+ * the mode `standard` leaves both. Nothing said which fields to look at, so Review reads the last
  * records of each object and counts, field by field, the values that read so.
  *
  * It says what a value looks like, not what it is: a town, a product or a

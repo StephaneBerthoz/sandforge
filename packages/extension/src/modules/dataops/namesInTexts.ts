@@ -50,7 +50,8 @@ export const NAME_ALONE_STAYS =
 /**
  * Whose names a run read its texts for, and what a text keeps of a name
  * whatever the run holds: those of whole tables (`NamesInTexts.wholeTables`),
- * records it does not copy included, or those of the records it copies alone.
+ * records it does not copy included, or those of the records it copies and of
+ * the people these point at.
  */
 const WHOSE = {
   wholeTables: {
@@ -61,7 +62,9 @@ const WHOSE = {
   run: {
     of: 'the names of the run',
     besides: '',
-    stays: `${NAME_ALONE_STAYS}, and so does the name of someone the run does not copy`,
+    stays:
+      `${NAME_ALONE_STAYS}, and so does the name of someone the run does not copy and none of ` +
+      'its records points at',
   },
 } as const;
 

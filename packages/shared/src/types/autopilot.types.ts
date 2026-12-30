@@ -288,7 +288,11 @@ export interface AutopilotOneLineTexts {
    * names a run keeps.
    */
   readonly namesFrom: ReadonlyArray<{ objectApiName: string; records: number }>;
-  /** The requests to the source that takes, besides those of the records. */
+  /**
+   * The requests to the source that takes, besides those of the records, at
+   * most: those that read the people its records point at and it does not copy
+   * are counted for as many people as it reads records.
+   */
   readonly requests: number;
   /**
    * Set when it copies more people, or more companies, over all its objects,

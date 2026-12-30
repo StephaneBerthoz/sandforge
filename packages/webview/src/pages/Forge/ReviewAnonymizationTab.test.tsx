@@ -275,7 +275,8 @@ describe('ReviewAnonymizationTab', () => {
       );
       expect(said).toContain(
         'The first or last name alone of someone the record is not about (but for a last name ' +
-          'after a title such as Mrs), the name of someone the clone does not copy, a postal ' +
+          'after a title such as Mrs), the name of someone the clone does not copy and none of ' +
+          'its records points at, a postal ' +
           'address and any field SandForge does not recognize stay',
       );
     } finally {

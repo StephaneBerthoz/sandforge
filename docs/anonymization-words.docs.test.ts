@@ -389,28 +389,28 @@ describe('what the pages and the help say the mode everything adds', () => {
  */
 const ONE_LINE_TEXTS: Record<string, readonly [replaced: string, left: string]> = {
   en: [
-    'in a one-line text, emails, phones, the full names of the people the run copies',
-    'In a text, the first or last name alone of someone the record is not about (but for a last name after a title such as Mrs) and the name of someone the run does not copy are copied as they are',
+    'in a one-line text, emails, phones, the full names of the people the run copies or its records point at',
+    'In a text, the first or last name alone of someone the record is not about (but for a last name after a title such as Mrs) and the name of someone the run does not copy and none of its records points at are copied as they are',
   ],
   fr: [
-    'dans un texte d’une ligne, e-mails, téléphones, noms complets des personnes que l’exécution copie',
-    'Dans un texte, le prénom ou le nom de famille seul d’une personne que l’enregistrement ne concerne pas (sauf un nom de famille précédé d’une civilité comme « Mme ») et le nom d’une personne que l’exécution ne copie pas sont copiés tels quels',
+    'dans un texte d’une ligne, e-mails, téléphones, noms complets des personnes que l’exécution copie ou vers qui pointent ses enregistrements',
+    'Dans un texte, le prénom ou le nom de famille seul d’une personne que l’enregistrement ne concerne pas (sauf un nom de famille précédé d’une civilité comme « Mme ») et le nom d’une personne que l’exécution ne copie pas et vers qui aucun de ses enregistrements ne pointe sont copiés tels quels',
   ],
   de: [
-    'in einem einzeiligen Text, E-Mails, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert',
-    'In einem Text bleiben der Vor- oder Nachname allein einer Person, um die es im Datensatz nicht geht (mit Ausnahme eines Nachnamens nach einer Anrede wie „Frau“) und der Name einer Person, die der Lauf nicht kopiert, unverändert',
+    'in einem einzeiligen Text, E-Mails, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert oder auf die seine Datensätze verweisen',
+    'In einem Text bleiben der Vor- oder Nachname allein einer Person, um die es im Datensatz nicht geht (mit Ausnahme eines Nachnamens nach einer Anrede wie „Frau“) und der Name einer Person, die der Lauf nicht kopiert und auf die keiner seiner Datensätze verweist, unverändert',
   ],
   es: [
-    'en un texto de una línea, correos, teléfonos, los nombres completos de las personas que la ejecución copia',
-    'En un texto, el nombre de pila o el apellido solo de alguien a quien el registro no se refiere (salvo un apellido tras un tratamiento como «Sra.») y el nombre de alguien que la ejecución no copia se copian tal cual',
+    'en un texto de una línea, correos, teléfonos, los nombres completos de las personas que la ejecución copia o a las que apuntan sus registros',
+    'En un texto, el nombre de pila o el apellido solo de alguien a quien el registro no se refiere (salvo un apellido tras un tratamiento como «Sra.») y el nombre de alguien que la ejecución no copia y a quien no apunta ninguno de sus registros se copian tal cual',
   ],
   'pt-BR': [
-    'em um texto de uma linha, e-mails, telefones, os nomes completos das pessoas que a execução copia',
-    'Em um texto, o primeiro nome ou o sobrenome sozinho de alguém de quem o registro não trata (exceto um sobrenome depois de um tratamento como “Sra.”) e o nome de alguém que a execução não copia são copiados como estão',
+    'em um texto de uma linha, e-mails, telefones, os nomes completos das pessoas que a execução copia ou para quem seus registros apontam',
+    'Em um texto, o primeiro nome ou o sobrenome sozinho de alguém de quem o registro não trata (exceto um sobrenome depois de um tratamento como “Sra.”) e o nome de alguém que a execução não copia e para quem nenhum de seus registros aponta são copiados como estão',
   ],
   ja: [
-    '1 行のテキストでは、メール、電話番号、この実行がコピーする人の姓名',
-    'テキスト内の、レコードが対象としない人の名だけ・姓だけの記載（「様」などの敬称が付いた姓を除く）と、この実行がコピーしない人の名前はそのままコピーします',
+    '1 行のテキストでは、メール、電話番号、この実行がコピーする人と、そのレコードの参照先の人の姓名',
+    'テキスト内の、レコードが対象としない人の名だけ・姓だけの記載（「様」などの敬称が付いた姓を除く）と、この実行がコピーせず、そのレコードの参照先でもない人の名前はそのままコピーします',
   ],
 };
 
@@ -432,22 +432,23 @@ describe('what is said an Autopilot run does to a one-line text', () => {
       "the full name of a person the run copies, which takes the name written on that person's record",
     );
     expect(page).toContain(
-      'the first or last name alone of someone the record is not about (but for a last name after a title such as Mrs), the name of someone the run does not copy',
+      'the first or last name alone of someone the record is not about (but for a last name after a title such as Mrs), the name of someone the run does not copy and none of its records points at',
     );
     expect(page).toContain('a text may still say one of them, and the run ends partial');
     expect(joined(read('docs/faq.md'))).toContain(
       'a subject that names a contact of the run takes the name written on that contact',
     );
     expect(HELP['autopilot']).toContain(
-      'In a one-line text, emails, phones, the full names of the people the run copies',
+      'In a one-line text, emails, phones, the full names of the people the run copies or its records point at',
     );
     expect(HELP['autopilot']).toContain(
-      'any other first or last name alone, the name of someone the run does not copy and a field ' +
+      'any other first or last name alone, the name of someone the run does not copy and none ' +
+        'of its records points at, and a field ' +
         'SandForge does not recognize are copied',
     );
     // What reading those names takes, and how many a run keeps.
     expect(HELP['autopilot']).toContain(
-      'a request for every 2,000 records of a selected object and for every 200 of one read by id',
+      'a request for every 2,000 records of a selected object and for every 200 of one read by id or of people pointed at',
     );
     expect(page).toContain(
       'a request for every 2,000 records of a selected object and for every 200 of an object read by id',

@@ -2028,8 +2028,10 @@ describe('ForgeAnonymizer', () => {
       expect(SHORT_TEXTS_LINE).toContain('any other code or number stays as read');
       expect(SHORT_TEXTS_LINE).not.toContain('a number, an identifier');
       expect(SHORT_TEXTS_LINE).toContain(
-        'the full name of the people the clone copies, their last name after a title such as Mrs, ' +
-          'the first or last name alone of those its record points at, and the company it is tied to; the name of someone it does not copy stays',
+        'the full name of the people the clone copies or its records point at, their last name ' +
+          'after a title such as Mrs, the first or last name alone of those its record points at, ' +
+          'and the company it is tied to; the name of someone it does not copy and none of its ' +
+          'records points at stays',
       );
       // Where a first name is replaced, the line says.
       expect(SHORT_TEXTS_LINE).toContain(

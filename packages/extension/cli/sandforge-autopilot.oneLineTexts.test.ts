@@ -204,9 +204,11 @@ describe('oneLineTextsLines', () => {
   };
 
   it('says whose names the run reads before its first write, and in how many requests', () => {
-    expect(oneLineTextsLines(planned).join('\n')).toContain(
-      'read before the first write from Contact 4000, Account 20 record(s), in 3 request(s) to ' +
-        'the source besides those of the records',
+    const said = oneLineTextsLines(planned).join('\n');
+    expect(said).toContain('the people its records point at, read before the first write from');
+    expect(said).toContain(
+      'Contact 4000, Account 20 record(s), in 3 request(s) to the source at most besides those ' +
+        'of the records',
     );
   });
 

@@ -300,15 +300,17 @@ Options:
                          plan names; one that says what the person chose, an
                          opt-out or a consent, is copied under every one. In a
                          one-line text, emails, phones, the full names of the
-                         people the run copies, their last name after a title
-                         such as Mrs, the first or last name alone of those
-                         its record points at and the company it is tied to are
-                         replaced; any other first or last name alone, the name
-                         of someone the run does not copy and a field SandForge
-                         does not recognize are copied. Those names
+                         people the run copies or its records point at, their
+                         last name after a title such as Mrs, the first or last
+                         name alone of those its record points at and the
+                         company it is tied to are replaced; any other first or
+                         last name alone, the name of someone the run does not
+                         copy and none of its records points at, and a field
+                         SandForge does not recognize are copied. Those names
                          are read before the first write, a request for every
                          2,000 records of a selected object and for every 200
-                         of one read by id, and --dry-run says how many
+                         of one read by id or of people pointed at, and
+                         --dry-run says how many at most
   --anonymize-everything the same as --compliance every_personal_field;
                          ${ANONYMIZATION_ENV}=everything does the same when
                          --compliance is not given; a value other than
@@ -2332,10 +2334,11 @@ export function oneLineTextsLines(texts: AutopilotOneLineTexts): string[] {
   if (texts.namesFrom.length > 0) {
     const from = texts.namesFrom.map(({ objectApiName, records }) => `${objectApiName} ${records}`);
     lines.push(
-      'names it would read them for: the people and the companies it copies, read before the ' +
-        `first write from ${from.join(', ')} record(s), in ${texts.requests} request(s) to the ` +
-        `source besides those of the records (${NAME_ALONE_STAYS}, and so does the name of ` +
-        'someone the run does not copy)',
+      'names it would read them for: the people and the companies it copies and the people its ' +
+        `records point at, read before the first write from ${from.join(', ')} record(s), in ` +
+        `${texts.requests} request(s) to the source at most besides those of the records ` +
+        `(${NAME_ALONE_STAYS}, and so does the name of someone the run does not copy and none ` +
+        'of its records points at)',
     );
   }
   if (texts.past) {

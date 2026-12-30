@@ -65,10 +65,10 @@ describe('anonymizationWords', () => {
     expect(anonymizationWords('everything', 'anonymizeEverything: true')).toBe(
       'Replaced in the fields SandForge recognizes: the names of people and accounts, emails, ' +
         'phone numbers, birthdates, addresses, websites, what the source org classifies as personal, and, ' +
-        "in texts, emails, phone numbers, the record's own names, the full names of the run's " +
-        'other people and the company the record is tied to. Copied as they are: in a text, the ' +
-        'first or last name alone of someone the record is not about (but for a last name after a ' +
-        'title such as Mrs), the name of ' +
+        "in texts, emails, phone numbers, the record's own names, the full names of the other " +
+        'people the run copies or its records point at and the company the record is tied to. ' +
+        'Copied as they are: in a text, the first or last name alone of someone the record is not ' +
+        'about (but for a last name after a title such as Mrs), the name of ' +
         'someone whose record the run does not read, a postal address, ' +
         'a date and most links; in a one-line text, a phone number written as digits in a row; ' +
         'and any field SandForge does not recognize. ' +
