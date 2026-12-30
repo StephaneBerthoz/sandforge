@@ -436,6 +436,41 @@ describe('a rehearsal', () => {
     ]);
   });
 
+  it('asks the target what a field a rule refused holds, to say whether the run tries another form of it', async () => {
+    const refusedOn = (field: string) => {
+      const target = fakeTarget((type) =>
+        type === 'Contact'
+          ? {
+              statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+              message: 'Not this one',
+              fields: [field],
+            }
+          : undefined,
+      );
+      const targetFields = vi.fn(async () => [
+        { name: 'Email', type: 'email', length: 80, createable: true, nillable: true },
+        { name: 'Note__c', type: 'string', length: 80, createable: true, nillable: true },
+      ]);
+      const rows = [{ LastName: 'B', [field]: 'jane@acme.com.invalid' }];
+      const prepare = preparing([{ object: 'Contact', rows }]);
+      return {
+        targetFields,
+        result: rehearse(deps({ prepare, composite: target.composite, targetFields })),
+      };
+    };
+
+    const address = refusedOn('Email');
+    expect((await address.result).gaps).toMatchObject([
+      { field: 'Email', defaultDecision: 'ignore', detail: { otherFormsFirst: true } },
+    ]);
+    expect(address.targetFields).toHaveBeenCalledWith('Contact');
+
+    // A text the target says is for no address goes without its value at once.
+    const [text] = (await refusedOn('Note__c').result).gaps;
+    expect(text).toMatchObject({ field: 'Note__c', defaultDecision: 'leave_empty' });
+    expect(text.detail).not.toHaveProperty('otherFormsFirst');
+  });
+
   describe('the updates the run makes after its inserts', () => {
     /** Two accounts, the first given the second as its parent once both exist, as a second pass does. */
     const parentAfterward =

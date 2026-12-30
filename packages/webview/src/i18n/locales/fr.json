@@ -7968,6 +7968,10 @@
           "true": "Signalé, jamais appliqué",
           "false": "Appliqué"
         },
+        "otherFormsFirst": {
+          "true": "Le run renvoie d'abord la ligne avec l'adresse sous .test, ou le téléphone dans une autre écriture du même numéro fictif, puis sans le champ si chacune est refusée",
+          "false": "Le run n'essaie aucune autre forme de la valeur"
+        },
         "writtenWithoutTheField": {
           "true": "L'exécution réécrit la ligne sans le champ",
           "false": "La ligne n'est pas réécrite sans le champ"

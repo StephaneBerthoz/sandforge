@@ -581,6 +581,43 @@ describe('ReviewGapsTab', () => {
       expect(detail).not.toContain('readsUnreachable');
     });
 
+    it('says the other forms the run writes first, and the field left out last, in one sentence', () => {
+      const refusal = (detail: ForgeGap['detail']): ForgeGap => ({
+        id: forgeGapId('rehearsal_refusal', 'Contact', 'Email', undefined, 'RULE'),
+        kind: 'rehearsal_refusal',
+        severity: 'warning',
+        source: 'rehearsal',
+        objectApiName: 'Contact',
+        field: 'Email',
+        value: 'RULE',
+        rows: 1,
+        detail,
+        decisions: ['leave_empty', 'ignore'],
+      });
+      const sentencesOf = (gap: ForgeGap): Array<string | null> => {
+        act(() => {
+          useForgeStore.getState().setGaps('metadata', [gap]);
+          useForgeStore.getState().setGaps('simulation', []);
+        });
+        const { unmount } = render(<ReviewGapsTab />);
+        const said = within(item(gap))
+          .getAllByTestId('gap-detail-sentence')
+          .map((sentence) => sentence.textContent);
+        unmount();
+        return said;
+      };
+
+      expect(sentencesOf(refusal({ otherFormsFirst: true, writtenWithoutTheField: true }))).toEqual(
+        [
+          'The run first writes the row again with the address under .test, or the phone in ' +
+            'another layout of the same fictional number, then without the field if each is refused',
+        ],
+      );
+      expect(sentencesOf(refusal({ writtenWithoutTheField: true }))).toEqual([
+        'The run writes the row again without the field',
+      ]);
+    });
+
     it('maps a refused value in one pick, shows it chosen, and takes it back', () => {
       render(<ReviewGapsTab />);
       fireEvent.change(within(item(REFUSED)).getByTestId('gap-map-value'), {

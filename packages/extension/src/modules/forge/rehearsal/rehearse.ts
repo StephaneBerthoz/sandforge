@@ -17,6 +17,7 @@ import {
   unreachableFieldsOf,
   type DescribedContactPoint,
 } from '../stages/ContactPointNeutralizer.js';
+import { holdsSomethingUnreachable } from '../stages/contactPointForms.js';
 import { recordTypesNamed, withSameDeveloperName } from '../stages/SimulationGaps.js';
 import {
   NO_KEY_PREFIX,
@@ -273,8 +274,9 @@ async function picklistsRefused(
 
 /**
  * The fields for an address or a number of the objects whose rows one of
- * `rules` refused, as the target's describe says them, each object described
- * once. One it will not describe is left out.
+ * `rules` refused, or a rule refused on a field that holds one no one is
+ * reached at, as the target's describe says them, each object described once.
+ * One it will not describe is left out.
  */
 async function contactPointsRefused(
   refused: readonly RefusedRow[],
@@ -287,6 +289,15 @@ async function contactPointsRefused(
       .filter(({ reads }) => reads !== undefined)
       .map((rule) => rule.objectApiName.toLowerCase()),
   );
+  for (const { row, errors, onUpdate } of refused) {
+    if (onUpdate) continue;
+    const onOne = errors.some(
+      ({ statusCode, fields }) =>
+        statusCode === VALIDATION_RULE_REFUSAL &&
+        fields.some((field) => holdsSomethingUnreachable(row.fields[field])),
+    );
+    if (onOne) ruled.add(row.objectApiName.toLowerCase());
+  }
   const objects = new Set(refused.map(({ row }) => row.objectApiName));
   const points = new Map<string, ReturnType<typeof unreachableFieldsOf>>();
   if (!describe) return points;

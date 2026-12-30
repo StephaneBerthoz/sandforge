@@ -7968,6 +7968,10 @@
           "true": "Señalado, nunca aplicado",
           "false": "Aplicado"
         },
+        "otherFormsFirst": {
+          "true": "La ejecución vuelve a escribir la fila primero con la dirección bajo .test, o el teléfono con otra escritura del mismo número ficticio, y luego sin el campo si se rechaza cada una",
+          "false": "La ejecución no prueba ninguna otra forma del valor"
+        },
         "writtenWithoutTheField": {
           "true": "La ejecución vuelve a escribir la fila sin el campo",
           "false": "La fila no se vuelve a escribir sin el campo"

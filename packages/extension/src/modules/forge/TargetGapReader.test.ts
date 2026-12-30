@@ -745,7 +745,7 @@ describe('TargetGapReader — validation rules', () => {
           readsUnreachable: ['Phone'],
         },
         decisions: ['leave_empty', 'ignore'],
-        defaultDecision: 'leave_empty',
+        defaultDecision: 'ignore',
       },
     ]);
     expect(read.asked).toContain(
@@ -844,18 +844,30 @@ describe('TargetGapReader — validation rules', () => {
       rules: [
         rule(ruleId(1), 'Email_Required', 'Contact', 'Adresse e-mail'),
         rule(ruleId(2), 'Phone_Format', 'Contact', 'Téléphone'),
+        rule(ruleId(3), 'Title_Format', 'Contact', 'Fonction'),
       ],
-      formulas: { [ruleId(1)]: 'ISBLANK(Email)', [ruleId(2)]: 'NOT(REGEX(Phone, "[0-9]+"))' },
-      displayFields: { [ruleId(1)]: 'Email', [ruleId(2)]: 'Phone' },
-      targetFields: { Contact: [field('LastName'), field('Email'), field('Phone')] },
+      formulas: {
+        [ruleId(1)]: 'ISBLANK(Email)',
+        [ruleId(2)]: 'NOT(REGEX(Phone, "[0-9]+"))',
+        [ruleId(3)]: 'LEN(Title) > 40',
+      },
+      displayFields: { [ruleId(1)]: 'Email', [ruleId(2)]: 'Phone', [ruleId(3)]: 'Title' },
+      targetFields: {
+        Contact: [field('LastName'), field('Email'), field('Phone'), field('Title')],
+      },
     });
 
-    const fieldOf = new Map(ofKind(read, 'validation_rule').map((g) => [g.detail?.rule, g.field]));
-    expect(Object.fromEntries(fieldOf)).toEqual({ Email_Required: 'Email', Phone_Format: 'Phone' });
-    expect(ofKind(read, 'validation_rule').map((g) => g.defaultDecision)).toEqual([
-      'leave_empty',
-      'leave_empty',
+    const rules = ofKind(read, 'validation_rule').map((g) => [
+      g.detail?.rule,
+      [g.field, g.defaultDecision],
     ]);
+    // Refused on an address or a number the run made unreachable, a record
+    // goes again in another form before it goes without the field.
+    expect(Object.fromEntries(rules)).toEqual({
+      Email_Required: ['Email', 'ignore'],
+      Phone_Format: ['Phone', 'ignore'],
+      Title_Format: ['Title', 'leave_empty'],
+    });
   });
 
   it('names what in a formula keeps the rule quiet, and says a permission the user holds keeps it quiet for the run', async () => {

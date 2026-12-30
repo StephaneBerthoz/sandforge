@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ForgeGap } from '@sandforge/shared';
-import { gapDetail } from './gapDetail.js';
+import { gapDetail, sentAgainWords } from './gapDetail.js';
 import { simulationGapLines } from '../sandforge-clone.js';
 import { collisionGapOf, notLinkedNote } from '../../src/modules/forge/uniquePersonalFields.js';
 
@@ -165,6 +165,36 @@ describe('the line of a dry run that says the gap', () => {
     expect(line).toBe(
       `  [${gap.severity}] Contact.Email__c  unique_value_collision: 3 record(s) ` +
         `(2 value(s) already in the target; ${asAClause('Email__c')})`,
+    );
+  });
+});
+
+describe('sentAgainWords', () => {
+  const refusedOn = (detail: ForgeGap['detail']): ForgeGap => ({
+    id: 'x',
+    kind: 'rehearsal_refusal',
+    severity: 'warning',
+    source: 'rehearsal',
+    objectApiName: 'Contact',
+    rows: 1,
+    detail,
+    decisions: ['ignore'],
+  });
+
+  it('says the other forms a real run tries before it writes the row without the field', () => {
+    expect(sentAgainWords(refusedOn({ otherFormsFirst: true, writtenWithoutTheField: true }))).toBe(
+      ' (a real run first tries it again with another form of the address or the number, which ' +
+        'reaches no one either, then without the field unless the target requires it)',
+    );
+    expect(sentAgainWords(refusedOn({ writtenWithoutTheField: true }))).toBe(
+      ' (a real run writes it again without the field)',
+    );
+    expect(sentAgainWords(refusedOn({ statusCode: 'X' }))).toBe('');
+  });
+
+  it('names the fields a rule that names none reads', () => {
+    expect(sentAgainWords(refusedOn({ readsUnreachable: ['Email', 'Phone'] }))).toContain(
+      ' (its rule reads Email, Phone, which the run writes unreachable: ',
     );
   });
 });

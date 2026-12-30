@@ -7968,6 +7968,10 @@
           "true": "Gemeldet, nie angewendet",
           "false": "Angewendet"
         },
+        "otherFormsFirst": {
+          "true": "Der Lauf schreibt die Zeile zuerst erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld, wenn jede abgelehnt wird",
+          "false": "Der Lauf versucht keine andere Form des Werts"
+        },
         "writtenWithoutTheField": {
           "true": "Der Lauf schreibt die Zeile ohne das Feld erneut",
           "false": "Die Zeile wird nicht ohne das Feld erneut geschrieben"

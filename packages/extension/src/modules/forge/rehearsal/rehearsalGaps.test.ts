@@ -95,6 +95,57 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     expect(gap.detail?.['writtenWithoutTheField']).toBe(true);
   });
 
+  it('say the run tries the other forms of an address or a number a rule refused before it goes without the field', () => {
+    const gapOf = (fields: Record<string, unknown>, field: string, target?: TargetContactPoints) =>
+      rehearsalGaps(
+        [
+          refused('Contact', fields, [
+            {
+              statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+              message: 'Format attendu',
+              fields: [field],
+            },
+          ]),
+        ],
+        new Map(),
+        new Map(),
+        [],
+        target,
+      )[0];
+    const formsFirst = {
+      severity: 'warning',
+      defaultDecision: 'ignore',
+      detail: { otherFormsFirst: true, writtenWithoutTheField: true },
+    };
+
+    expect(gapOf({ Email: 'jane@acme.com.invalid' }, 'Email')).toMatchObject(formsFirst);
+    expect(gapOf({ Phone: '0639981234' }, 'Phone')).toMatchObject(formsFirst);
+    // No form left, a value as the source holds it, a field the target says is
+    // for neither: the row goes without the field at once.
+    const neither: TargetContactPoints = new Map([['Contact', () => undefined]]);
+    for (const gap of [
+      gapOf({ Email: 'jane@acme.com.test' }, 'Email'),
+      gapOf({ Phone: '0102030405' }, 'Phone'),
+      gapOf({ Title: 'jane@acme.com.invalid' }, 'Title', neither),
+    ]) {
+      expect(gap.defaultDecision).toBe('leave_empty');
+      expect(gap.detail).toMatchObject({ writtenWithoutTheField: true });
+      expect(gap.detail).not.toHaveProperty('otherFormsFirst');
+    }
+  });
+
+  it('say it of a gap one of whose rows the run writes in another form first', () => {
+    const row = (email: string) =>
+      refused('Contact', { Email: email }, [
+        { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'No', fields: ['Email'] },
+      ]);
+    const gaps = rehearsalGaps([row('jane@acme.com.test'), row('joe@acme.com.invalid')]);
+
+    expect(gaps).toMatchObject([
+      { rows: 2, defaultDecision: 'ignore', detail: { otherFormsFirst: true } },
+    ]);
+  });
+
   it('take an address the target does not take as a warning too, and never say the address', () => {
     const [gap] = rehearsalGaps([
       refused('Contact', { LastName: 'Roe', Email: 'someone@expressl&t.net' }, [

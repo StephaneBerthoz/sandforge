@@ -421,7 +421,12 @@ const GapItem: React.FC<GapItemProps> = ({
       !said(key, value) &&
       !(Array.isArray(value) && value.length === 0),
   );
-  const sentences = entries.filter(([key, value]) => said(key, value));
+  // The sentence of the forms tried first ends on the row written without the field.
+  const sentences = entries.filter(
+    ([key, value]) =>
+      said(key, value) &&
+      !(key === 'writtenWithoutTheField' && gap.detail?.otherFormsFirst === true),
+  );
   const assignments = gapAssignments(gap);
   const allowed = allowedValues(gap);
   const recordTypes = targetRecordTypes(gap);

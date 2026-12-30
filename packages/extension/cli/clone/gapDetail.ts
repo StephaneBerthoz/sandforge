@@ -94,3 +94,27 @@ export function gapDetail(gap: ForgeGap): string {
   if (detail['ignored'] === true) parts.push('ignored');
   return parts.length > 0 ? ` (${parts.join('; ')})` : '';
 }
+
+/**
+ * What a real run does with a row the target refused in the rehearsal, on the
+ * refusal's line: the row again without the field, once the other forms of an
+ * address or a number the run made unreachable are tried; or those of the
+ * fields the rule reads, when it names none.
+ */
+export function sentAgainWords(gap: ForgeGap): string {
+  const detail = gap.detail ?? {};
+  const reads = detail['readsUnreachable'];
+  return (
+    (detail['otherFormsFirst'] === true
+      ? ' (a real run first tries it again with another form of the address or the number, ' +
+        'which reaches no one either, then without the field unless the target requires it)'
+      : detail['writtenWithoutTheField'] === true
+        ? ' (a real run writes it again without the field)'
+        : '') +
+    (Array.isArray(reads)
+      ? ` (its rule reads ${reads.join(', ')}, which the run writes ` +
+        'unreachable: a real run tries it again with another form that reaches no one, then ' +
+        'without the field unless the target requires it; refused each time, the row stays out)'
+      : '')
+  );
+}

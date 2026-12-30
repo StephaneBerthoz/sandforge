@@ -7968,6 +7968,10 @@
           "true": "Reported, never applied",
           "false": "Applied"
         },
+        "otherFormsFirst": {
+          "true": "The run first writes the row again with the address under .test, or the phone in another layout of the same fictional number, then without the field if each is refused",
+          "false": "The run tries no other form of the value"
+        },
         "writtenWithoutTheField": {
           "true": "The run writes the row again without the field",
           "false": "The row is not written again without the field"

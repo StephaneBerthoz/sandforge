@@ -1486,7 +1486,17 @@ function validationGap(
       ...(unreachable.length > 0 ? { readsUnreachable: [...unreachable] } : {}),
     },
     decisions,
-    ...(rule.field ? { defaultDecision: 'leave_empty' as const } : {}),
+    // Refused on a field the run makes unreachable, a row goes again in another
+    // form before it goes without the field.
+    ...(rule.field
+      ? {
+          defaultDecision: unreachable.some(
+            (field) => field.toLowerCase() === rule.field?.toLowerCase(),
+          )
+            ? ('ignore' as const)
+            : ('leave_empty' as const),
+        }
+      : {}),
   });
 }
 

@@ -204,6 +204,41 @@ export type TargetContactPoints = ReadonlyMap<
 >;
 
 /**
+ * What the target says of each field of a row, for an address or a number: of
+ * an object it did not describe, the value says what it is.
+ */
+function contactPointsOf(
+  row: RehearsedRow,
+  contactPoints: TargetContactPoints,
+): (field: string) => UnreachableField | undefined {
+  return (
+    contactPoints.get(row.objectApiName) ??
+    ((field) => ({
+      kind: holdsAnUnreachable('email', row.fields[field]) ? 'email' : 'phone',
+    }))
+  );
+}
+
+/**
+ * Whether the run writes a row again with another form of the field a rule
+ * refused it on, before it goes without the field: the field holds an address
+ * or a number the run made unreachable, one of whose forms is left
+ * (`contactPointForms.nextForms`).
+ */
+function goesInAnotherForm(
+  row: RehearsedRow,
+  error: SaveErrorDetail,
+  field: string,
+  contactPoints: TargetContactPoints,
+): boolean {
+  return (
+    error.statusCode === VALIDATION_RULE_REFUSAL &&
+    holdsSomethingUnreachable(row.fields[field]) &&
+    nextFormOf(field, row.fields, contactPointsOf(row, contactPoints), new Map()) !== undefined
+  );
+}
+
+/**
  * The fields a refusal that names none has the run write the row again for:
  * those its rule reads that the row holds an unreachable address or number in
  * (`refusingRules.ts`). None when no rule of the target says its words; nor
@@ -224,12 +259,7 @@ function writtenAgainFor(
   const held = Object.keys(row.fields).filter(
     (field) => reads.has(field.toLowerCase()) && holdsSomethingUnreachable(row.fields[field]),
   );
-  // Of an object the target did not describe, the value says what it is.
-  const described = contactPoints.get(row.objectApiName);
-  const fieldOf = (field: string): UnreachableField | undefined =>
-    described
-      ? described(field)
-      : { kind: holdsAnUnreachable('email', row.fields[field]) ? 'email' : 'phone' };
+  const fieldOf = contactPointsOf(row, contactPoints);
   const triedAgain = held.some(
     (field) =>
       nextFormOf(field, row.fields, fieldOf, new Map()) !== undefined ||
@@ -456,7 +486,12 @@ function gapsOfError(
       // The run writes a row again without the field refused; an update
       // refused is counted, and sent no more.
       ...(WRITTEN_AGAIN_WITHOUT_THE_FIELD.has(code) && field !== undefined && !refused.onUpdate
-        ? { writtenWithoutTheField: true }
+        ? {
+            ...(goesInAnotherForm(row, error, field, contactPoints)
+              ? { otherFormsFirst: true }
+              : {}),
+            writtenWithoutTheField: true,
+          }
         : {}),
     };
   };
@@ -520,6 +555,7 @@ function gapsOfError(
   const readsUnreachable = writtenAgainFor(row, error, ofRules, contactPoints);
   const anotherWay = readsUnreachable.length > 0;
   const refusal = anotherWay ? `${code} ${rule ?? readsUnreachable.join(' ')}` : code;
+  const said = detail(field);
   return [
     {
       id: forgeGapId('rehearsal_refusal', row.objectApiName, field, undefined, refusal),
@@ -530,13 +566,15 @@ function gapsOfError(
       ...(field !== undefined ? { field } : {}),
       value: code,
       rows: 1,
-      detail: { ...detail(field), ...(anotherWay ? { readsUnreachable } : {}) },
+      detail: { ...said, ...(anotherWay ? { readsUnreachable } : {}) },
       decisions:
         field !== undefined
           ? ['leave_empty', 'exclude_object', 'ignore']
           : ['exclude_object', 'ignore'],
       ...(writtenAgain ? { defaultDecision: 'leave_empty' as const } : {}),
-      ...(anotherWay ? { defaultDecision: 'ignore' as const } : {}),
+      ...(anotherWay || said.otherFormsFirst === true
+        ? { defaultDecision: 'ignore' as const }
+        : {}),
     },
   ];
 }
@@ -615,6 +653,9 @@ export function rehearsalGaps(
       byId.set(gap.id, {
         ...seen,
         rows: seen.rows + 1,
+        // One row the run writes in another form first, and the gap is no more
+        // one whose field goes empty.
+        ...(gap.defaultDecision === 'ignore' ? { defaultDecision: gap.defaultDecision } : {}),
         detail: {
           ...gap.detail,
           ...seen.detail,

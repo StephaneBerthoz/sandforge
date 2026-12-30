@@ -556,7 +556,7 @@ import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { AUTOMATION_NOT_ACCEPTED, firingRefusalsOf } from './clone/firingRefusals.js';
 import { directRelationsKept, directRelationsText } from './clone/directRelations.js';
-import { gapDetail } from './clone/gapDetail.js';
+import { gapDetail, sentAgainWords } from './clone/gapDetail.js';
 import { historyLeftLines } from './historyLeftWords.js';
 import { cutShortAdvice, cutShortMark, limitMet } from './graphCutShort.js';
 import { secondPassRulesOf } from './clone/secondPassRules.js';
@@ -4493,14 +4493,7 @@ export function rehearsalLines(
     lines.push(
       `  ${gap.severity === 'blocking' ? 'REFUSED' : 'refused'}  ${gap.objectApiName}${field}${value}${recordType}: ` +
         `${code}, ${gap.rows} row(s)${standsFor}` +
-        (gap.detail?.writtenWithoutTheField === true
-          ? ' (a real run writes it again without the field)'
-          : '') +
-        (Array.isArray(gap.detail?.readsUnreachable)
-          ? ` (its rule reads ${gap.detail.readsUnreachable.join(', ')}, which the run writes ` +
-            'unreachable: a real run tries it again with another form that reaches no one, then ' +
-            'without the field unless the target requires it; refused each time, the row stays out)'
-          : '') +
+        sentAgainWords(gap) +
         linkWords(gap),
     );
   }

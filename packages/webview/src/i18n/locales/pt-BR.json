@@ -7968,6 +7968,10 @@
           "true": "Informado, nunca aplicado",
           "false": "Aplicado"
         },
+        "otherFormsFirst": {
+          "true": "A execução grava a linha de novo primeiro com o endereço sob .test, ou o telefone em outra escrita do mesmo número fictício, depois sem o campo se cada uma for recusada",
+          "false": "A execução não tenta nenhuma outra forma do valor"
+        },
         "writtenWithoutTheField": {
           "true": "A execução grava a linha de novo sem o campo",
           "false": "A linha não é gravada de novo sem o campo"

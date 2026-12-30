@@ -46,6 +46,7 @@ export const FORGE_GAP_DETAIL_KEYS = {
   nameReplaced: 'sentence',
   notLinked: 'sentence',
   optional: 'sentence',
+  otherFormsFirst: 'sentence',
   personAccountsOnly: 'sentence',
   precision: 'label',
   reads: 'label',
