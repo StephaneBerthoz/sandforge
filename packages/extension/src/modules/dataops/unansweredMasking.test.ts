@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import type { DataOpsAnonymizeResponse } from '@sandforge/shared';
+import { describe, expect, it, vi } from 'vitest';
 
-import { unansweredAside, unansweredOf, unansweredSentence } from './unansweredMasking.js';
+import {
+  endingUnanswered,
+  unansweredAside,
+  unansweredOf,
+  unansweredSentence,
+} from './unansweredMasking.js';
 
 const NOW = Date.parse('2026-12-01T10:04:00.000Z');
 const contact = (n: number): string => `003${String(n).padStart(12, '0')}`;
@@ -46,5 +52,35 @@ describe('the records of a call a masking stopped during', () => {
     );
     expect(unansweredSentence(undefined)).toBe('');
     expect(unansweredAside(undefined)).toBe('');
+  });
+
+  it('are said by the result of a run given up, the rest of what it answers as it was', () => {
+    const replies = {
+      origin: 'req-1',
+      ended: vi.fn<(result: DataOpsAnonymizeResponse['payload']) => void>(),
+    };
+    const result: DataOpsAnonymizeResponse['payload'] = {
+      templateId: 't',
+      status: 'success',
+      recordsProcessed: 0,
+      recordsFailed: 0,
+      recordsNotMasked: 0,
+      objects: [],
+      message: 'Given up.',
+      errors: [],
+    };
+    const unanswered = { records: 200, inBackup: true as const };
+
+    const said = endingUnanswered(replies, unanswered);
+    said.ended(result);
+
+    expect(said.origin).toBe('req-1');
+    expect(replies.ended).toHaveBeenCalledWith({
+      ...result,
+      message: `Given up.${unansweredSentence(unanswered)}`,
+      unanswered,
+    });
+    // Without such a call, they are the replies given.
+    expect(endingUnanswered(replies, undefined)).toBe(replies);
   });
 });

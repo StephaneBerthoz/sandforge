@@ -8,7 +8,7 @@
  * the org masked two hundred of them a minute later.
  */
 
-import type { MaskingUnanswered } from '@sandforge/shared';
+import type { DataOpsAnonymizeResponse, MaskingUnanswered } from '@sandforge/shared';
 
 import { callLeftMs, endsAt } from '../../core/common/callStillRunning.js';
 import { idKey } from '../forge/sample/sampleRank.js';
@@ -61,6 +61,22 @@ export function unansweredSentence(unanswered: MaskingUnanswered | undefined): s
       ? `the org may have masked the ${records} record(s) it was sent`
       : `until ${until}, the org may still mask the ${records} record(s) it was sent`;
   return ` But the call it stopped during got no answer: ${may}. ${wayBack(unanswered)}`;
+}
+
+/** `replies`, whose result says what of a call without an answer the org may mask, and how it comes back. */
+export function endingUnanswered<
+  R extends { ended(result: DataOpsAnonymizeResponse['payload']): void },
+>(replies: R, unanswered: MaskingUnanswered | undefined): R {
+  if (!unanswered) return replies;
+  return {
+    ...replies,
+    ended: (result: DataOpsAnonymizeResponse['payload']) =>
+      replies.ended({
+        ...result,
+        message: `${result.message}${unansweredSentence(unanswered)}`,
+        unanswered,
+      }),
+  };
 }
 
 /** The same in a listing, after how many records a masking left. */

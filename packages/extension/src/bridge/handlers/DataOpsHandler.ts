@@ -23,7 +23,6 @@ import type {
   MaskingDuplicatesWritten,
   MaskingHistoryObject,
   MaskingResumeObject,
-  MaskingUnanswered,
   MutedAutomation,
   ReadAs,
   SlicePlan,
@@ -477,7 +476,7 @@ import {
   type SliceCounts,
 } from '../../modules/dataops/slices/sliceCounts.js';
 import { slicesReachedWords } from '../../modules/dataops/slices/slicesReached.js';
-import { unansweredSentence } from '../../modules/dataops/unansweredMasking.js';
+import { endingUnanswered } from '../../modules/dataops/unansweredMasking.js';
 import { sliceStatement, type SliceBounds } from '../../modules/dataops/slices/sliceStatement.js';
 import {
   aboutFirstSlice,
@@ -5491,11 +5490,7 @@ export class DataOpsHandler implements DomainHandler {
    * restore reads them, until the retention takes them. Nothing is written
    * to the org.
    */
-  private async abandonSliceSet(
-    set: BackupSet,
-    replies: MaskingReplies,
-    unanswered?: MaskingUnanswered,
-  ): Promise<void> {
+  private async abandonSliceSet(set: BackupSet, replies: MaskingReplies): Promise<void> {
     const { orgId, templateId = '', setId } = set;
     if (this.sliceRunsOn.get(orgId) === setId) {
       replies.refused(new Error(this.busyMessage(orgId, '')), { code: BACKUP_BUSY });
@@ -5525,11 +5520,9 @@ export class DataOpsHandler implements DomainHandler {
       message:
         `Set ${set.setId} given up: nothing more is masked. It had ${reached}. What it masked ` +
         `stays masked, each slice with its snapshot; ${ways.restore(set.setId)} until the retention ` +
-        'deletes them. The records no slice reached keep their values.' +
-        unansweredSentence(unanswered),
+        'deletes them. The records no slice reached keep their values.',
       errors: [],
       abandoned: true,
-      ...(unanswered ? { unanswered } : {}),
       slices: sliceSetResultOf(set, { requestsSpent: 0 }),
     });
   }
@@ -6022,7 +6015,7 @@ export class DataOpsHandler implements DomainHandler {
           restore: this.words.ways(replies.voice).restore,
           isKept: (id) => this.deps.configStore.has(`backup:${id}`),
           log: this.deps.log,
-          giveUpSet: (set, unanswered) => this.abandonSliceSet(set, replies, unanswered),
+          giveUpSet: (set, call) => this.abandonSliceSet(set, endingUnanswered(replies, call)),
         });
         return;
       }
