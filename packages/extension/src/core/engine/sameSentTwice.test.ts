@@ -50,7 +50,9 @@ describe('a call the network broke', () => {
 
   it('is dated from the first of all its sends when its sender sends it again after these', async () => {
     const { send, before, wait } = aCall([lost]);
-    await sentSince(1_000, () => sendUntilAnswered(send, { sameTwice: true, wait }));
+    await sentSince({ firstSentAt: 1_000 }, () =>
+      sendUntilAnswered(send, { sameTwice: true, wait }),
+    );
     expect(before).toMatchObject([
       { resends: 0, answerLost: false, firstSentAt: 1_000, went: true },
       { resends: 1, answerLost: true, firstSentAt: 1_000, went: true },

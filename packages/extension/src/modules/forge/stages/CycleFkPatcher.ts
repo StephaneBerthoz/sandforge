@@ -653,7 +653,7 @@ export class CycleFkPass {
               { again, without: goingWithout, unreached: () => void (unreached = true) },
               round === 0 && sent === 0 ? how : undefined,
             );
-          return unreached ? sentSince(firstSentAt, sendThem) : sendThem();
+          return unreached ? sentSince({ firstSentAt }, sendThem) : sendThem();
         });
       await (round > 0 ? this.splitting.again.during('fields', send) : send());
       left = without;

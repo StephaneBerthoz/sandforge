@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
 
 import { limitSplitting } from '../common/governorLimit.js';
+import { sendUntilAnswered, type SentBefore } from '../engine/sameSentTwice.js';
 import type { BulkApiConnection } from '../engine/BulkApiExecutor.js';
 import {
   BULK_DELETE_THRESHOLD,
@@ -437,6 +438,77 @@ describe('deleteBatch, a record the org could not lock', () => {
   });
 });
 
+describe('a delete sent again, told of the sends before it', () => {
+  const ids = [fakeId('003', 1), fakeId('003', 2), fakeId('003', 3)];
+  const lost = () => Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+
+  /** The org, each call keeping what it was told; the first `broken` of them lose their answer. */
+  class ToldOrg extends DeletesOrg {
+    readonly told: SentBefore[] = [];
+    broken = 0;
+    override async destroy(object: string, batch: string[]): Promise<unknown> {
+      return sendUntilAnswered(
+        async (before) => {
+          this.told.push(before);
+          if (this.broken-- > 0) throw lost();
+          return super.destroy(object, batch);
+        },
+        { sameTwice: true, most: 0 },
+      );
+    }
+  }
+
+  it('looks at one a lock refused for what others did since, not at what its own call set off', async () => {
+    const org = new ToldOrg(ids);
+    org.locked.set(ids[1], 1);
+    await deleteBatch(org, 'Contact', ids, noWait());
+    const [first, again] = org.told;
+    expect(first.went).toBe(false);
+    expect(again).toMatchObject({ went: true, answerLost: false });
+    expect(again.wentOnAt).toBe(again.firstSentAt);
+  });
+
+  it('tells apart, on the next try, the records whose answer was lost', async () => {
+    const org = new ToldOrg(ids);
+    org.broken = 1;
+    const [refusal] = await deleteBatch(org, 'Contact', [ids[0]]);
+    expect(refusal).toMatchObject({ kind: 'refused', reason: 'socket hang up' });
+    expect(await deleteBatch(org, 'Contact', ids)).toEqual(ids.map(() => ({ kind: 'deleted' })));
+    expect(org.rest).toEqual([[ids[1], ids[2]], [ids[0]]]);
+    expect(org.told.map(({ went, answerLost }) => [went, answerLost])).toEqual([
+      [false, false],
+      [false, false],
+      [true, true],
+    ]);
+  });
+
+  it('sends those of a job whose answer was lost over REST, a delete for good aside', async () => {
+    const org = new ToldOrg(ids);
+    org.bulkDestroy = () => Promise.reject(lost());
+    org.bulkHardDestroy = () => Promise.reject(lost());
+    await deleteByJob(org, 'Contact', [ids[0]]);
+    expect(await deleteRounds(org, 'Contact', [ids[0]], 'hard')).toEqual([
+      { ids: [ids[0]], byJob: true },
+    ]);
+    await deleteBatch(org, 'Contact', [ids[0]]);
+    expect(org.told[0]).toMatchObject({ went: true, answerLost: true });
+  });
+
+  it('says who changed the record that stays, and when', async () => {
+    const org = new DeletesOrg(ids);
+    const error = { statusCode: 'CHANGED_SINCE_SENT', message: 'changed' };
+    org.refusals.set(ids[0], Object.assign(error, { changedAt: 1_000, changedBy: '005A' }));
+    expect(await deleteBatch(org, 'Contact', [ids[0]])).toEqual([
+      {
+        kind: 'refused',
+        reason: 'CHANGED_SINCE_SENT: changed',
+        dependency: false,
+        changed: { at: 1_000, by: '005A' },
+      },
+    ]);
+  });
+});
+
 describe('deleteByJob', () => {
   const ids = [fakeId('001', 1), fakeId('001', 2)];
 
@@ -509,7 +581,7 @@ describe('deleteByJob', () => {
     ]);
   });
 
-  it("sends again by a job a record a job's trigger refused for the lock its update met", async () => {
+  it("sends again over REST, which looks at it first, a record a job's trigger refused for the lock its update met", async () => {
     const org = new DeletesOrg(ids);
     org.lockRefusal = LOCKED_UNDER_A_TRIGGER;
     org.locked.set(ids[1], 1);
@@ -517,10 +589,8 @@ describe('deleteByJob', () => {
     const outcomes = await deleteByJob(org, 'Account', ids, 'recycle', noWait());
 
     expect(outcomes).toEqual([{ kind: 'deleted' }, { kind: 'deleted', lockResends: 1 }]);
-    expect(org.jobs).toEqual([
-      { operation: 'delete', ids },
-      { operation: 'delete', ids: [ids[1]] },
-    ]);
+    expect(org.jobs).toEqual([{ operation: 'delete', ids }]);
+    expect(org.rest).toEqual([[ids[1]]]);
   });
 });
 

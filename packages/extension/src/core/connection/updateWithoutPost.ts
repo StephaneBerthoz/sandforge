@@ -476,9 +476,9 @@ export class UpdatesWithoutPost {
       return answers;
     };
     if (shape.externalIdField !== undefined) return send(rows);
-    return this.resends.through(async ({ went, firstSentAt }) => {
-      if (!went) return send(rows);
-      const said = (await answeredSince(this.conn, objectApiName, rows, firstSentAt)) as Array<
+    return this.resends.through(async (before) => {
+      if (!before.went) return send(rows);
+      const said = (await answeredSince(this.conn, objectApiName, rows, before)) as Array<
         UpdateSaved | undefined
       >;
       const left = rows.filter((_, at) => said[at] === undefined);

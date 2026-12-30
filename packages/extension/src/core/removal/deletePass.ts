@@ -135,7 +135,7 @@ interface PassRefusal {
   reason: string;
   /** Refused for records still hanging from it: tried while a round takes something more. */
   dependency: boolean;
-  /** Worth a second try: neither refused for a limit, nor never sendable. */
+  /** Worth a second try: neither refused for a limit, nor never sendable, nor left for a change. */
   again: boolean;
 }
 
@@ -182,7 +182,10 @@ class PassLedger {
       const refusal: PassRefusal = {
         reason: outcome.reason,
         dependency: outcome.dependency,
-        again: outcome.limit === undefined && outcome.reason !== FILE_NOT_FOR_GOOD,
+        again:
+          outcome.limit === undefined &&
+          outcome.changed === undefined &&
+          outcome.reason !== FILE_NOT_FOR_GOOD,
       };
       if (this.refused.has(id) || this.refused.size < REFUSED_KEPT) this.refused.set(id, refusal);
       else {

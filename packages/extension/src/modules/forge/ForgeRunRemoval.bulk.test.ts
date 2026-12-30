@@ -456,8 +456,9 @@ describe('a removal past the bulk threshold', () => {
 
     const outcome = await removeRunRecords(org, plan, OPTIONS);
 
-    // The second try sends all 2 500 again, by a job of their own.
-    expect(org.jobs.map((job) => job.ids.length)).toEqual([10_500, 10_500]);
+    // The second try sends them over REST, which looks first at what became of each.
+    expect(org.jobs.map((job) => job.ids.length)).toEqual([10_500]);
+    expect(org.calls.filter((call) => call.objectApiName === 'Contact')).toHaveLength(53);
     expect(outcome.objects[0]).toMatchObject({ deleted: 10_500, refused: 0 });
     expect(outcome.objects[0].reasons).toEqual([
       'Refused at first, sent again once the rest had gone: 10500 deleted.',

@@ -2981,7 +2981,10 @@ holds the org's lock to its end. Each object goes by REST calls of 200 under
 goes before its children wherever they go along with it, so that **Undo**
 brings the whole tree back; children go first only where Salesforce requires
 it, and each such pair is kept in the journal. A delete Salesforce refuses for
-a record still hanging from it is sent again in later rounds. The run is
+a record still hanging from it is sent again in later rounds. One the network
+broke goes again too, but for a record someone changed meanwhile, which stays
+and is counted refused (`CHANGED_SINCE_SENT`): run the emptying again to delete
+it. The run is
 listed in Live Operations, whose **Cancel** stops it before its next call or
 job, and recorded in the audit trail as a cleanup delete, its details saying
 an emptying; its undo is recorded as an emptying undo. The simulation the run
@@ -2994,7 +2997,9 @@ Asked to delete for good, nothing goes to the recycle bin and no undo brings any
 back: what is deleted along is deleted for good too. It needs the user's **Bulk
 API Hard Delete** permission, off by default, for administrators too: the dry run reads it, and without it the run is refused before
 anything is deleted. A delete for good always goes by Bulk API job, which the
-org refuses as it is opened without the permission.
+org refuses as it is opened without the permission. A job whose answer is lost
+is sent again as it was: every record it held was to go, one changed meanwhile
+included.
 
 #### Undo, and a run stopped part way
 

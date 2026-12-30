@@ -16,14 +16,14 @@
  * Between two sends seconds go by, and someone may change a record the update
  * writes over. It is looked at before it goes again: one the org holds as it
  * was sent took the first send, whose answer was lost, and is answered so; one
- * someone changed is left as it is, and its row says it; the others go. What
- * the send whose answer was lost did of the other calls: `doneBefore.ts`.
+ * someone changed is left as it is, and its row says it; the others go. A
+ * delete and an undelete are looked at so too: `deletedAgain.ts`. What the send
+ * whose answer was lost did of the other calls: `doneBefore.ts`.
  */
 import type { Connection } from 'jsforce';
 
 import { OrgNotReachedError, ProxyRefusedError } from '../common/orgNotReached.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
-import { CHANGED_SINCE_SENT } from '../common/updateUnlessChanged.js';
 import { stoppedFromNow } from '../engine/runStop.js';
 import {
   fillsIn,
@@ -34,39 +34,38 @@ import {
   type SentBefore,
 } from '../engine/sameSentTwice.js';
 import {
+  CHANGED_SINCE_SENT,
+  NOT_WRITTEN_OVER,
+  notSentWithIt,
+  ownTo,
+  refused,
+  touchedSince,
+} from './changedSince.js';
+import { deletedAgain, isUndelete, undeletedAgain } from './deletedAgain.js';
+import {
   answerOf,
   BY_THEIR_IDS,
-  deletedBefore,
   isLinking,
   isPublication,
-  isUndelete,
   linkedAgain,
   publishedAgain,
   taken,
   theOthersAgain,
-  undeletedBefore,
 } from './doneBefore.js';
 import {
   AnsweredByTheEdge,
-  datedFrom,
   fromTheEdge,
   inList,
   jsonOf,
   keyOf,
   named,
   readRows,
-  userOf,
-  type Ahead,
   type Answer,
   type Carry,
   type Options,
+  type Org,
   type Request,
 } from './seenInTheOrg.js';
-
-/** What is said of a row refused as {@link CHANGED_SINCE_SENT}. */
-const CHANGED_WORDS =
-  'This record was changed in the org while the connection was down: it was left as it is. ' +
-  'Set there what the run was to give it, if it still lacks it.';
 
 /** The methods jsforce sends again of itself, a delete aside: {@link sendingAgain} does it, and knows why. */
 const LEFT_TO_JSFORCE: Array<Request['method']> = ['GET', 'PUT', 'HEAD', 'OPTIONS'];
@@ -131,13 +130,6 @@ function heldAsSent(sent: unknown, held: unknown): boolean {
   return AN_ID.test(a) && AN_ID.test(b) && keyOf(a) === keyOf(b);
 }
 
-/** What the org answers of a row it refuses. */
-const refused = (id: string, statusCode: string, message: string): unknown => ({
-  id,
-  success: false,
-  errors: [{ statusCode, message, fields: [] }],
-});
-
 /** `fields` in groups whose names a read has room for. */
 function columnsPerRead(fields: Iterable<string>): string[][] {
   const groups: string[][] = [[]];
@@ -153,59 +145,6 @@ function columnsPerRead(fields: Iterable<string>): string[][] {
   return groups.filter((group) => group.length > 0);
 }
 
-/** The records of a read by their ids, and the org's clock as it answered. */
-interface RecordsRead {
-  readonly byId: ReadonlyMap<string, Record<string, unknown>>;
-  readonly ahead: Ahead;
-}
-
-/**
- * Read `fields` of the records `ids`; nothing of an object that lacks one of
- * them, as some date no change.
- */
-async function readRecords(
-  carry: Carry,
-  request: Request,
-  { api, type }: Update,
-  ids: readonly string[],
-  fields: readonly string[],
-): Promise<RecordsRead | undefined> {
-  const soql = `SELECT Id, ${fields.join(', ')} FROM ${type} WHERE Id IN (${inList(ids)})`;
-  const read = await readRows(carry, request, api, soql);
-  return (
-    read && { byId: new Map(read.rows.map((row) => [keyOf(row['Id']), row])), ahead: read.ahead }
-  );
-}
-
-/**
- * The rows of `update` whose record the org dates a change of since
- * `firstSentAt`, by their places, with who made it. It dates to the second:
- * one of the very second the update went is told `justBefore` when it may
- * have come before. Nothing when the object dates no change.
- */
-async function touchedSince(
-  carry: Carry,
-  request: Request,
-  update: Update,
-  firstSentAt: number,
-): Promise<ReadonlyMap<number, { readonly by: unknown; readonly justBefore: boolean }>> {
-  const ids = update.rows.map(({ id }) => id);
-  const datedBy = (...fields: string[]): Promise<RecordsRead | undefined> =>
-    readRecords(carry, request, update, ids, fields);
-  // Some objects date their changes and name nobody.
-  const dated =
-    (await datedBy('LastModifiedDate', 'LastModifiedById')) ?? (await datedBy('LastModifiedDate'));
-  const touched = new Map<number, { by: unknown; justBefore: boolean }>();
-  if (dated === undefined) return touched;
-  const from = datedFrom(firstSentAt, dated.ahead);
-  for (const [at, { id }] of update.rows.entries()) {
-    const { LastModifiedDate, LastModifiedById: by } = dated.byId.get(keyOf(id)) ?? {};
-    const on = Date.parse(String(LastModifiedDate));
-    if (on >= from) touched.set(at, { by, justBefore: on < firstSentAt + dated.ahead.most });
-  }
-  return touched;
-}
-
 /**
  * What became of each row of `update` since it was first sent, by its place:
  * the org took it, or someone changed its record. One not named here goes
@@ -219,35 +158,38 @@ async function touchedSince(
  * empty one was set, and emptied since, or refused.
  */
 async function settledSince(
-  carry: Carry,
-  request: Request,
-  update: Update,
-  firstSentAt: number,
+  org: Org,
+  { type, rows }: Update,
+  before: SentBefore,
 ): Promise<ReadonlyMap<number, 'taken' | 'changed'>> {
   const settled = new Map<number, 'taken' | 'changed'>();
-  const touched = await touchedSince(carry, request, update, firstSentAt);
-  if (touched.size === 0) return settled;
-  const rows = [...touched.keys()].map((at) => update.rows[at]);
+  const touched = await touchedSince(
+    org,
+    type,
+    rows.map(({ id }) => id),
+    before,
+  );
+  const places = [...rows.keys()].filter((at) => touched.has(keyOf(rows[at].id)));
+  if (places.length === 0) return settled;
+  const changed = places.map((at) => rows[at]);
   const fields = new Set(
-    rows.flatMap(({ values }) =>
+    changed.flatMap(({ values }) =>
       Object.keys(values).filter((field) => typeof values[field] !== 'object' || !values[field]),
     ),
   );
   const held = new Map<string, Record<string, unknown>>();
+  const these = inList(changed.map(({ id }) => id));
   for (const columns of columnsPerRead(fields)) {
-    const read = await readRecords(
-      carry,
-      request,
-      update,
-      rows.map(({ id }) => id),
-      columns,
-    );
-    for (const [id, record] of read?.byId ?? []) held.set(id, { ...held.get(id), ...record });
+    const soql = `SELECT Id, ${columns.join(', ')} FROM ${type} WHERE Id IN (${these})`;
+    for (const record of (await readRows(org, soql))?.rows ?? []) {
+      const id = keyOf(record['Id']);
+      held.set(id, { ...held.get(id), ...record });
+    }
   }
   let cameThrough = false;
   const lacking = new Map<number, { readonly emptyOnly: boolean }>();
-  for (const at of touched.keys()) {
-    const { id, values } = update.rows[at];
+  for (const at of places) {
+    const { id, values } = rows[at];
     const now = held.get(keyOf(id)) ?? {};
     const given = [...fields].filter((field) => field in values);
     const differs = given.filter(
@@ -261,12 +203,11 @@ async function settledSince(
       });
     }
   }
-  let user: Promise<string | undefined> | undefined;
+  const own = ownTo(org);
   for (const [at, { emptyOnly }] of lacking) {
-    if (emptyOnly && !cameThrough && fillsIn(update.rows[at].id)) continue;
-    const { by, justBefore } = touched.get(at) ?? {};
-    if (justBefore && keyOf(by) === (await (user ??= userOf(carry, request, update.api)))) continue;
-    settled.set(at, 'changed');
+    const { id } = rows[at];
+    if (emptyOnly && !cameThrough && fillsIn(id)) continue;
+    if (!(await own(touched.get(keyOf(id))))) settled.set(at, 'changed');
   }
   return settled;
 }
@@ -274,19 +215,19 @@ async function settledSince(
 /** What is answered of a row {@link settledSince} settles; nothing of one that goes again. */
 function saidOf(id: string, became: 'taken' | 'changed' | undefined): unknown {
   if (became === 'taken') return taken(id);
-  return became && refused(id, CHANGED_SINCE_SENT, CHANGED_WORDS);
+  return became && refused(id, CHANGED_SINCE_SENT, NOT_WRITTEN_OVER);
 }
 
 /**
- * What to answer of each of `rows`, updates of an object first sent at
- * `firstSentAt` in calls of another API than the one this module reads; nothing
+ * What to answer of each of `rows`, updates of an object that went before as
+ * `before` says, in calls of another API than the one this module reads; nothing
  * of a row that goes again.
  */
 export async function answeredSince(
   conn: Connection,
   objectApiName: string,
   rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  firstSentAt: number,
+  before: SentBefore,
 ): Promise<unknown[]> {
   const { accessToken, instanceUrl, version, _transport: transport } = conn;
   const api = `${instanceUrl}/services/data/v${version}/`;
@@ -297,12 +238,12 @@ export async function answeredSince(
     single: false,
     allOrNone: false,
   };
-  const settled = await settledSince(
-    async (request, options) => transport.httpRequest(request, options),
-    { method: 'GET', url: api, headers: { Authorization: `Bearer ${accessToken}` } },
-    update,
-    firstSentAt,
-  );
+  const org: Org = {
+    carry: async (request, options) => transport.httpRequest(request, options),
+    request: { method: 'GET', url: api, headers: { Authorization: `Bearer ${accessToken}` } },
+    api,
+  };
+  const settled = await settledSince(org, update, before);
   return update.rows.map(({ id }, at) => saidOf(id, settled.get(at)));
 }
 
@@ -311,28 +252,23 @@ async function updatedAgain(
   carry: Carry,
   request: Request,
   options: Options,
-  { firstSentAt }: SentBefore,
+  before: SentBefore,
 ): Promise<Answer> {
   const update = updateOf(request);
   if (!update) return carry(request, options);
-  const settled = await settledSince(carry, request, update, firstSentAt);
+  const settled = await settledSince({ carry, request, api: update.api }, update, before);
   if (settled.size === 0) return carry(request, options);
   const { rows, single, allOrNone } = update;
   if (single) {
     return settled.get(0) === 'taken'
       ? answerOf(204)
-      : answerOf(400, [{ errorCode: CHANGED_SINCE_SENT, message: CHANGED_WORDS }]);
+      : answerOf(400, [{ errorCode: CHANGED_SINCE_SENT, message: NOT_WRITTEN_OVER }]);
   }
   // Taken together or not at all, those left go with none that cannot.
   const together = allOrNone && [...settled.values()].includes('changed');
   const said = rows.map(({ id }, at) => {
     const became = saidOf(id, settled.get(at));
-    if (became !== undefined || !together) return became;
-    return refused(
-      id,
-      'ALL_OR_NONE_OPERATION_ROLLED_BACK',
-      'Not sent: another row of its call was not.',
-    );
+    return became ?? (together ? notSentWithIt(id) : undefined);
   });
   const sent = rows.map((row) => row.sent);
   return theOthersAgain(carry, request, options, { rows: sent, allOrNone }, said);
@@ -376,13 +312,12 @@ async function sentAgain(
   if (request.method === 'PATCH' && !isPublication(request)) {
     return updatedAgain(carry, request, options, before);
   }
+  if (request.method === 'DELETE') return deletedAgain(carry, request, options, before);
+  if (isUndelete(request)) return undeletedAgain(carry, request, options, before);
   if (!before.answerLost) return carry(request, options);
-  if (request.method === 'PATCH') return publishedAgain(carry, request, options);
-  if (isLinking(request)) return linkedAgain(carry, request, options, before.firstSentAt);
-  const answer = await carry(request, options);
-  return request.method === 'DELETE'
-    ? deletedBefore(carry, request, answer, before.firstSentAt)
-    : undeletedBefore(carry, request, answer, before.firstSentAt);
+  return request.method === 'PATCH'
+    ? publishedAgain(carry, request, options)
+    : linkedAgain(carry, request, options, before.firstSentAt);
 }
 
 /** What sends calls again: see {@link resending}. */

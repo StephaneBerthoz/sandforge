@@ -1290,7 +1290,8 @@ again, how many times at most, and how many the target then took. A trigger of t
 under the trigger's code, the lock in its message
 (`CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY … first error: UNABLE_TO_LOCK_ROW`): the
 trigger threw, so none of the rows it ran for was written, and the row goes
-again the same way; so does a record a removal of the run's records deletes.
+again the same way; so does a record a removal of the run's records deletes,
+unless someone changed it since: the lock was often their save.
 A call whose answer never came back — a timeout, a connection reset once
 the request was out, the edge saying the org failed it (502, 504) — may have
 written any of its rows. An update leaves a record as one sent once does: it

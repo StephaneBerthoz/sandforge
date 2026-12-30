@@ -11224,8 +11224,8 @@
       "action": "Fix the record that failed — its own error is listed with this one — then run again."
     },
     "changedSinceSent": {
-      "explanation": "The connection dropped as this record was updated, and the record was changed in the org, by someone or by its automation, before the update could go again. It was left as it is.",
-      "action": "Open the record in the org. If it still lacks what this run was to give it, set it there."
+      "explanation": "The connection dropped as this record was updated or deleted, and the record was changed in the org, by someone or by its automation, before the call could go again. It was left as it is.",
+      "action": "Open the record in the org. If it still lacks what this run was to give it, set it there. If it was to be deleted, look at what changed, then delete it there or run this again."
     },
     "invalidField": {
       "explanation": "The request names a field the object does not have in the org, or one your user cannot see.",

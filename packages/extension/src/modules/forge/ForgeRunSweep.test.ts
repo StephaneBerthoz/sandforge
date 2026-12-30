@@ -2085,6 +2085,35 @@ describe('sweepRunRecords', () => {
     expect(result.objects[0].reasons).toContain(`${LIMIT.statusCode}: ${LIMIT.message}`);
   });
 
+  it('sends no second time a record someone changed while its delete waited to go again', async () => {
+    const org = orgAfterRun();
+    org.add('Task', onCase(1, 'By hand'), onCase(2, 'Two'));
+    const changed = {
+      statusCode: 'CHANGED_SINCE_SENT',
+      message: 'This record was changed in the org while the connection was down',
+    };
+    const destroy = org.destroy.bind(org);
+    org.destroy = async (objectApiName: string, ids: string[]): Promise<unknown> => {
+      const left = ids.filter((recordId) => recordId !== id('00T', 1));
+      const answers = (await destroy(objectApiName, left)) as unknown[];
+      return ids.map((recordId) =>
+        recordId === id('00T', 1)
+          ? { id: recordId, success: false, errors: [changed] }
+          : answers[left.indexOf(recordId)],
+      );
+    };
+
+    const result = await sweepRunRecords(org, input(), NO_SPANS);
+
+    expect(org.deletes.filter((call) => call.object === 'Task')).toHaveLength(1);
+    expect(org.ids('Task')).toEqual([id('00T', 1)]);
+    expect(result.objects[0]).toMatchObject({
+      deleted: 1,
+      refused: 1,
+      reasons: [`${changed.statusCode}: ${changed.message}`],
+    });
+  });
+
   it('leaves an object past the bound unswept, and says so', async () => {
     const org = orgAfterRun();
     org.add(

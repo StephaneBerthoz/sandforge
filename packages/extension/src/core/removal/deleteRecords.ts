@@ -43,6 +43,8 @@ import { BulkApiManager } from '../engine/BulkApiManager.js';
 import { BULK_RESULT_READS } from '../engine/bulkJobCost.js';
 import { jsforceBulk } from '../engine/jsforceBulk.js';
 import { refusedForALock } from '../engine/lockedRows.js';
+import { sentSince, type EarlierSends } from '../engine/sameSentTwice.js';
+import { CHANGED_SINCE_SENT } from '../connection/changedSince.js';
 import { describedObjectSchema } from '../../modules/dataops/DataQualityScanner.js';
 import {
   orgSession,
@@ -50,6 +52,7 @@ import {
   RECORDS_PER_CALL,
   type OrgSession,
 } from '../../modules/dataops/RecordRemoval.js';
+import { brokenDeletesOf } from './brokenDeletes.js';
 
 /**
  * Records of one object past which a removal deletes them through a Bulk API
@@ -349,6 +352,8 @@ export const writeResultSchema = z
               statusCode: z.string().optional(),
               errorCode: z.string().optional(),
               message: z.string().optional(),
+              changedAt: z.number().optional(),
+              changedBy: z.string().optional(),
             })
             .loose(),
           z.string(),
@@ -420,6 +425,12 @@ export type DeleteOutcome = (
        * needed: under the lock's own code, or a trigger's whose update met it.
        */
       locked?: true;
+      /**
+       * Not sent again: someone changed it after its delete first went, which
+       * the network broke or a lock refused. When, by the org's clock, and
+       * who, where the org names them.
+       */
+      changed?: { at: number; by?: string };
     }
 ) & { lockResends?: number };
 
@@ -451,7 +462,7 @@ function lockDelayOf(resend: number): number {
  */
 async function resendingLocked(
   ids: readonly string[],
-  send: (ids: readonly string[]) => Promise<readonly DeleteOutcome[] | undefined>,
+  send: (ids: string[]) => Promise<readonly DeleteOutcome[] | undefined>,
   first: readonly DeleteOutcome[],
   hooks: LockResends,
 ): Promise<DeleteOutcome[]> {
@@ -478,7 +489,8 @@ async function resendingLocked(
  * already gone — deleted since it was read, often along with a parent — or
  * refused, with the org's reason. A call the org refuses whole refuses every
  * record of it. A record the org could not lock goes again, alone with the
- * others it refused so, up to {@link LOCK_RESENDS} times.
+ * others it refused so, up to {@link LOCK_RESENDS} times: often the save of
+ * someone who works on it, and one they changed meanwhile stays.
  */
 export async function deleteBatch(
   org: Pick<DeletionOrg, 'destroy' | 'query'>,
@@ -487,24 +499,52 @@ export async function deleteBatch(
   hooks: LockResends = {},
 ): Promise<DeleteOutcome[]> {
   if (objectApiName === FILE_VERSION) return deleteVersions(org, batch, hooks);
-  const once = (ids: readonly string[]): Promise<DeleteOutcome[]> =>
-    deleteOnce(org, objectApiName, ids);
-  return resendingLocked(batch, once, await once(batch), hooks);
+  const firstSentAt = Date.now();
+  return resendingLocked(
+    batch,
+    // What the call deleted may have touched the others: its own user's doing.
+    (ids) => deleteOnce(org, objectApiName, ids, { firstSentAt, wentOnAt: firstSentAt }),
+    await deleteOnce(org, objectApiName, batch),
+    hooks,
+  );
 }
 
-/** One delete call over REST, as {@link deleteBatch} reads its answer. */
+/**
+ * One delete call over REST, as {@link deleteBatch} reads its answer. Records
+ * a call before it held that the network broke for good go in a call of their
+ * own, told of it: what was done to them since is looked at first.
+ *
+ * @param earlier - The sends of `batch` before this one, when the org answered them.
+ */
 async function deleteOnce(
   org: Pick<DeletionOrg, 'destroy'>,
   objectApiName: string,
   batch: readonly string[],
+  earlier?: EarlierSends,
 ): Promise<DeleteOutcome[]> {
+  const broken = brokenDeletesOf(org);
+  const again = batch.filter((id) => broken.has(id));
+  if (again.length > 0 && again.length < batch.length) {
+    const others = batch.filter((id) => !broken.has(id));
+    const outcomes = new Map<string, DeleteOutcome>();
+    for (const part of [others, again]) {
+      const answered = await deleteOnce(org, objectApiName, part, earlier);
+      part.forEach((id, at) => outcomes.set(id, answered[at]));
+    }
+    return batch.flatMap((id) => outcomes.get(id) ?? []);
+  }
+  const before = broken.before(batch) ?? earlier;
+  const sentAt = Date.now();
+  const send = (): Promise<unknown> => org.destroy(objectApiName, [...batch]);
   let answer: unknown;
   try {
-    answer = await org.destroy(objectApiName, [...batch]);
+    answer = await (before ? sentSince(before, send) : send());
   } catch (err: unknown) {
+    broken.broke(batch, earlier?.firstSentAt ?? sentAt, err, earlier !== undefined);
     const reason = extractErrorMessage(err);
     return batch.map(() => ({ kind: 'refused', reason, dependency: false }));
   }
+  broken.answered(batch, sentAt);
   const rows = Array.isArray(answer) ? answer : [answer];
   return batch.map((_, index): DeleteOutcome => {
     const row = writeResultSchema.safeParse(rows[index]);
@@ -517,13 +557,23 @@ async function deleteOnce(
         message: typeof error === 'string' ? error : (error.message ?? ''),
       })),
     );
+    const changed = errors.find((error) => codeOf(error) === CHANGED_SINCE_SENT);
     return {
       kind: 'refused',
       reason: errors.length > 0 ? describeError(errors[0]) : 'The org gave no reason.',
       dependency: errors.some((error) => codeOf(error) === DEPENDENCY_REFUSAL),
       ...(locked ? { locked: true as const } : {}),
+      ...(typeof changed === 'object' ? { changed: changeOf(changed) } : {}),
     };
   });
+}
+
+/** The change a record stayed for, as the connection tells it. */
+function changeOf({ changedAt, changedBy }: Exclude<WriteError, string>): {
+  at: number;
+  by?: string;
+} {
+  return { at: changedAt ?? Date.now(), ...(changedBy === undefined ? {} : { by: changedBy }) };
 }
 
 /** What a job ended with that leaves its records unanswered. */
@@ -544,8 +594,9 @@ export type JobEnd =
  * from it on `DELETE_FAILED`, tried again as such. A job the org answered
  * with an error that throws refuses every record of it, as a call the org
  * refuses whole does: the org may have deleted any of them, and the second
- * try reads which. A record the org could not lock goes again in a job of
- * its own, of the same kind, up to {@link LOCK_RESENDS} times.
+ * try reads which. A record the org could not lock goes again up to
+ * {@link LOCK_RESENDS} times: over REST, which leaves one someone changed
+ * meanwhile ({@link deleteBatch}); for good, in a job of its own.
  *
  * For good, nothing ever goes over REST, which would send to the recycle bin
  * what was asked to go for good: a job not handed over refuses its records
@@ -555,7 +606,7 @@ export type JobEnd =
  * @returns The outcomes, or how the job ended without them: see {@link JobEnd}.
  */
 export async function deleteByJob(
-  org: Pick<DeletionOrg, 'bulkDestroy' | 'bulkHardDestroy'>,
+  org: Pick<DeletionOrg, 'destroy' | 'bulkDestroy' | 'bulkHardDestroy'>,
   objectApiName: string,
   batch: readonly string[],
   mode: DeleteMode = 'recycle',
@@ -565,11 +616,13 @@ export async function deleteByJob(
   if (job === undefined) {
     return mode === 'hard' ? { hardRefused: HARD_DELETE_UNAVAILABLE } : 'untouched';
   }
+  const firstSentAt = Date.now();
   const once = async (ids: readonly string[]): Promise<DeleteOutcome[] | JobEnd> => {
     let answer: BulkDeleteAnswer;
     try {
       answer = await job(objectApiName, ids, hooks.signal);
     } catch (err: unknown) {
+      brokenDeletesOf(org).broke(ids, firstSentAt, err, true);
       const reason = extractErrorMessage(err);
       return ids.map(() => ({ kind: 'refused', reason, dependency: false }));
     }
@@ -606,8 +659,21 @@ export async function deleteByJob(
   return resendingLocked(
     batch,
     async (ids) => {
-      const again = await once(ids);
-      return Array.isArray(again) ? again : undefined;
+      if (mode === 'hard') {
+        const again = await once(ids);
+        return Array.isArray(again) ? again : undefined;
+      }
+      const outcomes: DeleteOutcome[] = [];
+      for (const call of callsOf(ids)) {
+        if (hooks.stopped?.() === true) break;
+        outcomes.push(
+          ...(await deleteOnce(org, objectApiName, call.ids, {
+            firstSentAt,
+            wentOnAt: firstSentAt,
+          })),
+        );
+      }
+      return outcomes;
     },
     first,
     hooks,
@@ -728,6 +794,8 @@ export function goesByJob(
  * of {@link RECORDS_PER_CALL}. For good, every group goes as jobs, however
  * small. A file's version is deleted by its document, read first
  * (`deleteVersions`), and a file over REST: never by a job ({@link NEVER_BY_JOB}).
+ * To the recycle bin, records of a job whose answer was lost go over REST too,
+ * which looks first at what became of them.
  */
 export async function deleteRounds(
   org: Pick<DeletionOrg, 'bulkDestroy' | 'query'>,
@@ -738,7 +806,11 @@ export async function deleteRounds(
   const rounds: DeleteRound[] = [];
   const byJob =
     !NEVER_BY_JOB.has(objectApiName) && (mode === 'hard' || org.bulkDestroy !== undefined);
-  const cut = (list: string[]): void => {
+  const broken = brokenDeletesOf(org);
+  const cut = (all: string[]): void => {
+    const again = mode === 'hard' ? [] : all.filter((id) => broken.has(id));
+    rounds.push(...callsOf(again));
+    const list = again.length === 0 ? all : all.filter((id) => !broken.has(id));
     if (list.length === 0) return;
     if (!byJob || (mode !== 'hard' && list.length < BULK_DELETE_THRESHOLD)) {
       rounds.push(...callsOf(list));

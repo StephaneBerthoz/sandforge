@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { DroppedDeletesOrg } from '../../test/droppedDeletes.js';
+import { shortWaits } from '../../test/droppingOrg.js';
 import type { MemoryChild } from '../../test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
 import {
@@ -344,6 +346,30 @@ describe('deletePass, to the recycle bin', () => {
         `The org could not lock 1 record(s) (UNABLE_TO_LOCK_ROW), each sent again up to ${LOCK_RESENDS} times, a wait before each: 1 deleted.`,
       ],
     });
+  });
+
+  it('leaves the record someone changed while the network broke its delete, and sends it no second time', async () => {
+    vi.stubGlobal('setTimeout', shortWaits());
+    try {
+      const org = new DroppedDeletesOrg(RELATIONSHIPS);
+      const before = new Date(Date.now() - 60_000).toISOString();
+      for (const Id of CONTACTS) org.add('Contact', { Id }, before);
+      org.drops = ['before'];
+      org.meanwhile = () =>
+        org.edit('Contact', CONTACTS[0], { Title: 'By hand' }, '005000000000002AAA');
+
+      const outcome = await deletePass(org, pass(['Contact', CONTACTS]), { mode: 'recycle' });
+
+      expect(org.all('Contact')).toMatchObject([{ Id: CONTACTS[0], Title: 'By hand' }]);
+      expect(outcome.objects[0]).toMatchObject({
+        deleted: 1,
+        refused: 1,
+        reasons: [expect.stringMatching(/^CHANGED_SINCE_SENT: .* it was not deleted\./)],
+      });
+      expect(org.sent).toEqual([CONTACTS, [CONTACTS[1]]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('stops between two objects, and names the one it never reached', async () => {

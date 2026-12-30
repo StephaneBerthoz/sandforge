@@ -11224,8 +11224,8 @@
       "action": "Beheben Sie den fehlgeschlagenen Datensatz — sein eigener Fehler steht bei diesem —, und starten Sie dann erneut."
     },
     "changedSinceSent": {
-      "explanation": "Die Verbindung brach ab, während dieser Datensatz aktualisiert wurde, und jemand oder die Automatisierung der Org hat ihn geändert, bevor die Aktualisierung erneut gesendet werden konnte. Er wurde so belassen, wie er ist.",
-      "action": "Öffnen Sie den Datensatz in der Org. Fehlt ihm noch, was dieser Lauf ihm geben sollte, tragen Sie es dort ein."
+      "explanation": "Die Verbindung brach ab, während dieser Datensatz aktualisiert oder gelöscht wurde, und jemand oder die Automatisierung der Org hat ihn geändert, bevor der Aufruf erneut gesendet werden konnte. Er wurde so belassen, wie er ist.",
+      "action": "Öffnen Sie den Datensatz in der Org. Fehlt ihm noch, was dieser Lauf ihm geben sollte, tragen Sie es dort ein. Sollte er gelöscht werden, sehen Sie sich die Änderung an, dann löschen Sie ihn dort oder starten Sie den Vorgang erneut."
     },
     "invalidField": {
       "explanation": "Die Anfrage nennt ein Feld, das das Objekt in der Org nicht hat, oder eines, das Ihr Benutzer nicht sehen kann.",

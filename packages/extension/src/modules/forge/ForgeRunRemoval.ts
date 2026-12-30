@@ -55,6 +55,7 @@ import {
   workedObjects,
 } from '../dataops/RecordRemoval.js';
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
+import { takingChanged } from '../../core/engine/sameSentTwice.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import {
   BULK_DELETE_JOB_RECORDS,
@@ -1853,6 +1854,8 @@ class ObjectRemoval {
   readonly contactChanged = new Set<string>();
   /** How many of those `keptChanged` counts already. */
   private contactChangedCounted = 0;
+  /** The records {@link keepChanged} counted, by key. */
+  private readonly changedMeanwhile = new Set<string>();
 
   /**
    * @param copies - Of `planned`, the records the platform copied as the run
@@ -1925,9 +1928,11 @@ class ObjectRemoval {
     let held = 0;
     let unread = 0;
     let refused = 0;
+    let changed = 0;
     for (const id of this.secondTry) {
       const key = recordKey(id);
       if (this.deletedLater.has(key)) deleted++;
+      else if (this.changedMeanwhile.has(key)) changed++;
       else if (this.goneLater.has(key)) gone++;
       else if (this.refused.has(id)) refused++;
       else if (this.heldUnread.has(key)) unread++;
@@ -1938,6 +1943,7 @@ class ObjectRemoval {
       gone > 0 ? `${gone} already gone` : '',
       held > 0 ? `${held} kept for records that stay` : '',
       unread > 0 ? `${unread} kept, what hangs from them not read` : '',
+      changed > 0 ? `${changed} kept, changed by someone since they were first sent` : '',
       refused > 0 ? `${refused} refused again` : '',
     ].filter(Boolean);
     return [`${SECOND_TRY_WORDS}: ${parts.join(', ')}.`];
@@ -1951,6 +1957,13 @@ class ObjectRemoval {
       id,
       reason: this.secondTry.has(id) ? `Refused again once the rest had gone. ${reason}` : reason,
     }));
+  }
+
+  /** Count `id` kept: someone changed it while its delete waited to go again. */
+  keepChanged(id: string): void {
+    this.refused.delete(id);
+    this.changedMeanwhile.add(recordKey(id));
+    this.result.keptChanged++;
   }
 
   /** Note the relations of contacts deleted for their account to go. */
@@ -2250,7 +2263,8 @@ export async function removeRunRecords(
     query: (soql) => org.query(soql),
     destroy: (objectApiName, ids) => {
       wrote = true;
-      return org.destroy(objectApiName, ids);
+      const destroy = () => org.destroy(objectApiName, ids);
+      return options.includeChanged ? takingChanged(destroy) : destroy();
     },
     ...(bulkDestroy
       ? {
@@ -2979,6 +2993,13 @@ export async function removeRunRecords(
     drafted = [...drafted, ...along.drafted];
     if (along.cancelled) return outcome(true);
   }
+  /** Keep a record someone changed while its delete waited to go again, as one changed before is. */
+  const changedMeanwhile =
+    (objectApiName: string): CandidateHooks['onChanged'] =>
+    (id, change) => {
+      changed.add(recordKey(id));
+      options.onKept?.(objectApiName, id, change);
+    };
   let settled = 0;
   for (const { objectApiName, count } of order) {
     if (stopped()) return outcome(true, true);
@@ -3047,6 +3068,7 @@ export async function removeRunRecords(
         stopped,
         splitting,
         placeOf: places,
+        onChanged: changedMeanwhile(objectApiName),
         onDeleted: (deleted) => {
           settled += deleted;
           options.onProgress?.(settled, total, objectApiName);
@@ -3128,6 +3150,7 @@ export async function removeRunRecords(
       const cancelledPart = await removeCandidates(session, dependents, removal, waiting, {
         stopped,
         splitting,
+        onChanged: changedMeanwhile(removal.result.objectApiName),
         onSent: (batch) => {
           for (const id of batch) if (takenUp.has(id)) removal.secondTry.add(id);
         },
@@ -4028,6 +4051,11 @@ interface CandidateHooks {
   /** The records of one delete, once the org answered it. */
   onSent?: (batch: readonly string[]) => void;
   /**
+   * Told each record someone changed while its delete waited to go again: it
+   * stays, as one changed before the removal does.
+   */
+  onChanged: (id: string, change: { at: number; by?: string }) => void;
+  /**
    * At the object's turn, a page of its records: each candidate's place among
    * them, by its key — where what the removal takes is marked. Without it,
    * the candidates are records taken up again once their turn is over: those
@@ -4122,6 +4150,11 @@ async function removeCandidates(
       const key = recordKey(id);
       if (result.lockResends !== undefined || removal.lockResent.has(key)) {
         removal.lockResent.set(key, result.kind);
+      }
+      if (result.kind === 'refused' && result.changed) {
+        removal.keepChanged(id);
+        hooks.onChanged(id, result.changed);
+        return;
       }
       if (result.kind === 'refused') {
         removal.refused.set(id, {

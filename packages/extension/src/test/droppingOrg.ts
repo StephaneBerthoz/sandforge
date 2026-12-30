@@ -168,7 +168,10 @@ export class DroppingOrg {
     const ids = [...message.matchAll(/<ns1:ids>(\w+)</g)].map(([, id]) => id);
     this.calls.push(`undelete ${ids.join(' ')}`);
     const drop = this.drops.shift();
-    if (drop === 'before') return undefined;
+    if (drop === 'before') {
+      this.meanwhile?.(this.records);
+      return undefined;
+    }
     const results = ids.map((id) => {
       const row = this.emptied.has(id) ? undefined : this.bin.get(id);
       if (row) this.bin.delete(id);
@@ -178,7 +181,10 @@ export class DroppingOrg {
         : '<result><errors><message>Entity is not in the recycle bin</message><statusCode>' +
             'UNDELETE_FAILED</statusCode></errors><id xsi:nil="true"/><success>false</success></result>';
     });
-    if (drop === 'after') return undefined;
+    if (drop === 'after') {
+      this.meanwhile?.(this.records);
+      return undefined;
+    }
     return soapAnswer(`<undeleteResponse>${results.join('')}</undeleteResponse>`);
   }
 

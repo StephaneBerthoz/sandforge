@@ -37,7 +37,7 @@ describe('what the org holds, read as a call goes again', () => {
     const { carry, asked } = carrying(
       answered(200, { records: [{ Id: 'a' }] }, new Date(Date.now() + ahead).toUTCString()),
     );
-    const read = await readRows(carry, UPDATE, API, 'SELECT Id FROM Account');
+    const read = await readRows({ carry, request: UPDATE, api: API }, 'SELECT Id FROM Account');
     expect(read?.rows).toEqual([{ Id: 'a' }]);
     expect(asked).toEqual([
       {
@@ -63,7 +63,9 @@ describe('what the org holds, read as a call goes again', () => {
     const edge = carrying(answered(503, '<html>Service Unavailable</html>')).carry;
     const page = carrying(answered(200, '<html>Sign in</html>')).carry;
     for (const carry of [lost, edge, page]) {
-      await expect(readRows(carry, UPDATE, API, 'SELECT Id FROM Account')).rejects.toMatchObject({
+      await expect(
+        readRows({ carry, request: UPDATE, api: API }, 'SELECT Id FROM Account'),
+      ).rejects.toMatchObject({
         code: 'ECONNREFUSED',
       });
     }
@@ -72,9 +74,11 @@ describe('what the org holds, read as a call goes again', () => {
   it('reads nothing of what the org holds no such column or object of, and fails on any other refusal', async () => {
     const refusing = (status: number, errorCode: string) =>
       readRows(
-        carrying(answered(status, [{ errorCode, message: 'Refused.' }])).carry,
-        UPDATE,
-        API,
+        {
+          carry: carrying(answered(status, [{ errorCode, message: 'Refused.' }])).carry,
+          request: UPDATE,
+          api: API,
+        },
         'SELECT Id FROM Account',
       );
     expect(await refusing(400, 'INVALID_FIELD')).toBeUndefined();
@@ -98,10 +102,10 @@ describe('what the org holds, read as a call goes again', () => {
 
   it('names the user the calls are made as, where the org says it', async () => {
     const identity = 'https://login.salesforce.com/id/00D000000000001AAA/005000000000001AAA';
-    expect(await userOf(carrying(answered(200, { identity })).carry, UPDATE, API)).toBe(
-      '005000000000001',
-    );
-    expect(await userOf(carrying(answered(200, {})).carry, UPDATE, API)).toBeUndefined();
+    const asking = (body: unknown) =>
+      userOf({ carry: carrying(answered(200, body)).carry, request: UPDATE, api: API });
+    expect(await asking({ identity })).toBe('005000000000001');
+    expect(await asking({})).toBeUndefined();
   });
 
   it('tells the records deleted since the call was sent, and those back, by the date the org gives them', async () => {
@@ -124,6 +128,8 @@ describe('what the org holds, read as a call goes again', () => {
     const org = { carry, request: UPDATE, api: API };
     expect(await since('deleted', org, ids, Date.now())).toEqual(new Set(['001000000000001']));
     expect(await since('back', org, ids, Date.now())).toEqual(new Set(['001000000000003']));
+    // One of the very second may have come before the call.
+    expect(await since('deleted', org, ids, Date.now() + 1, true)).toEqual(new Set());
     // The objects of an org are read once a connection.
     expect(asked.filter((url) => url === 'sobjects')).toHaveLength(1);
     expect(asked.at(-1)).toMatch(

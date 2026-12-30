@@ -11224,8 +11224,8 @@
       "action": "Corrija o registro que falhou — o erro dele aparece junto com este — e execute de novo."
     },
     "changedSinceSent": {
-      "explanation": "A conexão caiu durante a atualização deste registro, e alguém, ou a automação da org, o alterou antes que a atualização pudesse ser enviada de novo. Ele foi deixado como está.",
-      "action": "Abra o registro na org. Se ainda faltar o que esta execução deveria dar a ele, preencha lá."
+      "explanation": "A conexão caiu durante a atualização ou a exclusão deste registro, e alguém, ou a automação da org, o alterou antes que a chamada pudesse ser enviada de novo. Ele foi deixado como está.",
+      "action": "Abra o registro na org. Se ainda faltar o que esta execução deveria dar a ele, preencha lá. Se ele deveria ser excluído, veja o que mudou e exclua-o lá, ou execute de novo."
     },
     "invalidField": {
       "explanation": "A solicitação nomeia um campo que o objeto não tem na org, ou um que seu usuário não consegue ver.",

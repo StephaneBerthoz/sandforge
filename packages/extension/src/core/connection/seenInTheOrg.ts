@@ -70,6 +70,15 @@ export function datedFrom(sentAt: number, { least }: Ahead): number {
   return Math.floor((sentAt + least) / SECOND_MS) * SECOND_MS;
 }
 
+/** The org a call goes again to. */
+export interface Org {
+  readonly carry: Carry;
+  /** The call: a read goes under the name it goes by. */
+  readonly request: Request;
+  /** The address the API of the org begins at. */
+  readonly api: string;
+}
+
 /** The rows of a read, and the org's clock as it answered. */
 export interface RowsRead {
   readonly rows: ReadonlyArray<Record<string, unknown>>;
@@ -115,7 +124,7 @@ function toldBy(answer: Answer): Told {
  *
  * @throws What says the call was not sent again, when the org does not tell.
  */
-async function ask(carry: Carry, request: Request, url: string): Promise<Told> {
+async function ask({ carry, request }: Org, url: string): Promise<Told> {
   try {
     return toldBy(
       await carry({ method: 'GET', url, headers: signedAs(request) }, { retry: { maxRetries: 0 } }),
@@ -133,18 +142,11 @@ async function ask(carry: Carry, request: Request, url: string): Promise<Told> {
  * @param all - Whether to read the records of the recycle bin too.
  * @throws What says the call was not sent again, when the org does not tell.
  */
-export async function readRows(
-  carry: Carry,
-  request: Request,
-  api: string,
-  soql: string,
-  all = false,
-): Promise<RowsRead | undefined> {
+export async function readRows(org: Org, soql: string, all = false): Promise<RowsRead | undefined> {
   const askedAt = Date.now();
   const told = await ask(
-    carry,
-    request,
-    `${api}${all ? 'queryAll' : 'query'}?q=${encodeURIComponent(soql)}`,
+    org,
+    `${org.api}${all ? 'queryAll' : 'query'}?q=${encodeURIComponent(soql)}`,
   );
   const answeredAt = Date.now();
   if (told === undefined) return undefined;
@@ -156,13 +158,9 @@ export async function readRows(
   return { rows: (Array.isArray(records) ? records : []).map(named), ahead };
 }
 
-/** The user `request` is made as: the org names them at the root of its API; nothing when it does not. */
-export async function userOf(
-  carry: Carry,
-  request: Request,
-  api: string,
-): Promise<string | undefined> {
-  const { identity } = named((await ask(carry, request, api))?.json);
+/** The user the call is made as: the org names them at the root of its API; nothing when it does not. */
+export async function userOf(org: Org): Promise<string | undefined> {
+  const { identity } = named((await ask(org, org.api))?.json);
   const id = /\/(005\w{12,15})$/.exec(String(identity))?.[1];
   return id === undefined ? undefined : keyOf(id);
 }
@@ -171,14 +169,10 @@ export async function userOf(
 const objects = new WeakMap<Carry, ReadonlyMap<string, string>>();
 
 /** The object of each first characters an id has, read once a connection: a call by ids alone names none. */
-async function objectsByPrefix(
-  carry: Carry,
-  request: Request,
-  api: string,
-): Promise<ReadonlyMap<string, string>> {
-  const known = objects.get(carry);
+async function objectsByPrefix(org: Org): Promise<ReadonlyMap<string, string>> {
+  const known = objects.get(org.carry);
   if (known) return known;
-  const { sobjects } = named((await ask(carry, request, `${api}sobjects`))?.json);
+  const { sobjects } = named((await ask(org, `${org.api}sobjects`))?.json);
   const byPrefix = new Map<string, string>();
   for (const { name, keyPrefix, queryable } of (Array.isArray(sobjects) ? sobjects : []).map(
     named,
@@ -186,33 +180,45 @@ async function objectsByPrefix(
     if (typeof keyPrefix !== 'string' || queryable !== true || byPrefix.has(keyPrefix)) continue;
     byPrefix.set(keyPrefix, String(name));
   }
-  if (byPrefix.size > 0) objects.set(carry, byPrefix);
+  if (byPrefix.size > 0) objects.set(org.carry, byPrefix);
   return byPrefix;
+}
+
+/** The records `ids` by their object; none of an object a read does not take. */
+export async function byObject(
+  org: Org,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, string[]>> {
+  const sorted = new Map<string, string[]>();
+  const names = await objectsByPrefix(org);
+  for (const id of ids) {
+    const name = names.get(id.slice(0, 3));
+    if (name !== undefined) sorted.set(name, [...(sorted.get(name) ?? []), id]);
+  }
+  return sorted;
 }
 
 /**
  * Of the records `ids`, those the org has deleted, or brought back, since
  * `sentAt`: it dates both. One it does not show, or of an object it dates
  * nothing of, is not among them.
+ *
+ * @param after - Whether to leave out those of the very second of `sentAt`,
+ *   which may have come before it.
  */
 export async function since(
   became: 'deleted' | 'back',
-  { carry, request, api }: { carry: Carry; request: Request; api: string },
+  org: Org,
   ids: readonly string[],
   sentAt: number,
+  after = false,
 ): Promise<ReadonlySet<string>> {
-  const byObject = new Map<string, string[]>();
-  const names = await objectsByPrefix(carry, request, api);
-  for (const id of ids) {
-    const name = names.get(id.slice(0, 3));
-    if (name !== undefined) byObject.set(name, [...(byObject.get(name) ?? []), id]);
-  }
   const found = new Set<string>();
-  for (const [name, of] of byObject) {
+  for (const [name, of] of await byObject(org, ids)) {
     const soql = `SELECT Id, IsDeleted, SystemModstamp FROM ${name} WHERE Id IN (${inList(of)})`;
-    const read = await readRows(carry, request, api, soql, true);
+    const read = await readRows(org, soql, true);
     if (!read) continue;
-    const from = datedFrom(sentAt, read.ahead);
+    const from = after ? sentAt + read.ahead.most : datedFrom(sentAt, read.ahead);
     for (const { Id, IsDeleted, SystemModstamp } of read.rows) {
       if (IsDeleted !== (became === 'deleted')) continue;
       if (Date.parse(String(SystemModstamp)) >= from) found.add(keyOf(Id));

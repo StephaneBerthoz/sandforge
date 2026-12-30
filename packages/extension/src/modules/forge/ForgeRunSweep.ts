@@ -91,6 +91,7 @@ import { limitSplitting, type LimitSplitting } from '../../core/common/governorL
 import { readOtherColumns, wideStatement } from '../../core/common/wideRead.js';
 import { emptyCounts } from '../audit/auditTrail.js';
 import type { CompositeReader } from '../checkpoint/compositeQueries.js';
+import { takingChanged } from '../../core/engine/sameSentTwice.js';
 import { lockResendNote } from '../../core/removal/deleteRecords.js';
 import { everyRowOf } from '../../core/removal/everyRowOf.js';
 import { describedObjectSchema, type DescribedObject } from '../dataops/DataQualityScanner.js';
@@ -2200,7 +2201,8 @@ interface ObjectSweep {
   refused: Map<string, string>;
   /**
    * Of them, those refused for a limit of the target's automation and not
-   * sent again smaller: sent once more, they would be refused the same.
+   * sent again smaller: sent once more, they would be refused the same. And
+   * those someone changed while their delete waited to go again.
    */
   limited: Set<string>;
   /** The records that wait for the run's own: under them in cascade, or pointed at by them. */
@@ -2480,7 +2482,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       }
       if (outcome.kind === 'refused') {
         sweep.refused.set(id, outcome.reason);
-        if (outcome.limit) sweep.limited.add(id);
+        if (outcome.limit || outcome.changed) sweep.limited.add(id);
         return;
       }
       sweep.refused.delete(id);
@@ -2507,10 +2509,12 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       const before = sweep.result.deleted;
       // A call the target's automation refuses for a limit goes again
       // smaller, within the smaller calls the removal allows itself.
-      const cut = await deleteSplittingOnLimits(org, sweep.result.objectApiName, batch, splitting, {
-        stopped,
-        settle: (sent, outcomes) => settle(sweep, sent, [...outcomes]),
-      });
+      const go = () =>
+        deleteSplittingOnLimits(org, sweep.result.objectApiName, batch, splitting, {
+          stopped,
+          settle: (sent, outcomes) => settle(sweep, sent, [...outcomes]),
+        });
+      const cut = await (options.includeChanged ? takingChanged(go) : go());
       if (after && sweep.result.deleted > before) {
         const more = sweep.result.deleted - before;
         sweep.result.afterRemoval = (sweep.result.afterRemoval ?? 0) + more;

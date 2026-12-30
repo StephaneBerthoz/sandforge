@@ -11224,8 +11224,8 @@
       "action": "Corrija el registro que falló — su propio error aparece junto a este — y vuelva a ejecutar."
     },
     "changedSinceSent": {
-      "explanation": "La conexión se cortó mientras se actualizaba este registro, y alguien, o la automatización de la org, lo modificó antes de que la actualización pudiera enviarse de nuevo. Se dejó como está.",
-      "action": "Abra el registro en la org. Si todavía le falta lo que esta ejecución debía darle, indíquelo allí."
+      "explanation": "La conexión se cortó mientras se actualizaba o eliminaba este registro, y alguien, o la automatización de la org, lo modificó antes de que la llamada pudiera enviarse de nuevo. Se dejó como está.",
+      "action": "Abra el registro en la org. Si todavía le falta lo que esta ejecución debía darle, indíquelo allí. Si debía eliminarse, mire qué cambió y elimínelo allí, o vuelva a lanzar la operación."
     },
     "invalidField": {
       "explanation": "La solicitud nombra un campo que el objeto no tiene en la org, o uno que su usuario no puede ver.",

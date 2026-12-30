@@ -40,6 +40,8 @@ export interface SentBefore {
   readonly firstSentAt: number;
   /** Whether the call went before at all, in these sends or in those of its sender's: see {@link sentSince}. */
   readonly went: boolean;
+  /** As {@link EarlierSends.wentOnAt}. */
+  readonly wentOnAt?: number;
 }
 
 /** The send under way, for the calls made from it. */
@@ -53,16 +55,45 @@ export function sendUnderWay(): SentBefore | undefined {
   return underWay.getStore();
 }
 
-/** When a call first went whose sender sends it again after all its sends here. */
-const firstSent = new AsyncLocalStorage<number>();
+/** What a sender that sends a call again, after all its sends here, knows of them. */
+export interface EarlierSends {
+  /** When the first one went, on this machine's clock, in epoch milliseconds. */
+  readonly firstSentAt: number;
+  /** Whether the org may have carried one out: its answer was lost. */
+  readonly answerLost?: boolean;
+  /**
+   * When its sender went on to other calls, by the same clock: a change its own
+   * user made from then on may be one of those, or what they set off.
+   */
+  readonly wentOnAt?: number;
+}
+
+const earlierSends = new AsyncLocalStorage<EarlierSends>();
 
 /**
- * Do `work`, which sends again calls that first went at `firstSentAt` and that
- * no send brought to an answer: an update of it is looked at before it goes, as
- * one sent again here is.
+ * Do `work`, which sends again calls that went before as `earlier` says: what
+ * someone did meanwhile to their records is looked at before they go, as when
+ * a call goes again here.
  */
-export function sentSince<T>(firstSentAt: number, work: () => T): T {
-  return firstSent.run(firstSentAt, work);
+export function sentSince<T>(earlier: EarlierSends, work: () => T): T {
+  return earlierSends.run(earlier, work);
+}
+
+/** Whether the work under way takes a record whoever changed it: see {@link takingChanged}. */
+const taken = new AsyncLocalStorage<boolean>();
+
+/**
+ * Do `work`, whose deletes take a record even when someone changed it since:
+ * what the request asked for, by including what changed. One that goes again
+ * leaves none in the org for that.
+ */
+export function takingChanged<T>(work: () => T): T {
+  return taken.run(true, work);
+}
+
+/** Whether the delete under way takes a record someone changed since it was first sent. */
+export function takesChanged(): boolean {
+  return taken.getStore() === true;
 }
 
 /** Told each time a call made within goes again: see {@link tellingSendsAgain}. */
@@ -172,15 +203,16 @@ export async function sendUntilAnswered<T>(
 ): Promise<T> {
   const wait = how.wait ?? sleep;
   const most = how.most ?? RESENDS_OF_A_BROKEN_CALL;
-  const earlier = firstSent.getStore();
-  const firstSentAt = earlier ?? Date.now();
+  const earlier = earlierSends.getStore();
+  const firstSentAt = earlier?.firstSentAt ?? Date.now();
   let lost: { error: unknown } | undefined;
   for (let resends = 0; ; resends++) {
     const before: SentBefore = {
       resends,
-      answerLost: lost !== undefined,
+      answerLost: lost !== undefined || earlier?.answerLost === true,
       firstSentAt,
       went: resends > 0 || earlier !== undefined,
+      ...(earlier?.wentOnAt !== undefined ? { wentOnAt: earlier.wentOnAt } : {}),
     };
     try {
       return await underWay.run(before, () => send(before));
