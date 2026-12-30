@@ -136,7 +136,7 @@ describe('picklistFieldsOf', () => {
     ).not.toHaveProperty('anyValue');
   });
 
-  it('keeps what the target lists of a required picklist whose values are records of their own, and of no other', () => {
+  it('keeps what the target lists of a required picklist, restricted or whose values are records of their own, and of no other', () => {
     const stages = ['Prospecting', 'Closed Won'];
     const stage = { type: 'picklist', restrictedPicklist: false, picklistValues: stages };
     const listedOf = (objectApiName: string, name: string, overrides: Partial<FieldInfo>) =>
@@ -147,11 +147,13 @@ describe('picklistFieldsOf', () => {
     expect(
       listedOf('Lead', 'Status', { nillable: false, defaultedOnCreate: true }),
     ).toBeUndefined();
-    // Taken whatever its value, and checked against its record type all the same.
+    // Taken whatever its value.
     expect(listedOf('Opportunity', 'Kind__c', { nillable: false })).toBeUndefined();
-    expect(
-      listedOf('Opportunity', 'Kind__c', { nillable: false, restrictedPicklist: true }),
-    ).toBeUndefined();
+    const restricted = { restrictedPicklist: true };
+    expect(listedOf('Opportunity', 'Kind__c', { ...restricted, nillable: false })).toEqual(
+      new Set(stages),
+    );
+    expect(listedOf('Opportunity', 'Kind__c', { ...restricted, nillable: true })).toBeUndefined();
   });
 
   it('says it of no status whose values carry a category the platform acts on, nor of a campaign member status', () => {
@@ -885,6 +887,99 @@ describe('RecordTypePicklistReads', () => {
     // Without record types, its list is the field's.
     await new RecordTypePicklistReads(read).forRows({ ...input, withoutRecordTypes: true });
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  describe('of rows that name no record type the target knows', () => {
+    const type = (recordTypeId: string, developerName: string, given = false) => ({
+      recordTypeId,
+      developerName,
+      name: developerName,
+      available: true,
+      active: true,
+      master: false,
+      defaultRecordTypeMapping: given,
+    });
+    const TYPES = [type(TARGET_RETAIL, 'Retail'), type(TARGET_TRADE, 'Trade', true)];
+    const required = { ...optional, required: true, listed: new Set(['Low', 'High', 'Top']) };
+    const input = {
+      objectApiName: 'Order__c',
+      rows: [
+        { Level__c: 'Gone' },
+        { RecordTypeId: '012000000000009AAA', Level__c: 'Gone' },
+        { RecordTypeId: SOURCE_RETAIL, Level__c: 'low' },
+      ],
+      fields: new Map<string, PicklistField>([
+        ['Level__c', required],
+        ['Status__c', optional],
+      ]),
+      written: everyField,
+      recordTypeMappings: MAPPINGS,
+    };
+    const takes: RecordTypePicklists = new Map([
+      ['Level__c', keeps(['High', 'Top'], 'Top')],
+      ['Status__c', keeps(['New'], 'New')],
+    ]);
+
+    it('asks what the type the target gives them takes, for a value off a list it requires, and names no type', async () => {
+      const read = vi.fn(async () => takes);
+      const typesOf = vi.fn(async () => TYPES);
+      const reads = new RecordTypePicklistReads(read, typesOf);
+      // Two of the object's types, the one given among them.
+      expect(reads.toRead(input)).toBe(2);
+      const { byRecordType } = await reads.forRows(input);
+
+      expect(read.mock.calls).toEqual([
+        ['Order__c', TARGET_RETAIL],
+        ['Order__c', TARGET_TRADE],
+      ]);
+      for (const { RecordTypeId } of input.rows.slice(0, 2)) {
+        // A value of a list the target lets be empty is checked as before.
+        const row: Record<string, unknown> = { Level__c: 'Gone', Status__c: 'Old' };
+        const changes = checkRowPicklists(
+          row,
+          active({ Level__c: ['Low', 'High', 'Top'], Status__c: ['New', 'Old'] }),
+          input.fields,
+          recordTypeValuesOf(byRecordType, RecordTypeId),
+        );
+        expect(row).toEqual({ Level__c: 'High', Status__c: 'Old' });
+        expect(changes).toEqual([
+          {
+            field: 'Level__c',
+            reason: 'not-in-target',
+            values: ['Gone'],
+            replacedBy: 'High',
+            replacement: 'first',
+          },
+        ]);
+      }
+    });
+
+    it('asks nothing for a value on the list, for none, or of a target that does not say which it gives', async () => {
+      const read = vi.fn(async () => takes);
+      const listed = { ...input, rows: [{ Level__c: 'high' }, { Level__c: null }, {}] };
+      const wired = new RecordTypePicklistReads(read, async () => TYPES);
+      expect(wired.toRead(listed)).toBe(0);
+      expect((await wired.forRows(listed)).byRecordType.size).toBe(0);
+
+      const rows = [{ Level__c: 'Gone' }];
+      for (const typesOf of [
+        undefined,
+        async () => [],
+        async () => Promise.reject(new Error('ECONNRESET')),
+      ]) {
+        const { byRecordType, notes } = await new RecordTypePicklistReads(read, typesOf).forRows({
+          ...input,
+          rows,
+        });
+        expect(byRecordType.size).toBe(0);
+        expect(notes).toEqual([]);
+      }
+      expect(read).not.toHaveBeenCalled();
+      // Counted and not read, one of its types may be asked for them.
+      expect(
+        wired.toRead({ ...input, recordTypeMappings: [] }, [TARGET_RETAIL, TARGET_TRADE]),
+      ).toBe(1);
+    });
   });
 
   it('reads nothing when the rows are not written with their record type, or with the restricted field', async () => {

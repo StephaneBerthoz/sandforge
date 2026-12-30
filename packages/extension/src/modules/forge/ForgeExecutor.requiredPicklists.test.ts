@@ -188,11 +188,12 @@ function refusingOffItsType(stage: string, takes: readonly string[]) {
   };
   const deps = {
     ...orgs.deps,
-    describeFields: vi.fn(async (org: string, object: string) =>
-      (await describeFields(org, object)).map((each) =>
+    describeFields: vi.fn(async (org: string, object: string) => [
+      ...(await describeFields(org, object)).map((each) =>
         each.name === 'StageName' ? { ...each, restrictedPicklist: true } : each,
       ),
-    ),
+      ...(org === 'tgt' && object === 'Opportunity' ? [RECORD_TYPE] : []),
+    ]),
     describeObject: vi.fn(async (_org: string, object: string): Promise<TargetObjectInfo> => ({
       keyPrefix: object === 'Opportunity' ? '006' : 'a01',
       recordTypes: object === 'Opportunity' ? [given] : [],
@@ -308,6 +309,31 @@ describe('ForgeExecutor, a value a list the target requires does not hold', () =
       },
     ]);
   });
+
+  it.each([
+    ['a dry run', true],
+    ['a run', false],
+  ])(
+    'takes, of a record that names no type, the first value the type the target gives it takes: %s',
+    async (_what, dryRun) => {
+      // The list begins with a value that type refuses.
+      const { deps, sent } = refusingOffItsType(RETIRED, ['Qualification', 'Closed Won']);
+
+      const { summary } = await run(deps, { dryRun });
+
+      expect(summary.picklistValuesChanged).toEqual([{ ...CHANGED, replacedBy: 'Qualification' }]);
+      expect(summary.writtenWithoutFields).toBeUndefined();
+      expect(summary).toMatchObject({
+        [dryRun ? 'wouldInsertCount' : 'successCount']: 2,
+        failedCount: 0,
+        errors: [],
+      });
+      expect(sent.map((row) => row['StageName'])).toEqual(
+        dryRun ? [] : ['Qualification', undefined],
+      );
+      expect(deps.recordTypePicklists.mock.calls).toEqual([['tgt', 'Opportunity', TARGET_RETAIL]]);
+    },
+  );
 
   it('writes the record again with the first value its record type takes when the target alone tells its own is not one', async () => {
     const { deps, sent } = refusingOffItsType('Prospecting', ['Qualification', 'Closed Won']);

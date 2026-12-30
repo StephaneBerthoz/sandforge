@@ -1505,7 +1505,12 @@ describe('describeTargetFieldSets', () => {
     const sets = await describeTargetFieldSets(describeFields, 'tgt', 'Order__c');
 
     expect(Object.fromEntries(sets.picklistFields)).toEqual({
-      Status__c: { multi: false, restricted: true, required: true },
+      Status__c: {
+        multi: false,
+        restricted: true,
+        required: true,
+        listed: new Set(['Open', 'Closed']),
+      },
       Reason__c: { multi: false, restricted: true, required: false, controllerName: 'Status__c' },
     });
   });

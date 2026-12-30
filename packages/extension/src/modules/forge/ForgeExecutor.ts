@@ -6114,6 +6114,7 @@ export class ForgeExecutor {
         readRecordType &&
           ((objectApiName, recordTypeId) =>
             readRecordType(targetOrgId, objectApiName, recordTypeId)),
+        async (name) => (await this.objectInfoOf(targetOrgId, name))?.recordTypes ?? [],
       ),
       picklistChanges: new PicklistChangeTally(),
       currencyChanges: new CurrencyReplacementTally(),
@@ -7341,8 +7342,7 @@ export class ForgeExecutor {
     const { config, targetOrgId } = state;
     return readsOfTheWrite(objects, state, {
       describe: this.deps.describeFields,
-      recordTypesOf: async (name) =>
-        (await this.objectInfoOf(targetOrgId, name))?.recordTypes ?? [],
+      recordTypesOf: async (name) => (await state.recordTypePicklists.typesOf?.(name)) ?? [],
       // `readBack` counts the names it reads; read already, they are read no more.
       namesUnread: readBack === 0 && (config.dryRun || !state.recordTypeRows.has(targetOrgId)),
       clock: this.deps.orgTime !== undefined && (config.dryRun || state.store !== undefined),

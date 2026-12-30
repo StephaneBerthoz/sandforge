@@ -146,7 +146,7 @@ describe('readRequiredInTarget', () => {
       org.source.conn.query = async (soql) => {
         if (!soql.includes('UserPermissionAccess')) return query(soql);
         asked.push(soql);
-        return { done: true, records: [{ PermissionsViewEncryptedData: views }] };
+        return { done: true, totalSize: 1, records: [{ PermissionsViewEncryptedData: views }] };
       };
 
       const { list, requests } = await read(org, {

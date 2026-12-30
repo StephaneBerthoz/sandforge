@@ -401,7 +401,11 @@ restricted picklist — the row's record type not mapped, or the field left out 
 the record type's answer — is checked against the field's active values, one
 value of a selection at a time, and when it is not one of them left out, or
 replaced by the first of them in a field the target requires; so is a
-value of a field whose describe does not say whether it is restricted. An
+value of a field whose describe does not say whether it is restricted. A row
+that names no record type the target knows goes in with the one the target gives
+the user the run writes as: in such a field, the first value that type takes
+stands in its place, the type read for it then, and the first of the field's
+values where the target does not say. An
 unrestricted picklist, single or multi-select, and a combobox keep the value
 read: "The API doesn't enforce the list of values for advisory (unrestricted)
 picklist fields on create() or update()", and the target adds a value it does

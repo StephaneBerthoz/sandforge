@@ -31,8 +31,10 @@ import type {
 } from '../../../core/metadata/recordTypePicklists.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { asListed } from '../../../core/common/listedSpelling.js';
+import type { RecordTypeAvailability } from '../../../core/metadata/recordTypeAvailability.js';
 import type { RecordTypeMapping } from '../../sync/RecordTypeMapper.js';
 import type { ExecutionErrorSample, FieldInfo } from '../ForgeExecutor.js';
+import { defaultTypeOf } from './refusalReads.js';
 import { reachesSomeone } from '../../frozendataset/schemaWords.js';
 
 /** What the target describe says of one picklist field, its values aside. */
@@ -57,9 +59,9 @@ export interface PicklistField {
    */
   readonly anyValue?: boolean;
   /**
-   * The values the target lists, of a required picklist whose values are
-   * records of their own: a row that holds another takes one its record type
-   * keeps, which is read for such a row alone.
+   * The values the target lists, of a required picklist that is restricted or
+   * whose values are records of their own: a row that holds another takes one
+   * its record type keeps, which is read for such a row.
    */
   readonly listed?: ReadonlySet<string>;
 }
@@ -134,7 +136,7 @@ export function picklistFieldsOf(
       required,
       ...(field.controllerName ? { controllerName: field.controllerName } : {}),
       ...(anyValue ? { anyValue } : {}),
-      ...(ofItsOwn && required && !restricted
+      ...((ofItsOwn || (restricted && field.picklistValues?.length)) && required
         ? { listed: new Set(field.picklistValues ?? []) }
         : {}),
     });
@@ -148,6 +150,12 @@ export interface RecordTypeValues {
   readonly recordType: string;
   /** What it allows of each picklist field the target's answer covers. */
   readonly picklists: RecordTypePicklists;
+  /**
+   * Set of the type the target gives a row that names none it knows: asked for
+   * what stands in the place of a value the field does not list alone, and not
+   * named, as a gap or a decision names the types the rows are read with.
+   */
+  readonly given?: true;
 }
 
 /** A picklist value a row was not written with as it was read, and what it got instead. */
@@ -365,13 +373,13 @@ function checkAgainstTheList(
     info?.required
       ? inItsPlace(
           kept.length > 0 ? kept : [...known],
-          ofItsType?.defaultValue ?? null,
+          (!typed?.given && ofItsType?.defaultValue) || null,
           info,
           chosen,
         )
       : {},
   );
-  const saysItsType = kept.length > 0 && instead.replacedBy !== undefined && typed;
+  const saysItsType = kept.length > 0 && instead.replacedBy !== undefined && !typed?.given && typed;
   return [
     {
       field,
@@ -423,7 +431,7 @@ export function checkRowPicklists(
     if (typeof value !== 'string' || renamed.has(field)) continue;
     const info = fields.get(field);
     const known = fieldValues?.get(field);
-    const allowed = info?.restricted ? typed?.picklists.get(field) : undefined;
+    const allowed = info?.restricted && !typed?.given ? typed?.picklists.get(field) : undefined;
     if (!known && !allowed) continue;
     // Empty is no value: nothing to check, and nothing lost by not sending it.
     if (value === '') {
@@ -568,6 +576,39 @@ function checkedFieldsOf(
     .map(([name]) => name);
 }
 
+/** Whether a row holds, in a required picklist, a value its list does not. */
+function isOffItsList(field: PicklistField | undefined, value: unknown): boolean {
+  const listed = field?.listed;
+  if (!listed || typeof value !== 'string' || value === '') return false;
+  return (field.multi ? value.split(';') : [value]).some(
+    (part) => asListed(part, listed) === undefined,
+  );
+}
+
+/**
+ * The rows that go in with the type the target gives a row that names none it
+ * knows, by the key of {@link recordTypeValuesOf}, and the required picklists
+ * one of them holds a value off its list in: what stands in its place is the
+ * first that type takes.
+ */
+function givenAType(input: RecordTypeReadInput): { keys: Set<string>; fields: Set<string> } {
+  const keys = new Set<string>();
+  const fields = new Set<string>();
+  const withTheirs = input.written('RecordTypeId');
+  const known = new Set((input.recordTypeMappings ?? []).map((m) => m.sourceId));
+  const checked = checkedFieldsOf(input).filter((name) => input.fields.get(name)?.listed);
+  for (const row of checked.length > 0 ? input.rows : []) {
+    const id = row['RecordTypeId'];
+    const named = withTheirs && typeof id === 'string';
+    if (named && known.has(id)) continue;
+    const off = checked.filter((name) => isOffItsList(input.fields.get(name), row[name]));
+    if (off.length === 0) continue;
+    keys.add(named ? id : WITHOUT_RECORD_TYPE);
+    for (const name of off) fields.add(name);
+  }
+  return { keys, fields };
+}
+
 /** Per record type the mapping translates, by its source id, the checked picklists its rows hold a value in. */
 function heldByRecordType(input: RecordTypeReadInput): {
   mapping: Map<string, RecordTypeMapping>;
@@ -603,12 +644,16 @@ export class RecordTypePicklistReads {
   /**
    * @param read - The target's UI API read; absent, no record type is read and
    *   every value is checked against the values of its field.
+   * @param typesOf - The target's record types of an object, as the user the
+   *   run writes as has them; absent, the one a row that names none goes in
+   *   with is not known, and what it takes is not asked.
    */
   constructor(
     private readonly read?: (
       objectApiName: string,
       recordTypeId: string,
     ) => Promise<RecordTypePicklists>,
+    readonly typesOf?: (objectApiName: string) => Promise<readonly RecordTypeAvailability[]>,
   ) {}
 
   /**
@@ -624,6 +669,12 @@ export class RecordTypePicklistReads {
    * every active value, and only its answer says which a controlling value
    * allows. Checked against the field's values alone, a subcategory its
    * category does not allow went to the target and was refused.
+   *
+   * A row that names no record type the target knows goes in with the one it
+   * gives the run's user, read when such a row holds, in a field the target
+   * requires, a value the field does not list: given the first of the list,
+   * which that type may refuse, a simulation named a value the run did not
+   * write.
    */
   async forRows(
     input: RecordTypeReadInput,
@@ -668,7 +719,31 @@ export class RecordTypePicklistReads {
     for (const { sourceId, fields, target, answer } of answers) {
       this.keep(byRecordType, notes, input.objectApiName, sourceId, fields, target, answer);
     }
+    const given = givenAType(input);
+    const type = given.keys.size > 0 ? await this.givenTypeOf(input.objectApiName) : undefined;
+    if (type) {
+      const answer = await this.readFor(read, input.objectApiName, type.targetId);
+      for (const key of given.keys) {
+        this.keep(byRecordType, notes, input.objectApiName, key, given.fields, type, answer);
+        const values = byRecordType.get(key);
+        if (values) byRecordType.set(key, { ...values, given: true });
+      }
+    }
     return { byRecordType, notes };
+  }
+
+  /** The record type the target gives a row that names none; nothing where it does not say. */
+  private async givenTypeOf(
+    objectApiName: string,
+  ): Promise<{ targetId: string; developerName: string } | undefined> {
+    try {
+      const types = (await this.typesOf?.(objectApiName)) ?? [];
+      const targetId = defaultTypeOf(types);
+      const named = types.find(({ recordTypeId }) => recordTypeId === targetId);
+      return { targetId, developerName: named?.developerName ?? MASTER_RECORD_TYPE_NAME };
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -682,6 +757,9 @@ export class RecordTypePicklistReads {
     const checked = checkedFieldsOf(input);
     if (!this.read || checked.length === 0) return 0;
     let targets: string[];
+    // The one a row that names none goes in with, which is not named here: one
+    // of those of the object, where they are not all counted.
+    let given = 0;
     if (input.withoutRecordTypes) {
       const holds = (row: Record<string, unknown>): boolean =>
         checked.some((field) => typeof row[field] === 'string' && row[field] !== '');
@@ -689,12 +767,15 @@ export class RecordTypePicklistReads {
     } else if (ofTheObject) {
       const translated = new Set((input.recordTypeMappings ?? []).map((m) => m.targetId));
       targets = ofTheObject.filter((id) => translated.has(id));
+      const required = checked.some((name) => input.fields.get(name)?.listed);
+      given = required && this.typesOf && targets.length < ofTheObject.length ? 1 : 0;
     } else {
       const { mapping, held } = heldByRecordType(input);
       targets = [...held.keys()].map((sourceId) => mapping.get(sourceId)!.targetId);
+      given = this.typesOf && givenAType(input).keys.size > 0 ? 1 : 0;
     }
     const unread = targets.filter((id) => !this.reads.has(`${input.objectApiName}|${id}`));
-    return new Set(unread).size;
+    return new Set(unread).size + given;
   }
 
   /** A record type's values, read once a run per object and record type. */
