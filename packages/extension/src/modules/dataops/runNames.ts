@@ -275,10 +275,27 @@ interface Alone {
   called?: Called;
 }
 
+/** What the texts of a record are read for by a run, with which the names its own values hold may be looked for. */
+export interface NamesOfARun extends NamesAround {
+  /**
+   * The same, and the names of others beside them, on one reading of each
+   * text. Read apart, the second to read took "Quillfeather" alone where the
+   * first had named her, "Bonjour Isaure Quillfeather": her first name stayed.
+   *
+   * @param own - Those, a name both hold being theirs.
+   * @param id - The id they stand under, whom the texts are about.
+   */
+  readWith: (own: RunNames, id: string) => NamesAround;
+}
+
 /** What the texts of a record are read for: worked out once for all of them, and for all the parts of each. */
 interface LookedAround {
   /** The records it points at, and itself, by the first fifteen characters of their ids. */
   readonly about: ReadonlySet<string>;
+  /** The names of others looked for beside the run's: {@link NamesOfARun.readWith}. */
+  readonly own: RunNames | undefined;
+  /** Whose names they are, first to last: of a name two of them hold, that of the first. */
+  readonly held: readonly RunNames[];
   /** Whoever wrote in about it. */
   readonly wrote: Looked | undefined;
   /** The first names looked for alone, and the last names. */
@@ -798,13 +815,20 @@ export class RunNames {
     return apart;
   }
 
-  /** What the texts about some records are read for. */
-  private lookedAround(about: ReadonlySet<string>): LookedAround {
-    const lasts = this.lastsAbout(about);
+  /**
+   * What the texts about some records are read for.
+   *
+   * @param own - Other names they are read for too, before these.
+   */
+  private lookedAround(about: ReadonlySet<string>, own?: RunNames): LookedAround {
+    const held = own ? [own, this] : [this];
+    const lasts = [...(own?.lastsAbout(about) ?? []), ...this.lastsAbout(about)];
     return {
       about,
+      own,
+      held,
       wrote: this.sendersOf(about),
-      called: byFirstWord(this.calledAbout(about)),
+      called: byFirstWord([...(own?.calledAbout(about) ?? []), ...this.calledAbout(about)]),
       lasts,
       looked: lookedUp(lasts),
       named: new WeakMap(),
@@ -951,8 +975,21 @@ export class RunNames {
    * @param record - The record as the source holds it, its lookups by the
    *   source's ids.
    */
-  around(record: Readonly<Record<string, unknown>>): NamesAround {
+  around(record: Readonly<Record<string, unknown>>): NamesOfARun {
+    return {
+      ...this.readFor(record),
+      readWith: (own, id) => this.readFor(record, own, id),
+    };
+  }
+
+  /** {@link around}, and with `own` {@link NamesOfARun.readWith}. */
+  private readFor(
+    record: Readonly<Record<string, unknown>>,
+    own?: RunNames,
+    ownId?: string,
+  ): NamesAround {
     const about = pointedAtBy(record);
+    if (ownId !== undefined) about.add(idKey(ownId));
     const direct = new Set<KnownValue>();
     const through = new Set<KnownValue>();
     for (const [field, value] of Object.entries(record)) {
@@ -967,21 +1004,21 @@ export class RunNames {
     let looked: LookedAround | undefined;
     let takenThen = -1;
     const lookedNow = (): LookedAround => {
-      if (!looked || takenThen !== this.taken) looked = this.lookedAround(about);
+      if (!looked || takenThen !== this.taken) looked = this.lookedAround(about, own);
       takenThen = this.taken;
       return looked;
     };
     return {
       companies: [...new Set([...direct, ...through])],
       foundIn: (text, apart, named, ahead, behind, everyForm) => {
-        if (this.kept === 0) return [];
+        if (this.kept === 0 && !own) return [];
         return this.read(text, apart, lookedNow(), named, ahead, behind, everyForm);
       },
       lastBeginning: (words) => {
-        if (this.kept === 0) return -1;
-        looked ??= this.lookedAround(about);
-        const { begins } = this.everywhere;
-        const theirs = looked.wrote?.begins;
+        if (this.kept === 0 && !own) return -1;
+        looked ??= this.lookedAround(about, own);
+        const begin = looked.held.map(({ everywhere }) => everywhere.begins);
+        if (looked.wrote) begin.push(looked.wrote.begins);
         // Words in plain English are read as they are, each a lookup away.
         const lower = words.toLowerCase();
         const isPlain = !/[\u0080-\uffff]/.test(lower);
@@ -989,14 +1026,16 @@ export class RunNames {
         let last = -1;
         for (const { 0: word, index } of pieces) {
           const read = isPlain ? word : folded(word);
-          if (begins.has(read) || theirs?.has(read)) last = index;
+          if (begin.some((begins) => begins.has(read))) last = index;
         }
         return last;
       },
-      loginOf: (login, isSaid) => this.loginOf(login, lookedNow(), isSaid),
+      loginOf: (login, isSaid) =>
+        own?.loginOf(login, lookedNow(), isSaid) ?? this.loginOf(login, lookedNow(), isSaid),
       isAName: (word) => {
         const read = folded(word);
-        return this.everywhere.begins.has(read) && readsAs(read) === 'name';
+        const isHeld = lookedNow().held.some(({ everywhere }) => everywhere.begins.has(read));
+        return isHeld && readsAs(read) === 'name';
       },
     };
   }
@@ -1072,7 +1111,7 @@ export class RunNames {
   ): NameFound[] {
     const found: NameFound[] = [];
     const read = new WordsOfText(text, ahead, apart, behind, everyForm);
-    const { about, wrote, called, looked: lasts } = around;
+    const { about, own, held, wrote, called, looked: lasts } = around;
     const soFar = around.named.get(named) ?? new NamedSoFar(named, called);
     around.named.set(named, soFar);
     const take = (at: number, match: Match | undefined, isFree: IsFree): number => {
@@ -1106,7 +1145,7 @@ export class RunNames {
         ({ start: from, end: to }) =>
           isFree(from, to) &&
           !apart.some(([a, b]) => a < to && from < b) &&
-          !this.beginsAName(read, match.end, from, about, everyForm),
+          !this.beginsAName(around, read, match.end, from, everyForm),
       );
       const all = [lastAlone, ...beside.map((part) => ({ ...part, beside: true as const }))];
       found.push(...all.sort((a, b) => a.start - b.start));
@@ -1119,43 +1158,45 @@ export class RunNames {
       // civility a last name, before a first one: "M. Martin".
       at = take(
         at,
-        this.matchAt(this.everywhere, read, at, about, { everyForm }) ??
+        longestOf(held, (names) =>
+          names.matchAt(names.everywhere, read, at, about, { everyForm }),
+        ) ??
           (wrote && this.matchAt(wrote, read, at, about)) ??
-          matchOf(this.lasts.afterACivility(read, at, lasts, SURELY)) ??
+          matchOf(firstOf(held, ({ lasts: of }) => of.afterACivility(read, at, lasts, SURELY))) ??
           read.calledAt(at, called, namesThemAlone) ??
           matchOf(lastNameAloneAt(read, at, lasts, SURELY)),
         isFree,
       );
     }
     if (!soFar.isEmpty) this.takeAgain(read, soFar, found, take);
-    this.takeInJapanese(read.plain, about, around.lasts, found);
+    this.takeInJapanese(read.plain, around, found);
     // "marie_dupont" is both of her names, whichever of them stands alone in it.
     if (found.some(({ alone, last, beside }) => !alone && !last && !beside)) return found;
-    const whole = this.wholeText(read, text, about);
+    const whole = own?.wholeText(read, text, about) ?? this.wholeText(read, text, about);
     if (!whole || whole.replacement === text.slice(whole.start, whole.end)) return found;
     return apart.some(([from, to]) => from < whole.end && whole.start < to) ? found : [whole];
   }
 
   /**
    * Whether the first name after a last name found alone is that of someone
-   * the run holds, whose last name follows it: "Mme Lindqvist Marie Dupont"
-   * names two people, and taking "Marie" for the first one's left "Dupont".
+   * held, whose last name follows it: "Mme Lindqvist Marie Dupont" names two
+   * people, and taking "Marie" for the first one's left "Dupont".
    *
    * @param next - The word after the last name found alone.
    * @param start - Where the first name starts.
    */
   private beginsAName(
+    { about, held }: LookedAround,
     read: WordsOfText,
     next: number,
     start: number,
-    about: ReadonlySet<string>,
     everyForm: boolean,
   ): boolean {
     let at = next;
     while (at < read.count && read.starts[at] < start) at++;
     return (
       read.starts[at] === start &&
-      this.matchAt(this.everywhere, read, at, about, { everyForm }) !== undefined
+      held.some((names) => names.matchAt(names.everywhere, read, at, about, { everyForm }))
     );
   }
 
@@ -1218,22 +1259,24 @@ export class RunNames {
    */
   private takeInJapanese(
     text: string,
-    about: ReadonlySet<string>,
-    lasts: readonly LastName[],
+    { about, held: ofWhom, lasts }: LookedAround,
     found: NameFound[],
   ): void {
     if (!isInJapanese(text)) return;
     const held = [...found];
     const names = lastNamesInJapanese(text, {
       about: lasts.map((of) => ({ last: of.last.normalize('NFC'), of, titled: of.titled })),
-      isGiven: (given, { last }) => this.everywhere.people.has(`${folded(given)}|${last}`),
-      held: (last) => this.lasts.named(folded(last)),
+      isGiven: (given, { last }) =>
+        ofWhom.some(({ everywhere }) => everywhere.people.has(`${folded(given)}|${last}`)),
+      held: (last) => firstOf(ofWhom, (each) => each.lasts.named(folded(last))),
     });
     for (const { start, end: past, of, given } of names) {
       const end = given?.[1] ?? past;
       if (held.some((other) => other.start < end && start < other.end)) continue;
       const first = given && folded(text.slice(...given));
-      const whole = first && person(this.everywhere, `${first}|${of.last}`, about);
+      const whole =
+        first &&
+        firstOf(ofWhom, ({ everywhere }) => person(everywhere, `${first}|${of.last}`, about));
       if (whole) {
         const between = isInJapanese(whole.last ?? whole.whole ?? '') ? '' : ' ';
         found.push({ start, end, replacement: composed(whole.last, between, whole.first, whole) });
@@ -1416,6 +1459,31 @@ export class RunNames {
     if (best || !everyForm || (bits & TOGETHER) === 0) return best;
     return togetherAt(looked, read, at, about);
   }
+}
+
+/** What the first of those asked that has an answer gives. */
+function firstOf<T>(
+  held: readonly RunNames[],
+  ask: (names: RunNames) => T | undefined,
+): T | undefined {
+  for (const names of held) {
+    const found = ask(names);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+/** The longest of the names each of them finds at a word, the first of two as long. */
+function longestOf(
+  held: readonly RunNames[],
+  ask: (names: RunNames) => Match | undefined,
+): Match | undefined {
+  let best: Match | undefined;
+  for (const names of held) {
+    const found = ask(names);
+    if (found && (!best || found.end > best.end)) best = found;
+  }
+  return best;
 }
 
 /** The two names of someone run together in a word, "ZelmirandeQuorvath", and what takes its place. */

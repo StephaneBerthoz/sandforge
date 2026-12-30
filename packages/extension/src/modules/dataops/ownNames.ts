@@ -15,7 +15,7 @@
 
 import { namesSomeoneWhole } from './everyPersonalField.js';
 import { isFirstNameField, isLastNameField } from './firstNameFields.js';
-import { RunNames } from './runNames.js';
+import { RunNames, type NamesOfARun } from './runNames.js';
 import { asRedactReadIt, namesReadIn, type KnownValue, type NamesAround } from './textRedaction.js';
 
 /** The id the record stands under, of the length of one: whom its texts are about. */
@@ -33,6 +33,12 @@ const isWhole = (value: KnownValue): boolean =>
  * @param values - The record's values, each with the field it came from.
  */
 export function ownNamesOf(values: readonly KnownValue[]): NamesAround | undefined {
+  const names = namesHeldBy(values);
+  return names.empty ? undefined : names.around({ Id: ITS_ID });
+}
+
+/** The names a record's values hold, as those of a run are, under {@link ITS_ID}. */
+function namesHeldBy(values: readonly KnownValue[]): RunNames {
   const names = new RunNames();
   const lasts = values.filter(isLast);
   for (const first of lasts.length > 0 ? values.filter(isFirst) : []) {
@@ -46,31 +52,31 @@ export function ownNamesOf(values: readonly KnownValue[]): NamesAround | undefin
   for (const { original, masked } of values.filter(isWhole)) {
     names.addWhole(ITS_ID, original, () => masked);
   }
-  return names.empty ? undefined : names.around({ Id: ITS_ID });
+  return names;
 }
+
+/** What a text is read for where the run holds the name of no one: companies alone. */
+type CompaniesAlone = NamesAround & { withoutItsOwn: true };
+
+/** Whether the names around a record are those of companies alone, its own to be looked for beside them. */
+export const isOfCompaniesAlone = (names: NamesAround): names is CompaniesAlone =>
+  names.withoutItsOwn === true;
 
 /**
  * The names a record's texts are read for: its own ({@link ownNamesOf}), and
- * those around it, a name both would find being the record's own.
+ * those around it, on one reading of each text, a name both hold being the
+ * record's own.
  */
 export function withOwnNames(
   values: readonly KnownValue[],
-  around: NamesAround | undefined,
+  around: NamesOfARun | CompaniesAlone | undefined,
 ): NamesAround | undefined {
-  const own = ownNamesOf(values);
-  if (!own || !around) return own ?? around;
-  return {
-    companies: [...own.companies, ...around.companies],
-    foundIn: (text, apart, named, ...line) => {
-      const found = own.foundIn(text, apart, named, ...line);
-      const taken = found.map(({ start, end }) => [start, end] as const);
-      return [...found, ...around.foundIn(text, [...apart, ...taken], named, ...line)].sort(
-        (a, b) => a.start - b.start,
-      );
-    },
-    loginOf: (...read) => own.loginOf?.(...read) ?? around.loginOf?.(...read),
-    isAName: (word) => own.isAName?.(word) === true || around.isAName?.(word) === true,
-  };
+  if (!around) return ownNamesOf(values);
+  const own = namesHeldBy(values);
+  if (own.empty) return around;
+  return 'readWith' in around
+    ? around.readWith(own, ITS_ID)
+    : { ...own.around({ Id: ITS_ID }), companies: around.companies };
 }
 
 /**

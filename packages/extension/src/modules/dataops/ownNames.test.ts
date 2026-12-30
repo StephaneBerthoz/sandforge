@@ -82,6 +82,80 @@ describe('withOwnNames', () => {
   });
 });
 
+describe('the names of a record and those of the run, looked for on one reading', () => {
+  const run = new RunNames();
+  const PEOPLE = [
+    ['003000000000001AAA', 'Isaure', 'Quillfeather', 'Éloi', 'Perrin'],
+    ['003000000000002AAA', 'Adèle', 'Morvandel', 'Noé', 'Fontaine'],
+    ['003000000000003AAA', 'Gaspard', 'Ferrancourt', 'Hugo', 'Ashbury'],
+    ['003000000000004AAA', 'Adèle', 'Ferrancourt Dupuis', 'Lou', 'Vasseur'],
+  ] as const;
+  for (const [id, first, last, ...written] of PEOPLE) {
+    run.addPerson({ id, first, last }, () => ({ first: written[0], last: written[1] }));
+  }
+  /** An email whose sender's name one field holds whole, and the contact of the same name. */
+  const SENDER = [{ field: 'FromName', original: 'Adèle Ferrancourt', masked: 'Alex Ashbury' }];
+  const written = (text: string, known: readonly KnownValue[] = SENDER): string =>
+    redactText(text, {
+      known,
+      names: withOwnNames(known, run.around({ Id: '02s000000000001AAA' })),
+      digest,
+      machines: true,
+    });
+
+  it.each([
+    [
+      '<p>Bonjour Isaure Quillfeather,</p><p>Adèle Ferrancourt</p>',
+      '<p>Bonjour Éloi Perrin,</p><p>Alex Ashbury</p>',
+    ],
+    ['<p>Bonjour Isaure Quillfeather,</p>', '<p>Bonjour Éloi Perrin,</p>'],
+    ['Bonjour Isaure Quillfeather,\nAdèle Ferrancourt', 'Bonjour Éloi Perrin,\nAlex Ashbury'],
+    ['Bonjour Isaure\nQuillfeather, à vous', 'Bonjour Éloi\nPerrin, à vous'],
+    [
+      '<p>Adèle Ferrancourt</p><p>Quillfeather Isaure</p><p>M. Quillfeather</p>',
+      '<p>Alex Ashbury</p><p>Perrin Éloi</p><p>M. Perrin</p>',
+    ],
+  ])('replaces both names of whoever an email signed by another is to: %j', (text, expected) => {
+    expect(written(text)).toBe(expected);
+    expect(written(text, contact('Adèle', 'Ferrancourt'))).toBe(expected);
+  });
+
+  it('replaces the last name too of someone with the first name of the record, or with its last one', () => {
+    expect(written('Adèle Morvandel vous écrit')).toBe('Noé Fontaine vous écrit');
+    expect(written('Morvandel, Adèle')).toBe('Fontaine, Noé');
+    expect(written('Gaspard Ferrancourt vous écrit')).toBe('Hugo Ashbury vous écrit');
+    expect(written('Adèle Ferrancourt Dupuis vous écrit')).toBe('Lou Vasseur vous écrit');
+  });
+
+  it('gives the record the name it is given itself, where one of the run has it too', () => {
+    run.addPerson({ id: '003000000000005AAA', first: 'Adèle', last: 'Ferrancourt' }, () => ({
+      first: 'Victor',
+      last: 'Hervieux',
+    }));
+    expect(written('Adèle Ferrancourt vous écrit')).toBe('Alex Ashbury vous écrit');
+  });
+
+  it('reads the texts for the names of the record where the run holds companies alone', () => {
+    const companies = new RunNames();
+    companies.addCompany('001000000000001AAA', 'Quillmar', () => 'Aster');
+    const names = withOwnNames(SENDER, companies.around({ AccountId: '001000000000001AAA' }));
+    expect(redactText('Adèle Ferrancourt, Quillmar', { known: SENDER, names, digest })).toBe(
+      'Alex Ashbury, Aster',
+    );
+  });
+
+  it('reads them so where it was given the companies and no one', () => {
+    const names = withOwnNames(SENDER, {
+      companies: [{ original: 'Quillmar', masked: 'Aster' }],
+      foundIn: () => [],
+      withoutItsOwn: true,
+    });
+    expect(redactText('Adèle Ferrancourt, Quillmar', { known: SENDER, names, digest })).toBe(
+      'Alex Ashbury, Aster',
+    );
+  });
+});
+
 describe('ownNamesLeftIn', () => {
   it('gives the first and the last name a text still holds, and the name whole', () => {
     const known = [

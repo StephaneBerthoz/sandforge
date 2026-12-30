@@ -29,7 +29,13 @@ import { saysACompany } from '../dataops/companyShortNames.js';
 import { everythingKindOf } from '../dataops/everyPersonalField.js';
 import { PEOPLE_OBJECTS, PeoplePointedAt, type PeopleRead } from '../dataops/peoplePointedAt.js';
 import { isOtherFirstNameField } from '../dataops/firstNameFields.js';
-import { idKey, mayBeAnId, RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
+import {
+  idKey,
+  mayBeAnId,
+  RUN_NAMES_MOST,
+  RunNames,
+  type NamesOfARun,
+} from '../dataops/runNames.js';
 import { isFullName } from '../dataops/namesInLinks.js';
 import { namesCompany, namesReadIn, type NamesAround } from '../dataops/textRedaction.js';
 import type { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
@@ -261,7 +267,7 @@ export class DatasetNames {
   }
 
   /** What the texts of a record are read for, itself among them. */
-  around(fields: Row): NamesAround | undefined {
+  around(fields: Row): NamesOfARun | undefined {
     return this.names.empty ? undefined : this.names.around(fields);
   }
 

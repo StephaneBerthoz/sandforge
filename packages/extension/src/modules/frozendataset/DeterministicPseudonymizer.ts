@@ -22,7 +22,8 @@ import { createHash, createHmac } from 'node:crypto';
 import { withOwnNames } from '../dataops/ownNames.js';
 import { addressesOf, eachAddress, eachNumber } from '../../core/common/contactPointLists.js';
 import { holdsLetterOrDigit, readsAs, redrawn } from '../../core/common/redrawnText.js';
-import { redactText, type KnownValue, type NamesAround } from '../dataops/textRedaction.js';
+import type { NamesOfARun } from '../dataops/runNames.js';
+import { redactText, type KnownValue } from '../dataops/textRedaction.js';
 import { ValuesApart } from '../dataops/valuesApart.js';
 import type { GeneralizingGenerator } from './generalForm.js';
 
@@ -409,7 +410,7 @@ export class DeterministicPseudonymizer {
    * @param names - The other people the text may name, and what becomes of
    *   their names; absent, no one is looked for but the record's own.
    */
-  redact(value: unknown, known: readonly KnownValue[] = [], names?: NamesAround): unknown {
+  redact(value: unknown, known: readonly KnownValue[] = [], names?: NamesOfARun): unknown {
     if (value === null || value === undefined) return value;
     if (typeof value !== 'string') return '';
     return redactText(value, {
