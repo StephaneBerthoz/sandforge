@@ -47,6 +47,13 @@ const DESCRIBES: Record<string, unknown> = {
     fields: [field('Id', 'id'), field('Name', 'string')],
     childRelationships: [],
   },
+  Contact: {
+    name: 'Contact',
+    createable: true,
+    keyPrefix: '003',
+    fields: [field('Id', 'id'), field('LastName', 'string'), field('MobilePhone', 'phone')],
+    childRelationships: [],
+  },
 };
 
 /** What each org was sent, in order. */
@@ -157,4 +164,88 @@ describe('the rehearsal the Forge composition wires', () => {
       ],
     });
   });
+
+  // The target's language names the field a rule shows its error on by its
+  // label there, and the top of the page in words of its own.
+  it.each([
+    ['Haut de la page', [], { detail: { readsUnreachable: ['MobilePhone'] } }],
+    ['Portable', ['MobilePhone'], { field: 'MobilePhone', detail: { otherFormsFirst: true } }],
+  ])(
+    'tells the rule shown on “%s” by its field and its formula, though the target holds the number it refused',
+    async (shownOn, fields, expected) => {
+      const message = 'A mobile must be a French number.';
+      const formula = 'NOT(REGEX(MobilePhone, "0[67][0-9]{8}"))';
+      /** The number the rehearsal sent, which a contact of the target holds. */
+      let mobile: unknown;
+      vi.mocked(getJsforceConnection).mockImplementation(async (orgId: string) => {
+        const base = fakeConnection(orgId);
+        const page = (records: Array<Record<string, unknown>>) => ({
+          totalSize: records.length,
+          done: true,
+          records,
+        });
+        return {
+          ...base,
+          query: vi.fn(async (soql: string) => {
+            if (/COUNT\(\)/i.test(soql)) return { totalSize: 1, done: true, records: [] };
+            if (!/\bFROM\s+Contact\b/i.test(soql)) return page([]);
+            return orgId === 'src'
+              ? page([{ Id: '003000000000001AAA', LastName: 'Roe', MobilePhone: '0639981234' }])
+              : page([{ Id: '003000000000777AAA', MobilePhone: mobile }]);
+          }),
+          tooling: {
+            query: vi.fn(async (soql: string) =>
+              page(
+                /\bFROM FieldDefinition\b/.test(soql)
+                  ? [{ QualifiedApiName: 'MobilePhone', Label: 'Portable' }]
+                  : [
+                      {
+                        Id: '03d000000000001AAA',
+                        ValidationName: 'French_Mobile',
+                        ErrorDisplayField: shownOn,
+                        ErrorMessage: message,
+                        EntityDefinition: { QualifiedApiName: 'Contact' },
+                      },
+                    ],
+              ),
+            ),
+          },
+          request: vi.fn(async ({ url, body }: { url: string; body: string }) => {
+            const { compositeRequest } = JSON.parse(body) as {
+              compositeRequest: Array<{ body?: { records?: Array<Record<string, unknown>> } }>;
+            };
+            if (url === '/tooling/composite') {
+              return {
+                compositeResponse: compositeRequest.map((_, index) => ({
+                  body: { Metadata: { errorConditionFormula: formula } },
+                  httpStatusCode: 200,
+                  referenceId: `r${index}`,
+                })),
+              };
+            }
+            mobile = compositeRequest[0].body?.records?.[0].MobilePhone;
+            const errors = [{ statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message, fields }];
+            return {
+              compositeResponse: [
+                { body: [{ success: false, errors }], httpStatusCode: 200 },
+                { body: [{ errorCode: 'PROCESSING_HALTED', message: 'x' }], httpStatusCode: 400 },
+              ],
+            };
+          }),
+        } as unknown as Connection;
+      });
+      const services = await compose();
+      const { gaps } = await services.rehearser!.rehearse(
+        buildSyntheticForgeGraph(['Contact']),
+        { ...CONFIG, soqlQuery: 'SELECT Id FROM Contact' },
+        { confirm: async () => {} },
+      );
+
+      expect(mobile).toEqual(expect.any(String));
+      expect(gaps).toMatchObject([
+        { kind: 'rehearsal_refusal', objectApiName: 'Contact', severity: 'warning', ...expected },
+      ]);
+      expect(gaps[0].detail).toMatchObject({ rule: 'French_Mobile' });
+    },
+  );
 });

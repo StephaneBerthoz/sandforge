@@ -246,7 +246,7 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
         { getJsforceConnection },
         fileTransfer,
         { TargetAutomationReader, targetAutomationQueries },
-        { TargetGapReader, readActiveValidationRules },
+        { TargetGapReader, toolingValidationRules },
         { ForgeRemovalPlanStore },
         { nodeRunJournal },
         { createFactsOnce, readCreateFacts, whyNotCreatableOver },
@@ -993,12 +993,16 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
             return (await conn.identity()).user_id;
           },
           // The rule a validation refusal is of, read as Review's gaps read
-          // the rules: one the ticked mute lifts is said lifted in Gaps.
+          // the rules: one the ticked mute lifts is said lifted in Gaps. With
+          // its field by the org's own label and what its formula reads, by
+          // which the run tells one that refuses an address or a number.
           validationRules: (orgId, objectApiNames) =>
-            readActiveValidationRules(
+            toolingValidationRules(
               async (soql) => (await targetQueries.toolingQuery(orgId, soql)).records,
-              objectApiNames,
-            ),
+              (soqls) => targetQueries.toolingQueries(orgId, soqls),
+              (reads) => targetQueries.toolingRetrieves(orgId, reads),
+              { reads: true },
+            )(objectApiNames),
         });
 
         const forgeOrchestrator = new ForgeOrchestrator({
