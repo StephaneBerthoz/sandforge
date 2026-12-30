@@ -74,6 +74,64 @@ describe('forgeTemplateObjectsSetAside', () => {
   });
 });
 
+describe('forgeTemplateNamesNone, of the objects a discovery described', () => {
+  /** What SandForge recognizes on each object, the org's classification not read yet. */
+  const found = [
+    { objectApiName: 'Contact', fieldCount: 30, piiFields: ['Email', 'Phone'] },
+    { objectApiName: 'Account', fieldCount: 20, piiFields: ['Phone'] },
+  ];
+  /** The lists saved from a run that selected none: Review had selected the field the org alone names. */
+  const spoiled = [
+    { objectApiName: 'Contact', fieldNames: ['Ref__c'] },
+    { objectApiName: 'Account', fieldNames: [] },
+  ];
+
+  it('takes lists that hold no field SandForge recognizes for those of a template that names none', () => {
+    expect(forgeTemplateNamesNone(spoiled, found)).toBe(true);
+    // Nothing tells it before the objects are described.
+    expect(forgeTemplateNamesNone(spoiled)).toBe(false);
+  });
+
+  it('keeps lists that hold one, or that say someone took a field out', () => {
+    const [contact, account] = spoiled;
+    const one = { ...account!, fieldNames: ['Phone'] };
+    expect(forgeTemplateNamesNone([contact!, one], found)).toBe(false);
+    const said = { ...account!, asRead: ['Phone'] };
+    expect(forgeTemplateNamesNone([contact!, said], found)).toBe(false);
+  });
+
+  it('goes by its name for a field the object does not hold, as in a template of another org', () => {
+    const [contact, account] = spoiled;
+    const email = { ...account!, fieldNames: ['Email'] };
+    expect(forgeTemplateNamesNone([contact!, email], found)).toBe(false);
+  });
+
+  it('goes by its name for a field of an object not described', () => {
+    const [contact, account] = spoiled;
+    const [, described] = found;
+    const refused = { objectApiName: 'Contact', fieldCount: 0, piiFields: [] };
+    const email = { ...contact!, fieldNames: ['Ref__c', 'Email'] };
+
+    for (const nodes of [[described!], [described!, refused]]) {
+      expect(forgeTemplateNamesNone([email, account!], nodes)).toBe(false);
+      expect(forgeTemplateNamesNone(spoiled, nodes)).toBe(true);
+    }
+  });
+
+  it('goes by the names alone where nothing is described yet', () => {
+    expect(forgeTemplateNamesNone(spoiled, [])).toBe(true);
+    for (const named of ['Email', 'LastName', 'Name']) {
+      const entry = { objectApiName: 'Contact', fieldNames: ['Ref__c', named] };
+      expect(forgeTemplateNamesNone([entry], [])).toBe(false);
+    }
+  });
+
+  it('keeps lists that leave nothing out: no field is recognized on their objects', () => {
+    const none = [{ objectApiName: 'Contact', fieldCount: 30, piiFields: [] }];
+    expect(forgeTemplateNamesNone([spoiled[0]!], none)).toBe(false);
+  });
+});
+
 describe('forgeTemplateFieldsAsRead', () => {
   it('gives by object the personal fields the run of a template copied as they were', () => {
     expect(

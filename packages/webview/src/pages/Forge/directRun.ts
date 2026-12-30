@@ -75,9 +75,11 @@ const STOPPED_DISCOVERY_KEYS: ReadonlyMap<string, string> = new Map([
  * --template` sets them: chosen among fewer fields, they had the names of
  * accounts copied as they are. So is a preset picked on Review of a run in
  * another mode, which stays with the form for the next run. In either mode, so
- * are the lists of a template that names no field at all, saved from a run
- * that had selected none. The name of each is kept for Review to say it
- * (`templateSetAside`, `presetSetAside`, `templateNamedNone`).
+ * are the preset and the lists of a template that names no field SandForge
+ * recognizes, saved from a run that had selected none: of the graph alone,
+ * since the org's classification, which Review adds to it, is what such a list
+ * may hold. The name of each is kept for Review to say it (`templateSetAside`,
+ * `presetSetAside`, `templateNamedNone`).
  */
 export function adoptDiscoveredGraph(graph: ForgeGraph): void {
   useForgeStore.getState().setGraph(graph);
@@ -97,6 +99,12 @@ export function adoptDiscoveredGraph(graph: ForgeGraph): void {
     useForgeStore.setState({ templateSetAside: anonymizeChoicesFrom });
     return;
   }
+  // A preset beside a template is the template's: one picked since drops it.
+  if (forgeTemplateNamesNone(anonymizeFieldChoices, graph.nodes)) {
+    setAnonymizationPresetId('');
+    useForgeStore.setState({ templateNamedNone: anonymizeChoicesFrom });
+    return;
+  }
   const preset = findForgeAnonymizationPreset(anonymizationPresetId);
   if (preset && config.anonymizationMode === 'everything' && anonymizationPresetOf === 'standard') {
     setAnonymizationPresetId('');
@@ -105,10 +113,6 @@ export function adoptDiscoveredGraph(graph: ForgeGraph): void {
     applyAnonymizationPreset(preset.rules);
   }
   if (!anonymizeFieldChoices) return;
-  if (forgeTemplateNamesNone(anonymizeFieldChoices)) {
-    useForgeStore.setState({ templateNamedNone: anonymizeChoicesFrom });
-    return;
-  }
   const found = new Map(graph.nodes.map((node) => [node.objectApiName, node.piiFields]));
   applyAnonymizationPreset(
     anonymizeFieldChoices.map((choice) => ({

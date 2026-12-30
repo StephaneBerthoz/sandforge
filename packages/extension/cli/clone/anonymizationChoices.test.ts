@@ -6,7 +6,9 @@ import {
   anonymizationChoicesLines,
   classifiedAsAsked,
   withFieldsAsRead,
+  withListsOfNoneSetAside,
 } from './anonymizationChoices.js';
+import type { CliArgs } from './args.js';
 
 const FROM = { flag: '--config' as const, path: 'choices.json' };
 
@@ -15,6 +17,40 @@ const node = (objectApiName: string, anonymizeFields: string[]): unknown => ({
   included: true,
   piiFields: ['FirstName', 'LastName', 'Badge__c'],
   anonymizeFields,
+});
+
+describe('withListsOfNoneSetAside', () => {
+  const graph = { nodes: [node('Contact', []), node('Account', [])] } as unknown as ForgeGraph;
+  const nodes = graph.nodes.map((each) => ({ ...each, fieldCount: 12 }));
+  const asked = (contact: string[]): CliArgs => {
+    const fields = [
+      { objectApiName: 'Contact', fieldNames: contact },
+      { objectApiName: 'Account', fieldNames: [] },
+    ];
+    return { anonymizeFields: fields, anonymizeFieldsOf: 'Open cases' } as unknown as CliArgs;
+  };
+
+  it('sets aside the lists of a template that hold no field recognized on the objects described', () => {
+    const args = asked(['Ref__c']);
+
+    expect(withListsOfNoneSetAside(args, { nodes })).toEqual({
+      anonymizeFieldsOf: 'Open cases',
+      anonymizeFields: undefined,
+      fieldsSetAside: {
+        template: 'Open cases',
+        fields: args.anonymizeFields,
+        namesNone: true,
+        askedBy: [],
+      },
+    });
+  });
+
+  it('leaves as they are the lists that hold one, and a line that has none', () => {
+    const chosen = asked(['Ref__c', 'LastName']);
+    expect(withListsOfNoneSetAside(chosen, { nodes })).toBe(chosen);
+    const none = {} as unknown as CliArgs;
+    expect(withListsOfNoneSetAside(none, { nodes })).toBe(none);
+  });
 });
 
 describe('withFieldsAsRead', () => {

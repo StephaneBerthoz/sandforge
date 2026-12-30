@@ -357,8 +357,9 @@ describe('the lists of a template a clone sets aside', () => {
     };
 
     expect(fieldsSetAsideLine(none)).toBe(
-      '  fields to anonymize: the template "Accounts" names none on Account: the run anonymizes ' +
-        'there what SandForge recognizes as personal.',
+      '  fields to anonymize: the template "Accounts" lists on Account no field SandForge ' +
+        'recognizes as personal: its lists are set aside, and the run anonymizes there those it ' +
+        'recognizes.',
     );
     expect(fieldsNotListedLines(none, { Account: ['Name'] })).toEqual([]);
     expect(fieldsNotListedLines(undefined, { Account: ['Name'] })).toEqual([]);

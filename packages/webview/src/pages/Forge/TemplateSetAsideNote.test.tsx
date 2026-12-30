@@ -18,13 +18,13 @@ describe('TemplateSetAsideNote', () => {
     );
   });
 
-  it('names the template that names no personal field, and what the run goes by instead', () => {
+  it('names the template that lists no field recognized as personal, and what the run goes by instead', () => {
     useForgeStore.setState({ templateNamedNone: 'Open cases' });
     render(<TemplateSetAsideNote />);
 
     expect(screen.getByTestId('forge-template-set-aside').textContent).toBe(
-      '“Open cases” names no personal field on any object: its lists are set aside, and this run ' +
-        'goes by the personal fields it read on each object.',
+      '“Open cases” lists no field SandForge recognizes as personal on these objects: its preset ' +
+        'and its lists are set aside, and this run goes by the personal fields it read on each object.',
     );
   });
 

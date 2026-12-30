@@ -530,6 +530,25 @@ describe('a forge resource whose anonymize sets no method, or names the fields i
     },
   );
 
+  it('anonymizes each personal field when its fields name only ones it does not recognize, which the plan foresees', async () => {
+    const anonymize = { rules: {}, fields: [{ objectApiName: 'Contact', fieldNames: ['Ref__c'] }] };
+    const { rest } = runOf({ ...base, anonymize });
+
+    const anonymized = await written({ ...base, anonymize });
+
+    expect(anonymized).toHaveLength(2);
+    for (const name of ['One', 'One bis']) expect(anonymized).not.toContain(name);
+    // Nothing is described as the plan is made: a production is refused all the same.
+    const unless =
+      ', unless SandForge recognizes none of those fields as personal: the clone then sets them ' +
+      'aside, and says so';
+    expect(realDataRefusal({ ...rest, acceptRealData: false }, 'SRC', PRODUCTION_ORG)).toContain(
+      `into an org built for tests${unless}.`,
+    );
+    const [note] = realDataNotes(rest, { role: 'uat', alias: 'SRC', read: READ });
+    expect(note).toContain(`(accept: { realData: true })${unless}`);
+  });
+
   it('anonymizes each personal field when its fields name none on any object, as the plan says', async () => {
     const anonymize = { rules: {}, fields: [{ objectApiName: 'Contact', fieldNames: [] }] };
     const { rest } = runOf({ ...base, accept: undefined, anonymize });

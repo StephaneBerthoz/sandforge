@@ -49,7 +49,7 @@ describe('TemplateChoiceNote', () => {
     expect(screen.getByTestId('forge-template-choice')).toBeDefined();
   });
 
-  it('says nothing of a template that names no field, whose lists the runs set aside, but for its preset', () => {
+  it('says nothing of a template that names no field, whose lists and preset the runs set aside', () => {
     useForgeStore
       .getState()
       .setAnonymizeFieldChoices(
@@ -57,12 +57,20 @@ describe('TemplateChoiceNote', () => {
         'standard',
         'Open cases',
       );
-    const { rerender } = render(<TemplateChoiceNote onTemplateTab={false} everything={false} />);
-    expect(screen.getByTestId('forge-template-choice')).toBeDefined();
-
-    useForgeStore.getState().setAnonymizationPresetId('');
-    rerender(<TemplateChoiceNote onTemplateTab={false} everything={false} />);
+    render(<TemplateChoiceNote onTemplateTab={false} everything={false} />);
     expect(screen.queryByTestId('forge-template-choice')).toBeNull();
+  });
+
+  it('says nothing once a discovery found that the template lists no field SandForge recognizes', () => {
+    useForgeStore.setState({ templateNamedNone: 'Open cases' });
+    const { unmount } = render(<TemplateChoiceNote onTemplateTab={false} everything={false} />);
+    expect(screen.queryByTestId('forge-template-choice')).toBeNull();
+    unmount();
+
+    // Another template, applied since, chooses its own.
+    useForgeStore.setState({ anonymizeChoicesFrom: 'Partners' });
+    render(<TemplateChoiceNote onTemplateTab={false} everything={false} />);
+    expect(screen.getByTestId('forge-template-choice').textContent).toContain('Partners');
   });
 
   it('names a preset picked on Review of a run before, on every tab, and lets it go', () => {

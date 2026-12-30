@@ -205,7 +205,7 @@ describe('adoptDiscoveredGraph — the fields a template kept', () => {
     },
   );
 
-  it('holds a standard run to the preset of a template that names no field', () => {
+  it('sets aside, with its lists, the preset of a template that names no field', () => {
     const store = useForgeStore.getState();
     const choices = [{ objectApiName: 'Contact', fieldNames: [] }];
     store.setAnonymizeFieldChoices(choices, 'standard', 'Open cases');
@@ -213,7 +213,39 @@ describe('adoptDiscoveredGraph — the fields a template kept', () => {
 
     adoptDiscoveredGraph(DISCOVERED);
 
-    expect(selected()).toEqual(['Email']);
+    expect(selected()).toEqual(['Email', 'Title', 'Description']);
+    // Review names no preset over fields it did not choose.
+    expect(useForgeStore.getState()).toMatchObject({
+      templateNamedNone: 'Open cases',
+      anonymizationPresetId: '',
+    });
+  });
+
+  it('takes a template that lists only the field Review had ticked for the org for one that names none', () => {
+    // Saved by an earlier version from a standard run that had selected none.
+    const store = useForgeStore.getState();
+    const [contact] = DISCOVERED.nodes;
+    const account = { ...contact!, objectApiName: 'Account', piiFields: ['Phone'] };
+    const graph = { ...DISCOVERED, nodes: [contact!, { ...account, anonymizeFields: ['Phone'] }] };
+    const choices = [
+      { objectApiName: 'Contact', fieldNames: ['Ref__c'] },
+      { objectApiName: 'Account', fieldNames: [] },
+    ];
+    store.setAnonymizeFieldChoices(choices, 'standard', 'Open cases');
+    store.setConfig(CONFIG);
+
+    adoptDiscoveredGraph(graph);
+    const field = { complianceGroups: ['GDPR'], classification: 'PII' as const };
+    store.applyOrgClassification({
+      objects: [{ objectApiName: 'Contact', fields: { Ref__c: field } }],
+      requests: 1,
+      refused: [],
+    });
+
+    expect(useForgeStore.getState().graph?.nodes.map((node) => node.anonymizeFields)).toEqual([
+      ['Email', 'Title', 'Description', 'Ref__c'],
+      ['Phone'],
+    ]);
     expect(useForgeStore.getState().templateNamedNone).toBe('Open cases');
   });
 

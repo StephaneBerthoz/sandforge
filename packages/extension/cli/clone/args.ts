@@ -249,6 +249,8 @@ export interface CliArgs extends StagingArgs {
   anonymizationRules: ForgeAnonymizationMethods;
   /** The personal fields `--template` anonymizes on each object; undefined = discovery's choice. */
   anonymizeFields: ForgeTemplateFields[] | undefined;
+  /** The name of that template, for a clone that sets its lists aside once the objects are described. */
+  anonymizeFieldsOf?: string;
   /** The personal fields `--config` has the run copy as they are, by object; undefined = none. */
   fieldsAsRead?: Record<string, string[]>;
   /** The template whose lists of fields the run sets aside: `forgeTemplateObjectsSetAside`. */
@@ -2888,6 +2890,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     decisions,
     anonymizationRules: { ...template?.anonymization?.rules, ...anonymization?.rules },
     anonymizeFields: fieldsSetAside ? undefined : template?.anonymization?.fields,
+    ...(template && anonymize && !fieldsSetAside ? { anonymizeFieldsOf: template.name } : {}),
     ...(fieldsAsRead ? { fieldsAsRead } : {}),
     ...(fieldsSetAside ? { fieldsSetAside } : {}),
     choicesFrom: choicesFlag && choicesPath ? { flag: choicesFlag, path: choicesPath } : undefined,

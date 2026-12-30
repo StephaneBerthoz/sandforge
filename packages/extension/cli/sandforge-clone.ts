@@ -5840,7 +5840,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     discovered.nodes.map((node) => node.objectApiName),
     () => discoveryDeps.describeGlobal(args.source),
   );
-  args = names.args;
+  const asTyped = names.args;
+  args = chosenMasking.withListsOfNoneSetAside(asTyped, discovered);
+  if (args !== asTyped && args.fieldsSetAside) say(fieldsSetAsideLine(args.fieldsSetAside));
   // What discovery cost each org, said: of a whole org it lists every object,
   // counts each and describes those that hold records, and a dry run on a
   // scratch org sent the source 246 requests that nothing named.

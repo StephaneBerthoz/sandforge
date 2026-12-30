@@ -61,6 +61,7 @@ import { z } from 'zod';
 import {
   ANONYMIZE_EVERYTHING_FLAG,
   FORGE_MAX_TOTAL_DEFAULT,
+  forgeTemplateNamesNone,
   forgeTemplateObjectsSetAside,
   forgeTemplateSchema,
   type EnvDocumentPath,
@@ -484,6 +485,19 @@ function objectsWords(objects: readonly string[]): string {
   return `${objects.slice(0, OBJECTS_NAMED).join(', ')} and ${objects.length - OBJECTS_NAMED} more`;
 }
 
+/**
+ * What the words of {@link objectsOfItsFields} add where the lists name no
+ * field a name tells to be personal: which ones SandForge recognizes is known
+ * once the clone has described the objects, and it sets aside lists that hold
+ * none of them.
+ */
+function unlessItRecognizesNone({ template }: Pick<EnvForgeRun, 'template'>): string {
+  return forgeTemplateNamesNone(template?.anonymization?.fields, [])
+    ? ', unless SandForge recognizes none of those fields as personal: the clone then sets them ' +
+        'aside, and says so'
+    : '';
+}
+
 /** The anonymization of a run, as its words name it: its own, or the template's it took. */
 function whoseAnonymization(run: Pick<EnvForgeRunOfFile, 'anonymizationOfTemplate'>): string {
   const from = run.anonymizationOfTemplate;
@@ -519,7 +533,8 @@ export function realDataRefusal(
       `its source, ${what}, is a production org (${productionEvidence(typed)}): what it ` +
       `clones is real people’s data, and ${whoseAnonymization(run)} names the fields it ` +
       `anonymizes on ${objectsWords(kept)} (fields): any other personal field of ` +
-      `${kept.length === 1 ? 'it' : 'them'} would be written as read into an org built for tests.`;
+      `${kept.length === 1 ? 'it' : 'them'} would be written as read into an org built for ` +
+      `tests${unlessItRecognizesNone(run)}.`;
     const wayOut =
       run.anonymizationOfTemplate === undefined
         ? 'Leave out fields, which anonymizes each personal field the clone finds,'
@@ -590,7 +605,8 @@ function personalDataNote(
   return (
     `personal data: in the mode ${mode}` +
     (kept.length > 0
-      ? `; on ${objectsWords(kept)}, only the fields named under fields are replaced`
+      ? `; on ${objectsWords(kept)}, only the fields named under fields are replaced` +
+        unlessItRecognizesNone(run)
       : '') +
     `. ${words}`
   );
@@ -636,7 +652,7 @@ export function realDataNotes(
       : kept.length > 0
         ? `${asItSays}, on ${objectsWords(kept)} only the fields named under fields: any ` +
           `other personal field of ${kept.length === 1 ? 'it' : 'them'} is written as read, as ` +
-          'the file accepts (accept: { realData: true })'
+          `the file accepts (accept: { realData: true })${unlessItRecognizesNone(run)}`
         : asItSays;
   const keeps = run.wholeOrg
     ? run.wholeOrg.keepContactPoints

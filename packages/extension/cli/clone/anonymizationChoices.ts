@@ -5,7 +5,7 @@
  * whole org it copies as a line, whose template it has none of.
  */
 
-import { withForgeClassification } from '@sandforge/shared';
+import { forgeTemplateNamesNone, withForgeClassification } from '@sandforge/shared';
 import type { ForgeClassificationResult, ForgeGraph } from '@sandforge/shared';
 import type { CliArgs } from './args.js';
 
@@ -16,6 +16,30 @@ export type AnonymizationArgs = Pick<CliArgs, 'anonymizationRules' | 'fieldsAsRe
 export function anonymizationAsked(args: AnonymizationArgs): AnonymizationArgs {
   const { anonymizationRules, fieldsAsRead } = args;
   return { anonymizationRules, ...(fieldsAsRead ? { fieldsAsRead } : {}) };
+}
+
+/**
+ * The options of a clone whose template lists no field SandForge recognizes
+ * on the objects `discovered`: the lists set aside, as those of a template
+ * that names none are when the line is read. An earlier version saved such a
+ * template from a run that had selected no field but those the org
+ * classifies: held to it, a clone copied the names, emails and phone numbers
+ * of its objects as they are.
+ *
+ * @param discovered - The graph before the org's classification is read.
+ */
+export function withListsOfNoneSetAside(
+  args: CliArgs,
+  discovered: Pick<ForgeGraph, 'nodes'>,
+): CliArgs {
+  const { anonymizeFields: fields, anonymizeFieldsOf: template } = args;
+  if (!fields || template === undefined) return args;
+  if (!forgeTemplateNamesNone(fields, discovered.nodes)) return args;
+  return {
+    ...args,
+    anonymizeFields: undefined,
+    fieldsSetAside: { template, fields, namesNone: true, askedBy: [] },
+  };
 }
 
 /**

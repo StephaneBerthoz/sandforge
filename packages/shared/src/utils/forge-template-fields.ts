@@ -1,5 +1,6 @@
-import type { ForgeTemplate, ForgeTemplateFields } from '../types/forge.types.js';
+import type { ForgeGraphNode, ForgeTemplate, ForgeTemplateFields } from '../types/forge.types.js';
 import type { RunAnonymizationMode } from './anonymization-mode.js';
+import { contactPointOf } from './contact-points.js';
 
 /** What of a template says which personal fields a run of it anonymizes. */
 type ListedFields = {
@@ -24,20 +25,50 @@ export function forgeTemplateChoseAmongAll({ config, anonymization }: ListedFiel
   );
 }
 
+/** What a discovery named personal on an object, before the org's classification is read. */
+type FoundPersonal = Pick<ForgeGraphNode, 'objectApiName' | 'fieldCount' | 'piiFields'>;
+
+/** The fields a person's or an account's name goes in, on any object. */
+const NAME_FIELD = /^(First|Middle|Last)?Name$/;
+
 /**
  * Whether the lists of a template name no personal field at all, and nobody
  * is said to have taken one out. Before 1.96.0, a run that anonymized could
  * start from the graph of one that did not, which selected none, and a
  * template saved from it holds a list of nothing for each of its objects.
+ *
+ * With what a discovery `found`, so are lists whose only fields are none
+ * SandForge recognizes: Review ticked those the org classifies as they were
+ * read, and the template of such a run names them alone. One field recognized
+ * is a choice, by its name where the object does not hold it, or was not
+ * described: a template goes from one org to another. So is a list that leaves
+ * nothing out.
+ *
+ * @param found - The objects as discovery describes them, the org's
+ *   classification not read yet.
  */
 export function forgeTemplateNamesNone(
   fields: readonly ForgeTemplateFields[] | null | undefined,
+  found?: readonly FoundPersonal[],
 ): boolean {
+  if (!fields || fields.length === 0 || fields.some(({ asRead }) => asRead?.length)) return false;
+  if (fields.every(({ fieldNames }) => fieldNames.length === 0)) return true;
+  if (!found) return false;
+  const personalOn = new Map(
+    found
+      .filter(({ fieldCount, piiFields }) => fieldCount > 0 || piiFields.length > 0)
+      .map(({ objectApiName, piiFields }) => [objectApiName, new Set(piiFields)]),
+  );
+  const recognized = ({ objectApiName, fieldNames }: ForgeTemplateFields): boolean =>
+    fieldNames.some(
+      (field) =>
+        personalOn.get(objectApiName)?.has(field) === true ||
+        NAME_FIELD.test(field) ||
+        contactPointOf(field, 'string') !== undefined,
+    );
   return (
-    fields !== undefined &&
-    fields !== null &&
-    fields.length > 0 &&
-    fields.every(({ fieldNames, asRead }) => fieldNames.length === 0 && !asRead?.length)
+    !fields.some(recognized) &&
+    fields.some(({ objectApiName }) => personalOn.get(objectApiName)?.size !== 0)
   );
 }
 

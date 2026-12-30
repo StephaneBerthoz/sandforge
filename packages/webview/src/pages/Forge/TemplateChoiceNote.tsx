@@ -26,15 +26,18 @@ export const TemplateChoiceNote: React.FC<TemplateChoiceNoteProps> = ({
   const { t } = useTranslation();
   const template = useForgeStore((s) => s.anonymizeChoicesFrom);
   const templateOf = useForgeStore((s) => s.anonymizeChoicesOf);
-  const namesNone = useForgeStore((s) => forgeTemplateNamesNone(s.anonymizeFieldChoices));
+  // Told by its lists, or by the discovery of the run before, which set them aside.
+  const namesNone = useForgeStore(
+    (s) => forgeTemplateNamesNone(s.anonymizeFieldChoices) || s.templateNamedNone === template,
+  );
   const presetId = useForgeStore((s) => s.anonymizationPresetId);
   const presetOf = useForgeStore((s) => s.anonymizationPresetOf);
   const dropTemplate = useForgeStore((s) => s.dropTemplateChoice);
   const setPresetId = useForgeStore((s) => s.setAnonymizationPresetId);
   const preset = template === null ? findForgeAnonymizationPreset(presetId)?.name : undefined;
   if (template === null && preset === undefined) return null;
-  // A template that names no field chooses none: the runs set its lists aside.
-  if (template !== null && (onTemplateTab || (namesNone && presetId === ''))) return null;
+  // A template that names no field chooses none: the runs set its lists and its preset aside.
+  if (template !== null && (onTemplateTab || namesNone)) return null;
   const madeFor = template === null ? presetOf : templateOf;
   if (everything && madeFor === 'standard') return null;
   return (

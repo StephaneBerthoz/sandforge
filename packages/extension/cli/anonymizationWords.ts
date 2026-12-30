@@ -271,7 +271,7 @@ export interface FieldsSetAside {
   template: string;
   /** The lists it holds, by object: what a run of a version before 1.96.0 was held to. */
   fields: readonly ForgeTemplateFields[];
-  /** Set when they name no field at all: set aside in either mode. */
+  /** Set when they name no field SandForge recognizes: set aside in either mode. */
   namesNone?: true;
   /** What asks for everything of the run; none when the template does, saved in that mode. */
   askedBy: readonly string[];
@@ -285,13 +285,17 @@ export function fieldsSetAsideLine({
   askedBy,
 }: FieldsSetAside): string {
   const objects = [...new Set(fields.map((entry) => entry.objectApiName))].join(', ');
-  const instead = 'the run anonymizes there what SandForge recognizes as personal.';
   if (namesNone) {
-    return `  fields to anonymize: the template "${template}" names none on ${objects}: ${instead}`;
+    return (
+      `  fields to anonymize: the template "${template}" lists on ${objects} no field SandForge ` +
+      'recognizes as personal: its lists are set aside, and the run anonymizes there those it ' +
+      'recognizes.'
+    );
   }
   return (
     `  fields to anonymize: the list the template "${template}" holds for ${objects} is set ` +
-    `aside, everything being asked for: ${instead}` +
+    'aside, everything being asked for: the run anonymizes there what SandForge recognizes as ' +
+    'personal.' +
     `${askedBy.length === 0 ? '' : ` Without ${askedBy.join(' and ')}, that list applies.`}`
   );
 }
