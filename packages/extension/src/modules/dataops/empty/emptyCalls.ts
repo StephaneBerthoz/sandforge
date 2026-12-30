@@ -1,6 +1,7 @@
 /**
- * The delete calls of an emptying, each named in its journal before it goes,
- * and those the org may still be running as the emptying is undone.
+ * The delete calls of an emptying, and those that set records to Draft first,
+ * each named in its journal before it goes, and those the org may still be
+ * running as the emptying is undone.
  *
  * A process killed during a call, or a connection that broke, leaves the org
  * to go on with it: a Bulk API job runs to its end once it is closed, a REST
@@ -8,7 +9,9 @@
  * meanwhile read the records it had yet to delete as back in the org already,
  * and ended the emptying as undone: they went to the recycle bin after it,
  * and no undo of the emptying looked for them again. So an undo waits for
- * such a call.
+ * such a call. It waits for one that sets records to Draft as well: it read
+ * the status they still had, gave none back, and the org set them to Draft
+ * after it.
  *
  * Its records are the run's too, whatever the org answers when they are sent
  * again: "deleted already", a record a call without an answer named was
@@ -20,20 +23,26 @@ import type { DataOpsEmptyRefusal } from '@sandforge/shared';
 import type { AskedBetweenJobs } from '../../../core/removal/changedBetweenJobs.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import type { BulkDeleteAnswer, DeletionOrg } from '../../../core/removal/deleteRecords.js';
-import type { CallsOut } from '../../sync/callsOut.js';
+import { sendNoted, type CallsOut } from '../../sync/callsOut.js';
 import {
   readUnansweredCalls,
   type RunningCallsOrg,
   type UnansweredCall,
+  type UnansweredRead,
 } from '../../sync/unansweredCalls.js';
-import type { EmptyDeleteCall, EmptyJournal, EmptyJournalLine } from './emptyJournal.js';
+import type {
+  EmptyDeleteCall,
+  EmptyDraftCall,
+  EmptyJournal,
+  EmptyJournalLine,
+} from './emptyJournal.js';
 
 /** A record by its first fifteen characters. */
 function keyOf(id: string): string {
   return id.slice(0, 15);
 }
 
-/** The delete calls of a run, as the lines of its journal are read one after the other. */
+/** The calls of a run, as the lines of its journal are read one after the other. */
 export class JournaledCalls {
   /** Those whose answer no line gives yet, in the order they went. */
   private open: UnansweredCall[] = [];
@@ -46,11 +55,16 @@ export class JournaledCalls {
   private readonly unanswered = new Map<UnansweredCall, Set<string>>();
   /** The last to go, while it may still be answered. */
   private going: UnansweredCall | undefined;
+  /** The calls that set records to Draft no line answers, in the order they went. */
+  private drafts: UnansweredCall[] = [];
+  /** The last of them to go, while it may still be answered. */
+  private draft: UnansweredCall | undefined;
 
   /** Read the journal's next line. */
   read(line: EmptyJournalLine): void {
     if (line.kind === 'attempt') {
       this.broke();
+      this.draft = undefined;
       for (const call of this.open) this.over.add(call);
       return;
     }
@@ -59,6 +73,7 @@ export class JournaledCalls {
       if (call.objectApiName !== line.objectApiName) continue;
       for (const id of [...line.deleted, ...line.gone]) left.delete(keyOf(id));
     }
+    if (line.draftCall !== undefined) this.readDraft(line.objectApiName, line.draftCall);
     if (line.call === undefined) return;
     const { at, ids = [], job, broke, settled } = line.call;
     if (at !== undefined) {
@@ -75,6 +90,18 @@ export class JournaledCalls {
       this.going = undefined;
       this.open = this.open.filter((call) => this.over.has(call));
     }
+  }
+
+  private readDraft(
+    objectApiName: string,
+    { at, ids = [], broke, answered }: EmptyDraftCall,
+  ): void {
+    if (at !== undefined) {
+      this.draft = { objectApiName, ids: [...ids], at };
+      this.drafts.push(this.draft);
+    }
+    if (answered === true) this.drafts = this.drafts.filter((call) => call !== this.draft);
+    if (answered === true || broke === true) this.draft = undefined;
   }
 
   private broke(): void {
@@ -105,6 +132,11 @@ export class JournaledCalls {
       return ids.length > 0 ? [{ ...call, ids }] : [];
     });
   }
+
+  /** The calls that set records to Draft the org never answered, which it may still be running. */
+  drafting(): UnansweredCall[] {
+    return [...this.drafts];
+  }
 }
 
 /** What the deletes of an emptying go through. */
@@ -122,8 +154,15 @@ export interface CallNaming {
    */
   write(objectApiName: string, call: EmptyDeleteCall): Promise<void>;
   now(): Date;
-  /** Told that a call broke once it was out: the org may have deleted its records. */
+  /** Told that a delete broke once it was out: the org may have deleted its records. */
   onBroken(): void;
+  /** Names the calls that set records to Draft; without it, they are noted alone. */
+  drafting?: {
+    /** The Draft status the run sets the object's records to, once it is about to. */
+    statusOf(objectApiName: string): string | undefined;
+    /** As {@link CallNaming.write}, of such a call. */
+    write(objectApiName: string, call: EmptyDraftCall): Promise<void>;
+  };
   /** The run's calls while they are out, noted for what else reads the org. */
   callsOut?: CallsOut;
 }
@@ -161,15 +200,48 @@ export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDelete
       if (answer.kind !== 'answered') await naming.write(objectApiName, { settled: true });
       return answer;
     };
+  /** Send a call that sets the records `ids` to Draft, named in the journal while it is out. */
+  const settingToDraft = async (
+    { write }: NonNullable<CallNaming['drafting']>,
+    objectApiName: string,
+    ids: readonly string[],
+    send: () => Promise<unknown>,
+  ): Promise<unknown> => {
+    await write(objectApiName, { at: naming.now().toISOString(), ids: [...ids] });
+    /** Not written, the call stays without an answer: the undo waits for it. */
+    const ended = (how: EmptyDraftCall): Promise<void> =>
+      write(objectApiName, how).catch(() => undefined);
+    try {
+      const answer = await send();
+      await ended({ answered: true });
+      return answer;
+    } catch (err: unknown) {
+      const lost = whatTheWriteLeft(err) === 'may-have-written';
+      await ended(lost ? { broke: true } : { answered: true });
+      throw err;
+    }
+  };
   return {
     query: (soql, options) => org.query(soql, options),
     ...(org.serverTime ? { serverTime: () => org.serverTime!() } : {}),
     ...(org.userId ? { userId: () => org.userId!() } : {}),
     // Those set back to Draft for the delete, and given their status back.
     update: (objectApiName, records, condition) => {
-      const send = (): Promise<unknown> => org.update(objectApiName, records, condition);
       const call = { doing: 'update', objectApiName, rows: records.length } as const;
-      return naming.callsOut ? naming.callsOut.through(call, send) : send();
+      const send = (): Promise<unknown> =>
+        sendNoted(naming.callsOut, call, () => org.update(objectApiName, records, condition));
+      const draft = naming.drafting?.statusOf(objectApiName);
+      // A status given back late is the one the undo gives back: that call is noted alone.
+      return naming.drafting &&
+        draft !== undefined &&
+        records.every(({ Status }) => Status === draft)
+        ? settingToDraft(
+            naming.drafting,
+            objectApiName,
+            records.map(({ Id }) => String(Id)),
+            send,
+          )
+        : send();
     },
     destroy: async (objectApiName, ids) => {
       await go(objectApiName, ids);
@@ -192,35 +264,41 @@ export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDelete
 
 /**
  * The refusal of an undo of the emptying `journal` tells of while the org may
- * still be running a delete of it, with when to ask again when that can be
- * told; none once each has ended. The caller holds the org's lock: a job the
- * run left open is ended here.
+ * still be running a delete of it, or a call that sets records to Draft, with
+ * when to ask again when that can be told; none once each has ended. The
+ * caller holds the org's lock: a job the run left open is ended here.
  */
-export async function deletesUnderway(
+export async function callsUnderway(
   journal: Pick<EmptyJournal, 'head' | 'lines'>,
   org: RunningCallsOrg,
   now: () => Date,
 ): Promise<DataOpsEmptyRefusal | undefined> {
   const calls = new JournaledCalls();
   for await (const line of journal.lines()) calls.read(line);
-  const { running } = await readUnansweredCalls(calls.withoutAnswer(), 'delete', org, {
-    now: () => now().getTime(),
-  });
+  const clock = { now: () => now().getTime() };
+  const deletes = await readUnansweredCalls(calls.withoutAnswer(), 'delete', org, clock);
+  const drafts = await readUnansweredCalls(calls.drafting(), 'update', org, clock);
+  const running = [...deletes.running, ...drafts.running];
   if (running.length === 0) return undefined;
-  const said = running
-    .map(
+  const said = (read: UnansweredRead, were: string): string[] =>
+    read.running.map(
       ({ call, why }) =>
-        `${call.ids.length.toLocaleString('en-US')} ${call.objectApiName} record(s): ${why}`,
-    )
-    .join('; ');
+        `${call.ids.length.toLocaleString('en-US')} ${call.objectApiName} record(s)${were}: ${why}`,
+    );
   const last = running
     .map((one) => one.retryAt)
     .reduce((a, b) => (a === undefined || b === undefined ? undefined : b > a ? b : a));
+  const comes = [
+    ...(deletes.running.length > 0 ? ['go to the recycle bin'] : []),
+    ...(drafts.running.length > 0 ? ['be set to Draft'] : []),
+  ].join(' or ');
   return {
     code: 'RUN_WRITING',
     message:
-      `The emptying ${journal.head.runId} was cut off as it deleted, and the org may not be through: ${said}. ` +
-      'Undone now, it would end as undone, and they would go to the recycle bin after it. ' +
+      `The emptying ${journal.head.runId} was cut off as it ${deletes.running.length > 0 ? 'deleted' : 'ran'}, ` +
+      'and the org may not be through: ' +
+      `${[...said(deletes, ''), ...said(drafts, ' it was setting to Draft')].join('; ')}. ` +
+      `Undone now, it would end as undone, and they would ${comes} after it. ` +
       'Nothing was brought back.',
     ...(last !== undefined ? { retryAt: last } : {}),
   };

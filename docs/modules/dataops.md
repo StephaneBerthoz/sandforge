@@ -3045,7 +3045,9 @@ Its undo is refused meanwhile (`RUN_WRITING`; `retryAt` under `--json` is the
 time to ask again, when it can be told), the job or the time named, and the run
 can still be undone: undone at once, it would end so, and what the org deletes
 next would go after it. Undone after that, it brings back what that delete took
-with the rest, whatever a second try of the run was answered.
+with the rest, whatever a second try of the run was answered. It is refused the
+same way after a run cut off as it set orders back to Draft, for ten minutes at
+most: undone at once, it would leave them in Draft.
 
 A run stopped part way — cancelled, failed, its process gone — is open: the
 org's next emptying is refused until it is taken up, which deletes what is

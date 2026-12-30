@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BulkDeleteAnswer } from '../../../core/removal/deleteRecords.js';
 import { CallsOut, callsOutIn } from '../../sync/callsOut.js';
 import type { UnansweredCall } from '../../sync/unansweredCalls.js';
-import { deletesUnderway, JournaledCalls, namedDeletes } from './emptyCalls.js';
+import { callsUnderway, JournaledCalls, namedDeletes } from './emptyCalls.js';
 import {
   EmptyJournalStore,
   IDS_PER_LINE,
@@ -192,6 +192,51 @@ describe('the calls a journal names', () => {
     ]);
   });
 
+  it('name one that sets records to Draft before it goes, and settle it with the org’s answer', async () => {
+    const draftsLeft = async (): Promise<UnansweredCall[]> => {
+      const calls = new JournaledCalls();
+      for await (const line of journal.lines()) calls.read(line);
+      return calls.drafting();
+    };
+    const seen: UnansweredCall[][] = [];
+    const update = vi.fn(async (): Promise<unknown> => {
+      seen.push(await draftsLeft());
+      return [{ success: true }];
+    });
+    const org = namedDeletes(
+      { query: vi.fn(), update, destroy: vi.fn() },
+      {
+        write: (object, call) => journal.call(object, call),
+        now: () => AT,
+        onBroken: vi.fn(),
+        drafting: {
+          statusOf: () => 'Draft',
+          write: (object, call) => journal.draftCall(object, call),
+        },
+      },
+    );
+    const draft = [{ Id: id(1), Status: 'Draft' }];
+    const call = { objectApiName: 'Order', ids: [id(1)], at: AT.toISOString() };
+
+    await org.update('Order', draft);
+    // Its status given back: late, it gives what the undo gives.
+    await org.update('Order', [{ Id: id(1), Status: 'Activated' }]);
+    expect(seen).toEqual([[call], []]);
+    expect(await draftsLeft()).toEqual([]);
+
+    update.mockRejectedValueOnce(Object.assign(new Error('no'), { errorCode: 'INVALID_TYPE' }));
+    await expect(org.update('Order', draft)).rejects.toThrow('no');
+    expect(await draftsLeft()).toEqual([]);
+
+    update.mockRejectedValueOnce(new Error('socket hang up'));
+    await expect(org.update('Order', draft)).rejects.toThrow('socket hang up');
+    // The one of a resume is another call: its answer says nothing of the first.
+    await journal.attempt(true, AT);
+    await org.update('Order', draft);
+    expect(await draftsLeft()).toEqual([call]);
+    expect((await read()).left).toEqual([]);
+  });
+
   it('sends nothing the journal would not name', async () => {
     const { org } = deletes(async () => ({ kind: 'answered', rows: [{ success: true }] }));
     const destroy = vi.fn();
@@ -208,7 +253,7 @@ describe('the calls a journal names', () => {
   });
 });
 
-describe('deletesUnderway', () => {
+describe('callsUnderway', () => {
   it('names the job the org still runs, and lets the undo go once it has ended', async () => {
     await journal.call('Contact', { at: AT.toISOString(), ids: [id(1), id(2)] });
     await journal.call('Contact', { job: JOB });
@@ -229,7 +274,7 @@ describe('deletesUnderway', () => {
 
     // A day later, by a job as long: the ten minutes of a call are not a job's.
     const later = (): Date => new Date(AT.getTime() + 86_400_000);
-    const refusal = await deletesUnderway(journal, org, later);
+    const refusal = await callsUnderway(journal, org, later);
     expect(refusal).toEqual({
       code: 'RUN_WRITING',
       message: expect.stringContaining(
@@ -239,6 +284,6 @@ describe('deletesUnderway', () => {
     expect(refusal?.message).toMatch(/Nothing was brought back\.$/);
 
     state.now = 'JobComplete';
-    expect(await deletesUnderway(journal, org, later)).toBeUndefined();
+    expect(await callsUnderway(journal, org, later)).toBeUndefined();
   });
 });

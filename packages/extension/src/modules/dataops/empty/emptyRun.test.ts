@@ -97,7 +97,10 @@ describe('emptyPasses', () => {
     expect(kinds).toEqual([
       'head',
       'attempt',
-      // The status of the activated order, before it is set back to Draft.
+      // The status of the activated order, before it is set back to Draft;
+      // the call that does, before it goes, and its answer.
+      'settled',
+      'settled',
       'settled',
       // Each pass: its ids, the records of its call before it goes, its answer.
       'spooled',

@@ -31,10 +31,11 @@
  *   which the org deletes in no other status, each with the status it had:
  *   its Undo gives it back; or a delete call (`call`): the records it is sent,
  *   before it goes, the Bulk API job it is once the org opened one, and that
- *   it broke. A call no line answers may still be running in the org, and
- *   its Undo waits for it (`emptyCalls.ts`). Both are kept on a line of this
+ *   it broke; or the call that sets records to Draft (`draftCall`), the same
+ *   way. A call no line answers may still be running in the org, and
+ *   its Undo waits for it (`emptyCalls.ts`). All are kept on a line of this
  *   kind, which a SandForge from before them reads as nothing deleted, as
- *   both keep their journals in one folder;
+ *   all keep their journals in one folder;
  * - `end`: an attempt ended, with its status and what each pass did;
  * - `undo`: its Undo ended.
  *
@@ -249,12 +250,25 @@ const callSchema = z.object({
   settled: z.literal(true).optional(),
 });
 
+/** What a line says of a call that sets records to Draft, one line a call at least. */
+const draftCallSchema = z.object({
+  /** When it goes, on this machine's clock. */
+  at: instantSchema.optional(),
+  /** The records it is sent. */
+  ids: idsSchema.optional(),
+  /** It broke once it was out: the org never answered it. */
+  broke: z.literal(true).optional(),
+  /** The org answered it, or never had it. */
+  answered: z.literal(true).optional(),
+});
+
 const settledSchema = z.object({
   kind: z.literal('settled'),
   objectApiName: objectSchema,
   deleted: idsSchema,
   gone: idsSchema,
   call: callSchema.optional(),
+  draftCall: draftCallSchema.optional(),
   drafted: z
     .object({
       /** The Draft status they are set to. */
@@ -297,6 +311,8 @@ const lineSchema = z.discriminatedUnion('kind', [
 
 /** What a line of the journal says of a delete call. */
 export type EmptyDeleteCall = z.infer<typeof callSchema>;
+/** What a line of the journal says of a call that sets records to Draft. */
+export type EmptyDraftCall = z.infer<typeof draftCallSchema>;
 /** What an emptying was confirmed to do. */
 export type EmptyJournalHead = z.infer<typeof headSchema>;
 /** One line of the journal. */
@@ -326,7 +342,10 @@ export interface EmptyRunState {
   undone: boolean;
   /** Each pass whose ids were read, by object: its place and how many. */
   spooled: Map<string, Line<'spooled'>>;
-  /** Whether any delete of it was answered deleted, or got no answer the journal holds. */
+  /**
+   * Whether any delete of it was answered deleted, or got no answer the
+   * journal holds; or a call that sets records to Draft got none.
+   */
   deletedAny: boolean;
 }
 
@@ -453,6 +472,11 @@ export class EmptyJournal {
     }
   }
 
+  /** What is said of the call that sets records of `objectApiName` to Draft: 200 of them at most. */
+  draftCall(objectApiName: string, draftCall: EmptyDraftCall): Promise<void> {
+    return this.write({ kind: 'settled', objectApiName, deleted: [], gone: [], draftCall });
+  }
+
   /** The records the run set back to Draft, each once, with the last status it had before. */
   async drafted(): Promise<Drafted[]> {
     const records = new Map<string, Drafted>();
@@ -527,7 +551,7 @@ export class EmptyJournal {
           break;
       }
     }
-    if (calls.left().length > 0) deletedAny = true;
+    if (calls.left().length > 0 || calls.drafting().length > 0) deletedAny = true;
     return {
       head: this.head,
       attempts,

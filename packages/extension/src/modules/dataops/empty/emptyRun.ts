@@ -429,14 +429,22 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     });
     return writes;
   };
+  /** Write a line of a call, which is not sent when the disk refuses it. */
+  const nameCall = async (line: () => Promise<void>): Promise<void> => {
+    await write(line);
+    if (journalFailed !== undefined) {
+      throw new Error(`Not sent: the journal could not be written (${journalFailed})`);
+    }
+  };
+  /** Per object, the Draft status its records were last about to be set to. */
+  const draftOf = new Map<string, string>();
   const deletion = namedDeletes(org.deletion, {
     now,
     callsOut: new CallsOut({ orgId: head.organizationId, runId: head.runId, by: 'empty' }),
-    write: async (objectApiName, call) => {
-      await write(() => journal.call(objectApiName, call));
-      if (journalFailed !== undefined) {
-        throw new Error(`Not sent: the journal could not be written (${journalFailed})`);
-      }
+    write: (objectApiName, call) => nameCall(() => journal.call(objectApiName, call)),
+    drafting: {
+      statusOf: (objectApiName) => draftOf.get(objectApiName),
+      write: (objectApiName, call) => nameCall(() => journal.draftCall(objectApiName, call)),
     },
     onBroken: () => {
       deletedAny = true;
@@ -460,6 +468,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
 
   /** Keep the status of records about to be set back to Draft, or stop before the org is asked. */
   const drafting = async (records: readonly Drafted[]): Promise<void> => {
+    for (const { objectApiName, draft } of records) draftOf.set(objectApiName, draft);
     try {
       await journal.drafting(records);
     } catch (err: unknown) {

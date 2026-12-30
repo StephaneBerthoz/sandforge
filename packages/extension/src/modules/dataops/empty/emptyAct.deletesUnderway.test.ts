@@ -75,20 +75,26 @@ function contactsOrg(): MemoryEmptyOrg {
   return new MemoryEmptyOrg(emptySalesSpecs(), { now: () => clock });
 }
 
-/** Empty the contacts, as confirmed by a dry run of them. */
-async function emptyContacts(
+/** Empty an object, as confirmed by a dry run of it. */
+async function emptyObject(
   org: MemoryEmptyOrg,
+  objectApiName: string,
   extra: Partial<EmptyActContext> = {},
 ): ReturnType<typeof runEmptyAct> {
   const context = processOf(org, extra);
   const preview = await previewEmptyAct(context, {
-    request: { mode: 'objects', objects: ['Contact'] },
+    request: { mode: 'objects', objects: [objectApiName] },
     deleteMode: 'recycle',
     accord: {},
   });
   if (!preview.previewed) throw new Error(preview.refusal.message);
   return runEmptyAct(context, { confirmed: preview.kept, accord: {} });
 }
+
+const emptyContacts = (
+  org: MemoryEmptyOrg,
+  extra: Partial<EmptyActContext> = {},
+): ReturnType<typeof runEmptyAct> => emptyObject(org, 'Contact', extra);
 
 /** Empty the contacts in a process killed once its delete is out: the org has the call, and has yet to run it. */
 async function killedDuringItsDelete(org: MemoryEmptyOrg): Promise<string> {
@@ -245,5 +251,82 @@ describe('the undo of an emptying whose delete got no answer', () => {
 
     expect(run.ran && run.result.status).toBe('failure');
     expect(run.ran && run.result.undo).toEqual({ offered: false, why: 'nothingDeleted' });
+  });
+});
+
+describe('the undo of an emptying whose update to Draft got no answer', () => {
+  const ORDER = { Id: SALES.activatedOrder, Status: 'Draft' };
+  const statusOf = (org: MemoryEmptyOrg): unknown =>
+    org.memory.all('Order').find((row) => row.Id === SALES.activatedOrder)?.Status;
+
+  it('waits for it, says until when, then gives the order the status it had', async () => {
+    const org = contactsOrg();
+    const sent = new Promise<void>((out) => {
+      vi.spyOn(org, 'update').mockImplementationOnce(() => {
+        out();
+        return new Promise(() => undefined);
+      });
+    });
+    void emptyObject(org, 'Order');
+    await sent;
+    const [{ runId }] = await new EmptyJournalStore(root).runsOf(EMPTY_ORG_ID);
+
+    clock += 5_000;
+    const early = await undoEmptyAct(processOf(org), { runId, accord: {} });
+    // The org goes on with the update, which nothing answers any more.
+    await org.memory.update('Order', [ORDER]);
+
+    expect(early).toEqual({
+      ran: false,
+      refusal: {
+        code: 'RUN_WRITING',
+        message: expect.stringContaining(
+          '1 Order record(s) it was setting to Draft: their update got no answer',
+        ),
+        retryAt: '2026-11-12T10:10:00Z',
+      },
+    });
+    expect(!early.ran && early.refusal.message).toMatch(
+      /they would be set to Draft after it\. Nothing was brought back\.$/,
+    );
+
+    clock += 10 * 60_000;
+    const undone = await undoEmptyAct(processOf(org), { runId, accord: {} });
+
+    expect(undone.ran && undone.result.status).toBe('success');
+    expect(statusOf(org)).toBe('Activated');
+  });
+
+  it('is offered though nothing was deleted: the org may set the order to Draft after the run', async () => {
+    const org = contactsOrg();
+    vi.spyOn(org, 'update').mockRejectedValueOnce(new Error('socket hang up'));
+    vi.spyOn(org, 'destroy').mockRejectedValue(
+      Object.assign(new Error('session expired'), { errorCode: 'INVALID_SESSION_ID' }),
+    );
+    const run = await emptyObject(org, 'Order');
+    if (!run.ran) throw new Error(run.refusal.message);
+    expect(run.result.undo).toEqual({ offered: true });
+    await org.memory.update('Order', [ORDER]);
+
+    clock += 10 * 60_000;
+    const undone = await undoEmptyAct(processOf(org), { runId: run.result.runId, accord: {} });
+
+    expect(undone.ran && undone.result.status).toBe('success');
+    expect(statusOf(org)).toBe('Activated');
+  });
+
+  it('waits for nothing once the org answered it, or refused it in its own words', async () => {
+    const org = contactsOrg();
+    vi.spyOn(org, 'destroy').mockImplementationOnce(async (...sent) => {
+      await org.memory.destroy(...sent);
+      throw new Error('socket hang up');
+    });
+    const run = await emptyObject(org, 'Order');
+    if (!run.ran) throw new Error(run.refusal.message);
+
+    const undone = await undoEmptyAct(processOf(org), { runId: run.result.runId, accord: {} });
+
+    expect(undone.ran && undone.result.status).toBe('success');
+    expect(statusOf(org)).toBe('Activated');
   });
 });

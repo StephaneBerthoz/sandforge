@@ -117,7 +117,7 @@ import {
   type EmptyRunState,
 } from './emptyJournal.js';
 import { jobsStillRunning, nothingLeft } from './emptyNotices.js';
-import { deletesUnderway } from './emptyCalls.js';
+import { deletesUnderway, callsUnderway } from './emptyCalls.js';
 import type { EmptyOrg } from './emptyOrg.js';
 import {
   pricedWithReads,
@@ -1465,7 +1465,7 @@ export async function undoEmptyAct(
   try {
     // Under the lock, nothing else runs the emptying: a job it left open is
     // one no process will close, and is ended as it is read.
-    const underway = await deletesUnderway(journal, org, now);
+    const underway = await callsUnderway(journal, org, now);
     if (underway) return { ran: false, refusal: underway };
     const holding = await holdDataOpsMute(
       answer,
