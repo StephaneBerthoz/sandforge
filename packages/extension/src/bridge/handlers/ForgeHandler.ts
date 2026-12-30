@@ -5198,11 +5198,7 @@ export class ForgeHandler implements DomainHandler {
     const { config } = run;
     const storagePath = this.runJournal?.storagePath;
     if (storagePath === undefined) throw new Error(SAMPLE_PLAN_UNKEPT_MESSAGE);
-    const orgId = organizationIdNowOf(this.deps, config.targetOrgId);
-    const fingerprints = planFingerprintsOf(
-      run.graph,
-      this.runSetupOf(config, run.anonymizationRules, run.readCeiling, orgId),
-    );
+    const fingerprints = this.planFingerprintsOfRun(run);
     const [fingerprint] = fingerprints;
     const now = new Date();
     let keepAt: string;
@@ -7233,11 +7229,23 @@ export class ForgeHandler implements DomainHandler {
     };
   }
 
+  /** What a simulation keeps its plan under, and its run looks for it by (`planFingerprintsOf`). */
+  private planFingerprintsOfRun(run: {
+    graph: ForgeGraph;
+    config: ForgeConfig;
+    anonymizationRules: ForgeAnonymizationRules | undefined;
+    readCeiling: number;
+  }): readonly [string, string] {
+    const orgId = organizationIdNowOf(this.deps, run.config.targetOrgId);
+    return planFingerprintsOf(
+      run.graph,
+      this.runSetupOf(run.config, run.anonymizationRules, run.readCeiling, orgId),
+    );
+  }
+
   /**
    * The fingerprint of a run's setup, as its journal keeps it
-   * (`resumeHeadOf`): what a sample's plan is drawn for, and the run of the
-   * same setup takes up — a simulation and its run alike, whether it
-   * simulates left aside.
+   * (`resumeHeadOf`), whether it simulates left aside.
    */
   private setupFingerprintOf(
     graph: ForgeGraph,
@@ -10269,9 +10277,10 @@ export class ForgeHandler implements DomainHandler {
    * config (`ForgeRunOptions.roots`), so that what its simulation chose is
    * what its run writes:
    *
-   * - a simulation keeps the roots it reads under its setup's fingerprint
-   *   (`forge-roots/<fingerprint>.json` in the extension's storage), the
-   *   last read for that setup, kept a day;
+   * - a simulation keeps the roots it reads under the fingerprint of its
+   *   choices (`forge-roots/<fingerprint>.json` in the extension's storage),
+   *   the last read for them, kept a day; a table emptied or filled since,
+   *   its objects discovered again, leaves them the same;
    * - a run of the same setup takes them up and writes those ids rather
    *   than read its query again — a record made in between is not written,
    *   one deleted is said gone. One more than a day old is swept as the
@@ -10332,36 +10341,29 @@ export class ForgeHandler implements DomainHandler {
     if (storagePath === undefined || run.resumes) return handed;
     const now = new Date();
     await this.sweepRootPlansOf(storagePath, now);
-    const fingerprint = this.setupFingerprintOf(
-      run.graph,
-      config,
-      run.anonymizationRules,
-      run.readCeiling,
-    );
-    let file: string;
-    try {
-      file = dryRunRootPlanPathOf(storagePath, fingerprint);
-    } catch (err: unknown) {
-      if (err instanceof RootPlanError) return handed;
-      throw err;
+    const fingerprints = this.planFingerprintsOfRun(run);
+    const [fingerprint] = fingerprints;
+    if (run.dryRun) {
+      return { ...handed, keepAt: dryRunRootPlanPathOf(storagePath, fingerprint), fingerprint };
     }
-    if (run.dryRun) return { ...handed, keepAt: file, fingerprint };
     let plan: RootPlan | undefined;
-    try {
-      plan = await openRootPlan(file);
-    } catch (err: unknown) {
-      if (!(err instanceof RootPlanError)) throw err;
-      // None kept for this setup, or no longer as it was written: the run
-      // reads its query, as a run with no simulation before it does.
-      if (err.fault === 'changed') {
-        logger.warn(`Forge roots: the simulation's roots no longer read whole (${err.message})`);
+    for (const keptUnder of fingerprints) {
+      try {
+        plan ??= await openRootPlan(dryRunRootPlanPathOf(storagePath, keptUnder));
+      } catch (err: unknown) {
+        if (!(err instanceof RootPlanError)) throw err;
+        // None kept for this setup, or no longer as it was written: the run
+        // reads its query, as a run with no simulation before it does.
+        if (err.fault === 'changed') {
+          logger.warn(`Forge roots: the simulation's roots no longer read whole (${err.message})`);
+        }
       }
     }
     // Swept past its day — just now, or as the panels opened —, what the
     // simulation held is handed in its place, for the run to say it as it
     // reads its query again: it read the query again saying nothing. Roots
     // a simulation kept since are written in their place.
-    const pastItsDay = plan ? undefined : this.rootPlansSwept.get(fingerprint);
+    const pastItsDay = fingerprints.map((kept) => this.rootPlansSwept.get(kept)).find(Boolean);
     return {
       ...handed,
       fingerprint,

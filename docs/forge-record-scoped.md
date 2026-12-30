@@ -572,8 +572,8 @@ object they reach is read from its whole table, nor held to 200 rows.
   other root is refused before the write, a dry run too (`NO_ROOTS`, its
   `roots.notCloned` saying which they are).
 - **Fixed once read.** A dry run keeps the ids it read as a plan
-  (`roots/rootPlanStore.ts`): one JSON file of the org, the run's
-  fingerprint, the query, when they were read and the ids sorted, with their
+  (`roots/rootPlanStore.ts`): one JSON file of the org, the fingerprint of the
+  run's choices, the query, when they were read and the ids sorted, with their
   SHA-256, the owner's alone (0600, in a 0700 folder; on Windows, as private
   as the folder it is in, which [the FAQ](faq.md#what-does-sandforge-keep-on-my-machine)
   explains). The panel keeps it in
@@ -584,7 +584,8 @@ object they reach is read from its whole table, nor held to 200 rows.
   records, or whose ids no longer give its SHA-256, is refused
   (`ROOTS_PLAN_MISMATCH`), and one not there (`ROOTS_PLAN_GONE`); a plan a day
   old has the query read again, and the result says what it held
-  (`roots.readAgain`). The roots go into the
+  (`roots.readAgain`). A table emptied or filled in the source since refuses
+  nothing, and the run still takes the plan. The roots go into the
   journal on a line of their own (`ForgeRunStore.nameRoots`, read back by
   `ForgeRunJournalRead.roots`): a resume writes them and reads no query, and
   `--roots-plan` does not go with `--resume`. A retry writes the roots of the

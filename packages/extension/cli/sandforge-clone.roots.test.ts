@@ -993,6 +993,9 @@ describe('a clone from records, run against the orgs', () => {
       CreatedDate: '2026-02-01T00:00:00.000Z',
       IsDeleted: false,
     });
+    // And a table under it emptied, which discovery walks on from no more.
+    expect(source.rows.get('Contact')?.length).toBeGreaterThan(0);
+    source.rows.set('Contact', []);
     printed = [];
     const sentBefore = source.sent.length;
 

@@ -482,6 +482,19 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       expect(sentToTarget('Account').sort()).toEqual(['A1', 'A2']);
     });
 
+    it('writes the roots of the simulation though a table was emptied since, and the objects discovered again', async () => {
+      await simulate();
+      org.add('Account', { Id: account(9), Name: 'A9', Industry: 'Energy', ParentId: null });
+
+      await send('forge:execute', {
+        graph: queryRootsGraph(org, 'Account', ['Contact', 'Opportunity']),
+        config: recordsConfig(),
+      });
+
+      expect(lastResult().roots).toMatchObject({ from: 'plan', read: 2, written: 2 });
+      expect(sentToTarget('Account').sort()).toEqual(['A1', 'A2']);
+    });
+
     it('reads the query when no simulation of the same setup kept its roots', async () => {
       await execute(recordsConfig());
 

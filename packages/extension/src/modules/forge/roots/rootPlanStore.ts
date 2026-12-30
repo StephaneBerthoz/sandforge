@@ -43,7 +43,7 @@ export interface RootPlan {
   sourceOrgId: string;
   /** That org's own id, when the run named it by an alias. */
   sourceOrganizationId?: string;
-  /** The fingerprint of the setup they were read for (`forgeRunFingerprint`); empty when none was given. */
+  /** The fingerprint of the setup they were read for (`planFingerprintOf`); empty when none was given. */
   fingerprint: string;
   /** The object the roots are records of. */
   objectApiName: string;
