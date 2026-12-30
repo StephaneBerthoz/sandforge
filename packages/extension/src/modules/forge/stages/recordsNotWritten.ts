@@ -21,6 +21,17 @@ const REASONS_KEPT = 10_000;
 /** The records not written a sample names. */
 const NAMED_IN_A_SAMPLE = 3;
 
+/**
+ * Why a line says the contacts of person accounts a clone could not link were
+ * not sent, by what became of their account.
+ */
+export const PERSON_CONTACT_NOT_SENT = {
+  accountNotWritten:
+    "not sent: a person account's contact goes in with its account, which this run did not write",
+  contactNotFound:
+    "not sent: a person account's contact goes in with its account, and the one the platform wrote was not found",
+} as const;
+
 type Row = Readonly<Record<string, unknown>>;
 
 /** Why a row is held back, as this module reads and completes it. */

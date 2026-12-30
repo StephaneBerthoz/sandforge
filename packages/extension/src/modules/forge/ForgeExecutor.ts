@@ -141,6 +141,7 @@ import { leaveOutRootsNotRead } from './stages/RootsRead.js';
 import { leaveUntied, leaveUntiedOfTheRound } from './stages/EmailRelationsTied.js';
 import { directRelationsOfTheTables, relationsAtTheGate } from './stages/relationsAtTheGate.js';
 import {
+  PERSON_CONTACT_NOT_SENT,
   RecordsNotWritten,
   rowsThatNeedOne,
   withParentRefused,
@@ -4075,17 +4076,6 @@ const WITHOUT_THEIR_PARENT = 'held back for want of their parent';
  */
 const PART_FAILED =
   ' — the records that cannot be written without one of those not written are held back';
-
-/**
- * Why a line says the contacts of person accounts `linkPersonContacts` could
- * not link were not sent, by what became of their account.
- */
-const PERSON_CONTACT_NOT_SENT = {
-  accountNotWritten:
-    "not sent: a person account's contact goes in with its account, which this run did not write",
-  contactNotFound:
-    "not sent: a person account's contact goes in with its account, and the one the platform wrote was not found",
-} as const;
 
 /**
  * Rows held back for an object the user excluded, one group per reason, each

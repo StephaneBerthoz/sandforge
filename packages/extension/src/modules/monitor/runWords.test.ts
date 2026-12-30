@@ -1108,7 +1108,7 @@ const PARTS: readonly Said[] = [
     ['fewerToInsert', 'failed', 'allHeldNamedOnly', 'leftOutOfRun'],
   ],
   [
-    CLONE,
+    `${FORGE}/stages/recordsNotWritten.ts`,
     'contact goes in with its account, which this run did not write"',
     failed(
       "not sent: a person account's contact goes in with its account, which this run did not write",
@@ -1116,7 +1116,7 @@ const PARTS: readonly Said[] = [
     ['succeeded', 'failed', 'accountNotWritten'],
   ],
   [
-    CLONE,
+    `${FORGE}/stages/recordsNotWritten.ts`,
     'and the one the platform wrote was not found"',
     failed(
       "not sent: a person account's contact goes in with its account, and the one the platform " +
