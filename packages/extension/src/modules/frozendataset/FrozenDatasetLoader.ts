@@ -80,7 +80,6 @@ import { consultProductionGuard } from '../../core/precheck/consultProductionGua
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { directRelationsFell } from '../../core/common/directRelations.js';
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
-import { listPricesLeftOutClauses } from '../../core/common/orderLineListPrices.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { refusedForALock } from '../../core/engine/lockedRows.js';
 import { fillingIn } from '../../core/engine/sameSentTwice.js';
@@ -192,7 +191,14 @@ import {
 } from './loadDirectRelations.js';
 import { linkDuplicatesHeld } from './duplicatesHeld.js';
 import { LoadLateTies } from './loadLateTies.js';
-import { listPricesPlanned, pricesHeldOfTheLoad } from './loadPricesHeld.js';
+import {
+  loadPricesClauses,
+  pricesAtStandardOfTheLoad,
+  pricesHeldOfTheLoad,
+  pricesPlanned,
+  takeStandardAmounts,
+  type PricedTarget,
+} from './loadPricesHeld.js';
 import {
   PLACEHOLDER_KEY_PREFIX,
   defaultGiven,
@@ -1180,6 +1186,8 @@ function mergeResults(
     ...(writtenWithoutFields ? { writtenWithoutFields } : {}),
     ...(notInserted > 0 ? { notInserted } : {}),
     ...(sentAgainForALock ? { sentAgainForALock } : {}),
+    // Of the prices, those that use the standard one are all in the second.
+    ...(second.pricesAtStandard ? { pricesAtStandard: second.pricesAtStandard } : {}),
   };
 }
 
@@ -1618,7 +1626,9 @@ export class FrozenDatasetLoader {
       );
       if (along.length > 0) throw new ReloadTakesAlongError(along);
     }
-    const plan = loadPlanOf(await this.withRecordsHeld(options, prepared), purge, {
+    const held = await this.withRecordsHeld(options, prepared);
+    const sent = recordsAsSent(held, this.config.requiredFieldDefaults);
+    const plan = loadPlanOf(held, purge, {
       orgId: options.orgId,
       mode: { pilot: options.pilot !== undefined, reload: options.reload === true },
       plannedAt: now().toISOString(),
@@ -1629,8 +1639,23 @@ export class FrozenDatasetLoader {
         runningUser: () => this.runUserIdOf(options.orgId),
         query: (soql) => this.deps.orgAccess.query(options.orgId, soql),
       }),
+      pricesAtStandard: await pricesAtStandardOfTheLoad(
+        held,
+        sent,
+        this.pricedTarget(options.orgId),
+      ),
+      sent,
     });
     return this.withValidationRules(plan);
+  }
+
+  /** The target as the prices of a load ask it: see `loadPricesHeld.ts`. */
+  private pricedTarget(orgId: string): PricedTarget {
+    return {
+      query: (soql) => this.deps.orgAccess.query(orgId, soql),
+      describe: () => this.deps.orgAccess.describe(orgId, PRICEBOOK_ENTRY_OBJECT),
+      runningUser: () => this.runUserIdOf(orgId),
+    };
   }
 
   /**
@@ -1658,8 +1683,7 @@ export class FrozenDatasetLoader {
       }
     }
     const { refIndex } = prepared;
-    const query = (soql: string) => this.deps.orgAccess.query(options.orgId, soql);
-    const describe = () => this.deps.orgAccess.describe(options.orgId, PRICEBOOK_ENTRY_OBJECT);
+    const { query, describe } = this.pricedTarget(options.orgId);
     const inTheTarget = { mapping, reused, purged, query };
     const held = await relationsHeldOfTheLoad({ relations, ...inTheTarget });
     const priced = await pricesHeldOfTheLoad({ prices, refIndex, describe, ...inTheTarget });
@@ -3425,7 +3449,7 @@ export class FrozenDatasetLoader {
       perObject.push(objectResult);
       const leftOutNote = [
         leftOutNoteOf(objectApiName, flagsNotKept),
-        ...listPricesLeftOutClauses(objectResult.listPricesLeftOut),
+        ...loadPricesClauses(objectResult, created.prices),
       ].join(', ');
       const waiting = waitingForTheirTask(objectApiName);
       // Stopped, not done: ended done, an object the cancel cut short read as
@@ -5428,6 +5452,14 @@ export class FrozenDatasetLoader {
       if (created.prices.leaveListPrice(objectApiName, payload)) unlisted.add(record.referenceId);
       return payload;
     });
+    /** Its prices at the amount of the target's standard one, by key: see `loadPricesHeld.ts`. */
+    const atStandard = await takeStandardAmounts(
+      objectApiName,
+      toInsert,
+      payloads,
+      created.prices,
+      this.pricedTarget(options.orgId),
+    );
     /** Keep a record the target took: mapped, created by the load, counted. */
     const inserted = (referenceId: string, id: string, payload: Record<string, unknown>): void => {
       mapping.set(referenceId, id);
@@ -5440,6 +5472,7 @@ export class FrozenDatasetLoader {
       if (unlisted.has(referenceId)) {
         result.listPricesLeftOut = (result.listPricesLeftOut ?? 0) + 1;
       }
+      if (atStandard.has(referenceId)) result.pricesAtStandard = (result.pricesAtStandard ?? 0) + 1;
       result.inserted++;
     };
     /** Records a Bulk API job created that no row was matched to: the load's, its removal's to take. */
@@ -6576,7 +6609,7 @@ function loadPlanOf(
     (alignedByObject.get(objectApiName) ?? []).filter((r) => !reused.has(r.referenceId));
   // What each record is sent with is counted once the defaults and the
   // placeholders filled it, as the load fills it before its inserts.
-  const sent = recordsAsSent(prepared, context.requiredFieldDefaults);
+  const sent = context.sent ?? recordsAsSent(prepared, context.requiredFieldDefaults);
   const order = [
     ...new Set([
       ...prepared.groupOrder,
@@ -6639,7 +6672,7 @@ function loadPlanOf(
       reusedFromCatalog: linked.length - byKeys,
       ...(ofThePlatform > 0 ? { writtenByThePlatform: ofThePlatform } : {}),
       ...(relationsToGive ? { relationsToGive } : {}),
-      ...listPricesPlanned(objectApiName, toWrite, sent.get(PRICEBOOK_ENTRY_OBJECT) ?? [], reused),
+      ...pricesPlanned(objectApiName, toWrite, sent, reused, context.pricesAtStandard),
       fieldsDropped: alignment.removals.filter((r) => r.objectApiName === objectApiName).length,
       picklistsRewritten: alignment.adjustments.filter((a) => a.objectApiName === objectApiName)
         .length,

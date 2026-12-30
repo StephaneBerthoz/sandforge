@@ -551,6 +551,11 @@ export interface PerObjectLoadResult {
    */
   listPricesLeftOut?: number;
   /**
+   * Of the prices inserted, those that use the standard price and went in at the
+   * amount the target holds it at, not the one of the dataset. Absent when none.
+   */
+  pricesAtStandard?: number;
+  /**
    * Of the records it sent, those the target refused because it could not
    * lock a record their write needed, which the writer sent again on their
    * own (`OperationOutcome.lockResends`), and what became of each by its last
@@ -608,6 +613,13 @@ export interface LoadPlanContext extends Pick<FrozenLoadPlanInfo, 'orgId' | 'mod
   excludedObjects?: readonly string[];
   /** The currency the platform makes a contact's relation in, when one is loaded. */
   relationCurrency?: string;
+  /** The records as the load would send them (`recordsAsSent`), where they are known: read of the load otherwise. */
+  sent?: ReadonlyMap<
+    string,
+    ReadonlyArray<{ referenceId: string; fields: Record<string, unknown> }>
+  >;
+  /** How many of its prices would go in at the amount of the target's standard one. */
+  pricesAtStandard?: number;
 }
 
 /** Final load report — every exclusion/adjustment is listed here. */

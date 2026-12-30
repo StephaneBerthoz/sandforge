@@ -2446,6 +2446,15 @@ describe('messageLines', () => {
               failed: [],
               listPricesLeftOut: 1,
             },
+            {
+              objectApiName: 'PricebookEntry',
+              fromFiles: 2,
+              inserted: 2,
+              reused: 0,
+              skippedDuplicates: [],
+              failed: [],
+              pricesAtStandard: 2,
+            },
           ],
           pass2: { resolved: 0, unresolved: [] },
           purge: { deleted: {}, failures: [] },
@@ -2456,6 +2465,10 @@ describe('messageLines', () => {
     expect(lines).toContain(
       '      1 order product(s) go in without the list price read: each takes the amount of the ' +
         'price it points to in the target org, as Salesforce requires.',
+    );
+    expect(lines).toContain(
+      '      2 price(s) that use the standard price (UseStandardPrice) go in at the amount the ' +
+        'target org holds it at, not the one read, as Salesforce requires.',
     );
     expect(lines.slice(1, 4)).toEqual([
       '  Contact: 38 inserted, 0 reused, 0 duplicate(s), 1 failed of 40',

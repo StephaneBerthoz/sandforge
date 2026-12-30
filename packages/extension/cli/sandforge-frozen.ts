@@ -306,6 +306,7 @@ import {
 import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
 import { TASK, linkedWithoutNote, writtenWithWords } from '../src/core/common/platformRecords.js';
 import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
+import { pricesAtStandardLines } from '../src/core/common/standardPriceAmounts.js';
 import { commandLineSaltKeeper } from '../src/modules/frozendataset/FrozenSalt.js';
 import { frozenDatasetDigest } from '../src/modules/frozendataset/datasetDigest.js';
 import {
@@ -2224,6 +2225,7 @@ export function messageLines(
           linkedWithout?: FrozenPerObjectLoadResult['linkedWithout'];
           emailsTiedLate?: FrozenPerObjectLoadResult['emailsTiedLate'];
           listPricesLeftOut?: number;
+          pricesAtStandard?: number;
           skippedDuplicates: unknown[];
           failed: Array<{ errors?: string[]; error?: string }>;
           sentAgainForALock?: SentAgainForALock;
@@ -2316,6 +2318,7 @@ export function messageLines(
         if (without) lines.push(`      ${without}`);
         for (const note of o.emailsTiedLate?.notes ?? []) lines.push(`      ${note}`);
         for (const line of listPricesLeftOutLines(o.listPricesLeftOut)) lines.push(`      ${line}`);
+        for (const line of pricesAtStandardLines(o.pricesAtStandard)) lines.push(`      ${line}`);
         // Sent again after the target could not lock a record, as an
         // Autopilot run's line says them: those it still refused are among
         // the failed, their refusal saying how many times they went.
@@ -2526,6 +2529,7 @@ export function messageLines(
           reusedFromCatalog: number;
           writtenByThePlatform?: number;
           listPricesLeftOut?: number;
+          pricesAtStandard?: number;
           relationsToGive?: FrozenLoadPlanObject['relationsToGive'];
           fieldsDropped: number;
           picklistsRewritten: number;
@@ -2601,6 +2605,7 @@ export function messageLines(
           lines.push("      an update would give each of them the source's fields");
         }
         for (const line of listPricesLeftOutLines(o.listPricesLeftOut)) lines.push(`      ${line}`);
+        for (const line of pricesAtStandardLines(o.pricesAtStandard)) lines.push(`      ${line}`);
       }
       for (const excluded of plan.excludedObjects) {
         lines.push(`  ${excluded.objectApiName}: not ${words.done} — ${excluded.reason}`);

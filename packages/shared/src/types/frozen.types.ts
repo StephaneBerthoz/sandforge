@@ -929,6 +929,11 @@ export interface FrozenPerObjectLoadResult {
    */
   listPricesLeftOut?: number;
   /**
+   * Of the prices inserted, those that use the standard price and went in at the
+   * amount the target holds it at, not the one of the dataset. Absent when none.
+   */
+  pricesAtStandard?: number;
+  /**
    * Of the records it sent, those the target refused because it could not
    * lock a record their write needed, sent again on their own, and what
    * became of them; those still refused are among `failed`. Absent when none
@@ -1316,6 +1321,12 @@ export interface FrozenLoadPlanObject {
    * (`FrozenPerObjectLoadResult.listPricesLeftOut`). Absent when none.
    */
   listPricesLeftOut?: number;
+  /**
+   * Of the prices to insert, those that would go in at the amount of the
+   * target's standard price (`FrozenPerObjectLoadResult.pricesAtStandard`).
+   * Absent when none.
+   */
+  pricesAtStandard?: number;
   /** Fields of its records the target lacks or takes no value of: dropped from them. */
   fieldsDropped: number;
   /** Picklist values of its records the target refuses: cleared, or replaced as the rules declare. */
