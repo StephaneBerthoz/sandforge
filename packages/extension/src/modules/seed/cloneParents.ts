@@ -13,7 +13,9 @@
  * empty, and counted. A record outside the copy is asked of the target, as
  * Forge's runs of whole tables ask (`idsTheTargetLacks`): held under the same
  * id, the lookup goes as read and is counted as such; not held, it is settled
- * as the first; not told, it goes as read, for the target to answer.
+ * as the first; not told, it goes as read, for the target to answer. Not of an
+ * email: the target takes one with the task of another org, which nobody can
+ * then delete, so only a task it says it holds goes (`leftOutUnlessHeld`).
  */
 
 import {
@@ -23,6 +25,8 @@ import {
   type CloneUnwrittenParent,
 } from '@sandforge/shared';
 import { EMAIL_RELATION, TIED_TO } from '../../core/common/emailRelations.js';
+import { objectsNamedBy } from '../../core/common/keyPrefixes.js';
+import { leftOutUnlessHeld } from '../../core/common/lookupsTaken.js';
 import { EMAIL_MESSAGE, type SoqlQuery } from '../../core/common/platformRecords.js';
 import { isNeverCopiedWhenPicked } from '../forge/excludedObjects.js';
 import { idsTheTargetLacks } from '../forge/stages/TargetHolds.js';
@@ -50,7 +54,7 @@ export interface CloneParentsAsked {
   readonly writtenAs: (sourceId: string) => string | undefined;
   /** Per id, whether the target holds a record of it: shared with the users the copy asks about. */
   readonly holds: Map<string, boolean>;
-  /** A read of the target. */
+  /** A read of the target, the tasks and events it archived included. */
   readonly query: SoqlQuery;
   /** The target's describe of an object outside the copy. */
   readonly describeTarget: (objectApiName: string) => Promise<ParentDescribe>;
@@ -193,14 +197,27 @@ export class CloneParents {
           kept[at].push(name);
           continue;
         }
-        const object = referenceTo.length === 1 ? referenceTo[0] : await this.objectOf(id);
-        if (object === undefined || !referenceTo.includes(object)) kept[at].push(name);
-        else if (this.unread.has(object)) {
+        const object = await this.objectOf(id, referenceTo);
+        if (object === undefined || !referenceTo.includes(object)) {
+          if (leftOutUnlessHeld(objectApiName, name)) {
+            lost[at].push({
+              field: name,
+              objectApiName: object ?? referenceTo[0],
+              sourceId: id,
+              why: 'outside',
+            });
+          } else kept[at].push(name);
+        } else if (this.unread.has(object)) {
           lost[at].push({ field: name, objectApiName: object, sourceId: id, why: 'unread' });
         } else outside.push({ at, field: name, id, object });
       }
     }
-    const lacking = await this.lackingOf(outside);
+    const heldOnly = ({ field }: { field: string }): boolean =>
+      leftOutUnlessHeld(objectApiName, field);
+    const lacking = new Set([
+      ...(await this.lackingOf(outside.filter((lookup) => !heldOnly(lookup)))),
+      ...(await this.lackingOf(outside.filter(heldOnly), objectApiName)),
+    ]);
     for (const { at, field, id, object } of outside) {
       if (lacking.has(id)) {
         lost[at].push({ field, objectApiName: object, sourceId: id, why: 'outside' });
@@ -255,12 +272,20 @@ export class CloneParents {
     };
   }
 
-  /** Of the ids named outside the copy, those the target holds no record of. */
+  /**
+   * Of the ids named outside the copy, those the target holds no record of.
+   *
+   * @param unlessSaidHeld - The object the rows are of, when the lookups go
+   *   only once the target said it holds what they name: an id it did not
+   *   answer of is then among them.
+   */
   private async lackingOf(
     outside: ReadonlyArray<{ readonly id: string; readonly object: string }>,
+    unlessSaidHeld?: string,
   ): Promise<ReadonlySet<string>> {
     if (outside.length === 0) return new Set();
     return idsTheTargetLacks({
+      ...(unlessSaidHeld === undefined ? {} : { objectApiName: unlessSaidHeld }),
       lookups: [...new Set(outside.map(({ object }) => object))].map((object) => ({
         name: object,
         referenceTo: [object],
@@ -273,8 +298,14 @@ export class CloneParents {
     });
   }
 
-  /** The object of the source an id is of, by its first characters; none when the source would not say. */
-  private async objectOf(id: string): Promise<string | undefined> {
+  /**
+   * Of the objects a lookup names, the one an id is of, by its first
+   * characters: the source is asked which begin so where they are not those of
+   * a standard object, and none is told when it would not say.
+   */
+  private async objectOf(id: string, referenceTo: readonly string[]): Promise<string | undefined> {
+    const named = objectsNamedBy(id, referenceTo);
+    if (named.length < 2) return named[0];
     this.objectsByPrefix ??= this.asked.sourceObjects().then(
       (objects) =>
         new Map(objects.flatMap(({ name, keyPrefix }) => (keyPrefix ? [[keyPrefix, name]] : []))),

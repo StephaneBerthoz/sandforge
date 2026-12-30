@@ -1111,7 +1111,7 @@ describe('SeedCloneHandler — the second pass', () => {
   });
 
   describe('with the emails and their tasks', () => {
-    /** Fake ids: an account outside the clone, a case, three emails and their tasks. */
+    /** Fake ids: an account outside the clone, which the target holds, a case, three emails and their tasks. */
     const ACCOUNT = '001Fk00000AcCtAIAV';
     const CASE = '500Fk00000CaSeAIAV';
     const ON_THE_CASE = '02sFk00000OnCaAIAV';
@@ -1158,7 +1158,9 @@ describe('SeedCloneHandler — the second pass', () => {
               ? [{ Id: inTarget(OFFER), ActivityId: PLATFORM_TASK }]
               : / FROM Task WHERE Id IN /.test(soql)
                 ? [{ Id: PLATFORM_TASK, Subject: 'Email: The offer', WhatId: ACCOUNT }]
-                : [],
+                : / FROM Account WHERE Id IN /.test(soql)
+                  ? [{ Id: ACCOUNT }]
+                  : [],
         })),
         sobject: vi.fn((name: string) => ({
           update: (records: unknown[], options: unknown) => targetUpdate(name, records, options),

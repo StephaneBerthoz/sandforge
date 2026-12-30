@@ -110,6 +110,7 @@ import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 import type { PendingFkUpdate } from '../../modules/forge/stages/BatchWriter.js';
 import { idsTheTargetLacks } from '../../modules/forge/stages/TargetHolds.js';
 import { isNeverCopiedWhenPicked } from '../../modules/forge/excludedObjects.js';
+import { withArchivedActivities } from '../../modules/dataops/archivedActivities.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import {
   PRICEBOOK_OBJECT,
@@ -1828,6 +1829,8 @@ export class SeedCloneHandler implements DomainHandler {
        * a relation past the first was sent again beside the one it held.
        */
       const readTarget: SoqlQuery = (soql) => queryAll(targetConn, soql);
+      /** The same, the tasks and events the target archived included: it holds them. */
+      const heldInTarget: SoqlQuery = (soql) => queryAll(withArchivedActivities(targetConn), soql);
       const drafts = new CloneDraftStatuses(readTarget, (id) => globalIdMap.get(id));
       /** The currency each record goes in, and its amounts, when the target lacks the one read. */
       const currencies = new CloneCurrencies(
@@ -1850,7 +1853,7 @@ export class SeedCloneHandler implements DomainHandler {
         describes: describeMap,
         writtenAs: (sourceId) => globalIdMap.get(sourceId),
         holds: targetHolds,
-        query: readTarget,
+        query: heldInTarget,
         describeTarget: async (name) =>
           (await targetConn.describe(name)) as DescribeSObjectResultLike,
         sourceObjects: async () => (await sourceConn.describeGlobal()).sobjects,

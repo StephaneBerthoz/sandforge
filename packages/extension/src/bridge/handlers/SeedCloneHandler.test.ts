@@ -1058,7 +1058,7 @@ describe('SeedCloneHandler', () => {
     });
 
     describe("an email's task, which the platform fills in itself", () => {
-      /** Fake ids: an account outside the clone, a case, three emails and their tasks. */
+      /** Fake ids: an account outside the clone, which the target holds, a case, three emails and their tasks. */
       const ACCOUNT = '001Fk00000AcCtAIAV';
       const CASE = '500Fk00000CaSeAIAV';
       const NEW_CASE = '500Fk00000NeWcAIAV';
@@ -1089,7 +1089,9 @@ describe('SeedCloneHandler', () => {
               ? [{ Id: OFFER_WRITTEN, ActivityId: PLATFORM_TASK }]
               : / FROM Task WHERE Id IN /.test(soql)
                 ? [{ Id: PLATFORM_TASK, Subject: 'Email: Offer', WhatId: ACCOUNT }]
-                : [],
+                : / FROM Account WHERE Id IN /.test(soql)
+                  ? [{ Id: ACCOUNT }]
+                  : [],
         }));
         mockGetConn.mockResolvedValue({
           describe: vi.fn(async (name: string) => ({

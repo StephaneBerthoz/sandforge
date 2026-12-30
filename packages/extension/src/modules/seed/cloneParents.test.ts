@@ -14,6 +14,7 @@ const CONTACT = '003Fk00000DoEjOIAV';
 const TASK = '00TFk00000CaLlAIAV';
 const EMAIL = '02sFk00000MaIlAIAV';
 const PRODUCT = 'a0XFk00000PrOdAIAV';
+const CASE = '500Fk00000CaSeAIAV';
 
 const lookup = (name: string, referenceTo: string[], nillable = true) => ({
   name,
@@ -21,6 +22,9 @@ const lookup = (name: string, referenceTo: string[], nillable = true) => ({
   referenceTo,
   nillable,
 });
+
+/** A lookup at two custom objects among others, whose ids only the source can tell apart. */
+const ABOUT = lookup('About__c', ['Account', 'Site__c', 'Tour__c']);
 
 const DESCRIBES: Record<string, ParentDescribe> = {
   Account: {
@@ -33,7 +37,11 @@ const DESCRIBES: Record<string, ParentDescribe> = {
   Contact: { fields: [lookup('AccountId', ['Account']), lookup('OwnerId', ['Group', 'User'])] },
   Visit__c: { fields: [lookup('Site__c', ['Account']), lookup('Payer__c', ['Account'])] },
   EmailMessage: {
-    fields: [lookup('ActivityId', ['Task']), lookup('ParentId', ['Case'])],
+    fields: [
+      lookup('ActivityId', ['Task']),
+      lookup('ParentId', ['Case']),
+      lookup('RelatedToId', ['Account', 'Site__c', 'Visit__c']),
+    ],
   },
   Task: {
     fields: [lookup('WhatId', ['Account', 'Case']), lookup('WhoId', ['Contact', 'Lead'])],
@@ -240,10 +248,53 @@ describe('CloneParents', () => {
 
     const unlisted = await settle('Task', { Id: 't1', WhatId: PRODUCT });
     expect(unlisted.sent).toEqual({ WhatId: PRODUCT });
-    const silent = copy({ asked: { sourceObjects: async () => Promise.reject(new Error('no')) } });
-    expect((await silent.settle('Task', { Id: 't1', WhatId: ACCOUNT })).sent).toEqual({
-      WhatId: ACCOUNT,
+  });
+
+  it('writes an email without what the target would not say it holds: taken, nobody could delete it', async () => {
+    const sentAsRead = {
+      describes: new Map([['EmailMessage', DESCRIBES['EmailMessage']]]),
+      sourceObjects: async () => Promise.reject(new Error('no')),
+    };
+    const { settle, query } = copy({ asked: sentAsRead });
+    query.mockRejectedValue(new Error('QUERY_TIMEOUT'));
+
+    // The case is one the target checks: it goes as read, for it to answer.
+    const email = { ActivityId: TASK, ParentId: CASE, RelatedToId: PRODUCT };
+    const { sent, held, said } = await settle('EmailMessage', { Id: EMAIL, ...email });
+    expect(held).toBeUndefined();
+    expect(sent).toEqual({ ParentId: CASE });
+    expect(said).toEqual({
+      lookupsLeftEmpty: [
+        { field: 'RelatedToId', records: 1, why: 'notInTarget' },
+        { field: 'ActivityId', records: 1, why: 'notInTarget' },
+      ],
+      lookupsUnderSameId: [{ field: 'ParentId', records: 1 }],
     });
+  });
+
+  it('keeps on an email the task the target says it holds', async () => {
+    const { settle } = copy({
+      held: [TASK],
+      asked: { describes: new Map([['EmailMessage', DESCRIBES['EmailMessage']]]) },
+    });
+    const { sent } = await settle('EmailMessage', { Id: EMAIL, ActivityId: TASK });
+    expect(sent).toEqual({ ActivityId: TASK });
+  });
+
+  it('knows a standard object by the id alone, and asks the source once of the others', async () => {
+    const { settle, query, sourceObjects } = copy({
+      asked: { describes: new Map([['Visit__c', { fields: [ABOUT] }]]) },
+    });
+    await settle('Visit__c', { Id: 'v1', About__c: ACCOUNT });
+    expect(query).toHaveBeenCalledWith(`SELECT Id FROM Account WHERE Id IN ('${ACCOUNT}')`);
+    expect(sourceObjects).not.toHaveBeenCalled();
+
+    // Of an object the source does not name either, it goes as it was read.
+    for (const id of ['v2', 'v3']) {
+      const { sent } = await settle('Visit__c', { Id: id, About__c: PRODUCT });
+      expect(sent).toEqual({ About__c: PRODUCT });
+    }
+    expect(sourceObjects).toHaveBeenCalledTimes(1);
   });
 });
 

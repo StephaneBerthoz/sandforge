@@ -303,6 +303,57 @@ describe('SeedCloneHandler — the tasks of an email tied to its contacts', () =
     expect(result.status).toBe('success');
   });
 
+  it('writes without its task the email of a copy that leaves the tasks out, and says so', async () => {
+    // Sent with the source's, the target took it, and nobody could delete the
+    // email afterwards, nor its case.
+    const result = await clone(['EmailMessage', 'Contact', 'Case']);
+
+    expect(target.tables['EmailMessage']).toHaveLength(1);
+    expect(target.sent['EmailMessage'][0]).not.toHaveProperty('ActivityId');
+    expect(target.beyondDelete()).toEqual([]);
+    expect(
+      result.objectResults.find((o) => o.objectApiName === 'EmailMessage')?.lookupsLeftEmpty,
+    ).toEqual([{ field: 'ActivityId', records: 1, why: 'notInTarget' }]);
+    expect(result.status).toBe('success');
+  });
+
+  it('writes without its task the email whose task the target refused', async () => {
+    writer.insert.mockImplementation(async (name: string, records: Record<string, unknown>[]) =>
+      name === 'Task'
+        ? records.map(() => ({ id: '', success: false, errors: ['INVALID_OPERATION: no'] }))
+        : target.insert(name, records),
+    );
+
+    await clone(['EmailMessage', 'Contact', 'Case', 'Task']);
+
+    expect(target.tables['EmailMessage']).toHaveLength(1);
+    expect(target.beyondDelete()).toEqual([]);
+  });
+
+  it('writes without its task the email of a target that cannot be asked about it', async () => {
+    const query = target.query.bind(target);
+    vi.spyOn(target, 'query').mockImplementation((soql) => {
+      if (/ FROM Task WHERE Id IN /.test(soql)) throw new Error('QUERY_TIMEOUT');
+      return query(soql);
+    });
+
+    await clone(['EmailMessage', 'Contact', 'Case']);
+
+    expect(target.tables['EmailMessage']).toHaveLength(1);
+    expect(target.beyondDelete()).toEqual([]);
+  });
+
+  it('writes a task without the record it is about when the target does not hold it, where it was refused', async () => {
+    const result = await clone(['Task', 'Contact']);
+
+    expect(target.sent['Task'].map((task) => task['WhatId'] ?? null)).toEqual([null, null]);
+    expect(target.sent['Task'].every((task) => typeof task['WhoId'] === 'string')).toBe(true);
+    expect(tasksOf(result)).toMatchObject({
+      insertedCount: 2,
+      lookupsLeftEmpty: [{ field: 'WhatId', records: 2, why: 'notInTarget' }],
+    });
+  });
+
   it('says the email left without its task where its relations were refused', async () => {
     writer.insert.mockImplementation(async (name: string, records: Record<string, unknown>[]) =>
       name === 'EmailMessageRelation'
