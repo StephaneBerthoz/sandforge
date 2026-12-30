@@ -1,10 +1,15 @@
 /**
  * What the command line says of the values a frozen dataset kept without a
  * rule: the real addresses and numbers one frozen by an earlier version still
- * holds, or may hold in a file that could not be read, and those an extraction emptied instead. Fields and counts: no value.
+ * holds, or may hold in a file that could not be read, and those an extraction emptied instead,
+ * of these fields and of the others. Fields and counts: no value.
  */
 
-import type { FrozenContactPointsKept, FrozenValuesNotKept } from '@sandforge/shared';
+import {
+  personalFieldsFirst,
+  type FrozenContactPointsKept,
+  type FrozenValuesNotKept,
+} from '@sandforge/shared';
 
 const KIND_WORDS: Readonly<Record<FrozenContactPointsKept['kind'], string>> = {
   email: 'email address(es)',
@@ -43,5 +48,28 @@ export function valuesNotKeptLines(emptied: readonly FrozenValuesNotKept[] | und
       emptied.map(({ field, values }) => `${field} (${values})`).join(', ') +
       '. To keep the values of such a field as they are, give it a rule {"generator": "keep", ' +
       '"approved": true} in the rules file, then extract again',
+  ];
+}
+
+/** How many fields emptied without a rule are named: an empty rules file empties them all. */
+const FIELDS_NAMED = 12;
+
+/** Of an extraction: the fields it emptied for want of a rule, those that matter first, and the way out. */
+export function clearedWithoutARuleLines(
+  cleared: readonly FrozenValuesNotKept[] | undefined,
+): string[] {
+  if (cleared === undefined || cleared.length === 0) return [];
+  const values = new Map(cleared.map((each) => [each.field, each.values]));
+  const fields = personalFieldsFirst([...values.keys()]);
+  const named = fields.slice(0, FIELDS_NAMED).map((field) => `${field} (${values.get(field)})`);
+  const more = fields.length - named.length;
+  return [
+    'emptied, the rules file having no rule for them: ' +
+      named.join(', ') +
+      (more > 0
+        ? ` and ${more} more field(s), which the manifest names (coverage.clearedWithoutARule)`
+        : '') +
+      '. To have one in the dataset, give it a rule that pseudonymizes it (rules --draft ' +
+      'proposes one for each), then extract again',
   ];
 }

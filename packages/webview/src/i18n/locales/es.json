@@ -10161,6 +10161,9 @@
       "peoplePast": "Sus registros apuntan a más personas que las {{most}} cuyo nombre lee una extracción: {{objects}}. Un texto del dataset aún puede contener el nombre de las demás. Extraiga a la vez menos registros de aquellos a los que están vinculadas para que se busquen en los textos.",
       "requiredLeftEmpty": "Obligatorios en el origen y dejados vacíos por las reglas, en algunos registros o en todos: {{fields}}. Si el destino también lo exige, una carga da a una lista de selección el valor declarado para ella o, si no lo hay, el primero de la lista del destino, y lo dice; para cualquier otro campo pide un valor. Para elegir, dé a cada uno una regla que lo seudonimice en lugar de vaciarlo y extraiga de nuevo, o declare su valor en requiredFieldDefaults de la configuración.",
       "valuesNotKept": "Vaciados — valores que el origen no incluye en la lista de selección, o una dirección o un número de teléfono: {{fields}}. Para conservar tal cual los valores de un campo así, dele una regla keep aprobada en el archivo de reglas y extraiga de nuevo.",
+      "clearedWithoutARule": "Vaciados — campos para los que el archivo de reglas no tiene ninguna regla, con el número de valores de cada uno: {{fields}}. Para tener uno en el dataset, dele una regla que lo seudonimice y extraiga de nuevo.",
+      "clearedMore_one": "{{fields}} y {{formatted}} campo más, que el manifiesto nombra",
+      "clearedMore_other": "{{fields}} y {{formatted}} campos más, que el manifiesto nombra",
       "archivedLeftOut": "Excluidos — tareas y eventos que el origen archivó: {{objects}}. Para incluirlos, ponga archivedActivities en true en la configuración avanzada y extraiga de nuevo.",
       "archivedTaken": "Incluidos con los demás — tareas y eventos que el origen archivó: {{objects}}",
       "archivedUncounted": "no contados por el origen"

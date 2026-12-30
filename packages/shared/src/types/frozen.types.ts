@@ -545,6 +545,12 @@ export interface FrozenManifestCoverage extends FrozenGraphCoverage {
    */
   valuesNotKept?: FrozenValuesNotKept[];
   /**
+   * The fields, as `Object.Field`, the rules file has no rule for and the
+   * dataset holds empty for it, with how many values each held. Absent when
+   * none is, and from manifests written before it was recorded.
+   */
+  clearedWithoutARule?: FrozenValuesNotKept[];
+  /**
    * The fields, as `Object.Field`, a draft of the rules proposed keeping and
    * no one approved, which records held a value in: cleared. Absent when none
    * is.

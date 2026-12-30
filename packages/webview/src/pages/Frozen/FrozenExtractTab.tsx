@@ -943,6 +943,7 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
                 rowsOfDrafts={extractMutation.data.manifest.coverage?.rowsOfDrafts}
                 requiredLeftEmpty={extractMutation.data.manifest.coverage?.requiredLeftEmpty}
                 valuesNotKept={extractMutation.data.manifest.coverage?.valuesNotKept}
+                clearedWithoutARule={extractMutation.data.manifest.coverage?.clearedWithoutARule}
                 hiddenNames={extractMutation.data.manifest.coverage?.hiddenNames}
                 peopleNotRead={extractMutation.data.manifest.coverage?.peopleNotRead}
                 archivedActivities={extractMutation.data.manifest.coverage?.archivedActivities}

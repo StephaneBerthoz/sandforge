@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  clearedWithoutARuleLines,
   contactPointsKeptLines,
   contactPointsUnreadLines,
   valuesNotKeptLines,
@@ -57,5 +58,34 @@ describe('valuesNotKeptLines', () => {
   it('says nothing when no value was emptied', () => {
     expect(valuesNotKeptLines([])).toEqual([]);
     expect(valuesNotKeptLines(undefined)).toEqual([]);
+  });
+});
+
+describe('clearedWithoutARuleLines', () => {
+  it('names each field with how many values, the ones that matter first, and the way to have one', () => {
+    const [line, ...others] = clearedWithoutARuleLines([
+      { field: 'Case.Reason', values: 3 },
+      { field: 'EmailMessage.ValidatedFromAddress', values: 5 },
+    ]);
+
+    expect(others).toEqual([]);
+    expect(line).toContain('EmailMessage.ValidatedFromAddress (5), Case.Reason (3)');
+    expect(line).toContain('give it a rule that pseudonymizes it');
+  });
+
+  it('counts the others past twelve, the manifest naming them all', () => {
+    const [line] = clearedWithoutARuleLines(
+      Array.from({ length: 30 }, (_, at) => ({ field: `Case.F${at}__c`, values: 1 })),
+    );
+    expect(line).toContain(
+      'Case.F11__c (1) and 18 more field(s), which the manifest names ' +
+        '(coverage.clearedWithoutARule)',
+    );
+    expect(line).not.toContain('Case.F12__c');
+  });
+
+  it('says nothing when the rules file has one for every field emptied', () => {
+    expect(clearedWithoutARuleLines([])).toEqual([]);
+    expect(clearedWithoutARuleLines(undefined)).toEqual([]);
   });
 });

@@ -122,6 +122,7 @@ import {
 import { apiRequestsLine } from './clone/apiRequests.js';
 import { elapsedSince } from './elapsedSince.js';
 import {
+  clearedWithoutARuleLines,
   contactPointsKeptLines,
   contactPointsUnreadLines,
   valuesNotKeptLines,
@@ -2169,6 +2170,7 @@ export function messageLines(
           requiredLeftEmpty?: string[];
           keptWithoutARule?: string[];
           valuesNotKept?: FrozenValuesNotKept[];
+          clearedWithoutARule?: FrozenValuesNotKept[];
           proposedKeepsCleared?: string[];
           encryptedNotKept?: string[];
           encryptedUnread?: string;
@@ -2238,6 +2240,7 @@ export function messageLines(
             ]
           : []),
         ...valuesNotKeptLines(m.coverage?.valuesNotKept),
+        ...clearedWithoutARuleLines(m.coverage?.clearedWithoutARule),
         // Proposed by a draft, kept by no one yet: the dataset holds them empty.
         ...((m.coverage?.proposedKeepsCleared ?? []).length > 0
           ? [

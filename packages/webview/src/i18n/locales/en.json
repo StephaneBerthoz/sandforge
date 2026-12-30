@@ -10161,6 +10161,9 @@
       "peoplePast": "Its records point at more people than the {{most}} an extraction reads the names of: {{objects}}. A text of the dataset may still say the others. Extract fewer of the records they are tied to at a time to have them looked for in the texts.",
       "requiredLeftEmpty": "Required by the source and left empty by the rules, on some records or on all: {{fields}}. Where the target requires it too, a load gives a picklist the value declared for it, else the first of the target's list, and says so; for any other field it asks a value. To choose, give each a rule that pseudonymizes it rather than clearing it and extract again, or declare its value in requiredFieldDefaults of the configuration.",
       "valuesNotKept": "Emptied — values the source does not list for the picklist, or an address or a phone number: {{fields}}. To keep the values of such a field as they are, give it an approved keep rule in the rules file, then extract again.",
+      "clearedWithoutARule": "Emptied — fields the rules file has no rule for, with how many values each: {{fields}}. To have one in the dataset, give it a rule that pseudonymizes it, then extract again.",
+      "clearedMore_one": "{{fields}} and {{formatted}} other field, which the manifest names",
+      "clearedMore_other": "{{fields}} and {{formatted}} other fields, which the manifest names",
       "archivedLeftOut": "Left out — tasks and events the source archived: {{objects}}. To take them, set archivedActivities to true in the advanced configuration, then extract again.",
       "archivedTaken": "Taken with the others — tasks and events the source archived: {{objects}}",
       "archivedUncounted": "not counted by the source"

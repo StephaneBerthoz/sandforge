@@ -14,6 +14,9 @@ import { formatNumber } from '../../utils/formatters';
 import { isOfACalendar } from './calendarLeftOut';
 import { fieldsCounted } from './fieldsCounted';
 
+/** How many of the fields emptied for want of a rule are named: the manifest gives those that matter first. */
+const CLEARED_NAMED = 12;
+
 /** Props for {@link FrozenCoverageNotes}. */
 export interface FrozenCoverageNotesProps {
   /** How far discovery reached. */
@@ -34,6 +37,8 @@ export interface FrozenCoverageNotesProps {
   requiredLeftEmpty?: readonly string[];
   /** Per field kept without a rule, the values emptied: no word of the schema, or a contact point. */
   valuesNotKept?: readonly FrozenValuesNotKept[];
+  /** Per field the rules file has no rule for, the values the dataset holds empty for it. */
+  clearedWithoutARule?: readonly FrozenValuesNotKept[];
   /** First and last names of people, as `Object.Field`, the source's user does not see. */
   hiddenNames?: readonly string[];
   /** People and companies its records point at whose name it did not read, by object. */
@@ -62,6 +67,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
   rowsOfDrafts = [],
   requiredLeftEmpty = [],
   valuesNotKept = [],
+  clearedWithoutARule = [],
   hiddenNames = [],
   peopleNotRead = [],
   archivedActivities = [],
@@ -79,6 +85,16 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
   const past = peopleNotRead.filter((each) => each.past !== undefined);
   const archivedLeftOut = archived(false);
   const archivedTaken = archived(true);
+  const clearedNamed = clearedWithoutARule.slice(0, CLEARED_NAMED);
+  const clearedMore = clearedWithoutARule.length - clearedNamed.length;
+  const clearedFields =
+    clearedMore > 0
+      ? t('frozen.coverage.clearedMore', {
+          count: clearedMore,
+          formatted: formatNumber(clearedMore),
+          fields: fieldsCounted(clearedNamed),
+        })
+      : fieldsCounted(clearedNamed);
   if (
     !truncated &&
     !rootsNotRead &&
@@ -89,6 +105,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
     rowsOfDrafts.length === 0 &&
     requiredLeftEmpty.length === 0 &&
     valuesNotKept.length === 0 &&
+    clearedWithoutARule.length === 0 &&
     hiddenNames.length === 0 &&
     peopleNotRead.length === 0 &&
     archivedLeftOut === '' &&
@@ -195,6 +212,12 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
       {valuesNotKept.length > 0 && (
         <li className="text-[11px] text-status-warning">
           {t('frozen.coverage.valuesNotKept', { fields: fieldsCounted(valuesNotKept) })}
+        </li>
+      )}
+      {/* An empty rules file empties every field: the first are named, the others counted. */}
+      {clearedWithoutARule.length > 0 && (
+        <li className="text-[11px] text-status-warning" data-testid={`${testId}-cleared`}>
+          {t('frozen.coverage.clearedWithoutARule', { fields: clearedFields })}
         </li>
       )}
       {notGiven.length > 0 && (

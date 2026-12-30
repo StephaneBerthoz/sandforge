@@ -251,6 +251,7 @@ import { orgCurrencyOf } from '../../core/common/recordCurrencies.js';
 import { queryAll, type PagedReads } from '../../core/common/soqlQueryHelper.js';
 import { throttle } from '../../core/common/throttle.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
+import { clearedCoverage } from '../../modules/frozendataset/clearedWithoutARule.js';
 import { controlRefusalOf } from '../../modules/frozendataset/controlRefusal.js';
 import { peopleOfADataset } from '../../modules/frozendataset/datasetPeople.js';
 import { loadWriters, type LoadWriters } from '../../modules/frozendataset/loadWriters.js';
@@ -3484,7 +3485,10 @@ export class FrozenDatasetHandler implements DomainHandler {
               frozen,
               report,
               requiredLeftEmpty: requiredFieldsLeftEmpty(extracted, effective, schema),
-              keptUnruled: unruledCoverage(extracted, effective),
+              keptUnruled: {
+                ...unruledCoverage(extracted, effective),
+                ...clearedCoverage(extracted, frozen, effective, schema),
+              },
               proposedCleared: proposedKeepsHeld(extracted, effective),
             };
           },
@@ -3568,7 +3572,8 @@ export class FrozenDatasetHandler implements DomainHandler {
           // rather than at the load that would ask for it.
           ...(requiredLeftEmpty.length > 0 ? { requiredLeftEmpty } : {}),
           // What went in clear text with no rule saying so, the platform's own
-          // words, and what those fields held that is no such word: emptied.
+          // words, what those fields held that is no such word, emptied, and
+          // the fields emptied for want of a rule.
           ...keptUnruled,
           // What a draft proposed keeping that no one approved: cleared, said
           // rather than left for the dataset's empty amounts to tell.

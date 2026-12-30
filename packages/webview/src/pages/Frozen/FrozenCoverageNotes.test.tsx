@@ -301,4 +301,34 @@ describe('FrozenCoverageNotes', () => {
     rerender(<FrozenCoverageNotes valuesNotKept={[]} testId="coverage" />);
     expect(container.textContent).toBe('');
   });
+
+  it('names the fields it emptied for want of a rule, as the manifest orders them, and counts those past twelve', () => {
+    const { rerender } = render(
+      <FrozenCoverageNotes
+        clearedWithoutARule={[
+          { field: 'EmailMessage.ValidatedFromAddress', values: 5 },
+          { field: 'Case.Reason', values: 3 },
+        ]}
+        testId="coverage"
+      />,
+    );
+    expect(screen.getByTestId('coverage-cleared').textContent).toBe(
+      'Emptied — fields the rules file has no rule for, with how many values each: ' +
+        'EmailMessage.ValidatedFromAddress (5), Case.Reason (3). To have one in the dataset, ' +
+        'give it a rule that pseudonymizes it, then extract again.',
+    );
+
+    rerender(
+      <FrozenCoverageNotes
+        clearedWithoutARule={Array.from({ length: 14 }, (_, at) => ({
+          field: `Case.F${at}__c`,
+          values: 1,
+        }))}
+        testId="coverage"
+      />,
+    );
+    expect(screen.getByTestId('coverage-cleared').textContent).toContain(
+      'Case.F11__c (1) and 2 other fields, which the manifest names',
+    );
+  });
 });

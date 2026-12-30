@@ -4114,6 +4114,8 @@ describe('FrozenDatasetHandler', () => {
         valuesNotKept: [],
         // None read masked, and said so: a load asks about a manifest without it.
         encryptedNotKept: [],
+        // No rule says what to put there: emptied, and how many times.
+        clearedWithoutARule: [{ field: 'OpportunityLineItem.Quantity', values: 1 }],
       });
     });
 

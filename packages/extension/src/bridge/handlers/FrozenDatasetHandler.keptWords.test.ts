@@ -235,6 +235,10 @@ describe('the values a Frozen dataset keeps without a rule', () => {
     expect(manifest.coverage).toMatchObject({
       keptWithoutARule: ['Case.Origin', 'EmailMessage.Status'],
       valuesNotKept: [{ field: 'Case.Level__c', values: 1 }],
+      // The rules file has none for it: the field is named, as its values are gone.
+      clearedWithoutARule: expect.arrayContaining([
+        { field: 'EmailMessage.ValidatedFromAddress', values: 2 },
+      ]),
     });
   });
 
