@@ -194,6 +194,14 @@ export const NodeDetail: React.FC = () => {
         missing="address"
         testId="node-email-relations-without-address"
       />
+      {(selectedNode.namingUsers ?? 0) > 0 && (
+        <div className="flex flex-col gap-0.5 text-xs" data-testid="node-naming-users">
+          <span className="text-text-secondary">{t('autopilot.control.namingUsers')}</span>
+          <span className="font-medium text-text-primary">
+            {(selectedNode.namingUsers ?? 0).toLocaleString(uiLocale())}
+          </span>
+        </div>
+      )}
 
       {/* Sent again for a lock: those the lock still held are among the
           refusals below, which say how many times they went. */}

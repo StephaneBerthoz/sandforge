@@ -992,7 +992,7 @@ describe('ControlPanel node detail — what the node came to', () => {
     await openSelectedObject();
 
     expect(screen.getByTestId('node-left-to-the-platform').textContent).toBe(
-      'Left out: copies of events in invitees’ calendars, which Salesforce makes again, and series, whose occurrences are written one by one2',
+      'Left out: copies of events in invitees’ calendars, as Autopilot invites no user in the target, and series, whose occurrences are written one by one2',
     );
   });
 
@@ -1027,6 +1027,18 @@ describe('ControlPanel node detail — what the node came to', () => {
       'Email relations not written, their email in the target not holding their address, and Salesforce taking no new one on an email already saved: 1. ' +
         "The address was left out of the run or of the dataset, the run's user may not read or write it, or the target held those emails before. " +
         'Put that right, delete those emails from the target, then run again.',
+    );
+  });
+
+  it('says the relations of an event to users, which no run of Autopilot writes', async () => {
+    mockStoreState.selectedNode = () =>
+      settledOrder({ objectApiName: 'EventRelation', namingUsers: 2 });
+    render(<ControlPanel />);
+    await openSelectedObject();
+
+    expect(screen.queryByTestId('node-left-to-the-platform')).toBeNull();
+    expect(screen.getByTestId('node-naming-users').textContent).toBe(
+      'Not written: each names a user, and Autopilot copies none2',
     );
   });
 

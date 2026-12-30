@@ -339,6 +339,12 @@ export class CalendarTarget {
   private take(objectApiName: string, row: CalendarRow): InsertedRow {
     const refused = (why: string): InsertedRow => ({ id: '', success: false, errors: [why] });
     if (objectApiName === 'EventRelation') {
+      const missing = ['EventId', 'RelationId'].filter((name) => (row[name] ?? '') === '');
+      if (missing.length > 0) {
+        return refused(
+          `REQUIRED_FIELD_MISSING: Required fields are missing: [${missing.join(', ')}]`,
+        );
+      }
       const event = this.tables['Event'].find((each) => each['Id'] === row['EventId']);
       if (!event || event['IsChild'] === true) {
         return refused('INVALID_CROSS_REFERENCE_KEY: invalid cross reference id');

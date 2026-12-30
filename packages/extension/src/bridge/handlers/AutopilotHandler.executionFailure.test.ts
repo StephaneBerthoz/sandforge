@@ -4,6 +4,7 @@ import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import type { BaseMessage } from '@sandforge/shared';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { EMAIL_RELATION_UNTIED, emailRelationUntied } from '../../core/common/emailRelations.js';
+import { A_USER } from '../../core/common/platformRecords.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -690,6 +691,7 @@ describe('AutopilotHandler — what each node came to', () => {
             { objectApiName: 'Account', why: { rows: tracked, through: 'FeedItemId' }, count: 1 },
             { objectApiName: 'Account', why: EMAIL_RELATION_UNTIED, count: 2 },
             { objectApiName: 'Account', why: emailRelationUntied('address'), count: 3 },
+            { objectApiName: 'Account', why: { rows: A_USER, through: 'RelationId' }, count: 5 },
           ],
         },
       },
@@ -705,6 +707,8 @@ describe('AutopilotHandler — what each node came to', () => {
       leftToThePlatform: 6,
       emailRelationsUntied: 2,
       emailRelationsWithoutAddress: 3,
+      // Nor those naming a user, whom nothing writes.
+      namingUsers: 5,
     });
   });
 });

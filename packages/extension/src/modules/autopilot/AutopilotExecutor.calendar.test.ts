@@ -41,7 +41,7 @@ const EDGES = [
   edge('Contact', 'Event', 'WhoId'),
   edge('Account', 'Task', 'WhatId'),
   edge('Event', 'EventRelation', 'EventId', true),
-  edge('Contact', 'EventRelation', 'RelationId'),
+  edge('Contact', 'EventRelation', 'RelationId', true),
 ];
 
 function planOf(objects: string[]): ExecutionPlan {
@@ -114,7 +114,7 @@ async function copy(rows: Record<string, CalendarRow[]>) {
     (result.objectOutcomes?.[name]?.leftToThePlatform ?? []).map((left) =>
       leftToThePlatformNote(left.count, left.why),
     );
-  return { target, saidOf };
+  return { target, saidOf, result };
 }
 
 describe('AutopilotExecutor — a calendar', () => {
@@ -123,7 +123,24 @@ describe('AutopilotExecutor — a calendar', () => {
 
     expect(target.sent['Event']).toHaveLength(1);
     expect(target.called('Event', 'Visit')).toHaveLength(1);
-    expect(saidOf('Event')).toEqual([expect.stringMatching(/^2 .*invitee/)]);
+    // Nobody is invited there: no copy is made, and the run does not say one is.
+    expect(target.copies()).toEqual([]);
+    expect(saidOf('Event')).toEqual([
+      "2 copies in invitees' calendars left out, and the run invites no user in the target: it " +
+        'copies none. Invite them there, or clone the events with --owners same',
+    ]);
+  });
+
+  it('leaves out the relation of an event to each user it invites, which it copies none of, and says so', async () => {
+    const { target, saidOf, result } = await copy(anEventThatInvites());
+
+    // The other contact's alone: sent without the user it names, a relation is refused.
+    expect(target.sent['EventRelation']).toHaveLength(1);
+    expect(target.tables['EventRelation']).toHaveLength(1);
+    expect(result.objectOutcomes?.['EventRelation']).toMatchObject({ written: 1, failed: 0 });
+    expect(saidOf('EventRelation')).toEqual([
+      '2 left out: RelationId names a user, and the run copies none',
+    ]);
   });
 
   it('copies each occurrence of a series once, and no series', async () => {

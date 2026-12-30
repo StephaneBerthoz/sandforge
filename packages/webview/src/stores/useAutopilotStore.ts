@@ -39,6 +39,7 @@ export type NodeOutcome = Partial<
     | 'leftToThePlatform'
     | 'emailRelationsUntied'
     | 'emailRelationsWithoutAddress'
+    | 'namingUsers'
     | 'currenciesReplaced'
     | 'pricesSettled'
     | 'listPricesLeftOut'
@@ -510,6 +511,7 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
       if (outcome.emailRelationsWithoutAddress !== undefined) {
         carried.emailRelationsWithoutAddress = outcome.emailRelationsWithoutAddress;
       }
+      if (outcome.namingUsers !== undefined) carried.namingUsers = outcome.namingUsers;
       if (outcome.currenciesReplaced !== undefined) {
         carried.currenciesReplaced = outcome.currenciesReplaced;
       }

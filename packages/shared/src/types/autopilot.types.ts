@@ -108,6 +108,12 @@ export interface AutopilotNode {
    */
   emailRelationsWithoutAddress?: number;
   /**
+   * Records not written, each naming a user in a lookup it may not leave
+   * empty, as an event's relation to a user it invites does: Autopilot copies
+   * no user. Beside `leftToThePlatform`, which does not count them.
+   */
+  namingUsers?: number;
+  /**
    * The records written in another currency than they were read in — the
    * target does not hold theirs active, or their parent went in another —
    * and what became of their amounts.

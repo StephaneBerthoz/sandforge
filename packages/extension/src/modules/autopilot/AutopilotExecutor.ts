@@ -96,6 +96,8 @@ import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { lookupsAtObjectsLeftOut } from '../forge/excludedObjects.js';
 import { ShortOfRows } from '../forge/stages/ShortOfRows.js';
+import { namesAUser } from '../forge/stages/usersInLookups.js';
+import { EVENT_RELATION } from '../../core/common/calendarRows.js';
 import type { DescribedLookup } from '../../core/metadata/describedLookups.js';
 import {
   RecordTypeMapper,
@@ -115,6 +117,7 @@ import {
 import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
+  A_USER,
   ACTIVITY_OF_RELATION,
   CONTACT,
   EMAIL_MESSAGE,
@@ -136,10 +139,10 @@ import {
   personContactsOfAccounts,
   statusCategories,
   waitsForItsTask,
+  writtenBy,
   type RowsLeftOut,
   type SoqlQuery,
   type StatusCategories,
-  writtenBy,
 } from '../../core/common/platformRecords.js';
 import { isHeldByAKey, recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
 import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
@@ -2985,7 +2988,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    *
    * Autopilot reads whole tables. Sent, a tracked change is refused, "Cannot
    * directly insert FeedItem with type TrackedChange", and a comment on it
-   * goes without the feed item it answers, which it may not leave empty.
+   * goes without the feed item it answers, which it may not leave empty. Nor
+   * does one that names a user there: Autopilot copies none and looks for none
+   * in the target, and the relation of an event to a user it invites went
+   * without the user, for the target to refuse.
    */
   private leaveToThePlatform(
     objectApiName: string,
@@ -3001,7 +3007,17 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         )
         .map((edge) => edge.fieldApiName),
     );
-    return this.leftToThePlatform.keep(objectApiName, records, [...required]);
+    // An owner is the target's to give; an event's relation says whom it is
+    // to, whatever a describe says of the field.
+    required.delete('OwnerId');
+    if (objectApiName === EVENT_RELATION) required.add(TIED_TO);
+    return this.leftToThePlatform.keep(objectApiName, records, [...required]).filter((record) => {
+      const through = [...required].find((field) => namesAUser(record[field]));
+      if (through === undefined) return true;
+      const why = { rows: A_USER, through };
+      this.leftToThePlatform.leaveOutAs(objectApiName, String(record['Id']), why);
+      return false;
+    });
   }
 
   /**

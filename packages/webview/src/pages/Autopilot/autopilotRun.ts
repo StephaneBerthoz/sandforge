@@ -190,6 +190,7 @@ export function applyNodeProgress(msg: AutopilotNodeProgress): void {
     leftToThePlatform: msg.payload.leftToThePlatform,
     emailRelationsUntied: msg.payload.emailRelationsUntied,
     emailRelationsWithoutAddress: msg.payload.emailRelationsWithoutAddress,
+    namingUsers: msg.payload.namingUsers,
     currenciesReplaced: msg.payload.currenciesReplaced,
     pricesSettled: msg.payload.pricesSettled,
     listPricesLeftOut: msg.payload.listPricesLeftOut,

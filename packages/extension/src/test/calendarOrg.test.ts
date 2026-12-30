@@ -48,6 +48,24 @@ describe('a target that takes a calendar as Salesforce does', () => {
     expect(answer.success).toBe(false);
   });
 
+  it('refuses a relation that names no event, or nobody', () => {
+    const target = new CalendarTarget();
+    const [event] = target.insert('Event', [{ Subject: 'Visit' }]);
+
+    const answers = target.insert('EventRelation', [
+      { EventId: event.id, IsInvitee: true },
+      { RelationId: CALENDAR.ada },
+      { EventId: event.id, RelationId: null },
+    ]);
+
+    expect(answers.map(({ errors }) => errors)).toEqual([
+      ['REQUIRED_FIELD_MISSING: Required fields are missing: [RelationId]'],
+      ['REQUIRED_FIELD_MISSING: Required fields are missing: [EventId]'],
+      ['REQUIRED_FIELD_MISSING: Required fields are missing: [RelationId]'],
+    ]);
+    expect(target.tables['EventRelation']).toEqual([]);
+  });
+
   it('makes every occurrence of a series it is sent, and a whole series from each pattern', () => {
     const source = everySeries();
     const target = new CalendarTarget();

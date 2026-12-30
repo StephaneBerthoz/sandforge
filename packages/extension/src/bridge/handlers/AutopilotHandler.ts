@@ -44,6 +44,7 @@ import {
   autopilotSkipNodePayloadSchema,
 } from '../validatePayload.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { A_USER } from '../../core/common/platformRecords.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import type {
   AutopilotOrchestrator,
@@ -2140,10 +2141,17 @@ export class AutopilotHandler implements DomainHandler {
           const lookups = result.lookups?.[name];
           // Read and never sent: the platform writes them itself, or they
           // hang from one it does. Neither written nor failed, so said apart.
-          const leftOut = outcome?.leftToThePlatform ?? [];
+          const leftOut = (outcome?.leftToThePlatform ?? []).filter(
+            ({ why }) => why.rows.noun !== A_USER.noun,
+          );
+          // But for a record that names a user, whom nothing writes.
+          const namingUsers = (outcome?.leftToThePlatform ?? []).reduce(
+            (sum, { count, why }) => (why.rows.noun === A_USER.noun ? sum + count : sum),
+            0,
+          );
           const countOf = (kind: (untied?: EmailRelationMissing) => boolean): number =>
             leftOut.reduce((sum, { count, why }) => sum + (kind(why.untied) ? count : 0), 0);
-          // But for a relation of an address its email does not hold, which nothing writes.
+          // Nor a relation of an address its email does not hold, which nothing writes.
           const emailRelationsWithoutAddress = countOf((untied) => untied === 'address');
           const leftToThePlatform = countOf((untied) => untied !== 'address');
           const emailRelationsUntied = countOf((untied) => !!untied && untied !== 'address');
@@ -2158,6 +2166,7 @@ export class AutopilotHandler implements DomainHandler {
                   ...(leftToThePlatform > 0 ? { leftToThePlatform } : {}),
                   ...(emailRelationsUntied > 0 ? { emailRelationsUntied } : {}),
                   ...(emailRelationsWithoutAddress > 0 ? { emailRelationsWithoutAddress } : {}),
+                  ...(namingUsers > 0 ? { namingUsers } : {}),
                   // Said in the node's detail, as Forge's results say them.
                   ...(outcome.currenciesReplaced
                     ? { currenciesReplaced: outcome.currenciesReplaced }

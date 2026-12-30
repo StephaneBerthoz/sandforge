@@ -274,6 +274,8 @@ export interface AutopilotNodeProgress extends BaseMessage {
     emailRelationsUntied?: number;
     /** Beside those, the relations of emails not written: the email in the target does not hold their address. */
     emailRelationsWithoutAddress?: number;
+    /** Beside those, the records not written for the user each names, whom Autopilot does not copy. */
+    namingUsers?: number;
     /** Records a stopped run never sent, or those of an object skipped. */
     notSent?: number;
     /** Records written in another currency than they were read in, and their amounts. */

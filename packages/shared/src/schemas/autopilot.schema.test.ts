@@ -290,11 +290,13 @@ describe('autopilotNodeSchema', () => {
       leftToThePlatform: 4,
       emailRelationsUntied: 2,
       emailRelationsWithoutAddress: 1,
+      namingUsers: 3,
     };
     expect(autopilotNodeSchema.parse(node)).toMatchObject({
       leftToThePlatform: 4,
       emailRelationsUntied: 2,
       emailRelationsWithoutAddress: 1,
+      namingUsers: 3,
     });
     expect(() =>
       autopilotNodeSchema.parse({ ...createValidAutopilotNode(), leftToThePlatform: -1 }),
