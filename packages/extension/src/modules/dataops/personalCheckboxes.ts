@@ -65,6 +65,9 @@ export function choicesLeftLine(fields: readonly string[]): string[] {
   ];
 }
 
+/** Someone's name, which a checkbox is read beside where its object holds one. */
+const A_NAME: CheckboxCandidate = { name: 'LastName', type: 'string' };
+
 /** Built once: its patterns are the same for every object. */
 let ownDetector: PIIDetector | undefined;
 
@@ -73,7 +76,8 @@ let ownDetector: PIIDetector | undefined;
  * the describe, each with whether it says what the person chose.
  *
  * @param objectApiName - The object.
- * @param fields - Its described fields; those of another type are passed over.
+ * @param fields - Its described fields: those of another type are read for
+ *   what they say of the checkboxes, and none is returned.
  * @param classified - The fields the org classifies as personal, by API name in
  *   lower case; none when it was not read.
  * @param detector - The detector the session runs; one of its own by default.
@@ -89,10 +93,12 @@ export function personalCheckboxesOf<F extends CheckboxCandidate>(
 ): PersonalCheckbox<F>[] {
   const checkboxes = fields.filter(isCheckbox);
   if (checkboxes.length === 0) return [];
+  // With the fields beside them: "Behinderung" is someone's beside their name,
+  // and what holds up a building site elsewhere.
   const detected = (labelOf: (field: F) => string): PIIField[] =>
     detector.detectPII(
       objectApiName,
-      checkboxes.map((f) => ({ apiName: f.name, label: labelOf(f), type: f.type })),
+      fields.map((f) => ({ apiName: f.name, label: labelOf(f), type: f.type })),
     ).piiFields;
   const byApiName = new Set(detected((f) => f.name).map((d) => d.fieldApiName));
   const named = new Map(
@@ -125,9 +131,15 @@ export function personalCheckboxesOf<F extends CheckboxCandidate>(
  * What the detector says of a checkbox the mode `everything` unticks by its
  * describe alone, or `undefined` for any other field: an opt-out, a mere
  * check, one the org's classification alone names.
+ *
+ * @param field - The field.
+ * @param besideSomeone - Whether its object holds someone's name.
  */
-export function untickedCheckbox(field: CheckboxCandidate): PIIField | undefined {
+export function untickedCheckbox(
+  field: CheckboxCandidate,
+  besideSomeone: boolean,
+): PIIField | undefined {
   if (!isCheckbox(field)) return undefined;
-  const [checkbox] = personalCheckboxesOf('unknown', [field]);
+  const [checkbox] = personalCheckboxesOf('unknown', besideSomeone ? [field, A_NAME] : [field]);
   return checkbox?.optOut === false ? checkbox.detection : undefined;
 }

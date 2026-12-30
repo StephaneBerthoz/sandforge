@@ -92,6 +92,18 @@ describe('personalCheckboxesOf', () => {
     ).toEqual([bare[0]]);
     expect(personalCheckboxesOf('Contact', [{ name: 'Name', type: 'string' }])).toEqual([]);
   });
+
+  it('reads a word that means something else as often beside someone’s name alone', () => {
+    const beside = (...fields: Array<{ name: string; type: string }>): string[] =>
+      personalCheckboxesOf('Object__c', [box('Behinderung__c'), ...fields]).map(
+        (c) => c.field.name,
+      );
+    expect(beside()).toEqual([]);
+    expect(beside({ name: 'Baustelle__c', type: 'string' })).toEqual([]);
+    expect(beside({ name: 'Nachname__c', type: 'string' })).toEqual(['Behinderung__c']);
+    expect(untickedCheckbox(box('Behinderung__c'), false)).toBeUndefined();
+    expect(untickedCheckbox(box('Behinderung__c'), true)?.classification).toBe('PHI');
+  });
 });
 
 describe('choicesLeftLine', () => {
@@ -109,15 +121,17 @@ describe('choicesLeftLine', () => {
 
 describe('untickedCheckbox', () => {
   it('names what the mode everything unticks: neither an opt-out, a mere check nor another type', () => {
-    expect(untickedCheckbox(box('Has_Disability__c'))?.classification).toBe('PHI');
-    expect(untickedCheckbox(box('Flag_3__c', 'Declared disability'))?.classification).toBe('PHI');
+    expect(untickedCheckbox(box('Has_Disability__c'), false)?.classification).toBe('PHI');
+    expect(untickedCheckbox(box('Flag_3__c', 'Declared disability'), false)?.classification).toBe(
+      'PHI',
+    );
     for (const field of [
       box('Opt_Out_Of_Ethnicity_Survey__c'),
       box('HasOptedOutOfEmail', 'Email Opt Out'),
       box('Passport_Verified__c', 'Passport Verified'),
       { name: 'Has_Disability__c', label: 'Disability', type: 'picklist' },
     ]) {
-      expect(untickedCheckbox(field), `${field.name} ${field.type}`).toBeUndefined();
+      expect(untickedCheckbox(field, true), `${field.name} ${field.type}`).toBeUndefined();
     }
   });
 });

@@ -29,8 +29,16 @@ export interface ReadField {
   scale?: number;
 }
 
-/** The fields a module takes for personal on an object of those fields. */
-export type Reader = (objectApiName: string, fields: readonly ReadField[]) => Promise<string[]>;
+/**
+ * The fields a module takes for personal on an object of those fields: those
+ * it writes another value in, and with `emptied` those it empties too, a text
+ * of notes or a list of values.
+ */
+export type Reader = (
+  objectApiName: string,
+  fields: readonly ReadField[],
+  emptied?: boolean,
+) => Promise<string[]>;
 
 const detector = new PIIDetector();
 
@@ -64,12 +72,20 @@ function orgOf(objectApiName: string, fields: readonly ReadField[]) {
   };
 }
 
+/**
+ * Whether a field a module lists with its texts is emptied, and not read for
+ * what it holds as a text of one line is, whatever that one is named.
+ */
+const isEmptied = (name: string, fields: readonly ReadField[]): boolean =>
+  fields.some((field) => field.name === name && field.type !== 'string');
+
 const UNCLASSIFIED: ReadonlyMap<string, OrgFieldClassification> = new Map();
 
 /** What the inventory lists of an object, by API name. */
 async function inventoried(
   objectApiName: string,
   fields: readonly ReadField[],
+  emptied: boolean,
   asked: { everything?: true; addressParts?: true },
 ): Promise<string[]> {
   const { objects } = await inventoryPersonalData(orgOf(objectApiName, fields), detector, {
@@ -80,7 +96,10 @@ async function inventoried(
   const [scan] = objects;
   if (scan?.status !== 'scanned') throw new Error(`The inventory did not read ${objectApiName}.`);
   return scan.fields.flatMap((field) =>
-    field.suggestedRule?.ruleType === 'redact' ? [] : [field.fieldApiName],
+    field.suggestedRule?.ruleType === 'redact' &&
+    !(emptied && isEmptied(field.fieldApiName, fields))
+      ? []
+      : [field.fieldApiName],
   );
 }
 
@@ -118,13 +137,13 @@ const previewed =
       .filter(({ everythingOnly }) => mode === 'everything' || everythingOnly !== true)
       .map(({ name }) => name);
 
-/** What a replay masks, the texts it redacts aside. */
+/** What a replay masks. */
 const replayed =
   (mode: 'standard' | 'everything'): Reader =>
-  async (objectApiName, fields) => {
+  async (objectApiName, fields, emptied = false) => {
     const written = fields.map((field) => ({ ...field, createable: true }));
     const masking = replayMaskingOf(objectApiName, written, UNCLASSIFIED, mode, detector);
-    const redacted = new Set(masking.redacted);
+    const redacted = new Set(emptied ? [] : masking.redacted);
     return masking.fields.map(({ name }) => name).filter((name) => !redacted.has(name));
   };
 
@@ -158,7 +177,7 @@ const inTheTarget = (field: ReadField): FieldInfo => ({
 });
 
 /** What a Sync that anonymizes replaces, which goes by everything recognized. */
-const synced: Reader = async (objectApiName, fields) => {
+const synced: Reader = async (objectApiName, fields, emptied = false) => {
   const { fields: replaced } = syncAnonymizedFieldsOf(
     { objectApiName, fieldMappings: [] },
     {
@@ -168,7 +187,9 @@ const synced: Reader = async (objectApiName, fields) => {
     new Map(),
     [],
   );
-  return replaced.flatMap(({ name, treatment }) => (treatment === 'redact' ? [] : [name]));
+  return replaced.flatMap(({ name, treatment }) =>
+    treatment === 'redact' && !emptied ? [] : [name],
+  );
 };
 
 /** What a draft of a frozen dataset's rules takes for personal. */
@@ -191,8 +212,10 @@ export const READERS_OF_EVERYTHING: Readonly<Record<string, Reader>> = {
     ),
   'a clone': cloned('everything'),
   'a preview of a record': previewed('everything'),
-  'a masking in place': (object, fields) => inventoried(object, fields, { everything: true }),
-  'what a template leaves': (object, fields) => inventoried(object, fields, { addressParts: true }),
+  'a masking in place': (object, fields, emptied = false) =>
+    inventoried(object, fields, emptied, { everything: true }),
+  'what a template leaves': (object, fields, emptied = false) =>
+    inventoried(object, fields, emptied, { addressParts: true }),
   'an erasure': erased,
   'a replay': replayed('everything'),
   'a Sync': synced,
@@ -204,7 +227,7 @@ export const READERS_OF_EVERYTHING: Readonly<Record<string, Reader>> = {
 export const READERS_OF_STANDARD: Readonly<Record<string, Reader>> = {
   'a clone': cloned('standard'),
   'a preview of a record': previewed('standard'),
-  'the inventory': (object, fields) => inventoried(object, fields, {}),
+  'the inventory': (object, fields, emptied = false) => inventoried(object, fields, emptied, {}),
   'an erasure': erased,
   'a replay': replayed('standard'),
   'an Autopilot run': planned(false),

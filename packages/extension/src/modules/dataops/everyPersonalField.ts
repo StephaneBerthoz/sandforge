@@ -55,7 +55,11 @@ import {
   type PersonalNumberKind,
 } from '@sandforge/shared';
 import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
-import { apiNameWords, isPersonNameField } from '../../core/precheck/PIIDetector.js';
+import {
+  apiNameWords,
+  holdsSomeonesName,
+  isPersonNameField,
+} from '../../core/precheck/PIIDetector.js';
 import {
   isBesideAnAddress,
   readAsAnAddress,
@@ -66,7 +70,7 @@ import {
 import { companyTraceOf } from './companyTraces.js';
 import type { DescribedField } from './DataQualityScanner.js';
 import { namesAWholePerson } from './personNameWords.js';
-import { untickedCheckbox } from './personalCheckboxes.js';
+import { isCheckbox, untickedCheckbox } from './personalCheckboxes.js';
 import {
   CHECKBOX_PATTERN,
   untickedFieldsOf,
@@ -403,13 +407,18 @@ export interface FieldsBeside {
    * already: what it holds is told then, and its word says a part of one.
    */
   address: AddressBeside | 'named';
+  /** Whether they hold someone's name, which "Behinderung" is read beside. */
+  someone: boolean;
 }
 
 /** What a rule treats is named already: a word that means something else too says what it was named for. */
-export const NAMED_BY_A_RULE: FieldsBeside = { address: 'named' };
+export const NAMED_BY_A_RULE: FieldsBeside = { address: 'named', someone: true };
 
 /** Read with nothing beside it: a word that means something else too says nothing. */
-export const READ_ALONE: FieldsBeside = { address: { standard: false, named: new Map() } };
+export const READ_ALONE: FieldsBeside = {
+  address: { standard: false, named: new Map() },
+  someone: false,
+};
 
 /**
  * What an object's fields say together, read once for all of them, before
@@ -433,7 +442,8 @@ export function fieldsBeside(
       : readAsAnAddress(field);
     if (reading) named.set(field.name.toLowerCase(), reading);
   }
-  return { address: { standard, named } };
+  const someone = holdsSomeonesName(fields.map(({ name, type }) => ({ apiName: name, type })));
+  return { address: { standard, named }, someone };
 }
 
 /**
@@ -443,10 +453,14 @@ export function fieldsBeside(
  */
 export function fieldsBesideInRecord(record: Readonly<Record<string, unknown>>): FieldsBeside {
   let read: FieldsBeside | undefined;
+  const together = (): FieldsBeside =>
+    (read ??= fieldsBeside(Object.keys(record).map((name) => ({ name, type: 'string' }))));
   return {
     get address() {
-      read ??= fieldsBeside(Object.keys(record).map((name) => ({ name, type: 'string' })));
-      return read.address;
+      return together().address;
+    },
+    get someone() {
+      return together().someone;
     },
   };
 }
@@ -528,7 +542,7 @@ export function everythingKindOf(
   if (ADDRESS_PART_TYPES.has(type) && isAddressPart(field, beside)) return 'address';
   if (isBirthdate(field.name, type)) return 'birthdate';
   if (type === 'textarea') return 'free_text';
-  if (untickedCheckbox(field)) return 'checkbox';
+  if (isCheckbox(field) && untickedCheckbox(field, beside.someone)) return 'checkbox';
   return companyTraceOf(field.name, type);
 }
 

@@ -170,7 +170,10 @@ export function replayMaskingOf(
   );
   const masked = written.filter(
     (field) =>
-      detected.has(field.name) || byClassification.has(field.name) || added.has(field.name),
+      detected.has(field.name) ||
+      byClassification.has(field.name) ||
+      added.has(field.name) ||
+      unticked.has(field.name),
   );
   const maskedNames = new Set(masked.map((field) => field.name));
   const redacted =

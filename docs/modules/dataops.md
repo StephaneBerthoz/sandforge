@@ -2944,8 +2944,11 @@ one person's records, export them, and erase them.
   `Bank_Account_Number__c`, `Birth_Date__c`, `Given_Name__c`, `Prenom__c`,
   `Nom_de_famille__c`, `Vorname__c`, `Apellido__c`, `Achternaam__c`,
   `Cognome__c`, `Fecha_Nacimiento__c`, `Date_Naissance__c`, `NIR__c`, `DNI__c`,
-  `CPF__c`, `Steuernummer__c` and `Codice_Fiscale__c` are named. A text that
-  says the type, the country, the dates or the status of a paper,
+  `CPF__c`, `Steuernummer__c` and `Codice_Fiscale__c` are named. So is what
+  someone is, whatever the field's type, in those languages and in Japanese
+  written in Latin letters: `Geschlecht__c`, `Nacionalidad__c`,
+  `Estado_Civil__c`, `Religione__c`, `Discapacidad__c`, `Ketsuekigata__c`. A
+  text that says the type, the country, the dates or the status of a paper,
   `Tipo_Documento_Identidad__c`, is not.
   The words alone name no picklist (`Address_Type__c`). In a Sync, a field
   the target marks unique, which a write may match on, is not anonymized for
@@ -2953,8 +2956,9 @@ one person's records, export them, and erase them.
   language than English: the run writes it as read and names it. `Nom`,
   `Nome` and `Nombre` alone name nothing, `Nombre_Enfants__c` is a count, but
   beside the other half of a name on the same object: `Nom__c` is named with
-  `Prenom__c`, `Nombre__c` with `Apellido__c`. So is `NIF__c`, a company's
-  number as often, beside a person's name
+  `Prenom__c`, `Nombre__c` with `Apellido__c`. So are `NIF__c`, a company's
+  number as often, and `Genero__c`, `Raza__c` or `Behinderung__c`, a kind of
+  music, a dog's breed or what blocks a site as often, beside a person's name
 - A sample then confirms them: the **last 200 records of each object by Id**,
   the newest ones. For each field the inventory says how many sampled records
   fill it, so a field the detector names but nobody fills shows as empty in

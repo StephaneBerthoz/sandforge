@@ -145,15 +145,21 @@ function isAddressPart(field: RuleSchemaField, kind: EveryPersonalFieldKind | un
  * Why a checkbox is personal, if it is: one that says what the person chose
  * never, a mere check of an email or a passport neither, whose label alone
  * names one.
+ *
+ * @param fields - The object's fields, which the checkbox is read beside.
  */
-function checkboxBasisOf(field: RuleSchemaField, classified: boolean): RuleBasis | undefined {
+function checkboxBasisOf(
+  field: RuleSchemaField,
+  classified: boolean,
+  fields: readonly RuleSchemaField[],
+): RuleBasis | undefined {
   // Which class the org gives it says nothing here: only that it gives one.
   const byOrg = { classification: { classification: 'PII' as const } };
-  const [checkbox] = personalCheckboxesOf(
+  const checkbox = personalCheckboxesOf(
     'unknown',
-    [field],
+    fields,
     classified ? new Map([[field.name.toLowerCase(), byOrg]]) : undefined,
-  );
+  ).find((found) => found.field.name === field.name);
   if (checkbox === undefined || checkbox.optOut) return undefined;
   return classified ? 'classification' : 'detector';
 }
@@ -239,7 +245,7 @@ export function draftRules(
       const kind = everythingKindOf(object.objectApiName, field, beside);
       const classified = object.classified.has(field.name.toLowerCase());
       const basis: RuleBasis | undefined = isCheckbox(field)
-        ? checkboxBasisOf(field, classified)
+        ? checkboxBasisOf(field, classified, object.fields)
         : classified
           ? 'classification'
           : isAddressPart(field, kind)

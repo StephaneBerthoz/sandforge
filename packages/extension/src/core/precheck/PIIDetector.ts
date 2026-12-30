@@ -5,6 +5,7 @@ import {
   plainDigits,
   saysWhoseOrWhich,
 } from '@sandforge/shared';
+import { attributeSaidIn, type AttributeReading } from './attributeWords.js';
 import { halvesOfNamesIn, numbersReadBeside } from './fieldsReadTogether.js';
 import { IBAN_PATTERN_SOURCE, ibanLengthAt, passesLuhn } from './paymentIdentifiers.js';
 import { saysAnOptOut } from './personChoices.js';
@@ -86,7 +87,8 @@ interface NamePattern {
  * ethnic origin, religion, sexual orientation, political opinions, union
  * membership, and a disability, which is health data. In the English of
  * standard and custom API names, and in the French of labels and of custom
- * names in French orgs. A word that means something else as often stays out:
+ * names in French orgs; in the other languages names are read in, by
+ * `attributeWords.ts`. A word that means something else as often stays out:
  * "genre", which is a kind; "origin", a case's own field; "disabled", a
  * record switched off; "union" alone.
  *
@@ -200,6 +202,15 @@ const PERSONAL_ATTRIBUTES: readonly NamePattern[] = [
 export const PERSONAL_ATTRIBUTE_PATTERNS: ReadonlySet<string> = new Set(
   PERSONAL_ATTRIBUTES.map((pattern) => pattern.label),
 );
+
+/** The class and the confidence of each, for the words of another language: those of its pattern. */
+const ATTRIBUTE_FOUND: ReadonlyMap<
+  string,
+  Pick<NamePattern, 'classification' | 'confidence'>
+> = new Map<string, Pick<NamePattern, 'classification' | 'confidence'>>([
+  ...PERSONAL_ATTRIBUTES.map((pattern) => [pattern.label, pattern] as const),
+  ['health', { classification: 'PHI', confidence: 0.8 }],
+]);
 
 /**
  * The types a card number, a security code or a stripe's data is written in:
@@ -391,6 +402,20 @@ export function isPersonNameField(apiName: string): boolean {
   return readings.some((name) => PERSON_NAME.test(name) || PERSON_NAME_OTHER_LANGUAGES.test(name));
 }
 
+/**
+ * Whether an object's fields hold someone's name, whole or a half of it: what
+ * a word that says what someone is, and something else as often, is read
+ * beside (`attributeWords.ts`).
+ */
+export function holdsSomeonesName(
+  fields: ReadonlyArray<{ apiName: string; type: string }>,
+): boolean {
+  const texts = fields
+    .filter((field) => TEXT_TYPES.has(field.type.toLowerCase()))
+    .map((field) => field.apiName);
+  return texts.some(isPersonNameField) || halvesOfNamesIn(texts).size > 0;
+}
+
 /** What the words of a field's API name say it holds, read by the panel with the same words. */
 export { apiNameWords, contactPointOf } from '@sandforge/shared';
 export type { ForgeContactPointKind as ContactPointKind } from '@sandforge/shared';
@@ -519,7 +544,8 @@ export class PIIDetector {
       this.detectByName(field, detected);
       this.detectByType(field, detected);
     }
-    this.detectTogether(fields, detected);
+    const beside = this.detectAttributes(fields, detected);
+    this.detectTogether(fields, detected, beside);
 
     if (sampleData && sampleData.length > 0) {
       for (const field of fields) {
@@ -597,11 +623,58 @@ export class PIIDetector {
   }
 
   /**
-   * Name the texts only the fields beside them tell, which their own name
-   * leaves in doubt (`fieldsReadTogether.ts`). Never a key a write may match
-   * on, as the names in another language are none.
+   * Name what someone is in the words of another language than English and
+   * French (`attributeWords.ts`), by the API name, then by the label. Never a
+   * key a write may match on.
+   *
+   * @returns The fields whose word means something else as often, with what
+   *   each says beside someone's name.
    */
-  private detectTogether(fields: readonly FieldDescribe[], detected: Map<string, PIIField>): void {
+  private detectAttributes(
+    fields: readonly FieldDescribe[],
+    detected: Map<string, PIIField>,
+  ): Array<{ field: FieldDescribe; reading: AttributeReading }> {
+    const beside: Array<{ field: FieldDescribe; reading: AttributeReading }> = [];
+    for (const field of fields) {
+      if (detected.has(field.apiName) || field.externalId === true || field.unique === true) {
+        continue;
+      }
+      const type = field.type.toLowerCase();
+      const reading =
+        attributeSaidIn(apiNameWords(field.apiName).join(' '), type) ??
+        attributeSaidIn(plainWords(field.label).join(' '), type);
+      if (reading?.beside) beside.push({ field, reading });
+      else if (reading) this.addAttribute(detected, field, reading);
+    }
+    return beside;
+  }
+
+  /** Add what a field says a person is, by the class and the confidence of its pattern. */
+  private addAttribute(
+    detected: Map<string, PIIField>,
+    field: FieldDescribe,
+    { label }: AttributeReading,
+  ): void {
+    const { classification, confidence } = ATTRIBUTE_FOUND.get(label)!;
+    this.addDetection(detected, field, {
+      classification,
+      detectionMethod: 'name_pattern',
+      confidence,
+      pattern: label,
+    });
+  }
+
+  /**
+   * Name the texts only the fields beside them tell, which their own name
+   * leaves in doubt (`fieldsReadTogether.ts`), and what someone is where its
+   * word means something else as often. Never a key a write may match on, as
+   * the names in another language are none.
+   */
+  private detectTogether(
+    fields: readonly FieldDescribe[],
+    detected: Map<string, PIIField>,
+    attributes: ReadonlyArray<{ field: FieldDescribe; reading: AttributeReading }>,
+  ): void {
     const texts = fields.filter(
       (field) =>
         TEXT_TYPES.has(field.type.toLowerCase()) &&
@@ -622,6 +695,8 @@ export class PIIDetector {
         pattern: isHalf ? 'person_name' : 'national_id',
       });
     }
+    if (attributes.length === 0 || !holdsSomeonesName(fields)) return;
+    for (const { field, reading } of attributes) this.addAttribute(detected, field, reading);
   }
 
   /** Check a field's Salesforce type to infer PII classification */

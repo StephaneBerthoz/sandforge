@@ -23,7 +23,7 @@ import {
 } from '../../core/common/platformRecords.js';
 import { contactPointOf, type PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { everythingKindOf, isPersonalNumber, READ_ALONE } from '../dataops/everyPersonalField.js';
-import { isCheckbox, untickedCheckbox } from '../dataops/personalCheckboxes.js';
+import { isCheckbox, personalCheckboxesOf } from '../dataops/personalCheckboxes.js';
 import { PSEUDONYM_GENERATORS, type PseudonymGenerator } from './DeterministicPseudonymizer.js';
 import { holdsSchemaWords, reachesSomeone, wordKey, wordsOfPicklist } from './schemaWords.js';
 import type { ExtractedDataset } from './types.js';
@@ -465,9 +465,14 @@ export function withSchemaDefaults(
         )
         .piiFields.map((p) => p.fieldApiName),
     );
+    const unticked = new Set(
+      personalCheckboxesOf(objectApiName, fields)
+        .filter(({ detection, optOut }) => detection !== undefined && !optOut)
+        .map(({ field }) => field.name),
+    );
     for (const field of fields) {
       const key = `${objectApiName}.${field.name}`;
-      if (isCheckbox(field) ? untickedCheckbox(field) : named.has(field.name)) {
+      if ((isCheckbox(field) ? unticked : named).has(field.name)) {
         personal.add(key);
       } else if (isPersonalNumber(everythingKindOf(objectApiName, field, READ_ALONE))) {
         personal.add(key);

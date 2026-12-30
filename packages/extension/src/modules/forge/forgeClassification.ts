@@ -118,7 +118,7 @@ async function readGroup(
     for (const field of describe.fields) {
       const classified = classification.fields.get(field.name.toLowerCase());
       if (classified === undefined || field.createable === false) continue;
-      const kind = copiedAs(field, classified);
+      const kind = copiedAs(field, classified, describe.fields);
       if (holdsValue(field) || kind === 'unticked') {
         fields[field.name] = classified.classification;
       } else if (kind !== undefined) {
@@ -147,17 +147,21 @@ async function readGroup(
 /**
  * Why a run copies a checkbox or a time the org classifies, or `unticked` for
  * a checkbox it anonymizes in either mode, as discovery names it.
+ *
+ * @param fields - The object's fields, which the checkbox is read beside.
  */
 function copiedAs(
   field: Pick<ObjectDescribe['fields'][number], 'name' | 'type' | 'label'>,
   classified: ClassifiedField,
+  fields: ObjectDescribe['fields'],
 ): 'unticked' | 'checkbox' | 'optOut' | 'time' | undefined {
   if (field.type === 'time') return 'time';
   if (!isCheckbox(field)) return undefined;
   const byOrg = new Map([[field.name.toLowerCase(), classified]]);
-  if (personalCheckboxesOf('unknown', [field], byOrg)[0]?.optOut) return 'optOut';
+  const [checkbox] = personalCheckboxesOf('unknown', [field], byOrg);
+  if (checkbox?.optOut) return 'optOut';
   detector ??= new PIIDetector();
-  return personalFieldsByApiName(detector, [field]).length > 0 ? 'unticked' : 'checkbox';
+  return personalFieldsByApiName(detector, fields).includes(field.name) ? 'unticked' : 'checkbox';
 }
 
 /** What a line says of a field the org classifies and the run copies, by why it does. */
