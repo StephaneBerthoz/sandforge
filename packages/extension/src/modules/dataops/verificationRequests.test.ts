@@ -90,13 +90,13 @@ describe('verificationRequests', () => {
   });
 
   it('counts the posts of the feed over every record, two hundred at a time, where the org follows the object', () => {
-    const { fields } = contacts().described as { fields: unknown[] };
-    const feeds = [{ childSObject: 'ContactFeed', field: 'ParentId', relationshipName: 'Feeds' }];
+    const { fields } = invoices().described as { fields: unknown[] };
+    const feeds = [{ childSObject: 'Invoice__Feed', field: 'ParentId', relationshipName: 'Feeds' }];
     const described = { fields, feedEnabled: true, childRelationships: [...HISTORY, ...feeds] };
 
-    expect(verificationRequests([contacts({ described })])).toBe(3 + 2 + 2);
+    expect(verificationRequests([invoices({ described })])).toBe(3 + 2 + 2);
     expect(
-      verificationRequests([contacts({ described: { ...described, feedEnabled: false } })]),
+      verificationRequests([invoices({ described: { ...described, feedEnabled: false } })]),
     ).toBe(3 + 2);
   });
 

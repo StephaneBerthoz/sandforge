@@ -18,7 +18,11 @@ import {
   type MaskingVerification,
 } from '@sandforge/shared';
 
-import { cannotSeeWords, verdictWordsOf, tiedWithoutIds } from '../src/modules/dataops/maskingAttestation.js';
+import {
+  cannotSeeWords,
+  verdictWordsOf,
+  tiedWithoutIds,
+} from '../src/modules/dataops/maskingAttestation.js';
 import { feedsNotFollowedSaid } from '../src/modules/dataops/namesElsewhere.js';
 import { sendersApartWords } from '../src/modules/dataops/namesInTexts.js';
 import { recognizedSinceWords } from '../src/modules/dataops/recognizedSince.js';

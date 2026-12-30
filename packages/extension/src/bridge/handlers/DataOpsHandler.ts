@@ -6450,17 +6450,17 @@ export class DataOpsHandler implements DomainHandler {
       const onHistory = (what: string): void => noteApiUsage(`dataops:anonymize ${what}`);
       // Of an object with no record, nothing is asked: a run writes none of it.
       const wrote = deletes ? work : work.filter((w) => w.tally.total > 0);
-      const kept = await this.maskingHistoryOf(conn, described, wrote, {
+      const keeping = await this.maskingHistoryOf(conn, described, wrote, {
         ...{ count: false, feedsOnly: !deletes, onRequest: onHistory },
       });
-      const blocked = deletes ? notDeletable(kept) : [];
+      const blocked = deletes ? notDeletable(keeping) : [];
       if (blocked.length > 0) {
         refuseBeforeWrite(HISTORY_NOT_DELETABLE, historyNotDeletableMessage(blocked));
         return;
       }
       purge = historyPurgeOf(
         historyOrgOf(conn, onHistory, (name) => described.describe(name)),
-        kept,
+        keeping,
         {
           ...{ deletes, commentedPosts: payload.purgeCommentedPosts, made: updates.made },
           resumed: resumed?.history,
