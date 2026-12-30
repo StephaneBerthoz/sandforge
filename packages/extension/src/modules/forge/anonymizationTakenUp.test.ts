@@ -579,6 +579,26 @@ describe('anonymizationTakenUp', () => {
       expect(again).toEqual({ graph: answer.graph, setUpWith: CHOSEN, copied, requests: 0 });
     });
 
+    it('says which of the fields that came since the source holds nothing in, with what an earlier part said', async () => {
+      const fields = { Tier__c: GDPR, Segment__c: GDPR };
+      const classified: ForgeClassificationResult = {
+        objects: [{ objectApiName: 'Account', fields }],
+        requests: 1,
+        refused: [],
+      };
+      const said = { objectApiName: 'Account', fields: ['Fax', 'Site'], empty: ['Site'] };
+      const told = run(CHOSEN, { copiedAsReadBefore: { objects: [said] } });
+      const source = { ...reads({ classified }), readFieldsEmpty: async () => ['Segment__c'] };
+      const answer = await anonymizationTakenUp(CHOSEN, CONFIG, [told], source);
+
+      expect(answer.copied?.objects.find((o) => o.objectApiName === 'Account')).toEqual({
+        objectApiName: 'Account',
+        fields: ['Fax', 'Segment__c', 'Site', 'Tier__c'],
+        empty: ['Segment__c', 'Site'],
+      });
+      expect(answer.requests).toBe(2);
+    });
+
     it('anonymizes a field the org classified since, and says it with what an earlier part left', async () => {
       const classified: ForgeClassificationResult = {
         objects: [{ objectApiName: 'Account', fields: { Tier__c: GDPR } }],
