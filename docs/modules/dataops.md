@@ -2188,8 +2188,10 @@ those values. It writes nothing.
   tasks and the events with the people masked or about the records masked,
   their cases, and the emails of those, exchanged with them or about them, keep
   what they hold unless the run masks those objects too. Since 1.96.0 the verification reads them, looks
-  in their text fields for the addresses, the numbers and the full names the
-  masking took away, and says object by object how many records still hold one,
+  in their text fields for the addresses, the numbers and the names the
+  masking took away -- a name as above: whole, alone in the task or the case of
+  its person, after a title in any -- and says object by object how many records
+  still hold one,
   and in which field, never the value. An email's people are read from its
   relations (`RelationAddress`) as well. Words that may be a name are listed to
   read again there too. What it did not read to the end -- past the bound of
