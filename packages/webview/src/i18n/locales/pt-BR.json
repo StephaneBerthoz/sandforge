@@ -6704,6 +6704,7 @@
       "updates": "Atualizações que a execução faz depois de suas inserções: {{judged}} julgadas, {{passed}} seriam salvas, {{refused}} recusadas; {{notRehearsed}} de {{updates}} não ensaiadas.",
       "linked": "Vinculadas a um registro que a org de destino já contém, como a execução as vincula: {{linked}}.",
       "linkedIfMatched": "Recusadas por uma regra de duplicidade, e vinculadas pela execução só se a regra as encontrou por valores gravados como foram lidos: {{ifMatched}}.",
+      "writtenByThePlatform": "Gravadas pela plataforma com os registros que a execução cria, vinculadas e nunca enviadas: {{objects}}.",
       "nothing": "Ensaio concluído: a execução não cria nenhuma linha, e nada foi enviado.",
       "declined": "Ensaio cancelado na confirmação. Nada foi enviado ao destino.",
       "error": "Não foi possível fazer o ensaio: {{error}}",

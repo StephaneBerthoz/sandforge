@@ -117,9 +117,7 @@ export class ForgeRehearser {
     );
     const targetRecordTypes = targetRecordTypesOf(this.deps.reads, targetOrgId);
     return rehearse({
-      prepare: async (writer) => {
-        await prepareRows(this.deps, writer, graph, config, options);
-      },
+      prepare: (writer) => prepareRows(this.deps, writer, graph, config, options),
       keyPrefixOf: async (objectApiName) =>
         (await this.deps.reads.describeObject?.(targetOrgId, objectApiName))?.keyPrefix ?? null,
       ...(runningUser ? { runningUser: () => runningUser(targetOrgId) } : {}),

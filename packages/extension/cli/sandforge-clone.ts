@@ -374,7 +374,6 @@ import {
   type WritePlan,
 } from '../src/modules/forge/ForgeRunGate.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../src/core/engine/lockedRows.js';
-import { writtenWithWords } from '../src/core/common/platformRecords.js';
 import { conditionHeaders } from '../src/core/common/updateUnlessChanged.js';
 import {
   isExcludedFromCopy,
@@ -594,6 +593,7 @@ import { cloneDryRunVerdict } from './clone/verdict.js';
 import { windowToVerify } from './clone/windowToVerify.js';
 import { zeroObjectsFold } from './clone/zeroObjects.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
+import { writtenByThePlatform } from './clone/writtenByThePlatform.js';
 import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
 import { cloneErrorLines, sayPartialClone } from './clone/errorLines.js';
 import { orphanParentsCopiedLines } from './clone/orphanParentsCopiedLines.js';
@@ -1827,12 +1827,8 @@ function linkedLine(
   summary: Pick<ExecutionSummary, 'linkedCount' | 'writtenByThePlatform' | 'linkedToCreatedCount'>,
   dryRun = false,
 ): string {
-  const byWords = new Map<string, number>();
-  for (const { objectApiName, rows } of summary.writtenByThePlatform ?? []) {
-    const words = writtenWithWords(objectApiName);
-    byWords.set(words, (byWords.get(words) ?? 0) + rows);
-  }
-  const byThePlatform = [...byWords.values()].reduce((sum, rows) => sum + rows, 0);
+  const platform = writtenByThePlatform(summary.writtenByThePlatform, !dryRun);
+  const byThePlatform = platform.rows;
   const own = summary.linkedToCreatedCount ?? 0;
   if (byThePlatform === 0 && own === 0) {
     return `linked:  ${summary.linkedCount} (already in the target, not created)`;
@@ -1847,10 +1843,7 @@ function linkedLine(
             : `${own} to records the run created, the target refusing them as copies of those`,
         ]
       : []),
-    ...[...byWords].map(
-      ([words, rows]) =>
-        `${rows} ${dryRun ? 'would be written' : 'written'} by the platform with ${words}`,
-    ),
+    ...platform.parts,
   ];
   return `linked:  ${summary.linkedCount} (${parts.join('; ')})`;
 }
@@ -4407,6 +4400,7 @@ const NOT_JUDGED_WORDS: Readonly<Record<ForgeRehearsal['notJudgedWhy'][number]['
   };
 
 /**
+    platform_record: 'a record it names is one the platform writes, whose id no call knows',
  * What a rehearsal says before its first call: the records it creates, of
  * those the run would, the updates it makes of them, and the calls it costs.
  * Exported so it can be tested.
@@ -4454,6 +4448,8 @@ export function rehearsalLines(
   for (const gap of rehearsal.gaps) {
     const code = typeof gap.detail?.statusCode === 'string' ? gap.detail.statusCode : gap.value;
     const field = gap.field ? `.${gap.field}` : '';
+  const { parts } = writtenByThePlatform(rehearsal.writtenByThePlatform, false);
+  if (parts.length > 0) lines.push(`  linked, not sent: ${parts.join('; ')}`);
     const value = gap.kind === 'picklist_value_refused' && gap.value ? ` "${gap.value}"` : '';
     const recordType = gap.recordType ? ` (record type ${gap.recordType})` : '';
     const runRows = gap.detail?.rowsOfTheRun;
@@ -6842,8 +6838,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     let rehearsal: ForgeRehearsal;
     try {
       rehearsal = await rehearse({
-        prepare: async (writer) => {
-          await new ForgeExecutor(rehearsalExecutorDeps(executorDeps, writer)).execute(
+        prepare: (writer) =>
+          new ForgeExecutor(rehearsalExecutorDeps(executorDeps, writer)).execute(
             graph,
             args.source,
             args.target,
@@ -6859,8 +6855,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
               dryRun: false,
               files: undefined,
             },
-          );
-        },
+          ),
         keyPrefixOf: async (name) => (await describeObjectInfo(target, name)).keyPrefix,
         // The owner of an opportunity the run sends without one, whose team
         // the platform writes with it.

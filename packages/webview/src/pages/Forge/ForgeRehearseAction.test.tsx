@@ -158,6 +158,29 @@ describe('ForgeRehearseAction', () => {
     expect(line).not.toContain('Linked to a record');
   });
 
+  it('says the rows the platform writes itself with those of the run, by object, and nothing with none', () => {
+    render(<ForgeRehearseAction />);
+    fireEvent.click(screen.getByTestId('rehearse-button'));
+    fromExtension('forge:rehearse:response', {
+      rehearsal: {
+        ...VERDICTS,
+        writtenByThePlatform: [
+          { objectApiName: 'AccountContactRelation', rows: 2 },
+          { objectApiName: 'Task', rows: 1 },
+        ],
+      },
+    });
+    const said =
+      'Written by the platform with the records the run creates, linked and never sent: ' +
+      'AccountContactRelation (2), Task (1).';
+    expect(screen.getByTestId('forge-rehearse-status')?.textContent).toContain(said);
+    fireEvent.click(screen.getByTestId('rehearse-button'));
+    fromExtension('forge:rehearse:response', { rehearsal: VERDICTS });
+    expect(screen.getByTestId('forge-rehearse-status')?.textContent).not.toContain(
+      'Written by the platform',
+    );
+  });
+
   it('says the updates the run makes after its inserts apart: judged, refused, and those not rehearsed', () => {
     render(<ForgeRehearseAction />);
     fireEvent.click(screen.getByTestId('rehearse-button'));

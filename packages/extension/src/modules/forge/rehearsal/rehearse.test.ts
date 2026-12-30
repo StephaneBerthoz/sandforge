@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ForgeRehearsalProgress } from '@sandforge/shared';
 import { forgeGapId, ignoredGapEntry } from '@sandforge/shared';
 import { canonicalRecordId } from '../../../core/common/existingRecordMatch.js';
-import type { RehearsalWriter } from './RehearsalWriter.js';
 import type { CompositeRequestBody } from './compositeCalls.js';
 import {
   RehearsalCancelledError,
@@ -138,7 +137,7 @@ function preparing(
     parentIndex?: (i: number) => number;
   }>,
   updates = 0,
-): (writer: RehearsalWriter) => Promise<void> {
+): RehearsalDeps['prepare'] {
   return async (writer) => {
     let previous: string[] = [];
     for (const step of plan) {
@@ -440,8 +439,8 @@ describe('a rehearsal', () => {
   describe('the updates the run makes after its inserts', () => {
     /** Two accounts, the first given the second as its parent once both exist, as a second pass does. */
     const parentAfterward =
-      (more: Array<Record<string, unknown>> = []) =>
-      async (writer: RehearsalWriter): Promise<void> => {
+      (more: Array<Record<string, unknown>> = []): RehearsalDeps['prepare'] =>
+      async (writer) => {
         const [first, second] = await writer.insertRecords('target', 'Account', [
           { Name: 'A' },
           { Name: 'B' },
@@ -997,5 +996,66 @@ describe("a rehearsal's refusal of a package's record type", () => {
         result.gaps.map((one) => one.id),
       ),
     ).toBe(bare);
+  });
+});
+
+describe('a rehearsal of rows that name a record the platform writes itself', () => {
+  it('judges none of them, nor what hangs from them, nor an update that names one, and says why', async () => {
+    const target = fakeTarget(() => undefined);
+    const result = await rehearse(
+      deps({
+        prepare: async (writer) => {
+          const [account] = await writer.insertRecords('target', 'Account', [{ Name: 'A' }]);
+          const [contact] = await writer.insertRecords('target', 'Contact', [
+            { LastName: 'B', AccountId: account.id },
+          ]);
+          const query = writer.guardQueries(async () => []);
+          const [relation] = await query(
+            'target',
+            `SELECT Id FROM AccountContactRelation WHERE ContactId IN ('${contact.id}')`,
+          );
+          const [note] = await writer.insertRecords('target', 'Note__c', [
+            { Relation__c: relation['Id'] },
+            { Name: 'Of nothing' },
+          ]);
+          await writer.insertRecords('target', 'Line__c', [{ Note__c: note.id }]);
+          await writer.updateRecords('target', 'Account', [
+            { Id: account.id, Relation__c: relation['Id'] },
+            { Id: account.id, Rating: 'Hot' },
+          ]);
+          return { writtenByThePlatform: [{ objectApiName: 'AccountContactRelation', rows: 1 }] };
+        },
+        composite: target.composite,
+      }),
+    );
+
+    expect(result).toMatchObject({
+      rows: 5,
+      judged: 3,
+      passed: 3,
+      notJudged: 2,
+      gaps: [],
+      updates: 2,
+      updatesJudged: 1,
+      updatesPassed: 1,
+      updatesNotRehearsed: 1,
+      writtenByThePlatform: [{ objectApiName: 'AccountContactRelation', rows: 1 }],
+    });
+    expect(result.notJudgedWhy).toEqual([
+      { objectApiName: 'Note__c', rows: 1, reason: 'platform_record' },
+      { objectApiName: 'Line__c', rows: 1, reason: 'platform_record' },
+    ]);
+    // Neither its placeholder nor the row that holds it goes to the target.
+    expect(JSON.stringify(target.calls)).not.toMatch(/Relation__c|RHZ/);
+  });
+
+  it('says nothing of the platform for a run that leaves it no record', async () => {
+    const result = await rehearse(
+      deps({
+        prepare: preparing([{ object: 'Account', rows: [{ Name: 'A' }] }]),
+        composite: fakeTarget(() => undefined).composite,
+      }),
+    );
+    expect(result).not.toHaveProperty('writtenByThePlatform');
   });
 });

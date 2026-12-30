@@ -6704,6 +6704,7 @@
       "updates": "Updates the run makes after its inserts: {{judged}} judged, {{passed}} would save, {{refused}} refused; {{notRehearsed}} of {{updates}} not rehearsed.",
       "linked": "Linked to a record the target org already holds, as the run links them: {{linked}}.",
       "linkedIfMatched": "Refused by a duplicate rule, and linked by the run only if the rule matched them on values written as read: {{ifMatched}}.",
+      "writtenByThePlatform": "Written by the platform with the records the run creates, linked and never sent: {{objects}}.",
       "nothing": "Rehearsal done: the run creates no row, and nothing was sent.",
       "declined": "Rehearsal cancelled at its confirmation. Nothing was sent to the target.",
       "error": "The rehearsal could not run: {{error}}",

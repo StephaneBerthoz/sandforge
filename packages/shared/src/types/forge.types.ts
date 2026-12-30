@@ -527,9 +527,15 @@ export interface ForgeGap {
  * - `beyond_a_call`: the records it needs before it are more, or deeper, than
  *   one transaction holds;
  * - `call_budget`: the rehearsal used the calls it said it might before the
- *   row's turn came.
+ *   row's turn came;
+ * - `platform_record`: it names a record the platform writes itself with one of
+ *   the run, whose id no call knows, or hangs from one that does.
  */
-export type ForgeRehearsalNotJudgedReason = 'parent_refused' | 'beyond_a_call' | 'call_budget';
+export type ForgeRehearsalNotJudgedReason =
+  | 'parent_refused'
+  | 'beyond_a_call'
+  | 'call_budget'
+  | 'platform_record';
 
 /**
  * The platform's own verdict on the rows a run would write, from a rehearsal:
@@ -589,6 +595,13 @@ export interface ForgeRehearsal {
    * refused, or that no call could hold; and those of its shape.
    */
   updatesNotRehearsed: number;
+  /**
+   * Per object, the rows read that the run does not send, the platform writing
+   * them itself with a record the run creates: counted as the run counts them
+   * (`ExecutionSummary.writtenByThePlatform`), and in none of the counts
+   * above. Absent when there are none.
+   */
+  writtenByThePlatform?: Array<{ objectApiName: string; rows: number }>;
   /** Composite calls sent. */
   calls: number;
   /** Composite calls planned before the first was sent. */
@@ -4008,6 +4021,8 @@ export interface ForgeExecutionResult {
    * Optional for runs recorded before it.
    */
   createdCount?: number;
+  /** The same, per object. */
+  writtenByThePlatform?: Array<{ objectApiName: string; rows: number }>;
   /**
    * Records an upsert matched by their external id and wrote over — the
    * target held them before the run. Absent when the run upserted none; the

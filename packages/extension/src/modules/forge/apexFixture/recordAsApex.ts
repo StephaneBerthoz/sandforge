@@ -300,8 +300,12 @@ export async function recordAsApexClass(
   const org = config.sourceOrgId;
   const read = new RecordsRead();
   const reads = read.watch(deps.reads);
+  // The class says itself what the org makes with its records, and inserts none
+  // of it (`apexTestClassOf`): every row of the clone is kept for it to tell.
   const writer = new RehearsalWriter(
     async (name) => (await reads.describeObject?.(org, name))?.keyPrefix ?? null,
+    undefined,
+    { platform: false },
   );
   // No record type table: one org on both sides, each keeps its own.
   let run: ForgeExecutionResult;

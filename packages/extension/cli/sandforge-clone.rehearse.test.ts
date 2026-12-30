@@ -613,6 +613,43 @@ describe("a rehearsal's lines", () => {
     ]);
   });
 
+  it('say what the run links to the records the platform writes itself, in the words of its end, and why no row names one', () => {
+    const verdicts = {
+      gaps: [],
+      rows: 9,
+      sampled: 9,
+      judged: 8,
+      passed: 8,
+      notJudged: 1,
+      notJudgedWhy: [
+        { objectApiName: 'Line_Note__c', rows: 1, reason: 'platform_record' as const },
+      ],
+      updates: 0,
+      updatesJudged: 0,
+      updatesPassed: 0,
+      updatesNotRehearsed: 0,
+      calls: 1,
+      plannedCalls: 1,
+    };
+    const lines = rehearsalLines(
+      {
+        ...verdicts,
+        writtenByThePlatform: [
+          { objectApiName: 'AccountContactRelation', rows: 2 },
+          { objectApiName: 'Task', rows: 1 },
+        ],
+      },
+      'TGT',
+    );
+    expect(lines.slice(1)).toEqual([
+      '  linked, not sent: 2 would be written by the platform with their contact; ' +
+        '1 would be written by the platform with their email',
+      '  not judged  Line_Note__c: 1 row(s), a record it names is one the platform writes, ' +
+        'whose id no call knows',
+    ]);
+    expect(rehearsalLines(verdicts, 'TGT').join('\n')).not.toContain('by the platform');
+  });
+
   it('say a row a duplicate rule refused is linked only if matched as read, when the run writes its own values', () => {
     const lines = rehearsalLines(
       {

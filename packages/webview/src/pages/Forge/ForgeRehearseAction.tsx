@@ -39,6 +39,15 @@ function statusLine(
       judged,
       ...(linked > 0 ? [t('forgeRun.rehearsal.linked', { linked })] : []),
       ...(ifMatched > 0 ? [t('forgeRun.rehearsal.linkedIfMatched', { ifMatched })] : []),
+      ...(result.writtenByThePlatform?.length
+        ? [
+            t('forgeRun.rehearsal.writtenByThePlatform', {
+              objects: result.writtenByThePlatform
+                .map(({ objectApiName, rows }) => `${objectApiName} (${rows})`)
+                .join(', '),
+            }),
+          ]
+        : []),
     ].join(' ');
     // The updates the run makes after its inserts, apart: only the command
     // line said those it could not rehearse, and the panel's line read as

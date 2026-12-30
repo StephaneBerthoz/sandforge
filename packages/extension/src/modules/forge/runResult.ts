@@ -96,14 +96,16 @@ export function finishedRunStatus(
 
 /**
  * Of a run's linked records, how many the platform wrote with one the run
- * created, when any: of its summary, or of its journal's count for a part a
- * closed window stopped (`ForgeRunJournalRead.writtenByThePlatform`).
+ * created, when any, and of which objects: of its summary, or of its journal's
+ * count for a part a closed window stopped
+ * (`ForgeRunJournalRead.writtenByThePlatform`).
  */
 export function writtenByThePlatformOf(
   summary: Pick<ExecutionSummary, 'writtenByThePlatform'>,
-): Pick<ForgeExecutionResult, 'writtenByThePlatformCount'> {
-  const rows = (summary.writtenByThePlatform ?? []).reduce((sum, { rows }) => sum + rows, 0);
-  return rows > 0 ? { writtenByThePlatformCount: rows } : {};
+): Pick<ForgeExecutionResult, 'writtenByThePlatformCount' | 'writtenByThePlatform'> {
+  const { writtenByThePlatform = [] } = summary;
+  const rows = writtenByThePlatform.reduce((sum, object) => sum + object.rows, 0);
+  return rows > 0 ? { writtenByThePlatformCount: rows, writtenByThePlatform } : {};
 }
 
 /**

@@ -105,6 +105,55 @@ describe('the writer a rehearsal hands the executor', () => {
     expect(query).toHaveBeenCalledTimes(2);
   });
 
+  it('asks the target of the records it holds alone, of a query that names those of the run beside them', async () => {
+    const w = writer();
+    const [account] = await w.insertRecords('target', 'Account', [{ Name: 'A' }]);
+    const held = '001TGT000000001AAA';
+    const query = vi.fn(async () => [{ Id: held }]);
+    const read = w.guardQueries(query);
+
+    const rows = await read(
+      'target',
+      `SELECT Id FROM Account WHERE Id IN ('${account.id}', '${held}')`,
+    );
+
+    expect(rows).toEqual([{ Id: held }]);
+    expect(query).toHaveBeenCalledExactlyOnceWith(
+      'target',
+      `SELECT Id FROM Account WHERE Id IN ('${held}')`,
+      undefined,
+    );
+  });
+
+  it('answers what the platform writes with a row of the target alone, and of no other org', async () => {
+    const w = writer();
+    const [contact] = await w.insertRecords('target', 'Contact', [
+      { LastName: 'B', AccountId: '001TGT000000001AAA' },
+    ]);
+    const read = w.guardQueries(async () => []);
+    const soql = `SELECT Id, ContactId FROM AccountContactRelation WHERE ContactId IN ('${contact.id}')`;
+
+    const [relation] = await read('target', soql);
+
+    expect(relation['ContactId']).toBe(contact.id);
+    expect(w.platformRecordOf(relation['Id'])).toBe('AccountContactRelation');
+    expect(w.platformRecordOf(contact.id)).toBeUndefined();
+    expect(await read('source', soql)).toEqual([]);
+  });
+
+  it('answers none of it to a caller that sets aside itself what the platform writes', async () => {
+    const w = new RehearsalWriter(async () => null, undefined, { platform: false });
+    const [contact] = await w.insertRecords('target', 'Contact', [
+      { LastName: 'B', AccountId: '001TGT000000001AAA' },
+    ]);
+    expect(
+      await w.guardQueries(async () => [])(
+        'target',
+        `SELECT Id FROM AccountContactRelation WHERE ContactId IN ('${contact.id}')`,
+      ),
+    ).toEqual([]);
+  });
+
   it('answers the read of person accounts’ contacts as the target would: one the platform writes for a person, none for a business account', async () => {
     const w = writer();
     // A person account goes without its name, which the platform computes; a

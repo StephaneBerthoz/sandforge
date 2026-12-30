@@ -6704,6 +6704,7 @@
       "updates": "Actualizaciones que la ejecución hace después de sus inserciones: {{judged}} juzgadas, {{passed}} se guardarían, {{refused}} rechazadas; {{notRehearsed}} de {{updates}} sin ensayar.",
       "linked": "Vinculadas a un registro que la org destino ya contiene, como las vincula la ejecución: {{linked}}.",
       "linkedIfMatched": "Rechazadas por una regla de duplicados, y vinculadas por la ejecución solo si la regla las encontró por valores escritos tal como se leyeron: {{ifMatched}}.",
+      "writtenByThePlatform": "Escritas por la plataforma con los registros que crea la ejecución, vinculadas y nunca enviadas: {{objects}}.",
       "nothing": "Ensayo terminado: la ejecución no crea ninguna fila y no se envió nada.",
       "declined": "Ensayo cancelado en su confirmación. No se envió nada al destino.",
       "error": "No se pudo hacer el ensayo: {{error}}",

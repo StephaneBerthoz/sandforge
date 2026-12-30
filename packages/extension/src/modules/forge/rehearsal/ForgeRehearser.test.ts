@@ -430,6 +430,110 @@ describe('a rehearsal of a run, through the run’s own executor', () => {
   );
 });
 
+describe('a rehearsal of contacts with their relations with accounts', () => {
+  const RELATION = 'AccountContactRelation';
+  const JANE = { Id: id('003', 1), LastName: 'Doe', AccountId: ACCOUNT_ID };
+  const held: Record<string, FakeRow[]> = {
+    Account: [{ Id: ACCOUNT_ID, Name: 'Acme' }],
+    Contact: [JANE],
+    [RELATION]: [
+      {
+        Id: id('07k', 1),
+        AccountId: ACCOUNT_ID,
+        ContactId: JANE.Id,
+        Roles: 'Buyer',
+        IsDirect: true,
+      },
+    ],
+  };
+  const lookup = (name: string, target: string): FieldInfo =>
+    field(name, { isReference: true, referenceTo: [target], nillable: false });
+  const fields: Record<string, FieldInfo[]> = {
+    ...FIELDS,
+    [RELATION]: [
+      field('Id'),
+      lookup('AccountId', 'Account'),
+      lookup('ContactId', 'Contact'),
+      field('Roles', { updateable: true }),
+      field('IsDirect', { createable: false }),
+    ],
+  };
+  const edge = (sourceObject: string, targetObject: string) => ({
+    sourceObject,
+    targetObject,
+    relationshipName: `${sourceObject}Id`,
+    type: 'lookup' as const,
+  });
+
+  /** A target that writes the relation of a contact with its account, and takes no second one. */
+  const relating = () =>
+    vi.fn<Composite>(async (_org, body) => {
+      const sent = body.compositeRequest.slice(0, -1).map((sub) => {
+        const { records = [] } = sub.body as { records?: Array<Record<string, unknown>> };
+        return { sub, records };
+      });
+      const byRef = new Map<unknown, Record<string, unknown>>();
+      for (const { sub, records } of sent) {
+        records.forEach((r, n) => byRef.set(`@{${sub.referenceId}[${n}].id}`, r));
+      }
+      const stopped = sent.findIndex(({ records }) =>
+        records.some(
+          (row) =>
+            (row['attributes'] as { type: string }).type === RELATION &&
+            byRef.get(row['ContactId'])?.['AccountId'] === row['AccountId'],
+        ),
+      );
+      const refusal = {
+        statusCode: 'DUPLICATE_VALUE',
+        message: 'This contact already has a relationship with this account.',
+        fields: ['ContactId'],
+      };
+      return {
+        compositeResponse: [
+          ...sent.map(({ records }, at) =>
+            at === stopped
+              ? {
+                  body: records.map(() => ({ success: false, errors: [refusal] })),
+                  httpStatusCode: 200,
+                }
+              : HALTED,
+          ),
+          stopped === -1
+            ? { body: [{ errorCode: 'NOT_FOUND', message: 'x' }], httpStatusCode: 404 }
+            : HALTED,
+        ],
+      };
+    });
+
+  it('announces refused no relation the platform writes with its contact, which no run sends', async () => {
+    const run = reads();
+    vi.mocked(run.describeFields).mockImplementation(async (_org, name) => fields[name] ?? []);
+    vi.mocked(run.queryRecords).mockImplementation(async (org, soql) =>
+      org === 'src' ? selectRows(held, soql) : [],
+    );
+    const composite = relating();
+
+    const result = await rehearser(run, composite).rehearse(
+      {
+        ...GRAPH,
+        nodes: [node('Account', 0), node('Contact', 1), node(RELATION, 2)],
+        edges: [edge('Account', 'Contact'), edge('Account', RELATION), edge('Contact', RELATION)],
+      },
+      CONFIG,
+      { confirm: async () => {} },
+    );
+
+    expect(result.gaps).toEqual([]);
+    // The account and its contact alone.
+    expect(result).toMatchObject({
+      rows: 2,
+      judged: 2,
+      passed: 2,
+      writtenByThePlatform: [{ objectApiName: RELATION, rows: 1 }],
+    });
+  });
+});
+
 describe('a rehearsal of an opportunity under Team Selling and Splits', () => {
   const DEAL = id('006', 5);
   const SOURCE_OWNER = id('005', 1);

@@ -1,0 +1,443 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
+import { ForgeExecutor } from '../ForgeExecutor.js';
+import type { ExecutionSummary, FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
+import { EmailTarget, type Inserted } from '../../../test/emailTarget.js';
+import { selectRows, type FakeRow } from '../../../test/fakeSoql.js';
+import { CASE, KIM, LEE, tiedEmail } from '../../../test/tiedEmail.js';
+import { RehearsalWriter, rehearsalExecutorDeps } from './RehearsalWriter.js';
+
+vi.mock('../../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/*
+ * What the platform writes itself with the records of a run, the run reads
+ * back and links to rather than send a second time. A rehearsal, which wrote
+ * nothing, read back nothing: it sent the target the direct relation of each
+ * contact, the target refused it as a duplicate, and the rehearsal announced
+ * refused what no run sends.
+ */
+
+type Sent = Record<string, unknown>;
+
+const idField: FieldInfo = { name: 'Id', queryable: true, createable: false, isReference: false };
+const text = (name: string, type = 'string'): FieldInfo => ({
+  name,
+  type,
+  queryable: true,
+  createable: true,
+  updateable: true,
+  isReference: false,
+});
+const lookup = (name: string, targets: string[], over: Partial<FieldInfo> = {}): FieldInfo => ({
+  name,
+  type: 'reference',
+  queryable: true,
+  createable: true,
+  updateable: true,
+  isReference: true,
+  referenceTo: targets,
+  nillable: true,
+  ...over,
+});
+const fixed = { updateable: false };
+
+const FIELDS: Record<string, FieldInfo[]> = {
+  Account: [idField, text('Name'), lookup('ParentId', ['Account'])],
+  Case: [idField, text('Subject')],
+  Contact: [idField, text('LastName'), text('Email', 'email'), lookup('AccountId', ['Account'])],
+  AccountContactRelation: [
+    idField,
+    lookup('AccountId', ['Account'], { nillable: false }),
+    lookup('ContactId', ['Contact'], { nillable: false }),
+    text('Roles', 'multipicklist'),
+    text('IsActive', 'boolean'),
+    { ...text('IsDirect', 'boolean'), createable: false, updateable: false },
+  ],
+  Task: [
+    idField,
+    { ...text('TaskSubtype'), ...fixed },
+    text('Subject'),
+    text('Status'),
+    lookup('WhoId', ['Contact', 'Lead']),
+    lookup('WhatId', ['Account', 'Case']),
+  ],
+  TaskRelation: [
+    idField,
+    lookup('TaskId', ['Task'], { nillable: false }),
+    lookup('RelationId', ['Contact', 'Lead', 'Account', 'Case']),
+    { ...text('IsWhat', 'boolean'), createable: false, updateable: false },
+  ],
+  Event: [idField, text('Subject'), lookup('WhoId', ['Contact', 'Lead'])],
+  EventRelation: [
+    idField,
+    lookup('EventId', ['Event'], { nillable: false }),
+    lookup('RelationId', ['Contact', 'Lead', 'User']),
+    text('IsInvitee', 'boolean'),
+    { ...text('IsWhat', 'boolean'), createable: false, updateable: false },
+  ],
+  EmailMessage: [
+    idField,
+    text('Subject'),
+    text('FromAddress', 'email'),
+    text('ToAddress', 'textarea'),
+    text('CcAddress', 'textarea'),
+    lookup('ParentId', ['Case'], fixed),
+    lookup('RelatedToId', ['Account', 'Case']),
+    lookup('ActivityId', ['Task'], fixed),
+  ],
+  EmailMessageRelation: [
+    idField,
+    lookup('EmailMessageId', ['EmailMessage'], { ...fixed, nillable: false }),
+    lookup('RelationId', ['Contact', 'Lead', 'User']),
+    text('RelationType'),
+    text('RelationAddress'),
+  ],
+  Opportunity: [idField, text('Name'), lookup('SyncedQuoteId', ['Quote'])],
+  Quote: [idField, text('Name'), lookup('OpportunityId', ['Opportunity'], { nillable: false })],
+  OpportunityLineItem: [
+    idField,
+    lookup('OpportunityId', ['Opportunity'], { nillable: false }),
+    text('Quantity'),
+  ],
+  QuoteLineItem: [
+    idField,
+    lookup('QuoteId', ['Quote'], { nillable: false }),
+    lookup('OpportunityLineItemId', ['OpportunityLineItem']),
+    text('Quantity'),
+    text('Engraving__c'),
+  ],
+  Line_Note__c: [idField, text('Name'), lookup('Line__c', ['QuoteLineItem'], { nillable: false })],
+};
+
+const PREFIX: Record<string, string> = {
+  Account: '001',
+  Contact: '003',
+  Case: '500',
+  Task: '00T',
+  Event: '00U',
+  EmailMessage: '02s',
+  Opportunity: '006',
+  Quote: '0Q0',
+  OpportunityLineItem: '00k',
+  QuoteLineItem: '0QL',
+};
+
+/**
+ * {@link EmailTarget} with what an org writes of the other records: the direct
+ * relation of a contact with its account, the relation of a task and of an
+ * event with its who, the line of a quote of each product of the opportunity
+ * that syncs with it. A direct relation sent beside its own is refused.
+ */
+class WritingTarget extends EmailTarget {
+  override insert(objectApiName: string, rows: readonly Sent[]): Inserted[] {
+    if (objectApiName === 'AccountContactRelation') {
+      const held = this.tables[objectApiName] ?? [];
+      const twice = rows.map((row) =>
+        held.some(
+          (each) =>
+            each['AccountId'] === row['AccountId'] && each['ContactId'] === row['ContactId'],
+        ),
+      );
+      const taken = super.insert(objectApiName, rows);
+      return taken.map((answer, at) =>
+        twice[at]
+          ? {
+              id: '',
+              success: false,
+              errors: [
+                'DUPLICATE_VALUE: This contact already has a relationship with this account.',
+              ],
+            }
+          : answer,
+      );
+    }
+    const answers = super.insert(objectApiName, rows);
+    answers.forEach(({ id, success }, at) => {
+      if (!success) return;
+      const row = rows[at];
+      if (objectApiName === 'Contact' && row['AccountId']) {
+        this.hold('AccountContactRelation', '07k', {
+          AccountId: String(row['AccountId']),
+          ContactId: id,
+          IsDirect: true,
+          IsActive: true,
+          Roles: null,
+        });
+      }
+      const activity = { Task: 'TaskId', Event: 'EventId' }[objectApiName];
+      if (activity && row['WhoId']) {
+        this.hold(`${objectApiName}Relation`, '0RT', {
+          [activity]: id,
+          RelationId: String(row['WhoId']),
+          IsWhat: false,
+          ...(objectApiName === 'Event' ? { IsInvitee: false } : {}),
+        });
+      }
+      const quote = this.tables['Opportunity']?.find((o) => o['Id'] === row['OpportunityId'])?.[
+        'SyncedQuoteId'
+      ];
+      if (objectApiName === 'OpportunityLineItem' && quote) {
+        this.hold('QuoteLineItem', '0QL', {
+          QuoteId: quote,
+          OpportunityLineItemId: id,
+          Quantity: String(row['Quantity']),
+          Engraving__c: null,
+        });
+      }
+    });
+    return answers;
+  }
+
+  private made = 0;
+
+  private hold(objectApiName: string, prefix: string, row: FakeRow): void {
+    const Id = `${prefix}TGTMADE${String(++this.made).padStart(5, '0')}AAA`;
+    (this.tables[objectApiName] ??= []).push({ Id, ...row });
+  }
+}
+
+const node = (objectApiName: string, level: number): ForgeGraphNode => ({
+  objectApiName,
+  recordCount: 1,
+  fieldCount: 4,
+  status: 'idle',
+  progress: 0,
+  included: true,
+  piiFields: [],
+  anonymizeFields: [],
+  level,
+  successCount: 0,
+  failureCount: 0,
+  errors: [],
+  createableFieldCount: 3,
+  estimatedSizeMB: 0,
+  estimatedApiCalls: 1,
+  batchStrategy: 'rest',
+});
+
+/** A graph of these objects, an edge for each lookup of one at another. */
+function graphOf(...objects: string[]): ForgeGraph {
+  const edges = objects.flatMap((child) =>
+    FIELDS[child].flatMap((f) =>
+      (f.referenceTo ?? [])
+        .filter((parent) => objects.includes(parent) && parent !== child)
+        .map((parent): ForgeGraphEdge => ({
+          sourceObject: parent,
+          targetObject: child,
+          relationshipName: f.name,
+          type: 'lookup',
+          ...(f.nillable === false ? { required: true } : {}),
+        })),
+    ),
+  );
+  return {
+    nodes: objects.map(node),
+    edges,
+    totalRecords: 0,
+    estimatedSizeMB: 0,
+    estimatedDurationSeconds: 0,
+  };
+}
+
+/** The clone of `tables` from a root, by a run, then by a rehearsal of it: what each sends, by object. */
+async function runAndRehearsal(
+  tables: Record<string, FakeRow[]>,
+  graph: ForgeGraph,
+  [rootObjectApiName, rootRecordId]: [string, string],
+  before: FakeRow[] = [],
+) {
+  const held = Object.fromEntries(
+    Object.entries(tables).map(([object, rows]) => [
+      object,
+      rows.map((row): FakeRow => ({ IsDeleted: false, ...row })),
+    ]),
+  );
+  const targetOf = (): WritingTarget => {
+    const target = new WritingTarget();
+    for (const row of before) (target.tables['Contact'] ??= []).push({ ...row });
+    return target;
+  };
+  const depsOf = (target: WritingTarget): ForgeExecutorDeps => ({
+    describeFields: async (_org, object) => FIELDS[object] ?? [idField],
+    describeObject: async (_org, object) => ({
+      keyPrefix: PREFIX[object] ?? null,
+      recordTypes: [],
+    }),
+    queryRecords: async (org, soql) => {
+      if (org === 'src') return selectRows(held, soql);
+      try {
+        return target.query(soql);
+      } catch {
+        return [];
+      }
+    },
+    insertRecords: async (_org, object, rows) => target.insert(object, rows),
+    updateRecords: async (_org, object, rows) => target.update(object, rows),
+  });
+  const execute = (deps: ForgeExecutorDeps): Promise<ExecutionSummary> =>
+    new ForgeExecutor(deps).execute(graph, 'src', 'tgt', () => {}, {
+      rootRecordId,
+      rootObjectApiName,
+    });
+  const counted = (rows: ReadonlyArray<{ objectApiName: string }>): Record<string, number> => {
+    const counts: Record<string, number> = {};
+    for (const { objectApiName } of rows) counts[objectApiName] = (counts[objectApiName] ?? 0) + 1;
+    return counts;
+  };
+
+  const target = targetOf();
+  const run = await execute(depsOf(target));
+  const ran = counted(
+    Object.entries(target.sent).flatMap(([objectApiName, rows]) =>
+      rows.map(() => ({ objectApiName })),
+    ),
+  );
+  const writer = new RehearsalWriter(
+    async (object) => PREFIX[object] ?? null,
+    async () => '005TGT000000001AAA',
+  );
+  const untouched = targetOf();
+  const rehearsal = await execute(rehearsalExecutorDeps(depsOf(untouched), writer));
+  expect(untouched.sent).toEqual({});
+  return { run, ran, writer, rehearsal, rehearsed: counted(writer.rows) };
+}
+
+const ACCOUNT = '001SRC000000001AAA';
+const OPPORTUNITY = '006SRC000000001AAA';
+
+describe('a rehearsal sends the rows a run sends, and none the platform writes itself', () => {
+  it('leaves the direct relation of each contact to the platform, and sends the one with another account', async () => {
+    const other = '001SRC000000002AAA';
+    const { run, ran, rehearsed, rehearsal } = await runAndRehearsal(
+      {
+        Account: [
+          { Id: ACCOUNT, Name: 'Acme', ParentId: other },
+          { Id: other, Name: 'Globex' },
+        ],
+        Contact: [
+          { Id: KIM, LastName: 'Kim', AccountId: ACCOUNT },
+          { Id: LEE, LastName: 'Lee', AccountId: ACCOUNT },
+        ],
+        AccountContactRelation: [
+          { Id: '07kSRC000000001AAA', AccountId: ACCOUNT, ContactId: KIM, Roles: 'Buyer' },
+          { Id: '07kSRC000000002AAA', AccountId: ACCOUNT, ContactId: LEE, Roles: null },
+          { Id: '07kSRC000000003AAA', AccountId: other, ContactId: KIM, Roles: 'Influencer' },
+        ].map((row) => ({ ...row, IsActive: true, IsDirect: row.AccountId === ACCOUNT })),
+      },
+      graphOf('Account', 'Contact', 'AccountContactRelation'),
+      ['Account', ACCOUNT],
+    );
+
+    expect(run.failedCount).toBe(0);
+    expect(ran['AccountContactRelation']).toBe(1);
+    expect(rehearsed).toEqual(ran);
+    // Counted as the run counts them.
+    expect(rehearsal.writtenByThePlatform).toEqual([
+      { objectApiName: 'AccountContactRelation', rows: 2 },
+    ]);
+    expect(rehearsal.writtenByThePlatform).toEqual(run.writtenByThePlatform);
+  });
+
+  it('leaves the relation of a task and of an event with its who to the platform', async () => {
+    const [TASK, EVENT] = ['00TSRC000000009AAA', '00USRC000000009AAA'];
+    const { ran, run, rehearsed, rehearsal } = await runAndRehearsal(
+      {
+        Account: [{ Id: ACCOUNT, Name: 'Acme' }],
+        Contact: [
+          { Id: KIM, LastName: 'Kim', AccountId: ACCOUNT },
+          { Id: LEE, LastName: 'Lee', AccountId: ACCOUNT },
+        ],
+        Task: [{ Id: TASK, Subject: 'Call', WhoId: KIM, WhatId: ACCOUNT }],
+        TaskRelation: [
+          { Id: '0RTSRC000000001AAA', TaskId: TASK, RelationId: KIM, IsWhat: false },
+          { Id: '0RTSRC000000002AAA', TaskId: TASK, RelationId: LEE, IsWhat: false },
+        ],
+        Event: [{ Id: EVENT, Subject: 'Meeting', WhoId: LEE }],
+        EventRelation: [
+          { Id: '0RESRC000000001AAA', EventId: EVENT, RelationId: LEE, IsWhat: false },
+          { Id: '0RESRC000000002AAA', EventId: EVENT, RelationId: KIM, IsWhat: false },
+        ].map((row) => ({ ...row, IsInvitee: row.RelationId === KIM })),
+      },
+      graphOf('Account', 'Contact', 'Task', 'TaskRelation', 'Event', 'EventRelation'),
+      ['Account', ACCOUNT],
+    );
+
+    // The second contact of the task, and the invitee of the event.
+    expect(ran).toMatchObject({ TaskRelation: 1, EventRelation: 1 });
+    expect(rehearsed).toEqual(ran);
+    expect(rehearsal.writtenByThePlatform).toEqual(run.writtenByThePlatform);
+  });
+
+  it.each([
+    ['on a case', 'Case', CASE],
+    ['on an account', 'Account', ACCOUNT],
+  ])(
+    'leaves the tasks of an email %s, and the relations by address alone, to the platform',
+    async (_, root, id) => {
+      const tables: Record<string, FakeRow[]> = { ...tiedEmail(), Account: [] };
+      if (root === 'Account') {
+        tables['Account'] = [{ Id: ACCOUNT, Name: 'Acme' }];
+        tables['Case'] = [];
+        delete tables['EmailMessage'][0]['ParentId'];
+        tables['EmailMessage'][0]['RelatedToId'] = ACCOUNT;
+        for (const task of tables['Task']) task['WhatId'] = ACCOUNT;
+        for (const contact of tables['Contact']) contact['AccountId'] = ACCOUNT;
+      }
+      const graph = graphOf(
+        'Account',
+        'Case',
+        'Contact',
+        'Task',
+        'EmailMessage',
+        'EmailMessageRelation',
+      );
+
+      const { ran, run, rehearsed, rehearsal, writer } = await runAndRehearsal(tables, graph, [
+        root,
+        id,
+      ]);
+
+      expect(run.failedCount).toBe(0);
+      expect(ran['Task']).toBeUndefined();
+      expect(rehearsed).toEqual(ran);
+      expect(rehearsal.writtenByThePlatform).toEqual(run.writtenByThePlatform);
+      // Each relation goes with the address the email went in with, as the run's.
+      const addresses = writer.rows
+        .filter(({ objectApiName }) => objectApiName === 'EmailMessageRelation')
+        .map(({ fields }) => fields['RelationAddress']);
+      expect(addresses).toEqual(['kim@example.com.invalid', 'lee@example.com.invalid']);
+    },
+  );
+
+  it('sends no line of a quote that syncs with its opportunity, and gives its copy what the sync leaves out', async () => {
+    const [QUOTE, PRODUCT, LINE] = ['0Q0SRC', '00kSRC', '0QLSRC'].map(
+      (start) => `${start}000000001AAA`,
+    );
+    const { ran, rehearsed, writer } = await runAndRehearsal(
+      {
+        Opportunity: [{ Id: OPPORTUNITY, Name: 'Deal', SyncedQuoteId: QUOTE }],
+        Quote: [{ Id: QUOTE, Name: 'Offer', OpportunityId: OPPORTUNITY }],
+        OpportunityLineItem: [{ Id: PRODUCT, OpportunityId: OPPORTUNITY, Quantity: '2' }],
+        QuoteLineItem: [
+          {
+            Id: LINE,
+            QuoteId: QUOTE,
+            OpportunityLineItemId: PRODUCT,
+            Quantity: '2',
+            Engraving__c: 'Oak',
+          },
+        ],
+      },
+      graphOf('Opportunity', 'Quote', 'OpportunityLineItem', 'QuoteLineItem'),
+      ['Opportunity', OPPORTUNITY],
+    );
+
+    expect(ran['QuoteLineItem']).toBeUndefined();
+    expect(rehearsed).toEqual(ran);
+    expect(
+      writer.updated.filter(({ objectApiName }) => objectApiName === 'QuoteLineItem'),
+    ).toMatchObject([{ fields: { Engraving__c: 'Oak' } }]);
+  });
+});

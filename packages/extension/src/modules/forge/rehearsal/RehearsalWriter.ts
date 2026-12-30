@@ -21,6 +21,8 @@ import {
   personContactsSoql,
 } from '../../../core/common/platformRecords.js';
 import type { ForgeExecutorDeps, InsertResult, UpdateResult } from '../ForgeExecutor.js';
+import { PlatformWrites } from './PlatformWrites.js';
+import { plainStatementOf, withoutListed } from './plainStatements.js';
 
 /** One row the run would create, as the executor handed it to its writer. */
 export interface RehearsedRow {
@@ -68,12 +70,13 @@ const PLACEHOLDER_IN_TEXT_RE = /[A-Za-z0-9]{3}RHZ[A-Za-z0-9]{12}/g;
 export const NO_KEY_PREFIX = '000';
 
 /**
- * Where the placeholders of the team records the platform writes with an
- * opportunity are numbered from: past any row a run creates, so none stands
- * for a row as well — an opportunity has one member of its owner, but a split
- * of each type held to 100 %, more than one number of its own.
+ * Where the placeholders of the records the platform writes itself with a
+ * run's are numbered from, but for the contact of a person account, which has
+ * its account's number: past any row a run creates, so none stands for a row
+ * as well — an opportunity has one member of its owner, but a split of each
+ * type held to 100 %, more than one number of its own.
  */
-const PLATFORM_TEAM_SEQ = 62 ** 8;
+const PLATFORM_SEQ = 62 ** 8;
 
 /**
  * The placeholder id of the `seq`-th record the run would create: 18
@@ -119,18 +122,16 @@ export class RehearsalWriter {
    */
   private readonly personContacts = new Map<string, RehearsedRow>();
   /**
-   * The placeholder of each team record the platform writes with an
-   * opportunity the run creates — its owner's member, its owner's splits —
-   * by its first 15 characters, to the opportunity's row.
+   * The placeholder of each other record the platform writes itself with those
+   * the run creates, by its first 15 characters, to its object: the member and
+   * the splits of an opportunity's owner, its primary contact role, and what
+   * {@link PlatformWrites} keeps.
    */
-  private readonly platformTeam = new Map<string, RehearsedRow>();
-  /**
-   * The placeholder of the contact role the platform writes with each
-   * opportunity the run creates with a contact, by its first 15 characters,
-   * to the opportunity's row. Numbered after the team's, as both stand past
-   * every row a run creates.
-   */
-  private readonly platformRoles = new Map<string, RehearsedRow>();
+  private readonly platformRecords = new Map<string, string>();
+  /** What the platform writes with the rows, where the reads of it are answered. */
+  private readonly platform?: PlatformWrites;
+  /** The org the rows go to, known from the first. */
+  private target?: string;
   /** Key prefix per object, asked once. */
   private readonly prefixes = new Map<string, Promise<string | null>>();
   /** The user the run writes as, asked once. */
@@ -142,19 +143,35 @@ export class RehearsalWriter {
    * @param runningUser - The id of the user the run writes to the target as,
    *   the owner the platform gives an opportunity sent without one; undefined
    *   when the target does not say. Absent, none is known.
+   * @param answers.platform - Whether the reads of what the platform writes
+   *   with a contact, a task, an event, an email or a product are answered
+   *   ({@link PlatformWrites}). Answered with none, each row the platform
+   *   makes itself is kept among the run's, for a caller that sets them aside.
    */
   constructor(
     private readonly keyPrefixOf: (objectApiName: string) => Promise<string | null>,
     private readonly runningUser?: () => Promise<string | undefined>,
-  ) {}
+    { platform = true }: { platform?: boolean } = {},
+  ) {
+    if (!platform) return;
+    this.platform = new PlatformWrites({
+      idsOf: async (objectApiName) => {
+        const prefix = await this.prefixOf(objectApiName);
+        return () => this.platformId(objectApiName, prefix);
+      },
+      objectOf: (id) => this.rowOf(id)?.objectApiName,
+      writesAs: () => this.writingUser(),
+    });
+  }
 
   /** Keep the rows, and hand each back a placeholder id: the executor's `insertRecords`. */
   readonly insertRecords = async (
-    _orgId: string,
+    orgId: string,
     objectApiName: string,
     records: Record<string, unknown>[],
   ): Promise<InsertResult[]> => {
     const prefix = await this.prefixOf(objectApiName);
+    this.target = orgId;
     return records.map((record) => {
       const seq = this.rows.length;
       const row: RehearsedRow = {
@@ -165,6 +182,7 @@ export class RehearsalWriter {
       };
       this.rows.push(row);
       this.byId.set(row.placeholderId.slice(0, 15), row);
+      this.platform?.created(row);
       return { id: row.placeholderId, success: true, errors: [] };
     });
   };
@@ -191,7 +209,9 @@ export class RehearsalWriter {
       for (const [field, value] of Object.entries(record)) {
         if (field !== 'Id' && field !== 'attributes') fields[field] = value;
       }
-      this.updated.push({ seq: this.updated.length, objectApiName, recordId, fields });
+      const update = { seq: this.updated.length, objectApiName, recordId, fields };
+      this.updated.push(update);
+      this.platform?.updated(update);
       return { id: recordId, success: true, errors: [] };
     });
 
@@ -212,14 +232,27 @@ export class RehearsalWriter {
   }
 
   /**
-   * The executor's `queryRecords`, answering with no row a query that names a
-   * placeholder: the run reads back from the target what it created — the
-   * dates of its writes — and no record stands behind a placeholder. Every
-   * other query goes to `query`.
+   * The object of the record a value stands for, when it is the placeholder of
+   * one the platform writes itself with those of the run: no row of the run is
+   * that record, and no call knows its id. The contact of a person account is
+   * apart ({@link personContactOf}).
+   */
+  platformRecordOf(value: unknown): string | undefined {
+    if (typeof value !== 'string' || (value.length !== 15 && value.length !== 18)) return undefined;
+    return this.platformRecords.get(value.slice(0, 15));
+  }
+
+  /**
+   * The executor's `queryRecords`, answering with no row for the records a
+   * query names by a placeholder: the run reads back from the target what it
+   * created — the dates of its writes — and no record stands behind one. Of a
+   * query that names others too, those the target holds are asked of it; every
+   * other query goes to `query` as it is.
    *
-   * But the read of the contact the platform wrote with each person account
-   * (`personContactsSoql`), which this writer answers for the accounts the
-   * run creates as the target would. Answered with none, every person
+   * What the platform writes itself with the rows is answered as the target
+   * would ({@link PlatformWrites}). So is the read of the contact it wrote
+   * with each person account (`personContactsSoql`), for the accounts the run
+   * creates. Answered with none, every person
    * account's contact went on its own, as the contact of an account the
    * target holds as a business one does: run on a large client sandbox, the
    * rehearsal sent the contact the run leaves to the platform, the target
@@ -255,7 +288,16 @@ export class RehearsalWriter {
           query(orgId, contactRolesSoql(held, roles.fields), onTruncated),
         );
       }
-      return this.namesAPlaceholder(soql) ? [] : query(orgId, soql, onTruncated);
+      const statement = this.platform && orgId === this.target ? plainStatementOf(soql) : undefined;
+      const ours = statement && (await this.platform?.answer(statement));
+      const asked = this.namesAPlaceholder(soql)
+        ? withoutListed(soql, (value) => this.isPlaceholder(value))
+        : soql;
+      const theirs =
+        asked === undefined || this.namesAPlaceholder(asked)
+          ? []
+          : await query(orgId, asked, onTruncated);
+      return ours && ours.length > 0 ? [...theirs, ...ours] : theirs;
     };
   }
 
@@ -277,7 +319,7 @@ export class RehearsalWriter {
     const ours = roles.opportunities.flatMap((id) => {
       const row = this.rowOf(id);
       const contact = row?.objectApiName === 'Opportunity' ? row.fields[CONTACT_FIELD] : undefined;
-      return row && typeof contact === 'string' && contact !== '' ? [{ id, row, contact }] : [];
+      return typeof contact === 'string' && contact !== '' ? [{ id, contact }] : [];
     });
     if (ours.length === 0) return answered;
     const prefix = await this.prefixOf(OPPORTUNITY_CONTACT_ROLE);
@@ -286,16 +328,11 @@ export class RehearsalWriter {
     const at = new Date().toISOString();
     return [
       ...answered,
-      ...ours.map(({ id, row, contact }) => {
-        const role = placeholderId(
-          prefix,
-          PLATFORM_TEAM_SEQ + this.platformTeam.size + this.platformRoles.size,
-        );
-        this.platformRoles.set(role.slice(0, 15), row);
+      ...ours.map(({ id, contact }) => {
         return asMadeWithItsOpportunity(
           {
             ...Object.fromEntries(roles.fields.map((field) => [field, null])),
-            Id: role,
+            Id: this.platformId(OPPORTUNITY_CONTACT_ROLE, prefix),
             OpportunityId: id,
             [CONTACT_FIELD]: contact,
             ...(roles.fields.includes('IsPrimary') ? { IsPrimary: true } : {}),
@@ -362,20 +399,16 @@ export class RehearsalWriter {
             : [],
         )
       : [undefined];
-    const prefix = await this.prefixOf(split ? OPPORTUNITY_SPLIT : OPPORTUNITY_TEAM_MEMBER);
+    const written = split ? OPPORTUNITY_SPLIT : OPPORTUNITY_TEAM_MEMBER;
+    const prefix = await this.prefixOf(written);
     const values = WRITTEN_BY_THE_PLATFORM[objectApiName] ?? {};
-    const written: Record<string, unknown>[] = [];
+    const records: Record<string, unknown>[] = [];
     for (const id of ours) {
       const owner = await this.ownerOf(id);
       if (owner === undefined) continue;
       for (const type of types) {
-        const record = placeholderId(
-          prefix,
-          PLATFORM_TEAM_SEQ + this.platformTeam.size + this.platformRoles.size,
-        );
-        this.platformTeam.set(record.slice(0, 15), this.rowOf(id) as RehearsedRow);
-        written.push({
-          Id: record,
+        records.push({
+          Id: this.platformId(written, prefix),
           OpportunityId: id,
           [userField]: owner,
           ...(type !== undefined ? { SplitTypeId: type } : {}),
@@ -383,7 +416,7 @@ export class RehearsalWriter {
         });
       }
     }
-    return [...answered, ...written];
+    return [...answered, ...records];
   }
 
   /**
@@ -396,10 +429,22 @@ export class RehearsalWriter {
     if (row?.objectApiName !== 'Opportunity') return undefined;
     const sent = row.fields['OwnerId'];
     if (typeof sent === 'string' && sent !== '') return sent;
+    return this.writingUser();
+  }
+
+  /** The user the run writes as; undefined when nothing says. */
+  private writingUser(): Promise<string | undefined> {
     this.writesAs ??= this.runningUser
       ? this.runningUser().catch(() => undefined)
       : Promise.resolve(undefined);
     return this.writesAs;
+  }
+
+  /** The placeholder of one more record the platform writes itself. */
+  private platformId(objectApiName: string, prefix: string | null): string {
+    const id = placeholderId(prefix, PLATFORM_SEQ + this.platformRecords.size);
+    this.platformRecords.set(id.slice(0, 15), objectApiName);
+    return id;
   }
 
   /**
@@ -434,16 +479,18 @@ export class RehearsalWriter {
 
   private namesAPlaceholder(text: string): boolean {
     for (const [candidate] of text.matchAll(PLACEHOLDER_IN_TEXT_RE)) {
-      if (
-        this.rowOf(candidate) ||
-        this.personContactOf(candidate) ||
-        this.platformTeam.has(candidate.slice(0, 15)) ||
-        this.platformRoles.has(candidate.slice(0, 15))
-      ) {
-        return true;
-      }
+      if (this.isPlaceholder(candidate)) return true;
     }
     return false;
+  }
+
+  /** Whether a value stands for a record that is in no org. */
+  private isPlaceholder(value: string): boolean {
+    return (
+      this.rowOf(value) !== undefined ||
+      this.personContactOf(value) !== undefined ||
+      this.platformRecordOf(value) !== undefined
+    );
   }
 
   private prefixOf(objectApiName: string): Promise<string | null> {

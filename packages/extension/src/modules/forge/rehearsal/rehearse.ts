@@ -89,9 +89,12 @@ export interface RehearsalDeps {
   /**
    * Run the clone as the real run would, with `writer` in place of the
    * target's writers: every row it would create ends up in `writer.rows`, and
-   * nothing reaches the target.
+   * nothing reaches the target. Resolves with what the run says of the rows it
+   * leaves to the platform, when it says it.
    */
-  prepare: (writer: RehearsalWriter) => Promise<void>;
+  prepare: (
+    writer: RehearsalWriter,
+  ) => Promise<Pick<ForgeRehearsal, 'writtenByThePlatform'> | undefined>;
   /** The target's key prefix of an object, from the describe the run holds. */
   keyPrefixOf: (objectApiName: string) => Promise<string | null>;
   /**
@@ -372,6 +375,39 @@ function linkOf(id: string, call: PlannedCall, answer: readonly CollectionAnswer
   return { id };
 }
 
+/** Whether a value names a record the platform writes itself with those of the run. */
+function namesThePlatforms(
+  fields: Readonly<Record<string, unknown>>,
+  writer: Pick<RehearsalWriter, 'platformRecordOf'>,
+): boolean {
+  return Object.values(fields).some((value) => writer.platformRecordOf(value) !== undefined);
+}
+
+/**
+ * The rows, by `seq`, that name a record the platform writes itself with one
+ * of the run — a note of the copy of a quote line, a record that names the
+ * task of an email —, and those that hang from them. No call knows the id of
+ * that record: sent with its placeholder, the row would be refused for an id
+ * no run sends.
+ */
+function namingThePlatforms(
+  rows: readonly RehearsedRow[],
+  family: Pick<RowFamily, 'parents'>,
+  writer: Pick<RehearsalWriter, 'platformRecordOf'>,
+): ReadonlySet<number> {
+  const naming = new Set<number>();
+  // A row names only rows created before it.
+  for (const { seq, fields } of rows) {
+    if (
+      namesThePlatforms(fields, writer) ||
+      family.parents.get(seq)?.some((parent) => naming.has(parent))
+    ) {
+      naming.add(seq);
+    }
+  }
+  return naming;
+}
+
 /** An update a rehearsal can send, with the rows its call must create for it. */
 interface SendableUpdate extends PlannedUpdate {
   /** The row of its record and every row its values name, by `seq`. */
@@ -545,18 +581,23 @@ function plannedCallsOf(
  */
 export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
   const writer = new RehearsalWriter(deps.keyPrefixOf, deps.runningUser);
-  await deps.prepare(writer);
+  const { writtenByThePlatform = [] } = (await deps.prepare(writer)) ?? {};
   const rows = writer.rows;
   const rowOf = (value: unknown): RehearsedRow | undefined => writer.rowOf(value);
   // The contact the platform writes with a person account the run creates:
   // never sent, what names it judged against the one its call reads back.
   const contactOf = (value: unknown): RehearsedRow | undefined => writer.personContactOf(value);
   const family = familyOf(rows, rowOf, contactOf);
+  const unnamed = namingThePlatforms(rows, family, writer);
   const sample = sampleOf(rows);
   const updateSample = sampleOfUpdates(
     writer.updated.flatMap((update) => {
       const sendable = sendableOf(update, rowOf, contactOf);
-      return sendable ? [sendable] : [];
+      return sendable &&
+        !sendable.needs.some((seq) => unnamed.has(seq)) &&
+        !namesThePlatforms(update.fields, writer)
+        ? [sendable]
+        : [];
     }),
   );
   let updates = updateSample.updates;
@@ -590,7 +631,11 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
   const linked = new Map<number, LinkedTo>();
   /** The family as the calls still to come see it: a linked row is no row's parent. */
   let judging = family;
-  const initial = planCalls(toJudge, family);
+  for (const { seq } of toJudge) if (unnamed.has(seq)) notJudged.set(seq, 'platform_record');
+  const initial = planCalls(
+    toJudge.filter(({ seq }) => !unnamed.has(seq)),
+    family,
+  );
   for (const seq of initial.beyond) notJudged.set(seq, 'beyond_a_call');
   const plannedCalls = plannedCallsOf(initial.calls, updates, family);
   const maxCalls = plannedCalls * COLLECTIONS_PER_CALL;
@@ -800,6 +845,7 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
     updatesJudged: updateVerdicts.size,
     updatesPassed,
     updatesNotRehearsed: writer.updates - updatesStoodFor,
+    ...(writtenByThePlatform.length > 0 ? { writtenByThePlatform } : {}),
     calls,
     plannedCalls,
   };
