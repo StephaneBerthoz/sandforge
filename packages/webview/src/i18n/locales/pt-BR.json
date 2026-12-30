@@ -4307,8 +4307,8 @@
         "feed": {
           "left_one": "{{object}}: {{formatted}} publicação do feed ({{feed}}) ainda contém um valor de um campo mascarado. Uma execução que exclui o histórico de campos também a exclui.",
           "left_other": "{{object}}: {{formatted}} publicações do feed ({{feed}}) ainda contêm um valor de um campo mascarado. Uma execução que exclui o histórico de campos também as exclui.",
-          "commented_one": "{{formatted}} delas tem comentários de pessoas: só sai com a segunda caixa dessa execução.",
-          "commented_other": "{{formatted}} delas têm comentários de pessoas: só saem com a segunda caixa dessa execução.",
+          "commented_one": "{{formatted}} delas tem comentários de pessoas: só é excluída com a segunda caixa dessa execução.",
+          "commented_other": "{{formatted}} delas têm comentários de pessoas: só são excluídas com a segunda caixa dessa execução.",
           "none": "{{object}}: nenhuma publicação do feed ({{feed}}) contém um valor de um campo mascarado.",
           "unread": "{{object}}: o feed não foi lido ({{code}})."
         }
@@ -4405,10 +4405,10 @@
         "rowsAtLeast_other": "Pelo menos {{formatted}} publicações já guardam os valores deles para estes registros.",
         "commented_one": "{{formatted}} delas tem comentários de pessoas.",
         "commented_other": "{{formatted}} delas têm comentários de pessoas.",
-        "otherFields_one": "{{formatted}} delas também diz a mudança de um campo que não é gravado, que sai com a publicação.",
-        "otherFields_other": "{{formatted}} delas também dizem a mudança de um campo que não é gravado, que sai com a publicação.",
+        "otherFields_one": "{{formatted}} delas também diz a mudança de um campo que não é gravado, excluída com a publicação.",
+        "otherFields_other": "{{formatted}} delas também dizem a mudança de um campo que não é gravado, excluída com a publicação.",
         "noPost": "Pede-se ao Salesforce que não publique nada do que é gravado. Mesmo assim ele publica um texto seguido de 255 caracteres ou menos que é censurado, um valor com um caractere de controle e cada registro quando a org recusa a API SOAP a este usuário.",
-        "notDeletable": "Este usuário não pode excluir essas publicações: é preciso acesso ao Chatter e, para uma publicação feita por outra pessoa, a permissão “Modify All Data” ou “Moderate Chatter”.",
+        "notDeletable": "Este usuário não pode excluir essas publicações: é preciso acesso ao Chatter e, para uma publicação feita por outra pessoa, a permissão Modificar todos os dados ou “Moderate Chatter”.",
         "purge": "Depois excluir o histórico de campos do que esta execução mascara e as publicações do feed (irreversível)",
         "purgeErasure": "Depois excluir o histórico de campos do que este apagamento sobrescreve e as publicações do feed (irreversível)",
         "purgeHint": "As publicações que o Salesforce fez de uma mudança desses campos também são excluídas, inclusive as de antes: nada traz uma de volta. Uma publicação escrita por uma pessoa fica, com seus comentários e arquivos.",
@@ -4437,7 +4437,7 @@
         "notMade_one": "{{formatted}} delas diz uma mudança feita de outro modo.",
         "notMade_other": "{{formatted}} delas dizem mudanças feitas de outro modo.",
         "leftUnknown": "{{feed}}: não se sabe se as suas publicações ainda guardam um valor de um campo que acaba de ser sobrescrito.",
-        "notFollowed": "O feed de {{objects}} não foi lido: a org não acompanha esses objetos agora. As publicações feitas quando ela acompanhava, se houver, ainda dizem os valores de antes. Para contá-las, ative no Setup o rastreamento de feed desses objetos e verifique depois o mascaramento; uma execução que exclui o histórico de campos as exclui.",
+        "notFollowed": "O feed de {{objects}} não foi lido: a org não acompanha esses objetos agora. As publicações feitas quando ela acompanhava, se houver, ainda dizem os valores de antes. Para contá-las, ative na Configuração o acompanhamento de feed desses objetos e verifique depois o mascaramento; uma execução que exclui o histórico de campos as exclui.",
         "madeBecause": {
           "refused": "a org recusa a API SOAP a este usuário, a única forma de gravar sem publicação",
           "character": "um valor contém um caractere que a gravação sem publicação não transporta",
@@ -4857,7 +4857,7 @@
       "keptFeed": "as publicações do seu feed ({{names}})",
       "keptElsewhere": "o que outros registros dizem da pessoa apagada ({{names}})",
       "historyWay": "Na Configuração, ative “Enable Delete from Field History” (Interface do usuário) e dê ao usuário a permissão “Delete From Field History” em um conjunto de permissões.",
-      "feedWay": "As publicações de um feed são excluídas por um usuário com acesso ao Chatter; a de outra pessoa exige a permissão “Modify All Data” ou “Moderate Chatter”.",
+      "feedWay": "As publicações de um feed são excluídas por um usuário com acesso ao Chatter; a de outra pessoa exige a permissão Modificar todos os dados ou “Moderate Chatter”.",
       "historyLeft": "Ou execute sem excluir o histórico.",
       "tooManySlices": "Nada foi mascarado: {{names}} ocuparia mais do que as {{max}} partes que um conjunto contém, a {{number}} registros por parte. Aumente sandforge.backup.maxRecordsPerObject nas Configurações, até 1.000.000, para que uma parte contenha mais.",
       "diskShort": "Nada foi mascarado: os snapshots das partes ocupam cerca de {{needed}}, e {{name}} tem {{free}} livres. Para abrir espaço, exclua os backups que não são mais necessários na aba “{{backupsTab}}”, ou guarde os backups por menos dias (sandforge.backup.maxAgeDays).",
