@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   backInDraft,
   backWithParentUnread,
+  directRelationsStay,
   draftsUnread,
   everyRecordKept,
   jobsStillRunning,
@@ -29,6 +30,7 @@ describe('what an emptying says beside its counts', () => {
       [
         nothingLeft(),
         everyRecordKept(),
+        directRelationsStay(),
         jobsStillRunning(2),
         madeSinceUnread('Case', 'QUERY_TIMEOUT'),
         journalNotWritten('ENOSPC'),
@@ -46,6 +48,11 @@ describe('what an emptying says beside its counts', () => {
         'The org holds nothing the simulation would delete any more: ',
       ],
       ['EMPTY_ALL_KEPT', undefined, 'Nothing was sent: the org would refuse the delete of every r'],
+      [
+        'EMPTY_DIRECT_RELATIONS_STAY',
+        undefined,
+        'Nothing was sent: Salesforce deletes a direct relation of a ',
+      ],
       [
         'EMPTY_JOBS_RUNNING',
         { count: 2, formatted: 2 },

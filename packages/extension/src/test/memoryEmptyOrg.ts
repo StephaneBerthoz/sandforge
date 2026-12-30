@@ -58,6 +58,66 @@ export const AUTOMATED_PROCESS_USER = fakeId('005', 900);
 export const NO_HARD_DELETE =
   'hardDelete operation requires special user profile permission, please contact your system administrator';
 
+/**
+ * Accounts with a contact each, and the relations between them alone: the
+ * `direct` one of each contact to its own account, which the org deletes with
+ * the contact and no other way, and `others`, one each of the first contacts
+ * to the next account. None comes back from the bin on its own.
+ */
+export function relatedContactsSpecs(direct: number, others = 0): FixtureObject[] {
+  const each = Array.from({ length: direct }, (_, n) => n + 1);
+  const related = (n: number, contact: number, account: number): FixtureRow => ({
+    Id: fakeId('07k', n),
+    ContactId: fakeId('003', contact),
+    AccountId: fakeId('001', account),
+    IsDirect: contact === account,
+  });
+  const relations = (field: string) => ({
+    childSObject: 'AccountContactRelation',
+    field,
+    cascadeDelete: true,
+  });
+  const lookup = (field: string, to: string) => ({
+    name: field,
+    referenceTo: [to],
+    relationshipName: to,
+  });
+  return [
+    {
+      name: 'Account',
+      fields: [{ name: 'Name' }],
+      children: [
+        { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+        relations('AccountId'),
+      ],
+      rows: each.map((n) => ({ Id: fakeId('001', n), Name: `Account ${n}` })),
+    },
+    {
+      name: 'Contact',
+      fields: [{ name: 'LastName' }, lookup('AccountId', 'Account')],
+      children: [relations('ContactId')],
+      rows: each.map((n) => ({
+        Id: fakeId('003', n),
+        LastName: `Contact ${n}`,
+        AccountId: fakeId('001', n),
+      })),
+    },
+    {
+      name: 'AccountContactRelation',
+      global: { undeletable: false },
+      fields: [
+        lookup('AccountId', 'Account'),
+        lookup('ContactId', 'Contact'),
+        { name: 'IsDirect' },
+      ],
+      rows: [
+        ...each.map((n) => related(n, n, n)),
+        ...each.slice(0, others).map((n) => related(direct + n, n, (n % direct) + 1)),
+      ],
+    },
+  ];
+}
+
 /** What the org is and what its user may do. */
 export interface MemoryEmptyOrgOptions {
   /** The facts that differ from the probes' (`MEMORY_ORG_FACTS`). */

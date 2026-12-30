@@ -13671,6 +13671,7 @@
     "note": {
       "nothingLeft": "A org não contém mais nada do que a simulação excluiria: nada foi enviado.",
       "allKept": "Nada foi enviado: a org recusaria excluir cada registro pedido a este esvaziamento, e eles ficam. Esvazie primeiro o que os retém, ou no mesmo esvaziamento.",
+      "directRelationsStay": "Nada foi enviado: o Salesforce exclui a relação direta de um contato com a conta dele somente com o contato, e esses contatos ficam. Esvazie também Contact para excluir essas relações.",
       "jobsRunning_one": "A org ainda executava {{formatted}} trabalho da Bulk API depois de dez minutos: o que estava silenciado foi restabelecido mesmo assim, e o que esse trabalho excluir de agora em diante executa a automação da org.",
       "jobsRunning_other": "A org ainda executava {{formatted}} trabalhos da Bulk API depois de dez minutos: o que estava silenciado foi restabelecido mesmo assim, e o que esses trabalhos excluírem de agora em diante executa a automação da org.",
       "sinceUnread": "Não foi possível ler se registros de {{object}} foram criados depois da simulação: {{reason}}",

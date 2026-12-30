@@ -24,6 +24,7 @@ import { setBackToDraftOf } from '../../../core/removal/recordsToDraft.js';
 import { inPool } from '../RecordRemoval.js';
 import {
   countEmpty,
+  directRelationsLeft,
   draftedAlongOf,
   type Counted,
   type EmptyCountOrg,
@@ -129,10 +130,10 @@ export interface EmptyPreview {
   cost: EmptyCost;
   /**
    * What the button says: the records deleted and the objects they belong to,
-   * less what blocks and what it keeps, which stay; `uncounted`, the objects
-   * the org would not count, whose records are not in the sum; `atLeast`, set
-   * when a count in it may count less — routes not read, records kept that
-   * two lookups may both name.
+   * less what blocks, what it keeps, and the direct relations of contacts that
+   * stay, which stay; `uncounted`, the objects the org would not count, whose
+   * records are not in the sum; `atLeast`, set when a count in it may count
+   * less — routes not read, records kept that two lookups may both name.
    */
   total: { records: number; objects: number; uncounted: string[]; atLeast?: true };
   /** The counts sent: what the dry run cost the org, besides its describes. */
@@ -243,11 +244,15 @@ export async function previewEmpty(
     ...counts.objects.filter((object) => numberOf(object.records) === undefined),
     ...counts.along.filter((object) => numberOf(object.records) === undefined),
   ].map((object) => object.objectApiName);
-  // What blocks stays, and so do the records it keeps: the run sends them,
-  // the org refuses them, and they are not in what goes.
+  // What blocks stays, and so do the records it keeps, and the direct
+  // relations whose contacts stay: the run sends them, the org refuses them,
+  // and they are not in what goes.
+  const staying = (object: EmptyCounts['objects'][number]): number =>
+    (object.blocked?.records ?? 0) +
+    (directRelationsLeft(counts.refusals, object.objectApiName)?.records ?? 0);
   const counted = [
     ...counts.objects.map((object) =>
-      Math.max(0, (numberOf(object.records) ?? 0) - (object.blocked?.records ?? 0)),
+      Math.max(0, (numberOf(object.records) ?? 0) - staying(object)),
     ),
     ...counts.along.map((object) => numberOf(object.records) ?? 0),
   ].filter((records) => records > 0);

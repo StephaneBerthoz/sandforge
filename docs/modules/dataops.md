@@ -2943,7 +2943,9 @@ Partial Copy or Full sandbox, marked or not ([below](#from-the-command-line)).
   a record what blocks keeps, which stays as it is —, the standard
   price book is kept, a direct relation of a contact to its account is deleted with
   its contact, and a person account's contact with its account, never sent
-  on its own. Where contacts going with the accounts emptied are related to
+  on its own. Emptied without the contacts, the relations go but for the
+  direct ones, which stay: they are left out of what goes, and an emptying
+  that finds no others sends nothing and says so. Where contacts going with the accounts emptied are related to
   other accounts too, it counts those relations: Salesforce refuses an
   account while one of its contacts holds one, so the run deletes them first,
   once the org refused an account for them, and sends that account again. An

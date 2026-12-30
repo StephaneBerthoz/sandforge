@@ -209,6 +209,29 @@ export interface EmptyRefusal {
 }
 
 /**
+ * Of the relations of contacts emptied, the direct ones, when no contact goes:
+ * the org deletes each only with its contact, so its delete is refused and it
+ * stays. None where some go with their contacts, and which, no count says.
+ *
+ * @param refusal - A likely refusal of the emptying, whatever its code.
+ */
+export function leftWithItsContact(
+  refusal: Pick<EmptyRefusal, 'records'> & { code: string },
+): boolean {
+  return refusal.code === 'directContactRelation' && refusal.records.atMost !== true;
+}
+
+/** Of `objectApiName`'s records, those {@link leftWithItsContact}: nothing when none is. */
+export function directRelationsLeft(
+  refusals: readonly EmptyRefusal[],
+  objectApiName: string,
+): Counted | undefined {
+  return refusals.find(
+    (refusal) => refusal.objectApiName === objectApiName && leftWithItsContact(refusal),
+  )?.records;
+}
+
+/**
  * Records of an object not emptied that name, through a lookup that refuses
  * the delete, records the emptying deletes: those are refused, and what
  * they go with.
@@ -1133,19 +1156,32 @@ export async function countEmpty(
       ...(blocked && !none(blocked) ? { blocked } : {}),
     };
   });
+  const answered = <T extends { objectApiName: string; key?: string }, S>(
+    entries: readonly T[],
+    shown: (entry: T) => S,
+  ): Array<S & { records: Counted }> =>
+    entries
+      .map((entry) => ({ ...shown(entry), records: countOf(entry) }))
+      .filter((entry) => !none(entry.records));
+  const refusals: EmptyRefusal[] = answered(asked.refusals, (entry) => ({
+    code: entry.code,
+    objectApiName: entry.objectApiName,
+  }));
   // What the pass of an object no undelete brings back on its own sends: a
-  // price no book held, sent by the pass of the prices, stayed gone.
+  // price no book held, sent by the pass of the prices, stayed gone. Less what
+  // the org refuses to delete, which there is nothing to bring back of.
   const notRestorable: EmptyUndoLost[] = options.undo
     ? objects
-        .filter(
-          (object) =>
-            describes.get(object.objectApiName)?.undeletable === false && !none(object.sent),
-        )
-        .map((object) => ({
-          objectApiName: object.objectApiName,
-          reason: 'notRestorable' as const,
-          records: object.sent,
-        }))
+        .filter((object) => describes.get(object.objectApiName)?.undeletable === false)
+        .map((object) => {
+          const direct = directRelationsLeft(refusals, object.objectApiName);
+          return {
+            objectApiName: object.objectApiName,
+            reason: 'notRestorable' as const,
+            records: direct ? minus(object.sent, direct) : object.sent,
+          };
+        })
+        .filter((entry) => !none(entry.records))
     : [];
   const along = [...asked.along]
     .map(([name, { total, via }]): EmptyAlongCount => {
@@ -1186,13 +1222,6 @@ export async function countEmpty(
       };
     })
     .filter((object) => !none(object.records));
-  const answered = <T extends { objectApiName: string; key?: string }, S>(
-    entries: readonly T[],
-    shown: (entry: T) => S,
-  ): Array<S & { records: Counted }> =>
-    entries
-      .map((entry) => ({ ...shown(entry), records: countOf(entry) }))
-      .filter((entry) => !none(entry.records));
   const undoLost = onceEach([
     ...answered(asked.undoLost, (entry) => ({
       objectApiName: entry.objectApiName,
@@ -1234,10 +1263,7 @@ export async function countEmpty(
   return {
     objects,
     along,
-    refusals: answered(asked.refusals, (entry) => ({
-      code: entry.code,
-      objectApiName: entry.objectApiName,
-    })),
+    refusals,
     blockers,
     undoLost,
     undoLostRecords,

@@ -13671,6 +13671,7 @@
     "note": {
       "nothingLeft": "The org holds nothing the simulation would delete any more: nothing was sent.",
       "allKept": "Nothing was sent: the org would refuse to delete every record this emptying is asked for, and they stay. Empty what keeps them first, or in the same run.",
+      "directRelationsStay": "Nothing was sent: Salesforce deletes a direct relation of a contact to its account only with the contact, and these contacts stay. Empty Contact too to delete them.",
       "jobsRunning_one": "The org was still running {{formatted}} Bulk API job after ten minutes: what was muted was given back all the same, and what the job deletes from now on runs the org's automation.",
       "jobsRunning_other": "The org was still running {{formatted}} Bulk API jobs after ten minutes: what was muted was given back all the same, and what the jobs delete from now on runs the org's automation.",
       "sinceUnread": "Whether {{object}} records were made after the simulation could not be read: {{reason}}",

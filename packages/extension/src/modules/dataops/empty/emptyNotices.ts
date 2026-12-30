@@ -25,6 +25,14 @@ export const everyRecordKept = (): RunNotice => ({
     'asked for, and they stay. Empty what keeps them first, or in the same run.',
 });
 
+/** Of the relations of contacts emptied without their contacts, the direct ones alone are left. */
+export const directRelationsStay = (): RunNotice => ({
+  code: 'EMPTY_DIRECT_RELATIONS_STAY',
+  message:
+    'Nothing was sent: Salesforce deletes a direct relation of a contact to its account only ' +
+    'with the contact, and these contacts stay. Empty Contact too to delete them.',
+});
+
 /** The org was still deleting as the mute was given back. */
 export const jobsStillRunning = (count: number): RunNotice => ({
   code: 'EMPTY_JOBS_RUNNING',

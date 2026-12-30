@@ -13671,6 +13671,7 @@
     "note": {
       "nothingLeft": "L'org ne contient plus rien de ce que la simulation supprimerait : rien n'a été envoyé.",
       "allKept": "Rien n'a été envoyé : l'org refuserait de supprimer chaque enregistrement demandé à ce vidage, et ils restent. Videz d'abord ce qui les retient, ou dans le même vidage.",
+      "directRelationsStay": "Rien n'a été envoyé : Salesforce ne supprime la relation directe d'un contact avec son compte qu'avec le contact, et ces contacts restent. Videz aussi Contact pour supprimer ces relations.",
       "jobsRunning_one": "L'org exécutait encore {{formatted}} job Bulk API après dix minutes : ce qui était mis en sourdine a tout de même été rétabli, et ce que ce job supprime désormais exécute l'automatisation de l'org.",
       "jobsRunning_other": "L'org exécutait encore {{formatted}} jobs Bulk API après dix minutes : ce qui était mis en sourdine a tout de même été rétabli, et ce que ces jobs suppriment désormais exécute l'automatisation de l'org.",
       "sinceUnread": "Impossible de lire si des enregistrements {{object}} ont été créés après la simulation : {{reason}}",

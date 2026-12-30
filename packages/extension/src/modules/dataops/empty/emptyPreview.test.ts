@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assetsOrg, EmptyFixtureOrg, salesOrg } from '../../../test/emptyFixtureOrg';
+import { relatedContactsSpecs } from '../../../test/memoryEmptyOrg';
+import { foretoldEmptyStatus } from './emptyForetold';
 import { previewEmpty, type EmptyPreviewInput } from './emptyPreview';
 
 const TOOLING = ['ApexClass'];
@@ -172,6 +174,37 @@ describe('previewEmpty, objects picked', () => {
     // 4 accounts, less the 2 their cases keep, with everything under them;
     // along: the person account's contact and its relation to it.
     expect(result.total).toEqual({ records: 4, objects: 3, uncounted: [] });
+  });
+});
+
+describe('previewEmpty, the direct relations of contacts to their accounts', () => {
+  const RELATIONS = 'AccountContactRelation';
+  const sized = async (others: number, objects: string[]) => {
+    const org = new EmptyFixtureOrg(relatedContactsSpecs(3, others));
+    const { result } = await preview({ mode: 'objects', objects }, {}, org);
+    return result;
+  };
+
+  it('leaves them out of the act’s size when no contact goes: all of them, or those among others that go', async () => {
+    const every = await sized(0, [RELATIONS]);
+    expect(every.total).toEqual({ records: 0, objects: 0, uncounted: [] });
+    // Its pass still names them: the org holds them.
+    expect(every.passes[0]).toMatchObject({ objectApiName: RELATIONS, records: { records: 3 } });
+    expect(foretoldEmptyStatus(every)).toBe('failure');
+
+    const some = await sized(2, [RELATIONS]);
+    expect(some.total).toEqual({ records: 2, objects: 1, uncounted: [] });
+    expect(foretoldEmptyStatus(some)).toBe('partial');
+  });
+
+  it('counts them when their contacts go, emptied or with their account', async () => {
+    const withContacts = await sized(2, [RELATIONS, 'Contact']);
+    expect(withContacts.total).toEqual({ records: 8, objects: 2, uncounted: [] });
+    expect(foretoldEmptyStatus(withContacts)).toBe('success');
+
+    const withAccounts = await sized(2, [RELATIONS, 'Account']);
+    expect(withAccounts.total).toMatchObject({ records: 11, objects: 3 });
+    expect(foretoldEmptyStatus(withAccounts)).toBe('success');
   });
 });
 

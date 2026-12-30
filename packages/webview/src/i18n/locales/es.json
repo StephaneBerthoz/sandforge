@@ -13671,6 +13671,7 @@
     "note": {
       "nothingLeft": "La org ya no contiene nada de lo que la simulación eliminaría: no se envió nada.",
       "allKept": "No se envió nada: la org rechazaría eliminar cada registro que se pide a este vaciado, y se quedan. Vacíe primero lo que los retiene, o en el mismo vaciado.",
+      "directRelationsStay": "No se envió nada: Salesforce elimina la relación directa de un contacto con su cuenta solo con el contacto, y estos contactos se quedan. Vacíe también Contact para eliminar esas relaciones.",
       "jobsRunning_one": "La org seguía ejecutando {{formatted}} trabajo de Bulk API pasados diez minutos: lo silenciado se restableció de todos modos, y lo que ese trabajo elimine desde ahora ejecuta la automatización de la org.",
       "jobsRunning_other": "La org seguía ejecutando {{formatted}} trabajos de Bulk API pasados diez minutos: lo silenciado se restableció de todos modos, y lo que esos trabajos eliminen desde ahora ejecuta la automatización de la org.",
       "sinceUnread": "No se pudo leer si se crearon registros {{object}} después de la simulación: {{reason}}",

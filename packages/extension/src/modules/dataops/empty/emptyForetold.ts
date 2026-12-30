@@ -13,7 +13,8 @@ import type {
   DataOpsEmptyStatus,
   RunNotice,
 } from '@sandforge/shared';
-import { everyRecordKept, nothingLeft } from './emptyNotices.js';
+import { directRelationsStay, everyRecordKept, nothingLeft } from './emptyNotices.js';
+import { leftWithItsContact } from './emptyCounts.js';
 import { emptyStatusOf } from './emptyRun.js';
 
 /** Records an emptying sends that the org refuses, as its dry run counted them. */
@@ -74,11 +75,7 @@ export function emptyStaysOf(
       const { code, objectApiName, records } = refusal;
       if (!some(records)) return [];
       if (code === 'activatedOrderLeft') return [{ objectApiName, records, why: 'activated' }];
-      // At most: some go with a contact that goes along, and which, no count says.
-      if (code === 'directContactRelation' && records.atMost !== true) {
-        return [{ objectApiName, records, why: 'direct' }];
-      }
-      return [];
+      return leftWithItsContact(refusal) ? [{ objectApiName, records, why: 'direct' }] : [];
     }),
   ];
 }
@@ -88,18 +85,13 @@ export function foretoldEmptyStatus(
   preview: Pick<DataOpsEmptyPreview, 'passes' | 'blockers' | 'refusals' | 'total'>,
 ): DataOpsEmptyStatus {
   const stays = emptyStaysOf(preview);
-  // The direct relations are counted among what goes: they are what stays of it.
-  const direct = stays
-    .filter((each) => each.why === 'direct')
-    .reduce((sum, each) => sum + (each.records?.records ?? 0), 0);
   const { records, uncounted, atLeast } = preview.total;
-  const goes = Math.max(0, records - direct);
   return emptyStatusOf(
     [
       {
         objectApiName: '',
         planned: records,
-        deleted: goes === 0 && (uncounted.length > 0 || atLeast === true) ? 1 : goes,
+        deleted: records === 0 && (uncounted.length > 0 || atLeast === true) ? 1 : records,
         gone: 0,
         refused: stays.length,
         reasons: [],
@@ -123,7 +115,12 @@ function keptWords({ why, by }: EmptyStays): string {
 export function sentNothingNotices(
   preview: Pick<DataOpsEmptyPreview, 'passes' | 'blockers' | 'refusals'>,
 ): RunNotice[] {
-  return emptyStaysOf(preview).length === 0 ? [nothingLeft()] : [everyRecordKept()];
+  const stays = emptyStaysOf(preview);
+  if (stays.length === 0) return [nothingLeft()];
+  return [
+    ...(stays.some((each) => each.why !== 'direct') ? [everyRecordKept()] : []),
+    ...(stays.some((each) => each.why === 'direct') ? [directRelationsStay()] : []),
+  ];
 }
 
 /**

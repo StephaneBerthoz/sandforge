@@ -54,6 +54,7 @@ import {
   MemoryEmptyOrg,
   SALES,
   emptySalesSpecs,
+  relatedContactsSpecs,
   fakeId,
 } from '../src/test/memoryEmptyOrg.js';
 
@@ -549,6 +550,72 @@ describe('sandforge-empty: the dry run', () => {
     expect(dry.stderr.trimEnd().split('\n').at(-1)).toBe(
       'The emptying would end in failure, exit 1: Account: 1 would stay, kept by Case.AccountId.',
     );
+  });
+
+  describe('of the relations of contacts alone', () => {
+    const DIRECT =
+      'cannot delete the relation of a contact to the account it is directly related to';
+    const line = ['--target', 'DEV', '--objects', 'AccountContactRelation', '--accept-no-undo'];
+    /** An org whose contacts are each directly related to an account, and `others` to another too. */
+    const relationsOf = (others: number): Harness => {
+      const org = new MemoryEmptyOrg(relatedContactsSpecs(3, others));
+      for (const { Id, IsDirect } of org.memory.all('AccountContactRelation')) {
+        if (IsDirect === true) org.memory.refuse.set(Id, DIRECT);
+      }
+      return harness({ org });
+    };
+
+    it('says it would delete none when each goes only with its contact, sends none, and says what deletes them', async () => {
+      const h = relationsOf(0);
+
+      const dry = await h.run(...line, '--dry-run');
+
+      expect(dry.code).toBe(1);
+      expect(dry.stdout.trimEnd().split('\n').slice(-4)).toEqual([
+        'Dry run: nothing was written to DEV.',
+        'Would delete no record.',
+        'A real run would fail too: fix what the lines above name, then run the dry run again.',
+        'The emptying would end in failure, exit 1: AccountContactRelation: 3 would stay, deleted ' +
+          'only with their contact.',
+      ]);
+
+      const emptied = await h.run(...line, '--yes', '--json');
+      expect(emptied.code).toBe(1);
+      expect(JSON.parse(emptied.stdout)).toMatchObject({
+        result: { status: 'failure', totals: { deleted: 0, refused: 3 } },
+      });
+      expect(emptied.stderr).toContain('Empty Contact too to delete them.');
+      expect(h.org.sent).toEqual([]);
+
+      // As it says: emptied with their contacts, none is left.
+      const both = ['--target', 'DEV', '--objects', 'AccountContactRelation,Contact'];
+      expect((await h.run(...both, '--accept-no-undo', '--yes')).code).toBe(0);
+      expect(h.org.live('AccountContactRelation')).toEqual([]);
+    });
+
+    it('counts those that go alone when some are direct, and the run then deletes as many', async () => {
+      const h = relationsOf(2);
+
+      const dry = await h.run(...line, '--dry-run', '--json');
+
+      expect(dry.code).toBe(3);
+      expect(JSON.parse(dry.stdout)).toMatchObject({
+        wouldEnd: 'partial',
+        preview: { total: { records: 2, objects: 1 } },
+      });
+      expect(dry.stderr).toContain('\nWould delete 2 records in 1 object, to the recycle bin.\n');
+      expect(dry.stderr.trimEnd().split('\n').at(-1)).toBe(
+        'The emptying would end partial, exit 3: AccountContactRelation: 3 would stay, deleted ' +
+          'only with their contact.',
+      );
+
+      const emptied = await h.run(...line, '--yes', '--json');
+      expect(emptied.code).toBe(3);
+      expect(JSON.parse(emptied.stdout)).toMatchObject({
+        result: { status: 'partial', totals: { deleted: 2, refused: 3 } },
+      });
+      expect(h.org.live('AccountContactRelation')).toHaveLength(3);
+    });
   });
 
   it('exits 1 when a run would be refused, every refusal named with its code', async () => {

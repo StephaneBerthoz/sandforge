@@ -6,6 +6,7 @@ import {
   salesOrg,
   type SalesOrgOptions,
 } from '../../../test/emptyFixtureOrg';
+import { relatedContactsSpecs } from '../../../test/memoryEmptyOrg';
 import { countEmpty, KEPT_NAMED, type Counted, type EmptyCounts } from './emptyCounts';
 import { emptyOrderOf } from './emptyOrder';
 import { affectedBy, emptyDescribeSchema, relationsOf, type EmptyDescribe } from './emptyRelations';
@@ -43,7 +44,8 @@ async function counted(
   options: { stopped?: () => boolean; undo?: boolean } = {},
 ): Promise<EmptyCounts> {
   const describes = new Map<string, EmptyDescribe>();
-  for (const name of [...WORKED, 'User']) {
+  const held = new Set(org.global().map((object) => object.name));
+  for (const name of [...WORKED, 'User'].filter((each) => held.has(each))) {
     describes.set(name, emptyDescribeSchema.parse(await org.describe(name)));
   }
   const affected = affectedBy(emptied, WORKED, describes);
@@ -377,6 +379,27 @@ describe('countEmpty, objects picked', () => {
         records: { records: 5 },
       },
     ]);
+  });
+
+  it('counts the direct relations no contact goes with neither among what an undo would not bring back, since they are not deleted', async () => {
+    const lost = async (others: number, emptied: string[]) => {
+      const specs = relatedContactsSpecs(3, others);
+      const { undoLost, undoLostRecords } = await counted(new EmptyFixtureOrg(specs), emptied);
+      return { undoLost, together: undoLostRecords.records };
+    };
+    const sentAlone = (records: number) => [
+      {
+        objectApiName: 'AccountContactRelation',
+        reason: 'notRestorable',
+        records: { records },
+      },
+    ];
+
+    expect(await lost(0, ['AccountContactRelation'])).toEqual({ undoLost: [], together: 0 });
+    expect(await lost(2, ['AccountContactRelation'])).toEqual({
+      undoLost: sentAlone(2),
+      together: 2,
+    });
   });
 
   it('counts the relations of contacts to other accounts that go before the accounts emptied, whatever else is, among what no undo brings back', async () => {

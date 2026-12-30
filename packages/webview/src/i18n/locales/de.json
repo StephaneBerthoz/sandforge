@@ -13671,6 +13671,7 @@
     "note": {
       "nothingLeft": "Die Org enthält nichts mehr, was die Simulation löschen würde: Nichts wurde gesendet.",
       "allKept": "Nichts wurde gesendet: Die Org würde das Löschen jedes Datensatzes verweigern, um den es bei diesem Leeren geht, und sie bleiben. Leeren Sie zuerst, was sie festhält, oder im selben Lauf.",
+      "directRelationsStay": "Nichts wurde gesendet: Salesforce löscht die direkte Beziehung eines Kontakts zu seinem Account nur mit dem Kontakt, und diese Kontakte bleiben. Leeren Sie auch Contact, um diese Beziehungen zu löschen.",
       "jobsRunning_one": "Nach zehn Minuten lief in der Org noch {{formatted}} Bulk-API-Job: Was stummgeschaltet war, wurde trotzdem wiederhergestellt, und was der Job ab jetzt löscht, löst die Automatisierung der Org aus.",
       "jobsRunning_other": "Nach zehn Minuten liefen in der Org noch {{formatted}} Bulk-API-Jobs: Was stummgeschaltet war, wurde trotzdem wiederhergestellt, und was die Jobs ab jetzt löschen, löst die Automatisierung der Org aus.",
       "sinceUnread": "Ob nach der Simulation {{object}}-Datensätze angelegt wurden, konnte nicht gelesen werden: {{reason}}",

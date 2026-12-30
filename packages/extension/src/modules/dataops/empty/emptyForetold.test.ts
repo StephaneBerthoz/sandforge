@@ -84,9 +84,25 @@ describe('what an emptying would leave, by its dry run', () => {
           records: { records: 5 },
         },
       ],
+      total: { records: 0, objects: 0, uncounted: [] },
     });
-    // Counted among what goes, they are all it sends: nothing would be deleted.
+    expect(emptyStaysOf(relations)).toEqual([
+      { objectApiName: 'AccountContactRelation', records: { records: 5 }, why: 'direct' },
+    ]);
+    // Left out of what goes, they are all it is asked for: nothing would be deleted.
     expect(foretoldEmptyStatus(relations)).toBe('failure');
+    expect(
+      foretoldEmptyStatus({ ...relations, total: { records: 1, objects: 1, uncounted: [] } }),
+    ).toBe('partial');
+    // A run of it sends nothing, and says what does delete them.
+    expect(sentNothing(relations, new Date('2026-01-02T03:04:05.000Z'))).toMatchObject({
+      status: 'failure',
+      totals: { deleted: 0, refused: 5 },
+      notes: [
+        'Nothing was sent: Salesforce deletes a direct relation of a contact to its account only ' +
+          'with the contact, and these contacts stay. Empty Contact too to delete them.',
+      ],
+    });
     // At most: they go with the contacts that go along.
     const along = read({
       refusals: [

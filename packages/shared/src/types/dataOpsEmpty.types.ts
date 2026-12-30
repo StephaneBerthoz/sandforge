@@ -269,7 +269,10 @@ export interface DataOpsEmptyPreview {
   undo: boolean;
   affected: string[];
   cost: DataOpsEmptyCost;
-  /** Less what blocks and what it keeps; `atLeast` when a count in it may count less. */
+  /**
+   * Less what blocks and what it keeps, and the direct relations whose contacts
+   * stay; `atLeast` when a count in it may count less.
+   */
   total: { records: number; objects: number; uncounted: string[]; atLeast?: true };
   statements: number;
   stopped?: true;
