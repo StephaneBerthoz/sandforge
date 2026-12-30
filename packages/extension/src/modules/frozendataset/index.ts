@@ -29,6 +29,7 @@ export * from './NonReidentificationControl.js';
 export * from './manifest.js';
 export * from './FrozenDatasetReader.js';
 export * from './contactPointsKept.js';
+export * from './manifestInfo.js';
 export * from './FrozenDatasetWriter.js';
 export * from './datasetDigest.js';
 

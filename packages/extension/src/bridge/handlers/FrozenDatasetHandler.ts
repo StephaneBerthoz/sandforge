@@ -15,7 +15,6 @@ import type {
   ForgeGraph,
   ForgeRemovalSteps,
   ForgeSweepResult,
-  FrozenControlReport,
   FrozenDiscoveryOrigin,
   FrozenGraphCoverage,
   FrozenLastVerifyInfo,
@@ -24,7 +23,6 @@ import type {
   FrozenLoadEmailsInfo,
   FrozenLoadReportInfo,
   FrozenLoadStorageInfo,
-  FrozenManifestInfo,
   FrozenProjectConfig,
   FrozenRemovalPreview,
   FrozenReplayInfo,
@@ -285,7 +283,6 @@ import {
   holdsSchemaWords,
   lacksItsWords,
   buildFrozenManifest,
-  contactPointsKeptAt,
   contactPointsKeptIn,
   contractCountsLoad,
   countingContractPath,
@@ -294,11 +291,11 @@ import {
   leftToThePlatformCoverage,
   loadCreatedRecords,
   loadRecordsKept,
+  manifestInfoAt,
   loadRecordsLeft,
   loadsSweptWith,
   loadToRemove,
   loadTokensFromSas,
-  parseManifest,
   parsePseudonymRules,
   readCountingContract,
   readDiscoveryFromSas,
@@ -319,8 +316,10 @@ import {
   rulesReviewOf,
   withDraftRules,
   withKeepApproved,
+  sanitizeControlReport,
   schemaStampOf,
   serializePseudonymRules,
+  toManifestInfo,
   unruledCoverage,
   whyNotReused,
   withFieldsCleared,
@@ -329,7 +328,6 @@ import {
   writeDiscoveryToSas,
   writeSelectionToSas,
   writtenByThePlatformOf,
-  type ControlViolation,
   type DiscoveringStep,
   type KeptDiscovery,
   type CoverageSelectionResult,
@@ -340,7 +338,6 @@ import {
   type FrozenLoadReport,
   type FrozenManifest,
   type LoadWritten,
-  type NonReidentificationReport,
   type PostLoadVerdict,
   type RecordedLoad,
   type StoppedCall,
@@ -1066,9 +1063,6 @@ const SWEEP_AUTOMATION_TIMEOUT_MS = 60_000;
 /** How long listing what a sweep would take may take: the automation read, then one read per object. */
 const SWEEP_LIST_TIMEOUT_MS = 120_000;
 
-/** Violations per check sent to the webview (cap + see sanitizeViolationDetail). */
-const MAX_VIOLATIONS_PER_CHECK = 50;
-
 /** A verification's verdict as it is kept, its org by the key it is kept under. */
 type FrozenLastVerify = Omit<FrozenLastVerifyInfo, 'orgId'>;
 
@@ -1160,51 +1154,6 @@ async function pathExists(filePath: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** One control violation's detail, which names no value, cut to a bounded length for the bridge. */
-function sanitizeViolationDetail(violation: ControlViolation): string {
-  return violation.detail.length > 200 ? `${violation.detail.slice(0, 200)}…` : violation.detail;
-}
-
-/** Sanitize + cap a gate report before it crosses the bridge. */
-function sanitizeControlReport(report: NonReidentificationReport): FrozenControlReport {
-  return {
-    passed: report.passed,
-    author: report.author,
-    checkedAt: report.checkedAt,
-    checks: report.checks.map((check) => ({
-      name: check.name,
-      passed: check.passed,
-      violations: check.violations.slice(0, MAX_VIOLATIONS_PER_CHECK).map((v) => ({
-        check: v.check,
-        objectApiName: v.objectApiName,
-        referenceId: v.referenceId,
-        field: v.field,
-        detail: sanitizeViolationDetail(v),
-      })),
-    })),
-  };
-}
-
-/** Map an engine manifest to its bridge DTO (control report sanitized). */
-function toManifestInfo(manifest: FrozenManifest): FrozenManifestInfo {
-  return {
-    version: manifest.version,
-    status: manifest.status,
-    frozenAt: manifest.frozenAt,
-    source: manifest.source,
-    saltFingerprint: manifest.saltFingerprint,
-    rulesVersion: manifest.rulesVersion,
-    volumetry: manifest.volumetry,
-    controls: {
-      nonReidentification: sanitizeControlReport(manifest.controls.nonReidentification),
-      dryRunLoad: manifest.controls.dryRunLoad,
-      author: manifest.controls.author,
-      date: manifest.controls.date,
-    },
-    ...(manifest.coverage ? { coverage: manifest.coverage } : {}),
-  };
 }
 
 /**
@@ -7646,20 +7595,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       selection = null;
     }
 
-    let manifest: FrozenManifestInfo | null = null;
-    try {
-      const manifestPath = guard.assertOutsideRepo(path.join(datasetDir, 'manifest.json'));
-      if (await pathExists(manifestPath)) {
-        const frozen = parseManifest(JSON.parse(await fs.readFile(manifestPath, 'utf8')));
-        manifest = {
-          ...toManifestInfo(frozen),
-          ...(await contactPointsKeptAt(datasetDir, frozen, guard)),
-        };
-      }
-    } catch {
-      manifest = null;
-    }
-
+    const manifest = await manifestInfoAt(datasetDir, guard);
     const lastRun = this.deps.configStore.get<FrozenLastRun>(LAST_RUN_KEY);
 
     // Read as written: the page is told what a removal would take, and which
