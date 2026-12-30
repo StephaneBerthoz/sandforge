@@ -6,14 +6,21 @@
  * Counts, object and field names only: never a value a line or a post holds.
  */
 
-import type { MaskingHistoryRun, MaskingHistoryRunObject } from '@sandforge/shared';
+import type { MaskingHistoryRun, MaskingHistoryRunObject, PostMadeFor } from '@sandforge/shared';
 import { historyHoldsValues } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { countTrackedPosts, deleteTrackedPosts, FEED_DELETE_RIGHT } from './maskingFeed.js';
+import type { PostsMade } from '../../core/connection/postsMade.js';
+import {
+  countTrackedPosts,
+  deleteTrackedPosts,
+  FEED_DELETE_RIGHT,
+  type TrackedPost,
+} from './maskingFeed.js';
 import {
   ARCHIVE_NOT_READ,
   HISTORY_COUNT_RECORDS,
+  postNamesOf,
   purgeHistoryLines,
   type HistoryOfObject,
   type HistoryOrg,
@@ -35,6 +42,9 @@ interface Work {
     left: number;
     commented: number;
     commentsDeleted: number;
+    /** Of those left, the ones the run made, and why. */
+    made: number;
+    madeBecause: PostMadeFor[];
     fields: string[];
     errors: string[];
   };
@@ -46,6 +56,8 @@ export interface HistoryAsked {
   deletes: boolean;
   /** Delete the posts people commented on too, their comments with them. */
   commentedPosts?: boolean;
+  /** The records whose update made a post: those counted as the run ends are told from the others. */
+  made?: Pick<PostsMade, 'of'>;
 }
 
 /** What a checkpoint keeps of the history a run has still to delete. */
@@ -67,13 +79,13 @@ export interface HistoryKept {
 export function historyPurgeOf(
   org: HistoryOrg,
   of: readonly HistoryOfObject[],
-  asked: { deletes: boolean; commentedPosts?: boolean; resumed?: HistoryKept },
+  asked: HistoryAsked & { resumed?: HistoryKept },
 ): HistoryPurge | undefined {
-  const { deletes, resumed } = asked;
+  const { deletes, made, resumed } = asked;
   if (!deletes && of.length === 0) return undefined;
   // A field tracked without its value leaves no line to delete.
   const purge = new HistoryPurge(org, of.filter(historyHoldsValues), {
-    deletes,
+    ...{ deletes, made },
     commentedPosts: deletes && (asked.commentedPosts === true || resumed?.commentedPosts === true),
   });
   for (const left of resumed?.pending ?? []) purge.add(left.objectApiName, left.ids);
@@ -88,7 +100,8 @@ export function historyPurgeOf(
  *
  * Of a run not asked to delete them, it counts at the end the posts of the
  * feed that hold a value of what the run masked, for the first records it
- * masked: posts of before the run, for the run makes none.
+ * masked; and says which the run made, of the records it could not write with
+ * no post (`HistoryAsked.made`).
  */
 export class HistoryPurge {
   private readonly work: Work[];
@@ -108,8 +121,8 @@ export class HistoryPurge {
       .map((o) => ({
         ...{ of: o, waiting: [], past: false, perCall: 0 },
         done: {
-          ...{ deleted: 0, refused: 0, left: 0, commented: 0, commentsDeleted: 0 },
-          ...{ fields: [], errors: [] },
+          ...{ deleted: 0, refused: 0, left: 0, commented: 0, commentsDeleted: 0, made: 0 },
+          ...{ madeBecause: [], fields: [], errors: [] },
         },
       }));
   }
@@ -188,8 +201,45 @@ export class HistoryPurge {
     noteOnce(done.errors, purged.errors);
   }
 
+  /**
+   * What tells the posts the run made among those counted: a post on a record
+   * it saved through REST, that says a field it sent, as many a record as it
+   * saved it so.
+   */
+  private async madeAmong(
+    of: HistoryOfObject,
+    done: Work['done'],
+  ): Promise<(posts: readonly TrackedPost[]) => void> {
+    const saved = this.asked.made?.of(of.objectApiName);
+    if (saved === undefined || saved.size === 0) return () => {};
+    // The run wrote the object by this describe: it is not asked again.
+    const described = await this.org.describe(of.objectApiName).catch(() => undefined);
+    const told = new Map<string, number>();
+    const namesBy = new Map<string, ReadonlySet<string>>();
+    /** The names the posts say the fields sent of a record under: one reading for those sent alike. */
+    const namesOf = (fields: ReadonlySet<string>): ReadonlySet<string> => {
+      const sent = [...fields].sort();
+      const names = namesBy.get(sent.join()) ?? postNamesOf(of.objectApiName, sent, described);
+      namesBy.set(sent.join(), names);
+      return names;
+    };
+    return (posts) => {
+      for (const { record = '', fields } of posts) {
+        const by = saved.get(record);
+        const count = told.get(record) ?? 0;
+        if (by === undefined || count >= by.saves) continue;
+        const names = namesOf(by.fields);
+        if (!fields.some((field) => names.has(field.toLowerCase()))) continue;
+        told.set(record, count + 1);
+        done.made++;
+        noteOnce(done.madeBecause, [...by.why]);
+      }
+    };
+  }
+
   private async countFor(work: Work, stop: () => boolean): Promise<void> {
     const { of, done } = work;
+    const tell = await this.madeAmong(of, done);
     while (work.waiting.length > 0) {
       if (stop()) {
         noteOnce(done.errors, ['its posts were not counted to the end: the run stopped before.']);
@@ -198,7 +248,7 @@ export class HistoryPurge {
       const ids = work.waiting.slice(0, RECORDS_PER_CALL);
       work.waiting = work.waiting.slice(RECORDS_PER_CALL);
       try {
-        const counted = await countTrackedPosts(this.org, of, ids);
+        const counted = await countTrackedPosts(this.org, of, ids, tell);
         done.left += counted.rows;
         done.commented += counted.commented;
         noteOnce(done.fields, counted.fields);
@@ -269,7 +319,9 @@ export class HistoryPurge {
       if (!this.deletes) {
         if (done.left === 0 && done.errors.length === 0) return [];
         const atLeast = past || waiting.length > 0 ? { atLeast: true as const } : {};
-        return [{ ...said, left: done.left, ...atLeast, ...commented, ...unread }];
+        const { made, madeBecause } = done;
+        const own = made > 0 ? { made, madeBecause: [...madeBecause] } : {};
+        return [{ ...said, left: done.left, ...atLeast, ...commented, ...own, ...unread }];
       }
       return [
         {
@@ -296,9 +348,10 @@ export class HistoryPurge {
   /** The counts the audit trail keeps of a run that deletes them, or that left posts. */
   counts(): Record<string, number> {
     const objects = this.result();
-    const sum = (key: 'deleted' | 'refused' | 'left', feed: boolean): number =>
+    const sum = (key: 'deleted' | 'refused' | 'left' | 'made', feed: boolean): number =>
       objects.reduce((total, o) => total + ((o.feed ?? false) === feed ? (o[key] ?? 0) : 0), 0);
     const feeds = objects.some((o) => o.feed);
+    const made = sum('made', true);
     return {
       ...(this.deletes
         ? {
@@ -311,6 +364,7 @@ export class HistoryPurge {
         ? { postsDeleted: sum('deleted', true), postsRefused: sum('refused', true) }
         : {}),
       ...(feeds ? { postsLeft: sum('left', true) } : {}),
+      ...(made > 0 ? { postsMade: made } : {}),
     };
   }
 
@@ -321,8 +375,28 @@ export class HistoryPurge {
 }
 
 /** Add to `list` what it does not hold yet. */
-function noteOnce(list: string[], more: readonly string[]): void {
+function noteOnce<T>(list: T[], more: readonly T[]): void {
   for (const one of more) if (!list.includes(one)) list.push(one);
+}
+
+/** Why a run made a post of what it wrote, which it asks Salesforce not to: after "because". */
+const MADE_BECAUSE: Readonly<Record<PostMadeFor, string>> = {
+  refused:
+    'the SOAP API of the org, which alone takes an update that makes no post, refused its calls',
+  character:
+    'a value it wrote holds a character that an update that makes no post cannot carry, or its ' +
+    'record is named by a key that does',
+  held:
+    'it redacts a text only where nobody changed the record since it read it, which an update ' +
+    'that makes no post cannot ask',
+  duplicate:
+    'a duplicate rule refused the update that makes no post, and the org then took the other',
+};
+
+/** The reasons of {@link MADE_BECAUSE} the feeds of a run give, each once. */
+function madeBecauseWords(objects: readonly MaskingHistoryRunObject[]): string {
+  const why = new Set(objects.flatMap((o) => o.madeBecause ?? []));
+  return [...why].map((each) => MADE_BECAUSE[each]).join(', and because ');
 }
 
 /** `ContactHistory 4, LeadHistory 2`: each object with what `of` counts of it. */
@@ -339,7 +413,7 @@ const each = (
 export function historyRunSentence(objects: readonly MaskingHistoryRunObject[]): string {
   const sum = (
     of: readonly MaskingHistoryRunObject[],
-    key: 'deleted' | 'refused' | 'left' | 'notReached' | 'commented' | 'commentsDeleted',
+    key: 'deleted' | 'refused' | 'left' | 'notReached' | 'commented' | 'commentsDeleted' | 'made',
   ): number => of.reduce((total, o) => total + (o[key] ?? 0), 0);
   const reason = (of: readonly MaskingHistoryRunObject[]): string => {
     const unread = of.find((o) => o.unread !== undefined)?.unread;
@@ -384,11 +458,20 @@ export function historyRunSentence(objects: readonly MaskingHistoryRunObject[]):
   if (kept.length > 0) {
     const left = sum(kept, 'left');
     const atLeast = kept.some((o) => o.atLeast) ? 'at least ' : '';
+    const made = sum(kept, 'made');
+    const whose =
+      made === 0
+        ? 'they say changes this run did not make. A run asked to delete the field history ' +
+          'deletes them too.'
+        : `this run made ${made < left ? `${made} of them` : 'them'}, because ` +
+          madeBecauseWords(kept) +
+          (made < left ? '; the others say changes it did not make' : '') +
+          '. A run asked to delete the field history deletes them' +
+          `${made < left ? ' all' : ''}.`;
     said.push(
       left > 0
         ? `Feed: ${atLeast}${left} post(s) of the masked records still hold a value of a masked ` +
-            `field (${each(kept, (o) => o.left ?? 0)}): they say changes made before the run. ` +
-            'A run asked to delete the field history deletes them too.' +
+            `field (${each(kept, (o) => o.left ?? 0)}): ${whose}` +
             reason(kept)
         : `Feed: whether a post still holds a value of a masked field is not known.${reason(kept)}`,
     );

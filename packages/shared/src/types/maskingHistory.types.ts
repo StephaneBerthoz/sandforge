@@ -28,8 +28,9 @@ export interface MaskingHistoryObject {
   historyObject: string;
   /**
    * Set of the object's feed, in place of its field history: `rows` then
-   * counts posts, each the changes of one save, and the run adds none, for it
-   * asks Salesforce to make none of what it writes.
+   * counts posts, each the changes of one save. The run asks Salesforce to
+   * make none of what it writes, and says as it ends those it made all the
+   * same (`MaskingHistoryRunObject.made`).
    */
   feed?: true;
   /**
@@ -71,6 +72,17 @@ export interface MaskingHistoryObject {
   unread?: string;
 }
 
+/**
+ * Why a run made a post of a record it wrote over, which it asks Salesforce
+ * not to: `refused`, the SOAP API, which alone takes an update that makes no
+ * post, refused its calls; `character`, a value of the record holds a
+ * character that API does not carry; `held`, a text of it is written only if
+ * nobody changed the record since it was read, which REST alone checks;
+ * `duplicate`, a duplicate rule refused it, and REST alone names the record
+ * the rule matched.
+ */
+export type PostMadeFor = 'refused' | 'character' | 'held' | 'duplicate';
+
 /** What a run did with the field history of one object it wrote, as its end says it. */
 export interface MaskingHistoryRunObject {
   objectApiName: string;
@@ -91,6 +103,10 @@ export interface MaskingHistoryRunObject {
   atLeast?: true;
   /** Of the posts left, those kept because people commented on them. */
   commented?: number;
+  /** Of the posts left, those the run itself made as it wrote. Absent when it made none. */
+  made?: number;
+  /** Why it made them, each reason once. */
+  madeBecause?: PostMadeFor[];
   /** Comments of people deleted with the posts they were written under, when asked. */
   commentsDeleted?: number;
   /**

@@ -758,6 +758,51 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
     });
   });
 
+  /** What the end of the last run says of the feed it left: its entry, and its sentence. */
+  const feedLeft = (): { entry: unknown; said: string } => {
+    const answer = last('dataops:anonymize:response')?.payload;
+    const { objects } = answer?.history as { objects: Array<{ feed?: true }> };
+    return { entry: objects.find((o) => o.feed), said: String(answer?.message) };
+  };
+
+  it('says as its own the posts its updates made where the org takes no call that makes none, and what deletes them', async () => {
+    const { feed } = followedOrgOf(contactsOf(5, 3), { soap: false });
+
+    await send('dataops:anonymize', scope, 'run-made');
+
+    expect(feed.posts).toHaveLength(3);
+    const { entry, said } = feedLeft();
+    expect(entry).toMatchObject({ left: 3, made: 3, madeBecause: ['refused'] });
+    expect(said).toContain(
+      'Feed: 3 post(s) of the masked records still hold a value of a masked field (ContactFeed ' +
+        '3): this run made them, because the SOAP API of the org, which alone takes an update ' +
+        'that makes no post, refused its calls. A run asked to delete the field history deletes ' +
+        'them.',
+    );
+    expect(said).not.toContain('did not make');
+    expect(new AuditTrailStore(store).list().entries[0]).toMatchObject({
+      details: { postsLeft: 3, postsMade: 3 },
+    });
+  });
+
+  it('tells the post a redacted text of 255 characters or fewer made from those of before the run', async () => {
+    const { feed, templateId } = await redacting('Department');
+    feed.post(nameChanged(contactId(1), 'Real'));
+    feed.post(nameChanged(contactId(2), 'Real'));
+
+    await send('dataops:anonymize', { ...scope, templateId }, 'run-short');
+
+    expect(feed.posts).toHaveLength(3);
+    const { entry, said } = feedLeft();
+    expect(entry).toMatchObject({ left: 3, made: 1, madeBecause: ['held'] });
+    expect(said).toContain(
+      '(ContactFeed 3): this run made 1 of them, because it redacts a text only where nobody ' +
+        'changed the record since it read it, which an update that makes no post cannot ask; ' +
+        'the others say changes it did not make. A run asked to delete the field history ' +
+        'deletes them all.',
+    );
+  });
+
   it('deletes the posts with the history, those of before the run too, and none a person wrote or commented on', async () => {
     const { feed } = followedOrgOf(contactsOf(5, 3));
     feed.post(nameChanged(contactId(1), 'Real'));

@@ -16,6 +16,7 @@ import {
   HISTORY_NOT_DELETABLE,
   HISTORY_SETUP_WAY,
   historyNotDeletableMessage,
+  POSTS_MADE_ALL_THE_SAME,
 } from '../src/modules/dataops/maskingHistory.js';
 
 /** The flag that deletes, with the history, the posts people commented on. */
@@ -40,7 +41,7 @@ function feedLines(o: MaskingHistoryObject, asked: HistoryAskedFor): string[] {
         : `${head} keeps ${o.trackedFields.join(', ')}; ${o.atLeast ? 'at least ' : ''}${o.rows} ` +
           `post(s) already hold their values for these records` +
           (commented > 0 ? `, ${commented} of them commented on by people` : ''),
-    '    a run asks Salesforce to make no post of what it writes',
+    `    a run asks Salesforce to make no post of what it writes; ${POSTS_MADE_ALL_THE_SAME}`,
   ];
   if (o.unread !== undefined) lines.push(`    not read: ${o.unread}`);
   if (!o.deletable) {
@@ -168,6 +169,8 @@ function resultLine(o: MaskingHistoryRunObject): string {
     `  ${o.feed ? 'feed posts   ' : 'field history'} ${o.historyObject.padEnd(22)} ` +
     (o.deleted !== undefined || !o.feed ? deleted : '') +
     left +
+    // Why it made them is in the sentence the run ends on.
+    count('made by this run', o.made) +
     count('commented on', o.commented) +
     count('comments deleted', o.commentsDeleted) +
     (o.notReached ? `  not reached ${o.notReached} masked record(s)` : '')

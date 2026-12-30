@@ -6461,7 +6461,10 @@ export class DataOpsHandler implements DomainHandler {
       purge = historyPurgeOf(
         historyOrgOf(conn, onHistory, (name) => described.describe(name)),
         kept,
-        { deletes, commentedPosts: payload.purgeCommentedPosts, resumed: resumed?.history },
+        {
+          ...{ deletes, commentedPosts: payload.purgeCommentedPosts, made: updates.made },
+          resumed: resumed?.history,
+        },
       );
       // A run that keeps the values first holds every row of an object in one
       // snapshot, or masks nothing: refused before the guard is asked for an

@@ -367,6 +367,17 @@ describe('DataOpsComplianceHandler — field history of an erasure in place', ()
     expect(destroy).not.toHaveBeenCalled();
   });
 
+  it('tells the post its own update made, where the org takes no call that makes none, from that of before', async () => {
+    const { feed } = followedJaneOrg({ soap: false });
+
+    await eraseJane({ dryRun: false });
+
+    expect(feed.posts).toHaveLength(3);
+    expect(
+      answer<{ historyRun: { objects: unknown[] } }>('dataops:dsr:erase:response').historyRun,
+    ).toMatchObject({ purge: false, objects: [{ left: 2, made: 1, madeBecause: ['refused'] }] });
+  });
+
   /** Jane's org, one case of which was hers before it was John's: its history says it by Ids and by names. */
   function caseOfJaneOrg(deletable = true) {
     const org = janeOrg(true);

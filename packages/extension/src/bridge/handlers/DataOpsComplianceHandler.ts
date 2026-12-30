@@ -88,6 +88,7 @@ import {
   outOfFeedSession,
 } from '../../modules/dataops/erasureHistory.js';
 import { historyPurgeOf } from '../../modules/dataops/historyPurge.js';
+import { updatesOutOfFeed } from '../../modules/dataops/maskingFeed.js';
 import { PersonNamedElsewhere } from '../../modules/dataops/personNamedElsewhere.js';
 
 /** How long the read of what the org runs may take before an erasure: Seed's and Forge's bound. */
@@ -741,14 +742,16 @@ export class DataOpsComplianceHandler implements DomainHandler {
       // The field history and the feed posts of what it overwrites, deleted
       // once it has written; or the posts left, counted.
       const describe = describedOnce(conn);
+      const updates = updatesOutOfFeed(conn, describe, this.deps.log);
       const purge =
         mode === 'anonymize' && history.length > 0
           ? historyPurgeOf(historyOrgOf(conn, undefined, describe), history, {
               deletes: purges,
               commentedPosts: parsed.purgeCommentedPosts,
+              made: updates.made,
             })
           : undefined;
-      const quiet = outOfFeedSession(session, conn, describe, this.deps.log);
+      const quiet = outOfFeedSession(session, updates);
       // A rewind of the org waits for a call of it no answer came of.
       const writing = writesNoted(watch ? watchedSession(quiet, watch) : quiet, {
         by: 'erasure',

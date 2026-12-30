@@ -4400,7 +4400,7 @@
         "commented_other": "{{formatted}} delas têm comentários de pessoas.",
         "otherFields_one": "{{formatted}} delas também diz a mudança de um campo que não é gravado, que sai com a publicação.",
         "otherFields_other": "{{formatted}} delas também dizem a mudança de um campo que não é gravado, que sai com a publicação.",
-        "noPost": "O que é gravado não adiciona nenhuma: pede-se ao Salesforce que não publique nada.",
+        "noPost": "Pede-se ao Salesforce que não publique nada do que é gravado. Mesmo assim ele publica um texto seguido de 255 caracteres ou menos que é censurado, um valor com um caractere de controle e cada registro quando a org recusa a API SOAP a este usuário.",
         "notDeletable": "Este usuário não pode excluir essas publicações: é preciso acesso ao Chatter e, para uma publicação feita por outra pessoa, a permissão “Modify All Data” ou “Moderate Chatter”.",
         "purge": "Depois excluir o histórico de campos do que esta execução mascara e as publicações do feed (irreversível)",
         "purgeErasure": "Depois excluir o histórico de campos do que este apagamento sobrescreve e as publicações do feed (irreversível)",
@@ -4416,11 +4416,21 @@
         "notReached_one": "O feed de {{formatted}} registro mascarado não foi alcançado antes de a execução parar: Retomar exclui as suas publicações.",
         "notReached_other": "O feed de {{formatted}} registros mascarados não foi alcançado antes de a execução parar: Retomar exclui as suas publicações.",
         "leftTitle": "Publicações do feed que restam",
-        "left_one": "{{feed}}: {{formatted}} publicação ainda guarda um valor de um campo que acaba de ser sobrescrito, de uma mudança anterior. A caixa que exclui o histórico de campos também a exclui.",
-        "left_other": "{{feed}}: {{formatted}} publicações ainda guardam um valor de um campo que acaba de ser sobrescrito, de mudanças anteriores. A caixa que exclui o histórico de campos também as exclui.",
-        "leftAtLeast_one": "{{feed}}: pelo menos {{formatted}} publicação ainda guarda um valor de um campo que acaba de ser sobrescrito, de uma mudança anterior. A caixa que exclui o histórico de campos também a exclui.",
-        "leftAtLeast_other": "{{feed}}: pelo menos {{formatted}} publicações ainda guardam um valor de um campo que acaba de ser sobrescrito, de mudanças anteriores. A caixa que exclui o histórico de campos também as exclui.",
-        "leftUnknown": "{{feed}}: não se sabe se as suas publicações ainda guardam um valor de um campo que acaba de ser sobrescrito."
+        "left_one": "{{feed}}: {{formatted}} publicação ainda guarda um valor de um campo que acaba de ser sobrescrito. A caixa que exclui o histórico de campos também a exclui.",
+        "left_other": "{{feed}}: {{formatted}} publicações ainda guardam um valor de um campo que acaba de ser sobrescrito. A caixa que exclui o histórico de campos também as exclui.",
+        "leftAtLeast_one": "{{feed}}: pelo menos {{formatted}} publicação ainda guarda um valor de um campo que acaba de ser sobrescrito. A caixa que exclui o histórico de campos também a exclui.",
+        "leftAtLeast_other": "{{feed}}: pelo menos {{formatted}} publicações ainda guardam um valor de um campo que acaba de ser sobrescrito. A caixa que exclui o histórico de campos também as exclui.",
+        "made_one": "{{formatted}} delas se deve ao que acaba de ser gravado: {{why}}.",
+        "made_other": "{{formatted}} delas se devem ao que acaba de ser gravado: {{why}}.",
+        "notMade_one": "{{formatted}} delas diz uma mudança feita de outro modo.",
+        "notMade_other": "{{formatted}} delas dizem mudanças feitas de outro modo.",
+        "leftUnknown": "{{feed}}: não se sabe se as suas publicações ainda guardam um valor de um campo que acaba de ser sobrescrito.",
+        "madeBecause": {
+          "refused": "a org recusa a API SOAP a este usuário, a única forma de gravar sem publicação",
+          "character": "um valor contém um caractere que a gravação sem publicação não transporta",
+          "held": "um texto só é censurado se ninguém mudou o registro desde a leitura, o que a gravação sem publicação não consegue verificar",
+          "duplicate": "uma regra de duplicidade recusou o registro gravado sem publicação"
+        }
       },
       "elsewhere": {
         "title": "Em outros registros",

@@ -4400,7 +4400,7 @@
         "commented_other": "{{formatted}} davon haben Kommentare von Personen.",
         "otherFields_one": "{{formatted}} davon nennt auch die Änderung eines Felds, das nicht geschrieben wird; sie geht mit dem Beitrag verloren.",
         "otherFields_other": "{{formatted}} davon nennen auch die Änderung eines Felds, das nicht geschrieben wird; sie geht mit dem Beitrag verloren.",
-        "noPost": "Das Geschriebene fügt keinen hinzu: Salesforce wird gebeten, keinen Beitrag daraus zu machen.",
+        "noPost": "Salesforce wird gebeten, aus dem Geschriebenen keinen Beitrag zu machen. Es macht dennoch einen aus einem verfolgten Text von höchstens 255 Zeichen, der geschwärzt wird, aus einem Wert mit einem Steuerzeichen und aus jedem Datensatz, wenn die Org diesem Benutzer ihre SOAP-API verweigert.",
         "notDeletable": "Dieser Benutzer kann diese Beiträge nicht löschen: Dafür braucht es Zugriff auf Chatter und, für einen Beitrag von jemand anderem, die Berechtigung „Modify All Data“ oder „Moderate Chatter“.",
         "purge": "Danach den Feldverlauf dessen löschen, was dieser Lauf maskiert, und die Beiträge seines Feeds (nicht umkehrbar)",
         "purgeErasure": "Danach den Feldverlauf dessen löschen, was diese Löschung überschreibt, und die Beiträge seines Feeds (nicht umkehrbar)",
@@ -4416,11 +4416,21 @@
         "notReached_one": "Der Feed von {{formatted}} maskierten Datensatz wurde vor dem Ende des Laufs nicht erreicht: Fortsetzen löscht seine Beiträge.",
         "notReached_other": "Der Feed von {{formatted}} maskierten Datensätzen wurde vor dem Ende des Laufs nicht erreicht: Fortsetzen löscht ihre Beiträge.",
         "leftTitle": "Verbliebene Beiträge des Feeds",
-        "left_one": "{{feed}}: {{formatted}} Beitrag enthält noch einen Wert eines gerade überschriebenen Felds, aus einer früheren Änderung. Das Häkchen, das den Feldverlauf löscht, löscht auch ihn.",
-        "left_other": "{{feed}}: {{formatted}} Beiträge enthalten noch einen Wert eines gerade überschriebenen Felds, aus früheren Änderungen. Das Häkchen, das den Feldverlauf löscht, löscht auch sie.",
-        "leftAtLeast_one": "{{feed}}: Mindestens {{formatted}} Beitrag enthält noch einen Wert eines gerade überschriebenen Felds, aus einer früheren Änderung. Das Häkchen, das den Feldverlauf löscht, löscht auch ihn.",
-        "leftAtLeast_other": "{{feed}}: Mindestens {{formatted}} Beiträge enthalten noch einen Wert eines gerade überschriebenen Felds, aus früheren Änderungen. Das Häkchen, das den Feldverlauf löscht, löscht auch sie.",
-        "leftUnknown": "{{feed}}: Ob seine Beiträge noch einen Wert eines gerade überschriebenen Felds enthalten, ist nicht bekannt."
+        "left_one": "{{feed}}: {{formatted}} Beitrag enthält noch einen Wert eines gerade überschriebenen Felds. Das Häkchen, das den Feldverlauf löscht, löscht auch ihn.",
+        "left_other": "{{feed}}: {{formatted}} Beiträge enthalten noch einen Wert eines gerade überschriebenen Felds. Das Häkchen, das den Feldverlauf löscht, löscht auch sie.",
+        "leftAtLeast_one": "{{feed}}: Mindestens {{formatted}} Beitrag enthält noch einen Wert eines gerade überschriebenen Felds. Das Häkchen, das den Feldverlauf löscht, löscht auch ihn.",
+        "leftAtLeast_other": "{{feed}}: Mindestens {{formatted}} Beiträge enthalten noch einen Wert eines gerade überschriebenen Felds. Das Häkchen, das den Feldverlauf löscht, löscht auch sie.",
+        "made_one": "{{formatted}} davon stammt aus dem gerade Geschriebenen: {{why}}.",
+        "made_other": "{{formatted}} davon stammen aus dem gerade Geschriebenen: {{why}}.",
+        "notMade_one": "{{formatted}} davon nennt eine andere Änderung.",
+        "notMade_other": "{{formatted}} davon nennen andere Änderungen.",
+        "leftUnknown": "{{feed}}: Ob seine Beiträge noch einen Wert eines gerade überschriebenen Felds enthalten, ist nicht bekannt.",
+        "madeBecause": {
+          "refused": "die Org verweigert diesem Benutzer ihre SOAP-API, den einzigen Weg, ohne Beitrag zu schreiben",
+          "character": "ein Wert enthält ein Zeichen, das sich ohne Beitrag nicht schreiben lässt",
+          "held": "ein Text wird nur geschwärzt, wenn seit dem Lesen niemand den Datensatz geändert hat, was sich ohne Beitrag nicht prüfen lässt",
+          "duplicate": "eine Duplikatregel hat den ohne Beitrag geschriebenen Datensatz abgelehnt"
+        }
       },
       "elsewhere": {
         "title": "In anderen Datensätzen",

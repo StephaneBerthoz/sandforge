@@ -881,7 +881,10 @@ describe('applyDryRun', () => {
     expect(said(run)['Mask']?.text).toContain(
       "Contact's feed (ContactFeed), 4 post(s) already holding values of LastName for these " +
         'records, 1 of them commented on by people: the masking asks for no post of what it ' +
-        'writes. The step deletes those posts of the records it masks, for good, as it goes. ' +
+        'writes; one is made all the same of a followed text of 255 ' +
+        'characters or fewer it redacts, of a value that holds a control character, and of ' +
+        'every record where the org refuses its SOAP API to the session. The step ' +
+        'deletes those posts of the records it masks, for good, as it goes. ' +
         'Those people commented on are kept: purgeCommentedPosts deletes them too',
     );
   });

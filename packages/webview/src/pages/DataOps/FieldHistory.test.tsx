@@ -162,7 +162,10 @@ describe('FieldHistoryNotice, of the feed', () => {
     expect(screen.getByTestId('h-Contact-feed').textContent).toBe(
       'Contact: Salesforce made posts in its feed (ContactFeed) as LastName changed, each with ' +
         'the value before and the one after. 4 posts already hold their values for these ' +
-        'records. What is written adds none: Salesforce is asked to make no post of it.',
+        'records. Salesforce is asked to make no post of what is written. It makes one all the ' +
+        'same of a followed text of 255 characters or fewer that is redacted, of a value that ' +
+        'holds a control character, and of every record where the org refuses its SOAP API to ' +
+        'this user.',
     );
     const box = screen.getByLabelText(/what this run masks, and the posts of its feed/);
     expect(box).toBe(screen.getByTestId('h-purge'));

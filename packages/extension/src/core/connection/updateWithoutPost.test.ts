@@ -242,6 +242,7 @@ describe('UpdatesWithoutPost', () => {
     ]);
     expect(sent[0].body).toContain('disableFeedTracking>true<');
     expect(sent[0].body).toContain('00D!a&amp;b');
+    expect(updates.made.of('Contact').size).toBe(0);
   });
 
   it('sends those of an object the org does not follow, or would not describe, through REST as before', async () => {
@@ -263,6 +264,7 @@ describe('UpdatesWithoutPost', () => {
     // Asked once per object.
     expect(asked).toEqual(['Contact', 'Lead']);
     expect(sent.every(({ url }) => url.includes('/composite/sobjects'))).toBe(true);
+    expect(updates.made.of('Contact').size).toBe(0);
     expect(sent[0].headers).toMatchObject({
       ...{ 'Sforce-Auto-Assign': 'FALSE', 'Sforce-Duplicate-Rule-Header': 'allowSave=true' },
     });
@@ -398,6 +400,9 @@ describe('UpdatesWithoutPost', () => {
     expect(logged).toHaveLength(1);
     expect(logged[0]).toMatch(/1 record\(s\) of Contact .*character XML does not carry/);
     expect(logged[0]).not.toMatch(/Hazel/);
+    expect([...updates.made.of('Contact')]).toEqual([
+      [OTHER, { saves: 1, fields: new Set(['LastName']), why: new Set(['character']) }],
+    ]);
   });
 
   it('refuses the rows of a second call that failed, and keeps what the first one wrote', async () => {
@@ -459,6 +464,9 @@ describe('UpdatesWithoutPost', () => {
     ]);
     expect(sent.map(({ url }) => url.includes('/Soap/'))).toEqual([true, false]);
     expect(JSON.parse(sent[1].body)).toMatchObject({ records: [{ id: OTHER, LastName: 'y' }] });
+    // The one REST took after all makes the post the first call asked Salesforce not to.
+    expect([...updates.made.of('Contact').keys()]).toEqual([OTHER]);
+    expect(updates.made.of('Contact').get(OTHER)?.why).toEqual(new Set(['duplicate']));
   });
 
   it('goes through REST for a session the SOAP API does not take', async () => {
@@ -530,6 +538,12 @@ describe('an update held to a date', () => {
     expect(others.body).not.toMatch(/<s:LastName>y|Description/);
     expect(logged).toEqual([
       expect.stringMatching(/2 record\(s\) of Contact .*only if nobody changed them since/),
+    ]);
+    // Of the two the org took, the text alone went with a post.
+    const one = { saves: 1, fields: new Set(['Description']), why: new Set(['held']) };
+    expect([...updates.made.of('Contact')]).toEqual([
+      [ID, one],
+      ['003000000000004AAA', one],
     ]);
   });
 

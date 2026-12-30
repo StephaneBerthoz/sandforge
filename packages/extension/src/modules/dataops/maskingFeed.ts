@@ -153,8 +153,10 @@ export interface FeedNames {
 }
 
 /** A post that holds a value of a field the run writes. */
-interface TrackedPost {
+export interface TrackedPost {
   id: string;
+  /** The record it is about. */
+  record?: string;
   /** The comments people left under it. */
   comments: number;
   /** The run's fields it holds a value of, by the name the post gives them, without their object. */
@@ -166,6 +168,7 @@ interface TrackedPost {
 const postSchema = z
   .object({
     Id: z.string(),
+    ParentId: z.string().nullish(),
     CommentCount: z.number().nullish(),
     FeedTrackedChanges: z
       .object({
@@ -183,6 +186,8 @@ const filled = (value: unknown): boolean => value !== null && value !== undefine
 /** A post Salesforce made for the changes of one save. */
 export interface PostOfChanges {
   id: string;
+  /** The record it is about, where the row says it. */
+  record?: string;
   /** The comments people left under it. */
   comments: number;
   /** Each change: the field, as the post names it, and the values before and after. */
@@ -193,9 +198,11 @@ export interface PostOfChanges {
 export function changesOfPost(row: unknown): PostOfChanges | undefined {
   const parsed = postSchema.safeParse(row);
   if (!parsed.success || !isRecordId(parsed.data.Id)) return undefined;
-  const { Id: id, CommentCount: comments, FeedTrackedChanges: under } = parsed.data;
+  const { Id: id, ParentId: record, CommentCount: comments } = parsed.data;
+  const { FeedTrackedChanges: under } = parsed.data;
   return {
     id,
+    ...(record ? { record } : {}),
     comments: comments ?? 0,
     changes: (under?.records ?? []).map(({ FieldName: name, OldValue, NewValue }) => ({
       name,
@@ -220,7 +227,8 @@ function trackedPostOf(row: unknown, names: ReadonlySet<string>): TrackedPost | 
     if (values.some(filled) && !fields.includes(bare)) fields.push(bare);
   }
   if (fields.length === 0) return undefined;
-  return { id: post.id, comments: post.comments, fields, others };
+  const { id, record, comments } = post;
+  return { id, ...(record ? { record } : {}), comments, fields, others };
 }
 
 /**
@@ -238,7 +246,8 @@ async function* trackedPosts(
   let after: string | undefined;
   for (;;) {
     const rows = await org.rows(
-      'SELECT Id, CommentCount, (SELECT FieldName, OldValue, NewValue FROM FeedTrackedChanges) ' +
+      'SELECT Id, ParentId, CommentCount, ' +
+        '(SELECT FieldName, OldValue, NewValue FROM FeedTrackedChanges) ' +
         `${from}${after === undefined ? '' : ` AND Id > '${after}'`} ORDER BY Id LIMIT ${POSTS_PER_READ}`,
     );
     const posts = rows.flatMap((row) => trackedPostOf(row, names) ?? []);
@@ -281,17 +290,23 @@ function countIn(sum: PostsCounted, posts: readonly TrackedPost[]): void {
  * records `ids` lists, by two hundred; or, with none given, of every record
  * of the object, in the first {@link FEED_COUNT_POSTS} posts Salesforce made
  * for a change of it.
+ *
+ * @param onPosts - Given the posts of each read, once counted.
  */
 export async function countTrackedPosts(
   org: Pick<FeedOrg, 'rows'>,
   of: FeedNames,
   ids?: readonly string[],
+  onPosts: (posts: readonly TrackedPost[]) => void = () => {},
 ): Promise<PostsCounted> {
   const sum: PostsCounted = { rows: 0, commented: 0, withOtherFields: 0, fields: [] };
   if (of.names.length === 0) return sum;
   if (ids !== undefined) {
     for (const list of idLists(ids.filter(isRecordId))) {
-      for await (const { posts } of trackedPosts(org, of, postsOf(list))) countIn(sum, posts);
+      for await (const { posts } of trackedPosts(org, of, postsOf(list))) {
+        countIn(sum, posts);
+        onPosts(posts);
+      }
     }
     return sum;
   }

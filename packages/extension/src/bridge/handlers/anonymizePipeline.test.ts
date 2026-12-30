@@ -160,7 +160,10 @@ describe('historyPlanWords', () => {
     expect(historyPlanWords([feed], NONE, SETUP)).toBe(
       "Contact's feed (ContactFeed), 5 post(s) already holding values of FirstName for these " +
         'records, 2 of them commented on by people: the masking asks for no post of what it ' +
-        'writes. purgeHistory would delete those posts of the records it masks, for good.',
+        'writes; one is made all the same of a followed text of 255 ' +
+        'characters or fewer it redacts, of a value that holds a control character, and of ' +
+        'every record where the org refuses its SOAP API to the session. purgeHistory ' +
+        'would delete those posts of the records it masks, for good.',
     );
     expect(historyPlanWords([{ ...feed, rows: 0, commented: 0 }], NONE, SETUP)).toBe('');
   });

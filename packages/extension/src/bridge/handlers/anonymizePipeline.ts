@@ -13,7 +13,7 @@ import type {
 import { historyHoldsValues, pipelineWriteVerdict } from '@sandforge/shared';
 
 import type { GivenAnswer } from '../../core/precheck/ProductionGuard.js';
-import { FEED_SETUP_WAY } from '../../modules/dataops/maskingHistory.js';
+import { FEED_SETUP_WAY, POSTS_MADE_ALL_THE_SAME } from '../../modules/dataops/maskingHistory.js';
 import { lateNotCountedWords, notReachedWords } from '../../modules/dataops/slices/setReach.js';
 import { tiedVerdictWords } from '../../modules/dataops/tiedWords.js';
 import { dataOpsAnonymizePayloadSchema } from '../validatePayload.js';
@@ -350,7 +350,7 @@ function feedPlanWords(
       : ' purgeHistory would delete those posts of the records it masks, for good.';
   return (
     `${o.objectApiName}'s feed (${o.historyObject})${posts}: the masking asks for no post of ` +
-    `what it writes.${unread}${purgeWords}`
+    `what it writes; ${POSTS_MADE_ALL_THE_SAME}.${unread}${purgeWords}`
   );
 }
 

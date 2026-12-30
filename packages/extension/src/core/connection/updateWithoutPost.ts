@@ -24,7 +24,8 @@
  * takes no call of — a session of a kind it does not take, an org that closed
  * it (`soapRefusal.ts`). A call it refused for a reason of the moment is sent
  * to it again, then goes through REST alone. The log says how many records of
- * an object the org follows went so, and why, with no value of theirs.
+ * an object the org follows went so, and why, with no value of theirs; which
+ * ones is kept (`postsMade.ts`), for the run to say the posts it made.
  *
  * An upsert goes the same way, by the field it finds its records by: those it
  * updates make no post, those it creates none either. A row a duplicate rule
@@ -34,7 +35,7 @@
 
 import type { Connection, Schema } from 'jsforce';
 import * as z from 'zod';
-import { AUTO_ASSIGN_HEADER, recordWriteHeaders } from '@sandforge/shared';
+import { AUTO_ASSIGN_HEADER, recordWriteHeaders, type PostMadeFor } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
@@ -43,6 +44,7 @@ import { withZeroKeysTaken } from '../common/zeroKeys.js';
 import { RetryStrategy } from '../engine/RetryStrategy.js';
 import { stoppedFromNow } from '../engine/runStop.js';
 import { BROKEN_CALL_RESEND_DELAY_MS, RESENDS_OF_A_BROKEN_CALL } from '../engine/sameSentTwice.js';
+import { PostsMade } from './postsMade.js';
 import { answeredSince, resending } from './sentAgain.js';
 import { codeOfRefusal, soapRefusalOf } from './soapRefusal.js';
 
@@ -298,18 +300,13 @@ const REFUSED_FOR_GOOD = 3;
 /** The code of a row a duplicate rule refused. */
 const DUPLICATES_DETECTED = 'DUPLICATES_DETECTED';
 
-/**
- * Why a record of an object the org follows was updated through REST, which
- * makes a post of it: a value of it XML does not carry, a value written only
- * if the record was not changed since, or a call the SOAP API refused.
- */
-export type PostedFor = 'character' | 'held' | 'refused';
-
-const POSTED_FOR: Readonly<Record<Exclude<PostedFor, 'refused'>, string>> = {
+/** Why a record of an object the org follows went through REST, as the log says it. */
+const POSTED_FOR: Readonly<Record<Exclude<PostMadeFor, 'refused'>, string>> = {
   character: 'a value of theirs holds a character XML does not carry, or names a record by its key',
   held:
     'a value of theirs is written only if nobody changed them since it was read, which REST ' +
     'alone checks',
+  duplicate: 'a duplicate rule refused them, and REST alone names the record it matched',
 };
 
 /**
@@ -349,6 +346,8 @@ export class UpdatesWithoutPost {
   private readonly resends = resending();
   /** Per object and reason, the records that went through REST, and how many the log said last. */
   private readonly posted = new Map<string, { records: number; said: number }>();
+  /** Those records: the run made the posts that say what it wrote of them. */
+  readonly made = new PostsMade();
 
   constructor(
     private readonly conn: Connection,
@@ -523,13 +522,19 @@ export class UpdatesWithoutPost {
   private async withPosts(
     objectApiName: string,
     rows: readonly Row[],
-    why: PostedFor,
+    why: PostMadeFor,
     byRest: (rows: readonly Row[]) => Promise<UpdateSaved[]>,
     refusal?: string,
   ): Promise<UpdateSaved[]> {
     const answers = await byRest(rows);
     const saved = answers.filter(({ success }) => success).length;
     if (saved === 0 || !(await this.follows(objectApiName))) return answers;
+    answers.forEach(({ id, success, created }, at) => {
+      const of = id ?? rows[at]?.Id;
+      // A record an upsert created had no value before: its posts say none.
+      if (!success || created === true || typeof of !== 'string') return;
+      this.made.note(objectApiName, of, Object.keys(rows[at] ?? {}), why);
+    });
     const key = `${why} ${objectApiName}`;
     const posted = this.posted.get(key) ?? { records: 0, said: 0 };
     this.posted.set(key, posted);
@@ -628,7 +633,12 @@ export class UpdatesWithoutPost {
     if (ruled.length === 0) return answers;
     // Nothing of these rows was written: refused again, they are answered with
     // the record the rule matched. A call that fails leaves the first answer.
-    const again = await byRest(ruled.map((at) => rows[at])).catch((): UpdateSaved[] => []);
+    const again = await this.withPosts(
+      objectApiName,
+      ruled.map((at) => rows[at]),
+      'duplicate',
+      byRest,
+    ).catch((): UpdateSaved[] => []);
     if (again.length === ruled.length) ruled.forEach((at, k) => (answers[at] = again[k]));
     return answers;
   }

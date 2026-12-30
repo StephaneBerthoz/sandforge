@@ -4400,7 +4400,7 @@
         "commented_other": "{{formatted}} de ellas tienen comentarios de personas.",
         "otherFields_one": "{{formatted}} de ellas dice también el cambio de un campo que no se escribe, que se va con la publicación.",
         "otherFields_other": "{{formatted}} de ellas dicen también el cambio de un campo que no se escribe, que se va con la publicación.",
-        "noPost": "Lo que se escribe no añade ninguna: se pide a Salesforce que no publique nada.",
+        "noPost": "Se pide a Salesforce que no publique nada de lo que se escribe. Aun así publica un texto seguido de 255 caracteres o menos que se censura, un valor con un carácter de control y cada registro cuando la org niega su API SOAP a este usuario.",
         "notDeletable": "Este usuario no puede eliminar estas publicaciones: hace falta acceso a Chatter y, para una publicación hecha por otra persona, el permiso «Modify All Data» o «Moderate Chatter».",
         "purge": "Después eliminar el historial de campos de lo que enmascara esta ejecución y las publicaciones de su feed (irreversible)",
         "purgeErasure": "Después eliminar el historial de campos de lo que sobrescribe este borrado y las publicaciones de su feed (irreversible)",
@@ -4416,11 +4416,21 @@
         "notReached_one": "El feed de {{formatted}} registro enmascarado no se alcanzó antes de que la ejecución se detuviera: Reanudar elimina sus publicaciones.",
         "notReached_other": "El feed de {{formatted}} registros enmascarados no se alcanzó antes de que la ejecución se detuviera: Reanudar elimina sus publicaciones.",
         "leftTitle": "Publicaciones del feed que quedan",
-        "left_one": "{{feed}}: {{formatted}} publicación aún guarda un valor de un campo que se acaba de sobrescribir, de un cambio anterior. La casilla que elimina el historial de campos también la elimina.",
-        "left_other": "{{feed}}: {{formatted}} publicaciones aún guardan un valor de un campo que se acaba de sobrescribir, de cambios anteriores. La casilla que elimina el historial de campos también las elimina.",
-        "leftAtLeast_one": "{{feed}}: al menos {{formatted}} publicación aún guarda un valor de un campo que se acaba de sobrescribir, de un cambio anterior. La casilla que elimina el historial de campos también la elimina.",
-        "leftAtLeast_other": "{{feed}}: al menos {{formatted}} publicaciones aún guardan un valor de un campo que se acaba de sobrescribir, de cambios anteriores. La casilla que elimina el historial de campos también las elimina.",
-        "leftUnknown": "{{feed}}: no se sabe si sus publicaciones aún guardan un valor de un campo que se acaba de sobrescribir."
+        "left_one": "{{feed}}: {{formatted}} publicación aún guarda un valor de un campo que se acaba de sobrescribir. La casilla que elimina el historial de campos también la elimina.",
+        "left_other": "{{feed}}: {{formatted}} publicaciones aún guardan un valor de un campo que se acaba de sobrescribir. La casilla que elimina el historial de campos también las elimina.",
+        "leftAtLeast_one": "{{feed}}: al menos {{formatted}} publicación aún guarda un valor de un campo que se acaba de sobrescribir. La casilla que elimina el historial de campos también la elimina.",
+        "leftAtLeast_other": "{{feed}}: al menos {{formatted}} publicaciones aún guardan un valor de un campo que se acaba de sobrescribir. La casilla que elimina el historial de campos también las elimina.",
+        "made_one": "{{formatted}} de ellas se debe a lo que se acaba de escribir: {{why}}.",
+        "made_other": "{{formatted}} de ellas se deben a lo que se acaba de escribir: {{why}}.",
+        "notMade_one": "{{formatted}} de ellas dice un cambio hecho de otro modo.",
+        "notMade_other": "{{formatted}} de ellas dicen cambios hechos de otro modo.",
+        "leftUnknown": "{{feed}}: no se sabe si sus publicaciones aún guardan un valor de un campo que se acaba de sobrescribir.",
+        "madeBecause": {
+          "refused": "la org niega su API SOAP a este usuario, la única forma de escribir sin publicación",
+          "character": "un valor contiene un carácter que la escritura sin publicación no transporta",
+          "held": "un texto solo se censura si nadie cambió el registro desde su lectura, algo que la escritura sin publicación no puede comprobar",
+          "duplicate": "una regla de duplicados rechazó el registro escrito sin publicación"
+        }
       },
       "elsewhere": {
         "title": "En otros registros",

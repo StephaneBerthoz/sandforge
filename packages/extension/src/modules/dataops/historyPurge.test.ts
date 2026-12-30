@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import type { PostMadeFor } from '@sandforge/shared';
+
+import { PostsMade } from '../../core/connection/postsMade.js';
 import { HistoryPurge, historyPurgeOf, historyRunSentence } from './historyPurge.js';
 import { C1, C2, fakeOrg, idOf, LINES, POSTS } from './maskingHistory.fixtures.js';
 import { HISTORY_COUNT_RECORDS, readMaskingHistory } from './maskingHistory.js';
@@ -140,6 +143,31 @@ describe('HistoryPurge over a feed', () => {
     expect(org.deletes).toEqual([]);
   });
 
+  it('tells the posts the run made from the others: on a record saved with one, of a field it sent, once a save', async () => {
+    const change = (parent: string, n: number, field: string) => ({
+      ...{ Id: idOf('0D5', n), parent },
+      changes: [[`Contact.${field}`, 'Ada', 'Lee'] as [string, string, string]],
+    });
+    const org = fakeOrg({
+      followed: true,
+      posts: [
+        // Saved once: one of its two posts of a name is the run's; that of its email is not.
+        ...[change(C1, 1, 'Name'), change(C1, 2, 'LastName'), change(C1, 3, 'Email')],
+        // Saved with no post: what its feed says, the run did not do.
+        change(C2, 4, 'LastName'),
+      ],
+    });
+    const read = await readMaskingHistory(org, [target], { count: false, feedsOnly: true });
+    const made = new PostsMade();
+    made.note('Contact', C1, ['Id', 'FirstName', 'LastName'], 'refused');
+    const purge = historyPurgeOf(org, read, { deletes: false, made })!;
+    purge.add('Contact', [C1, C2]);
+    await purge.flushAll();
+
+    expect(purge.result()[0]).toMatchObject({ left: 4, made: 1, madeBecause: ['refused'] });
+    expect(purge.counts()).toEqual({ postsLeft: 4, postsMade: 1 });
+  });
+
   it('counts them for the first records it masked, and says at least past them', async () => {
     const parents = Array.from({ length: HISTORY_COUNT_RECORDS + 10 }, (_, i) =>
       idOf('003', i + 1),
@@ -223,11 +251,29 @@ describe('historyRunSentence', () => {
     );
   });
 
+  it('says which posts the run made, and each reason once', () => {
+    const left = (made: number, ...madeBecause: PostMadeFor[]) =>
+      historyRunSentence([
+        { ...feed, trackedFields: ['LastName'], left: 4, made, madeBecause },
+        { ...feed, objectApiName: 'Lead', historyObject: 'LeadFeed', trackedFields: [], left: 0 },
+      ]);
+    expect(left(4, 'duplicate')).toContain(
+      '(ContactFeed 4, LeadFeed 0): this run made them, because a duplicate rule refused',
+    );
+    expect(left(4, 'duplicate')).toMatch(
+      / A run asked to delete the field history deletes them\.$/,
+    );
+    const some = left(3, 'character', 'held');
+    expect(some).toContain('this run made 3 of them, because a value it wrote holds a character');
+    expect(some).toContain(', and because it redacts a text only where nobody changed');
+    expect(some).toMatch(/; the others say changes it did not make\. .* deletes them all\.$/);
+  });
+
   it('says the posts a run left, and what deletes them', () => {
     expect(historyRunSentence([{ ...feed, trackedFields: ['LastName'], left: 4 }])).toBe(
       'Feed: 4 post(s) of the masked records still hold a value of a masked field (ContactFeed ' +
-        '4): they say changes made before the run. A run asked to delete the field history ' +
-        'deletes them too.',
+        '4): they say changes this run did not make. A run asked to delete the field ' +
+        'history deletes them too.',
     );
   });
 });

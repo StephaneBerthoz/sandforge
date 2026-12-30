@@ -4400,7 +4400,7 @@
         "commented_other": "{{formatted}} of them have comments of people.",
         "otherFields_one": "{{formatted}} of them also says the change of a field that is not written, which goes with the post.",
         "otherFields_other": "{{formatted}} of them also say the change of a field that is not written, which goes with the post.",
-        "noPost": "What is written adds none: Salesforce is asked to make no post of it.",
+        "noPost": "Salesforce is asked to make no post of what is written. It makes one all the same of a followed text of 255 characters or fewer that is redacted, of a value that holds a control character, and of every record where the org refuses its SOAP API to this user.",
         "notDeletable": "This user cannot delete these posts: it takes access to Chatter and, for a post someone else made, the “Modify All Data” or “Moderate Chatter” permission.",
         "purge": "Then delete the field history of what this run masks, and the posts of its feed (cannot be undone)",
         "purgeErasure": "Then delete the field history of what this erasure overwrites, and the posts of its feed (cannot be undone)",
@@ -4416,11 +4416,21 @@
         "notReached_one": "The feed of {{formatted}} masked record was not reached before the run stopped: Resume deletes its posts.",
         "notReached_other": "The feed of {{formatted}} masked records was not reached before the run stopped: Resume deletes their posts.",
         "leftTitle": "Posts of the feed left",
-        "left_one": "{{feed}}: {{formatted}} post still holds a value of a field just written over, from a change made before. The box that deletes the field history deletes it too.",
-        "left_other": "{{feed}}: {{formatted}} posts still hold a value of a field just written over, from changes made before. The box that deletes the field history deletes them too.",
-        "leftAtLeast_one": "{{feed}}: at least {{formatted}} post still holds a value of a field just written over, from a change made before. The box that deletes the field history deletes it too.",
-        "leftAtLeast_other": "{{feed}}: at least {{formatted}} posts still hold a value of a field just written over, from changes made before. The box that deletes the field history deletes them too.",
-        "leftUnknown": "{{feed}}: whether its posts still hold a value of a field just written over is not known."
+        "left_one": "{{feed}}: {{formatted}} post still holds a value of a field just written over. The box that deletes the field history deletes it too.",
+        "left_other": "{{feed}}: {{formatted}} posts still hold a value of a field just written over. The box that deletes the field history deletes them too.",
+        "leftAtLeast_one": "{{feed}}: at least {{formatted}} post still holds a value of a field just written over. The box that deletes the field history deletes it too.",
+        "leftAtLeast_other": "{{feed}}: at least {{formatted}} posts still hold a value of a field just written over. The box that deletes the field history deletes them too.",
+        "made_one": "{{formatted}} of them was made by what was just written: {{why}}.",
+        "made_other": "{{formatted}} of them were made by what was just written: {{why}}.",
+        "notMade_one": "{{formatted}} of them says a change made otherwise.",
+        "notMade_other": "{{formatted}} of them say changes made otherwise.",
+        "leftUnknown": "{{feed}}: whether its posts still hold a value of a field just written over is not known.",
+        "madeBecause": {
+          "refused": "the org refuses its SOAP API to this user, the only way to write with no post",
+          "character": "a value holds a character that writing with no post does not carry",
+          "held": "a text is redacted only where nobody changed the record since it was read, which writing with no post cannot check",
+          "duplicate": "a duplicate rule refused the record written with no post"
+        }
       },
       "elsewhere": {
         "title": "On other records",

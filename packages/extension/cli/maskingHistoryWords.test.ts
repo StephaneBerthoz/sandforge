@@ -86,11 +86,13 @@ describe('the feed of what a run masks', () => {
     deletable: true,
   };
 
-  it('says the posts that hold a value of what a run writes, that it makes none, and what deletes them', () => {
+  it('says the posts that hold a value of what a run writes, that it asks for none, and what deletes them', () => {
     expect(historyLines([feed], {})).toEqual([
       '  Contact: the feed of its records (ContactFeed) keeps FirstName, LastName; 12 post(s) ' +
         'already hold their values for these records',
-      '    a run asks Salesforce to make no post of what it writes',
+      '    a run asks Salesforce to make no post of what it writes; one is made all the same of ' +
+        'a followed text of 255 characters or fewer it redacts, of a value that holds a control ' +
+        'character, and of every record where the org refuses its SOAP API to the session',
       '    --purge-history would delete those posts of the records it masks, for good: nothing ' +
         'brings a post back; a post a person wrote stays',
     ]);
@@ -161,6 +163,9 @@ describe('the feed of what a run masks', () => {
     expect(
       historyResultLines({ purge: false, objects: [{ ...of, left: 3, atLeast: true }] }),
     ).toEqual(['  feed posts    ContactFeed            left at least 3']);
+    expect(historyResultLines({ purge: false, objects: [{ ...of, left: 3, made: 2 }] })).toEqual([
+      '  feed posts    ContactFeed            left 3  made by this run 2',
+    ]);
     expect(historyResultLines(undefined)).toEqual([]);
   });
 

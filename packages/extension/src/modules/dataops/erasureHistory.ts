@@ -7,10 +7,10 @@
 
 import type { Connection } from 'jsforce';
 
+import type { UpdatesWithoutPost } from '../../core/connection/updateWithoutPost.js';
 import type { ObjectFieldDefinitions } from '../../core/precheck/fieldDefinitions.js';
 import type { HistoryPurge } from './historyPurge.js';
 import type { HistoryTarget } from './maskingHistory.js';
-import { updatesOutOfFeed } from './maskingFeed.js';
 import type { OrgSession } from './RecordRemoval.js';
 import type { PreparedErasure } from './SubjectErasure.js';
 
@@ -57,16 +57,14 @@ export function describedOnce(
 }
 
 /**
- * The session an erasure in place writes through, its updates asking for no
- * post in the feed of the records: what it overwrites is said there otherwise.
+ * The session an erasure in place writes through, its updates those of
+ * `updates`, which ask for no post in the feed of the records: what it
+ * overwrites is said there otherwise.
  */
 export function outOfFeedSession(
   session: OrgSession,
-  conn: Connection,
-  describe: (objectApiName: string) => Promise<unknown>,
-  log: (line: string) => void,
+  updates: Pick<UpdatesWithoutPost, 'update'>,
 ): OrgSession {
-  const updates = updatesOutOfFeed(conn, describe, log);
   return {
     ...session,
     update: (name, records, condition) => updates.update(name, records, condition && { condition }),

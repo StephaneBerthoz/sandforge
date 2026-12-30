@@ -4400,7 +4400,7 @@
         "commented_other": "{{formatted}} d’entre elles portent des commentaires de personnes.",
         "otherFields_one": "{{formatted}} d’entre elles dit aussi le changement d’un champ qui n’est pas écrit, qui part avec la publication.",
         "otherFields_other": "{{formatted}} d’entre elles disent aussi le changement d’un champ qui n’est pas écrit, qui part avec la publication.",
-        "noPost": "Ce qui est écrit n’en ajoute aucune : Salesforce est prié de ne rien publier.",
+        "noPost": "Salesforce est prié de ne rien publier de ce qui est écrit. Il publie tout de même un texte suivi de 255 caractères ou moins qui est caviardé, une valeur qui contient un caractère de contrôle, et chaque enregistrement quand l’org refuse son API SOAP à cet utilisateur.",
         "notDeletable": "Cet utilisateur ne peut pas supprimer ces publications : il faut un accès à Chatter et, pour une publication faite par quelqu’un d’autre, l’autorisation « Modify All Data » ou « Moderate Chatter ».",
         "purge": "Puis supprimer l’historique des champs de ce que ce run masque, et les publications de son fil (irréversible)",
         "purgeErasure": "Puis supprimer l’historique des champs de ce que cet effacement écrase, et les publications de son fil (irréversible)",
@@ -4416,11 +4416,21 @@
         "notReached_one": "Le fil de {{formatted}} enregistrement masqué n’a pas été atteint avant l’arrêt du run : Reprendre supprime ses publications.",
         "notReached_other": "Le fil de {{formatted}} enregistrements masqués n’a pas été atteint avant l’arrêt du run : Reprendre supprime leurs publications.",
         "leftTitle": "Publications du fil restantes",
-        "left_one": "{{feed}} : {{formatted}} publication garde encore une valeur d’un champ qui vient d’être écrasé, d’un changement fait avant. La case qui supprime l’historique des champs la supprime aussi.",
-        "left_other": "{{feed}} : {{formatted}} publications gardent encore une valeur d’un champ qui vient d’être écrasé, de changements faits avant. La case qui supprime l’historique des champs les supprime aussi.",
-        "leftAtLeast_one": "{{feed}} : au moins {{formatted}} publication garde encore une valeur d’un champ qui vient d’être écrasé, d’un changement fait avant. La case qui supprime l’historique des champs la supprime aussi.",
-        "leftAtLeast_other": "{{feed}} : au moins {{formatted}} publications gardent encore une valeur d’un champ qui vient d’être écrasé, de changements faits avant. La case qui supprime l’historique des champs les supprime aussi.",
-        "leftUnknown": "{{feed}} : on ne sait pas si ses publications gardent encore une valeur d’un champ qui vient d’être écrasé."
+        "left_one": "{{feed}} : {{formatted}} publication garde encore une valeur d’un champ qui vient d’être écrasé. La case qui supprime l’historique des champs la supprime aussi.",
+        "left_other": "{{feed}} : {{formatted}} publications gardent encore une valeur d’un champ qui vient d’être écrasé. La case qui supprime l’historique des champs les supprime aussi.",
+        "leftAtLeast_one": "{{feed}} : au moins {{formatted}} publication garde encore une valeur d’un champ qui vient d’être écrasé. La case qui supprime l’historique des champs la supprime aussi.",
+        "leftAtLeast_other": "{{feed}} : au moins {{formatted}} publications gardent encore une valeur d’un champ qui vient d’être écrasé. La case qui supprime l’historique des champs les supprime aussi.",
+        "made_one": "{{formatted}} d’entre elles est due à ce qui vient d’être écrit : {{why}}.",
+        "made_other": "{{formatted}} d’entre elles sont dues à ce qui vient d’être écrit : {{why}}.",
+        "notMade_one": "{{formatted}} d’entre elles dit un changement fait autrement.",
+        "notMade_other": "{{formatted}} d’entre elles disent des changements faits autrement.",
+        "leftUnknown": "{{feed}} : on ne sait pas si ses publications gardent encore une valeur d’un champ qui vient d’être écrasé.",
+        "madeBecause": {
+          "refused": "l’org refuse son API SOAP à cet utilisateur, seule façon d’écrire sans publication",
+          "character": "une valeur contient un caractère que l’écriture sans publication ne transporte pas",
+          "held": "un texte n’est caviardé que si personne n’a modifié l’enregistrement depuis sa lecture, ce que l’écriture sans publication ne peut pas vérifier",
+          "duplicate": "une règle de doublon a refusé l’enregistrement écrit sans publication"
+        }
       },
       "elsewhere": {
         "title": "Sur d’autres enregistrements",

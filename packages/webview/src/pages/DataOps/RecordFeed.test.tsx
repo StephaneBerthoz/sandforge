@@ -76,8 +76,31 @@ describe('RecordFeedResult', () => {
     );
     expect(screen.getByRole('status').textContent).toBe(
       'Posts of the feed leftContactFeed: 3 posts still hold a value of a field just written ' +
-        'over, from changes made before. The box that deletes the field history deletes them too.',
+        'over. The box that deletes the field history deletes them too.3 of them say changes ' +
+        'made otherwise.',
     );
+  });
+
+  it('says apart the posts the act made itself, and why each was', () => {
+    const { rerender } = render(
+      <RecordFeedResult
+        feeds={[{ ...run, left: 3, made: 2, madeBecause: ['refused', 'held'] }]}
+        testId="r"
+      />,
+    );
+    expect(text('r-Contact-feed')).toContain(
+      '2 of them were made by what was just written: the org refuses its SOAP API to this user, ' +
+        'the only way to write with no post and a text is redacted only where nobody changed',
+    );
+    expect(text('r-Contact-feed')).toContain('1 of them says a change made otherwise.');
+    rerender(
+      <RecordFeedResult
+        feeds={[{ ...run, left: 2, made: 2, madeBecause: ['character'] }]}
+        testId="r"
+      />,
+    );
+    expect(text('r-Contact-feed')).toContain('a value holds a character');
+    expect(text('r-Contact-feed')).not.toContain('made otherwise');
   });
 
   it('says at least past the records it counted, and what it could not tell', () => {

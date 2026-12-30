@@ -201,8 +201,8 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
         .filter((post) => parents === undefined || parents.includes(post.ParentId))
         .filter((post) => post.Id > after)
         .slice(0, Number(/LIMIT (\d+)/.exec(soql)?.[1] ?? '2000'))
-        .map(({ Id, CommentCount, changes }) => ({
-          ...{ Id, CommentCount },
+        .map(({ Id, ParentId, CommentCount, changes }) => ({
+          ...{ Id, ParentId, CommentCount },
           FeedTrackedChanges:
             changes.length > 0 ? { totalSize: changes.length, done: true, records: changes } : null,
         }));

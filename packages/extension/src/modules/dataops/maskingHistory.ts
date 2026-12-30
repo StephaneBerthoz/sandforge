@@ -70,6 +70,12 @@ export const HISTORY_SETUP_WAY =
 export const ARCHIVE_NOT_READ =
   'Field Audit Trail, where the org keeps one, holds its own copy of such lines, which is not read.';
 
+/** Said before a run that asks for no post of what it writes: what it makes one of all the same. */
+export const POSTS_MADE_ALL_THE_SAME =
+  'one is made all the same of a followed text of 255 characters or fewer it redacts, of a ' +
+  'value that holds a control character, and of every record where the org refuses its SOAP ' +
+  'API to the session';
+
 /** What lets a user the org says may not delete the posts of a feed do it. */
 export const FEED_SETUP_WAY = `The posts of a feed are deleted by a user who has access to Chatter. ${FEED_DELETE_RIGHT}`;
 
@@ -398,7 +404,6 @@ export function saidOfHistory({
  * The feed of an object the org follows is one more entry, `feed`, after its
  * history: the posts that hold a value of the fields written, none of them
  * the run's. One that holds none is there with `rows` at zero.
-
  */
 export async function readMaskingHistory(
   org: HistoryOrg,
@@ -551,6 +556,16 @@ function feedWritten(
   if (names.length === 0) return undefined;
   const of = { objectApiName, historyObject: feed, feed: true as const, parentField: 'ParentId' };
   return { ...of, names, trackedFields: [], deletable: false };
+}
+
+/** The names the posts of an object say `fields` under, from its describe, in lowercase. */
+export function postNamesOf(
+  objectApiName: string,
+  fields: readonly string[],
+  described: unknown,
+): ReadonlySet<string> {
+  const names = feedWritten({ objectApiName, fields }, described)?.names ?? [];
+  return new Set(names.map((name) => name.toLowerCase()));
 }
 
 /** The feeds of the objects a run writes, each from its describe: one refused is left out. */

@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MaskingHistoryObject, MaskingHistoryRunObject } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
+import { listWords } from '../../utils/listWords';
 import { historyUnreadWords } from './dataOpsRefusal';
 
 /** Props for {@link RecordFeedNotice}. */
@@ -15,7 +16,8 @@ export interface RecordFeedNoticeProps {
  * What the feed of the records an act writes over keeps of them: per object,
  * the fields whose change Salesforce made a post of, how many posts already
  * hold a value of them, those people commented on and those that say another
- * field too; and that the act adds none. Read on an org whose contacts had
+ * field too; and that the act asks for none, with what makes one all the
+ * same. Read on an org whose contacts had
  * been masked, the feed of each said the real name beside the made-up one.
  */
 export const RecordFeedNotice: React.FC<RecordFeedNoticeProps> = ({ feeds, testId }) => {
@@ -92,6 +94,38 @@ const PostsDeleted: React.FC<{ feed: MaskingHistoryRunObject }> = ({ feed: o }) 
   );
 };
 
+/** What is said of the posts an act that deleted none left in one feed: those it made, and why, apart. */
+const PostsLeft: React.FC<{ feed: MaskingHistoryRunObject }> = ({ feed: o }) => {
+  const { t } = useTranslation();
+  const { left = 0, made = 0, madeBecause = [] } = o;
+  const why = listWords(
+    madeBecause.map((each) => t(`dataops.history.feed.madeBecause.${each}` as const)),
+    t,
+  );
+  return (
+    <>
+      {t(o.atLeast ? 'dataops.history.feed.leftAtLeast' : 'dataops.history.feed.left', {
+        count: left,
+        formatted: formatNumber(left),
+        feed: o.historyObject,
+      })}
+      {made > 0 && (
+        <span className="block">
+          {t('dataops.history.feed.made', { count: made, formatted: formatNumber(made), why })}
+        </span>
+      )}
+      {left > made && (
+        <span className="block">
+          {t('dataops.history.feed.notMade', {
+            count: left - made,
+            formatted: formatNumber(left - made),
+          })}
+        </span>
+      )}
+    </>
+  );
+};
+
 /**
  * What an act did with the posts of the feed that held a value it wrote over:
  * those deleted, refused by the org, kept because people commented on them and
@@ -112,11 +146,7 @@ export const RecordFeedResult: React.FC<RecordFeedResultProps> = ({ feeds, testI
             {o.deleted !== undefined ? (
               <PostsDeleted feed={o} />
             ) : (o.left ?? 0) > 0 ? (
-              t(o.atLeast ? 'dataops.history.feed.leftAtLeast' : 'dataops.history.feed.left', {
-                count: o.left,
-                formatted: formatNumber(o.left ?? 0),
-                feed: o.historyObject,
-              })
+              <PostsLeft feed={o} />
             ) : (
               t('dataops.history.feed.leftUnknown', { feed: o.historyObject })
             )}

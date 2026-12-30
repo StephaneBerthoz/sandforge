@@ -150,6 +150,7 @@ export function fakeOrg(options: FakeOrgOptions = {}): HistoryOrg & {
         .slice(0, Number(/LIMIT (\d+)/.exec(soql)?.[1] ?? '2000'))
         .map((post) => ({
           Id: post.Id,
+          ParentId: post.parent,
           CommentCount: post.comments ?? 0,
           FeedTrackedChanges:
             post.changes === undefined

@@ -2157,7 +2157,7 @@ field makes a post in the feed of the record, "Contact.FirstName: Jane →
 Peyton", read by whoever opens it. A masking treats these posts as it treats
 the field history, with the same choice.
 
-- **None is made by a masking.** The updates of an object the org follows ask
+- **A masking asks for none.** The updates of an object the org follows ask
   Salesforce for no post, which its SOAP API alone allows
   (`DisableFeedTrackingHeader`): those updates go through it, as many records
   a call as through REST. A text a **Redact** rule rewrites goes apart, one
@@ -2175,7 +2175,10 @@ the field history, with the same choice.
   fewer that a Redact rule rewrites. A refusal of the moment, the server
   unavailable, is waited for: the same call goes again, up to three times,
   then through REST, and the next one asks for no post again. Its log says
-  how many records of an object went through REST, and why, without a value
+  how many records of an object went through REST, and why, without a value;
+  and the end of the run how many of the posts left it made itself, and why
+  (`made` and `madeBecause` under `history` in `--json`), apart from those
+  that say a change it did not make
 - **Posts from before.** A name changed last year is in a post too. For each
   object it writes, the run says before it begins the followed fields, the
   posts that already hold their values for its records -- at least so many,
@@ -2199,8 +2202,8 @@ the field history, with the same choice.
   Chatter, the box is not offered, and `--purge-history` is refused before
   anything is written (`HISTORY_NOT_DELETABLE`)
 - **Left, and said.** A run that deletes none counts at its end the posts left
-  that hold a value from before, over its first 2,000 masked records, and a
-  verification counts them all
+  that hold a value of a masked field, over its first 2,000 masked records,
+  those it made itself apart, and a verification counts them all
 - **Nothing brings a post back.** A deleted post does not go to the recycle
   bin, and no backup keeps it: restoring the masking gives the values back to
   the fields, not to the feed. A restore of an object the org follows makes a
