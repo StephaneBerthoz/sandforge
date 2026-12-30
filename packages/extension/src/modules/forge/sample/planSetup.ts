@@ -88,3 +88,8 @@ export function planInTheGraph(sample: Drawn, graph: Graph): PlanInTheGraph {
     filled: [...taken].filter((name) => !known.has(name)),
   };
 }
+
+/** Whether every record of the plan is of an object the run copies, or of a table emptied since. */
+export function holdsReachedAlone(sample: Drawn, graph: Graph): boolean {
+  return planInTheGraph(sample, graph).notReached.length === 0;
+}

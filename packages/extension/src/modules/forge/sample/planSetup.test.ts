@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode, WholeOrgSample } from '@sandforge/shared';
 import { forgeRunFingerprint } from '../runFingerprint.js';
-import { planFingerprintOf, planFingerprintsOf, planInTheGraph } from './planSetup.js';
+import {
+  holdsReachedAlone,
+  planFingerprintOf,
+  planFingerprintsOf,
+  planInTheGraph,
+} from './planSetup.js';
 
 function node(objectApiName: string, overrides: Partial<ForgeGraphNode> = {}): ForgeGraphNode {
   return {
@@ -146,5 +151,11 @@ describe('planInTheGraph', () => {
     expect(planInTheGraph(sample, graph).notReached).toEqual([
       { objectApiName: 'Contact', kept: 3 },
     ]);
+    expect(holdsReachedAlone(sample, graph)).toBe(false);
+    const emptied = graphOf(
+      [node('Account'), node('Ticket__c')],
+      [{ objectApiName: 'Contact', reason: 'empty' }],
+    );
+    expect(holdsReachedAlone(sample, emptied)).toBe(true);
   });
 });

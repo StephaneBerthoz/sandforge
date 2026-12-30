@@ -375,7 +375,7 @@ import type {
   ForgeWriteGateAnswer,
 } from '../../modules/forge/ForgeExecutor.js';
 import { automationRoomOf, type RoomPerRecord } from '../../modules/forge/fitBudget.js';
-import { planFingerprintsOf, planInTheGraph } from '../../modules/forge/sample/planSetup.js';
+import { holdsReachedAlone, planFingerprintsOf } from '../../modules/forge/sample/planSetup.js';
 import {
   SamplePlan,
   SamplePlanError,
@@ -5150,9 +5150,9 @@ export class ForgeHandler implements DomainHandler {
    *   journal, and says why: the simulation's plan was a day old or more
    *   (`tooOld`), the last simulation of its case was set up otherwise
    *   (`setUpOtherwise`), its plan holds records of an object the run no
-   *   longer reaches (`objectsNotReached`) — a table emptied since is not one:
-   *   its records are counted gone —, or that simulation's plan is gone —
-   *   taken up by a run already (`planGone`);
+   *   longer reaches (`objectsNotReached`: a table emptied since is not one),
+   *   or that simulation's plan is gone — taken up by a run already
+   *   (`planGone`);
    * - a run that resumes another writes the plan its journal names, and
    *   draws none.
    *
@@ -5236,13 +5236,12 @@ export class ForgeHandler implements DomainHandler {
       if (!run.resumes) {
         const last = await lastDryRunPlan(storagePath, fingerprints, now);
         if (last instanceof SamplePlan) {
-          const { notReached } = planInTheGraph(last.manifest.sample, run.graph);
-          plan =
-            notReached.length > 0
-              ? undefined
-              : await adoptSamplePlan(last, storagePath, run.journalId).catch(unlessGone);
+          const reached = holdsReachedAlone(last.manifest.sample, run.graph);
+          if (reached) {
+            plan = await adoptSamplePlan(last, storagePath, run.journalId).catch(unlessGone);
+          }
           if (plan) adoptedFrom = last.dir;
-          else drawnAgain = notReached.length > 0 ? 'objectsNotReached' : 'planTaken';
+          else drawnAgain = reached ? 'planTaken' : 'objectsNotReached';
         } else if (last === 'tooOld' || this.samplePlansSwept.has(fingerprint)) {
           drawnAgain = 'tooOld';
         } else {
@@ -7236,11 +7235,10 @@ export class ForgeHandler implements DomainHandler {
     anonymizationRules: ForgeAnonymizationRules | undefined;
     readCeiling: number;
   }): readonly [string, string] {
-    const orgId = organizationIdNowOf(this.deps, run.config.targetOrgId);
-    return planFingerprintsOf(
-      run.graph,
-      this.runSetupOf(run.config, run.anonymizationRules, run.readCeiling, orgId),
-    );
+    const { graph, config, anonymizationRules, readCeiling } = run;
+    const orgId = organizationIdNowOf(this.deps, config.targetOrgId);
+    const setup = this.runSetupOf(config, anonymizationRules, readCeiling, orgId);
+    return planFingerprintsOf(graph, setup);
   }
 
   /**
@@ -10343,9 +10341,8 @@ export class ForgeHandler implements DomainHandler {
     await this.sweepRootPlansOf(storagePath, now);
     const fingerprints = this.planFingerprintsOfRun(run);
     const [fingerprint] = fingerprints;
-    if (run.dryRun) {
-      return { ...handed, keepAt: dryRunRootPlanPathOf(storagePath, fingerprint), fingerprint };
-    }
+    const keepAt = dryRunRootPlanPathOf(storagePath, fingerprint);
+    if (run.dryRun) return { ...handed, keepAt, fingerprint };
     let plan: RootPlan | undefined;
     for (const keptUnder of fingerprints) {
       try {
