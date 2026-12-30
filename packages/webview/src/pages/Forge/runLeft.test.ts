@@ -169,10 +169,6 @@ describe('the retry the history offers', () => {
     ['it kept no configuration', { config: undefined }],
     ['it kept no record of what it wrote', { idRemapTable: undefined }],
     ['the journal of its ids is gone', { journalGone: true }],
-    [
-      'its graph lost the relations a run orders its writes by',
-      { graph: { ...GRAPH, withoutEdges: true } },
-    ],
     ['its records were deleted', { undo: REMOVED }],
   ])('is not when %s', (_why, fields) => {
     const run: ForgeExecutionResult = { ...PARTIAL, ...fields };
@@ -194,6 +190,29 @@ describe('the retry the history offers', () => {
     const removed: ForgeExecutionResult = { ...PARTIAL, undo: REMOVED };
     const retry = { ...PARTIAL, forgeId: 'forge-2', retryOf: 'forge-1' };
     expect(retryInHistory(retry, [retry, removed])).toBeUndefined();
+  });
+
+  it('is to delete and clone again for the whole org, whose entry lost the relations a run orders its writes by', () => {
+    const wholeOrg: ForgeExecutionResult = { ...PARTIAL, graph: { ...GRAPH, withoutEdges: true } };
+    expect(retryInHistory(wholeOrg, [wholeOrg])).toEqual({ offers: 'cloneAgain' });
+    // Its journal taken up since, the later part is the one that says it.
+    const later: ForgeExecutionResult = {
+      ...wholeOrg,
+      forgeId: 'forge-2',
+      retryOf: 'forge-1',
+      timestamp: '2026-10-01T09:00:00.000Z',
+    };
+    expect(retryInHistory(wholeOrg, [later, wholeOrg])).toBeUndefined();
+    expect(retryInHistory(later, [later, wholeOrg])).toEqual({ offers: 'cloneAgain' });
+    for (const fields of [
+      { errors: [], status: 'success' },
+      { resumable: true },
+      { undo: REMOVED },
+      { journalGone: true },
+    ] satisfies Array<Partial<ForgeExecutionResult>>) {
+      const run: ForgeExecutionResult = { ...wholeOrg, ...fields };
+      expect(retryInHistory(run, [run])).toBeUndefined();
+    }
   });
 
   it('comes back to the run before once the later one is gone, and waits while some of it may be left', () => {

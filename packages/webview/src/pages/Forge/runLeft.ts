@@ -77,14 +77,18 @@ export type RetryInHistory =
    * gone on with no more, records of its line having been deleted or rewound,
    * and what is left of it would be written a second time.
    */
-  | { offers: 'deleteFirst'; run: ForgeExecutionResult };
+  | { offers: 'deleteFirst'; run: ForgeExecutionResult }
+  /**
+   * None to offer: a clone of the whole org is kept without the relations a
+   * retry orders its writes by, and is deleted, then cloned again.
+   */
+  | { offers: 'cloneAgain' };
 
 /**
  * The retry the history offers of `run`, or what is to do first: something is
- * left to write, and what a retry links to is kept — its ids and its graph
- * with the relations it orders its writes by —, no record of its line deleted
- * or rewound. Of the runs of one clone, the last alone: retried from an
- * earlier one, what the later wrote goes in twice, unless its records are
+ * left to write, and what a retry links to is kept, no record of its line
+ * deleted or rewound. Of the runs of one clone, the last alone: retried from
+ * an earlier one, what the later wrote goes in twice, unless its records are
  * gone too. A run taken up where it stopped is offered that instead.
  *
  * @param runs - The entries of the history.
@@ -99,18 +103,18 @@ export function retryInHistory(
     !leftToWrite(run) ||
     run.resumable === true ||
     run.config === undefined ||
-    run.idRemapTable === undefined ||
     run.journalGone === true ||
-    run.graph.withoutEdges === true ||
     forgeCutInItsLine(run, runs, rewound) !== undefined
   ) {
     return undefined;
   }
   const since = forgeWentOnSince(run, runs, rewound);
-  if (since === undefined) return { offers: 'retry' };
-  return forgeCutInItsLine(since, runs, rewound) === undefined
-    ? undefined
-    : { offers: 'deleteFirst', run: since };
+  if (since !== undefined && forgeCutInItsLine(since, runs, rewound) === undefined) {
+    return undefined;
+  }
+  if (run.graph.withoutEdges === true) return { offers: 'cloneAgain' };
+  if (run.idRemapTable === undefined) return undefined;
+  return since === undefined ? { offers: 'retry' } : { offers: 'deleteFirst', run: since };
 }
 
 /** How `run` left an object of its graph, from what its entry says of it. */

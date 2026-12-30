@@ -50,7 +50,7 @@ import { ForgeRunSweepMark, useRemovalSweep } from './ForgeRemovalSweep';
 import { percentOf, sampleNumber } from './sampleFigures';
 import { rootsChosenWords } from './sampleRootsWords';
 import { resumeFromHistory, retryFromHistory } from './goingOn';
-import { retryInHistory, stoppedPartWay } from './runLeft';
+import { retryInHistory, stoppedPartWay, type RetryInHistory } from './runLeft';
 
 /** Map a run's outcome to its i18n key. */
 const STATUS_KEYS: Record<ForgeExecutionResult['status'], string> = {
@@ -139,9 +139,10 @@ export interface ForgeHistoryPanelProps {
  * stop or a refusal, offers its retry as its results do (`retryInHistory`): the
  * last of a clone's runs alone, between its two orgs, with what it was asked
  * beside its config; the one before it once the last was taken back, or what of
- * that one to delete first. Either refused comes back to the run's results,
- * which say why. A run whose ids were kept in a journal that is gone says so,
- * and offers neither a retry nor a removal.
+ * that one to delete first. A clone of the whole org, kept without what a
+ * retry orders its writes by, says to delete it and clone again. Either refused
+ * comes back to the run's results, which say why. A run whose ids were kept in
+ * a journal that is gone says so, and offers neither a retry nor a removal.
  */
 export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
   entries,
@@ -213,6 +214,26 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
       return read.get(run);
     };
   }, [markOf]);
+  /** What the retry of a run goes without, or why there is none and what to do instead. */
+  const retryHintOf = (
+    run: ForgeExecutionResult,
+    onward: RetryInHistory,
+    orgsHere: boolean,
+  ): string | undefined => {
+    if (onward.offers === 'cloneAgain') return t('forge.history.noRetryWholeOrg');
+    if (!orgsHere) return t('forge.history.retryOrgGone');
+    if (onward.offers === 'deleteFirst') {
+      return t('forge.history.retryLaterDeleted', {
+        date: shown(onward.run.timestamp) ?? t('common.dateUnknown'),
+      });
+    }
+    if (run.choices) return undefined;
+    return t(
+      run.config?.anonymizePII
+        ? 'forge.history.retryAsDefault'
+        : 'forge.history.retryAsDefaultAsIs',
+    );
+  };
   /**
    * Whether an undo brought back what the run's removal found gone, and the
    * records it created can be counted for a removal of them all again.
@@ -507,22 +528,7 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
         const retry = onward?.offers === 'retry';
         const orgsHere = Boolean(orgLabel(entry.sourceOrgId) && orgLabel(entry.targetOrgId));
         const retryHintId = `forge-history-retry-hint-${entry.forgeId}`;
-        /** What that retry goes without, or why there is none. */
-        const retryHint = !onward
-          ? undefined
-          : !orgsHere
-            ? t('forge.history.retryOrgGone')
-            : onward.offers === 'deleteFirst'
-              ? t('forge.history.retryLaterDeleted', {
-                  date: shown(onward.run.timestamp) ?? t('common.dateUnknown'),
-                })
-              : entry.choices
-                ? undefined
-                : t(
-                    entry.config?.anonymizePII
-                      ? 'forge.history.retryAsDefault'
-                      : 'forge.history.retryAsDefaultAsIs',
-                  );
+        const retryHint = onward && retryHintOf(entry, onward, orgsHere);
 
         return (
           <div

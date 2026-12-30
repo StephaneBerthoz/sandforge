@@ -2301,4 +2301,57 @@ describe('ForgeHistoryPanel — running the failures of a run again', () => {
       expect(hint()).toBeUndefined();
     });
   });
+
+  /*
+   * The history keeps such a run without the relations between its objects:
+   * its results offer to clone the whole org again, its line said nothing.
+   */
+  it('says why a clone of the whole org has no retry, and what to do instead', () => {
+    const wholeOrg: ForgeExecutionResult = {
+      ...PARTIAL,
+      graph: { ...GRAPH, edges: [], withoutEdges: true },
+      config: {
+        inputMode: 'org',
+        depth: 'all',
+        anonymizePII: true,
+        skipEmpty: true,
+        batchSize: 'auto',
+      },
+    };
+    const said = (): string | undefined =>
+      screen.queryByTestId('forge-history-retry-hint-forge-record')?.textContent ?? undefined;
+    const reuse = vi.fn();
+    const { unmount } = render(
+      <ForgeHistoryPanel entries={[wholeOrg]} error={null} onReuseConfig={reuse} />,
+    );
+    expect(retry()).toBeNull();
+    expect(said()).toBe(
+      'A clone of the whole org cannot be retried from here: the history keeps it without the ' +
+        'relations between its objects, which order what a run writes. Delete the records it ' +
+        'created, and those of the other runs of this clone, then choose Reuse configuration to clone ' +
+        'the whole org again: beside them, the clone would write them a second time.',
+    );
+    fireEvent.click(screen.getByTestId('forge-history-rerun-forge-record'));
+    expect(reuse).toHaveBeenCalledWith(wholeOrg.config);
+    unmount();
+
+    const undo = {
+      removedAt: '2026-03-02T09:00:00.000Z',
+      deleted: 4,
+      alreadyGone: 0,
+      kept: 0,
+      refused: 0,
+    };
+    for (const nothingToSay of [
+      { ...wholeOrg, errors: [], status: 'success' as const },
+      { ...wholeOrg, resumable: true as const },
+      { ...wholeOrg, undo },
+    ]) {
+      const shown = render(
+        <ForgeHistoryPanel entries={[nothingToSay]} error={null} onReuseConfig={reuse} />,
+      );
+      expect(said()).toBeUndefined();
+      shown.unmount();
+    }
+  });
 });
