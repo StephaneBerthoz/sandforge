@@ -53,6 +53,27 @@ function connectionLosingItsJob(): { conn: Connection; states: string[] } {
 }
 
 describe('emptyOrgOf', () => {
+  it('holds an update to the date it is given', async () => {
+    const update = vi.fn().mockResolvedValue([]);
+    const { conn } = connectionLosingItsJob();
+    const org = emptyOrgOf(
+      { ...conn, sobject: () => ({ update }) } as unknown as Connection,
+      'org-1',
+      'test',
+    );
+    const records = [{ Id: '801000000000001AAA', Status: 'Activated' }];
+
+    await org.update('Order', records, {
+      unmodifiedSince: Date.parse('2026-11-05T09:00:07.000Z'),
+    });
+
+    expect(update).toHaveBeenCalledExactlyOnceWith(records, {
+      headers: expect.objectContaining({
+        'If-Unmodified-Since': 'Thu, 05 Nov 2026 09:00:07 GMT',
+      }) as unknown,
+    });
+  });
+
   it('keeps the id of a delete job closed and not read back, for the run to wait for before it gives back the mute', async () => {
     const { conn } = connectionLosingItsJob();
     const org = emptyOrgOf(conn, 'org-1', 'test');

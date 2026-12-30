@@ -233,6 +233,28 @@ describe('AutopilotExecutor — the relation of a contact with its own account',
     expect(autopilotRunStatus(result)).toBe('success');
   });
 
+  it('holds the update of a relation the target held to when it was read, and never that of one the run just made', async () => {
+    const relation = { Roles: null, LastModifiedDate: '2026-01-05T09:00:00.000+0000' };
+    const org = relationsOrg({ heldContacts: { Two: { id: HELD_CONTACT, relation } } });
+    const deps = org.deps();
+
+    await new AutopilotExecutor(deps).execute(PLAN, EDGES, [], COUNTS);
+
+    const held = org.relationOf((row) => row['ContactId'] === HELD_CONTACT)?.['Id'];
+    const conditions = vi
+      .mocked(deps.update!)
+      .mock.calls.map(([, records, condition]) => [
+        records.some((record) => record['Id'] === held),
+        condition,
+      ]);
+    expect(conditions).toHaveLength(2);
+    expect(conditions).toContainEqual([
+      true,
+      { unmodifiedSince: Date.parse('2026-01-05T09:00:00.000Z') },
+    ]);
+    expect(conditions).toContainEqual([false, undefined]);
+  });
+
   it('ends partial and names the field where the target refuses one, the others given', async () => {
     const org = relationsOrg({
       refuse: (record) =>

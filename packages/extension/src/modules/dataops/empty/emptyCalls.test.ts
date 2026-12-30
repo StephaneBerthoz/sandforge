@@ -64,6 +64,19 @@ function deletes(send: (opened?: (job: string) => Promise<void>) => Promise<Bulk
 }
 
 describe('the calls a journal names', () => {
+  it('lets an update through with the date it is held to', async () => {
+    const update = vi.fn(async () => []);
+    const org = namedDeletes(
+      { query: vi.fn(), update, destroy: vi.fn(async () => []) },
+      { write: async () => undefined, now: () => AT, onBroken: vi.fn() },
+    );
+    const sent = ['Order', [{ Id: id(1), Status: 'Activated' }], { unmodifiedSince: 7 }] as const;
+
+    await org.update(sent[0], [...sent[1]], sent[2]);
+
+    expect(update).toHaveBeenCalledExactlyOnceWith(...sent);
+  });
+
   it('names a job’s records before it is opened, its id before it is given them, and what broke', async () => {
     const seen: Array<Awaited<ReturnType<typeof read>>['withoutAnswer']> = [];
     const { org, onBroken } = deletes(async (opened) => {

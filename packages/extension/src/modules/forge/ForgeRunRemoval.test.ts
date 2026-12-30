@@ -2054,6 +2054,19 @@ describe('removeRunRecords', () => {
       expect(statusOf(org)).toBe('Live');
     });
 
+    it('holds the status given back to the read right before it', async () => {
+      const org = activatedOrder();
+      org.refusals.set(ITEM, REFUSED);
+      const update = vi.spyOn(org, 'update');
+
+      await removeRunRecords(org, PLAN, options());
+
+      expect(update.mock.calls).toEqual([
+        ['Order', [{ Id: ORDER, Status: 'Open' }], undefined],
+        ['Order', [{ Id: ORDER, Status: 'Live' }], { unmodifiedSince: expect.any(Number) }],
+      ]);
+    });
+
     it('gives an order the org refuses to delete its status back', async () => {
       const org = activatedOrder();
       org.refusals.set(ORDER, REFUSED);
