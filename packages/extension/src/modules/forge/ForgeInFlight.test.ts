@@ -21,6 +21,7 @@ import {
 import { CUT_OFF_TAG, ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { insertCallsIn } from './insertCallJournal.js';
 import { buildBulkCsv } from '../../core/engine/bulkCsv.js';
+import { tellOneMoreSend } from '../../core/engine/sameSentTwice.js';
 import type { JobResultsRead } from '../../core/engine/ingestJobRead.js';
 import type { JsforceIngestJobResults } from '../../core/engine/BulkApiExecutor.js';
 import type { Connection } from 'jsforce';
@@ -986,6 +987,41 @@ describe('the upsert calls a journal names no answer of, looked for by their ext
       expect.objectContaining({ rows: 1, leftMs: 8 * 60_000 }),
     ]);
     expect(callsInFlight(file)).toBe(1);
+  });
+
+  it('looks for what both sends of a call that went on with one more created, and waits for the last', async () => {
+    const disk = memoryRunFile(HEAD);
+    const store = ForgeRunStore.open(disk);
+    const time = (minutes: number): string =>
+      new Date(Date.parse(SENT_AT) + minutes * 60_000).toISOString();
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(SENT_AT) });
+    try {
+      store.beginPart(new Date());
+      const calls = insertCallsIn(store);
+      const rows = [1, 2].map((n) => ({ sourceId: source(n), payload: upserted(n) }));
+      const callId = calls.sending('Contact', rows, 'Ext__c') ?? '';
+      // Killed in its second send, eight minutes after the first.
+      await calls.through?.(callId, async () => {
+        vi.setSystemTime(Date.parse(time(8)));
+        await tellOneMoreSend();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    store.flush();
+    const file = memoryRunFile(disk.text());
+    expect(callsInFlight(file)).toBe(1);
+    const org = targetHolding([{ Id: target(1), ...upserted(1) }], { serverTime: time(12) });
+
+    const outcome = await reconcileInFlight(file, org, () => new Date(time(12)));
+
+    expect(org.queries[0]).toContain('CreatedDate >= 2026-10-20T09:58:00Z');
+    expect(org.queries[0]).toContain('CreatedDate <= 2026-10-20T10:18:00Z');
+    expect(outcome.found).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+    expect(outcome.uncertain).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+    expect(outcome.callsUnderway).toEqual([
+      expect.objectContaining({ rows: 1, sentAt: time(8), leftMs: 6 * 60_000 }),
+    ]);
   });
 
   it('counts an upsert call under way among the calls a journal names no answer of', () => {

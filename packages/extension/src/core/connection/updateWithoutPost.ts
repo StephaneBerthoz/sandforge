@@ -301,14 +301,6 @@ const BACKOFF = new RetryStrategy({ initialDelay: BROKEN_CALL_RESEND_DELAY_MS })
 /** The calls of an object the SOAP API refuses in a row, saying nothing of the next, before it is asked no more. */
 const REFUSED_FOR_GOOD = 3;
 
-/**
- * What is said before a call of `shape` goes on with the rows its first send
- * left: nothing of an upsert, whose first send may have created records, which
- * a sweep looks for from the date of that one.
- */
-const sayingOneMore = ({ externalIdField }: CallShape): (() => Promise<void>) =>
-  externalIdField === undefined ? tellOneMoreSend : async () => {};
-
 /** The code of a row a duplicate rule refused. */
 const DUPLICATES_DETECTED = 'DUPLICATES_DETECTED';
 
@@ -610,7 +602,7 @@ export class UpdatesWithoutPost {
       others.length === 0
         ? []
         : await orRefused(others, async () => {
-            await sayingOneMore(shape)();
+            await tellOneMoreSend();
             return this.withPosts(objectApiName, others, 'character', byRest);
           })
     ).values();
@@ -653,7 +645,7 @@ export class UpdatesWithoutPost {
     if (ruled.length === 0) return answers;
     // Nothing of these rows was written: refused again, they are answered with
     // the record the rule matched. A call that fails leaves the first answer.
-    const again = await sayingOneMore(shape)()
+    const again = await tellOneMoreSend()
       .then(() =>
         this.withPosts(
           objectApiName,

@@ -123,9 +123,11 @@ export function tellingSendsAgain<T>(again: TellingAgain, work: () => T): T {
 /**
  * Said by a call made within {@link tellingSendsAgain} that comes to several
  * sends of its own, before each after the first: what notes the call dates it
- * by that one. The send before was answered, and created no record: a sweep
- * looks for what a run stopped now created from that date on. Throws, in words
- * that leave nothing of the send that follows in doubt, when it must not go.
+ * by that one too, and waits for it from then on. The send before was
+ * answered. That of an update created no record; that of an upsert may have,
+ * so a sweep of a run stopped now looks from the first of them on. Throws, in
+ * words that leave nothing of the send that follows in doubt, when it must not
+ * go.
  */
 export async function tellOneMoreSend(): Promise<void> {
   try {

@@ -2,6 +2,7 @@ import { closeSync, fstatSync, openSync, readSync, writeSync } from 'node:fs';
 import type { ForgeRelationFilled, ForgeRelationWrites } from '@sandforge/shared';
 import type { CallNoted, CallsOut } from '../sync/callsOut.js';
 import type { ReadClock } from '../sync/clockReadings.js';
+import { tellingSendsAgain } from '../../core/engine/sameSentTwice.js';
 import { ForgeJournalRefusedError } from './forgeAborted.js';
 import { HeldRunFile, bytesOf } from './heldRunFile.js';
 import { JournalClock } from './journalClock.js';
@@ -890,6 +891,8 @@ export class ForgeRunStore {
   callsOut?: CallsOut;
   /** By the id of each insert call the run waits on, its note: see {@link noteCalls}. */
   private readonly noted = new Map<string, CallNoted>();
+  /** By the id of each call no answer closed, its line as one more send of it dates it: see {@link through}. */
+  private readonly lineOf = new Map<string, (at: Date) => string>();
 
   /** Note each call of the run while it is out, in `callsOut`: a rewind of the org waits for it. */
   noteCalls(callsOut: CallsOut): void {
@@ -1727,12 +1730,12 @@ export class ForgeRunStore {
     this.callsSent++;
     const callId = `${Math.max(0, this.parts - 1)}.${this.callsSent}`;
     if (platformPosts) this.write(JSON.stringify([FEED_CALL_TAG, callId, platformPosts]));
-    this.write(
+    const line = (sentAt: Date): string =>
       JSON.stringify([
         SENT_TAG,
         callId,
         objectApiName,
-        at.toISOString(),
+        sentAt.toISOString(),
         fields,
         rows.map(({ sourceId, fingerprint, externalKey, jobKey }) =>
           upsertField !== undefined && externalKey !== undefined
@@ -1750,8 +1753,9 @@ export class ForgeRunStore {
           ]),
         ),
         ...(upsertField !== undefined ? [upsertField] : []),
-      ]),
-    );
+      ]);
+    this.write(line(at));
+    this.lineOf.set(callId, line);
     try {
       this.keep();
     } catch (refused: unknown) {
@@ -1766,10 +1770,32 @@ export class ForgeRunStore {
   }
 
   /**
+   * Do `send`, the call `callId`. Each time it goes on with one more send of
+   * its own (`tellOneMoreSend`), as an upsert asking for no post does through
+   * REST with the rows XML does not carry, its line is written again first,
+   * dated by that send, and so is its note. What the send before created is in
+   * the target already: a run stopped then is looked at from the first of
+   * these lines to ten minutes after the last (`reconcileInFlight`). A line
+   * the disk refuses keeps that send from going.
+   */
+  through<Answer>(callId: string, send: () => Promise<Answer>): Promise<Answer> {
+    const noted = this.noted.get(callId);
+    return tellingSendsAgain(
+      () => {
+        const line = this.lineOf.get(callId);
+        if (line) this.write(line(new Date()));
+        this.keep();
+      },
+      () => (noted ? noted.sent(send) : send()),
+    );
+  }
+
+  /**
    * Keep that the answer of the call `callId` is counted: written after the
    * lines of what it created, which a reader of the call finds first.
    */
   answered(callId: string): void {
+    this.lineOf.delete(callId);
     this.noted.get(callId)?.answered();
     this.noted.delete(callId);
     this.write(JSON.stringify([ANSWERED_TAG, callId]));

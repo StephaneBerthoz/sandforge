@@ -6,6 +6,7 @@ import { ForgeJournalRefusedError } from './forgeAborted.js';
 import { callsInFlight } from './ForgeInFlight.js';
 import { checkpointKey, ForgeRunStore, memoryRunFile, nodeRunFile } from './ForgeRunStore.js';
 import { relationFilledOf } from './journalRecords.js';
+import { tellOneMoreSend } from '../../core/engine/sameSentTwice.js';
 import { CallsOut, callsOutIn } from '../sync/callsOut.js';
 
 /** The `n`-th source id of an object whose ids begin with `prefix`. */
@@ -103,6 +104,25 @@ describe('ForgeRunStore', () => {
     expect(out()).toEqual([{ by: 'clone', doing: 'update', sent: 1, job: undefined }]);
     store.answered(second);
     expect(out()).toEqual([]);
+  });
+
+  it('dates the note of a call by the send it goes on with, which a rewind of the org then waits for', async () => {
+    const orgId = '00D000000000001AAA';
+    const { store } = freshStore();
+    store.noteCalls(new CallsOut({ orgId, runId: 'j', by: 'clone' }));
+    const call = store.sent('Account', ['Name'], [], at);
+    const noted = store.sent('Account', ['Name'], [{ sourceId: src('001', 1), fingerprint: '1' }]);
+    const [{ at: first }] = callsOutIn(orgId);
+    await store.through(noted, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await tellOneMoreSend();
+    });
+    const [{ at: last }] = callsOutIn(orgId);
+    expect(Date.parse(last)).toBeGreaterThan(Date.parse(first));
+    // One of no record is noted nowhere, and goes all the same.
+    expect(await store.through(call, async () => 'answer')).toBe('answer');
+    store.answered(noted);
+    expect(callsOutIn(orgId)).toEqual([]);
   });
 
   it('keeps the target’s clock as the part first writes and as it ends, beside what it wrote', async () => {

@@ -1396,7 +1396,7 @@ export async function reconcileInFlight(
 ): Promise<InFlightReconciliation> {
   const outcome = noCallsInFlight();
   // The calls left open, the jobs they went as, and the journal's last time.
-  const open = new Map<string, { offset: number; length: number }>();
+  const open = new Map<string, { offset: number; length: number; firstAt: number }>();
   const jobs = new Map<string, string>();
   /** Of the calls of feed items left open, what each says of its rows: see {@link writtenAside}. */
   const feedPosts = new Map<string, string[]>();
@@ -1434,7 +1434,10 @@ export async function reconcileInFlight(
     if (line.text.startsWith(`["${SENT_TAG}"`)) {
       const call = sentCallOf(line.text);
       if (call) {
-        open.set(call.callId, { offset: line.offset, length: line.length });
+        // Of a call that went on with one more send, a line each: the last tells
+        // when it may end, and what any created is looked for from the first.
+        const firstAt = open.get(call.callId)?.firstAt ?? call.at;
+        open.set(call.callId, { offset: line.offset, length: line.length, firstAt });
         last = Math.max(last, call.at);
       }
       continue;
@@ -1600,7 +1603,8 @@ export async function reconcileInFlight(
       }
       if (user === undefined)
         throw new Error(`the user the run writes as is not known: ${userUnread}`);
-      const from = Math.min(...ofObject.map(({ at }) => at + ahead(at))) - IN_FLIGHT_LEAD_MS;
+      const firsts = ofObject.map(({ callId, at }) => open.get(callId)?.firstAt ?? at);
+      const from = Math.min(...firsts.map((at) => at + ahead(at))) - IN_FLIGHT_LEAD_MS;
       const to = last + ahead(last) + IN_FLIGHT_TRAIL_MS;
       // A run that writes the source's audit fields dates its records by the
       // source and names their creator from it: the system stamp is the org's

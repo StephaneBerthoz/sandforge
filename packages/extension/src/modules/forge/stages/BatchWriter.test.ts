@@ -12,8 +12,9 @@ import {
 import type { ForgeBatchStrategy, ResolvedBatchStrategy } from '../ForgeBatchStrategy.js';
 import { IdRemapper } from '../IdRemapper.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
+import { insertCallsIn } from '../insertCallJournal.js';
 import { logger } from '../../../logger.js';
-import { goesAgainByItsSender } from '../../../core/engine/sameSentTwice.js';
+import { goesAgainByItsSender, tellOneMoreSend } from '../../../core/engine/sameSentTwice.js';
 import { refusedByProxy } from '../../../core/common/orgNotReached.js';
 import { OrgConnectionError } from '../../../core/connection/OrgConnectionError.js';
 import { toSaveOutcome } from '../../../core/common/existingRecordMatch.js';
@@ -942,6 +943,71 @@ describe('BatchWriter', () => {
 
     // Kept before it went: a removal of a run cut short during it reads it back.
     expect(told).toEqual(['sending Account 001OLD by ExternalKey__c', 'upsert', 'answered call-1']);
+  });
+
+  it('names an upsert that goes on with one more send by both, and sends nothing the journal does not take', async () => {
+    const lines: string[] = [];
+    let full = false;
+    const store = ForgeRunStore.open({
+      ...memoryRunFile(),
+      append: (text) => {
+        if (full) throw new Error('ENOSPC: no space left on device');
+        const written = String(text).split('\n');
+        lines.push(...written.filter((line) => line.startsWith('["x"')));
+      },
+    });
+    store.beginPart(new Date());
+    const sends: string[] = [];
+    /** Rows a SOAP call takes, then those it does not carry, through REST, five minutes later. */
+    const upsertRecords = vi.fn<UpsertFn>().mockImplementation(async () => {
+      sends.push('first');
+      vi.setSystemTime(Date.now() + 5 * 60_000);
+      const refused = await tellOneMoreSend().then(
+        () => void sends.push('second'),
+        (err: Error) => err.message,
+      );
+      return [
+        { id: '001UP1', success: true, created: true, errors: [] },
+        refused === undefined
+          ? { id: '001UP2', success: true, created: true, errors: [] }
+          : { id: '', success: false, errors: [refused] },
+      ];
+    });
+    const key = { name: 'ExternalKey__c', queryable: true, createable: true, externalId: true };
+    const input = () =>
+      makeInput(
+        [1, 2].map((n) => ({ Id: `001000000000${n}00AAA`, ExternalKey__c: `KEY-${n}` })),
+        {
+          records: [1, 2].map((n) => ({ ExternalKey__c: `KEY-${n}` })),
+          fieldInfos: [...FIELDS, { ...key, isReference: false }],
+          creatableFields: new Set(['ExternalKey__c']),
+          upsertMode: 'auto',
+          calls: insertCallsIn(store),
+        },
+      );
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-01T08:00:00.000Z') });
+    try {
+      await new BatchWriter({ ...makeDeps(), upsertRecords }).writeNode(input());
+      expect(sends).toEqual(['first', 'second']);
+      const [first, second, ...others] = lines.map((line) => JSON.parse(line) as unknown[]);
+      expect(others).toEqual([]);
+      expect(first[3]).toBe('2026-12-01T08:00:00.000Z');
+      // The same call, its rows and what it matches them by: its date alone is another.
+      expect(second).toEqual([...first.slice(0, 3), '2026-12-01T08:05:00.000Z', ...first.slice(4)]);
+
+      // The disk fills up while a call is out: what it goes on with is not sent.
+      upsertRecords.mockClear();
+      const upsert = upsertRecords.getMockImplementation() as UpsertFn;
+      upsertRecords.mockImplementation((...sent) => {
+        full = true;
+        return upsert(...sent);
+      });
+      const cut = await new BatchWriter({ ...makeDeps(), upsertRecords }).writeNode(input());
+      expect(sends).toEqual(['first', 'second', 'first']);
+      expect(cut).toMatchObject({ successCount: 1, failureCount: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('counts a row the upsert matched by its external id as updated, never as one the run created', async () => {

@@ -52,6 +52,7 @@ export function insertCallsIn(store: ForgeRunStore): InsertCallJournal {
         platformPostsIn(objectApiName, payloads),
       );
     },
+    through: (callId, send) => store.through(callId, send),
     answered: (callId) => store.answered(callId),
     // A call sent as a Bulk API job: its id, read back by a run taken up, and
     // the records it wrote that no row was matched to, removed with the run's.

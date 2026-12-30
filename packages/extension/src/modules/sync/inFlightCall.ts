@@ -84,6 +84,8 @@ export interface InFlightCall {
   rows: number;
   /** When it went, on this machine's clock. */
   at: string;
+  /** When the first of its sends went, `at` dating the last: see {@link SyncRunCall.firstAt}. */
+  firstAt?: string;
   /**
    * Set for an upsert whose every row went to a record the run's file names:
    * how many of those the org no longer holds, and may have made anew. No
@@ -175,10 +177,11 @@ export function restCallsOpen(
   run: Partial<Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls'>>,
 ): InFlightCall[] {
   const call = run.inFlight;
-  const named = ({ objectApiName, rows, at, gone }: SyncRunCall): InFlightCall => ({
+  const named = ({ objectApiName, rows, at, firstAt, gone }: SyncRunCall): InFlightCall => ({
     objectApiName,
     rows,
     at,
+    ...(firstAt !== undefined ? { firstAt } : {}),
     ...(gone !== undefined ? { gone } : {}),
   });
   const underWay =
@@ -942,8 +945,11 @@ export async function settleCoveredCall(input: {
     why: why.why,
     words:
       `${why.words}: look in the org for what the call wrote, ${mostMade(call)} ` +
-      `${call.objectApiName} record(s) at most, created in the ten minutes after ` +
-      `${minuteOf(call.at)}; once you have, ${accepting}`,
+      `${call.objectApiName} record(s) at most, created ` +
+      (call.firstAt === undefined
+        ? 'in the'
+        : `between ${minuteOf(call.firstAt)}, when it first went, and the`) +
+      ` ten minutes after ${minuteOf(call.at)}; once you have, ${accepting}`,
     unchecked: 'unplaced',
   });
   // As the call went, by the run's file: the clock now may have been set since.

@@ -805,6 +805,19 @@ describe('settling the call once a sweep looked through its window', () => {
         `you have, ${WORD}`,
     );
     expect(apart.unchecked).toBe('unplaced');
+    // An upsert that went on with one more send: what either created is to be looked for.
+    const twice = await settleCoveredCall({
+      ...base,
+      call: { ...base.call, firstAt: new Date(AT - 8 * 60_000).toISOString() },
+      store,
+      listing: listing(AT + 600_000 - 5_000, AT + 600_000 + SWEEP_TRAIL_MS),
+      clock: clockAt(600_000),
+      by: 'sweep-list',
+    });
+    expect(twice.line).toContain(
+      'Contact record(s) at most, created between 2026-10-14 07:52 UTC, when it first went, ' +
+        'and the ten minutes after 2026-10-14 08:00 UTC; once you have, ',
+    );
     // Undated, the run's records check nothing, and settle nothing.
     const undated = await settleCoveredCall({
       ...base,

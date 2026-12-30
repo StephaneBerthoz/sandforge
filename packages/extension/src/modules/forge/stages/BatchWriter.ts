@@ -549,6 +549,11 @@ export interface InsertCallJournal {
     upsertField?: string,
     asJob?: boolean,
   ): string | undefined;
+  /**
+   * Do `send`, the call `callId`, kept again before each send it goes on with
+   * after its first (`tellOneMoreSend`): the journal then names them all.
+   */
+  through?<Answer>(callId: string, send: () => Promise<Answer>): Promise<Answer>;
   /** Keep that the call's answer is counted, once what it created is registered. */
   answered(callId: string): void;
   /**
@@ -2188,7 +2193,10 @@ export class BatchWriter {
         const alone = rows.length === 1 && rows[0].sentAlone === true;
         if (resends > 0) this.splitting.again.count('unreached');
         else this.splitting.again.went();
-        const answers = await sentAgainByItsSender(() => this.send(write, payloads, alone));
+        const send = (): Promise<InsertResult[]> => this.send(write, payloads, alone);
+        const answers = await sentAgainByItsSender(() =>
+          callId === undefined ? send() : (write.calls?.through?.(callId, send) ?? send()),
+        );
         return callId === undefined ? { answers } : { answers, callId };
       } catch (thrown) {
         // Stopped before it went, by a line the run's journal refused.

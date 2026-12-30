@@ -1056,6 +1056,12 @@ export interface SyncRunCall {
   objectApiName: string;
   rows: number;
   at: string;
+  /**
+   * Of an upsert sent several times, `at` dating the last, when the first
+   * went: with no post asked for, it goes on through REST with the rows XML
+   * does not carry, the others created already.
+   */
+  firstAt?: string;
   /** The Bulk API job it is, once the org opened it: what its records are read back by. */
   job?: string;
   /** Set for an upsert: only the rows the org created are the run's. */
@@ -1541,10 +1547,15 @@ export function readRunFile(
       const { object, rows, at, job, upsert } = sending.data.sending;
       wrote(at);
       times.went(object, at);
+      // Named again with no answer in between, it is the same upsert. As a job,
+      // it is named again by its id, and goes once.
+      const before =
+        upsert && job === undefined && inFlight?.objectApiName === object ? inFlight : undefined;
       inFlight = {
         objectApiName: object,
         rows,
         at,
+        ...(before ? { firstAt: before.firstAt ?? before.at } : {}),
         ...(job !== undefined ? { job } : {}),
         ...(upsert ? { upsert } : {}),
       };
@@ -1560,12 +1571,17 @@ export function readRunFile(
       const { object, rows, at, brokeAt } = broken.data.broken;
       wrote(brokeAt, false);
       times.answered(object, brokeAt);
+      const firstAt =
+        inFlight !== undefined && isCall(inFlight, object, at) ? inFlight.firstAt : undefined;
       if (inFlight !== undefined && isCall(inFlight, object, at)) inFlight = undefined;
       // Two calls of one object that went in the same millisecond, and broke:
       // named as one, of the rows of both.
       const same = brokenCalls.get(callKey(object, at));
       if (same) same.rows += rows;
-      else brokenCalls.set(callKey(object, at), { objectApiName: object, rows, at });
+      else {
+        const call = { objectApiName: object, rows, at, ...(firstAt ? { firstAt } : {}) };
+        brokenCalls.set(callKey(object, at), call);
+      }
       continue;
     }
     const callSettled = callSettledSchema.safeParse(value);

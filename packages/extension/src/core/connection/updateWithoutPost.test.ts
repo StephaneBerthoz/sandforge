@@ -730,31 +730,26 @@ describe('a call that goes on with one more send', () => {
     expect(told).toEqual(['answer lost: false, after 1']);
   });
 
-  it('says so of an upsert the first send created nothing of, and keeps the date of one that may have', async () => {
+  it('says so of an upsert too, whether its first send created records or none', async () => {
     const upserted = (inside: string) => xml(200, `<upsertResponse>${inside}</upsertResponse>`);
     const created = `<result><created>true</created><id>${ID}</id><success>true</success></result>`;
-    const upserting = async (soap: () => ReturnType<typeof xml>, rows: object[]) => {
-      const { conn, sent } = orgAnswering(soap);
-      const again = vi.fn();
-      await tellingSendsAgain(again, () =>
-        new UpdatesWithoutPost(conn, followed).upsert('Contact', 'Key__c', rows as never),
-      );
-      return { again, sent };
-    };
     const keyed = { Key__c: 'a', LastName: 'Hazelgate' };
-
-    const busy = await upserting(once(fault('SERVER_UNAVAILABLE', 'busy'), upserted(created)), [
-      keyed,
-    ]);
-    expect(busy.sent).toHaveLength(2);
-    expect(busy.again).toHaveBeenCalledTimes(1);
-
-    const two = await upserting(
-      () => upserted(created),
-      [keyed, { Key__c: 'b', LastName: 'Hazel\u0001gate' }],
-    );
-    expect(two.sent).toHaveLength(2);
-    expect(two.again).not.toHaveBeenCalled();
+    const two = [keyed, { Key__c: 'b', LastName: 'Hazel\u0001gate' }];
+    const busy = once(fault('SERVER_UNAVAILABLE', 'busy'), upserted(created));
+    for (const [soap, rows] of [
+      [busy, [keyed]],
+      [() => upserted(created), two],
+      [() => upserted(created + ruled), [keyed, { ...keyed, Key__c: 'b' }]],
+    ] as const) {
+      const { conn, sent } = orgAnswering(soap);
+      const told: string[] = [];
+      await tellingSendsAgain(
+        (answerLost) => void told.push(`answer lost: ${answerLost}, after ${sent.length}`),
+        () => new UpdatesWithoutPost(conn, followed).upsert('Contact', 'Key__c', rows),
+      );
+      expect(sent).toHaveLength(2);
+      expect(told).toEqual(['answer lost: false, after 1']);
+    }
   });
 
   it('says nothing of one that is answered at once', async () => {
