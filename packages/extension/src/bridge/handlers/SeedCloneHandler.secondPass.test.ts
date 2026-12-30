@@ -37,6 +37,7 @@ const targetUpdate = vi.hoisted(() => vi.fn());
 const fetcher = vi.hoisted(() => ({
   fetchRecords: vi.fn(),
   countRecords: vi.fn(),
+  countByRecordType: vi.fn(),
   fetchSample: vi.fn(),
   /** The describe the fetcher reads the source by: the org's own. */
   describe: vi.fn((conn: { describe: (name: string) => Promise<unknown> }, name: string) =>
@@ -69,6 +70,7 @@ const ACME = '001Fk00000AcMeAIAV';
 const GLOBEX = '001Fk00000GlObXIAV';
 const INITECH = '001Fk00000InItCIAV';
 const DOE = '003Fk00000DoEjOIAV';
+const SMITH = '003Fk00000SmItHIAV';
 /** A contact the clone does not read. */
 const ELSEWHERE_CONTACT = '003Fk00000ElSeWIAV';
 /** An account the clone does not read. */
@@ -93,7 +95,11 @@ function lookup(name: string, referenceTo: string, nillable = true) {
  * The describes of an account whose key contact is a custom lookup, and of a
  * contact under its account: each may be left empty unless told otherwise.
  */
-function orgWithAccountsAndContacts(required: { keyContact?: boolean; account?: boolean } = {}) {
+function orgWithAccountsAndContacts(
+  required: { keyContact?: boolean; account?: boolean } = {},
+  /** The record types of a contact, open to the user or not, in both orgs alike. */
+  contactTypes: ReadonlyArray<{ recordTypeId: string; name: string; available: boolean }> = [],
+) {
   const fields: Record<string, unknown[]> = {
     Account: [
       { name: 'Name', type: 'string', createable: true, updateable: true },
@@ -104,13 +110,24 @@ function orgWithAccountsAndContacts(required: { keyContact?: boolean; account?: 
       { name: 'LastName', type: 'string', createable: true, updateable: true },
       lookup('AccountId', 'Account', !required.account),
       lookup('ReportsToId', 'Contact'),
+      ...(contactTypes.length > 0
+        ? [{ name: 'RecordTypeId', type: 'reference', createable: true }]
+        : []),
     ],
   };
   mockGetConn.mockResolvedValue({
     describe: vi.fn(async (name: string) => ({
       keyPrefix: name === 'Account' ? '001' : '003',
       fields: fields[name] ?? [],
-      recordTypeInfos: [],
+      recordTypeInfos:
+        name === 'Contact'
+          ? contactTypes.map((type) => ({
+              ...type,
+              developerName: type.name,
+              active: true,
+              master: false,
+            }))
+          : [],
     })),
     sobject: vi.fn((name: string) => ({
       update: (records: unknown[], options: unknown) => targetUpdate(name, records, options),
@@ -204,6 +221,7 @@ describe('SeedCloneHandler — the second pass', () => {
       records.map((record) => ({ id: record.Id, success: true, errors: [] })),
     );
     fetcher.countRecords.mockResolvedValue(0);
+    fetcher.countByRecordType.mockResolvedValue(new Map());
     fetcher.fetchSample.mockResolvedValue([]);
   });
 
@@ -361,6 +379,80 @@ describe('SeedCloneHandler — the second pass', () => {
     expect(posted(deps, 'operation:completed')[0].payload as unknown).toMatchObject({
       result: { status: 'partial' },
     });
+  });
+
+  it('names the record a lookup is left empty at, and what the target refused it with', async () => {
+    // It said that a cycle could not be resolved, of a contact the same
+    // result listed as refused.
+    orgWithAccountsAndContacts();
+    const rows = {
+      Account: [{ Id: ACME, Name: 'Acme', Key_Contact__c: DOE }],
+      Contact: [{ Id: DOE, LastName: 'Doe', AccountId: ACME }],
+    };
+    const refusal = 'FIELD_CUSTOM_VALIDATION_EXCEPTION: A phone is asked of a contact.';
+    sourceRows(rows);
+    writer.insert.mockImplementation(async (name: string) =>
+      name === 'Contact'
+        ? [{ success: false, errors: [refusal] }]
+        : [{ id: inTarget(ACME), success: true, errors: [] }],
+    );
+
+    await previewed(ACCOUNTS_AND_CONTACTS);
+    await handler.handle(runOf(ACCOUNTS_AND_CONTACTS));
+
+    expect(targetUpdate).not.toHaveBeenCalled();
+    const [response] = posted(deps, 'seed:clone:execute:response');
+    expect(response.payload as unknown).toMatchObject({
+      status: 'partial',
+      secondPass: {
+        owed: 1,
+        filled: 0,
+        samples: [
+          {
+            record: `Account source=${ACME} target=${inTarget(ACME)} Key_Contact__c=<source ${DOE}>`,
+            messages: [
+              `Lookup 'Key_Contact__c' left empty: the Contact it points at (source ${DOE}) was not written by this run.`,
+              `Contact ${DOE}: ${refusal}`,
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it('gives as the reason the record type that held a whole object back, whichever of its records the lookup names', async () => {
+    const closed = { recordTypeId: '012Fk00000PaRtNIAV', name: 'Partner', available: false };
+    const open = { recordTypeId: '012Fk00000ReTaIIAV', name: 'Retail', available: true };
+    orgWithAccountsAndContacts({}, [closed, open]);
+    const rows = {
+      Account: [
+        { Id: ACME, Name: 'Acme', Key_Contact__c: ELSEWHERE_CONTACT },
+        { Id: GLOBEX, Name: 'Globex', Key_Contact__c: SMITH },
+      ],
+      Contact: [
+        { Id: DOE, LastName: 'Doe', RecordTypeId: closed.recordTypeId },
+        // The second of its type, which no error of the object names, and one of a type that is open.
+        { Id: ELSEWHERE_CONTACT, LastName: 'Roe', RecordTypeId: closed.recordTypeId },
+        { Id: SMITH, LastName: 'Smith', RecordTypeId: open.recordTypeId },
+      ],
+    };
+    sourceRows(rows);
+    targetGivesIds(rows);
+
+    await previewed(ACCOUNTS_AND_CONTACTS);
+    await handler.handle(runOf(ACCOUNTS_AND_CONTACTS));
+
+    const [response] = posted(deps, 'seed:clone:execute:response');
+    const { objectResults, secondPass } = response.payload as {
+      objectResults: Array<{ objectApiName: string; errors: Array<{ message: string }> }>;
+      secondPass: { samples: Array<{ messages: string[] }> };
+    };
+    const [held] = objectResults.find(({ objectApiName }) => objectApiName === 'Contact')!.errors;
+    expect(held.message).toMatch(/^RECORD_TYPE_UNAVAILABLE: /);
+    expect(secondPass.samples.map(({ messages }) => messages[1])).toEqual([
+      `Contact ${ELSEWHERE_CONTACT}: ${held.message}`,
+      `Contact ${SMITH}: ${held.message}`,
+    ]);
   });
 
   it('owes nothing for a record the target already held', async () => {

@@ -1777,6 +1777,8 @@ export class SeedCloneHandler implements DomainHandler {
       const platformRoles = new Map<string, Readonly<Record<string, unknown>>>();
       /** The lookups written records went in without, for the second pass to fill. */
       const owedLookups: PendingFkUpdate[] = [];
+      /** The records read that did not go in, by source id, and why: said of the lookups at them. */
+      const notWritten = new Map<string, RecordNotWritten>();
       /** The records read and left to the platform, across objects: what hangs from them goes too. */
       const leftToThePlatform = new RowsLeftToThePlatform();
       let objectLevelFailures = 0;
@@ -2071,11 +2073,10 @@ export class SeedCloneHandler implements DomainHandler {
               objectResult.idMappings.push({ sourceId, targetId: outcome.existingId });
             }
           } else {
+            const why = outcome.errors[0] ?? 'Unknown insert error';
             objectResult.failedCount++;
-            objectResult.errors.push({
-              sourceId,
-              message: outcome.errors[0] ?? 'Unknown insert error',
-            });
+            objectResult.errors.push({ sourceId, message: why });
+            notWritten.set(sourceId, { objectApiName: objectResult.objectApiName, why });
           }
         });
       };
@@ -2580,6 +2581,13 @@ export class SeedCloneHandler implements DomainHandler {
               };
             }),
           });
+          // One of a type that is open waits for the closed one with the rest.
+          sourceRecords.forEach((record, i) => {
+            const use = heldBack.find((one) => carriesRecordType(writeRecords[i], [one]));
+            const why = recordTypeBlockedMessageWithoutMapping(use ?? heldBack[0]);
+            if (typeof record['Id'] === 'string')
+              notWritten.set(record['Id'], { objectApiName, why });
+          });
           continue;
         }
 
@@ -2804,6 +2812,7 @@ export class SeedCloneHandler implements DomainHandler {
         for (const [sourceId, message] of notSent) {
           objectResult.failedCount++;
           objectResult.errors.push({ sourceId, message });
+          notWritten.set(sourceId, { objectApiName, why: message });
         }
         objectResults.push(objectResult);
         written.records += sourceRecords.length;
@@ -2827,6 +2836,7 @@ export class SeedCloneHandler implements DomainHandler {
           : await fillOwedLookups({
               owed: owedLookups,
               idMap: globalIdMap,
+              notWritten,
               targetConn,
               targetOrgId: parsed.targetOrgId,
               splitting,
@@ -3380,6 +3390,12 @@ function requiredLookupsOnlyTheTargetHas(
   });
 }
 
+/** A record the clone read that did not go in: its object, and what the target refused it with. */
+interface RecordNotWritten {
+  objectApiName: string;
+  why: string;
+}
+
 /** A lookup a record goes in without, and the source id it named: the second pass fills it. */
 interface OwedLookup {
   fieldName: string;
@@ -3443,6 +3459,8 @@ function leaveForTheSecondPass(
  * Loaded when a clone owes one, so Forge's pipeline stays off the activation
  * path.
  *
+ * @param input.notWritten - The records the clone read and the target does not
+ *   hold for it, by source id: a lookup left empty at one names it, with why.
  * @param input.splitting - The clone's sizes and smaller calls, which its
  *   records went by: a call a limit of the target's automation refuses goes
  *   again smaller.
@@ -3454,6 +3472,7 @@ function leaveForTheSecondPass(
 async function fillOwedLookups(input: {
   owed: readonly PendingFkUpdate[];
   idMap: ReadonlyMap<string, string>;
+  notWritten: ReadonlyMap<string, RecordNotWritten>;
   targetConn: Awaited<ReturnType<typeof getJsforceConnection>>;
   targetOrgId: string;
   splitting: LimitSplitting;
@@ -3462,10 +3481,20 @@ async function fillOwedLookups(input: {
   report: (step: string) => void;
 }): Promise<CloneSecondPass> {
   const { owed, targetConn } = input;
-  const { patchCycleFkUpdates } = await import('../../modules/forge/stages/CycleFkPatcher.js');
+  const [{ patchCycleFkUpdates }, { RecordsNotWritten }] = await Promise.all([
+    import('../../modules/forge/stages/CycleFkPatcher.js'),
+    import('../../modules/forge/stages/recordsNotWritten.js'),
+  ]);
+  const refused = new RecordsNotWritten(true);
+  for (const id of new Set(owed.map(({ sourceRefId }) => sourceRefId))) {
+    const why = input.notWritten.get(id)?.why;
+    if (why !== undefined) refused.noteOne(id, why);
+  }
   const unfilled = await patchCycleFkUpdates({
     pendingFkUpdates: owed,
     remapper: input.idMap,
+    leftOut: (lookup) =>
+      refused.leftEmptyAt(lookup, input.notWritten.get(lookup.sourceRefId)?.objectApiName),
     updateRecords: async (_orgId, objectApiName, records) => {
       const answer = await sendNoted(
         input.callsOut,
