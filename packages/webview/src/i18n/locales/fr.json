@@ -4331,7 +4331,8 @@
       "mayHold": "Non masqués : des enregistrements d'autres objets liés à ceux-ci peuvent contenir un nom ou une adresse des personnes masquées, et le gardent : {{counts}}.",
       "pastBound": "la limite de requêtes a été atteinte avant",
       "together": "Le modèle {{name}} masque {{objects}} dans la même exécution que les personnes qu'ils nomment, et trouve ces noms dans leurs textes.",
-      "togetherAfter": "Le modèle {{name}} masque {{objects}} dans la même exécution que les personnes qu'ils nomment, et trouve ces noms dans leurs textes. Les personnes que cette exécution a masquées portent désormais un autre nom : restaurez d'abord les valeurs qu'elle a conservées, sinon les noms restent dans ces textes.",
+      "restoreFirst": "Les personnes que cette exécution a masquées portent désormais un autre nom : restaurez d'abord les valeurs qu'elle a conservées, sinon les noms restent dans ces textes.",
+      "noCopy": "{{objects}} gardent les noms des personnes que cette exécution a masquées : elle n'a conservé aucune copie de leurs valeurs, et aucun masquage ne trouve plus ces noms dans ces textes. Corrigez-les à la main, ou refaites la copie, anonymisée.",
       "emails": "Salesforce ne laisse personne modifier un e-mail envoyé ou reçu : supprimez les e-mails de l'org, tous (EmailMessage, dans l'onglet {{tab}}), ou refaites la copie, anonymisée.",
       "found": {
         "none": "Aucun enregistrement d'un autre objet ne leur est lié.",

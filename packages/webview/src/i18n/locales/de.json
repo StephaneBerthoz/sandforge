@@ -4331,7 +4331,8 @@
       "mayHold": "Nicht maskiert: Datensätze anderer Objekte, die mit diesen verknüpft sind, können einen Namen oder eine Adresse der maskierten Personen enthalten und behalten sie: {{counts}}.",
       "pastBound": "die Grenze der Anfragen kam vorher",
       "together": "Die Vorlage {{name}} maskiert {{objects}} im selben Lauf wie die Personen, die sie nennen, und findet diese Namen in ihren Texten.",
-      "togetherAfter": "Die Vorlage {{name}} maskiert {{objects}} im selben Lauf wie die Personen, die sie nennen, und findet diese Namen in ihren Texten. Die von diesem Lauf maskierten Personen heißen inzwischen anders: Stellen Sie zuerst die aufbewahrten Werte wieder her, sonst bleiben die Namen in diesen Texten.",
+      "restoreFirst": "Die von diesem Lauf maskierten Personen heißen inzwischen anders: Stellen Sie zuerst die aufbewahrten Werte wieder her, sonst bleiben die Namen in diesen Texten.",
+      "noCopy": "{{objects}} behalten die Namen der von diesem Lauf maskierten Personen: Er hat keine Kopie ihrer Werte aufbewahrt, und keine Maskierung findet diese Namen noch in diesen Texten. Korrigieren Sie sie von Hand, oder erstellen Sie die Kopie erneut, anonymisiert.",
       "emails": "Salesforce lässt niemanden eine gesendete oder empfangene E-Mail ändern: Löschen Sie die E-Mails der Org, alle (EmailMessage, auf der Registerkarte „{{tab}}“), oder erstellen Sie die Kopie erneut, anonymisiert.",
       "found": {
         "none": "Kein Datensatz eines anderen Objekts ist mit ihnen verknüpft.",

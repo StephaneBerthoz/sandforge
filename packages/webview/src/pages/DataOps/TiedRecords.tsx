@@ -21,18 +21,22 @@ function useWhyUnread(): (code: string) => string {
  */
 const Ways: React.FC<{
   objects: ReadonlyArray<{ objectApiName: string; neverChanged?: true }>;
-  /** Whether the run ended: the people it masked have another name by now. */
-  after: boolean;
-}> = ({ objects, after }) => {
+  /**
+   * Of a run that ended, whether it kept the values it wrote over: the people
+   * it masked have another name by now, found nowhere until they are put back.
+   */
+  kept?: boolean | undefined;
+}> = ({ objects, kept }) => {
   const { t } = useTranslation();
   const maskable = objects.filter((one) => !one.neverChanged).map((one) => one.objectApiName);
   return (
     <>
       {maskable.length > 0 &&
-        ` ${t(after ? 'dataops.tied.togetherAfter' : 'dataops.tied.together', {
+        ` ${t(kept === false ? 'dataops.tied.noCopy' : 'dataops.tied.together', {
           name: t('dataops.automatic.name'),
           objects: maskable.join(', '),
         })}`}
+      {maskable.length > 0 && kept && ` ${t('dataops.tied.restoreFirst')}`}
       {objects.some((one) => one.neverChanged) &&
         ` ${t('dataops.tied.emails', { tab: t('dataops.emptying') })}`}
     </>
@@ -45,8 +49,8 @@ const isThere = ({ records }: MaskingTiedObject): boolean => records !== null &&
 /** Props of {@link TiedRecords}. */
 export interface TiedRecordsProps {
   tied: readonly MaskingTiedObject[] | undefined;
-  /** Of a run that ended; else of the one Apply would start. */
-  after?: boolean;
+  /** Of a run that ended, whether it kept the values it wrote over; unset for the one Apply would start. */
+  kept?: boolean | undefined;
   testId: string;
 }
 
@@ -56,7 +60,7 @@ export interface TiedRecordsProps {
  * asked for and which keep what they hold: said before Apply and once the run
  * ended, with what masks them.
  */
-export const TiedRecords: React.FC<TiedRecordsProps> = ({ tied, after = false, testId }) => {
+export const TiedRecords: React.FC<TiedRecordsProps> = ({ tied, kept, testId }) => {
   const { t } = useTranslation();
   const whyUnread = useWhyUnread();
   if (tied === undefined || tied.length === 0) return null;
@@ -74,7 +78,7 @@ export const TiedRecords: React.FC<TiedRecordsProps> = ({ tied, after = false, t
       {t(tied.some(isThere) ? 'dataops.tied.notMasked' : 'dataops.tied.mayHold', {
         counts: counts.join(', '),
       })}
-      <Ways objects={tied.filter(isThere)} after={after} />
+      <Ways objects={tied.filter(isThere)} kept={kept} />
     </p>
   );
 };
@@ -165,7 +169,7 @@ export const TiedRecordsFound: React.FC<{
       ))}
       {holding.length > 0 && (
         <p className="text-text-secondary">
-          <Ways objects={holding} after />
+          <Ways objects={holding} kept />
         </p>
       )}
     </div>

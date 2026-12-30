@@ -35,6 +35,12 @@ describe('readMaskingEnded', () => {
     expect(readMaskingEnded({ recordsProcessed: 4, covered: [{ objects: ['Contact'] }] })).toEqual(
       said({ processed: 4, covered: ['Contact'] }),
     );
+    const tied = [{ objectApiName: 'Task', records: 2 }];
+    for (const valuesKeptIn of ['bk-1', null]) {
+      expect(readMaskingEnded({ recordsProcessed: 4, tied, valuesKeptIn })).toEqual(
+        said({ processed: 4, tied, kept: valuesKeptIn !== null }),
+      );
+    }
     expect(readMaskingEnded({ status: 'partial' })).toBeNull();
     expect(readMaskingEnded(null)).toBeNull();
   });

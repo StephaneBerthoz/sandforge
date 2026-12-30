@@ -530,7 +530,7 @@ function dryAnonymize(runners: PipelineStepRunners) {
         neverChangedWays(never, { onPage: false })
           .map((way) => ` ${way}.`)
           .join('') +
-        (preview.records > 0 ? tiedSentence(preview.tied, { onPage: false, after: false }) : '') +
+        (preview.records > 0 ? tiedSentence(preview.tied, { onPage: false }) : '') +
         (verify
           ? ' Once it ended, the step would verify the masking against that snapshot: a value ' +
             'left fails it.'

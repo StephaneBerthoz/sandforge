@@ -7859,7 +7859,7 @@ export class DataOpsHandler implements DomainHandler {
         (historyWords ? ` ${historyWords}` : '') +
         neverChangedSentence(tallies, saidWhere) +
         notAllowedSentence(tallies) +
-        tiedSentence(tied, saidWhere) +
+        tiedSentence(tied, { ...saidWhere, kept: keptIn !== null }) +
         otherObjectsSentence(automatic, { ...saidWhere, tied }) +
         othersAtEndSentence(others, waitingWays(replies.voice, this.onCommandLine));
       const result: MaskingResult = {

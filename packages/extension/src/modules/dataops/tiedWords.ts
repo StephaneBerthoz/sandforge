@@ -64,29 +64,40 @@ function tiedSaid(tied: readonly MaskingTiedObject[]): string {
         `masked, and keep it: ${tiedCounts(tied)}`;
 }
 
+/** Of a run that ended, whether it kept the values it wrote over; unset before one. */
+interface RunEnded {
+  kept?: boolean;
+}
+
 /**
  * What takes away what those records hold: a masking of every object at once,
  * which finds in their texts the names of the people it masks; and, for the
  * emails, what is left to do. Of the ones known to be there alone.
  *
- * @param after - Of a run that ended: the people it masked have another name
- *   by now, and no other run finds the first one in a text.
+ * Once the people were masked, they have another name, and a run finds the
+ * first one in a text only where their values were put back before it.
  */
 export function tiedWays(
   tied: readonly MaskingTiedObject[],
-  { after, ...where }: SaidWhere & { after: boolean },
+  { kept, ...where }: SaidWhere & RunEnded,
 ): string[] {
   const there = tied.filter(isThere);
   const maskable = there.filter((one) => !one.neverChanged).map((one) => one.objectApiName);
   const ways: string[] = [];
-  if (maskable.length > 0) {
+  if (maskable.length > 0 && kept === false) {
+    ways.push(
+      `${listed(maskable)} keep the names of the people this run masked: it kept no copy of their ` +
+        'values, so no masking finds those names in these texts any more. Correct them by hand, ' +
+        'or make the copy again, anonymized',
+    );
+  } else if (maskable.length > 0) {
     const together = where.onPage
       ? 'the template Recognized personal fields'
       : `sandforge dataops anonymize --org ${where.alias ?? '<alias>'} --anonymize-everything, with no --object`;
     ways.push(
       `${listed(maskable)} ${maskable.length > 1 ? 'are' : 'is'} masked in one run with the ` +
         `people they name, those names found in their texts too, by ${together}` +
-        (after
+        (kept
           ? '. The people this run masked are named otherwise by now: restore the values it kept ' +
             'first, or the names stay in those texts'
           : ''),
@@ -102,10 +113,10 @@ export function tiedWays(
  */
 export function tiedSentence(
   tied: readonly MaskingTiedObject[] | undefined,
-  { after = true, ...where }: SaidWhere & { after?: boolean },
+  where: SaidWhere & RunEnded,
 ): string {
   if (tied === undefined || tied.length === 0) return '';
-  const ways = tiedWays(tied, { ...where, after });
+  const ways = tiedWays(tied, where);
   return ` Not masked: ${tiedSaid(tied)}.${ways.map((way) => ` ${way}.`).join('')}`;
 }
 
@@ -117,7 +128,7 @@ export function tiedLines(
   if (tied === undefined || tied.length === 0) return [];
   return [
     `  not masked: ${tiedSaid(tied)}`,
-    ...tiedWays(tied, { onPage: false, alias, after: false }).map((way) => `    ${way}`),
+    ...tiedWays(tied, { onPage: false, alias }).map((way) => `    ${way}`),
   ];
 }
 
@@ -210,7 +221,7 @@ export function tiedVerifiedLines(
     }
   }
   const holding = tiedTotals(tied).holding.map((one) => ({ ...one, records: one.holding }));
-  for (const way of tiedWays(holding, { onPage: false, after: true })) lines.push(`    ${way}`);
+  for (const way of tiedWays(holding, { onPage: false, kept: true })) lines.push(`    ${way}`);
   if (tied.some((one) => one.unread === TIED_PAST_BOUND)) {
     lines.push('    --max-requests reads the others');
   }

@@ -1302,7 +1302,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 {isApplying && progress && <AnonymizeProgress progress={progress} />}
                 {ended && !isApplying && orgName && <MaskingEnded said={ended} org={orgName} />}
                 {ended?.tied && !isApplying && (
-                  <TiedRecords tied={ended.tied} after testId="anonymize-tied-after" />
+                  <TiedRecords tied={ended.tied} kept={ended.kept} testId="anonymize-tied-after" />
                 )}
                 {sliceRun && !isApplying && (
                   <SliceRunResult run={sliceRun} {...(onOpenSet ? { onOpenSet } : {})} />

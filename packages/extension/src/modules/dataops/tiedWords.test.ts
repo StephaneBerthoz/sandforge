@@ -99,12 +99,27 @@ describe('the words of tied records', () => {
   });
 
   it('say after a run that the people it masked are named otherwise by now, and name no flag on the page', () => {
-    const flags = tiedSentence(TIED, { onPage: false });
+    const flags = tiedSentence(TIED, { onPage: false, kept: true });
     expect(flags).toContain('restore the values it kept first');
-    const page = tiedSentence(TIED, { onPage: true });
+    const page = tiedSentence(TIED, { onPage: true, kept: true });
     expect(page).toContain('Recognized personal fields');
     expect(page).not.toMatch(/--\w|sandforge /);
-    expect(tiedSentence([], { onPage: true })).toBe('');
+    expect(tiedSentence([], { onPage: true, kept: true })).toBe('');
+    // Nothing is masked yet: there is nothing to restore first.
+    expect(tiedSentence(TIED, { onPage: false })).not.toContain('named otherwise');
+  });
+
+  it('say after a run that kept no value that the names stay in those texts, never to restore any', () => {
+    for (const onPage of [true, false]) {
+      const said = tiedSentence(TIED, { onPage, kept: false });
+      expect(said).toContain(
+        ' Task keep the names of the people this run masked: it kept no copy of their values, so ' +
+          'no masking finds those names in these texts any more. Correct them by hand, or make ' +
+          'the copy again, anonymized.',
+      );
+      expect(said).not.toMatch(/restore|--anonymize-everything|Recognized personal fields/);
+      expect(said).toContain('Salesforce lets no one change an email');
+    }
   });
 
   it('offer no masking where the emails alone are tied', () => {

@@ -21,6 +21,8 @@ export interface MaskingEndedSaid {
   covered?: string[];
   /** The records of other objects tied to those it masked, which keep what they hold. */
   tied?: MaskingTiedObject[];
+  /** Whether it kept the values it wrote over: said of those records alone. */
+  kept?: boolean;
 }
 
 /** The objects of each masking an answer says the run gave up, having masked what it left. */
@@ -46,7 +48,7 @@ export function readMaskingEnded(answer: Record<string, unknown> | null): Maskin
     refusals: Array.isArray(answer?.refusals) ? (answer.refusals as RefusedRows[]) : [],
     ...(covered.length > 0 ? { covered } : {}),
     ...(Array.isArray(answer?.tied) && answer.tied.length > 0
-      ? { tied: answer.tied as MaskingTiedObject[] }
+      ? { tied: answer.tied as MaskingTiedObject[], kept: typeof answer.valuesKeptIn === 'string' }
       : {}),
   };
 }

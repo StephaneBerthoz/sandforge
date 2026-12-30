@@ -30,10 +30,19 @@ describe('TiedRecords', () => {
   });
 
   it('says once a run ended that the people it masked have another name by now', () => {
-    render(<TiedRecords testId="tied" after tied={[{ objectApiName: 'Task', records: 1200 }]} />);
+    const tied = [{ objectApiName: 'Task', records: 1200 }];
+    const { rerender } = render(<TiedRecords testId="tied" kept tied={tied} />);
     const said = screen.getByTestId('tied').textContent;
+    expect(said).toContain('masks Task in one run');
     expect(said).toContain('restore the values it kept first');
     expect(said).not.toContain('Salesforce lets no one change');
+
+    // It kept none: there is nothing to restore, and no masking finds those names again.
+    rerender(<TiedRecords testId="tied" kept={false} tied={tied} />);
+    const lost = screen.getByTestId('tied').textContent;
+    expect(lost).toContain('Task keep the names of the people this run masked');
+    expect(lost).toContain('Correct them by hand, or make the copy again, anonymized.');
+    expect(lost).not.toMatch(/restore|Recognized personal fields/);
   });
 
   it('names an object it could not count, by the bound or by the code of the refusal', () => {

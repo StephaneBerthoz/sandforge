@@ -4331,7 +4331,8 @@
       "mayHold": "Not masked: records of other objects tied to these may hold a name or an address of the people masked, and keep it: {{counts}}.",
       "pastBound": "the bound of requests came first",
       "together": "The template {{name}} masks {{objects}} in one run with the people they name, and finds those names in their texts.",
-      "togetherAfter": "The template {{name}} masks {{objects}} in one run with the people they name, and finds those names in their texts. The people this run masked are named otherwise by now: restore the values it kept first, or the names stay in those texts.",
+      "restoreFirst": "The people this run masked are named otherwise by now: restore the values it kept first, or the names stay in those texts.",
+      "noCopy": "{{objects}} keep the names of the people this run masked: it kept no copy of their values, so no masking finds those names in these texts any more. Correct them by hand, or make the copy again, anonymized.",
       "emails": "Salesforce lets no one change an email sent or received: delete the emails of the org, all of them (EmailMessage, in the {{tab}} tab), or make the copy again, anonymized.",
       "found": {
         "none": "No record of another object is tied to them.",

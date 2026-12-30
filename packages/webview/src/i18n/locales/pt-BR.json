@@ -4331,7 +4331,8 @@
       "mayHold": "Não mascarados: registros de outros objetos ligados a estes podem conter um nome ou um endereço das pessoas mascaradas, e o mantêm: {{counts}}.",
       "pastBound": "o limite de solicitações veio antes",
       "together": "O modelo {{name}} mascara {{objects}} na mesma execução que as pessoas que eles citam, e encontra esses nomes em seus textos.",
-      "togetherAfter": "O modelo {{name}} mascara {{objects}} na mesma execução que as pessoas que eles citam, e encontra esses nomes em seus textos. As pessoas que esta execução mascarou já têm outro nome: restaure primeiro os valores que ela guardou, ou os nomes ficam nesses textos.",
+      "restoreFirst": "As pessoas que esta execução mascarou já têm outro nome: restaure primeiro os valores que ela guardou, ou os nomes ficam nesses textos.",
+      "noCopy": "{{objects}} mantêm os nomes das pessoas que esta execução mascarou: ela não guardou cópia dos valores delas, e nenhum mascaramento encontra mais esses nomes nesses textos. Corrija-os à mão, ou refaça a cópia, anonimizada.",
       "emails": "O Salesforce não deixa ninguém alterar um e-mail enviado ou recebido: exclua os e-mails da org, todos (EmailMessage, na aba {{tab}}), ou refaça a cópia, anonimizada.",
       "found": {
         "none": "Nenhum registro de outro objeto está ligado a eles.",

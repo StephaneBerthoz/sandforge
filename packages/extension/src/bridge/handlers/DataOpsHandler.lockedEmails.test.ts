@@ -203,6 +203,27 @@ describe('a masking of records Salesforce lets no one change', () => {
     expect(preview.objects[1].rows.map(({ id }) => id)).toEqual([email(3, DRAFT).Id]);
   });
 
+  it.each([
+    ['kept their values', true, /restore the values it kept first/],
+    ['kept none of them', false, /it kept no copy of their values, so no masking finds/],
+  ])(
+    'says what is left to do of the tasks tied to the contacts, of a run that %s',
+    async (_which, snapshot, way) => {
+      const conn = await getJsforceConnection(ORG, deps.orgRegistry, deps.orgManager);
+      const query = conn.query.bind(conn) as (...args: unknown[]) => unknown;
+      vi.spyOn(conn, 'query').mockImplementation(((soql: string, ...rest: unknown[]) =>
+        soql.startsWith('SELECT COUNT() FROM Task ')
+          ? Promise.resolve({ totalSize: 2, done: true, records: [] })
+          : query(soql, ...rest)) as never);
+
+      const result = await mask(['Contact'], { snapshot });
+
+      expect(result.tied).toContainEqual({ objectApiName: 'Task', records: 2 });
+      expect(result.message).toMatch(way);
+      expect(result.message.includes('restore the values')).toBe(snapshot);
+    },
+  );
+
   it('masks what the org lets it, sends it none of those emails, and names them as it ends', async () => {
     const result = await mask(['Contact', 'EmailMessage']);
 
