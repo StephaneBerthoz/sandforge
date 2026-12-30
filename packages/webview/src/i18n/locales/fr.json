@@ -8626,6 +8626,7 @@
       "durationMinutes": "~{{minutes}} min",
       "copyInto": "Copier dans {{target}}",
       "checkpointRecommended": "Une exécution Autopilot ne se supprime pas ensuite depuis cette page : cochez « Point de contrôle d'abord » pour pouvoir revenir en arrière.",
+      "noWayBackHere": "Ce que cette exécution crée dans {{org}} y reste tant que vous ne le supprimez pas depuis l'org elle-même : SandForge ne supprime des enregistrements que dans une sandbox, une scratch org ou une Developer Edition. Essayez d'abord l'exécution sur une scratch org ou une sandbox que vous pouvez rafraîchir.",
       "orgClassified_one": "{{formatted}} champ que l'org source classe comme personnel dans la Configuration est anonymisé aussi, bien que le détecteur ne le repère pas.",
       "orgClassified_other": "{{formatted}} champs que l'org source classe comme personnels dans la Configuration sont anonymisés aussi, bien que le détecteur ne les repère pas.",
       "orgClassificationRefused": "La classification des champs de {{objects}} par l'org source n'a pas pu être lue, donc leurs champs restent ceux que repère le détecteur : {{message}}",

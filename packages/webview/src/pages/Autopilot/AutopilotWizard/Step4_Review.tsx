@@ -23,7 +23,7 @@ import { DuplicateRules } from '../DuplicateRules';
 import { PlanNotesPart } from './PlanNotesPart';
 import { RequiredInTarget } from './RequiredInTarget';
 import { ValidationRulesReview } from './ValidationRulesReview';
-import { orgDisplayName } from '@sandforge/shared';
+import { isDevelopmentOrg, orgDisplayName } from '@sandforge/shared';
 
 /** Step4Review component props. */
 export interface Step4ReviewProps {
@@ -549,13 +549,19 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
       </div>
 
       {/* Said before the write: this page deletes nothing of a run, whose
-          file a command line deletes what it created from. */}
+          file a command line deletes what it created from. Not in a production
+          org, nor in one not known to be another: no removal deletes there,
+          and no checkpoint is taken of it. */}
       <p
         id="step4-no-way-back"
         className="text-xs text-text-secondary"
         data-testid="step4-no-way-back"
       >
-        {checkpointFirst ? t('runResults.checkpoint.option.wayBack') : t('common.noWayBack')}
+        {!isDevelopmentOrg(targetOrg)
+          ? t('autopilot.step4.noWayBackHere', { org: targetName })
+          : checkpointFirst
+            ? t('runResults.checkpoint.option.wayBack')
+            : t('common.noWayBack')}
       </p>
       {/* The step's footer, in place of the wizard's, whose Confirm started
           the run beside this button: one Back, and the one button that

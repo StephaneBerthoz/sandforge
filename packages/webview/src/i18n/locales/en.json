@@ -8626,6 +8626,7 @@
       "durationMinutes": "~{{minutes}} min",
       "copyInto": "Copy into {{target}}",
       "checkpointRecommended": "An Autopilot run cannot be removed from this page afterwards: tick Checkpoint first to be able to rewind it.",
+      "noWayBackHere": "What this run creates in {{org}} stays there until you delete it in the org itself: SandForge deletes records in a sandbox, a scratch org or a Developer Edition only. Try the run first on a scratch org or a sandbox you can refresh.",
       "orgClassified_one": "{{formatted}} field the source org classifies as personal in Setup is anonymized too, though the detector does not name it.",
       "orgClassified_other": "{{formatted}} fields the source org classifies as personal in Setup are anonymized too, though the detector does not name them.",
       "orgClassificationRefused": "How the source org classifies the fields of {{objects}} could not be read, so their fields stand as the detector names them: {{message}}",

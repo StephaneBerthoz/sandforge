@@ -227,6 +227,12 @@ test('the FAQ says which tool copies data, and how each run is taken back, and b
     autopilot.includes(`**${label('checkpoint.list.rewind')}** to a checkpoint taken before it`),
     `${where}: Autopilot's row does not point to a checkpoint taken before the run`,
   );
+  // Neither goes in a production org, which a run of the panel may write to:
+  // the command refuses to delete there, and no checkpoint is taken of it.
+  assert.ok(
+    autopilot.includes('In a production org, neither: delete it in the org itself'),
+    `${where}: Autopilot's row promises a removal in a production org`,
+  );
   assert.ok(row(body, 'the ALL depth').includes(`**${labels.forge}**`), `${where}: the ALL depth`);
   assert.match(row(body, 'DataOps → Emptying'), /\*\*Undo\*\*/, `${where}: the emptying's Undo`);
   for (const relPath of READMES) {

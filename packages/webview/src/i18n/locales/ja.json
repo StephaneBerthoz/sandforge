@@ -7875,6 +7875,7 @@
       "durationMinutes": "約 {{minutes}} 分",
       "copyInto": "{{target}} にコピー",
       "checkpointRecommended": "Autopilot の実行は、このページからは後で削除できません。巻き戻せるように「最初にチェックポイント」をオンにしてください。",
+      "noWayBackHere": "この実行が {{org}} に作成したものは、組織で直接削除するまでそこに残ります。SandForge がレコードを削除するのは、Sandbox、スクラッチ組織、Developer Edition のみです。まずスクラッチ組織か、リフレッシュできる Sandbox で実行を試してください。",
       "orgClassified_other": "ソース組織が［設定］で個人データとして分類した {{formatted}} 件の項目も、検出器が特定しなくても匿名化します。",
       "orgClassificationRefused": "{{objects}} の項目のソース組織による分類を読み取れなかったため、それらの項目は検出器が特定したままです：{{message}}",
       "orgClassifiedHidden_other": "ソース組織が分類した {{formatted}} 件の項目はあなたには表示されません：読み取りもコピーもしません（{{fields}}）。匿名化してコピーするには、参照アクセス権（項目レベルセキュリティ）を付与してください。"

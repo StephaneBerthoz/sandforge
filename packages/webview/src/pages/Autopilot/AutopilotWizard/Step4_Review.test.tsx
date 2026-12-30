@@ -178,6 +178,41 @@ describe('Step4_Review', () => {
     expect(screen.getByTestId('execute-button').getAttribute('aria-describedby')).toBe(note.id);
   });
 
+  it('says that nothing deletes what the run creates in an org that is no sandbox, scratch org or Developer Edition', () => {
+    // The command line refuses to delete there, and no checkpoint is taken of
+    // it: the line the note promised was one that deletes nothing.
+    const kinds: Array<[Partial<SalesforceOrg>, boolean]> = [
+      [{ orgType: 'Production' }, true],
+      // Registered as a production org by a version before Developer Editions were told apart.
+      [
+        {
+          orgType: 'Production',
+          metadata: { apiVersion: '62.0', edition: 'Developer Edition' },
+        },
+        false,
+      ],
+      [{ orgType: 'Developer' }, false],
+      [{ orgType: 'Scratch' }, false],
+      [{ orgType: 'Sandbox' }, false],
+    ];
+    for (const [kind, stays] of kinds) {
+      useOrgStore.setState({ orgs: [SOURCE, org({ id: 'org-2', alias: 'Live', ...kind })] });
+      const { unmount } = render(<Step4Review {...defaultProps} />);
+
+      const said = screen.getByTestId('step4-no-way-back').textContent;
+      if (stays) {
+        expect(said).toBe(
+          'What this run creates in Live stays there until you delete it in the org itself: ' +
+            'SandForge deletes records in a sandbox, a scratch org or a Developer Edition only. ' +
+            'Try the run first on a scratch org or a sandbox you can refresh.',
+        );
+      } else {
+        expect(said).toContain('gives the command line that does');
+      }
+      unmount();
+    }
+  });
+
   it("names before Run the target's validation rules the plan said, under the target's name", () => {
     // Run for real, a plan of six records said nothing of the rule that
     // refused its three accounts, and its run wrote none.

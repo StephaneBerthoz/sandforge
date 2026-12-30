@@ -8626,6 +8626,7 @@
       "durationMinutes": "~{{minutes}} min",
       "copyInto": "Copiar para {{target}}",
       "checkpointRecommended": "Uma execução do Autopilot não pode ser removida depois nesta página: marque Primeiro um ponto de verificação para poder retroceder a ele.",
+      "noWayBackHere": "O que esta execução cria em {{org}} fica lá até que você o exclua na própria org: o SandForge só exclui registros em uma sandbox, uma scratch org ou uma Developer Edition. Teste primeiro a execução em uma scratch org ou em uma sandbox que você possa atualizar.",
       "orgClassified_one": "{{formatted}} campo que a org de origem classifica como pessoal na Configuração também é anonimizado, embora o detector não o identifique.",
       "orgClassified_other": "{{formatted}} campos que a org de origem classifica como pessoais na Configuração também são anonimizados, embora o detector não os identifique.",
       "orgClassificationRefused": "Não foi possível ler como a org de origem classifica os campos de {{objects}}, então seus campos ficam como o detector os identifica: {{message}}",

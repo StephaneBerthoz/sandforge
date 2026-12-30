@@ -8626,6 +8626,7 @@
       "durationMinutes": "~{{minutes}} Min.",
       "copyInto": "In {{target}} kopieren",
       "checkpointRecommended": "Ein Autopilot-Lauf lässt sich danach auf dieser Seite nicht entfernen: Aktivieren Sie „Zuerst ein Prüfpunkt“, um ihn zurücksetzen zu können.",
+      "noWayBackHere": "Was dieser Lauf in {{org}} erstellt, bleibt dort, bis Sie es in der Org selbst löschen: SandForge löscht Datensätze nur in einer Sandbox, einer Scratch-Org oder einer Developer Edition. Probieren Sie den Lauf zuerst in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können.",
       "orgClassified_one": "{{formatted}} Feld, das die Quell-Org in Setup als personenbezogen klassifiziert, wird ebenfalls anonymisiert, obwohl der Detektor es nicht erkennt.",
       "orgClassified_other": "{{formatted}} Felder, die die Quell-Org in Setup als personenbezogen klassifiziert, werden ebenfalls anonymisiert, obwohl der Detektor sie nicht erkennt.",
       "orgClassificationRefused": "Die Klassifizierung der Felder von {{objects}} in der Quell-Org konnte nicht gelesen werden, daher bleiben ihre Felder so, wie der Detektor sie erkennt: {{message}}",
