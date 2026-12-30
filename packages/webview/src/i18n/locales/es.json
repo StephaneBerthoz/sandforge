@@ -6244,9 +6244,11 @@
       "inFlightCallLine": "El --sweep-list de su eliminación muestra lo que el usuario de la ejecución creó entonces, y --sweep elimina lo que vincula a la ejecución; cuando ya no queda nada de ella en la ventana de la llamada, la llamada queda resuelta y no se nombra más.",
       "inFlightCallPage": "La eliminación desde su página, con Barrer primero marcado, la resuelve cuando su barrido ya no encuentra nada de ella en la ventana de la llamada; hasta entonces, sigue nombrada aquí.",
       "inFlightCallPageSync": "La eliminación desde su página, con Barrer primero marcado, lista lo que el usuario de la ejecución creó entonces; cuando ya no queda nada de ella en la ventana de la llamada, la llamada queda resuelta y no se nombra más.",
-      "undatedCallLine": "No queda nada de su carga en la org que fije la ventana de la llamada, y ningún barrido puede comprobarla. Busque sus registros entre los que el usuario de la carga creó desde entonces; hecho esto, su eliminación con --accept-unread-call {{call}} la resuelve bajo su palabra, sin eliminar nada.",
+      "undatedCallLine": "Nada de su carga fija la ventana de la llamada, y ningún barrido puede comprobarla. Busque sus registros entre los que el usuario de la carga creó desde entonces y en los diez minutos siguientes, lo máximo que dura una llamada. Hecho esto, resuélvala bajo su palabra, sin eliminar nada: en la tarjeta de esa carga, pestaña Cargar de Dataset congelado, o con --accept-unread-call {{call}} añadido a la línea de su retirada.",
+      "datedCallLine": "Su llamada es todo lo que dejó esta carga. La tarjeta de esa carga, pestaña Cargar de Dataset congelado, lista lo que el usuario de la carga creó en la ventana de la llamada, elimina lo que es de la llamada, y la resuelve en cuanto no queda allí nada de ella. En la línea de comandos, añada --loaded-at {{loadedAt}} --sweep-list a la línea de su retirada para listarlo, y luego --sweep en lugar de --sweep-list para eliminarlo.",
       "forgeCall": "La eliminación del clon busca primero esas filas en la org y elimina las que encuentra con el resto.",
       "replayCallLine": "No queda en la org ningún registro que la reproducción nombrara. Busque los registros de la llamada entre los que el usuario de la reproducción creó desde entonces y en los diez minutos siguientes, lo máximo que dura una llamada; hecho esto, esta línea resuelve la llamada bajo su palabra, sin eliminar nada: {{line}}",
+      "replayCallSweepLine": "Su llamada es todo lo que dejó esta reproducción. Esta línea lista lo que el usuario de la reproducción creó en la ventana de la llamada; con --sweep en lugar de --sweep-list, elimina lo que es de la llamada y la resuelve en cuanto no queda allí nada de ella: {{line}}",
       "brokenCall": "Una llamada de {{object}} se cortó una vez enviada — filas: {{rows}}, enviada el {{at}}. Lo que la org tomó de ella no está en ningún archivo.",
       "jobUnanswered": "Trabajo de Bulk API {{job}} de {{object}} — filas: {{rows}}, enviado el {{at}}, no releído. Lo que escribió no está en ningún archivo.",
       "jobLine": "Su eliminación relee primero el trabajo por su Id y elimina lo que creó.",
@@ -9415,7 +9417,6 @@
       "stoppedDuring_other": "La carga en {{org}} iniciada el {{date}} se detuvo antes de terminar, durante una llamada de {{formatted}} filas de {{object}}.",
       "byFile": "Se detuvo por sí sola: su diario, en el sas, no admitió más líneas, y no se envió nada después. Libere espacio en disco, o restablezca el permiso de escritura en el sas, antes de volver a cargar.",
       "card": "Con {{org}} como destino, Cargar nombra lo que dejó allí y lo elimina.",
-      "noRecord": "Ningún archivo nombra un registro que haya creado. Una carga en {{org}} se rechaza mientras esa llamada siga abierta, y dice cómo resolverla.",
       "show": "Abrir Cargar con {{org}} como destino"
     },
     "firstScreen": {
@@ -9752,7 +9753,9 @@
     "removal": {
       "title": "Eliminar los registros de la última carga",
       "loadedInto": "Cargado en {{org}} el {{date}}",
+      "stoppedInto": "Se detuvo mientras cargaba en {{org}}, antes de nombrar un registro que hubiera creado. Su última llamada salió el {{date}}.",
       "titleEarlier": "Eliminar los registros de una carga anterior",
+      "titleForItsCall": "Eliminar lo que dejó la llamada de una carga",
       "earlierNote": "Una carga anterior a la última: las cargas posteriores dejaron sus registros en {{org}}.",
       "remove": "Eliminar los registros que creó esta carga",
       "removeLeft": "Eliminar lo que queda de los registros de esta carga",
@@ -9764,6 +9767,9 @@
       "sweepAction": "Eliminar lo que creó la automatización del destino",
       "sweepAloneTitle": "Eliminar de {{org}} lo que su automatización creó para esta carga",
       "sweepAloneDescription": "No queda en {{org}} nada de lo que creó esta carga. Esto elimina solo lo que toma el barrido de abajo: lo que los flujos y desencadenadores de {{org}} crearon para la carga, con el usuario de la carga, los hijos antes que sus padres; va a su papelera de reciclaje. Un registro modificado desde la carga, o por otra persona mientras aún escribía, se conserva salvo que lo incluya abajo.",
+      "callSweepAction": "Eliminar lo que dejó la llamada",
+      "callSweepTitle": "Eliminar de {{org}} lo que dejó la llamada",
+      "callSweepDescription": "No queda en {{org}} ningún registro nombrado en un archivo. Esto elimina solo los registros del barrido de abajo, los hijos antes que sus padres: los que escribió la llamada, reconocidos por los valores que envió una vez que ya no puede seguir en curso, y lo que los Flows y desencadenadores de {{org}} crearon entonces para ellos. Van a su papelera de reciclaje. Lo que nada vincula a la llamada se lista, y se queda salvo que marque su casilla: alguien pudo crearlo.",
       "sweepTitle": "Lo que el barrido elimina de {{org}}",
       "sweepLoading": "Leyendo lo que la automatización de {{org}} creó durante la carga…",
       "sweepError": "No se pudo leer lo que el barrido eliminaría de {{org}}: {{reason}}",
@@ -9789,15 +9795,24 @@
       "callBroke_other": "La llamada de {{formatted}} filas de {{object}} de esta carga cuya respuesta nunca volvió",
       "callJobName": "El trabajo de Bulk API {{job}} de {{object}}",
       "callNamed": "{{call}}: lo que {{org}} tomó de ella no está en ningún archivo, y se queda. Toda carga de los mismos datos en {{org}} se rechaza mientras la llamada siga nombrada, recarga incluida.",
-      "callSweep": "Elimine los registros de la carga con «Barrer primero» marcado: el barrido elimina lo que el usuario de la carga creó en la ventana de la llamada, y resuelve la llamada en cuanto no queda nada de ella.",
-      "callWord": "No queda en {{org}} nada de lo que la carga creó para situar la llamada en su ventana, y ningún barrido la resuelve. Una vez seguro de que no queda nada de ella, la línea de comandos la resuelve bajo su palabra, sin eliminar nada:",
-      "callJudged": "Mire en {{org}} los registros de {{object}} que la llamada pudo escribir, y elimine allí solo los que sepa que son de la llamada. Una vez hecho, la línea de comandos la resuelve bajo su palabra, sin eliminar nada; lo que quede de ella no está en ningún archivo, y ninguna eliminación vuelve a nombrarla:",
-      "callJob": "Puede que se enviara como un trabajo de Bulk API, que {{org}} ejecuta hasta el final aunque la carga se haya detenido, y cuyo Id no consta en ninguna parte: ningún barrido la resuelve. Una vez que se haya ocupado de lo que dejó, elimine todos los registros de la carga; luego la línea de comandos la resuelve bajo su palabra, sin eliminar nada:",
+      "callSweep": "Elimínela con «Barrer primero» marcado: una vez que la llamada ya no puede seguir en curso, el barrido elimina los registros que reconoce por los valores que envió la llamada, lista los demás creados en la ventana de la llamada, y resuelve la llamada en cuanto no queda allí nada de ella.",
+      "callSweepAlone": "El botón de abajo lee lo que el usuario de la carga creó en la ventana de la llamada, y lo lista antes de eliminar nada. Una vez que la llamada ya no puede seguir en curso, elimina los registros reconocidos por los valores que envió la llamada, y resuelve la llamada en cuanto no queda allí nada de ella.",
+      "callWord": "No queda en {{org}} nada de lo que la carga creó para situar la llamada en su ventana, y ningún barrido la resuelve. Una vez seguro de que no queda nada de ella, resuélvala aquí bajo su palabra: no se elimina nada, y ninguna eliminación vuelve a nombrarla.",
+      "callJudged": "Mire en {{org}} los registros de {{object}} que la llamada pudo escribir, y elimine allí solo los que sepa que son suyos. Una vez hecho, resuélvala aquí bajo su palabra: no se elimina nada, lo que quede de ella no está en ningún archivo, y ninguna eliminación vuelve a nombrarla.",
+      "callJob": "Pudo ir como un trabajo de Bulk API, que {{org}} lleva hasta su fin sea lo que sea lo que detuvo la carga, y que nada nombra por su Id: ningún barrido la resuelve. Una vez tratado lo que dejó, elimine todos los registros de la carga; luego resuélvala aquí bajo su palabra: no se elimina nada más.",
       "callJobNamed": "{{call}}: {{org}} lo ejecuta hasta el final, haya pasado lo que haya pasado con la carga. Quitar la carga, o cargar de nuevo los mismos datos, lo relee primero por su Id, y lo que creó cuenta entonces entre los registros de esta carga.",
-      "callJobWord": "Cuando ya no se pueda preguntar a {{org}} por el trabajo, y una vez seguro de que no queda nada de lo que escribió, la línea de comandos lo resuelve bajo su palabra, sin eliminar nada:",
+      "callJobWord": "Cuando ya no se pueda preguntar a {{org}} por el job, y una vez seguro de que no queda nada de lo que escribió, resuélvalo aquí bajo su palabra: antes se relee una vez más, y no se elimina nada.",
+      "callLooked": "He mirado en {{org}}: lo que la llamada haya podido dejar allí puede quedarse",
+      "callSettle": "Resolver bajo mi palabra",
+      "callWordLine": "La línea de comandos acepta la misma palabra:",
       "callSettled": "{{call}} está resuelta: el barrido no encontró nada de ella en su ventana, y ya no se rechaza ninguna carga en {{org}} por ella.",
+      "callSettledAtWord": "{{call}} está resuelta: no se eliminó nada, y ya no se rechaza ninguna carga en {{org}} por ella.",
+      "callJobEnded": "{{call}} ha terminado en {{org}}. Los registros de {{object}} que creó ({{records}}) cuentan ahora entre los de esta carga: elimínelos con el resto.",
       "callStillNamed": "{{call}} sigue nombrada, y toda carga de los mismos datos en {{org}} sigue rechazada por ella. La línea de abajo dice por qué, y qué la resuelve.",
-      "callRecordsUnread": "No se pudieron leer del sas los registros de la carga, y el reloj de la org se comprueba con ellos: {{said}}"
+      "callRecordsUnread": "No se pudieron leer del sas los registros de la carga, y el reloj de la org se comprueba con ellos: {{said}}",
+      "callJobRunning": "{{org}} no ha terminado el job: aún no se conoce todo lo que crea. Cuando haya terminado, la retirada de la carga lo relee y elimina lo que escribió.",
+      "callJobEarly": "No se pudo preguntar a {{org}} por el job: {{said}}. Puede seguir en curso: resuélvalo a partir del {{at}}, cuando haya tenido tiempo de terminar.",
+      "callJobUntold": "No se pudo preguntar a {{org}} por el job: {{said}}, ni por su reloj: no se puede saber si el job ha tenido tiempo de terminar. Inténtelo de nuevo cuando {{org}} responda."
     },
     "reloadRefused": {
       "title": "Recarga rechazada: no se escribió nada en {{org}}",
@@ -10051,6 +10066,10 @@
         "explanation": "Los registros que creó esta carga ya se habían eliminado, y no se eliminó nada.",
         "action": "La tarjeta muestra ahora la carga tal como la guarda el sas."
       },
+      "callSettled": {
+        "explanation": "Esta carga ya no mantiene abierta esa llamada: no queda nada por resolver.",
+        "action": "La tarjeta muestra ahora la carga tal como la guarda el sas."
+      },
       "nothingToRemove": {
         "explanation": "Esta carga no creó ningún registro que se pueda eliminar, y no se eliminó nada.",
         "action": "La tarjeta muestra ahora la carga tal como la guarda el sas."
@@ -10114,7 +10133,9 @@
       "removal": {
         "title": "Última reproducción",
         "titleEarlier": "Reproducción anterior",
+        "titleForItsCall": "Lo que dejó la llamada de una reproducción",
         "replayedInto": "Reproducido en {{org}} el {{date}}",
+        "stoppedInto": "Se detuvo mientras reproducía en {{org}}, antes de nombrar un registro que hubiera creado. Su última llamada salió el {{date}}.",
         "earlierNote": "Una reproducción anterior a la última: las siguientes dejaron sus registros en {{org}}.",
         "remove": "Eliminar los registros de esta reproducción",
         "removeLeft": "Eliminar lo que queda de los registros de esta reproducción",
@@ -10159,6 +10180,7 @@
         "loadRemoved": "Los registros que creó la última reproducción se eliminaron: no hay nada que verificar. Reproduzca de nuevo y luego verifique.",
         "loadRemovedPart": "Se eliminó solo una parte de los registros que creó la última reproducción y quedan {{left}} en la org: una verificación daría por ausentes los eliminados. Elimine lo que queda y luego verifique.",
         "alreadyRemoved": "Los registros que creó esta reproducción ya se habían eliminado, y no se eliminó nada. La reproducción se muestra ahora tal como la guarda este equipo.",
+        "callSettled": "Esta reproducción ya no mantiene abierta esa llamada: no queda nada por resolver. La reproducción se muestra ahora tal como la guarda esta máquina.",
         "nothingToRemove": "Esta reproducción no creó ningún registro que se pueda eliminar, y no se eliminó nada. La reproducción se muestra ahora tal como la guarda este equipo.",
         "cancelled": "Detuvo la reproducción antes de que escribiera nada, y no se escribió nada.",
         "cancelledUnanswered": "Detuvo la reproducción. No consta ningún registro creado, pero la org puede contener los de una llamada cuya respuesta nunca volvió: {{calls}}. La próxima reproducción de este punto de control en esta org se rechaza hasta que esa llamada quede resuelta, y dice cómo hacerlo.",
@@ -13015,7 +13037,7 @@
     },
     "frozenEarlierLoadOpen": {
       "explanation": "La carga se rechazó antes de escribir nada: una carga anterior de este sas en esta org se detuvo durante una llamada que nada resolvió, cuyos registros la org puede tener sin que ningún archivo los nombre, y esta carga los escribiría por segunda vez.",
-      "action": "Abra la tarjeta de eliminación de esa carga («Eliminar los registros de la última carga» o «Eliminar los registros de una carga anterior») y elimine sus registros con «Barrer primero» marcado: el barrido resuelve la llamada en cuanto no queda nada de ella en su ventana. Luego vuelva a cargar."
+      "action": "La tarjeta de esa carga, en esta página, nombra la llamada y lo que la resuelve: «Barrer primero» en su retirada, que elimina lo que escribió la llamada, o su palabra cuando ningún barrido puede decirlo. Luego vuelva a cargar."
     },
     "checkpointRefused": {
       "explanation": "La ejecución se rechazó antes de escribir nada: el punto de control que debía tomar primero de los objetos que escribe se rechazó.",

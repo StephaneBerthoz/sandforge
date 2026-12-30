@@ -6244,9 +6244,11 @@
       "inFlightCallLine": "--sweep-list seiner Entfernung zeigt, was der Benutzer des Laufs damals erstellt hat, und --sweep löscht, was es dem Lauf zuordnet; sobald im Fenster des Aufrufs nichts mehr davon übrig ist, ist der Aufruf geklärt und wird nicht mehr genannt.",
       "inFlightCallPage": "Die Entfernung auf seiner Seite klärt ihn, mit angehaktem „Zuerst aufräumen“, sobald ihr Aufräumen im Fenster des Aufrufs nichts mehr davon findet; bis dahin bleibt er hier genannt.",
       "inFlightCallPageSync": "Die Entfernung auf seiner Seite listet, mit angehaktem „Zuerst aufräumen“, was der Benutzer des Laufs damals erstellt hat; sobald im Fenster des Aufrufs nichts mehr davon übrig ist, ist der Aufruf geklärt und wird nicht mehr genannt.",
-      "undatedCallLine": "Von seinem Ladevorgang ist in der Org nichts mehr übrig, das das Fenster des Aufrufs datiert, und kein Aufräumen kann es prüfen. Suchen Sie seine Datensätze unter denen, die der Benutzer des Ladevorgangs seitdem erstellt hat; danach klärt seine Entfernung mit --accept-unread-call {{call}} ihn auf Ihr Wort, ohne etwas zu löschen.",
+      "undatedCallLine": "Nichts von seinem Ladevorgang datiert das Fenster des Aufrufs, und kein Aufräumen kann es prüfen. Suchen Sie seine Datensätze unter denen, die der Benutzer des Ladevorgangs seitdem und in den zehn Minuten danach erstellt hat, länger läuft kein Aufruf. Danach klären Sie ihn auf Ihr Wort, ohne etwas zu löschen: auf der Karte dieses Ladevorgangs, Reiter „Laden“ von Eingefrorenes Dataset, oder mit --accept-unread-call {{call}} an der Zeile seiner Entfernung.",
+      "datedCallLine": "Sein Aufruf ist alles, was dieser Ladevorgang hinterlassen hat. Die Karte dieses Ladevorgangs, Reiter „Laden“ von Eingefrorenes Dataset, listet auf, was der Benutzer des Ladevorgangs im Fenster des Aufrufs erstellt hat, löscht, was vom Aufruf stammt, und klärt den Aufruf, sobald dort nichts mehr von ihm übrig ist. Auf der Befehlszeile hängen Sie --loaded-at {{loadedAt}} --sweep-list an die Zeile seiner Entfernung, um es aufzulisten, dann --sweep statt --sweep-list, um es zu löschen.",
       "forgeCall": "Die Entfernung des Klons sucht diese Zeilen zuerst in der Org und löscht die gefundenen zusammen mit dem Rest.",
       "replayCallLine": "Von den Datensätzen, die sie benannt hat, ist in der Org keiner mehr übrig. Suchen Sie die des Aufrufs unter denen, die der Benutzer der Wiedergabe seitdem und in den zehn Minuten danach erstellt hat, länger läuft kein Aufruf; danach klärt diese Zeile ihn auf Ihr Wort, ohne etwas zu löschen: {{line}}",
+      "replayCallSweepLine": "Ihr Aufruf ist alles, was diese Wiedergabe hinterlassen hat. Diese Zeile listet auf, was der Benutzer der Wiedergabe im Fenster des Aufrufs erstellt hat; mit --sweep statt --sweep-list löscht sie, was vom Aufruf stammt, und klärt den Aufruf, sobald dort nichts mehr von ihm übrig ist: {{line}}",
       "brokenCall": "Ein Aufruf von {{object}} brach nach dem Senden ab — Zeilen: {{rows}}, gesendet {{at}}. Was die Org davon übernommen hat, steht in keiner Datei.",
       "jobUnanswered": "Bulk-API-Job {{job}} von {{object}} — Zeilen: {{rows}}, gesendet {{at}}, nicht zurückgelesen. Was er geschrieben hat, steht in keiner Datei.",
       "jobLine": "Seine Entfernung liest den Job zuerst über seine Id zurück und löscht, was er erstellt hat.",
@@ -9415,7 +9417,6 @@
       "stoppedDuring_other": "Der Ladevorgang in {{org}}, begonnen am {{date}}, hielt vor seinem Ende an, während eines Aufrufs mit {{formatted}} {{object}}-Zeilen.",
       "byFile": "Er hat von selbst angehalten: Sein Journal im sas-Ordner nahm keine Zeile mehr an, danach wurde nichts mehr gesendet. Geben Sie Speicherplatz frei, oder stellen Sie das Schreibrecht im sas-Ordner wieder her, bevor Sie erneut laden.",
       "card": "Mit {{org}} als Ziel nennt „Laden“, was er dort hinterlassen hat, und löscht es.",
-      "noRecord": "Keine Datei nennt einen Datensatz, den er erstellt hat. Ein Ladevorgang in {{org}} wird abgelehnt, solange dieser Aufruf offen ist, und sagt, wie er geklärt wird.",
       "show": "„Laden“ mit {{org}} als Ziel öffnen"
     },
     "firstScreen": {
@@ -9752,7 +9753,9 @@
     "removal": {
       "title": "Datensätze des letzten Ladevorgangs löschen",
       "loadedInto": "Geladen in {{org}} am {{date}}",
+      "stoppedInto": "Beim Laden in {{org}} angehalten, bevor er einen erstellten Datensatz genannt hat. Sein letzter Aufruf ging am {{date}} hinaus.",
       "titleEarlier": "Datensätze eines früheren Ladevorgangs löschen",
+      "titleForItsCall": "Löschen, was der Aufruf eines Ladevorgangs hinterlassen hat",
       "earlierNote": "Ein Ladevorgang vor dem letzten: Die Ladevorgänge danach haben seine Datensätze in {{org}} gelassen.",
       "remove": "Die von diesem Ladevorgang erstellten Datensätze löschen",
       "removeLeft": "Die verbliebenen Datensätze dieses Ladevorgangs löschen",
@@ -9764,6 +9767,9 @@
       "sweepAction": "Löschen, was die Automatisierung des Ziels erstellt hat",
       "sweepAloneTitle": "Aus {{org}} löschen, was ihre Automatisierung für diesen Ladevorgang erstellt hat",
       "sweepAloneDescription": "Von dem, was dieser Ladevorgang erstellt hat, ist in {{org}} nichts mehr übrig. Dies löscht nur die Datensätze des Aufräumens unten: was die Flows und Auslöser von {{org}} für den Ladevorgang als dessen Benutzer erstellt haben, untergeordnete vor ihren übergeordneten; es landet in ihrem Papierkorb. Ein Datensatz, der seit dem Ladevorgang oder von jemand anderem geändert wurde, während der Ladevorgang noch schrieb, bleibt erhalten, sofern Sie ihn unten nicht einbeziehen.",
+      "callSweepAction": "Löschen, was der Aufruf hinterlassen hat",
+      "callSweepTitle": "Aus {{org}} löschen, was der Aufruf hinterlassen hat",
+      "callSweepDescription": "Kein in einer Datei genannter Datensatz ist in {{org}} übrig. Dies löscht nur die Datensätze des Aufräumens unten, untergeordnete vor ihren übergeordneten: die der Aufruf geschrieben hat, erkannt an den Werten, die er gesendet hat, sobald er nicht mehr laufen kann, und was die Flows und Trigger von {{org}} damals für sie erstellt haben. Sie landen in ihrem Papierkorb. Was nichts mit dem Aufruf verbindet, wird aufgelistet und bleibt, sofern Sie sein Kästchen nicht anhaken: Jemand kann es angelegt haben.",
       "sweepTitle": "Was das Aufräumen aus {{org}} löscht",
       "sweepLoading": "Lesen, was die Automatisierung von {{org}} während des Ladevorgangs erstellt hat…",
       "sweepError": "Was das Aufräumen aus {{org}} löschen würde, konnte nicht gelesen werden: {{reason}}",
@@ -9789,15 +9795,24 @@
       "callBroke_other": "Der Aufruf mit {{formatted}} {{object}}-Zeilen dieses Ladevorgangs, dessen Antwort nie zurückkam",
       "callJobName": "Der Bulk-API-Job {{job}} von {{object}}",
       "callNamed": "{{call}}: Was {{org}} davon übernommen hat, steht in keiner Datei und bleibt. Jeder Ladevorgang derselben Daten in {{org}} wird abgelehnt, solange der Aufruf genannt bleibt, ein erneuter Ladevorgang eingeschlossen.",
-      "callSweep": "Löschen Sie die Datensätze des Ladevorgangs mit angehaktem „Zuerst aufräumen“: Das Aufräumen löscht, was der Benutzer des Ladevorgangs im Zeitfenster des Aufrufs erstellt hat, und klärt den Aufruf, sobald dort nichts mehr davon übrig ist.",
-      "callWord": "Nichts, was der Ladevorgang erstellt hat, ist in {{org}} übrig, um den Aufruf in seinem Fenster zu verorten, und kein Aufräumen klärt ihn. Sobald Sie sicher sind, dass nichts davon übrig ist, klärt ihn die Befehlszeile auf Ihr Wort, ohne etwas zu löschen:",
-      "callJudged": "Sehen Sie sich in {{org}} die {{object}}-Datensätze an, die der Aufruf geschrieben haben kann, und löschen Sie dort nur die, von denen Sie wissen, dass sie von ihm stammen. Danach klärt ihn die Befehlszeile auf Ihr Wort, ohne etwas zu löschen; was davon bleibt, steht in keiner Datei, und keine Entfernung nennt es mehr:",
-      "callJob": "Er kann als Bulk-API-Job gelaufen sein, den {{org}} bis zu seinem Ende ausführt, was auch immer den Ladevorgang angehalten hat, und den nichts mit seiner Id nennt: Kein Aufräumen klärt ihn. Sobald Sie sich um das gekümmert haben, was er hinterlassen hat, löschen Sie alle Datensätze des Ladevorgangs; dann klärt die Befehlszeile den Aufruf auf Ihr Wort, ohne etwas zu löschen:",
+      "callSweep": "Löschen Sie es mit angehaktem „Zuerst aufräumen“: Sobald der Aufruf nicht mehr laufen kann, löscht das Aufräumen die Datensätze, die es an den vom Aufruf gesendeten Werten erkennt, listet die übrigen im Fenster des Aufrufs erstellten auf und erledigt den Aufruf, sobald dort nichts mehr von ihm übrig ist.",
+      "callSweepAlone": "Die Schaltfläche unten liest, was der Benutzer des Ladevorgangs im Fenster des Aufrufs erstellt hat, und listet es auf, bevor etwas gelöscht wird. Sobald der Aufruf nicht mehr laufen kann, löscht sie die Datensätze, die an den vom Aufruf gesendeten Werten erkannt werden, und erledigt den Aufruf, sobald dort nichts mehr von ihm übrig ist.",
+      "callWord": "Nichts, was der Ladevorgang erstellt hat, ist in {{org}} übrig, um den Aufruf in seinem Fenster zu verorten, und kein Aufräumen erledigt ihn. Sobald Sie sicher sind, dass nichts davon übrig ist, erledigen Sie ihn hier auf Ihr Wort: Nichts wird gelöscht, und keine Entfernung nennt ihn mehr.",
+      "callJudged": "Sehen Sie sich in {{org}} die {{object}}-Datensätze an, die der Aufruf geschrieben haben kann, und löschen Sie dort nur die, von denen Sie wissen, dass sie von ihm stammen. Danach erledigen Sie ihn hier auf Ihr Wort: Nichts wird gelöscht, was davon bleibt, steht in keiner Datei, und keine Entfernung nennt ihn mehr.",
+      "callJob": "Er kann als Bulk-API-Job gelaufen sein, den {{org}} bis zu seinem Ende ausführt, was auch immer den Ladevorgang angehalten hat, und den nichts mit seiner Id nennt: Kein Aufräumen erledigt ihn. Sobald Sie sich um das gekümmert haben, was er hinterlassen hat, löschen Sie alle Datensätze des Ladevorgangs und erledigen ihn dann hier auf Ihr Wort: Nichts weiter wird gelöscht.",
       "callJobNamed": "{{call}}: {{org}} führt ihn bis zu seinem Ende aus, was auch immer aus dem Ladevorgang wurde. Das Entfernen des Ladevorgangs oder ein erneutes Laden derselben Daten liest ihn zuerst über seine Id zurück, und was er erstellt hat, zählt dann zu den Datensätzen dieses Ladevorgangs.",
-      "callJobWord": "Wenn {{org}} zu dem Job nicht mehr befragt werden kann und Sie sicher sind, dass nichts von ihm übrig ist, klärt ihn die Befehlszeile auf Ihr Wort, ohne etwas zu löschen:",
+      "callJobWord": "Wenn {{org}} zu dem Job nicht mehr befragt werden kann und Sie sicher sind, dass nichts von ihm übrig ist, erledigen Sie ihn hier auf Ihr Wort: Er wird zuvor noch einmal zurückgelesen, und nichts wird gelöscht.",
+      "callLooked": "Ich habe in {{org}} nachgesehen: Was der Aufruf dort hinterlassen haben kann, darf bleiben",
+      "callSettle": "Auf mein Wort erledigen",
+      "callWordLine": "Die Befehlszeile nimmt dasselbe Wort an:",
       "callSettled": "{{call}} ist geklärt: Das Aufräumen hat in seinem Fenster nichts mehr davon gefunden, und kein Ladevorgang in {{org}} wird mehr seinetwegen abgelehnt.",
+      "callSettledAtWord": "{{call}} ist erledigt: Nichts wurde gelöscht, und kein Ladevorgang in {{org}} wird mehr seinetwegen abgelehnt.",
+      "callJobEnded": "{{call}} ist in {{org}} beendet. Die von ihm erstellten {{object}}-Datensätze ({{records}}) gehören jetzt zu diesem Ladevorgang: Löschen Sie sie mit dem Rest.",
       "callStillNamed": "{{call}} bleibt genannt, und jeder Ladevorgang derselben Daten in {{org}} bleibt seinetwegen abgelehnt. Die Zeile unten sagt, warum, und was ihn klärt.",
-      "callRecordsUnread": "Die Datensätze des Ladevorgangs konnten nicht aus dem sas-Ordner gelesen werden, und die Uhr der Org wird an ihnen geprüft: {{said}}"
+      "callRecordsUnread": "Die Datensätze des Ladevorgangs konnten nicht aus dem sas-Ordner gelesen werden, und die Uhr der Org wird an ihnen geprüft: {{said}}",
+      "callJobRunning": "{{org}} hat den Job nicht beendet: Was er erstellt, ist noch nicht ganz bekannt. Sobald er beendet ist, liest das Entfernen des Ladevorgangs ihn zurück und löscht, was er geschrieben hat.",
+      "callJobEarly": "{{org}} konnte zu dem Job nicht befragt werden: {{said}}. Er läuft vielleicht noch: Erledigen Sie ihn ab {{at}}, wenn er Zeit hatte zu enden.",
+      "callJobUntold": "{{org}} konnte weder zu dem Job befragt werden: {{said}}, noch zu seiner Uhr: Ob der Job Zeit hatte zu enden, lässt sich nicht sagen. Versuchen Sie es erneut, sobald {{org}} antwortet."
     },
     "reloadRefused": {
       "title": "Neuladen abgelehnt: In {{org}} wurde nichts geschrieben",
@@ -10051,6 +10066,10 @@
         "explanation": "Die von diesem Ladevorgang erstellten Datensätze waren bereits gelöscht, und es wurde nichts weiter gelöscht.",
         "action": "Die Karte zeigt den Ladevorgang jetzt so, wie der sas-Ordner ihn festhält."
       },
+      "callSettled": {
+        "explanation": "Dieser Ladevorgang hält diesen Aufruf nicht mehr offen: Es gibt nichts mehr zu erledigen.",
+        "action": "Die Karte zeigt den Ladevorgang jetzt so, wie der sas ihn festhält."
+      },
       "nothingToRemove": {
         "explanation": "Dieser Ladevorgang hat keinen Datensatz erstellt, den eine Entfernung löschen kann, und nichts wurde gelöscht.",
         "action": "Die Karte zeigt den Ladevorgang jetzt so, wie der sas-Ordner ihn festhält."
@@ -10114,7 +10133,9 @@
       "removal": {
         "title": "Letzte Wiedergabe",
         "titleEarlier": "Frühere Wiedergabe",
+        "titleForItsCall": "Was der Aufruf einer Wiedergabe hinterlassen hat",
         "replayedInto": "Am {{date}} in {{org}} wiedergegeben",
+        "stoppedInto": "Bei der Wiedergabe in {{org}} angehalten, bevor sie einen erstellten Datensatz genannt hat. Ihr letzter Aufruf ging am {{date}} hinaus.",
         "earlierNote": "Eine Wiedergabe vor der letzten: Die folgenden Wiedergaben haben ihre Datensätze in {{org}} gelassen.",
         "remove": "Datensätze dieser Wiedergabe löschen",
         "removeLeft": "Den Rest dieser Wiedergabe löschen",
@@ -10159,6 +10180,7 @@
         "loadRemoved": "Die von der letzten Wiedergabe angelegten Datensätze wurden gelöscht: Es gibt nichts zu prüfen. Starten Sie die Wiedergabe erneut und prüfen Sie dann.",
         "loadRemovedPart": "Ein Entfernen hat einen Teil der von der letzten Wiedergabe angelegten Datensätze gelöscht und {{left}} davon in der Org gelassen: Eine Prüfung würde die gelöschten als fehlend werten. Löschen Sie den Rest und prüfen Sie dann.",
         "alreadyRemoved": "Die von dieser Wiedergabe angelegten Datensätze waren bereits gelöscht, und es wurde nichts weiter gelöscht. Die Wiedergabe wird jetzt so angezeigt, wie dieser Rechner sie aufbewahrt.",
+        "callSettled": "Diese Wiedergabe hält diesen Aufruf nicht mehr offen: Es gibt nichts mehr zu erledigen. Die Wiedergabe wird jetzt so angezeigt, wie dieser Rechner sie aufbewahrt.",
         "nothingToRemove": "Diese Wiedergabe hat keinen Datensatz angelegt, den ein Entfernen löschen kann, und nichts wurde gelöscht. Die Wiedergabe wird jetzt so angezeigt, wie dieser Rechner sie aufbewahrt.",
         "cancelled": "Sie haben die Wiedergabe gestoppt, bevor sie etwas geschrieben hat, und nichts wurde geschrieben.",
         "cancelledUnanswered": "Sie haben die Wiedergabe gestoppt. Kein Datensatz ist als angelegt bekannt, aber die Org enthält möglicherweise die eines Aufrufs, dessen Antwort nie zurückkam: {{calls}}. Die nächste Wiedergabe dieses Prüfpunkts in diese Org wird abgelehnt, bis dieser Aufruf geklärt ist, und sagt, wie das geht.",
@@ -13015,7 +13037,7 @@
     },
     "frozenEarlierLoadOpen": {
       "explanation": "Der Ladevorgang wurde abgelehnt, bevor er etwas geschrieben hat: Ein früherer Ladevorgang dieses sas-Ordners in diese Org hat während eines Aufrufs angehalten, den nichts geklärt hat; die Org kann dessen Datensätze enthalten, die keine Datei nennt, und dieser Ladevorgang würde sie ein zweites Mal schreiben.",
-      "action": "Öffnen Sie die Entfernungskarte dieses Ladevorgangs („Datensätze des letzten Ladevorgangs löschen“ oder „Datensätze eines früheren Ladevorgangs löschen“) und löschen Sie sie mit angehaktem „Zuerst aufräumen“: Das Aufräumen klärt den Aufruf, sobald in seinem Zeitfenster nichts mehr davon übrig ist. Laden Sie dann erneut."
+      "action": "Die Karte dieses Ladevorgangs, auf dieser Seite, nennt den Aufruf und was ihn erledigt: „Zuerst aufräumen“ bei seiner Entfernung, das löscht, was der Aufruf geschrieben hat, oder Ihr Wort, wenn kein Aufräumen es sagen kann. Laden Sie danach erneut."
     },
     "checkpointRefused": {
       "explanation": "Der Lauf wurde abgelehnt, bevor er etwas geschrieben hat: Der Prüfpunkt, den er zuerst von den Objekten erstellen sollte, die er schreibt, wurde abgelehnt.",

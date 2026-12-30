@@ -17,6 +17,7 @@ import type {
 import type {
   FrozenControlReport,
   FrozenDiscoveryOrigin,
+  FrozenLoadCallResult,
   FrozenLoadPlanInfo,
   FrozenLoadProgress,
   FrozenSelectProgress,
@@ -444,6 +445,27 @@ export interface FrozenRemovePreviewRequest extends BaseMessage {
 }
 
 /**
+ * `frozen:remove:accept-call`. WebView -> Extension. Settle at the person's
+ * word a call of a load no answer came for that no sweep settles
+ * (`FrozenLoadCallInfo`), once they looked at what it left: nothing is
+ * deleted. The call is named by its load, its object and when it went.
+ */
+export interface FrozenRemoveAcceptCallRequest extends BaseMessage {
+  type: 'frozen:remove:accept-call';
+  payload: {
+    /** The org the load wrote to. */
+    targetOrgId: string;
+    /** The load the call is of (`FrozenLoadRecordsInfo.loadedAt`). */
+    loadedAt: string;
+    objectApiName: string;
+    /** When the call went (`FrozenLoadCallInfo.at`). */
+    at: string;
+    /** A replay's load, read from the mapping of the checkpoint's replays. */
+    replay?: FrozenReplayRef;
+  };
+}
+
+/**
  * `frozen:status`. WebView -> Extension. Module status snapshot: config,
  * salt presence (fingerprint only), selection, manifest, last load/verify
  * (no payload).
@@ -693,6 +715,16 @@ export interface FrozenRemoveSweepResponse extends BaseMessage {
       };
 }
 
+/**
+ * `frozen:remove:accept-call:response`. Extension -> WebView. The call the
+ * person gave their word on: settled, or why it stays named — the org may
+ * still be running it, or a sweep has records of it to delete.
+ */
+export interface FrozenRemoveAcceptCallResponse extends BaseMessage {
+  type: 'frozen:remove:accept-call:response';
+  payload: { loadedAt: string; call: FrozenLoadCallResult };
+}
+
 // ─── Frozen error channels (Extension -> WebView, via sendHandlerError) ─────
 
 /**
@@ -806,6 +838,17 @@ export interface FrozenRemoveAutomationErrorMessage extends BaseMessage {
  */
 export interface FrozenRemoveSweepErrorMessage extends BaseMessage {
   type: 'frozen:remove:sweep:error';
+  payload: { message: string; code: string; retryable: boolean };
+}
+
+/**
+ * `frozen:remove:accept-call:error`. Extension -> WebView. The word on a call
+ * was not read against the org: the call is open no more (`CALL_SETTLED`), its
+ * load is being removed (`DUPLICATE`), the target was refreshed since
+ * (`TARGET_REFRESHED`), or a read failed.
+ */
+export interface FrozenRemoveAcceptCallErrorMessage extends BaseMessage {
+  type: 'frozen:remove:accept-call:error';
   payload: { message: string; code: string; retryable: boolean };
 }
 

@@ -1965,9 +1965,23 @@ describe('FrozenDatasetLoader — what removing the load takes', () => {
           call: { objectApiName: 'Account', rows: 1, at: expect.any(String), jobsNamed: true },
           startedAt: expect.any(String),
           journal: expect.stringMatching(/\.load-\d+\.ndjson$/),
+          asLoad: expect.any(String),
         },
       ]);
       await expect(store.recordedLoads()).resolves.toEqual([]);
+      // The rows it sent are told beside the journal: a print of each, no value of any.
+      const fresh = await import('../../core/common/callPrints.js');
+      const [load] = await store.loadsToTakeBack();
+      expect(load?.[fresh.CALL_PRINTS]).toEqual([
+        expect.objectContaining({ objectApiName: 'Account', at: load?.endedAt }),
+      ]);
+      const [prints] = fs.readdirSync(deps.sasDir).filter((name) => name.endsWith('.prints.json'));
+      const kept = fs.readFileSync(path.join(deps.sasDir, prints), 'utf8');
+      const values = dataset.objects.flatMap(({ records }) =>
+        records.flatMap(({ fields }) => Object.values(fields)),
+      );
+      expect(values.length).toBeGreaterThan(0);
+      for (const value of values) expect(kept).not.toContain(String(value));
     });
 
     /** The account and its contact, which a required lookup the dataset leaves empty points at a placeholder. */

@@ -184,6 +184,12 @@ export interface InventoryRow {
      * load's mapping holds the call, which its removal keeps there.
      */
     journal?: string;
+    /**
+     * Of a Frozen load, or a replay, none of whose records is left, when what
+     * it kept dates the call's window: the date its removal names it by
+     * (`--loaded-at`), whose sweep looks for what the call wrote.
+     */
+    loadedAt?: string;
   };
   /**
    * Of a Seed or Sync run, a clone, or a Frozen load: the Bulk API jobs the org opened for it
@@ -213,9 +219,11 @@ export interface InventoryRow {
    */
   replayStore?: string;
   /**
-   * Of the replays of a checkpoint that left a call no sweep can check, none
-   * of the records they named being left: the command that settles that call
-   * at the person's word, deleting nothing, once they looked for its records.
+   * Of the replays of a checkpoint that left a call, none of the records they
+   * named being left: the command whose sweep lists what that call wrote, when
+   * something dates its window (`inFlightCall.loadedAt`); else the one that
+   * settles it at the person's word, deleting nothing, once they looked for
+   * its records.
    */
   settle?: NonNullable<InventoryTakeBack['command']>;
   takeBack: InventoryTakeBack;

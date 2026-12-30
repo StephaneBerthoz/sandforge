@@ -57,7 +57,7 @@ import {
 } from './mcpWriteOrgs.js';
 import { doctorSentence, sfIsMissing } from './sfFailure.js';
 import { cloneCallWords, isCloneCall } from './cloneOpenCall.js';
-import { isUndatedLoadCall, undatedLoadCallWords } from './undatedLoadCall.js';
+import { isLoadCallAlone, loadCallAloneWords } from './loadCallAlone.js';
 
 // ─── orgs ────────────────────────────────────────────────────────────────────
 
@@ -938,12 +938,13 @@ export function rowTakeBack(
     };
   }
   const call = row.inFlightCall;
-  // A Frozen load nothing of which dates its call's window, which no sweep
-  // can check: the words of a call a sweep settles sent an agent to a
-  // --sweep-list that shows nothing of it.
+  // A Frozen load of which its call alone is left: the words of a run's call
+  // sent an agent to a --sweep-list that shows nothing of it.
   const callWords =
-    call !== undefined && isUndatedLoadCall(row)
-      ? `  It ${undatedLoadCallWords(call, row.endedAt !== undefined, row.settle?.line)}.`
+    call !== undefined && isLoadCallAlone(row)
+      ? `  It ${loadCallAloneWords(call, row.endedAt !== undefined, row.settle?.line)}${
+          call.loadedAt === undefined ? '' : ', in a terminal: no tool of this server sweeps'
+        }.`
       : call !== undefined && isCloneCall(row)
         ? `  It ${cloneCallWords(call)}.`
         : call !== undefined

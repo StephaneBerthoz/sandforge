@@ -1743,17 +1743,24 @@ export interface FrozenLoadRecordsInfo {
   /**
    * The call the load was killed during that nothing settled yet: the target
    * may hold up to `rows` records of it that no file names, and no load of
-   * the sas into the org writes while it stays open. `datable` while the
-   * load still names records it created, which date the call's window and
-   * the org's clock: a removal with its sweep then settles it once nothing of
-   * it is left there; otherwise only the person's word, on the command line,
-   * does. Or a call that broke once it was out, or a Bulk API job of the load
+   * the sas into the org writes while it stays open. `datable` while
+   * something dates the call's window — records the load still names, the
+   * dates kept of those a removal took, or the org's clock read before the
+   * call went —: a removal with its sweep then settles it once nothing of
+   * it is left there; otherwise only the person's word does
+   * (`frozen:remove:accept-call`). Or a call that broke once it was out, or a Bulk API job of the load
    * no answer came for, the load ended or not. Absent when every call of the
    * load answered, or is settled.
    */
   inFlightCall?: FrozenLoadCallInfo;
   /** The load's other calls no answer came for that nothing settled yet, when it left several. */
   otherCalls?: FrozenLoadCallInfo[];
+  /**
+   * Set for a load listed beside the one a removal takes next, for its calls
+   * alone: none of its records is left to remove, and every load of the sas
+   * into the org is refused while one of them stays open.
+   */
+  forItsCall?: true;
 }
 
 /** A call of a load no answer came for, as the panel names it: see `FrozenLoadRecordsInfo.inFlightCall`. */
@@ -1762,7 +1769,7 @@ export interface FrozenLoadCallInfo {
   rows: number;
   /** When it went, by this machine's clock, ISO 8601: what the word that settles it names. */
   at: string;
-  /** Whether records of the load are left to date its window, and it went by REST: a sweep can settle it. */
+  /** Whether something dates its window, and it went by REST: a sweep can settle it. */
   datable: boolean;
   /**
    * Set for a call of more rows than a REST call carries, of a load that did
@@ -1790,6 +1797,14 @@ export type FrozenCallStaysWhy =
   | { code: 'mayBeJob' }
   /** It went as a Bulk API job, read back by its id. */
   | { code: 'job' }
+  /** Read back by its id at the person's word, that job has not ended. */
+  | { code: 'jobRunning' }
+  /**
+   * The org could not be asked about that job (`said`), which is not past the
+   * time it is priced to end: the word is taken from `retryAt`, ISO 8601,
+   * absent when the org's clock could not be read either.
+   */
+  | { code: 'jobEarly'; retryAt?: string; said: string }
   /** Settling it failed, and with what (`said`). */
   | { code: 'failed'; said: string };
 
@@ -1800,8 +1815,13 @@ export interface FrozenLoadCallResult extends FrozenLoadCallInfo {
   said: string;
   /** Why it stays named, for the page to word. Absent once settled. */
   why?: FrozenCallStaysWhy;
-  /** Set when no sweep settles it, and why: the command line does, at the person's word. */
+  /** Set when no sweep settles it, and why: the person's word does. */
   unchecked?: CallUnchecked;
+  /**
+   * Of a Bulk API job read back as the person gave their word on it, and that
+   * had ended: how many records it created, named with the load since.
+   */
+  joined?: number;
 }
 
 /**
@@ -1997,10 +2017,7 @@ export interface FrozenLoadCutShort {
   orgId: string;
   /** When the load began, on this machine's clock, ISO 8601. */
   startedAt: string;
-  /**
-   * The load as `loadRecords` names it. Absent for one that stopped before it
-   * named a record it created, which no removal takes back.
-   */
+  /** The load as `loadRecords` names it, one that stopped before it named a record included. */
   loadedAt?: string;
   /** The call it was killed during, that nothing settled yet. */
   call?: { objectApiName: string; rows: number };

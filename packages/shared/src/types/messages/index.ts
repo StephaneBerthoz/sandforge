@@ -630,6 +630,7 @@ import type {
   FrozenVerifyRequest,
   FrozenRemoveRequest,
   FrozenRemoveSweepRequest,
+  FrozenRemoveAcceptCallRequest,
   FrozenRemoveAutomationRequest,
   FrozenRemovePreviewRequest,
   FrozenStatusRequest,
@@ -652,6 +653,7 @@ import type {
   FrozenVerifyResultMessage,
   FrozenRemoveResponse,
   FrozenRemoveSweepResponse,
+  FrozenRemoveAcceptCallResponse,
   FrozenRemoveAutomationResponse,
   FrozenRemovePreviewResponse,
   FrozenStatusResponse,
@@ -669,6 +671,7 @@ import type {
   FrozenVerifyErrorMessage,
   FrozenRemoveErrorMessage,
   FrozenRemoveSweepErrorMessage,
+  FrozenRemoveAcceptCallErrorMessage,
   FrozenRemoveAutomationErrorMessage,
   FrozenRemovePreviewErrorMessage,
   FrozenRulesClearErrorMessage,
@@ -1007,6 +1010,7 @@ export type WebViewToExtensionMessage =
   | FrozenVerifyRequest
   | FrozenRemoveRequest
   | FrozenRemoveSweepRequest
+  | FrozenRemoveAcceptCallRequest
   | FrozenRemoveAutomationRequest
   | FrozenRemovePreviewRequest
   | FrozenStatusRequest
@@ -1385,6 +1389,7 @@ export type ExtensionToWebViewMessage =
   | FrozenVerifyResultMessage
   | FrozenRemoveResponse
   | FrozenRemoveSweepResponse
+  | FrozenRemoveAcceptCallResponse
   | FrozenRemoveAutomationResponse
   | FrozenRemovePreviewResponse
   | FrozenStatusResponse
@@ -1402,6 +1407,7 @@ export type ExtensionToWebViewMessage =
   | FrozenVerifyErrorMessage
   | FrozenRemoveErrorMessage
   | FrozenRemoveSweepErrorMessage
+  | FrozenRemoveAcceptCallErrorMessage
   | FrozenRemoveAutomationErrorMessage
   | FrozenRemovePreviewErrorMessage
   | FrozenRulesClearErrorMessage

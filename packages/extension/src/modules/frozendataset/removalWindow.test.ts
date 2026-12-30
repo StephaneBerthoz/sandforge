@@ -206,14 +206,81 @@ describe('the window of a Frozen load the target did not date', () => {
       expect(store.kept).toEqual([]);
     });
 
-    it('dates the load by its kept window once nothing of it is read now, not moved to the call', async () => {
-      // Taken back whole: the mapping names no record of it any more.
-      const org = orgOf(30_000);
+    describe('once nothing of the load is read now: taken back whole, its recycle bin emptied', () => {
+      it('reaches the call by the kept window, the org’s clock where it stood as it dated it', async () => {
+        const window = await loadWindowOf(
+          { ...KILLED, sweepWindow: DATED },
+          { org: orgOf(), created: [] },
+        );
 
-      await expect(
-        loadWindowOf({ ...KILLED, sweepWindow: DATED }, { org, created: [] }),
-      ).resolves.toEqual(DATED);
-      expect(org.serverTime).not.toHaveBeenCalled();
+        expect(window).toEqual({ first: DATED.first, last: CALL.at });
+      });
+
+      it('is the kept window alone once the org’s clock stands elsewhere, which places the call nowhere', async () => {
+        const org = orgOf(30_000);
+
+        await expect(
+          loadWindowOf({ ...KILLED, sweepWindow: DATED }, { org, created: [] }),
+        ).resolves.toEqual(DATED);
+      });
+
+      it('is the kept window alone while the org does not say its time', async () => {
+        const org = orgOf();
+        org.serverTime.mockRejectedValue(new Error('the clock could not be read'));
+
+        await expect(
+          loadWindowOf({ ...KILLED, sweepWindow: DATED }, { org, created: [] }),
+        ).resolves.toEqual(DATED);
+      });
+
+      it('goes by the clock its journal read before the call, whatever the org says now', async () => {
+        const org = orgOf(3_600_000);
+        const clock = [{ at: '2026-10-01T10:00:00.500Z', ahead: 500 }];
+
+        const window = await loadWindowOf(
+          { ...KILLED, sweepWindow: DATED, clock },
+          { org, created: [] },
+        );
+
+        expect(window).toEqual({ first: DATED.first, last: '2026-10-01T10:00:10.500Z' });
+        expect(org.serverTime).not.toHaveBeenCalled();
+      });
+
+      it('is the kept window alone of a load that holds no call open', async () => {
+        const org = orgOf();
+        const settled = {
+          ...CALL,
+          settlement: { by: 'sweep' as const, settledAt: '2026-10-01T10:20:00.000Z' },
+        };
+
+        await expect(
+          loadWindowOf({ ...KILLED, inFlight: settled, sweepWindow: DATED }, { org, created: [] }),
+        ).resolves.toEqual(DATED);
+        expect(org.serverTime).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('of a load killed as its very first call went, which names no record', () => {
+      const ALONE: LoadDated = {
+        endedAt: CALL.at,
+        inFlight: CALL,
+        calls: { first: CALL.at, last: CALL.at },
+      };
+
+      it('is its call, on the clock its journal read before it went', async () => {
+        const org = orgOf();
+        const clock = [{ at: '2026-10-01T10:00:09.000Z', ahead: 30_000 }];
+
+        await expect(loadWindowOf({ ...ALONE, clock }, { org, created: [] })).resolves.toEqual({
+          first: '2026-10-01T10:00:40.000Z',
+          last: '2026-10-01T10:00:40.000Z',
+        });
+        expect(org.serverTime).not.toHaveBeenCalled();
+      });
+
+      it('is undated when its journal read none: the clock now may have been set since', async () => {
+        await expect(loadWindowOf(ALONE, { org: orgOf(), created: [] })).resolves.toBeUndefined();
+      });
     });
 
     it('spans the kept window and the records read now, then reaches the call', async () => {

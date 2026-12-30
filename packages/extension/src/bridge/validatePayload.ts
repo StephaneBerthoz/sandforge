@@ -1857,6 +1857,14 @@ export const frozenRemoveSweepPayloadSchema = z.object({
     .optional(),
   replay: frozenReplayRefSchema.optional(),
 });
+// The person's word on a call of a load no sweep settles: the call, named by its load.
+export const frozenRemoveAcceptCallPayloadSchema = z.object({
+  targetOrgId: orgIdSchema,
+  loadedAt: z.string().min(1).max(64),
+  objectApiName: sfApiNameSchema,
+  at: z.string().min(1).max(64),
+  replay: frozenReplayRefSchema.optional(),
+});
 // What the target runs as a load's removal takes it back: the load, named as for its removal.
 export const frozenRemoveAutomationPayloadSchema = z.object({
   targetOrgId: orgIdSchema,

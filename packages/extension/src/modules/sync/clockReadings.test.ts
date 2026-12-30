@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { aheadAt, CLOCK_READING_TIMEOUT_MS, keepOrgClock, readClock } from './clockReadings.js';
+import {
+  aheadAt,
+  CLOCK_READING_TIMEOUT_MS,
+  clockOff,
+  keepOrgClock,
+  readClock,
+} from './clockReadings.js';
 
 const NOW = Date.parse('2026-09-20T10:00:00.000Z');
 
@@ -96,5 +102,27 @@ describe('aheadAt', () => {
     expect(aheadAt(undefined, NOW)).toBeUndefined();
     expect(aheadAt([], NOW)).toBeUndefined();
     expect(aheadAt(readings, 'soon')).toBeUndefined();
+  });
+});
+
+describe('clockOff', () => {
+  /** Written over ten seconds by this machine's clock, dated by a target a minute ahead. */
+  const written = { first: '2026-09-20T10:00:00.000Z', last: '2026-09-20T10:00:10.000Z' };
+  const dated = { first: '2026-09-20T10:01:01.000Z', last: '2026-09-20T10:01:09.000Z' };
+
+  it('holds where the target stood as it dated the records, two seconds either side', () => {
+    expect(clockOff(60_000, dated, written)).toBe(0);
+    expect(clockOff(57_000, dated, written)).toBe(0);
+    expect(clockOff(63_000, dated, written)).toBe(0);
+  });
+
+  it('is how far it stands past that, set on or back since', () => {
+    expect(clockOff(70_000, dated, written)).toBe(7_000);
+    expect(clockOff(0, dated, written)).toBe(57_000);
+  });
+
+  it('is undefined of a run that dates no write, or records with no date', () => {
+    expect(clockOff(0, dated, { first: undefined, last: written.last })).toBeUndefined();
+    expect(clockOff(0, { first: 'soon', last: dated.last }, written)).toBeUndefined();
   });
 });

@@ -16,7 +16,9 @@
  * that finds nothing of the call left in its window, or the person's word.
  */
 
-import { SF_LIMITS } from '@sandforge/shared';
+import { SF_LIMITS, type ForgeWrittenBetween } from '@sandforge/shared';
+
+import { aheadAt, type ClockReading } from '../sync/clockReadings.js';
 
 /**
  * What settled a call no answer came for: a sweep, or its listing, that
@@ -61,6 +63,33 @@ export interface JournalCall {
 export interface CallsUnanswered {
   inFlight?: JournalCall;
   unanswered?: JournalCall[];
+}
+
+/**
+ * What dates the calls of a load that names no record it created — taken back
+ * since, or stopped as its first call went: the dates the org gave its
+ * records, kept with the load once they were read (`sweepWindow`), and how far
+ * the org's clock stood ahead of this machine's as the load wrote, read before
+ * its first call went. Either sets a call's window with nothing left in the org
+ * or its recycle bin.
+ */
+export interface CallDating {
+  /** The first and last date the org gave the records the load had created. */
+  window?: ForgeWrittenBetween;
+  clock?: readonly ClockReading[];
+}
+
+/** What of `load` dates its calls whatever became of its records ({@link CallDating}), or undefined. */
+export function callDatingOf(load: {
+  writtenBetween?: ForgeWrittenBetween;
+  sweepWindow?: ForgeWrittenBetween;
+  clock?: readonly ClockReading[];
+}): CallDating | undefined {
+  const window = load.writtenBetween ?? load.sweepWindow;
+  const clock = aheadAt(load.clock, 0) === undefined ? undefined : load.clock;
+  return window || clock
+    ? { ...(window ? { window } : {}), ...(clock ? { clock } : {}) }
+    : undefined;
 }
 
 /** Whether `call` is the call a line names: its object, and the same instant. */

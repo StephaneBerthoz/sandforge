@@ -443,8 +443,17 @@ export interface LoadJournal {
    * org opened the Bulk API job the call is, before that job is closed: read
    * back by it, the job names what it created whatever became of the load.
    * Never throws; a promise nobody waits on raises nothing.
+   *
+   * @param sent - The rows of a REST call, as it sends them: a keyed print of
+   *   each is kept beside the journal, never a value (`callPrints`), to know
+   *   their records by if no answer comes.
    */
-  sending(objectApiName: string, rows: number, jobId?: string): Promise<void>;
+  sending(
+    objectApiName: string,
+    rows: number,
+    jobId?: string,
+    sent?: ReadonlyArray<Record<string, unknown>>,
+  ): Promise<void>;
   /**
    * The REST call of `rows` rows of `objectApiName` said last broke once it
    * was out, its answer never back: the target may hold its rows, and the call

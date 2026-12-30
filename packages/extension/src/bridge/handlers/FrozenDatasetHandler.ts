@@ -167,6 +167,7 @@ import { previewedObjects, removalSpanOf } from '../../modules/frozendataset/loa
 import { keepLoadDates, loadWindowOf } from '../../modules/frozendataset/removalWindow.js';
 import { loadsOfStatus } from '../../modules/frozendataset/loadsOfStatus.js';
 import { orgsOfSasKeys, sasFilesOf } from '../../modules/frozendataset/sasOrgKey.js';
+import { ReplayMappingStore } from '../../modules/frozendataset/ReplayMappingStore.js';
 import { targetDescribeOf } from '../../modules/frozendataset/targetDescribe.js';
 import {
   calledOf,
@@ -175,9 +176,12 @@ import {
   removalCallsAhead,
   removalCallsOf,
 } from '../../modules/frozendataset/loadCallSettle.js';
+import { answerCallWord } from '../../modules/frozendataset/loadCallWord.js';
+import { removalRefusalOf, sweepsAlone } from '../../modules/frozendataset/loadRemovalRefusal.js';
 import {
   LOAD_JOB_ENDED,
   jobEndedWords,
+  loadOnceItsJobsAnswered,
   readLoadJobs,
   recordsJoined,
   refusedForItsJobs,
@@ -225,6 +229,7 @@ import {
   frozenRemovePayloadSchema,
   frozenRemovePreviewPayloadSchema,
   frozenRemoveSweepPayloadSchema,
+  frozenRemoveAcceptCallPayloadSchema,
   frozenRulesApprovePayloadSchema,
   frozenRulesClearPayloadSchema,
   frozenRulesDraftPayloadSchema,
@@ -301,12 +306,12 @@ import {
   createBulkDmlWriter,
   datasetRecordCount,
   leftToThePlatformCoverage,
+  loadAsked,
   loadCreatedRecords,
   loadRecordsKept,
   manifestInfoAt,
   loadRecordsLeft,
   loadsSweptWith,
-  loadToRemove,
   loadTokensFromSas,
   parsePseudonymRules,
   readDiscoveryFromSas,
@@ -353,7 +358,6 @@ import {
   type RecordedLoad,
   type StoppedCall,
   type RuleSchemaField,
-  type SasReferenceIdMappingStoreOptions,
   type TargetOrgAccess,
 } from '../../modules/frozendataset/index.js';
 import {
@@ -456,6 +460,7 @@ const FROZEN_TYPES = new Set([
   'frozen:verify',
   'frozen:remove',
   'frozen:remove:sweep',
+  'frozen:remove:accept-call',
   'frozen:remove:automation',
   'frozen:remove:preview',
   'frozen:status',
@@ -1172,61 +1177,6 @@ function graphCoverage(graph: ForgeGraph, maxNodes: number): FrozenGraphCoverage
   };
 }
 
-/** What a refused removal adds of the records a load created that no removal takes, if any. */
-function keptByThePlatformNote(
-  kept: ReadonlyArray<{ objectApiName: string; count: number }>,
-): string {
-  if (kept.length === 0) return '';
-  const objects = kept.map(({ objectApiName, count }) => `${objectApiName} (${count})`).join(', ');
-  return ` Kept in the org, the platform does not delete them: ${objects}.`;
-}
-
-/**
- * Why a removal of the load a request names takes nothing, or undefined when
- * it has records to take: no load recorded, another load since the one
- * shown, one recorded before loads kept what they created, or none of its
- * records left for a removal. Asked by the removal and by its preview alike,
- * before either reads the org.
- */
-function removalRefusalOf(
-  load: RecordedLoad | undefined,
-  request: { targetOrgId: string; loadedAt: string },
-): { message: string; code: string } | undefined {
-  if (!load) {
-    return {
-      message: 'No load into this org was recorded in this sas: there is nothing to delete.',
-      code: 'NO_LOAD',
-    };
-  }
-  if (load.orgId !== request.targetOrgId || load.endedAt !== request.loadedAt) {
-    return {
-      message:
-        'Another load was recorded since this one was shown, and nothing was deleted: check what a removal deletes now, then confirm it again.',
-      code: 'LOAD_CHANGED',
-    };
-  }
-  if (!load.created) {
-    return {
-      message:
-        'This load was recorded before loads kept what they created: its records cannot be told from the ones it linked, and cannot be deleted from here, nor replaced by a reload, which would delete what someone changed since. Refresh the sandbox to start again from its copy, or find the records the loading user created that day and delete them yourself.',
-      code: 'NOT_RECORDED',
-    };
-  }
-  if (loadRecordsLeft(load).length > 0) return undefined;
-  // What the load created that no removal takes is said, not counted as
-  // nothing created: see `loadRecordsKept`.
-  const kept = keptByThePlatformNote(loadRecordsKept(load));
-  if (load.removal) {
-    return {
-      message: `The records this load created were already deleted, on ${load.removal.removedAt}.${kept}`,
-      code: 'ALREADY_REMOVED',
-    };
-  }
-  return kept
-    ? { message: `This load created nothing a removal deletes.${kept}`, code: 'NOTHING_TO_REMOVE' }
-    : { message: 'This load created no record to delete.', code: 'NOTHING_TO_REMOVE' };
-}
-
 /**
  * Map an engine load report to its bridge DTO (alignedRecords dropped).
  * Exported so it can be tested.
@@ -1500,32 +1450,6 @@ class ReplayRefused extends Error {
   ) {
     super(message);
     this.name = 'ReplayRefused';
-  }
-}
-
-/**
- * The mapping of a checkpoint's replays into one org: its file named by the
- * Organization Id the org answered with, as the command line and the panel
- * both find it (`ReplayStore`), its loads told of under the id the request
- * registers the org by — what a removal, a verification and a reload connect
- * to the org with, and compare the request's org to.
- */
-class ReplayMappingStore extends SasReferenceIdMappingStore {
-  constructor(
-    dir: string,
-    options: SasReferenceIdMappingStoreOptions,
-    private readonly registeredAs: string,
-  ) {
-    super(dir, options);
-  }
-
-  override async recorded(): Promise<RecordedLoad | undefined> {
-    const load = await super.recorded();
-    return load && { ...load, orgId: this.registeredAs };
-  }
-
-  override async recordedLoads(): Promise<RecordedLoad[]> {
-    return (await super.recordedLoads()).map((load) => ({ ...load, orgId: this.registeredAs }));
   }
 }
 
@@ -1902,6 +1826,9 @@ export class FrozenDatasetHandler implements DomainHandler {
         await this.writing.during(payloadText(msg, 'targetOrgId'), () =>
           this.handleRemoveSweep(msg),
         );
+        return true;
+      case 'frozen:remove:accept-call':
+        await this.handleAcceptCall(msg);
         return true;
       case 'frozen:remove:automation':
         await this.handleRemoveAutomation(msg);
@@ -2467,12 +2394,22 @@ export class FrozenDatasetHandler implements DomainHandler {
     };
     // Its files, whichever of the page and the command line named them.
     const now = organizationIdNowOf(this.deps, targetOrgId) ?? targetOrgId;
+    const serverTime = this.serverTimeOf(targetOrgId);
     return new SasReferenceIdMappingStore(sasDir, {
       ...sasFilesOf(sasDir, targetOrgId, now, guard),
       toldAs: targetOrgId,
       organizationId,
       guard,
+      serverTime,
     });
+  }
+
+  /** The time the org says it is, asked when called. */
+  private serverTimeOf(orgId: string): () => Promise<string> {
+    return async () => {
+      const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
+      return (await conn.soap.getServerTimestamp()).timestamp;
+    };
   }
 
   /**
@@ -2867,7 +2804,12 @@ export class FrozenDatasetHandler implements DomainHandler {
     const mappingStore = (guard: SasPathGuard): SasReferenceIdMappingStore =>
       new ReplayMappingStore(
         folder.dir,
-        { guard, orgId: targetKey, organizationId: target.organizationId },
+        {
+          guard,
+          orgId: targetKey,
+          organizationId: target.organizationId,
+          serverTime: this.serverTimeOf(targetOrgId),
+        },
         targetOrgId,
       );
     if (reads === 'mapping') {
@@ -5997,8 +5939,8 @@ export class FrozenDatasetHandler implements DomainHandler {
     let load: RecordedLoad | undefined;
     try {
       store = source.mappingStore(new SasPathGuard());
-      recorded = await store.recordedLoads();
-      load = loadToRemove(recorded);
+      recorded = await store.loadsToTakeBack();
+      load = loadAsked(recorded, parsed.loadedAt);
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'frozen:remove', 'frozen:remove:error', msg, err, {
         code: this.errorCodeFor(err, 'REMOVE_ERROR'),
@@ -6006,7 +5948,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       return;
     }
     const refused = removalRefusalOf(load, parsed);
-    const sweepAlone = parsed.sweep === true && refused?.code === 'ALREADY_REMOVED';
+    const sweepAlone = parsed.sweep === true && sweepsAlone(refused?.code, load);
     if ((refused && !sweepAlone) || !load) {
       const said = await refusedForItsJobs(refused, load, {
         guarded: (orgId) => this.removalGuardRefusals(orgId, 0).length > 0,
@@ -6088,10 +6030,10 @@ export class FrozenDatasetHandler implements DomainHandler {
         steps = await this.purgeStepsOf(store, config, parsed.sweptObjects ?? []);
         if ((parsed.sweptObjects ?? []).length > 0) purge = await this.purgeStepsOf(store, config);
       } else {
-        const load = loadToRemove(await store.recordedLoads());
+        const load = loadAsked(await store.loadsToTakeBack(), parsed.loadedAt);
         const refused = removalRefusalOf(load, parsed);
         // What a sweep alone deletes fires as much as what goes with a removal.
-        const sweepAlone = parsed.sweptObjects !== undefined && refused?.code === 'ALREADY_REMOVED';
+        const sweepAlone = parsed.sweptObjects !== undefined && sweepsAlone(refused?.code, load);
         if ((refused && !sweepAlone) || !load) {
           if (refused) {
             sendHandlerError(
@@ -6198,7 +6140,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       );
     try {
       const store = source.mappingStore(new SasPathGuard());
-      const load = loadToRemove(await store.recordedLoads());
+      const load = loadAsked(await store.loadsToTakeBack(), parsed.loadedAt);
       const refused = removalRefusalOf(load, parsed);
       // Its records all taken back, the removal's sweep goes alone, as the removal has it.
       const sweepAlone = parsed.sweep === true && refused?.code === 'ALREADY_REMOVED';
@@ -6702,8 +6644,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       return;
     }
     if (jobs.some((job) => job.answered)) {
-      const loads = await store.recordedLoads().catch(() => []);
-      load = loads.find((one) => one.endedAt === load.endedAt) ?? load;
+      load = await loadOnceItsJobsAnswered(store, load);
     }
     if (cancelledBeforeStart()) return;
 
@@ -7253,7 +7194,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     org: Pick<RemovalOrg, 'query' | 'queryDeleted' | 'serverTime'>,
     load: RecordedLoad,
     signal?: AbortSignal,
-    store?: Pick<SasReferenceIdMappingStore, 'recordedLoads' | 'recordWindow'>,
+    store?: Pick<SasReferenceIdMappingStore, 'loadsToTakeBack' | 'recordWindow'>,
     sweptWith: ReadonlySet<string> = new Set(),
     /** The mark of the sas the load wrote to: the project's unless given. */
     sasMark: string | undefined = this.sasMarkInUse(),
@@ -7345,13 +7286,13 @@ export class FrozenDatasetHandler implements DomainHandler {
   private async tiesOfLoad(
     load: RecordedLoad,
     writtenBetween: SweepInput['writtenBetween'],
-    store: Pick<SasReferenceIdMappingStore, 'recordedLoads'> | undefined,
+    store: Pick<SasReferenceIdMappingStore, 'loadsToTakeBack'> | undefined,
     sweptWith: ReadonlySet<string>,
     sasMark: string | undefined,
   ): Promise<{ ties: SweepTies; sweptAlong: string[] }> {
     const others: LocalRun[] = [];
     const sweptAlong: string[] = [];
-    const recorded = (await store?.recordedLoads().catch(() => [])) ?? [];
+    const recorded = (await store?.loadsToTakeBack().catch(() => [])) ?? [];
     for (const other of recorded) {
       if (other.endedAt === load.endedAt || other.orgId !== load.orgId) continue;
       const ids = loadCreatedRecords(other).flatMap((object) => object.ids);
@@ -7420,8 +7361,8 @@ export class FrozenDatasetHandler implements DomainHandler {
         await this.listReloadSweeps(msg, store, parsed, removalAuditOf(source).sasMark, leaves);
         return;
       }
-      const recorded = await store.recordedLoads();
-      const load = loadToRemove(recorded);
+      const recorded = await store.loadsToTakeBack();
+      const load = loadAsked(recorded, parsed.loadedAt);
       if (!load) {
         refuse(
           'No load into this org was recorded in this sas: there is nothing to sweep.',
@@ -7470,6 +7411,55 @@ export class FrozenDatasetHandler implements DomainHandler {
         code: err instanceof TimeoutError ? 'TIMEOUT' : this.errorCodeFor(err, 'SWEEP_ERROR'),
         retryable: true,
       });
+    }
+  }
+
+  /**
+   * Settle a call of a load at the person's word, deleting nothing
+   * ({@link settleLoadCallAtWord}): its window read as the removal's sweep
+   * lists it. Not while a removal of the sas runs, which writes the same file.
+   */
+  private async handleAcceptCall(msg: InboundRequest): Promise<void> {
+    const type = 'frozen:remove:accept-call';
+    const parsed = validatePayload(
+      frozenRemoveAcceptCallPayloadSchema,
+      msg,
+      'frozen:remove:accept-call:error',
+      this.deps,
+    );
+    if (!parsed) return;
+    const source = await this.sourceOf(msg, parsed, 'frozen:remove:accept-call:error', 'mapping');
+    if (!source) return;
+    const refuse = (err: unknown, code: string): void =>
+      sendHandlerError(this.deps, type, 'frozen:remove:accept-call:error', msg, err, { code });
+    let claim: string | undefined;
+    try {
+      const store = source.mappingStore(new SasPathGuard());
+      if (this.removing.has(store.filePath)) {
+        return refuse(new Error('The records of this load are being deleted now.'), 'DUPLICATE');
+      }
+      claim = store.filePath;
+      this.removing.add(claim);
+      const { orgRegistry, orgManager } = this.deps;
+      const answered = await answerCallWord(store, parsed, {
+        bulkThreshold: robustnessConfigOf(this.deps).bulk.threshold,
+        connect: (orgId) => getJsforceConnection(orgId, orgRegistry, orgManager),
+        jobsOf: jsforceBulk,
+        look: async (conn, load) => {
+          const org = this.removalReadsIn(datesIn(load.orgId), sweepOrgOf(conn, type));
+          const { sasMark } = removalAuditOf(source);
+          return (await this.listedOf(org, [load], store, sasMark))[0]?.listing;
+        },
+      });
+      if ('code' in answered) return refuse(new Error(answered.message), answered.code);
+      this.deps.log(`${type}: ${answered.call.said}`);
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'frozen:remove:accept-call:response', answered),
+      );
+    } catch (err: unknown) {
+      refuse(err, this.errorCodeFor(err, 'ACCEPT_CALL_ERROR'));
+    } finally {
+      if (claim) this.removing.delete(claim);
     }
   }
 

@@ -6244,9 +6244,11 @@
       "inFlightCallLine": "Le --sweep-list de sa suppression montre ce que l'utilisateur de l'exécution a créé à ce moment-là, et --sweep supprime ce qu'il rattache à l'exécution ; une fois qu'il n'en reste plus rien dans la plage horaire de l'appel, l'appel est réglé et n'est plus signalé.",
       "inFlightCallPage": "La suppression depuis sa page, « Balayer d'abord » coché, le règle une fois que son balayage n'en trouve plus rien dans la plage horaire de l'appel ; d'ici là, il reste signalé ici.",
       "inFlightCallPageSync": "La suppression depuis sa page, « Balayer d'abord » coché, liste ce que l'utilisateur de l'exécution a créé à ce moment-là ; une fois qu'il n'en reste plus rien dans la plage horaire de l'appel, l'appel est réglé et n'est plus signalé.",
-      "undatedCallLine": "Plus rien de son chargement ne reste dans l'org pour dater la plage horaire de l'appel, et aucun balayage ne peut la vérifier. Cherchez ses enregistrements parmi ceux que l'utilisateur du chargement a créés à partir de ce moment ; cela fait, la commande de suppression avec --accept-unread-call {{call}} le règle sur votre parole, sans rien supprimer.",
+      "undatedCallLine": "Rien de son chargement ne date la fenêtre de l'appel, et aucun balayage ne peut la vérifier. Cherchez ses enregistrements parmi ceux que l'utilisateur du chargement a créés depuis et dans les dix minutes qui suivent, la durée la plus longue d'un appel. Cela fait, tranchez-le sur votre parole, sans rien supprimer : sur la carte de ce chargement, onglet Charger de Jeu de données figé, ou avec --accept-unread-call {{call}} ajouté à la ligne de son retrait.",
+      "datedCallLine": "Son appel est tout ce que ce chargement a laissé. La carte de ce chargement, onglet Charger de Jeu de données figé, liste ce que l'utilisateur du chargement a créé dans la fenêtre de l'appel, supprime ce qui vient de l'appel, et tranche l'appel dès qu'il n'y reste rien de lui. En ligne de commande, ajoutez --loaded-at {{loadedAt}} --sweep-list à la ligne de son retrait pour le lister, puis --sweep à la place de --sweep-list pour le supprimer.",
       "forgeCall": "La suppression du clone cherche d'abord ces lignes dans l'org, et supprime celles qu'elle y trouve avec le reste.",
       "replayCallLine": "Plus aucun enregistrement qu'il a nommé ne reste dans l'org. Cherchez les siens parmi ceux que l'utilisateur du rejeu a créés à partir de ce moment et dans les dix minutes qui ont suivi, la durée la plus longue d'un appel ; cela fait, cette ligne le règle sur votre parole, sans rien supprimer : {{line}}",
+      "replayCallSweepLine": "Son appel est tout ce que ce rejeu a laissé. Cette ligne liste ce que l'utilisateur du rejeu a créé dans la fenêtre de l'appel ; avec --sweep à la place de --sweep-list, elle supprime ce qui vient de l'appel et tranche l'appel dès qu'il n'y reste rien de lui : {{line}}",
       "brokenCall": "Un appel de {{object}} a été interrompu une fois envoyé — lignes : {{rows}}, envoyé le {{at}}. Ce que l'org en a pris n'est dans aucun fichier.",
       "jobUnanswered": "Job Bulk API {{job}} de {{object}} — lignes : {{rows}}, envoyé le {{at}}, non relu. Ce qu'il a écrit n'est dans aucun fichier.",
       "jobLine": "Sa suppression relit d'abord le job par son Id, et supprime ce qu'il a créé.",
@@ -9415,7 +9417,6 @@
       "stoppedDuring_other": "Le chargement dans {{org}} commencé le {{date}} s'est arrêté avant la fin, pendant un appel de {{formatted}} lignes {{object}}.",
       "byFile": "Il s'est arrêté de lui-même : son journal, dans le sas, n'a plus accepté de ligne, et rien n'a été envoyé ensuite. Libérez de l'espace disque, ou rétablissez le droit d'écrire dans le sas, avant de charger à nouveau.",
       "card": "Avec {{org}} pour cible, « Charger » liste ce qu'il y a laissé et le supprime.",
-      "noRecord": "Aucun fichier ne nomme d'enregistrement qu'il aurait créé. Un chargement dans {{org}} est refusé tant que cet appel est ouvert, et dit comment le régler.",
       "show": "Ouvrir Charger avec {{org}} pour cible"
     },
     "firstScreen": {
@@ -9752,7 +9753,9 @@
     "removal": {
       "title": "Supprimer les enregistrements du dernier chargement",
       "loadedInto": "Chargé dans {{org}} le {{date}}",
+      "stoppedInto": "Arrêté pendant qu'il chargeait dans {{org}}, avant d'avoir nommé un enregistrement créé. Son dernier appel est parti le {{date}}.",
       "titleEarlier": "Supprimer les enregistrements d'un chargement antérieur",
+      "titleForItsCall": "Supprimer ce que l'appel d'un chargement a laissé",
       "earlierNote": "Un chargement antérieur au dernier : les chargements suivants ont laissé ses enregistrements dans {{org}}.",
       "remove": "Supprimer les enregistrements créés par ce chargement",
       "removeLeft": "Supprimer ce qui reste des enregistrements de ce chargement",
@@ -9764,6 +9767,9 @@
       "sweepAction": "Supprimer ce que l'automatisation de la cible a créé",
       "sweepAloneTitle": "Supprimer de {{org}} ce que son automatisation a créé pour ce chargement",
       "sweepAloneDescription": "Il ne reste dans {{org}} rien de ce que ce chargement a créé. Ceci supprime seulement ce que trouve le balayage ci-dessous : ce que les Flows et déclencheurs de {{org}} ont créé pour le chargement, sous l'utilisateur du chargement, les enfants avant leurs parents ; cela va dans sa corbeille. Un enregistrement modifié depuis le chargement, ou par quelqu'un d'autre pendant qu'il écrivait encore, est conservé, sauf si vous l'incluez ci-dessous.",
+      "callSweepAction": "Supprimer ce que l'appel a laissé",
+      "callSweepTitle": "Supprimer de {{org}} ce que l'appel a laissé",
+      "callSweepDescription": "Plus aucun enregistrement nommé dans un fichier ne reste dans {{org}}. Ceci supprime seulement les enregistrements du balayage ci-dessous, les enfants avant leurs parents : ceux que l'appel a écrits, reconnus aux valeurs qu'il a envoyées une fois qu'il ne peut plus tourner, et ce que les Flows et déclencheurs de {{org}} ont alors créé pour eux. Ils vont dans sa corbeille. Ce que rien ne lie à l'appel est listé, et reste sauf si vous cochez sa case : quelqu'un a pu le saisir.",
       "sweepTitle": "Ce que le balayage supprime de {{org}}",
       "sweepLoading": "Lecture de ce que l'automatisation de {{org}} a créé pendant le chargement…",
       "sweepError": "Ce que le balayage supprimerait de {{org}} n'a pas pu être lu : {{reason}}",
@@ -9789,15 +9795,24 @@
       "callBroke_other": "L’appel de {{formatted}} lignes {{object}} de ce chargement dont la réponse n’est jamais revenue",
       "callJobName": "Le job Bulk API {{job}} de {{object}}",
       "callNamed": "{{call}} : ce que {{org}} en a pris n’est dans aucun fichier, et reste. Tout chargement des mêmes données dans {{org}} est refusé tant que l’appel reste signalé, rechargement compris.",
-      "callSweep": "Supprimez les enregistrements du chargement avec « Balayer d’abord » coché : le balayage supprime ce que l’utilisateur du chargement a créé dans la plage horaire de l’appel, et règle l’appel dès qu’il n’en reste rien.",
-      "callWord": "Plus rien de ce que le chargement a créé ne reste dans {{org}} pour situer l’appel dans sa plage horaire, et aucun balayage ne le règle. Une fois sûr qu’il n’en reste rien, la ligne de commande le règle sur votre parole, sans rien supprimer :",
-      "callJudged": "Regardez dans {{org}} les enregistrements {{object}} que l’appel a pu écrire, et n’y supprimez que ceux dont vous savez qu’ils viennent de lui. Une fois fait, la ligne de commande le règle sur votre parole, sans rien supprimer ; ce qui en reste n’est dans aucun fichier, et aucune suppression ne le signalera plus :",
-      "callJob": "Il a pu partir en job Bulk API, que {{org}} mène à son terme quelle que soit la cause de l’arrêt du chargement, et dont rien ne donne l’Id : aucun balayage ne le règle. Une fois traité ce qu’il a laissé, supprimez tous les enregistrements du chargement, puis la ligne de commande le règle sur votre parole, sans rien supprimer :",
+      "callSweep": "Supprimez-le avec « Balayer d’abord » coché : une fois que l’appel ne peut plus tourner, le balayage supprime les enregistrements qu’il reconnaît aux valeurs envoyées par l’appel, liste les autres créés dans la fenêtre de l’appel, et règle l’appel dès qu’il n’y reste rien de lui.",
+      "callSweepAlone": "Le bouton ci-dessous lit ce que l’utilisateur du chargement a créé dans la fenêtre de l’appel, et le liste avant toute suppression. Une fois que l’appel ne peut plus tourner, il supprime les enregistrements reconnus aux valeurs envoyées par l’appel, et règle l’appel dès qu’il n’y reste rien de lui.",
+      "callWord": "Plus rien de ce que le chargement a créé ne reste dans {{org}} pour situer l’appel dans sa fenêtre, et aucun balayage ne le règle. Une fois sûr qu’il n’en reste rien, réglez-le ici sur votre parole : rien n’est supprimé, et aucun retrait ne le nomme plus.",
+      "callJudged": "Regardez dans {{org}} les enregistrements {{object}} que l’appel a pu écrire, et n’y supprimez que ceux dont vous savez qu’ils viennent de lui. Une fois fait, réglez-le ici sur votre parole : rien n’est supprimé, ce qui en reste n’est dans aucun fichier, et aucun retrait ne le nomme plus.",
+      "callJob": "Il a pu partir en job Bulk API, que {{org}} mène à son terme quoi qui ait arrêté le chargement, et que rien ne nomme par son Id : aucun balayage ne le règle. Une fois traité ce qu’il a laissé, supprimez tous les enregistrements du chargement, puis réglez-le ici sur votre parole : rien de plus n’est supprimé.",
       "callJobNamed": "{{call}} : {{org}} le mène à son terme, quoi qu’il soit arrivé au chargement. Supprimer les enregistrements du chargement, ou charger de nouveau les mêmes données, relit d’abord ce job par son Id, et ce qu’il a créé compte ensuite parmi les enregistrements de ce chargement.",
-      "callJobWord": "Quand {{org}} ne peut plus être interrogée sur ce job, et une fois sûr qu’il ne reste rien de ce qu’il a écrit, la ligne de commande le règle sur votre parole, sans rien supprimer :",
+      "callJobWord": "Quand {{org}} ne peut plus être interrogée sur ce job, et une fois sûr qu’il ne reste rien de ce qu’il a écrit, réglez-le ici sur votre parole : il est d’abord relu une dernière fois, et rien n’est supprimé.",
+      "callLooked": "J’ai regardé dans {{org}} : ce que l’appel a pu y laisser peut y rester",
+      "callSettle": "Régler sur ma parole",
+      "callWordLine": "La ligne de commande prend la même parole :",
       "callSettled": "{{call}} est réglé : le balayage n’en a plus rien trouvé dans sa plage horaire, et plus aucun chargement dans {{org}} n’est refusé pour lui.",
+      "callSettledAtWord": "{{call}} est réglé : rien n’a été supprimé, et plus aucun chargement dans {{org}} n’est refusé pour lui.",
+      "callJobEnded": "{{call}} est terminé dans {{org}}. Les enregistrements {{object}} qu’il a créés ({{records}}) comptent maintenant parmi ceux de ce chargement : supprimez-les avec le reste.",
       "callStillNamed": "{{call}} reste signalé, et tout chargement des mêmes données dans {{org}} reste refusé à cause de lui. La ligne ci-dessous dit pourquoi, et ce qui le règle.",
-      "callRecordsUnread": "Les enregistrements du chargement n’ont pas pu être lus dans le sas, or c’est à eux que l’horloge de l’org est comparée : {{said}}"
+      "callRecordsUnread": "Les enregistrements du chargement n’ont pas pu être lus dans le sas, or c’est à eux que l’horloge de l’org est comparée : {{said}}",
+      "callJobRunning": "{{org}} n’a pas terminé le job : ce qu’il crée n’est pas encore connu en entier. Une fois le job terminé, le retrait du chargement le relit et supprime ce qu’il a écrit.",
+      "callJobEarly": "{{org}} n’a pas pu être interrogée sur ce job : {{said}}. Il est peut-être encore en cours : réglez-le à partir du {{at}}, une fois qu’il a eu le temps de finir.",
+      "callJobUntold": "{{org}} n’a pu être interrogée ni sur ce job : {{said}}, ni sur son horloge : rien ne dit si le job a eu le temps de finir. Réessayez quand {{org}} répond."
     },
     "reloadRefused": {
       "title": "Rechargement refusé : rien n'a été écrit dans {{org}}",
@@ -10051,6 +10066,10 @@
         "explanation": "Les enregistrements créés par ce chargement avaient déjà été supprimés, et rien de plus ne l'a été.",
         "action": "La carte montre maintenant le chargement tel que le sas le garde."
       },
+      "callSettled": {
+        "explanation": "Ce chargement ne tient plus cet appel ouvert : il n’y a plus rien à régler.",
+        "action": "La carte montre maintenant le chargement tel que le sas le garde."
+      },
       "nothingToRemove": {
         "explanation": "Ce chargement n'a créé aucun enregistrement à supprimer, et rien n'a été supprimé.",
         "action": "La carte montre maintenant le chargement tel que le sas le garde."
@@ -10114,7 +10133,9 @@
       "removal": {
         "title": "Dernier rejeu",
         "titleEarlier": "Rejeu antérieur",
+        "titleForItsCall": "Ce que l'appel d'un rejeu a laissé",
         "replayedInto": "Rejoué dans {{org}} le {{date}}",
+        "stoppedInto": "Arrêté pendant qu'il rejouait dans {{org}}, avant d'avoir nommé un enregistrement créé. Son dernier appel est parti le {{date}}.",
         "earlierNote": "Un rejeu avant le dernier : les rejeux suivants ont laissé ses enregistrements dans {{org}}.",
         "remove": "Supprimer les enregistrements de ce rejeu",
         "removeLeft": "Supprimer ce qui reste des enregistrements de ce rejeu",
@@ -10159,6 +10180,7 @@
         "loadRemoved": "Les enregistrements créés par le dernier rejeu ont été supprimés : il n'y a rien à vérifier. Rejouez, puis vérifiez.",
         "loadRemovedPart": "Une partie des enregistrements créés par le dernier rejeu a été supprimée, et il en reste {{left}} dans l'org : une vérification compterait les autres comme manquants. Supprimez ce qui reste, puis vérifiez.",
         "alreadyRemoved": "Les enregistrements créés par ce rejeu avaient déjà été supprimés, et rien de plus ne l'a été. Le rejeu est maintenant affiché tel que cette machine le garde.",
+        "callSettled": "Ce rejeu ne tient plus cet appel ouvert : il n'y a plus rien à régler. Le rejeu est maintenant affiché tel que cette machine le garde.",
         "nothingToRemove": "Ce rejeu n'a créé aucun enregistrement à supprimer, et rien n'a été supprimé. Le rejeu est maintenant affiché tel que cette machine le garde.",
         "cancelled": "Vous avez arrêté le rejeu avant qu'il n'écrive quoi que ce soit, et rien n'a été écrit.",
         "cancelledUnanswered": "Vous avez arrêté le rejeu. Aucun enregistrement créé n'est connu, mais l'org peut détenir ceux d'un appel dont la réponse n'est jamais revenue : {{calls}}. Le prochain rejeu de ce point de contrôle dans cette org est refusé tant que cet appel n'est pas réglé, et dit comment faire.",
@@ -13015,7 +13037,7 @@
     },
     "frozenEarlierLoadOpen": {
       "explanation": "Le chargement a été refusé avant d'écrire quoi que ce soit : un chargement précédent de ce sas dans cette org s'est arrêté pendant un appel que rien n'a réglé, dont l'org peut contenir les enregistrements sans qu'aucun fichier les nomme, et ce chargement les écrirait une seconde fois.",
-      "action": "Ouvrez la carte de suppression de ce chargement (« Supprimer les enregistrements du dernier chargement » ou « Supprimer les enregistrements d’un chargement antérieur ») et supprimez-les avec « Balayer d’abord » coché : le balayage règle l’appel dès qu’il n’en reste rien dans sa plage horaire. Puis relancez le chargement."
+      "action": "La carte de ce chargement, sur cette page, nomme l’appel et ce qui le règle : « Balayer d’abord » dans son retrait, qui supprime ce que l’appel a écrit, ou votre parole quand aucun balayage ne peut le dire. Chargez ensuite de nouveau."
     },
     "checkpointRefused": {
       "explanation": "L'exécution a été refusée avant d'écrire quoi que ce soit : le point de contrôle qu'elle devait prendre d'abord des objets qu'elle écrit a été refusé.",

@@ -105,6 +105,7 @@ import type {
   SentAgainForALock,
 } from '@sandforge/shared';
 import {
+  DEFAULT_ROBUSTNESS_CONFIG,
   checksNotMade,
   orgDisplayName,
   orgTypeOf,
@@ -197,6 +198,7 @@ import {
   type PreviewEnd,
 } from './frozenPreviewEnd.js';
 import { acceptLoadJobs, loadJobLines, type LoadJobWords } from './frozenJobs.js';
+import { LOADED_AT, leavesACallAlone, loadedAtArgOf, loadPicked } from './frozenLoadAsked.js';
 import { ACCEPT_UNREAD_JOB, jobsJson } from './jobLines.js';
 import { orgClockNow } from './unreadJobs.js';
 import { jsforceBulk } from '../src/core/engine/jsforceBulk.js';
@@ -257,11 +259,8 @@ import {
   type FrozenReplayStores,
 } from '../src/bridge/handlers/FrozenDatasetHandler.js';
 import type { ReplayFolder } from '../src/modules/checkpoint/replay/replayStore.js';
-import {
-  loadCreatedRecords,
-  loadRecordsInfo,
-  loadToRemove,
-} from '../src/modules/frozendataset/loadRecords.js';
+import { loadCreatedRecords } from '../src/modules/frozendataset/loadRecords.js';
+import { loadsShown } from '../src/modules/frozendataset/loadsOfStatus.js';
 import { FROZEN_EARLIER_LOAD_OPEN } from '../src/modules/frozendataset/earlierLoadOpen.js';
 import { BackgroundOperationRegistry } from '../src/core/engine/BackgroundOperationRegistry.js';
 import { lockedRowsLine } from '../src/core/engine/lockedRows.js';
@@ -561,15 +560,20 @@ ${checkpointFirstHelp({
                          while the load went on. Never within ten minutes of the
                          call, which the org may still be running: its line, and
                          "retryAt" under --json, say when to ask again, exit 3
+  --loaded-at <date>     with remove: the load it is of, by the date its lines
+                         name it by; without it, the one a removal is of next. For
+                         a load killed during its very first call, or whose records
+                         all went, beside one whose records are still in the target:
+                         --sweep-list and --sweep then look for what its call wrote,
+                         and the other load's records stay. Any other load is
+                         refused (LOAD_CHANGED, exit 1): the newest goes first
   --accept-unread-call <Object>@<date>
                          with remove: settle at your word, deleting nothing, the
                          call a load of the sas was killed during, or one that broke
-                         once it was out, named as its line names it, when nothing of
-                         that load is left in the target or its recycle bin to set the
-                         call in its window by — all deleted, or killed before it
-                         named a record —, or when that window holds what the call
-                         or a person made, which --sweep-list names: look first, what
-                         stays is in no file. Refused (UNREAD_CALL_READABLE, exit 1)
+                         once it was out, named as its line names it, when nothing
+                         dates the call's window, or when that window holds what the
+                         call or a person made, which --sweep-list names: look first,
+                         what stays is in no file. Refused (UNREAD_CALL_READABLE, exit 1)
                          for what a sweep deletes, or to a user without View All
                          Data; and within
                          ten minutes of the call (CALL_UNDERWAY, exit 1, "retryAt" the
@@ -781,6 +785,11 @@ interface CliArgs extends StagingArgs {
    */
   acceptUnreadCalls?: string[];
   /**
+   * With remove: the load it is of, by its date (`--loaded-at`); the one a
+   * removal takes next when absent.
+   */
+  loadedAt?: string;
+  /**
    * With remove: the Bulk API jobs of the loads of the sas the org can no
    * longer be asked about, settled at the person's word
    * (`--accept-unread-job <id>`). Absent unless given.
@@ -835,6 +844,7 @@ const FLAGS: CommandFlags = {
     '--dataset',
     '--max-total',
     '--gone-first',
+    LOADED_AT,
     ACCEPT_UNREAD_CALL,
     ACCEPT_UNREAD_JOB,
     ...CHECKPOINT_FIRST_FLAGS.values,
@@ -1031,6 +1041,12 @@ export function parseArgs(argv: string[]): CliArgs {
     process.stderr.write(`${flag} goes with remove. Run with --help.\n`);
     process.exit(2);
   }
+  const named = loadedAtArgOf(args);
+  if ('refusal' in named || (named.loadedAt !== undefined && step !== 'remove')) {
+    const why = 'refusal' in named ? named.refusal : `${LOADED_AT} goes with remove.`;
+    process.stderr.write(`${why} Run with --help.\n`);
+    process.exit(2);
+  }
   const classes = sweepClassArgsOf(args);
   if ('refusal' in classes) {
     process.stderr.write(`${classes.refusal} Run with --help.\n`);
@@ -1075,6 +1091,7 @@ export function parseArgs(argv: string[]): CliArgs {
     sweepList: args.includes('--sweep-list'),
     ...classes,
     preview: args.includes('--preview'),
+    ...named,
     ...acceptedCalls,
     ...(maxTotal !== undefined ? { maxTotal } : {}),
     ...(goneFirst !== undefined ? { goneFirst } : {}),
@@ -1244,6 +1261,10 @@ interface LoadRecords {
   removed?: { removedAt: string };
   /** A load before the last one, whose records the loads after it left in the org. */
   earlier?: boolean;
+  /** The call it stopped during that nothing settled, if any. */
+  inFlightCall?: { objectApiName: string; rows: number; at: string; datable: boolean };
+  /** Set of a load a call alone is left of, beside the one a removal takes next. */
+  forItsCall?: true;
   /** Records the load created that no removal takes, the platform deleting none of them. */
   keptByThePlatform?: Array<{ objectApiName: string; count: number }>;
 }
@@ -1413,11 +1434,15 @@ export function removalPlanLines(
   words: FrozenWords = DATASET_WORDS,
 ): string[] {
   const total = recordsToTake(records);
-  const which = records.earlier
-    ? `a ${words.run} before the last one, whose records the ${words.run}s after it left in place,`
-    : `the last ${words.run}`;
+  const which = records.forItsCall
+    ? `a ${words.run} of which a call alone is left`
+    : records.earlier
+      ? `a ${words.run} before the last one, whose records the ${words.run}s after it left in place,`
+      : `the last ${words.run}`;
   let takes = `a removal deletes the ${total} record(s) it created, children first:`;
-  if (records.removed && total === 0) {
+  if (leavesACallAlone(records)) {
+    takes = 'it stopped before it named a record it created, and has none of its own to delete';
+  } else if (records.removed && total === 0) {
     takes = `its records were deleted on ${records.removed.removedAt}, and none is left to delete`;
   } else if (total === 0 && (records.keptByThePlatform?.length ?? 0) > 0) {
     takes = 'it created nothing a removal deletes';
@@ -3858,25 +3883,35 @@ export async function runFrozen(
   }
 
   /**
-   * The load into the target a removal would take, as the page reads it;
-   * undefined with none. Of a replay, read from the mapping of the
-   * checkpoint's replays into the org, which its folder keeps by the
-   * Organization Id the command line registers the org under.
+   * The loads into the target a removal may be asked of, as the page reads
+   * them: the one it takes next, then one a call alone is left of. Of a
+   * replay, read from the mapping of the checkpoint's replays into the org,
+   * which its folder keeps by the Organization Id the command line registers
+   * the org under.
    */
-  async function targetRecords(): Promise<LoadRecords | undefined> {
+  async function loadsOffered(): Promise<LoadRecords[]> {
     if (replay) {
-      if (targetOrgId === undefined) return undefined;
-      const load = loadToRemove(
-        await replay.stores.replays.mappingStoreOf(replay.folder, targetOrgId).recordedLoads(),
-      );
-      return load ? { ...loadRecordsInfo(load), orgId: targetOrgId } : undefined;
+      if (targetOrgId === undefined) return [];
+      const orgId = targetOrgId;
+      const loads = await replay.stores.replays
+        .mappingStoreOf(replay.folder, orgId)
+        .loadsToTakeBack();
+      return loadsShown(loads, DEFAULT_ROBUSTNESS_CONFIG.bulk.threshold).map((load) => ({
+        ...load,
+        orgId,
+      }));
     }
     quiet = true;
     await send('frozen:status', {});
     quiet = false;
     const status = posted.filter((m) => m.type === 'frozen:status:response').at(-1)?.payload
       ?.status as { loadRecords?: LoadRecords[] } | undefined;
-    return status?.loadRecords?.find((load) => load.orgId === targetOrgId);
+    return (status?.loadRecords ?? []).filter((load) => load.orgId === targetOrgId);
+  }
+
+  /** The load into the target a removal takes next; undefined with none. */
+  async function targetRecords(): Promise<LoadRecords | undefined> {
+    return (await loadsOffered()).find((load) => !load.forItsCall);
   }
 
   /**
@@ -4253,9 +4288,9 @@ export async function runFrozen(
     // A read that failed, or a load the sas no longer records, is no "none":
     // the call settles on none, its window's clock unchecked.
     if (loadedAt === undefined) return { unread: 'the call names no load' };
-    let loads: Awaited<ReturnType<SasReferenceIdMappingStore['recordedLoads']>>;
+    let loads: Awaited<ReturnType<SasReferenceIdMappingStore['loadsToTakeBack']>>;
     try {
-      loads = await storeOfTarget(orgId).recordedLoads();
+      loads = await storeOfTarget(orgId).loadsToTakeBack();
     } catch (err: unknown) {
       return { unread: err instanceof Error ? err.message : String(err) };
     }
@@ -4335,7 +4370,10 @@ export async function runFrozen(
       target: args.target ?? 'the target',
       removalLine: removalLine(),
       badLine,
-      look: async ({ loadedAt }) => (loadedAt === undefined ? undefined : sweepListingOf(loadedAt)),
+      look: async ({ loadedAt, asLoad }) => {
+        const of = loadedAt ?? asLoad;
+        return of === undefined ? undefined : sweepListingOf(of);
+      },
     });
     if (result.refused) return refuse(result.refused);
     for (const line of result.lines) log(line);
@@ -4823,11 +4861,26 @@ export async function runFrozen(
         }
         // What the page reads before it offers the removal, read the same way:
         // the loads into the target, which a load into another org leaves named.
-        const records = await targetRecords();
-        if (!records) {
+        const picked = loadPicked(await loadsOffered(), args.loadedAt, args.target ?? '');
+        if ('refused' in picked) {
+          stepRefused = picked.refused;
+          removalRefusals.push(stepRefused);
+          log(refusedLine(stepRefused));
+          failed = true;
+          return 'ended';
+        }
+        const records = picked.load;
+        // Killed as its first call went, a load has no record of its own: only
+        // its sweep takes anything, what that call wrote.
+        const callAlone = records !== undefined && leavesACallAlone(records);
+        const swept = records?.inFlightCall?.datable === true;
+        if (!records || (callAlone && !(swept && (args.sweep || args.sweepList)))) {
           // Nothing to do is no failure.
           log(
-            `No ${words.run} into ${args.target} is recorded ${words.recordedIn}: nothing to delete.`,
+            callAlone && swept
+              ? `The ${words.run} into ${args.target} stopped before it named a record it created: ` +
+                  'nothing to delete without its sweep.'
+              : `No ${words.run} into ${args.target} is recorded ${words.recordedIn}: nothing to delete.`,
           );
           await sayLoadCalls(undefined);
           leavesItsCallsOpen();
@@ -4905,7 +4958,7 @@ export async function runFrozen(
           log(
             `${recordsToTake(records) > 0 ? 'before them, a sweep deletes' : 'a sweep alone deletes'} ` +
               `what the target's automation made for the ${words.run}, as the ${words.run}'s user, tied to its ` +
-              `records — run ${sweepOptionWords('--sweep-list')} to see what`,
+              `records${records.inFlightCall ? ', and what its call wrote, known by the values it sent' : ''} — run ${sweepOptionWords('--sweep-list')} to see what`,
           );
         }
         // The call the load stopped during, said before anything is deleted:

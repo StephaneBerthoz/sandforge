@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   frozenLoadPayloadSchema,
+  frozenRemoveAcceptCallPayloadSchema,
   frozenRemovePayloadSchema,
   frozenRemovePreviewPayloadSchema,
   frozenVerifyReplayPayloadSchema,
@@ -104,5 +105,20 @@ describe('the requests of a replay', () => {
         replay: { ...REPLAY, choices: CHOICES },
       }).success,
     ).toBe(false);
+  });
+
+  it('takes the word on a call of a load, the call named by its object and its date', () => {
+    const word = {
+      targetOrgId: 'org-target',
+      loadedAt: '2026-11-14T10:00:00.000Z',
+      objectApiName: 'Contact',
+      at: '2026-11-14T10:00:00.000Z',
+    };
+    const accepts = (over: Record<string, unknown>): boolean =>
+      frozenRemoveAcceptCallPayloadSchema.safeParse({ ...word, ...over }).success;
+    expect(accepts({})).toBe(true);
+    expect(accepts({ replay: REPLAY })).toBe(true);
+    expect(accepts({ objectApiName: "Contact' OR Name != '" })).toBe(false);
+    expect(accepts({ at: '' })).toBe(false);
   });
 });

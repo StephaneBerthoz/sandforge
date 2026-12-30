@@ -104,6 +104,7 @@ import {
   type FrozenWords,
 } from './sandforge-frozen.js';
 import { ACCEPT_STAGING, stagingArgsOf, type StagingArgs } from './stagingGate.js';
+import { LOADED_AT, loadedAtArgOf } from './frozenLoadAsked.js';
 import { ACCEPT_FLAGS, acceptedArgsOf } from './unreadCalls.js';
 
 // ─── The line ────────────────────────────────────────────────────────────────
@@ -148,6 +149,7 @@ const REMOVAL_ALONE = [
   '--sweep-list',
   ...SWEEP_CLASS_FLAGS,
   '--include-changed',
+  LOADED_AT,
   ...ACCEPT_FLAGS,
 ] as const;
 
@@ -197,6 +199,8 @@ export interface ReplayAsked extends StagingArgs {
   sweepLate?: true;
   /** With the sweep: take too what it lists as tied to nothing of the replay (`--sweep-untied`). */
   sweepUntied?: true;
+  /** With `--remove`: the replay it is of, by its date; the one a removal takes next when absent. */
+  loadedAt?: string;
   /** With `--remove`: the calls, and the Bulk API jobs, of the replays settled at your word. */
   acceptUnreadCalls?: string[];
   acceptUnreadJobs?: string[];
@@ -308,6 +312,8 @@ export function parseReplay(
   }
   const classes = sweepClassArgsOf(args);
   if ('refusal' in classes) refuse(`${classes.refusal} Nothing was run.`);
+  const named = loadedAtArgOf(args);
+  if ('refusal' in named) refuse(`${named.refusal} Nothing was run.`);
   if (action === 'verify') {
     const muting = flagsGiven(['--mute-automation', '--accept-automation', ACCEPT_STAGING]);
     if (muting.length > 0) {
@@ -443,6 +449,7 @@ export function parseReplay(
     sweep: has('--sweep'),
     sweepList: has('--sweep-list'),
     ...classes,
+    ...named,
     ...acceptedArgsOf(args),
     ...stagingArgsOf(args),
     includeChanged: has('--include-changed'),
@@ -1230,6 +1237,7 @@ function frozenArgsOf(asked: ReplayAsked, json: boolean): FrozenCliArgs {
     sweepList: asked.sweepList,
     ...(asked.sweepLate ? { sweepLate: true } : {}),
     ...(asked.sweepUntied ? { sweepUntied: true } : {}),
+    ...(asked.loadedAt !== undefined ? { loadedAt: asked.loadedAt } : {}),
     ...(asked.acceptUnreadCalls ? { acceptUnreadCalls: asked.acceptUnreadCalls } : {}),
     ...(asked.acceptUnreadJobs ? { acceptUnreadJobs: asked.acceptUnreadJobs } : {}),
     ...(asked.acceptStaging ? { acceptStaging: true } : {}),

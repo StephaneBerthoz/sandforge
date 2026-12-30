@@ -65,9 +65,9 @@ function callsOf(
   const inOrder = answeredInOrder(onAnswered);
   return {
     ...inOrder,
-    sending: (objectName, operation, rows) => {
-      inOrder.sending(objectName, operation, rows);
-      return onSending?.(rows);
+    sending: (objectName, operation, rows, ids, again, sent) => {
+      inOrder.sending(objectName, operation, rows, ids, again, sent);
+      return onSending?.(rows, sent);
     },
     ...(onUnanswered
       ? {

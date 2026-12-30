@@ -86,6 +86,7 @@ import {
   runKey,
   type EarlierRemovals,
 } from '../forge/cloneRunRemovals.js';
+import { callDatable } from '../frozendataset/loadCallSettle.js';
 import {
   mappedOrgIds,
   SasReferenceIdMappingStore,
@@ -987,16 +988,19 @@ function loadTakeBack(sasDir: string, alias: string): Pick<InventoryTakeBack, 'c
  * What the calls of a load no answer came for leave on its row: the first
  * that went by REST — the next one named once it is settled, as of a Seed or a
  * Sync run —, and each Bulk API job by its id, which its removal reads back.
+ *
+ * @param alone - Whether none of the load's records is left: its calls are all it leaves.
  */
 function loadCallsOnRow(
   stopped: readonly StoppedCall[],
+  alone: boolean,
 ): Pick<InventoryRow, 'inFlightCall' | 'jobsUnanswered'> {
   const call = stopped.find((each) => each.call.job === undefined);
   const jobs = stopped.flatMap(({ call: { job, objectApiName, rows, at } }) =>
     job !== undefined ? [{ job, objectApiName, rows, at }] : [],
   );
   return {
-    ...(call ? { inFlightCall: loadCallOnRow(call) } : {}),
+    ...(call ? { inFlightCall: loadCallOnRow(call, alone) } : {}),
     ...(jobs.length > 0 ? { jobsUnanswered: jobs } : {}),
   };
 }
@@ -1006,14 +1010,20 @@ function loadCallsOnRow(
  * name of the journal that names it. The name's start is left out, the
  * target's Organization Id in it.
  */
-function loadCallOnRow({ call, journal }: StoppedCall): NonNullable<InventoryRow['inFlightCall']> {
+function loadCallOnRow(
+  stopped: StoppedCall,
+  alone: boolean,
+): NonNullable<InventoryRow['inFlightCall']> {
+  const { call, journal } = stopped;
   const at = journal?.lastIndexOf('.load-') ?? -1;
+  const loadedAt = alone && callDatable(stopped) ? (stopped.loadedAt ?? stopped.asLoad) : undefined;
   return {
     objectApiName: call.objectApiName,
     rows: call.rows,
     at: call.at,
     ...(call.broke ? { broke: true as const } : {}),
     ...(journal !== undefined && at >= 0 ? { journal: journal.slice(at + 1) } : {}),
+    ...(loadedAt !== undefined ? { loadedAt } : {}),
   };
 }
 
@@ -1083,7 +1093,7 @@ async function frozenRows(
           endedAt: load.endedAt,
           state,
           objects,
-          ...loadCallsOnRow(calls),
+          ...loadCallsOnRow(calls, objects.length === 0),
           takeBack: takeBack(state),
           ids,
           until: load.writtenBetween
@@ -1095,10 +1105,10 @@ async function frozenRows(
       // no load a removal or a reload reads, its journal naming the call
       // alone. Left out, `audit --left` said nothing was left in the org, the
       // call's records there. Listed by the call, on the model of a load's,
-      // as stopped as it wrote, with no end and no record: nothing of the load
-      // dates the call's window, as of a load whose records all went, which is
-      // how `audit --left` tells both from a load whose sweep looks through it
-      // (`undatedLoadCall.ts`). Its removal's preview names the call too. A
+      // as stopped as it wrote, with no end and no record: its call is all it
+      // leaves, as of a load whose records all went, which is how `audit
+      // --left` tells both from a load whose sweep looks through it
+      // (`loadCallAlone.ts`). Its removal's preview names the call too. A
       // load whose first calls broke may hold several: one row, its load's.
       const unnamed = stoppedCalls.filter((stopped) => stopped.loadedAt === undefined);
       for (const stopped of unnamed) {
@@ -1112,7 +1122,7 @@ async function frozenRows(
           startedAt: stopped.startedAt,
           state,
           objects: [],
-          ...(state === 'unfinished' ? loadCallsOnRow(calls) : {}),
+          ...(state === 'unfinished' ? loadCallsOnRow(calls, true) : {}),
           takeBack: takeBack(state),
           ids: new Map(),
           until: { at: stopped.call.at, clock: 'machine' },
@@ -1264,14 +1274,21 @@ function replayRow(
     ...(inFlightCall ? { inFlightCall } : {}),
     ...(jobsUnanswered.length > 0 ? { jobsUnanswered } : {}),
     ...(store !== undefined ? { replayStore: store } : {}),
-    // A replay of which nothing named is left has only its call to look for,
-    // by hand, then to settle: its removal would say there is nothing to take
-    // back. A Bulk API job, that removal reads back.
+    // A replay of which nothing named is left has only its call to look for:
+    // by its removal's sweep, the replay named by its date, when something
+    // dates that call; by hand, then to settle, otherwise. Asked neither way,
+    // its removal says there is nothing to take back. A Bulk API job, that
+    // removal reads back.
     ...(state !== 'beforeRefresh' && objects.length === 0 && inFlightCall
       ? {
           settle: {
             tool: 'checkpoint' as const,
-            words: [...removal, ACCEPT_UNREAD_CALL, callWord(inFlightCall)],
+            words: [
+              ...removal,
+              ...(inFlightCall.loadedAt !== undefined
+                ? ['--loaded-at', inFlightCall.loadedAt, '--sweep-list']
+                : [ACCEPT_UNREAD_CALL, callWord(inFlightCall)]),
+            ],
           },
         }
       : {}),

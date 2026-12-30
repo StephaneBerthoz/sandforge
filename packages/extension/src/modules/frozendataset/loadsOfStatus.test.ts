@@ -108,10 +108,40 @@ describe('loadsOfStatus', () => {
       {
         orgId: 'org-first-call',
         startedAt: KILLED,
+        loadedAt: CONTACTS_SENT.at,
         call: { objectApiName: 'Contact', rows: 150 },
       },
     ]);
-    expect(loadRecords.map((load) => load.orgId)).toEqual(['org-between']);
+    // The card of the second is what takes its call back: nothing said how.
+    expect(loadRecords.map((load) => [load.orgId, load.loadedAt, load.created.length])).toEqual([
+      ['org-between', ACCOUNT_CREATED.at, 1],
+      ['org-first-call', CONTACTS_SENT.at, 0],
+    ]);
+  });
+
+  it('shows, beside the load a removal takes next, the one a call is all that is left of', async () => {
+    const dir = makeSas();
+    await loaded(dir, 'org-cut');
+    killed(dir, 'org-cut', [
+      { clock: { at: KILLED, ahead: 0 } },
+      { ...CONTACTS_SENT, object: 'Case' },
+    ]);
+
+    const { loadRecords } = await loadsOfStatus(dir, guard, 200);
+
+    expect(loadRecords).toEqual([
+      expect.objectContaining({
+        loadedAt: FIRST_ENDED,
+        created: [{ objectApiName: 'Account', count: 1 }],
+      }),
+      expect.objectContaining({
+        loadedAt: CONTACTS_SENT.at,
+        created: [],
+        forItsCall: true,
+        inFlightCall: { objectApiName: 'Case', rows: 150, at: CONTACTS_SENT.at, datable: true },
+      }),
+    ]);
+    expect(loadRecords[0]).not.toHaveProperty('forItsCall');
   });
 
   it('says its own journal stopped the load, when what is told of the runs says so', async () => {

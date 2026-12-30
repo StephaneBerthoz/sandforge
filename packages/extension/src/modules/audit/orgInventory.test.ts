@@ -1212,6 +1212,7 @@ describe('readOrgInventory: the replays of a checkpoint', () => {
         // The one file that names it: the replays into other orgs have theirs beside it.
         journal: `load-${Date.parse('2026-12-03T10:00:00.000Z')}.ndjson`,
       },
+      // Its journal kept no clock: nothing dates the call, which the word settles.
       settle: {
         tool: 'checkpoint',
         words: [
@@ -1239,6 +1240,33 @@ describe('readOrgInventory: the replays of a checkpoint', () => {
       ),
     ).resolves.toBe(true);
     expect((await read()).rows).toEqual([]);
+  });
+
+  it('names, of a replay whose journal kept the target’s clock, the sweep that lists what its first call wrote', async () => {
+    const folder = replayed(journal, OTHER, CHECKPOINT, ORG, {});
+    rmSync(join(folder, `referenceid-mapping.${organizationKey(ORG)}.json`));
+    // The date the replay goes by: that of its last call.
+    const loadedAt = '2026-12-03T10:01:00.000Z';
+    killedLoadJournal(folder, ORG, '2026-12-03T10:00:00.000Z', [
+      { clock: { at: '2026-12-03T10:00:59.000Z', ahead: 0 } },
+      { at: loadedAt, object: 'Contact', sending: 150 },
+    ]);
+
+    const { rows } = await read();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.inFlightCall).toMatchObject({ objectApiName: 'Contact', loadedAt });
+    expect(rows[0]?.settle?.words).toEqual([
+      'replay',
+      '--checkpoint',
+      CHECKPOINT,
+      '--target',
+      'TGT',
+      '--remove',
+      '--loaded-at',
+      loadedAt,
+      '--sweep-list',
+    ]);
   });
 
   it('offers the removal of a replay that left a Bulk API job alone, which it reads back', async () => {

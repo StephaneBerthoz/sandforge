@@ -138,6 +138,41 @@ describe('settleLoadCall', () => {
     expect(store.settleCall).not.toHaveBeenCalled();
   });
 
+  it('settles the call by the dates kept of the load’s records, or by the clock its journal read, once none is left', async () => {
+    // Only a line of the command line settled it, and every load of the same
+    // data stayed refused until then.
+    const window = { first: '2026-10-01T10:00:01.000Z', last: '2026-10-01T10:00:01.000Z' };
+    const kept = settling({ created: [], stopped: { ...STOPPED, datedBy: { window } } });
+    await expect(kept.settled).resolves.toMatchObject({ settled: true });
+    expect(kept.store.settleCall).toHaveBeenCalledWith(CALL, CALL.at, 'sweep', expect.any(String));
+
+    const first = { ...STOPPED };
+    delete first.loadedAt;
+    delete first.namesRecords;
+    const clock = [{ at: STOPPED.startedAt!, ahead: 0 }];
+    const alone = settling({
+      created: [],
+      stopped: { ...first, asLoad: CALL.at, datedBy: { clock } },
+    });
+    await expect(alone.settled).resolves.toMatchObject({ settled: true });
+    expect(alone.store.settleCall).toHaveBeenCalledWith(
+      CALL,
+      undefined,
+      'sweep',
+      expect.any(String),
+    );
+  });
+
+  it('settles nothing by dates kept that the org’s clock no longer agrees with', async () => {
+    const window = { first: '2026-10-01T11:00:01.000Z', last: '2026-10-01T11:00:01.000Z' };
+    const { store, settled } = settling({
+      created: [],
+      stopped: { ...STOPPED, datedBy: { window } },
+    });
+    await expect(settled).resolves.toMatchObject({ settled: false, why: { code: 'clockApart' } });
+    expect(store.settleCall).not.toHaveBeenCalled();
+  });
+
   it('says a call the org may still be running before that nothing dates it or that it may be a job, and when to ask again', async () => {
     // Read a minute after the call went: nothing is to be found of it yet, and
     // the word both would send to is refused until its ten minutes are over.

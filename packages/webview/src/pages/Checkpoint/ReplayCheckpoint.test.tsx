@@ -1046,6 +1046,45 @@ describe('ReplayCheckpoint', () => {
     });
   });
 
+  it('shows beside it the replay a call alone is left of, whose word names the checkpoint', () => {
+    const at = '2026-10-23T10:00:00.000Z';
+    const records = { orgId: 'org-dev', linked: 0, recorded: true };
+    renderReplay(
+      refreshedEntry(sandboxCheckpoint(200), {
+        replays: [
+          {
+            target: { organizationId: '00D000000000044EAA', name: 'DEV-SB', orgId: 'org-dev' },
+            inPlace: 1,
+            records: {
+              ...records,
+              loadedAt: '2026-10-22T10:00:00.000Z',
+              created: [{ objectApiName: 'Account', count: 1 }],
+            },
+            callRecords: {
+              ...records,
+              loadedAt: at,
+              created: [],
+              forItsCall: true,
+              inFlightCall: { objectApiName: 'Contact', rows: 150, at, datable: false },
+            },
+          },
+        ],
+      }),
+    );
+    expect(screen.getAllByTestId('frozen-removal')).toHaveLength(2);
+
+    fireEvent.click(screen.getByTestId('frozen-removal-call-looked'));
+    fireEvent.click(screen.getByTestId('frozen-removal-call-settle'));
+
+    expect(host.current?.lastPayload('frozen:remove:accept-call')).toEqual({
+      targetOrgId: 'org-dev',
+      loadedAt: at,
+      objectApiName: 'Contact',
+      at,
+      replay: { organizationId: SOURCE, checkpointId: ID },
+    });
+  });
+
   it('verifies the last replay into the org picked, against its own contract', () => {
     renderReplay(
       refreshedEntry(sandboxCheckpoint(200), {

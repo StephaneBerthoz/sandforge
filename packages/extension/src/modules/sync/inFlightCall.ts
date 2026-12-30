@@ -61,7 +61,7 @@ import { unseenIn, type ReadAsConnection } from '../../core/metadata/readAs.js';
 import type { UnansweredRows } from '../forge/handWorkOfCalls.js';
 import { SWEEP_TRAIL_MS, USER_UNTOLD_REFUSAL, type SweepInput } from '../forge/ForgeRunSweep.js';
 import { createdRead, type RunWrites } from '../seed/seedRunSweep.js';
-import { aheadAt } from './clockReadings.js';
+import { aheadAt, clockOff } from './clockReadings.js';
 import type {
   CallSettledBy,
   SyncRunCall,
@@ -701,8 +701,10 @@ export function callRunningFor(
   return callLeftMs(Date.parse(call.at) + ahead, Date.parse(listing.readAt ?? ''));
 }
 
-/** The leeway of the org's clock, from one read to the next: its dates are to the second. */
-const CLOCK_LEEWAY_MS = 2_000;
+/** The dates the org gave the records of a run a removal took back since, kept as it took them. */
+export interface DatedSince {
+  datedBy?: ForgeWrittenBetween;
+}
 
 /**
  * Why the org's clock cannot set the call in the window, or undefined when it
@@ -714,32 +716,32 @@ const CLOCK_LEEWAY_MS = 2_000;
  * from another machine, sets the call somewhere else in the window than where
  * the org dated what it wrote. A run that created nothing has no record to
  * check it by: the reading its file keeps sets its call, and one kept before
- * files did is set by the clock now.
+ * files did is set by the clock now. So does a run whose records went since,
+ * by the dates the org had given them, when they were kept ({@link DatedSince}).
  */
 async function clockApart(
-  run: Pick<SyncRunKept, 'created' | 'firstWrittenAt' | 'lastWrittenAt'>,
+  run: Pick<SyncRunKept, 'created' | 'firstWrittenAt' | 'lastWrittenAt'> & DatedSince,
   clock: Pick<OrgClock, 'recordsDated'>,
   ahead: number,
 ): Promise<CallStays | undefined> {
-  if (!run.created.some((object) => object.ids.length > 0)) return undefined;
-  const dated = await clock.recordsDated();
-  const first = Date.parse(run.firstWrittenAt ?? '');
-  const last = Date.parse(run.lastWrittenAt ?? '');
-  if (!dated || !Number.isFinite(first) || !Number.isFinite(last)) {
+  const names = run.created.some((object) => object.ids.length > 0);
+  if (!names && !run.datedBy) return undefined;
+  const dated = names ? await clock.recordsDated() : run.datedBy;
+  const off = dated
+    ? clockOff(ahead, dated, { first: run.firstWrittenAt, last: run.lastWrittenAt })
+    : undefined;
+  if (off === undefined) {
     return {
       why: { code: 'undated' },
       words: "the run's records could not be dated, to check the org's clock against the run's",
     };
   }
-  // As the run wrote, the org stood between these two of this machine's clock.
-  const atLeast = Date.parse(dated.last) - last - CLOCK_LEEWAY_MS;
-  const atMost = Date.parse(dated.first) - first + CLOCK_LEEWAY_MS;
-  if (ahead >= atLeast && ahead <= atMost) return undefined;
-  const off = Math.round(Math.min(Math.abs(ahead - atLeast), Math.abs(ahead - atMost)) / 1000);
+  if (off === 0) return undefined;
+  const seconds = Math.round(off / 1000);
   return {
-    why: { code: 'clockApart', seconds: off },
+    why: { code: 'clockApart', seconds },
     words:
-      `the org's clock stands ${off}s from where it stood as the run wrote, by how it dated the ` +
+      `the org's clock stands ${seconds}s from where it stood as the run wrote, by how it dated the ` +
       "run's records: the call cannot be placed in the window",
   };
 }
@@ -913,7 +915,8 @@ export async function settleCoveredCall(input: {
   run: Pick<
     SyncRunKept,
     'runId' | 'created' | 'firstWrittenAt' | 'lastWrittenAt' | 'runUserId' | 'jobs' | 'clock'
-  >;
+  > &
+    DatedSince;
   call: InFlightCall;
   listing: ForgeSweepListing | undefined;
   sweep?: ForgeSweepResult;

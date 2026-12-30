@@ -13,11 +13,12 @@
  * `inFlightCall`. Read from the sas by the command itself, as it dates a load
  * (`SasReferenceIdMappingStore`): the panel's handler is not asked.
  *
- * A load killed during the call that would have named its first record is no
- * load a removal or a reload reads: its journal names the call alone, which
- * is said apart, with where to look and the word that settles it. Never with
- * a file to delete: the journal is what refuses the next load, which would
- * write the call's rows a second time.
+ * A load killed during the call that would have named its first record names
+ * the call alone, which is said apart: with the line of its removal that lists
+ * what the call wrote and takes it, when the load kept what dates the call's
+ * window; else with where to look and the word that settles it. Never with a
+ * file to delete: the journal is what refuses the next load, which would write
+ * the call's rows a second time.
  */
 
 import type {
@@ -70,6 +71,7 @@ import {
   readAgainWords,
   type InFlightCall,
 } from './inFlightCall.js';
+import { ofLoad } from './frozenLoadAsked.js';
 import { commandOf, typedWord } from './invocation.js';
 import { ACCEPT_UNREAD_JOB } from './jobLines.js';
 import { sweepOptionWords } from './removal/sweepCli.js';
@@ -122,7 +124,9 @@ export async function loadCallsOf(
   } catch (err: unknown) {
     return { own: [], unnamed: [], unread: err instanceof Error ? err.message : String(err) };
   }
-  const own = calls.filter((stopped) => loadedAt !== undefined && stopped.loadedAt === loadedAt);
+  const isOwn = ({ loadedAt: of, asLoad }: StoppedCall): boolean =>
+    loadedAt !== undefined && (of ?? asLoad) === loadedAt;
+  const own = calls.filter(isOwn);
   const others = calls.filter(
     (stopped) => stopped.loadedAt !== undefined && stopped.loadedAt !== loadedAt,
   );
@@ -134,7 +138,7 @@ export async function loadCallsOf(
       ...(stopped.call.broke ? { broke: true as const } : {}),
       stopped,
     })),
-    unnamed: calls.filter((stopped) => stopped.loadedAt === undefined),
+    unnamed: calls.filter((stopped) => stopped.loadedAt === undefined && !isOwn(stopped)),
     ...(others.length > 0 ? { others } : {}),
   };
 }
@@ -232,6 +236,25 @@ export interface CallListing {
   ahead: number | undefined;
 }
 
+/** Whether something dates the window of a load's call: records it names, or what it kept of its dates. */
+function isDated({ namesRecords, datedBy }: StoppedCall): boolean {
+  return namesRecords === true || datedBy !== undefined;
+}
+
+/**
+ * The line of a removal that takes what a call wrote, of a load that leaves
+ * nothing else: its sweep, the load named by its date.
+ *
+ * @param removal - The removal, as its line names it.
+ */
+function sweepOfTheCall(removal: string, loadedAt: string): string {
+  return (
+    `${removal} ${ofLoad(loadedAt)} --sweep-list lists what the user of the load created in the ` +
+    "call's window, and the same line with --sweep in its place deletes what is the call's and " +
+    'settles the call once nothing of it is left there'
+  );
+}
+
 /** Whether a sweep's listing looked at `object`, spelled either way. */
 function looksAt(listing: ForgeSweepListing, object: string): boolean {
   const named = (names: readonly string[] | undefined): boolean =>
@@ -266,7 +289,7 @@ function removedLoadCallLine(
     `records no file names; a removal of it ran on ${removedAt}, and what it deleted of them is ` +
     `not recorded: ${sweepOptionWords('--sweep-list')} shows what is left of what the ${run}'s ` +
     'user created in its window' +
-    // Taken back whole, nothing of it dates that window: no listing reads it.
+    // Taken back whole, and nothing it kept dates that window: no listing reads it.
     (undated
       ? `; nothing of the ${run} is left to set the call in that window by now: ` +
         `${ACCEPT_UNREAD_CALL} ${callWord(call)} settles the call at your word, deleting nothing`
@@ -298,7 +321,8 @@ function coverLines(listed: CallListing, call: OwnCall, run: string, dated: bool
   if (!looksAt(listing, object)) {
     return [
       `  this listing does not cover the call of ${call.rows} ${object} row(s): the sweep did ` +
-        `not look at ${object}: what the call left there is to check by hand`,
+        `not look at ${object}, and what the call left there is not in it; the call's own ` +
+        'line, below, says what settles it',
     ];
   }
   const to = listing.window?.to;
@@ -307,13 +331,12 @@ function coverLines(listed: CallListing, call: OwnCall, run: string, dated: bool
   if (Number.isFinite(went) && went > Date.parse(to)) {
     return [
       `  the call went after this listing's window ended (${to}, the org's clock): nothing ` +
-        `the ${run}'s call created is in it, and what it left in ${object} is to check by hand`,
+        `the ${run}'s call created is in it; the call's own line, below, says what settles it`,
     ];
   }
   // Its last second, as the window is said: a second's leeway, as when the call is settled.
-  // Only of a window the load's records date, which reaches the call: a
-  // window kept once they went is not moved to it, and nothing sets the call
-  // in it, whatever the org's clock says now.
+  // Only of a window something dates to the call: one kept of a load whose
+  // clock no longer agrees is not moved to it, and stops short by itself.
   if (dated && Number.isFinite(went) && went + SWEEP_TRAIL_MS <= Date.parse(to) + 1_000) {
     return [
       `  this listing looked at ${object} up to ${to} (the org's clock), a minute past the call`,
@@ -368,7 +391,7 @@ export function loadCallLines(
     // Settled by this step: the line that settled it said it.
     if (own.settled || saysAJob(own.stopped)) continue;
     const { removedAt } = own.stopped;
-    const dated = own.stopped.namesRecords === true;
+    const dated = isDated(own.stopped);
     const again = askAgain(own.stopped.call);
     lines.push(
       removedAt === undefined
@@ -383,9 +406,9 @@ export function loadCallLines(
   }
   for (const stopped of calls.others ?? []) {
     if (saysAJob(stopped)) continue;
-    const { call, loadedAt, namesRecords } = stopped;
+    const { call, loadedAt = '', namesRecords, datedBy } = stopped;
     lines.push(
-      `  ${callOfLoadWords(call, `the load of ${loadedAt ?? ''}`)}: those ${target} took are in ` +
+      `  ${callOfLoadWords(call, `the load of ${loadedAt}`)}: those ${target} took are in ` +
         'no file, and stay; ' +
         (askAgain(call) ??
           (mayBeAJob(call)
@@ -393,14 +416,25 @@ export function loadCallLines(
             : namesRecords === true
               ? `a removal of that load names it, and its ${sweepOptionWords('--sweep-list')} or ` +
                 `${sweepOptionWords('--sweep')} settles it once nothing of it is left in its window`
-              : `nothing of that load is left to set the call in its window by: ` +
-                `${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, deleting nothing`)),
+              : datedBy !== undefined
+                ? sweepOfTheCall(removal, loadedAt)
+                : `nothing of that load is left to set the call in its window by: ` +
+                  `${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, deleting nothing`)),
     );
   }
   for (const stopped of calls.unnamed) {
     if (saysAJob(stopped)) continue;
-    const { call } = stopped;
+    const { call, asLoad, datedBy } = stopped;
     const again = askAgain(call);
+    const swept = asLoad !== undefined && datedBy !== undefined && !mayBeAJob(call);
+    if (swept) {
+      lines.push(
+        `  ${callOfLoadWords(call, `a ${run}`)}, before it named a record it created: those ` +
+          `${target} took are in no file, and stay`,
+        `    ${again ?? sweepOfTheCall(removal, asLoad)}`,
+      );
+      continue;
+    }
     lines.push(
       `  ${callOfLoadWords(call, `a ${run}`)}, before it named a record it created: those ` +
         `${target} took are named nowhere, and stay; no removal or sweep reads them`,
@@ -572,9 +606,9 @@ export function pastTheWindowWords(
  * what the load's user created in that window, then taking it, which settles
  * the call once nothing of it is left there — or, for a call past what a
  * sweep looks through, the load taken back whole and the word; of a load
- * taken back whole, or stopped before it named a record, which nothing is
- * left to set the call in its window by, the word that settles the call,
- * deleting nothing.
+ * taken back whole, or stopped before it named a record, the same sweep, the
+ * load named by its date, while what it kept of its dates sets the call in its
+ * window; else the word that settles the call, deleting nothing.
  *
  * @param line - The command's own removal; undefined for a replay, which
  *   names its removal by its option (`remove`).
@@ -586,7 +620,7 @@ export function earlierLoadWayOut(
   const removal = removalLineOf(line, remove);
   const target = line?.target ?? 'the target';
   return (open) => {
-    const { jobs, maybeJobs, dated, undated } = byWayOut(open);
+    const { jobs, maybeJobs, dated, alone, undated } = byWayOut(open);
     return [
       ...jobs.map((stopped) => namedJobWords(stopped, removal)),
       ...maybeJobs.map(({ call }) => jobWords(call, removal)),
@@ -598,6 +632,11 @@ export function earlierLoadWayOut(
               `${dated.map(({ call }) => pastTheWindowWords(call, removal)).join('; ')}`,
           ]
         : []),
+      ...alone.map(
+        ({ call, loadedAt, asLoad }) =>
+          `run ${sweepOfTheCall(removal, loadedAt ?? asLoad ?? '')}, or ${ACCEPT_UNREAD_CALL} ` +
+          `${callWord(call)} in place of both settles it at your word, deleting nothing`,
+      ),
       ...undated.map(
         ({ call }) =>
           `nothing of the load that sent the call of ${callWord(call)} is left in ` +
@@ -734,7 +773,10 @@ interface WindowLooked {
  * What the window of a call holds of it, looked through as `--sweep-list`
  * looks, nothing written: settled when that is nothing, `unchecked` when it is
  * the call's or a person's, which the word settles. Undefined where no list
- * was read, or none tells a Bulk API job's records.
+ * was read, or none tells a Bulk API job's records. Of a load that names no
+ * record any more, only what a sweep would delete, or what the user may not
+ * see, refuses the word: a look that did not go through leaves the word what
+ * it was before that load's dates were kept.
  */
 async function throughTheWindow(
   input: AcceptLoadInput,
@@ -756,12 +798,18 @@ async function throughTheWindow(
   });
   if (found.settled) return { found };
   if (found.why?.code === 'unread') return { found, refused: found.line.trim() };
+  const names = created.some(({ ids }) => ids.length > 0);
   if (found.unchecked === undefined) {
+    if (!names && found.why?.code !== 'left' && found.why?.code !== 'unseen') return { found };
     return {
       found,
-      refused: listingSettles(
-        found.why?.code === 'left' ? found.line.trim() : pastTheWindowWords(stopped.call, removal),
-      ),
+      refused: !names
+        ? `${found.line.trim()}; ${sweepOfTheCall(removal, stopped.loadedAt ?? stopped.asLoad ?? '')}`
+        : listingSettles(
+            found.why?.code === 'left'
+              ? found.line.trim()
+              : pastTheWindowWords(stopped.call, removal),
+          ),
     };
   }
   // What the call left was counted, by a user who may see some of it alone.
@@ -785,8 +833,9 @@ async function throughTheWindow(
  * or its recycle bin — taken back whole, its window was no longer dated, and
  * every sweep of it was refused —, or of a load stopped before it named a
  * record, which no removal and no sweep reads. Each marked `by: "accepted"`,
- * nothing deleted. While a record the load created is still there to date the
- * window, it is looked through first (`look`): the word settles the call for
+ * nothing deleted. While something dates the window — a record the load
+ * created still there, or what the load kept of its dates —, it is looked
+ * through first (`look`): the word settles the call for
  * what the call or a person made there, and is refused, nothing written
  * (`UNREAD_CALL_READABLE`), for what a sweep deletes, records tied to the
  * load; when that could not be read; or as a user without View All Data, who
@@ -858,7 +907,21 @@ export async function acceptLoadCalls(input: AcceptLoadInput): Promise<AcceptedL
         },
       };
     }
-    if (!created.some(({ ids }) => ids.length > 0)) continue;
+    if (!created.some(({ ids }) => ids.length > 0)) {
+      const window = stopped.datedBy ? await throughTheWindow(input, stopped, created) : undefined;
+      if (window?.refused === undefined) {
+        if (window) looked.set(stopped, window.found);
+        continue;
+      }
+      return {
+        settled: [],
+        lines: [],
+        refused: {
+          code: UNREAD_CALL_READABLE,
+          message: `${ACCEPT_UNREAD_CALL}: ${window.refused}. Nothing was deleted.`,
+        },
+      };
+    }
     let dated: Awaited<ReturnType<typeof createdRead>>;
     try {
       dated = await createdRead(input.removal, created, undefined, undefined, 'ends');

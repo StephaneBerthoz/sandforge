@@ -20,8 +20,8 @@
  * load's first write), its refusal naming the load, the call's object and
  * rows, and the way out: the removal of that load with its sweep, which
  * settles the call once it finds nothing of it left in the call's window, or
- * at the person's word when nothing of the load is left in the org to set
- * the call in that window by. A call whose journal could not be read is no call settled: the
+ * at the person's word when nothing of the load, nor of what it kept of its
+ * dates, sets the call in that window. A call whose journal could not be read is no call settled: the
  * load is refused all the same; so is a load while another process writes a
  * load of the sas into the org — under way elsewhere, or a load killed whose
  * process id another process took since, which reads the same.
@@ -51,6 +51,11 @@ export interface CallsByWayOut {
   maybeJobs: StoppedCall[];
   /** REST calls of a load whose records date their window: a sweep. */
   dated: StoppedCall[];
+  /**
+   * REST calls that are all their load leaves — taken back whole, or stopped
+   * before it named a record —, dated by what it kept: that load's sweep.
+   */
+  alone: StoppedCall[];
   /** REST calls of a load nothing of which dates it any more: the person's word. */
   undated: StoppedCall[];
 }
@@ -62,7 +67,8 @@ export function byWayOut(open: readonly StoppedCall[]): CallsByWayOut {
     jobs: open.filter(({ call }) => call.job !== undefined),
     maybeJobs: open.filter(({ call }) => mayBeAJob(call)),
     dated: rest.filter((stopped) => stopped.namesRecords === true),
-    undated: rest.filter((stopped) => stopped.namesRecords !== true),
+    alone: rest.filter(({ namesRecords, datedBy }) => namesRecords !== true && datedBy),
+    undated: rest.filter(({ namesRecords, datedBy }) => namesRecords !== true && !datedBy),
   };
 }
 
@@ -122,14 +128,15 @@ export type EarlierLoadWayOut = (open: readonly StoppedCall[]) => string;
 /**
  * The way out as the command line words it when the caller says nothing of
  * it, call by call: the removal of `sandforge frozen` and its sweep, for a
- * call whose load still names records that date its window; the word that
- * settles it, deleting nothing, for one whose load names none — taken back
- * whole, or stopped before it named a record —, which no sweep can set the
- * call against (`removalWindow`), and for one that may have gone as a Bulk
- * API job, which no sweep can tell has ended (`mayBeAJob`).
+ * call whose load still names records that date its window, or kept what does,
+ * named then by its date; the word that settles it, deleting nothing, for one
+ * nothing dates — a load of an older version, stopped before it named a
+ * record —, which no sweep can set the call against (`removalWindow`), and
+ * for one that may have gone as a Bulk API job, which no sweep can tell has
+ * ended (`mayBeAJob`).
  */
 export const COMMAND_WAY_OUT: EarlierLoadWayOut = (open) => {
-  const { jobs, maybeJobs, dated, undated } = byWayOut(open);
+  const { jobs, maybeJobs, dated, alone, undated } = byWayOut(open);
   return [
     ...jobs.map((stopped) => namedJobWords(stopped, '`sandforge frozen remove …`')),
     ...maybeJobs.map(({ call }) => jobWords(call, '`sandforge frozen remove …`')),
@@ -142,6 +149,13 @@ export const COMMAND_WAY_OUT: EarlierLoadWayOut = (open) => {
         'last record: delete all the load created (`remove`, with `--include-changed` if it keeps ' +
         'records changed since), then `sandforge frozen remove … ' +
         `${ACCEPT_UNREAD_CALL} ${callWord(call)}\` settles it at your word, deleting nothing`,
+    ),
+    ...alone.map(
+      ({ call, loadedAt, asLoad }) =>
+        'delete what that call left from the page of the load, or with `sandforge frozen remove … ' +
+        `--loaded-at ${loadedAt ?? asLoad ?? ''} --sweep\` (\`--sweep-list\` lists it first): the ` +
+        'call is settled once the sweep finds nothing of it left in its window; or settle it at ' +
+        `your word, deleting nothing, there or with \`${ACCEPT_UNREAD_CALL} ${callWord(call)}\``,
     ),
     ...undated.map(
       ({ call }) =>

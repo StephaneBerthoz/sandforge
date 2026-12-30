@@ -894,14 +894,20 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
         </div>
       )}
 
-      {removalRecords && (
-        <FrozenLoadRemoval
-          records={removalRecords}
-          onAnswered={onChanged}
-          busy={busy}
-          replay={replayRef}
-        />
-      )}
+      <FrozenLoadRemoval
+        records={inPlace?.callRecords}
+        shownOrgId={targetOrgId}
+        onAnswered={onChanged}
+        busy={busy}
+        replay={replayRef}
+      />
+      <FrozenLoadRemoval
+        records={removalRecords}
+        shownOrgId={targetOrgId}
+        onAnswered={onChanged}
+        busy={busy}
+        replay={replayRef}
+      />
 
       {(entry.replays ?? []).length > 0 && (
         <section

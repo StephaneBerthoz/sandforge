@@ -1978,7 +1978,7 @@ describe('SasReferenceIdMappingStore', () => {
       ]);
     });
 
-    it('reads a load killed during its first call as no load to remove or purge, and says the call', async () => {
+    it('reads a load killed during its first call as no load to purge, says the call, and takes it back for that call alone', async () => {
       // Begun with its first answer, the journal of a load killed during its
       // first call was never written: up to two hundred records of it in the
       // target, and nothing anywhere said so.
@@ -2002,8 +2002,17 @@ describe('SasReferenceIdMappingStore', () => {
           call: { objectApiName: 'Account', rows: 1, at: '2026-09-24T11:00:02.000Z' },
           startedAt: KILLED.toISOString(),
           journal: file,
+          asLoad: '2026-09-24T11:00:02.000Z',
         },
       ]);
+      const [alone, before] = await store.loadsToTakeBack();
+      expect(alone).toMatchObject({
+        callsAlone: true,
+        created: [],
+        startedAt: KILLED.toISOString(),
+        endedAt: '2026-09-24T11:00:02.000Z',
+      });
+      expect(before?.startedAt).toBe(FIRST.toISOString());
 
       // No mapping holds what it sent: a load after it leaves its journal, which still says it.
       const next = new Date('2026-09-24T12:00:00.000Z');

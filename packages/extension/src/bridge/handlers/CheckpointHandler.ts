@@ -60,6 +60,7 @@ import {
   GUARD_REFUSAL,
   PRODUCTION_GUARD_MISSING,
   buildResponse,
+  robustnessConfigOf,
   sendHandlerError,
   sendNotification,
   sendOperationCompleted,
@@ -626,7 +627,7 @@ async function loadCheckpointModules() {
     import('../../modules/checkpoint/beforeRunCheckpoint.js'),
     import('../../modules/checkpoint/rewindEmails.js'),
     import('../../modules/checkpoint/replay/replayStore.js'),
-    import('../../modules/frozendataset/loadRecords.js'),
+    import('../../modules/frozendataset/loadsOfStatus.js'),
     import('../../modules/checkpoint/dataChangeMarks.js'),
     import('../../modules/checkpoint/undoPredates.js'),
     import('../../modules/checkpoint/rewindJournal.js'),
@@ -690,8 +691,7 @@ async function loadCheckpointModules() {
     settleBeforeRun: beforeRun.settleBeforeRun,
     ReplayStore: replays.ReplayStore,
     defaultReplayStoreRoot: replays.defaultReplayStoreRoot,
-    loadToRemove: loads.loadToRemove,
-    loadRecordsInfo: loads.loadRecordsInfo,
+    loadsShown: loads.loadsShown,
   };
 }
 
@@ -2804,8 +2804,11 @@ export class CheckpointHandler implements DomainHandler {
               replays.folderOf(replay.sourceOrganizationId, replay.checkpointId),
               replay.target.organizationId,
             )
-            .recordedLoads();
-          const next = m.loadToRemove(loads);
+            .loadsToTakeBack();
+          const threshold = robustnessConfigOf(this.deps).bulk.threshold;
+          const shown = m.loadsShown(loads, threshold);
+          const next = shown.find((load) => !load.forItsCall);
+          const forItsCall = shown.find((load) => load.forItsCall);
           listed.push({
             target: {
               organizationId: replay.target.organizationId,
@@ -2816,8 +2819,9 @@ export class CheckpointHandler implements DomainHandler {
             inPlace: replay.inPlace,
             ...(replay.removed ? { removed: true as const } : {}),
             ...(replay.choices ? { choices: replay.choices } : {}),
-            ...(registered && next
-              ? { records: { ...m.loadRecordsInfo(next), orgId: registered.id } }
+            ...(registered && next ? { records: { ...next, orgId: registered.id } } : {}),
+            ...(registered && forItsCall
+              ? { callRecords: { ...forItsCall, orgId: registered.id } }
               : {}),
           });
         }

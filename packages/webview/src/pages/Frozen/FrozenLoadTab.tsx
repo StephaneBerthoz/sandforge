@@ -522,7 +522,12 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
     orgs.find((o) => o.id === effectiveTarget),
     effectiveTarget,
   );
-  const targetRecords = status?.loadRecords?.find((load) => load.orgId === effectiveTarget);
+  const loadsIntoTarget = (status?.loadRecords ?? []).filter(
+    (load) => load.orgId === effectiveTarget,
+  );
+  const targetRecords = loadsIntoTarget.find((load) => !load.forItsCall);
+  /** Beside it, the load a call no answer came for is all that is left of: every load is refused for it. */
+  const targetCallRecords = loadsIntoTarget.find((load) => load.forItsCall);
 
   // A reload refused for the records it would leave is said on the card of
   // the load it would replace, with the way out: taking that load back.
@@ -1717,7 +1722,14 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
 
       {/* ── Last load into the selected target, and taking it back ────── */}
       <FrozenLoadRemoval
+        records={targetCallRecords}
+        shownOrgId={effectiveTarget}
+        onAnswered={onRefetchStatus}
+        busy={loadMutation.loading}
+      />
+      <FrozenLoadRemoval
         records={targetRecords}
+        shownOrgId={effectiveTarget}
         onAnswered={onRefetchStatus}
         busy={loadMutation.loading}
         {...(loadReport ? { lastReport: loadReport } : {})}

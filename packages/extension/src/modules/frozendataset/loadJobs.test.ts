@@ -3,12 +3,13 @@ import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import {
   jobIsOver,
   joinedWords,
+  loadOnceItsJobsAnswered,
   readLoadJobs,
   recordsJoined,
   refusedForItsJobs,
   type LoadJobRead,
 } from './loadJobs.js';
-import type { StoppedCall } from './SasReferenceIdMappingStore.js';
+import type { RecordedLoad, StoppedCall } from './SasReferenceIdMappingStore.js';
 
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 const JOB = fakeId('750', 1);
@@ -176,5 +177,41 @@ describe('refusedForItsJobs', () => {
     expect(await refusedForItsJobs(REMOVED, undefined, { guarded: open, read })).toBe(REMOVED);
     expect(await refusedForItsJobs(undefined, LOAD, { guarded: open, read })).toBeUndefined();
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe('loadOnceItsJobsAnswered', () => {
+  const load: RecordedLoad = {
+    orgId: 'org-dev',
+    mapping: new Map(),
+    created: [],
+    startedAt: STOPPED.startedAt,
+    endedAt: AT,
+    removalStamps: {},
+    removalSpans: [],
+    inFlight: STOPPED.call,
+    callsAlone: true,
+  };
+
+  it('is the load with the records its job created, as the store names it now', async () => {
+    const joined: RecordedLoad = {
+      ...load,
+      mapping: new Map([['Contact-000001', fakeId('003', 1)]]),
+    };
+    const store = { loadsToTakeBack: async () => [joined] };
+    await expect(loadOnceItsJobsAnswered(store, load)).resolves.toBe(joined);
+  });
+
+  it('holds no call once its one job wrote nothing and the store names it no more', async () => {
+    const after = await loadOnceItsJobsAnswered({ loadsToTakeBack: async () => [] }, load);
+    expect(after).not.toHaveProperty('inFlight');
+    expect(after.endedAt).toBe(AT);
+  });
+
+  it('is as it was when the store could not be read', async () => {
+    const loadsToTakeBack = async (): Promise<RecordedLoad[]> => {
+      throw new Error('EBUSY');
+    };
+    await expect(loadOnceItsJobsAnswered({ loadsToTakeBack }, load)).resolves.toBe(load);
   });
 });

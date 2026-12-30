@@ -24,13 +24,11 @@ import {
   aliasWordOf,
   ALIAS_PLACEHOLDER,
 } from '@sandforge/shared';
-import type { FrozenLoadCallInfo, FrozenLoadCallResult } from '@sandforge/shared';
-import { formatNumber, formatStoredDate } from '../../utils/formatters';
+import { formatStoredDate } from '../../utils/formatters';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody } from '../../components/ui/Card';
-import { CallStaysReason } from '../../components/ui/CallStaysReason';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
@@ -62,6 +60,7 @@ import {
 import { removalRefusalWords } from '../Forge/removalRefusalWords';
 import { FrozenReloadRefused } from './FrozenReloadRefused';
 import { frozenErrorWords, type FrozenRun } from './frozenErrorWords';
+import { callsOf, FrozenCalls, useCallWord } from './FrozenLoadCalls';
 
 /**
  * How long a removal may keep the page waiting: Production Guard may wait on
@@ -113,7 +112,11 @@ const AUTOMATION_WORDS: Readonly<Record<FrozenRun, RemovalAutomationWords>> = {
 interface RemovalRunWords {
   title: string;
   titleEarlier: string;
+  /** Of one that leaves nothing but a call no answer came for. */
+  titleForItsCall: string;
   loadedInto: string;
+  /** Of one stopped before it named a record it created: when its last call went. */
+  stoppedInto: string;
   earlierNote: string;
   remove: string;
   removeLeft: string;
@@ -129,8 +132,6 @@ interface RemovalRunWords {
   orgGone: string;
   nothingCreated: string;
   keptByThePlatform: string;
-  callStopped: string;
-  callBroke: string;
   /** Its removal took every record it names, and leaves a call or a job of it open. */
   leftOpen: string;
 }
@@ -140,7 +141,9 @@ const RUN_WORDS: Readonly<Record<FrozenRun, RemovalRunWords>> = {
   load: {
     title: 'frozen.removal.title',
     titleEarlier: 'frozen.removal.titleEarlier',
+    titleForItsCall: 'frozen.removal.titleForItsCall',
     loadedInto: 'frozen.removal.loadedInto',
+    stoppedInto: 'frozen.removal.stoppedInto',
     earlierNote: 'frozen.removal.earlierNote',
     remove: 'frozen.removal.remove',
     removeLeft: 'frozen.removal.removeLeft',
@@ -156,14 +159,14 @@ const RUN_WORDS: Readonly<Record<FrozenRun, RemovalRunWords>> = {
     orgGone: 'frozen.removal.orgGone',
     nothingCreated: 'frozen.removal.nothingCreated',
     keptByThePlatform: 'frozen.removal.keptByThePlatform',
-    callStopped: 'frozen.removal.callStopped',
-    callBroke: 'frozen.removal.callBroke',
     leftOpen: 'runRemoval.load.resultLeftOpen',
   },
   replay: {
     title: 'frozen.replay.removal.title',
     titleEarlier: 'frozen.replay.removal.titleEarlier',
+    titleForItsCall: 'frozen.replay.removal.titleForItsCall',
     loadedInto: 'frozen.replay.removal.replayedInto',
+    stoppedInto: 'frozen.replay.removal.stoppedInto',
     earlierNote: 'frozen.replay.removal.earlierNote',
     remove: 'frozen.replay.removal.remove',
     removeLeft: 'frozen.replay.removal.removeLeft',
@@ -179,8 +182,6 @@ const RUN_WORDS: Readonly<Record<FrozenRun, RemovalRunWords>> = {
     orgGone: 'frozen.replay.removal.orgGone',
     nothingCreated: 'frozen.replay.removal.nothingCreated',
     keptByThePlatform: 'frozen.replay.removal.keptByThePlatform',
-    callStopped: 'frozen.replay.removal.callStopped',
-    callBroke: 'frozen.replay.removal.callBroke',
     leftOpen: 'runRemoval.replay.resultLeftOpen',
   },
 };
@@ -660,148 +661,6 @@ function reportOfTheLoad(
   return lastWrite >= started - REPORT_MARGIN_MS && lastWrite <= ended ? report : undefined;
 }
 
-/** The calls of a load, or of its removal's result, no answer came for: those left open first. */
-function callsOf<T>(of: { inFlightCall?: T; otherCalls?: T[] }): T[] {
-  return [...(of.inFlightCall ? [of.inFlightCall] : []), ...(of.otherCalls ?? [])];
-}
-
-/** What tells a call of a load from its others. */
-function callKey(call: FrozenLoadCallInfo): string {
-  return `${call.jobId ?? call.objectApiName}@${call.at}`;
-}
-
-/** Props for {@link FrozenRemovalCall}. */
-interface FrozenRemovalCallProps {
-  call: FrozenLoadCallInfo;
-  /** The call as the card names it: see `RemovalRunWords.callStopped` and `callBroke`. */
-  named: string;
-  /** The org the load wrote to, as the user knows it. */
-  org: string;
-  /** How the command line names the org: its alias, or a placeholder. */
-  targetWord: string;
-  /** A replay's call: its removal is named by its option alone. */
-  replay: boolean;
-}
-
-/**
- * What settles at the person's word a call no sweep settles, and the command
- * that takes it: one no sweep can check, or one whose window holds what the
- * call or someone made, to be looked at first (`judged`).
- */
-const FrozenCallWord: React.FC<Omit<FrozenRemovalCallProps, 'named'> & { judged?: boolean }> = ({
-  call,
-  org,
-  targetWord,
-  replay,
-  judged = false,
-}) => {
-  const { t } = useTranslation();
-  const word =
-    call.jobId !== undefined
-      ? `--accept-unread-job ${call.jobId}`
-      : `--accept-unread-call ${call.objectApiName}@${call.at}`;
-  return (
-    <>
-      <p className="text-[11px] text-text-secondary" data-testid="frozen-removal-call-word">
-        {t(
-          call.jobId !== undefined
-            ? 'frozen.removal.callJobWord'
-            : call.job
-              ? 'frozen.removal.callJob'
-              : judged
-                ? 'frozen.removal.callJudged'
-                : 'frozen.removal.callWord',
-          { org, object: call.objectApiName },
-        )}
-      </p>
-      <code className="text-[10px] font-mono text-text-primary wrap-break-word">
-        {replay
-          ? word
-          : `sandforge frozen remove --config <file>.sandforge-frozen.json --target ${targetWord} ${word}`}
-      </code>
-      {!replay && targetWord === ALIAS_PLACEHOLDER && (
-        <p className="text-[10px] text-text-secondary">{t('asCode.noAlias', { org })}</p>
-      )}
-    </>
-  );
-};
-
-/**
- * Why a call stays named once the removal is through: a load's own reasons
- * here, a run's by the component Seed's and Sync's cards share.
- */
-const FrozenCallStays: React.FC<
-  Omit<FrozenRemovalCallProps, 'named' | 'call'> & { call: FrozenLoadCallResult }
-> = ({ call, org, targetWord, replay }) => {
-  const { t } = useTranslation();
-  const { why } = call;
-  switch (why?.code) {
-    case 'runGone':
-    case 'mayBeJob':
-    case 'job':
-      return <FrozenCallWord call={call} org={org} targetWord={targetWord} replay={replay} />;
-    case 'recordsUnread':
-    case 'failed':
-      return (
-        <p className="text-[10px] text-text-secondary wrap-break-word">
-          {why.code === 'failed'
-            ? why.said
-            : t('frozen.removal.callRecordsUnread', { said: why.said })}
-        </p>
-      );
-    default:
-      return (
-        <>
-          <CallStaysReason why={why} said={call.said} call={call} org={org} />
-          {call.unchecked && (
-            <FrozenCallWord call={call} org={org} targetWord={targetWord} replay={replay} judged />
-          )}
-        </>
-      );
-  }
-};
-
-/**
- * A call of the load no answer came for that nothing settled — the one it was
- * killed during, or one that broke once it was out —, named on the
- * card as Seed's and Sync's pages name theirs, and what settles it: while
- * records of the load date its window, the removal with its sweep, which
- * takes what the load's user created there and settles the call once nothing
- * of it is left; once none is left to set the call in that window by, or
- * for a call that may have gone as a Bulk API job, which nothing names by its
- * id, the person's word, on the command line. Until then every load of the same data
- * into the org is refused for it, a reload's included. The card said nothing
- * of it: the reload was refused, and nothing on the page settled the call. A
- * Bulk API job the load named by its id is read back by it, by the removal or
- * the next load; the word is for one the org can no longer be asked about.
- */
-const FrozenRemovalCall: React.FC<FrozenRemovalCallProps> = ({
-  call,
-  named,
-  org,
-  targetWord,
-  replay,
-}) => {
-  const { t } = useTranslation();
-  return (
-    <div className="flex flex-col gap-0.5" data-testid="frozen-removal-call">
-      <p className="text-[11px] text-status-warning">
-        {t(call.jobId !== undefined ? 'frozen.removal.callJobNamed' : 'frozen.removal.callNamed', {
-          call: named,
-          org,
-        })}
-      </p>
-      {call.datable ? (
-        <p className="text-[11px] text-text-secondary" data-testid="frozen-removal-call-sweep">
-          {t('frozen.removal.callSweep', { org })}
-        </p>
-      ) : (
-        <FrozenCallWord call={call} org={org} targetWord={targetWord} replay={replay} />
-      )}
-    </div>
-  );
-};
-
 /** Props for {@link FrozenLoadRemoval}. */
 export interface FrozenLoadRemovalProps {
   /**
@@ -809,6 +668,12 @@ export interface FrozenLoadRemovalProps {
    * sas mapping of that org names them; absent when no load went into it.
    */
   records: FrozenLoadRecordsInfo | undefined;
+  /**
+   * The org the page has selected: what was done of a load that left nothing
+   * but its call stays said on the card once the status names it no more,
+   * while that org is the one shown. Without it, the card goes with the load.
+   */
+  shownOrgId?: string;
   /**
    * Read the module status again, once per answer to a removal: once the
    * load's records went, it carries the mark; once a removal is refused for a
@@ -852,7 +717,8 @@ export interface FrozenLoadRemovalProps {
  * what it did not reach is offered for the next removal.
  */
 export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
-  records,
+  records: held,
+  shownOrgId,
   onAnswered,
   busy = false,
   lastReport,
@@ -863,6 +729,10 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
   const run: FrozenRun = replay ? 'replay' : 'load';
   const words = RUN_WORDS[run];
   const orgs = useOrgStore((s) => s.orgs);
+  /** The load the card last showed: see `shownOrgId`. */
+  const [lastHeld, setLastHeld] = useState(held);
+  if (held && held !== lastHeld) setLastHeld(held);
+  const records = held ?? (lastHeld?.orgId === shownOrgId ? lastHeld : undefined);
   const report = records ? reportOfTheLoad(records, lastReport) : undefined;
   const markOf = useRewoundMarks(report === undefined);
   const [confirming, setConfirming] = useState(false);
@@ -901,6 +771,10 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
     removal.loading ? (cancelRequested ? 'stopping' : 'removing') : null,
   );
 
+  /** The org the last removal was asked of. */
+  const [ranIn, setRanIn] = useState<string>();
+  const callWord = useCallWord(records, replayOfKey(replayKeyOf(replay)));
+
   // Once per answer, whatever the caller hands in: a callback made anew on
   // every render of the page asked for the status again on every render the
   // status itself caused.
@@ -920,25 +794,33 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
   useEffect(() => {
     if (refused) onAnsweredRef.current();
   }, [refused]);
+  const { answer: wordAnswer, error: wordError } = callWord;
+  useEffect(() => {
+    if (wordAnswer || wordError !== null) onAnsweredRef.current();
+  }, [wordAnswer, wordError]);
 
-  if (!records) return null;
+  /**
+   * What the last removal answered, of the org the card shows: the target
+   * changed since, one org's records were said deleted from the other.
+   */
+  const ofThisOrg = records !== undefined && ranIn === records.orgId;
+  const answer = ofThisOrg ? removal.data : null;
+  /** Named by the status no more, with what was done of it still to say. */
+  const gone = held === undefined;
+  if (!records || (gone && !answer && !wordAnswer)) return null;
 
   const targetOrg = orgs.find((o) => o.id === records.orgId);
   const org = orgDisplayName(targetOrg) || undefined;
   const date = formatStoredDate(records.loadedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown');
-  /** A call of the load no answer came for, named as Seed's and Sync's pages name theirs. */
-  const callNamed = (call: FrozenLoadCallInfo): string =>
-    call.jobId !== undefined
-      ? t('frozen.removal.callJobName', { job: call.jobId, object: call.objectApiName })
-      : t(call.broke ? words.callBroke : words.callStopped, {
-          count: call.rows,
-          formatted: formatNumber(call.rows),
-          object: call.objectApiName,
-        });
-  const callsOpen = callsOf(records);
+  const callsOpen = gone ? [] : callsOf(records);
   /** The calls the result names: its own, once the removal's sweep is through. */
-  const resultCalls = removal.data ? callsOf(removal.data.result) : [];
-  const created = records.created.reduce((sum, object) => sum + object.count, 0);
+  const resultCalls = answer ? callsOf(answer.result) : [];
+  const created = gone ? 0 : records.created.reduce((sum, object) => sum + object.count, 0);
+  /** Nothing named, nothing kept by the platform: a call no answer came for is all it leaves. */
+  const callAlone =
+    created === 0 && !records.removed && !records.keptByThePlatform && callsOf(records).length > 0;
+  /** A call something dates: what the removal's sweep looks for, and settles. */
+  const callToSweep = callsOpen.some((call) => call.datable);
   const rewound = report
     ? markOf({
         orgId: records.orgId,
@@ -952,6 +834,9 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
     : undefined;
 
   const confirmRemoval = (): void => {
+    // What the word answered of a call is said until the removal reads it again.
+    callWord.reset();
+    setRanIn(records.orgId);
     removal.mutate({
       targetOrgId: records.orgId,
       loadedAt: records.loadedAt,
@@ -969,7 +854,7 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
   const askRemoval = (changedToo: boolean): void => {
     setIncludeChanged(changedToo);
     // A call its sweep can settle: ticked, as Sync's page ticks it, and said why.
-    setSweep(callsOpen.some((call) => call.datable));
+    setSweep(callToSweep);
     setMuteAutomation(false);
     setConfirming(true);
   };
@@ -1026,7 +911,9 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
       {records.removed ? t(words.removeLeft) : t(words.remove)}
     </Button>
   );
-  if (!records.recorded) {
+  if (gone) {
+    action = null;
+  } else if (!records.recorded) {
     action = (
       <p data-testid="frozen-removal-not-recorded" className="text-[11px] text-text-secondary">
         {t('frozen.removal.notRecorded')}
@@ -1038,17 +925,22 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
     action = removeAction;
   } else if (created === 0) {
     // Once a removal took them all, its mark alone says so; and what the
-    // platform keeps is said below, not counted as nothing created.
-    if (!records.removed && !records.keptByThePlatform) {
+    // platform keeps is said below, not counted as nothing created: nor is a
+    // call, whose block says what settles it.
+    if (callAlone && !callToSweep) {
+      action = null;
+    } else if (!records.removed && !records.keptByThePlatform && !callAlone) {
       action = (
         <p data-testid="frozen-removal-nothing" className="text-[11px] text-text-secondary">
           {t(words.nothingCreated)}
         </p>
       );
-    } else if (records.removed && org) {
+    } else if ((records.removed || callToSweep) && org) {
       // Nothing of the load left to remove: what the target's automation made
       // for it may be, a sweep that failed having left it, and the sweep
-      // alone is offered, as for a run of Forge.
+      // alone is offered, as for a run of Forge; so may what its call wrote,
+      // of a load stopped before it named a record: the card said it had
+      // created none, and every load after it was refused.
       action = (
         <Button
           variant="secondary"
@@ -1060,7 +952,7 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
           data-testid="frozen-removal-sweep-alone"
           className="self-start text-[11px]"
         >
-          {t('frozen.removal.sweepAction')}
+          {t(callToSweep ? 'frozen.removal.callSweepAction' : 'frozen.removal.sweepAction')}
         </Button>
       );
     }
@@ -1079,27 +971,36 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
       <CardBody>
         <div className="flex flex-col gap-2" data-testid="frozen-removal">
           <h2 className="text-sm font-semibold text-text-primary">
-            {records.earlier ? t(words.titleEarlier) : t(words.title)}
+            {t(
+              callAlone || records.forItsCall
+                ? words.titleForItsCall
+                : records.earlier
+                  ? words.titleEarlier
+                  : words.title,
+            )}
           </h2>
           <p className="text-[11px] text-text-secondary" data-testid="frozen-removal-loaded">
-            {t(words.loadedInto, { org: org ?? records.orgId, date })}
+            {t(callAlone ? words.stoppedInto : words.loadedInto, {
+              org: org ?? records.orgId,
+              date,
+            })}
           </p>
-          {records.earlier && (
+          {records.earlier && !records.forItsCall && (
             <p className="text-[11px] text-text-secondary" data-testid="frozen-removal-earlier">
               {t(words.earlierNote, { org: org ?? records.orgId })}
             </p>
           )}
-          {resultCalls.length === 0 &&
-            callsOpen.map((call) => (
-              <FrozenRemovalCall
-                key={callKey(call)}
-                call={call}
-                named={callNamed(call)}
-                org={org ?? records.orgId}
-                targetWord={targetOrg ? aliasWordOf(targetOrg) : ALIAS_PLACEHOLDER}
-                replay={replay !== undefined}
-              />
-            ))}
+          {resultCalls.length === 0 && (
+            <FrozenCalls
+              calls={callsOpen}
+              alone={created === 0}
+              word={callWord}
+              busy={busy || removal.loading}
+              org={org ?? records.orgId}
+              targetWord={targetOrg ? aliasWordOf(targetOrg) : ALIAS_PLACEHOLDER}
+              run={run}
+            />
+          )}
           {/* Above what the card offers: the removal it opens is that one. */}
           {reloadRefusal && (
             <FrozenReloadRefused
@@ -1153,7 +1054,7 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
               )}
             </div>
           )}
-          {removal.error && (
+          {ofThisOrg && removal.error && (
             <ErrorBanner
               message={
                 frozenErrorWords(
@@ -1174,47 +1075,32 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
               data-testid="frozen-removal-error"
             />
           )}
-          {resultCalls.map((resultCall) => (
-            <div
-              key={callKey(resultCall)}
-              className="flex flex-col gap-0.5"
-              data-testid="frozen-removal-call-result"
-            >
-              <p
-                className={`text-[11px] ${resultCall.settled ? 'text-text-secondary' : 'text-status-warning'}`}
-              >
-                {t(
-                  resultCall.settled
-                    ? 'frozen.removal.callSettled'
-                    : 'frozen.removal.callStillNamed',
-                  { call: callNamed(resultCall), org: org ?? records.orgId },
-                )}
-              </p>
-              {/* Why it stays named: what is left, and what takes it. */}
-              {!resultCall.settled && (
-                <FrozenCallStays
-                  call={resultCall}
-                  org={org ?? records.orgId}
-                  targetWord={targetOrg ? aliasWordOf(targetOrg) : ALIAS_PLACEHOLDER}
-                  replay={replay !== undefined}
-                />
-              )}
-            </div>
-          ))}
-          {removal.data && (
+          {resultCalls.length > 0 && (
+            <FrozenCalls
+              calls={resultCalls}
+              swept
+              alone={created === 0}
+              word={callWord}
+              busy={busy || removal.loading}
+              org={org ?? records.orgId}
+              targetWord={targetOrg ? aliasWordOf(targetOrg) : ALIAS_PLACEHOLDER}
+              run={run}
+            />
+          )}
+          {answer && (
             <ForgeRunRemovalResult
-              result={removal.data.result}
+              result={answer.result}
               org={org ?? records.orgId}
               subject={replay ? 'replay' : 'load'}
-              {...(leftOpenAlone(removal.data.result) ? { titleKey: words.leftOpen } : {})}
+              {...(leftOpenAlone(answer.result) ? { titleKey: words.leftOpen } : {})}
               {...(removable && !removal.loading && !busy ? { onTakeBackMade: askSweep } : {})}
             />
           )}
           {/* What its sweep took and left for each other load it swept: run
               for real, that was left in the org, and said nowhere. */}
-          {removal.data?.result.otherLoadSweeps && (
+          {answer?.result.otherLoadSweeps && (
             <ReloadSweeps
-              sweeps={removal.data.result.otherLoadSweeps}
+              sweeps={answer.result.otherLoadSweeps}
               org={org ?? records.orgId}
               testId="frozen-removal-other-sweeps"
             />
@@ -1243,12 +1129,16 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
         // what an earlier removal "left" over no record.
         title={
           sweepAlone
-            ? t(words.sweepAloneTitle, { org: org ?? '' })
+            ? t(callToSweep ? 'frozen.removal.callSweepTitle' : words.sweepAloneTitle, {
+                org: org ?? '',
+              })
             : t(words.removeTitle, { org: org ?? '' })
         }
         description={
           sweepAlone
-            ? t(words.sweepAloneDescription, { org: org ?? '' })
+            ? t(callToSweep ? 'frozen.removal.callSweepDescription' : words.sweepAloneDescription, {
+                org: org ?? '',
+              })
             : `${t(words.removeDescription, { org: org ?? '' })} ${t(words.changedRule, { org: org ?? '' })}`
         }
         confirmText={org ?? ''}

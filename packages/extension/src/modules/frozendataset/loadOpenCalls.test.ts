@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cpuTimer } from '../../test/cpuTime.js';
 import {
   LoadCallsTold,
+  callDatingOf,
   callsOpenOf,
   callsUnansweredOf,
   isCall,
@@ -176,5 +177,25 @@ describe('withCallSettled', () => {
     expect(isCall(call({}), 'Contact', '2026-10-01T10:00:01Z')).toBe(true);
     expect(isCall(call({}), 'Case', T1)).toBe(false);
     expect(isCall(call({}), 'Contact', T2)).toBe(false);
+  });
+});
+
+describe('callDatingOf', () => {
+  const window = { first: T1, last: T2 };
+  const clock = [{ at: T1, ahead: 500 }];
+
+  it('is what the load keeps of its dates, the target’s own before those a removal read', () => {
+    const kept = { first: T1, last: T3 };
+    expect(callDatingOf({ writtenBetween: window, sweepWindow: kept })).toEqual({ window });
+    expect(callDatingOf({ sweepWindow: kept, clock })).toEqual({ window: kept, clock });
+  });
+
+  it('is the clock alone of a load that never named a record', () => {
+    expect(callDatingOf({ clock })).toEqual({ clock });
+  });
+
+  it('is nothing of a load that keeps neither', () => {
+    expect(callDatingOf({})).toBeUndefined();
+    expect(callDatingOf({ clock: [] })).toBeUndefined();
   });
 });

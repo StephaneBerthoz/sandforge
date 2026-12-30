@@ -188,7 +188,8 @@ export interface FrozenDmlWriter {
    *   out of their order the place of each (`at`): what the load keeps a
    *   batch at a time (`LoadJournal`).
    * @param onSending - Told of each call of the insert before it goes, and
-   *   again before it is tried again, with the rows it sends: what the load
+   *   again before it is tried again, with how many rows it sends, and the
+   *   rows themselves of a REST call: what the load
    *   writes down first, for a load killed during the call to name it. The
    *   promise it hands back is waited on, and the call goes once it settled.
    * @param onUnanswered - Told of a call whose answer may never come: the id
@@ -206,7 +207,7 @@ export interface FrozenDmlWriter {
       at?: readonly number[],
       unmatched?: UnmatchedWrites,
     ) => void,
-    onSending?: (rows: number) => CallLine,
+    onSending?: (rows: number, sent?: ReadonlyArray<Record<string, unknown>>) => CallLine,
     onUnanswered?: {
       opened(rows: number, jobId: string): CallLine;
       broken(rows: number): void;

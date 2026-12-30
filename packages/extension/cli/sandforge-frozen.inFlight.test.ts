@@ -306,7 +306,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
 
     expect(stdout).toContain(
       `  the call went after this listing's window ended (${WINDOW_TO}, the org's clock): ` +
-        "nothing the load's call created is in it, and what it left in Contact is to check by hand\n",
+        "nothing the load's call created is in it; the call's own line, below, says what settles it\n",
     );
   });
 
@@ -871,7 +871,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         const { SasReferenceIdMappingStore } =
           await import('../src/modules/frozendataset/SasReferenceIdMappingStore.js');
         const stopped = SasReferenceIdMappingStore.prototype.stoppedCalls;
-        const recorded = SasReferenceIdMappingStore.prototype.recordedLoads;
+        const recorded = SasReferenceIdMappingStore.prototype.loadsToTakeBack;
         // The calls are read twice: for the jobs among them, then to be said.
         let reads = 0;
         let armed = false;
@@ -883,7 +883,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
           armed = ++reads === 2;
           return calls;
         });
-        const spyLoads = vi.spyOn(SasReferenceIdMappingStore.prototype, 'recordedLoads');
+        const spyLoads = vi.spyOn(SasReferenceIdMappingStore.prototype, 'loadsToTakeBack');
         spyLoads.mockImplementation(async function (
           this: InstanceType<typeof SasReferenceIdMappingStore>,
         ) {
@@ -1326,7 +1326,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         killedJournal(dir, QUICK_LINES);
         const { SasReferenceIdMappingStore } =
           await import('../src/modules/frozendataset/SasReferenceIdMappingStore.js');
-        vi.spyOn(SasReferenceIdMappingStore.prototype, 'recordedLoads').mockResolvedValueOnce([]);
+        vi.spyOn(SasReferenceIdMappingStore.prototype, 'loadsToTakeBack').mockResolvedValueOnce([]);
 
         expect(await remove('--accept-unread-call', `Contact@${QUICK_AT}`, '--json')).toBe(1);
 
@@ -1464,10 +1464,25 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       });
       expect(stderr).toContain(
         `  the load of ${CALL_AT} stopped during a call of 3 Contact row(s), sent at ${CALL_AT}: ` +
-          'those TGT took are in no file, and stay; nothing of that load is left to set the call ' +
-          `in its window by: --accept-unread-call Contact@${CALL_AT} settles it at your word, ` +
-          'deleting nothing\n',
+          'those TGT took are in no file, and stay; ' +
+          `${commandOf('frozen')} remove --config ${typedWord(configPath)} --target TGT ` +
+          `--loaded-at ${CALL_AT} --sweep-list lists what the user of the load created in the ` +
+          "call's window, and the same line with --sweep in its place deletes what is the call's " +
+          'and settles the call once nothing of it is left there\n',
       );
+
+      // The line it names goes through, and leaves the first load where it is.
+      expect(await remove('--loaded-at', CALL_AT, '--sweep-list')).toBe(0);
+      expect(stdout).toContain('Contact');
+      const before = org.deletes.length;
+      // Its account gone, nothing ties the call's contacts to it: they stay, named.
+      expect(await remove('--loaded-at', CALL_AT, '--sweep', '--yes')).toBe(3);
+      expect(org.deletes.length).toBe(before);
+      expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`)).toBe(0);
+      // The first load's own is named still, as its removal would leave it.
+      expect(await remove('--preview', '--json')).toBe(3);
+      expect(JSON.parse(stdout)).toMatchObject({ inFlightCall: FIRST_CALL });
+      expect(JSON.parse(stdout)).not.toHaveProperty('otherLoadCalls');
     });
 
     it('keeps both calls open once each load was taken back with its sweep, which settled neither', async () => {

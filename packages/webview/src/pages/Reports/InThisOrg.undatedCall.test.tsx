@@ -188,6 +188,31 @@ describe('InThisOrg, a clone and a replay stopped during a call', () => {
   });
 });
 
+describe('InThisOrg, a replay stopped during a call its journal dates', () => {
+  it('gives the line whose sweep lists what the call wrote', () => {
+    const loadedAt = '2026-12-04T10:01:00.000Z';
+    const words = ['replay', '--checkpoint', 'ck-1', '--target', 'TGT', '--remove'];
+    show([
+      {
+        kind: 'replay',
+        module: 'checkpoint',
+        runId: 'ck-1',
+        state: 'unfinished',
+        objects: [],
+        inFlightCall: { objectApiName: 'Contact', rows: 150, at: loadedAt, loadedAt },
+        settle: { tool: 'checkpoint', words: [...words, '--loaded-at', loadedAt, '--sweep-list'] },
+        takeBack: {},
+      },
+    ]);
+
+    const said = screen.getByTestId('in-this-org-row-replay-in-flight').textContent;
+    expect(said).toContain('with --sweep in place of --sweep-list it deletes what is the call');
+    expect(said).toContain(
+      `checkpoint replay --checkpoint ck-1 --target TGT --remove --loaded-at ${loadedAt} --sweep-list`,
+    );
+  });
+});
+
 describe('InThisOrg, an org whose Organization Id is not known', () => {
   it('never says nothing is left: nothing was found under its names', () => {
     render(
@@ -225,17 +250,28 @@ describe('InThisOrg, a Frozen load nothing of which dates its call', () => {
         `Stopped during a call of Contact — rows: 150, sent ${atTheClock('2026-12-04T10:01:00.000Z', 'short')}.`,
       );
       expect(text).toContain(
-        "Nothing of its load is left in the org to date the call's window, and no sweep can " +
-          'check it.',
+        "Nothing of its load dates the call's window, and no sweep can check it.",
       );
       expect(text).toContain(
-        'its removal with --accept-unread-call Contact@2026-12-04T10:01:00.000Z settles it at ' +
-          'your word, deleting nothing.',
+        'settle it at your word, deleting nothing: on the card of that load, on the Load tab of ' +
+          'Frozen Dataset, or with --accept-unread-call Contact@2026-12-04T10:01:00.000Z added ' +
+          "to its removal's line.",
       );
       expect(text).not.toContain('--sweep-list');
       expect(text).not.toContain('Nothing in the panel settles it');
       unmount();
     }
+  });
+
+  it('names, of a call something dates, the card and the options that take what it wrote, and no word', () => {
+    const loadedAt = '2026-12-04T10:01:00.000Z';
+    const call = { objectApiName: 'Contact', rows: 150, at: loadedAt, loadedAt };
+    show([loadOf({ inFlightCall: call })]);
+
+    const text = screen.getByTestId('in-this-org-row-frozen-in-flight').textContent;
+    expect(text).toContain('The card of that load, on the Load tab of Frozen Dataset, lists what');
+    expect(text).toContain(`add --loaded-at ${loadedAt} --sweep-list to its removal's line`);
+    expect(text).not.toContain('--accept-unread-call');
   });
 
   it('keeps for the call of a load that named records the words of a call its removal settles', () => {

@@ -17,7 +17,11 @@
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import { readJobCreated, type JobAnswered } from '../sync/inFlightJob.js';
 import { refusedWhileItsJobRuns } from '../sync/removalLeftOpen.js';
-import type { SasReferenceIdMappingStore, StoppedCall } from './SasReferenceIdMappingStore.js';
+import type {
+  RecordedLoad,
+  SasReferenceIdMappingStore,
+  StoppedCall,
+} from './SasReferenceIdMappingStore.js';
 
 /**
  * The code a removal is refused with once a Bulk API job of its load was read
@@ -95,6 +99,25 @@ export async function readLoadJobs(
     });
   }
   return done;
+}
+
+/**
+ * `load` as the store reads it now that a job of it answered: with no call
+ * open when the store names it no more, its one job having written nothing.
+ * As it was when the store could not be read.
+ */
+export async function loadOnceItsJobsAnswered(
+  store: Pick<SasReferenceIdMappingStore, 'loadsToTakeBack'>,
+  load: RecordedLoad,
+): Promise<RecordedLoad> {
+  const loads = await store.loadsToTakeBack().catch(() => undefined);
+  if (!loads) return load;
+  const named = loads.find((one) => one.endedAt === load.endedAt);
+  if (named) return named;
+  const answered = { ...load };
+  delete answered.inFlight;
+  delete answered.unanswered;
+  return answered;
 }
 
 /** Whether the job holds its load open no more: answered in the sas, or read as over by a dry run. */

@@ -10,6 +10,7 @@
 
 import type { ForgeRunObjectRecords, FrozenLoadRecordsInfo } from '@sandforge/shared';
 import { removalTookAll } from '@sandforge/shared';
+import { callsOpenOf } from './loadOpenCalls.js';
 import { KEPT_BY_THE_PLATFORM } from './loadTypes.js';
 import type { RecordedLoad } from './SasReferenceIdMappingStore.js';
 import type { PreviousLoad } from './types.js';
@@ -188,12 +189,52 @@ export function loadRecordsKept(
  * first: the newest whose created records are still to take, whether no
  * removal reached them yet or one left them in the org. A load's records can
  * only depend on those of the loads before it, so the newest goes first. With
- * none left to take, the last load, for the page to say why.
+ * none left to take, the last load that named one, for the page to say why;
+ * and when none did, the last one stopped before it named a record
+ * (`RecordedLoad.callsAlone`), for what its call may have written.
  *
  * @returns Undefined when no load wrote a mapping yet.
  */
 export function loadToRemove(loads: readonly RecordedLoad[]): RecordedLoad | undefined {
-  return loads.find((load) => loadRecordsLeft(load).length > 0) ?? loads[0];
+  return (
+    loads.find((load) => loadRecordsLeft(load).length > 0) ??
+    loads.find((load) => !load.callsAlone) ??
+    loads[0]
+  );
+}
+
+/**
+ * Whether a call no answer came for is all a load leaves to take back: none of
+ * its records is left for a removal, or it named none, and the org may hold
+ * what the call wrote.
+ */
+export function leftForItsCall(load: RecordedLoad): boolean {
+  return loadRecordsLeft(load).length === 0 && callsOpenOf(load).length > 0;
+}
+
+/**
+ * The newest load a call alone is left of, beside the one a removal takes next
+ * ({@link loadToRemove}). Said nowhere, its call kept every load of the sas
+ * into the org refused while the card showed the load before it, whose records
+ * were still in the org.
+ */
+export function loadForItsCall(loads: readonly RecordedLoad[]): RecordedLoad | undefined {
+  const next = loadToRemove(loads);
+  return loads.find((load) => load !== next && leftForItsCall(load));
+}
+
+/**
+ * The load a removal asked of the one that ended at `loadedAt` is of: that one
+ * when a call alone is left of it, else the one a removal takes next, which
+ * the removal refuses when it is another than the one asked.
+ */
+export function loadAsked(
+  loads: readonly RecordedLoad[],
+  loadedAt: string,
+): RecordedLoad | undefined {
+  return (
+    loads.find((load) => load.endedAt === loadedAt && leftForItsCall(load)) ?? loadToRemove(loads)
+  );
 }
 
 /**
@@ -212,6 +253,9 @@ export function loadToRemove(loads: readonly RecordedLoad[]): RecordedLoad | und
  * and its removal said what it took. Run for real, a load killed after one
  * so removed was swept and removed in full, yet every removal in that sas
  * ended partial, exit 3, on the refused sweep of the load before it.
+ *
+ * Nor is one that named no record it created: what its call wrote its own
+ * removal lists and takes, settling the call.
  */
 export function loadsSweptWith(
   loads: readonly RecordedLoad[],
@@ -221,6 +265,7 @@ export function loadsSweptWith(
     (load) =>
       load.endedAt !== removed.endedAt &&
       load.created !== undefined &&
+      !load.callsAlone &&
       loadRecordsLeft(load).length === 0 &&
       !(removalTookAll(load.removal) && !sweepDatable(load)),
   );

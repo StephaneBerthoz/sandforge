@@ -23,6 +23,7 @@ import type {
   FrozenLoadCallResult,
   FrozenRemovalResult,
 } from '@sandforge/shared';
+import { CALL_PRINTS, printsOfCall } from '../../core/common/callPrints.js';
 import { callLeftMs, endsAt, mayStillRunWords } from '../../core/common/callStillRunning.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { UnansweredRows } from '../forge/handWorkOfCalls.js';
@@ -37,7 +38,8 @@ import {
   type CallSettled,
 } from '../sync/inFlightCall.js';
 import { statusLeavingRunOpen, type CallLeft } from '../sync/removalLeftOpen.js';
-import { callsOpenOf, type JournalCall } from './loadOpenCalls.js';
+import { aheadAt } from '../sync/clockReadings.js';
+import { callDatingOf, callsOpenOf, type JournalCall } from './loadOpenCalls.js';
 import { loadCreatedRecords } from './loadRecords.js';
 import type {
   RecordedLoad,
@@ -120,11 +122,13 @@ export interface LoadCallToSettle {
  * bounded: the listing refused, or that did not look at the call's object,
  * or could not read it, or found more of it than a sweep takes; a sweep
  * refused, cancelled, or that could not read it; the org's clock unread; the
- * load's records undated. And a load that names no record it created any
- * more — taken back whole — leaves nothing to set the org's clock against:
- * its sweep, dated by the dates kept of its records (`removalWindow`), takes
- * what it finds, and the call is settled at the person's word alone. Settled
- * by a sweep there, nothing checked the call's place in the window.
+ * load's records undated. A load that names no record it created — taken back
+ * whole since, or killed as its first call went — is dated as its sweep is
+ * (`removalWindow`): by the dates kept of its records, which the org's clock
+ * is checked against as it was against them, or by that clock as the load's
+ * journal read it before the call. With neither, the call is settled at the
+ * person's word alone: settled by a sweep there, nothing checked the call's
+ * place in the window.
  */
 export async function settleLoadCall(input: LoadCallToSettle): Promise<LoadCallSettled> {
   const { stopped, removal, signal } = input;
@@ -174,16 +178,17 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<LoadCallS
       why: { code: 'mayBeJob' },
     };
   }
-  if (!created.some(({ ids }) => ids.length > 0)) {
-    return {
-      settled: false,
-      line:
-        `${named}nothing the load created is named in the sas any more to set the call in its ` +
-        `window by: ${accepting(stopped.call)}`,
-      why: { code: 'runGone' },
-      unchecked: 'runGone',
-    };
-  }
+  const datedBy = stopped.datedBy;
+  const names = created.some(({ ids }) => ids.length > 0);
+  const undated: LoadCallSettled = {
+    settled: false,
+    line:
+      `${named}nothing the load created is named in the sas any more to set the call in its ` +
+      `window by: ${accepting(stopped.call)}`,
+    why: { code: 'runGone' },
+    unchecked: 'runGone',
+  };
+  if (!names && !datedBy) return undated;
   const clock = orgClock(machineNow);
   clock.readsOrg(removal);
   await clock
@@ -198,17 +203,23 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<LoadCallS
     return middle.written ?? (middle.complete ? null : undefined);
   });
   const loadedAt = stopped.loadedAt ?? stopped.startedAt;
-  return settleCoveredCall({
+  // Named, and none of them left in the org or its recycle bin: dated as one that names none.
+  const gone = !names || (datedBy !== undefined && (await clock.recordsDated()) === null);
+  const settled = await settleCoveredCall({
     store: {
       settleInFlight: (_load, call, by, settledAt) =>
         input.store.settleCall(call, stopped.loadedAt, by, settledAt),
     },
     run: {
       runId: loadedAt,
-      created: created.map(({ objectApiName: object, ids }) => ({
-        objectApiName: object,
-        ids: [...ids],
-      })),
+      created: gone
+        ? []
+        : created.map(({ objectApiName: object, ids }) => ({
+            objectApiName: object,
+            ids: [...ids],
+          })),
+      ...(gone && datedBy?.window ? { datedBy: datedBy.window } : {}),
+      ...(datedBy?.clock ? { clock: [...datedBy.clock] } : {}),
       // Its first call no later than its first write; its last answer no
       // earlier than its last: kept with the load since its journal dated
       // them, its start and its call otherwise.
@@ -231,6 +242,9 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<LoadCallS
     ...(input.foreseen ? { foreseen: true as const } : {}),
     ...(input.now ? { now: input.now } : {}),
   });
+  // Kept dates the org's clock no longer agrees with are no more moved to the
+  // call than none: no sweep reaches it, and only the word is left.
+  return gone && settled.why?.code === 'windowShort' ? undated : settled;
 }
 
 /**
@@ -275,7 +289,17 @@ export function jobReadBackWords(
 /** What of a load its calls are read from. */
 type LoadWithCalls = Pick<
   RecordedLoad,
-  'endedAt' | 'startedAt' | 'inFlight' | 'unanswered' | 'calls' | 'created' | 'mapping'
+  | 'endedAt'
+  | 'startedAt'
+  | 'inFlight'
+  | 'unanswered'
+  | 'calls'
+  | 'created'
+  | 'mapping'
+  | 'callsAlone'
+  | 'writtenBetween'
+  | 'sweepWindow'
+  | 'clock'
 >;
 
 /**
@@ -285,10 +309,13 @@ type LoadWithCalls = Pick<
  */
 export function openCallsOfLoad(load: LoadWithCalls): StoppedCall[] {
   const namesRecords = loadCreatedRecords(load).some(({ ids }) => ids.length > 0);
+  const datedBy = callDatingOf(load);
   return callsOpenOf(load).map((call) => ({
     call,
     startedAt: load.startedAt ?? load.endedAt,
-    loadedAt: load.endedAt,
+    // One that named no record is held by its journal alone, which names it by its call.
+    ...(load.callsAlone ? { asLoad: load.endedAt } : { loadedAt: load.endedAt }),
+    ...(datedBy ? { datedBy } : {}),
     ...(load.calls ? { calls: load.calls } : {}),
     ...(namesRecords ? { namesRecords: true as const } : {}),
   }));
@@ -314,7 +341,16 @@ function firstAndOthers<T>(calls: readonly T[]): { inFlightCall?: T; otherCalls?
   };
 }
 
-/** A call open as the panel names it: datable only while records date it and it went by REST. */
+/** Whether something dates the call's window, for a sweep to look through: see {@link settleLoadCall}. */
+export function callDatable(open: StoppedCall, bulkThreshold?: number): boolean {
+  return (
+    (open.namesRecords === true || open.datedBy !== undefined) &&
+    open.call.job === undefined &&
+    !mayBeAJob(open.call, bulkThreshold)
+  );
+}
+
+/** A call open as the panel names it: datable only while something dates it and it went by REST. */
 function callInfo(open: StoppedCall, bulkThreshold: number | undefined): FrozenLoadCallInfo {
   const { call } = open;
   const job = mayBeAJob(call, bulkThreshold);
@@ -322,10 +358,25 @@ function callInfo(open: StoppedCall, bulkThreshold: number | undefined): FrozenL
     objectApiName: call.objectApiName,
     rows: call.rows,
     at: call.at,
-    datable: open.namesRecords === true && !job && call.job === undefined,
+    datable: callDatable(open, bulkThreshold),
     ...(job ? { job: true as const } : {}),
     ...(call.job !== undefined ? { jobId: call.job } : {}),
     ...(call.broke ? { broke: true as const } : {}),
+  };
+}
+
+/** A call as the panel is told what became of it: settled, or why it stays named. */
+export function callResultOf(
+  stopped: StoppedCall,
+  settled: LoadCallSettled,
+  bulkThreshold?: number,
+): FrozenLoadCallResult {
+  return {
+    ...callInfo(stopped, bulkThreshold),
+    settled: settled.settled,
+    said: settled.line.trim(),
+    ...(settled.why ? { why: settled.why } : {}),
+    ...(settled.unchecked ? { unchecked: settled.unchecked } : {}),
   };
 }
 
@@ -398,13 +449,7 @@ export async function removalCallsOf(input: {
         why: { code: 'failed', said },
       };
     });
-    calls.push({
-      ...callInfo(stopped, input.bulkThreshold),
-      settled: settled.settled,
-      said: settled.line.trim(),
-      ...(settled.why ? { why: settled.why } : {}),
-      ...(settled.unchecked ? { unchecked: settled.unchecked } : {}),
-    });
+    calls.push(callResultOf(stopped, settled, input.bulkThreshold));
   }
   const left = calls.filter((call) => !call.settled);
   return {
@@ -466,16 +511,27 @@ export function loadRemovalStatus(
  * left there stayed, the call named for good. Its listing, which the
  * removal's confirmation shows, is read from the same input as the sweep: it
  * lists what the sweep then takes. With them the rows each carried, which the
- * load may have written there itself (`SweepInput.unansweredRows`).
+ * load may have written there itself (`SweepInput.unansweredRows`), and what
+ * tells those rows from someone's work: their prints, when the load kept them,
+ * and how far the org's clock stood ahead as the call went.
  */
 export function calledOf(
-  load: Pick<RecordedLoad, 'inFlight' | 'unanswered'>,
+  load: Pick<RecordedLoad, 'inFlight' | 'unanswered' | 'clock' | typeof CALL_PRINTS>,
 ): Pick<SweepInput, 'calledObjects' | 'calls'> & { unansweredRows?: UnansweredRows[] } {
   const open = callsOpenOf(load);
   if (open.length === 0) return {};
   return {
     calledObjects: [...new Set(open.map((call) => call.objectApiName))],
     unansweredRows: open.map(({ objectApiName, rows }) => ({ objectApiName, rows })),
-    calls: open.map(({ objectApiName, at }) => ({ objectApiName, at })),
+    calls: open.map(({ objectApiName, at }) => {
+      const ahead = aheadAt(load.clock, at);
+      const prints = printsOfCall(load[CALL_PRINTS], { objectApiName, at });
+      return {
+        objectApiName,
+        at,
+        ...(ahead !== undefined ? { ahead } : {}),
+        ...(prints ? { prints } : {}),
+      };
+    }),
   };
 }

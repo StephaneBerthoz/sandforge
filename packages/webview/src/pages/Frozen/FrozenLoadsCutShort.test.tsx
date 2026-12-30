@@ -45,7 +45,7 @@ describe('FrozenLoadsCutShort', () => {
     expect(screen.queryByTestId('frozen-load-cut-short-show-org-2')).toBeNull();
   });
 
-  it('says a load killed between two calls, and one that named no record, each as it is', () => {
+  it('says a load killed between two calls, and one that named no record, whose card settles its call, each as it is', () => {
     render(
       <FrozenLoadsCutShort
         loads={[
@@ -60,7 +60,10 @@ describe('FrozenLoadsCutShort', () => {
     );
     const noRecord = screen.getByTestId('frozen-load-cut-short-org-2').textContent;
     expect(noRecord).toContain('during a call of 1 Case row.');
-    expect(noRecord).toContain('A load into QA is refused while that call is open');
+    // Its card has the call: no more of a load refused that would say how to settle it.
+    expect(noRecord).toContain(
+      'With QA as the target, Load names what it left there and deletes it.',
+    );
   });
 
   it('says its own journal stopped a load, and what to do before the next, of that load alone', () => {

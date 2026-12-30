@@ -150,7 +150,8 @@ function anotherSourceWords(
  * So are a load the user stopped (`LOAD_CANCELLED`), a verification of a sas
  * moved or emptied since the load (`SAS_CHANGED`), Production Guard's answer
  * to a load, and a removal a card read before another one met
- * (`ALREADY_REMOVED`, `NOTHING_TO_REMOVE`): each showed the host's English in
+ * (`ALREADY_REMOVED`, `NOTHING_TO_REMOVE`), as did the word on a call
+ * settled since (`CALL_SETTLED`): each showed the host's English in
  * every locale.
  *
  * What stays in the host's words is what is not SandForge's to say: a step
@@ -274,6 +275,9 @@ export function frozenErrorWords(
       return `${t('frozen.refusal.alreadyRemoved.explanation')} ${t('frozen.refusal.alreadyRemoved.action')}`;
     case 'NOTHING_TO_REMOVE':
       return `${t('frozen.refusal.nothingToRemove.explanation')} ${t('frozen.refusal.nothingToRemove.action')}`;
+    // The word on a call another window, or the command line, settled first.
+    case 'CALL_SETTLED':
+      return `${t('frozen.refusal.callSettled.explanation')} ${t('frozen.refusal.callSettled.action')}`;
     case 'EMAILS_NOT_ACCEPTED':
     case 'FROZEN_EMAILS_EXCEEDED':
       return emailsWords(payload, t, aliasOf);
@@ -709,6 +713,8 @@ function replayErrorWords(
       return t('frozen.replay.refusal.alreadyRemoved');
     case 'NOTHING_TO_REMOVE':
       return t('frozen.replay.refusal.nothingToRemove');
+    case 'CALL_SETTLED':
+      return t('frozen.replay.refusal.callSettled');
     case 'LOAD_CANCELLED': {
       if (typeof payload.written !== 'number') return undefined;
       if (payload.written > 0) {

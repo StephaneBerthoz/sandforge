@@ -281,6 +281,32 @@ describe('FrozenLoadTab', () => {
       });
     });
 
+    it('shows beside the last load the one a call alone is left of, each with its own way out', () => {
+      const at = '2026-09-24T12:05:00.000Z';
+      useFrozenStore.setState({
+        status: {
+          ...STATUS,
+          loadRecords: [
+            loadInto('org-dev', '2026-09-24T11:05:00.000Z', 4),
+            {
+              ...loadInto('org-dev', at, 0),
+              created: [],
+              forItsCall: true,
+              inFlightCall: { objectApiName: 'Contact', rows: 150, at, datable: true },
+            },
+          ],
+        },
+      });
+
+      render(tab());
+
+      const [call, last] = screen.getAllByTestId('frozen-removal');
+      expect(call?.textContent).toContain("Delete what a load's call left");
+      expect(call?.textContent).toContain('Delete what the call left');
+      expect(last?.textContent).toContain('Delete the records this load created');
+      expect(last?.textContent).not.toContain('stopped during');
+    });
+
     it('shows no load for a target none went into', () => {
       useFrozenStore.setState({
         status: { ...STATUS, loadRecords: [loadInto('org-qa', '2026-09-24T11:05:00.000Z', 4)] },

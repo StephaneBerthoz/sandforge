@@ -30,7 +30,7 @@ export const FrozenLoadsCutShort: React.FC<FrozenLoadsCutShortProps> = ({ loads 
   const targetOrgId = useFrozenStore((s) => s.targetOrgId);
   const setTargetOrgId = useFrozenStore((s) => s.setTargetOrgId);
 
-  return (loads ?? []).map(({ orgId, startedAt, loadedAt, call, stoppedByFile }) => {
+  return (loads ?? []).map(({ orgId, startedAt, call, stoppedByFile }) => {
     const target = orgs.find((one) => one.id === orgId);
     if (!target) return null;
     const org = orgDisplayName(target, orgId);
@@ -59,9 +59,7 @@ export const FrozenLoadsCutShort: React.FC<FrozenLoadsCutShortProps> = ({ loads 
           </p>
         )}
         <p className="text-text-secondary wrap-break-word">
-          {t(loadedAt === undefined ? 'frozen.loadCutShort.noRecord' : 'frozen.loadCutShort.card', {
-            org,
-          })}
+          {t('frozen.loadCutShort.card', { org })}
         </p>
         {!(tab === 'load' && targetOrgId === orgId) && (
           <Button

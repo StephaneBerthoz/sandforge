@@ -10,7 +10,7 @@ import type {
 } from '@sandforge/shared';
 import type { StoppedByFile } from '../audit/stoppedByFile.js';
 import { callInfoOf } from './loadCallSettle.js';
-import { loadRecordsInfo, loadToRemove } from './loadRecords.js';
+import { loadForItsCall, loadRecordsInfo, loadToRemove } from './loadRecords.js';
 import {
   mappedOrgIds,
   SasReferenceIdMappingStore,
@@ -25,7 +25,7 @@ export type SinceVerified = Pick<FrozenLastVerifyInfo, 'loadRemovedAt' | 'loaded
 
 /** What the status says of the loads of a sas: see `FrozenStatusInfo`. */
 export interface LoadsOfStatus {
-  /** Per org, the load a removal takes next there. */
+  /** Per org, the load a removal takes next there, and one a call alone is left of: see {@link loadsShown}. */
   loadRecords: FrozenLoadRecordsInfo[];
   /** Per org, the newest load into it that stopped before its end. */
   loadsCutShort: FrozenLoadCutShort[];
@@ -67,6 +67,27 @@ export function sinceVerified(
 }
 
 /**
+ * The loads of an org the page shows, of those a removal may be asked of
+ * (`loadsToTakeBack`): the one a removal takes next, then the newest a call no
+ * answer came for is all that is left of, marked as such (`forItsCall`).
+ */
+export function loadsShown(
+  loads: readonly RecordedLoad[],
+  bulkThreshold: number,
+): FrozenLoadRecordsInfo[] {
+  const shown = (load: RecordedLoad): FrozenLoadRecordsInfo => ({
+    ...loadRecordsInfo(load),
+    ...callInfoOf(load, bulkThreshold),
+  });
+  const next = loadToRemove(loads);
+  const forItsCall = loadForItsCall(loads);
+  return [
+    ...(next ? [shown(next)] : []),
+    ...(forItsCall ? [{ ...shown(forItsCall), forItsCall: true as const }] : []),
+  ];
+}
+
+/**
  * The loads a sas records, per org, for the status: a mapping that cannot be
  * read hides no other org's, and a sas that cannot be read has none.
  *
@@ -94,11 +115,9 @@ export async function loadsOfStatus(
       try {
         const files = { orgId: key, alsoIn, toldAs: orgId };
         const store = new SasReferenceIdMappingStore(sas, { guard, ...files });
-        const { loads, cutShort } = await store.loadsAndCutShort();
+        const { loads, cutShort, toTakeBack } = await store.loadsAndCutShort();
         byOrg.set(orgId, { loads, cutShort });
-        const load = loadToRemove(loads);
-        if (load)
-          loadRecords.push({ ...loadRecordsInfo(load), ...callInfoOf(load, bulkThreshold) });
+        loadRecords.push(...loadsShown(toTakeBack, bulkThreshold));
         const [newest] = cutShort;
         if (newest) {
           const { call, ...cut } = newest;

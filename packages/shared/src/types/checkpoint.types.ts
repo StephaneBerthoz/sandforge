@@ -1039,6 +1039,8 @@ export interface CheckpointReplayListed {
    * replay wrote.
    */
   records?: FrozenLoadRecordsInfo;
+  /** A replay there a call no answer came for is all that is left of, beside `records`. */
+  callRecords?: FrozenLoadRecordsInfo;
 }
 
 /** One object a take would read, as its scope reads it before anything is kept. */

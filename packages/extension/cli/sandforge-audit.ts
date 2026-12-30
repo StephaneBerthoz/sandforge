@@ -44,7 +44,7 @@ import { holdOutputWhole } from './wholeOutput.js';
 import { endWith, FAILED_EXIT, PARTIAL_EXIT } from './exitCodes.js';
 import { commandOf, typedWord } from './invocation.js';
 import { cloneCallWords, isCloneCall } from './cloneOpenCall.js';
-import { isUndatedLoadCall, undatedLoadCallWords } from './undatedLoadCall.js';
+import { isLoadCallAlone, loadCallAloneWords } from './loadCallAlone.js';
 import { journalDirOf } from './journalDir.js';
 import { ACCEPT_UNREAD_JOB } from './jobLines.js';
 import { maxRequestsOf } from './dataopsVerify.js';
@@ -525,11 +525,11 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       `${pad}its last removal ended ${row.lastRemoval.status}, ${row.lastRemoval.kept} change(s) kept`,
     );
   }
-  if (row.inFlightCall && isUndatedLoadCall(row)) {
-    // Nothing of the load dates the call's window, which no sweep can check:
-    // said with --sweep-list, the line named a listing that shows nothing of it.
+  if (row.inFlightCall && isLoadCallAlone(row)) {
+    // Nothing of the load is left but its call: the words of a run's named a
+    // --sweep-list its removal does not read of that load unless it is named.
     lines.push(
-      `${pad}${undatedLoadCallWords(
+      `${pad}${loadCallAloneWords(
         row.inFlightCall,
         row.endedAt !== undefined,
         row.settle && takeBackLine(row.settle),

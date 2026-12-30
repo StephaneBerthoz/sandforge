@@ -123,6 +123,31 @@ describe('--left: a Frozen load stopped during a call', () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it('names, of a load killed during its first call that kept the target’s clock, the sweep that takes what it wrote', async () => {
+    // Its window is dated: sent to look by hand, the person found the call's
+    // 150 contacts among everyone's, and the word deletes none of them.
+    killedLoad([
+      { clock: { at: '2026-12-01T10:01:59.000Z', ahead: 0 } },
+      { at: '2026-12-01T10:02:00.000Z', object: 'Contact', sending: 150 },
+    ]);
+
+    await main(['node', 'sandforge-audit.ts', '--org', 'TGT', '--left'], deps()).catch(
+      (err: unknown) => {
+        if (!(err instanceof Exited)) throw err;
+      },
+    );
+
+    expect(out).toContain(
+      'stopped during a call of 150 Contact row(s), 2026-12-01 10:02, before it named a record ' +
+        'it created: what the org took of it is in no file; its removal with --loaded-at ' +
+        "2026-12-01T10:02:00.000Z --sweep-list lists what the load's user created in the call's " +
+        "window, and with --sweep in its place deletes what is the call's and settles the call " +
+        'once nothing of it is left there',
+    );
+    expect(out).not.toContain('--accept-unread-call');
+    expect(process.exitCode).toBe(1);
+  });
+
   it('names the call of a load taken back whole that nothing settled, in the same words, where it named nothing', async () => {
     // A load of the sas is refused while that call is open: left out for
     // leaving no record, the call went unsaid here while the refusal named it.

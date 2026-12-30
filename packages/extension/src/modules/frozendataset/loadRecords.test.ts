@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  loadAsked,
   loadCreatedRecords,
+  loadForItsCall,
   loadRecordsInfo,
   loadRecordsKept,
   loadRecordsLeft,
@@ -459,5 +461,62 @@ describe('the business hours a load created, which the platform never deletes', 
     const earlier = recordedLoad({ endedAt: '2026-09-23T10:02:00.000Z', earlier: true });
 
     expect(loadToRemove([withBusinessHours({ removal }), earlier])).toBe(earlier);
+  });
+});
+
+describe('a load a call alone is left of', () => {
+  const CALL = { objectApiName: 'Contact', rows: 3, at: '2026-09-25T10:00:05.000Z' };
+  const removal = {
+    removedAt: '2026-09-25T11:00:00.000Z',
+    deleted: 5,
+    alreadyGone: 0,
+    kept: 0,
+    refused: 0,
+  };
+  const withRecords = recordedLoad();
+  /** Killed as its very first call went. */
+  const alone = recordedLoad({
+    mapping: new Map(),
+    created: [],
+    startedAt: '2026-09-25T10:00:00.000Z',
+    endedAt: CALL.at,
+    inFlight: CALL,
+    callsAlone: true,
+  });
+  /** Taken back whole while the org ran its call. */
+  const takenBack = recordedLoad({ endedAt: '2026-09-25T09:00:00.000Z', inFlight: CALL, removal });
+
+  it('is shown beside the load before it, whose records a removal takes next', () => {
+    // Its call kept every load of the sas refused, and no card said it.
+    expect(loadToRemove([alone, withRecords])).toBe(withRecords);
+    expect(loadForItsCall([alone, withRecords])).toBe(alone);
+    expect(loadForItsCall([takenBack, withRecords])).toBe(takenBack);
+  });
+
+  it('is the one a removal takes next when no other named a record', () => {
+    expect(loadToRemove([alone])).toBe(alone);
+    expect(loadForItsCall([alone])).toBeUndefined();
+  });
+
+  it('is none once its call is settled, nor a load whose records are still to take', () => {
+    const settledCall = { ...CALL, settlement: { by: 'sweep' as const, settledAt: CALL.at } };
+    const settled = recordedLoad({ ...takenBack, inFlight: settledCall });
+    expect(loadForItsCall([settled, withRecords])).toBeUndefined();
+    const older = recordedLoad({ endedAt: '2026-09-20T10:00:00.000Z', inFlight: CALL });
+    expect(loadForItsCall([withRecords, older])).toBeUndefined();
+  });
+
+  it('is what a removal asked of it by its date is of, and no other date picks it', () => {
+    const loads = [alone, withRecords];
+    expect(loadAsked(loads, alone.endedAt)).toBe(alone);
+    expect(loadAsked(loads, withRecords.endedAt)).toBe(withRecords);
+    expect(loadAsked(loads, '2026-01-01T00:00:00.000Z')).toBe(withRecords);
+    // A load named by its date whose records are still to take waits its turn.
+    const older = recordedLoad({ endedAt: '2026-09-20T10:00:00.000Z', inFlight: CALL });
+    expect(loadAsked([withRecords, older], older.endedAt)).toBe(withRecords);
+  });
+
+  it('is swept with no other load: its own removal lists what its call wrote', () => {
+    expect(loadsSweptWith([alone, withRecords], withRecords)).toEqual([]);
   });
 });

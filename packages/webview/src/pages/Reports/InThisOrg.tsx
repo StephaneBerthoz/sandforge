@@ -170,19 +170,29 @@ const RunRow: React.FC<{
           {!withEnv && (
             <span>
               {/* A Frozen load that leaves no record, killed during its first
-                  call or taken back whole since: nothing of it dates the
-                  call's window, no sweep can check it, and the words of a
-                  call a sweep settles were false of it. A replay is such a
-                  load, whose own removal takes the word. A clone's removal looks
-                  for the rows of its call in the org itself. */}
+                  call or taken back whole since: its card and its removal
+                  reach the call, by its sweep when something dates the call's
+                  window, at the person's word when nothing does; the words of
+                  a run's call were false of it. A replay is such a load, whose
+                  own removal takes either. A clone's removal looks for the
+                  rows of its call in the org itself. */}
               {row.module === 'forge'
                 ? t('reports.inThisOrg.forgeCall')
                 : row.settle
-                  ? t('reports.inThisOrg.replayCallLine', { line: lineOf(row.settle) })
+                  ? t(
+                      row.inFlightCall.loadedAt !== undefined
+                        ? 'reports.inThisOrg.replayCallSweepLine'
+                        : 'reports.inThisOrg.replayCallLine',
+                      { line: lineOf(row.settle) },
+                    )
                   : row.module === 'frozen' && row.objects.length === 0
-                    ? t('reports.inThisOrg.undatedCallLine', {
-                        call: `${row.inFlightCall.objectApiName}@${row.inFlightCall.at}`,
-                      })
+                    ? row.inFlightCall.loadedAt !== undefined
+                      ? t('reports.inThisOrg.datedCallLine', {
+                          loadedAt: row.inFlightCall.loadedAt,
+                        })
+                      : t('reports.inThisOrg.undatedCallLine', {
+                          call: `${row.inFlightCall.objectApiName}@${row.inFlightCall.at}`,
+                        })
                     : take.page
                       ? row.module === 'sync'
                         ? t('reports.inThisOrg.inFlightCallPageSync')

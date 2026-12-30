@@ -289,11 +289,12 @@ describe('loadCallLines', () => {
     // The org's clock two minutes ahead: the call went after the window ended.
     expect(cover(listingOf(['Contact'], window), 120_000)).toEqual([
       `  the call went after this listing's window ended (${to}, the org's clock): nothing the ` +
-        "load's call created is in it, and what it left in Contact is to check by hand",
+        "load's call created is in it; the call's own line, below, says what settles it",
     ]);
     expect(cover(listingOf(['Case'], window), 0)).toEqual([
       '  this listing does not cover the call of 150 Contact row(s): the sweep did not look at ' +
-        'Contact: what the call left there is to check by hand',
+        "Contact, and what the call left there is not in it; the call's own line, below, says what " +
+        'settles it',
     ]);
     // Refused, the listing looked at nothing: its refusal says so already.
     expect(cover(listingOf([], { refusal: 'refused' } as Partial<ForgeSweepListing>), 0)).toEqual(
@@ -427,7 +428,8 @@ describe('loadCallLines, with the listing of --sweep-list', () => {
     ]) {
       expect(loadCallLines(own, 'TGT', 'load', { listing, ahead: 0 })).toContain(
         '  this listing does not cover the call of 150 Contact row(s): the sweep did not look at ' +
-          'Contact: what the call left there is to check by hand',
+          "Contact, and what the call left there is not in it; the call's own line, below, says what " +
+          'settles it',
       );
     }
   });

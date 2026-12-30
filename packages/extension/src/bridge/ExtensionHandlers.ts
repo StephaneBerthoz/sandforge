@@ -1620,6 +1620,7 @@ export class ExtensionHandlers {
         'frozen:verify',
         'frozen:remove',
         'frozen:remove:sweep',
+        'frozen:remove:accept-call',
         'frozen:remove:automation',
         'frozen:remove:preview',
         'frozen:status',

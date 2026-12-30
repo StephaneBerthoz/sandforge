@@ -84,6 +84,32 @@ export function keepOrgClock(
   );
 }
 
+/** The leeway of the target's clock, from one read to the next: its dates are to the second. */
+const CLOCK_LEEWAY_MS = 2_000;
+
+/**
+ * How far, in milliseconds, `ahead` stands from where the target's clock stood
+ * as a run wrote, by how the target dated the run's records against the dates
+ * the run's file gave its writes — never before its first call went, never
+ * after it noted the last: 0 when it holds within the leeway of two reads.
+ * Undefined when a date does not read.
+ *
+ * @param dated - The first and last date the target gave the run's records.
+ * @param written - When the run's first write went, and its last was noted, on this machine's clock.
+ */
+export function clockOff(
+  ahead: number,
+  dated: { readonly first: string; readonly last: string },
+  written: { readonly first: string | undefined; readonly last: string | undefined },
+): number | undefined {
+  // As the run wrote, the target stood between these two of this machine's clock.
+  const atLeast = Date.parse(dated.last) - Date.parse(written.last ?? '') - CLOCK_LEEWAY_MS;
+  const atMost = Date.parse(dated.first) - Date.parse(written.first ?? '') + CLOCK_LEEWAY_MS;
+  if (!Number.isFinite(atLeast) || !Number.isFinite(atMost)) return undefined;
+  if (ahead >= atLeast && ahead <= atMost) return 0;
+  return Math.min(Math.abs(ahead - atLeast), Math.abs(ahead - atMost));
+}
+
 /**
  * How far the target's clock stood ahead of this machine's at `at`, a date of
  * this machine's: the reading taken nearest to it. Undefined when the run's

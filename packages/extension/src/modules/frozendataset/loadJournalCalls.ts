@@ -27,7 +27,10 @@ export type InsertJournalCalls = [
     at?: readonly number[],
     unmatched?: UnmatchedWrites,
   ) => void,
-  onSending: (rows: number) => Promise<void> | undefined,
+  onSending: (
+    rows: number,
+    sent?: ReadonlyArray<Record<string, unknown>>,
+  ) => Promise<void> | undefined,
   onUnanswered: {
     opened: (rows: number, jobId: string) => Promise<void> | undefined;
     broken: (rows: number) => void;
@@ -71,7 +74,7 @@ export function journalCallsOf(
       ]);
       if (ofNoRow.length > 0) onUnmatched?.(ofNoRow);
     },
-    (count) => journal?.sending(objectApiName, count),
+    (count, sent) => journal?.sending(objectApiName, count, undefined, sent),
     {
       opened: (count, jobId) => journal?.sending(objectApiName, count, jobId),
       broken: (count) => journal?.broken(objectApiName, count),

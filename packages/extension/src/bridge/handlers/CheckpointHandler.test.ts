@@ -50,6 +50,7 @@ import { newArchiveKey, parseArchiveKey } from '../../modules/checkpoint/checkpo
 import { markDataChange, type DataChange } from '../../modules/checkpoint/dataChangeMarks.js';
 import { appendToRewindLedger, rewindLedgerFileOf } from '../../modules/checkpoint/rewindLedger.js';
 import { ReplayStore } from '../../modules/checkpoint/replay/replayStore.js';
+import { referenceIdMappingFileName } from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
 import {
   writePathOrderDefects,
   type BeforeRunAsk,
@@ -976,6 +977,42 @@ describe('CheckpointHandler — the list', () => {
       }),
     ]);
     expect(vi.mocked(getJsforceConnection).mock.calls.length).toBe(connections);
+
+    // A replay after it, killed as its very first call went: told beside the
+    // load before it, whose records a removal takes next.
+    const started = '2026-11-12T11:00:00.000Z';
+    const at = '2026-11-12T11:00:01.000Z';
+    writeFileSync(
+      join(
+        folder.dir,
+        referenceIdMappingFileName(QA).replace(/\.json$/, `.load-${Date.parse(started)}.ndjson`),
+      ),
+      [
+        { journal: { startedAt: started, pid: 2_147_483_646 } },
+        { clock: { at: started, ahead: 0 } },
+        { at, object: 'Contact', sending: 3 },
+      ]
+        .map((line) => `${JSON.stringify(line)}\n`)
+        .join(''),
+    );
+
+    await h.send('wv-list-replays-2', 'checkpoint:list', { orgId: REGISTERED });
+
+    expect(answerOf(h, 'wv-list-replays-2').payload.checkpoints).toEqual([
+      expect.objectContaining({
+        replays: [
+          expect.objectContaining({
+            records: expect.objectContaining({ loadedAt: '2026-11-12T10:05:00.000Z' }),
+            callRecords: expect.objectContaining({
+              orgId: 'org-qa',
+              loadedAt: at,
+              forItsCall: true,
+              inFlightCall: { objectApiName: 'Contact', rows: 3, at, datable: true },
+            }),
+          }),
+        ],
+      }),
+    ]);
   });
 
   it('lists a checkpoint never replayed without replays, and the list stands when the replays cannot be read', async () => {

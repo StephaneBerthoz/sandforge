@@ -1889,8 +1889,9 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
         'call stays named, a reload included.',
     );
     expect(screen.getByTestId('frozen-removal-call-sweep').textContent).toBe(
-      'Delete it with “Sweep first” ticked: the sweep deletes what the load’s user created in the ' +
-        'call’s window, and settles the call once nothing of it is left there.',
+      'Delete it with “Sweep first” ticked: once the call can no longer run, the sweep deletes ' +
+        'the records it knows by the values the call sent, lists the others made in the call’s ' +
+        'window, and settles the call once nothing of it is left there.',
     );
     expect(screen.queryByTestId('frozen-removal-call-word')).toBeNull();
   });
@@ -1909,7 +1910,7 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
     });
   });
 
-  it('names the word that settles it on the command line once nothing of the load dates its window', () => {
+  it('names the word that settles it, here and on the command line, once nothing of the load dates its window', () => {
     render(
       <FrozenLoadRemoval
         records={{ ...CALLED, created: [], inFlightCall: { ...CALL, datable: false } }}
@@ -1939,8 +1940,8 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
     expect(screen.getByTestId('frozen-removal-call-word').textContent).toBe(
       'It may have gone as a Bulk API job, which DEV-SANDBOX runs on to its end whatever stopped ' +
         'the load, and which nothing names by its id: no sweep settles it. Once you have dealt ' +
-        'with what it left, delete every record of the load, then the command line settles it at your ' +
-        'word, deleting nothing:',
+        'with what it left, delete every record of the load, then settle it here at your word: ' +
+        'nothing more is deleted.',
     );
     expect(screen.queryByTestId('frozen-removal-call-sweep')).toBeNull();
     // Not ticked for it: no sweep settles it.

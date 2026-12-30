@@ -6244,9 +6244,11 @@
       "inFlightCallLine": "O --sweep-list da sua remoção mostra o que o usuário da execução criou naquele momento, e --sweep exclui o que ele vincula à execução; quando nada dela resta na janela da chamada, a chamada fica resolvida e não é mais citada.",
       "inFlightCallPage": "A remoção da sua página, com Varrer primeiro marcado, a resolve quando a varredura não encontra mais nada dela na janela da chamada; até lá, ela continua citada aqui.",
       "inFlightCallPageSync": "A remoção da sua página, com Varrer primeiro marcado, lista o que o usuário da execução criou naquele momento; quando nada dela resta na janela da chamada, a chamada fica resolvida e não é mais citada.",
-      "undatedCallLine": "Nada da sua carga resta na org para datar a janela da chamada, e nenhuma varredura pode verificá-la. Procure seus registros entre os que o usuário da carga criou desde então; feito isso, a remoção com --accept-unread-call {{call}} a resolve sob sua palavra, sem excluir nada.",
+      "undatedCallLine": "Nada do seu carregamento data a janela da chamada, e nenhuma varredura pode verificá-la. Procure seus registros entre os que o usuário do carregamento criou desde então e nos dez minutos seguintes, o máximo que uma chamada dura. Feito isso, resolva-a sob sua palavra, sem excluir nada: no cartão dessa carga, aba Carregar de Dataset congelado, ou com --accept-unread-call {{call}} adicionado à linha da remoção.",
+      "datedCallLine": "A chamada é tudo o que esta carga deixou. O cartão dessa carga, aba Carregar de Dataset congelado, lista o que o usuário da carga criou na janela da chamada, exclui o que é da chamada, e a resolve assim que nada dela restar ali. Na linha de comando, adicione --loaded-at {{loadedAt}} --sweep-list à linha da remoção para listar, e depois --sweep no lugar de --sweep-list para excluir.",
       "forgeCall": "A remoção do clone procura primeiro essas linhas na org e exclui as que encontra junto com o resto.",
       "replayCallLine": "Nenhum registro que ela nomeou resta na org. Procure os registros dela entre os que o usuário da reprodução criou desde então e nos dez minutos seguintes, o máximo que uma chamada dura; feito isso, esta linha a resolve sob sua palavra, sem excluir nada: {{line}}",
+      "replayCallSweepLine": "A chamada é tudo o que esta reprodução deixou. Esta linha lista o que o usuário da reprodução criou na janela da chamada; com --sweep no lugar de --sweep-list, ela exclui o que é da chamada e a resolve assim que nada dela restar ali: {{line}}",
       "brokenCall": "Uma chamada de {{object}} caiu depois de enviada — linhas: {{rows}}, enviada em {{at}}. O que a org aceitou dela não está em nenhum arquivo.",
       "jobUnanswered": "Trabalho da Bulk API {{job}} de {{object}} — linhas: {{rows}}, enviado em {{at}}, não relido. O que ele gravou não está em nenhum arquivo.",
       "jobLine": "Sua remoção relê primeiro o trabalho pelo Id dele e exclui o que ele criou.",
@@ -9415,7 +9417,6 @@
       "stoppedDuring_other": "A carga em {{org}} iniciada em {{date}} parou antes do fim, durante uma chamada de {{formatted}} linhas de {{object}}.",
       "byFile": "Ela parou sozinha: o diário dela, no sas, não aceitou mais linhas, e nada foi enviado depois disso. Libere espaço em disco, ou restaure a permissão de gravação no sas, antes de carregar de novo.",
       "card": "Com {{org}} como destino, Carregar nomeia o que ela deixou lá e o exclui.",
-      "noRecord": "Nenhum arquivo nomeia um registro que ela tenha criado. Uma carga em {{org}} é recusada enquanto essa chamada estiver aberta, e diz como resolvê-la.",
       "show": "Abrir Carregar com {{org}} como destino"
     },
     "firstScreen": {
@@ -9752,7 +9753,9 @@
     "removal": {
       "title": "Excluir os registros da última carga",
       "loadedInto": "Carregado em {{org}} em {{date}}",
+      "stoppedInto": "Parou enquanto carregava em {{org}}, antes de nomear um registro que tivesse criado. A última chamada saiu em {{date}}.",
       "titleEarlier": "Excluir os registros de uma carga anterior",
+      "titleForItsCall": "Excluir o que a chamada de uma carga deixou",
       "earlierNote": "Uma carga anterior à última: as cargas seguintes deixaram os registros dela em {{org}}.",
       "remove": "Excluir os registros que esta carga criou",
       "removeLeft": "Excluir o que resta dos registros desta carga",
@@ -9764,6 +9767,9 @@
       "sweepAction": "Excluir o que a automação do destino criou",
       "sweepAloneTitle": "Excluir de {{org}} o que a automação criou para esta carga",
       "sweepAloneDescription": "Nada do que esta carga criou ficou em {{org}}. Isto exclui apenas o que a varredura abaixo pega: o que os fluxos e acionadores de {{org}} criaram para a carga, em nome do usuário da carga, os filhos antes dos pais; vai para a lixeira dela. Um registro alterado desde a carga, ou por outra pessoa enquanto ela ainda gravava, é mantido, a menos que você o inclua abaixo.",
+      "callSweepAction": "Excluir o que a chamada deixou",
+      "callSweepTitle": "Excluir de {{org}} o que a chamada deixou",
+      "callSweepDescription": "Nenhum registro nomeado em um arquivo resta em {{org}}. Isto exclui apenas os registros da varredura abaixo, os filhos antes dos pais: os que a chamada gravou, reconhecidos pelos valores que ela enviou depois que não pode mais estar em andamento, e o que os Flows e gatilhos de {{org}} criaram então para eles. Vão para a lixeira dela. O que nada vincula à chamada é listado, e fica, a menos que você marque a caixa: alguém pode tê-lo criado.",
       "sweepTitle": "O que a varredura exclui de {{org}}",
       "sweepLoading": "Lendo o que a automação de {{org}} criou durante a carga…",
       "sweepError": "Não foi possível ler o que a varredura excluiria de {{org}}: {{reason}}",
@@ -9789,15 +9795,24 @@
       "callBroke_other": "A chamada de {{formatted}} linhas de {{object}} desta carga cuja resposta nunca voltou",
       "callJobName": "O trabalho da Bulk API {{job}} de {{object}}",
       "callNamed": "{{call}}: o que {{org}} recebeu dela não está em nenhum arquivo, e permanece. Toda carga dos mesmos dados em {{org}} é recusada enquanto a chamada continuar nomeada, recarga incluída.",
-      "callSweep": "Exclua os registros da carga com “Varrer primeiro” marcado: a varredura exclui o que o usuário da carga criou na janela da chamada, e resolve a chamada assim que nada dela restar.",
-      "callWord": "Nada do que a carga criou resta em {{org}} para situar a chamada em sua janela, e nenhuma varredura a resolve. Quando tiver certeza de que nada dela resta, a linha de comando a resolve sob sua palavra, sem excluir nada:",
-      "callJudged": "Veja em {{org}} os registros de {{object}} que a chamada pode ter gravado, e exclua lá só os que você sabe que são dela. Feito isso, a linha de comando a resolve sob sua palavra, sem excluir nada; o que restar dela não está em nenhum arquivo, e nenhuma remoção volta a nomeá-la:",
-      "callJob": "Ela pode ter sido enviada como um trabalho da Bulk API, que {{org}} executa até o fim seja o que for que parou a carga, e que nada identifica pelo Id: nenhuma varredura a resolve. Depois de tratar o que ele deixou, exclua todos os registros da carga; então a linha de comando a resolve sob sua palavra, sem excluir nada:",
+      "callSweep": "Exclua-a com “Varrer primeiro” marcado: quando a chamada não pode mais estar em andamento, a varredura exclui os registros que reconhece pelos valores que a chamada enviou, lista os outros criados na janela da chamada, e resolve a chamada assim que nada dela restar ali.",
+      "callSweepAlone": "O botão abaixo lê o que o usuário da carga criou na janela da chamada, e o lista antes de excluir qualquer coisa. Quando a chamada não pode mais estar em andamento, ele exclui os registros reconhecidos pelos valores que a chamada enviou, e resolve a chamada assim que nada dela restar ali.",
+      "callWord": "Nada do que a carga criou resta em {{org}} para situar a chamada em sua janela, e nenhuma varredura a resolve. Quando tiver certeza de que nada dela resta, resolva-a aqui sob sua palavra: nada é excluído, e nenhuma remoção volta a nomeá-la.",
+      "callJudged": "Veja em {{org}} os registros de {{object}} que a chamada pode ter gravado, e exclua lá só os que você sabe que são dela. Feito isso, resolva-a aqui sob sua palavra: nada é excluído, o que restar dela não está em nenhum arquivo, e nenhuma remoção volta a nomeá-la.",
+      "callJob": "Pode ter ido como um job da Bulk API, que {{org}} leva até o fim seja o que for que parou a carga, e que nada nomeia pelo seu Id: nenhuma varredura a resolve. Depois de tratar o que ele deixou, exclua todos os registros da carga; então resolva-a aqui sob sua palavra: nada mais é excluído.",
       "callJobNamed": "{{call}}: {{org}} o executa até o fim, seja o que for que aconteceu com a carga. Remover a carga, ou carregar de novo os mesmos dados, relê primeiro o trabalho pelo seu Id, e o que ele criou passa então a contar entre os registros desta carga.",
-      "callJobWord": "Quando não for mais possível consultar {{org}} sobre o trabalho, e você tiver certeza de que nada do que ele gravou resta, a linha de comando o resolve sob sua palavra, sem excluir nada:",
+      "callJobWord": "Quando não for mais possível consultar {{org}} sobre o job, e você tiver certeza de que nada do que ele gravou resta, resolva-o aqui sob sua palavra: antes ele é relido mais uma vez, e nada é excluído.",
+      "callLooked": "Olhei em {{org}}: o que a chamada possa ter deixado lá pode ficar",
+      "callSettle": "Resolver sob minha palavra",
+      "callWordLine": "A linha de comando aceita a mesma palavra:",
       "callSettled": "{{call}} está resolvida: a varredura não encontrou nada dela em sua janela, e nenhuma carga em {{org}} é mais recusada por ela.",
+      "callSettledAtWord": "{{call}} está resolvida: nada foi excluído, e nenhuma carga em {{org}} é mais recusada por ela.",
+      "callJobEnded": "{{call}} terminou em {{org}}. Os registros de {{object}} que ele criou ({{records}}) agora contam entre os desta carga: exclua-os com o resto.",
       "callStillNamed": "{{call}} continua nomeada, e toda carga dos mesmos dados em {{org}} continua recusada por causa dela. A linha abaixo diz por quê, e o que a resolve.",
-      "callRecordsUnread": "Não foi possível ler do sas os registros da carga, e o relógio da org é conferido por eles: {{said}}"
+      "callRecordsUnread": "Não foi possível ler do sas os registros da carga, e o relógio da org é conferido por eles: {{said}}",
+      "callJobRunning": "{{org}} não terminou o job: ainda não se conhece tudo o que ele cria. Quando ele terminar, a remoção da carga o relê e exclui o que ele gravou.",
+      "callJobEarly": "Não foi possível consultar {{org}} sobre o job: {{said}}. Ele talvez ainda esteja em andamento: resolva-o a partir de {{at}}, quando tiver tido tempo de terminar.",
+      "callJobUntold": "Não foi possível consultar {{org}} sobre o job: {{said}}, nem sobre o relógio dela: não dá para saber se o job teve tempo de terminar. Tente de novo quando {{org}} responder."
     },
     "reloadRefused": {
       "title": "Recarga recusada: nada foi gravado em {{org}}",
@@ -10051,6 +10066,10 @@
         "explanation": "Os registros que esta carga criou já tinham sido excluídos, e nada mais foi excluído.",
         "action": "O cartão mostra agora a carga como o sas a guarda."
       },
+      "callSettled": {
+        "explanation": "Esta carga não mantém mais essa chamada aberta: não resta nada a resolver.",
+        "action": "O cartão mostra agora a carga como o sas a guarda."
+      },
       "nothingToRemove": {
         "explanation": "Esta carga não criou nenhum registro que uma remoção possa excluir, e nada foi excluído.",
         "action": "O cartão mostra agora a carga como o sas a guarda."
@@ -10114,7 +10133,9 @@
       "removal": {
         "title": "Última reprodução",
         "titleEarlier": "Reprodução anterior",
+        "titleForItsCall": "O que a chamada de uma reprodução deixou",
         "replayedInto": "Reproduzido em {{org}} em {{date}}",
+        "stoppedInto": "Parou enquanto reproduzia em {{org}}, antes de nomear um registro que tivesse criado. A última chamada saiu em {{date}}.",
         "earlierNote": "Uma reprodução antes da última: as seguintes deixaram os registros dela em {{org}}.",
         "remove": "Excluir os registros desta reprodução",
         "removeLeft": "Excluir o que resta desta reprodução",
@@ -10159,6 +10180,7 @@
         "loadRemoved": "Os registros que a última reprodução criou foram excluídos: não há nada a verificar. Reproduza de novo e depois verifique.",
         "loadRemovedPart": "Uma remoção excluiu parte dos registros que a última reprodução criou e deixou {{left}} deles na org: uma verificação leria os que ela excluiu como ausentes. Exclua o que resta e depois verifique.",
         "alreadyRemoved": "Os registros que esta reprodução criou já tinham sido excluídos, e nada mais foi excluído. A reprodução agora é mostrada como está guardada nesta máquina.",
+        "callSettled": "Esta reprodução não mantém mais essa chamada aberta: não resta nada a resolver. A reprodução agora é mostrada como esta máquina a guarda.",
         "nothingToRemove": "Esta reprodução não criou nenhum registro que uma remoção possa excluir, e nada foi excluído. A reprodução agora é mostrada como está guardada nesta máquina.",
         "cancelled": "Você parou a reprodução antes que ela gravasse algo, e nada foi gravado.",
         "cancelledUnanswered": "Você parou a reprodução. Nenhum registro criado é conhecido, mas a org pode conter os de uma chamada cuja resposta nunca voltou: {{calls}}. A próxima reprodução deste ponto de verificação nesta org é recusada até que essa chamada seja resolvida, e diz como fazer.",
@@ -13015,7 +13037,7 @@
     },
     "frozenEarlierLoadOpen": {
       "explanation": "A carga foi recusada antes de gravar qualquer coisa: uma carga anterior deste sas nesta org parou durante uma chamada que nada resolveu, cujos registros a org pode ter sem que nenhum arquivo os nomeie, e esta carga os gravaria uma segunda vez.",
-      "action": "Abra o cartão de remoção dessa carga (“Excluir os registros da última carga” ou “Excluir os registros de uma carga anterior”) e exclua-os com “Varrer primeiro” marcado: a varredura resolve a chamada assim que nada dela resta na sua janela. Depois carregue de novo."
+      "action": "O cartão dessa carga, nesta página, nomeia a chamada e o que a resolve: “Varrer primeiro” na remoção dela, que exclui o que a chamada gravou, ou sua palavra quando nenhuma varredura consegue dizer. Depois carregue de novo."
     },
     "checkpointRefused": {
       "explanation": "A execução foi recusada antes de gravar qualquer coisa: o ponto de verificação que ela devia criar primeiro dos objetos que grava foi recusado.",

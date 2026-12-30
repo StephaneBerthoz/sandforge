@@ -6244,9 +6244,11 @@
       "inFlightCallLine": "Its removal's --sweep-list shows what the run's user created then, and --sweep deletes what it ties to the run; once nothing of it is left in the call's window, the call is settled and named no more.",
       "inFlightCallPage": "Its page's removal, with Sweep first ticked, settles it once its sweep finds nothing of it left in the call's window; until then it stays named here.",
       "inFlightCallPageSync": "Its page's removal, with Sweep first ticked, lists what the run's user created then; once nothing of it is left in the call's window, the call is settled and named no more.",
-      "undatedCallLine": "Nothing of its load is left in the org to date the call's window, and no sweep can check it. Look for its records among those the load's user created from then; once that is done, its removal with --accept-unread-call {{call}} settles it at your word, deleting nothing.",
+      "undatedCallLine": "Nothing of its load dates the call's window, and no sweep can check it. Look for its records among those the load's user created from then and in the ten minutes after, the longest a call runs. Once that is done, settle it at your word, deleting nothing: on the card of that load, on the Load tab of Frozen Dataset, or with --accept-unread-call {{call}} added to its removal's line.",
+      "datedCallLine": "Its call is all this load left. The card of that load, on the Load tab of Frozen Dataset, lists what the load's user created in the call's window, deletes what is the call's, and settles the call once nothing of it is left there. On the command line, add --loaded-at {{loadedAt}} --sweep-list to its removal's line to list it, then --sweep in place of --sweep-list to delete it.",
       "forgeCall": "The removal of the clone looks for those rows in the org first, and deletes the ones it finds with the rest.",
       "replayCallLine": "No record it named is left in the org. Look for its records among those the replay's user created from then and in the ten minutes after, the longest a call runs; once that is done, this line settles it at your word, deleting nothing: {{line}}",
+      "replayCallSweepLine": "Its call is all this replay left. This line lists what the replay's user created in the call's window, and with --sweep in place of --sweep-list it deletes what is the call's and settles the call once nothing of it is left there: {{line}}",
       "brokenCall": "A call of {{object}} broke once it was out — rows: {{rows}}, sent {{at}}. What the org took of it is in no file.",
       "jobUnanswered": "Bulk API job {{job}} of {{object}} — rows: {{rows}}, sent {{at}}, not read back. What it wrote is in no file.",
       "jobLine": "Its removal reads the job back by its id first, and deletes what it created.",
@@ -9415,7 +9417,6 @@
       "stoppedDuring_other": "The load into {{org}} begun on {{date}} stopped before its end, during a call of {{formatted}} {{object}} rows.",
       "byFile": "It stopped by itself: its journal, in the sas, took no more lines, and nothing was sent after that. Free some disk space, or restore the right to write in the sas, before you load again.",
       "card": "With {{org}} as the target, Load names what it left there and deletes it.",
-      "noRecord": "No file names a record it created. A load into {{org}} is refused while that call is open, and says how to settle it.",
       "show": "Open Load with {{org}} as the target"
     },
     "firstScreen": {
@@ -9752,7 +9753,9 @@
     "removal": {
       "title": "Delete the last load's records",
       "loadedInto": "Loaded into {{org}} on {{date}}",
+      "stoppedInto": "Stopped as it loaded into {{org}}, before it named a record it created. Its last call went on {{date}}.",
       "titleEarlier": "Delete an earlier load's records",
+      "titleForItsCall": "Delete what a load's call left",
       "earlierNote": "A load before the last one: the loads after it left its records in {{org}}.",
       "remove": "Delete the records this load created",
       "removeLeft": "Delete what is left of this load's records",
@@ -9764,6 +9767,9 @@
       "sweepAction": "Delete what the target's automation created",
       "sweepAloneTitle": "Delete from {{org}} what its automation created for this load",
       "sweepAloneDescription": "Nothing this load created is left in {{org}}. This deletes only the records of the sweep below: what {{org}}'s flows and triggers created for the load, as the load's user, children before their parents; it goes to its recycle bin. A record changed since the load, or by someone else while it was still writing, is kept unless you include it below.",
+      "callSweepAction": "Delete what the call left",
+      "callSweepTitle": "Delete from {{org}} what the call left",
+      "callSweepDescription": "No record named in a file is left in {{org}}. This deletes only the records of the sweep below, children before their parents: those the call wrote, known by the values it sent once it can no longer run, and what {{org}}'s flows and triggers created then for them. They go to its recycle bin. What nothing ties to the call is listed, and stays unless you tick its box: someone may have made it.",
       "sweepTitle": "What the sweep deletes from {{org}}",
       "sweepLoading": "Reading what {{org}}'s automation created during the load…",
       "sweepError": "What the sweep would delete from {{org}} could not be read: {{reason}}",
@@ -9789,15 +9795,24 @@
       "callBroke_other": "The call of {{formatted}} {{object}} rows of this load whose answer never came back",
       "callJobName": "Bulk API job {{job}} of {{object}}",
       "callNamed": "{{call}}: what {{org}} took of it is in no file, and stays. Every load of the same data into {{org}} is refused while the call stays named, a reload included.",
-      "callSweep": "Delete it with “Sweep first” ticked: the sweep deletes what the load’s user created in the call’s window, and settles the call once nothing of it is left there.",
-      "callWord": "Nothing the load created is left in {{org}} to set the call in its window by, and no sweep settles it. Once you are sure nothing of it is left, the command line settles it at your word, deleting nothing:",
-      "callJudged": "Look in {{org}} at the {{object}} records the call may have written, and delete there only those you know are its own. Once you have, the command line settles it at your word, deleting nothing; what stays of it is in no file, and no removal names it again:",
-      "callJob": "It may have gone as a Bulk API job, which {{org}} runs on to its end whatever stopped the load, and which nothing names by its id: no sweep settles it. Once you have dealt with what it left, delete every record of the load, then the command line settles it at your word, deleting nothing:",
+      "callSweep": "Delete it with “Sweep first” ticked: once the call can no longer run, the sweep deletes the records it knows by the values the call sent, lists the others made in the call’s window, and settles the call once nothing of it is left there.",
+      "callSweepAlone": "The button below reads what the load’s user created in the call’s window, and lists it before anything is deleted. Once the call can no longer run, it deletes the records known by the values the call sent, and settles the call once nothing of it is left there.",
+      "callWord": "Nothing the load created is left in {{org}} to set the call in its window by, and no sweep settles it. Once you are sure nothing of it is left, settle it here at your word: nothing is deleted, and no removal names it again.",
+      "callJudged": "Look in {{org}} at the {{object}} records the call may have written, and delete there only those you know are its own. Once you have, settle it here at your word: nothing is deleted, what stays of it is in no file, and no removal names it again.",
+      "callJob": "It may have gone as a Bulk API job, which {{org}} runs on to its end whatever stopped the load, and which nothing names by its id: no sweep settles it. Once you have dealt with what it left, delete every record of the load, then settle it here at your word: nothing more is deleted.",
       "callJobNamed": "{{call}}: {{org}} runs it on to its end, whatever became of the load. Removing the load, or loading the same data again, reads it back by its id first, and what it created then counts among this load's records.",
-      "callJobWord": "Once {{org}} can no longer be asked about the job, and you are sure nothing it wrote is left, the command line settles it at your word, deleting nothing:",
+      "callJobWord": "Once {{org}} can no longer be asked about the job, and you are sure nothing it wrote is left, settle it here at your word: it is read back once more first, and nothing is deleted.",
+      "callLooked": "I have looked in {{org}}: what the call may have left there can stay",
+      "callSettle": "Settle it at my word",
+      "callWordLine": "The command line takes the same word:",
       "callSettled": "{{call}} is settled: the sweep found nothing of it left in its window, and no load into {{org}} is refused for it any more.",
+      "callSettledAtWord": "{{call}} is settled: nothing was deleted, and no load into {{org}} is refused for it any more.",
+      "callJobEnded": "{{call}} has ended in {{org}}. The {{object}} records it created ({{records}}) are now among this load's: delete them with the rest of it.",
       "callStillNamed": "{{call}} stays named, and every load of the same data into {{org}} stays refused for it. The line below says why, and what settles it.",
-      "callRecordsUnread": "The records of the load could not be read from the sas, and the org's clock is checked against them: {{said}}"
+      "callRecordsUnread": "The records of the load could not be read from the sas, and the org's clock is checked against them: {{said}}",
+      "callJobRunning": "{{org}} has not ended the job: what it creates is not all known yet. Once it has ended, removing the load reads it back and deletes what it wrote.",
+      "callJobEarly": "{{org}} could not be asked about the job: {{said}}. It may still be running: settle it from {{at}} on, once it has had the time to end.",
+      "callJobUntold": "{{org}} could not be asked about the job: {{said}}, nor for its clock: whether the job has had the time to end cannot be told. Try again once {{org}} answers."
     },
     "reloadRefused": {
       "title": "Reload refused: nothing was written to {{org}}",
@@ -10051,6 +10066,10 @@
         "explanation": "The records this load created were deleted already, and nothing was deleted.",
         "action": "The card now shows the load as the sas holds it."
       },
+      "callSettled": {
+        "explanation": "This load holds that call open no more: there is nothing left to settle.",
+        "action": "The card now shows the load as the sas holds it."
+      },
       "nothingToRemove": {
         "explanation": "This load created no record a removal can delete, and nothing was deleted.",
         "action": "The card now shows the load as the sas holds it."
@@ -10114,7 +10133,9 @@
       "removal": {
         "title": "Last replay",
         "titleEarlier": "Earlier replay",
+        "titleForItsCall": "What a replay's call left",
         "replayedInto": "Replayed into {{org}} on {{date}}",
+        "stoppedInto": "Stopped as it replayed into {{org}}, before it named a record it created. Its last call went on {{date}}.",
         "earlierNote": "A replay before the last one: the replays after it left its records in {{org}}.",
         "remove": "Delete this replay's records",
         "removeLeft": "Delete what is left of this replay",
@@ -10159,6 +10180,7 @@
         "loadRemoved": "The records the last replay created were deleted: there is nothing to verify. Replay again, then verify.",
         "loadRemovedPart": "A removal deleted part of the records the last replay created and left {{left}} of them in the org: a verification would read the ones it deleted as missing. Delete what is left, then verify.",
         "alreadyRemoved": "The records this replay created were deleted already, and nothing was deleted. The replay is now shown as this machine holds it.",
+        "callSettled": "This replay holds that call open no more: there is nothing left to settle. The replay is now shown as this machine keeps it.",
         "nothingToRemove": "This replay created no record a removal can delete, and nothing was deleted. The replay is now shown as this machine holds it.",
         "cancelled": "You stopped the replay before it wrote anything, and nothing was written.",
         "cancelledUnanswered": "You stopped the replay. No record is known to have been created, but the org may hold those of a call no answer came back for: {{calls}}. The next replay of this checkpoint into this org is refused until that call is settled, and says how.",
@@ -13015,7 +13037,7 @@
     },
     "frozenEarlierLoadOpen": {
       "explanation": "The load was refused before it wrote anything: an earlier load of this sas into this org stopped during a call nothing settled, whose records the org may hold in no file, and this load would write them a second time.",
-      "action": "Open the removal card of that load (“Delete the last load's records” or “Delete an earlier load's records”) and delete them with “Sweep first” ticked: the sweep settles the call once nothing of it is left in its window. Then load again."
+      "action": "The card of that load, on this page, names the call and what settles it: “Sweep first” in its removal, which deletes what the call wrote, or your word when no sweep can tell it. Then load again."
     },
     "checkpointRefused": {
       "explanation": "The run was refused before it wrote anything: the checkpoint it was to take first of the objects it writes was refused.",

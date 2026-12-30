@@ -6,6 +6,7 @@ import { DEFAULT_ROBUSTNESS_CONFIG } from '@sandforge/shared';
 import type {
   BaseMessage,
   ForgeTargetAutomation,
+  FrozenLoadCallResult,
   FrozenProjectConfig,
   FrozenRemovalResult,
   FrozenStatusInfo,
@@ -139,6 +140,7 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
     failing?: (soql: string) => boolean,
     clockFails = false,
     more: Record<string, unknown> = {},
+    clockAheadMs = 0,
   ): void {
     const query = async (soql: string, options?: { scanAll?: boolean }) => {
       if (failing?.(soql)) throw new Error('UNKNOWN_EXCEPTION: the read failed');
@@ -153,7 +155,7 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
         ...org.conn.soap,
         getServerTimestamp: async () => {
           if (clockFails) throw new Error('the clock could not be read');
-          return { timestamp: new Date().toISOString() };
+          return { timestamp: new Date(Date.now() + clockAheadMs).toISOString() };
         },
       },
     };
@@ -420,7 +422,10 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
       jobState = state;
       killedJournalWith({ at: CALL_AT, object: 'Contact', sending: 900, job: JOB });
       const job = {
-        check: async () => ({ state: jobState }),
+        check: async () => {
+          if (jobState === 'gone') throw new Error('NOT_FOUND');
+          return { state: jobState };
+        },
         getSuccessfulResults: async () =>
           CONTACTS.map((id) => ({ sf__Id: id, sf__Created: 'true' })),
         abort: async () => undefined,
@@ -479,6 +484,32 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
       await expect(openCalls()).resolves.toEqual([]);
     });
 
+    it('settles it at the person’s word only once the org can be asked about it no more', async () => {
+      withTheJob('InProgress');
+      const word = async () => {
+        await handler.handle(
+          buildMsg('frozen:remove:accept-call', {
+            targetOrgId: TARGET_ORG,
+            loadedAt: CALL_AT,
+            objectApiName: 'Contact',
+            at: CALL_AT,
+          }),
+        );
+        return posted<BaseMessage & { payload: { call: FrozenLoadCallResult } }>(
+          'frozen:remove:accept-call:response',
+        ).at(-1)?.payload.call;
+      };
+
+      expect(await word()).toMatchObject({ settled: false, why: { code: 'jobRunning' } });
+      await expect(openCalls()).resolves.toHaveLength(1);
+
+      // Past the seven days an org keeps a job.
+      jobState = 'gone';
+      expect(await word()).toMatchObject({ settled: true, jobId: JOB });
+      await expect(openCalls()).resolves.toEqual([]);
+      expect(org.deletes).toEqual([]);
+    });
+
     it('removes the load while the job runs on, the job named still', async () => {
       withTheJob('InProgress');
 
@@ -513,7 +544,7 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
     await expect(openCalls()).resolves.toHaveLength(1);
   });
 
-  it('sweeps, settling nothing, once nothing of the load is left to set the call against the clock', async () => {
+  it('settles the call by the dates the removal before kept, once nothing of the load is left', async () => {
     // Taken back without its sweep: its records gone, the call named.
     await remove();
     vi.mocked(deps.broker.postToWebview).mockClear();
@@ -521,14 +552,25 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
 
     await remove({ sweep: true });
 
-    // Dated by what the removal before it kept, the sweep goes through; the
-    // call open alone leaves the removal partial.
-    expect(answer()?.status).toBe('partial');
+    // The call stayed named here for good, and only a line of the terminal
+    // settled it.
+    expect(answer()?.status).toBe('success');
     expect(answer()?.sweep).toMatchObject({ status: 'success' });
-    expect(answer()?.inFlightCall).toMatchObject({ ...CALL, datable: false, settled: false });
-    expect(answer()?.inFlightCall?.said).toContain(
-      `--accept-unread-call Contact@${CALL_AT} settles it at your word, deleting nothing`,
-    );
+    expect(answer()?.inFlightCall).toMatchObject({ ...CALL, datable: true, settled: true });
+    await expect(openCalls()).resolves.toEqual([]);
+  });
+
+  it('settles nothing by those dates once the org’s clock stands elsewhere, and says what settles it', async () => {
+    await remove();
+    vi.mocked(deps.broker.postToWebview).mockClear();
+    org.rows.set('Contact', []);
+    connecting(undefined, false, {}, 3_600_000);
+
+    await remove({ sweep: true });
+
+    expect(answer()?.status).toBe('partial');
+    expect(answer()?.inFlightCall).toMatchObject({ settled: false });
+    expect(answer()?.inFlightCall?.said).toContain('stays named: ');
     await expect(openCalls()).resolves.toHaveLength(1);
   });
 });

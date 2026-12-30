@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { readOrgInventory } from '../src/modules/audit/orgInventory.js';
 import { killedLoadJournal, takenBackLoad } from '../src/modules/audit/orgInventory.fixtures.js';
 import { SasPathGuard, findRepoRoot } from '../src/modules/frozendataset/SasPathGuard.js';
+import { loadCallAloneWords } from './loadCallAlone.js';
 import { runsLeftSettled } from './mcpOrientation.js';
 import { ANY_ORG } from './mcpWriteOrgs.js';
 import { leftExitCode, leftJson } from './sandforge-audit.js';
-import { undatedLoadCallWords } from './undatedLoadCall.js';
 
 /*
  * What `runs_left` says, from the real inventory and the real `--json` of
@@ -76,7 +76,7 @@ describe('runs_left, a Frozen load nothing of which dates its call', () => {
 
     const said = settled.added.join('\n');
     expect(said).toContain(
-      `  It ${undatedLoadCallWords({ rows: 150, objectApiName: 'Contact', at: '2026-12-01T10:02:00.000Z' }, false)}.`,
+      `  It ${loadCallAloneWords({ rows: 150, objectApiName: 'Contact', at: '2026-12-01T10:02:00.000Z' }, false)}.`,
     );
     expect(said).not.toContain('--sweep-list');
     expect(said).toContain('Left: 1 run(s), 0 record(s).');
@@ -91,7 +91,30 @@ describe('runs_left, a Frozen load nothing of which dates its call', () => {
 
     const said = (await runsLeft()).added.join('\n');
 
-    expect(said).toContain(`  It ${undatedLoadCallWords(call, true)}.`);
+    expect(said).toContain(`  It ${loadCallAloneWords(call, true)}.`);
     expect(said).not.toContain('--sweep-list');
+  });
+
+  it('says of the call of a load that kept the target’s clock the sweep that takes it, in a terminal', async () => {
+    // The load's date: that of its last call, as its card names it.
+    const loadedAt = '2026-12-01T10:02:00.000Z';
+    killedLoadJournal(sas, ORG, '2026-12-01T10:00:00.000Z', [
+      { clock: { at: '2026-12-01T10:01:59.000Z', ahead: 0 } },
+      { at: '2026-12-01T10:02:00.000Z', object: 'Contact', sending: 150 },
+    ]);
+
+    const said = (await runsLeft()).added.join('\n');
+
+    const call = {
+      rows: 150,
+      objectApiName: 'Contact',
+      at: loadedAt,
+      loadedAt,
+    };
+    expect(said).toContain(
+      `  It ${loadCallAloneWords(call, false)}, in a terminal: no tool of this server sweeps.`,
+    );
+    expect(said).toContain(`--loaded-at ${loadedAt} --sweep-list`);
+    expect(said).not.toContain('--accept-unread-call');
   });
 });
