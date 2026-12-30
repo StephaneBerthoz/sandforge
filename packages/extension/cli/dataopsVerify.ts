@@ -30,6 +30,7 @@ import { commandRequests } from './commandRequests.js';
 import { boundTooLowToRead } from './readBound.js';
 import { maskingsWaitingIn } from './maskingsOfStore.js';
 import { saidLine, saidLines } from './saidLine.js';
+import { verifiedOnThePageWords } from './snapshotElsewhere.js';
 import { verificationLines } from './verificationWords.js';
 import { loadOrg } from './sfSession.js';
 import { leftBesideLines, type WaitingOf } from './stoppedMasking.js';
@@ -204,7 +205,8 @@ export async function verifyMain(argv: string[]): Promise<void> {
   const log = (line: string): void => {
     process[args.json ? 'stderr' : 'stdout'].write(`${saidLine(line)}\n`);
   };
-  const refused = openBackupStore(args.storeDir);
+  const refused =
+    verifiedOnThePageWords(args.storeDir, args.backup) ?? openBackupStore(args.storeDir);
   if (refused !== undefined) {
     process.stderr.write(`${saidLine(refused)}\n`);
     process.exitCode = FAILED_EXIT;

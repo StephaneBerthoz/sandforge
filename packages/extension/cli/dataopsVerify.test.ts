@@ -41,6 +41,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => 
   getJsforceConnection: vi.fn(),
 }));
 
+import { keepPageSyncRun } from '../src/test/pageSyncRun.js';
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { MaskingCheckpointStore } from '../src/modules/dataops/MaskingCheckpointStore.js';
@@ -722,6 +723,22 @@ describe('sandforge dataops verify', () => {
 
     expect(code).toBe(1);
     expect(stderr).toContain('verify refused (BACKUP_NOT_FOUND)');
+  });
+
+  it('sends a backup VS Code keeps to the page that verifies it, and reads nothing of the org', async () => {
+    orgOf(contactsOf(1));
+    await keepPageSyncRun(store, {
+      runId: 'run-1',
+      sourceOrgId: '00D000000000001AAA',
+      targetOrgId: '00D000000000002AAA',
+      before: { Contact: [{ Id: '003000000000001AAA' }] },
+    });
+
+    const code = await run('verify', '--org', 'ORG', '--backup', 'sync-before-run-1');
+
+    expect(code).toBe(1);
+    expect(stderr).toContain('from the Backups tab of DataOps, in VS Code');
+    expect(loadOrg).not.toHaveBeenCalled();
   });
 
   it('verifies a run at its end with --verify, and ends 1 when it left a value', async () => {

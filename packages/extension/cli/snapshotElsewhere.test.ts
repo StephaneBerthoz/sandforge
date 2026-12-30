@@ -4,8 +4,13 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeId } from '../src/test/sampleSource.js';
 import { keepPageSyncRun, type PageSyncRun } from '../src/test/pageSyncRun.js';
+import { fileConfigStore } from './fileConfigStore.js';
 import { typedWord } from './invocation.js';
-import { snapshotElsewhereWords, syncRunsOfStore } from './snapshotElsewhere.js';
+import {
+  snapshotElsewhereWords,
+  syncRunsOfStore,
+  verifiedOnThePageWords,
+} from './snapshotElsewhere.js';
 
 const RUN: PageSyncRun = {
   runId: 'run-1',
@@ -48,6 +53,20 @@ describe('what is said of a snapshot the store given does not list', () => {
       expect(said).toContain('the Backups tab of DataOps, in VS Code');
       expect(said).not.toContain('--store');
     }
+  });
+
+  it('sends its verification there too, and says nothing of a snapshot of the command line', async () => {
+    const { backups } = await keepPageSyncRun(home, RUN);
+
+    expect(verifiedOnThePageWords(backups, 'sync-before-run-1')).toContain('the Backups tab');
+    expect(verifiedOnThePageWords(backups, 'sync-before-run-2')).toBeUndefined();
+
+    // A store of the command line: its list, and the records in a folder beside it.
+    const listed = fileConfigStore(join(home, 'snapshots.json'));
+    listed.set('backupRetention:since', new Date().toISOString());
+    expect(verifiedOnThePageWords(home, 'sync-before-run-1')).toContain('the Backups tab');
+    listed.set('backup:cli-1', { operationId: 'cli-1' });
+    expect(verifiedOnThePageWords(home, 'sync-before-run-1')).toBeUndefined();
   });
 
   it('names the list of the store, and another store, for any other', () => {

@@ -17,6 +17,7 @@ import {
   nodeSyncRunCreations,
   type SyncRunCreations,
 } from '../src/modules/sync/SyncRunCreations.js';
+import { fileConfigStore } from './fileConfigStore.js';
 import { commandOf, typedWord } from './invocation.js';
 import { journalDirOf } from './journalDir.js';
 
@@ -27,15 +28,30 @@ export function syncRunsOfStore(storeDir: string): Pick<SyncRunCreations, 'get'>
   return { get: async (runId) => (await beside.get(runId)) ?? (await own.get(runId)) };
 }
 
-/** Whether VS Code keeps that backup in the folder, or in the `backups` folder of it. */
+/**
+ * Whether VS Code keeps that backup in the folder, or in the `backups` folder
+ * of it: its files are there, and no list of snapshots a command keeps beside
+ * its own. The list a command makes as it opens a folder names none.
+ */
 function keptByVsCode(storeDir: string, id: string): boolean {
   return [storeDir, join(storeDir, 'backups')].some((folder) => {
     try {
-      return readdirSync(folder).some((name) => isRecordFileOf(id, name));
+      if (!readdirSync(folder).some((name) => isRecordFileOf(id, name))) return false;
+      const list = join(dirname(resolve(folder)), 'snapshots.json');
+      return fileConfigStore(list, { readOnly: true }).getKeysByPrefix('backup:').length === 0;
     } catch {
       return false;
     }
   });
+}
+
+/** Why a masking whose values VS Code keeps is not verified from a command, and where it is. */
+export function verifiedOnThePageWords(storeDir: string, id: string): string | undefined {
+  if (!keptByVsCode(storeDir, id)) return undefined;
+  return (
+    `VS Code keeps the backup "${id}" of ${storeDir}, and its list where no command reads it: ` +
+    'verify it from the Backups tab of DataOps, in VS Code. Nothing was read of the org.'
+  );
 }
 
 /** Where a snapshot the store does not list may be, and what to do: the end of the line that says so. */
