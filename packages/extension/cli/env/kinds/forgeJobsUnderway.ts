@@ -9,7 +9,7 @@ import * as z from 'zod';
 import type { EnvStepObject, ForgeJobUnderway } from '@sandforge/shared';
 import { jobsStillWritingWords, unreadJobsIn } from '../../../src/modules/forge/jobsUnderway.js';
 import { endedJobsWords, unreadJobFlags } from '../../../src/modules/sync/settledJobs.js';
-import { commandOf } from '../../invocation.js';
+import { commandOf, typedWord } from '../../invocation.js';
 import { countSchema } from './common.js';
 
 /** The `underway` of a removal's result: absent from one that found no job still writing. */
@@ -27,13 +27,27 @@ export const forgeJobsUnderwaySchema = z.array(
   }),
 ) satisfies z.ZodType<ForgeJobUnderway[]>;
 
-const removalSchema = z.object({ result: z.object({ underway: forgeJobsUnderwaySchema }) });
+const removalSchema = z.object({
+  summary: z.string().min(1),
+  target: z.string().min(1),
+  result: z.object({ underway: forgeJobsUnderwaySchema }),
+});
 
-/** What settles a job the org would not let be read, which the environment's own line does not take. */
-function settledByWords(job: ForgeJobUnderway): string[] {
+/**
+ * What settles a job the org would not let be read, which the environment's
+ * own line does not take: the line of the clone's removal, whole, with the
+ * summary the state keeps of the run and the org, as the answer names them.
+ */
+function settledByWords(
+  job: ForgeJobUnderway,
+  { summary, target }: { summary: string; target: string },
+): string[] {
   const { unreadJobs = [] } = unreadJobsIn([job]);
-  const line = `${commandOf('clone')} --remove of the clone's run with ${unreadJobFlags(unreadJobs)}`;
-  return unreadJobs.length > 0 ? [endedJobsWords(unreadJobs, line)] : [];
+  if (unreadJobs.length === 0) return [];
+  const line =
+    `${commandOf('clone')} --remove ${typedWord(summary)} --target ${typedWord(target)} ` +
+    unreadJobFlags(unreadJobs);
+  return [`${endedJobsWords(unreadJobs, line)} Then run this command again.`];
 }
 
 /**
@@ -53,7 +67,7 @@ export function withJobsStillWriting(
       const reason = [
         ...(own?.reason !== undefined ? [own.reason] : []),
         ...jobsStillWritingWords([job], 'run this command again'),
-        ...settledByWords(job),
+        ...settledByWords(job, read.data),
       ].join('; ');
       return [
         ...said.filter((object) => object !== own),

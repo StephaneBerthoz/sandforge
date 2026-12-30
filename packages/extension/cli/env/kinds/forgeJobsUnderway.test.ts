@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EnvStepObject } from '@sandforge/shared';
+import { commandOf, typedWord } from '../../invocation.js';
 import { readForgeRemoval } from './forge.js';
 import { withJobsStillWriting } from './forgeJobsUnderway.js';
 
@@ -10,13 +11,13 @@ const WORDS =
   'this command again once it has ended, which deletes what it wrote.';
 
 /** What `sandforge-clone --remove --json` answers, read as an environment reads it. */
-const removal = (underway?: unknown) =>
+const removal = (underway?: unknown, summary = 's.json') =>
   readForgeRemoval(
     JSON.stringify({
       tool: 'sandforge-clone',
       version: 1,
       action: 'remove',
-      summary: 's.json',
+      summary,
       target: 'TGT',
       includeChanged: false,
       result: { status: 'partial', planned: 0, objects: [], ...(underway ? { underway } : {}) },
@@ -41,7 +42,7 @@ describe('the Bulk API jobs a clone left writing, as an environment reads them',
     ]);
   });
 
-  it('says of a job the org would not let be read which line takes the word that it has ended', () => {
+  it('says of a job the org would not let be read the whole line that takes the word that it has ended, then to run the command again', () => {
     const notRead = {
       ...JOB,
       processed: undefined,
@@ -49,11 +50,15 @@ describe('the Bulk API jobs a clone left writing, as an environment reads them',
       retryAt: '2026-12-30T10:10:00.000Z',
     };
 
-    const [said] = withJobsStillWriting([], removal([notRead]));
+    // As the state keeps it, under a folder whose name a shell would split.
+    const summary = '/home/me/my envs/dev/accounts.json';
+    const [said] = withJobsStillWriting([], removal([notRead], summary));
 
     expect(said.reason).toContain('could not be read back (INSUFFICIENT_ACCESS), and may still be');
-    expect(said.reason).toMatch(
-      /Once Bulk Data Load Jobs in the org's Setup says it has ended, .*clone.* --remove of the clone's run with --accept-unread-job 750000000000004AAA says so to every command of this machine\.$/,
+    expect(said.reason).toContain(
+      "Once Bulk Data Load Jobs in the org's Setup says it has ended, " +
+        `${commandOf('clone')} --remove ${typedWord(summary)} --target TGT --accept-unread-job ` +
+        '750000000000004AAA says so to every command of this machine. Then run this command again.',
     );
     const [settled] = withJobsStillWriting([], removal([{ ...notRead, settled: true }]));
     expect(settled.reason).not.toContain('--accept-unread-job');
