@@ -545,6 +545,39 @@ describe('the companies of a dataset', () => {
     expect(violations()).toEqual([]);
   });
 
+  it('fails the control on the name of a company left in a text, whatever its case, and says none of it', () => {
+    const opportunity = { Id: OPPORTUNITY, AccountId: ACCOUNT, Name: `${NAME} - presse` };
+    const extracted = datasetOf({ Opportunity: [opportunity], Account: [account] });
+    const { fields, violations } = frozenField(extracted, 'Opportunity.Name');
+    for (const left of [opportunity.Name, 'QUORVATH RELIURES - presse', `${made}, ${NAME}`]) {
+      Object.assign(fields ?? {}, { Name: left });
+
+      const found = violations();
+
+      expect(found, left).toHaveLength(1);
+      expect(found[0]).toMatchObject({
+        check: 'substitution',
+        objectApiName: 'Opportunity',
+        referenceId: 'Opportunity-1',
+        field: 'Name',
+      });
+      expect(JSON.stringify(found)).not.toMatch(/quorvath|reliures/i);
+    }
+  });
+
+  it.each(['Global', 'Express', 'SAP', 'Service Client', 'Orange'])(
+    'refuses no dataset for a company named by a word any text says: %s',
+    (name) => {
+      const row = { Id: ACCOUNT, Name: name };
+      const opportunity = { Id: OPPORTUNITY, AccountId: ACCOUNT, Name: `${name} - presse` };
+      const extracted = datasetOf({ Opportunity: [opportunity], Account: [row] });
+      const { fields, violations } = frozenField(extracted, 'Opportunity.Name');
+      Object.assign(fields ?? {}, { Name: opportunity.Name });
+
+      expect(violations()).toEqual([]);
+    },
+  );
+
   it('asks for the accounts its records point at and it does not hold, one of a case for its comments', async () => {
     const lookup = (name: string, ...referenceTo: string[]) => ({ name, referenceTo });
     const described: Record<string, ReadonlyArray<{ name: string; referenceTo?: string[] }>> = {

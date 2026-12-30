@@ -271,14 +271,20 @@ function wordsOf(name: string): string[] {
   return plain.match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
-/** Whether what is left of a name says the company, and nothing any text says. */
-function saysWho(rest: string): boolean {
-  if (!/\p{Lu}/u.test(rest)) return false;
-  const words = wordsOf(rest);
+/**
+ * Whether the name of a company, whatever its case, says the company and
+ * nothing any text says: neither "Global", "Service Client" nor "SAP", which a
+ * text that holds them may not have from its name.
+ */
+export function saysACompany(name: string): boolean {
+  const words = wordsOf(name);
   if (words.join('').length < FEWEST || A_MEASURE.test(words.join(' '))) return false;
   if (words.length === 1) return !OF_A_TEXT.has(words[0]) && !OF_ANY_LINE.has(words[0]);
   return !words.every((word) => OF_A_TEXT.has(word));
 }
+
+/** Whether what is left of a name says the company, by its capitals too. */
+const saysWho = (rest: string): boolean => /\p{Lu}/u.test(rest) && saysACompany(rest);
 
 /**
  * The name of a company without its legal form, as a text is read for it;

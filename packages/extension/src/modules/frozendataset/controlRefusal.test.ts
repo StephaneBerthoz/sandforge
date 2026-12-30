@@ -26,9 +26,9 @@ const reportOf = (...fields: string[]): Pick<NonReidentificationReport, 'checks'
 });
 
 describe('the refusal of a dataset by its control', () => {
-  it('names each text something stayed in, once, with the rule that leaves it out', () => {
+  it('names each text something stayed in, once, with how many records and the rule that leaves it out', () => {
     expect(controlRefusalOf(reportOf('Case.Description', 'Case.Description'), rules)).toMatch(
-      /^Non-reidentification control FAILED — nothing was written\. .* the texts redact keeps of Case\.Description: give such a field the generator "clear" in the rules file, .* extract again\.$/,
+      /^Non-reidentification control FAILED — nothing was written\. .* the texts redact keeps of Case\.Description \(2 records\): give such a field the generator "clear" in the rules file, .* extract again\.$/,
     );
   });
 
@@ -43,7 +43,7 @@ describe('the refusal of a dataset by its control', () => {
       rules: Object.fromEntries(names.map((name) => [`Case.${name}`, { generator: 'redact' }])),
     });
     const said = controlRefusalOf(reportOf(...names.map((name) => `Case.${name}`)), redacted);
-    expect(said).toContain('Case.Text_10__c and 2 more: give');
+    expect(said).toContain('Case.Text_10__c (1 record) and 2 more: give');
     expect(said).not.toContain('Text_11__c');
   });
 });

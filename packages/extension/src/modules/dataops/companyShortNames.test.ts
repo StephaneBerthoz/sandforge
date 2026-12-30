@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shortNameOf, shortNamesIn } from './companyShortNames.js';
+import { saysACompany, shortNameOf, shortNamesIn } from './companyShortNames.js';
 
 /** A text with each short name of the company written "X". */
 function without(text: string, name: string): string {
@@ -172,4 +172,19 @@ describe('shortNamesIn', () => {
       expect(without(text, name)).toBe(text);
     }
   });
+});
+
+describe('saysACompany', () => {
+  it.each([
+    'Quorvath Reliures',
+    'quorvath',
+    'Lumiere Fictive SAS',
+    'Global Quorvath',
+    'Reliure 54',
+  ])('reads a name no other text says: %s', (name) => expect(saysACompany(name)).toBe(true));
+
+  it.each(['Global', 'Express', 'EXPRESS', 'Orange', 'SAP', 'IBM', 'Service Client', '3M', '--'])(
+    'reads none in the words of any text, nor in three letters: %s',
+    (name) => expect(saysACompany(name)).toBe(false),
+  );
 });

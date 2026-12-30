@@ -23,12 +23,13 @@
  * ({@link RUN_NAMES_MOST}): one account may have a million contacts.
  */
 
+import { saysACompany } from '../dataops/companyShortNames.js';
 import { everythingKindOf } from '../dataops/everyPersonalField.js';
 import { PEOPLE_OBJECTS, PeoplePointedAt, type PeopleRead } from '../dataops/peoplePointedAt.js';
 import { isOtherFirstNameField } from '../dataops/firstNameFields.js';
 import { idKey, mayBeAnId, RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
 import { isFullName } from '../dataops/namesInLinks.js';
-import { namesReadIn, type NamesAround } from '../dataops/textRedaction.js';
+import { namesCompany, namesReadIn, type NamesAround } from '../dataops/textRedaction.js';
 import type { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import type { ExtractedDataset, PeopleOfADataset } from './types.js';
@@ -241,6 +242,27 @@ export class DatasetNames {
   /** What the texts of a record are read for, itself among them. */
   around(fields: Row): NamesAround | undefined {
     return this.names.empty ? undefined : this.names.around(fields);
+  }
+
+  /**
+   * Whether a redacted text still names a company its record is tied to, where
+   * its source did: by a name that says the company and no other thing. "Global",
+   * "Express" or a name of three letters is a word of any text, and what was
+   * written for another company of the text is no name left.
+   */
+  isACompanyLeftIn(fields: Row, source: string, redacted: string): boolean {
+    if (this.names.empty) return false;
+    const { companies } = this.names.around(fields);
+    const rest = companies.reduce(
+      (text, { masked }) => (masked ? text.split(masked).join(' ') : text),
+      redacted,
+    );
+    return companies.some(
+      (company) =>
+        saysACompany(company.original) &&
+        namesCompany(source, company, true) &&
+        namesCompany(rest, company, true),
+    );
   }
 
   /**

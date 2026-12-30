@@ -14,7 +14,8 @@
  *      values redact replaces — its names, contact points, address, and
  *      what the org classifies or the detector names (`knownValuesOf`) —, nor
  *      the full name of the people the dataset holds or its records point at,
- *      where its source said it, in its links too (`DatasetNames`);
+ *      where its source said it, in its links too, nor that of a company its
+ *      record is tied to (`DatasetNames`);
  *   2. **clear-empty** — fields under the `clear` generator hold zero
  *      residue (present values must be `''`; absence/null are acceptable
  *      because tree exports omit null fields), and a field kept without a
@@ -228,7 +229,7 @@ export class NonReidentificationControl {
    *   record type: platform metadata the dataset keeps on purpose in
    *   `RecordTypeId`, and no leak of a field that repeats it.
    * @param pseudonymizer - What wrote the dataset, when the caller has it.
-   * @param names - The people its texts were read for, when the caller has it.
+   * @param names - The people and the companies its texts were read for, when the caller has it.
    */
   private checkSubstitution(
     objectApiName: string,
@@ -334,6 +335,15 @@ export class NonReidentificationControl {
           referenceId: source.referenceId,
           field,
           detail: `transversal leak: the name of someone the dataset holds or points at left in the redacted text "${field}"`,
+        });
+      }
+      if (typeof said === 'string' && names?.isACompanyLeftIn(source.fields, said, text)) {
+        violations.push({
+          check: 'substitution',
+          objectApiName,
+          referenceId: source.referenceId,
+          field,
+          detail: `transversal leak: the name of a company its record is tied to left in the redacted text "${field}"`,
         });
       }
     }
