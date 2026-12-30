@@ -32,6 +32,8 @@ const price = (at: number): string => id('01u', at);
 const contact = (at: number): string => id('003', at);
 const ORDER = id('801', 1);
 const ACCOUNT = id('001', 1);
+const PARTNER = id('001', 2);
+const RELATION = 'AccountContactRelation';
 
 const required = { nillable: false };
 
@@ -163,24 +165,23 @@ describe('ForgeExecutor, an object some of whose parents the target refused', ()
     expect(summary.failedCount).toBe(5);
   });
 
-  it('holds back the relation of a refused contact, and sends the other', async () => {
-    const fields = {
-      Account: [idField, textField('Name')],
-      Contact: [idField, textField('LastName'), lookupField('AccountId', 'Account')],
-      AccountContactRelation: [
-        idField,
-        textField('Roles'),
-        lookupField('AccountId', 'Account', required),
-        lookupField('ContactId', 'Contact', required),
-      ],
-    };
-    const other = id('001', 2);
+  /** Two contacts of an account, the first refused, a relation each with `account`. */
+  const relationsWith = async (account: string) => {
     const org = keptTargetOrg(
-      fields,
+      {
+        Account: [idField, textField('Name')],
+        Contact: [idField, textField('LastName'), lookupField('AccountId', 'Account')],
+        AccountContactRelation: [
+          idField,
+          textField('Roles'),
+          lookupField('AccountId', 'Account', required),
+          lookupField('ContactId', 'Contact', required),
+        ],
+      },
       {
         Account: [
           { Id: ACCOUNT, Name: 'Acme' },
-          { Id: other, Name: 'Partner' },
+          { Id: PARTNER, Name: 'Partner' },
         ],
         Contact: [1, 2].map((at) => ({
           Id: contact(at),
@@ -190,7 +191,7 @@ describe('ForgeExecutor, an object some of whose parents the target refused', ()
         AccountContactRelation: [1, 2].map((at) => ({
           Id: id('07k', at),
           Roles: `Role ${at}`,
-          AccountId: other,
+          AccountId: account,
           ContactId: contact(at),
         })),
       },
@@ -209,13 +210,20 @@ describe('ForgeExecutor, an object some of whose parents the target refused', ()
         graphEdge('Contact', 'AccountContactRelation', true),
       ],
     );
-
     const summary = await new ForgeExecutor(org.deps).execute(graph, 'src', 'tgt', () => undefined);
+    return {
+      sent: org.sent
+        .filter(({ op, objectApiName }) => op === 'insert' && objectApiName === RELATION)
+        .flatMap(({ rows }) => rows.map((row) => row['Roles'])),
+      samples: summary.errors.find((e) => e.objectApiName === RELATION)?.samples,
+    };
+  };
 
-    expect(org.rowsOf('AccountContactRelation').map((row) => row['Roles'])).toEqual(['Role 2']);
-    expect(
-      summary.errors.find((e) => e.objectApiName === 'AccountContactRelation')?.samples[0],
-    ).toEqual({
+  it('holds back the relation of a refused contact, and sends the other', async () => {
+    const { sent, samples } = await relationsWith(PARTNER);
+
+    expect(sent).toEqual(['Role 2']);
+    expect(samples?.[0]).toEqual({
       recordSummary: 'ContactId → Contact (1 record)',
       messages: [
         'Not written: ContactId may not be left empty, and the Contact it points at was not ' +
@@ -223,6 +231,18 @@ describe('ForgeExecutor, an object some of whose parents the target refused', ()
         `Contact ${contact(1)}: ${RULE}`,
       ],
     });
+  });
+
+  it('holds back its relation with its own account too, which the platform makes with the contact', async () => {
+    const { sent, samples } = await relationsWith(ACCOUNT);
+
+    expect(sent).not.toContain('Role 1');
+    expect(samples).toEqual([
+      {
+        recordSummary: 'ContactId → Contact (1 record)',
+        messages: [expect.stringContaining('Not written: '), `Contact ${contact(1)}: ${RULE}`],
+      },
+    ]);
   });
 
   it('says the same in a dry run that finds the parent would be refused', async () => {
