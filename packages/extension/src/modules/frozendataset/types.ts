@@ -21,6 +21,7 @@ import type {
   ForgeWrittenBetween,
   FrozenArchivedActivities,
   FrozenExclusionCost,
+  FrozenPeopleNotRead,
 } from '@sandforge/shared';
 import type { GivenRecordType } from '../../core/metadata/recordTypeGiven.js';
 import type { RecordTypeNameParts } from '../../core/metadata/recordTypeNames.js';
@@ -62,6 +63,20 @@ export interface RecordTypeMapEntry {
   namespacePrefix?: string | null;
   /** UI label — what anonymized RecordTypeId fields carry. */
   name: string;
+}
+
+/**
+ * The people the records of a dataset point at and it does not hold, as the
+ * source names them (`peopleOfADataset`): working data, in memory alone.
+ */
+export interface PeopleOfADataset {
+  /** Their names, by the object they are records of. */
+  named: ReadonlyArray<{
+    objectApiName: string;
+    rows: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  }>;
+  /** Those the source did not give the name of, by object. */
+  notRead: FrozenPeopleNotRead[];
 }
 
 /** Raw extraction result — sas-only working data. */
@@ -119,6 +134,8 @@ export interface ExtractedDataset {
    * none is.
    */
   hiddenNames?: string[];
+  /** Whom its texts are read for besides the people it holds. Absent, no one. */
+  people?: PeopleOfADataset;
   /**
    * The tasks and events the source archived, per object the extraction read:
    * how many it holds, or left out. Absent when it read neither object, or

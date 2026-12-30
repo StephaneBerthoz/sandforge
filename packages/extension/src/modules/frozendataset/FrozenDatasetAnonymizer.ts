@@ -14,7 +14,8 @@
  *      `clear` — never clear-text, but for the platform's own words a load
  *      needs, such as a feed item's type (`generatorOfValue`); a free text
  *      under `redact` goes last, with what the record's own names, addresses
- *      and numbers became (`knownValuesOf`); what a generator writes for two
+ *      and numbers became (`knownValuesOf`), and the names of the people the
+ *      dataset holds or its records point at (`DatasetNames`); what a generator writes for two
  *      records in a field the source holds unique is made up apart for the
  *      second (`ValuesApart`), or a load would have it refused;
  *   5. **dead-ID sweep**: any remaining string validating the Salesforce
@@ -43,6 +44,7 @@ import {
   type KnownValue,
 } from '../dataops/textRedaction.js';
 import { isAddressPartNamed } from '../dataops/everyPersonalField.js';
+import { DatasetNames } from './datasetPeople.js';
 import { qualifiedRecordTypeName } from '../../core/metadata/recordTypeNames.js';
 import {
   PERSONAL_BASES,
@@ -140,6 +142,7 @@ export class FrozenDatasetAnonymizer {
 
     const objects: FrozenObjectData[] = [];
     const apart = pseudonymizer.valuesApart();
+    const names = new DatasetNames(extracted, rules, pseudonymizer);
     for (const objectData of extracted.objects) {
       const { objectApiName } = objectData;
       const unique = new Map<string, FieldTakes | undefined>(
@@ -168,6 +171,7 @@ export class FrozenDatasetAnonymizer {
           pseudonymizer,
           lengths,
           own,
+          names,
         );
         // Its record type by name, beside the label: two of the object
         // under one label — a package's and the org's own — left a load
@@ -208,6 +212,7 @@ export class FrozenDatasetAnonymizer {
    *
    * @param lengths - The most characters each text field of the object holds, by API name.
    * @param own - What a unique field takes in place of a value another record was given.
+   * @param names - The people a redacted text may name besides the record's own.
    */
   private anonymizeRecordFields(
     objectApiName: string,
@@ -218,6 +223,7 @@ export class FrozenDatasetAnonymizer {
     pseudonymizer: DeterministicPseudonymizer,
     lengths: ReadonlyMap<string, number>,
     own: OwnValue,
+    names: DatasetNames,
   ): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     /** The free texts under `redact`, which go once the record's other fields are written. */
@@ -258,7 +264,10 @@ export class FrozenDatasetAnonymizer {
     }
     if (redacted.length > 0) {
       const known = knownValuesOf(objectApiName, sourceFields, out, rules);
-      for (const field of redacted) out[field] = pseudonymizer.redact(sourceFields[field], known);
+      const around = names.around(sourceFields);
+      for (const field of redacted) {
+        out[field] = pseudonymizer.redact(sourceFields[field], known, around);
+      }
     }
     // Step 5 — dead-ID sweep: any remaining checksum-valid Salesforce ID
     // is emptied (catches out-of-scope lookups and IDs in free text). A

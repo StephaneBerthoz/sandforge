@@ -408,6 +408,14 @@ export interface FrozenExclusionCost {
   note: string;
 }
 
+/** People the records of a dataset point at whose name the source did not give. */
+export interface FrozenPeopleNotRead {
+  /** The object their records are of, or the one that ties them to a record. */
+  object: string;
+  /** How many they are; absent where the source did not say who they are. */
+  people?: number;
+}
+
 /**
  * The tasks, or the events, the source archived among those the dataset's
  * records bring: Salesforce archives an activity once it is old, and a plain
@@ -536,6 +544,13 @@ export interface FrozenManifestCoverage extends FrozenGraphCoverage {
    * written before it was recorded.
    */
   hiddenNames?: string[];
+  /**
+   * The people the records with a redacted text point at, whom the dataset
+   * does not hold and whose name the source did not give, by object: such a
+   * text may still say them. Absent when none is, when the dataset holds no
+   * redacted text, and from manifests written before it was recorded.
+   */
+  peopleNotRead?: FrozenPeopleNotRead[];
   /**
    * The tasks and events the source archived, per object read: how many the
    * dataset holds, or left out, none included. Absent when it read neither

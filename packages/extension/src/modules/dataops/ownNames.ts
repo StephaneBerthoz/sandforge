@@ -50,6 +50,28 @@ export function ownNamesOf(values: readonly KnownValue[]): NamesAround | undefin
 }
 
 /**
+ * The names a record's texts are read for: its own ({@link ownNamesOf}), and
+ * those around it, a name both would find being the record's own.
+ */
+export function withOwnNames(
+  values: readonly KnownValue[],
+  around: NamesAround | undefined,
+): NamesAround | undefined {
+  const own = ownNamesOf(values);
+  if (!own || !around) return own ?? around;
+  return {
+    companies: [...own.companies, ...around.companies],
+    foundIn: (text, apart, named) => {
+      const found = own.foundIn(text, apart, named);
+      const taken = found.map(({ start, end }) => [start, end] as const);
+      return [...found, ...around.foundIn(text, [...apart, ...taken], named)].sort(
+        (a, b) => a.start - b.start,
+      );
+    },
+  };
+}
+
+/**
  * The values of the record that make a name a redacted text still holds, as
  * {@link ownNamesOf} finds it. What the record's values became is set aside
  * first, as for the values looked for one by one (`knownValuesLeftIn`); and

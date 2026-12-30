@@ -17,6 +17,18 @@ describe('FrozenCoverageNotes', () => {
     );
   });
 
+  it('counts the people its records point at whose name the source did not give', () => {
+    render(
+      <FrozenCoverageNotes
+        peopleNotRead={[{ object: 'Contact', people: 1200 }, { object: 'CaseContactRole' }]}
+        testId="coverage"
+      />,
+    );
+    expect(screen.getByTestId('coverage').textContent).toMatch(
+      /whose name the source did not give: Contact \(1,200\), CaseContactRole\. .*may still say them/,
+    );
+  });
+
   it('says nothing about a dataset that holds everything it reached', () => {
     const { container } = render(
       <FrozenCoverageNotes

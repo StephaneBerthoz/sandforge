@@ -5,6 +5,7 @@ import type {
   FrozenExclusionCost,
   FrozenGraphCoverage,
   FrozenLeftToThePlatform,
+  FrozenPeopleNotRead,
   FrozenRootsNotRead,
   FrozenValuesNotKept,
 } from '@sandforge/shared';
@@ -31,6 +32,8 @@ export interface FrozenCoverageNotesProps {
   valuesNotKept?: readonly FrozenValuesNotKept[];
   /** First and last names of people, as `Object.Field`, the source's user does not see. */
   hiddenNames?: readonly string[];
+  /** People its records point at whose name the source did not give, by object. */
+  peopleNotRead?: readonly FrozenPeopleNotRead[];
   /** The tasks and events the source archived, left out or taken. */
   archivedActivities?: readonly FrozenArchivedActivities[];
   /** Test id of the list. */
@@ -55,6 +58,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
   requiredLeftEmpty = [],
   valuesNotKept = [],
   hiddenNames = [],
+  peopleNotRead = [],
   archivedActivities = [],
   testId,
 }) => {
@@ -78,6 +82,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
     requiredLeftEmpty.length === 0 &&
     valuesNotKept.length === 0 &&
     hiddenNames.length === 0 &&
+    peopleNotRead.length === 0 &&
     archivedLeftOut === '' &&
     archivedTaken === ''
   ) {
@@ -167,6 +172,17 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
       {valuesNotKept.length > 0 && (
         <li className="text-[11px] text-status-warning">
           {t('frozen.coverage.valuesNotKept', { fields: fieldsCounted(valuesNotKept) })}
+        </li>
+      )}
+      {peopleNotRead.length > 0 && (
+        <li className="text-[11px] text-status-warning">
+          {t('frozen.coverage.peopleNotRead', {
+            people: peopleNotRead
+              .map(({ object, people }) =>
+                people === undefined ? object : `${object} (${formatNumber(people)})`,
+              )
+              .join(', '),
+          })}
         </li>
       )}
       {/* Said as the dataset is frozen: a real dataset's first load asked for

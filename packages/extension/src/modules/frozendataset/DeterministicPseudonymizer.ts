@@ -19,9 +19,9 @@
 
 import { createHash, createHmac } from 'node:crypto';
 
-import { ownNamesOf } from '../dataops/ownNames.js';
+import { withOwnNames } from '../dataops/ownNames.js';
 import { addressesOf, eachAddress, eachNumber } from '../../core/common/contactPointLists.js';
-import { redactText, type KnownValue } from '../dataops/textRedaction.js';
+import { redactText, type KnownValue, type NamesAround } from '../dataops/textRedaction.js';
 import { ValuesApart } from '../dataops/valuesApart.js';
 import type { GeneralizingGenerator } from './generalForm.js';
 
@@ -399,13 +399,15 @@ export class DeterministicPseudonymizer {
    * @param known - The values the record holds in its other fields, and what
    *   the dataset holds there instead: a name the text repeats becomes the
    *   name the record was given.
+   * @param names - The other people the text may name, and what becomes of
+   *   their names; absent, no one is looked for but the record's own.
    */
-  redact(value: unknown, known: readonly KnownValue[] = []): unknown {
+  redact(value: unknown, known: readonly KnownValue[] = [], names?: NamesAround): unknown {
     if (value === null || value === undefined) return value;
     if (typeof value !== 'string') return '';
     return redactText(value, {
       known,
-      names: ownNamesOf(known),
+      names: withOwnNames(known, names),
       digest: (input) => createHmac('sha256', this.salt).update(`redact|${input}`).digest('hex'),
       // An address in a text is the one its field is given.
       addressOf: (address) => this.email(address),

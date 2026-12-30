@@ -73,6 +73,7 @@ import type {
   FrozenPostLoadCheck,
   FrozenRemovalPreview,
   FrozenLoadPlanObject,
+  FrozenPeopleNotRead,
   FrozenPerObjectLoadResult,
   FrozenPicklistAdjustment,
   FrozenPicklistValuesRewritten,
@@ -123,7 +124,7 @@ import {
   valuesNotKeptLines,
 } from './frozenKeptValues.js';
 import { limitMet } from './graphCutShort.js';
-import { hiddenFromTheSourceLines } from './hiddenNamesWords.js';
+import { hiddenFromTheSourceLines, peopleNotReadByAnExtractionLines } from './hiddenNamesWords.js';
 import { defaultsGivenLines, type DefaultGiven } from './defaultsGiven.js';
 import { CHOOSE_VALUE, picklistsRewrittenLines } from './picklistsRewritten.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
@@ -2091,6 +2092,7 @@ export function messageLines(
           encryptedNotKept?: string[];
           encryptedUnread?: string;
           hiddenNames?: string[];
+          peopleNotRead?: FrozenPeopleNotRead[];
           archivedActivities?: FrozenArchivedActivities[];
         };
       };
@@ -2164,6 +2166,7 @@ export function messageLines(
             ]
           : []),
         ...hiddenFromTheSourceLines(m.coverage?.hiddenNames),
+        ...peopleNotReadByAnExtractionLines(m.coverage?.peopleNotRead),
         ...Object.entries(m.volumetry.measured)
           .filter(([, n]) => n > 0)
           .map(([name, n]) => `  ${name}: ${n}`),

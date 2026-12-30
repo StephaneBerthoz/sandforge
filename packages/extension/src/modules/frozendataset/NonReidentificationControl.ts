@@ -12,7 +12,9 @@
  *      `RecordTypeId`, and for what a field's own rule makes of its own
  *      value; and a redacted text holds none of the record's own
  *      values redact replaces — its names, contact points, address, and
- *      what the org classifies or the detector names (`knownValuesOf`);
+ *      what the org classifies or the detector names (`knownValuesOf`) —, nor
+ *      the full name of the people the dataset holds or its records point at,
+ *      where its source said it (`DatasetNames`);
  *   2. **clear-empty** — fields under the `clear` generator hold zero
  *      residue (present values must be `''`; absence/null are acceptable
  *      because tree exports omit null fields), and a field kept without a
@@ -34,6 +36,7 @@ import type {
   DeterministicPseudonymizer,
   PseudonymGenerator,
 } from './DeterministicPseudonymizer.js';
+import { DatasetNames } from './datasetPeople.js';
 import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
 import { ownNamesLeftIn } from '../dataops/ownNames.js';
 import { EMAIL_IN_TEXT, knownValuesLeftIn } from '../dataops/textRedaction.js';
@@ -145,6 +148,9 @@ export class NonReidentificationControl {
       extracted.recordTypeMap.map((entry) => [entry.id, [entry.name, entry.developerName]]),
     );
 
+    const { pseudonymizer } = options;
+    const names = pseudonymizer && new DatasetNames(extracted, rules, pseudonymizer);
+
     // Objects the anonymizer left out whole — those that hold files —
     // are absent on purpose: the manifest names them, and nothing of theirs
     // reached the dataset for the other checks to examine.
@@ -170,7 +176,8 @@ export class NonReidentificationControl {
           rules,
           violations.substitution,
           new Set(typeof recordType === 'string' ? (recordTypeNames.get(recordType) ?? []) : []),
-          options.pseudonymizer,
+          pseudonymizer,
+          names,
         );
       }
     }
@@ -218,6 +225,7 @@ export class NonReidentificationControl {
    *   record type: platform metadata the dataset keeps on purpose in
    *   `RecordTypeId`, and no leak of a field that repeats it.
    * @param pseudonymizer - What wrote the dataset, when the caller has it.
+   * @param names - The people its texts were read for, when the caller has it.
    */
   private checkSubstitution(
     objectApiName: string,
@@ -227,6 +235,7 @@ export class NonReidentificationControl {
     violations: ControlViolation[],
     recordTypeNames: ReadonlySet<string>,
     pseudonymizer: DeterministicPseudonymizer | undefined,
+    names: DatasetNames | undefined,
   ): void {
     for (const [field, original] of Object.entries(source.fields)) {
       if (field === 'Id' || original === null || original === undefined || original === '') {
@@ -307,6 +316,16 @@ export class NonReidentificationControl {
           referenceId: source.referenceId,
           field,
           detail: `transversal leak: original value of "${from}" left in the redacted text "${field}"`,
+        });
+      }
+      const said = source.fields[field];
+      if (typeof said === 'string' && names?.isLeftIn(source.fields, said, text)) {
+        violations.push({
+          check: 'substitution',
+          objectApiName,
+          referenceId: source.referenceId,
+          field,
+          detail: `transversal leak: the name of someone the dataset holds or points at left in the redacted text "${field}"`,
         });
       }
     }

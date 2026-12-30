@@ -3,7 +3,7 @@
  * show (`hiddenNamesOf`): masked nowhere, and looked for in no text, which may
  * still say them. Each with whose access gives them back.
  */
-import type { CheckpointReplaySummary } from '@sandforge/shared';
+import type { CheckpointReplaySummary, FrozenPeopleNotRead } from '@sandforge/shared';
 
 const IN_A_PERMISSION_SET = '(field-level security, in a permission set)';
 
@@ -14,6 +14,22 @@ export function hiddenFromTheSourceLines(hidden: readonly string[] | undefined):
     `names of people hidden from the user the source was read as: ${hidden.join(', ')}: not in ` +
       'the dataset, and a text of it may still say them. Give that user Read access to them ' +
       `${IN_A_PERMISSION_SET} and extract again to have them looked for in the texts`,
+  ];
+}
+
+/**
+ * Whom the records of a dataset point at and whose name the source did not
+ * give an extraction, by object: said once, with whose access gives it.
+ */
+export function peopleNotReadByAnExtractionLines(
+  people: readonly FrozenPeopleNotRead[] | undefined,
+): string[] {
+  if (people === undefined || people.length === 0) return [];
+  const of = people.map((each) => (each.people ? `${each.people} of ${each.object}` : each.object));
+  return [
+    `people its records point at whose name the source did not give: ${of.join(', ')}: a text of ` +
+      'the dataset may still say them. Give the user the source is read as Read access to them ' +
+      'and extract again to have them looked for in the texts',
   ];
 }
 

@@ -235,6 +235,7 @@ import { EMAIL_MESSAGE } from '../../core/common/platformRecords.js';
 import { orgCurrencyOf } from '../../core/common/recordCurrencies.js';
 import { queryAll, type PagedReads } from '../../core/common/soqlQueryHelper.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
+import { peopleOfADataset } from '../../modules/frozendataset/datasetPeople.js';
 import { loadWriters, type LoadWriters } from '../../modules/frozendataset/loadWriters.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import {
@@ -3600,6 +3601,11 @@ export class FrozenDatasetHandler implements DomainHandler {
               tokens,
               guard,
             });
+            extracted.people = await peopleOfADataset(extracted, rules, {
+              describe: (name) => this.describeScopableFields(parsed.sourceOrgId, name),
+              query: query(conn),
+              stopped: () => signal.aborted,
+            });
             // The rules with what the source's describes tell them: a
             // restricted picklist's value is a word of the schema, kept — but
             // for one the personal data detector names, a gender or a religion.
@@ -3724,6 +3730,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           encryptedNotKept: extracted.encryptedNotKept ?? [],
           ...(extracted.encryptedUnread ? { encryptedUnread: extracted.encryptedUnread } : {}),
           ...(extracted.hiddenNames ? { hiddenNames: extracted.hiddenNames } : {}),
+          ...(extracted.people?.notRead.length ? { peopleNotRead: extracted.people.notRead } : {}),
           ...(extracted.archivedActivities
             ? { archivedActivities: extracted.archivedActivities }
             : {}),

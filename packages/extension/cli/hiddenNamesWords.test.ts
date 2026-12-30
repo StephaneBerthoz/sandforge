@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   hiddenFromAReplayLines,
   hiddenFromTheSourceLines,
+  peopleNotReadByAnExtractionLines,
   peopleNotReadByAReplayLines,
 } from './hiddenNamesWords.js';
 
@@ -15,6 +16,21 @@ describe('the names of people hidden from a run', () => {
     ]);
     expect(hiddenFromTheSourceLines([])).toEqual([]);
     expect(hiddenFromTheSourceLines(undefined)).toEqual([]);
+  });
+
+  it('are counted by an extraction for whom its records point at, where the source says how many', () => {
+    expect(
+      peopleNotReadByAnExtractionLines([
+        { object: 'Contact', people: 3 },
+        { object: 'CaseContactRole' },
+      ]),
+    ).toEqual([
+      'people its records point at whose name the source did not give: 3 of Contact, ' +
+        'CaseContactRole: a text of the dataset may still say them. Give the user the source is ' +
+        'read as Read access to them and extract again to have them looked for in the texts',
+    ]);
+    expect(peopleNotReadByAnExtractionLines([])).toEqual([]);
+    expect(peopleNotReadByAnExtractionLines(undefined)).toEqual([]);
   });
 
   it('are told apart by a replay: those its checkpoint lacks, those the other org hides', () => {

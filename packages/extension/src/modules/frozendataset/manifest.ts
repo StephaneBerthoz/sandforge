@@ -8,6 +8,7 @@ import type {
   FrozenArchivedActivities,
   FrozenExclusionCost,
   FrozenLeftToThePlatform,
+  FrozenPeopleNotRead,
   FrozenRootsNotRead,
   FrozenValuesNotKept,
 } from '@sandforge/shared';
@@ -138,6 +139,13 @@ export interface ManifestCoverage {
    * it. Absent when none is, and from manifests written before it was recorded.
    */
   hiddenNames?: string[];
+  /**
+   * The people the records with a redacted text point at, whom the dataset
+   * does not hold and whose name the source did not give: such a text may
+   * still say them. Absent when none is, and from manifests written before it
+   * was recorded.
+   */
+  peopleNotRead?: FrozenPeopleNotRead[];
   /**
    * The tasks and events the source archived, per object read: how many the
    * dataset holds, or left out, none included. Absent when it read neither
@@ -276,6 +284,7 @@ export function validateManifest(manifest: FrozenManifest): void {
         !Array.isArray(coverage.proposedKeepsCleared)) ||
       (coverage.encryptedNotKept !== undefined && !Array.isArray(coverage.encryptedNotKept)) ||
       (coverage.hiddenNames !== undefined && !Array.isArray(coverage.hiddenNames)) ||
+      (coverage.peopleNotRead !== undefined && !Array.isArray(coverage.peopleNotRead)) ||
       (coverage.archivedActivities !== undefined && !Array.isArray(coverage.archivedActivities)))
   ) {
     throw new ManifestError(
@@ -284,7 +293,8 @@ export function validateManifest(manifest: FrozenManifest): void {
         'to the platform, of what its exclusions cost, of the required fields the rules leave ' +
         'empty, of the fields kept without a rule, of the values of theirs it did not keep, ' +
         'of the proposed keeps it cleared, of the encrypted fields not kept, of the names ' +
-        'hidden from its user, or of the archived activities, if it names any',
+        'hidden from its user, of the people whose name it did not read, or of the archived ' +
+        'activities, if it names any',
     );
   }
 }

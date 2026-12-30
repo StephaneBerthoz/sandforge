@@ -3472,6 +3472,7 @@ describe('messageLines', () => {
               filesLeftOut: [],
               encryptedNotKept: ['Contact.SSN__c'],
               hiddenNames: ['Contact.FirstName'],
+              peopleNotRead: [{ object: 'User', people: 2 }],
               ...why,
             },
           },
@@ -3487,6 +3488,9 @@ describe('messageLines', () => {
       expect.stringContaining(
         'hidden from the user the source was read as: Contact.FirstName: not in the dataset',
       ),
+    );
+    expect(extracted()).toContainEqual(
+      expect.stringContaining('whose name the source did not give: 2 of User: a text'),
     );
     // The source never answered: no permission is said to lack.
     expect(extracted({ encryptedUnread: 'ECONNRESET' })).toContain(

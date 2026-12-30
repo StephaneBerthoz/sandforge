@@ -1,0 +1,181 @@
+/**
+ * The people the texts of a frozen dataset are read for: those whose records
+ * it holds, and those its records point at and it does not hold — the contact
+ * of a case extracted without the contacts, the user who handled it.
+ *
+ * A text under `redact` was read for the values of its own record alone: a
+ * case's description went into the dataset, which goes into a repository, with
+ * the full name of the contact it was about. The names of the people pointed
+ * at are read in the source once the dataset's records are, by their ids
+ * (`PeoplePointedAt`), for the objects with such a text; each is looked for as
+ * a run looks for a name (`RunNames`), and written as their own record would
+ * have it: as the rules write it, made up for someone the dataset does not
+ * hold.
+ *
+ * The names stay with the raw extraction, in memory: none is written, logged
+ * or told. Those the source did not give are counted, for the dataset to say.
+ */
+
+import { PEOPLE_OBJECTS, PeoplePointedAt, type PeopleRead } from '../dataops/peoplePointedAt.js';
+import { isOtherFirstNameField } from '../dataops/firstNameFields.js';
+import { RunNames } from '../dataops/runNames.js';
+import type { NameFound, NamesAround } from '../dataops/textRedaction.js';
+import type { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
+import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
+import type { ExtractedDataset, PeopleOfADataset } from './types.js';
+
+type Row = Readonly<Record<string, unknown>>;
+
+/** What the people are read from: the source, and whether the extraction was stopped. */
+export type PeopleSource = Pick<PeopleRead, 'describe' | 'query' | 'stopped'>;
+
+/**
+ * Read, in the source, the people the records of a dataset point at, where a
+ * record holds a text the rules redact: nothing is asked otherwise.
+ */
+export async function peopleOfADataset(
+  { objects }: Pick<ExtractedDataset, 'objects'>,
+  rules: PseudonymRulesFile,
+  source: PeopleSource,
+): Promise<PeopleOfADataset> {
+  const named: Array<{ objectApiName: string; rows: readonly Row[] }> = [];
+  const notRead = new Map<string, number>();
+  const people = new PeoplePointedAt(
+    {
+      ...source,
+      users: true,
+      take: ({ objectApiName }, rows) => named.push({ objectApiName, rows }),
+      // As many as the records point at: the dataset's budget bounds them.
+      room: () => Infinity,
+      leftOut: () => undefined,
+      refused: (objectApiName, _err, count) =>
+        notRead.set(objectApiName, (notRead.get(objectApiName) ?? 0) + count),
+    },
+    Infinity,
+  );
+  for (const { objectApiName, records } of objects) {
+    people.hold(
+      objectApiName,
+      records.map(({ fields }) => fields),
+    );
+  }
+  for (const { objectApiName, records } of objects) {
+    const rows = records.flatMap(({ fields }) =>
+      holdsARedactedText(objectApiName, fields, rules) ? [fields] : [],
+    );
+    if (rows.length > 0) {
+      await people.readFor(objectApiName, await source.describe(objectApiName), rows);
+    }
+  }
+  return {
+    named,
+    notRead: [...notRead].map(([object, count]) => ({
+      object,
+      // A relation refused leads to no one knows how many.
+      ...(count > 0 ? { people: count } : {}),
+    })),
+  };
+}
+
+/** Whether a record holds words in a field the rules redact. */
+function holdsARedactedText(
+  objectApiName: string,
+  fields: Row,
+  rules: PseudonymRulesFile,
+): boolean {
+  return Object.entries(fields).some(
+    ([field, value]) =>
+      typeof value === 'string' &&
+      value.trim() !== '' &&
+      resolveGenerator(rules, objectApiName, field) === 'redact',
+  );
+}
+
+/** The words of a full name, whatever its case, its accents and the order of its two names. */
+const asOneName = (name: string): string =>
+  name
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== '')
+    .sort()
+    .join(' ');
+
+/** The names of the people of a dataset, as its texts are read for them. */
+export class DatasetNames {
+  private readonly names = new RunNames();
+
+  /** The full names it writes: one of them left in a text is no one's of the source. */
+  private readonly drawn = new Set<string>();
+
+  constructor(
+    { objects, people }: Pick<ExtractedDataset, 'objects' | 'people'>,
+    private readonly rules: PseudonymRulesFile,
+    private readonly pseudonymizer: DeterministicPseudonymizer,
+  ) {
+    for (const { objectApiName, records } of objects) {
+      if (!PEOPLE_OBJECTS.includes(objectApiName)) continue;
+      for (const { fields } of records) this.take(objectApiName, fields, true);
+    }
+    for (const { objectApiName, rows } of people?.named ?? []) {
+      for (const row of rows) this.take(objectApiName, row, false);
+    }
+  }
+
+  /** @param held - Whether the dataset holds their record. */
+  private take(objectApiName: string, row: Row, held: boolean): void {
+    const { Id: id, LastName: last, MiddleName: middle } = row;
+    if (typeof id !== 'string') return;
+    for (const [field, first] of Object.entries(row)) {
+      const other = isOtherFirstNameField(field);
+      if (field !== 'FirstName' && !other) continue;
+      this.names.addPerson({ id, first, last, middle, ...(other ? { other } : {}) }, () => {
+        const written = {
+          first: this.written(objectApiName, field, first, held),
+          last: this.written(objectApiName, 'LastName', last, held),
+        };
+        this.drawn.add(asOneName(`${written.first ?? ''} ${written.last ?? ''}`));
+        return written;
+      });
+    }
+  }
+
+  /**
+   * What a name becomes: what the rules write in the field of the person's own
+   * record; for someone the dataset does not hold, whose field the rules may
+   * say nothing of, a name made up, unless they keep it.
+   */
+  private written(
+    objectApiName: string,
+    field: string,
+    name: unknown,
+    held: boolean,
+  ): string | null {
+    const generator = resolveGenerator(this.rules, objectApiName, field);
+    const made = field === 'LastName' ? 'lastName' : 'firstName';
+    const written = this.pseudonymizer.pseudonymize(
+      held || generator === 'keep' ? generator : made,
+      name,
+    );
+    return typeof written === 'string' && written !== '' ? written : null;
+  }
+
+  /** What the texts of a record are read for, itself among them. */
+  around(fields: Row): NamesAround | undefined {
+    return this.names.empty ? undefined : this.names.around(fields);
+  }
+
+  /** Whether a redacted text still says the full name of someone its source said, and it was to replace. */
+  isLeftIn(fields: Row, source: string, redacted: string): boolean {
+    const around = this.around(fields);
+    if (!around) return false;
+    const full = (text: string): string[] =>
+      around
+        .foundIn(text, [])
+        .filter(({ alone }: NameFound) => alone === undefined)
+        .map(({ start, end }) => asOneName(text.slice(start, end)));
+    const said = new Set(full(source));
+    return said.size > 0 && full(redacted).some((name) => said.has(name) && !this.drawn.has(name));
+  }
+}
