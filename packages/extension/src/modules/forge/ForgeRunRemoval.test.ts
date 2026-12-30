@@ -2580,6 +2580,32 @@ describe('removeRunRecords', () => {
       });
     });
 
+    it('says so at the end of a removal too, of an order the user may not delete, whose records it leaves', async () => {
+      const org = activatedOrders();
+      org.undeletable.add('Order');
+
+      const { objects } = await removeRunRecords(
+        org,
+        PLAN,
+        options({ onUndeletable: async () => true }),
+      );
+
+      expect(objects.find((o) => o.objectApiName === 'Order')).toMatchObject({
+        deleted: 0,
+        refused: 2,
+      });
+      expect(objects.find((o) => o.objectApiName === 'Account')).toMatchObject({
+        keptDependents: 1,
+        heldByRefused: 1,
+        refusedHolders: ['Order'],
+      });
+      // The items of both orders: neither goes back to a draft.
+      expect(objects.find((o) => o.objectApiName === 'OrderItem')).toMatchObject({
+        heldByRefused: 3,
+        refusedHolders: ['Order'],
+      });
+    });
+
     it('keeps an item the run added to an activated order it did not create', async () => {
       const org = activatedOrders();
 
