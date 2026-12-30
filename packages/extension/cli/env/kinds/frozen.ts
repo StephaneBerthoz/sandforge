@@ -681,7 +681,7 @@ function frozenEmailsOf(plan: Record<string, unknown> | undefined): EnvDryRunCou
  * only links goes, held to none inserted: its records are the ones of the loads
  * before it, which it keeps as its own. Refused, a dataset whose every object
  * has identity keys was never loaded again. The storage is the documented size
- * of a record; the script estimates no request.
+ * of a record; the requests are its gate's, a reload's purge among them.
  */
 export function frozenDryRunCount(answer: FrozenDryRunAnswer): EnvDryRunCount {
   const posted = postedError(answer.posted);
