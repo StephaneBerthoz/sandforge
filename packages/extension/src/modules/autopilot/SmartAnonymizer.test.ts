@@ -216,6 +216,20 @@ describe('PersonaRegistry', () => {
       expect(run.namesGiven().length).toBeLessThan(160_000);
     });
 
+    it('gives a company the name drawn ahead for it, whose draws were done again, and through a resume', () => {
+      const run = new PersonaRegistry('key-a');
+      // Enough of them for one in seven to draw again, the names given by then.
+      const ids = idsOf(3000);
+      const ahead = ids.map((id) => run.getPersona(id, {}, true).company);
+      run.forgetRecords();
+      const own = ids.map((id) => run.getPersona(id).company);
+      const resume = new PersonaRegistry('key-b');
+      expect(resume.continueFrom(run.namesGiven())).toBe(true);
+
+      expect(own.filter((company, at) => company !== ahead[at])).toEqual([]);
+      expect(ids.map((id) => resume.getPersona(id).company)).toEqual(ahead);
+    });
+
     it('is told by nothing the registry writes: no id of a record, nor the key', () => {
       const run = new PersonaRegistry('key-a');
       run.getPersona('003xx0000001', {}, true);

@@ -421,11 +421,14 @@ export class PersonaRegistry {
       : this.drawnFor(sourceRecordId, held, keyPast);
     const name = kept?.name ?? nameIndexOf(hash);
     const before = kept?.before ?? this.timesGiven[name];
+    // Drawn again with the name, or with another key in the run that resumes:
+    // the account of a text had another company than the text gave it.
+    const company = kept?.company ?? (hash >> 20) % this.companies.length;
     // Past those kept ahead, the record is counted as it comes, with the same name.
     const counted = !ahead || keyPast === undefined;
     if (!kept && counted) {
       this.timesGiven[name] = before + 1;
-      if (ahead) this.ahead.keep(sourceRecordId, { name, before });
+      if (ahead) this.ahead.keep(sourceRecordId, { name, before, company });
     }
     const { firstName, lastName } = nameAt(name);
     const city = this.cities[(hash >> 16) % this.cities.length];
@@ -439,7 +442,7 @@ export class PersonaRegistry {
       address: `${(hash % 999) + 1} ${this.streets[(hash >> 12) % this.streets.length]}`,
       city,
       postalCode: String((hash % 90000) + 10000),
-      company: this.companies[(hash >> 20) % this.companies.length],
+      company: this.companies[company % this.companies.length],
     };
 
     if (counted) this.personas.set(sourceRecordId, persona);

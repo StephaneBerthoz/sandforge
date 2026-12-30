@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { NamesDrawnAhead } from './namesDrawnAhead.js';
+import { MADE_UP_COMPANIES } from './SmartAnonymizer.js';
 
 /** The `n`-th record of a run. */
 const idOf = (n: number): string => `003xx${String(n).padStart(10, '0')}`;
@@ -20,6 +21,22 @@ describe('NamesDrawnAhead', () => {
       expect(run.of(idOf(2))).toEqual({ name: 99, before: 3 });
       expect(run.of(idOf(3))).toBeUndefined();
       expect(run.keyPast(true, 'the key')).toBeUndefined();
+    }
+  });
+
+  it('keeps the company drawn with the name, and reads what was written before it did', () => {
+    const ahead = new NamesDrawnAhead(100);
+    ahead.keep(idOf(1), { name: 42, before: 3, company: 0 });
+    const last = MADE_UP_COMPANIES.length - 1;
+    ahead.keep(idOf(2), { name: 43, before: 70_000, company: last });
+    ahead.keep(idOf(3), { name: 44, before: 5 });
+    const next = new NamesDrawnAhead(100);
+    expect(next.takeFrom(ahead.written())).toBe(true);
+
+    for (const run of [ahead, next]) {
+      expect(run.of(idOf(1))).toEqual({ name: 42, before: 3, company: 0 });
+      expect(run.of(idOf(2))).toEqual({ name: 43, before: 4095, company: last });
+      expect(run.of(idOf(3))).toEqual({ name: 44, before: 5 });
     }
   });
 

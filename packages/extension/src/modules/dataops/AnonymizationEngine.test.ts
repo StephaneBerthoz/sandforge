@@ -325,6 +325,31 @@ describe('AnonymizationEngine', () => {
       expect(resume.anonymize(contacts, rules)).toEqual(ahead);
     });
 
+    it('writes over the name of an account what it drew ahead for a text, slices later and in an engine that carries on', () => {
+      const rules: DataOpsAnonymizationRule[] = [
+        { objectApiName: 'Account', fieldApiName: 'Name', method: 'fake', config: {} },
+      ];
+      const slices = Array.from({ length: 6 }, (_, slice) =>
+        Array.from({ length: 500 }, (_, i) => ({
+          Id: `001xx${String(slice * 500 + i).padStart(10, '0')}`,
+          Name: `Quorvath ${slice * 500 + i} SARL`,
+        })),
+      );
+      const run = new AnonymizationEngine(undefined, 'window-key');
+      const ahead = slices.flatMap((slice) => {
+        const drawn = slice.map((account) => run.anonymizeAhead(account, rules));
+        run.forgetRecords();
+        return drawn;
+      });
+      const resume = new AnonymizationEngine(undefined, 'next-window-key');
+      expect(resume.continueFrom(run.namesGiven())).toBe(true);
+
+      for (const engine of [run, resume]) {
+        const own = slices.flatMap((slice) => engine.anonymize(slice, rules));
+        expect(own.filter(({ Name }, at) => Name !== ahead[at]!.Name)).toEqual([]);
+      }
+    });
+
     it('refuses to carry on from anything an engine did not write', () => {
       expect(engine.continueFrom('{"names":[]}')).toBe(false);
     });

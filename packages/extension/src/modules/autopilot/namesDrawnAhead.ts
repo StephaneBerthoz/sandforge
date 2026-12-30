@@ -7,9 +7,10 @@
  * starts with none. Both drew the contact of a case again, whose first name
  * was given by then, and the record took another: "Sam called" on the case of
  * Reese. What is kept is the name alone, by where it sits among the names a
- * persona draws from, under four bytes of a digest of the record's id: it
- * goes into the checkpoint with how many times each name was given, whatever
- * the key of the run that resumes.
+ * persona draws from, and the name of the company drawn with it, which an
+ * account takes, under four bytes of a digest of the record's id: it goes into
+ * the checkpoint with how many times each name was given, whatever the key of
+ * the run that resumes.
  *
  * It keeps as many as there are names. Past them no draw can give a name no
  * one has, so whoever it does not hold takes one that depends on nothing given
@@ -26,16 +27,36 @@ export interface NameDrawnAhead {
   name: number;
   /** How many records were given it before this one: its address says it. */
   before: number;
+  /**
+   * Where the company's name sits among those a persona gives one; absent from
+   * what was written before it was kept.
+   */
+  company?: number;
 }
 
 /** The bytes of the key of the names past the bound, zeros while there is none. */
 const KEY_BYTES = 32;
 
-/** The bytes of one name: the digest of the record's id, the name, and how many had it before. */
+/**
+ * The bytes of one name: the digest of the record's id, the name, and two for
+ * how many had it before with, in their four highest bits, the company's name,
+ * counted from one: none there says none, as what was written before has it.
+ * There are ten names, and room for fifteen.
+ */
 const NAME_BYTES = 8;
 
-/** The most a count of two bytes says. */
-const COUNT_MOST = 0xffff;
+/** The bits that say how many had a name before. */
+const COUNT_BITS = 12;
+
+/** The most they say. */
+const COUNT_MOST = 2 ** COUNT_BITS - 1;
+
+/** What a name is kept as, with its company's where it has one. */
+const kept = (name: number, before: number, company: number | undefined): NameDrawnAhead => ({
+  name,
+  before,
+  ...(company !== undefined && company >= 0 ? { company } : {}),
+});
 
 /** What a record's name is kept under. */
 function digestOf(recordId: string): number {
@@ -62,8 +83,8 @@ export class NamesDrawnAhead {
   }
 
   /** Keep the name drawn for a record ahead of it. */
-  keep(recordId: string, { name, before }: NameDrawnAhead): void {
-    this.drawn.set(digestOf(recordId), { name, before: Math.min(before, COUNT_MOST) });
+  keep(recordId: string, { name, before, company }: NameDrawnAhead): void {
+    this.drawn.set(digestOf(recordId), kept(name, Math.min(before, COUNT_MOST), company));
   }
 
   /**
@@ -87,10 +108,10 @@ export class NamesDrawnAhead {
     const bytes = Buffer.alloc(KEY_BYTES + this.drawn.size * NAME_BYTES);
     if (this.keyPastMost !== undefined) bytes.write(this.keyPastMost, 0, 'hex');
     let at = KEY_BYTES;
-    for (const [digest, { name, before }] of this.drawn) {
+    for (const [digest, { name, before, company = -1 }] of this.drawn) {
       bytes.writeUInt32LE(digest, at);
       bytes.writeUInt16LE(name, at + 4);
-      bytes.writeUInt16LE(before, at + 6);
+      bytes.writeUInt16LE(((company + 1) << COUNT_BITS) | before, at + 6);
       at += NAME_BYTES;
     }
     return bytes;
@@ -109,7 +130,8 @@ export class NamesDrawnAhead {
     for (let at = KEY_BYTES; at < bytes.length; at += NAME_BYTES) {
       const name = bytes.readUInt16LE(at + 4);
       if (name >= this.most) return false;
-      read.set(bytes.readUInt32LE(at), { name, before: bytes.readUInt16LE(at + 6) });
+      const last = bytes.readUInt16LE(at + 6);
+      read.set(bytes.readUInt32LE(at), kept(name, last & COUNT_MOST, (last >> COUNT_BITS) - 1));
     }
     for (const [digest, drawn] of read) this.drawn.set(digest, drawn);
     const key = bytes.subarray(0, KEY_BYTES);
