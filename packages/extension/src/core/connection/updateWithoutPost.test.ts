@@ -30,6 +30,8 @@ interface OrgSays {
   refuses?: string[];
   /** The rows a query returns. */
   reads?: (soql: string) => object[];
+  /** What a REST update throws. */
+  fails?: { errorCode?: string; code?: string; message?: string };
 }
 
 const xml = (statusCode: number, inside: string) => ({
@@ -56,7 +58,7 @@ const fault = (code: string, message: string) =>
  */
 function orgAnswering(
   soap: (sent: Sent) => ReturnType<typeof xml>,
-  { refuses = [], reads = () => [] }: OrgSays = {},
+  { refuses = [], reads = () => [], fails }: OrgSays = {},
 ): {
   conn: Connection;
   sent: Sent[];
@@ -80,6 +82,7 @@ function orgAnswering(
     if (url.includes('/query?q=')) {
       return json({ records: reads(decodeURIComponent(url.split('?q=')[1])) });
     }
+    if (fails) throw Object.assign(new Error(fails.message ?? 'cut'), fails);
     const { records } = JSON.parse(request.body) as { records: Array<{ id: string }> };
     return json(
       records.map(({ id }) =>
@@ -374,6 +377,54 @@ describe('UpdatesWithoutPost', () => {
     ]);
   });
 
+  it('sends through REST the rows XML does not carry alone, and says how many', async () => {
+    const [third, fourth] = ['003000000000003AAA', '003000000000004AAA'];
+    const { conn, sent } = orgAnswering(() => updated(saved(ID) + saved(third) + saved(fourth)));
+    const logged: string[] = [];
+    const updates = new UpdatesWithoutPost(conn, { ...followed, log: (l) => logged.push(l) });
+    const rows = [
+      { Id: ID, LastName: 'x' },
+      { Id: OTHER, LastName: 'Hazel\u000Bgate' },
+      { Id: third, LastName: 'y' },
+      { Id: fourth, LastName: 'z' },
+    ];
+    expect(await updates.takes('Contact', rows)).toBe(true);
+    expect(await updates.update('Contact', rows)).toMatchObject(
+      rows.map(({ Id: id }) => ({ id, success: true })),
+    );
+    expect(sent.map(({ url }) => url.includes('/Soap/'))).toEqual([true, false]);
+    expect(sent[0].body).not.toContain(OTHER);
+    expect(JSON.parse(sent[1].body)).toMatchObject({ records: [{ id: OTHER }] });
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatch(/1 record\(s\) of Contact .*character XML does not carry/);
+    expect(logged[0]).not.toMatch(/Hazel/);
+  });
+
+  it('refuses the rows of a second call that failed, and keeps what the first one wrote', async () => {
+    const { conn, sent } = orgAnswering(() => updated(saved(ID)), {
+      fails: { errorCode: 'REQUEST_LIMIT_EXCEEDED', message: 'TotalRequests exceeded' },
+    });
+    const updates = new UpdatesWithoutPost(conn, followed);
+    const rows = [
+      { Id: OTHER, LastName: 'a\u000Bb' },
+      { Id: ID, LastName: 'x' },
+    ];
+    expect(await updates.update('Contact', rows)).toMatchObject([
+      {
+        id: OTHER,
+        success: false,
+        errors: [{ statusCode: 'REQUEST_LIMIT_EXCEEDED', message: expect.any(String) }],
+      },
+      { id: ID, success: true },
+    ]);
+    expect(sent).toHaveLength(2);
+    // One that may have written says so of the whole batch: what it did is looked for.
+    const lost = orgAnswering(() => updated(saved(ID)), { fails: { code: 'ETIMEDOUT' } });
+    await expect(
+      new UpdatesWithoutPost(lost.conn, followed).update('Contact', rows),
+    ).rejects.toMatchObject({ code: 'ETIMEDOUT' });
+  });
+
   it('has the org apply its assignment rules when a call through REST would', async () => {
     const { conn, sent } = orgAnswering(() => updated(saved(ID)));
     const rules = (says: string): UpdatesWithoutPost =>
@@ -446,7 +497,8 @@ describe('an update held to a date', () => {
     const { conn, sent } = orgAnswering(() => updated(saved(ID) + saved(third)), {
       refuses: [OTHER],
     });
-    const updates = new UpdatesWithoutPost(conn, followed);
+    const logged: string[] = [];
+    const updates = new UpdatesWithoutPost(conn, { ...followed, log: (l) => logged.push(l) });
     const answers = await updates.update(
       'Contact',
       [
@@ -476,6 +528,9 @@ describe('an update held to a date', () => {
     expect(others.body).toContain('<s:LastName>x</s:LastName>');
     expect(others.body).toContain('<s:LastName>z</s:LastName>');
     expect(others.body).not.toMatch(/<s:LastName>y|Description/);
+    expect(logged).toEqual([
+      expect.stringMatching(/2 record\(s\) of Contact .*only if nobody changed them since/),
+    ]);
   });
 
   it('is one call of an object the org does not follow', async () => {

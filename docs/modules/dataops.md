@@ -2166,9 +2166,12 @@ the field history, with the same choice.
   post it makes says that a text changed, not its value, where the text is
   longer than 255 characters. The rest is written after it, with no post
 - **When a post is made all the same**: an org that refuses its SOAP API to
-  the session, a value that XML cannot carry, and a followed text of 255
-  characters or fewer that a Redact rule rewrites. The run goes on through
-  REST, its log says it, and the posts are counted with the others at its end
+  the session, a value that XML cannot carry -- a control character --, whose
+  record alone goes through REST, and a followed text of 255 characters or
+  fewer that a Redact rule rewrites. A refusal of the moment, the server
+  unavailable, is waited for: the same call goes again, up to three times,
+  then through REST, and the next one asks for no post again. Its log says
+  how many records of an object went through REST, and why, without a value
 - **Posts from before.** A name changed last year is in a post too. For each
   object it writes, the run says before it begins the followed fields, the
   posts that already hold their values for its records -- at least so many,

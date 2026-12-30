@@ -19,10 +19,12 @@
  * What cannot go that way goes through REST, as every update went before, and
  * leaves its posts, which the run then counts, or deletes when asked to: an
  * object the org does not follow (nothing to keep out), a row that holds a
- * character XML does not carry or a record named by a key, and an object the
- * SOAP API takes no call of — a session of a kind it does not take, an org
- * that closed it (`soapRefusal.ts`). A call it refused for a reason of the
- * moment is sent to it again, then goes through REST alone.
+ * character XML does not carry or a record named by a key — that row alone,
+ * the others of its call going with no post —, and an object the SOAP API
+ * takes no call of — a session of a kind it does not take, an org that closed
+ * it (`soapRefusal.ts`). A call it refused for a reason of the moment is sent
+ * to it again, then goes through REST alone. The log says how many records of
+ * an object the org follows went so, and why, with no value of theirs.
  *
  * An upsert goes the same way, by the field it finds its records by: those it
  * updates make no post, those it creates none either. A row a duplicate rule
@@ -291,6 +293,42 @@ const REFUSED_FOR_GOOD = 3;
 const DUPLICATES_DETECTED = 'DUPLICATES_DETECTED';
 
 /**
+ * Why a record of an object the org follows was updated through REST, which
+ * makes a post of it: a value of it XML does not carry, a value written only
+ * if the record was not changed since, or a call the SOAP API refused.
+ */
+export type PostedFor = 'character' | 'held' | 'refused';
+
+const POSTED_FOR: Readonly<Record<Exclude<PostedFor, 'refused'>, string>> = {
+  character: 'a value of theirs holds a character XML does not carry, or names a record by its key',
+  held:
+    'a value of theirs is written only if nobody changed them since it was read, which REST ' +
+    'alone checks',
+};
+
+/**
+ * The answers of `call`, one of the several that `rows` came to: refused each,
+ * with what it threw, when it wrote none of them. Thrown on, what the others
+ * wrote would read as not written, and be written again.
+ */
+async function orRefused(
+  rows: readonly Row[],
+  call: () => Promise<UpdateSaved[]>,
+): Promise<UpdateSaved[]> {
+  try {
+    return await call();
+  } catch (err: unknown) {
+    if (whatTheWriteLeft(err) === 'may-have-written') throw err;
+    const { code } = (err ?? {}) as { code?: unknown };
+    const statusCode = codeOfRefusal(err) ?? (typeof code === 'string' ? code : 'NOT_SENT');
+    return rows.map(({ Id }) => ({
+      ...{ id: typeof Id === 'string' ? Id : null, success: false },
+      errors: [{ statusCode, message: extractErrorMessage(err), fields: [] }],
+    }));
+  }
+}
+
+/**
  * The updates of a run over one connection, the feeds left out wherever they
  * can be: two hundred rows a call at most, answered row by row.
  */
@@ -303,6 +341,8 @@ export class UpdatesWithoutPost {
   /** Whether it refused a call each time it was sent again: the next ones go once, until one is taken. */
   private busy = false;
   private readonly resends = resending();
+  /** Per object and reason, the records that went through REST, and how many the log said last. */
+  private readonly posted = new Map<string, { records: number; said: number }>();
 
   constructor(
     private readonly conn: Connection,
@@ -318,7 +358,7 @@ export class UpdatesWithoutPost {
     return answer;
   }
 
-  /** Whether `rows` would go with no post: of an object the org follows, all of them rows the SOAP API carries. */
+  /** Whether `rows` would go with no post, or some of them: of an object the org follows, those the SOAP API carries. */
   async takes(
     objectApiName: string,
     rows: readonly Row[],
@@ -328,7 +368,7 @@ export class UpdatesWithoutPost {
       rows.length > 0 &&
       !this.byRest.has(objectApiName) &&
       (await this.follows(objectApiName)) &&
-      fitsSoap(objectApiName, rows, externalIdField)
+      rows.some((row) => fitsSoap(objectApiName, [row], externalIdField))
     );
   }
 
@@ -356,7 +396,9 @@ export class UpdatesWithoutPost {
       );
     if (held === undefined) return this.write(objectApiName, rows, {}, rest);
     const { fields } = held;
-    if (fields === undefined || !(await this.takes(objectApiName, rows))) return rest(rows);
+    if (fields === undefined || !(await this.takes(objectApiName, rows))) {
+      return this.withPosts(objectApiName, rows, 'held', rest);
+    }
     const part = (row: Row, of: (field: string) => boolean): Row =>
       Object.fromEntries(Object.entries(row).filter(([field]) => field === 'Id' || of(field)));
     const texts = rows.map((row) => part(row, (field) => fields.has(field)));
@@ -370,7 +412,14 @@ export class UpdatesWithoutPost {
       at.forEach((place, k) => answers.set(place, answered[k]));
     };
     const first = places.filter((at) => holding(texts, at));
-    await send(first, () => rest(first.map((at) => texts[at])));
+    await send(first, () =>
+      this.withPosts(
+        objectApiName,
+        first.map((at) => texts[at]),
+        'held',
+        rest,
+      ),
+    );
     const then = places.filter((at) => {
       const answer = answers.get(at);
       return answer === undefined || (answer.success && holding(others, at));
@@ -461,11 +510,43 @@ export class UpdatesWithoutPost {
   }
 
   /**
+   * Send `rows` through REST, and say of an object the org follows how many
+   * were written so, and why: once, then each time they are twice as many.
+   */
+  private async withPosts(
+    objectApiName: string,
+    rows: readonly Row[],
+    why: PostedFor,
+    byRest: (rows: readonly Row[]) => Promise<UpdateSaved[]>,
+    refusal?: string,
+  ): Promise<UpdateSaved[]> {
+    const answers = await byRest(rows);
+    const saved = answers.filter(({ success }) => success).length;
+    if (saved === 0 || !(await this.follows(objectApiName))) return answers;
+    const key = `${why} ${objectApiName}`;
+    const posted = this.posted.get(key) ?? { records: 0, said: 0 };
+    this.posted.set(key, posted);
+    posted.records += saved;
+    // An object the SOAP API takes no call of was said to go so from then on.
+    if (posted.records < 2 * posted.said || (why === 'refused' && refusal === undefined)) {
+      return answers;
+    }
+    this.options.log(
+      `[WARN] ${posted.records} record(s) of ${objectApiName} ${posted.said > 0 ? 'so far ' : ''}` +
+        'updated through REST, which makes a post in their feed of each followed field it ' +
+        `changes: ${why === 'refused' ? refusal : POSTED_FOR[why]}.`,
+    );
+    posted.said = posted.records;
+    return answers;
+  }
+
+  /**
    * Take note of a call the SOAP API refused whole, and whether the next ones
-   * of the object go to it. The words of the org may quote a value of the
+   * of the object go to it: what the log is to say of its records, or nothing
+   * when it takes none of them. The words of the org may quote a value of the
    * call: only a refusal that is of no call in particular is logged with them.
    */
-  private refusedWhole(objectApiName: string, rows: number, err: unknown): void {
+  private refusedWhole(objectApiName: string, err: unknown): string | undefined {
     const says = soapRefusalOf(err);
     const inARow = (this.refusedInARow.get(objectApiName) ?? 0) + 1;
     if (says === 'untold') this.refusedInARow.set(objectApiName, inARow);
@@ -476,23 +557,44 @@ export class UpdatesWithoutPost {
         `[WARN] the updates of ${objectApiName} go through REST, and make posts in the feed of ` +
           `its records: the SOAP API refused them (${why})`,
       );
-      return;
+      return undefined;
     }
-    this.options.log(
-      `[WARN] ${rows} record(s) of ${objectApiName} updated through REST, which makes a post in ` +
-        'their feed of each followed field it changes: the SOAP API refused their call ' +
-        `(${codeOfRefusal(err)}). The next ones ask it for no post again.`,
-    );
+    return `the SOAP API refused their call (${codeOfRefusal(err)}), and is asked again of the next`;
   }
 
-  /** Send `rows` with no post when they can go so, through `rest` otherwise. */
+  /** Send with no post the `rows` that can go so, and the others through `byRest`. */
   private async write(
     objectApiName: string,
     rows: readonly Row[],
     shape: CallShape,
     byRest: (rows: readonly Row[]) => Promise<UpdateSaved[]>,
   ): Promise<UpdateSaved[]> {
-    if (!(await this.takes(objectApiName, rows, shape.externalIdField))) return byRest(rows);
+    if (!(await this.follows(objectApiName))) return byRest(rows);
+    if (this.byRest.has(objectApiName)) {
+      return this.withPosts(objectApiName, rows, 'refused', byRest);
+    }
+    const fits = rows.map((row) => fitsSoap(objectApiName, [row], shape.externalIdField));
+    const others = rows.filter((_, at) => !fits[at]);
+    if (others.length === rows.length) {
+      return this.withPosts(objectApiName, rows, 'character', byRest);
+    }
+    const carried = rows.filter((_, at) => fits[at]);
+    const first = (await this.withNoPost(objectApiName, carried, shape, byRest)).values();
+    const then = (
+      others.length === 0
+        ? []
+        : await orRefused(others, () => this.withPosts(objectApiName, others, 'character', byRest))
+    ).values();
+    return fits.flatMap((fit) => (fit ? first : then).next().value ?? []);
+  }
+
+  /** Send `rows`, all of which the SOAP API carries, with no post; through `byRest` when it refuses them. */
+  private async withNoPost(
+    objectApiName: string,
+    rows: readonly Row[],
+    shape: CallShape,
+    byRest: (rows: readonly Row[]) => Promise<UpdateSaved[]>,
+  ): Promise<UpdateSaved[]> {
     const dateTimes = await this.options.dateTimesOf?.(objectApiName).catch(() => undefined);
     const asked: CallShape = {
       ...shape,
@@ -508,8 +610,8 @@ export class UpdatesWithoutPost {
       // Anything but a call refused whole ends as it does through REST; nor is
       // more sent once the run was stopped: a resume takes these rows up.
       if (whatTheWriteLeft(err) !== 'not-written' || stopped()) throw err;
-      this.refusedWhole(objectApiName, rows.length, err);
-      return byRest(rows);
+      const refusal = this.refusedWhole(objectApiName, err);
+      return this.withPosts(objectApiName, rows, 'refused', byRest, refusal);
     }
     const ruled = answers.flatMap((answer, at) =>
       !answer.success && answer.errors.some((e) => e.statusCode === DUPLICATES_DETECTED)
