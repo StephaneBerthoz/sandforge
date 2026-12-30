@@ -11,6 +11,7 @@ import type {
 } from '@sandforge/shared';
 import { historyHoldsValues } from '@sandforge/shared';
 import {
+  ARCHIVE_NOT_READ,
   FEED_SETUP_WAY,
   HISTORY_NOT_DELETABLE,
   HISTORY_SETUP_WAY,
@@ -175,5 +176,7 @@ function resultLine(o: MaskingHistoryRunObject): string {
 
 /** What a run's end says of the field history and the feed, one line each. */
 export function historyResultLines(history: MaskingHistoryRun | undefined): string[] {
-  return (history?.objects ?? []).map(resultLine);
+  const objects = history?.objects ?? [];
+  const lines = objects.some((o) => !o.feed && o.deleted !== undefined);
+  return [...objects.map(resultLine), ...(lines ? [`  ${ARCHIVE_NOT_READ}`] : [])];
 }

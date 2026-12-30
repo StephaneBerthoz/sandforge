@@ -1202,6 +1202,12 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
      */
     namesElsewhere?: string[];
     /**
+     * The activities the run masked, Task or Event: where Setup tracks their
+     * history, `ActivityFieldHistory` keeps the values from before, which
+     * neither the run nor its verification reads. Absent when it masked none.
+     */
+    activitiesElsewhere?: string[];
+    /**
      * Of a resume that read back by Id the rows of the call the run it carries
      * on stopped during, those that already held what the call had sent:
      * counted done, and not written again. Absent when it read none back.

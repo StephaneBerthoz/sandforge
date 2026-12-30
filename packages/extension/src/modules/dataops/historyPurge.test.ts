@@ -197,7 +197,8 @@ describe('historyRunSentence', () => {
     ).toBe(
       'Field history: 4 line(s) deleted for good (ContactHistory 4), 1 refused by the org, 1 left ' +
         'holding a value of a masked field. The history of 3 masked record(s) was not reached ' +
-        'before the run stopped.',
+        'before the run stopped. Field Audit Trail, where the org keeps one, holds its own copy ' +
+        'of such lines, which is not read.',
     );
   });
 

@@ -259,6 +259,9 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
     const muted = mutedOf(msg.payload);
     if (muted) setStoppedMute({ requestId: erase.requestId, muted });
   });
+  const activitiesErased = (erase.data?.outcome?.objects ?? [])
+    .filter((o) => o.done > 0 && (o.objectApiName === 'Task' || o.objectApiName === 'Event'))
+    .map((o) => o.objectApiName);
   const mutedByErasure =
     erase.data?.mutedAutomation ??
     (erase.error !== null && stoppedMute?.requestId === erase.requestId
@@ -610,6 +613,12 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
             />
           )}
           <FieldHistoryResult run={erase.data?.historyRun} testId="dsr-history-result" />
+          {/* The history of an activity is kept apart, and stays once it is erased. */}
+          {activitiesErased.length > 0 && (
+            <p className="text-xs text-text-primary" role="status" data-testid="dsr-activities">
+              {t('dataops.history.activities', { objects: activitiesErased.join(', ') })}
+            </p>
+          )}
           {/* What the erasure muted of the org's automation, when its box was
               ticked: what it assigned, kept quiet and took back. */}
           <MutedAutomationResult muted={mutedByErasure} org={orgName} testId="dsr-erase-muted" />

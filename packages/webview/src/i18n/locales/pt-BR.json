@@ -4383,6 +4383,8 @@
       "result": "{{history}}: {{deleted}} excluídas, {{refused}} recusadas pela org, {{left}} restantes com um valor",
       "notReached_one": "O histórico de {{formatted}} registro mascarado não foi alcançado antes de a execução parar: Retomar o exclui.",
       "notReached_other": "O histórico de {{formatted}} registros mascarados não foi alcançado antes de a execução parar: Retomar o exclui.",
+      "archive": "O Field Audit Trail, quando a org mantém um, guarda a própria cópia dessas linhas, que não é lida. A documentação do DataOps, em “Out of reach”, diz como excluí-la.",
+      "activities": "Onde a Configuração rastreia o histórico de atividades, ele guarda os valores de antes dos campos que rastreia de {{objects}}. Esse histórico não é lido nem excluído aqui: a documentação do DataOps, em “Out of reach”, diz como excluí-lo.",
       "feed": {
         "title": "Publicações do feed",
         "keeps": "{{object}}: o Salesforce fez publicações no feed ({{feed}}) quando {{fields}} mudou, cada uma com o valor de antes e o de depois.",

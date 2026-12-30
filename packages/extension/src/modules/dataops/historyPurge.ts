@@ -12,6 +12,7 @@ import { historyHoldsValues } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { countTrackedPosts, deleteTrackedPosts, FEED_DELETE_RIGHT } from './maskingFeed.js';
 import {
+  ARCHIVE_NOT_READ,
   HISTORY_COUNT_RECORDS,
   purgeHistoryLines,
   type HistoryOfObject,
@@ -360,7 +361,8 @@ export function historyRunSentence(objects: readonly MaskingHistoryRunObject[]):
         `(${each(lines, (o) => o.deleted ?? 0)}), ${sum(lines, 'refused')} refused by the org, ` +
         `${sum(lines, 'left')} left holding a value of a masked field.` +
         notReachedWords(lines, 'history') +
-        reason(lines),
+        reason(lines) +
+        ` ${ARCHIVE_NOT_READ}`,
     );
   }
   if (purged.length > 0) {

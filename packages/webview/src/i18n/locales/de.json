@@ -4383,6 +4383,8 @@
       "result": "{{history}}: {{deleted}} gelöscht, {{refused}} von der Org abgelehnt, {{left}} mit einem Wert verblieben",
       "notReached_one": "Der Verlauf von {{formatted}} maskierten Datensatz wurde vor dem Ende des Laufs nicht erreicht: Fortsetzen löscht ihn.",
       "notReached_other": "Der Verlauf von {{formatted}} maskierten Datensätzen wurde vor dem Ende des Laufs nicht erreicht: Fortsetzen löscht ihn.",
+      "archive": "Field Audit Trail hat, wo die Org einen führt, eine eigene Kopie solcher Zeilen, die nicht gelesen wird. Die Dokumentation von DataOps sagt unter „Out of reach“, wie man sie löscht.",
+      "activities": "Wo Setup den Verlauf von Aktivitäten verfolgt, behält er die früheren Werte der verfolgten Felder von {{objects}}. Dieser Verlauf wird hier weder gelesen noch gelöscht: Die Dokumentation von DataOps sagt unter „Out of reach“, wie man ihn löscht.",
       "feed": {
         "title": "Beiträge des Feeds",
         "keeps": "{{object}}: Salesforce hat in seinem Feed ({{feed}}) Beiträge erstellt, als {{fields}} geändert wurden, jeder mit dem Wert davor und dem danach.",

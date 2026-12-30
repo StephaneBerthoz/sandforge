@@ -1145,7 +1145,7 @@ export function resultLines(
   const set = payload.slices as SliceSetResult | undefined;
   if (set) lines.push(...sliceSetLines(set, nothingToPutBack ? undefined : restoreLine));
   lines.push(...historyResultLines(payload.history as MaskingHistoryRun | undefined));
-  const elsewhere = namesElsewhereSaid(payload.namesElsewhere as string[] | undefined);
+  const elsewhere = namesElsewhereSaid(payload);
   if (elsewhere) lines.push(elsewhere);
   return lines;
 }

@@ -234,5 +234,31 @@ describe('SubjectRequestSection — field history', () => {
     expect(screen.getByTestId('dsr-history-result-Contact').textContent).toBe(
       'ContactHistory: 2 deleted, 0 refused by the org, 0 left holding a value',
     );
+    expect(screen.getByTestId('dsr-history-result-archive').textContent).toContain(
+      'Field Audit Trail, where the org keeps one, holds its own copy',
+    );
+    expect(screen.queryByTestId('dsr-activities')).toBeNull();
+  });
+
+  it('says that the history of an activity erased was not read', () => {
+    states['dataops:dsr:search'].data = found;
+    states.erase.data = {
+      requestId: REQUEST,
+      mode: 'delete',
+      dryRun: false,
+      plan: [],
+      outcome: {
+        status: 'success',
+        done: 2,
+        failed: 0,
+        errors: [],
+        objects: [
+          { objectApiName: 'Contact', done: 1, failed: 0 },
+          { objectApiName: 'Task', done: 1, failed: 0 },
+        ],
+      },
+    };
+    section();
+    expect(screen.getByTestId('dsr-activities').textContent).toContain('it tracks of Task.');
   });
 });

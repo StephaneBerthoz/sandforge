@@ -5,9 +5,10 @@
  * whose contact changed —, and Field Audit Trail keeps the lines the org moved
  * there. Neither is of a record the run writes, and its verification reads the
  * same records. An erasure finds them for its person (`personNamedElsewhere.ts`);
- * a masking says that they are there, as it ends.
+ * a masking says that they are there, as it ends. So it does of the history of
+ * the activities it masked, a big object that is read an activity at a time.
  */
-import type { AnonymizationTemplateRule } from '@sandforge/shared';
+import type { AnonymizationTemplateRule, DataOpsAnonymizeResponse } from '@sandforge/shared';
 
 /** Of a run, one object: what masks it, and how many of its records it masked. */
 interface ObjectMasked {
@@ -20,27 +21,57 @@ interface ObjectMasked {
 /** The rules of a name a lookup at its record shows: of the field, or of every field. */
 const MASKS_A_NAME = /(?:^|\.)(?:\*|Name|FirstName|LastName)$/i;
 
-/** The objects of a run whose records it masked the names of, which records pointing at them may keep. */
-export function namesElsewhereOf(work: readonly ObjectMasked[]): { namesElsewhere?: string[] } {
-  const objects = work
-    .filter(
-      ({ objectRules, personRules, tally }) =>
-        tally.masked > 0 &&
-        [...objectRules, ...personRules].some(({ fieldPattern }) =>
-          MASKS_A_NAME.test(fieldPattern),
-        ),
-    )
-    .map(({ objectName }) => objectName);
-  return objects.length > 0 ? { namesElsewhere: objects } : {};
+/** The activities, whose history the org keeps in an object of its own (`ActivityFieldHistory`). */
+const ACTIVITIES: ReadonlySet<string> = new Set(['Task', 'Event']);
+
+/** What a masking's answer says of where values from before it may stay that it does not read. */
+export type ElsewhereSaid = Pick<
+  DataOpsAnonymizeResponse['payload'],
+  'namesElsewhere' | 'activitiesElsewhere'
+>;
+
+/**
+ * Of a run, the objects whose records it masked the names of, which records
+ * pointing at them may keep; and the activities it masked.
+ */
+export function namesElsewhereOf(work: readonly ObjectMasked[]): ElsewhereSaid {
+  const masked = work.filter(({ tally }) => tally.masked > 0);
+  const named = masked.filter(({ objectRules, personRules }) =>
+    [...objectRules, ...personRules].some(({ fieldPattern }) => MASKS_A_NAME.test(fieldPattern)),
+  );
+  const names = named.map(({ objectName }) => objectName);
+  const activities = masked
+    .map(({ objectName }) => objectName)
+    .filter((name) => ACTIVITIES.has(name));
+  return {
+    ...(names.length > 0 ? { namesElsewhere: names } : {}),
+    ...(activities.length > 0 ? { activitiesElsewhere: activities } : {}),
+  };
 }
 
+/** Where the page of DataOps says how to delete them. */
+const HOW = 'the page of DataOps, under "Out of reach", says how to delete them.';
+
 /** The same, where no page says it: a command's end, a pipeline's step. */
-export function namesElsewhereSaid(objects: readonly string[] | undefined): string {
-  if (!objects || objects.length === 0) return '';
-  return (
-    `Not read: records that point at a masked ${objects.join(' or ')} keep the names from before ` +
-    'where that lookup changed, as a case does for its contact, in their field history and their ' +
-    'feed; and Field Audit Trail. A verification does not read them either: the page of DataOps, ' +
-    'under "Out of reach", says how to delete them.'
-  );
+export function namesElsewhereSaid({
+  namesElsewhere = [],
+  activitiesElsewhere = [],
+}: ElsewhereSaid): string {
+  const said: string[] = [];
+  if (namesElsewhere.length > 0) {
+    said.push(
+      `Not read: records that point at a masked ${namesElsewhere.join(' or ')} keep the names ` +
+        'from before where that lookup changed, as a case does for its contact, in their field ' +
+        'history and their feed; and Field Audit Trail. A verification does not read them either: ' +
+        HOW,
+    );
+  }
+  if (activitiesElsewhere.length > 0) {
+    said.push(
+      'Not read: the history of activities (ActivityFieldHistory), where Setup tracks it: the ' +
+        `fields it tracks of ${activitiesElsewhere.join(' and ')} keep there their values from ` +
+        `before; ${HOW}`,
+    );
+  }
+  return said.join(' ');
 }

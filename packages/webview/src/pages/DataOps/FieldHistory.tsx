@@ -188,7 +188,8 @@ export interface FieldHistoryResultProps {
  * the lines deleted for good, refused by the org, and left holding a value of
  * a field it wrote; and the records whose history a stop came before, which
  * a resume deletes. And the posts of the feed, those an act that deleted none
- * left there among them ({@link RecordFeedResult}).
+ * left there among them ({@link RecordFeedResult}); and that the archive of
+ * those lines, where the org keeps one, was not read.
  */
 export const FieldHistoryResult: React.FC<FieldHistoryResultProps> = ({ run, testId }) => {
   const { t } = useTranslation();
@@ -229,6 +230,11 @@ export const FieldHistoryResult: React.FC<FieldHistoryResultProps> = ({ run, tes
       </ul>
       <RecordFeedResult feeds={feeds} testId={testId} />
       <NamedElsewhereResult objects={elsewhere} testId={testId} />
+      {[...lines, ...elsewhere].some((o) => !o.feed) && (
+        <p className="text-text-secondary" data-testid={`${testId}-archive`}>
+          {t('dataops.history.archive')}
+        </p>
+      )}
     </div>
   );
 };

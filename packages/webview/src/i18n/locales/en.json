@@ -4383,6 +4383,8 @@
       "result": "{{history}}: {{deleted}} deleted, {{refused}} refused by the org, {{left}} left holding a value",
       "notReached_one": "The history of {{formatted}} masked record was not reached before the run stopped: Resume deletes it.",
       "notReached_other": "The history of {{formatted}} masked records was not reached before the run stopped: Resume deletes it.",
+      "archive": "Field Audit Trail, where the org keeps one, holds its own copy of such lines, which is not read. The documentation of DataOps, under “Out of reach”, says how to delete it.",
+      "activities": "Where Setup tracks the history of activities, it keeps the values from before of the fields it tracks of {{objects}}. That history is neither read nor deleted here: the documentation of DataOps, under “Out of reach”, says how to delete it.",
       "feed": {
         "title": "Posts of the feed",
         "keeps": "{{object}}: Salesforce made posts in its feed ({{feed}}) as {{fields}} changed, each with the value before and the one after.",

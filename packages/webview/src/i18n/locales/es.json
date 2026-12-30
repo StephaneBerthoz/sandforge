@@ -4383,6 +4383,8 @@
       "result": "{{history}}: {{deleted}} eliminadas, {{refused}} rechazadas por la org, {{left}} quedan con un valor",
       "notReached_one": "El historial de {{formatted}} registro enmascarado no se alcanzó antes de que la ejecución se detuviera: Reanudar lo elimina.",
       "notReached_other": "El historial de {{formatted}} registros enmascarados no se alcanzó antes de que la ejecución se detuviera: Reanudar lo elimina.",
+      "archive": "Field Audit Trail, si la org tiene uno, guarda su propia copia de esas líneas, que no se lee. La documentación de DataOps, en «Out of reach», dice cómo eliminarla.",
+      "activities": "Donde Configuración hace seguimiento del historial de actividades, este guarda los valores de antes de los campos que sigue de {{objects}}. Ese historial no se lee ni se elimina aquí: la documentación de DataOps, en «Out of reach», dice cómo eliminarlo.",
       "feed": {
         "title": "Publicaciones del feed",
         "keeps": "{{object}}: Salesforce creó publicaciones en su feed ({{feed}}) cuando cambió {{fields}}, cada una con el valor de antes y el de después.",

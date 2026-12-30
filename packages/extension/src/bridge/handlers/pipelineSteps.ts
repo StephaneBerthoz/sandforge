@@ -1688,6 +1688,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       ...(result.lateNotCounted ? { lateNotCounted: result.lateNotCounted } : {}),
       ...(result.namesNotRead ? { namesNotRead: result.namesNotRead } : {}),
       ...(result.namesElsewhere ? { namesElsewhere: result.namesElsewhere } : {}),
+      ...(result.activitiesElsewhere ? { activitiesElsewhere: result.activitiesElsewhere } : {}),
       // Counts and names: the Ids stay with the run, not in a pipeline's history.
       objects: result.objects.map(
         ({
@@ -1712,7 +1713,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
     // And where names it masked may stay that it does not read.
     const historyWords = [
       result.history ? historyRunSentence(result.history.objects) : '',
-      namesElsewhereSaid(result.namesElsewhere),
+      namesElsewhereSaid(result),
     ]
       .filter((said) => said !== '')
       .map((said) => ` ${said}`)

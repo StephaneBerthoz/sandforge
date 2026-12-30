@@ -163,4 +163,24 @@ describe('the feed of what a run masks', () => {
     ).toEqual(['  feed posts    ContactFeed            left at least 3']);
     expect(historyResultLines(undefined)).toEqual([]);
   });
+
+  it('says at the end of a run that deleted lines of history that their archive was not read', () => {
+    const lines = historyResultLines({
+      purge: true,
+      objects: [
+        {
+          ...{
+            objectApiName: 'Contact',
+            historyObject: 'ContactHistory',
+            trackedFields: ['Email'],
+          },
+          ...{ deleted: 4, refused: 0, left: 0 },
+        },
+      ],
+    });
+    expect(lines).toEqual([
+      '  field history ContactHistory         deleted 4  refused 0  left 0',
+      '  Field Audit Trail, where the org keeps one, holds its own copy of such lines, which is not read.',
+    ]);
+  });
 });

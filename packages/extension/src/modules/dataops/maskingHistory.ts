@@ -66,6 +66,10 @@ export const HISTORY_SETUP_WAY =
   'In Setup, turn on "Enable Delete from Field History" (User Interface), then give the user ' +
   'the "Delete From Field History" permission in a permission set.';
 
+/** Said beside the lines of field history a run deleted: what the org moved to its archive stays. */
+export const ARCHIVE_NOT_READ =
+  'Field Audit Trail, where the org keeps one, holds its own copy of such lines, which is not read.';
+
 /** What lets a user the org says may not delete the posts of a feed do it. */
 export const FEED_SETUP_WAY = `The posts of a feed are deleted by a user who has access to Chatter. ${FEED_DELETE_RIGHT}`;
 

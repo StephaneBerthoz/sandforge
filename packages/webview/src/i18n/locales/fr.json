@@ -4383,6 +4383,8 @@
       "result": "{{history}} : {{deleted}} supprimées, {{refused}} refusées par l’org, {{left}} restantes avec une valeur",
       "notReached_one": "L’historique de {{formatted}} enregistrement masqué n’a pas été atteint avant l’arrêt de l’exécution : « Reprendre » le supprime.",
       "notReached_other": "L’historique de {{formatted}} enregistrements masqués n’a pas été atteint avant l’arrêt de l’exécution : « Reprendre » le supprime.",
+      "archive": "Field Audit Trail, quand l’org en garde un, détient sa propre copie de ces lignes, qui n’est pas lue. La documentation de DataOps, sous « Out of reach », dit comment la supprimer.",
+      "activities": "Là où la Configuration suit l’historique des activités, il garde les valeurs d’avant des champs qu’il suit de {{objects}}. Cet historique n’est ni lu ni supprimé ici : la documentation de DataOps, sous « Out of reach », dit comment le supprimer.",
       "feed": {
         "title": "Publications du fil",
         "keeps": "{{object}} : Salesforce a fait des publications dans son fil ({{feed}}) quand {{fields}} ont changé, chacune avec la valeur d’avant et celle d’après.",

@@ -129,4 +129,11 @@ describe('MaskingObjectNotes', () => {
       /^Other records may still hold names from before: where a lookup at Contact, Lead changed/,
     );
   });
+
+  it('says that the history of the activities it masked was not read', () => {
+    render(<MaskingObjectNotes said={readMaskingObjectNotes({ activitiesElsewhere: ['Task'] })} />);
+    expect(screen.getByTestId('anonymize-object-notes').textContent).toMatch(
+      /^Where Setup tracks the history of activities, it keeps the values from before of the fields it tracks of Task/,
+    );
+  });
 });

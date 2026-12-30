@@ -24,13 +24,28 @@ describe('namesElsewhereOf', () => {
 
   it('says nothing of a run that masked no name', () => {
     expect(namesElsewhereOf([work('Contact', ['Contact.Email'])])).toEqual({});
-    expect(namesElsewhereSaid(undefined)).toBe('');
-    expect(namesElsewhereSaid([])).toBe('');
+    expect(namesElsewhereSaid({})).toBe('');
+    expect(namesElsewhereSaid({ namesElsewhere: [] })).toBe('');
   });
 
   it('says where they are, and that a verification does not read them', () => {
-    expect(namesElsewhereSaid(['Contact', 'Lead'])).toMatch(
+    expect(namesElsewhereSaid({ namesElsewhere: ['Contact', 'Lead'] })).toMatch(
       /^Not read: records that point at a masked Contact or Lead keep the names from before.*does not read them either/,
+    );
+  });
+
+  it('names the activities it masked, whose own history neither a run nor a verification reads', () => {
+    const said = namesElsewhereOf([
+      work('Task', ['Task.Subject']),
+      work('Event', ['Event.Subject'], 0),
+      work('Contact', ['Contact.LastName']),
+    ]);
+    expect(said).toEqual({ namesElsewhere: ['Contact'], activitiesElsewhere: ['Task'] });
+    expect(namesElsewhereSaid({ activitiesElsewhere: ['Task'] })).toMatch(
+      /^Not read: the history of activities \(ActivityFieldHistory\), .*the fields it tracks of Task keep there their values from before/,
+    );
+    expect(namesElsewhereSaid(said)).toMatch(
+      /^Not read: records that point.* Not read: the history/,
     );
   });
 });

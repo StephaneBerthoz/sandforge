@@ -23,6 +23,8 @@ export interface MaskingObjectNotesSaid {
   namesNotRead: readonly string[];
   /** The objects whose names it masked, which records that pointed at them may keep. */
   namesElsewhere: readonly string[];
+  /** The activities it masked, whose history the org keeps apart. */
+  activitiesElsewhere: readonly string[];
   /** Per object, the values the org did not take as the rules write them, and the records left for it. */
   objects: DataOpsAnonymizeResponse['payload']['objects'];
 }
@@ -58,6 +60,7 @@ export function readMaskingObjectNotes(
       .filter((of) => of.records > 0),
     namesNotRead: names(answer?.namesNotRead),
     namesElsewhere: names(answer?.namesElsewhere),
+    activitiesElsewhere: names(answer?.activitiesElsewhere),
     objects: objects as unknown as MaskingObjectNotesSaid['objects'],
   };
 }
@@ -69,7 +72,8 @@ export function readMaskingObjectNotes(
  * field takes; the emails no one may change, and the records the org refused
  * any change of. Then the records of the backup the run no longer found, and
  * the objects whose people it was refused, whose names may stay in the texts;
- * and those whose names other records may keep, which no masking reads.
+ * and those whose names other records, or their own history of activities, may
+ * keep, which no masking reads.
  */
 export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({ said }) => {
   const { t } = useTranslation();
@@ -98,6 +102,10 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
     said.namesElsewhere.length > 0
       ? [t('dataops.snapshot.namesElsewhere', { objects: said.namesElsewhere.join(', ') })]
       : [];
+  const activitiesElsewhere =
+    said.activitiesElsewhere.length > 0
+      ? [t('dataops.history.activities', { objects: said.activitiesElsewhere.join(', ') })]
+      : [];
   const lines = [
     ...contactPoints,
     ...maskedValueLines(t, said.objects),
@@ -106,6 +114,7 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
     ...leftSince,
     ...namesNotRead,
     ...namesElsewhere,
+    ...activitiesElsewhere,
   ];
   if (lines.length === 0) return null;
   return (
