@@ -9407,6 +9407,8 @@
       "stoppedLeftTitle": "Written, and left unfinished by the stop:",
       "stoppedLookupsLeftEmpty_one": "{{object}}: {{count}} record keeps a lookup empty that the second pass would have filled.",
       "stoppedLookupsLeftEmpty_other": "{{object}}: {{count}} records keep a lookup empty that the second pass would have filled.",
+      "stoppedLookupsByField": "Lookups left empty: {{fields}}.",
+      "stoppedWayOn": "Autopilot does not take a stopped run up: run again, it copies the records this one created a second time, unless you delete them first.",
       "stoppedStatusesNotGivenBack_one": "{{object}}: {{count}} record stays a draft, without the status it had in the source.",
       "stoppedStatusesNotGivenBack_other": "{{object}}: {{count}} records stay drafts, without the status they had in the source.",
       "stoppedEmailsHeld_one": "{{count}} email on a case was never sent: it waited for its task to be written, and the run stopped first.",

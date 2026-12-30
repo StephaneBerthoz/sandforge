@@ -9407,6 +9407,8 @@
       "stoppedLeftTitle": "Gravados, e deixados inacabados pela parada:",
       "stoppedLookupsLeftEmpty_one": "{{object}}: {{count}} registro mantém vazio um campo de pesquisa que a segunda passagem teria preenchido.",
       "stoppedLookupsLeftEmpty_other": "{{object}}: {{count}} registros mantêm vazio um campo de pesquisa que a segunda passagem teria preenchido.",
+      "stoppedLookupsByField": "Campos de pesquisa que ficaram vazios: {{fields}}.",
+      "stoppedWayOn": "O Autopilot não retoma uma execução parada: executado de novo, ele copia uma segunda vez os registros que esta criou, a menos que você os exclua primeiro.",
       "stoppedStatusesNotGivenBack_one": "{{object}}: {{count}} registro continua como rascunho, sem o status que tinha na origem.",
       "stoppedStatusesNotGivenBack_other": "{{object}}: {{count}} registros continuam como rascunhos, sem o status que tinham na origem.",
       "stoppedEmailsHeld_one": "{{count}} e-mail de um caso nunca foi enviado: aguardava a gravação da sua tarefa, e a execução parou antes.",

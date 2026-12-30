@@ -210,6 +210,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const unanswered = nodesAtTheStop
     .filter((node) => node.mayHaveWritten)
     .map((node) => node.objectApiName);
+  /** Whether a stopped run left records in the target, none of them deleted by a rewind since. */
+  const wroteAtTheStop = !rewound && nodesAtTheStop.some((node) => (node.successCount ?? 0) > 0);
   /** What a stopped run says of the objects it did not write whole. */
   const stoppedLine = (left: readonly string[]): string => {
     if (unanswered.length === 0) {
@@ -421,6 +423,12 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                             object: left.objectApiName,
                             count: left.lookupsLeftEmpty,
                           })}
+                          {left.lookups &&
+                            ` ${t('autopilot.control.stoppedLookupsByField', {
+                              fields: left.lookups
+                                .map(({ field, records }) => `${field} (${formatNumber(records)})`)
+                                .join(', '),
+                            })}`}
                         </li>,
                       ]
                     : []),
@@ -437,6 +445,12 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 ])}
               </ul>
             </>
+          )}
+          {/* Nothing takes a stopped run up, and a second one writes beside it. */}
+          {wroteAtTheStop && (
+            <p className="mt-1" data-testid="control-stopped-way-on">
+              {t('autopilot.control.stoppedWayOn')}
+            </p>
           )}
         </div>
       )}

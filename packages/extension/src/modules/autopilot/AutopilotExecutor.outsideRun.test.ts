@@ -405,6 +405,7 @@ describe('AutopilotExecutor — a lookup at a record outside what the run read',
       written: 1,
       notSent: 1,
       lookupsLeftEmpty: 1,
+      lookupsLeftByField: [{ field: 'ParentId', records: 1 }],
     });
     expect(JSON.stringify(result.lookups ?? {})).not.toContain(PARENT_OUTSIDE_RUN);
   });

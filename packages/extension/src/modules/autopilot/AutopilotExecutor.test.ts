@@ -4134,6 +4134,10 @@ describe('AutopilotExecutor — a run stopped part way', () => {
 
       expect(update).toHaveBeenCalledTimes(1);
       expect(result.objectOutcomes?.['Account']?.lookupsLeftEmpty).toBe(2);
+      // By the field each lacks, as the page and the command line name them.
+      expect(result.objectOutcomes?.['Account']?.lookupsLeftByField).toEqual([
+        { field: 'ParentId', records: 2 },
+      ]);
     });
 
     it('does not count a lookup at a record no wave was to write', async () => {

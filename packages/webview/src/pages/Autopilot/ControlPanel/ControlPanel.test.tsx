@@ -443,7 +443,14 @@ describe('ControlPanel', () => {
           runOperationId="exec-1"
           notWritten={['Contact']}
           leftByStop={[
-            { objectApiName: 'Account', lookupsLeftEmpty: 18 },
+            {
+              objectApiName: 'Account',
+              lookupsLeftEmpty: 18,
+              lookups: [
+                { field: 'ParentId', records: 18 },
+                { field: 'KeyContact__c', records: 2 },
+              ],
+            },
             { objectApiName: 'Order', lookupsLeftEmpty: 1, statusesNotGivenBack: 8 },
           ]}
         />,
@@ -451,10 +458,30 @@ describe('ControlPanel', () => {
 
       const items = [...screen.getByTestId('control-stopped-left').querySelectorAll('li')];
       expect(items.map((item) => item.textContent)).toEqual([
-        'Account: 18 records keep a lookup empty that the second pass would have filled.',
+        'Account: 18 records keep a lookup empty that the second pass would have filled. ' +
+          'Lookups left empty: ParentId (18), KeyContact__c (2).',
         'Order: 1 record keeps a lookup empty that the second pass would have filled.',
         'Order: 8 records stay drafts, without the status they had in the source.',
       ]);
+    });
+
+    it('says that a stopped run is not taken up, once it wrote, and nothing of it of one that wrote nothing', () => {
+      // It said what was left and nothing of the way on: run again, the
+      // records it had created were there twice.
+      mockStoreState.executionStatus = 'completed';
+      const node = { objectApiName: 'Account', status: 'stopped' };
+      mockStoreState.graph = { nodes: [{ ...node, successCount: 5 }] };
+      const { rerender } = render(
+        <ControlPanel runOperationId="exec-1" notWritten={['Contact']} />,
+      );
+      expect(screen.getByTestId('control-stopped-way-on').textContent).toBe(
+        'Autopilot does not take a stopped run up: run again, it copies the records this one ' +
+          'created a second time, unless you delete them first.',
+      );
+
+      mockStoreState.graph = { nodes: [{ ...node, successCount: 0 }] };
+      rerender(<ControlPanel runOperationId="exec-1" notWritten={['Account', 'Contact']} />);
+      expect(screen.queryByTestId('control-stopped-way-on')).toBeNull();
     });
 
     it('lists nothing more when the stop left nothing unfinished', () => {

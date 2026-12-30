@@ -362,6 +362,8 @@ export interface AutopilotStopLeftover {
   objectApiName: string;
   /** Records written without a lookup the second pass would have filled: they keep it empty. */
   lookupsLeftEmpty?: number;
+  /** Those lookups by field, each with how many of the records lack it: one record may lack several. */
+  lookups?: Array<{ field: string; records: number }>;
   /** Records written at a draft status never given back the one they had in the source. */
   statusesNotGivenBack?: number;
 }

@@ -2388,7 +2388,8 @@ export class AutopilotHandler implements DomainHandler {
               ...(lookupsLeftEmpty > 0 ? { lookupsLeftEmpty } : {}),
               ...(statusesNotGivenBack > 0 ? { statusesNotGivenBack } : {}),
             };
-            leftByStop.push({ objectApiName: name, ...left });
+            const lookups = outcome?.lookupsLeftByField;
+            leftByStop.push({ objectApiName: name, ...left, ...(lookups ? { lookups } : {}) });
             written.set(name, { ...counted(), ...left });
           }
           // Written, and left without a lookup the run tried to fill: counted

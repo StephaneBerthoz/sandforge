@@ -18,6 +18,7 @@ import type {
   AutopilotRefusal,
   ApiName,
   AutopilotPlanScope,
+  AutopilotStopLeftover,
   ForgeContactPointsReport,
   ForgeLookupsOwed,
   ForgeFieldsAnonymized,
@@ -357,6 +358,9 @@ export interface DefaultedLookup {
   count: number;
 }
 
+/** A lookup a stop left empty, and on how many of the records the run wrote. */
+export type LookupLeftByStop = NonNullable<AutopilotStopLeftover['lookups']>[number];
+
 /** What became of one object's records. */
 export interface ObjectOutcome {
   /** Records written. */
@@ -409,6 +413,11 @@ export interface ObjectOutcome {
    * the lookup empty. Absent when there are none.
    */
   lookupsLeftEmpty?: number;
+  /**
+   * Those lookups by field, each with how many of the records lack it: one
+   * record may lack several. Absent when there are none.
+   */
+  lookupsLeftByField?: LookupLeftByStop[];
   /**
    * Set when the run was stopped: records it wrote at a draft status and
    * never gave back the status they had in the source. They stay drafts.
@@ -1406,9 +1415,13 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private emailsHeldAndNotSent = 0;
   /**
    * Per object, the records a stop kept the passes after the waves from
-   * reaching, by target id: those that keep a lookup empty, those left a draft.
+   * reaching, by target id: those that keep a lookup empty, with the fields
+   * each lacks, and those left a draft.
    */
-  private readonly leftByStop = new Map<string, { lookups: Set<string>; statuses: Set<string> }>();
+  private readonly leftByStop = new Map<
+    string,
+    { lookups: Map<string, Set<string>>; statuses: Set<string> }
+  >();
   /**
    * Per object, the records that stand without a lookup the run tried to
    * fill, by target id: one record may owe several, or be refused for several
@@ -2576,11 +2589,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         // A pause holds the updates as it holds every other write of the run.
         if (await this.checkPause()) {
           // Never sent: those records keep the lookups empty, and are said so.
-          this.noteLeftByStop(
-            objectApiName,
-            'lookups',
-            records.slice(i).map((record) => String(record['Id'])),
-          );
+          for (const record of records.slice(i)) this.noteLookupsLeft(objectApiName, record);
           break;
         }
         const part = records.slice(i, i + this.batchSize);
@@ -2595,7 +2604,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
             return;
           }
           if (outcome === NEVER_SENT) {
-            this.noteLeftByStop(objectApiName, 'lookups', [String(patch['Id'])]);
+            this.noteLookupsLeft(objectApiName, patch);
             return;
           }
           const lookups = Object.keys(patch).filter((field) => field !== 'Id');
@@ -5073,11 +5082,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         // automation on the record, as any update does.
         if (await this.checkPause()) {
           // Never sent: those records stay drafts, and are said so.
-          this.noteLeftByStop(
-            objectApiName,
-            'statuses',
-            entries.slice(i).map((entry) => entry.id),
-          );
+          for (const entry of entries.slice(i)) this.noteStatusLeft(objectApiName, entry.id);
           break;
         }
         const part = entries.slice(i, i + this.batchSize);
@@ -5099,7 +5104,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
             return;
           }
           if (outcome === NEVER_SENT) {
-            this.noteLeftByStop(objectApiName, 'statuses', [entry.id]);
+            this.noteStatusLeft(objectApiName, entry.id);
             return;
           }
           leftDraft++;
@@ -5132,19 +5137,31 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     );
   }
 
-  /** Note records, by target id, that a stop left with a lookup empty or at a draft status. */
-  private noteLeftByStop(
-    objectApiName: string,
-    kind: 'lookups' | 'statuses',
-    recordIds: readonly string[],
-  ): void {
-    if (recordIds.length === 0) return;
+  /** What a stop left of the records written of an object. */
+  private leftOf(objectApiName: string): {
+    lookups: Map<string, Set<string>>;
+    statuses: Set<string>;
+  } {
     let left = this.leftByStop.get(objectApiName);
     if (!left) {
-      left = { lookups: new Set(), statuses: new Set() };
+      left = { lookups: new Map(), statuses: new Set() };
       this.leftByStop.set(objectApiName, left);
     }
-    for (const id of recordIds) left[kind].add(id);
+    return left;
+  }
+
+  /** Note a record a stop left without lookups, by the update that would have filled them. */
+  private noteLookupsLeft(objectApiName: string, update: Readonly<Record<string, unknown>>): void {
+    const { lookups } = this.leftOf(objectApiName);
+    const recordId = String(update['Id']);
+    const fields = lookups.get(recordId) ?? new Set<string>();
+    for (const field of Object.keys(update)) if (field !== 'Id') fields.add(field);
+    lookups.set(recordId, fields);
+  }
+
+  /** Note a record, by target id, that a stop left at a draft status. */
+  private noteStatusLeft(objectApiName: string, recordId: string): void {
+    this.leftOf(objectApiName).statuses.add(recordId);
   }
 
   /**
@@ -5240,16 +5257,20 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
             cutShort.has(parent) ||
             this.deps.remapper.getTargetId(parent, lookup.sourceId) !== undefined,
         );
-      if (keptByTheStop) this.noteLeftByStop(lookup.objectApiName, 'lookups', [lookup.recordId]);
-      else this.owedLookups.push(lookup);
+      if (keptByTheStop) {
+        const { recordId, fieldApiName, sourceId } = lookup;
+        this.noteLookupsLeft(lookup.objectApiName, { Id: recordId, [fieldApiName]: sourceId });
+      } else this.owedLookups.push(lookup);
     }
     const statuses = this.deferredStatuses.splice(0, this.deferredStatuses.length);
-    for (const entry of statuses) this.noteLeftByStop(entry.objectApiName, 'statuses', [entry.id]);
+    for (const entry of statuses) this.noteStatusLeft(entry.objectApiName, entry.id);
     for (const [objectApiName, left] of this.leftByStop) {
       const outcome = outcomes[objectApiName] ?? { written: 0, linked: 0, failed: 0, refusals: [] };
       outcomes[objectApiName] = {
         ...outcome,
-        ...(left.lookups.size > 0 ? { lookupsLeftEmpty: left.lookups.size } : {}),
+        ...(left.lookups.size > 0
+          ? { lookupsLeftEmpty: left.lookups.size, lookupsLeftByField: byField(left.lookups) }
+          : {}),
         ...(left.statuses.size > 0 ? { statusesNotGivenBack: left.statuses.size } : {}),
       };
     }
@@ -5321,6 +5342,17 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private makeEvent<T extends AutopilotEvent>(event: T): T {
     return { ...event, timestamp: new Date().toISOString() };
   }
+}
+
+/** The lookups each of these records lacks, by its id, counted by field: the most lacked first. */
+function byField(lacks: ReadonlyMap<string, ReadonlySet<string>>): LookupLeftByStop[] {
+  const counts = new Map<string, number>();
+  for (const fields of lacks.values()) {
+    for (const field of fields) counts.set(field, (counts.get(field) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([field, records]) => ({ field, records }))
+    .sort((a, b) => b.records - a.records || a.field.localeCompare(b.field));
 }
 
 /**

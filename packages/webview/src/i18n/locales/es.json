@@ -9407,6 +9407,8 @@
       "stoppedLeftTitle": "Escritos, y dejados sin terminar por la detención:",
       "stoppedLookupsLeftEmpty_one": "{{object}}: {{count}} registro mantiene vacío un campo de búsqueda que la segunda pasada habría rellenado.",
       "stoppedLookupsLeftEmpty_other": "{{object}}: {{count}} registros mantienen vacío un campo de búsqueda que la segunda pasada habría rellenado.",
+      "stoppedLookupsByField": "Campos de búsqueda que quedan vacíos: {{fields}}.",
+      "stoppedWayOn": "Autopilot no retoma una ejecución detenida: si la ejecuta de nuevo, copia por segunda vez los registros que creó esta, salvo que los elimine primero.",
       "stoppedStatusesNotGivenBack_one": "{{object}}: {{count}} registro sigue como borrador, sin el estado que tenía en el origen.",
       "stoppedStatusesNotGivenBack_other": "{{object}}: {{count}} registros siguen como borradores, sin el estado que tenían en el origen.",
       "stoppedEmailsHeld_one": "{{count}} correo electrónico de un caso nunca se envió: esperaba a que se escribiera su tarea, y la ejecución se detuvo antes.",

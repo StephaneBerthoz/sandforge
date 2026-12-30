@@ -9407,6 +9407,8 @@
       "stoppedLeftTitle": "Geschrieben und durch den Stopp unvollendet gelassen:",
       "stoppedLookupsLeftEmpty_one": "{{object}}: {{count}} Datensatz behält ein leeres Nachschlagefeld, das der zweite Durchlauf gefüllt hätte.",
       "stoppedLookupsLeftEmpty_other": "{{object}}: {{count}} Datensätze behalten ein leeres Nachschlagefeld, das der zweite Durchlauf gefüllt hätte.",
+      "stoppedLookupsByField": "Leer gebliebene Nachschlagefelder: {{fields}}.",
+      "stoppedWayOn": "Autopilot setzt einen gestoppten Lauf nicht fort: Erneut gestartet, kopiert es die Datensätze, die dieser erstellt hat, ein zweites Mal, außer Sie löschen sie vorher.",
       "stoppedStatusesNotGivenBack_one": "{{object}}: {{count}} Datensatz bleibt ein Entwurf, ohne den Status, den er in der Quelle hatte.",
       "stoppedStatusesNotGivenBack_other": "{{object}}: {{count}} Datensätze bleiben Entwürfe, ohne den Status, den sie in der Quelle hatten.",
       "stoppedEmailsHeld_one": "{{count}} E-Mail zu einem Kundenvorgang wurde nie gesendet: Sie wartete darauf, dass ihre Aufgabe geschrieben wird, und der Lauf wurde vorher gestoppt.",

@@ -1348,6 +1348,7 @@ describe('AutopilotHandler', () => {
             failed: 0,
             refusals: [],
             lookupsLeftEmpty: 3,
+            lookupsLeftByField: [{ field: 'ParentId', records: 3 }],
             statusesNotGivenBack: 2,
           },
           Contact: { written: 0, linked: 0, failed: 0, refusals: [], notSent: 5 },
@@ -1361,7 +1362,14 @@ describe('AutopilotHandler', () => {
         payload: {
           stopped: true,
           notWritten: ['Contact'],
-          leftByStop: [{ objectApiName: 'Account', lookupsLeftEmpty: 3, statusesNotGivenBack: 2 }],
+          leftByStop: [
+            {
+              objectApiName: 'Account',
+              lookupsLeftEmpty: 3,
+              lookups: [{ field: 'ParentId', records: 3 }],
+              statusesNotGivenBack: 2,
+            },
+          ],
         },
       });
       expect(new AuditTrailStore(store).list().entries).toEqual([

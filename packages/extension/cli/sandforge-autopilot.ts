@@ -59,6 +59,7 @@ import {
   type SecondCopyArgs,
 } from './secondCopyAsk.js';
 import { lostCallLines } from './autopilotLostCalls.js';
+import { autopilotWayOnLines } from './autopilotStop.js';
 import { countInTargetOver } from '../src/core/common/earlierCopies.js';
 import { autopilotAuditObjects } from '../src/modules/autopilot/autopilotAudit.js';
 import { autopilotRunDroppedWords } from '../src/modules/autopilot/autopilotRunsDropped.js';
@@ -2061,6 +2062,8 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     if (stoppedBy === undefined) return;
     const line = interrupted ? autopilotInterruptedLine(result) : stopCutNothingLine('the run');
     process.stderr.write(`${saidLine(line)}\n`);
+    if (!interrupted) return;
+    for (const said of autopilotWayOnLines(result)) process.stderr.write(`${saidLine(said)}\n`);
   };
   /**
    * Say, last, the line that deletes what a run that ended short created, and
@@ -2706,6 +2709,8 @@ export function outcomeLines(
         `      ${outcome.lookupsLeftEmpty} record(s) keep a lookup empty: ${cut} before ` +
           'the second pass filled it',
       );
+      const fields = (outcome.lookupsLeftByField ?? []).map((l) => `${l.field}: ${l.records}`);
+      if (fields.length > 0) lines.push(`        left empty: ${fields.join(', ')}`);
     }
     if (outcome.statusesNotGivenBack !== undefined) {
       lines.push(

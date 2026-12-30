@@ -8512,6 +8512,8 @@
       "piiFieldCount_other": "{{count}}個の PII 項目",
       "stoppedLeftTitle": "書き込まれたものの、停止により未完了のまま:",
       "stoppedLookupsLeftEmpty_other": "{{object}}：{{count}}件のレコードで、2回目の処理で設定されるはずだった参照項目が空のままです。",
+      "stoppedLookupsByField": "空のままの参照項目: {{fields}}。",
+      "stoppedWayOn": "Autopilot は停止した実行を再開しません。もう一度実行すると、先に削除しないかぎり、この実行が作成したレコードが再びコピーされます。",
       "stoppedStatusesNotGivenBack_other": "{{object}}：{{count}}件のレコードがドラフトのままで、ソースでの状況に戻っていません。",
       "stoppedEmailsHeld_other": "ケースのメール {{count}} 件は送信されていません。ToDo の書き込みを待っている間に、実行が停止しました。",
       "runPartial": "一部完了: レコードが拒否されたか、参照項目が空のままか、ドラフトのままです。どのレコードか、その理由は各オブジェクトの詳細に表示されます。",

@@ -9407,6 +9407,8 @@
       "stoppedLeftTitle": "Écrits, et laissés inachevés par l'arrêt :",
       "stoppedLookupsLeftEmpty_one": "{{object}} : {{count}} enregistrement garde vide un champ de référence que la seconde passe aurait rempli.",
       "stoppedLookupsLeftEmpty_other": "{{object}} : {{count}} enregistrements gardent vide un champ de référence que la seconde passe aurait rempli.",
+      "stoppedLookupsByField": "Champs de référence laissés vides : {{fields}}.",
+      "stoppedWayOn": "Autopilot ne reprend pas une exécution arrêtée : relancé, il copie une seconde fois les enregistrements que celle-ci a créés, sauf si vous les supprimez d'abord.",
       "stoppedStatusesNotGivenBack_one": "{{object}} : {{count}} enregistrement reste en brouillon, sans le statut qu'il avait dans la source.",
       "stoppedStatusesNotGivenBack_other": "{{object}} : {{count}} enregistrements restent en brouillon, sans le statut qu'ils avaient dans la source.",
       "stoppedEmailsHeld_one": "{{count}} e-mail d'une requête n'a jamais été envoyé : il attendait que sa tâche soit écrite, et l'exécution s'est arrêtée avant.",

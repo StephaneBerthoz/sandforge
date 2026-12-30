@@ -678,7 +678,8 @@ describe('sandforge-autopilot — a run Ctrl-C stops', () => {
       await main(argv('--object', 'Lead', '--object', 'Obj004__c', ...flags));
 
       const said = err.join('').trimEnd().split('\n').filter(Boolean);
-      expect(said.at(-2)).toContain('interrupted: the run stopped before it was through');
+      expect(said.at(-3)).toContain('interrupted: the run stopped before it was through');
+      expect(said.at(-2)).toContain('a stopped run is not taken up');
       expect(said.at(-1)).toMatch(
         /^to delete what the run created: .*sync.* --remove \S+sandforge-autopilot-\S+ --target TGT --preview/,
       );
@@ -749,6 +750,13 @@ describe('sandforge-autopilot — a run Ctrl-C stops', () => {
         `${printed.result.totalNotSent} never sent, `,
     );
     expect(printed.result.totalNotSent).toBeGreaterThan(0);
+    // Nothing takes it up: what a second run does is said above the line that deletes.
+    expect(err.join('')).toMatch(
+      new RegExp(
+        `a stopped run is not taken up: run again, it copies the ${sent} record\\(s\\) it ` +
+          'created a second time, unless they are deleted first\nto delete what the run created: ',
+      ),
+    );
     expect(process.exitCode).toBe(130);
     expect(process.listenerCount('SIGINT')).toBe(0);
   });

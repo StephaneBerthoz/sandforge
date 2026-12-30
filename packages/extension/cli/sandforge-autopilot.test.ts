@@ -519,6 +519,10 @@ describe('sandforge-autopilot — the run summary', () => {
           failed: 0,
           refusals: [],
           lookupsLeftEmpty: 3,
+          lookupsLeftByField: [
+            { field: 'QuoteId', records: 3 },
+            { field: 'OriginalOrderId', records: 1 },
+          ],
           statusesNotGivenBack: 5,
         },
       },
@@ -527,6 +531,7 @@ describe('sandforge-autopilot — the run summary', () => {
     expect(lines).toEqual([
       `  ${'Order'.padEnd(28)} written 8  linked 0  refused 0`,
       '      3 record(s) keep a lookup empty: the stop came before the second pass filled it',
+      '        left empty: QuoteId: 3, OriginalOrderId: 1',
       '      5 record(s) stay drafts: the stop came before their status was given back',
     ]);
   });
