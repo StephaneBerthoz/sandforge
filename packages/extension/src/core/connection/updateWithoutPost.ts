@@ -43,7 +43,11 @@ import { conditionHeaders, type WriteCondition } from '../common/updateUnlessCha
 import { withZeroKeysTaken } from '../common/zeroKeys.js';
 import { RetryStrategy } from '../engine/RetryStrategy.js';
 import { stoppedFromNow } from '../engine/runStop.js';
-import { BROKEN_CALL_RESEND_DELAY_MS, RESENDS_OF_A_BROKEN_CALL } from '../engine/sameSentTwice.js';
+import {
+  BROKEN_CALL_RESEND_DELAY_MS,
+  RESENDS_OF_A_BROKEN_CALL,
+  tellOneMoreSend,
+} from '../engine/sameSentTwice.js';
 import { PostsMade } from './postsMade.js';
 import { resending, updatedSince } from './sentAgain.js';
 import { codeOfRefusal, soapRefusalOf } from './soapRefusal.js';
@@ -297,6 +301,14 @@ const BACKOFF = new RetryStrategy({ initialDelay: BROKEN_CALL_RESEND_DELAY_MS })
 /** The calls of an object the SOAP API refuses in a row, saying nothing of the next, before it is asked no more. */
 const REFUSED_FOR_GOOD = 3;
 
+/**
+ * What is said before a call of `shape` goes on with the rows its first send
+ * left: nothing of an upsert, whose first send may have created records, which
+ * a sweep looks for from the date of that one.
+ */
+const sayingOneMore = ({ externalIdField }: CallShape): (() => Promise<void>) =>
+  externalIdField === undefined ? tellOneMoreSend : async () => {};
+
 /** The code of a row a duplicate rule refused. */
 const DUPLICATES_DETECTED = 'DUPLICATES_DETECTED';
 
@@ -433,7 +445,10 @@ export class UpdatesWithoutPost {
     if (half.length > 0) held.written?.(half);
     const left = then.map((at) => others[at]);
     await send(then, () => {
-      const call = (): Promise<UpdateSaved[]> => this.update(objectApiName, left);
+      const call = async (): Promise<UpdateSaved[]> => {
+        if (first.length > 0) await tellOneMoreSend();
+        return this.update(objectApiName, left);
+      };
       return half.length > 0 ? orRefused(left, call) : call();
     });
     return places.flatMap((at) => answers.get(at) ?? []);
@@ -507,6 +522,9 @@ export class UpdatesWithoutPost {
           setTimeout(resolve, BACKOFF.calculateDelay(resends));
         });
         if (stopped()) throw err;
+        await tellOneMoreSend().catch(() => {
+          throw err;
+        });
       }
     }
   }
@@ -591,7 +609,10 @@ export class UpdatesWithoutPost {
     const then = (
       others.length === 0
         ? []
-        : await orRefused(others, () => this.withPosts(objectApiName, others, 'character', byRest))
+        : await orRefused(others, async () => {
+            await sayingOneMore(shape)();
+            return this.withPosts(objectApiName, others, 'character', byRest);
+          })
     ).values();
     return fits.flatMap((fit) => (fit ? first : then).next().value ?? []);
   }
@@ -618,6 +639,9 @@ export class UpdatesWithoutPost {
       // Anything but a call refused whole ends as it does through REST; nor is
       // more sent once the run was stopped: a resume takes these rows up.
       if (whatTheWriteLeft(err) !== 'not-written' || stopped()) throw err;
+      await tellOneMoreSend().catch(() => {
+        throw err;
+      });
       const refusal = this.refusedWhole(objectApiName, err);
       return this.withPosts(objectApiName, rows, 'refused', byRest, refusal);
     }
@@ -629,12 +653,16 @@ export class UpdatesWithoutPost {
     if (ruled.length === 0) return answers;
     // Nothing of these rows was written: refused again, they are answered with
     // the record the rule matched. A call that fails leaves the first answer.
-    const again = await this.withPosts(
-      objectApiName,
-      ruled.map((at) => rows[at]),
-      'duplicate',
-      byRest,
-    ).catch((): UpdateSaved[] => []);
+    const again = await sayingOneMore(shape)()
+      .then(() =>
+        this.withPosts(
+          objectApiName,
+          ruled.map((at) => rows[at]),
+          'duplicate',
+          byRest,
+        ),
+      )
+      .catch((): UpdateSaved[] => []);
     if (again.length === ruled.length) ruled.forEach((at, k) => (answers[at] = again[k]));
     return answers;
   }

@@ -120,6 +120,21 @@ export function tellingSendsAgain<T>(again: TellingAgain, work: () => T): T {
   return sentAgainTo.run(outer ? both : again, work);
 }
 
+/**
+ * Said by a call made within {@link tellingSendsAgain} that comes to several
+ * sends of its own, before each after the first: what notes the call dates it
+ * by that one. The send before was answered, and created no record: a sweep
+ * looks for what a run stopped now created from that date on. Throws, in words
+ * that leave nothing of the send that follows in doubt, when it must not go.
+ */
+export async function tellOneMoreSend(): Promise<void> {
+  try {
+    await sentAgainTo.getStore()?.(false);
+  } catch (err: unknown) {
+    throw new Error(extractErrorMessage(err));
+  }
+}
+
 /** Whether the calls made here go again by their sender: see {@link sentAgainByItsSender}. */
 const bySender = new AsyncLocalStorage<true>();
 

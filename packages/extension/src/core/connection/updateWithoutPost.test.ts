@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shortWaits } from '../../test/droppingOrg.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { CHANGED_SINCE_REFUSAL } from '../common/updateUnlessChanged.js';
+import { RunFileLineError } from '../engine/callLines.js';
 import { inItsOwnRun, stopsThisRun } from '../engine/runStop.js';
+import { tellingSendsAgain } from '../engine/sameSentTwice.js';
 import {
   ANSWER_NOT_READ,
   fitsSoap,
@@ -690,5 +692,113 @@ describe('an update with no post the network breaks', () => {
     const updates = new UpdatesWithoutPost(conn, followed);
     await expect(updates.upsert('Contact', 'Key__c', [{ Key__c: '1' }])).rejects.toThrow('socket');
     expect(calls).toBe(1);
+  });
+});
+
+describe('a call that goes on with one more send', () => {
+  beforeEach(() => vi.stubGlobal('setTimeout', shortWaits()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  const row = { Id: ID, LastName: 'Hazelgate' };
+  /** A value XML does not carry: its record goes through REST. */
+  const uncarried = { Id: OTHER, LastName: 'Hazel\u0001gate' };
+  const ruled =
+    '<result><errors xsi:type="Error"><message>duplicates</message>' +
+    '<statusCode>DUPLICATES_DETECTED</statusCode></errors><id xsi:nil="true"/>' +
+    '<success>false</success></result>';
+  const once = (first: ReturnType<typeof xml>, then = updated(saved(ID))) => {
+    let calls = 0;
+    return () => (++calls === 1 ? first : then);
+  };
+  const held = { condition: { unmodifiedSince: 0 }, fields: new Set(['Description']) };
+
+  it.each([
+    ['refused for a reason of the moment', once(fault('SERVER_UNAVAILABLE', 'busy')), [row]],
+    ['refused whole, then through REST', once(fault('API_DISABLED_FOR_ORG', 'off')), [row]],
+    ['refused by a duplicate rule', once(updated(ruled)), [row]],
+    ['with a row XML does not carry', once(updated(saved(ID))), [row, uncarried]],
+    ['with fields held to a date', once(updated(saved(ID))), [{ ...row, Description: 'a' }], held],
+  ])('is said to go again before that send: %s', async (_, soap, rows, hold?: typeof held) => {
+    const { conn, sent } = orgAnswering(soap);
+    const updates = new UpdatesWithoutPost(conn, followed);
+    const told: string[] = [];
+    await tellingSendsAgain(
+      (answerLost) => void told.push(`answer lost: ${answerLost}, after ${sent.length}`),
+      () => updates.update('Contact', rows, hold),
+    );
+    expect(sent).toHaveLength(2);
+    expect(told).toEqual(['answer lost: false, after 1']);
+  });
+
+  it('says so of an upsert the first send created nothing of, and keeps the date of one that may have', async () => {
+    const upserted = (inside: string) => xml(200, `<upsertResponse>${inside}</upsertResponse>`);
+    const created = `<result><created>true</created><id>${ID}</id><success>true</success></result>`;
+    const upserting = async (soap: () => ReturnType<typeof xml>, rows: object[]) => {
+      const { conn, sent } = orgAnswering(soap);
+      const again = vi.fn();
+      await tellingSendsAgain(again, () =>
+        new UpdatesWithoutPost(conn, followed).upsert('Contact', 'Key__c', rows as never),
+      );
+      return { again, sent };
+    };
+    const keyed = { Key__c: 'a', LastName: 'Hazelgate' };
+
+    const busy = await upserting(once(fault('SERVER_UNAVAILABLE', 'busy'), upserted(created)), [
+      keyed,
+    ]);
+    expect(busy.sent).toHaveLength(2);
+    expect(busy.again).toHaveBeenCalledTimes(1);
+
+    const two = await upserting(
+      () => upserted(created),
+      [keyed, { Key__c: 'b', LastName: 'Hazel\u0001gate' }],
+    );
+    expect(two.sent).toHaveLength(2);
+    expect(two.again).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of one that is answered at once', async () => {
+    const { conn } = orgAnswering(() => updated(saved(ID)));
+    const again = vi.fn();
+    await tellingSendsAgain(again, () =>
+      new UpdatesWithoutPost(conn, followed).update('Contact', [row]),
+    );
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  describe('that cannot be written down', () => {
+    const full = () => Promise.reject(new RunFileLineError('no space left'));
+    const updating = (soap: () => ReturnType<typeof xml>, rows: object[], hold?: typeof held) => {
+      const { conn, sent } = orgAnswering(soap);
+      const updates = new UpdatesWithoutPost(conn, followed);
+      return {
+        sent,
+        answer: tellingSendsAgain(full, () => updates.update('Contact', rows as never, hold)),
+      };
+    };
+
+    it('does not go, and the call ends as the send before it did', async () => {
+      const busy = updating(once(fault('SERVER_UNAVAILABLE', 'busy')), [row]);
+      await expect(busy.answer).rejects.toMatchObject({ errorCode: 'SERVER_UNAVAILABLE' });
+      expect(busy.sent).toHaveLength(1);
+      const duplicate = updating(once(updated(ruled)), [row]);
+      expect(await duplicate.answer).toMatchObject([
+        { success: false, errors: [{ statusCode: 'DUPLICATES_DETECTED' }] },
+      ]);
+      expect(duplicate.sent).toHaveLength(1);
+    });
+
+    it('keeps what the send before it wrote, and refuses the rows it was to send', async () => {
+      const notSent = { statusCode: 'NOT_SENT', message: expect.stringContaining('no space left') };
+      const two = updating(once(updated(saved(ID))), [row, uncarried]);
+      expect(await two.answer).toMatchObject([
+        { id: ID, success: true },
+        { id: OTHER, success: false, errors: [notSent] },
+      ]);
+      expect(two.sent).toHaveLength(1);
+      const dated = updating(once(updated(saved(ID))), [{ ...row, Description: 'a' }], held);
+      expect(await dated.answer).toMatchObject([{ id: ID, success: false, errors: [notSent] }]);
+      expect(dated.sent).toHaveLength(1);
+    });
   });
 });
