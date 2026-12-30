@@ -438,7 +438,7 @@ describe('AutopilotHandler — what each node came to', () => {
     expect(progress.at(-1)?.payload).toMatchObject({ picklistValuesChanged: [changed] });
   });
 
-  it('ends a node on the prices it left out for their own in the currency written, which its detail says', async () => {
+  it('ends a node on the prices it left out for their own in the currency written, and those at the target’s standard one, which its detail says', async () => {
     const prices = { from: 'GBP', to: 'USD', how: 'replaced' as const, forLines: false, prices: 2 };
     const executePlan = vi.fn().mockResolvedValue({
       totalSuccess: 2,
@@ -457,6 +457,7 @@ describe('AutopilotHandler — what each node came to', () => {
           refusals: [],
           pricesSettled: [prices],
           listPricesLeftOut: 1,
+          pricesAtStandard: 3,
         },
       },
     });
@@ -466,6 +467,7 @@ describe('AutopilotHandler — what each node came to', () => {
     expect(progress.at(-1)?.payload).toMatchObject({
       pricesSettled: [prices],
       listPricesLeftOut: 1,
+      pricesAtStandard: 3,
     });
   });
 
