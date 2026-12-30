@@ -22,13 +22,15 @@ function resumeCall(receipt: ClonePlanReceipt): string {
 
 /**
  * The refusals of a run of a plan that only a new plan answers: its copy
- * changed or gone, a source that grew past its count, a target with less
- * room or more automation than it was planned with. Its receipt is marked
+ * changed or gone, an alias that names another org since, a source that grew
+ * past its count, a target with less room or more automation than it was
+ * planned with. Its receipt is marked
  * dead, and `clone_org` refuses it after.
  */
 const PLAN_NO_LONGER_HOLDS: ReadonlySet<string> = new Set([
   'SAMPLE_PLAN_MISMATCH',
   'SAMPLE_PLAN_GONE',
+  'ORG_MOVED',
   'MAX_TOTAL_EXCEEDED',
   'STORAGE_EXCEEDED',
   'AUTOMATION_NOT_ACCEPTED',

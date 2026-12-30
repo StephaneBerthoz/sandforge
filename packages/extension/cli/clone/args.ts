@@ -79,6 +79,7 @@ import {
 import type { RunCheckpointRequest } from '@sandforge/shared';
 import type { FieldsSetAside } from '../anonymizationWords.js';
 import { ownOptionWords } from '../relayWords.js';
+import { PLANNED_ORGS_FLAG, plannedOrgsOf, type PlannedOrgs } from './plannedOrgs.js';
 import { refusedLine } from '../runRefused.js';
 import { ACCEPT_UNREAD_JOB } from '../../src/modules/sync/settledJobs.js';
 import { acceptedJobArgsOf, type AcceptedJobArgs } from '../unreadJobs.js';
@@ -232,6 +233,8 @@ export interface CliArgs extends StagingArgs, SecondCopyArgs {
   checkpointFirst?: RunCheckpointRequest;
   /** The most records a run may write in all; past it, nothing is written (`--max-total`). */
   maxTotal: number;
+  /** The two orgs it was planned between; none when any the aliases name will do (`--planned-orgs`). */
+  plannedOrgs?: PlannedOrgs;
   /**
    * The most rows of one object a read takes; past it, the object is said
    * truncated (`--max-records-per-object`).
@@ -788,6 +791,13 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
   --max-total <n>        most records the run may write in all  (default: 10000)
                          Counted once every row is read: past it, nothing is
                          written. --max caps each object, this the whole run.
+  --planned-orgs <source>,<target>
+                         the Organization Ids --source and --target must answer
+                         with, as the --json of a dry run of the whole org
+                         gives them (sourceOrgId, targetOrgId): another org
+                         behind either alias, and nothing is read or written
+                         (ORG_MOVED, exit 1). For a run that comes well after
+                         its dry run, a sandbox being refreshed meanwhile.
   --max-records-per-object <n>
                          most records one read of an object takes
                                                                 (default: 50000)
@@ -1299,7 +1309,8 @@ Exit codes:
      that had sent nothing, or of one to resume or remove
      (RUN_FILE_UNWRITTEN); --resume could not take the run up
      (RESUME_UNAVAILABLE, RESUME_TARGET_CHANGED, RESUME_CHANGED,
-     RESUME_UNCERTAIN); the target is a production org; the target
+     RESUME_UNCERTAIN); an alias names another org than --planned-orgs says
+     (ORG_MOVED); the target is a production org; the target
      runs automation on insert or on the updates the clone makes after its
      inserts, or the removal's deletes fire automation, and
      --accept-automation was not given; the clone would write more than 10,000
@@ -1714,6 +1725,7 @@ const CLONE_FLAGS: CommandFlags = {
     '--max',
     '--max-nodes',
     '--max-total',
+    PLANNED_ORGS_FLAG,
     '--max-records-per-object',
     '--max-orphans',
     '--summary',
@@ -2723,6 +2735,15 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     process.stderr.write('--max-total takes a whole number of records, 1 or more.\n');
     process.exit(2);
   }
+  const plannedRaw = get(PLANNED_ORGS_FLAG);
+  const plannedOrgs = plannedRaw === undefined ? undefined : plannedOrgsOf(plannedRaw);
+  if (has(PLANNED_ORGS_FLAG) && plannedOrgs === undefined) {
+    process.stderr.write(
+      `${PLANNED_ORGS_FLAG} takes two Organization Ids, the source's and the target's, with a ` +
+        'comma between.\n',
+    );
+    process.exit(2);
+  }
   const readCeiling =
     readCeilingRaw === undefined ? FORGE_READ_CEILING_PER_OBJECT : Number(readCeilingRaw);
   if (
@@ -2918,6 +2939,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     muteAutomation: has('--mute-automation'),
     ...(checkpointFirst !== undefined ? { checkpointFirst } : {}),
     maxTotal,
+    ...(plannedOrgs ? { plannedOrgs } : {}),
     readCeiling,
     ...(pageSize !== undefined ? { pageSize } : {}),
     rehearse: has('--rehearse'),

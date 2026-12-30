@@ -360,6 +360,28 @@ describe('the line of a run of a plan', () => {
     expect(line).not.toContain('--dry-run');
   });
 
+  it('holds a run to the orgs its dry run read, whatever its aliases name by then', async () => {
+    const orgs = { source: '00D000000000001AAA', target: '00D000000000002AAA' };
+    const planned = dryRunPlanOf(
+      wholeAnswer({ sourceOrgId: orgs.source, targetOrgId: orgs.target }),
+    ) as DryRunPlan;
+    expect(planned.orgs).toEqual(orgs);
+    const kept = await keepClonePlan(
+      journalDir,
+      { source: 'SRC', target: 'TGT', dryRunArgs: WHOLE_DRY_RUN, planned, accepted: [] },
+      NOW,
+    );
+    const receipt = (await readClonePlan(journalDir, kept.id))!;
+
+    const line = clonePlanRunLine(receipt, { summary: '/runs/mr-1.json' });
+    expect(line[line.indexOf('--planned-orgs') + 1]).toBe(`${orgs.source},${orgs.target}`);
+    // Taken up, its journal names them.
+    const taken = { summary: '/runs/mr-2.json', resume: '/runs/j.ndjson' };
+    expect(clonePlanRunLine(receipt, taken)).not.toContain('--planned-orgs');
+    // An answer that does not say both, or an earlier version's, holds to none.
+    expect(dryRunPlanOf(wholeAnswer({ targetOrgId: orgs.target }))).not.toHaveProperty('orgs');
+  });
+
   it('takes the journal up in a resume, the plan its journal names, not the copy', async () => {
     const { receipt } = await keptSample();
     const whole = await keptWhole();

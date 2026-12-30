@@ -573,6 +573,7 @@ import { sentAgainForALockLines } from '../src/modules/forge/stages/lockedSends.
 import { recordNotThereStop } from '../src/modules/forge/stages/RootsRead.js';
 import { rowsInWords, startInstead } from '../src/modules/forge/stages/rootsNotCloned.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
+import { movedSincePlanned } from './clone/plannedOrgs.js';
 import { namedAsKept, otherSourceRefusal, type CloneSource } from './clone/sourceOfRun.js';
 import {
   QuestionInterrupted,
@@ -5555,6 +5556,17 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       process.stderr.write(`${saidLine(refusal)}\n`);
       process.exit(1);
     }
+    const moved =
+      args.plannedOrgs &&
+      movedSincePlanned(args.plannedOrgs, {
+        source: { alias: args.source, id: (await typeSource()).id },
+        target: { alias: args.target, id: target.id },
+      });
+    if (moved) {
+      recordClone({ outcome: 'stopped', code: moved.code, context: runAudit().context() });
+      process.stderr.write(`${refusedLine(moved)}\n`);
+      process.exit(1);
+    }
   }
   /** The source's own id, of a clone of the whole org: what a sample's plan is drawn of. */
   let sourceSalesforceId: string | undefined;
@@ -7862,6 +7874,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       version: 1,
       source: args.source,
       target: args.target,
+      // Which orgs the aliases named: what --planned-orgs holds its run to.
+      ...(sourceSalesforceId ? { sourceOrgId: sourceSalesforceId } : {}),
+      ...(typedTarget ? { targetOrgId: typedTarget.id } : {}),
       dryRun: true,
       ...anonymizationJson(args, graph, anonymization),
       files: args.files !== undefined,

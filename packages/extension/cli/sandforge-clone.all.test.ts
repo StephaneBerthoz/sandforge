@@ -934,6 +934,31 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       );
     });
 
+    it('says which orgs its aliases named, which --planned-orgs holds its run to', async () => {
+      withFakeOrgs();
+      expect(await run(argv('--dry-run', '--json'))).toBeUndefined();
+      const { sourceOrgId, targetOrgId } = JSON.parse(stdout.join('')) as Record<string, string>;
+      expect([sourceOrgId, targetOrgId]).toEqual([SOURCE_ORG, TARGET_ORG]);
+      const planned = ['--planned-orgs', `${sourceOrgId},${targetOrgId}`, '--yes', '--json'];
+
+      // The target's sandbox refreshed since: nothing is read of the source, nor written.
+      stderr = [];
+      const moved = withFakeOrgs({ target: { id: '00D000000000003AAA' } });
+      expect(await run(argv(...planned))).toBe(1);
+      expect(stderr.join('')).toMatch(/^refused \(ORG_MOVED\): TGT answers as org/m);
+      expect(moved.TGT.creates).toEqual([]);
+
+      const same = withFakeOrgs();
+      await run(argv(...planned));
+      expect(same.TGT.creates).not.toEqual([]);
+    });
+
+    it('refuses --planned-orgs that names no two orgs', async () => {
+      withFakeOrgs();
+      expect(await run(argv('--planned-orgs', 'SRC,TGT', '--dry-run'))).toBe(2);
+      expect(stderr.join('')).toContain('--planned-orgs takes two Organization Ids');
+    });
+
     it('names the fields its records go without once it ran: its dry run reads none of the rows that carry one', async () => {
       const leftOut = async (flag: string) => {
         const orgs = withFakeOrgs();

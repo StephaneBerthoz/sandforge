@@ -28,11 +28,13 @@ import { readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { forgeConfigSchema, type ForgeDefaultValue } from '@sandforge/shared';
 import * as z from 'zod';
+import { ORGANIZATION_ID } from '../src/modules/sync/replacedOrgs.js';
 import { makePrivateDir } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 import {
   SAMPLE_PLAN_MAX_AGE_MS,
   copySamplePlanTo,
 } from '../src/modules/forge/sample/samplePlanStore.js';
+import { PLANNED_ORGS_FLAG, plannedOrgsValue, type PlannedOrgs } from './clone/plannedOrgs.js';
 import { RUN_HANDLE, readRunSummary, stampedId, writePrivate } from './mcpRuns.js';
 
 /** The folder of the plans under the journal folder. */
@@ -67,6 +69,11 @@ export interface ClonePlanReceipt {
   expiresAt: string;
   source: string;
   target: string;
+  /**
+   * The orgs those aliases named as its dry run read them, which its run is
+   * held to; absent from a receipt kept before 1.96.0.
+   */
+  orgs?: PlannedOrgs;
   /** The line of its run: the dry run's, but for `--dry-run` and `--json`. */
   args: string[];
   /** A sample of the org, or every record of it. */
@@ -105,6 +112,8 @@ const runSchema = z.object({
     .optional(),
 }) satisfies z.ZodType<ClonePlanRun>;
 
+const organizationId = z.string().regex(ORGANIZATION_ID);
+
 const receiptSchema = z.object({
   version: z.literal(1),
   id: z.string().regex(PLAN_ID),
@@ -112,6 +121,7 @@ const receiptSchema = z.object({
   expiresAt: z.iso.datetime(),
   source: z.string().min(1),
   target: z.string().min(1),
+  orgs: z.object({ source: organizationId, target: organizationId }).optional(),
   args: z.array(z.string()),
   mode: z.enum(['sample', 'whole']),
   totalRows: z.number().int().positive(),
@@ -158,6 +168,8 @@ function planFolderOf(journalDir: string, id: string): string {
 export interface DryRunPlan {
   mode: 'sample' | 'whole';
   totalRows: number;
+  /** The orgs its aliases named, by their Organization Ids. */
+  orgs?: PlannedOrgs;
   /** Of a sample, the plan of ids it drew: where, its SHA-256, when. */
   sample?: { path: string; sha256: string; drawnAt: string };
   question?: string;
@@ -168,6 +180,8 @@ export interface DryRunPlan {
 const dryRunSchema = z.object({
   tool: z.literal('sandforge-clone'),
   dryRun: z.literal(true),
+  sourceOrgId: organizationId.optional().catch(undefined),
+  targetOrgId: organizationId.optional().catch(undefined),
   writePlan: z.object({ totalRows: z.number().int().positive() }),
   wholeOrg: z.object({
     question: z.string().min(1).optional(),
@@ -194,10 +208,11 @@ const dryRunSchema = z.object({
 export function dryRunPlanOf(answer: unknown): DryRunPlan | undefined {
   const parsed = dryRunSchema.safeParse(answer);
   if (!parsed.success) return undefined;
-  const { writePlan, wholeOrg } = parsed.data;
+  const { writePlan, wholeOrg, sourceOrgId: source, targetOrgId: target } = parsed.data;
   return {
     mode: wholeOrg.sample ? 'sample' : 'whole',
     totalRows: writePlan.totalRows,
+    ...(source !== undefined && target !== undefined ? { orgs: { source, target } } : {}),
     ...(wholeOrg.sample ? { sample: { ...wholeOrg.sample.plan } } : {}),
     ...(wholeOrg.question !== undefined ? { question: wholeOrg.question } : {}),
     ...(wholeOrg.durationSeconds !== undefined
@@ -262,6 +277,7 @@ export async function keepClonePlan(
     expiresAt: new Date(from + SAMPLE_PLAN_MAX_AGE_MS).toISOString(),
     source: plan.source,
     target: plan.target,
+    ...(plan.planned.orgs ? { orgs: plan.planned.orgs } : {}),
     args: runArgsOf(plan.dryRunArgs),
     mode: plan.planned.mode,
     totalRows: plan.planned.totalRows,
@@ -402,8 +418,9 @@ function withValue(line: readonly string[], flag: string, value: string): string
  * `--max-total` stays the dry run's, the run being fingerprinted by it; of
  * every record, `--max-total` the count its gate gave —, then `--yes`, the
  * question having been shown with the plan and agreed to with `confirm`,
- * its summary and `--json`. A resume takes up `journal` instead of the
- * plan: its journal names the plan it writes.
+ * its summary and `--json`; and to the orgs its aliases named then
+ * (`--planned-orgs`). A resume takes up `journal` instead of the plan: its
+ * journal names the plan it writes, and its orgs.
  */
 export function clonePlanRunLine(
   receipt: ClonePlanReceipt,
@@ -414,7 +431,10 @@ export function clonePlanRunLine(
       ? withValue(receipt.args, '--max-total', String(receipt.totalRows))
       : [...receipt.args];
   if (run.resume !== undefined) line = [...line, '--resume', run.resume];
-  else if (receipt.sample) line = [...line, '--fit-plan', receipt.sample.dir];
+  else {
+    if (receipt.sample) line = [...line, '--fit-plan', receipt.sample.dir];
+    if (receipt.orgs) line = [...line, PLANNED_ORGS_FLAG, plannedOrgsValue(receipt.orgs)];
+  }
   return [...line, '--yes', '--summary', run.summary, '--json'];
 }
 
