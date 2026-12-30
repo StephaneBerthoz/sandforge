@@ -371,6 +371,26 @@ function saysSomethingOfThePaper(words: readonly string[]): boolean {
   );
 }
 
+/** What says something of a paper after it alone: `Drivers_License_State__c`, and not `State_Drivers_License__c`. */
+const AFTER_THE_PAPER = wordsOf('state province kind verified checked received');
+
+/**
+ * Whether the name of an English paper or national number says something of
+ * it and holds no number: `Passport_Country__c`, `Drivers_License_State__c`,
+ * `Passport_Number_Status__c`. Where English says its number first and what
+ * is said of it last, the other languages say it the other way round
+ * ({@link namesAnIdentityNumber}).
+ *
+ * @param words - The words of an API name, or of a label, without an accent.
+ */
+export function saysSomethingOfAPaper(words: readonly string[]): boolean {
+  if (AFTER_THE_PAPER.has(words.at(-1) ?? '')) return true;
+  let said = words.length;
+  while (said > 0 && OF_THE_PAPER.has(words[said - 1] ?? '')) said--;
+  if (said < words.length && NUMBER_WORD.test(words[said - 1] ?? '')) return true;
+  return saysSomethingOfThePaper(words);
+}
+
 /** Whether words after it leave it so: each a word for a number, or says which one it is or whose. */
 function mayFollow(words: readonly string[]): boolean {
   return words.every((word) => saysWhichOne(word) || PEOPLE_WORDS.has(word));

@@ -696,6 +696,7 @@ export {
   isNumberType,
   namesAnIdentityNumber,
   personalNumberOf,
+  saysSomethingOfAPaper,
   wholeDigitsOf,
   type NumberRoom,
   type PersonalNumberKind,

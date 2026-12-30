@@ -3,6 +3,7 @@ import {
   contactPointOf,
   namesAnIdentityNumber,
   plainDigits,
+  saysSomethingOfAPaper,
   saysWhoseOrWhich,
 } from '@sandforge/shared';
 import { attributeSaidIn, type AttributeReading } from './attributeWords.js';
@@ -73,6 +74,11 @@ interface NamePattern {
    * key held, cleared or redacted, no longer finds the record it matched.
    */
   notOnKeys?: true;
+  /**
+   * It names a paper or a national number: a name that says its type, its
+   * country, its dates or its status holds none, `Passport_Country__c`.
+   */
+  paper?: true;
   /**
    * Read on the API name as the org gives it, suffix included, and on nothing
    * else: a word too common to be looked for in a longer name or a label.
@@ -620,6 +626,11 @@ export class PIIDetector {
               (pattern.wordTypes ?? TEXT_TYPES).has(typeToCheck) &&
               (runs ??= wordRuns(words)).some((run) => pattern.regex.test(run)))
       ) {
+        if (pattern.paper) {
+          // The API name tells, where it names the paper, whatever the type.
+          const isInName = (runs ??= wordRuns(words)).some((run) => pattern.regex.test(run));
+          if (saysSomethingOfAPaper(isInName ? words : plainWords(field.label))) continue;
+        }
         this.addDetection(detected, field, {
           classification: pattern.classification,
           detectionMethod: 'name_pattern',
@@ -817,18 +828,20 @@ function buildNamePatterns(): NamePattern[] {
       types: TEXT_TYPES,
       wholeApiName: true,
     },
-    { regex: /\bssn\b/i, classification: 'PII', confidence: 0.99, label: 'ssn' },
+    { regex: /\bssn\b/i, classification: 'PII', confidence: 0.99, label: 'ssn', paper: true },
     {
       regex: /\bsocialsecuritynumber\b/i,
       classification: 'PII',
       confidence: 0.99,
       label: 'social_security_number',
+      paper: true,
     },
     {
       regex: /\bsocial_security\b/i,
       classification: 'PII',
       confidence: 0.99,
       label: 'social_security',
+      paper: true,
     },
     {
       // A French social security number: its NIR, or the words that name it
@@ -870,12 +883,19 @@ function buildNamePatterns(): NamePattern[] {
       types: BIRTH_DATE_TYPES,
       notOnKeys: true,
     },
-    { regex: /\bnationalid\b/i, classification: 'PII', confidence: 0.95, label: 'national_id' },
+    {
+      regex: /\bnationalid\b/i,
+      classification: 'PII',
+      confidence: 0.95,
+      label: 'national_id',
+      paper: true,
+    },
     {
       regex: /\bnational_id\b/i,
       classification: 'PII',
       confidence: 0.95,
       label: 'national_id_underscore',
+      paper: true,
     },
     {
       // A DNI, a CPF, a "Steuernummer", a "Codice fiscale", a passport in
@@ -914,8 +934,20 @@ function buildNamePatterns(): NamePattern[] {
     { regex: /\bdiagnos/i, classification: 'PHI', confidence: 0.9, label: 'diagnosis' },
     { regex: /\bhealth\b/i, classification: 'PHI', confidence: 0.8, label: 'health' },
     { regex: /\bpatient\b/i, classification: 'PHI', confidence: 0.8, label: 'patient' },
-    { regex: /\bpassport\b/i, classification: 'PII', confidence: 0.95, label: 'passport' },
-    { regex: /\bdriver.?licen/i, classification: 'PII', confidence: 0.95, label: 'driver_license' },
+    {
+      regex: /\bpassport\b/i,
+      classification: 'PII',
+      confidence: 0.95,
+      label: 'passport',
+      paper: true,
+    },
+    {
+      regex: /\bdriver.?licen/i,
+      classification: 'PII',
+      confidence: 0.95,
+      label: 'driver_license',
+      paper: true,
+    },
     { regex: /\baddress\b/i, classification: 'PII', confidence: 0.8, label: 'address' },
     // Names were never flagged: with "Anonymize PII" on, Forge wrote every
     // contact's first and last name as the source held them.

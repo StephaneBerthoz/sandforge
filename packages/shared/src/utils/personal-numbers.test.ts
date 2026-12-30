@@ -6,6 +6,7 @@ import {
   isNumberType,
   namesAnIdentityNumber,
   personalNumberOf,
+  saysSomethingOfAPaper,
   wholeDigitsOf,
 } from './personal-numbers.js';
 
@@ -371,5 +372,40 @@ describe('what is read of a field of numbers', () => {
     ]) {
       expect(countsOrMeasures(name, 'double'), name).toBe(false);
     }
+  });
+});
+
+describe('saysSomethingOfAPaper', () => {
+  const says = (name: string) => saysSomethingOfAPaper(apiNameWords(name));
+
+  it('tells what is said of a paper from the paper and its number', () => {
+    for (const name of [
+      'Passport_Country__c',
+      'Passport_Type__c',
+      'Passport_Status__c',
+      'Passport_Expiry_Date__c',
+      'Passport_Number_Status__c',
+      'Passport_No_Issue_Date__c',
+      'Country_Of_Passport__c',
+      'Drivers_License_State__c',
+      'SSN_Verified__c',
+    ]) {
+      expect(says(name), name).toBe(true);
+    }
+    for (const name of [
+      'Passport__c',
+      'Passport_Number__c',
+      'Passport_Type_And_Number__c',
+      'Valid_Passport_Number__c',
+      'Country_Manager_Passport__c',
+      'State_Drivers_License__c',
+      'Drivers_License_2__c',
+    ]) {
+      expect(says(name), name).toBe(false);
+    }
+  });
+
+  it('says nothing of a name with no words', () => {
+    expect(saysSomethingOfAPaper([])).toBe(false);
   });
 });
