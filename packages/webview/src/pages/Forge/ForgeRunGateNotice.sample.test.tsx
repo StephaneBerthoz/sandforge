@@ -7,6 +7,7 @@ import { useForgeRunGateStore } from './runGate';
 import { ForgeRunGateNotice } from './ForgeRunGateNotice';
 import { useSampleRootsAsk } from './ReviewSampleRoots';
 import { sampleBudgetTerms, wholeOrgGraph } from './testing/wholeOrg';
+import { nextScreenTakesTheKeyboard, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 const sentRuns = vi.hoisted(() => [] as Array<{ type: string; payload: unknown }>);
 vi.mock('../../bridge/sendBridgeMessage', () => ({
@@ -56,9 +57,9 @@ describe('ForgeRunGateNotice, of a sample of the whole org', () => {
         sample: { fittedMB: 3.6, holdsMB: 2.8 },
       }),
     );
-    render(<ForgeRunGateNotice />);
+    const { unmount } = render(<ForgeRunGateNotice />);
 
-    fireEvent.click(screen.getByTestId('forge-run-gate-simulate-again'));
+    pressFromTheKeyboard(screen.getByTestId('forge-run-gate-simulate-again'));
 
     const [run] = sentRuns;
     expect(run.type).toBe('forge:execute');
@@ -70,6 +71,9 @@ describe('ForgeRunGateNotice, of a sample of the whole org', () => {
     expect(useForgeStore.getState().phase).toBe('execution');
     expect(useForgeStore.getState().simulation).toBe(true);
     expect(useForgeRunGateStore.getState().stop).toBeNull();
+    // The button goes with the notice: the screen of the run has the keyboard.
+    unmount();
+    expect(nextScreenTakesTheKeyboard()).toBe(true);
   });
 
   it('simulates again a run whose plan was drawn for another setup', () => {

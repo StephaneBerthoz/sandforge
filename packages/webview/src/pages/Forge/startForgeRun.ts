@@ -1,6 +1,5 @@
 import type { ForgeExecuteRequest } from '@sandforge/shared';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
-import { actStarted } from '../../hooks/useOutcomeFocus';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { filesBlockExecute } from './ReviewFilesOption';
 import { useForgeRunGateStore } from './runGate';
@@ -40,6 +39,10 @@ export interface StartForgeRunOptions {
  * emits from inside its `forge:execute` handler. Without this request the run
  * never starts and the view spins indefinitely.
  *
+ * The button that starts it hands its keyboard to the run (`actStarted`), not
+ * this: a Clone directly's run starts minutes after its press, once its
+ * discovery answers, and took the keyboard from whoever was typing by then.
+ *
  * @returns whether the run was sent: not while the store holds no graph or no
  * config, nor while the files wait to be accepted as they are.
  */
@@ -47,8 +50,6 @@ export function startForgeRun(options: StartForgeRunOptions = {}): boolean {
   const state = useForgeStore.getState();
   const { graph, config } = state;
   if (!graph || !config || filesBlockExecute(state)) return false;
-  // The button that starts it goes with its screen: the run holds the keyboard until it says how it ended.
-  actStarted();
   // Clear the previous run's node statuses first: they live as long as the
   // panel, so a run after an abort opened already half "done" and sat there.
   state.resetNodeStatuses();

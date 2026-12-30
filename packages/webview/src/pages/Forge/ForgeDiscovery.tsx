@@ -31,6 +31,7 @@ import { forgeGraphIsLarge, useForgeObjectsView } from '../../stores/useForgeVie
 import type { ForgeGraphNode } from '../../stores/useForgeStore';
 import type { BaseMessage } from '@sandforge/shared';
 import { useMessageListener, useSendMessage } from '../../hooks/useMessageBus';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { buildMessage } from '../../bridge/messageHelpers';
 import { slideUp, staggerContainer } from '../../motion/presets';
 import { formatSizeMB, formatDurationSec, uiLocale } from '../../utils/formatters';
@@ -132,6 +133,8 @@ export const ForgeDiscovery: React.FC = () => {
   const [selectedNodeName, setSelectedNodeName] = useState<string | null>(null);
   /** The error the discovery ended on: the screen's, or a Clone directly's. */
   const shownError = useRefusalText(discoveryError ?? directDiscoveryError);
+  /** A Clone directly's discovery that failed is how it ended: its press waits for one of the two. */
+  const failure = useOutcomeFocus<HTMLDivElement>(shownError);
   /** A clone of the whole source org: its graph is large however many objects it holds. */
   const wholeOrg = clonesWholeOrg(config);
   /**
@@ -353,7 +356,13 @@ export const ForgeDiscovery: React.FC = () => {
         {/* A discovery that failed with no earlier graph to show: said at once,
             as the failure beside an earlier graph is. */}
         {shownError ? (
-          <p role="alert" data-testid="forge-discovery-empty-error">
+          <p
+            ref={failure}
+            role="alert"
+            tabIndex={-1}
+            className="focus:outline-hidden"
+            data-testid="forge-discovery-empty-error"
+          >
             {shownError}
           </p>
         ) : (
@@ -394,10 +403,12 @@ export const ForgeDiscovery: React.FC = () => {
           Say the run failed, next to the graph it failed to replace. */}
       {shownError && (
         <m.div
+          ref={failure}
           variants={slideUp}
           role="alert"
+          tabIndex={-1}
           data-testid="forge-discovery-error"
-          className="flex items-center gap-2 rounded-md border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-text-primary"
+          className="flex items-center gap-2 rounded-md border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-text-primary focus:outline-hidden"
         >
           <AlertTriangle size={14} className="shrink-0 text-status-error" />
           <span className="flex-1">{shownError}</span>

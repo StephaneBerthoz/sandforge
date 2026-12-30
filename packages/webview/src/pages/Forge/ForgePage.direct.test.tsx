@@ -4,6 +4,7 @@ import type { BaseMessage, ForgeGraph, ForgeGraphNode } from '@sandforge/shared'
 import '../../i18n';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { FORGE_GRAPH_MAX_OBJECTS, useForgeViewStore } from '../../stores/useForgeViewStore';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { ForgePage } from './ForgePage';
 
 /*
@@ -161,7 +162,7 @@ async function cloneDirectly(
   fireEvent.click(screen.getByTestId('forge-target-org-option-org-target'));
   if (anonymize) fireEvent.click(screen.getByTestId('forge-anonymize-toggle'));
 
-  fireEvent.click(screen.getByTestId('forge-clone-directly-btn'));
+  pressFromTheKeyboard(screen.getByTestId('forge-clone-directly-btn'));
 
   await screen.findByTestId('forge-discovery-loading');
   const [discover] = posted('forge:discover');
@@ -199,6 +200,42 @@ describe('ForgePage — Clone directly', () => {
     expect(within(execution).queryByTestId('live-graph')).toBeNull();
     host('forge:progress', { objectName: 'Account', status: 'done', progress: 100 }, execute.id);
     expect(screen.getByTestId('forge-execution-status-Account').textContent).toBe('Done');
+  });
+
+  it('takes the keyboard from Clone directly to the line of the run, for a person who did not move', async () => {
+    const { discovery } = await cloneDirectly();
+    expect(keyboardOn()).toBe('forge-phase');
+
+    host('forge:discover:response', { graph: WIDE_GRAPH }, discovery);
+    await screen.findByTestId('forge-execution');
+
+    expect(keyboardOn()).toBe('forge-execution-status');
+  });
+
+  it('leaves the keyboard to a person who types elsewhere when its discovery answers, then when the run ends', async () => {
+    const { discovery } = await cloneDirectly();
+    const palette = document.createElement('input');
+    palette.dataset.testid = 'palette';
+    document.body.append(palette);
+    palette.focus();
+
+    host('forge:discover:response', { graph: WIDE_GRAPH }, discovery);
+    await screen.findByTestId('forge-execution');
+    expect(keyboardOn()).toBe('palette');
+
+    const [execute] = posted('forge:execute');
+    host('forge:execute:error', { message: 'INVALID_SESSION_ID', code: 'X' }, execute.id);
+    await screen.findByTestId('forge-execution-error');
+    expect(keyboardOn()).toBe('palette');
+    palette.remove();
+  });
+
+  it('takes the keyboard to why its discovery failed', async () => {
+    const { discovery } = await cloneDirectly();
+
+    host('forge:discover:error', { message: 'INVALID_SESSION_ID: session expired' }, discovery);
+
+    expect(keyboardOn()).toBe('forge-discovery-empty-error');
   });
 
   it('starts the run while the page is away, and the page comes back on it', async () => {

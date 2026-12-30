@@ -15,6 +15,7 @@ import {
 import { checkpointRefusalWords } from '../../utils/runCheckpoint';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { Button } from '../../components/ui/Button';
+import { actStarted } from '../../hooks/useOutcomeFocus';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { uiLocale } from '../../utils/formatters';
 import { storageCountedWords } from '../../utils/storageCounted';
@@ -516,7 +517,10 @@ export const ForgeRunGateNotice: React.FC<{
             size="sm"
             className="self-start"
             data-testid="forge-run-gate-simulate-again"
-            onClick={() => startForgeRun({ dryRun: true })}
+            onClick={() => {
+              actStarted();
+              startForgeRun({ dryRun: true });
+            }}
           >
             {t('forgeRun.gate.simulateAgain')}
           </Button>

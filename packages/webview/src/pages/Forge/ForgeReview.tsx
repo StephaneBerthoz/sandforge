@@ -17,6 +17,7 @@ import {
 } from '@sandforge/shared';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useMessageListener } from '../../hooks/useMessageBus';
+import { actStarted } from '../../hooks/useOutcomeFocus';
 import type { MetadataDiffEntry } from '../../stores/useForgeStore';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { forgeGraphIsLarge, useForgeObjectsView } from '../../stores/useForgeViewStore';
@@ -489,6 +490,8 @@ export const ForgeReview: React.FC = () => {
       setAskingAboutGaps(true);
       return;
     }
+    // The button goes with Review: the run has the keyboard until it says how it ended.
+    actStarted();
     startForgeRun();
   }, [undecidedBlocking, gapsAccepted]);
 
@@ -518,11 +521,13 @@ export const ForgeReview: React.FC = () => {
   const executeAnyway = useCallback(() => {
     setAskingAboutGaps(false);
     setGapsAccepted(true);
+    actStarted();
     startForgeRun();
   }, []);
 
   /** Simulate the run: the same path, every record checked, nothing written. */
   const handleSimulate = useCallback(() => {
+    actStarted();
     startForgeRun({ dryRun: true });
   }, []);
 

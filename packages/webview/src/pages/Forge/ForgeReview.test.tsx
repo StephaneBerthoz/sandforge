@@ -15,6 +15,7 @@ import type {
 } from '@sandforge/shared';
 import { useForgeRunGateStore } from './runGate';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { nextScreenTakesTheKeyboard, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 /* ---- Mocks ---- */
 
@@ -530,6 +531,16 @@ describe('ForgeReview', () => {
     expect(mockSetPhase).toHaveBeenCalledWith('execution');
     expect(screen.getByTestId('simulate-button').textContent).toBe('Simulate');
   });
+
+  it.each(['execute-button', 'simulate-button'])(
+    'hands the keyboard of %s, which goes with Review, to the screen of the run',
+    (button) => {
+      const { unmount } = render(<ForgeReview />);
+      pressFromTheKeyboard(screen.getByTestId(button));
+      unmount();
+      expect(nextScreenTakesTheKeyboard()).toBe(true);
+    },
+  );
 
   it('says under Simulate what it does, and names the button by it', () => {
     // Beside Rehearse, the same outlined button, Simulate said nothing of

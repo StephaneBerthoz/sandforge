@@ -29,6 +29,7 @@ import type {
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useSendMessage } from '../../hooks/useMessageBus';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
+import { actStarted } from '../../hooks/useOutcomeFocus';
 import { sendDiscovery } from './directRun';
 import { requestForgePlan } from './forgePlanRequest';
 import { clonesWholeOrg, withCarried } from './forgeRunConfig';
@@ -1019,6 +1020,9 @@ export function useForgeForm(): ForgeFormState {
   const startDiscovery = useCallback(
     (direct: boolean) => {
       if (!canDiscover || (direct && wholeOrg)) return;
+      // Here, not where the discovery's answer starts the run: whoever typed
+      // elsewhere by then lost the keyboard to it, mid-word.
+      if (direct) actStarted();
       startInRunMode(anonymize, (anonymization) => {
         const config: ForgeConfig = withCarried(
           {
