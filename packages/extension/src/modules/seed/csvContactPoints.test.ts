@@ -69,7 +69,6 @@ describe('readCsvContactPoints', () => {
     points.neutralize(rows);
 
     expect(describe).toHaveBeenCalledTimes(1);
-    expect(points.describes).toBe(1);
     expect(rows[0]).toMatchObject({ LastName: 'Doe', Email: 'jane@acme.com.invalid' });
     expect(String(rows[0].Phone)).toMatch(/^\+33 6 39 98 \d\d \d\d$/);
     expect(rows[1].Email).toBe('john@acme.com.invalid');
@@ -117,7 +116,6 @@ describe('readCsvContactPoints', () => {
     points.neutralize(rows);
 
     expect(describe).not.toHaveBeenCalled();
-    expect(points.describes).toBe(0);
     expect(rows[0]).toEqual({ Email: 'jane@acme.com', Phone: '0123456789' });
     expect(points.report(true)).toEqual({ neutralized: false, fields: [], values: 0 });
     expect(points.report(false)).toBeUndefined();

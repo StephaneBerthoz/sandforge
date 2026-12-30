@@ -5,14 +5,13 @@ import type {
   RequiredFieldUnmapped,
 } from '@sandforge/shared';
 import { accountNamesOf, askedOfPersonAccounts, requiredFieldsUnmapped } from '@sandforge/shared';
+import { asListed } from '../../core/common/listedSpelling.js';
 import { CELL_FORM_WORDS, csvCellValue, misreadCsvCell } from './csvCells.js';
+import { PICKLIST_TYPES } from './csvListedValues.js';
 import type { DescribeField } from './describeField.js';
 
 /** The errors listed, at most: past them they are counted alone. */
 const MAX_LISTED_ERRORS = 100;
-
-/** The field types that list their values. */
-const PICKLIST_TYPES: ReadonlySet<string> = new Set(['picklist', 'multipicklist']);
 
 /** What a picklist holds a cell to. */
 interface ListedValues {
@@ -88,9 +87,10 @@ export class CsvValidator {
    *    accounts, whose describe calls the name of either kind optional, an account's row that
    *    gives neither.
    * 3. **Length exceeded** -- value longer than field's `length` attribute.
-   * 4. **Invalid picklist** -- value not in the active values of a restricted picklist
-   *    (case-sensitive), each value of a multi-select picklist on its own. One outside the list
-   *    of a picklist that takes others is counted, and refuses nothing.
+   * 4. **Invalid picklist** -- value not in the active values of a restricted picklist, each
+   *    value of a multi-select picklist on its own. One the list holds in another case is one
+   *    of its values: the import writes it as the list spells it. One outside the list of a
+   *    picklist that takes others is counted, and refuses nothing.
    * 5. **Duplicate value** -- value an earlier row gives to the same unique field, or to
    *    `externalIdField`.
    *
@@ -216,7 +216,7 @@ export class CsvValidator {
 
         // Invalid picklist
         const outside = listed
-          ? cellValues(value, field).filter((each) => !listed.values.has(each))
+          ? cellValues(value, field).filter((each) => asListed(each, listed.values) === undefined)
           : [];
         if (outside.length > 0 && listed?.open) {
           unlisted.set(field.name, (unlisted.get(field.name) ?? 0) + outside.length);

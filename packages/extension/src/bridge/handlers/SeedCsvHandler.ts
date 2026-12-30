@@ -97,6 +97,7 @@ import {
   readCsvContactPoints,
   type CsvContactPoints,
 } from '../../modules/seed/csvContactPoints.js';
+import { describedOnce, readCsvListedValues } from '../../modules/seed/csvListedValues.js';
 
 /** Message types handled by SeedCsvHandler. */
 const SEED_CSV_TYPES = new Set(['seed:csv:validate', 'seed:csv:execute']);
@@ -538,6 +539,10 @@ export class SeedCsvHandler implements DomainHandler {
         settle(new Error(message));
       };
 
+      // The target's describe of the object: its contact points and the
+      // spelling of its picklists read the same one.
+      const described = describedOnce(() => conn.describe(parsed.objectApiName));
+
       // Which fields of the object hold an email address or a phone number,
       // from the target's own describe, before anything is asked: the rows go
       // in with them unreachable unless the import keeps them as the file
@@ -546,7 +551,7 @@ export class SeedCsvHandler implements DomainHandler {
         contactPoints = await readCsvContactPoints({
           keep: parsed.keepContactPoints === true,
           objectApiName: parsed.objectApiName,
-          describe: () => conn.describe(parsed.objectApiName),
+          describe: described.read,
           ...(parsed.externalIdField ? { matchField: parsed.externalIdField } : {}),
           refusalReads: refusalReadsOf(conn),
         });
@@ -555,6 +560,14 @@ export class SeedCsvHandler implements DomainHandler {
         refuse(err.code, err.message);
         return;
       }
+
+      // The values of its restricted picklists, written as the target spells them.
+      const spellAsTarget = await readCsvListedValues({
+        columnMappings: parsed.columnMappings,
+        describe: described.read,
+        ...(parsed.externalIdField ? { matchField: parsed.externalIdField } : {}),
+        log: (message) => this.deps.log(message),
+      });
 
       // What the target's automation does as the rows go in, read once for
       // the emails and the checkpoint alike: no record read, nothing kept.
@@ -705,7 +718,7 @@ export class SeedCsvHandler implements DomainHandler {
                 duplicateRules: duplicateRulesOf(read),
               },
             ) +
-            importRunReads(contactPoints.describes, automationReadRequests(read)) +
+            importRunReads(described.sent(), automationReadRequests(read)) +
             datesIn(parsed.orgId).readsAtMost([{ rows: sentRows.length }]),
           ...checkpointPartOf(checkpoint?.planned),
           ...deliverabilityPartOf(emailsOfRun.ofRun),
@@ -890,6 +903,7 @@ export class SeedCsvHandler implements DomainHandler {
       const writer = dates.writing(removalOrg(conn, 'seed:csv:execute'), sending);
 
       const writeRecords = sentRows.map((row) => buildSalesforceRecord(row, parsed.columnMappings));
+      spellAsTarget(writeRecords);
       // Every row's email addresses and phone numbers made unreachable as it
       // goes, the field an upsert matches on left as the file holds it.
       contactPoints.neutralize(writeRecords);

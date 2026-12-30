@@ -101,8 +101,6 @@ export interface CsvSentAgain {
 
 /** What an import does with the email addresses and phone numbers of its rows. */
 export interface CsvContactPoints {
-  /** The describes read to find them: 1, or 0 when the import keeps them as the file holds them. */
-  readonly describes: number;
   /** Make the rows' contact points unreachable, in place, before the first write. */
   neutralize(rows: Record<string, unknown>[]): void;
   /**
@@ -168,7 +166,6 @@ export async function readCsvContactPoints(input: {
   const neutralizer = contactPointsOfRun({ keepContactPoints: input.keep });
   if (!neutralizer) {
     return {
-      describes: 0,
       neutralize: () => undefined,
       countWritten: () => undefined,
       sendAgain: (send, rows, first, stopped = () => false, log = () => undefined) =>
@@ -197,7 +194,6 @@ export async function readCsvContactPoints(input: {
   const fieldOf = unreachableFieldsOf(neutralized, {}, input.matchField === undefined);
   const rules = new RefusingRules(input.refusalReads);
   return {
-    describes: 1,
     neutralize: (rows) =>
       neutralizeSyncRows(neutralizer, input.objectApiName, fields, rows, input.matchField),
     countWritten: (rows, outcomes) =>

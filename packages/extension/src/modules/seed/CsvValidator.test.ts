@@ -218,6 +218,37 @@ describe('CsvValidator', () => {
     expect(result.unlistedValues).toEqual([{ field: 'Others__c', count: 2 }]);
   });
 
+  it('takes a value the list holds in another case for one of its values, restricted or not', () => {
+    // The org reads `east` as the `East` of its list, and files it so.
+    const picklistValues = [
+      { value: 'East', active: true },
+      { value: 'West', active: true },
+      { value: 'North', active: false },
+    ];
+    const fields = [
+      makeField({ name: 'Region__c', type: 'picklist', restrictedPicklist: true, picklistValues }),
+      makeField({
+        name: 'Zones__c',
+        type: 'multipicklist',
+        restrictedPicklist: true,
+        picklistValues,
+      }),
+      makeField({ name: 'Area__c', type: 'picklist', restrictedPicklist: false, picklistValues }),
+    ];
+    const mappings = fields.map((f) => makeMapping(f.name, f.name, f.type));
+    const records = [
+      { Region__c: 'east', Zones__c: 'WEST;east', Area__c: 'west' },
+      { Region__c: 'north', Zones__c: 'east;Coast', Area__c: 'coast' },
+    ];
+
+    const result = validator.validate(records, mappings, fields);
+    expect(result.errors.map((e) => [e.row, e.field, e.errorType, e.value])).toEqual([
+      [2, 'Region__c', 'invalid_picklist', 'north'],
+      [2, 'Zones__c', 'invalid_picklist', 'Coast'],
+    ]);
+    expect(result.unlistedValues).toEqual([{ field: 'Area__c', count: 1 }]);
+  });
+
   it('counts, and refuses nothing for, a value outside the list of a standard status, whatever share of the rows holds one', () => {
     // The describe of a standard status says it takes any value, and the org
     // kept each one written to it.

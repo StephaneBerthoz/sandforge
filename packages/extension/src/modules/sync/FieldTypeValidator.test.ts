@@ -206,6 +206,28 @@ describe('FieldTypeValidator', () => {
       expect(result.errors[0].message).toContain('not a valid picklist value');
     });
 
+    it('takes a value its list holds in another case, each one of a multi-select', () => {
+      const picklistValues = ['East', 'West'];
+      const fields: TargetFieldDescriptor[] = [
+        { apiName: 'Region__c', type: 'picklist', picklistValues },
+        { apiName: 'Zones__c', type: 'multipicklist', picklistValues },
+      ];
+
+      const result = validator.validateRecords(
+        [
+          { Region__c: 'east', Zones__c: 'WEST;East' },
+          { Region__c: 'East;West', Zones__c: 'west;north' },
+        ],
+        fields,
+      );
+
+      expect(result.errors.map(({ recordIndex, field }) => [recordIndex, field])).toEqual([
+        [1, 'Region__c'],
+        [1, 'Zones__c'],
+      ]);
+      expect(result.errors[1].message).toContain("'north'");
+    });
+
     it('should skip validation for null/undefined/empty values on optional fields', () => {
       const fields: TargetFieldDescriptor[] = [{ apiName: 'Name', type: 'string', maxLength: 255 }];
 

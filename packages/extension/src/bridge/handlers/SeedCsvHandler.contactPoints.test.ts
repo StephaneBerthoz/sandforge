@@ -224,6 +224,49 @@ describe('SeedCsvHandler — the email addresses and phone numbers of an import'
     expect(auditEntry()).toMatchObject({ details: { contactPoints: 'kept' } });
   });
 
+  it.each([false, true])(
+    'writes a value of a restricted picklist as the target spells it, contact points kept: %s',
+    async (keepContactPoints) => {
+      describeTarget.mockResolvedValue({
+        ...CONTACT_DESCRIBE,
+        fields: [
+          ...CONTACT_DESCRIBE.fields,
+          {
+            name: 'Region__c',
+            createable: true,
+            type: 'picklist',
+            restrictedPicklist: true,
+            picklistValues: [{ value: 'East', active: true }],
+          },
+        ],
+      });
+
+      await handler.handle(
+        importOf({
+          keepContactPoints,
+          records: [{ last: 'Doe', region: 'east' }],
+          columnMappings: [
+            {
+              csvHeader: 'last',
+              sfFieldApiName: 'LastName',
+              sfFieldType: 'string',
+              sfFieldLength: 80,
+            },
+            {
+              csvHeader: 'region',
+              sfFieldApiName: 'Region__c',
+              sfFieldType: 'picklist',
+              sfFieldLength: 255,
+            },
+          ],
+        }),
+      );
+
+      expect(written()).toEqual([[{ LastName: 'Doe', Region__c: 'East' }]]);
+      expect(describeTarget).toHaveBeenCalledOnce();
+    },
+  );
+
   it('makes a number the file writes with no space or separator a fictional one too, and counts it', async () => {
     await handler.handle(
       importOf({

@@ -1,4 +1,5 @@
 import type { SfFieldType } from '@sandforge/shared';
+import { asListed } from '../../core/common/listedSpelling.js';
 
 /** Describes a field for type compatibility checks */
 export interface FieldDescriptor {
@@ -226,12 +227,19 @@ export class FieldTypeValidator {
         }
 
         if (field.picklistValues && field.picklistValues.length > 0) {
-          const strValue = String(value);
-          if (!field.picklistValues.includes(strValue)) {
+          // A value the list holds in another case is one of its values, as
+          // everything SandForge writes takes it (`listedSpelling.ts`).
+          const listed = new Set(field.picklistValues);
+          const values =
+            field.type.toLowerCase() === 'multipicklist'
+              ? String(value).split(';').filter(Boolean)
+              : [String(value)];
+          const outside = values.filter((each) => asListed(each, listed) === undefined);
+          if (outside.length > 0) {
             errors.push({
               recordIndex: i,
               field: field.apiName,
-              message: `Value '${strValue}' is not a valid picklist value. Allowed: ${field.picklistValues.join(', ')}`,
+              message: `Value '${outside.join(';')}' is not a valid picklist value. Allowed: ${field.picklistValues.join(', ')}`,
             });
           }
         }
