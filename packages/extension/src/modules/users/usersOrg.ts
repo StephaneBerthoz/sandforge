@@ -204,8 +204,10 @@ function answeredRows(answer: unknown, count: number): UsersSaveResult[] {
 /**
  * The port of a jsforce connection: see the module's comment.
  *
- * @param callsOut - Where each write is noted while it is out: a rewind of the
- *   org that takes the object waits for it.
+ * @param callsOut - Where each write is noted while it is out, for the restore of
+ *   a DataOps backup that holds users to wait for it (`MaskingCalls.waitBefore`).
+ *   No rewind does, but for licence assignments picked by name: a checkpoint
+ *   leaves the rest out (`checkpointScope.ts`).
  */
 export function usersOrgOf(conn: UsersConnection, callsOut?: CallsOut): UsersOrg {
   let requests = 0;

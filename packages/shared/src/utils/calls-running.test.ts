@@ -124,6 +124,6 @@ describe('restoreHeldWords', () => {
   it('names each key once', () => {
     const keys = callsRunningKeys();
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys).toHaveLength(29);
+    expect(keys).toHaveLength(30);
   });
 });

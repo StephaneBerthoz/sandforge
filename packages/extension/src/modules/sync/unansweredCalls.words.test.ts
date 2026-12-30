@@ -32,6 +32,7 @@ const RUNS: Record<CallerKind, true> = {
   undo: true,
   emptyUndo: true,
   autopilot: true,
+  users: true,
 };
 
 /** An org whose jobs are read back with `check`. */

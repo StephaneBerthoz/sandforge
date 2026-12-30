@@ -131,7 +131,7 @@ export async function reachUsersOrg(
     return { kind: 'untyped', err, typingRequests };
   }
   if (isProductionTarget(typed)) return { kind: 'production', typed, typingRequests };
-  // Its writes are noted while they are out, as every run's: see `callsOut.ts`.
+  // Its writes are noted while they are out: the restore of a backup that holds users waits for them.
   const org = usersOrgOf(conn, new CallsOut({ orgId: typed.id, runId: randomUUID(), by: 'users' }));
   const connected = await org.identity();
   if (idKey(connected.organizationId) !== idKey(typed.id)) {

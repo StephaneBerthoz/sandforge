@@ -468,7 +468,8 @@
         "rewind": "巻き戻し",
         "undo": "巻き戻しを元に戻す操作",
         "emptyUndo": "空にする操作を元に戻す操作",
-        "autopilot": "Autopilot のコピー"
+        "autopilot": "Autopilot のコピー",
+        "users": "sandforge users の実行"
       }
     },
     "restoreToasts": {

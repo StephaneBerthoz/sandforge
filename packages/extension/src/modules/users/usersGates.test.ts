@@ -249,7 +249,7 @@ describe('an org the command line reaches', () => {
     expect(reached.organization.kind).toBe('scratch');
   });
 
-  it('has its writes noted while they are out, for a rewind of it to wait for', async () => {
+  it('has its writes noted while they are out, for a restore of its users to wait for', async () => {
     let seen: unknown[] = [];
     const update = async (rows: readonly unknown[]) => {
       seen = callsOutIn(ACME.organizationId);

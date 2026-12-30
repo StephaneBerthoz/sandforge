@@ -509,7 +509,8 @@
         "rewind": "ein Zurücksetzen",
         "undo": "das Rückgängigmachen eines Zurücksetzens",
         "emptyUndo": "das Rückgängigmachen eines Leerens",
-        "autopilot": "eine Autopilot-Kopie"
+        "autopilot": "eine Autopilot-Kopie",
+        "users": "ein Lauf von sandforge users"
       }
     },
     "restoreToasts": {

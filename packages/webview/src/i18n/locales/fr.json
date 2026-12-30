@@ -509,7 +509,8 @@
         "rewind": "un retour arrière",
         "undo": "l'annulation d'un retour arrière",
         "emptyUndo": "l'annulation d'un vidage",
-        "autopilot": "une copie Autopilot"
+        "autopilot": "une copie Autopilot",
+        "users": "une exécution de sandforge users"
       }
     },
     "restoreToasts": {

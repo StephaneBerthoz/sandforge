@@ -291,7 +291,8 @@ What a restore does, in order:
   slices too, and for a restore killed, or cut off, as it put records back: the
   next one waits for it. So it does for a call that a Sync, a Seed run, a clone,
   an Autopilot copy, a load, an emptying, a rewind, the undo of either, a
-  cleanup, an erasure or the deletion of what a run wrote left without an answer
+  cleanup, an erasure, the deletion of what a run wrote or, in a backup that
+  holds users, a run of `sandforge users` left without an answer
   over an object the backup holds: the refusal names the run. Before each write, they note it in a file of `calls-out/`,
   in the folder `SANDFORGE_JOURNAL_DIR` names (`~/.sandforge` by default),
   which goes once the org has answered: the object and how many records, and for a

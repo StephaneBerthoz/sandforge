@@ -412,6 +412,27 @@ describe('a restore after another run left a call without an answer', () => {
     ]);
   });
 
+  it('waits, in a backup that holds users, for those a run of sandforge users was setting as it was killed', async () => {
+    killed('users', { objectApiName: 'User', rows: 3 });
+    const { calls } = journalsOf();
+    const users = {
+      parts: [{ snapshotId: 'backup-1', objectApiName: 'User' }],
+      batches: async () => [[{ Id: '005000000000001AAA' }]],
+    } as unknown as Parameters<typeof calls.waitBefore>[2];
+
+    const wait = await wordsOf(calls.waitBefore(ORG, orgOf([]).conn, users));
+
+    expect(wait).toContain('a run of sandforge users, 3 User record(s): their update got no');
+    expect(restoreHeldWords(wait ?? '')?.at(-1)).toMatchObject({
+      key: 'common.callsRunning.ofRun',
+      params: { run: [{ key: 'common.callsRunning.by.users' }] },
+    });
+    // A backup of the contacts goes on.
+    expect(
+      await wordsOf(calls.waitBefore(ORG, orgOf(ORIGINAL).conn, backupOf([1]))),
+    ).toBeUndefined();
+  });
+
   it('goes on past an insert, a call of an object it holds none of, one ten minutes old and one of the run its backup is of', async () => {
     killed('clone', { doing: 'insert' });
     killed('empty', { doing: 'delete', objectApiName: 'Lead' });

@@ -137,7 +137,7 @@ describe('the writes', () => {
     });
   });
 
-  it('are noted while they are out, and those no answer came of after, for a rewind of the org to wait for', async () => {
+  it('are noted while they are out, and those no answer came of after, for a restore of its users to wait for', async () => {
     const seen: string[] = [];
     let lost = false;
     const answer = async (rows: readonly unknown[]): Promise<unknown[]> => {

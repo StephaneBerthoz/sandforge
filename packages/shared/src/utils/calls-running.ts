@@ -49,6 +49,7 @@ const RUNS: readonly Wording[] = [
   wording('common.callsRunning.by.undo', 'the undo of a rewind'),
   wording('common.callsRunning.by.emptyUndo', 'the undo of an emptying'),
   wording('common.callsRunning.by.autopilot', 'an Autopilot copy'),
+  wording('common.callsRunning.by.users', 'a run of sandforge users'),
 ];
 
 /** Each call by its records, with why it may still run. */

@@ -509,7 +509,8 @@
         "rewind": "um retrocesso",
         "undo": "o desfazer de um retrocesso",
         "emptyUndo": "o desfazer de um esvaziamento",
-        "autopilot": "uma cópia do Autopilot"
+        "autopilot": "uma cópia do Autopilot",
+        "users": "uma execução de sandforge users"
       }
     },
     "restoreToasts": {
