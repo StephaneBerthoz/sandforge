@@ -86,6 +86,33 @@ describe('landedLate', () => {
     expect((await landedLate(org, RUN, [landing], TIMES)).stamps).toEqual({});
   });
 
+  it('leaves, of records the run created, those saved well after the call, which a removal would delete', async () => {
+    const ofCreated = (sent: number, ids: string[]) => ({ ...ended(sent, ids), created: true });
+    const lone = holding([{ at: 4 }]);
+    const soon = await landedLate(lone, RUN, [ofCreated(3.8, [idOf(1)])], TIMES);
+    expect(Object.keys(soon.stamps)).toEqual([idOf(1)]);
+    expect(await landedLate(lone, RUN, [ofCreated(1, [idOf(1)])], TIMES)).toEqual(NONE);
+
+    const ids = [idOf(1), idOf(2)];
+    const { stamps } = await landedLate(
+      holding([{ at: 4 }, { at: 9 }]),
+      RUN,
+      [ofCreated(3.8, ids)],
+      TIMES,
+    );
+    expect(Object.keys(stamps)).toEqual([idOf(1)]);
+
+    // One that read as the run's already says when the org saved the call.
+    const before = holding([{ at: 1.1 }, { at: 1.25 }]);
+    const both = await landedLate(before, RUN, [ofCreated(0.9, ids)], TIMES);
+    expect(Object.keys(both.stamps)).toEqual([idOf(2)]);
+
+    const job = ofCreated(1, ids);
+    const ofJob = { ...job, call: { ...job.call, job: '750000000000001AAA' } };
+    const batches = await landedLate(holding([{ at: 4 }, { at: 9 }]), RUN, [ofJob], TIMES);
+    expect(Object.keys(batches.stamps)).toEqual(ids);
+  });
+
   it('takes what it wrote after the last write of the run', async () => {
     const org = holding([{ at: 33 }]);
     const { stamps } = await landedLate(org, RUN, [ended(29.5, [idOf(1)])], TIMES);

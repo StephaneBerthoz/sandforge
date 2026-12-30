@@ -12,11 +12,15 @@
  * someone else changed stays theirs. So does, of a call whose line says what
  * it sent, a record given another value since, or one of a REST call saved well
  * after the others, or well after the call itself where it saved none near it:
- * the run's own user came back to it (`savedByTheCall`).
+ * the run's own user came back to it (`savedByTheCall`). Of the records the
+ * run created, which its removal deletes, the same is told by the date alone
+ * where the line does not say what it sent. Of those of the target, whose
+ * values from before are given back, what the user changed in that time is
+ * said with what the call wrote.
  */
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
-import { landedAsSent } from '../forge/updatesSent.js';
+import { landedAsSent, savedByTheCall } from '../forge/updatesSent.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
 import { orgAheadOf, stampsWritten, writerOnce } from './SyncRunRestore.js';
 import { runCallsNow, type CallLanding, type RunningCallsOrg } from './unansweredCalls.js';
@@ -73,7 +77,7 @@ export async function landedLate(
   const counts = new Map<string, number>();
   const keptNotes: string[] = [];
   const kept = new Map<string, Set<string>>();
-  for (const { call, from, until, unread } of overwrote) {
+  for (const { call, from, until, unread, created } of overwrote) {
     if (unread !== undefined && includeChanged) continue;
     const object = assertSoqlIdentifier(call.objectApiName);
     const found = await stampsWritten(org, object, call.ids, from - CLOCK_LEEWAY_MS, writerOf);
@@ -82,16 +86,26 @@ export async function landedLate(
       return !(at > until || id in stamps) && (at > end || withinAPause(pauses, at));
     });
     if (dated.length === 0) continue;
+    const went = call.job === undefined ? [from] : undefined;
     const user = call.sent && (await writerOf());
     const own =
       call.sent && user !== undefined
         ? await landedAsSent(org, { objectApiName: object, rows: call.sent }, user, {
             from: from - CLOCK_LEEWAY_MS,
             until,
-            ...(call.job === undefined ? { went: [from] } : {}),
+            ...(went ? { went } : {}),
           })
         : undefined;
-    const late = own ? dated.filter(([id]) => own.has(id.slice(0, 15))) : dated;
+    const saved =
+      created && went
+        ? savedByTheCall(
+            Object.values(found).map((date) => Date.parse(date)),
+            went,
+          )
+        : () => true;
+    const late = dated.filter(([id, date]) =>
+      own ? own.has(id.slice(0, 15)) : saved(Date.parse(date)),
+    );
     if (late.length === 0) continue;
     if (unread !== undefined) {
       kept.set(object, new Set([...(kept.get(object) ?? []), ...late.map(([id]) => id)]));

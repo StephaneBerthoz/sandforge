@@ -177,7 +177,10 @@ export interface CallEnded {
 }
 
 /** A call that may have written, by now or by its end: see {@link CallStillRunning.wrote}. */
-export type CallLanding = CallEnded;
+export interface CallLanding extends CallEnded {
+  /** It wrote again records the run created, which a removal deletes (`landedLate`). */
+  created?: boolean;
+}
 
 /** The jobs among `running` a person's word settles, as a refusal names them; no key when there is none. */
 export function unreadJobsOf(running: readonly CallStillRunning[]): { unreadJobs?: string[] } {
@@ -474,6 +477,6 @@ export async function runCallsNow<
     landing: [
       ...updates.ended,
       ...updates.running.flatMap(({ call, wrote }) => (wrote ? [{ call, ...wrote }] : [])),
-    ],
+    ].map((landing) => ({ ...landing, created: true })),
   };
 }

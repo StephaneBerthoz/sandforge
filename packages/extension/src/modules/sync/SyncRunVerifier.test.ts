@@ -650,11 +650,13 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
       updatesOpen: [{ objectApiName: 'Contact', ids: [C1.t, C2.t], at: LAST_WRITE }],
     };
     const late = { LastModifiedDate: LATE, LastModifiedById: RUN_USER };
+    /** A record the run created, as the org saves it moments after the call that wrote it again. */
+    const soon = { LastModifiedDate: '2026-10-01T10:00:15.000+0000', LastModifiedById: RUN_USER };
 
     it('takes for the run’s own what its user changed last while the org could run it, and compares it', async () => {
       const verification = await verify({
         run,
-        target: { [C1.t]: late, [C2.t]: { ...late, LastModifiedById: OTHER_USER }, [C3]: late },
+        target: { [C1.t]: soon, [C2.t]: { ...soon, LastModifiedById: OTHER_USER }, [C3]: late },
       });
 
       const contact = verification.objects.find((o) => o.objectApiName === 'Contact');

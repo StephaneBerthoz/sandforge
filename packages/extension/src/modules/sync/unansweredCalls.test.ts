@@ -391,8 +391,8 @@ describe('runCallsNow', () => {
     const from = (one: UnansweredCall): number => Date.parse(one.at) + 60_000;
     expect(read).toMatchObject({ overwriting: [], overwrote: [] });
     expect(read.landing).toEqual([
-      { call: ended, from: from(ended), until: from(ended) + 10 * 60_000 },
-      { call: running, from: from(running), until: from(running) + 10 * 60_000 },
+      { call: ended, from: from(ended), until: from(ended) + 10 * 60_000, created: true },
+      { call: running, from: from(running), until: from(running) + 10 * 60_000, created: true },
     ]);
   });
 

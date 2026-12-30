@@ -342,7 +342,7 @@ describe('removeSyncRun, of a run stopped as it wrote records over', () => {
     }
 
     it('deletes those the update reached after the run had ended, and keeps the one a colleague changed since', async () => {
-      vi.useFakeTimers({ toFake: ['Date'], now: sent + 4 * 60_000 });
+      vi.useFakeTimers({ toFake: ['Date'], now: sent + 15_000 });
       await to.writes(ids);
       to.org.edit('Contact', ids[2], { LastName: 'By a colleague' }, COLLEAGUE);
       vi.setSystemTime(sent + 11 * 60_000);
@@ -367,9 +367,9 @@ describe('removeSyncRun, of a run stopped as it wrote records over', () => {
     });
 
     it('deletes them too while the org may still be running that update', async () => {
-      vi.useFakeTimers({ toFake: ['Date'], now: sent + 4 * 60_000 });
+      vi.useFakeTimers({ toFake: ['Date'], now: sent + 15_000 });
       await to.writes(ids);
-      vi.setSystemTime(sent + 5 * 60_000);
+      vi.setSystemTime(sent + 60_000);
 
       const { result, open } = await remove(to);
 
@@ -380,11 +380,27 @@ describe('removeSyncRun, of a run stopped as it wrote records over', () => {
       expect(open).toBe(false);
     });
 
-    it('keeps what its user changed once the update was over', async () => {
-      vi.useFakeTimers({ toFake: ['Date'], now: sent + 20 * 60_000 });
-      await to.writes(ids);
+    it.each([
+      ['minutes after it', 4],
+      ['once it was over', 20],
+    ])('keeps what its user changed %s, all of them or one', async (_when, minutes) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: sent + 15_000 });
+      await to.writes(ids.slice(1));
+      const typedAt = async (at: number, some: readonly string[]): Promise<void> => {
+        vi.setSystemTime(at);
+        await to.org.update(
+          'Contact',
+          some.map((Id) => ({ Id, Phone: '+33 1 99 00 10 20' })),
+        );
+      };
+      await typedAt(sent + minutes * 60_000, ids.slice(0, 1));
       vi.setSystemTime(sent + 30 * 60_000);
+      expect((await preview()).objects).toEqual([
+        expect.objectContaining({ toDelete: 2, keptChanged: 1 }),
+      ]);
 
+      await typedAt(sent + minutes * 60_000, ids);
+      vi.setSystemTime(sent + 30 * 60_000);
       const { result, notes } = await remove(to);
 
       expect(result.objects).toEqual([expect.objectContaining({ deleted: 0, keptChanged: 3 })]);

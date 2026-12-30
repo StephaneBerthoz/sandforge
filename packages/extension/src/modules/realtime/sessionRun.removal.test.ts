@@ -493,7 +493,7 @@ describe('taking back what a session created', () => {
   it('deletes a record it created that such an update wrote again, and keeps the one changed by hand since', async () => {
     const { org, burst, burstCut, stop, preview, remove } = session();
     await burst(1, [1, 2, 3]);
-    await burstCut(10, [1, 3], 14);
+    await burstCut(10, [1, 3], 10.25);
     at(16);
     const third = org.all('Lead').find(({ Ext__c }) => Ext__c === 'K3')?.Id;
     org.edit('Lead', String(third), { Title: 'By hand' }, COLLEAGUE);
@@ -512,6 +512,26 @@ describe('taking back what a session created', () => {
     ]);
     expect(result.objects).toEqual([expect.objectContaining({ deleted: 2, keptChanged: 1 })]);
     expect(org.all('Lead').map(({ Title }) => Title)).toEqual(['Before', 'By hand']);
+  });
+
+  it('keeps a record it created that its own user worked on minutes after such an update', async () => {
+    const { org, burst, burstCut, stop, preview, remove } = session();
+    await burst(1, [1, 2]);
+    await burstCut(10, [1], 10.25);
+    const first = org.all('Lead').find(({ Ext__c }) => Ext__c === 'K1')?.Id;
+    at(14);
+    org.edit('Lead', String(first), { Phone: '+33 1 99 00 10 20' }, MEMORY_ORG_USER);
+    await burst(30, [2]);
+    await stop(35);
+    at(50);
+
+    expect((await preview()).outcome.preview?.objects).toEqual([
+      expect.objectContaining({ toDelete: 1, keptChanged: 1 }),
+    ]);
+    expect((await remove()).objects).toEqual([
+      expect.objectContaining({ deleted: 1, keptChanged: 1 }),
+    ]);
+    expect(org.all('Lead').map(({ Ext__c }) => Ext__c)).toContain('K1');
   });
 
   it('leaves it as someone else made it after that update, or its own user more than ten minutes on', async () => {
