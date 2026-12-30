@@ -601,13 +601,13 @@ describe('what a result says of the records it did not send, as the panel is tol
       ),
     ).toEqual([
       [{ key: 'runResults.pricesAtStandard', params: { count: 3 } }],
-      [{ key: 'runResults.standardPricesUnread', params: { why: 'INSUFFICIENT_ACCESS' } }],
+      [{ key: 'runResults.prices.standardUnread', params: { why: 'INSUFFICIENT_ACCESS' } }],
     ]);
     // A copy says it after what the target refused the price for.
     const [unread] = standardAmountsUnreadNotes('INSUFFICIENT_ACCESS');
     expect(runNoteWords(`FIELD_INTEGRITY_EXCEPTION: field integrity exception ${unread}`)).toEqual({
       before: 'FIELD_INTEGRITY_EXCEPTION: field integrity exception ',
-      words: [{ key: 'runResults.standardPricesUnread', params: { why: 'INSUFFICIENT_ACCESS' } }],
+      words: [{ key: 'runResults.prices.standardUnread', params: { why: 'INSUFFICIENT_ACCESS' } }],
       after: '',
     });
   });

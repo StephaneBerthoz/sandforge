@@ -10845,7 +10845,6 @@
     "listPricesLeftOut_other": "{{count}} productos de pedido se escriben sin el precio de lista leído: cada uno toma el importe del precio al que apunta en la org de destino, como exige Salesforce.",
     "pricesAtStandard_one": "{{count}} precio que usa el precio estándar se escribe con el importe que este tiene en la org de destino, no con el importe leído, como exige Salesforce.",
     "pricesAtStandard_other": "{{count}} precios que usan el precio estándar se escriben con el importe que este tiene en la org de destino, no con el importe leído, como exige Salesforce.",
-    "standardPricesUnread": "No se pudieron leer los precios estándar que tiene la org de destino: un precio que usa uno de ellos se escribe con su propio importe, y la org de destino lo rechaza si su precio estándar tiene otro. {{why}}",
     "emailRelationsUntied": {
       "target": "De ellos, relaciones de correo sin vincular a nadie, porque no se encontró en el destino una correspondencia para su contacto, candidato o usuario: {{count}}",
       "dataset": "De ellos, relaciones de correo sin vincular a nadie, porque su contacto, candidato o usuario no está en el dataset: {{count}}",
@@ -10879,7 +10878,8 @@
       "replaced": "sustituidos por el propio precio de la org de origen en {{to}} para el mismo producto y lista de precios, y vinculados a su copia",
       "converted": "escritos en {{to}} con su importe convertido: la org de origen no tiene ningún precio en esa divisa para el mismo producto y lista de precios",
       "none": "ningún precio en {{to}} para el mismo producto y lista de precios, y van en otra divisa para otras líneas: la org de destino rechaza las líneas de un registro en {{to}}",
-      "forLines": "{{to}} es la divisa de los registros a los que pertenecen sus líneas"
+      "forLines": "{{to}} es la divisa de los registros a los que pertenecen sus líneas",
+      "standardUnread": "No se pudieron leer los precios estándar que tiene la org de destino: un precio que usa uno de ellos se escribe con su propio importe, y la org de destino lo rechaza si su precio estándar tiene otro. {{why}}"
     },
     "contactPoints": {
       "title": "Correos y números de teléfono",

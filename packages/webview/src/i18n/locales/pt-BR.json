@@ -10845,7 +10845,6 @@
     "listPricesLeftOut_other": "{{count}} produtos do pedido são gravados sem o preço de lista lido: cada um assume o valor do preço para o qual aponta na org de destino, como o Salesforce exige.",
     "pricesAtStandard_one": "{{count}} preço que usa o preço padrão é gravado com o valor que este tem na org de destino, não com o valor lido, como o Salesforce exige.",
     "pricesAtStandard_other": "{{count}} preços que usam o preço padrão são gravados com o valor que este tem na org de destino, não com o valor lido, como o Salesforce exige.",
-    "standardPricesUnread": "Não foi possível ler os preços padrão que a org de destino tem: um preço que usa um deles é gravado com o próprio valor, e a org de destino o recusa se o preço padrão dela tem outro. {{why}}",
     "emailRelationsUntied": {
       "target": "Deles, relações de e-mail sem vínculo com ninguém, porque não foi encontrada no destino uma correspondência para o contato, lead ou usuário delas: {{count}}",
       "dataset": "Deles, relações de e-mail sem vínculo com ninguém, porque o contato, lead ou usuário delas não está no dataset: {{count}}",
@@ -10879,7 +10878,8 @@
       "replaced": "substituídos pelo próprio preço da org de origem em {{to}} para o mesmo produto e catálogo de preços, e vinculados à sua cópia",
       "converted": "gravados em {{to}} pelo valor convertido: a org de origem não tem nenhum preço nessa moeda para o mesmo produto e catálogo de preços",
       "none": "nenhum preço em {{to}} para o mesmo produto e catálogo de preços, e eles vão em outra moeda para outras linhas: a org de destino recusa as linhas de um registro em {{to}}",
-      "forLines": "{{to}} é a moeda dos registros aos quais suas linhas pertencem"
+      "forLines": "{{to}} é a moeda dos registros aos quais suas linhas pertencem",
+      "standardUnread": "Não foi possível ler os preços padrão que a org de destino tem: um preço que usa um deles é gravado com o próprio valor, e a org de destino o recusa se o preço padrão dela tem outro. {{why}}"
     },
     "contactPoints": {
       "title": "E-mails e números de telefone",

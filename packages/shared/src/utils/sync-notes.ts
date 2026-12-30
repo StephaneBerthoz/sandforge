@@ -15,7 +15,7 @@ import {
   type Wording,
   type WordingLists,
 } from './wordings.js';
-import { STANDARD_PRICES_UNREAD } from './result-notes.js';
+import { STANDARD_PRICES_UNREAD } from './standard-price-notes.js';
 import { RUN_NOTE_LISTS, RUN_SENTENCES } from './sync-run-notes.js';
 
 const HELD_BACK = '{{count}} {{object}} record[|s] held back, not sent: ';

@@ -10845,7 +10845,6 @@
     "listPricesLeftOut_other": "{{count}} produits de commande sont écrits sans le prix catalogue lu : chacun prend le montant du prix vers lequel il pointe dans l'org cible, comme Salesforce l'exige.",
     "pricesAtStandard_one": "{{count}} prix qui utilise le prix standard est écrit au montant de celui-ci dans l'org cible, et non au montant lu, comme Salesforce l'exige.",
     "pricesAtStandard_other": "{{count}} prix qui utilisent le prix standard sont écrits au montant de celui-ci dans l'org cible, et non au montant lu, comme Salesforce l'exige.",
-    "standardPricesUnread": "Les prix standard que détient l'org cible n'ont pas pu être lus : un prix qui en utilise un est écrit à son propre montant, et l'org cible le refuse si son prix standard en a un autre. {{why}}",
     "emailRelationsUntied": {
       "target": "Parmi eux, relations d'e-mail rattachées à personne, aucune correspondance n'ayant été trouvée dans la cible pour leur contact, leur lead ou leur utilisateur : {{count}}",
       "dataset": "Parmi eux, relations d'e-mail rattachées à personne, leur contact, leur lead ou leur utilisateur n'étant pas dans le jeu de données : {{count}}",
@@ -10879,7 +10878,8 @@
       "replaced": "remplacés par le prix de l'org source en {{to}} pour le même produit et le même catalogue de prix, et reliés à sa copie",
       "converted": "écrits en {{to}} à leur montant converti : l'org source n'a aucun prix dans cette devise pour le même produit et le même catalogue de prix",
       "none": "aucun prix en {{to}} pour le même produit et le même catalogue de prix, et ils vont dans une autre devise pour d'autres lignes : l'org cible refuse les lignes d'un enregistrement en {{to}}",
-      "forLines": "{{to}} étant la devise des enregistrements auxquels leurs lignes appartiennent"
+      "forLines": "{{to}} étant la devise des enregistrements auxquels leurs lignes appartiennent",
+      "standardUnread": "Les prix standard que détient l'org cible n'ont pas pu être lus : un prix qui en utilise un est écrit à son propre montant, et l'org cible le refuse si son prix standard en a un autre. {{why}}"
     },
     "contactPoints": {
       "title": "E-mails et numéros de téléphone",

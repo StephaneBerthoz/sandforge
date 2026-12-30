@@ -6,6 +6,7 @@
  * words, as the sentences every run writes are (`run-notes.ts`), which reads
  * these with its own.
  */
+import { STANDARD_PRICES_UNREAD } from './standard-price-notes.js';
 import { wording, type Wording, type WordingLists } from './wordings.js';
 
 const TOGETHER =
@@ -529,14 +530,6 @@ const PRICES_AT_STANDARD = wording(
   'runResults.pricesAtStandard',
   '{{count}} price(s) that use the standard price (UseStandardPrice) go in at the amount the ' +
     'target org holds it at, not the one read, as Salesforce requires.',
-);
-
-/** Why each went at its own instead: the last words are the org's. A Sync's notes say it too. */
-export const STANDARD_PRICES_UNREAD = wording(
-  'runResults.standardPricesUnread',
-  'The standard prices the target holds could not be read, so a price that uses one ' +
-    '(UseStandardPrice) goes at its own amount, which the target refuses where its standard ' +
-    'price has another. {{why}}',
 );
 
 /** Every sentence of this file told by what surrounds the org's words, or by itself. */

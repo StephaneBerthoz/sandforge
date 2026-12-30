@@ -10845,7 +10845,6 @@
     "listPricesLeftOut_other": "{{count}} Auftragsprodukte werden ohne den gelesenen Listenpreis geschrieben: Jedes übernimmt den Betrag des Preises, auf den es in der Ziel-Org verweist, wie Salesforce es verlangt.",
     "pricesAtStandard_one": "{{count}} Preis, der den Standardpreis verwendet, wird mit dessen Betrag in der Ziel-Org geschrieben, nicht mit dem gelesenen Betrag, wie Salesforce es verlangt.",
     "pricesAtStandard_other": "{{count}} Preise, die den Standardpreis verwenden, werden mit dessen Betrag in der Ziel-Org geschrieben, nicht mit dem gelesenen Betrag, wie Salesforce es verlangt.",
-    "standardPricesUnread": "Die Standardpreise der Ziel-Org konnten nicht gelesen werden: Ein Preis, der einen davon verwendet, wird mit seinem eigenen Betrag geschrieben, und die Ziel-Org lehnt ihn ab, wenn ihr Standardpreis einen anderen hat. {{why}}",
     "emailRelationsUntied": {
       "target": "Davon E-Mail-Beziehungen ohne Zuordnung, weil im Ziel keine Entsprechung für ihren Kontakt, Lead oder Benutzer gefunden wurde: {{count}}",
       "dataset": "Davon E-Mail-Beziehungen ohne Zuordnung, weil ihr Kontakt, Lead oder Benutzer nicht im Dataset ist: {{count}}",
@@ -10879,7 +10878,8 @@
       "replaced": "durch den eigenen Preis der Quell-Org in {{to}} für dasselbe Produkt und Preisbuch ersetzt und mit dessen Kopie verknüpft",
       "converted": "in {{to}} zu ihrem umgerechneten Betrag geschrieben: Die Quell-Org hat darin keinen Preis für dasselbe Produkt und Preisbuch",
       "none": "kein Preis in {{to}} für dasselbe Produkt und Preisbuch, und sie gehen für andere Positionen in eine andere Währung: Die Ziel-Org lehnt die Positionen eines Datensatzes in {{to}} ab",
-      "forLines": "{{to}} ist die Währung der Datensätze, zu denen ihre Positionen gehören"
+      "forLines": "{{to}} ist die Währung der Datensätze, zu denen ihre Positionen gehören",
+      "standardUnread": "Die Standardpreise der Ziel-Org konnten nicht gelesen werden: Ein Preis, der einen davon verwendet, wird mit seinem eigenen Betrag geschrieben, und die Ziel-Org lehnt ihn ab, wenn ihr Standardpreis einen anderen hat. {{why}}"
     },
     "contactPoints": {
       "title": "E-Mails und Telefonnummern",

@@ -385,7 +385,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
     ).toEqual([['pricesLinked'], ['pricesLinked'], ['pricesUnread']]);
     expect(pricesLinkedNotes(0)).toEqual([]);
     expect(wordsOf(...standardAmountsUnreadNotes('INSUFFICIENT_ACCESS'))).toEqual([
-      { key: 'runResults.standardPricesUnread', params: { why: 'INSUFFICIENT_ACCESS' } },
+      { key: 'runResults.prices.standardUnread', params: { why: 'INSUFFICIENT_ACCESS' } },
     ]);
   });
 

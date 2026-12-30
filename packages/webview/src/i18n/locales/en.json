@@ -10845,7 +10845,6 @@
     "listPricesLeftOut_other": "{{count}} order products go in without the list price that was read: each takes the amount of the price it points to in the target org, as Salesforce requires.",
     "pricesAtStandard_one": "{{count}} price that uses the standard price goes in at the amount the target org holds that one at, not the amount that was read, as Salesforce requires.",
     "pricesAtStandard_other": "{{count}} prices that use the standard price go in at the amount the target org holds that one at, not the amount that was read, as Salesforce requires.",
-    "standardPricesUnread": "The standard prices the target org holds could not be read, so a price that uses one goes in at its own amount, and the target org refuses it where its standard price has another. {{why}}",
     "emailRelationsUntied": {
       "target": "Of them, email relations tied to nobody, no match being found in the target for their contact, lead or user: {{count}}",
       "dataset": "Of them, email relations tied to nobody, their contact, lead or user not being in the dataset: {{count}}",
@@ -10879,7 +10878,8 @@
       "replaced": "replaced by the source org's own price in {{to}} for the same product and price book, and linked to its copy",
       "converted": "written in {{to}} at their amount converted: the source org holds no price in it for the same product and price book",
       "none": "no price in {{to}} for the same product and price book, and they go in another currency for other lines: the target org refuses the lines of a record in {{to}}",
-      "forLines": "{{to}} being the currency of the records their lines belong to"
+      "forLines": "{{to}} being the currency of the records their lines belong to",
+      "standardUnread": "The standard prices the target org holds could not be read, so a price that uses one goes in at its own amount, and the target org refuses it where its standard price has another. {{why}}"
     },
     "contactPoints": {
       "title": "Emails and phone numbers",
