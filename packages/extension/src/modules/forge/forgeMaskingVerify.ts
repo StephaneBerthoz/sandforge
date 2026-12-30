@@ -31,7 +31,8 @@
  *   found by nothing. In the mode `everything`, so is
  *   the name of a company the run anonymized, with its legal form or without
  *   it, in a text the run redacted of a copy whose record is tied to it, as
- *   the run looks for one (`CompaniesOfTheRun`);
+ *   the run looks for one (`CompaniesOfTheRun`), and that of an account the
+ *   run did not copy;
  * - a contact point that still reaches someone: an address under no domain
  *   kept from resolving, a number out of the range kept for fiction, in an
  *   email or a phone field the run anonymized — in every one when it
@@ -781,8 +782,10 @@ async function verifyValues(
   const anyPerson =
     clone.mode === 'everything' && [...plans.values()].some((plan) => plan.person !== undefined);
   // The full names of the people the run anonymized, and of those its records
-  // point at, copied or not.
+  // point at, copied or not; and the companies, looked for in the texts of the
+  // copies tied to them.
   const names = new PeopleOfTheRun(clone.mode === 'everything');
+  const companies = new CompaniesOfTheRun(keyOf);
   /** The source requests the comparison itself takes, kept for it. */
   let ofTheComparison = 0;
   const people =
@@ -798,6 +801,7 @@ async function verifyValues(
           },
           byId: (objectApiName) => sourceReads(objectApiName),
           users: clone.ownersKept !== true,
+          companies: (accounts) => companies.takeOutside(accounts),
           hasRoom: () => shares.source.has(ofTheComparison + 1),
           onBound: () => {
             stopped = true;
@@ -814,7 +818,8 @@ async function verifyValues(
     plan.lookups = plan.lookups.filter(
       ({ name, to }) =>
         atPeople.has(name) ||
-        ((anyCompany || anySender || anyPerson) && to.some((object) => plans.has(object))),
+        ((anyCompany || anySender || anyPerson || pointsAtPeople) &&
+          to.some((object) => plans.has(object))),
     );
     if (plan.refused === undefined) {
       ofTheComparison +=
@@ -911,10 +916,11 @@ async function verifyValues(
   for (const { objectApiName, ids } of clone.records) {
     const plan = plans.get(objectApiName);
     if (!plan) people?.copied(objectApiName, ids, false);
-    else people?.copied(objectApiName, sourceIdsOf(plan), plan.person !== undefined);
+    else {
+      const { person, company } = plan;
+      people?.copied(objectApiName, sourceIdsOf(plan), person !== undefined, company !== undefined);
+    }
   }
-  // The companies, looked for in the texts of the copies tied to them.
-  const companies = new CompaniesOfTheRun(keyOf);
   for (const plan of plans.values()) {
     if (plan.refused !== undefined) continue;
     const { pair, others, whole } = nameColumnsOf(plan);

@@ -27,10 +27,12 @@ function copiesOf(
     refuse = () => undefined,
     users = true,
     most = Infinity,
+    companies,
   }: {
     refuse?: (objectApiName: string) => string | undefined;
     users?: boolean;
     most?: number;
+    companies?: (accounts: readonly Row[]) => void;
   } = {},
 ) {
   const soql: string[] = [];
@@ -64,6 +66,7 @@ function copiesOf(
     query,
     byId: () => ({ query }) as never,
     users,
+    ...(companies ? { companies } : {}),
     hasRoom: () => soql.length < most,
     onBound,
     stopped: () => false,
@@ -182,6 +185,32 @@ describe('the people the copies of a clone point at', () => {
     expect(people.notRead()).toEqual({
       peopleNotRead: [
         { objectApiName: 'CaseContactRole', code: 'INSUFFICIENT_ACCESS', from: ['Case'] },
+      ],
+    });
+  });
+
+  it('come with the companies of the accounts the run did not copy, and none where it wrote those names as read', async () => {
+    const [QUORVATH, ELLIPSE] = [id('001', 1), id('001', 2)];
+    const rows = { Account: [{ Id: QUORVATH, Name: 'Quorvath Reliures' }] };
+    const fields = [{ name: 'Id' }, lookup('AccountId', 'Account')];
+    const read = async (named?: boolean) => {
+      const given: Row[] = [];
+      const of = copiesOf(rows, { companies: (accounts) => given.push(...accounts) });
+      if (named !== undefined) of.people.copied('Account', [ELLIPSE], false, named);
+      await of.people.readFor(
+        'Order',
+        fields,
+        [QUORVATH, ELLIPSE].map((AccountId, at) => ({ Id: id('801', at + 1), AccountId })),
+      );
+      return { given, ...of.people.notRead() };
+    };
+
+    expect(await read(true)).toEqual({ given: rows.Account });
+    expect(await read(false)).toEqual({ given: [] });
+    expect(await read()).toEqual({
+      given: rows.Account,
+      peopleNotRead: [
+        { objectApiName: 'Account', code: 'RECORD_NOT_VISIBLE', people: 1, from: ['Order'] },
       ],
     });
   });

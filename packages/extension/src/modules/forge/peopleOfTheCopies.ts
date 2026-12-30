@@ -1,7 +1,9 @@
 /**
  * The people the source records of a verified clone point at, whether the run
  * copied them or not: their names, read in the source as the run reads them
- * (`PeoplePointedAt`), are looked for in the texts of every copy.
+ * (`PeoplePointedAt`), are looked for in the texts of every copy. With them,
+ * where they are asked for, the companies of the accounts the records point at,
+ * looked for in the texts tied to each (`CompaniesOfTheRun`).
  *
  * A verification knew the names of the records copied alone. A clone made
  * without its contacts kept, in a case's subject, the full name of the
@@ -40,6 +42,8 @@ export interface PeopleOfTheCopiesRead {
   byId: (objectApiName: string) => Pick<OrgSession, 'query'>;
   /** Whether the run looked for users: not one that kept the owners by name. */
   users: boolean;
+  /** Take the companies of accounts the run did not copy, by their `Id` and their `Name`. */
+  companies?: (accounts: readonly Row[]) => void;
   /** Whether one request more stays within the verification's bound. */
   hasRoom: () => boolean;
   /** Told that the bound left people unread. */
@@ -72,6 +76,15 @@ export class PeopleOfTheCopies {
         take: ({ selected }, rows) => {
           for (const row of rows) this.take(selected, row);
         },
+        ...(org.companies
+          ? {
+              companies: {
+                take: org.companies,
+                room: () => Infinity,
+                leftOut: () => org.onBound(),
+              },
+            }
+          : {}),
         // The bound of requests is what holds a verification.
         room: () => Infinity,
         leftOut: () => org.onBound(),
@@ -98,15 +111,21 @@ export class PeopleOfTheCopies {
    *
    * @param named - Whether the run anonymized their names: nobody is to look
    *   for where it wrote them as read.
+   * @param companies - Whether it anonymized the companies they are.
    */
-  copied(objectApiName: string, ids: readonly string[], named: boolean): void {
+  copied(
+    objectApiName: string,
+    ids: readonly string[],
+    named: boolean,
+    companies: boolean = named,
+  ): void {
     if (!PEOPLE_OBJECTS.includes(objectApiName)) return;
-    if (named) {
-      this.people.hold(
-        objectApiName,
-        ids.map((Id) => ({ Id })),
-      );
-    } else this.people.holdWhole(objectApiName);
+    const rows = ids.map((Id) => ({ Id }));
+    if (named) this.people.hold(objectApiName, rows);
+    else this.people.holdWhole(objectApiName);
+    if (objectApiName !== 'Account') return;
+    if (companies) this.people.holdCompanies(rows);
+    else this.people.holdEveryCompany();
   }
 
   /**

@@ -13,13 +13,13 @@ describe('peopleNotLookedForWords', () => {
         ],
       }),
     ).toEqual([
-      'the names of 2 people of Contact the Case, Task records point at, which could not be read ' +
+      'the names of 2 Contact records the Case, Task records point at, which could not be read ' +
         '(INVALID_FIELD)',
-      'the name of 1 person of Lead the Case records point at, which could not be read ' +
+      'the name of 1 Lead record the Case records point at, which could not be read ' +
         '(RECORD_NOT_VISIBLE)',
       'the people the Case records lead to through CaseContactRole, which could not be read ' +
         '(INSUFFICIENT_ACCESS). A text may still hold one of these names: give the user who reads ' +
-        'them access to these records and to their first and last names, then verify again',
+        'them access to these records and to the fields that hold their names, then verify again',
     ]);
   });
 

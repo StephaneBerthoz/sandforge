@@ -5102,10 +5102,10 @@
       "incomplete": "Incompleto: no se encontró ningún valor restante, pero hay registros o campos que no se leyeron, o registros de los que no se conservó ninguna copia, no se pudo leer el nombre de alguien a quien apuntan, o la ejecución no indicó todo lo que dejó."
     },
     "totals": "Conservados: {{kept}} · Verificados: {{verified}} · Desaparecidos desde entonces: {{gone}} · No leídos: {{notRead}} · Solicitudes: {{requests}} · {{seconds}} s",
-    "peopleNotRead_one": "No buscado: el nombre de {{formatted}} persona de {{object}} a la que apuntan los registros de {{from}}, que no se pudo leer ({{code}}).",
-    "peopleNotRead_other": "No buscados: los nombres de {{formatted}} personas de {{object}} a las que apuntan los registros de {{from}}, que no se pudieron leer ({{code}}).",
+    "peopleNotRead_one": "No buscado: el nombre de {{formatted}} registro de {{object}} al que apuntan los registros de {{from}}, que no se pudo leer ({{code}}).",
+    "peopleNotRead_other": "No buscados: los nombres de {{formatted}} registros de {{object}} a los que apuntan los registros de {{from}}, que no se pudieron leer ({{code}}).",
     "peopleNotReadThrough": "No buscadas: las personas a las que llevan los registros de {{from}} a través de {{object}}, que no se pudo leer ({{code}}).",
-    "peopleNotReadNext": "Un texto aún puede contener uno de estos nombres. Dé al usuario que los lee acceso a estos registros, a su nombre y a su apellido, y verifique de nuevo.",
+    "peopleNotReadNext": "Un texto aún puede contener uno de estos nombres. Dé al usuario que los lee acceso a estos registros y a los campos que contienen su nombre, y verifique de nuevo.",
     "ownersKept": "Los nombres de los usuarios no se buscaron: la ejecución conservó los mismos propietarios.",
     "stoppedAtBound": "Detenida en su límite de {{max}} solicitudes: en la línea de comandos, verify con un --max-requests mayor lee el resto.",
     "fieldLeft_one": "{{object}}.{{field}}: {{formatted}} valor restante de {{compared}} comparados",

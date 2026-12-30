@@ -82,6 +82,27 @@ describe('CompaniesOfTheRun', () => {
     expect(run.leftIn(COPY, 'Evergreen Inc order', 'Evergreen Inc order')).toBe(true);
   });
 
+  describe('of an account the run did not copy', () => {
+    const tiedToOne = (Name: string): CompaniesOfTheRun => {
+      const run = new CompaniesOfTheRun(keyOf);
+      run.takeOutside([{ Id: ACCOUNT, Name }]);
+      run.tie([{ target: COPY, row: { Id: CASE, AccountId: ACCOUNT } }]);
+      return run;
+    };
+
+    it.each([
+      ['Lumiere Fictive SAS', 'Lumiere Fictive a signé', 'Lumiere Fictive a signé', true],
+      ['Lumiere Fictive SAS', 'Global Tech a signé', 'Lumiere Fictive SAS a signé', false],
+      // What the run wrote may begin as the one it stands for.
+      ['Evergreen Inc', 'Evergreen Co a signé', 'Evergreen Inc a signé', false],
+      ['Evergreen Inc', 'Evergreen a signé', 'Evergreen a signé', true],
+      // A source anonymized before: the run writes no company its own name.
+      ['Evergreen Co', 'Evergreen Co a signé', 'Evergreen Co a signé', true],
+    ])('%s: %s', (name, text, held, left) => {
+      expect(tiedToOne(name).leftIn(COPY, text, held)).toBe(left);
+    });
+  });
+
   it('takes no person account for a company', () => {
     const run = new CompaniesOfTheRun(keyOf);
     run.take('Account', [{ Id: ACCOUNT, Name: 'Marie Dupont', LastName: 'Dupont' }], 'Name');

@@ -5102,10 +5102,10 @@
       "incomplete": "Incomplet : aucune valeur restante trouvée, mais des enregistrements ou des champs n'ont pas été relus, aucune copie n'en a été gardée, le nom d'une personne vers laquelle ils pointent n'a pas pu être lu, ou l'exécution n'a pas indiqué tout ce qu'elle a laissé."
     },
     "totals": "Conservés : {{kept}} · Vérifiés : {{verified}} · Disparus depuis : {{gone}} · Non relus : {{notRead}} · Requêtes : {{requests}} · {{seconds}} s",
-    "peopleNotRead_one": "Non cherché : le nom de {{formatted}} personne de {{object}} vers laquelle pointent les enregistrements {{from}}, qui n'a pas pu être lu ({{code}}).",
-    "peopleNotRead_other": "Non cherchés : les noms de {{formatted}} personnes de {{object}} vers lesquelles pointent les enregistrements {{from}}, qui n'ont pas pu être lus ({{code}}).",
+    "peopleNotRead_one": "Non cherché : le nom de {{formatted}} enregistrement {{object}} vers lequel pointent les enregistrements {{from}}, qui n'a pas pu être lu ({{code}}).",
+    "peopleNotRead_other": "Non cherchés : les noms de {{formatted}} enregistrements {{object}} vers lesquels pointent les enregistrements {{from}}, qui n'ont pas pu être lus ({{code}}).",
     "peopleNotReadThrough": "Non cherchées : les personnes auxquelles les enregistrements {{from}} mènent par {{object}}, qui n'a pas pu être lu ({{code}}).",
-    "peopleNotReadNext": "Un texte peut encore contenir un de ces noms. Donnez à l'utilisateur qui les lit l'accès à ces enregistrements, à leur prénom et à leur nom, puis vérifiez à nouveau.",
+    "peopleNotReadNext": "Un texte peut encore contenir un de ces noms. Donnez à l'utilisateur qui les lit l'accès à ces enregistrements et aux champs qui contiennent leur nom, puis vérifiez à nouveau.",
     "ownersKept": "Les noms des utilisateurs n'ont pas été cherchés : l'exécution a gardé les mêmes propriétaires.",
     "stoppedAtBound": "Arrêtée à sa limite de {{max}} requêtes : en ligne de commande, verify avec un --max-requests plus élevé lit la suite.",
     "fieldLeft_one": "{{object}}.{{field}} : {{formatted}} valeur restante sur {{compared}} comparées",

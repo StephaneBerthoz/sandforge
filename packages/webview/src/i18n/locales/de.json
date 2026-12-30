@@ -5102,10 +5102,10 @@
       "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze oder Felder wurden nicht gelesen, es wurde keine Kopie von ihnen aufbewahrt, der Name einer Person, auf die sie verweisen, konnte nicht gelesen werden, oder der Lauf hat nicht alles angegeben, was er unverändert ließ."
     },
     "totals": "Aufbewahrt: {{kept}} · Geprüft: {{verified}} · Seitdem verschwunden: {{gone}} · Nicht gelesen: {{notRead}} · Anfragen: {{requests}} · {{seconds}} s",
-    "peopleNotRead_one": "Nicht gesucht: der Name von {{formatted}} Person aus {{object}}, auf die Datensätze von {{from}} verweisen. Er konnte nicht gelesen werden ({{code}}).",
-    "peopleNotRead_other": "Nicht gesucht: die Namen von {{formatted}} Personen aus {{object}}, auf die Datensätze von {{from}} verweisen. Sie konnten nicht gelesen werden ({{code}}).",
+    "peopleNotRead_one": "Nicht gesucht: der Name von {{formatted}} Datensatz aus {{object}}, auf den Datensätze von {{from}} verweisen. Er konnte nicht gelesen werden ({{code}}).",
+    "peopleNotRead_other": "Nicht gesucht: die Namen von {{formatted}} Datensätzen aus {{object}}, auf die Datensätze von {{from}} verweisen. Sie konnten nicht gelesen werden ({{code}}).",
     "peopleNotReadThrough": "Nicht gesucht: die Personen, zu denen Datensätze von {{from}} über {{object}} führen. {{object}} konnte nicht gelesen werden ({{code}}).",
-    "peopleNotReadNext": "Ein Text kann noch einen dieser Namen enthalten. Geben Sie dem Benutzer, der sie liest, Zugriff auf diese Datensätze und auf ihren Vor- und Nachnamen, und prüfen Sie dann erneut.",
+    "peopleNotReadNext": "Ein Text kann noch einen dieser Namen enthalten. Geben Sie dem Benutzer, der sie liest, Zugriff auf diese Datensätze und auf die Felder, die ihren Namen enthalten, und prüfen Sie dann erneut.",
     "ownersKept": "Die Namen von Benutzern wurden nicht gesucht: Der Lauf hat dieselben Inhaber beibehalten.",
     "stoppedAtBound": "Bei der Grenze von {{max}} Anfragen angehalten: In der Befehlszeile liest verify mit einem höheren --max-requests weiter.",
     "fieldLeft_one": "{{object}}.{{field}}: {{formatted}} Wert übrig von {{compared}} verglichenen",

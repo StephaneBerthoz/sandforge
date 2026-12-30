@@ -211,9 +211,9 @@ describe('the people a clone’s verification could not look for', () => {
     });
 
     expect(lines).toContain(
-      '  not looked for: the names of 2 people of Contact the Case records point at, which could ' +
+      '  not looked for: the names of 2 Contact records the Case records point at, which could ' +
         'not be read (INVALID_FIELD). A text may still hold one of these names: give the user who ' +
-        'reads them access to these records and to their first and last names, then verify again',
+        'reads them access to these records and to the fields that hold their names, then verify again',
     );
     expect(lines).toContain('  not looked for: the names of users: the run kept the same owners');
     expect(lines.at(-1)).toMatch(/^Incomplete: .* or the name of someone they point at could/);

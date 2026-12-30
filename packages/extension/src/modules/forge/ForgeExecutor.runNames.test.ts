@@ -1842,6 +1842,43 @@ describe('a clone in the mode everything, the people its records point at', () =
       expect(again.verdict).toBe('left');
     });
 
+    it.each([
+      ['Subject', CASE, 'Devis Atlas Partners, atlas relié'],
+      ['Description', CASE, 'Atlas Partners a rappelé'],
+      ['CommentBody', id('00a', 1), 'ATLAS PARTNERS rappelle, pas Acme.'],
+    ])(
+      'finds in %s the company of an account the run did not copy, left there',
+      async (field, sourceId, left) => {
+        const source = aboutACompany();
+        source.Case.rows[0]['Description'] = 'Atlas Partners a rappelé';
+        const without: ExecuteOptions = { owners: 'me' };
+        const ran = await clone('everything', without, { source, leftOut: WITHOUT_ACCOUNTS });
+        expect(await verified(ran, source)).toMatchObject({ verdict: 'clean' });
+
+        const again = await verified(ran, source, { [sourceId]: { [field]: left } });
+        expect(again.verdict).toBe('left');
+        expect(again.objects.flatMap(({ elsewhere }) => elsewhere)).toContainEqual(
+          expect.objectContaining({ fieldApiName: field, as: 'company', records: 1 }),
+        );
+      },
+    );
+
+    it('says an account it could not read the company of, and never that nothing is left', async () => {
+      const source = aboutACompany();
+      const ran = await clone(
+        'everything',
+        { owners: 'me' },
+        { source, leftOut: WITHOUT_ACCOUNTS },
+      );
+      source.Account.rows = source.Account.rows.filter(({ Id }) => Id !== ATLAS);
+
+      const verification = await verified(ran, source);
+      expect(verification.verdict).toBe('incomplete');
+      expect(verification.peopleNotRead).toEqual([
+        { objectApiName: 'Account', code: 'RECORD_NOT_VISIBLE', people: 1, from: ['Case'] },
+      ]);
+    });
+
     it('looks for no owner a run kept by name', async () => {
       const source = pointing();
       const ran = await cloned(source, { owners: 'same' });

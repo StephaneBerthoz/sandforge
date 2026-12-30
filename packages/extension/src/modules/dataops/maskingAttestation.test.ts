@@ -718,7 +718,7 @@ describe('the attestation of a clone', () => {
     expect(attestationOf(said)).toMatchObject({ peopleNotRead, ownersKept: true });
     const markdown = attestationMarkdown(said);
     expect(markdown).toContain(
-      '\nNot looked for: the name of 1 person of Contact the Case records point at, which could ' +
+      '\nNot looked for: the name of 1 Contact record the Case records point at, which could ' +
         'not be read (INVALID_FIELD).\n',
     );
     expect(markdown).toContain(

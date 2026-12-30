@@ -304,6 +304,20 @@ function drawnUnlike(list: readonly string[], drawn: string, ...held: readonly u
   return list[at];
 }
 
+/** The names a persona gives a company. */
+export const MADE_UP_COMPANIES: readonly string[] = [
+  'Acme Corp',
+  'Global Tech',
+  'Sunrise Inc',
+  'Horizon Ltd',
+  'Evergreen Co',
+  'Summit Group',
+  'Atlas Partners',
+  'Apex Solutions',
+  'Nova Industries',
+  'Pinnacle LLC',
+];
+
 /** Registry of deterministic fake personas for cross-object coherence. */
 export class PersonaRegistry {
   private readonly personas = new Map<string, AnonymizedPersona>();
@@ -364,18 +378,7 @@ export class PersonaRegistry {
     'Lake Blvd',
   ];
 
-  private readonly companies = [
-    'Acme Corp',
-    'Global Tech',
-    'Sunrise Inc',
-    'Horizon Ltd',
-    'Evergreen Co',
-    'Summit Group',
-    'Atlas Partners',
-    'Apex Solutions',
-    'Nova Industries',
-    'Pinnacle LLC',
-  ];
+  private readonly companies = MADE_UP_COMPANIES;
 
   /**
    * Get or create a persona for a source record ID.

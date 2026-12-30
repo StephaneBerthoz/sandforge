@@ -997,7 +997,7 @@ describe('what the run anonymized and its verifications, in the copied report', 
 
     expect(lines).toContainEqual(
       expect.stringMatching(
-        /^ {2}- Not looked for: the name of 1 person of Lead the Case records point at, which could not be read \(RECORD_NOT_VISIBLE\)\./,
+        /^ {2}- Not looked for: the name of 1 Lead record the Case records point at, which could not be read \(RECORD_NOT_VISIBLE\)\./,
       ),
     );
   });

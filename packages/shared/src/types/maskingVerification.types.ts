@@ -322,10 +322,10 @@ export interface MaskingVerifiedSlices {
  * People the records of a verification point at — by a lookup, or by a
  * relation such as `CaseContactRole` — whose names could not be read, and so
  * were looked for in no text: a contact the user does not see, a last name
- * hidden from them.
+ * hidden from them. So is an account, for the company it is.
  */
 export interface MaskingPeopleNotRead {
-  /** The object of these people, or the relation that would have named them. */
+  /** The object of these people or companies, or the relation that would have named them. */
   objectApiName: string;
   /** Why, as a code. */
   code: string;

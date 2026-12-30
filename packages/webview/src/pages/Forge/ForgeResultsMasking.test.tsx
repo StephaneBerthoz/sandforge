@@ -206,7 +206,7 @@ describe('ForgeResultsMasking', () => {
     expect(
       screen.getAllByTestId('masking-verify-people-not-read').map((line) => line.textContent),
     ).toEqual([
-      'Not looked for: the names of 1,200 people of Contact that the Case records point at, ' +
+      'Not looked for: the names of 1,200 Contact records that the Case records point at, ' +
         'which could not be read (INVALID_FIELD).',
       'Not looked for: the people the Account records lead to through Contact, which could not ' +
         'be read (INVALID_FIELD).',

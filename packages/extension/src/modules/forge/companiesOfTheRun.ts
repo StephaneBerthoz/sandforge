@@ -1,15 +1,20 @@
 /**
- * The companies a clone in the mode `everything` anonymized, looked for in the
+ * The companies a clone in the mode `everything` anonymized, and those of the
+ * accounts its records point at and it did not copy, looked for in the
  * texts of the copies as the run looked for them (`RunNames`): in those of
  * the records tied to each alone, by its whole name or without its legal
  * form where the rest says the company and nothing else. What the run leaves
  * on purpose — a word of any text, "an orange box" for Orange SA, a link, the
  * text of a record tied to none — is no name left.
  *
+ * What the run wrote for a company it did not copy is on no copy: any name it
+ * makes up may be that one ({@link CompaniesOfTheRun.takeOutside}).
+ *
  * The names and what each record points at come from the source's rows, held
  * for the time of the verification and never said.
  */
 
+import { MADE_UP_COMPANIES } from '../autopilot/SmartAnonymizer.js';
 import { RunNames } from '../dataops/runNames.js';
 import { namesCompany, type KnownValue } from '../dataops/textRedaction.js';
 
@@ -25,6 +30,9 @@ export class CompaniesOfTheRun {
   /** The company each record of the batch read is, by its copy. */
   private own = new Map<string, KnownValue>();
 
+  /** Those of the accounts the run did not copy. */
+  private readonly outside = new Set<KnownValue>();
+
   /** @param keyOf - A record by its id, of either length. */
   constructor(private readonly keyOf: (id: string) => string) {}
 
@@ -34,6 +42,15 @@ export class CompaniesOfTheRun {
       // A person account's `Name` is the person's, which the org composes.
       if (typeof row.Id !== 'string' || (objectApiName === 'Account' && row.LastName)) continue;
       this.names.addCompany(row.Id, row[field], () => null);
+    }
+  }
+
+  /** Take the companies of accounts the run did not copy, no person account among them. */
+  takeOutside(accounts: Iterable<SourceRow>): void {
+    for (const { Id, Name } of accounts) {
+      if (typeof Id !== 'string') continue;
+      this.names.addCompany(Id, Name, () => null);
+      for (const company of this.names.around({ Id }).companies) this.outside.add(company);
     }
   }
 
@@ -75,7 +92,20 @@ export class CompaniesOfTheRun {
         (kept, { masked }) => (masked ? kept.split(masked).join(' ') : kept),
         text,
       );
-      return companies.filter((company) => namesCompany(rest, company, true));
+      // One of those the run makes up may be there for a company it did not copy.
+      const madeUp = companies.some((company) => this.outside.has(company))
+        ? MADE_UP_COMPANIES
+        : [];
+      return companies.filter((company) =>
+        namesCompany(
+          madeUp.reduce(
+            (kept, name) => (name === company.original.trim() ? kept : kept.split(name).join(' ')),
+            rest,
+          ),
+          company,
+          true,
+        ),
+      );
     };
     const named = left();
     if (named.length === 0) return false;
