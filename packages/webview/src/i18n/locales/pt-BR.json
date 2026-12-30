@@ -3788,8 +3788,8 @@
       "untried_other": "{{formatted}} registros que mantêm seu valor não foram testados com todos os outros valores: uma execução para de tentar um valor que a org recusou em 200 registros parecidos. Mascare-os à parte, pelos Ids, e a execução tenta todos.",
       "refusedIds": "Recusados em {{object}}: {{ids}}.",
       "keptIds": "Mantêm um valor em {{object}}: {{ids}}.",
-      "mayBeMasked_one": "{{formatted}} registro de {{object}} pode estar mascarado ou não ({{ids}}): a resposta à atualização dele se perdeu, e ele foi alterado na org antes que ela pudesse ser enviada de novo. Retomar o mascara; uma restauração também devolve os valores dele.",
-      "mayBeMasked_other": "{{formatted}} registros de {{object}} podem estar mascarados ou não ({{ids}}): a resposta à atualização deles se perdeu, e eles foram alterados na org antes que ela pudesse ser enviada de novo. Retomar os mascara; uma restauração também devolve os valores deles.",
+      "mayBeMasked_one": "{{formatted}} registro de {{object}} pode estar mascarado ou não ({{ids}}): a resposta à atualização dele se perdeu, e ele foi alterado na org antes que ela pudesse ser enviada de novo. O que foi digitado então fica sem máscara até que Retomar o mascare; uma restauração também devolve os valores dele.",
+      "mayBeMasked_other": "{{formatted}} registros de {{object}} podem estar mascarados ou não ({{ids}}): a resposta à atualização deles se perdeu, e eles foram alterados na org antes que ela pudesse ser enviada de novo. O que foi digitado então fica sem máscara até que Retomar o mascare; uma restauração também devolve os valores deles.",
       "textsAlone": "Com o texto já censurado e os outros valores como estavam, em {{object}}: {{ids}}.",
       "refusedAgain_one": "A org recusaria de novo {{formatted}} registro de {{object}} pelo mesmo motivo. Mude na org o que o recusa e depois retome, ou mascare-o com uma regra que a org aceite.",
       "refusedAgain_other": "A org recusaria de novo {{formatted}} registros de {{object}} pelo mesmo motivo. Mude na org o que os recusa e depois retome, ou mascare-os com uma regra que a org aceite."

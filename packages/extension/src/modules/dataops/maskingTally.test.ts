@@ -293,8 +293,8 @@ describe('the tally of a masking run', () => {
     });
     const MAY_BE =
       ` 1 may be masked or not (Contact ${C1}): the answer to their update was lost, and they were ` +
-      'changed in the org before it could go again. A resume masks them. Where the run kept the ' +
-      'values first, a restore gives theirs back too.';
+      'changed in the org before it could go again. What was typed then is in clear until a ' +
+      'resume masks it. Where the run kept the values first, a restore gives theirs back too.';
 
     it('never says that it holds its original values', () => {
       expect(ranSentence([unsure], { status: 'partial', resumable: true })).toBe(

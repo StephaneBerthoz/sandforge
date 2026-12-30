@@ -318,8 +318,8 @@ function mayBeMaskedSentence(tallies: readonly MaskingTally[], resumable: boolea
   );
   return (
     ` ${records} may be masked or not (${named.join('; ')}): the answer to their update was ` +
-    'lost, and they were changed in the org before it could go again. ' +
-    (resumable ? 'A resume masks them. ' : 'Look at them in the org. ') +
+    'lost, and they were changed in the org before it could go again. What was typed then is in ' +
+    (resumable ? 'clear until a resume masks it. ' : 'clear: look at them in the org. ') +
     'Where the run kept the values first, a restore gives theirs back too.'
   );
 }

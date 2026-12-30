@@ -94,7 +94,7 @@ describe('maskedValueLines', () => {
 
   it('says which of the refused records may be masked all the same', () => {
     expect(lines(contact({ failed: 1, mayBeMasked: 1, mayBeMaskedIds: ['a'] }))).toEqual([
-      '1 Contact record may be masked or not (a): the answer to its update was lost, and it was changed in the org before it could go again. Resume masks it; a restore gives its values back too.',
+      '1 Contact record may be masked or not (a): the answer to its update was lost, and it was changed in the org before it could go again. What was typed then is in clear until Resume masks it; a restore gives its values back too.',
     ]);
   });
 
