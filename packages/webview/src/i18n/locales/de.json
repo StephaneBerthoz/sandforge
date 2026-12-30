@@ -11627,7 +11627,9 @@
       "forms_one": "{{count}} Datensatz, den das Ziel wegen einiger Felder ablehnte, konnte nicht mit {{fields}} in einer anderen Form, die niemanden erreicht, erneut geschrieben werden: {{why}}",
       "forms_other": "{{count}} Datensätze, die das Ziel wegen einiger Felder ablehnte, konnten nicht mit {{fields}} in einer anderen Form, die niemanden erreicht, erneut geschrieben werden: {{why}}",
       "formsOrWithout_one": "{{count}} Datensatz, den das Ziel wegen einiger Felder ablehnte, konnte nicht mit {{fields}} in einer anderen Form, die niemanden erreicht, oder ohne {{others}} erneut geschrieben werden: {{why}}",
-      "formsOrWithout_other": "{{count}} Datensätze, die das Ziel wegen einiger Felder ablehnte, konnten nicht mit {{fields}} in einer anderen Form, die niemanden erreicht, oder ohne {{others}} erneut geschrieben werden: {{why}}"
+      "formsOrWithout_other": "{{count}} Datensätze, die das Ziel wegen einiger Felder ablehnte, konnten nicht mit {{fields}} in einer anderen Form, die niemanden erreicht, oder ohne {{others}} erneut geschrieben werden: {{why}}",
+      "firstOfList_one": "{{count}} Datensatz, dessen Pflichtwert für {{fields}} die Liste des Ziels ablehnte, konnte nicht mit dem ersten Wert der Liste erneut geschrieben werden: {{why}}",
+      "firstOfList_other": "{{count}} Datensätze, deren Pflichtwert für {{fields}} die Liste des Ziels ablehnte, konnten nicht mit dem ersten Wert der Liste erneut geschrieben werden: {{why}}"
     },
     "load": {
       "setTo": "{{field}} auf „{{quoted}}“ gesetzt",

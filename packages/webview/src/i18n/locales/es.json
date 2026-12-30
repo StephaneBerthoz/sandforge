@@ -11627,7 +11627,9 @@
       "forms_one": "{{count}} registro que el destino rechazó por algunos de sus campos no se pudo escribir de nuevo con {{fields}} en otra forma que no llega a nadie: {{why}}",
       "forms_other": "{{count}} registros que el destino rechazó por algunos de sus campos no se pudieron escribir de nuevo con {{fields}} en otra forma que no llega a nadie: {{why}}",
       "formsOrWithout_one": "{{count}} registro que el destino rechazó por algunos de sus campos no se pudo escribir de nuevo con {{fields}} en otra forma que no llega a nadie, o sin {{others}}: {{why}}",
-      "formsOrWithout_other": "{{count}} registros que el destino rechazó por algunos de sus campos no se pudieron escribir de nuevo con {{fields}} en otra forma que no llega a nadie, o sin {{others}}: {{why}}"
+      "formsOrWithout_other": "{{count}} registros que el destino rechazó por algunos de sus campos no se pudieron escribir de nuevo con {{fields}} en otra forma que no llega a nadie, o sin {{others}}: {{why}}",
+      "firstOfList_one": "{{count}} registro cuyo valor obligatorio de {{fields}} rechazó la lista del destino no se pudo escribir de nuevo con el primer valor de la lista: {{why}}",
+      "firstOfList_other": "{{count}} registros cuyo valor obligatorio de {{fields}} rechazó la lista del destino no se pudieron escribir de nuevo con el primer valor de la lista: {{why}}"
     },
     "load": {
       "setTo": "{{field}} con el valor «{{quoted}}»",

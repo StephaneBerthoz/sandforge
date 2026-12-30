@@ -340,6 +340,10 @@ describe('what a result says of the records it did not send, as the panel is tol
       'again.fields',
     ],
     [
+      '4 record(s) the target requires a value of A__c, B__c for, whose list refused theirs, could not be written again with the first of the list: gone',
+      'again.firstOfList',
+    ],
+    [
       '4 record(s) the target already holds could not be written again without A__c, which it takes only as a record is created: gone',
       'again.held',
     ],

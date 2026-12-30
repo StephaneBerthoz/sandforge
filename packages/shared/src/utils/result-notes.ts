@@ -487,6 +487,11 @@ export const RESULT_WORDS_BEFORE_THE_ORGS: readonly Wording[] = [
       'again without {{fields}}: {{why}}',
   ),
   wording(
+    'runNotes.again.firstOfList',
+    '{{count}} record(s) the target requires a value of {{fields}} for, whose list refused ' +
+      'theirs, could not be written again with the first of the list: {{why}}',
+  ),
+  wording(
     'runNotes.again.fields',
     '{{count}} record(s) the target refused on fields it named could not be written again ' +
       'without {{fields}}: {{why}}',

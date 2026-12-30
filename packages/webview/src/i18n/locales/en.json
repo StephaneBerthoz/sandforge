@@ -11624,10 +11624,12 @@
       "lookup_other": "{{count}} records the target refused for a lookup it does not have could not be written again without {{fields}}: {{why}}",
       "fields_one": "{{count}} record the target refused on fields it named could not be written again without {{fields}}: {{why}}",
       "fields_other": "{{count}} records the target refused on fields it named could not be written again without {{fields}}: {{why}}",
-      "forms_one": "{{count}} record the target refused for some of their fields could not be written again with {{fields}} in another form that reaches no one: {{why}}",
+      "forms_one": "{{count}} record the target refused for some of its fields could not be written again with {{fields}} in another form that reaches no one: {{why}}",
       "forms_other": "{{count}} records the target refused for some of their fields could not be written again with {{fields}} in another form that reaches no one: {{why}}",
-      "formsOrWithout_one": "{{count}} record the target refused for some of their fields could not be written again with {{fields}} in another form that reaches no one, or without {{others}}: {{why}}",
-      "formsOrWithout_other": "{{count}} records the target refused for some of their fields could not be written again with {{fields}} in another form that reaches no one, or without {{others}}: {{why}}"
+      "formsOrWithout_one": "{{count}} record the target refused for some of its fields could not be written again with {{fields}} in another form that reaches no one, or without {{others}}: {{why}}",
+      "formsOrWithout_other": "{{count}} records the target refused for some of their fields could not be written again with {{fields}} in another form that reaches no one, or without {{others}}: {{why}}",
+      "firstOfList_one": "{{count}} record whose value for {{fields}} the target's list refused, and which must hold one there, could not be written again with the first value of the list: {{why}}",
+      "firstOfList_other": "{{count}} records whose value for {{fields}} the target's list refused, and which must hold one there, could not be written again with the first value of the list: {{why}}"
     },
     "load": {
       "setTo": "{{field}} set to “{{quoted}}”",

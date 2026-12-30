@@ -11624,10 +11624,12 @@
       "lookup_other": "{{count}} enregistrements refusés par la cible pour un champ de référence qu'elle n'a pas n'ont pas pu être réécrits sans {{fields}} : {{why}}",
       "fields_one": "{{count}} enregistrement refusé par la cible sur des champs qu'elle a nommés n'a pas pu être réécrit sans {{fields}} : {{why}}",
       "fields_other": "{{count}} enregistrements refusés par la cible sur des champs qu'elle a nommés n'ont pas pu être réécrits sans {{fields}} : {{why}}",
-      "forms_one": "{{count}} enregistrement refusé par la cible pour certains de leurs champs n'a pas pu être réécrit avec {{fields}} sous une autre forme qui ne joint personne : {{why}}",
+      "forms_one": "{{count}} enregistrement refusé par la cible pour certains de ses champs n'a pas pu être réécrit avec {{fields}} sous une autre forme qui ne joint personne : {{why}}",
       "forms_other": "{{count}} enregistrements refusés par la cible pour certains de leurs champs n'ont pas pu être réécrits avec {{fields}} sous une autre forme qui ne joint personne : {{why}}",
-      "formsOrWithout_one": "{{count}} enregistrement refusé par la cible pour certains de leurs champs n'a pas pu être réécrit avec {{fields}} sous une autre forme qui ne joint personne, ou sans {{others}} : {{why}}",
-      "formsOrWithout_other": "{{count}} enregistrements refusés par la cible pour certains de leurs champs n'ont pas pu être réécrits avec {{fields}} sous une autre forme qui ne joint personne, ou sans {{others}} : {{why}}"
+      "formsOrWithout_one": "{{count}} enregistrement refusé par la cible pour certains de ses champs n'a pas pu être réécrit avec {{fields}} sous une autre forme qui ne joint personne, ou sans {{others}} : {{why}}",
+      "formsOrWithout_other": "{{count}} enregistrements refusés par la cible pour certains de leurs champs n'ont pas pu être réécrits avec {{fields}} sous une autre forme qui ne joint personne, ou sans {{others}} : {{why}}",
+      "firstOfList_one": "{{count}} enregistrement dont la liste de la cible a refusé la valeur de {{fields}}, obligatoire, n'a pas pu être réécrit avec la première valeur de la liste : {{why}}",
+      "firstOfList_other": "{{count}} enregistrements dont la liste de la cible a refusé la valeur de {{fields}}, obligatoire, n'ont pas pu être réécrits avec la première valeur de la liste : {{why}}"
     },
     "load": {
       "setTo": "{{field}} mis à « {{quoted}} »",
