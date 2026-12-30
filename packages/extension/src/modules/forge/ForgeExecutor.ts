@@ -311,7 +311,6 @@ import { UNSCOPED_NO_PARENT_REASON } from './ScopedSoqlBuilder.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { idLists } from '../dataops/RecordRemoval.js';
-import { countedOnce } from '../dataops/peoplePointedAt.js';
 import {
   idsTheTargetLacks,
   inactiveOwnersOf,
@@ -413,8 +412,8 @@ import {
   namesStatement,
   type NamesOfTheRun,
   type NamesRead,
-  type PeopleOfTheRecords,
 } from './namesOfTheRun.js';
+import { peopleOfTheRecords, type PeopleOfARun } from './peopleOfTheRecords.js';
 import { TargetWatch } from './targetWatch.js';
 import { ForgeAbortedError, ForgeJournalRefusedError } from './forgeAborted.js';
 import { requestsOfTheRun, smallerCallsReports } from './callsOfTheRun.js';
@@ -3077,8 +3076,7 @@ interface ExecutionState {
    * belong to have gone in.
    */
   readsEverythingFirst: boolean;
-  /** Counts the people of the source's tables, each statement once a run: its gate asks before it does. */
-  peopleCounts?: (soql: string) => Promise<number>;
+  peopleCounts?: PeopleOfARun['peopleCounts'];
   /**
    * Of a clone from records, the objects the target does not have whose
    * turn came: whether the run holds records of them is the scope's to say
@@ -5773,41 +5771,14 @@ export class ForgeExecutor {
         (!config.objectSoqlFilters?.[name] || capOnEachObject(config) !== undefined),
       perRequest: (name, select) =>
         drawn(name) ? idsPerStatement(name, firstColumns(select)) : ROWS_PER_PAGE,
-      people: this.peopleOfTheRecords(state, anonymization, drawn),
+      people: peopleOfTheRecords(state, {
+        anonymization,
+        capped: capOnEachObject(config) !== undefined,
+        few: drawn,
+        countRecords: this.deps.countRecords,
+        hold: (name) => this.holdTheRootsReading(state, name, 1),
+      }),
       stopped: () => this.isAborted,
-    };
-  }
-
-  /** How the people the run's records point at are read: see `PeoplePointedAt`. */
-  private peopleOfTheRecords(
-    state: ExecutionState,
-    anonymization: ForgeRunAnonymization,
-    few: (objectApiName: string) => boolean,
-  ): PeopleOfTheRecords {
-    const { config, sourceOrgId, readsEverythingFirst: first } = state;
-    const { countRecords } = this.deps;
-    // Of a run that reads everything first, the names taken are those of its rows.
-    const inPart =
-      first && (capOnEachObject(config) !== undefined || config.writtenBefore.size > 0);
-    const whole = (name: string): boolean =>
-      state.writtenObjects.has(name) &&
-      !config.isScoped &&
-      !config.objectSoqlFilters?.[name] &&
-      !inPart &&
-      !few(name);
-    return {
-      // Kept by their name, the owners are in the target under it.
-      users: config.owners !== 'same',
-      whole,
-      held: whole,
-      few,
-      ...(countRecords
-        ? { count: (soql) => (state.peopleCounts ??= countedOnce(countRecords, sourceOrgId))(soql) }
-        : {}),
-      // Of a parent fetched as the run writes, nothing is held to the bound of its reads.
-      before: (name) =>
-        state.readRequests === undefined ? this.holdTheRootsReading(state, name, 1) : undefined,
-      as: (name, selected, described) => anonymizedAs(anonymization, name, selected, described, {}),
     };
   }
 
