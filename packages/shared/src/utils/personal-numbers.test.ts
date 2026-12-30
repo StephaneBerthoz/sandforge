@@ -59,6 +59,8 @@ describe('personalNumberOf', () => {
       'Data_Subject_SSN__c',
       'Plan_Holder_Passport__c',
       'Fee_Payer_SSN__c',
+      'Country_Manager_SSN__c',
+      'Class_Teacher_Passport__c',
     ]) {
       expect(kindOf(name), name).toBe('identity');
       expect(countsOrMeasures(name, 'double'), name).toBe(false);
@@ -221,7 +223,9 @@ describe('personalNumberOf', () => {
       Plan_Movil__c App_Movil__c Tipo_Telefono__c Prefijo_Telefono__c Vorwahl_Telefon__c
       Montant_CPF__c Heures_CPF__c Dossiers_CPF__c Droits_CPF__c Nie_Kontaktiert__c Cantidad_DNI__c
       Costo_Pasaporte__c Gebuehr_Reisepass__c Steuersatz__c Steuerklasse__c Codice_Cliente__c
-      Codice_Prodotto__c Codigo_Fiscal_Producto__c`);
+      Codice_Prodotto__c Codigo_Fiscal_Producto__c Tipo_Documento_Identidad__c Pais_Pasaporte__c
+      Pays_Passeport__c Categorie_Permis_Conduire__c Regimen_Seguridad_Social__c
+      Status_Steuernummer__c Soort_Paspoort__c`);
     expect(named.filter((name) => kindOf(name) !== undefined)).toEqual([]);
   });
 
@@ -274,6 +278,37 @@ describe('namesAnIdentityNumber', () => {
       Steuer_Identifikationsnummer__c Sozialversicherungsnummer__c SVNR__c Ausweisnummer__c
       Personalausweis__c Reisepass__c Codice_Fiscale__c Passaporto__c Carta_D_Identita__c BSN__c
       Rijksregisternummer__c Paspoort__c Rijbewijsnummer__c Kojin_Bango__c`;
+    expect(read(names)).toEqual(names.trim().split(/\s+/));
+  });
+
+  it('leaves what is said of a paper or of a scheme: its type, its country, where and when it was issued, its status, its cost', () => {
+    const names = `
+      Tipo_Documento_Identidad__c Tipo_Documento_De_Identidad__c Pais_Pasaporte__c Pays_Passeport__c
+      Lugar_Expedicion_Pasaporte__c Categorie_Permis_Conduire__c Tipo_Licencia_Conducir__c
+      Regimen_Seguridad_Social__c Statut_Passeport__c
+      Pasaporte_Vencimiento__c Fecha_Caducidad_Pasaporte__c Pasaporte_Vigente__c
+      Orgao_Emissor_Carteira_Identidade__c Validade_Passaporte__c Categoria_Carteira_Motorista__c
+      Passeport_Date_Expiration__c Passeport_Delivre_Par__c Permis_Conduire_Categorie__c
+      Reisepass_Gueltig_Bis__c Reisepass_Ausstellungsland__c Fuehrerschein_Klasse__c
+      Steuernummer_Status__c Land_Reisepass__c Paese_Passaporto__c Scadenza_Carta_Identita__c
+      Tipo_Passaporto__c Soort_Identiteitskaart__c Paspoort_Vervaldatum__c
+      Rijbewijs_Categorie__c Passaporto_Rilasciato_Da__c Pasaporte_Country__c
+      Statut_Numero_Secu__c Costo_Pasaporte__c Frais_Passeport__c`;
+    expect(read(names)).toEqual([]);
+    // As Setup draws them from a label with an accent.
+    expect(
+      read(`
+        Pa_s_del_pasaporte__c R_gimen_Seguridad_Social__c Cat_gorie_du_permis_de_conduire__c
+        Expedici_n_Pasaporte__c Validit_du_passeport__c Reisepass_g_ltig_bis__c`),
+    ).toEqual([]);
+  });
+
+  it('reads one that says its number too, whatever it says beside', () => {
+    const names = `
+      Numero_Pasaporte__c Documento_De_Identidad__c Numero_Pasaporte_Vigente__c
+      Tipo_Y_Numero_Documento_Identidad__c Passeport_Numero_Et_Expiration__c
+      Numero_De_Passeport_Et_Pays__c Pasaporte_Espanol__c Pasaporte_Conyuge__c Pasaporte_2__c
+      Nombre_Pasaporte__c Pais_Director_Pasaporte__c`;
     expect(read(names)).toEqual(names.trim().split(/\s+/));
   });
 

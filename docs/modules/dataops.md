@@ -2657,7 +2657,9 @@ one person's records, export them, and erase them.
   `Bank_Account_Number__c`, `Birth_Date__c`, `Given_Name__c`, `Prenom__c`,
   `Nom_de_famille__c`, `Vorname__c`, `Apellido__c`, `Achternaam__c`,
   `Cognome__c`, `Fecha_Nacimiento__c`, `Date_Naissance__c`, `NIR__c`, `DNI__c`,
-  `CPF__c`, `Steuernummer__c` and `Codice_Fiscale__c` are named.
+  `CPF__c`, `Steuernummer__c` and `Codice_Fiscale__c` are named. A text that
+  says the type, the country, the dates or the status of a paper,
+  `Tipo_Documento_Identidad__c`, is not.
   The words alone name no picklist (`Address_Type__c`). In a Sync, a field
   the target marks unique, which a write may match on, is not anonymized for
   its words, nor for a national number, a name or a birthdate in another

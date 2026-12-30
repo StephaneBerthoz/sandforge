@@ -183,6 +183,32 @@ const FRENCH_PAPERS =
   /\b(?:passeport|permis (?:de )?conduire|carte (?:nationale )?(?:d )?identite|(?:numero|num|no|n) (?:de )?secu)\b/;
 
 /**
+ * What is said of a paper or of a national number, and is none itself: its
+ * type, the country or the place it is of, its category, its status, who
+ * issued it, when, and until when, the scheme it comes under. In French and in
+ * the other languages, and in the English beside them. `tat` is what Setup
+ * leaves of "État" in an API name.
+ */
+const OF_THE_PAPER = wordsOf(
+  'type category class status country place city date issue issued issuing issuer expiry expires expired ' +
+    'expiration valid validity scheme authority renewal',
+  'types categorie categories classe statut etat tat pays lieu ville delivrance delivre delivree echeance ' +
+    'valide validite emission emetteur regime systeme autorite prefecture organisme renouvellement',
+  'tipo tipos clase categoria estado situacion pais lugar ciudad fecha expedicion expedido expedida expedidor ' +
+    'emision emitido emisor emisora vencimiento vence caducidad caduca vigencia vigente validez valido valida ' +
+    'regimen sistema autoridad entidad grupo renovacion tasa situacao cidade expedicao emissao emissor ' +
+    'emissora orgao vencimento validade autoridade entidade renovacao taxa',
+  'typ art klasse kategorie land staat ort datum behoerde behorde verlaengerung verlangerung system',
+  'tipologia stato paese luogo citta rilascio rilasciato rilasciata emissione scadenza scade validita ' +
+    'autorita ente rinnovo tassa soort plaats afgifte afgegeven uitgifte vervaldatum verloopdatum verloopt ' +
+    'geldig geldigheid stelsel verlenging',
+  'shurui kuni yukokigen yuukoukigen hakkobi hakkoubi',
+);
+
+/** The same as German writes it in one word: `Reisepass_Ausstellungsland__c`, "gueltig bis", "Ablaufdatum". */
+const OF_THE_PAPER_COMPOUND = /^(?:ausstell|ausgestellt|ablauf|gueltig|gultig)/;
+
+/**
  * National numbers known by their letters: a Spanish DNI and NIE, a Brazilian
  * CPF and CNH, a Mexican CURP, an Argentine CUIL, a Dutch BSN. The same
  * letters say something else elsewhere, "nie" is never in German and the CPF
@@ -317,10 +343,32 @@ function thingsNamed(words: readonly string[]): NamedThing[] {
  * `Plan_Member_SSN__c`, `Users_Phone__c`.
  */
 function countsWhatFollows(before: readonly string[]): boolean {
-  const [first, ...between] = before;
+  const [first] = before;
   if (first === undefined) return false;
   if (COUNTING.has(first) || COUNTED.test(before.join(' '))) return true;
+  return costsWhatFollows(before);
+}
+
+/** Whether they say what it costs: `Costo_Pasaporte__c`, and not `Fee_Payer_SSN__c`. */
+function costsWhatFollows([first = '', ...between]: readonly string[]): boolean {
   return COSTING.has(first) && between.every((word) => JOINING.has(word));
+}
+
+/**
+ * Whether the words around a paper or a national number say something of it
+ * ({@link OF_THE_PAPER}) and nothing of its number: `Pais_Pasaporte__c`,
+ * `Statut_Numero_Secu__c`. One that says its number too holds it,
+ * `Tipo_Y_Numero_Documento_Identidad__c`, and one that says whose it is,
+ * `Country_Manager_Passport__c`.
+ */
+function saysSomethingOfThePaper(words: readonly string[]): boolean {
+  const isSaidOfIt = (word = ''): boolean =>
+    OF_THE_PAPER.has(word) || OF_THE_PAPER_COMPOUND.test(word);
+  const said = words.filter((word) => !JOINING.has(word));
+  return (
+    said.some((word, at) => isSaidOfIt(word) && !PEOPLE_WORDS.has(said[at + 1] ?? '')) &&
+    !said.some((word, at) => NUMBER_WORD.test(word) && !isSaidOfIt(said[at - 1]))
+  );
 }
 
 /** Whether words after it leave it so: each a word for a number, or says which one it is or whose. */
@@ -334,9 +382,11 @@ function mayFollow(words: readonly string[]): boolean {
  * `Orders_New_Mobile__c` counts orders. A word that names a channel too asks
  * for one that says whose it is; the others, for none that is counted.
  */
-function isSomeonesNumber({ certain, acronym, phone, before, after }: NamedThing): boolean {
+function isSomeonesNumber({ kind, certain, acronym, phone, before, after }: NamedThing): boolean {
   if (acronym) return before.every(saysWhoseOrWhich);
-  if (certain || NUMBER_WORD.test(after[0] ?? '')) return true;
+  const isNumbered = NUMBER_WORD.test(after[0] ?? '');
+  if (kind === 'identity' && !isNumbered && saysSomethingOfThePaper(before)) return false;
+  if (certain || isNumbered) return true;
   const nearest = before
     .join(' ')
     .replace(WHICH_IN_WORDS, '')
@@ -369,15 +419,19 @@ function namedBy(
  * by the words a field of numbers is read by in French and in the other
  * languages: `DNI__c`, `Numero_Passeport__c`, `Steuernummer__c`,
  * `Codice_Fiscale__c`. The detector reads the English ones by patterns of its
- * own. A text counts nothing, so the words beside do not change what it holds,
- * but for the letters that say something else ({@link ACRONYMS}).
+ * own. The words beside tell one that says something of a paper from one that
+ * holds its number, `Pais_Pasaporte__c` from `Pasaporte_Conyuge__c`, and the
+ * letters that say something else ({@link ACRONYMS}).
  *
  * @param words - The words of an API name, or of a label, without an accent.
  */
 export function namesAnIdentityNumber(words: readonly string[]): boolean {
   const joined = words.join(' ');
-  if (NATIONAL_NUMBERS.test(joined) || PAPERS.test(joined) || FRENCH_PAPERS.test(joined))
-    return true;
+  const named = NATIONAL_NUMBERS.exec(joined) ?? PAPERS.exec(joined) ?? FRENCH_PAPERS.exec(joined);
+  if (named) {
+    const before = joined.slice(0, named.index).split(' ').filter(Boolean);
+    return !saysSomethingOfThePaper(words) && !costsWhatFollows(before);
+  }
   const at = words.findIndex((word) => ACRONYMS.test(word) || word === 'cni');
   if (at < 0) return false;
   return words.every((word, index) => index === at || saysWhoseOrWhich(word));

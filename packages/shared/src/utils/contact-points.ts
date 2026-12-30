@@ -171,8 +171,8 @@ export function saysAPhone(words: readonly string[], at: number): boolean {
  * Words an API name holds without their accents: Setup draws the name from
  * the label and writes an underscore for a letter it does not take, so
  * "Prénom" gives `Pr_nom__c` and "Móvil" `M_vil__c`. Of the words the names
- * of people, phones and national numbers are read by, those that are cut in
- * two and say nothing else so.
+ * of people, phones and national numbers are read by, and of those that say
+ * something of a paper, those that are cut in two and say nothing else so.
  */
 const CUT_BY_AN_ACCENT: ReadonlyMap<string, string> = new Map([
   ['pr_nom', 'prenom'],
@@ -191,6 +191,23 @@ const CUT_BY_AN_ACCENT: ReadonlyMap<string, string> = new Map([
   ['cumplea_os', 'cumpleanos'],
   ['f_hrerschein', 'fuehrerschein'],
   ['gesch_ftlich', 'geschaeftlich'],
+  ['pa_s', 'pais'],
+  ['r_gimen', 'regimen'],
+  ['r_gime', 'regime'],
+  ['cat_gorie', 'categorie'],
+  ['categor_a', 'categoria'],
+  ['d_livrance', 'delivrance'],
+  ['d_livr', 'delivre'],
+  ['validit', 'validite'],
+  ['expedici_n', 'expedicion'],
+  ['emisi_n', 'emision'],
+  ['situaci_n', 'situacion'],
+  ['emiss_o', 'emissao'],
+  ['expedi_o', 'expedicao'],
+  ['situa_o', 'situacao'],
+  ['g_ltig', 'gueltig'],
+  ['g_ltigkeit', 'gueltigkeit'],
+  ['beh_rde', 'behoerde'],
 ]);
 const CUT_WORD = new RegExp(
   `(?<![a-z0-9])(?:${[...CUT_BY_AN_ACCENT.keys()].join('|')})(?=s?(?:_|\\d|$))`,

@@ -486,6 +486,9 @@ describe('PIIDetector', () => {
       ['Nie_Kontaktiert__c', 'string'],
       ['Steuersatz__c', 'string'],
       ['Codice_Cliente__c', 'string'],
+      ['Tipo_Documento_Identidad__c', 'string'],
+      ['Pais_Pasaporte__c', 'string'],
+      ['Statut_Passeport__c', 'string'],
       ['DNI_Verificado__c', 'boolean'],
       ['CPF__c', 'double'],
       ['Date_Naissance_Verifiee_Le__c', 'date'],
@@ -626,6 +629,10 @@ describe('PIIDetector', () => {
         field('Field_20__c', 'Fecha de nacimiento', 'date'),
         field('Field_21__c', 'Dossier CPF'),
         field('Field_22__c', 'Noch nie kontaktiert'),
+        field('Field_23__c', 'País del pasaporte'),
+        field('Field_24__c', 'Catégorie du permis de conduire'),
+        field('Field_25__c', 'Reisepass gültig bis'),
+        field('Field_26__c', 'Tipo y número de documento de identidad'),
       ]);
 
       expect(result.piiFields.map((f) => [f.fieldApiName, f.pattern])).toEqual([
@@ -644,6 +651,7 @@ describe('PIIDetector', () => {
         ['Field_18__c', 'national_id'],
         ['Field_19__c', 'national_id'],
         ['Field_20__c', 'birthdate'],
+        ['Field_26__c', 'national_id'],
       ]);
     });
   });

@@ -121,6 +121,27 @@ describe('ForgeAnonymizer', () => {
       expect(String(row.Nombre__c)).toMatch(/^fake_[0-9a-f]{8}$/);
     });
 
+    it('copies a text that says the type, the country or the scheme of a paper, and replaces its number', () => {
+      const detector = new PIIDetector();
+      const said =
+        'Tipo_Documento_Identidad__c Tipo_Documento_De_Identidad__c Pais_Pasaporte__c ' +
+        'Pays_Passeport__c Lugar_Expedicion_Pasaporte__c Categorie_Permis_Conduire__c ' +
+        'Tipo_Licencia_Conducir__c Regimen_Seguridad_Social__c Statut_Passeport__c';
+      const numbers = ['Numero_Pasaporte__c', 'Documento_De_Identidad__c'];
+      const fields = [...said.split(' '), ...numbers].map((name) => ({ name, type: 'string' }));
+      const held = Object.fromEntries(fields.map(({ name }) => [name, 'Espagne']));
+      const personal = new Set(personalFieldsByApiName(detector, fields));
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Solicitud__c',
+        records: [held],
+        sourceIds: ['a00000000000001AAA'],
+        fields: fields.filter(({ name }) => personal.has(name)),
+        methods: {},
+      });
+      const replaced = Object.keys(held).filter((name) => row[name] !== held[name]);
+      expect(replaced).toEqual(numbers);
+    });
+
     it('writes a made-up name over the one such a field holds, in the mode standard too', () => {
       const held = { Phone_First_Name__c: 'Ottoline', Home_Phone__c: 'ask reception' };
       const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
