@@ -98,6 +98,8 @@ export interface DescribedField {
   updateable?: boolean;
   /** Offered as a key the target record can be found by. */
   externalId?: boolean;
+  /** The field a record of the object is named by. */
+  nameField?: boolean;
 }
 
 /** Reads one org. */
@@ -271,6 +273,8 @@ export interface HeldChange {
   kind: 'upsert' | 'delete';
   /** What the change would write, the key included. */
   record: Record<string, unknown>;
+  /** What the target calls the record; absent when it did not say. */
+  recordName?: string;
   /** The target record. */
   targetId: string;
   /** What the target holds for the same fields. */
@@ -1083,7 +1087,7 @@ export class RealtimeApplier {
           break;
         }
         case 'manual':
-          held.push({ ...this.held(change, 'upsert', record, row), ...byIdIn(relation) });
+          held.push({ ...this.held(change, 'upsert', record, row, fields), ...byIdIn(relation) });
           report(change, { outcome: 'held' });
           break;
         case 'target_wins':
@@ -1116,7 +1120,10 @@ export class RealtimeApplier {
       if (since && !since.record) {
         if (conflictStrategy === 'manual') {
           const row = { ...w.before, ...since.held };
-          held.push({ ...this.held(w.change, 'upsert', w.record, row), ...byIdIn(w.direct) });
+          held.push({
+            ...this.held(w.change, 'upsert', w.record, row, fields),
+            ...byIdIn(w.direct),
+          });
           report(w.change, { outcome: 'held' });
         } else report(w.change, { outcome: 'kept-target' });
         return;
@@ -1350,7 +1357,7 @@ export class RealtimeApplier {
       const otherwise = (lastModified = row['LastModifiedDate']): void => {
         if (this.deps.conflictStrategy === 'manual') {
           const now = { ...row, LastModifiedDate: lastModified };
-          held.push(this.held(change, 'delete', { [this.plan.keyField]: key }, now));
+          held.push(this.held(change, 'delete', { [this.plan.keyField]: key }, now, fields));
           report(change, { outcome: 'held' });
         } else report(change, { outcome: 'kept-target' });
       };
@@ -1443,8 +1450,10 @@ export class RealtimeApplier {
     kind: 'upsert' | 'delete',
     record: Record<string, unknown>,
     row: Record<string, unknown>,
+    fields: ReadonlyMap<string, DescribedField>,
   ): HeldChange {
     const shown = Object.keys(record).filter((f) => f !== this.plan.keyField);
+    const recordName = row[nameFieldAmong(fields) ?? ''];
     return {
       conflictId: `${this.plan.objectApiName}:${change.recordId}:${change.replayId}`,
       objectApiName: this.plan.objectApiName,
@@ -1454,6 +1463,7 @@ export class RealtimeApplier {
       changeType: change.changeType,
       kind,
       record,
+      ...(typeof recordName === 'string' && recordName !== '' ? { recordName } : {}),
       targetId: String(row['Id']),
       targetValues: Object.fromEntries(shown.map((f) => [f, row[f] ?? null])),
       targetLastModified: editedAt(row),
@@ -1699,7 +1709,7 @@ export class RealtimeApplier {
     return rows;
   }
 
-  /** Target records by key, with their last edit and the fields asked for. */
+  /** Target records by key, with their name, their last edit and the fields asked for. */
   private async readTarget(
     keys: unknown[],
     fields: ReadonlyMap<string, DescribedField>,
@@ -1708,7 +1718,10 @@ export class RealtimeApplier {
     const object = sanitizeSoqlObjectName(this.plan.objectApiName);
     const keyField = assertSoqlIdentifier(this.plan.keyField);
     const numeric = NUMERIC_TYPES.has(fields.get(this.plan.keyField)?.type ?? '');
-    const extra = [...alongside, MODIFIED_BY].filter(
+    const named = nameFieldAmong(fields);
+    const extra = [
+      ...new Set([...alongside, MODIFIED_BY, ...(named === undefined ? [] : [named])]),
+    ].filter(
       (f) => f !== 'Id' && f !== this.plan.keyField && f !== 'LastModifiedDate' && fields.has(f),
     );
     const select = ['Id', ...(keyField === 'Id' ? [] : [keyField]), 'LastModifiedDate', ...extra];
@@ -1863,6 +1876,11 @@ function readAtOf({ toDelete }: DeletionsFound): Map<string, number> {
       unlessEdited ? [[targetId, unlessEdited.readAt] as const] : [],
     ),
   );
+}
+
+/** The field a record is named by, among those of its object; undefined when the describe says none. */
+function nameFieldAmong(fields: ReadonlyMap<string, DescribedField>): string | undefined {
+  return [...fields.values()].find((field) => field.nameField === true)?.name;
 }
 
 /** The fields that say when a record was last edited, and by whom where the object has it. */

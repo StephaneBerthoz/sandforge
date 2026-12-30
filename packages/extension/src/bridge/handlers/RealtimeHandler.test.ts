@@ -45,6 +45,7 @@ const LEAD_FIELDS: DescribedField[] = [
   { name: 'Ext__c', type: 'string', createable: true, updateable: true },
   { name: 'Title', type: 'string', createable: true, updateable: true },
   { name: 'Company', type: 'string', createable: true, updateable: true },
+  { name: 'Name', type: 'string', createable: false, updateable: false, nameField: true },
   { name: 'LastModifiedDate', type: 'datetime', createable: false, updateable: false },
 ];
 
@@ -1292,6 +1293,7 @@ describe('RealtimeHandler', () => {
         {
           Id: '00QTARGET0000001AA',
           Ext__c: 'K1',
+          Name: 'Jane Doe',
           Title: 'Edited',
           LastModifiedDate: '2026-09-23T11:00:00.000+0000',
         },
@@ -1322,7 +1324,8 @@ describe('RealtimeHandler', () => {
       change(10, { Title: 'Owner' }, '2026-09-23T12:00:00.000Z'),
     );
     await vi.advanceTimersByTimeAsync(150);
-    expect(ofType('realtime:conflict')).toHaveLength(1);
+    // The Conflicts list names the record too.
+    expect(ofType('realtime:conflict').map((m) => m.payload.recordName)).toEqual(['Jane Doe']);
     expect(writes.map((write) => write.records)).toEqual([
       [{ Title: 'Owner', Id: '00QTARGET0000001AA' }],
     ]);
@@ -1340,8 +1343,8 @@ describe('RealtimeHandler', () => {
       overtaken: ['Title'],
     });
     expect(ofType('notification').map((m) => String(m.payload.message))).toEqual([
-      'Applied in part: Lead:00QSOURCE0000001AA:9 without Title. A later change of the same ' +
-        'record, already written to the target, carries these fields.',
+      'Applied in part: Lead Jane Doe (00QSOURCE0000001AA) without Title. A later change of the ' +
+        'same record, already written to the target, carries these fields.',
     ]);
   });
 
@@ -1523,7 +1526,7 @@ describe('RealtimeHandler', () => {
       const dropped =
         "Aucune session temps réel n'est en cours : la modification qu'elle retenait a été abandonnée à son arrêt.";
       expect(ofType('notification').map((m) => m.payload.message)).toEqual([
-        `La décision sur Lead:00Q:1 n'a pas été appliquée : ${dropped}`,
+        `La décision sur Lead 00Q n'a pas été appliquée : ${dropped}`,
         `1 décision n'a pas été appliquée : ${dropped}`,
       ]);
 

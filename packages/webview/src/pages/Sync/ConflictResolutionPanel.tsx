@@ -10,6 +10,7 @@ import { ConflictDiffViewer } from './ConflictDiffViewer';
 import { Badge } from '../../components/ui/Badge';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { cn } from '../../theme';
+import { ConflictRecord } from './ConflictRecord';
 import { withColon } from '../../i18n/typography';
 
 /** Conflict type display map keyed by ConflictType. */
@@ -163,7 +164,7 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
           data-testid="conflict-decided"
         >
           <span className="text-xs font-semibold">{conflict.objectApiName}</span>
-          <span className="font-mono text-[10px]">{conflict.recordId}</span>
+          <ConflictRecord conflict={conflict} />
           <Badge variant="success">{t('sync.conflictResolution.resolved')}</Badge>
         </div>
         {conflict.nothingWritten && (
@@ -195,7 +196,7 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
       {/* Header */}
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-xs font-semibold">{conflict.objectApiName}</span>
-        <span className="font-mono text-[10px]">{conflict.recordId}</span>
+        <ConflictRecord conflict={conflict} />
         <Badge variant="warning">{t(conflictTypeI18nMap[conflict.conflictType])}</Badge>
         <span className="text-[10px] text-text-secondary">
           {t('sync.conflictResolution.fieldCount', { count: conflict.conflictFields.length })}

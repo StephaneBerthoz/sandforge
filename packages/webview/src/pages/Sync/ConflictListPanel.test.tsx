@@ -73,7 +73,7 @@ describe('ConflictListPanel', () => {
   });
 
   it('names its columns in the interface language, not in English', async () => {
-    // Record ID, Status and Timestamp were written in English, in every language.
+    // Record, Fields, Status and Timestamp were written in English, in every language.
     useConflictStore.setState({ conflicts: [makeMockConflict(1)] });
     i18n.addResourceBundle('fr', 'translation', fr);
     await act(async () => {
@@ -83,9 +83,15 @@ describe('ConflictListPanel', () => {
       render(<ConflictListPanel />);
       const headers = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '');
       expect(headers).toEqual(
-        expect.arrayContaining(["ID d'enregistrement", 'Type de conflit', 'Statut', 'Horodatage']),
+        expect.arrayContaining([
+          'Enregistrement',
+          'Type de conflit',
+          'Champs',
+          'Statut',
+          'Horodatage',
+        ]),
       );
-      expect(headers.join(' | ')).not.toMatch(/Record ID|Status|Timestamp|Filtrer/);
+      expect(headers.join(' | ')).not.toMatch(/Record |#|Status|Timestamp|Filtrer/);
       expect(screen.getByTestId('data-table').textContent).toContain('Modification / Modification');
     } finally {
       await act(async () => {

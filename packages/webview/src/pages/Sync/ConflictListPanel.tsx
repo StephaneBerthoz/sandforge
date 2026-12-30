@@ -12,6 +12,7 @@ import { Badge } from '../../components/ui/Badge';
 import { usePagination } from '../../hooks/usePagination';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icon';
+import { ConflictRecord } from './ConflictRecord';
 import { formatStoredDate, uiLocale } from '../../utils/formatters';
 
 /** Conflict type display map keyed by ConflictType. */
@@ -70,8 +71,8 @@ export const ConflictListPanel: React.FC = () => {
       {
         key: 'recordId',
         // The headers were written in English, in every language.
-        header: t('sync.conflictResolution.recordId'),
-        render: (row: UIConflict) => <span className="font-mono text-[10px]">{row.recordId}</span>,
+        header: t('sync.conflictResolution.record'),
+        render: (row: UIConflict) => <ConflictRecord conflict={row} />,
       },
       {
         key: 'conflictType',
@@ -82,7 +83,7 @@ export const ConflictListPanel: React.FC = () => {
       },
       {
         key: 'conflictFields',
-        header: t('sync.conflictResolution.fieldCount', { count: 0 }).replace('0', '#'),
+        header: t('sync.conflictResolution.fields'),
         render: (row: UIConflict) => (
           <span>
             {t('sync.conflictResolution.fieldCount', { count: row.conflictFields.length })}

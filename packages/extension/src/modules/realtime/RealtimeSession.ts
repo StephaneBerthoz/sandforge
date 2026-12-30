@@ -424,6 +424,17 @@ export class RealtimeSession {
       .filter((change) => !this.deciding.has(change.conflictId));
   }
 
+  /** What each held change is called, by its id: the record's name, one being decided included. */
+  heldNames(): Map<string, string> {
+    return new Map(
+      [...this.held.values()].flatMap(({ change }) =>
+        change.recordName === undefined
+          ? []
+          : [[change.conflictId, change.recordName] as [string, string]],
+      ),
+    );
+  }
+
   /** The records a change is held for, one being decided included: its decision may fail. */
   private heldRecords(): Set<string> {
     return new Set([...this.held.values()].map(({ change }) => recordOf(change)));

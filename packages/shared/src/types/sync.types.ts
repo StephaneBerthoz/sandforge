@@ -2575,6 +2575,8 @@ export interface UIConflict {
   objectApiName: ApiName;
   /** Salesforce record ID */
   recordId: string;
+  /** What the target calls the record; absent when it did not say. */
+  recordName?: string;
   /** Type of conflict */
   conflictType: ConflictType;
   /** Values from the source org */

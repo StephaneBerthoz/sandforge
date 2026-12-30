@@ -363,6 +363,8 @@ export interface RealTimeHeldChange {
   replayId: number;
   objectApiName: string;
   recordIds: string[];
+  /** What the target calls the record; absent when it did not say. */
+  recordName?: string;
   changeType: string;
   sourceValues: Record<string, unknown>;
   targetValues: Record<string, unknown>;

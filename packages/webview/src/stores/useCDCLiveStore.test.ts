@@ -877,6 +877,7 @@ describe('useCDCLiveStore', () => {
       objectApiName: 'Account',
       recordIds: ['001000000000001'],
       changeType: 'UPDATE',
+      recordName: 'Edited',
       sourceValues: { Name: `New ${replayId}` },
       targetValues: { Name: 'Edited' },
       replayId,
@@ -900,6 +901,7 @@ describe('useCDCLiveStore', () => {
       'Account:001000000000001:41',
     ]);
     expect(conflicts[1]).toMatchObject({
+      recordName: 'Edited',
       conflictType: 'edit/edit',
       conflictFields: ['Name'],
       resolved: false,

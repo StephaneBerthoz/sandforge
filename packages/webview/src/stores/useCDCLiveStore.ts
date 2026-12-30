@@ -491,6 +491,7 @@ function conflictOf(held: Partial<RealTimeHeldChange>): UIConflict {
     id: `${objectApiName}:${recordId}:${held.replayId ?? Date.now()}`,
     objectApiName,
     recordId,
+    ...(held.recordName === undefined ? {} : { recordName: held.recordName }),
     conflictType: CONFLICT_TYPES[held.changeType ?? 'UPDATE'] ?? 'edit/edit',
     sourceValues,
     targetValues,

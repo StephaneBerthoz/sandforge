@@ -341,6 +341,7 @@ function heldAsShown(change: HeldChange): RealTimeHeldChange {
     replayId: change.replayId,
     objectApiName: change.objectApiName,
     recordIds: [change.recordId],
+    ...(change.recordName === undefined ? {} : { recordName: change.recordName }),
     changeType: change.changeType,
     sourceValues: Object.fromEntries(
       Object.entries(change.record).filter(([field]) => field in change.targetValues),
@@ -348,6 +349,19 @@ function heldAsShown(change: HeldChange): RealTimeHeldChange {
     targetValues: change.targetValues,
     targetLastModified: change.targetLastModified,
   };
+}
+
+/**
+ * A change held for a decision, as a sentence names it: its object, what the
+ * target calls the record, and its Id beside. The id the page knows the
+ * change by also holds its replay id, which nobody reads.
+ */
+function changeNamed(conflictId: string, names: ReadonlyMap<string, string> | undefined): string {
+  const [objectApiName = '', recordId = ''] = conflictId.split(':');
+  const name = names?.get(conflictId);
+  return name === undefined
+    ? `${objectApiName} ${recordId}`.trim()
+    : `${objectApiName} ${name} (${recordId})`;
 }
 
 /** The session of the window, with what cancels it and what reports its end. */
@@ -1172,6 +1186,7 @@ export class RealtimeHandler implements DomainHandler {
     // Handed over together, each written in its turn: a page opened again
     // before the last is not offered those still waiting for theirs.
     const session = this.current?.session;
+    const names = session?.heldNames();
     const decisions = parsed.conflictIds.map((conflictId) => ({
       conflictId,
       result: session?.resolveConflict(conflictId, parsed.resolution),
@@ -1206,7 +1221,7 @@ export class RealtimeHandler implements DomainHandler {
         }),
       );
     }
-    this.sayDecidedInPart(inPart);
+    this.sayDecidedInPart(inPart, names);
   }
 
   private async handleResolve(msg: InboundRequest): Promise<void> {
@@ -1217,6 +1232,8 @@ export class RealtimeHandler implements DomainHandler {
       this.deps,
     );
     if (!parsed) return;
+    // Read first: a change decided is held no more, and its name goes with it.
+    const names = this.current?.session.heldNames();
     const result: Resolution = this.current
       ? await this.current.session.resolveConflict(
           parsed.conflictId,
@@ -1242,12 +1259,15 @@ export class RealtimeHandler implements DomainHandler {
         'warning',
         this.say(SESSION_TEXTS.title),
         this.say(SESSION_TEXTS.decisionNotApplied, {
-          change: parsed.conflictId,
+          change: changeNamed(parsed.conflictId, names),
           reason: result.error ?? this.say(SESSION_TEXTS.refused),
         }),
       );
     } else if (result.overtaken) {
-      this.sayDecidedInPart([{ conflictId: parsed.conflictId, overtaken: result.overtaken }]);
+      this.sayDecidedInPart(
+        [{ conflictId: parsed.conflictId, overtaken: result.overtaken }],
+        names,
+      );
     }
     this.post(
       buildResponse(this.deps, msg, 'realtime:conflict-resolved', {
@@ -1264,13 +1284,14 @@ export class RealtimeHandler implements DomainHandler {
   /** Name the fields decisions went without: the Conflicts list shows each as taken whole. */
   private sayDecidedInPart(
     inPart: ReadonlyArray<{ conflictId: string; overtaken: readonly string[] }>,
+    names: ReadonlyMap<string, string> | undefined,
   ): void {
     if (inPart.length === 0) return;
     const named = inPart
       .slice(0, DECISIONS_NAMED_MAX)
       .map(({ conflictId, overtaken }) =>
         this.say(SESSION_TEXTS.changeWithout, {
-          change: conflictId,
+          change: changeNamed(conflictId, names),
           fields: overtaken.join(', '),
         }),
       )

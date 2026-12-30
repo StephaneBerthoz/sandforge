@@ -1025,6 +1025,22 @@ describe('RealtimeApplier — a target edited after the change', () => {
     ]);
   });
 
+  it.each([
+    ['is named in', { ...editedTwin, Name: 'Jane Doe' }, 'Jane Doe'],
+    ['does not name', editedTwin, undefined],
+  ])('holds a change of a record the target %s with that name', async (_, twin, name) => {
+    const target = new MemoryOrg([twin]);
+    target.describe = async () => ({ fields: [...LEAD_FIELDS, { name: 'Name', nameField: true }] });
+
+    const { held } = await applier(new MemoryOrg([sourceLead]), target, recordingWrite().write, {
+      strategy: 'manual',
+    }).apply([event({ replayId: 77 })]);
+
+    expect(held.map((change) => change.recordName)).toEqual([name]);
+    // The name is not among the values the change would write over.
+    expect(held[0]?.targetValues).toEqual({ Title: 'Old' });
+  });
+
   it('finds the target record whose key differs only in case, as the org does', async () => {
     // The org compares a text external id without regard to case: the upsert
     // would land on this record, so the collision check has to see it too.
