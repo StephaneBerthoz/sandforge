@@ -23,8 +23,7 @@ import { copiesErased } from './erasedCopies.js';
 import { erasingAnotherWay } from './erasureRefused.js';
 import { takesOf, type RuleOnItsField } from './fieldTakes.js';
 import { copyFlagRead, followsItsEvent } from './invitedCopies.js';
-import { deleteMeets } from '../../core/removal/refusingCascades.js';
-import { deletePlanSaid, planDelete } from './deleteBlockers.js';
+import { deletePlanSaid, mayHoldBack, planDelete } from './deleteBlockers.js';
 import { EMAIL_NEVER_CHANGED, keepsItsFields, masksDraftsAlone } from './neverChanged.js';
 import type { OrgSession, WriteCounts } from './RecordRemoval.js';
 import {
@@ -177,12 +176,7 @@ function blockersFirst(targets: readonly DescribedTarget[]): DescribedTarget[] {
     if (reached.has(one)) return;
     reached.add(one);
     for (const other of targets) {
-      const holds = (one.object.childRelationships ?? []).some(
-        (r) =>
-          r.childSObject === other.object.name &&
-          deleteMeets(r, one.object.name).refusal !== undefined,
-      );
-      if (holds) place(other);
+      if (mayHoldBack(one.object, other.object.name)) place(other);
     }
     ordered.push(one);
   };

@@ -84,6 +84,14 @@ function blockingLookups(
   return found;
 }
 
+/**
+ * Whether records of `child` may keep one of `object`'s from being deleted, as
+ * a review says of them ({@link readHolders}): they are deleted before it.
+ */
+export function mayHoldBack(object: DescribedObject, child: string): boolean {
+  return blockingLookups(object, new Map([[child, child]])).some((each) => each.child === child);
+}
+
 /** What one record's path names: `Contact.AccountId` of a relation, or a lookup of its own. */
 function namedBy(row: unknown, path: string): string | undefined {
   let value: unknown = row;

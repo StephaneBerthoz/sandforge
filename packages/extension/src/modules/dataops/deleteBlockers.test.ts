@@ -313,6 +313,41 @@ describe('an erasure that deletes', () => {
     expect(org.all('Account')).toEqual([]);
   });
 
+  it('deletes the relation of an account’s contact to another account before the account it keeps there, once the review’s way out is taken', async () => {
+    const relation = { Id: idOf('07k', 2), AccountId: HARBOUR, ContactId: JANE, IsDirect: false };
+    const org = orgWith({
+      Account: [{ Id: SUNRISE }, { Id: HARBOUR }],
+      Contact: [{ Id: JANE, AccountId: SUNRISE }],
+      AccountContactRelation: [
+        { Id: idOf('07k', 1), AccountId: SUNRISE, ContactId: JANE, IsDirect: true },
+        relation,
+      ],
+    });
+
+    const alone = await erase(org, [account]);
+    expect(alone.plans[0]).toMatchObject({ heldBack: 1 });
+    expect(alone.done[0].counts.errors[0].message).toContain('related to other accounts');
+
+    // The account stayed in front: the same review came back, with the same way out.
+    const [blocker] = alone.plans[0].blocking ?? [];
+    expect(blocker.ids).toEqual([relation.Id]);
+    const both = await erase(org, [
+      account,
+      { objectApiName: blocker.objectApiName, ids: blocker.ids ?? [] },
+    ]);
+    expect(both.plans.map(({ objectApiName }) => objectApiName)).toEqual([
+      'AccountContactRelation',
+      'Account',
+    ]);
+    expect(both.plans[1]).not.toHaveProperty('blocking');
+    expect(both.plans[1]).not.toHaveProperty('heldBack');
+    expect(both.done.map(({ counts }) => [counts.done, counts.failed])).toEqual([
+      [1, 0],
+      [1, 0],
+    ]);
+    expect(org.all('Account').map(({ Id }) => Id)).toEqual([HARBOUR]);
+  });
+
   it('counts as deleted a contact found with its account, which took it along', async () => {
     const org = orgWith({
       Account: [{ Id: SUNRISE }],
