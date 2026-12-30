@@ -1451,8 +1451,9 @@ export interface WholeOrgSample {
    * and whether by this run or by a dry run it takes up — the panel's last
    * Simulate, or the command line's `--fit-plan`. `drawnAgain` says why a run
    * drew its own when a plan was at hand: the simulation's was more than a
-   * day old, set up otherwise, or taken up by a run that wrote with it
-   * already (`planTaken`), or the plan of the run it retries was gone
+   * day old, set up otherwise, held records of an object the run no longer
+   * reaches (`objectsNotReached`), or was taken up by a run that wrote with
+   * it already (`planTaken`), or the plan of the run it retries was gone
    * (`planGone`). `ofTheRunRetried` says a retry took up the plan of the run
    * it retries, which that run drew or took up in its turn. `takenUp` says a
    * run before this one — the one it retries, or the part of it a stop cut
@@ -1472,10 +1473,16 @@ export interface WholeOrgSample {
 /**
  * Why a run of a sample drew its own plan when one was at hand: the
  * simulation's was a day old or more (`tooOld`), drawn for another setup
- * (`setUpOtherwise`), or taken up by a run that wrote with it already
+ * (`setUpOtherwise`), holds records of an object the run no longer reaches
+ * (`objectsNotReached`), or taken up by a run that wrote with it already
  * (`planTaken`); or the plan of the run it retries was gone (`planGone`).
  */
-export type WholeOrgSampleDrawnAgain = 'tooOld' | 'setUpOtherwise' | 'planTaken' | 'planGone';
+export type WholeOrgSampleDrawnAgain =
+  | 'tooOld'
+  | 'setUpOtherwise'
+  | 'objectsNotReached'
+  | 'planTaken'
+  | 'planGone';
 
 /** What a run of a sample wrote of one object, beside what its plan kept. */
 export interface WholeOrgSampleWritten extends WholeOrgSampleObject {

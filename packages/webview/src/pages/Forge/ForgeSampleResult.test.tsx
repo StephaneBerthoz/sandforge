@@ -45,6 +45,13 @@ describe('ForgeSampleResult', () => {
     );
   });
 
+  it('says why a run drew its own plan: the simulation’s holds an object out of its reach', () => {
+    renderResult({ drawnBy: 'run', drawnAgain: 'objectsNotReached' });
+    expect(screen.getByTestId('forge-sample-result-why').textContent).toBe(
+      'Drawn by this run. The plan of the simulation holds records of an object this run no longer reaches: the run drew its own.',
+    );
+  });
+
   it('says a retry took up the plan of the run it retried, or drew its own once it was gone', () => {
     renderResult({ drawnBy: 'run', ofTheRunRetried: true });
     expect(screen.getByTestId('forge-sample-result-why').textContent).toBe(

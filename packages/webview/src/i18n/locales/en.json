@@ -8737,6 +8737,7 @@
       "drawnAgain": {
         "tooOld": "The plan of the simulation was more than a day old: the run drew its own.",
         "setUpOtherwise": "The plan of the simulation was drawn for another setup: the run drew its own.",
+        "objectsNotReached": "The plan of the simulation holds records of an object this run no longer reaches: the run drew its own.",
         "planTaken": "The plan of the simulation was taken up by an earlier run: the run drew its own.",
         "planGone": "The plan of the run this one retried was gone: the run drew its own with the same options."
       },

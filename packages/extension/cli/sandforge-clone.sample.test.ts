@@ -49,6 +49,7 @@ import { forgeRunFingerprint } from '../src/modules/forge/runFingerprint.js';
 import { ForgeRunGateError, sampleGateErrorOf } from '../src/modules/forge/ForgeRunGate.js';
 import { SampleRefusedError } from '../src/modules/forge/sample/sampleDrawing.js';
 import { SampleSourceOrg } from '../src/test/sampleSourceOrg.js';
+import type { ObjectSince } from './clone/graphTakenUp.js';
 import { SamplePlan } from '../src/modules/forge/sample/samplePlanStore.js';
 import { AuditTrailStore } from '../src/modules/audit/auditTrail.js';
 import { fileConfigStore } from './fileConfigStore.js';
@@ -277,7 +278,10 @@ function sourceConn(
   const conn = {
     version: '62.0',
     sobject: (name: string) => ({ describe: async () => describes[name] }),
-    describeGlobal: async () => ({ sobjects: globalOf() }),
+    // An object it no longer describes is one it no longer lists.
+    describeGlobal: async () => ({
+      sobjects: globalOf().filter(({ name }) => name === 'User' || name in describes),
+    }),
     identity: async () => ({ user_id: RUN_USER }),
     query: (soql: string, options?: { scanAll?: boolean }) =>
       answer(soql, options?.scanAll === true),
@@ -1579,6 +1583,69 @@ describe('sandforge-clone --depth all --fit share, run whole', () => {
     expect(orgs.target.creates).toEqual([]);
     // Still there, for the run of its own setup.
     expect(existsSync(dry.plan.path)).toBe(true);
+  });
+
+  /** What a dry run draws of `then`, and what a run given its plan does with the source as it is `now`. */
+  async function replayedSince(then: SampleSourceOrg, now: SampleSourceOrg, describes = DESCRIBES) {
+    withFakeOrgs({ source: then, target: { limits: DEVELOPER_EDITION } });
+    const sample = ['--fit', 'share', '--max-total', '60'];
+    expect(await run(argv(...sample, '--dry-run', '--json'))).toBeUndefined();
+    const { plan } = (JSON.parse(stdout.join('')) as DryRunJson).wholeOrg.sample;
+    const planned = await namesOfThePlan(plan.path);
+    stdout = [];
+    stderr = [];
+    const orgs = withFakeOrgs({
+      source: now,
+      sourceDescribes: describes,
+      target: { limits: DEVELOPER_EDITION },
+    });
+    const code = await run(argv(...sample, '--fit-plan', plan.path, '--yes', '--json'));
+    const answer = JSON.parse(stdout.join('')) as RunJson &
+      RefusedJson & { sourceSince?: ObjectSince[] };
+    return { plan, planned, code, answer, sent: sorted(sentIds(orgs.target.creates)) };
+  }
+
+  it('writes the plan of its dry run after a table was emptied in the source, and says which', async () => {
+    const { plan, planned, code, answer, sent } = await replayedSince(sourceOf(), sourceOf(150, 0));
+
+    expect(code).toBeUndefined();
+    expect(planned['Ticket__c'].length).toBeGreaterThan(0);
+    const left = { ...planned };
+    delete left['Ticket__c'];
+    expect(sent).toEqual(sorted(left));
+    expect(answer.sample.plan.sha256).toBe(plan.sha256);
+    expect(answer.sourceSince).toEqual([
+      { objectApiName: 'Ticket__c', change: 'emptied', recordsThen: 50, recordsNow: 0, read: true },
+    ]);
+    expect(stderr.join('')).toContain(
+      `what changed in SRC since the plan was drawn, by object, with their records:\n` +
+        '  hold no record now, and held some; there is nothing left to read of them: Ticket__c (50)',
+    );
+  });
+
+  it('writes the plan of its dry run and no more after a table was filled in the source, and says which', async () => {
+    const { planned, code, answer, sent } = await replayedSince(sourceOf(150, 0), sourceOf(150, 5));
+
+    expect(code).toBeUndefined();
+    expect(planned).not.toHaveProperty('Ticket__c');
+    expect(sent).toEqual(sorted(planned));
+    expect(answer.sourceSince).toEqual([
+      { objectApiName: 'Ticket__c', change: 'filled', recordsThen: 0, recordsNow: 5, read: false },
+    ]);
+    expect(stderr.join('')).toContain('the plan of the sample has none of them');
+  });
+
+  it('is refused SAMPLE_PLAN_MISMATCH, nothing written, for a plan of an object the source no longer lists, by its name', async () => {
+    const listed = { ...DESCRIBES };
+    delete listed.Ticket__c;
+    const { plan, code, answer, sent } = await replayedSince(sourceOf(), sourceOf(), listed);
+
+    expect(code).toBe(2);
+    expect(answer.refused.code).toBe('SAMPLE_PLAN_MISMATCH');
+    expect(answer.refused.message).toMatch(/holds \d+ record\(s\) of Ticket__c, which this run/);
+    expect(answer.refused.message).not.toContain('other flags');
+    expect(sent).toEqual({});
+    expect(existsSync(plan.path)).toBe(true);
   });
 
   it('writes with --fit-plan, from another alias of the source, the records of the plan its dry run drew', async () => {

@@ -356,6 +356,7 @@
   "Drawn by the run this one retries; the run takes up its plan.": "Gezogen vom Lauf, den dieser wiederholt; der Lauf übernimmt dessen Plan.",
   "The plan of the simulation was more than a day old: the run drew its own.": "Der Plan der Simulation war älter als einen Tag: der Lauf hat seinen eigenen gezogen.",
   "The plan of the simulation was drawn for another setup: the run drew its own.": "Der Plan der Simulation wurde für eine andere Einstellung gezogen: der Lauf hat seinen eigenen gezogen.",
+  "The plan of the simulation holds records of an object this run no longer reaches: the run drew its own.": "Der Plan der Simulation enthält Datensätze eines Objekts, das dieser Lauf nicht mehr erreicht: der Lauf hat seinen eigenen gezogen.",
   "The plan of the run this one retries was gone: the run drew its own with the same options.": "Der Plan des Laufs, den dieser wiederholt, war nicht mehr vorhanden: der Lauf hat seinen eigenen mit denselben Optionen gezogen.",
   "The plan of the simulation was taken up by an earlier run: the run drew its own.": "Der Plan der Simulation wurde von einem früheren Lauf übernommen: der Lauf hat seinen eigenen gezogen.",
   "An optional lookup to a record outside the sample is written empty.": "Ein optionales Nachschlagefeld, das auf einen Datensatz außerhalb der Stichprobe verweist, wird leer geschrieben.",

@@ -687,6 +687,50 @@ describe('forge:execute of a sample of the whole org', () => {
       });
     });
 
+    it('takes the simulation’s plan up when a table was emptied since, and counts its records gone', async () => {
+      await simulate();
+      const simulated = lastAnswer().wholeOrgDryRun?.sample;
+      const contacts = simulated?.objects.find((o) => o.objectApiName === 'Contact');
+      const graph = wholeOrgGraph();
+      source.rows.set('Contact', []);
+
+      await execute({
+        graph: {
+          ...graph,
+          nodes: graph.nodes.filter((n) => n.objectApiName !== 'Contact'),
+          edges: graph.edges.filter((e) => e.targetObject !== 'Contact'),
+          leftOut: [{ objectApiName: 'Contact', reason: 'empty' }],
+        },
+      });
+
+      expect(writeQuestions()[0].wholeOrg?.sample).toMatchObject({ drawnBy: 'dryRun' });
+      const { result } = lastAnswer();
+      expect(result.sample?.sha256).toBe(simulated?.plan.sha256);
+      expect(contacts?.kept).toBeGreaterThan(0);
+      expect(result.sample?.objects.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+        written: 0,
+        goneSinceTheSample: contacts?.kept,
+      });
+    });
+
+    it('draws its own when the simulation’s plan holds an object the run no longer reaches, and says why', async () => {
+      await simulate();
+      const graph = wholeOrgGraph();
+
+      await execute({
+        graph: {
+          ...graph,
+          nodes: graph.nodes.filter((n) => n.objectApiName !== 'Contact'),
+          edges: graph.edges.filter((e) => e.targetObject !== 'Contact'),
+        },
+      });
+
+      expect(writeQuestions()[0].wholeOrg?.sample).toMatchObject({
+        drawnBy: 'run',
+        drawnAgain: 'objectsNotReached',
+      });
+    });
+
     it('draws its own once a run took the simulation’s plan up, and says why', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date('2026-11-14T08:00:00.000Z'));

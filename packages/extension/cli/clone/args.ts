@@ -664,10 +664,13 @@ Copy a sample of the whole org that fits the target, with --depth all:
                                                                 (default: 1)
   --fit-plan <folder>    write the records of the plan a dry run drew, as its
                          line sample plan: printed it, within a day: refused
-                         when drawn of another org or with other flags, or
-                         changed since (SAMPLE_PLAN_MISMATCH), or not there
-                         (SAMPLE_PLAN_GONE), exit 2. The run moves it beside
-                         its journal; one that writes nothing puts it back.
+                         when drawn of another org or with other flags,
+                         changed since, or of an object the run can no longer
+                         copy (SAMPLE_PLAN_MISMATCH), or not there
+                         (SAMPLE_PLAN_GONE), exit 2. A table emptied or
+                         filled since is said, sourceSince with --json, and
+                         refuses nothing. The run moves it beside its
+                         journal; one that writes nothing puts it back.
                          Not with --resume, which writes the plan its journal
                          names: gone, SAMPLE_PLAN_GONE, exit 2.
                          Refused, exit 1: a target that would not say its

@@ -110,6 +110,7 @@ import * as chosenMasking from './clone/anonymizationChoices.js';
 import { cloneClassificationRefusal } from './clone/classificationRefusal.js';
 import * as fieldsTakenUp from './clone/fieldsTakenUp.js';
 import { graphOfTheRunTakenUp, sinceJson, sinceLines } from './clone/graphTakenUp.js';
+import { planReplayed } from './clone/planReplayed.js';
 import { rootsChosenWords, windowWords } from './clone/rootsChosenWords.js';
 import { configOtherwise, optionsBegun, optionsOtherwise } from './clone/optionsBegun.js';
 import { fileNamed, noRunToTakeUpWords, noSetupWords } from './clone/resumeUnread.js';
@@ -240,9 +241,7 @@ import type {
   TargetObjectInfo,
 } from '../src/modules/forge/ForgeExecutor.js';
 import {
-  SAMPLE_PLAN_MAX_AGE_MS,
   SamplePlan,
-  SamplePlanError,
   adoptSamplePlan,
   dryRunPlanDirOf,
   lastDryRunPlan,
@@ -250,6 +249,7 @@ import {
   runPlanDirOf,
   sweepSamplePlans,
 } from '../src/modules/forge/sample/samplePlanStore.js';
+import { planFingerprintsOf } from '../src/modules/forge/sample/planSetup.js';
 import type { SampleBudgetTerms } from '../src/modules/forge/sample/sampleDrawing.js';
 import { automationRoomOf, type RoomPerRecord } from '../src/modules/forge/fitBudget.js';
 import {
@@ -6124,37 +6124,26 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // the target typed for it by a dry run too: a dry run's plan is taken up
   // only by the run of the same setup, into the same org.
   const storagePath = journalDirOf();
-  let drawFingerprint = '';
+  /** What became of the source since the run taken up began, or its plan was drawn. */
+  let sourceSince = takenUp.since;
+  /** What a plan of this setup is kept under (`planFingerprintsOf`), its own first. */
+  let drawFingerprints: readonly [string, string] = ['', ''];
   /** The plan of a dry run the line replays (`--fit-plan`), opened and held to its setup. */
   let replayed: SamplePlan | undefined;
   if (args.sample) {
     const sampleTarget = typedTarget?.id ?? (await typeOrg(conns.get(args.target)!)).id;
     const sampleSetup = { ...(sourceSalesforceId ? { sourceOrgId: sourceSalesforceId } : {}) };
-    drawFingerprint = forgeRunFingerprint(graph, cliRunSetup(args, sampleTarget, sampleSetup));
+    const setupOf = (source: string): Record<string, unknown> =>
+      cliRunSetup({ ...args, source }, sampleTarget, sampleSetup);
+    drawFingerprints = planFingerprintsOf(graph, setupOf(args.source));
     const planDir = args.sample.options.plan;
     if (planDir !== undefined) {
-      try {
-        replayed = await SamplePlan.open(planDir, {
-          sourceOrgId: args.source,
-          sourceOrganizationId: sourceSalesforceId,
-          // Drawn under another alias of the source, its setup names that one.
-          fingerprint: (source) =>
-            forgeRunFingerprint(graph, cliRunSetup({ ...args, source }, sampleTarget, sampleSetup)),
-        });
-        if (replayed.ageMs(new Date()) >= SAMPLE_PLAN_MAX_AGE_MS) {
-          throw new SamplePlanError('gone', 'The plan of this sample is a day old or more.');
-        }
-      } catch (err: unknown) {
-        const stop = sampleGateErrorOf(err, 'replay');
-        if (!stop) throw err;
-        refuseBeforeRead({
-          code: stop.code,
-          message: stop.message.replace(
-            / Nothing was written\.$/,
-            ` Given: ${planDir}. Nothing was written.`,
-          ),
-        });
-      }
+      const run = { source: args.source, sourceOrganizationId: sourceSalesforceId, graph, setupOf };
+      const given = await planReplayed(planDir, run);
+      if ('refused' in given) return refuseBeforeRead(given.refused);
+      replayed = given.plan;
+      sourceSince = given.since;
+      for (const line of sinceLines(sourceSince, args.source, 'the plan was drawn')) say(line);
     }
   }
 
@@ -7802,7 +7791,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // past the bound, and what --resume takes the run up from.
     ...(keptJournal() !== undefined ? { journal: keptJournal() } : {}),
     ...(journalPart() !== undefined ? { part: journalPart() } : {}),
-    ...sinceJson(takenUp.since),
+    ...sinceJson(sourceSince),
     // Of a clone of the whole org, the Bulk API jobs the org was still writing
     // as the mute was given back: their records may have gone in unmuted.
     ...(bulkJobsPastMute.length > 0 ? { bulkJobsPastMute } : {}),
@@ -8080,7 +8069,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       say(sampleReadsLine(graph, sample.options, args.source));
       const earlier = args.dryRun
         ? undefined
-        : await lastDryRunPlan(storagePath, drawFingerprint, new Date()).catch(() => undefined);
+        : await lastDryRunPlan(storagePath, drawFingerprints, new Date()).catch(() => undefined);
       if (earlier instanceof SamplePlan) {
         say(
           `  a dry run drew a plan of this setup at ${earlier.manifest.drawnAt}: this run draws ` +
@@ -8128,9 +8117,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       },
       keepAt:
         args.dryRun || journalId === undefined
-          ? dryRunPlanDirOf(storagePath, drawFingerprint)
+          ? dryRunPlanDirOf(storagePath, drawFingerprints[0])
           : runPlanDirOf(storagePath, journalId),
-      fingerprint: drawFingerprint,
+      fingerprint: drawFingerprints[0],
       sourceOrganizationId: sourceSalesforceId,
       ...(plan ? { plan } : {}),
       ...(sourceBudget && 'remaining' in sourceBudget

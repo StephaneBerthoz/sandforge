@@ -8737,6 +8737,7 @@
       "drawnAgain": {
         "tooOld": "El plan de la simulación tenía más de un día: la ejecución extrajo el suyo.",
         "setUpOtherwise": "El plan de la simulación se extrajo para otra configuración: la ejecución extrajo el suyo.",
+        "objectsNotReached": "El plan de la simulación contiene registros de un objeto que esta ejecución ya no alcanza: la ejecución extrajo el suyo.",
         "planTaken": "El plan de la simulación lo retomó una ejecución anterior: la ejecución extrajo el suyo.",
         "planGone": "El plan de la ejecución que esta reintentó ya no estaba: la ejecución extrajo el suyo con las mismas opciones."
       },

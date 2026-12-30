@@ -356,6 +356,7 @@
   "Drawn by the run this one retries; the run takes up its plan.": "再試行の対象の実行が抽出しました。この実行がそのプランを引き継ぎます。",
   "The plan of the simulation was more than a day old: the run drew its own.": "シミュレーションのプランが 1 日以上前のものだったため、実行が独自に抽出しました。",
   "The plan of the simulation was drawn for another setup: the run drew its own.": "シミュレーションのプランは別の設定で抽出されたため、実行が独自に抽出しました。",
+  "The plan of the simulation holds records of an object this run no longer reaches: the run drew its own.": "シミュレーションのプランには、この実行がもう到達できないオブジェクトのレコードが含まれていたため、独自に抽出しました。",
   "The plan of the run this one retries was gone: the run drew its own with the same options.": "再試行の対象の実行のプランがなくなっていたため、この実行が同じオプションで独自に抽出しました。",
   "The plan of the simulation was taken up by an earlier run: the run drew its own.": "シミュレーションのプランは以前の実行が引き継いでいたため、この実行が独自に抽出しました。",
   "An optional lookup to a record outside the sample is written empty.": "サンプル外のレコードを指す任意の参照項目は空で書き込まれます。",

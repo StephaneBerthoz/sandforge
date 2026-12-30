@@ -8737,6 +8737,7 @@
       "drawnAgain": {
         "tooOld": "Le plan de la simulation avait plus d'un jour : l'exécution a tiré le sien.",
         "setUpOtherwise": "Le plan de la simulation avait été tiré pour un autre réglage : l'exécution a tiré le sien.",
+        "objectsNotReached": "Le plan de la simulation contient des enregistrements d'un objet que cette exécution n'atteint plus : l'exécution a tiré le sien.",
         "planTaken": "Le plan de la simulation avait été repris par une exécution précédente : l'exécution a tiré le sien.",
         "planGone": "Le plan de l'exécution que celle-ci a relancée avait disparu : l'exécution a tiré le sien avec les mêmes options."
       },

@@ -75,7 +75,7 @@ export interface SamplePlanManifest {
   sourceOrgId: string;
   /** That org's own id, when the run named it by an alias. */
   sourceOrganizationId?: string;
-  /** The fingerprint of the setup it was drawn for (`forgeRunFingerprint`). */
+  /** The fingerprint of the setup it was drawn for (`planFingerprintOf`). */
   fingerprint: string;
   /** When it was drawn, an ISO date. */
   drawnAt: string;
@@ -138,6 +138,9 @@ export interface SamplePlanToKeep {
   /** The ids kept of each object, in any order; an object of none is left out. */
   ids: ReadonlyArray<{ objectApiName: string; ids: Iterable<string> }>;
 }
+
+/** The fingerprint of a setup, or each its plan may be kept under (`planFingerprintsOf`). */
+export type Fingerprints = string | readonly string[];
 
 /** Why a plan cannot be read as the one asked for. */
 export type SamplePlanRefusal =
@@ -501,8 +504,9 @@ export class SamplePlan {
    * @param expected.sourceOrganizationId - The own id of the org the run
    *   names `sourceOrgId`: another alias of the org the plan was drawn of is
    *   that org.
-   * @param expected.fingerprint - The setup it was drawn for; asked of the
-   *   name the plan gives its source, where the setup holds that name.
+   * @param expected.fingerprint - The setup it was drawn for, by each
+   *   fingerprint it may be kept under; asked of the name the plan gives its
+   *   source, where the setup holds that name.
    * @throws {SamplePlanError} `gone` when it is not there; `changed` when its
    *   manifest does not read as one, or a file of its ids is not as the
    *   manifest says; `otherOrg`, `otherSetup` or `otherSha` when it was drawn
@@ -514,7 +518,7 @@ export class SamplePlan {
     expected: {
       sourceOrgId?: string;
       sourceOrganizationId?: string;
-      fingerprint?: string | ((sourceOrgId: string) => string);
+      fingerprint?: Fingerprints | ((sourceOrgId: string) => Fingerprints);
       sha256?: string;
     } = {},
   ): Promise<SamplePlan> {
@@ -547,8 +551,8 @@ export class SamplePlan {
       }
     }
     const asked = expected.fingerprint;
-    const fingerprint = typeof asked === 'function' ? asked(name) : asked;
-    if (fingerprint !== undefined && fingerprint !== manifest.fingerprint) {
+    const fingerprints = typeof asked === 'function' ? asked(name) : asked;
+    if (fingerprints !== undefined && ![fingerprints].flat().includes(manifest.fingerprint)) {
       throw new SamplePlanError('otherSetup', 'This plan was drawn for another setup of the run.');
     }
     if (expected.sha256 !== undefined && expected.sha256 !== manifest.sha256) {
@@ -650,23 +654,29 @@ export function keepSamplePlan(dir: string, plan: SamplePlanToKeep): Promise<Sam
 }
 
 /**
- * The plan of the last dry run of the setup `fingerprint`, which the run
- * after it takes up while it is less than a day old: `tooOld` past that,
- * undefined when there is none, or none that reads whole.
+ * The plan of the last dry run of a setup, which the run after it takes up
+ * while it is less than a day old: `tooOld` past that, undefined when there is
+ * none, or none that reads whole. Looked for under each fingerprint its setup
+ * may have kept it by, the first first.
  */
 export async function lastDryRunPlan(
   storagePath: string,
-  fingerprint: string,
+  fingerprints: Fingerprints,
   now: Date,
 ): Promise<SamplePlan | 'tooOld' | undefined> {
-  let plan: SamplePlan;
-  try {
-    plan = await SamplePlan.open(dryRunPlanDirOf(storagePath, fingerprint), { fingerprint });
-  } catch (error: unknown) {
-    if (error instanceof SamplePlanError) return undefined;
-    throw error;
+  let tooOld = false;
+  for (const fingerprint of [fingerprints].flat()) {
+    try {
+      const plan = await SamplePlan.open(dryRunPlanDirOf(storagePath, fingerprint), {
+        fingerprint,
+      });
+      if (plan.ageMs(now) < SAMPLE_PLAN_MAX_AGE_MS) return plan;
+      tooOld = true;
+    } catch (error: unknown) {
+      if (!(error instanceof SamplePlanError)) throw error;
+    }
   }
-  return plan.ageMs(now) >= SAMPLE_PLAN_MAX_AGE_MS ? 'tooOld' : plan;
+  return tooOld ? 'tooOld' : undefined;
 }
 
 /**

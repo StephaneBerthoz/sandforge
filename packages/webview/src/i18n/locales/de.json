@@ -8737,6 +8737,7 @@
       "drawnAgain": {
         "tooOld": "Der Plan der Simulation war älter als einen Tag: der Lauf hat seinen eigenen gezogen.",
         "setUpOtherwise": "Der Plan der Simulation wurde für eine andere Einstellung gezogen: der Lauf hat seinen eigenen gezogen.",
+        "objectsNotReached": "Der Plan der Simulation enthält Datensätze eines Objekts, das dieser Lauf nicht mehr erreicht: der Lauf hat seinen eigenen gezogen.",
         "planTaken": "Der Plan der Simulation wurde von einem früheren Lauf übernommen: der Lauf hat seinen eigenen gezogen.",
         "planGone": "Der Plan des Laufs, den dieser wiederholt hat, war nicht mehr vorhanden: der Lauf hat seinen eigenen mit denselben Optionen gezogen."
       },

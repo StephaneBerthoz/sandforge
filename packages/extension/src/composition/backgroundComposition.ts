@@ -1140,6 +1140,12 @@ function sampleLines(
         'The plan of the simulation was drawn for another setup: the run drew its own.',
       ),
     );
+  } else if (sample.drawnAgain === 'objectsNotReached') {
+    lines.push(
+      vscode.l10n.t(
+        'The plan of the simulation holds records of an object this run no longer reaches: the run drew its own.',
+      ),
+    );
   } else if (sample.drawnAgain === 'planTaken') {
     lines.push(
       vscode.l10n.t(

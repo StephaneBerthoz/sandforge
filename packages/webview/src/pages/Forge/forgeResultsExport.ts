@@ -186,6 +186,7 @@ const DRAWN_BY_WORDS: Readonly<Record<'run' | 'dryRun' | 'retried', string>> = {
 const DRAWN_AGAIN_WORDS: Readonly<Record<WholeOrgSampleDrawnAgain, string>> = {
   tooOld: "the simulation's plan was more than a day old",
   setUpOtherwise: "the simulation's plan was drawn for another setup",
+  objectsNotReached: "the simulation's plan holds records of an object this run no longer reached",
   planTaken: "the simulation's plan was taken up by an earlier run",
   planGone: 'the plan of the run this one retried was gone',
 };

@@ -226,8 +226,15 @@ function namedWith(
   return `${named.join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
 }
 
-/** What a clone taken up says of {@link ObjectSince}, before it reads or writes a record. */
-export function sinceLines(since: readonly ObjectSince[], source: string): string[] {
+/**
+ * What a clone says of {@link ObjectSince}, before it reads or writes a record:
+ * one that takes up a run, since that run began, or, given `event`, another.
+ */
+export function sinceLines(
+  since: readonly ObjectSince[],
+  source: string,
+  event = 'the run began',
+): string[] {
   const of = (change: ObjectSince['change'], read?: boolean): ObjectSince[] =>
     since.filter((object) => object.change === change && (read ?? object.read) === object.read);
   const then = ({ recordsThen }: ObjectSince): number | undefined => recordsThen;
@@ -259,10 +266,7 @@ export function sinceLines(since: readonly ObjectSince[], source: string): strin
     ),
   ];
   if (lines.length === 0) return [];
-  return [
-    `what changed in ${source} since the run began, by object, with their records:`,
-    ...lines,
-  ];
+  return [`what changed in ${source} since ${event}, by object, with their records:`, ...lines];
 }
 
 /** The same as `--json` says it; nothing for a run that takes none up, or whose source did not move. */

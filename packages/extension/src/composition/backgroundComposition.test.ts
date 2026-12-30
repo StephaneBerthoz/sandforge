@@ -1229,6 +1229,11 @@ describe("a run's questions, in the production confirmation's modal (localized)"
         'The plan of the run this one retries was gone: the run drew its own with the same options.',
       ]),
     );
+    expect(
+      linesOf({ ...base, draw: 'uniform', limitedBy: 'within', drawnAgain: 'objectsNotReached' }),
+    ).toContain(
+      'The plan of the simulation holds records of an object this run no longer reaches: the run drew its own.',
+    );
     // The simulation's plan taken up by a run before, which no retry is.
     const taken = linesOf({
       ...base,

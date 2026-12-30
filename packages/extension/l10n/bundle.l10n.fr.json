@@ -356,6 +356,7 @@
   "Drawn by the run this one retries; the run takes up its plan.": "Tiré par l'exécution que celle-ci relance ; l'exécution reprend son plan.",
   "The plan of the simulation was more than a day old: the run drew its own.": "Le plan de la simulation datait de plus d'un jour : l'exécution a tiré le sien.",
   "The plan of the simulation was drawn for another setup: the run drew its own.": "Le plan de la simulation a été tiré pour un autre réglage : l'exécution a tiré le sien.",
+  "The plan of the simulation holds records of an object this run no longer reaches: the run drew its own.": "Le plan de la simulation contient des enregistrements d'un objet que cette exécution n'atteint plus : l'exécution a tiré le sien.",
   "The plan of the run this one retries was gone: the run drew its own with the same options.": "Le plan de l'exécution que celle-ci relance avait disparu : l'exécution a tiré le sien avec les mêmes options.",
   "The plan of the simulation was taken up by an earlier run: the run drew its own.": "Le plan de la simulation a été repris par une exécution précédente : l'exécution a tiré le sien.",
   "An optional lookup to a record outside the sample is written empty.": "Un champ de référence facultatif vers un enregistrement hors de l'échantillon est écrit vide.",

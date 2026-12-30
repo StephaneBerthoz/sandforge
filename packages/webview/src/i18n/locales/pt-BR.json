@@ -8737,6 +8737,7 @@
       "drawnAgain": {
         "tooOld": "O plano da simulação tinha mais de um dia: a execução sorteou o seu.",
         "setUpOtherwise": "O plano da simulação foi sorteado para outra configuração: a execução sorteou o seu.",
+        "objectsNotReached": "O plano da simulação contém registros de um objeto que esta execução não alcança mais: a execução sorteou o seu.",
         "planTaken": "O plano da simulação foi retomado por uma execução anterior: a execução sorteou o seu.",
         "planGone": "O plano da execução que esta repetiu não existia mais: a execução sorteou o seu com as mesmas opções."
       },

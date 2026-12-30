@@ -484,6 +484,7 @@ import {
 } from './ForgeRunStore.js';
 import type { RunRetried } from './runRetried.js';
 import { EmailTasks, type TasksInTheTarget } from './stages/EmailTasks.js';
+import { planInTheGraph } from './sample/planSetup.js';
 import {
   SamplePlan,
   SamplePlanError,
@@ -8288,7 +8289,9 @@ export class ForgeExecutor {
    * draws by their key, read once from the plan's files, and the key prefix
    * each begins with. The objects drawn are those of the run the plan does
    * not copy whole, reference data aside: one the plan kept none of is read
-   * by no id, and writes nothing.
+   * by no id, and writes nothing, and one that held no record as the plan was
+   * drawn is said with them (`noRecordDrawn`). A table emptied since is no
+   * object of the run: every record the plan holds of it is gone.
    */
   private async runSampleOf(state: ExecutionState, plan: SamplePlan): Promise<RunSample> {
     const { manifest } = plan;
@@ -8298,6 +8301,15 @@ export class ForgeExecutor {
         (object) => !whole.has(object) && !state.config.referenceDataObjects.has(object),
       ),
     );
+    const { emptied, filled } = planInTheGraph(manifest.sample, state.graph);
+    const noneOf = filled
+      .filter((object) => drawn.has(object))
+      .map((objectApiName) => ({
+        objectApiName,
+        sourceRows:
+          state.graph.nodes.find((n) => n.objectApiName === objectApiName)?.recordCount ?? 0,
+      }));
+    for (const object of emptied) if (!whole.has(object)) drawn.add(object);
     const ids = new Map<string, Set<string>>();
     const prefixes = new Map<string, string>();
     for (const object of drawn) {
@@ -8313,12 +8325,16 @@ export class ForgeExecutor {
     }
     return {
       plan,
-      report: { ...manifest.sample, plan: plan.placeAfter(state.config.writtenBefore) },
+      report: {
+        ...manifest.sample,
+        noRecordDrawn: [...manifest.sample.noRecordDrawn, ...noneOf],
+        plan: plan.placeAfter(state.config.writtenBefore),
+      },
       drawn,
       ids,
       prefixes,
       counts: manifest.counts ?? { personAccounts: {}, byThePlatform: [] },
-      gone: new Map(),
+      gone: new Map(emptied.map((object) => [object, new Set(ids.get(object))])),
       changed: new Map(),
       leftEmpty: new Map(),
       reads: new Map(),

@@ -474,6 +474,25 @@ describe('the plan a run takes up', () => {
     expect(none).toBeUndefined();
   });
 
+  it('gives the run the plan its dry run kept under any fingerprint of its setup, the first first', async () => {
+    const at = new Date('2026-11-13T15:00:00Z');
+    const old = await keepSamplePlan(
+      dryRunPlanDirOf(storage, 'beef'),
+      planOf({ fingerprint: 'beef' }),
+    );
+
+    const found = await lastDryRunPlan(storage, [FINGERPRINT, 'beef'], at);
+    expect(found instanceof SamplePlan && found.dir).toBe(old.dir);
+    expect((await SamplePlan.open(old.dir, { fingerprint: [FINGERPRINT, 'beef'] })).dir).toBe(
+      old.dir,
+    );
+
+    const own = await keepSamplePlan(dryRunPlanDirOf(storage, FINGERPRINT), planOf());
+    const first = await lastDryRunPlan(storage, [FINGERPRINT, 'beef'], at);
+    expect(first instanceof SamplePlan && first.dir).toBe(own.dir);
+    expect(await lastDryRunPlan(storage, ['cafe', 'feed'], at)).toBeUndefined();
+  });
+
   it('moves the plan beside the run’s journal before the run writes, where no other run takes it up', async () => {
     const plan = await keepSamplePlan(dryRunPlanDirOf(storage, FINGERPRINT), planOf());
 
