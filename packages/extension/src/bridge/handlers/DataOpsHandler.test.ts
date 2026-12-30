@@ -2010,7 +2010,13 @@ describe('DataOpsHandler', () => {
         ]);
         const cloned = { first: '2026-10-15T09:00:00.000Z', last: '2026-10-15T09:05:00.000Z' };
         expect(otherRunsInSweep(cloned, auditedRunsOf(entries))).toEqual([
-          { ids: [], idsUntold: true },
+          {
+            ids: [],
+            idsUntold: true,
+            action: 'backup_restore',
+            from: Date.parse('2026-10-15T09:04:00.000Z'),
+            to: Date.parse('2026-10-15T10:04:00.000Z'),
+          },
         ]);
       });
 
