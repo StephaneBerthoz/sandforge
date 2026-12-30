@@ -5,6 +5,9 @@ import type { BaseMessage } from '@sandforge/shared';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { EMAIL_RELATION_UNTIED, emailRelationUntied } from '../../core/common/emailRelations.js';
 import { A_USER } from '../../core/common/platformRecords.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -219,6 +222,9 @@ describe('AutopilotHandler — execution failures', () => {
     'answers a run an object of which was cut short, and that %s, out of its plan, with why and how many stayed out',
     async (_, ending, notWritten) => {
       const LIMIT = 'LIMIT_EXCEEDED: too many requests';
+      const store = new ConfigStore(new InMemoryConfigStoreBackend());
+      store.initialize();
+      deps.configStore = store;
       const none = { linked: 0, failed: 0, refusals: [] };
       const orchestrator = createMockOrchestrator(
         vi.fn().mockResolvedValue({
@@ -264,6 +270,16 @@ describe('AutopilotHandler — execution failures', () => {
         .filter((node) => node.objectName === 'Contact')
         .at(-1);
       expect(contact).toMatchObject({ status: 'failed', recordCount: 3, notSent: 6 });
+      const [entry] = new AuditTrailStore(store).list().entries;
+      expect(entry?.objects).toContainEqual({
+        objectApiName: 'Contact',
+        created: 3,
+        updated: 0,
+        deleted: 0,
+        failed: 2,
+        notSent: 6,
+        mayHaveBeenWritten: 2,
+      });
     },
   );
 
