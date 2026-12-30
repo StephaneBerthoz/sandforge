@@ -36,7 +36,13 @@ import {
 import { formatMB } from '../modules/forge/ForgeRunGate';
 import { UNCOUNTED_WINDOW_MINUTES } from '../modules/forge/storageWritten';
 import { endRunBegun } from '../modules/audit/auditTrail';
-import { uiLocaleOf } from '../core/i18n/catalogueText';
+import {
+  componentsCounted,
+  daysCounted,
+  minutesCounted,
+  objectsCounted,
+  recordsCounted,
+} from './countedWords';
 import { earlierCopiesQuestionLines } from './earlierCopiesLines';
 import type { ConfigStore } from '../core/storage/ConfigStore';
 import type { WebviewStateSync } from '../bridge/WebviewStateSync';
@@ -599,9 +605,9 @@ function readQuestion(question: ReadConfirmation): string[] {
   if (rest.length > 0) {
     lines.push(
       vscode.l10n.t(
-        '• and {0} more objects, {1} records',
-        rest.length,
-        rest.reduce((sum, object) => sum + object.rows, 0),
+        '• and more: {0}, {1}',
+        objectsCounted(rest.length),
+        recordsCounted(rest.reduce((sum, object) => sum + object.rows, 0)),
       ),
     );
   }
@@ -632,7 +638,7 @@ function leavesTheOrgLines(question: WriteConfirmation): string[] {
     lines.push(
       over.limit === 'SingleEmail'
         ? vscode.l10n.t(
-            'These records make the flows of {0} send about {1} single emails, more than the {2} of {3} it has left today (emails per record: {4}). Past them, a record whose flow fails in the save is refused.',
+            'These records make the flows of {0} send single emails: about {1}, more than the {2} of {3} it has left today (emails per record: {4}). Past them, a record whose flow fails in the save is refused.',
             question.org,
             over.emails,
             over.remaining,
@@ -640,7 +646,7 @@ function leavesTheOrgLines(question: WriteConfirmation): string[] {
             perRecord,
           )
         : vscode.l10n.t(
-            'These records make the flows of {0} send about {1} workflow emails, more than the {2} of {3} it has left today (emails per record: {4}). Past them, a record whose flow fails in the save is refused.',
+            'These records make the flows of {0} send workflow emails: about {1}, more than the {2} of {3} it has left today (emails per record: {4}). Past them, a record whose flow fails in the save is refused.',
             question.org,
             over.emails,
             over.remaining,
@@ -665,13 +671,13 @@ function leavesTheOrgLines(question: WriteConfirmation): string[] {
     lines.push(
       unread.limit === 'SingleEmail'
         ? vscode.l10n.t(
-            'These records make the flows of {0} send about {1} single emails. What it has left today could not be read ({2}), so whether they fit is not known.',
+            'These records make the flows of {0} send single emails: about {1}. What it has left today could not be read ({2}), so whether they fit is not known.',
             question.org,
             unread.emails,
             unread.unread,
           )
         : vscode.l10n.t(
-            'These records make the flows of {0} send about {1} workflow emails. What it has left today could not be read ({2}), so whether they fit is not known.',
+            'These records make the flows of {0} send workflow emails: about {1}. What it has left today could not be read ({2}), so whether they fit is not known.',
             question.org,
             unread.emails,
             unread.unread,
@@ -700,21 +706,21 @@ const HOST_CHECKPOINT_WORDS: CheckpointQuestionWords = {
   cost: ({ records, objects, requests, seconds, megabytes, keepDays }) =>
     keepDays === 0
       ? vscode.l10n.t(
-          'Checkpoint first: about {0} records of {1} objects, {2} API requests, {3} s, {4} MB on this machine, unencrypted, and no storage in the org, kept until you delete it.',
-          records,
-          objects,
+          'Checkpoint first: about {0}, {1}, API requests: {2}, {3} s, {4} MB on this machine, unencrypted, and no storage in the org, kept until you delete it.',
+          recordsCounted(records),
+          objectsCounted(objects),
           requests,
           seconds,
           megabytes,
         )
       : vscode.l10n.t(
-          'Checkpoint first: about {0} records of {1} objects, {2} API requests, {3} s, {4} MB on this machine, unencrypted, and no storage in the org, kept {5} days.',
-          records,
-          objects,
+          'Checkpoint first: about {0}, {1}, API requests: {2}, {3} s, {4} MB on this machine, unencrypted, and no storage in the org, kept {5}.',
+          recordsCounted(records),
+          objectsCounted(objects),
           requests,
           seconds,
           megabytes,
-          keepDays,
+          daysCounted(keepDays),
         ),
   added: (objectApiName, reason) => vscode.l10n.t('Added: {0} — {1}', objectApiName, reason),
   notHeld: (objectApiName, reason) =>
@@ -869,18 +875,18 @@ function limitsLines(question: WriteConfirmation): string[] {
       lines.push(
         scan > 0 && fit > 0
           ? vscode.l10n.t(
-              'Beside them, the scan and the fit read {0} requests of {1} to make the plan.',
+              'Beside them, requests of {1} the scan and the fit took to make the plan: {0}.',
               scan + fit,
               source.org,
             )
           : scan > 0
             ? vscode.l10n.t(
-                'Beside them, the scan read {0} requests of {1} to make the plan.',
+                'Beside them, requests of {1} the scan took to make the plan: {0}.',
                 scan,
                 source.org,
               )
             : vscode.l10n.t(
-                'Beside them, the fit read {0} requests of {1} to make the plan.',
+                'Beside them, requests of {1} the fit took to make the plan: {0}.',
                 fit,
                 source.org,
               ),
@@ -974,13 +980,13 @@ function windowWordsOf(window: NonNullable<WholeOrgConfirmationSample['roots']>[
   if (window.lastDays !== undefined) {
     return modified
       ? vscode.l10n.t(
-          'last modified in the last {0} days, from {1} (UTC)',
-          window.lastDays,
+          'last modified in the last {0}, from {1} (UTC)',
+          daysCounted(window.lastDays),
           window.from ?? '',
         )
       : vscode.l10n.t(
-          'created in the last {0} days, from {1} (UTC)',
-          window.lastDays,
+          'created in the last {0}, from {1} (UTC)',
+          daysCounted(window.lastDays),
           window.from ?? '',
         );
   }
@@ -1019,7 +1025,7 @@ function rootsLines(sample: WholeOrgConfirmationSample): string[] {
             'stratified: {0}',
             roots.strata
               .map(({ objectApiName, field, values }) =>
-                vscode.l10n.t('{0} by {1} ({2} values)', objectApiName, field, values),
+                vscode.l10n.t('{0} by {1} (values: {2})', objectApiName, field, values),
               )
               .join(', '),
           ),
@@ -1057,9 +1063,9 @@ function sampleLines(
 ): string[] {
   const lines = [
     vscode.l10n.t(
-      'The sample keeps {0} of the {1} records {2} holds of these objects: about {3} MB of the {4} MB it may take.',
+      'The sample keeps {0} out of {1} {2} holds of these objects: about {3} MB of the {4} MB it may take.',
       sample.rows,
-      sample.sourceRows,
+      recordsCounted(sample.sourceRows),
       wholeOrg.source,
       formatMB(sample.storageMB),
       formatMB(sample.budgetMB),
@@ -1117,8 +1123,8 @@ function sampleLines(
       : []),
     sample.drawnBy === 'dryRun' && sample.minutesBefore !== undefined
       ? vscode.l10n.t(
-          'Drawn by the simulation {0} minutes before; the run takes up its plan.',
-          sample.minutesBefore,
+          'Drawn by the simulation {0} before; the run takes up its plan.',
+          minutesCounted(sample.minutesBefore),
         )
       : sample.ofTheRunRetried
         ? vscode.l10n.t('Drawn by the run this one retries; the run takes up its plan.')
@@ -1215,8 +1221,8 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
   if (wholeOrg.leftOut > 0) {
     lines.push(
       vscode.l10n.t(
-        'Left out: {0} objects that are empty or unreadable in {1}, missing from {2}, or that the API cannot create or a removal cannot delete there, setup, history, sharing and system objects among them. Review names them.',
-        wholeOrg.leftOut,
+        'Left out: {0}, empty or unreadable in {1}, missing from {2}, or that the API cannot create or a removal cannot delete there, setup, history, sharing and system objects among them. Review names them.',
+        objectsCounted(wholeOrg.leftOut),
         wholeOrg.source,
         question.org,
       ),
@@ -1427,10 +1433,10 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
     lines.push(
       asIs.length > LISTED_IN_A_QUESTION
         ? vscode.l10n.t(
-            'Personal fields copied as they are, not anonymized, {0} in all, per object: {1}, and {2} more objects.',
+            'Personal fields copied as they are, not anonymized, {0} in all, per object: {1}, and more: {2}.',
             fields,
             objects,
-            asIs.length - LISTED_IN_A_QUESTION,
+            objectsCounted(asIs.length - LISTED_IN_A_QUESTION),
           )
         : vscode.l10n.t(
             'Personal fields copied as they are, not anonymized, {0} in all, per object: {1}.',
@@ -1494,13 +1500,13 @@ function rootsLead(
             ? vscode.l10n.t('records named one by one')
             : vscode.l10n.t('roots the query chose at {0}', at);
   return vscode.l10n.t(
-    'Clone {0} {1} records and what they reach, from {2} to {3}: {4} records of {5} objects ({6}).',
+    'Clone {1} records ({0}) and what they reach, from {2} to {3}: {4}, {5} ({6}).',
     roots.count,
     roots.objectApiName,
     roots.source,
     question.org,
-    question.total,
-    question.objects.length,
+    recordsCounted(question.total),
+    objectsCounted(question.objects.length),
     came,
   );
 }
@@ -1595,30 +1601,30 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ? rootsLead(question, roots, now)
       : wholeOrg?.sample
         ? vscode.l10n.t(
-            'This clone copies a sample of {0} into {1}: {2} objects, {3} records.',
+            'This clone copies a sample of {0} into {1}: {2}, {3}.',
             wholeOrg.source,
             question.org,
-            question.objects.length,
-            question.total,
+            objectsCounted(question.objects.length),
+            recordsCounted(question.total),
           )
         : wholeOrg
           ? vscode.l10n.t(
-              'This clone copies all the data of {0} into {1}: {2} objects, {3} records.',
+              'This clone copies all the data of {0} into {1}: {2}, {3}.',
               wholeOrg.source,
               question.org,
-              question.objects.length,
-              question.total,
+              objectsCounted(question.objects.length),
+              recordsCounted(question.total),
             )
           : question.module === 'autopilot'
             ? vscode.l10n.t(
-                'This Autopilot run is about to write {0} records to {1}:',
-                question.total,
+                'This Autopilot run is about to write {0} to {1}:',
+                recordsCounted(question.total),
                 question.org,
               )
             : question.module === 'seed'
               ? vscode.l10n.t(
-                  'This seed is about to write {0} records to {1}:',
-                  question.total,
+                  'This seed is about to write {0} to {1}:',
+                  recordsCounted(question.total),
                   question.org,
                 )
               : question.module === 'sync'
@@ -1628,13 +1634,13 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
                       question.org,
                     )
                   : vscode.l10n.t(
-                      'This sync is about to write {0} records to {1}:',
-                      question.total,
+                      'This sync is about to write {0} to {1}:',
+                      recordsCounted(question.total),
                       question.org,
                     )
                 : vscode.l10n.t(
-                    'This clone is about to write {0} records to {1}:',
-                    question.total,
+                    'This clone is about to write {0} to {1}:',
+                    recordsCounted(question.total),
                     question.org,
                   ),
   ];
@@ -1660,9 +1666,9 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (rest.length > 0) {
     lines.push(
       vscode.l10n.t(
-        '• and {0} more objects, {1} records',
-        rest.length,
-        rest.reduce((sum, object) => sum + object.rows, 0),
+        '• and more: {0}, {1}',
+        objectsCounted(rest.length),
+        recordsCounted(rest.reduce((sum, object) => sum + object.rows, 0)),
       ),
     );
   }
@@ -1672,9 +1678,9 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (simulated) {
     lines.push(
       vscode.l10n.t(
-        'The last simulation of this clone, {0} minutes ago, counted {1} records to write.',
-        simulated.minutesBefore,
-        simulated.total,
+        'The last simulation of this clone, {0} ago, counted {1} to write.',
+        minutesCounted(simulated.minutesBefore),
+        recordsCounted(simulated.total),
       ),
     );
     if (simulated.farAbove) {
@@ -1689,8 +1695,8 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (leftOut && leftOut.writtenBefore > 0) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0} records the run it retries or resumes wrote, which it links to and does not write again.',
-        leftOut.writtenBefore,
+        'Not counted: {0} written by the run it retries or resumes, which it links to and does not write again.',
+        recordsCounted(leftOut.writtenBefore),
       ),
     );
   }
@@ -1701,52 +1707,52 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       why === 'notInTarget'
         ? vscode.l10n.t(
-            'Left out: {0}, {1} records: {2} has no such object, or the user the sync writes as cannot see it.',
+            'Left out: {0}, {1}: {2} has no such object, or the user the sync writes as cannot see it.',
             objectApiName,
-            rows,
+            recordsCounted(rows),
             question.org,
           )
         : why === 'notCreateable'
           ? vscode.l10n.t(
-              'Left out: {0}, {1} records: the user the sync writes as may not create its records in {2}.',
+              'Left out: {0}, {1}: the user the sync writes as may not create its records in {2}.',
               objectApiName,
-              rows,
+              recordsCounted(rows),
               question.org,
             )
           : why === 'notUpdateable'
             ? vscode.l10n.t(
-                'Left out: {0}, {1} records: the user the sync writes as may not edit its records in {2}.',
+                'Left out: {0}, {1}: the user the sync writes as may not edit its records in {2}.',
                 objectApiName,
-                rows,
+                recordsCounted(rows),
                 question.org,
               )
             : why === 'noFieldToSet'
               ? vscode.l10n.t(
-                  'Left out: {0}, {1} records: the describe {2} gives of it names no field the user the sync writes as may set.',
+                  'Left out: {0}, {1}: the describe {2} gives of it names no field the user the sync writes as may set.',
                   objectApiName,
-                  rows,
+                  recordsCounted(rows),
                   question.org,
                 )
               : why === 'notAKey'
                 ? vscode.l10n.t(
-                    'Left out: {0}, {1} records: its upsert matches on {2}, neither an External ID nor an idLookup field in {3}.',
+                    'Left out: {0}, {1}: its upsert matches on {2}, neither an External ID nor an idLookup field in {3}.',
                     objectApiName,
-                    rows,
+                    recordsCounted(rows),
                     key ?? '',
                     question.org,
                   )
                 : why === 'notAMatchKey'
                   ? vscode.l10n.t(
-                      'Left out: {0}, {1} records: it is matched on {2}, which {3} cannot find a record by.',
+                      'Left out: {0}, {1}: it is matched on {2}, which {3} cannot find a record by.',
                       objectApiName,
-                      rows,
+                      recordsCounted(rows),
                       key ?? '',
                       question.org,
                     )
                   : vscode.l10n.t(
-                      'Left out: {0}, {1} records: {2} did not describe it, so what it takes could not be told.',
+                      'Left out: {0}, {1}: {2} did not describe it, so what it takes could not be told.',
                       objectApiName,
-                      rows,
+                      recordsCounted(rows),
                       question.org,
                     ),
     );
@@ -1765,16 +1771,16 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       leftOutObjects.has(parent)
         ? vscode.l10n.t(
-            'Held back: {0}, {1} records: their {2} names {3} records left out, so none of them is written and each counts as failed.',
+            'Held back: {0}, {1}: {2} names {3} records left out, so nothing is written there and each record counts as failed.',
             objectApiName,
-            rows,
+            recordsCounted(rows),
             field,
             parent,
           )
         : vscode.l10n.t(
-            'Held back: {0}, {1} records: their {2} names {3} records held back, so none of them is written and each counts as failed.',
+            'Held back: {0}, {1}: {2} names {3} records held back, so nothing is written there and each record counts as failed.',
             objectApiName,
-            rows,
+            recordsCounted(rows),
             field,
             parent,
           ),
@@ -1783,54 +1789,54 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   for (const { objectApiName, rows } of leftOut?.heldBack ?? []) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0}, {1} records, held back for a record type closed to the user the run writes as.',
+        'Not counted: {0}, {1}, held back for a record type closed to the user the run writes as.',
         objectApiName,
-        rows,
+        recordsCounted(rows),
       ),
     );
   }
   for (const { objectApiName, rows } of leftOut?.recordTypeNotInTarget ?? []) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0}, {1} records, held back for a record type the target has none of, which it would refuse.',
+        'Not counted: {0}, {1}, held back for a record type the target has none of, which it would refuse.',
         objectApiName,
-        rows,
+        recordsCounted(rows),
       ),
     );
   }
   for (const { objectApiName, rows } of leftOut?.withoutParent ?? []) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0}, {1} records held back with a record they cannot be written without, held back itself.',
+        'Not counted: {0}, {1}, held back: the record that has to be written before is held back itself.',
         objectApiName,
-        rows,
+        recordsCounted(rows),
       ),
     );
   }
   for (const { objectApiName, rows } of leftOut?.noParentInSource ?? []) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0}, {1} records left aside: a lookup they may not leave empty names a record the source does not hold, which no copy can write.',
+        'Not counted: {0}, {1} left aside: a lookup that may not stay empty names a record the source does not hold, which no copy can write.',
         objectApiName,
-        rows,
+        recordsCounted(rows),
       ),
     );
   }
   for (const { objectApiName, rows } of leftOut?.outsideFilter ?? []) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0}, {1} records left aside: a lookup they may not leave empty names a record outside the filter of its object, which the run does not copy.',
+        'Not counted: {0}, {1} left aside: a lookup that may not stay empty names a record outside the filter of its object, which the run does not copy.',
         objectApiName,
-        rows,
+        recordsCounted(rows),
       ),
     );
   }
   for (const { objectApiName, rows } of leftOut?.withoutAccount ?? []) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0}, {1} records held back: their contact goes in without its account, outside the clone, and the target refuses the relation of a contact without an account.',
+        'Not counted: {0}, {1} held back: the contact goes in without its account, outside the clone, and the target refuses the relation of a contact without an account.',
         objectApiName,
-        rows,
+        recordsCounted(rows),
       ),
     );
   }
@@ -1841,26 +1847,26 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       objectApiName === 'Contact'
         ? vscode.l10n.t(
-            'Not counted: {0}, {1} records written by the platform with their person account, which the run links to and does not send.',
+            'Not counted: {0}, {1} written by the platform with the person account, which the run links to and does not send.',
             objectApiName,
-            rows,
+            recordsCounted(rows),
           )
         : objectApiName === 'AccountContactRelation'
           ? vscode.l10n.t(
-              'Not counted: {0}, {1} records written by the platform with their contact, which the run links to and does not send.',
+              'Not counted: {0}, {1} written by the platform with the contact, which the run links to and does not send.',
               objectApiName,
-              rows,
+              recordsCounted(rows),
             )
           : objectApiName === 'OpportunityContactRole'
             ? vscode.l10n.t(
-                'Not counted: {0}, {1} records written by the platform with their opportunity, for its contact, which the run links to and does not send.',
+                'Not counted: {0}, {1} written by the platform with the opportunity, for its contact, which the run links to and does not send.',
                 objectApiName,
-                rows,
+                recordsCounted(rows),
               )
             : vscode.l10n.t(
-                'Not counted: {0}, {1} records written by the platform with their opportunity, for its owner, which the run links to and does not send.',
+                'Not counted: {0}, {1} written by the platform with the opportunity, for its owner, which the run links to and does not send.',
                 objectApiName,
-                rows,
+                recordsCounted(rows),
               ),
     );
   }
@@ -1869,9 +1875,9 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   for (const { objectApiName, rows, fields } of leftOut?.linkedByValue ?? []) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0}, {1} records the target holds under the same {2}, which the run links to and does not create.',
+        'Not counted: {0}, {1} the target holds under the same {2}, which the run links to and does not create.',
         objectApiName,
-        rows,
+        recordsCounted(rows),
         fields.join(', '),
       ),
     );
@@ -1882,18 +1888,18 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   for (const { objectApiName, rows } of leftOut?.linkedToTarget ?? []) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0}, {1} records, the standard price book: linked to the standard price book of the target, never written.',
+        'Not counted: {0}, {1}, the standard price book: linked to the standard price book of the target, never written.',
         objectApiName,
-        rows,
+        recordsCounted(rows),
       ),
     );
   }
   for (const { objectApiName, rows } of leftOut?.currencyReplaced ?? []) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0}, {1} records in a currency the target lacks, replaced by the price the source holds in the currency written, for the same product and price book.',
+        'Not counted: {0}, {1} in a currency the target lacks, replaced by the price the source holds in the currency written, for the same product and price book.',
         objectApiName,
-        rows,
+        recordsCounted(rows),
       ),
     );
   }
@@ -1924,8 +1930,8 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (question.alreadyCopied !== undefined && question.alreadyCopied > 0) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0} records an earlier run of this configuration copied, still in the target, which the sync leaves as they are.',
-        question.alreadyCopied,
+        'Not counted: {0} copied by an earlier run of this configuration, still in the target, which the sync leaves as is.',
+        recordsCounted(question.alreadyCopied),
       ),
     );
   }
@@ -1936,16 +1942,16 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (linkedToHeld > 0) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0} records an earlier run of this configuration linked to records the target held, which the sync leaves as they are.',
-        linkedToHeld,
+        'Not counted: {0} linked by an earlier run of this configuration to what the target held, which the sync leaves as is.',
+        recordsCounted(linkedToHeld),
       ),
     );
   }
   for (const { records, runAt } of question.alreadyLinkedToCopies ?? []) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0} records an earlier run of this configuration linked to a copy the run of {1} made, which the sync leaves as they are.',
-        records,
+        'Not counted: {0} linked by an earlier run of this configuration to a copy the run of {1} made, which the sync leaves as is.',
+        recordsCounted(records),
         dayAndTime(new Date(runAt)),
       ),
     );
@@ -1953,7 +1959,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (question.rolesLinked !== undefined && question.rolesLinked > 0) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0} contact roles the platform writes itself with the opportunities the sync creates, for their contact, which the sync links to and does not send.',
+        'Not counted, the contact roles the platform writes itself with the opportunities the sync creates, for their contact, which the sync links to and does not send: {0}.',
         question.rolesLinked,
       ),
     );
@@ -1961,7 +1967,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (question.relationsLinked !== undefined && question.relationsLinked > 0) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0} relations the platform makes itself with the contacts the sync creates, for their account, which the sync links to and does not send.',
+        'Not counted, the relations the platform makes itself with the contacts the sync creates, for their account, which the sync links to and does not send: {0}.',
         question.relationsLinked,
       ),
     );
@@ -1969,7 +1975,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (question.pricesLinked !== undefined && question.pricesLinked > 0) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0} prices of products the target org already prices in the same price book, which the sync links to the ones it holds and does not write.',
+        'Not counted, the prices of products the target org already prices in the same price book, which the sync links to the ones it holds and does not write: {0}.',
         question.pricesLinked,
       ),
     );
@@ -1977,7 +1983,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (question.personContactsLinked !== undefined && question.personContactsLinked > 0) {
     lines.push(
       vscode.l10n.t(
-        'Not counted: {0} contacts the platform writes itself with their person account, which the sync links to and does not send.',
+        'Not counted, the contacts the platform writes itself with their person account, which the sync links to and does not send: {0}.',
         question.personContactsLinked,
       ),
     );
@@ -1985,7 +1991,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (question.overwrites !== undefined && question.overwrites > 0) {
     lines.push(
       vscode.l10n.t(
-        'Of them, up to {0} are written by an update or an upsert over records {1} holds: the values those hold are read and kept on this machine first, and removing the run puts them back.',
+        'Of them, written by an update or an upsert over records {1} holds: up to {0}. The values those hold are read and kept on this machine first, and removing the run puts them back.',
         question.overwrites,
         question.org,
       ),
@@ -1994,7 +2000,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (question.owedLookups !== undefined && question.owedLookups > 0) {
     lines.push(
       vscode.l10n.t(
-        'Of them, up to {0} are lookups left by earlier runs: records they created without one, which the sync updates to set it.',
+        'Of them, lookups left by earlier runs, on records they created without one, which the sync updates to set it: up to {0}.',
         question.owedLookups,
       ),
     );
@@ -2004,7 +2010,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     if (notComingBack.length === 0) {
       lines.push(
         vscode.l10n.t(
-          'It also deletes up to {0} records of {1} that the source deleted. Removing the run brings them back from the recycle bin.',
+          'It also deletes records of {1} that the source deleted, up to {0}. Removing the run brings them back from the recycle bin.',
           records,
           question.org,
         ),
@@ -2012,7 +2018,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     } else {
       lines.push(
         vscode.l10n.t(
-          'It also deletes up to {0} records of {1} that the source deleted. Removing the run brings them back from the recycle bin, but up to {2} of them ({3}): Salesforce restores none that is deleted before a record it hangs from or names, deleted too. Export those first to keep them.',
+          'It also deletes records of {1} that the source deleted, up to {0}. Removing the run brings them back from the recycle bin, but up to {2} of them ({3}): Salesforce restores none that is deleted before a record it hangs from or names, deleted too. Export those first to keep them.',
           records,
           question.org,
           notComingBack.reduce((sum, { rows }) => sum + rows, 0),
@@ -2023,7 +2029,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     if (relationsMadeAgain > 0) {
       lines.push(
         vscode.l10n.t(
-          'Up to {0} relations of contacts to other accounts go for good with them: Salesforce restores none of them from the recycle bin. Removing the run makes each again, with its role and its dates, under a new Id.',
+          'Relations of contacts to other accounts go for good with them, up to {0}: Salesforce restores none of them from the recycle bin. Removing the run makes each again, with its role and its dates, under a new Id.',
           relationsMadeAgain,
         ),
       );
@@ -2040,8 +2046,8 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (question.aboveRecords !== undefined) {
     lines.push(
       vscode.l10n.t(
-        'That is more than {0} records, past which the sandforge.safety.confirmAboveRecords setting asks.',
-        question.aboveRecords,
+        'That is more than {0}, past which the sandforge.safety.confirmAboveRecords setting asks.',
+        recordsCounted(question.aboveRecords),
       ),
     );
   }
@@ -2057,11 +2063,11 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     lines.push(
       before === true
         ? vscode.l10n.t(
-            'Of them, up to {0} contact roles the platform may have written with their opportunity, for its contact, in the run this one takes up, which the clone links to and does not send.',
+            'Of them, the contact roles the platform may have written with their opportunity, for its contact, in the run this one takes up, which the clone links to and does not send: up to {0}.',
             rows,
           )
         : vscode.l10n.t(
-            'Of them, up to {0} contact roles the platform may write itself with their opportunity, for its contact, which the clone links to and does not send.',
+            'Of them, the contact roles the platform may write itself with their opportunity, for its contact, which the clone links to and does not send: up to {0}.',
             rows,
           ),
     );
@@ -2116,7 +2122,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     if (rows <= 0) continue;
     lines.push(
       vscode.l10n.t(
-        '{0} {1} records may already be in {2}: the call that sent them was never answered, and nothing in {2} says for certain whether it took them. Execute writes them all the same, and each may then be there twice.',
+        '{1} records ({0}) may already be in {2}: the call that sent them was never answered, and nothing in {2} says for certain whether it took them. Execute writes them all the same, and each may then be there twice.',
         rows,
         objectApiName,
         question.org,
@@ -2128,7 +2134,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
   if (question.capped) {
     lines.push(
       vscode.l10n.t(
-        'Stopped at {0} records per object for {1}: the source holds more, which are not cloned. Raise Records per object to clone them.',
+        'Stopped at the cap of Records per object ({0}) for {1}: the source holds more, which are not cloned. Raise it to clone them.',
         question.capped.perObject,
         question.capped.objects.join(', '),
       ),
@@ -2155,17 +2161,17 @@ function jobUnderwayLine(
   if (job.state === 'Open') {
     if (job.minutesLeft === undefined) return undefined;
     return vscode.l10n.t(
-      '{0} {1} records went in Bulk API job {2}, which {3} holds open with {4} of its rows processed: the run stopped before it closed it, and closed, it would still write them. Resume again in about {5} minutes: the job is then aborted if it is still open, and the records written. Execute writes them now all the same, and each may then be there twice.',
+      '{1} records ({0}) went in Bulk API job {2}, which {3} holds open with {4} of its rows processed: the run stopped before it closed it, and closed, it would still write them. Resume again in about {5}: the job is then aborted if it is still open, and the records written. Execute writes them now all the same, and each may then be there twice.',
       job.rows,
       job.objectApiName,
       job.jobId,
       org,
       job.processed,
-      job.minutesLeft,
+      minutesCounted(job.minutesLeft),
     );
   }
   return vscode.l10n.t(
-    '{0} {1} records went in Bulk API job {2}, which {3} is still writing ({4}, {5} of its rows processed). Resume again once it has ended, in a minute or two: the resume then reads what the job wrote. Execute writes them now all the same, and each may then be there twice.',
+    '{1} records ({0}) went in Bulk API job {2}, which {3} is still writing ({4}, {5} of its rows processed). Resume again once it has ended, in a minute or two: the resume then reads what the job wrote. Execute writes them now all the same, and each may then be there twice.',
     job.rows,
     job.objectApiName,
     job.jobId,
@@ -2183,9 +2189,9 @@ function jobUnderwayLine(
 function rehearsalQuestion(question: RehearsalConfirmation): string[] {
   const lines = [
     vscode.l10n.t(
-      'This rehearsal creates {0} of the {1} records this clone would create in {2}, and rolls each call back whole.',
+      'This rehearsal creates {0} out of {1} this clone would create in {2}, and rolls each call back whole.',
       question.sampled,
-      question.rows,
+      recordsCounted(question.rows),
       question.org,
     ),
   ];
@@ -2427,17 +2433,6 @@ function tierWord(tier: SafetyTier): string {
   }
 }
 
-/**
- * Whether `count` takes the singular, by the plural rule of the language
- * whose bundle VS Code shows, as the status bar's count of orgs takes it
- * (`extension.ts`): French says "0 enregistrement" where English says
- * "0 records", and an editor in a language SandForge ships no bundle for is
- * shown the English strings, and English's rule.
- */
-function takesSingular(count: number): boolean {
-  return new Intl.PluralRules(uiLocaleOf(undefined, vscode.env.language)).select(count) === 'one';
-}
-
 /** What a run writes besides the records counted, in the UI language. */
 function besidesWord(alsoWrites: string): string {
   switch (alsoWrites) {
@@ -2475,16 +2470,14 @@ export const L10N_QUESTION_WORDS: QuestionWords = {
   counted: (unit, count) => {
     if (unit === 'component') {
       if (count === 'unknown') return vscode.l10n.t('components');
-      if (typeof count !== 'number') return vscode.l10n.t('at most {0} components', count.atMost);
-      return takesSingular(count)
-        ? vscode.l10n.t('{0} component', count)
-        : vscode.l10n.t('{0} components', count);
+      return typeof count === 'number'
+        ? componentsCounted(count)
+        : vscode.l10n.t('at most {0}', componentsCounted(count.atMost));
     }
     if (count === 'unknown') return vscode.l10n.t('records');
-    if (typeof count !== 'number') return vscode.l10n.t('at most {0} records', count.atMost);
-    return takesSingular(count)
-      ? vscode.l10n.t('{0} record', count)
-      : vscode.l10n.t('{0} records', count);
+    return typeof count === 'number'
+      ? recordsCounted(count)
+      : vscode.l10n.t('at most {0}', recordsCounted(count.atMost));
   },
   besides: (counted, alsoWrites) =>
     vscode.l10n.t('{0}, plus {1},', counted, besidesWord(alsoWrites)),

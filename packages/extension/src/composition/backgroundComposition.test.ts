@@ -777,7 +777,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
         .split('\n')
         .slice(0, 3),
     ).toEqual([
-      `Clone 37 Account records and what they reach, from SRC to DEV: 2401 records of 2 objects (roots of the simulation of ${at}).`,
+      `Clone Account records (37) and what they reach, from SRC to DEV: 2401 records, 2 objects (roots of the simulation of ${at}).`,
       '• Contact: 2400',
       '• Account: 1',
     ]);
@@ -811,8 +811,35 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       },
     }).split('\n');
     expect(lines[0]).toBe(
-      'Cloner 37 enregistrements Account et ce qu’ils atteignent, de SRC vers DEV : 2401 enregistrements de 2 objets (enregistrements nommés un à un).',
+      'Cloner des enregistrements Account (37) et ce qu’ils atteignent, de SRC vers DEV : 2401 enregistrements, 2 objets (enregistrements nommés un à un).',
     );
+  });
+
+  it('says one record as one, in English and in French', () => {
+    const one: WriteConfirmation = {
+      ...write,
+      total: 1,
+      objects: [{ objectApiName: 'Account', rows: 1 }],
+      aboveRecords: 0,
+      leftOut: { writtenBefore: 1, heldBack: [] },
+    };
+    const said = (): string[] =>
+      runQuestionDetail(one)
+        .split('\n')
+        .filter((line) => /record|enregistrement/.test(line))
+        .slice(0, 2);
+
+    expect(said()).toEqual([
+      'This clone is about to write 1 record to DEV:',
+      'Not counted: 1 record written by the run it retries or resumes, which it links to and does not write again.',
+    ]);
+    l10nBundle.current = JSON.parse(
+      readFileSync(join(__dirname, '..', '..', 'l10n', 'bundle.l10n.fr.json'), 'utf8'),
+    ) as Record<string, string>;
+    expect(said()).toEqual([
+      'Ce clonage va écrire 1 enregistrement dans DEV :',
+      "Non comptés : 1 enregistrement du clonage relancé ou repris : celui-ci se relie à ce qui est déjà écrit, sans l'écrire une seconde fois.",
+    ]);
   });
 
   it("asks an Autopilot run's question as its own, of records counted and not yet read", async () => {
@@ -847,12 +874,12 @@ describe("a run's questions, in the production confirmation's modal (localized)"
         alreadyLinkedToCopies: [{ records: 2, runAt }],
       })
         .split('\n')
-        .filter((line) => line.includes(' linked to '));
+        .filter((line) => line.includes(' linked by '));
 
-    const toCopy = `Not counted: 2 records an earlier run of this configuration linked to a copy the run of ${when} made, which the sync leaves as they are.`;
+    const toCopy = `Not counted: 2 records linked by an earlier run of this configuration to a copy the run of ${when} made, which the sync leaves as is.`;
     expect(linkedLines(2)).toEqual([toCopy]);
     expect(linkedLines(3)).toEqual([
-      'Not counted: 1 records an earlier run of this configuration linked to records the target held, which the sync leaves as they are.',
+      'Not counted: 1 record linked by an earlier run of this configuration to what the target held, which the sync leaves as is.',
       toCopy,
     ]);
   });
@@ -874,15 +901,15 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'This sync is about to write 2401 records to DEV:',
       '• Contact: 2400',
       '• Account: 1',
-      'Not counted: 40 records an earlier run of this configuration copied, still in the target, which the sync leaves as they are.',
-      'Not counted: 2 records an earlier run of this configuration linked to records the target held, which the sync leaves as they are.',
+      'Not counted: 40 records copied by an earlier run of this configuration, still in the target, which the sync leaves as is.',
+      'Not counted: 2 records linked by an earlier run of this configuration to what the target held, which the sync leaves as is.',
       // Counted among the records to write, on a scratch org the role was
       // linked by the run that the question said it wrote.
-      'Not counted: 3 contact roles the platform writes itself with the opportunities the sync creates, for their contact, which the sync links to and does not send.',
-      'Not counted: 5 relations the platform makes itself with the contacts the sync creates, for their account, which the sync links to and does not send.',
-      'Not counted: 6 prices of products the target org already prices in the same price book, which the sync links to the ones it holds and does not write.',
-      'Not counted: 70 contacts the platform writes itself with their person account, which the sync links to and does not send.',
-      'Of them, up to 4 are lookups left by earlier runs: records they created without one, which the sync updates to set it.',
+      'Not counted, the contact roles the platform writes itself with the opportunities the sync creates, for their contact, which the sync links to and does not send: 3.',
+      'Not counted, the relations the platform makes itself with the contacts the sync creates, for their account, which the sync links to and does not send: 5.',
+      'Not counted, the prices of products the target org already prices in the same price book, which the sync links to the ones it holds and does not write: 6.',
+      'Not counted, the contacts the platform writes itself with their person account, which the sync links to and does not send: 70.',
+      'Of them, lookups left by earlier runs, on records they created without one, which the sync updates to set it: up to 4.',
       'That is more than 2000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been counted, and nothing has been read or written yet.',
@@ -906,7 +933,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       ],
     };
     const LINE =
-      'It also deletes up to 12 records of DEV that the source deleted. Removing the run brings ' +
+      'It also deletes records of DEV that the source deleted, up to 12. Removing the run brings ' +
       'them back from the recycle bin, but up to 3 of them (Case: 2, Opportunity: 1): Salesforce ' +
       'restores none that is deleted before a record it hangs from or names, deleted too. Export ' +
       'those first to keep them.';
@@ -915,7 +942,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     expect(runQuestionDetail({ ...sync, deletions: undefined })).not.toContain('It also deletes');
 
     const RELATIONS =
-      'Up to 2 relations of contacts to other accounts go for good with them: Salesforce ' +
+      'Relations of contacts to other accounts go for good with them, up to 2: Salesforce ' +
       'restores none of them from the recycle bin. Removing the run makes each again, with its ' +
       'role and its dates, under a new Id.';
     expect(
@@ -928,7 +955,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
         deletions: { records: 3, notComingBack: [], relationsMadeAgain: 2 },
       }),
     ).toContain(
-      'It also deletes up to 3 records of DEV that the source deleted. Removing the run brings ' +
+      'It also deletes records of DEV that the source deleted, up to 3. Removing the run brings ' +
         `them back from the recycle bin.\n${RELATIONS}`,
     );
     // How many go could not be read: said, some read or none, as nothing makes those again.
@@ -938,7 +965,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'cannot make them again. To keep what they hold, cancel and start the sync again later.';
     const unread = { records: 3, notComingBack: [], relationsUnread: 'timed out' };
     expect(runQuestionDetail({ ...sync, deletions: unread })).toContain(
-      'It also deletes up to 3 records of DEV that the source deleted. Removing the run brings ' +
+      'It also deletes records of DEV that the source deleted, up to 3. Removing the run brings ' +
         `them back from the recycle bin.\n${UNREAD}`,
     );
     expect(
@@ -1009,7 +1036,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       '• Contact: 300',
       '• ns__Widget__c: 30',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
-      'Left out: 2 objects that are empty or unreadable in PROD, missing from DEV, or that the API cannot create or a removal cannot delete there, setup, history, sharing and system objects among them. Review names them.',
+      'Left out: 2 objects, empty or unreadable in PROD, missing from DEV, or that the API cannot create or a removal cannot delete there, setup, history, sharing and system objects among them. Review names them.',
       'API requests of DEV, to write: about 40; it has 9000 of its 100000 daily requests left.',
       'That would leave DEV with less than a tenth of its daily requests.',
       'What PROD has left of its daily API requests could not be read (INSUFFICIENT_ACCESS), so whether the reads fit is not known.',
@@ -1099,7 +1126,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       '• Case: 1100',
       '• Account: 712',
       'They take about 3.5 MB of data storage; DEV has 5 MB left of 5 MB.',
-      'The sample keeps 1812 of the 1284330 records PROD holds of these objects: about 3.5 MB of the 3.6 MB it may take.',
+      'The sample keeps 1812 out of 1284330 records PROD holds of these objects: about 3.5 MB of the 3.6 MB it may take.',
       'Drawn with seed 1, spread over the org: 0.41 % of the roots of each object, with the records they reach; held by the data storage DEV has left.',
       'Drawn by the simulation 8 minutes before; the run takes up its plan.',
       'A record outside the sample that an optional lookup names is copied, without its children.',
@@ -1283,7 +1310,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     expect(linesOf(chosen)).toEqual(
       expect.arrayContaining([
         'Drawn with seed 4, the oldest first: 100 % of the roots in the draw of each object, with the records they reach; held by all the roots its window and the filters of its roots let it draw: widen them to take more.',
-        "Roots: created from 2025-01-01T00:00:00Z to before 2025-07-01T00:00:00Z (UTC); Account where BillingCountry = 'France'; stratified: Account by RecordTypeId (2 values).",
+        "Roots: created from 2025-01-01T00:00:00Z to before 2025-07-01T00:00:00Z (UTC); Account where BillingCountry = 'France'; stratified: Account by RecordTypeId (values: 2).",
         'No root of these objects is in the draw, the window finding no such date on them: Widget__c.',
         'Oldest by the order of their ids, having no creation date the org sorts by, which ids follow within a load only: Widget__c.',
       ]),
@@ -1312,7 +1339,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     expect(stratified).toEqual(
       expect.arrayContaining([
         'Drawn with seed 4, the newest first: 10 % of the roots of each object, with the records they reach; held by the data storage DEV has left.',
-        'Roots: stratified: Lead by Status (5 values).',
+        'Roots: stratified: Lead by Status (values: 5).',
       ]),
     );
   });
@@ -1324,7 +1351,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'This sync is about to write 2401 records to DEV:',
       '• Contact: 2400',
       '• Account: 1',
-      'Of them, up to 2400 are written by an update or an upsert over records DEV holds: the values those hold are read and kept on this machine first, and removing the run puts them back.',
+      'Of them, written by an update or an upsert over records DEV holds: up to 2400. The values those hold are read and kept on this machine first, and removing the run puts them back.',
       'That is more than 2000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been counted, and nothing has been read or written yet.',
@@ -1381,8 +1408,8 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'This sync is about to write 10 records to DEV:',
       '• Opportunity: 10',
       'Left out: Account, 2 records: its upsert matches on Name, neither an External ID nor an idLookup field in DEV.',
-      'Held back: Contact, 4 records: their AccountId names Account records left out, so none of them is written and each counts as failed.',
-      'Held back: Case, 3 records: their ContactId names Contact records held back, so none of them is written and each counts as failed.',
+      'Held back: Contact, 4 records: AccountId names Account records left out, so nothing is written there and each record counts as failed.',
+      'Held back: Case, 3 records: ContactId names Contact records held back, so nothing is written there and each record counts as failed.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been counted, and nothing has been read or written yet.',
     ]);
@@ -1414,8 +1441,8 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
 
     expect(lines.filter((line) => line.startsWith('Held back:'))).toEqual([
-      'Held back: PricebookEntry, 4 records: their Pricebook2Id names Pricebook2 records left out, so none of them is written and each counts as failed.',
-      'Held back: PricebookEntry, 9 records: their Product2Id names Product2 records left out, so none of them is written and each counts as failed.',
+      'Held back: PricebookEntry, 4 records: Pricebook2Id names Pricebook2 records left out, so nothing is written there and each record counts as failed.',
+      'Held back: PricebookEntry, 9 records: Product2Id names Product2 records left out, so nothing is written there and each record counts as failed.',
     ]);
   });
 
@@ -1444,13 +1471,13 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'This clone is about to write 2401 records to DEV:',
       '• Contact: 2400',
       '• Account: 1',
-      'Not counted: 900 records the run it retries or resumes wrote, which it links to and does not write again.',
+      'Not counted: 900 records written by the run it retries or resumes, which it links to and does not write again.',
       'Not counted: Opportunity, 75 records, held back for a record type closed to the user the run writes as.',
       'Not counted: Opportunity, 2 records, held back for a record type the target has none of, which it would refuse.',
-      'Not counted: OpportunityLineItem, 4 records held back with a record they cannot be written without, held back itself.',
-      'Not counted: PricebookEntry, 34 records left aside: a lookup they may not leave empty names a record the source does not hold, which no copy can write.',
-      'Not counted: Contact, 6 records left aside: a lookup they may not leave empty names a record outside the filter of its object, which the run does not copy.',
-      'Not counted: Pricebook2, 1 records, the standard price book: linked to the standard price book of the target, never written.',
+      'Not counted: OpportunityLineItem, 4 records, held back: the record that has to be written before is held back itself.',
+      'Not counted: PricebookEntry, 34 records left aside: a lookup that may not stay empty names a record the source does not hold, which no copy can write.',
+      'Not counted: Contact, 6 records left aside: a lookup that may not stay empty names a record outside the filter of its object, which the run does not copy.',
+      'Not counted: Pricebook2, 1 record, the standard price book: linked to the standard price book of the target, never written.',
       'Not counted: PricebookEntry, 3 records in a currency the target lacks, replaced by the price the source holds in the currency written, for the same product and price book.',
       'Not counted: Event, 2 records, copies of an event in the calendars of the users it invites: Salesforce makes one for each user invited in the target.',
       'Not counted: Event, 5 records, copies of an event in the calendars of the users it invites. The run invites no user in the target: to invite them, clone EventRelation with the events, and keep the same owners.',
@@ -1543,10 +1570,10 @@ describe("a run's questions, in the production confirmation's modal (localized)"
 
     expect(lines).toEqual(
       expect.arrayContaining([
-        'Not counted: OpportunityTeamMember, 1 records written by the platform with their opportunity, for its owner, which the run links to and does not send.',
-        'Not counted: Contact, 2 records written by the platform with their person account, which the run links to and does not send.',
-        'Not counted: OpportunityContactRole, 3 records written by the platform with their opportunity, for its contact, which the run links to and does not send.',
-        'Not counted: AccountContactRelation, 4 records written by the platform with their contact, which the run links to and does not send.',
+        'Not counted: OpportunityTeamMember, 1 record written by the platform with the opportunity, for its owner, which the run links to and does not send.',
+        'Not counted: Contact, 2 records written by the platform with the person account, which the run links to and does not send.',
+        'Not counted: OpportunityContactRole, 3 records written by the platform with the opportunity, for its contact, which the run links to and does not send.',
+        'Not counted: AccountContactRelation, 4 records written by the platform with the contact, which the run links to and does not send.',
       ]),
     );
   });
@@ -1562,7 +1589,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
 
     expect(lines).toContain(
-      'Not counted: AccountContactRelation, 2 records held back: their contact goes in without its account, outside the clone, and the target refuses the relation of a contact without an account.',
+      'Not counted: AccountContactRelation, 2 records held back: the contact goes in without its account, outside the clone, and the target refuses the relation of a contact without an account.',
     );
   });
 
@@ -1577,7 +1604,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
 
     expect(lines).toContain(
-      'Not counted: Account, 1 records the target holds under the same Ext_Id__c, which the run links to and does not create.',
+      'Not counted: Account, 1 record the target holds under the same Ext_Id__c, which the run links to and does not create.',
     );
   });
 
@@ -1597,7 +1624,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
 
     // What leaves the org comes before the storage and the API requests.
     expect(lines.slice(-3)).toEqual([
-      'These records make the flows of DEV send about 72 single emails, more than the 15 of 15 it has left today (emails per record: Contact 2). Past them, a record whose flow fails in the save is refused.',
+      'These records make the flows of DEV send single emails: about 72, more than the 15 of 15 it has left today (emails per record: Contact 2). Past them, a record whose flow fails in the save is refused.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been read, and nothing has been written yet.',
     ]);
@@ -1655,7 +1682,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
 
     expect(lines).toContain(
-      "These records make the flows of DEV send about 10 single emails. What it has left today could not be read (the org's limits list no SingleEmail), so whether they fit is not known.",
+      "These records make the flows of DEV send single emails: about 10. What it has left today could not be read (the org's limits list no SingleEmail), so whether they fit is not known.",
     );
     expect(lines).toContain(
       'DEV gives its limits only to a user with View Setup and Configuration: the user SandForge connects as may not have it.',
@@ -1681,14 +1708,14 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     expect(
       runQuestionDetail({ ...write, rolesMayBeByThePlatform: { rows: 2 } }).split('\n'),
     ).toContain(
-      'Of them, up to 2 contact roles the platform may write itself with their opportunity, for its contact, which the clone links to and does not send.',
+      'Of them, the contact roles the platform may write itself with their opportunity, for its contact, which the clone links to and does not send: up to 2.',
     );
     expect(
       runQuestionDetail({ ...write, rolesMayBeByThePlatform: { rows: 1, before: true } }).split(
         '\n',
       ),
     ).toContain(
-      'Of them, up to 1 contact roles the platform may have written with their opportunity, for its contact, in the run this one takes up, which the clone links to and does not send.',
+      'Of them, the contact roles the platform may have written with their opportunity, for its contact, in the run this one takes up, which the clone links to and does not send: up to 1.',
     );
     expect(runQuestionDetail(write)).not.toContain('contact roles');
   });
@@ -1732,7 +1759,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
 
     expect(lines.slice(-4)).toEqual([
-      'These records make the flows of DEV send about 36 single emails, more than the -75 of 15 it has left today (emails per record: Contact 1). Past them, a record whose flow fails in the save is refused.',
+      'These records make the flows of DEV send single emails: about 36, more than the -75 of 15 it has left today (emails per record: Contact 1). Past them, a record whose flow fails in the save is refused.',
       'DEV counts its email alerts against its single emails too, as a Developer Edition does: they are among them.',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
       'The records have been read, and nothing has been written yet.',
@@ -1746,7 +1773,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
 
     expect(lines.slice(-2)).toEqual([
-      '200 Contact records may already be in DEV: the call that sent them was never answered, and nothing in DEV says for certain whether it took them. Execute writes them all the same, and each may then be there twice.',
+      'Contact records (200) may already be in DEV: the call that sent them was never answered, and nothing in DEV says for certain whether it took them. Execute writes them all the same, and each may then be there twice.',
       'The records have been read, and nothing has been written yet.',
     ]);
   });
@@ -1774,8 +1801,8 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
 
     expect(lines.slice(-3)).toEqual([
-      '2522 Case records went in Bulk API job 750000000000001AAA, which DEV holds open with 0 of its rows processed: the run stopped before it closed it, and closed, it would still write them. Resume again in about 47 minutes: the job is then aborted if it is still open, and the records written. Execute writes them now all the same, and each may then be there twice.',
-      '1 Contact records may already be in DEV: the call that sent them was never answered, and nothing in DEV says for certain whether it took them. Execute writes them all the same, and each may then be there twice.',
+      'Case records (2522) went in Bulk API job 750000000000001AAA, which DEV holds open with 0 of its rows processed: the run stopped before it closed it, and closed, it would still write them. Resume again in about 47 minutes: the job is then aborted if it is still open, and the records written. Execute writes them now all the same, and each may then be there twice.',
+      'Contact records (1) may already be in DEV: the call that sent them was never answered, and nothing in DEV says for certain whether it took them. Execute writes them all the same, and each may then be there twice.',
       'The records have been read, and nothing has been written yet.',
     ]);
     expect(lines.join('\n')).not.toContain('Case records may already be in DEV');
@@ -1797,7 +1824,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
 
     expect(lines.slice(-2)).toEqual([
-      '2520 Case records went in Bulk API job 750000000000001AAA, which DEV is still writing (InProgress, 800 of its rows processed). Resume again once it has ended, in a minute or two: the resume then reads what the job wrote. Execute writes them now all the same, and each may then be there twice.',
+      'Case records (2520) went in Bulk API job 750000000000001AAA, which DEV is still writing (InProgress, 800 of its rows processed). Resume again once it has ended, in a minute or two: the resume then reads what the job wrote. Execute writes them now all the same, and each may then be there twice.',
       'The records have been read, and nothing has been written yet.',
     ]);
   });
@@ -1809,7 +1836,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     }).split('\n');
 
     expect(lines.slice(-2)).toEqual([
-      'Stopped at 100 records per object for Case, OpportunityLineItem: the source holds more, which are not cloned. Raise Records per object to clone them.',
+      'Stopped at the cap of Records per object (100) for Case, OpportunityLineItem: the source holds more, which are not cloned. Raise it to clone them.',
       'The records have been read, and nothing has been written yet.',
     ]);
     expect(runQuestionDetail(write)).not.toContain('records per object');
@@ -1925,7 +1952,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'This seed is about to write 2401 records to DEV:',
       '• Contact: 2400',
       '• Account: 1',
-      'These records make the flows of DEV send about 40 single emails. What it has left today could not be read (INSUFFICIENT_ACCESS), so whether they fit is not known.',
+      'These records make the flows of DEV send single emails: about 40. What it has left today could not be read (INSUFFICIENT_ACCESS), so whether they fit is not known.',
       'They take about 4.69 MB of data storage. What DEV has left could not be read (INSUFFICIENT_ACCESS), so whether they fit is not known.',
       'DEV gives its limits only to a user with View Setup and Configuration: the user SandForge connects as may not have it.',
       'The run takes about 20 API requests, and DEV has 900 of its 15000 daily requests left: it would leave the org with less than a tenth of them.',
@@ -1963,12 +1990,12 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'The run reads the source records in about 13 API requests, and PROD has 20 of its 15000 daily requests left: it would leave that org with less than a tenth of them.';
 
     for (const [readBefore, line] of [
-      [{ scan: 13 }, 'Beside them, the scan read 13 requests of PROD to make the plan.'],
+      [{ scan: 13 }, 'Beside them, requests of PROD the scan took to make the plan: 13.'],
       [
         { scan: 13, fit: 19 },
-        'Beside them, the scan and the fit read 32 requests of PROD to make the plan.',
+        'Beside them, requests of PROD the scan and the fit took to make the plan: 32.',
       ],
-      [{ fit: 19 }, 'Beside them, the fit read 19 requests of PROD to make the plan.'],
+      [{ fit: 19 }, 'Beside them, requests of PROD the fit took to make the plan: 19.'],
     ] as const) {
       const lines = said(readBefore);
       expect(lines[lines.indexOf(sourceLine) + 1]).toBe(line);
@@ -2028,8 +2055,8 @@ describe("a run's questions, in the production confirmation's modal (localized)"
 
       expect(lines.slice(3)).toEqual([
         'That is more than 2000 records, past which the sandforge.safety.confirmAboveRecords setting asks.',
-        'These records make the flows of DEV send about 72 single emails, more than the 15 of 15 it has left today (emails per record: Contact 2). Past them, a record whose flow fails in the save is refused.',
-        'Checkpoint first: about 38 records of 3 objects, 68 API requests, 44 s, 2.2 MB on this machine, unencrypted, and no storage in the org, kept 7 days.',
+        'These records make the flows of DEV send single emails: about 72, more than the 15 of 15 it has left today (emails per record: Contact 2). Past them, a record whose flow fails in the save is refused.',
+        'Checkpoint first: about 38 records, 3 objects, API requests: 68, 44 s, 2.2 MB on this machine, unencrypted, and no storage in the org, kept 7 days.',
         "Added: Task — The target's flow 'Contact welcome' creates Task records as Contact records go in.",
         'Not in the checkpoint: FeedItem — Chatter posts are not held. A rewind leaves its records as they are.',
         'What an Apex trigger, or automation that could not be read, creates as the run writes is not known: a rewind leaves those records as they are.',
@@ -2043,7 +2070,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
 
     it('says a checkpoint kept until it is deleted, and nothing of it when none is asked', () => {
       expect(runQuestionDetail({ ...asked, checkpoint: { ...checkpoint, keepDays: 0 } })).toContain(
-        'Checkpoint first: about 38 records of 3 objects, 68 API requests, 44 s, 2.2 MB on this machine, unencrypted, and no storage in the org, kept until you delete it.',
+        'Checkpoint first: about 38 records, 3 objects, API requests: 68, 44 s, 2.2 MB on this machine, unencrypted, and no storage in the org, kept until you delete it.',
       );
       const without = runQuestionDetail({ ...write, apiRequests: asked.apiRequests });
       expect(without).not.toContain('Checkpoint first');
@@ -2074,7 +2101,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       const lines = runQuestionDetail(asked).split('\n');
 
       expect(lines).toContain(
-        "Point de contrôle d'abord : environ 38 enregistrements de 3 objets, 68 requêtes d'API, 44 s, 2.2 Mo sur cette machine, non chiffrés, et aucun stockage dans l'org, conservé 7 jours.",
+        "Point de contrôle d'abord : environ 38 enregistrements, 3 objets, requêtes d'API : 68, 44 s, 2.2 Mo sur cette machine, non chiffrés, et aucun stockage dans l'org, conservé 7 jours.",
       );
       expect(lines).toContain(
         "Ajouté : Task — The target's flow 'Contact welcome' creates Task records as Contact records go in.",
@@ -2088,7 +2115,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     const objects = Array.from({ length: 15 }, (_, i) => ({ objectApiName: `O${i}__c`, rows: 10 }));
     const lines = runQuestionDetail({ ...write, objects, total: 150 }).split('\n');
     expect(lines.filter((line) => line.startsWith('• O'))).toHaveLength(12);
-    expect(lines).toContain('• and 3 more objects, 30 records');
+    expect(lines).toContain('• and more: 3 objects, 30 records');
   });
 
   it('asks in a modal and lets the run go only when its translated button is pressed', async () => {
@@ -2142,7 +2169,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
 
   it('says what a rehearsal creates, what it costs, what fires, and what its rollback does not take back', () => {
     expect(runQuestionDetail(rehearsal).split('\n')).toEqual([
-      'This rehearsal creates 12 of the 340 records this clone would create in DEV, and rolls each call back whole.',
+      'This rehearsal creates 12 out of 340 records this clone would create in DEV, and rolls each call back whole.',
       'It costs 2 composite API calls, 10 at most if a call stops at a refused record.',
       'DEV runs automation on the records this rehearsal creates:',
       '• Contact: Flow "Contact welcome"',
@@ -2558,7 +2585,7 @@ describe("a run's question on the emails the target delivers (localized)", () =>
       '• Case: assignment rule "Support queue", which can mail the owner it assigns',
       'They go to the addresses the records and the alerts name: those of the records the run writes are under .invalid, but not those of the owners of the records, of the records already in DEV, nor an address an alert names.',
       'Execute and send the emails lets them go out.',
-      'These records make the flows of DEV send about 40 single emails, more than the 15 of 15 it has left today (emails per record: Contact 2). Past them, a record whose flow fails in the save is refused.',
+      'These records make the flows of DEV send single emails: about 40, more than the 15 of 15 it has left today (emails per record: Contact 2). Past them, a record whose flow fails in the save is refused.',
     ]);
   });
 
