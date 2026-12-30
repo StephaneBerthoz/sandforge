@@ -221,6 +221,32 @@ describe('SyncOrchestrator — the tasks of an email', () => {
     expect(created['Task'].sort()).toEqual(target.tables['Task'].map((row) => row['Id']).sort());
   });
 
+  it('leaves what someone typed on a task since Salesforce wrote it, and names it', async () => {
+    const target = new EmailTarget();
+    const query = target.query.bind(target);
+    target.query = (soql) => {
+      const asked = / FROM Task WHERE \(?Id IN \('(\w+)'/.exec(soql)?.[1];
+      // A colleague opens Kim's task as the run is about to give the tasks their fields.
+      if (asked && heldNow(target, asked)?.['Description'] !== 'Handled by phone') {
+        Object.assign(heldNow(target, asked) ?? {}, {
+          Description: 'Handled by phone',
+          LastModifiedDate: '2099-01-01T00:00:00.000+0000',
+          LastModifiedById: '005TGT000000002AAA',
+        });
+      }
+      return query(soql);
+    };
+
+    const result = await orchestrator(target).execute(config());
+
+    expect(result.valuesSetSince).toEqual([
+      { objectApiName: 'Task', field: 'Description', count: 1, recordIds: [expect.any(String)] },
+    ]);
+    const [typedOn] = result.valuesSetSince?.[0].recordIds ?? [];
+    expect(heldNow(target, typedOn)).toMatchObject({ Description: 'Handled by phone' });
+    expect(result.status).toBe('success');
+  });
+
   it('writes nothing on a second pass, which finds the tasks linked', async () => {
     const target = new EmailTarget();
     const idMap = savedPairs();

@@ -16,6 +16,7 @@ import {
   type TaskAnswer,
   type TaskToPair,
 } from './emailTasks.js';
+import type { AsLeft } from './fillWhereLeft.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -202,7 +203,8 @@ describe('emailTasksOfTheTarget', () => {
     expect(held.map((row) => row['Id'])).toEqual([id('00T', 1), id('00T', 4)]);
     expect(asked).toHaveLength(2);
     expect(asked[0]).toContain(
-      'SELECT Id, WhoId, WhatId, Subject, CreatedDate, CreatedById, Status FROM Task',
+      'SELECT Id, WhoId, WhatId, Subject, CreatedDate, CreatedById, LastModifiedDate, ' +
+        'LastModifiedById, Status FROM Task',
     );
   });
 
@@ -387,7 +389,10 @@ describe('giveTasksTheirFields', () => {
     );
 
     expect(given.given).toBe(1);
-    expect(send).toHaveBeenLastCalledWith([{ Id: id('00T', 1), Subject: 'Hello' }]);
+    expect(send).toHaveBeenLastCalledWith(
+      [{ Id: id('00T', 1), Subject: 'Hello' }],
+      expect.any(Function),
+    );
     expect(given.without).toEqual([
       { field: 'IsRecurrence', records: 1, why: 'fixed' },
       {
@@ -397,6 +402,33 @@ describe('giveTasksTheirFields', () => {
         refusal: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not so',
       },
     ]);
+  });
+
+  it('tells the send the words Salesforce put in a task from those someone typed there', async () => {
+    const at = '2026-10-14T08:00:00.000+0000';
+    const held = { Status: 'Completed', CreatedDate: at, LastModifiedDate: at };
+    const send = vi.fn(async (rows: Array<Record<string, unknown>>, asLeft: AsLeft) =>
+      rows.map((row) => (asLeft('Completed', 'Status', row) ? taken : refused(['status']))),
+    );
+    const given = { Status: 'Open' };
+
+    const said = await giveTasksTheirFields(
+      [
+        { id: id('00T', 1), given, lost: [], held },
+        // Typed in before the run read it, or never read: what it holds may be someone's.
+        {
+          id: id('00T', 2),
+          given,
+          lost: [],
+          held: { ...held, LastModifiedDate: '2026-10-14T08:01:00.000+0000' },
+        },
+        { id: id('00T', 3), given, lost: [] },
+      ],
+      send,
+    );
+
+    expect(said.given).toBe(1);
+    expect(said.without).toMatchObject([{ field: 'Status', records: 2, why: 'refused' }]);
   });
 
   it('names every field of the tasks it left as Salesforce wrote them, and why', async () => {

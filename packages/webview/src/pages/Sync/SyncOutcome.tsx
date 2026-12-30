@@ -9,6 +9,7 @@ import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/
 import { formatNumber } from '../../utils/formatters';
 import { useRunNoteText } from '../../utils/useRunNotes';
 import { unansweredSentence } from '../../utils/unansweredRun';
+import { ValuesSetSince } from '../shared/ValuesSetSince';
 import { readCutOf } from './SyncReadCutLine';
 import { SyncNoteLines, useSyncNoteText } from './syncNoteParts';
 import { useRunErrorText } from './useRunErrorText';
@@ -350,6 +351,7 @@ export const SyncRunOutcome: React.FC<SyncRunOutcomeProps> = ({
       }
       testId={testId}
     >
+      <ValuesSetSince values={result.valuesSetSince} testId={`${testId}-set-since`} />
       {children}
       {/* The totals, under what they add up. */}
       <div

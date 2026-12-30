@@ -253,7 +253,10 @@ describe('giveEmailTasks', () => {
     );
 
     expect(said).toEqual({ given: 1, without: [] });
-    expect(update).toHaveBeenCalledExactlyOnceWith([{ Id: 'T0', Status: 'Open' }]);
+    expect(update).toHaveBeenCalledExactlyOnceWith(
+      [{ Id: 'T0', Status: 'Open' }],
+      expect.any(Function),
+    );
     expect(gave).toHaveBeenCalledExactlyOnceWith(0, { Id: 'T0', Status: 'Open' });
   });
 });

@@ -14,6 +14,7 @@ import type {
   ForgeCallUnderway,
   ForgeContactPointsReport,
   ForgeJobUnderway,
+  ForgeLookupsOwed,
   ForgeRedatedByAutomation,
   ForgeRefusedField,
   ForgeSweepResult,
@@ -632,6 +633,13 @@ export interface SyncExecutionResult {
    */
   mayHaveWritten?: true;
   totalSkipped: number;
+  /**
+   * The fields the run sets once its records are in — a lookup at a record
+   * written after, the role of a contact, a task of an email — that someone
+   * set to another value meanwhile: left as they are, the first records of
+   * each named. Absent when there are none.
+   */
+  valuesSetSince?: ForgeLookupsOwed[];
   duration: number;
   timestamp: ISODateString;
   /**

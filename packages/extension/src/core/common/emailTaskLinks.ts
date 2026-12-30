@@ -22,7 +22,7 @@ import {
   unlistedAmong,
   writtenByOneCall,
   type EmailTasksGiven,
-  type TaskAnswer,
+  type SendTasks,
   type TaskToPair,
   type TieOfTheTarget,
 } from './emailTasks.js';
@@ -234,7 +234,7 @@ export interface EmailTasksGiving {
   /** Whether an update of the target sets a field of a task. */
   readonly updatable: (field: string) => boolean;
   /** Sends an update of tasks; absent where the run updates nothing. */
-  readonly update?: (records: Array<Record<string, unknown>>) => Promise<readonly TaskAnswer[]>;
+  readonly update?: SendTasks;
   /** Told each task given fields, by its place, and what was sent of it. */
   readonly gave?: (index: number, sent: Row) => void;
   /** Whether the run was cancelled. */
@@ -252,7 +252,7 @@ export function giveEmailTasks(
     const id = text(held['Id']);
     indexOf.set(id, index);
     const { payload, source, owed } = tasks[index];
-    return { id, ...fieldsOfTheTask(payload, source, held, updatable, owed) };
+    return { id, held, ...fieldsOfTheTask(payload, source, held, updatable, owed) };
   });
   return giveTasksTheirFields(
     toGive,

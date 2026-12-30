@@ -131,6 +131,25 @@ function okResults(count: number, offset = 0): JsforceResult[] {
   }));
 }
 
+describe('an update held to a date', () => {
+  it('goes by calls that carry it where the volume would have it a job, which takes none', async () => {
+    const { writer, sobject, executeBulk } = createHarness({ useBulkApi: true });
+    sobject.update.mockImplementation(async (rows: Array<{ Id: string }>) =>
+      rows.map(({ Id }) => ({ id: Id, success: true })),
+    );
+    const rows = ['001000000000001AAA', '001000000000002AAA'].map((Id) => ({ Id, Name: 'A' }));
+
+    const outcomes = await writer.update('Account', rows, 200, {
+      condition: { unmodifiedSince: Date.parse('2026-10-14T08:00:00.000Z') },
+    });
+
+    expect(outcomes.map(({ success }) => success)).toEqual([true, true]);
+    expect(executeBulk).not.toHaveBeenCalled();
+    const [, { headers }] = sobject.update.mock.calls[0];
+    expect(headers).toHaveProperty('If-Unmodified-Since', 'Wed, 14 Oct 2026 08:00:00 GMT');
+  });
+});
+
 describe('BulkDataWriter', () => {
   beforeEach(() => {
     vi.clearAllMocks();

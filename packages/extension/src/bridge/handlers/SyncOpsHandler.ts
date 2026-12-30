@@ -77,7 +77,7 @@ import { refusalReadsOf } from '../../modules/forge/stages/refusalReads.js';
 import { sourceRowsOver, type SourceRowsFn } from '../../modules/sync/sourceLookups.js';
 import { textsOwedOf } from '../../modules/sync/textsOwed.js';
 import { sourceFieldsToRead } from '../../modules/sync/sourceFieldsToRead.js';
-import { keepOrgClock } from '../../modules/sync/clockReadings.js';
+import { clockOf, keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import { keepingRelations } from '../../modules/sync/relationsTaken.js';
 import { lookOver } from '../../core/removal/unlessChanged.js';
@@ -3140,6 +3140,9 @@ export class SyncOpsHandler implements DomainHandler {
         // run created without one, once its writes are through, as the
         // command line reads them.
         queryTargetRows: targetRows,
+        // What the run gives its records once they are in, held to what they hold right before it.
+        targetClock: clockOf(targetConn),
+        runningUser: async () => (await targetConn.identity()).user_id,
         // The tasks the target writes for the run's emails are the run's: it keeps no value of them.
         ...(keeper ? { madeForTheRun: madeForTheRunBy(keeper) } : {}),
         querySourceRows: readers.querySourceRows,

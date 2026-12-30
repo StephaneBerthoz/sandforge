@@ -2252,7 +2252,7 @@ export class SeedCloneHandler implements DomainHandler {
               await parents.settle({ objectApiName: TASK, read, rows, linked: true });
               await asTheyGo(TASK, rows, read, false);
             },
-            update: (records) => own.update(TASK, records, linkedTo(TASK)),
+            update: (records, asLeft) => own.update(TASK, records, linkedTo(TASK), { asLeft }),
             gave: (i, sent) => contactPoints?.wrote(TASK, writeRecords[i], { sent }),
             stopped: () => cancelled || abortController.signal.aborted,
           },

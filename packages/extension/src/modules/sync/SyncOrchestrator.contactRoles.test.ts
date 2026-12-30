@@ -239,6 +239,33 @@ describe('SyncOrchestrator — an opportunity written with its primary contact, 
     expect(result.status).toBe('success');
   });
 
+  it('leaves the role someone gave the contact since its deal went in, and names it', async () => {
+    const target = targetOrg();
+    const { query } = target;
+    target.query = async (soql) => {
+      if (!/ FROM OpportunityContactRole WHERE Id IN /.test(soql)) return query(soql);
+      // A colleague opens the deal as the run is about to give its roles their fields.
+      const [role] = target.rolesOf(target.deal());
+      const held = target.held.get(String(role['Id'])) ?? {};
+      const by = '005TGT000000002AAA';
+      Object.assign(held, { Role: 'Influencer' });
+      Object.assign(held, { LastModifiedDate: secondsAfterItWentIn(60), LastModifiedById: by });
+      return target.rolesOf(target.deal());
+    };
+
+    const result = await orchestrator(target).execute(CONFIG);
+
+    const [role] = target.rolesOf(target.deal());
+    expect(role['Role']).toBe('Influencer');
+    const roles = result.objectResults.find((r) => r.objectApiName === 'OpportunityContactRole');
+    // Linked, as the only one of the buyer, and given nothing: nothing was refused either.
+    expect(roles?.writtenByThePlatform).toEqual({ records: 1, given: 0 });
+    expect(result.status).toBe('success');
+    expect(result.valuesSetSince).toEqual([
+      { objectApiName: 'OpportunityContactRole', field: 'Role', count: 1, recordIds: [role['Id']] },
+    ]);
+  });
+
   it("ends partial, the target's words said, when it refuses the source's role on the one the platform wrote", async () => {
     const target = targetOrg();
     const update = target.update;

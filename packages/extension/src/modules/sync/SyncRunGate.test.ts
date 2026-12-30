@@ -622,7 +622,7 @@ describe('the API requests of a run, priced as its writer sends them', () => {
     // each email names, those tasks; of the people, the emails tied to them,
     // the task each of these names, their tasks, and which email names those;
     // one update, what is read before it, and the describe of the tasks for
-    // that read.
+    // that read; what someone typed in them since, and the target's clock.
     expect(await estimateOf([emails, relations, tasks])).toBe(
       apart[0] +
         apart[1] +
@@ -631,7 +631,8 @@ describe('the API requests of a run, priced as its writer sends them', () => {
         4 +
         1 +
         overwriteReadsOf([180], { characters: ID_KEY_CHARACTERS, wide: true }) +
-        1,
+        1 +
+        (1 + 1),
     );
 
     const { check } = await measureSyncWrite(
@@ -939,10 +940,11 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     // 300 roles at most, 50 the gate linked already: read 200 opportunities
     // a statement, updated in two calls of 200 and 100, each read first as
     // any update — two statements, then one —, once more without the stamps,
-    // and whether encrypted fields read in clear; and of the opportunities
-    // and the roles inserted, what the target refused sent again.
+    // and whether encrypted fields read in clear; what someone gave them
+    // since, read before each call, with the target's clock; and of the
+    // opportunities and the roles inserted, what the target refused sent again.
     expect(syncRequestsPastTheGate({ objects, rolesLinked: 50 }, {})).toBe(
-      2 + 2 + (2 + 1 + 1) + 1 + 2 * SENT_AGAIN,
+      2 + 2 + (2 + 1 + 1) + 1 + (2 + 1) + 2 * SENT_AGAIN,
     );
   });
 
@@ -1034,7 +1036,8 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     // 150 accounts inserted 50 a call. Each naming its parent among them, an
     // update of them sets it once they are in, in calls of 50, each read
     // first in a statement, once more without the stamps, and whether the
-    // run's user reads encrypted fields.
+    // run's user reads encrypted fields; then, once for the two hundred, which
+    // lookups are still empty, and the target's clock.
     const inserted = {
       objectApiName: 'Account',
       operation: 'insert' as const,
@@ -1044,28 +1047,37 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     expect(syncRequestsPastTheGate({ objects: [inserted] }, {})).toBe(SENT_AGAIN);
     expect(
       syncRequestsPastTheGate({ objects: [{ ...inserted, lookupPasses: { within: 150 } }] }, {}),
-    ).toBe(SENT_AGAIN + 3 + (3 + 1) + 1);
+    ).toBe(SENT_AGAIN + 3 + (3 + 1) + 1 + (1 + 1));
     // Each naming a contact written after them, in a cycle: set once the
     // contacts are in, those at a contact the run has no copy of in a send
     // of their own, a call at the least.
     expect(
       syncRequestsPastTheGate({ objects: [{ ...inserted, lookupPasses: { cycle: 150 } }] }, {}),
-    ).toBe(SENT_AGAIN + 4 + (4 + 1) + 1);
+    ).toBe(SENT_AGAIN + 4 + (4 + 1) + 1 + (2 + 1));
     // Both: two passes, each read first.
     expect(
       syncRequestsPastTheGate(
         { objects: [{ ...inserted, lookupPasses: { within: 150, cycle: 150 } }] },
         {},
       ),
-    ).toBe(SENT_AGAIN + 3 + (3 + 1) + 4 + (4 + 1) + 1);
-    // 600 past the Bulk API threshold: a job, and what a duplicate rule may
-    // have refused in it sent again in three calls of 200, each read first.
+    ).toBe(SENT_AGAIN + 3 + (3 + 1) + 4 + (4 + 1) + 1 + (1 + 2 + 1));
+    // 600, past the Bulk API threshold: by calls all the same, a job taking
+    // no date to be held to.
     expect(
       syncRequestsPastTheGate(
         { objects: [{ ...inserted, rows: 600, lookupPasses: { within: 600 } }] },
         {},
       ),
-    ).toBe(SENT_AGAIN + 4 + (4 + 3 * 2 + 1) + 1);
+    ).toBe(SENT_AGAIN + 12 + (12 + 1) + 1 + (3 + 1));
+    // 3,000 go as one job, each two hundred looked at right before it, and
+    // what a duplicate rule may have refused in it is sent again in fifteen
+    // calls of 200, each read first.
+    expect(
+      syncRequestsPastTheGate(
+        { objects: [{ ...inserted, rows: 3_000, lookupPasses: { within: 3_000 } }] },
+        {},
+      ),
+    ).toBe(SENT_AGAIN + 16 + (17 + 15 * 2 + 1) + 1 + (15 + 1));
   });
 
   it('prices the read of the target’s currencies, with its rates, of a run whose records carry one', () => {

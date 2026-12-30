@@ -81,7 +81,7 @@ import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlV
 import { directRelationsFell } from '../../core/common/directRelations.js';
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { asThePlatformLeft } from '../../core/common/fillWhereLeft.js';
+import { asThePlatformLeft, type AsLeft } from '../../core/common/fillWhereLeft.js';
 import { OrgClock } from '../../core/common/orgClock.js';
 import { OwnRecords, type OwnRecordUpdated } from '../../core/common/ownRecords.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
@@ -2433,7 +2433,7 @@ export class FrozenDatasetLoader {
       judge: (operation, records) => this.checkGuard(options, operation, TASK, records),
       writes: {
         insert: (records) => this.deps.writer.insert(orgId, TASK, records),
-        update: (records) => this.updateOwn(orgId, TASK, records),
+        update: (records, asLeft) => this.updateOwn(orgId, TASK, records, asLeft),
         remove: (ids) => this.deleteRecords(orgId, TASK, ids),
       },
     });
@@ -3287,7 +3287,7 @@ export class FrozenDatasetLoader {
           began: startedAt,
           query: (soql) => this.deps.orgAccess.query(orgId, soql),
           judge: (records) => this.checkGuard(options, 'update', TASK, records),
-          update: (records) => this.updateOwn(orgId, TASK, records),
+          update: (records, asLeft) => this.updateOwn(orgId, TASK, records, asLeft),
           cancelled: () => options.signal?.aborted === true,
         });
         flagsNotKept = linkedWithoutNote(linkedWithout);
@@ -4970,7 +4970,7 @@ export class FrozenDatasetLoader {
     orgId: string,
     objectApiName: string,
     records: Array<Record<string, unknown>>,
-    asLeft?: (held: unknown) => boolean,
+    asLeft?: AsLeft,
   ): Promise<OwnRecordUpdated[]> {
     return this.ownRecords(orgId).update(
       objectApiName,

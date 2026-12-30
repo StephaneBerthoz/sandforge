@@ -133,7 +133,9 @@ describe('EmailsTiedLate', () => {
     const errors = await ties.settle(retry, to);
 
     expect(retry.map.get(OF_KIM)).toBe(AGAIN_KIM);
-    expect(to.update.mock.calls).toEqual([[[{ Id: AGAIN_KIM, Description: 'Typed' }]]]);
+    expect(to.update.mock.calls).toEqual([
+      [[{ Id: AGAIN_KIM, Description: 'Typed' }], expect.any(Function)],
+    ]);
     expect(to.withItsEmail.mock.calls).toEqual([[OF_KIM]]);
     expect(to.remove.mock.calls).toEqual([[[AGAIN_LEE]]]);
     expect(words(errors)).toContain('1 written by the platform in place of one it deleted');

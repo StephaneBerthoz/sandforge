@@ -26,6 +26,7 @@ import {
   type TaskField,
 } from '../../core/common/lateEmailTies.js';
 import { EMAIL_MESSAGE, TASK, type SoqlQuery } from '../../core/common/platformRecords.js';
+import type { OwnRecords } from '../../core/common/ownRecords.js';
 import { to18 } from '../../core/common/salesforceId.js';
 import type { DataSync, OperationOutcome } from './DataSync.js';
 import { RUN_NOTES } from './runNotes.js';
@@ -60,7 +61,9 @@ export interface SyncLateTiesSettled {
 
 /** How a run writes the tasks, and keeps what became of them. */
 export interface LateTiesOfTheRun {
-  readonly dataSync: Pick<DataSync, 'write' | 'updateRecords'>;
+  readonly dataSync: Pick<DataSync, 'write' | 'updateRecords' | 'updateOwnRecords'>;
+  /** What the tasks are given their fields by, each only where nobody typed in it since. */
+  readonly own?: OwnRecords;
   /** The run's tasks, or an object of its own for them, as an insert. */
   readonly tasks: SyncObjectConfig;
   /** See `SyncOrchestratorDeps.madeForTheRun`. */
@@ -240,14 +243,19 @@ export class SyncLateTies {
 }
 
 /** The writes that put the tasks right, through the run's own writer. */
-function writesOf({ dataSync, tasks, madeForTheRun }: LateTiesOfTheRun): LateTieWrites {
+function writesOf({ dataSync, own, tasks, madeForTheRun }: LateTiesOfTheRun): LateTieWrites {
   return {
-    update: async (records) => {
+    update: async (records, asLeft) => {
       madeForTheRun?.(
         TASK,
         records.map(({ Id: id }) => text(id)),
       );
-      return dataSync.updateRecords(TASK, records, tasks.batchSize);
+      if (!own) return dataSync.updateRecords(TASK, records, tasks.batchSize);
+      const said = await dataSync.updateOwnRecords(own, TASK, records, tasks.batchSize, {
+        asLeft,
+      });
+      if (said.stopped) throw said.stopped;
+      return said.answers;
     },
     insert: async (records) => (await dataSync.write(tasks, records)).outcomes,
     remove: async (ids) =>

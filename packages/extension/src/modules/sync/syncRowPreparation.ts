@@ -33,6 +33,7 @@ import type {
 import { exclusiveFieldsToDrop, syncMatchKeyOf } from '@sandforge/shared';
 import type { MatchKeyCreates } from './matchKeyParents.js';
 import type { MatchKeyResolution } from './syncMatchKeys.js';
+import type { OwnRecords } from '../../core/common/ownRecords.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { LeavesToTarget } from './lateEdits.js';
 import type { AsksLookupsNotHeld } from './lookupsNotHeld.js';
@@ -315,6 +316,12 @@ export class SyncRunLinks {
 export interface SyncWriteRun {
   /** What the run wrote and refused before this object. */
   links: SyncRunLinks;
+  /**
+   * What the run gives the records it wrote once they are in, each value only
+   * where its record still holds what the write left there. Absent, the
+   * lookups of a second pass go unseen: a write that cannot read the target.
+   */
+  own?: OwnRecords;
   /**
    * Each record as the source read it, in the order of the records: its id,
    * which the run's links are kept by, and whether it is a person account's.

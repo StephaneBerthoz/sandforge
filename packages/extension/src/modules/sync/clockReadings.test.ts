@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   aheadAt,
   CLOCK_READING_TIMEOUT_MS,
+  clockOf,
   clockOff,
   keepOrgClock,
   readClock,
@@ -52,6 +53,18 @@ describe('readClock', () => {
 
       await expect(read).resolves.toBeUndefined();
     });
+  });
+});
+
+describe('clockOf', () => {
+  it('asks the connection for the time of its org once, however often it is wanted', async () => {
+    const getServerTimestamp = vi.fn(async () => ({ timestamp: '2026-09-20T10:05:00.000Z' }));
+    const clock = clockOf({ soap: { getServerTimestamp } });
+
+    await clock.pastNowOnce();
+    await clock.pastNowOnce();
+
+    expect(getServerTimestamp).toHaveBeenCalledOnce();
   });
 });
 

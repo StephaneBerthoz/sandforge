@@ -330,6 +330,7 @@ import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { UNSCOPED_NO_PARENT_REASON } from './ScopedSoqlBuilder.js';
 import { rowsSent, type CalendarRowsNotSent } from '../../core/common/calendarRows.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import type { SendTasks } from '../../core/common/emailTasks.js';
 import { asThePlatformMade } from '../../core/common/fillWhereLeft.js';
 import { OrgClock } from '../../core/common/orgClock.js';
 import { OwnRecords, takenOf } from '../../core/common/ownRecords.js';
@@ -15314,26 +15315,33 @@ export class ForgeExecutor {
    * just tied, and say what became of them: see `EmailsTiedLate`.
    */
   private async settleTheEmailsTiedLate(state: ExecutionState): Promise<void> {
-    const { insertRecords, updateRecords: update, deleteRecords } = this.deps;
-    const { batchWriter, targetOrgId } = state;
+    const { insertRecords, deleteRecords } = this.deps;
+    const { targetOrgId } = state;
     const errors = await state.emailTasks.tiedLate.settle(state, {
       withItsEmail: (sourceId) => keepWithTheirRecord(state, sourceId),
       insert: (records) => insertRecords(targetOrgId, TASK, records),
-      ...(update
-        ? {
-            // The run undoes here what its own relations did: a stop waits for it.
-            update: (records) =>
-              this.ownRecords(state).update(TASK, records, (rows, condition) =>
-                batchWriter.taskUpdates.sendAll(update, targetOrgId, rows, {
-                  stopped: () => false,
-                  condition,
-                }),
-              ),
-          }
-        : {}),
+      // The run undoes here what its own relations did: a stop waits for it.
+      ...this.updateOfTasks(state, () => false),
       ...(deleteRecords ? { remove: (ids) => deleteRecords(targetOrgId, TASK, ids) } : {}),
     });
     state.errors.push(...errors);
+  }
+
+  /** Gives tasks Salesforce wrote the source's words, less where someone typed since; absent where the run updates nothing. */
+  private updateOfTasks(state: ExecutionState, stopped: () => boolean): { update?: SendTasks } {
+    const { updateRecords: update } = this.deps;
+    if (!update) return {};
+    const { taskUpdates } = state.batchWriter;
+    return {
+      update: (records, asLeft) =>
+        this.ownRecords(state).update(
+          TASK,
+          records,
+          (rows, condition) =>
+            taskUpdates.sendAll(update, state.targetOrgId, rows, { stopped, condition }),
+          { asLeft },
+        ),
+    };
   }
 
   /**
@@ -15346,8 +15354,6 @@ export class ForgeExecutor {
     payloads: Record<string, unknown>[],
     target: TasksInTheTarget,
   ): Promise<{ linked: number; given: number }> {
-    const update = this.deps.updateRecords;
-    const { batchWriter, targetOrgId } = state;
     const stopped = (): boolean => this.isAborted;
     const { linked, given, errors } = await state.emailTasks.link(
       state,
@@ -15357,17 +15363,7 @@ export class ForgeExecutor {
       {
         withItsEmail: (sourceId) => keepWithTheirRecord(state, sourceId),
         owe: (updates) => this.oweToTheSecondPass(state, updates),
-        ...(update
-          ? {
-              update: (records) =>
-                this.ownRecords(state).update(TASK, records, (rows, condition) =>
-                  batchWriter.taskUpdates.sendAll(update, targetOrgId, rows, {
-                    stopped,
-                    condition,
-                  }),
-                ),
-            }
-          : {}),
+        ...this.updateOfTasks(state, stopped),
         gave: (row, sent) =>
           state.contactPoints?.wrote(TASK, row.cleaned, { sent, writable: target.updatable }),
         stopped,

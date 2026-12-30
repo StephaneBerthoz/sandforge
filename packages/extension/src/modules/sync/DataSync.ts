@@ -17,6 +17,8 @@ import type { DuplicateMatch, SaveErrorDetail } from '../../core/common/existing
 import { neverAnswered } from '../../core/engine/brokenCall.js';
 import { refusedForALock } from '../../core/engine/lockedRows.js';
 import { fillingIn } from '../../core/engine/sameSentTwice.js';
+import type { WhereLeft } from '../../core/common/fillWhereLeft.js';
+import { takenOf, type OwnRecords, type OwnRecordUpdated } from '../../core/common/ownRecords.js';
 import {
   addWrittenWithoutFields,
   refusedFields,
@@ -144,6 +146,12 @@ export interface SetLookupsOptions extends UpdateOptions {
    * one for a record it does not hold, and that refusal carries its words.
    */
   owed?: boolean;
+  /**
+   * The records of the run, each lookup set only where its record still lacks
+   * it, right before its call: one someone set since stays, and is owed no
+   * more. Of an earlier run's, `leaves` tells it.
+   */
+  own?: OwnRecords;
 }
 
 /** Function to delete records by IDs */
@@ -478,6 +486,50 @@ export class DataSync {
       undefined,
       options,
     );
+  }
+
+  /**
+   * {@link updateRecords}, of records the run wrote or the platform wrote
+   * with them, once they are in: each value goes only where its record still
+   * holds what was left there (`OwnRecords`), and what someone typed since
+   * stays.
+   *
+   * @param left - What tells what was left in a field: nothing, unless said.
+   * @returns An answer a record, up to the stop where one came: what was
+   *   answered before it stands, and it is given beside.
+   */
+  async updateOwnRecords(
+    own: OwnRecords,
+    objectApiName: string,
+    records: Record<string, unknown>[],
+    batchSize: number,
+    left?: Pick<WhereLeft, 'asLeft' | 'matched'>,
+    options?: UpdateOptions,
+  ): Promise<{ answers: OwnRecordUpdated[]; stopped?: WriteCancelledError }> {
+    let stopped: WriteCancelledError | undefined;
+    const answers = await own.update(
+      objectApiName,
+      records,
+      async (rows, condition) => {
+        try {
+          return await this.executeOperation(
+            objectApiName,
+            'update',
+            rows,
+            batchSize,
+            undefined,
+            undefined,
+            condition || options ? { ...options, ...(condition ? { condition } : {}) } : undefined,
+          );
+        } catch (err: unknown) {
+          if (!(err instanceof WriteCancelledError)) throw err;
+          stopped = err;
+          return err.written;
+        }
+      },
+      left,
+    );
+    return { answers, ...(stopped ? { stopped } : {}) };
   }
 
   /**
@@ -947,6 +999,7 @@ export class DataSync {
         pendingOf(prepared.deferred, all, config.operation),
         run.links,
         false,
+        run.own ? { own: run.own } : undefined,
       );
       lookupsLeftOut.push(...within.leftOut);
       unset = within.unset;
@@ -1130,7 +1183,7 @@ export class DataSync {
     asRead: boolean,
     options?: SetLookupsOptions,
   ): Promise<LookupsSet> {
-    const { owed: forOwed = false, ...updateOptions } = options ?? {};
+    const { owed: forOwed = false, own, ...updateOptions } = options ?? {};
     const update = Object.keys(updateOptions).length > 0 ? updateOptions : undefined;
     const name = config.objectApiName;
     /** The updates naming copies, and those naming records as read, by record. */
@@ -1172,7 +1225,7 @@ export class DataSync {
     let cancelled = false;
     /** What the writer said of a stop of the updates. */
     const stopNotes: string[] = [];
-    /** The lookups an update set, by record and field. */
+    /** The lookups an update set, or found set by someone since, by record and field. */
     const given = new Set<string>();
     for (const sent of [[...copies.values()], [...read.values()]]) {
       if (sent.length === 0) continue;
@@ -1180,19 +1233,36 @@ export class DataSync {
         for (const row of sent) notReached.addRow(row);
         continue;
       }
-      let answered: OperationOutcome[];
+      let answered: ReadonlyArray<OwnRecordUpdated | OperationOutcome>;
+      const stoppedBy = (stop: WriteCancelledError): void => {
+        cancelled = true;
+        stopNotes.push(...stop.notes);
+      };
       try {
         answered = await fillingIn(
-          () =>
-            this.executeOperation(
+          async () => {
+            if (!own) {
+              return this.executeOperation(
+                name,
+                'update',
+                sent,
+                config.batchSize,
+                undefined,
+                undefined,
+                update,
+              );
+            }
+            const { answers, stopped } = await this.updateOwnRecords(
+              own,
               name,
-              'update',
               sent,
               config.batchSize,
-              undefined,
-              undefined,
+              { matched: ({ Id: id }) => matched.has(String(id)) },
               update,
-            ),
+            );
+            if (stopped) stoppedBy(stopped);
+            return answers;
+          },
           (id) => !matched.has(id),
         );
       } catch (err: unknown) {
@@ -1202,14 +1272,15 @@ export class DataSync {
           continue;
         }
         answered = err.written;
-        cancelled = true;
-        stopNotes.push(...err.notes);
+        stoppedBy(err);
       }
       sent.forEach((row, at) => {
         const outcome = answered[at];
         if (outcome === undefined) notReached.addRow(row);
         else if (outcome.success) {
-          set.addRow(row);
+          const taken = takenOf(row, outcome);
+          if (taken) set.addRow(taken);
+          // One someone set since stays: the record is owed it no more.
           for (const field of Object.keys(row)) {
             if (field !== 'Id') given.add(`${String(row.Id)}|${field}`);
           }

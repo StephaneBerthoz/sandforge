@@ -10,6 +10,8 @@ import {
   type LateTiesOfTheRun,
   type SyncLateTiesSettled,
 } from './syncLateTies.js';
+import { OrgClock } from '../../core/common/orgClock.js';
+import { OwnRecords } from '../../core/common/ownRecords.js';
 import { to18 } from '../../core/common/salesforceId.js';
 import { EmailTarget } from '../../test/emailTarget.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
@@ -87,6 +89,9 @@ function copied() {
     );
   };
   const dataSync: LateTiesOfTheRun['dataSync'] = {
+    updateOwnRecords: async (own, object, rows, _size, left) => ({
+      answers: await own.update(object, rows, async (some) => target.update(object, some), left),
+    }),
     updateRecords: async (_object, rows) =>
       target.update('Task', rows).map((answer) => ({ ...answer, created: false })),
     write: vi.fn(async ({ operation }: SyncObjectConfig, rows: Record<string, unknown>[]) => ({
@@ -142,6 +147,35 @@ describe('SyncLateTies', () => {
     expect(settled).toMatchObject({ lost: [], moved: true, left: 0 });
     expect(settled?.taken).toContain(now);
     expect(ties?.free.size).toBe(0);
+  });
+
+  it('leaves what someone typed on the task Salesforce wrote in place of one, and names it', async () => {
+    const org = copied();
+    const { target } = org;
+    const ties = late(org);
+    await ties?.about({ records: org.relations, sourceIds: at(2) }, org.copyOf);
+    org.tie();
+    let typedOn: unknown;
+    const own = new OwnRecords(async (soql) => {
+      // A colleague opens the task before the run gives it what the one deleted held.
+      const [task] = target.query(soql);
+      typedOn = task['Id'];
+      Object.assign(target.tables['Task'].find(({ Id }) => Id === typedOn) ?? {}, {
+        Description: 'Handled by phone',
+        LastModifiedDate: '2099-01-01T00:00:00.000+0000',
+      });
+      return target.query(soql);
+    }, new OrgClock({}));
+
+    const settled = await ties?.settle({ ...org.run, own });
+
+    expect(target.tables['Task'].find(({ Id }) => Id === typedOn)).toMatchObject({
+      Description: 'Handled by phone',
+    });
+    expect(own.said().valuesSetSince).toEqual([
+      { objectApiName: 'Task', field: 'Description', count: 1, recordIds: [typedOn] },
+    ]);
+    expect(settled).toMatchObject({ lost: [], moved: true, left: 0 });
   });
 
   it('leaves the emails of this run, and those it ties nobody to, as they are', async () => {

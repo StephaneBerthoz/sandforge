@@ -12,10 +12,9 @@
 
 import type { LinkedWithoutField } from '@sandforge/shared';
 import { TIED_TO, hasTheListOf } from '../../core/common/emailRelations.js';
-import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
+import { EMAIL_TASK_FIELD, type SendTasks } from '../../core/common/emailTasks.js';
 import { EmailTaskLinks, tasksOfTheTied } from '../../core/common/emailTaskLinks.js';
 import { EMAIL_MESSAGE, TASK, type SoqlQuery } from '../../core/common/platformRecords.js';
-import type { OperationOutcome } from '../sync/DataSync.js';
 import { inTheTarget, type LoadRecord, type OwedLookup } from './loadDirectRelations.js';
 
 /**
@@ -71,7 +70,7 @@ export interface EmailTasksOfTheLoad {
   readonly query: SoqlQuery;
   /** Has Production Guard judge an update of so many tasks: its refusal ends the load. */
   readonly judge: (records: number) => Promise<void>;
-  readonly update: (records: Record<string, unknown>[]) => Promise<OperationOutcome[]>;
+  readonly update: SendTasks;
   readonly cancelled: () => boolean;
 }
 
@@ -127,10 +126,10 @@ export async function linkEmailTasksOfTheLoad(
     query: (soql) => ending(async () => load.query(soql)),
     ...(load.known ? { known: load.known } : {}),
     updatable: (field) => !load.fixedAtInsert.has(field),
-    update: async (records) => {
+    update: async (records, asLeft) => {
       if (ended) throw ended.cause;
       await ending(() => load.judge(records.length));
-      return load.update(records);
+      return load.update(records, asLeft);
     },
     stopped: load.cancelled,
   });

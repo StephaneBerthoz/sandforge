@@ -76,6 +76,40 @@ beforeAll(async () => {
   await loadHintWords();
 });
 
+describe('SyncRunOutcome', () => {
+  it('names what someone set in the records of the run while it went on, under its sentence', () => {
+    const { rerender } = render(
+      <SyncRunOutcome
+        result={runOf([ACCOUNT], {
+          valuesSetSince: [
+            {
+              objectApiName: 'Account',
+              field: 'ParentId',
+              count: 1,
+              recordIds: ['001000000000901AAA'],
+            },
+          ],
+        })}
+        org="UAT"
+        testId="sync-result"
+      >
+        {null}
+      </SyncRunOutcome>,
+    );
+
+    expect(screen.getByTestId('sync-result-set-since-Account-ParentId').textContent).toBe(
+      'Account.ParentId — 1 record (001000000000901AAA)',
+    );
+
+    rerender(
+      <SyncRunOutcome result={runOf([ACCOUNT])} org="UAT" testId="sync-result">
+        {null}
+      </SyncRunOutcome>,
+    );
+    expect(screen.queryByTestId('sync-result-set-since')).toBeNull();
+  });
+});
+
 describe('syncOutcomeSentence', () => {
   it.each<[string, SyncExecutionResult, string]>([
     ['a run that wrote all it sent', runOf([ACCOUNT]), 'Synced 100 records into UAT.'],

@@ -117,6 +117,8 @@ const [A, B, C] = [fakeId('001', 1), fakeId('001', 2), fakeId('003', 1)];
 const [AT, BT, CT] = [fakeId('001', 901), fakeId('001', 902), fakeId('003', 901)];
 const [K, KT] = [fakeId('500', 1), fakeId('500', 901)];
 const FIRST = '2026-10-13T09:00:00.000Z';
+/** Who the target says changed last a record the run wrote. */
+const BY_THE_RUN = { LastModifiedById: fakeId('005', 1) };
 const LATEST = '2026-10-13T12:00:00.000Z';
 
 const object = (objectApiName: Name, insertOrder: number): SyncObjectConfig => ({
@@ -257,7 +259,7 @@ function orgs(
         if (typeof row.AccountId === 'string' && !target.has(row.AccountId)) {
           return { success: false, errors: ['INVALID_CROSS_REFERENCE_KEY: invalid id'] };
         }
-        Object.assign(target.get(String(row.Id)) ?? {}, row);
+        Object.assign(target.get(String(row.Id)) ?? {}, row, BY_THE_RUN);
         return { id: String(row.Id), success: true, errors: [] };
       });
     },
@@ -269,7 +271,7 @@ function orgs(
         }
         const [found] = held(name as Name, key, row[key]);
         if (found) {
-          Object.assign(found, row);
+          Object.assign(found, row, BY_THE_RUN);
           return { id: String(found.Id), success: true, errors: [], created: false };
         }
         const id = fakeId(name === 'Account' ? '001' : '003', 950 + target.size);
@@ -339,6 +341,7 @@ function orgs(
           .filter((row) => row.type === objectApiName)
           .map(({ type: _type, ...row }) => row),
       queryTargetRows,
+      runningUser: async () => BY_THE_RUN.LastModifiedById,
       findInTarget: async (_org, { objectApiName }, key, keys) =>
         new Map(
           keys.flatMap((value) => {

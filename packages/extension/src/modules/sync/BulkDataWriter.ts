@@ -1204,9 +1204,11 @@ export class BulkDataWriter {
         true,
       );
     }
-    const jobbed =
-      (await this.tryStreaming('update', objectName, records, undefined, calls)) ??
-      (await this.tryBulk('update', objectName, records, undefined, calls));
+    // A job takes no date to be held to: what is held to one goes by calls.
+    const jobbed = given
+      ? undefined
+      : ((await this.tryStreaming('update', objectName, records, undefined, calls)) ??
+        (await this.tryBulk('update', objectName, records, undefined, calls)));
     const outcomes = jobbed
       ? await this.limitsAgain(
           'update',

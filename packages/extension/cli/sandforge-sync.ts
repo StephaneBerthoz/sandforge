@@ -172,7 +172,7 @@ import {
 } from '../src/modules/seed/seedRunSweep.js';
 import { listSweep, sweepParts, type SweepInput } from '../src/modules/forge/ForgeRunSweep.js';
 import { withSweepFinds } from '../src/bridge/handlers/removalSweep.js';
-import { keepOrgClock } from '../src/modules/sync/clockReadings.js';
+import { clockOf, keepOrgClock } from '../src/modules/sync/clockReadings.js';
 import { keepRunUser } from '../src/modules/sync/runUser.js';
 import { keepingRelations } from '../src/modules/sync/relationsTaken.js';
 import { lookOver } from '../src/core/removal/unlessChanged.js';
@@ -366,6 +366,7 @@ import { rowsReadFrom } from './orgRows.js';
 import { sourceFieldsOf } from './sourceFields.js';
 import { matchedLines } from './syncMatchedLines.js';
 import { relatedLines } from './syncRelatedLines.js';
+import { valuesSetSinceLines } from './valuesSetSince.js';
 import { deltaLine } from './syncDeltaLine.js';
 import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
 import { createOnlyKeptLines } from '../src/modules/sync/createOnlyKept.js';
@@ -3228,8 +3229,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     bulkThreshold: bulkExecutor.getThreshold(),
     // The parents its objects' lookups name written first.
     describeTargetFields,
-    // The same, asked of the org again once the mute's lease assigned a
-    // permission set, which may have opened record types to the user.
+    // Asked again once the mute's lease assigned a permission set, which may open record types.
     describeTargetFieldsAgain: async (objectApiName) =>
       targetWriteFieldsOf(await targetConn.sobject(objectApiName).describe(), keyPrefixes),
     // The lease the gate took, given back once the last write is through.
@@ -3241,6 +3241,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     ...(keeper ? { madeForTheRun: madeForTheRunBy(keeper) } : {}),
     // The currency a dry run counts the platform's own relations in is this user's.
     runningUser: async () => (await targetConn.identity()).user_id,
+    targetClock: clockOf(targetConn),
     // What it writes, counted before the first write and held to the gate,
     // and what an earlier run of a saved configuration copied, left as it is.
     countSource: cliCountFn(sourceConn, args.maxRecordsPerObject),
@@ -3699,12 +3700,12 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     log(`  ${line}`);
   }
   // Said once for the run, as Forge's command line says it.
-  for (const line of contactPointLines(
-    (result as { contactPoints?: ForgeContactPointsReport }).contactPoints,
-  )) {
-    log(`  ${line}`);
-  }
-  for (const line of [...matchedLines(result.matched), ...relatedLines(result.related)]) {
+  for (const line of [
+    ...contactPointLines(result.contactPoints),
+    ...valuesSetSinceLines(result.valuesSetSince),
+    ...matchedLines(result.matched),
+    ...relatedLines(result.related),
+  ]) {
     log(`  ${line}`);
   }
   // And what it anonymized, by object, with the salt: names and counts.
@@ -3718,12 +3719,11 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   if (owed !== undefined) log(`  ${owed}`);
   const count = created.reduce((sum, object) => sum + object.ids.length, 0);
   const wroteOver = overwritten.reduce((sum, object) => sum + object.ids.length, 0);
-  const backups = join(backupDir, 'backups');
   for (const line of syncEndLines({
     target: args.target,
     created: count,
     over: wroteOver,
-    backups,
+    backups: join(backupDir, 'backups'),
     keptInFile,
   }))
     log(line);

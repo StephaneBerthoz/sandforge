@@ -12,6 +12,7 @@
  * says none, and is read by the gap now, as it was.
  */
 
+import { OrgClock } from '../../core/common/orgClock.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
 
 /** One reading of the target's clock against this machine's. */
@@ -64,6 +65,13 @@ export async function readClock(
 /** The part of a connection its org's time is read through. */
 export interface ClockedConnection {
   soap: { getServerTimestamp(): Promise<{ timestamp: string }> };
+}
+
+/** The clock of the org `connection` is of, which what a run gives its own records is held to. */
+export function clockOf(connection: ClockedConnection): OrgClock {
+  return new OrgClock({
+    serverTime: async () => (await connection.soap.getServerTimestamp()).timestamp,
+  });
 }
 
 /**

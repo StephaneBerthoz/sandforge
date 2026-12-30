@@ -30,6 +30,7 @@ import {
   isTiedTo,
 } from '../../core/common/emailTasks.js';
 import { EmailTaskLinks, tasksOfTheTied } from '../../core/common/emailTaskLinks.js';
+import type { AsLeft } from '../../core/common/fillWhereLeft.js';
 import {
   EMAIL_MESSAGE,
   TASK,
@@ -78,7 +79,7 @@ export interface TaskLinking {
   /** Told the tasks linked, each by its source id, before an update writes one. */
   readonly linked: (pairs: ReadonlyArray<readonly [string, string]>) => void;
   readonly gave: (payload: Row, sent: Readonly<Row>) => void;
-  readonly update: (records: Row[]) => Promise<OperationOutcome[]>;
+  readonly update: (records: Row[], asLeft: AsLeft) => Promise<OperationOutcome[]>;
   readonly stopped: () => boolean;
 }
 
@@ -326,8 +327,12 @@ export class SyncEmailTasks {
           linking.linked(places.map((place, i) => [own[place].id, ids[i]] as const));
           places.forEach((place, i) => lookups.watch(ids[i], own[place].settled));
         },
-        update: (records) =>
-          lookups.sentAgainWithout(records, linking.update, (field) => isLookup(target, field)),
+        update: (records, asLeft) =>
+          lookups.sentAgainWithout(
+            records,
+            (some) => linking.update(some, asLeft),
+            (field) => isLookup(target, field),
+          ),
         gave: (place, sent) => {
           given.add(place);
           linking.gave(own[place].payload, sent);

@@ -86,9 +86,9 @@ export class LoadLateTies {
     const { moved, made, lost, without, deleted, twice, unread } = await this.ties.settle(
       (task) => referenceOf.has(keyOf(task)),
       {
-        update: async (records) => {
+        update: async (records, asLeft) => {
           await judge('update', records.length);
-          return writes.update(records);
+          return writes.update(records, asLeft);
         },
         insert: async (records) => {
           await judge('insert', records.length);

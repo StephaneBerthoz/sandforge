@@ -35,6 +35,8 @@ import type {
   SyncSimulationResult,
   SyncWriteCheck,
 } from '@sandforge/shared';
+import { FILLED_PER_CALL } from '../../core/common/fillWhereLeft.js';
+import { HELD_AT_MOST } from '../../core/common/ownRecords.js';
 import {
   emailSendersOf,
   productionEndpointsToSay,
@@ -538,6 +540,24 @@ function writeCallsOf(
   ];
 }
 
+/** The reads of the rows the run updates again, right before each two hundred (`OwnRecords`). */
+const heldReadsOf = (rows: number): number => Math.ceil(rows / FILLED_PER_CALL);
+
+/**
+ * The records each call of an update of the run's own rows carries: at most
+ * the two hundred read right before it, or, past what is held to its reads,
+ * those of one write ({@link writeCallsOf}).
+ */
+function ownCallsOf(
+  object: Parameters<typeof writeCallsOf>[0],
+  path: Parameters<typeof writeCallsOf>[1],
+): number[] {
+  if (object.rows > HELD_AT_MOST) return writeCallsOf(object, path);
+  return callsOf(object.rows, FILLED_PER_CALL).flatMap((held) =>
+    callsOf(held, object.batchSize ?? FILLED_PER_CALL),
+  );
+}
+
 /**
  * The API requests a run sends its target from its gate on beside its writes
  * and the read-backs of the record types given, at most but where said:
@@ -550,21 +570,23 @@ function writeCallsOf(
  *   (`textKeyCharacters`), and once a run whether its user reads encrypted
  *   fields in clear;
  * - of a run that holds an update to what it read of its records
- *   (`WriterCalls.read`) — one compared with the target's, the lookups owed,
- *   the relations of contacts —, the target's clock, once: a record changed
- *   between the two is read and sent again besides, counted nowhere;
+ *   (`WriterCalls.read`, `OwnRecords`) — one compared with the target's, the
+ *   lookups it sets once its rows are in or owes, the roles, the tasks and the
+ *   relations it gives their fields —, the target's clock, once: a record
+ *   changed between the two is read and sent again besides, counted nowhere;
  * - of each object it inserts, updates or upserts, the rows the target
  *   refused for a lookup or for fields a rule named, sent again, each call
  *   of an update or an upsert read first: counted at their floor, a call a
  *   pass ({@link SENT_AGAIN_FLOOR}), which more refusals exceed;
  * - of each object whose rows wait for lookups their first write left out
  *   (`lookupPasses`), the updates that set them, each call read first as
- *   any update; those of a cycle at records the run has no copy of go as
- *   read, in a send of their own, counted at a call, which more exceed;
+ *   any update, and each two hundred once more, for what someone set since;
+ *   those of a cycle at records the run has no copy of go as read, in a send
+ *   of their own, counted at a call, which more exceed;
  * - of the contact roles it creates with opportunities it creates with a
  *   contact, the roles the platform wrote with them, read 200 opportunities a
  *   statement, and updated with the fields the run's rows hold, calls of the
- *   object's batch size, each read first as any update;
+ *   object's batch size, each read first as any update, and as those lookups;
  * - of the relations between contacts and accounts it creates, the direct
  *   ones the target holds of their contacts, read 200 a statement, and
  *   updated with the fields the run's rows hold, as the roles are;
@@ -576,7 +598,7 @@ function writeCallsOf(
  *   it, the call itself, and what the keeper reads before it;
  * - of the tasks that go with emails (`syncEmailTasks`), the reads that find
  *   those the platform wrote for them, and the updates that give them the
- *   source's fields, at most;
+ *   source's fields, read first as those lookups, at most;
  * - once the mute's lease assigned a permission set, a describe of each
  *   object whose record types the run reads again (`describedAgain`);
  * - of a run whose records carry a currency, the target's, with its rates
@@ -663,8 +685,10 @@ export function syncRequestsPastTheGate(
       [cycle, [1]],
     ] as const) {
       if (rows <= 0) continue;
-      const calls = [...writeCallsOf({ ...object, rows }, path), ...asRead];
-      overwritten = true;
+      const calls = [...ownCallsOf({ ...object, rows }, path), ...asRead];
+      overwritten = held = true;
+      // Which of the lookups are still empty, right before each two hundred.
+      requests += heldReadsOf(rows) + asRead.length;
       requests += calls.length + overwriteReadsOf(calls, LOOKUPS_KEY);
     }
     if (object.operation !== 'update' && object.operation !== 'upsert') continue;
@@ -708,10 +732,11 @@ export function syncRequestsPastTheGate(
   ] as const) {
     if (!object || rows <= 0) continue;
     const updates = callsOf(rows, object.batchSize ?? SF_LIMITS.REST_API_BATCH_SIZE);
-    overwritten = true;
-    held ||= object === relations;
+    overwritten = held = true;
     requests +=
       Math.ceil(rows / perStatement) +
+      // A role is read again right before it is given its fields; a relation is held to the first read.
+      (object === roles ? heldReadsOf(rows) : 0) +
       updates.length +
       // Updated by their id, whatever key the object's own write goes by.
       overwriteReadsOf(updates, {
@@ -736,9 +761,10 @@ export function syncRequestsPastTheGate(
   requests += lateTieRequests(counted.emailsTiedLate ?? 0, ties);
   const given = emailTaskCallsOf(counted.objects, counted.emailsCopied);
   if (given.length > 0) {
-    overwritten = true;
+    overwritten = held = true;
     requests +=
       given.length +
+      heldReadsOf(given.reduce((sum, rows) => sum + rows, 0)) +
       // Updated by their id, whatever key the object's own write goes by.
       overwriteReadsOf(given, {
         characters: ID_KEY_CHARACTERS,

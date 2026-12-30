@@ -24,6 +24,7 @@
 import type { LinkedWithoutField } from '@sandforge/shared';
 import type { SaveErrorDetail } from './existingRecordMatch.js';
 import { EMAIL_RELATION, TIED_TO, hasTheListOf, untiedRelations } from './emailRelations.js';
+import { asThePlatformMade, type AsLeft } from './fillWhereLeft.js';
 import { takenOf } from './ownRecords.js';
 import { EMAIL_MESSAGE, TASK, type SoqlQuery } from './platformRecords.js';
 import { sameValue } from './sameValue.js';
@@ -46,6 +47,14 @@ export const TASKS_PER_UPDATE = 200;
 
 /** What pairs a task of the target with the source's, read of each whatever it is given. */
 const PAIRED_BY = ['WhoId', 'WhatId', 'Subject'] as const;
+
+/** Who wrote a task and changed it last, and when: read with what it holds, and given to none. */
+export const WRITTEN_AND_CHANGED = [
+  'CreatedDate',
+  'CreatedById',
+  'LastModifiedDate',
+  'LastModifiedById',
+] as const;
 
 /**
  * The fields Salesforce fills as it writes the task of an email, from the
@@ -303,7 +312,7 @@ export async function emailTasksOfTheTarget(
   query: SoqlQuery,
   { whos, named, fields = [], since }: TasksAsked,
 ): Promise<Array<Record<string, unknown>>> {
-  const columns = [...new Set(['Id', ...PAIRED_BY, 'CreatedDate', 'CreatedById', ...fields])]
+  const columns = [...new Set(['Id', ...PAIRED_BY, ...WRITTEN_AND_CHANGED, ...fields])]
     .map((field) => assertSoqlIdentifier(field))
     .join(', ');
   const people = [...whos].filter((who): who is string => idKey(who) !== '');
@@ -465,7 +474,18 @@ export interface EmailTasksGiven {
 /** What {@link giveTasksTheirFields} is handed of each task: what it is given, and what it cannot be. */
 export interface TaskToGive extends TaskFields {
   id: string;
+  /** The task as the target answered it before. */
+  held?: Row;
 }
+
+/**
+ * Sends an update of tasks the platform wrote, told what tells its words in
+ * one from what someone typed there since (`asThePlatformMade`).
+ */
+export type SendTasks = (
+  records: Array<Record<string, unknown>>,
+  asLeft: AsLeft,
+) => Promise<readonly TaskAnswer[]>;
 
 /**
  * Give the linked tasks what the source's held, in calls of up to
@@ -479,11 +499,13 @@ export interface TaskToGive extends TaskFields {
  */
 export async function giveTasksTheirFields(
   tasks: readonly TaskToGive[],
-  send: ((records: Array<Record<string, unknown>>) => Promise<readonly TaskAnswer[]>) | undefined,
+  send: SendTasks | undefined,
   told: (id: string, sent: Row) => void = () => undefined,
   stopped: () => boolean = () => false,
 ): Promise<EmailTasksGiven> {
   let given = 0;
+  const heldOf = new Map<unknown, Row | undefined>(tasks.map(({ id, held }) => [id, held]));
+  const asLeft = asThePlatformMade((id) => heldOf.get(id));
   const without = new Map<string, LinkedWithoutField>();
   const lose = (
     fields: Iterable<string>,
@@ -521,7 +543,10 @@ export async function giveTasksTheirFields(
       }
       let answers: readonly TaskAnswer[];
       try {
-        answers = await send(call.map((record) => ({ ...record })));
+        answers = await send(
+          call.map((record) => ({ ...record })),
+          asLeft,
+        );
       } catch (err: unknown) {
         const why = err instanceof Error ? err.message : String(err);
         for (const record of call) lose(Object.keys(record), 'refused', why);

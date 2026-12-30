@@ -23,7 +23,7 @@ import {
   relationsOfEmails,
   unlistedAmong,
   type EmailTasksGiven,
-  type TaskAnswer,
+  type SendTasks,
 } from '../../../core/common/emailTasks.js';
 import {
   findEmailTasks,
@@ -108,7 +108,7 @@ export interface TasksLinked {
   /** The lookups to fill in once every record is written. */
   owe(updates: readonly PendingFkUpdate[]): void;
   /** Sends an update of tasks; absent where the run updates nothing. */
-  update?: (records: Row[]) => Promise<readonly TaskAnswer[]>;
+  update?: SendTasks;
   /** Told each task given fields, by its row and what was sent of it. */
   gave(row: CleanedRecord, sent: Readonly<Row>): void;
   /** Whether the run was cancelled. */

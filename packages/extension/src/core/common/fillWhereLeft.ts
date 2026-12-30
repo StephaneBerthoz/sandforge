@@ -69,12 +69,15 @@ export interface ChangeFound {
   readonly by: string;
 }
 
+/** Whether `held` is what the run left in `field` of the record of `row`. */
+export type AsLeft = (held: unknown, field: string, row: RowToFill) => boolean;
+
 /** What tells what a record holds now from what the run left there. */
 export interface WhereLeft {
   /** Whether the org held the record of `row` before the run, which wrote over it: made by the run, unless said. */
   matched?: (row: RowToFill) => boolean;
-  /** Whether `held` is what the run left in `field`: nothing, unless said otherwise. */
-  asLeft?: (held: unknown, field: string, row: RowToFill) => boolean;
+  /** Unless said otherwise, what the run left is nothing. */
+  asLeft?: AsLeft;
   /** Told of each value someone gave a field since: it stays, taken out of its row. */
   kept?: (row: RowToFill, field: string, held: unknown) => void;
   /** Told of each field that holds the run's value already: taken out of its row, nothing left to send. */
@@ -126,7 +129,7 @@ const fieldsOf = (row: RowToFill): string[] => Object.keys(row).filter((field) =
  */
 export function asThePlatformMade(
   readOf: (id: unknown) => Readonly<Record<string, unknown>> | undefined,
-): NonNullable<WhereLeft['asLeft']> {
+): AsLeft {
   return (held, field, row) => {
     if (asThePlatformLeft(held, field)) return true;
     const read = readOf(row['Id']);

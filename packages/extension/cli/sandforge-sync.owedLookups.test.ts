@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { SyncConfig, SyncExecutionResult, SyncSimulationResult } from '@sandforge/shared';
 import type { SyncOrchestratorDeps } from '../src/modules/sync/SyncOrchestrator.js';
+import { OrgClock } from '../src/core/common/orgClock.js';
 import { SyncRunLinks } from '../src/modules/sync/syncRowPreparation.js';
 import { SYNC_RUNS_DIR, readRunFile } from '../src/modules/sync/SyncRunCreations.js';
 
@@ -270,6 +271,47 @@ describe('sync — an insert that sets the lookups an earlier run left owed', ()
     expect(kept?.overwritten).toEqual([
       { objectApiName: 'Account', backup: expect.any(String), ids: [ACCOUNT] },
     ]);
+  });
+
+  it('names at its end the values someone set meanwhile in the records it wrote, in its lines and its summary', async () => {
+    const valuesSetSince = [
+      { objectApiName: 'Account', field: PRIMARY, count: 1, recordIds: [ACCOUNT] },
+    ];
+    const clocks: unknown[] = [];
+    engine.run = async (deps, config) => {
+      clocks.push(deps.targetClock);
+      return {
+        configId: config.id,
+        operationId: 'op-1',
+        status: 'success',
+        objectResults: [],
+        totalProcessed: 0,
+        totalSuccess: 0,
+        totalFailed: 0,
+        totalSkipped: 0,
+        duration: 1,
+        timestamp: new Date().toISOString(),
+        valuesSetSince,
+      };
+    };
+    const out = (): string =>
+      vi
+        .mocked(process.stdout.write)
+        .mock.calls.map(([text]) => String(text))
+        .join('');
+
+    await run().catch(() => undefined);
+    const json = out();
+    await main(
+      argv('--config-file', file, '--store', store, '--source', 'SRC', '--target', 'TGT'),
+    ).catch(() => undefined);
+
+    expect(JSON.parse(json)).toMatchObject({ result: { valuesSetSince } });
+    expect(out().slice(json.length)).toContain(
+      `left as it is: Account.${PRIMARY} on 1 record(s): ${ACCOUNT}`,
+    );
+    // What each value it gives its own records is held to: the target's time.
+    expect(clocks).toEqual([expect.any(OrgClock), expect.any(OrgClock)]);
   });
 
   it('sends the lookups owed once through the command line’s writer: a row it could not lock is not sent again', async () => {

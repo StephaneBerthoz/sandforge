@@ -91,6 +91,10 @@ import {
 } from './syncMatchKeys.js';
 import { parentReadsOf, parentsNotAskedNotes, refuseParentsNotHeld } from './matchKeyParents.js';
 import type { LookBefore } from '../../core/removal/unlessChanged.js';
+import { asThePlatformLeft, type WhereLeft } from '../../core/common/fillWhereLeft.js';
+import { OrgClock } from '../../core/common/orgClock.js';
+import { OwnRecords, takenOf, type OwnRecordUpdated } from '../../core/common/ownRecords.js';
+import { askedWithArchived } from '../dataops/archivedActivities.js';
 import { overwriteKeyOf, stampsBeforeDelete, type OverwriteKeyShape } from './syncOverwrites.js';
 import { deletionsKeptWords, type HangingUnder, type NotCarriedBecause } from './deletionsKept.js';
 import {
@@ -543,6 +547,12 @@ export interface SyncOrchestratorDeps {
    */
   queryTargetRows?: (soql: string, options?: { scanAll?: boolean }) => Promise<readonly unknown[]>;
   /**
+   * The target's clock, which what the run gives its own records once they
+   * are in is held to: what someone types on one between its read and its
+   * call stays (`OwnRecords`). Without it, those are held to that read alone.
+   */
+  targetClock?: OrgClock;
+  /**
    * Keeps what the relations of contacts to other accounts hold before the
    * run's deletions take them (`relationsKeptIn`): its removal makes again
    * those Salesforce restores no more. Without it, they are said to be lost.
@@ -556,8 +566,10 @@ export interface SyncOrchestratorDeps {
   look?: LookBefore;
   /**
    * The id of the user the run writes to the target as: what a simulation
-   * reads the currency of the relations the platform makes from. Without it,
-   * it names no currency among what an update gives them.
+   * reads the currency of the relations the platform makes from, and what
+   * tells, of a record an upsert matched, whether someone wrote to it since.
+   * Without it, a simulation names no currency among what an update gives
+   * those relations, and a lookup such a record holds stays.
    */
   runningUser?: () => Promise<string | undefined>;
   /**
@@ -734,6 +746,8 @@ interface FieldsNow {
  */
 interface RunContext {
   links: SyncRunLinks;
+  /** What the run gives the records it wrote once they are in: see `SyncWriteRun.own`. */
+  own?: OwnRecords;
   /** What the run leaves out of its objects, in a simulation, whose objects are read apart. */
   leftOut?: RowsLeftToThePlatform;
   /**
@@ -961,6 +975,7 @@ async function writeRunOf(
   const underTheLease = run.recordTypesUnderTheLease?.get(objectApiName);
   return {
     links: run.links,
+    ...(run.own ? { own: run.own } : {}),
     sources,
     ...(recordTypes ? { recordTypes } : {}),
     ...(currencies ? { currencies, currencyChangesById: run.currencyChangesById } : {}),
@@ -2708,7 +2723,13 @@ export class SyncOrchestrator {
               unsetLookups: waiting.pending,
               cancelled: true,
             }
-          : await this.deps.dataSync.setLookups(waiting.objectConfig, waiting.pending, links, true);
+          : await this.deps.dataSync.setLookups(
+              waiting.objectConfig,
+              waiting.pending,
+              links,
+              true,
+              own ? { own } : undefined,
+            );
         // Those it left unset, kept with the pairs of their records.
         owing.owe(waiting.objectConfig.operation, outcome.unsetLookups ?? waiting.pending);
         await keepHeld(name, waiting);
@@ -2807,6 +2828,7 @@ export class SyncOrchestrator {
      * what it did with the emails and phone numbers it wrote, and what it
      * created, counted.
      */
+    const own = this.ownRecords();
     const finish = (result: SyncExecutionResult): SyncExecutionResult => {
       const said = contactPointsOfResult(
         contactPoints,
@@ -2820,6 +2842,7 @@ export class SyncOrchestrator {
           ? { anonymization: anonymizer.report(true, awaited && ((name) => awaited.next(name))) }
           : {}),
         ...(matched.outcomes.length > 0 ? { matched: matched.outcomes } : {}),
+        ...own?.said(),
         ...(this.related ? { related: this.related.outcomes } : {}),
       };
       awaited?.keep(this.deps.signal?.aborted === true);
@@ -2909,6 +2932,7 @@ export class SyncOrchestrator {
     /** What the write of an object in its turn is handed of the run, or `before` it. */
     const contextOf = (before = false): RunContext => ({
       links,
+      ...(own ? { own } : {}),
       earlierLinked: earlier.copies,
       recordTypes,
       currencies,
@@ -3038,6 +3062,7 @@ export class SyncOrchestrator {
       };
       tiedLate = await lateTies.settle({
         dataSync: this.deps.dataSync,
+        ...(own ? { own } : {}),
         tasks,
         ...(this.deps.madeForTheRun ? { madeForTheRun: this.deps.madeForTheRun } : {}),
         deleted: (ids, held) => noteDeleted(TASK, ids, held),
@@ -6916,17 +6941,17 @@ export class SyncOrchestrator {
     let refusal: string | undefined;
     if (updates.length > 0) {
       try {
-        const answers = await this.deps.dataSync.updateRecords(
-          OPPORTUNITY_CONTACT_ROLE,
-          updates,
-          objectConfig.batchSize,
-        );
+        const { answers } = await this.updateOwn(run, objectConfig, updates, {
+          asLeft: asThePlatformLeft,
+        });
         updates.forEach((update, at) => {
           const answer = answers[at];
-          if (answer?.success) {
+          const sent = takenOf(update, answer);
+          if (sent) {
             givenTheirFields++;
-            run.contactPoints?.wrote(OPPORTUNITY_CONTACT_ROLE, rowOf[at], { sent: update });
-          } else refusal ??= `${String(update['Id'])}: ${answer?.errors[0] ?? 'not updated'}`;
+            run.contactPoints?.wrote(OPPORTUNITY_CONTACT_ROLE, rowOf[at], { sent });
+          } else if (!answer?.success)
+            refusal ??= `${String(update['Id'])}: ${answer?.errors[0] ?? 'not updated'}`;
         });
       } catch (err: unknown) {
         refusal = err instanceof Error ? err.message : String(err);
@@ -7343,6 +7368,35 @@ export class SyncOrchestrator {
     }
   }
 
+  /** What the run gives the records it wrote once they are in; none where it cannot read the target. */
+  private ownRecords(): OwnRecords | undefined {
+    const { queryTargetRows: query, targetClock, runningUser } = this.deps;
+    if (!query) return undefined;
+    const read = askedWithArchived(query);
+    return new OwnRecords(
+      async (soql) => [...((await read(soql)) as Array<Record<string, unknown>>)],
+      targetClock ?? new OrgClock({}),
+      runningUser,
+    );
+  }
+
+  /** Update records of the run's own by {@link OwnRecords}, or as given where the run has none. */
+  private async updateOwn(
+    { own }: Pick<RunContext, 'own'>,
+    { objectApiName, batchSize }: Pick<SyncObjectConfig, 'objectApiName' | 'batchSize'>,
+    records: Record<string, unknown>[],
+    left?: Pick<WhereLeft, 'asLeft'>,
+  ): Promise<{ answers: readonly OwnRecordUpdated[] }> {
+    const { dataSync } = this.deps;
+    if (own) return dataSync.updateOwnRecords(own, objectApiName, records, batchSize, left);
+    try {
+      return { answers: await dataSync.updateRecords(objectApiName, records, batchSize) };
+    } catch (err: unknown) {
+      if (err instanceof WriteCancelledError) return { answers: err.written };
+      throw err;
+    }
+  }
+
   /**
    * The relations of emails a write sends, tied to records the target holds:
    * see `tieEmailRelations`. The rows of another object are left as they are.
@@ -7484,15 +7538,10 @@ export class SyncOrchestrator {
         );
       },
       gave: (payload, sent) => contactPoints?.wrote(name, payload, { sent }),
-      update: async (records) => {
+      update: async (records, asLeft) => {
         await this.deps.pauseGate?.whilePaused(this.deps.signal);
-        try {
-          return await this.deps.dataSync.updateRecords(name, records, objectConfig.batchSize);
-        } catch (err: unknown) {
-          // What was answered before the run's stop stands: the rest is said not reached.
-          if (err instanceof WriteCancelledError) return err.written;
-          throw err;
-        }
+        // What was answered before the run's stop stands: the rest is said not reached.
+        return [...(await this.updateOwn(run, objectConfig, records, { asLeft })).answers];
       },
       stopped: () => this.deps.signal?.aborted === true,
     });

@@ -16,11 +16,13 @@ import { EMAIL_RELATION, TIED_TO } from './emailRelations.js';
 import {
   TASK_SUBTYPE,
   TASKS_PER_UPDATE,
+  WRITTEN_AND_CHANGED,
   emailTasksOfTheTarget,
   emailsNaming,
   giveTasksTheirFields,
   instantOf,
   isEmailTask,
+  type SendTasks,
   type TaskAnswer,
   type TaskToGive,
   type TieOfTheTarget,
@@ -44,7 +46,7 @@ export interface TaskField {
 
 /** What the run writes the target with; each absent where it writes nothing of the kind. */
 export interface LateTieWrites {
-  readonly update?: (records: Row[]) => Promise<readonly TaskAnswer[]>;
+  readonly update?: SendTasks;
   readonly insert?: (records: Row[]) => Promise<readonly (TaskAnswer & { id?: string })[]>;
   readonly remove?: (
     ids: string[],
@@ -76,9 +78,6 @@ const ID_CHUNK = 200;
 
 /** What a task is told by: never given, nor sent on its own account. */
 const TOLD_BY = ['Id', 'WhoId', 'WhatId', 'Subject'] as const;
-
-/** Who last modified a task, and when: read with what it holds, and given to none. */
-const MODIFIED = ['LastModifiedDate', 'LastModifiedById'] as const;
 
 /** The lookups Salesforce sets on the task of an email, kept where the task deleted held none. */
 const SET_BY_THE_TIE: ReadonlySet<string> = new Set(['WhoId', 'WhatId']);
@@ -251,7 +250,7 @@ export class LateEmailTies {
     const fields = await this.fields();
     const columns = new Set<string>([
       ...TOLD_BY,
-      ...MODIFIED,
+      ...WRITTEN_AND_CHANGED,
       ...fields
         .filter(({ queryable, createable, updateable }) => {
           return queryable !== false && (createable === true || updateable === true);
@@ -365,7 +364,7 @@ export class LateEmailTies {
         if (!isFilled(was[name]) && (SET_BY_THE_TIE.has(name) || !isFilled(own[name]))) continue;
         given[name] = was[name] ?? null;
       }
-      return { id, given, lost: [] };
+      return { id, given, lost: [], held: own };
     });
     return (await giveTasksTheirFields(toGive, update)).without;
   }
