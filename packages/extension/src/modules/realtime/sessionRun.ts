@@ -228,7 +228,7 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
   return {
     runId: deps.sessionId,
     calls: syncWriterCalls(recorder, keeper),
-    write: (inner) => (config, records, contactPoints) =>
+    write: (inner) => (config, records, contactPoints, leaves) =>
       inTurn(async () => {
         const { objectApiName, operation } = config;
         const deletes = operation === 'delete' ? records.map((record) => record.Id) : [];
@@ -236,7 +236,7 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
         const held = ids.length > 0 ? await stampsBeforeDelete(targetRows, objectApiName, ids) : [];
         // Named in the session's file before each call of the delete goes.
         if (operation === 'delete') recorder.toDelete?.(objectApiName, ids, held);
-        const answer = await inner(config, records, contactPoints);
+        const answer = await inner(config, records, contactPoints, leaves);
         noteAnswer(objectApiName, operation, records, answer.outcomes, held);
         return answer;
       }),

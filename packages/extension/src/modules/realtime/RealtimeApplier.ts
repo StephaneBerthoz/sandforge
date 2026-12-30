@@ -10,6 +10,7 @@ import type {
 } from '@sandforge/shared';
 import { isCopiedByThePlatform, sanitizeSoqlObjectName } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { CHANGED_EACH_TIME } from '../../core/common/updateUnlessChanged.js';
 import { inEnglish, type Say } from '../../core/common/say.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import {
@@ -28,6 +29,7 @@ import {
   soqlNumber,
 } from '../../core/common/soqlValidator.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
+import type { LeavesToTarget } from '../sync/lateEdits.js';
 import { ACCOUNT_FIELD, directRelationsOf } from '../sync/directRelations.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import { FieldMappingService } from '../sync/FieldMapping.js';
@@ -41,6 +43,7 @@ import {
   type AccountKey,
   type PersonContactMet,
 } from './personContactChanges.js';
+import { LateChanges } from './lateChanges.js';
 import { pickWrites, type WrittenChange } from './laterWrites.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
 import { SessionDeletions, type DeletionsSent } from './sessionDeletions.js';
@@ -116,11 +119,15 @@ export interface OrgReader {
  *
  * @param contactPoints - What neutralizes the emails and phone numbers of the
  *   records before they go; absent, they go as read.
+ * @param leaves - The fields a record leaves to the target, told what it
+ *   holds right before the call ({@link LateChanges}). An update by Id is then
+ *   held to that reading (`WriterCalls.leaves`).
  */
 export type TargetWrite = (
   config: SyncObjectConfig,
   records: Record<string, unknown>[],
   contactPoints?: ContactPointNeutralizer,
+  leaves?: LeavesToTarget,
 ) => Promise<{
   outcomes: OperationOutcome[];
   notes: string[];
@@ -254,6 +261,12 @@ export interface Resolution {
    * the record, already written, carries them. Absent when it went whole.
    */
   overtaken?: string[];
+  /**
+   * What the target holds now, when someone edited the record after the
+   * change was shown and the decision wrote nothing for it: what it is to be
+   * decided on again.
+   */
+  now?: Pick<HeldChange, 'targetValues' | 'targetLastModified'>;
 }
 
 /**
@@ -372,7 +385,10 @@ function keyOf(value: unknown): string {
  * edit, and the conflict strategy decides. `source_wins` writes anyway;
  * `target_wins` keeps the edit, and so does `newest_wins`, since the target's
  * edit is by definition the newer one; `merge` writes only what the source did
- * not clear; `manual` holds the change for a decision.
+ * not clear; `manual` holds the change for a decision. An edit made between
+ * that reading and the write goes by the strategy too (`lateChanges.ts`): under
+ * any but `source_wins`, a record the target holds is written by an update of
+ * its own Id, which the org takes held to a date.
  *
  * The direct relation of a contact with its account is each org's own, made by
  * the platform as it takes the contact, under no common Id and with no key: a
@@ -592,17 +608,39 @@ export class RealtimeApplier {
             };
       }
       const record = await this.coerced({ ...values, [this.plan.keyField]: keyValue });
-      // A relation held was found by its contact and account, or by its key:
-      // by its own Id in either case.
-      const outcome =
-        change.byItsId || this.plan.objectApiName === ACCOUNT_CONTACT_RELATION
-          ? await this.writeOne('update', { ...record, Id: change.targetId })
-          : await this.writeOne(this.objectConfig.operation, record);
+      // Decided on what the page showed, minutes or hours ago at times: an
+      // edit made since is written over by no decision that did not see it.
+      const decided = {
+        record,
+        targetId: change.targetId,
+        before: { ...change.targetValues, LastModifiedDate: change.targetLastModified },
+      };
+      const late = new LateChanges('manual', this.plan.keyField, [decided]);
+      const outcome = await this.writeOne(
+        this.byItsId(
+          decided,
+          change.byItsId || this.plan.objectApiName === ACCOUNT_CONTACT_RELATION,
+        ),
+        late.leaves,
+      );
+      const since = late.of(decided)?.held;
+      if (since) {
+        const shown = Object.keys(change.targetValues).filter((field) => field in since);
+        return {
+          success: false,
+          resolvedValues: {},
+          error: this.say(SESSION_TEXTS.editedSinceShown),
+          now: {
+            targetValues: Object.fromEntries(shown.map((field) => [field, since[field] ?? null])),
+            targetLastModified: editedAt(since),
+          },
+        };
+      }
       if (!outcome.success) {
         return {
           success: false,
           resolvedValues: {},
-          error: outcome.errors[0] ?? this.say(SESSION_TEXTS.writeRefused),
+          error: this.refusalOf(outcome) ?? this.say(SESSION_TEXTS.writeRefused),
         };
       }
       this.noteCopied([[change.recordId, outcome.id ?? change.targetId]]);
@@ -710,19 +748,32 @@ export class RealtimeApplier {
     }
   }
 
+  /**
+   * The update of a record the target holds, by its own Id. The key goes with
+   * it where the record was not found by it, and may not have it yet: `keyed`.
+   */
+  private byItsId(
+    { record, targetId }: { record: Record<string, unknown>; targetId?: string },
+    keyed: boolean | undefined,
+  ): Record<string, unknown> {
+    const { [this.plan.keyField]: key, ...fields } = record;
+    return { ...fields, ...(keyed ? { [this.plan.keyField]: key } : {}), Id: targetId };
+  }
+
+  /** The target's words on a record it did not take. */
+  private refusalOf({ errors }: OperationOutcome): string | undefined {
+    return errors[0] === CHANGED_EACH_TIME ? this.say(SESSION_TEXTS.changedEachTime) : errors[0];
+  }
+
   private async writeOne(
-    operation: SyncObjectConfig['operation'],
     record: Record<string, unknown>,
+    leaves: LeavesToTarget,
   ): Promise<OperationOutcome> {
     const { outcomes } = await this.deps.write(
-      {
-        ...this.objectConfig,
-        operation,
-        ...(operation === 'update' ? { externalIdField: 'Id' } : {}),
-        batchSize: 1,
-      },
+      { ...this.objectConfig, operation: 'update', externalIdField: 'Id', batchSize: 1 },
       [record],
       this.contactPoints,
+      leaves,
     );
     return outcomes[0] ?? { success: false, errors: [this.say(SESSION_TEXTS.noAnswer)] };
   }
@@ -775,6 +826,8 @@ export class RealtimeApplier {
       change: Change;
       record: Record<string, unknown>;
       targetId?: string;
+      /** The target's record as read here; absent when it holds none. */
+      before?: Readonly<Record<string, unknown>>;
       /** Set for a record found otherwise than by its key, written by its own Id. */
       direct?: true;
     }> = [];
@@ -834,20 +887,21 @@ export class RealtimeApplier {
         !asMade &&
         !this.deps.ownWrites.wrote(targetId, edited);
       const byItsId = relation !== undefined ? { direct: true as const } : {};
+      const found = { targetId, before: row, ...byItsId };
       if (!collides) {
-        toWrite.push({ change, record, targetId, ...byItsId });
+        toWrite.push({ change, record, ...found });
         continue;
       }
       switch (this.deps.conflictStrategy) {
         case 'source_wins':
-          toWrite.push({ change, record, targetId, ...byItsId });
+          toWrite.push({ change, record, ...found });
           break;
         case 'merge': {
           const kept = Object.fromEntries(
             Object.entries(record).filter(([f, v]) => v !== null || f === this.plan.keyField),
           );
           if (Object.keys(kept).length > 1) {
-            toWrite.push({ change, record: kept, targetId, ...byItsId });
+            toWrite.push({ change, record: kept, ...found });
           } else report(change, { outcome: 'kept-target' });
           break;
         }
@@ -873,14 +927,29 @@ export class RealtimeApplier {
       }
     }
 
+    const { conflictStrategy } = this.deps;
+    const late =
+      conflictStrategy === 'source_wins'
+        ? undefined
+        : new LateChanges(conflictStrategy, this.plan.keyField, toWrite);
     const writtenIds: string[] = [];
     const settle = (w: (typeof toWrite)[number], outcome: OperationOutcome | undefined): void => {
+      const since = late?.of(w);
+      if (since && !since.record) {
+        if (conflictStrategy === 'manual') {
+          const row = { ...w.before, ...since.held };
+          held.push({ ...this.held(w.change, 'upsert', w.record, row), ...byIdIn(w.direct) });
+          report(w.change, { outcome: 'held' });
+        } else report(w.change, { outcome: 'kept-target' });
+        return;
+      }
+      const record = since?.record ?? w.record;
       if (outcome?.success) {
-        const result = this.writtenOf(w.record, outcome, w.targetId === undefined);
+        const result = this.writtenOf(record, outcome, w.targetId === undefined);
         report(w.change, result);
         if (result.outcome === 'applied') {
           const { recordId, replayId } = w.change;
-          const fields = Object.keys(w.record).filter((field) => field !== this.plan.keyField);
+          const fields = Object.keys(record).filter((field) => field !== this.plan.keyField);
           written.push({ recordId, replayId, fields });
         }
         const id = outcome.id ?? w.targetId;
@@ -888,7 +957,7 @@ export class RealtimeApplier {
       } else {
         report(w.change, {
           outcome: 'failed',
-          error: outcome?.errors[0] ?? this.say(SESSION_TEXTS.noAnswerForRecord),
+          error: (outcome && this.refusalOf(outcome)) ?? this.say(SESSION_TEXTS.noAnswerForRecord),
         });
       }
     };
@@ -900,36 +969,50 @@ export class RealtimeApplier {
             created.map((w) => ({ ...w.record, Id: w.change.recordId })),
           )
         : undefined;
-    const byKey = toWrite.filter((w) => {
-      if (w.targetId !== undefined || !lost?.has(w.change.recordId)) return w.direct !== true;
+    const writing = toWrite.filter((w) => {
+      if (w.targetId !== undefined || !lost?.has(w.change.recordId)) return true;
       report(w.change, {
         outcome: 'failed',
         error: this.say(SESSION_TEXTS.keyAnonymized, { object, field: this.plan.keyField }),
       });
       return false;
     });
+    /** Told of a record found by its key or created, but one left to the target whole. */
+    const noteCopies = (sent: typeof toWrite, outcomes: OperationOutcome[]): void =>
+      this.noteCopied(
+        sent.flatMap((w, i): Array<readonly [string, string]> => {
+          const copy = outcomes[i]?.success ? (outcomes[i].id ?? w.targetId) : undefined;
+          const since = late?.of(w);
+          if (copy === undefined || w.direct || (since && !since.record)) return [];
+          return [[w.change.recordId, copy]];
+        }),
+      );
+    // By its Id, a record found otherwise than by its key, and any the target
+    // holds that an edit made since may keep: only an update by Id is held to
+    // a date.
+    const updated = (w: (typeof toWrite)[number]): boolean =>
+      w.direct === true || (late !== undefined && w.targetId !== undefined);
+    const byKey = writing.filter((w) => !updated(w));
     if (byKey.length > 0) {
       const { outcomes } = await this.deps.write(
         this.objectConfig,
         byKey.map((w) => w.record),
         this.contactPoints,
+        late?.leaves,
       );
-      this.noteCopied(
-        byKey.flatMap(({ change, targetId }, i): Array<readonly [string, string]> => {
-          const copy = outcomes[i]?.success ? (outcomes[i].id ?? targetId) : undefined;
-          return copy === undefined ? [] : [[change.recordId, copy]];
-        }),
-      );
+      noteCopies(byKey, outcomes);
       byKey.forEach((w, i) => settle(w, outcomes[i]));
     }
-    const relations = toWrite.filter((w) => w.direct === true);
-    if (relations.length > 0) {
+    const byId = writing.filter(updated);
+    if (byId.length > 0) {
       const { outcomes } = await this.deps.write(
         { ...this.objectConfig, operation: 'update', externalIdField: 'Id' },
-        relations.map((w) => ({ ...w.record, Id: w.targetId })),
+        byId.map((w) => this.byItsId(w, w.direct)),
         this.contactPoints,
+        late?.leaves,
       );
-      relations.forEach((w, i) => settle(w, outcomes[i]));
+      noteCopies(byId, outcomes);
+      byId.forEach((w, i) => settle(w, outcomes[i]));
     }
     await this.rememberWrites(writtenIds);
   }
@@ -1182,7 +1265,7 @@ export class RealtimeApplier {
       record,
       targetId: String(row['Id']),
       targetValues: Object.fromEntries(shown.map((f) => [f, row[f] ?? null])),
-      targetLastModified: new Date(parseSalesforceDate(row['LastModifiedDate']) ?? 0).toISOString(),
+      targetLastModified: editedAt(row),
     };
   }
 
@@ -1475,6 +1558,11 @@ export class RealtimeApplier {
       }
     }
   }
+}
+
+/** When a record was last edited, ISO. */
+function editedAt(row: Readonly<Record<string, unknown>>): string {
+  return new Date(parseSalesforceDate(row['LastModifiedDate']) ?? 0).toISOString();
 }
 
 /** What a held change says of a record its key does not find. */

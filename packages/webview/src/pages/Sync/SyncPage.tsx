@@ -180,9 +180,14 @@ const ConflictsSection: React.FC = () => {
             // Keyed on the conflict id so selecting another conflict remounts the
             // panel instead of swapping the prop underneath its local state: the
             // per-field choices of one record can never stay armed on the next.
+            // On the target's last edit too: one held again after an edit is
+            // decided on what the target holds now.
             <PartBoundary data-testid="sync-conflict-failed">
               <PartSuspense fallback={null}>
-                <ConflictResolutionPanel key={selectedConflict.id} conflict={selectedConflict} />
+                <ConflictResolutionPanel
+                  key={`${selectedConflict.id}:${selectedConflict.timestamp}`}
+                  conflict={selectedConflict}
+                />
               </PartSuspense>
             </PartBoundary>
           ) : (

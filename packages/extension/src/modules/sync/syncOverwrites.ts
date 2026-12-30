@@ -646,8 +646,11 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
           const record = found?.length === 1 ? found[0] : undefined;
           const id = record?.Id as string | undefined;
           reaches.push(id);
-          if (!record || id === undefined || created.has(recordKey(id))) continue;
+          if (!record || id === undefined) continue;
           for (const field of leaves?.(row, record) ?? []) delete row[field];
+          // One the run created keeps nothing of its own, but what someone
+          // typed in it since is theirs, and in no backup.
+          if (created.has(recordKey(id))) continue;
           const stamp = stampOf(record);
           if (stamp) stampsOf.set(recordKey(id), stamp);
           const already = ofObject.get(recordKey(id));

@@ -420,24 +420,6 @@ export class DataSync {
   }
 
   /**
-   * What {@link sync} does, reported record by record: one outcome per record,
-   * in the order the records were given, and the notes the result carries.
-   * Real-time replication reads it to say which change reached the target.
-   *
-   * What each record sends, and the records held back before the write, are
-   * `prepareSyncRows`': the fields the target takes, without those the kind of
-   * account leaves out; the record type mapped to the target's, a row whose
-   * type cannot go held back; given the run, a lookup at a record it wrote
-   * naming the copy, a row whose lookup names a record it refused held back.
-   * Given the run, what the write wrote and refused is added to it, for the
-   * objects written after.
-   *
-   * `lookupsLeftOut` says the rows written without lookups they held, apart
-   * from the notes: they were written, and a note listed among the refusals
-   * read as one. So does `writtenWithoutFields` of the rows written again
-   * without the fields the target refused them on.
-   */
-  /**
    * Update records of the target as given, each with its id there: nothing
    * mapped or prepared, the records being the target's own. What the run
    * sends a contact role the platform wrote with one of its opportunities,
@@ -464,10 +446,32 @@ export class DataSync {
     );
   }
 
+  /**
+   * What {@link sync} does, reported record by record: one outcome per record,
+   * in the order the records were given, and the notes the result carries.
+   * Real-time replication reads it to say which change reached the target.
+   *
+   * What each record sends, and the records held back before the write, are
+   * `prepareSyncRows`': the fields the target takes, without those the kind of
+   * account leaves out; the record type mapped to the target's, a row whose
+   * type cannot go held back; given the run, a lookup at a record it wrote
+   * naming the copy, a row whose lookup names a record it refused held back.
+   * Given the run, what the write wrote and refused is added to it, for the
+   * objects written after.
+   *
+   * `lookupsLeftOut` says the rows written without lookups they held, apart
+   * from the notes: they were written, and a note listed among the refusals
+   * read as one. So does `writtenWithoutFields` of the rows written again
+   * without the fields the target refused them on.
+   *
+   * @param leaves - The fields a record leaves to the target, as
+   *   {@link WriterCalls.leaves}, for a write without a run: Real-time's.
+   */
   async write(
     config: SyncObjectConfig,
     sourceRecords: Record<string, unknown>[],
     run?: SyncWriteRun,
+    leaves: LeavesToTarget | undefined = run?.leaves,
   ): Promise<WriteAnswer> {
     // What the target will take. An object it has not, or whose records the
     // user it writes as may not create or edit, or that it would not
@@ -749,14 +753,15 @@ export class DataSync {
       creates = false,
     ): WriterCalls | undefined => {
       const told = toldOf(places, creates);
-      if (!run) return told;
+      const untold = { sending: () => undefined, answered: () => undefined };
+      if (!run) return leaves ? { ...untold, leaves } : told;
       const { linksTaken, ...ruled } = rowLinksOf(config.objectApiName, (at) =>
         refusedRow(places[at], payloads[at]),
       );
       return {
-        ...(told ?? { sending: () => undefined, answered: () => undefined }),
+        ...(told ?? untold),
         linksTaken,
-        ...(run.leaves ? { leaves: run.leaves } : {}),
+        ...(leaves ? { leaves } : {}),
         ...(config.operation === 'insert' ? ruled : {}),
       };
     };

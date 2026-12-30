@@ -965,7 +965,7 @@ describe('RealtimeHandler', () => {
       conflictId: 'Lead:00QSOURCE0000001AA:9',
       success: true,
     });
-    expect(writes[0].records).toEqual([{ Title: 'Agreed', Ext__c: 'K1' }]);
+    expect(writes[0].records).toEqual([{ Title: 'Agreed', Id: '00QTARGET0000001AA' }]);
   });
 
   it('settles a held change picked from the target without a write, and says so', async () => {
@@ -1147,7 +1147,7 @@ describe('RealtimeHandler', () => {
     });
     await handler.handle(decide);
 
-    expect(writes[0].records).toEqual([{ Title: 'Buyer', Ext__c: 'K1' }]);
+    expect(writes[0].records).toEqual([{ Title: 'Buyer', Id: '00QTARGET0000001AA' }]);
     const answers = ofType('realtime:conflict-resolved');
     expect(answers.map((m) => [m.correlationId, m.payload.conflictId, m.payload.success])).toEqual([
       [decide.id, 'Lead:00QSOURCE0000001AA:9', true],
@@ -1196,7 +1196,9 @@ describe('RealtimeHandler', () => {
     );
     await vi.advanceTimersByTimeAsync(150);
     expect(ofType('realtime:conflict')).toHaveLength(1);
-    expect(writes.map((write) => write.records)).toEqual([[{ Title: 'Owner', Ext__c: 'K1' }]]);
+    expect(writes.map((write) => write.records)).toEqual([
+      [{ Title: 'Owner', Id: '00QTARGET0000001AA' }],
+    ]);
 
     await handler.handle(
       request('realtime:resolve-conflicts', {
@@ -1205,7 +1207,7 @@ describe('RealtimeHandler', () => {
       }),
     );
 
-    expect(writes.at(-1)?.records).toEqual([{ Company: 'Acme', Ext__c: 'K1' }]);
+    expect(writes.at(-1)?.records).toEqual([{ Company: 'Acme', Id: '00QTARGET0000001AA' }]);
     expect(ofType('realtime:conflict-resolved')[0].payload).toMatchObject({
       success: true,
       overtaken: ['Title'],

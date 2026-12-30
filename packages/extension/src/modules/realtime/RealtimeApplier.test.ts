@@ -300,31 +300,57 @@ describe('RealtimeApplier — writing a change', () => {
     expect(copiesLost).not.toHaveBeenCalled();
   });
 
-  it('tells the source record of each copy it writes by the key, created or found, and of none refused', async () => {
-    const [made, refused] = ['00QSOURCE0000002AA', '00QSOURCE0000003AA'];
-    const source = new MemoryOrg([
-      sourceLead,
-      { ...sourceLead, Id: made, Ext__c: 'K2' },
-      { ...sourceLead, Id: refused, Ext__c: 'K3' },
-    ]);
-    const { write } = recordingWrite(
-      (record) => (record.Ext__c === 'K3' ? 'REQUIRED_FIELD_MISSING' : undefined),
-      (record) => (record.Ext__c === 'K1' ? targetTwin.Id : '00QTARGET0000009AA'),
-    );
+  it.each(['source_wins', 'target_wins'] as const)(
+    'tells the source record of each copy it writes of an object found by a key, created or found, and of none refused, under %s',
+    async (strategy) => {
+      const [made, refused] = ['00QSOURCE0000002AA', '00QSOURCE0000003AA'];
+      const source = new MemoryOrg([
+        sourceLead,
+        { ...sourceLead, Id: made, Ext__c: 'K2' },
+        { ...sourceLead, Id: refused, Ext__c: 'K3' },
+      ]);
+      const { write } = recordingWrite(
+        (record) => (record.Ext__c === 'K3' ? 'REQUIRED_FIELD_MISSING' : undefined),
+        (record) => (record.Ext__c === 'K2' ? '00QTARGET0000009AA' : targetTwin.Id),
+      );
+      const copied = vi.fn();
+
+      const target = new MemoryOrg([targetTwin]);
+      await applier(source, target, write, { copied, strategy }).apply([
+        event(),
+        event({ recordIds: [made], replayId: 11 }),
+        event({ recordIds: [refused], replayId: 12 }),
+      ]);
+
+      expect(copied.mock.calls.every(([object]) => object === 'Lead')).toBe(true);
+      // One found goes by its Id under target wins, in a call of its own.
+      expect(new Map(copied.mock.calls.flatMap(([, pairs]) => pairs))).toEqual(
+        new Map([
+          [sourceLead.Id, targetTwin.Id],
+          [made, '00QTARGET0000009AA'],
+        ]),
+      );
+    },
+  );
+
+  it('tells no copy of a record someone edited before its write, which the target keeps', async () => {
     const copied = vi.fn();
+    const subject = new RealtimeApplier(plan(), {
+      source: new MemoryOrg([sourceLead]),
+      target: new MemoryOrg([targetTwin]),
+      write: async (_config, [record], _contactPoints, leaves) => {
+        leaves?.(record, { ...targetTwin, Title: 'Typed', LastModifiedDate: AFTER });
+        return { outcomes: [{ id: targetTwin.Id, success: true, errors: [] }], notes: [] };
+      },
+      conflictStrategy: 'target_wins',
+      ownWrites: new OwnWriteLedger(),
+      copied,
+    });
 
-    const target = new MemoryOrg([targetTwin]);
-    await applier(source, target, write, { copied }).apply([
-      event(),
-      event({ recordIds: [made], replayId: 11 }),
-      event({ recordIds: [refused], replayId: 12 }),
-    ]);
+    const { results } = await subject.apply([event()]);
 
-    expect(copied.mock.calls.flatMap(([object, pairs]) => [object, ...pairs])).toEqual([
-      'Lead',
-      [sourceLead.Id, targetTwin.Id],
-      [made, '00QTARGET0000009AA'],
-    ]);
+    expect(results).toEqual([{ outcome: 'kept-target' }]);
+    expect(copied).not.toHaveBeenCalled();
   });
 
   it('creates an email without the task the platform gives it, unless the email is on a case', async () => {
@@ -965,7 +991,7 @@ describe('RealtimeApplier — a target edited after the change', () => {
       strategy: 'merge',
     }).apply([event({ values: { Title: null, Company: 'Acme 2' } })]);
 
-    expect(calls[0].records).toEqual([{ Company: 'Acme 2', Ext__c: 'K1' }]);
+    expect(calls[0].records).toEqual([{ Company: 'Acme 2', Id: '00QTARGET0000001AA' }]);
   });
 
   it('with manual the change is held, with both sides, and nothing is written', async () => {
@@ -1223,7 +1249,9 @@ describe('RealtimeApplier — deciding a held change', () => {
     });
     // Its copy told, as that of a change written at once.
     expect(copied).toHaveBeenCalledWith('Lead', [[sourceLead.Id, targetTwin.Id]]);
-    expect(calls[0].records).toEqual([{ Title: 'Buyer', NumberOfEmployees: 5, Ext__c: 'K1' }]);
+    expect(calls[0].records).toEqual([
+      { Title: 'Buyer', NumberOfEmployees: 5, Id: '00QTARGET0000001AA' },
+    ]);
   });
 
   it('writes the values picked field by field, typed as the target field holds them', async () => {
@@ -1234,7 +1262,7 @@ describe('RealtimeApplier — deciding a held change', () => {
     });
 
     expect(resolution.success).toBe(true);
-    expect(calls[0].records).toEqual([{ NumberOfEmployees: 12, Ext__c: 'K1' }]);
+    expect(calls[0].records).toEqual([{ NumberOfEmployees: 12, Id: '00QTARGET0000001AA' }]);
   });
 
   // Sent, the value the target already held fired its automation, moved its
@@ -1255,7 +1283,9 @@ describe('RealtimeApplier — deciding a held change', () => {
       NumberOfEmployees: { value: 3, source: 'target' },
     });
     expect(mixed).toEqual({ success: true, resolvedValues: { Title: 'Buyer', Ext__c: 'K1' } });
-    expect(calls.map((call) => call.records)).toEqual([[{ Title: 'Buyer', Ext__c: 'K1' }]]);
+    expect(calls.map((call) => call.records)).toEqual([
+      [{ Title: 'Buyer', Id: '00QTARGET0000001AA' }],
+    ]);
   });
 
   it('writes nothing when the target wins', async () => {

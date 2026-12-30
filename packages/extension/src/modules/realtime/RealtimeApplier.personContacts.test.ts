@@ -205,9 +205,9 @@ describe('RealtimeApplier — the contact of a person account', () => {
     expect(nothing.results).toEqual([{ outcome: 'applied' }]);
     expect(target.sent).toEqual([
       {
-        operation: 'upsert',
+        operation: 'update',
         object: 'Contact',
-        records: [{ Level__c: 'Platinum', Key__c: 'K-2' }],
+        records: [{ Level__c: 'Platinum', Id: target.held.get(account)?.PersonContactId }],
       },
     ]);
     expect(target.held.get(account)?.Level__pc).toBe('Platinum');

@@ -2457,7 +2457,7 @@
     "realtime": {
       "title": "Sync temps réel",
       "conflictsTitle": "Conflits",
-      "conflictsHint": "Les modifications que la réplication en temps réel a mises en attente d'une décision, champ par champ. Une exécution Sync tranche ce qu'elle trouve selon le choix fait à sa première étape, et ne met rien en attente ici.",
+      "conflictsHint": "Les modifications que la réplication en temps réel a mises en attente d'une décision, champ par champ. Si quelqu'un modifie l'un de ces champs dans la cible avant que votre décision soit écrite, elle n'écrit rien et la modification revient ici avec ce que l'enregistrement contient maintenant. Une exécution Sync tranche ce qu'elle trouve selon le choix fait à sa première étape, et ne met rien en attente ici.",
       "start": "Démarrer",
       "stop": "Arrêter",
       "metrics": "Métriques",

@@ -67,9 +67,9 @@ export class LaterWrites {
    * fields a later one wrote. Refused when none is left of those it asks for,
    * when the record was deleted since, and for a deletion once anything of the
    * record was written. A `merge` or a `manual` one that asks for no field
-   * writes nothing, and is never refused; the source wins by the record's key
-   * alone where the target has no field of the change, and that write would
-   * make a deleted record again, empty.
+   * writes nothing, and is never refused; the source wins by the record
+   * alone where the target has no field of the change, and a deleted record
+   * takes no write.
    *
    * @param record - The record, as {@link note} was given it.
    * @param change - The change as it was held.

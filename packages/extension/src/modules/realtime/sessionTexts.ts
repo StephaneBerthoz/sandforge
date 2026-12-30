@@ -100,6 +100,9 @@ export const SESSION_TEXTS = {
   laterWritten:
     'A later change of this record was written to the target after this one was held: written ' +
     'now, it would put older values over it. Keep the target, which holds the later change.',
+  editedSinceShown:
+    'Someone edited the record in the target after the change was shown for a decision, so nothing ' +
+    'was written. Conflicts shows what the record holds now: decide again.',
   deletionDecidedWhole:
     'A deletion is decided whole: delete the record in the target, or keep it there.',
 
@@ -114,6 +117,9 @@ export const SESSION_TEXTS = {
   notInTarget: 'the record it names is not in the target',
   noAnswer: 'The target answered nothing.',
   noAnswerForRecord: 'The target answered nothing for this record.',
+  changedEachTime:
+    'The target record changed again each time it was about to be written, so it was left as it ' +
+    'is. A later change of the record is written as it comes; a Sync run brings this one.',
   noKeyField: '{object} has no field {field} in the target org.',
   severalFound: '{count} records of {object} in the target have {field} = {key}.',
   keyAnonymized:

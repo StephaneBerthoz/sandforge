@@ -483,11 +483,7 @@ Before execution, the Review step shows:
   clear; manual holds the change under Conflicts, below the panel, to be
   decided field by field or all at once; a held deletion is decided whole,
   **Delete it in the target** -- armed by typing the target org's name -- or
-  **Keep it in the target**. An edit made after that reading, in the seconds
-  before the write -- longer for a burst sent in several calls --, is not seen,
-  and the write goes over it, whatever the strategy: the value it gave is kept
-  right before the write, and the removal of the session gives it back. Once a
-  later change of the same
+  **Keep it in the target**. Once a later change of the same
   record has been written, a held one is written without the fields that
   change carries, as it would put older values over them, and a notification
   names them; with no other field left, or the record deleted since, it can
@@ -501,6 +497,28 @@ Before execution, the Review step shows:
   to be decided again, and a notification says why. Stopping the session waits
   for the decision being written, drops the other held changes, and a
   notification says how many were dropped.
+- **A target edited before the write** -- Between that reading and the write
+  go a few seconds, longer for a burst sent in several calls. When someone gives
+  another value meanwhile to a field the change writes, the same strategy
+  decides again: target wins and newest wins leave the record whole, and the
+  change is shown not written; merge leaves what the source cleared and writes
+  the rest; manual holds the change, shown under Conflicts with what was typed.
+  The session writes a record the target holds by an update of its own Id that
+  carries the date of the reading, so the org itself refuses one edited up to the
+  moment it takes the call; it is then read again and decided again. Under
+  source wins the write goes over that edit too, as asked, and the removal of
+  the session gives its value back. An edit of other fields holds nothing back:
+  the change is written beside it. A value an automation of the target sets
+  meanwhile counts as an edit. What someone types in a record the session
+  created earlier is kept the same way. So is what is in a record someone made
+  with the key of one the session is creating, but for the moment of the call
+  itself: a creation carries no date. Under every strategy but source wins, a
+  record deleted in the target meanwhile is not made again, and the change says
+  so.
+- **A held change edited again** -- A decision is taken on what Conflicts shows.
+  When someone gives a field it writes another value in the target before it is
+  written, the decision writes nothing, a notification says so, and the change
+  is shown again with what the record holds now, to be decided again.
 - **Its own writes** -- Every write of a session announces itself to the org
   as the `SandForgeRealtime` client, and the org records that in the change it
   causes. Such a change is shown as written by the session and never applied

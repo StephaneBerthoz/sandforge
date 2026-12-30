@@ -49,13 +49,15 @@ export interface ComparedObject {
   readonly runUser?: string | undefined;
 }
 
-const isEmpty = (value: unknown): boolean => value === null || value === undefined;
+/** Whether a field holds nothing. */
+export const isEmpty = (value: unknown): boolean => value === null || value === undefined;
 
-const same = (a: unknown, b: unknown): boolean =>
+/** Whether two readings of a field hold the same. */
+export const same = (a: unknown, b: unknown): boolean =>
   a === b || (isEmpty(a) && isEmpty(b)) || JSON.stringify(a) === JSON.stringify(b);
 
 /** Whether `held` is dated later than `read`: not told when either has no date. */
-function laterThan(held: unknown, read: unknown): boolean {
+export function laterThan(held: unknown, read: unknown): boolean {
   if (typeof held !== 'string' || typeof read !== 'string') return false;
   return Date.parse(held) > Date.parse(read);
 }

@@ -62,6 +62,37 @@ describe('useConflictStore', () => {
     expect(useConflictStore.getState().conflicts).toHaveLength(2);
   });
 
+  it('takes a conflict held again as the target holds it now, to be decided again', () => {
+    const conflict = makeMockConflict(1);
+    useConflictStore.getState().addConflicts([conflict, makeMockConflict(2)]);
+    useConflictStore.getState().resolveConflict(conflict.id, 'source_wins');
+    const again = { ...conflict, targetValues: { Name: 'Typed since', Industry: 'Finance' } };
+
+    useConflictStore.getState().addConflict(again);
+
+    const { conflicts } = useConflictStore.getState();
+    expect(conflicts).toEqual([again, makeMockConflict(2)]);
+  });
+
+  it('keeps a conflict decided here as it is when a status still names it', () => {
+    const [decided, open] = [makeMockConflict(1), makeMockConflict(2)];
+    useConflictStore.getState().addConflicts([decided, open]);
+    useConflictStore.getState().resolveConflict(decided.id, 'target_wins');
+    const typed = { Name: 'Typed since' };
+
+    useConflictStore.getState().addConflicts([
+      { ...decided, targetValues: typed },
+      { ...open, targetValues: typed },
+    ]);
+
+    expect(
+      useConflictStore.getState().conflicts.map((c) => [c.resolved, c.targetValues.Name]),
+    ).toEqual([
+      [true, 'Target 1'],
+      [false, 'Typed since'],
+    ]);
+  });
+
   it('should batch add conflicts via addConflicts', () => {
     const batch = [makeMockConflict(1), makeMockConflict(2), makeMockConflict(3)];
     useConflictStore.getState().addConflicts(batch);

@@ -2169,6 +2169,39 @@ describe('SyncPage', () => {
     expect(await section.findByTestId('conflict-resolution-panel')).toBeDefined();
   });
 
+  it('forgets the values picked on a conflict held again, its record edited in the target since', async () => {
+    const conflict: UIConflict = {
+      id: 'Account:001:1',
+      objectApiName: 'Account',
+      recordId: '001',
+      conflictType: 'edit/edit',
+      sourceValues: { Name: 'Source' },
+      targetValues: { Name: 'Target' },
+      conflictFields: ['Name'],
+      timestamp: '2026-03-27T00:00:00Z',
+      resolved: false,
+    };
+    useConflictStore.setState({ conflicts: [conflict], selectedConflictId: conflict.id });
+    useOrgStore.setState({ orgs: mockOrgs });
+    render(<SyncPage />);
+    fireEvent.click(screen.getByTestId('tab-realtime'));
+    fireEvent.click(await screen.findByTestId('pick-target-Name'));
+    expect(screen.getByTestId('apply-resolution-btn')).toHaveProperty('disabled', false);
+
+    act(() => {
+      useConflictStore.getState().addConflict({
+        ...conflict,
+        targetValues: { Name: 'Typed since' },
+        timestamp: '2026-03-27T00:05:00Z',
+      });
+    });
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('field-resolution-Name').textContent).toContain('Typed since');
+    });
+    expect(screen.getByTestId('apply-resolution-btn')).toHaveProperty('disabled', true);
+  });
+
   it('announces a history export whose save is answered after the History tab is left', () => {
     // The export's content and the save dialog's answer both come back as host
     // messages. Subscribed from the History panel, they were lost as soon as

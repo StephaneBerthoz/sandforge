@@ -207,7 +207,7 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
       // One too: what the session's writes date anew of the records of other
       // runs, kept for their removals.
       const dates = datesIn(orgId);
-      return async (config, records, contactPoints) => {
+      return async (config, records, contactPoints, leaves) => {
         const pooled = await connect(orgId);
         // The same session, announcing itself: the org writes the client id
         // into every change event these writes cause (`changeOrigin`), which is
@@ -237,10 +237,9 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
           bringsBack: true,
         });
         const dataSync = new DataSync({
-          upsert: (objectName, externalIdField, rows, batchSize) =>
-            writer.upsert(objectName, externalIdField, rows, batchSize),
-          insert: (objectName, rows, batchSize) => writer.insert(objectName, rows, batchSize),
-          update: (objectName, rows, batchSize) => writer.update(objectName, rows, batchSize),
+          upsert: (...sent) => writer.upsert(...sent),
+          insert: (...sent) => writer.insert(...sent),
+          update: (...sent) => writer.update(...sent),
           delete: (objectName, ids, batchSize) => writer.delete(objectName, ids, batchSize),
           describeTargetFields: async (objectApiName) =>
             targetWriteFieldsOf(
@@ -250,7 +249,7 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
           ...(contactPoints ? { contactPoints } : {}),
         });
         try {
-          return await dataSync.write(config, records);
+          return await dataSync.write(config, records, undefined, leaves);
         } finally {
           const notes = writer
             .limitReports(say)
@@ -782,7 +781,7 @@ export class RealtimeHandler implements DomainHandler {
       // its file is in the editor's storage, which no removal from a terminal
       // reads.
       let notedAt = -Infinity;
-      const noting: TargetWrite = async (config, records, contactPoints) => {
+      const noting: TargetWrite = async (...sent) => {
         if (Date.now() - notedAt >= NOTED_AGAIN_MS) {
           notedAt = Date.now();
           noteRunBegun(
@@ -795,7 +794,7 @@ export class RealtimeHandler implements DomainHandler {
             0,
           );
         }
-        const answer = await inner(config, records, contactPoints);
+        const answer = await inner(...sent);
         session.noteListPrices(answer.listPricesLeftOut);
         return answer;
       };

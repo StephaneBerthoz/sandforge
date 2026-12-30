@@ -19,9 +19,9 @@ export interface ConflictStoreState {
 
 /** Actions available on the conflict store. */
 export interface ConflictStoreActions {
-  /** Add a single conflict, deduplicating by id. */
+  /** Add a conflict the host holds for a decision, or holds again: in place of the one listed under its id. */
   addConflict: (conflict: UIConflict) => void;
-  /** Add a batch of conflicts, deduplicating by id. */
+  /** Add the conflicts a status names, deduplicating by id: one decided here stays decided. */
   addConflicts: (conflicts: UIConflict[]) => void;
   /** Select a conflict by id for detail view. */
   selectConflict: (id: string | null) => void;
@@ -99,17 +99,28 @@ export function decisionDropped(messageId: string): void {
   for (const id of ids) useConflictStore.getState().reopenConflict(id);
 }
 
-/** Insert conflicts into array with deduplication and FIFO eviction at MAX_CONFLICTS. */
-function insertConflicts(existing: UIConflict[], incoming: UIConflict[]): UIConflict[] {
-  const ids = new Set(existing.map((c) => c.id));
-  const merged = [...existing];
-
-  for (const conflict of incoming) {
-    if (!ids.has(conflict.id)) {
-      ids.add(conflict.id);
-      merged.push(conflict);
-    }
-  }
+/**
+ * Insert conflicts into array with deduplication and FIFO eviction at MAX_CONFLICTS.
+ *
+ * One listed already is taken as the host says it now: held again, its record
+ * edited in the target since it was shown, it is to be decided on what the
+ * target holds.
+ *
+ * @param undecided - Whether the host says those incoming are to be decided,
+ *   those decided here included. A status it sent as a decision was on its way
+ *   says nothing of that one.
+ */
+function insertConflicts(
+  existing: UIConflict[],
+  incoming: UIConflict[],
+  undecided: boolean,
+): UIConflict[] {
+  const now = new Map(incoming.map((conflict) => [conflict.id, conflict]));
+  const listed = new Set(existing.map((c) => c.id));
+  const merged = [
+    ...existing.map((c) => (undecided || !c.resolved ? (now.get(c.id) ?? c) : c)),
+    ...[...now.values()].filter((c) => !listed.has(c.id)),
+  ];
 
   // FIFO eviction: keep the most recent MAX_CONFLICTS
   if (merged.length > MAX_CONFLICTS) {
@@ -126,11 +137,11 @@ export const useConflictStore = create<ConflictStoreState & ConflictStoreActions
   filterType: null,
 
   addConflict(conflict: UIConflict): void {
-    set({ conflicts: insertConflicts(get().conflicts, [conflict]) });
+    set({ conflicts: insertConflicts(get().conflicts, [conflict], true) });
   },
 
   addConflicts(conflicts: UIConflict[]): void {
-    set({ conflicts: insertConflicts(get().conflicts, conflicts) });
+    set({ conflicts: insertConflicts(get().conflicts, conflicts, false) });
   },
 
   selectConflict(id: string | null): void {

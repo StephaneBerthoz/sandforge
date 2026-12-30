@@ -434,7 +434,22 @@ export class RealtimeSession {
       };
     }
     const result = await entry.applier.resolve(still.change, resolution, fieldResolutions);
-    if (!result.success) return result;
+    if (!result.success) {
+      // Edited in the target since it was shown: held on, as it stands now.
+      if (result.now) {
+        const { targetValues, targetLastModified } = result.now;
+        const { change } = entry;
+        this.held.set(conflictId, {
+          ...entry,
+          change: {
+            ...change,
+            targetValues: { ...change.targetValues, ...targetValues },
+            targetLastModified,
+          },
+        });
+      }
+      return result;
+    }
     this.held.delete(conflictId);
     // Written by its decision, it is a later change for an older one of its
     // record still held, as a change written as it came is: with every field it
