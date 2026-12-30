@@ -81,6 +81,7 @@ import {
   ownTogetherIn,
   type OwnTogether,
 } from './namesRunTogether.js';
+import { phonesInLinks } from './phonesInLinks.js';
 import {
   changed,
   PiecesRead,
@@ -1030,6 +1031,21 @@ function closesItsBracket(text: string): boolean {
   return false;
 }
 
+/**
+ * What the number a link says to call or to write to becomes, in digits as a
+ * link writes one, where it is one of the record's; undefined for any other.
+ *
+ * @param phones - The record's, by {@link phonesOf}: what stands before the last eight digits, and what the run writes.
+ */
+export function phoneWrittenInALink(
+  digits: string,
+  phones: ReadonlyMap<string, { prefix: string; replacement: string }>,
+): string | undefined {
+  const held = phones.get(phoneKey(digits));
+  if (!held || !isItsPrefix(digits.slice(0, -8), held.prefix, true)) return undefined;
+  return digitsOf(held.replacement) || inALink(held.replacement);
+}
+
 /** Where one of the record's phones stands in a text. */
 interface HeldPhone {
   start: number;
@@ -1531,6 +1547,10 @@ function changesIn(
       const written = ownLogin(login, known.together) ?? known.names?.loginOf?.(login)?.replacement;
       if (written !== undefined) add(start, end - start, 1, written);
     }
+  }
+  for (const { start, end, digits } of known.encoded ? phonesInLinks(text, links) : []) {
+    const written = phoneWrittenInALink(digits, known.phones);
+    if (written !== undefined) found.push({ start, end, rank: 4, replacement: written });
   }
   const ibans = ibansOf(text).filter(([start]) => !inLink(start));
   for (const [start, end] of ibans) add(start, end - start, 2, REDACTION_TOKENS.iban);

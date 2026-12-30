@@ -238,7 +238,7 @@ describe('redactShortText, what a link holds', () => {
     'https://build:zq@git.example/app.git',
     'https://net.example/astrid/2026',
     'https://net.example/in/quorvath',
-    'https://shop.example/?tel=0612345678&ref=a%2Fb%3D%3D',
+    'https://shop.example/?order=0612345678&ref=a%2Fb%3D%3D',
     'https://org.example/lightning/r/Case/500000000000001AAA/view',
   ])('leaves any other to the byte: %s', (text) => {
     expect(short(text)).toBe(text);

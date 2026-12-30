@@ -69,6 +69,7 @@ import { isFirstNameField, isLastNameField, isMiddleNameField } from './firstNam
 import { disguisedAddressesIn } from './disguisedAddresses.js';
 import { isFullName, underscoredIn, wordsJoinedIn } from './namesInLinks.js';
 import { loginsIn, ownLogin, ownTogether, ownTogetherIn } from './namesRunTogether.js';
+import { phonesInLinks } from './phonesInLinks.js';
 import { nationalPhonesIn } from './nationalPhones.js';
 import { wordsOfAFirstName } from './runNames.js';
 import {
@@ -83,6 +84,7 @@ import {
   numbersApartFrom,
   ownDigitsOf,
   phonesOf,
+  phoneWrittenInALink,
   replacementOf,
   saysAWordOf,
   startPast,
@@ -376,6 +378,15 @@ function provenSpans(
     for (const { key, prefix } of phonesOf(value.original)) phones.set(key, prefix);
     if (!isLookedForAsWritten(value.original)) continue;
     (isGivenName(value) ? givenNames : words).push(value);
+  }
+  for (const { start, end, digits } of phonesInLinks(text, links)) {
+    const theirs = known.flatMap((value) =>
+      phonesOf(value.original).map(
+        ({ key, prefix }) => [key, { prefix, replacement: replacementOf(value) }] as const,
+      ),
+    );
+    const token = phoneWrittenInALink(digits, new Map(theirs));
+    if (token !== undefined) spans.push({ start, end, token });
   }
   const held = heldPhonesIn(text, phones);
   const cards = cardNumbersIn(text, [...ibans, ...nirs, ...held.map(ownDigitsOf)]);
