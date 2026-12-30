@@ -59,6 +59,25 @@ export interface AnonymizedWrite {
 /** A row about to be written. */
 type Row = Readonly<Record<string, unknown>>;
 
+/** What a run's summary says it anonymized, and what it left as read. */
+export interface AnonymizedSaid {
+  /**
+   * Per object, the fields the run anonymized in the rows it sent — or, on a
+   * dry run, would send —, under their source names: a node's selection, or
+   * what the detector named on an object no node knows the fields of, which
+   * nothing else names. Set by every run that anonymizes.
+   */
+  anonymizedAsWritten?: ForgeFieldsAnonymized[];
+  /**
+   * Per object, the short texts the mode `everything` read for the personal
+   * data they hold in the rows it sent, under their source names
+   * (`ForgeRunAnonymization.shortTextsOf`). Absent when it read none.
+   */
+  shortTexts?: ForgeFieldsAnonymized[];
+  /** In that mode, the keys it wrote as read that hold personal data (`keysHolding.ts`). */
+  heldInKeys?: HeldInKeys;
+}
+
 /** What a run anonymized as it wrote, kept as its rows are written. */
 export class AnonymizedAsWritten {
   private readonly fields = new Map<string, Set<string>>();
@@ -128,11 +147,7 @@ export class AnonymizedAsWritten {
    * `shortTexts` when it read some, and `heldInKeys` when keys it left as
    * read hold personal data.
    */
-  report(): {
-    anonymizedAsWritten: ForgeFieldsAnonymized[];
-    shortTexts?: ForgeFieldsAnonymized[];
-    heldInKeys?: HeldInKeys;
-  } {
+  report(): AnonymizedSaid & Required<Pick<AnonymizedSaid, 'anonymizedAsWritten'>> {
     const shortTexts = listed(this.texts);
     const objects = new Set([...this.fields.keys(), ...this.missing.keys()]);
     return {

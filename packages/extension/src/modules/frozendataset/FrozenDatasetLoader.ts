@@ -220,11 +220,9 @@ import {
   keysSharedOf,
   keysSharedSaid,
   leftEmpty,
-  lookupsOf,
+  leftToAsk,
   uncomparableKey,
   uncomparableKeyMessage,
-  withKeyAsHeld,
-  type KeyAsHeld,
   type UncomparableKey,
   type KeyedLookupBy,
   type KeyedRecord,
@@ -390,7 +388,7 @@ export interface FrozenLoadOptions {
    */
   linkByKeys?: boolean;
   /** By referenceId, what the source held of an identity key the dataset holds otherwise. */
-  keysAsHeld?: ReadonlyMap<string, KeyAsHeld>;
+  keysAsHeld?: KeyedLookupBy['asHeld'];
   /**
    * The org the counting contract is filed under in the sas, and names: the
    * load's `orgId` unless given. A replay files it under the Organization Id
@@ -3847,7 +3845,7 @@ export class FrozenDatasetLoader {
   /**
    * Reuse existing target records matched by configured identity keys, by the
    * values the dataset holds, or those its source held where they changed
-   * ({@link lookupsOf}). A record leaving a key field empty is asked
+   * (`by.asHeld`). A record leaving a key field empty is asked
    * about once the alignment says what the load writes there, and so is one
    * whose key is a lookup at a record matched since (`by.unasked`): see
    * {@link reuseByKeysAsWritten}.
@@ -3858,22 +3856,20 @@ export class FrozenDatasetLoader {
     mapping: Map<string, string>,
     reused: Set<string>,
     keyed: ReadonlyArray<[string, string[]]>,
-    { asHeld, ...by }: KeyedLookupBy & { asHeld?: ReadonlyMap<string, KeyAsHeld> },
+    by: KeyedLookupBy,
   ): Promise<void> {
     for (const [objectApiName, keyFields] of keyed) {
       const records = working.objects.find((o) => o.objectApiName === objectApiName)?.records ?? [];
-      for (const asked of lookupsOf(records, asHeld)) {
-        for (const [referenceId, realId] of await this.findByKeys(
-          orgId,
-          objectApiName,
-          keyFields,
-          asked.filter((record) => !reused.has(record.referenceId)),
-          mapping,
-          by,
-        )) {
-          mapping.set(referenceId, realId);
-          reused.add(referenceId);
-        }
+      for (const [referenceId, realId] of await this.findByKeys(
+        orgId,
+        objectApiName,
+        keyFields,
+        records,
+        mapping,
+        by,
+      )) {
+        mapping.set(referenceId, realId);
+        reused.add(referenceId);
       }
     }
   }
@@ -4009,35 +4005,17 @@ export class FrozenDatasetLoader {
     reused: Set<string>,
     accountKindOf: (referenceId: string) => AccountKind,
     keyed: ReadonlyArray<[string, string[]]>,
-    {
-      earlier,
-      unasked,
-      asHeld,
-    }: {
-      earlier: ReadonlyMap<string, string>;
-      unasked: ReadonlySet<string>;
-      asHeld?: ReadonlyMap<string, KeyAsHeld>;
-    },
+    { earlier = new Map<string, string>(), ...by }: KeyedLookupBy,
   ): Promise<KeyedLinks> {
     const links: KeyedLinks = { linked: [], said: [], leftEmpty: [], shared: [] };
     for (const [objectApiName, keyFields] of keyed) {
       if (Object.prototype.hasOwnProperty.call(KEPT_BY_THE_PLATFORM, objectApiName)) continue;
-      // What `reuseByIdentityKeys` did not ask about: a record it asked
-      // about and did not find is not asked about again.
-      const held = new Map(
-        (loading.objects.find((o) => o.objectApiName === objectApiName)?.records ?? []).map(
-          (r) => [r.referenceId, withKeyAsHeld(r, asHeld).fields] as const,
-        ),
+      const records = leftToAsk(
+        (alignedByObject.get(objectApiName) ?? []).filter((r) => !reused.has(r.referenceId)),
+        loading.objects.find((o) => o.objectApiName === objectApiName)?.records ?? [],
+        keyFields,
+        by,
       );
-      const records = (alignedByObject.get(objectApiName) ?? []).flatMap((r) => {
-        if (reused.has(r.referenceId)) return [];
-        const fields = held.get(r.referenceId) ?? {};
-        if (unasked.has(r.referenceId)) {
-          const key = Object.fromEntries(keyFields.map((f) => [f, fields[f]]));
-          return [{ ...r, fields: { ...r.fields, ...key } }];
-        }
-        return keyFields.some((f) => leftEmpty(fields[f])) ? [r] : [];
-      });
       if (records.length === 0) continue;
       const found = await this.linkByKeysAsWritten(
         orgId,

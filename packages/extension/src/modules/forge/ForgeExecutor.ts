@@ -8,7 +8,6 @@ import type {
   ForgeFieldExclusionUnmatched,
   ForgeFieldNotWritten,
   ForgeFieldsAnonymized,
-  HeldInKeys,
   NamesInTexts,
   ForgeFieldsLeftOut,
   ForgeFileObject,
@@ -404,7 +403,11 @@ import {
   everyRecordOfThePagesHeldBack,
   heldByTheirWhy,
 } from './privateContacts.js';
-import { AnonymizedAsWritten, type AnonymizedWrite } from './anonymizedAsWritten.js';
+import {
+  AnonymizedAsWritten,
+  type AnonymizedSaid,
+  type AnonymizedWrite,
+} from './anonymizedAsWritten.js';
 import {
   NO_FIELDS,
   anonymizedAs,
@@ -1845,7 +1848,7 @@ export interface NotSentReport {
 }
 
 /** Summary returned after execution completes. */
-export interface ExecutionSummary extends UnattributedSaid {
+export interface ExecutionSummary extends UnattributedSaid, AnonymizedSaid {
   /** Number of records the run created. */
   successCount: number;
   /**
@@ -2073,21 +2076,6 @@ export interface ExecutionSummary extends UnattributedSaid {
    * field. Set by every run; absent from summaries built elsewhere.
    */
   contactPoints?: ForgeContactPointsReport;
-  /**
-   * Per object, the fields the run anonymized in the rows it sent — or, on a
-   * dry run, would send —, under their source names: a node's selection, or
-   * what the detector named on an object no node knows the fields of, which
-   * nothing else names. Set by every run that anonymizes.
-   */
-  anonymizedAsWritten?: ForgeFieldsAnonymized[];
-  /**
-   * Per object, the short texts the mode `everything` read for the personal
-   * data they hold in the rows it sent, under their source names
-   * (`ForgeRunAnonymization.shortTextsOf`). Absent when it read none.
-   */
-  shortTexts?: ForgeFieldsAnonymized[];
-  /** In that mode, the keys it wrote as read that hold personal data (`keysHolding.ts`). */
-  heldInKeys?: HeldInKeys;
   /** The names of its other records the mode `everything` read its texts for. */
   namesInTexts?: NamesInTexts;
   /**

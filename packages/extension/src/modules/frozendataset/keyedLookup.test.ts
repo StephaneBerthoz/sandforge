@@ -4,11 +4,11 @@ import { MOST_WIRE_CHARS, wireLength } from '../../test/sampleSourceOrg.js';
 import {
   findByKeys,
   keysSharedOf,
-  lookupsOf,
+  leftToAsk,
   uncomparableKey,
   uncomparableKeyMessage,
-  withKeyAsHeld,
   type KeyAsHeld,
+  type KeyedLookupBy,
   type KeyedLookupReads,
   type KeysShared,
 } from './keyedLookup.js';
@@ -228,29 +228,90 @@ describe('findByKeys, as the target types its fields', () => {
   });
 });
 
-describe('lookupsOf', () => {
-  const written = { referenceId: 'Contact-1', fields: { Email: 'ada@x.test.invalid', Rank: 1 } };
+describe('findByKeys, of a key the dataset holds otherwise than its source', () => {
+  const ADA = '003000000000001AAA';
+  const BOB = '003000000000002AAA';
+  const written = { referenceId: 'Contact-1', fields: { Email: 'ada@x.test.invalid' } };
+  const other = { referenceId: 'Contact-2', fields: { Email: 'bob@x.test' } };
   const asHeld = (masked: boolean): ReadonlyMap<string, KeyAsHeld> =>
     new Map([['Contact-1', { fields: { Email: 'ada@x.test' }, masked }]]);
+  const lookup = (rows: Row[], by: KeyedLookupBy): Promise<Map<string, string>> =>
+    findByKeys(
+      holding(rows),
+      undefined,
+      'Contact',
+      ['Email'],
+      [written, other],
+      new Map<string, string>(),
+      by,
+    );
 
-  it('looks a record up by what its source held of its key, then by the address made unreachable an earlier run wrote', () => {
-    const other = { referenceId: 'Contact-2', fields: { Email: 'bob@x.test' } };
-    expect(lookupsOf([written, other], asHeld(false))).toEqual([
-      [{ referenceId: 'Contact-1', fields: { Email: 'ada@x.test', Rank: 1 } }, other],
-      [written],
-    ]);
+  it('finds the record by what its source held, and others by what they write', async () => {
+    const found = await lookup(
+      [
+        { Id: ADA, Email: 'ada@x.test' },
+        { Id: BOB, Email: 'bob@x.test' },
+      ],
+      { asHeld: asHeld(false) },
+    );
+
+    expect(Object.fromEntries(found)).toEqual({ 'Contact-1': ADA, 'Contact-2': BOB });
   });
 
-  it('never looks one up by the value a masking made up, which may be someone else’s there', () => {
-    expect(lookupsOf([written], asHeld(true))).toEqual([
-      [{ referenceId: 'Contact-1', fields: { Email: 'ada@x.test', Rank: 1 } }],
-    ]);
+  it('then by the address made unreachable that an earlier run wrote', async () => {
+    const found = await lookup([{ Id: ADA, Email: 'ada@x.test.invalid' }], {
+      asHeld: asHeld(false),
+    });
+
+    expect(Object.fromEntries(found)).toEqual({ 'Contact-1': ADA });
   });
 
-  it('looks a record up by what it writes when nothing changed its key', () => {
-    expect(lookupsOf([written], undefined)).toEqual([[written]]);
-    expect(lookupsOf([written], new Map())).toEqual([[written]]);
-    expect(withKeyAsHeld(written, undefined)).toBe(written);
+  it('never by the value a masking made up, which may be someone else’s there', async () => {
+    const found = await lookup([{ Id: ADA, Email: 'ada@x.test.invalid' }], {
+      asHeld: asHeld(true),
+    });
+
+    expect(found.size).toBe(0);
+  });
+
+  it('asks once about records whose key nothing changed', async () => {
+    const target = holding([]);
+    await findByKeys(target, undefined, 'Contact', ['Email'], [written], new Map(), {
+      asHeld: new Map(),
+    });
+
+    expect(target.asked).toHaveLength(1);
+  });
+});
+
+describe('leftToAsk', () => {
+  const asWritten = (referenceId: string, Name: string) => ({
+    referenceId,
+    fields: { Name, Rank: 1 },
+  });
+  const inDataset = (referenceId: string, Name: string | null) => ({
+    referenceId,
+    fields: { Name },
+  });
+
+  it('gives the records whose key the dataset leaves empty, as the load writes them', () => {
+    expect(
+      leftToAsk(
+        [asWritten('Quote-1', 'Filled'), asWritten('Quote-2', 'Asked')],
+        [inDataset('Quote-1', null), inDataset('Quote-2', 'Asked')],
+        ['Name'],
+        {},
+      ),
+    ).toEqual([asWritten('Quote-1', 'Filled')]);
+  });
+
+  it('gives those whose key named a record not matched yet, under what the source held of it', () => {
+    expect(
+      leftToAsk([asWritten('Quote-1', 'Made up')], [inDataset('Quote-1', 'Made up')], ['Name'], {
+        unasked: new Set(['Quote-1']),
+        asHeld: new Map([['Quote-1', { fields: { Name: 'Atlas' }, masked: true }]]),
+      }),
+    ).toEqual([asWritten('Quote-1', 'Atlas')]);
   });
 });
 
