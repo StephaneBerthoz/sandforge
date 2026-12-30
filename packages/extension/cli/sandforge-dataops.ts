@@ -186,6 +186,13 @@ import {
 } from './maskingHistoryWords.js';
 import { refusalsAnswered } from './dataopsRefused.js';
 import { acceptedJobArgsOf } from './unreadJobs.js';
+import { ACCEPT_UNREAD_CLASSIFICATION } from '../src/core/precheck/unreadClassification.js';
+import {
+  ACCEPT_UNREAD_OF_A_MASKING_HELP,
+  acceptUnreadClassificationOf,
+  maskingUnreadRefusals,
+  type AcceptUnreadClassificationArgs,
+} from './acceptUnreadClassification.js';
 import { outOf, verifyAndSay, verifyMain } from './dataopsVerify.js';
 import { commandRequests, countedCommandReadingOnce } from './commandRequests.js';
 import {
@@ -234,7 +241,8 @@ Usage:
     --org <alias> --backup <snapshot or set> [--out <file.md|file.json>]
     [--max-requests <n>] [--store <dir>] [--json]
   A run and a restore take [--accept-automation] [--accept-emails] [--mute-automation]
-  [--accept-staging], and a run [--accept-other-masking].
+  [--accept-staging], and a run [--accept-other-masking] and
+  [--accept-unread-classification <Object>[,<Object>...]].
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts templates \\
     [--export <id> [--out <file>]] [--store <dir>] [--json]
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts copies \\
@@ -418,7 +426,7 @@ ${dataOpsAutomationHelp('written over', '--dry-run')}${writeOverStagingHelp('a r
                          MASKING_UNDER_WAY, exit 1, nothing written, without it.
                          Two at once mask the same records twice, and the
                          snapshot of one may keep what the other wrote
-  --yes                  do not ask before writing. Without it, a command with no
+${ACCEPT_UNREAD_OF_A_MASKING_HELP}  --yes                  do not ask before writing. Without it, a command with no
                          terminal to answer the question — a CI step — stops
                          there, exit 2, and writes nothing. It answers no to a
                          restore into a sandbox refreshed since its snapshot,
@@ -597,6 +605,8 @@ delivers, without --accept-emails (EMAILS_NOT_ACCEPTED), more emails than it
 has left today (EMAILS_EXCEEDED), a mute refused, field history it may not
 delete with --purge-history (HISTORY_NOT_DELETABLE), another masking of the org
 under way on this machine, without --accept-other-masking (MASKING_UNDER_WAY),
+an object whose classification the org does not give, without
+--accept-unread-classification (CLASSIFICATION_UNREAD),
 more than 10,000 records of a sandbox marked Staging, with --yes and without
 --accept-staging (STAGING_UNCONFIRMED), a --max-requests that does not reach its
 first slice (MAX_REQUESTS_TOO_LOW), or a restore of a copy
@@ -641,7 +651,7 @@ interface FileRules {
 }
 
 /** Everything the command line settled. */
-interface CliArgs extends StagingArgs, OfAnEnvironment {
+interface CliArgs extends StagingArgs, OfAnEnvironment, AcceptUnreadClassificationArgs {
   org: string;
   mode: Mode;
   /** With `--dry-run`: what a resume would do, not a run. */
@@ -729,6 +739,7 @@ const FLAGS: CommandFlags = {
     '--max-age-days',
     '--out',
     ACCEPT_UNREAD_JOB,
+    ACCEPT_UNREAD_CLASSIFICATION,
     OF_AN_ENVIRONMENT.file,
     OF_AN_ENVIRONMENT.store,
   ],
@@ -928,6 +939,7 @@ export function parseArgs(
     json: args.includes('--json'),
     accord: accordOf(args),
     ...stagingArgsOf(args),
+    ...acceptUnreadClassificationOf(args),
   };
 
   if (restoreId !== undefined) {
@@ -946,6 +958,7 @@ export function parseArgs(
       PURGE_COMMENTED_POSTS,
       ANONYMIZE_EVERYTHING_FLAG,
       ACCEPT_OTHER_MASKING_FLAG,
+      ACCEPT_UNREAD_CLASSIFICATION,
     ].filter((flag) => args.includes(flag));
     if (extra.length > 0) {
       refuseLine(`--restore puts a snapshot back as it is: drop ${extra.join(', ')}.`);
@@ -967,6 +980,7 @@ export function parseArgs(
       '--purge-history',
       PURGE_COMMENTED_POSTS,
       ACCEPT_OTHER_MASKING_FLAG,
+      ACCEPT_UNREAD_CLASSIFICATION,
       ACCEPT_STAGING,
     ].filter((flag) => args.includes(flag));
     if (extra.length > 0) {
@@ -2742,9 +2756,14 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   const encrypted = coverage.payload?.encryptedNotKept as { message: string } | undefined;
   /** Why a run is refused whose every record is one no one may change. */
   const nothingToChange = coverage.payload?.nothingToChange as RunRefusal | undefined;
+  /** What the automatic template masks with, drawn from the org. */
+  const automaticPlan = coverage.payload?.automatic as AutomaticMaskingPlan | undefined;
+  /** The objects it masks without the org saying how it classifies their fields, none accepted. */
+  const unread = maskingUnreadRefusals(automaticPlan, counted, args);
   /** What stops a run before it writes, whatever the org runs: each under its code. */
   const coverageRefused: RunRefusal[] = [
     ...(nothingToChange !== undefined ? [nothingToChange] : []),
+    ...unread,
     // A resume of whole objects keeps no value first: the run it resumes did.
     ...(encrypted !== undefined && (!args.resume || openSet !== undefined)
       ? [{ code: SNAPSHOT_NOT_TAKEN, message: encrypted.message }]
@@ -2830,11 +2849,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     }
     for (const line of waitingBeside()) log(line);
     for (const line of historyLines(history, args)) log(line);
-    for (const line of automaticPlanLines(
-      coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
-    )) {
-      log(line);
-    }
+    for (const line of automaticPlanLines(automaticPlan)) log(line);
     for (const line of recognizedSinceLines(checkpoint)) log(line);
     const automation = await automationOf('masking', writes, ran);
     const alsoRefused = [...coverageRefused, ...overBound()];
@@ -2866,7 +2881,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     for (const line of waitingBeside()) log(line);
     for (const line of historyLines(history, args)) log(line);
     for (const line of automaticPlanLines(
-      coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
+      automaticPlan,
       coverage.payload?.tied as MaskingTiedObject[] | undefined,
       args.org,
     )) {
@@ -2991,17 +3006,17 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
 
   if (args.mode === 'resume' && checkpoint?.rebuilt) log(MADE_AGAIN);
   // What the automatic template masks with, drawn from the org, said before the question.
-  for (const line of automaticPlanLines(
-    coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
-    undefined,
-    args.org,
-  )) {
-    log(line);
-  }
+  for (const line of automaticPlanLines(automaticPlan, undefined, args.org)) log(line);
   if (args.mode === 'resume') for (const line of recognizedSinceLines(checkpoint)) log(line);
   // A rule the org takes on one record alone, as a dry run says it.
   for (const o of counted) {
     for (const line of valuesAheadLines(o.objectApiName, o.otherValues)) log(line);
+  }
+  // What the org did not say the classification of, refused before the question.
+  if (unread.length > 0) {
+    emit(args.mode, refusedJson(unread));
+    for (const refusal of unread) fail(refusedLine(refusal));
+    return;
   }
   // What field history keeps of what it masks, said before the question; a
   // delete of it the user may not make is refused before it is asked.
@@ -3073,6 +3088,9 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     ...(inSlices && args.maxRequests !== undefined ? { maxRequests: args.maxRequests } : {}),
     ...(args.purgeHistory ? { purgeHistory: true } : {}),
     ...(args.purgeCommentedPosts ? { purgeCommentedPosts: true } : {}),
+    ...(args.acceptUnreadClassification
+      ? { acceptUnreadClassification: args.acceptUnreadClassification }
+      : {}),
     ...args.accord,
   });
   // Refused as it began, nothing written: under its code, as a refusal before

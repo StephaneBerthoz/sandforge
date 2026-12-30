@@ -187,7 +187,8 @@ export class AutomaticMaskingPlans {
       })
       .map((rule) => rule.fieldPattern);
     // Of the objects the resume masks alone: another the org would not read is a run's to say.
-    const unread = today.plan.unread.filter((o) =>
+    // One it reads without its classification may hold a field classified since.
+    const unread = [...today.plan.unread, ...today.plan.classificationRefused].filter((o) =>
       kept.plan.objects.some((name) => name.toLowerCase() === o.objectApiName.toLowerCase()),
     );
     return {

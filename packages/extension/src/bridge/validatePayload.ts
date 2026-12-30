@@ -1185,6 +1185,8 @@ export const dataOpsAnonymizePayloadSchema = z
     purgeHistory: z.boolean().optional(),
     // With it, the feed posts people commented on too, their comments with them.
     purgeCommentedPosts: z.boolean().optional(),
+    // The objects masked without the org saying how it classifies their fields, by name.
+    acceptUnreadClassification: acceptUnreadClassificationSchema.optional(),
     ...dataOpsWriteAccordShape,
     ...dataOpsAskedFromShape,
   })

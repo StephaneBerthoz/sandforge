@@ -1664,7 +1664,17 @@ mask:
   first or the last name of people, which a text may then still say, with the
   access to give (Read and Edit) —, a personal
   field no run may write is named, and so is an object the org would not
-  read. In the panel it masks the objects the other templates mask (Contact,
+  read. **An object whose classification the org refuses to give stops the
+  masking** since 1.96.0, before its first write: a field its admin alone
+  classified, a `Badge__c`, cannot be told from any other there, and it kept
+  its value under a run that said it masked every record. The page names the
+  objects with the org's answer and asks before it goes on; the command line is
+  refused, `CLASSIFICATION_UNREAD`, exit code 1, its dry run too, until
+  `--accept-unread-classification Contact` names them, and masks there what
+  SandForge recognizes by itself. An object of which the run masks no record is
+  not concerned, nor is a template of written rules, which reads no
+  classification. Give the connected user View Setup and Configuration to have
+  those fields masked. In the panel it masks the objects the other templates mask (Contact,
   Lead, Account, Opportunity, Case), since 1.96.0 the tasks and the events,
   whose subjects and texts are written about these very people, and the
   objects of the org a run may

@@ -510,6 +510,7 @@ import {
   nothingToChange,
   saidWhereOf,
 } from './neverChangedCounts.js';
+import { maskingUnreadStop } from './maskingUnreadStop.js';
 import { everyRow } from './wholeSnapshot.js';
 import { refusesNeverMasked } from './neverMaskedAnswer.js';
 import {
@@ -4463,9 +4464,10 @@ export class DataOpsHandler implements DomainHandler {
     const never = neverMaskedRefusal(plannedAnonymizeObjects(payload, found));
     if (never !== undefined) throw refused(OBJECT_NEVER_MASKED, never);
     // The automatic template simulated with the rules its run would draw from the org.
-    const template = isAutomaticTemplate(found)
-      ? (await this.automaticPlans.plan(payload.orgId, payload.objects, 'again')).template
-      : found;
+    const drawn = isAutomaticTemplate(found)
+      ? await this.automaticPlans.plan(payload.orgId, payload.objects, 'again')
+      : undefined;
+    const template = drawn?.template ?? found;
     const openSet = this.sliceSets.openFor(payload.orgId, payload.templateId);
     if (openSet) {
       throw refused(SLICE_REFUSAL.runOpen, this.words.runOpen(openSet, 'step'));
@@ -4518,6 +4520,8 @@ export class DataOpsHandler implements DomainHandler {
     if (uncovered) throw refused(uncovered.code, uncovered.message);
     const alone = nothingToChange(work.map(countedOf), { onPage: false });
     if (alone) throw refused(alone.code, alone.message);
+    const unsaid = await maskingUnreadStop(this.deps, payload, drawn?.plan, work, 'step');
+    if (unsaid) throw refused(unsaid.code, unsaid.message);
     const counted = work.filter((w) => w.tally.total > 0);
     const denials = await maskingWritesDenied(
       described,
@@ -5847,6 +5851,11 @@ export class DataOpsHandler implements DomainHandler {
       const alone = resumed ? undefined : nothingToChange(work.map(countedOf), saidWhere);
       if (alone) {
         refuseBeforeWrite(alone.code, alone.message);
+        return;
+      }
+      const unsaid = await maskingUnreadStop(this.deps, payload, automatic, work, replies.voice);
+      if (unsaid) {
+        refuseBeforeWrite(unsaid.code, unsaid.message);
         return;
       }
       // The snapshot of a field the user reads masked would keep the mask as

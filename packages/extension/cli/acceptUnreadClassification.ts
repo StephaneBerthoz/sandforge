@@ -5,9 +5,18 @@
  * the one field an admin took the care to mark.
  */
 
-import { ACCEPT_UNREAD_CLASSIFICATION } from '../src/core/precheck/unreadClassification.js';
+import type { AutomaticMaskingPlan } from '@sandforge/shared';
+
+import {
+  ACCEPT_UNREAD_CLASSIFICATION,
+  CLASSIFICATION_UNREAD,
+  unreadNotAccepted,
+  unreadRefusalOfAct,
+} from '../src/core/precheck/unreadClassification.js';
+import { unreadOfMasking } from '../src/modules/dataops/maskingUnread.js';
 import { refuseLineFor } from './commandLine.js';
 import { envWords } from './relayWords.js';
+import type { RunRefusal } from './runRefused.js';
 
 /** SObject API name: letter-prefixed, alphanumeric and underscore. */
 const API_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
@@ -64,6 +73,37 @@ export function acceptingUnread<T extends AcceptUnreadClassificationArgs>(
   const accepted = [...(config.acceptUnreadClassification ?? []), ...acceptUnreadClassification];
   return { ...config, acceptUnreadClassification: [...new Set(accepted)] };
 }
+
+/**
+ * Why a masking of recognized personal fields is refused, or none, for the
+ * objects whose classification the org did not give and the line does not
+ * accept: in a list, as the refusals of a line are kept.
+ *
+ * @param plan - The automatic template's plan; none for written rules.
+ * @param counted - The records the masking reaches of each object.
+ */
+export function maskingUnreadRefusals(
+  plan: Pick<AutomaticMaskingPlan, 'classificationRefused'> | undefined,
+  counted: Parameters<typeof unreadOfMasking>[1],
+  { org, acceptUnreadClassification }: AcceptUnreadClassificationArgs & { org: string },
+): RunRefusal[] {
+  const unread = unreadNotAccepted(unreadOfMasking(plan, counted), acceptUnreadClassification);
+  if (unread.length === 0) return [];
+  const message = unreadRefusalOfAct({ act: 'masking', org, unread });
+  return [{ code: CLASSIFICATION_UNREAD, message }];
+}
+
+/** What the help of a masking says of the flag. */
+export const ACCEPT_UNREAD_OF_A_MASKING_HELP = `  ${ACCEPT_UNREAD_CLASSIFICATION} <Object>[,<Object>...]
+                         of a run of the automatic template, mask these objects
+                         although the org does not say how it classifies their
+                         fields in Setup (Data Classification): a field that
+                         classification alone names as personal keeps its value,
+                         and the run says so. Without it the run is refused for
+                         them (CLASSIFICATION_UNREAD), nothing masked, and a dry
+                         run says it: the user needs the permission View Setup
+                         and Configuration. Repeatable
+`;
 
 /** What the help of a run that anonymizes says of the flag. */
 export const ACCEPT_UNREAD_CLASSIFICATION_HELP = `  ${ACCEPT_UNREAD_CLASSIFICATION} <Object>[,<Object>...]

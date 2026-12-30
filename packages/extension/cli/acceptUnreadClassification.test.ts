@@ -4,6 +4,7 @@ import {
   ACCEPT_UNREAD_CLASSIFICATION_HELP,
   acceptUnreadClassificationOf,
   acceptingUnread,
+  maskingUnreadRefusals,
 } from './acceptUnreadClassification.js';
 
 let said: string;
@@ -66,6 +67,36 @@ describe('acceptingUnread', () => {
       acceptUnreadClassification: ['Lead', 'Contact'],
     });
     expect(config).toEqual({ acceptUnreadClassification: ['Lead'] });
+  });
+});
+
+describe('maskingUnreadRefusals', () => {
+  const message = 'INSUFFICIENT_ACCESS: insufficient access rights on object id';
+  const plan = {
+    classificationRefused: ['Contact', 'Lead', 'Case'].map((objectApiName) => ({
+      objectApiName,
+      message,
+    })),
+  };
+  const counted = [
+    { objectApiName: 'Contact', count: 4 },
+    { objectApiName: 'Lead', count: 0 },
+    // An object the org did not count may hold records.
+    { objectApiName: 'Case', count: null },
+  ];
+
+  it('names in one refusal the objects the line does not accept, those with no record aside', () => {
+    const [refusal, ...others] = maskingUnreadRefusals(plan, counted, { org: 'ORG' });
+    expect(others).toEqual([]);
+    expect(refusal.code).toBe('CLASSIFICATION_UNREAD');
+    expect(refusal.message).toContain(`the fields of Contact, Case (${message})`);
+    expect(refusal.message).toContain('--accept-unread-classification Contact,Case.');
+  });
+
+  it('is none once each is accepted, and for a masking of written rules', () => {
+    const line = { org: 'ORG', acceptUnreadClassification: ['case', 'Contact'] };
+    expect(maskingUnreadRefusals(plan, counted, line)).toEqual([]);
+    expect(maskingUnreadRefusals(undefined, counted, { org: 'ORG' })).toEqual([]);
   });
 });
 

@@ -954,6 +954,13 @@ export interface DataOpsAnonymizeRequest extends BaseMessage {
      * comments with them. Without it those are kept, and counted.
      */
     purgeCommentedPosts?: boolean;
+    /**
+     * The objects masked although the org does not say how it classifies their
+     * fields, by API name: a field its admin alone classified keeps its value
+     * there. Without them a masking of what is recognized as personal is
+     * refused (`CLASSIFICATION_UNREAD`), or asked of the user in the window.
+     */
+    acceptUnreadClassification?: string[];
   } & DataOpsWriteAccord &
     DataOpsAskedFrom;
 }
