@@ -519,6 +519,9 @@ export class NamesOfTheRun {
   /** Whether names of records the run does not copy were read with them. */
   private wholeTables = false;
 
+  /** Whether the run keeps the owners by name, and looks for no user. */
+  private ownersKept = false;
+
   /** @param anonymize - The run's own: a name in a text is the one it writes on the record. */
   constructor(
     private readonly anonymize: (request: ForgeAnonymizeRequest) => Record<string, unknown>[],
@@ -620,6 +623,7 @@ export class NamesOfTheRun {
   /** How the records an earlier run wrote are read, before any text is. */
   private begin(run: NamesRead): void {
     this.people = this.peopleOf(run);
+    this.ownersKept = run.people?.users === false;
     const { writtenBefore } = run;
     if (!writtenBefore) return;
     this.parents = new ParentsOfTexts(
@@ -887,7 +891,8 @@ export class NamesOfTheRun {
 
   /** What the run's result says of it: nothing when it held no name and missed none. */
   report(): { namesInTexts?: NamesInTexts } {
-    return namesInTextsOf(this.names, this.unread, { wholeTables: this.wholeTables });
+    const { wholeTables, ownersKept } = this;
+    return namesInTextsOf(this.names, this.unread, { wholeTables, ownersKept });
   }
 }
 

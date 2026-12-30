@@ -46,6 +46,7 @@ import {
 } from '../dataops/everyPersonalField.js';
 import { addressPartOfRule } from '../dataops/personAddress.js';
 import { takesOf } from '../dataops/fieldTakes.js';
+import { USERS_LEFT_NAMED } from '../dataops/namesInTexts.js';
 import { madeUpWhereRequired, takesOneOfItsList } from '../dataops/requiredValues.js';
 import { ValuesApart } from '../dataops/valuesApart.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
@@ -150,8 +151,10 @@ export interface ForgeRunAnonymization {
  *
  * @param ofWholeTables - Whether it looks for the names of whole tables, those
  *   of records it does not copy among them (`readsNamesOfWholeTables`).
+ * @param ownersKept - Whether it keeps the owners by name, and leaves those of
+ *   users (`keepsOwnersByName`).
  */
-export function shortTextsLine(ofWholeTables: boolean): string {
+export function shortTextsLine(ofWholeTables: boolean, ownersKept: boolean): string {
   const [people, stays] = ofWholeTables
     ? [
         'the people it reads in the source, those of records it does not copy included',
@@ -169,7 +172,9 @@ export function shortTextsLine(ofWholeTables: boolean): string {
     'or a middle name beside another of its names, alone in the field, or with a capital where it ' +
     'is no common word; any other code or number stays as read. Every text is read as well for ' +
     `the full name of ${people}, their last name after a title such as Mrs, the first or last ` +
-    `name alone of those its record points at, and the company it is tied to; ${stays}: --verify --values looks for the names of the run in the copies`
+    `name alone of those its record points at, and the company it is tied to; ${stays}: ` +
+    '--verify --values looks for the names of the run in the copies' +
+    (ownersKept ? `; ${USERS_LEFT_NAMED}` : '')
   );
 }
 

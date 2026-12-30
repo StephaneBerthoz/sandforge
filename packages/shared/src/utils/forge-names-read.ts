@@ -1,4 +1,4 @@
-import type { ForgeConfig } from '../types/forge.types.js';
+import type { ForgeConfig, ForgeOwnersChoice } from '../types/forge.types.js';
 
 /** What of a clone says how its rows are read. */
 export interface ForgeNamesRun {
@@ -36,4 +36,17 @@ export function readsNamesOfWholeTables(
   if (files || objects.includes('EmailMessage')) return false;
   const capped = (config.maxRecordsPerObject ?? 0) >= 1;
   return objects.some((object) => capped || !config.objectSoqlFilters?.[object]);
+}
+
+/**
+ * Whether a clone keeps the owners by name, and so leaves the names of users
+ * in its texts, told before it starts: the owners it is given
+ * (`ForgeConfig.owners`), or those it takes when given none — the target's
+ * same users for whole tables, the user who runs it for records.
+ */
+export function keepsOwnersByName(
+  { fromRecords }: Pick<ForgeNamesRun, 'fromRecords'>,
+  owners: ForgeOwnersChoice = fromRecords ? 'me' : 'same',
+): boolean {
+  return owners === 'same';
 }

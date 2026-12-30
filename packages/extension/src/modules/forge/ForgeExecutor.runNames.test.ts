@@ -434,6 +434,8 @@ const WAYS: Array<[string, ExecuteOptions]> = [
 ];
 /** What a run says whose names it read in whole tables, ahead of its first write. */
 const WHOLE = { wholeTables: true } as const;
+/** A clone of whole tables keeps the same owners: it says that it looked for no user. */
+const SAME_OWNERS = { ownersKept: true } as const;
 
 /** What a run wrote before its comments, as the one that takes it up or retries it is told. */
 const allButTheComments = ({ summary }: Ran): Record<string, string> =>
@@ -489,6 +491,7 @@ describe('a clone in the mode everything, the names of its other records', () =>
       people: 4,
       companies: 3,
       sendersApart: 1,
+      ...SAME_OWNERS,
       ...(how.beforeWrite ? {} : WHOLE),
     });
   });
@@ -651,6 +654,7 @@ describe('a clone in the mode everything, the names of its other records', () =>
         people: 5,
         companies: 3,
         sendersApart: 1,
+        ...SAME_OWNERS,
         ...(how.beforeWrite ? {} : WHOLE),
       });
 
@@ -980,7 +984,13 @@ describe('a clone in the mode everything, the names of its other records', () =>
     const { copies, summary } = await run;
 
     expect(String(copies.get(ACME)?.['Description'])).not.toMatch(/Marie|Dupont/);
-    expect(summary.namesInTexts).toEqual({ people: 4, companies: 3, sendersApart: 1, ...WHOLE });
+    expect(summary.namesInTexts).toEqual({
+      people: 4,
+      companies: 3,
+      sendersApart: 1,
+      ...SAME_OWNERS,
+      ...WHOLE,
+    });
     expect(finishedRunStatus(summary)).toBe('success');
   });
 
@@ -999,6 +1009,7 @@ describe('a clone in the mode everything, the names of its other records', () =>
       companies: 3,
       sendersApart: 1,
       unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
+      ...SAME_OWNERS,
       ...WHOLE,
     });
     expect(finishedRunStatus(summary)).toBe('partial');

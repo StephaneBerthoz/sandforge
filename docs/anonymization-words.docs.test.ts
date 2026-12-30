@@ -635,7 +635,8 @@ describe('what the pages say of a text, on examples the rule reads', () => {
   it('says so in the words of a clone in the mode everything', () => {
     expect(modeWords('everything').left).toBe(
       'in a text, the first or last name alone of someone the record is not about (but for a last ' +
-        'name after a title such as Mrs), the name of someone whose record the run does not read, a ' +
+        "name after a title such as Mrs), the name of someone whose record the run does not read, a user's " +
+        'among them where it keeps the same owners, a ' +
         'postal address, a date and most links; in a one-line text, a phone number written as ' +
         'digits in a row; and any field SandForge does not recognize',
     );

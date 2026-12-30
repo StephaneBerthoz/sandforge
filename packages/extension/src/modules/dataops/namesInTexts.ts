@@ -16,18 +16,23 @@ type Report = Readonly<NamesInTexts>;
 
 /**
  * What a run says of the names it read its texts for: nothing when it held no
- * name and missed none.
+ * name, missed none and looked for users too.
  *
  * @param unread - The objects whose names could not be read, with why.
  * @param read - The requests that read them ahead, where they are said apart,
- *   and whether they were read in whole tables (`NamesInTexts.wholeTables`).
+ *   whether they were read in whole tables (`NamesInTexts.wholeTables`), and
+ *   whether the run keeps the owners by name (`NamesInTexts.ownersKept`).
  */
 export function namesInTextsOf(
   names: Pick<RunNames, 'empty' | 'size' | 'companiesHeld' | 'sendersApart' | 'past' | 'most'>,
   unread: NonNullable<Report['unread']>,
-  { requests, wholeTables = false }: { requests?: number; wholeTables?: boolean } = {},
+  {
+    requests,
+    wholeTables = false,
+    ownersKept = false,
+  }: { requests?: number; wholeTables?: boolean; ownersKept?: boolean } = {},
 ): { namesInTexts?: NamesInTexts } {
-  if (names.empty && unread.length === 0) return {};
+  if (names.empty && unread.length === 0 && !ownersKept) return {};
   const { past, most, sendersApart } = names;
   return {
     namesInTexts: {
@@ -35,6 +40,7 @@ export function namesInTextsOf(
       companies: names.companiesHeld,
       ...(sendersApart > 0 ? { sendersApart } : {}),
       ...(wholeTables ? { wholeTables } : {}),
+      ...(ownersKept ? { ownersKept } : {}),
       ...(past.people || past.companies ? { past: { most, ...past } } : {}),
       ...(unread.length > 0 ? { unread: unread.map((each) => ({ ...each })) } : {}),
       ...(requests !== undefined ? { requests } : {}),
@@ -67,6 +73,14 @@ const WHOSE = {
       'its records points at',
   },
 } as const;
+
+/**
+ * What a clone that keeps the owners by name says of its texts, before it
+ * runs and after: it looks for no user in them, whoever its records point at.
+ */
+export const USERS_LEFT_NAMED =
+  'the names of users stay in the texts, those its records point at included, as the run keeps ' +
+  'the same owners: --owners me has them replaced, each record then going to the user who runs it';
 
 /**
  * How many names whoever wrote in gave are looked for in the texts about
@@ -211,6 +225,7 @@ export function namesInTextsLines(
       `${report.people} people by first and last name, ${report.companies} company name(s) on ` +
       `the records tied to them${besides}${ahead} (${stays})`,
   ];
+  if (report.ownersKept) lines.push(`  ${USERS_LEFT_NAMED}`);
   if (report.sendersApart) lines.push(`  ${sendersApartWords(report.sendersApart)}`);
   if (report.past) {
     lines.push(

@@ -3166,7 +3166,7 @@ describe('sandforge-clone describes', () => {
         expect(everything.fields[object]).toEqual(expect.arrayContaining(names));
       // The short texts no rule names, read in the mode everything alone, and
       // what that reading does not recognize.
-      expect(ran.everything.said).toContain(shortTextsLine(false));
+      expect(ran.everything.said).toContain(shortTextsLine(false, false));
       expect(ran.standard.said).not.toContain('mode everything');
       // And the names every text is read for: counts, in the lines and the JSON.
       const names = (mode: string) =>

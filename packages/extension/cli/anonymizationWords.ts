@@ -59,9 +59,9 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
       'at and the company the record is tied to',
     left:
       `in a text, ${NAME_ALONE_LEFT}, the ` +
-      'name of someone whose record the run does not read, a postal address, a date and most links; ' +
-      'in a one-line text, a phone number written as digits in a row; and any field SandForge does ' +
-      'not recognize',
+      "name of someone whose record the run does not read, a user's among them where it keeps the " +
+      'same owners, a postal address, a date and most links; in a one-line text, a phone number ' +
+      'written as digits in a row; and any field SandForge does not recognize',
   },
 };
 

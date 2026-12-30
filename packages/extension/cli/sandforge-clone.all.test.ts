@@ -1062,7 +1062,7 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       );
       expect(all.wholeOrg.question).not.toContain('every personal field');
       // It reads the names of records it does not copy, and replaces them too.
-      expect(stderr.join('')).toContain(shortTextsLine(true));
+      expect(stderr.join('')).toContain(shortTextsLine(true, true));
       expect(stderr.join('')).not.toContain('someone it does not copy stays');
 
       stdout = [];

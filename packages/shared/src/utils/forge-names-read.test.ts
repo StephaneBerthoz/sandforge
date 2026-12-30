@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { readsNamesOfWholeTables, type ForgeNamesRun } from './forge-names-read.js';
+import {
+  keepsOwnersByName,
+  readsNamesOfWholeTables,
+  type ForgeNamesRun,
+} from './forge-names-read.js';
 
 const TABLES: ForgeNamesRun = {
   fromRecords: false,
@@ -52,5 +56,14 @@ describe('readsNamesOfWholeTables', () => {
     expect(readsNamesOfWholeTables(WHOLE_ORG, { sample: {} })).toBe(false);
     expect(readsNamesOfWholeTables(WHOLE_ORG, { sample: { whole: ['Region__c'] } })).toBe(false);
     expect(readsNamesOfWholeTables(WHOLE_ORG, { sample: { whole: ['Contact'] } })).toBe(true);
+  });
+});
+
+describe('keepsOwnersByName', () => {
+  it('says a clone of whole tables does unless told otherwise, and one of records only when told', () => {
+    expect(keepsOwnersByName({ fromRecords: false })).toBe(true);
+    expect(keepsOwnersByName({ fromRecords: true })).toBe(false);
+    expect(keepsOwnersByName({ fromRecords: false }, 'me')).toBe(false);
+    expect(keepsOwnersByName({ fromRecords: true }, 'same')).toBe(true);
   });
 });

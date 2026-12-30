@@ -2950,6 +2950,12 @@ export interface NamesInTexts {
    */
   wholeTables?: true;
   /**
+   * Set when the run keeps the owners by name (`ForgeConfig.owners`, `same`):
+   * no text was read for the name of a user, those its records point at
+   * included. Absent when they were looked for.
+   */
+  ownersKept?: true;
+  /**
    * Set when the run read more people, or more companies, than it keeps
    * the names of (`most`): a text may still name one of the others.
    */

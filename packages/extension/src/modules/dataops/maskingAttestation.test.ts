@@ -13,6 +13,7 @@ import {
   cannotSeeWords,
   markdownCell,
   type MaskingAttestation,
+  verdictWordsOf,
 } from './maskingAttestation.js';
 import { verifyMasking, type MaskingToVerify, type VerifyReads } from './maskingVerification.js';
 
@@ -587,6 +588,23 @@ describe('the attestation of a clone', () => {
         'address that does not say the name is theirs, looked for in the texts about their own ' +
         'message alone: a text about something else may still say one.\n',
     );
+  });
+
+  it('excepts the names of users from a clean verdict of a clone that kept the same owners', async () => {
+    const clean = { ...(await ofAClone()), verdict: 'clean' as const };
+    expect(attestationMarkdown(clean)).toContain(
+      '- Verdict: No value left: every copy was read and set against its source record',
+    );
+
+    const kept = attestationMarkdown({ ...clean, ownersKept: true as const });
+    expect(kept).toContain(
+      '- Verdict: No value left but the names of users: every copy was read and set against its ' +
+        'source record, and none holds another personal value of it',
+    );
+    expect(kept).toContain('the texts keep the names of the users their records point at');
+    // What it found is said as it is, whoever it looked for.
+    const left = { ...clean, verdict: 'left' as const };
+    expect(verdictWordsOf({ ...left, ownersKept: true as const })).toBe(verdictWordsOf(left));
   });
 
   it('says the people it could look for nowhere, how many and on which objects', async () => {

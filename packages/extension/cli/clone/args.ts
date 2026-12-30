@@ -705,9 +705,10 @@ Options:
                          of someone the record is not about, but for a last
                          name after a title such as Mrs, the name of someone
                          whose record the run does not read, one it does not
-                         copy and none of its records points at, and a postal
-                         address stay; a field SandForge does not recognize is
-                         copied.
+                         copy and none of its records points at, or a user
+                         where it keeps the same owners (see --owners), and a
+                         postal address stay; a field SandForge does not
+                         recognize is copied.
                          ${ANONYMIZATION_ENV}=everything does the same unless
                          --no-anonymize is given; a value other than everything
                          and standard is refused, exit 2

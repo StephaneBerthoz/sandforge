@@ -153,6 +153,7 @@ import {
   isFileBodiedObject,
   leftOutAsEmptyTable,
   mergeGaps,
+  keepsOwnersByName,
   readsNamesOfWholeTables,
   removalRisksOf,
   type RunAnonymizationMode,
@@ -5938,7 +5939,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     objects: graph.nodes.flatMap((n) => (n.included ? [n.objectApiName] : [])),
   };
   if (args.anonymize && args.anonymizationMode === 'everything')
-    say(shortTextsLine(readsNamesOfWholeTables(runShape, runConfig)));
+    say(
+      shortTextsLine(
+        readsNamesOfWholeTables(runShape, runConfig),
+        keepsOwnersByName(runShape, args.owners),
+      ),
+    );
   // A clone read page by page writes the accounts before the contacts of their relations.
   const plan = new ForgePlanGenerator().generate(graph, ordersOfTheRun(graph, runShape));
   say(

@@ -14,7 +14,12 @@ const mockDropTemplateChoice = vi.fn();
 /** The preset the store holds; a template may have brought it back. */
 const mockPreset = vi.hoisted(() => ({ id: '' }));
 /** Whether the run anonymizes, as its config says. */
-const mockAnonymize = vi.hoisted(() => ({ on: true, everything: false, wholeOrg: false }));
+const mockAnonymize = vi.hoisted(() => ({
+  on: true,
+  everything: false,
+  wholeOrg: false,
+  owners: undefined as 'same' | 'me' | undefined,
+}));
 /** The fields the run leaves out of its rows, by object, as its config says. */
 const mockLeftOut = vi.hoisted(() => ({
   fields: undefined as Record<string, string[]> | undefined,
@@ -98,6 +103,7 @@ vi.mock('../../stores/useForgeStore', () => {
             : { inputMode: 'record', recordId: '001000000000001AAA' }),
           anonymizePII: mockAnonymize.on,
           ...(mockAnonymize.everything ? { anonymizationMode: 'everything' } : {}),
+          ...(mockAnonymize.owners ? { owners: mockAnonymize.owners } : {}),
           ...(mockLeftOut.fields ? { fieldExclusions: mockLeftOut.fields } : {}),
         },
         setAnonymizePII: mockSetAnonymizePII,
@@ -301,6 +307,43 @@ describe('ReviewAnonymizationTab', () => {
     } finally {
       mockAnonymize.everything = false;
       mockAnonymize.wholeOrg = false;
+    }
+  });
+
+  it.each([
+    ['of whole tables, by default', { wholeOrg: true, owners: undefined }, true],
+    ['of whole tables, given to the user it writes as', { wholeOrg: true, owners: 'me' }, false],
+    ['of a record, by default', { wholeOrg: false, owners: undefined }, false],
+    ['of a record that keeps its owners', { wholeOrg: false, owners: 'same' }, true],
+  ] as const)(
+    'says whether the names of the users stay in the texts of a clone %s',
+    (_what, { wholeOrg, owners }, stay) => {
+      Object.assign(mockAnonymize, { everything: true, wholeOrg, owners });
+      try {
+        render(<ReviewAnonymizationTab />);
+        const said = screen.queryByTestId('anonymization-owners-kept');
+        if (!stay) {
+          expect(said).toBeNull();
+          return;
+        }
+        expect(said?.textContent).toBe(
+          'The names of the users the records point at stay in the texts: the run keeps the same ' +
+            'owners. To have them replaced too, choose “Give the records to the user the run ' +
+            'writes as” for the owners.',
+        );
+      } finally {
+        Object.assign(mockAnonymize, { everything: false, wholeOrg: false, owners: undefined });
+      }
+    },
+  );
+
+  it('says nothing of the users to a run that does not anonymize everything', () => {
+    Object.assign(mockAnonymize, { owners: 'same' });
+    try {
+      render(<ReviewAnonymizationTab />);
+      expect(screen.queryByTestId('anonymization-owners-kept')).toBeNull();
+    } finally {
+      Object.assign(mockAnonymize, { owners: undefined });
     }
   });
 

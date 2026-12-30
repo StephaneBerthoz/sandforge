@@ -21,6 +21,17 @@ describe('NamesInTextsResult', () => {
     expect(screen.getByTestId('names-in-texts').textContent).not.toContain('Verify the values');
   });
 
+  it('says that the names of users stay where the run keeps the same owners, and only there', () => {
+    const { rerender } = render(<NamesInTextsResult report={{ people: 5, companies: 1 }} />);
+    expect(screen.queryByTestId('names-in-texts-owners-kept')).toBeNull();
+
+    rerender(<NamesInTextsResult report={{ people: 5, companies: 1, ownersKept: true }} />);
+    expect(textOf('names-in-texts-owners-kept')).toBe(
+      'The names of users stay in the texts, those the records point at included: the run keeps ' +
+        'the same owners. To have them replaced, give the records to the user the run writes as.',
+    );
+  });
+
   it('says how many names were looked for in the texts about their own message alone', () => {
     const { rerender } = render(<NamesInTextsResult report={{ people: 5, companies: 1 }} />);
     expect(screen.queryByTestId('names-in-texts-senders-apart')).toBeNull();

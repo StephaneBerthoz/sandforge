@@ -721,7 +721,8 @@ describe('sandforge-clone of whole tables', () => {
       // false of tables read whole, whose names it replaces, copied or not.
       withFakeOrgs();
       expect(await run(argv('--dry-run', '--json', '--anonymize-everything'))).toBeUndefined();
-      expect(stderr.join('')).toContain(shortTextsLine(false));
+      // Tables keep the owners by name: the users named in a text stay there.
+      expect(stderr.join('')).toContain(shortTextsLine(false, true));
 
       stderr.length = 0;
       withFakeOrgs();
@@ -729,7 +730,13 @@ describe('sandforge-clone of whole tables', () => {
         (word, at, all) => word !== '--where' && all[at - 1] !== '--where',
       );
       expect(await run(whole)).toBeUndefined();
-      expect(stderr.join('')).toContain(shortTextsLine(true));
+      expect(stderr.join('')).toContain(shortTextsLine(true, true));
+
+      stderr.length = 0;
+      withFakeOrgs();
+      expect(await run([...whole, '--owners', 'me'])).toBeUndefined();
+      expect(stderr.join('')).toContain(shortTextsLine(true, false));
+      expect(stderr.join('')).not.toContain('the names of users stay');
       expect(stderr.join('')).not.toContain('someone it does not copy stays');
     });
 

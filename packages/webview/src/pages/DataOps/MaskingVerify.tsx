@@ -144,7 +144,12 @@ export const VerificationResult: React.FC<{
         data-verdict={found.verdict}
       >
         {clone
-          ? t(`dataops.verify.clone.verdict.${found.verdict}`)
+          ? t(
+              // Whose name a text keeps was looked for nowhere: a user's is said apart.
+              found.verdict === 'clean' && found.ownersKept
+                ? 'dataops.verify.clone.verdict.cleanOwnersKept'
+                : `dataops.verify.clone.verdict.${found.verdict}`,
+            )
           : found.verdict === 'clean' && resumeLeft
             ? t('dataops.verify.verdict.cleanMasked')
             : t(`dataops.verify.verdict.${found.verdict}`)}

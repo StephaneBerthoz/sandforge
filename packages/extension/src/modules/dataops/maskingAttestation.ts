@@ -246,6 +246,13 @@ const CLONE_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
     'they point at could not be read.',
 };
 
+/** The clean verdict of a clone that kept the owners by name: a user named in a text was looked for nowhere. */
+const CLEAN_BUT_FOR_USERS =
+  'No value left but the names of users: every copy was read and set against its source record, ' +
+  'and none holds another personal value of it, nor an address or a number that reaches someone. ' +
+  'The run kept the same owners: the texts keep the names of the users their records point at, ' +
+  'and none was looked for.';
+
 /**
  * What the verdict of a verification says, of a clone or of a masking. A
  * masking its resume left fields of is clean in those it masked alone: "none
@@ -254,10 +261,14 @@ const CLONE_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
 export function verdictWordsOf(
   found: Pick<
     MaskingVerification,
-    'from' | 'verdict' | 'recognizedSince' | 'recognizedSinceUnread'
+    'from' | 'verdict' | 'ownersKept' | 'recognizedSince' | 'recognizedSinceUnread'
   >,
 ): string {
-  if (found.from === 'clone') return CLONE_VERDICT_WORDS[found.verdict];
+  if (found.from === 'clone') {
+    return found.verdict === 'clean' && found.ownersKept
+      ? CLEAN_BUT_FOR_USERS
+      : CLONE_VERDICT_WORDS[found.verdict];
+  }
   return found.verdict === 'clean' && recognizedSinceWords(found).length > 0
     ? 'No value left in the fields the run masked: every record kept was read, and none holds in ' +
         'them a value it held before. Those it did not mask are named apart.'

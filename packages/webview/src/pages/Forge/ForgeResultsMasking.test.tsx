@@ -328,6 +328,35 @@ describe('ForgeResultsMasking', () => {
     );
   });
 
+  it('says clean but for the names of users of a run that kept the same owners', () => {
+    const clean = {
+      ...FOUND,
+      verdict: 'clean' as const,
+      objects: [],
+      totals: { ...FOUND.totals, foundElsewhere: 0, reachable: 0 },
+    };
+    const { rerender } = render(
+      <ForgeResultsMasking run={{ ...RUN, maskingVerification: clean }} />,
+    );
+    expect(screen.getByTestId('masking-verify-verdict').textContent).toMatch(
+      /^No value left: every copy was read/,
+    );
+
+    rerender(
+      <ForgeResultsMasking
+        run={{ ...RUN, maskingVerification: { ...clean, ownersKept: true as const } }}
+      />,
+    );
+    const verdict = screen.getByTestId('masking-verify-verdict');
+    expect(verdict.getAttribute('data-verdict')).toBe('clean');
+    expect(verdict.textContent).toMatch(
+      /^No value left but the names of users: .* none holds another personal value of it/,
+    );
+    expect(verdict.textContent).toContain(
+      'the texts keep the names of the users their records point at',
+    );
+  });
+
   it('lists the texts to read again under a clean verdict, why, and opens the copies', () => {
     const again = '500000000000009AAA';
     render(

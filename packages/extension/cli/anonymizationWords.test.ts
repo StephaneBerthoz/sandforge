@@ -69,7 +69,8 @@ describe('anonymizationWords', () => {
         'people the run copies or its records point at and the company the record is tied to. ' +
         'Copied as they are: in a text, the first or last name alone of someone the record is not ' +
         'about (but for a last name after a title such as Mrs), the name of ' +
-        'someone whose record the run does not read, a postal address, ' +
+        "someone whose record the run does not read, a user's among them where it keeps the same " +
+        'owners, a postal address, ' +
         'a date and most links; in a one-line text, a phone number written as digits in a row; ' +
         'and any field SandForge does not recognize. ' +
         'Read the texts before you share the copy.',

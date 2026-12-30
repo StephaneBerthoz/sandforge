@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { namesInTextsLines, namesNotReadSaid } from './namesInTexts.js';
+import { namesInTextsLines, namesInTextsOf, namesNotReadSaid } from './namesInTexts.js';
+import { RunNames } from './runNames.js';
 
 describe('namesInTextsLines', () => {
   it('says whose names the texts were read for: those of the records the run copies', () => {
@@ -25,6 +26,20 @@ describe('namesInTextsLines', () => {
     expect(namesInTextsLines(report, true)[0]).toMatch(
       /^texts it would read for the names read in the source: 1234 people/,
     );
+  });
+
+  it('says that the names of users stay where the run keeps the owners by name, and what has them replaced', () => {
+    const kept = { people: 3, companies: 0, ownersKept: true as const };
+    for (const report of [kept, { ...kept, wholeTables: true as const }]) {
+      for (const dryRun of [false, true]) {
+        expect(namesInTextsLines(report, dryRun).slice(1)).toEqual([
+          '  the names of users stay in the texts, those its records point at included, as the run ' +
+            'keeps the same owners: --owners me has them replaced, each record then going to the ' +
+            'user who runs it',
+        ]);
+      }
+    }
+    expect(namesInTextsLines({ people: 3, companies: 0 }, false)).toHaveLength(1);
   });
 
   it('says the names it does not hold, past its bound or refused by the org, and what finds one left', () => {
@@ -153,5 +168,14 @@ describe('namesInTextsLines', () => {
 
   it('says nothing of a run that held none', () => {
     expect(namesInTextsLines(undefined, false)).toEqual([]);
+  });
+});
+
+describe('namesInTextsOf', () => {
+  it('says of a run that keeps the owners by name that it does, of one that held no name too', () => {
+    expect(namesInTextsOf(new RunNames(), [], { ownersKept: true })).toEqual({
+      namesInTexts: { people: 0, companies: 0, ownersKept: true },
+    });
+    expect(namesInTextsOf(new RunNames(), [])).toEqual({});
   });
 });

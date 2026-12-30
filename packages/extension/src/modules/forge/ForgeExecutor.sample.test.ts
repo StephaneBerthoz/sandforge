@@ -516,7 +516,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
     const plan = await SamplePlan.open(keepAt);
     const accounts = plan.countOf('Account');
     expect(accounts).toBeLessThan(150);
-    expect(summary.namesInTexts).toEqual({ people: 0, companies: accounts });
+    expect(summary.namesInTexts).toEqual({ people: 0, companies: accounts, ownersKept: true });
     const read = source.sent.map(({ soql }) => soql);
     expect(read.filter((soql) => soql.endsWith('LIMIT 200001'))).toEqual([]);
     const [first] = await planIds(plan, 'Account');

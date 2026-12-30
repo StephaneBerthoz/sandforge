@@ -2018,7 +2018,7 @@ describe('ForgeAnonymizer', () => {
     });
 
     it('says what it reads short texts for, what it does not recognize there, and what finds it', () => {
-      const SHORT_TEXTS_LINE = shortTextsLine(false);
+      const SHORT_TEXTS_LINE = shortTextsLine(false, false);
       expect(SHORT_TEXTS_LINE).toMatch(/^anonymize, mode everything: /);
       expect(SHORT_TEXTS_LINE).toContain(
         'an IBAN, a card or a social security number whose check holds, a phone number after its ' +
@@ -2043,7 +2043,7 @@ describe('ForgeAnonymizer', () => {
     });
 
     it('says of a clone of whole tables that the names of records it does not copy are looked for too', () => {
-      const line = shortTextsLine(true);
+      const line = shortTextsLine(true, false);
       expect(line).toContain(
         'the full name of the people it reads in the source, those of records it does not copy ' +
           'included, their last name after a title such as Mrs, the first or last name alone of ' +
@@ -2051,7 +2051,17 @@ describe('ForgeAnonymizer', () => {
       );
       expect(line).not.toContain('someone it does not copy stays');
       // The rest is the same of both.
-      expect(line.split('Every text')[0]).toBe(shortTextsLine(false).split('Every text')[0]);
+      expect(line.split('Every text')[0]).toBe(shortTextsLine(false, false).split('Every text')[0]);
+    });
+
+    it('says of a clone that keeps the owners by name that those of users stay', () => {
+      for (const ofWholeTables of [true, false]) {
+        expect(shortTextsLine(ofWholeTables, true)).toBe(
+          `${shortTextsLine(ofWholeTables, false)}; the names of users stay in the texts, those its ` +
+            'records point at included, as the run keeps the same owners: --owners me has them ' +
+            'replaced, each record then going to the user who runs it',
+        );
+      }
     });
   });
 });

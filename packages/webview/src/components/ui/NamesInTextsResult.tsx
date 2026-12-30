@@ -21,8 +21,9 @@ const isHidden = ({ code }: NonNullable<NamesInTexts['unread']>[number]): boolea
 /**
  * What a run that anonymizes everything read its texts for besides the values
  * of their own record: how many people and companies of the run, or of whole
- * tables of the source where the report says so, how many of them the texts
- * about their own message alone were read for, and, as
+ * tables of the source where the report says so, that no user was looked for
+ * where the run keeps the same owners, how many of them the texts about their
+ * own message alone were read for, and, as
  * warnings, the names it does not hold — past those it keeps, or refused by
  * the org — which a text may still name, and the texts a sync did not write
  * for that, with what writes them.
@@ -61,6 +62,9 @@ export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({
                 counts,
               )}
       </p>
+      {report.ownersKept && (
+        <p data-testid="names-in-texts-owners-kept">{t('runResults.namesInTexts.ownersKept')}</p>
+      )}
       {report.requests !== undefined && (
         <p data-testid="names-in-texts-requests">
           {t('runResults.namesInTexts.requests', { count: report.requests })}
