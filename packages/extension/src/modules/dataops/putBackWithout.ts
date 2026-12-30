@@ -104,8 +104,10 @@ export class ValuesNotPutBack {
   private readonly left = new ValuesRefused();
   /** Of them, the amounts of prices that take the org's: said with what to do of their own. */
   private readonly atStandard = new ValuesRefused();
-  /** The records short of a value, for either. */
-  private readonly records = new Set<string>();
+  /** The records short of a value, for either, and of which fields. */
+  private readonly records = new Map<string, Set<string>>();
+  /** The records the org refused whole, or that were left as someone changed them. */
+  private readonly whole = new Set<string>();
   /** Records nothing else of which was to be put back. */
   private nothingElse = 0;
   /** The restore that takes up again what this one left: once written, a record reads as changed since its Sync run. */
@@ -175,6 +177,7 @@ export class ValuesNotPutBack {
       });
       sending = again;
     }
+    for (const { row } of refused) this.whole.add(keyOf(row));
     const missing = await missingOf(leftOut, differs, compare);
     let short = 0;
     let alone = 0;
@@ -191,7 +194,7 @@ export class ValuesNotPutBack {
       for (const { fields, why } of left) {
         const kept = fields.filter((field) => lacks.has(field));
         this.values.add(objectApiName, String(row.Id), kept, why);
-        this.records.add(keyOf(row));
+        this.lacks(row, kept);
         for (const field of kept) shortOf.add(field);
       }
     }
@@ -227,7 +230,19 @@ export class ValuesNotPutBack {
     if (fields.length === 0) return;
     const left = leftOut === 'standardPrice' ? this.atStandard : this.left;
     left.add(objectApiName, String(row.Id), fields, reason, leftOut);
-    this.records.add(keyOf(row));
+    this.lacks(row, fields);
+  }
+
+  /** Note the fields a record is short of. */
+  private lacks(row: Row, fields: readonly string[]): void {
+    const before = this.records.get(keyOf(row));
+    this.records.set(keyOf(row), new Set([...(before ?? []), ...fields]));
+  }
+
+  /** Whether any of `fields` of a record did not go back to it, as far as this tells. */
+  leftShort(id: string, fields: readonly string[]): boolean {
+    const lacks = this.records.get(keyOf({ Id: id }));
+    return this.whole.has(keyOf({ Id: id })) || fields.some((field) => lacks?.has(field));
   }
 
   /** How many records are short of a value. */

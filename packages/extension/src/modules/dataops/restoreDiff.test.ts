@@ -306,6 +306,8 @@ describe('NotHeldTally', () => {
     tally.add('Contact', { notHeld: 1, fields: { Department: 1, Title: 1 } });
 
     expect(tally.total()).toBe(3);
+    expect(tally.has('003000000000001')).toBe(true);
+    expect(tally.has('003000000000002AAA')).toBe(false);
     expect(tally.answer()).toEqual({
       total: 3,
       objects: [{ objectApiName: 'Contact', count: 3, fields: ['Department', 'Title'] }],

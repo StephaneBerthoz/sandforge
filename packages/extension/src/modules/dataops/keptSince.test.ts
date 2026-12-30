@@ -99,8 +99,9 @@ describe('what a snapshot keeps of records changed since', () => {
       { Id: TWO, unsure: { Phone: '2' } },
       { Id: '003000000000003', sent: { Phone: 'c' } },
     );
-    expect(countKept(kept, { latest: 2 })).toEqual({ latest: 3, unsure: 1 });
-    expect(countKept(new Map(), { latest: 0 })).toEqual({ latest: 0 });
+    const none = () => false;
+    expect(countKept(kept, { latest: 2 }, none)).toEqual({ latest: 3, unsure: 1 });
+    expect(countKept(new Map(), { latest: 0 }, none)).toEqual({ latest: 0 });
 
     expect(latestGivenBack({ latest: 0 })).toBe('');
     expect(latestGivenBack({ latest: 3 })).toBe(
@@ -110,5 +111,16 @@ describe('what a snapshot keeps of records changed since', () => {
     expect(latestGivenBack({ latest: 0, unsure: 1 })).toMatch(
       /^; 1 held other values in some fields when they were masked, .*those fields hold their first ones, and an export/,
     );
+  });
+
+  it('is not counted of a record the restore left short of it', async () => {
+    const kept = await keptOf(
+      { Id: ONE, now: { Phone: '1', Fax: '2' }, unsure: { Email: 'e' } },
+      { Id: TWO, now: { Phone: '3' } },
+    );
+    const shortOf = (id: string, field: string) => (of: string, fields: readonly string[]) =>
+      of === id && fields.includes(field);
+    expect(countKept(kept, { latest: 0 }, shortOf(ONE, 'Fax'))).toEqual({ latest: 1, unsure: 1 });
+    expect(countKept(kept, { latest: 0 }, shortOf(ONE, 'Email'))).toEqual({ latest: 2 });
   });
 });

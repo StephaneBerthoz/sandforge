@@ -130,12 +130,23 @@ export interface ChangedSinceCount {
   unsure?: number;
 }
 
-/** Count what is kept of the records of an object, added to `count`. */
-export function countKept(kept: KeptSince, count: ChangedSinceCount): ChangedSinceCount {
+/** Whether a record is short, once restored, of the backup's value in any of these fields. */
+export type LeftShort = (id: string, fields: readonly string[]) => boolean;
+
+/**
+ * Count what is kept of the records of an object, added to `count`: of those
+ * alone a restore gave its values to. One the org refused, or set again, was
+ * said to hold what it held last while it held the masking's.
+ */
+export function countKept(
+  kept: KeptSince,
+  count: ChangedSinceCount,
+  leftShort: LeftShort,
+): ChangedSinceCount {
   let { latest, unsure = 0 } = count;
-  for (const line of kept.values()) {
-    if (line.now) latest += 1;
-    if (line.unsure) unsure += 1;
+  for (const { Id, now, unsure: doubt } of kept.values()) {
+    if (now && !leftShort(Id, Object.keys(now))) latest += 1;
+    if (doubt && !leftShort(Id, Object.keys(doubt))) unsure += 1;
   }
   return { latest, ...(unsure > 0 ? { unsure } : {}) };
 }

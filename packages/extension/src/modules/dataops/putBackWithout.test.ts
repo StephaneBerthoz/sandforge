@@ -166,6 +166,9 @@ describe('ValuesNotPutBack', () => {
     });
     expect(values.answer()).toBeUndefined();
     expect(values.sentence()).toBe('');
+    expect(values.leftShort(id(1), ['FirstName'])).toBe(true);
+    expect(values.leftShort(id(2).slice(0, 15), ['FirstName'])).toBe(true);
+    expect(values.leftShort(id(3), ['FirstName'])).toBe(false);
   });
 
   it('throws what the first call throws, and keeps what it wrote when a later one does', async () => {
@@ -208,6 +211,9 @@ describe('ValuesNotPutBack', () => {
     });
     both.leave('Contact', rows[0], ['Rating__c'], 'notWritable', 'no edit access');
 
+    expect(both.leftShort(id(1), ['Phone'])).toBe(false);
+    expect(both.leftShort(id(1), ['Phone', 'Email'])).toBe(true);
+    expect(both.leftShort(id(1), ['Rating__c'])).toBe(true);
     expect(both.total()).toBe(1);
     expect(both.fields()).toEqual(['Contact.Email', 'Contact.Rating__c']);
     expect(both.answer()).toEqual({

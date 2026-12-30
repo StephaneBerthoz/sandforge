@@ -66,7 +66,7 @@ import {
   latestInSlice,
   sliceStoppedIn,
 } from '../../modules/dataops/changesOfAMasking.js';
-import { latestGivenBack } from '../../modules/dataops/keptSince.js';
+import { latestGivenBack, type LeftShort } from '../../modules/dataops/keptSince.js';
 import { peopleTwiceIn } from '../../modules/dataops/personMaskedTwice.js';
 import {
   AUTO_PERSONAL_TEMPLATE,
@@ -3868,7 +3868,8 @@ export class DataOpsHandler implements DomainHandler {
       // Stopped, it read fewer rows than the backup holds: nothing is missing.
       const short = shortObjectsOf(backupMeta.objects, cancelled ? undefined : rowsRead);
       const shortfall = shortfallSentence(short);
-      const changedSince = cancelled ? undefined : await this.kept.changedSince(parts);
+      const lacks: LeftShort = (id, fields) => notHeld.has(id) || notTaken.leftShort(id, fields);
+      const changedSince = cancelled ? undefined : await this.kept.changedSince(parts, lacks);
       const ranMessage =
         (cancelled
           ? `Rollback cancelled: ${fromTheBin.words(totalRestored, 'records ')} before the cancel; ` +

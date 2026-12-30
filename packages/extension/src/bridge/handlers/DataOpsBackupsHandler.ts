@@ -25,6 +25,7 @@ import {
   countKept,
   sinceSideOf,
   type ChangedSinceCount,
+  type LeftShort,
   type SinceLine,
 } from '../../modules/dataops/keptSince.js';
 import { journalRootOf, orgNamesOf, readLocalCopies } from '../../modules/dataops/localCopies.js';
@@ -769,14 +770,15 @@ export class DataOpsBackupsHandler implements DomainHandler {
     return this.rows.heldOf(operationId, objectApiName, field, RESTORE_BATCH_SIZE);
   }
 
-  /** How many records of `parts` changed after they were read, as {@link keepSince} kept them; none, undefined. */
+  /** How many records of `parts` changed after they were read, as {@link keepSince} kept them, and were given back whole; none, undefined. */
   async changedSince(
     parts: ReadonlyArray<{ snapshotId: string; objectApiName: string }>,
+    leftShort: LeftShort,
   ): Promise<ChangedSinceCount | undefined> {
     let count: ChangedSinceCount = { latest: 0 };
     for (const { snapshotId, objectApiName } of parts) {
       const kept = await this.rows.keptSince(snapshotId, objectApiName, RESTORE_BATCH_SIZE);
-      count = countKept(kept, count);
+      count = countKept(kept, count, leftShort);
     }
     return count.latest > 0 || count.unsure ? count : undefined;
   }

@@ -592,7 +592,8 @@ mask:
   the values it holds then, when someone changed them, are kept with that
   backup, and the record is masked with the rest. **Restore…** gives those back,
   the last ones typed, and the first values of every other field; both
-  results say of how many records (`changedSince` in `--json`). It holds for a
+  results say of how many records (`changedSince` in `--json`), the restore's of
+  those that hold them again: one the org refuses is not counted. It holds for a
   record the org had refused, one of a call whose answer never came, one put
   back since, one past where the run stopped, and in slices. A run that never
   stopped keeps so, too, what is typed between its backup and its read of the

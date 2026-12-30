@@ -341,6 +341,7 @@ class ObjectCounts {
 export class NotHeldTally {
   private readonly otherwise = new ObjectCounts();
   private readonly masked = new ObjectCounts();
+  private readonly ids = new Set<string>();
   private encryptedUnread: string | undefined;
   private unread = false;
 
@@ -348,6 +349,7 @@ export class NotHeldTally {
   add(objectApiName: string, held: HeldAfterWrite): void {
     if (held.unread !== undefined || held.unproven !== undefined) this.unread = true;
     if (held.notHeld > 0) this.otherwise.add(objectApiName, held.notHeld, Object.keys(held.fields));
+    for (const id of held.notHeldIds ?? []) this.ids.add(keyOf(id));
     if (!held.notReadBack) return;
     this.masked.add(objectApiName, held.notReadBack.rows, held.notReadBack.fields);
     this.encryptedUnread ??= held.notReadBack.unread;
@@ -355,6 +357,11 @@ export class NotHeldTally {
 
   total(): number {
     return this.otherwise.total();
+  }
+
+  /** Whether a record is one of those the org holds otherwise. */
+  has(id: string): boolean {
+    return this.ids.has(keyOf(id));
   }
 
   /** Whether every row written was read again, each field of it, and the org held it as written. */

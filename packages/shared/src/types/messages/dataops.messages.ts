@@ -1103,7 +1103,8 @@ export interface DataOpsRollbackResponse extends BaseMessage {
      * when the masking came to them: `latest` hold the values they held then,
      * the last ones anyone typed, and `unsure` their first ones, as nothing
      * tells whether someone typed the others or the org wrote them; an export
-     * of the backup shows those. Absent when there are none.
+     * of the backup shows those. One that did not get these values back, refused
+     * or set again by the org, is in neither. Absent when there are none.
      */
     changedSince?: { latest: number; unsure?: number };
     /** Of a masking not lifted, what still counts as masked, and why when it is known. */

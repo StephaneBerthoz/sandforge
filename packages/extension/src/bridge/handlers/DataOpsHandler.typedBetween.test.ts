@@ -286,6 +286,50 @@ describe('DataOpsHandler — what someone types between the stop of a masking an
     });
   });
 
+  it.each([
+    {
+      case: 'the org refuses the record',
+      refused: { message: 'This contact is locked.' },
+      set: undefined,
+      says: { status: 'partial', totalFailed: 1 },
+    },
+    {
+      case: 'the org no longer takes the number',
+      refused: { statusCode: 'INVALID_PHONE', message: 'invalid phone', fields: ['Phone'] },
+      set: undefined,
+      says: { status: 'partial', valuesRefused: { total: 1 } },
+    },
+    {
+      case: 'the automation of the org sets another number',
+      refused: undefined,
+      set: '+33 1 99 99 99 99',
+      says: { status: 'partial', notHeld: { total: 1 } },
+    },
+  ])(
+    'does not count, nor say it holds what it held last, a record the restore did not give it to: $case',
+    async ({ refused, set, says }) => {
+      let restoring = false;
+      const org: SlicedOrg = orgOf(3, {
+        refuses: ({ Phone }) => (restoring && Phone === TYPED.Phone ? refused : undefined),
+        afterUpdate: () => {
+          if (restoring && set) org.row(idOf(2))!.Phone = set;
+        },
+      });
+      org.refuse.set(idOf(2), 'This contact is locked.');
+      await processOver().send('dataops:anonymize', MASK, 'run-1');
+      org.refuse.clear();
+      types(org, 2, TYPED);
+      expect(await resumed()).toMatchObject({ objects: [{ changedSince: 1 }] });
+
+      restoring = true;
+      const back = await restored();
+      expect(org.row(idOf(2))?.Phone).not.toBe(TYPED.Phone);
+      expect(back).toMatchObject(says);
+      expect(back).not.toHaveProperty('changedSince');
+      expect(back.message).not.toMatch(/had changed between the snapshot|held last/);
+    },
+  );
+
   it('counts none and says nothing when nobody changed anything', async () => {
     const org = orgOf(3);
     org.refuse.set(idOf(2), 'This contact is locked.');
