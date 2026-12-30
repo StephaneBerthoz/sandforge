@@ -58,6 +58,26 @@ describe('SeedObjectBadge', () => {
     expect(screen.queryByText('0/0')).toBeNull();
   });
 
+  it('counts among those of the platform no relation linked to another one of the run, which its notes say', () => {
+    const relations = (writtenByThePlatform: { records: number; given: number }) => (
+      <SeedWrittenByThePlatformLine
+        result={result({
+          objectApiName: 'AccountContactRelation',
+          recordsCreated: 1,
+          writtenByThePlatform,
+        })}
+        testId="relations"
+      />
+    );
+    const both = { records: 3, given: 1, toAnotherOfTheRun: 2 };
+    const { rerender } = render(relations(both));
+    expect(screen.getByTestId('relations').textContent).toContain('1 relation linked to the one');
+
+    const alone = { records: 1, given: 0, toAnotherOfTheRun: 1 };
+    rerender(relations(alone));
+    expect(screen.queryByTestId('relations')).toBeNull();
+  });
+
   it('says of the relations linked that the org holds the one of their contact and account', () => {
     render(
       <SeedWrittenByThePlatformLine

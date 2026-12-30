@@ -200,7 +200,12 @@ import { seedObjectAccess, templateTheOrgTakes } from '../src/modules/seed/seedO
 import { seedLocaleOf } from '../src/modules/seed/seedLocale.js';
 import { rolesOfADryRun, seedTargetOf } from '../src/modules/seed/seedPlatformRoles.js';
 import { sayPartialRun } from './partialRun.js';
-import { leftOutOfTheSeed, seedDryRunVerdict, seedResultLines } from './seedRunLines.js';
+import {
+  leftOutOfTheSeed,
+  seedDryRunVerdict,
+  seedLinkedLines,
+  seedResultLines,
+} from './seedRunLines.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import {
@@ -3205,6 +3210,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
   };
 
   if (args.json) {
+    for (const line of seedLinkedLines(result.objectResults)) log(line);
     process.stdout.write(
       `${JSON.stringify(
         {

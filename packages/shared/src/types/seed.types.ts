@@ -370,8 +370,17 @@ export interface SeedObjectResult {
    * account —, rather than written beside it: not among `recordsCreated`; how many
    * an update gave the fields the run generated for them, and what the target
    * answered one it refused. Absent when none.
+   *
+   * `toAnotherOfTheRun`: of the records, the relations generated for a contact
+   * and an account another relation of the run joins already, linked to that
+   * one, which the platform did not write; absent when none.
    */
-  writtenByThePlatform?: { records: number; given: number; refusal?: string };
+  writtenByThePlatform?: {
+    records: number;
+    given: number;
+    refusal?: string;
+    toAnotherOfTheRun?: number;
+  };
   /**
    * Per field, the rows a validation rule of the target refused on an address
    * or a phone number the seed drew, which reaches no one, that went in under

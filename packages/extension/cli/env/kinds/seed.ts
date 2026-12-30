@@ -52,6 +52,7 @@ import {
 import { seedTemplatePayloadSchema } from '../../../src/bridge/validatePayload.js';
 import { LOCALE_DATA } from '../../../src/modules/seed/LocaleData.js';
 import { SeedValidator, type ValidationError } from '../../../src/modules/seed/SeedValidator.js';
+import { linkedToAnotherNote } from '../../../src/modules/seed/seedDirectRelations.js';
 import { linkedToWords } from '../../../src/modules/seed/seedPlatformRoles.js';
 import {
   OF_AN_ENVIRONMENT,
@@ -720,6 +721,8 @@ const writtenByThePlatformSchema = z.object({
   records: countSchema,
   given: countSchema,
   refusal: z.string().optional(),
+  /** Of them, the relations linked to another one of the run, their fields written nowhere. */
+  toAnotherOfTheRun: countSchema.optional(),
 });
 
 /** One object of a seed's result. */
@@ -1076,9 +1079,7 @@ export function seedDryRunCount(
     );
     return [
       ...(replaced !== undefined ? [`${result.objectApiName}: ${replaced}`] : []),
-      ...(result.writtenByThePlatform !== undefined
-        ? [linkedToThePlatformNote(result.objectApiName, result.writtenByThePlatform.records)]
-        : []),
+      ...linkedNotes(result),
     ];
   });
   return {
@@ -1112,14 +1113,25 @@ function refusedRecordsWords(results: SeedDryRunAnswer['result']['objectResults'
 /**
  * What a plan says of the roles and the relations a seed's dry run links to
  * those the platform writes, beside the records it counts to write: they are
- * among none of them, and the run writes them through the platform's.
+ * among none of them, and the run writes them through the platform's. A
+ * relation linked to another one of the run is written through none.
  */
-function linkedToThePlatformNote(objectApiName: string, records: number): string {
-  return (
-    `${objectApiName}: ${records} record(s) ${linkedToWords(objectApiName, 'writes')}, ` +
-    'not written: given the fields the seed ' +
-    `generates for ${records === 1 ? 'it' : 'them'}`
-  );
+function linkedNotes({
+  objectApiName,
+  writtenByThePlatform: linked,
+}: SeedDryRunAnswer['result']['objectResults'][number]): string[] {
+  const again = linked?.toAnotherOfTheRun ?? 0;
+  const records = (linked?.records ?? 0) - again;
+  return [
+    ...(records > 0
+      ? [
+          `${objectApiName}: ${records} record(s) ${linkedToWords(objectApiName, 'writes')}, ` +
+            'not written: given the fields the seed ' +
+            `generates for ${records === 1 ? 'it' : 'them'}`,
+        ]
+      : []),
+    ...(again > 0 ? [`${objectApiName}: ${linkedToAnotherNote(again)}`] : []),
+  ];
 }
 
 /** What a step keeps of a seed's answer that its notes are read from. */

@@ -22,6 +22,7 @@ import { makeConn } from './sfSession.js';
 import { main } from './sandforge-seed.js';
 import { readSeedDryRun, seedDryRunCount } from './env/kinds/seed.js';
 import { callsOutIn, type CallOut } from '../src/modules/sync/callsOut.js';
+import { linkedToAnotherNote } from '../src/modules/seed/seedDirectRelations.js';
 import { MADE_BY_THE_RUN, answerContactRoles } from '../src/test/contactRoleReads.js';
 
 /*
@@ -313,6 +314,20 @@ describe('sandforge-seed and the contact role the platform writes with an opport
     expect(out).toMatch(/data storage: about [\d.]+ MB to write/);
   });
 
+  it('says it on stderr with --json too, a run and a dry run alike, whose stdout is its summary', async () => {
+    for (const flags of [['--json'], ['--dry-run', '--json']]) {
+      stdout = [];
+      stderr = [];
+      roleWritingSandbox();
+      await main(line('--seed', '7', ...flags));
+
+      const said = stderr.join('').split(LINKED.trim()).length - 1;
+      expect({ flags, said }).toEqual({ flags, said: 1 });
+      expect(stderr.join('')).toContain(`  OpportunityContactRole: ${LINKED.trim()}\n`);
+      expect(JSON.parse(stdout.join('')).result.status).toBe('success');
+    }
+  });
+
   it('is read by an environment with the roles it links, which its plan says beside the records to write', async () => {
     // An environment read the dry run through a schema without the field:
     // its plan said "OpportunityContactRole 0 to write" of a resource that
@@ -335,5 +350,18 @@ describe('sandforge-seed and the contact role the platform writes with an opport
         'their opportunity, for its contact, not written: given the fields the seed generates ' +
         'for it',
     ]);
+
+    // A relation linked to another one of the run is written through neither.
+    const [, , roles] = answer.result.objectResults;
+    const writtenByThePlatform = { records: 1, given: 0, toAnotherOfTheRun: 1 };
+    const relations = {
+      ...roles,
+      objectApiName: 'AccountContactRelation',
+      writtenByThePlatform,
+    };
+    expect(
+      seedDryRunCount({ ...answer, result: { ...answer.result, objectResults: [relations] } })
+        .notes,
+    ).toEqual([`AccountContactRelation: ${linkedToAnotherNote(1)}`]);
   });
 });

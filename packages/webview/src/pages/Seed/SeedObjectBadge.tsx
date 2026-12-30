@@ -36,7 +36,8 @@ export function wasSkipped(result: SeedObjectResult): boolean {
  * of the contact and the account, which its counts leave out, with what the
  * target refused of the fields generated for them: the line of its card. Quick Seed's
  * and a scenario's cards said it in their badge alone. Nothing for an object
- * whose records the platform wrote none of.
+ * whose records the platform wrote none of; a relation linked to another one
+ * of the run is among its notes instead.
  */
 export const SeedWrittenByThePlatformLine: React.FC<{
   result: SeedObjectResult;
@@ -44,14 +45,15 @@ export const SeedWrittenByThePlatformLine: React.FC<{
 }> = ({ result, testId }) => {
   const { t } = useTranslation();
   const written = result.writtenByThePlatform;
-  if (!written) return null;
+  const count = written ? written.records - (written.toAnotherOfTheRun ?? 0) : 0;
+  if (!written || count === 0) return null;
   return (
     <p className="text-[10px] text-(--sf-text-secondary)" data-testid={testId}>
       {t(
         result.objectApiName === 'AccountContactRelation'
           ? 'seed.results.relationsLinked'
           : 'seed.results.writtenByThePlatform',
-        { count: written.records, given: written.given },
+        { count, given: written.given },
       )}
       {written.refusal !== undefined && (
         <>

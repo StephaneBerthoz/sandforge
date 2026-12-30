@@ -3,8 +3,10 @@ import {
   leftOutOfTheSeed,
   refusalLines,
   seedDryRunVerdict,
+  seedLinkedLines,
   seedResultLines,
 } from './seedRunLines.js';
+import { linkedToAnotherNote } from '../src/modules/seed/seedDirectRelations.js';
 import { dryRunVerdictLines } from './dryRunVerdict.js';
 import { recordErrorText } from '../src/core/common/existingRecordMatch.js';
 
@@ -116,6 +118,56 @@ describe('the lines a seed’s summary ends on', () => {
         false,
       ),
     ).toEqual(['\nstatus:  partial', 'created: 28', '  Task: 28 created, 2 failed']);
+  });
+});
+
+describe('the relations and roles a seed links rather than writes', () => {
+  /** An object of a run that wrote one record of it, and linked `linked`. */
+  const relationsOf = (linked: { records: number; given: number; toAnotherOfTheRun?: number }) => ({
+    objectApiName: 'AccountContactRelation',
+    recordsCreated: 1,
+    recordsFailed: 0,
+    createdIds: [],
+    errors: [],
+    writtenByThePlatform: linked,
+    ...(linked.toAnotherOfTheRun !== undefined
+      ? { notes: [linkedToAnotherNote(linked.toAnotherOfTheRun)] }
+      : {}),
+  });
+
+  it('says in one line, and only there, what became of a second relation of one contact and account', () => {
+    const entry = relationsOf({ records: 1, given: 0, toAnotherOfTheRun: 1 });
+    const second =
+      '1 relation(s) generated for a contact and an account another one joins already, linked to ' +
+      'that one and not written: an org keeps one relation of the two, and the fields generated ' +
+      'for it go nowhere.';
+
+    expect(
+      seedResultLines({ status: 'success', totalRecordsCreated: 1, objectResults: [entry] }, false),
+    ).toEqual([
+      '\nstatus:  success',
+      'created: 1',
+      '  AccountContactRelation: 1 created, 0 failed',
+      `      ${second}`,
+    ]);
+    // With --json these lines are not printed: this one is, named after its object.
+    expect(seedLinkedLines([entry])).toEqual([`  AccountContactRelation: ${second}`]);
+  });
+
+  it('says apart those linked to a record the platform wrote, and nothing of an object with none', () => {
+    const lines = seedLinkedLines([
+      { ...relationsOf({ records: 0, given: 0 }), writtenByThePlatform: undefined },
+      relationsOf({ records: 3, given: 1, toAnotherOfTheRun: 2 }),
+    ]);
+
+    expect(lines).toEqual([
+      expect.stringMatching(
+        /^ {2}AccountContactRelation: 1 record\(s\) linked to the relation the org holds .* 1 given/,
+      ),
+      expect.stringMatching(
+        /^ {2}AccountContactRelation: 2 relation\(s\) generated .* generated for them go nowhere\.$/,
+      ),
+    ]);
   });
 });
 

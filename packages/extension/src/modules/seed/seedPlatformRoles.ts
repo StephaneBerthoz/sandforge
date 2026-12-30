@@ -365,14 +365,17 @@ export function linkedToWords(objectApiName: string, wrote: 'wrote' | 'writes'):
 /**
  * What the result line of an object says of the records linked to the
  * platform's, in the command line's words: nothing for an object with none.
+ * The relations linked to another one of the run are not among them: its
+ * notes say those (`linkedToAnotherNote`).
  */
 export function writtenByThePlatformLine(
   said: RolesWrittenByThePlatform | undefined,
   objectApiName: string = OPPORTUNITY_CONTACT_ROLE,
 ): string | undefined {
-  if (!said) return undefined;
+  const records = said ? said.records - (said.toAnotherOfTheRun ?? 0) : 0;
+  if (!said || records === 0) return undefined;
   return (
-    `${said.records} record(s) ${linkedToWords(objectApiName, 'wrote')}, not written; ` +
+    `${records} record(s) ${linkedToWords(objectApiName, 'wrote')}, not written; ` +
     `${said.given} given the fields the seed ` +
     `generated for ${said.given === 1 ? 'it' : 'them'}` +
     (said.refusal !== undefined

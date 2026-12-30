@@ -57,6 +57,15 @@ export function relationsNotLookedUpNote(why: string): string {
   );
 }
 
+/** The words of the relations generated for a contact and an account another one of the run joins. */
+export function linkedToAnotherNote(relations: number): string {
+  return (
+    `${relations} relation(s) generated for a contact and an account another one joins already, ` +
+    'linked to that one and not written: an org keeps one relation of the two, and the fields ' +
+    `generated for ${relations === 1 ? 'it' : 'them'} go nowhere.`
+  );
+}
+
 /**
  * The writes of a slice that send one relation of each contact and account
  * still without one. What the org refused as many of goes together in one
@@ -285,6 +294,7 @@ export class SeedDirectRelations {
               records: linked,
               given: said?.given ?? 0,
               ...(said?.refusal !== undefined ? { refusal: said.refusal } : {}),
+              ...(again > 0 ? { toAnotherOfTheRun: again } : {}),
             },
           }
         : {}),
@@ -295,13 +305,7 @@ export class SeedDirectRelations {
                 `held ${leftAsHeld === 1 ? 'its contact' : 'their contacts'} before the run.`,
             ]
           : []),
-        ...(again > 0
-          ? [
-              `${again} of them generated for a contact and an account another one joins already: ` +
-                'an org keeps one relation of the two, and the fields generated for ' +
-                `${again === 1 ? 'it' : 'them'} were not written.`,
-            ]
-          : []),
+        ...(again > 0 ? [linkedToAnotherNote(again)] : []),
         ...(without
           ? [
               `${without.records} of them given without ${without.fields.join(', ')}, which the ` +

@@ -305,10 +305,11 @@ describe('SeedOrchestrator — the relation the platform makes of a contact with
       recordsCreated: 1,
       recordsFailed: 0,
       errors: [],
-      writtenByThePlatform: { records: 2, given: 0 },
+      writtenByThePlatform: { records: 2, given: 0, toAnotherOfTheRun: 2 },
       notes: [
-        '2 of them generated for a contact and an account another one joins already: an org keeps ' +
-          'one relation of the two, and the fields generated for them were not written.',
+        '2 relation(s) generated for a contact and an account another one joins already, linked ' +
+          'to that one and not written: an org keeps one relation of the two, and the fields ' +
+          'generated for them go nowhere.',
       ],
     });
     expect(result.status).toBe('success');
@@ -357,7 +358,7 @@ describe('SeedOrchestrator — the relation the platform makes of a contact with
     expect(relations).toMatchObject({
       recordsCreated: 0,
       recordsFailed: 0,
-      writtenByThePlatform: { records: 3, given: 1 },
+      writtenByThePlatform: { records: 3, given: 1, toAnotherOfTheRun: 2 },
     });
     expect(result.status).toBe('success');
   });

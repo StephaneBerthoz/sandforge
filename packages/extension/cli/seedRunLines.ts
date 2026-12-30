@@ -7,6 +7,7 @@
 
 import type { SeedExecutionResult } from '@sandforge/shared';
 import { groupRecordErrors, refusalAdviceLines } from '@sandforge/shared';
+import { linkedToAnotherNote } from '../src/modules/seed/seedDirectRelations.js';
 import { writtenByThePlatformLine } from '../src/modules/seed/seedPlatformRoles.js';
 import { realRunWords, type DryRunVerdict } from './dryRunVerdict.js';
 import type { LeftOutOfTheRun } from './partialRun.js';
@@ -62,6 +63,26 @@ export function seedResultLines(
     for (const note of entry.notes ?? []) lines.push(`      ${note}`);
   }
   return lines;
+}
+
+/**
+ * What a seed with `--json` says on stderr of the records it linked rather
+ * than wrote, whose stdout is its summary's: the lines a run says of each
+ * object as it writes count those written and refused alone, and a relation
+ * asked for was in neither.
+ */
+export function seedLinkedLines(
+  objects: ReadonlyArray<
+    Pick<SeedExecutionResult['objectResults'][number], 'objectApiName' | 'writtenByThePlatform'>
+  >,
+): string[] {
+  return objects.flatMap(({ objectApiName, writtenByThePlatform: linked }) => {
+    const again = linked?.toAnotherOfTheRun ?? 0;
+    return [
+      writtenByThePlatformLine(linked, objectApiName),
+      ...(again > 0 ? [linkedToAnotherNote(again)] : []),
+    ].flatMap((line) => (line === undefined ? [] : [`  ${objectApiName}: ${line}`]));
+  });
 }
 
 /** What the last lines of a partial seed say: per object, how many were refused and why. */

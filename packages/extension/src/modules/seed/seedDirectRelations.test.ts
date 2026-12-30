@@ -3,6 +3,7 @@ import type { InsertResult } from './SeedOrchestrator.js';
 import type { UpdatedRow } from './seedPlatformRoles.js';
 import type { SentAgain } from './sendRefusedRowsAgain.js';
 import {
+  linkedToAnotherNote,
   relationsNotLookedUpNote,
   relationsOfADryRun,
   SeedDirectRelations,
@@ -177,8 +178,8 @@ describe('SeedDirectRelations.writeEachOnce', () => {
     expect(later.result).toEqual({ successIds: [], errors: [], rows: [{ id: 'a' }] });
     expect(relations.result()).toEqual({
       linkedIds: [],
-      writtenByThePlatform: { records: 2, given: 0 },
-      notes: [expect.stringContaining('2 of them generated for a contact and an account')],
+      writtenByThePlatform: { records: 2, given: 0, toAnotherOfTheRun: 2 },
+      notes: [linkedToAnotherNote(2)],
     });
   });
 
@@ -202,7 +203,11 @@ describe('SeedDirectRelations.writeEachOnce', () => {
 
     expect(calls).toHaveLength(1);
     expect(result).toEqual({ successIds: ['a', 'b'], errors: [] });
-    expect(relations.result().writtenByThePlatform).toEqual({ records: 1, given: 0 });
+    expect(relations.result().writtenByThePlatform).toEqual({
+      records: 1,
+      given: 0,
+      toAnotherOfTheRun: 1,
+    });
   });
 
   it('sends the second when an insert refused one without saying which', async () => {
@@ -273,7 +278,11 @@ describe('SeedDirectRelations.writeEachOnce', () => {
         ...['d', 'd', 'd'].map((id) => ({ id })),
       ],
     });
-    expect(relations.result().writtenByThePlatform).toEqual({ records: 2, given: 0 });
+    expect(relations.result().writtenByThePlatform).toEqual({
+      records: 2,
+      given: 0,
+      toAnotherOfTheRun: 2,
+    });
   });
 
   it('sends nothing more once the run is stopped, and says it stopped', async () => {
