@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { LiveFailure } from './LiveFailure';
@@ -28,7 +28,11 @@ describe('LiveFailure', () => {
   it('counts the records an org refused in the language of the page', async () => {
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
-    const { container } = render(<LiveFailure text="The org refused the 3 record(s)" />);
-    expect(container.textContent).toBe("L'org a refusé les 3 enregistrements.");
+    const { container } = render(<LiveFailure text="The org refused the 1200 record(s)" />);
+    await waitFor(() =>
+      expect(container.textContent).toBe(
+        `L'org a refusé tous les enregistrements envoyés : ${(1200).toLocaleString('fr')}.`,
+      ),
+    );
   });
 });

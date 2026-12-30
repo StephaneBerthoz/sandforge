@@ -533,37 +533,6 @@
       "broughtBack": "Eliminados desde el respaldo y recuperados de la papelera de reciclaje: {{records}}. Los que volvieron tal como están en el respaldo no necesitaron escribirse.",
       "broughtBackAtLeast": "Eliminados desde el respaldo y recuperados de la papelera de reciclaje: al menos {{records}}. Pueden haber vuelto otros con ellos: la restauración se detuvo, o la org rechazó una lectura, antes de poder buscarlos todos."
     },
-    "runFailed": {
-      "forge": "La clonación terminó con error.",
-      "notSynced": "No se pudo sincronizar ningún registro.",
-      "notSeeded": "La generación no escribió ningún registro.",
-      "notCloned": "No se pudo clonar ningún registro.",
-      "notImported": "No se pudo importar ninguna fila.",
-      "notWritten": "No se pudo escribir ningún registro.",
-      "notDeleted": "No se pudo eliminar ningún registro creado por esta ejecución.",
-      "sweepLeft": "El barrido dejó registros en la org.",
-      "orgRefused_one": "La org rechazó el único registro.",
-      "orgRefused_other": "La org rechazó los {{formatted}} registros.",
-      "emptying": "No se completó nada de lo que el vaciado debía hacer: su resultado indica por qué.",
-      "rewind": "No se completó nada de lo que el retroceso debía escribir: su resultado indica por qué.",
-      "undo": "No se completó nada de lo que debía escribir la anulación del retroceso: su resultado indica por qué.",
-      "pipeline": "El pipeline ha fallado.",
-      "pipelineTimeout": "El pipeline se quedó sin tiempo: sandforge.pipeline.timeout lo detuvo a los {{number}} ms.",
-      "matchedOn": "{{apiName}} se empareja por {{field}}, que es {{cause}}. Emparéjelo por otro campo: su externalId en una exportación de SFDMU, o su matchKey entre los objetos emparejados de la configuración.",
-      "matchedUnread": "Los registros de {{apiName}} que esta configuración empareja y nunca escribe no se pudieron emparejar en el destino ({{why}}): no se escribió nada.",
-      "relatedUnread": "Los registros de {{apiName}} relacionados con los de los demás objetos no se pudieron leer en el origen ({{why}}): no se escribió nada.",
-      "cause": {
-        "notInTarget": "un campo que no está en la org de destino",
-        "notFilterable": "un campo no filtrable, así que ninguna lectura encuentra un registro por él",
-        "formula": "una fórmula",
-        "decimals": "un número con decimales",
-        "textArea": "un área de texto",
-        "encrypted": "un campo cifrado",
-        "multiSelect": "una lista de selección múltiple",
-        "dateTime": "una fecha con hora",
-        "ofType": "de tipo {{type}}"
-      }
-    },
     "autopilotToasts": {
       "scanFailed": "El esquema no se escaneó: {{said}}",
       "noScan": "Aún no hay ningún esquema escaneado: escanéelo primero y luego cree el plan.",
@@ -16484,6 +16453,36 @@
     "partDuplicates": "{{number}} como máximo para enviar de nuevo, uno por uno, los registros que rechaza una regla de duplicados",
     "singleEmails": "unos {{number}} correos individuales, cuando hoy quedan {{left}} de {{max}}",
     "workflowEmails": "unos {{number}} correos de flujo de trabajo, cuando hoy quedan {{left}} de {{max}}",
-    "listed": "{{first}}; {{next}}"
+    "listed": "{{first}}; {{next}}",
+    "runFailed": {
+      "forge": "La clonación terminó con error.",
+      "notSynced": "No se pudo sincronizar ningún registro.",
+      "notSeeded": "La generación no escribió ningún registro.",
+      "notCloned": "No se pudo clonar ningún registro.",
+      "notImported": "No se pudo importar ninguna fila.",
+      "notWritten": "No se pudo escribir ningún registro.",
+      "notDeleted": "No se pudo eliminar ningún registro creado por esta ejecución.",
+      "sweepLeft": "El barrido dejó registros en la org.",
+      "orgRefused": "La org rechazó todos los registros enviados: {{number}}.",
+      "emptying": "No se completó nada de lo que el vaciado debía hacer: su resultado indica por qué.",
+      "rewind": "No se completó nada de lo que el retroceso debía escribir: su resultado indica por qué.",
+      "undo": "No se completó nada de lo que debía escribir la anulación del retroceso: su resultado indica por qué.",
+      "pipeline": "El pipeline ha fallado.",
+      "pipelineTimeout": "El pipeline se quedó sin tiempo: sandforge.pipeline.timeout lo detuvo a los {{number}} ms.",
+      "matchedOn": "{{apiName}} se empareja por {{field}}, que es {{cause}}. Emparéjelo por otro campo: su externalId en una exportación de SFDMU, o su matchKey entre los objetos emparejados de la configuración.",
+      "matchedUnread": "Los registros de {{apiName}} que esta configuración empareja y nunca escribe no se pudieron emparejar en el destino ({{why}}): no se escribió nada.",
+      "relatedUnread": "Los registros de {{apiName}} relacionados con los de los demás objetos no se pudieron leer en el origen ({{why}}): no se escribió nada."
+    },
+    "notAKey": {
+      "notInTarget": "un campo que no está en la org de destino",
+      "notFilterable": "un campo no filtrable, así que ninguna lectura encuentra un registro por él",
+      "formula": "una fórmula",
+      "decimals": "un número con decimales",
+      "textArea": "un área de texto",
+      "encrypted": "un campo cifrado",
+      "multiSelect": "una lista de selección múltiple",
+      "dateTime": "una fecha con hora",
+      "ofType": "de tipo {{type}}"
+    }
   }
 }

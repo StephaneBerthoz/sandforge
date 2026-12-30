@@ -491,36 +491,6 @@
       "broughtBack": "バックアップ後に削除され、ごみ箱から復元したレコード: {{records}}件。バックアップと同じ値で戻ったレコードは、書き込む必要がありませんでした。",
       "broughtBackAtLeast": "バックアップ後に削除され、ごみ箱から復元したレコード: {{records}}件以上。すべてを確認する前にリストアが停止されたか、組織が読み取りを拒否したため、ほかのレコードも一緒に戻っている可能性があります。"
     },
-    "runFailed": {
-      "forge": "クローンは失敗しました。",
-      "notSynced": "同期できたレコードはありません。",
-      "notSeeded": "データ生成で書き込まれたレコードはありません。",
-      "notCloned": "クローンできたレコードはありません。",
-      "notImported": "インポートできた行はありません。",
-      "notWritten": "書き込めたレコードはありません。",
-      "notDeleted": "この実行が作成したレコードは 1 件も削除できませんでした。",
-      "sweepLeft": "一掃のあとも組織にレコードが残りました。",
-      "orgRefused_other": "組織が {{formatted}} 件のレコードを拒否しました。",
-      "emptying": "空にする操作は 1 件も完了しませんでした。理由は結果で確認できます。",
-      "rewind": "巻き戻しは 1 件も書き込めませんでした。理由は結果で確認できます。",
-      "undo": "巻き戻しを元に戻す操作は 1 件も書き込めませんでした。理由は結果で確認できます。",
-      "pipeline": "パイプラインは失敗しました。",
-      "pipelineTimeout": "パイプラインが時間切れになりました。sandforge.pipeline.timeout により {{number}} ミリ秒で停止しました。",
-      "matchedOn": "{{apiName}} の照合に使う {{field}} は使用できません ({{cause}})。別の項目で照合してください。SFDMU エクスポートでは externalId、設定では照合するオブジェクトの matchKey で指定します。",
-      "matchedUnread": "この設定が照合のみに使い、書き込まない {{apiName}} レコードを、ターゲットで照合できませんでした ({{why}})。何も書き込まれていません。",
-      "relatedUnread": "他のオブジェクトのレコードに関連する {{apiName}} レコードを、ソースから読み取れませんでした ({{why}})。何も書き込まれていません。",
-      "cause": {
-        "notInTarget": "ターゲット組織にない項目",
-        "notFilterable": "検索条件に使えず、レコードを見つけられない項目",
-        "formula": "数式",
-        "decimals": "小数を含む数値",
-        "textArea": "テキストエリア",
-        "encrypted": "暗号化された項目",
-        "multiSelect": "複数選択リスト",
-        "dateTime": "日付/時間",
-        "ofType": "{{type}} 型"
-      }
-    },
     "autopilotToasts": {
       "scanFailed": "スキーマをスキャンできませんでした: {{said}}",
       "noScan": "スキーマがまだスキャンされていません。先にスキャンしてから、プランを作成してください。",
@@ -15015,6 +14985,36 @@
     "partDuplicates": "重複ルールが拒否したレコードを 1 件ずつ再送するために最大 {{number}} 件",
     "singleEmails": "単一メール約 {{number}} 通 (本日の残りは {{max}} 通中 {{left}} 通)",
     "workflowEmails": "ワークフローメール約 {{number}} 通 (本日の残りは {{max}} 通中 {{left}} 通)",
-    "listed": "{{first}}、{{next}}"
+    "listed": "{{first}}、{{next}}",
+    "runFailed": {
+      "forge": "クローンは失敗しました。",
+      "notSynced": "同期できたレコードはありません。",
+      "notSeeded": "データ生成で書き込まれたレコードはありません。",
+      "notCloned": "クローンできたレコードはありません。",
+      "notImported": "インポートできた行はありません。",
+      "notWritten": "書き込めたレコードはありません。",
+      "notDeleted": "この実行が作成したレコードは 1 件も削除できませんでした。",
+      "sweepLeft": "一掃のあとも組織にレコードが残りました。",
+      "orgRefused": "組織は、送信された {{number}} 件のレコードをすべて拒否しました。",
+      "emptying": "空にする操作は 1 件も完了しませんでした。理由は結果で確認できます。",
+      "rewind": "巻き戻しは 1 件も書き込めませんでした。理由は結果で確認できます。",
+      "undo": "巻き戻しを元に戻す操作は 1 件も書き込めませんでした。理由は結果で確認できます。",
+      "pipeline": "パイプラインは失敗しました。",
+      "pipelineTimeout": "パイプラインが時間切れになりました。sandforge.pipeline.timeout により {{number}} ミリ秒で停止しました。",
+      "matchedOn": "{{apiName}} の照合に使う {{field}} は使用できません ({{cause}})。別の項目で照合してください。SFDMU エクスポートでは externalId、設定では照合するオブジェクトの matchKey で指定します。",
+      "matchedUnread": "この設定が照合のみに使い、書き込まない {{apiName}} レコードを、ターゲットで照合できませんでした ({{why}})。何も書き込まれていません。",
+      "relatedUnread": "他のオブジェクトのレコードに関連する {{apiName}} レコードを、ソースから読み取れませんでした ({{why}})。何も書き込まれていません。"
+    },
+    "notAKey": {
+      "notInTarget": "ターゲット組織にない項目",
+      "notFilterable": "検索条件に使えず、レコードを見つけられない項目",
+      "formula": "数式",
+      "decimals": "小数を含む数値",
+      "textArea": "テキストエリア",
+      "encrypted": "暗号化された項目",
+      "multiSelect": "複数選択リスト",
+      "dateTime": "日付/時間",
+      "ofType": "{{type}} 型"
+    }
   }
 }

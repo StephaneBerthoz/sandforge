@@ -191,6 +191,8 @@ const MORE_THAN_ONE: Record<string, readonly string[]> = {
     'refusals.readsNotCounted',
     'refusals.retrievalUnread',
     'runNotes.forge.call.neverReached',
+    'runReaction.reason.cut',
+    'runReaction.reason.cutBefore',
     'stepWords.verify.bound',
   ],
   'said of several alone, or of the first of a longer list': [

@@ -38,6 +38,31 @@ describe('refusalText', () => {
     ).toMatch(/INVALID_TYPE$/);
   });
 
+  it('says why a run that wrote nothing failed, and what a field it cannot match on is', async () => {
+    await i18n.changeLanguage('fr');
+    expect(refusalText(i18n.t, 'No record could be cloned.')).toBe(
+      "Aucun enregistrement n'a pu être cloné.",
+    );
+    expect(refusalText(i18n.t, 'The org refused the 1200 record(s)')).toBe(
+      `L'org a refusé tous les enregistrements envoyés : ${(1200).toLocaleString('fr')}.`,
+    );
+    expect(
+      refusalText(
+        i18n.t,
+        'Product2 is matched on Family__c, which is a formula. Match it on another field: its ' +
+          "externalId in an SFDMU export, or its matchKey under the configuration's matched " +
+          'objects.',
+      ),
+    ).toBe(
+      'Product2 est apparié sur Family__c, qui est une formule. Appariez-le sur un autre champ : ' +
+        'son externalId dans un export SFDMU, ou son matchKey parmi les objets appariés de la ' +
+        'configuration.',
+    );
+    expect(refusalText(i18n.t, 'INVALID_SESSION_ID: Session expired')).toBe(
+      'INVALID_SESSION_ID: Session expired',
+    );
+  });
+
   it('says what the last record tried for a combination of Frozen lacked', async () => {
     await i18n.changeLanguage('fr');
     const tried = 'no healthy candidate among the 5 probed (limit 25) — last: ';

@@ -533,37 +533,6 @@
       "broughtBack": "Excluídos desde o backup e recuperados da lixeira: {{records}}. Os que voltaram como estão no backup não precisaram ser gravados.",
       "broughtBackAtLeast": "Excluídos desde o backup e recuperados da lixeira: pelo menos {{records}}. Outros podem ter voltado com eles: a restauração foi interrompida, ou a org recusou uma leitura, antes de poder procurar todos."
     },
-    "runFailed": {
-      "forge": "A clonagem terminou com falha.",
-      "notSynced": "Nenhum registro pôde ser sincronizado.",
-      "notSeeded": "A geração não gravou nenhum registro.",
-      "notCloned": "Nenhum registro pôde ser clonado.",
-      "notImported": "Nenhuma linha pôde ser importada.",
-      "notWritten": "Nenhum registro pôde ser gravado.",
-      "notDeleted": "Nenhum registro criado por esta execução pôde ser excluído.",
-      "sweepLeft": "A varredura deixou registros na org.",
-      "orgRefused_one": "A org recusou o único registro.",
-      "orgRefused_other": "A org recusou os {{formatted}} registros.",
-      "emptying": "Nada do que o esvaziamento devia fazer foi concluído: o resultado diz por quê.",
-      "rewind": "Nada do que o retrocesso devia gravar foi concluído: o resultado diz por quê.",
-      "undo": "Nada do que devia ser gravado ao desfazer o retrocesso foi concluído: o resultado diz por quê.",
-      "pipeline": "O pipeline falhou.",
-      "pipelineTimeout": "O pipeline ficou sem tempo: sandforge.pipeline.timeout o parou após {{number}} ms.",
-      "matchedOn": "{{apiName}} é correspondido por {{field}}, que é {{cause}}. Faça a correspondência por outro campo: o externalId em uma exportação do SFDMU, ou o matchKey entre os objetos correspondidos da configuração.",
-      "matchedUnread": "Os registros de {{apiName}} que esta configuração faz corresponder e nunca grava não puderam ser correspondidos no destino ({{why}}): nada foi gravado.",
-      "relatedUnread": "Os registros de {{apiName}} relacionados aos dos outros objetos não puderam ser lidos na origem ({{why}}): nada foi gravado.",
-      "cause": {
-        "notInTarget": "um campo que não existe na org de destino",
-        "notFilterable": "um campo não filtrável, então nenhuma leitura encontra um registro por ele",
-        "formula": "uma fórmula",
-        "decimals": "um número com decimais",
-        "textArea": "uma área de texto",
-        "encrypted": "um campo criptografado",
-        "multiSelect": "uma lista de opções de seleção múltipla",
-        "dateTime": "uma data com hora",
-        "ofType": "do tipo {{type}}"
-      }
-    },
     "autopilotToasts": {
       "scanFailed": "O esquema não foi escaneado: {{said}}",
       "noScan": "Nenhum esquema foi escaneado ainda: escaneie-o primeiro e depois crie o plano.",
@@ -16484,6 +16453,36 @@
     "partDuplicates": "no máximo {{number}} para enviar de novo, um por um, os registros que uma regra de duplicidade recusa",
     "singleEmails": "cerca de {{number}} e-mails individuais, quando hoje restam {{left}} de {{max}}",
     "workflowEmails": "cerca de {{number}} e-mails de fluxo de trabalho, quando hoje restam {{left}} de {{max}}",
-    "listed": "{{first}}; {{next}}"
+    "listed": "{{first}}; {{next}}",
+    "runFailed": {
+      "forge": "A clonagem terminou com falha.",
+      "notSynced": "Nenhum registro pôde ser sincronizado.",
+      "notSeeded": "A geração não gravou nenhum registro.",
+      "notCloned": "Nenhum registro pôde ser clonado.",
+      "notImported": "Nenhuma linha pôde ser importada.",
+      "notWritten": "Nenhum registro pôde ser gravado.",
+      "notDeleted": "Nenhum registro criado por esta execução pôde ser excluído.",
+      "sweepLeft": "A varredura deixou registros na org.",
+      "orgRefused": "A org recusou todos os registros enviados: {{number}}.",
+      "emptying": "Nada do que o esvaziamento devia fazer foi concluído: o resultado diz por quê.",
+      "rewind": "Nada do que o retrocesso devia gravar foi concluído: o resultado diz por quê.",
+      "undo": "Nada do que devia ser gravado ao desfazer o retrocesso foi concluído: o resultado diz por quê.",
+      "pipeline": "O pipeline falhou.",
+      "pipelineTimeout": "O pipeline ficou sem tempo: sandforge.pipeline.timeout o parou após {{number}} ms.",
+      "matchedOn": "{{apiName}} é correspondido por {{field}}, que é {{cause}}. Faça a correspondência por outro campo: o externalId em uma exportação do SFDMU, ou o matchKey entre os objetos correspondidos da configuração.",
+      "matchedUnread": "Os registros de {{apiName}} que esta configuração faz corresponder e nunca grava não puderam ser correspondidos no destino ({{why}}): nada foi gravado.",
+      "relatedUnread": "Os registros de {{apiName}} relacionados aos dos outros objetos não puderam ser lidos na origem ({{why}}): nada foi gravado."
+    },
+    "notAKey": {
+      "notInTarget": "um campo que não existe na org de destino",
+      "notFilterable": "um campo não filtrável, então nenhuma leitura encontra um registro por ele",
+      "formula": "uma fórmula",
+      "decimals": "um número com decimais",
+      "textArea": "uma área de texto",
+      "encrypted": "um campo criptografado",
+      "multiSelect": "uma lista de opções de seleção múltipla",
+      "dateTime": "uma data com hora",
+      "ofType": "do tipo {{type}}"
+    }
   }
 }

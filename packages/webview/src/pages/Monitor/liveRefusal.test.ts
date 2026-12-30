@@ -25,6 +25,15 @@ describe('liveRefusalText', () => {
     ).toContain('Un retour arrière écrit dans UAT (processus 42 sur build-01)');
   });
 
+  it('says why a run that wrote nothing failed in the language of the page', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+
+    expect(liveRefusalText(i18n.t, 'No record could be synced.')).toBe(
+      "Aucun enregistrement n'a pu être synchronisé.",
+    );
+  });
+
   it('knows nothing of what an org answered', () => {
     expect(liveRefusalText(i18n.t, 'INVALID_SESSION_ID: Session expired')).toBeUndefined();
   });

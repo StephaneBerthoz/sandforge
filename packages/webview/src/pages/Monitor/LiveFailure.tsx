@@ -7,10 +7,10 @@ import { runFileStopWords } from '../../utils/runFileStop';
 
 type RefusalWords = typeof import('./liveRefusal');
 
-const loadRefusalWords = loadOnce(
+const loadLiveRefusal = loadOnce(
   withEnglish(
     () => import('./liveRefusal'),
-    ['checkpoint', 'dataops', 'dataops-acts', 'dataopsEmpty'],
+    ['checkpoint', 'dataops', 'dataops-acts', 'dataopsEmpty', 'refusals', 'runNotes'],
   ),
 );
 
@@ -28,7 +28,7 @@ export const LiveFailure: React.FC<{ text: string }> = ({ text }) => {
   useEffect(() => {
     if (!wanted || words) return undefined;
     let shown = true;
-    loadRefusalWords().then(
+    loadLiveRefusal().then(
       (loaded) => {
         if (shown) setWords(loaded);
       },

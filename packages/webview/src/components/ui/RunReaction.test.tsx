@@ -211,7 +211,7 @@ describe('RunReaction', () => {
     fireEvent.click(screen.getByTestId('run-reaction-read'));
     answer('run:reaction:error', { message: 'Said in English.', code });
 
-    const refused = screen.getByTestId('run-reaction-error').textContent;
+    const refused = (await screen.findByTestId('run-reaction-error')).textContent;
     expect(refused).toContain(words);
     expect(refused).not.toContain('Said in English.');
   });

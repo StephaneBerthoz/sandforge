@@ -10,6 +10,7 @@
  * wording here: the page shows one it does not know as it came.
  */
 import { CONNECTION_LISTS, CONNECTION_SENTENCES } from './connection-notes.js';
+import { NOT_A_KEY, RUN_FAILED } from './run-failures.js';
 import {
   wording,
   wordsIn,
@@ -892,6 +893,7 @@ export const REFUSAL_WORDINGS: readonly Wording[] = [
   ...STARTED,
   ...SELECTION,
   ...RUNS,
+  ...RUN_FAILED,
 ];
 
 /**
@@ -899,6 +901,8 @@ export const REFUSAL_WORDINGS: readonly Wording[] = [
  * begins as another does stands before it.
  */
 const LISTS: WordingLists = {
+  /** Why the target cannot find a record by the field a configuration matches on. */
+  notAKey: NOT_A_KEY,
   /** The tests a scenario leaves out, when none is left to write. */
   leftOut: AGENT_TESTS.filter(({ said }) => said.endsWith(': the test is left out')),
   /** What an earlier run did of the field a run finds its records by. */

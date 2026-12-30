@@ -533,37 +533,6 @@
       "broughtBack": "Seit der Sicherung gelöscht und aus dem Papierkorb wiederhergestellt: {{records}}. Datensätze, die wie in der Sicherung zurückkamen, mussten nicht geschrieben werden.",
       "broughtBackAtLeast": "Seit der Sicherung gelöscht und aus dem Papierkorb wiederhergestellt: mindestens {{records}}. Weitere können mit ihnen zurückgekommen sein: Die Wiederherstellung wurde gestoppt, oder die Org hat einen Lesezugriff abgelehnt, bevor nach allen gesucht werden konnte."
     },
-    "runFailed": {
-      "forge": "Das Klonen ist fehlgeschlagen.",
-      "notSynced": "Es konnte kein Datensatz synchronisiert werden.",
-      "notSeeded": "Die Generierung hat keine Datensätze geschrieben.",
-      "notCloned": "Es konnte kein Datensatz geklont werden.",
-      "notImported": "Es konnte keine Zeile importiert werden.",
-      "notWritten": "Es konnte kein Datensatz geschrieben werden.",
-      "notDeleted": "Kein Datensatz, den dieser Lauf erstellt hat, konnte gelöscht werden.",
-      "sweepLeft": "Das Aufräumen hat Datensätze in der Org übrig gelassen.",
-      "orgRefused_one": "Die Org hat den einzigen Datensatz abgelehnt.",
-      "orgRefused_other": "Die Org hat die {{formatted}} Datensätze abgelehnt.",
-      "emptying": "Nichts, was das Leeren tun sollte, wurde ausgeführt: Sein Ergebnis nennt den Grund.",
-      "rewind": "Nichts, was das Zurücksetzen schreiben sollte, wurde geschrieben: Sein Ergebnis nennt den Grund.",
-      "undo": "Nichts, was das Rückgängigmachen des Zurücksetzens schreiben sollte, wurde geschrieben: Sein Ergebnis nennt den Grund.",
-      "pipeline": "Die Pipeline ist fehlgeschlagen.",
-      "pipelineTimeout": "Für die Pipeline reichte die Zeit nicht: sandforge.pipeline.timeout hat sie nach {{number}} ms angehalten.",
-      "matchedOn": "{{apiName}} wird über {{field}} abgeglichen. Dieses Feld ist {{cause}}. Gleichen Sie es über ein anderes Feld ab: seine externalId in einem SFDMU-Export oder seinen matchKey unter den abgeglichenen Objekten der Konfiguration.",
-      "matchedUnread": "Die {{apiName}}-Datensätze, die diese Konfiguration abgleicht und nie schreibt, konnten im Ziel nicht abgeglichen werden ({{why}}). Es wurde nichts geschrieben.",
-      "relatedUnread": "Die {{apiName}}-Datensätze, die zu denen der anderen Objekte gehören, konnten nicht aus der Quelle gelesen werden ({{why}}). Es wurde nichts geschrieben.",
-      "cause": {
-        "notInTarget": "in der Ziel-Org nicht vorhanden",
-        "notFilterable": "nicht filterbar, sodass kein Lesen einen Datensatz darüber findet",
-        "formula": "eine Formel",
-        "decimals": "eine Zahl mit Nachkommastellen",
-        "textArea": "ein Textbereich",
-        "encrypted": "verschlüsselt",
-        "multiSelect": "eine Mehrfachauswahl-Auswahlliste",
-        "dateTime": "ein Datum mit Uhrzeit",
-        "ofType": "vom Typ {{type}}"
-      }
-    },
     "autopilotToasts": {
       "scanFailed": "Das Schema wurde nicht gescannt: {{said}}",
       "noScan": "Es ist noch kein Schema gescannt: Scannen Sie es zuerst und erstellen Sie dann den Plan.",
@@ -16484,6 +16453,36 @@
     "partDuplicates": "höchstens {{number}} zum erneuten einzelnen Senden der Datensätze, die eine Duplizierungsregel ablehnt",
     "singleEmails": "etwa {{number}} Einzel-E-Mails, wo heute noch {{left}} von {{max}} frei sind",
     "workflowEmails": "etwa {{number}} Workflow-E-Mails, wo heute noch {{left}} von {{max}} frei sind",
-    "listed": "{{first}}; {{next}}"
+    "listed": "{{first}}; {{next}}",
+    "runFailed": {
+      "forge": "Das Klonen ist fehlgeschlagen.",
+      "notSynced": "Es konnte kein Datensatz synchronisiert werden.",
+      "notSeeded": "Die Generierung hat keine Datensätze geschrieben.",
+      "notCloned": "Es konnte kein Datensatz geklont werden.",
+      "notImported": "Es konnte keine Zeile importiert werden.",
+      "notWritten": "Es konnte kein Datensatz geschrieben werden.",
+      "notDeleted": "Kein Datensatz, den dieser Lauf erstellt hat, konnte gelöscht werden.",
+      "sweepLeft": "Das Aufräumen hat Datensätze in der Org übrig gelassen.",
+      "orgRefused": "Die Org hat alle gesendeten Datensätze abgelehnt: {{number}}.",
+      "emptying": "Nichts, was das Leeren tun sollte, wurde ausgeführt: Sein Ergebnis nennt den Grund.",
+      "rewind": "Nichts, was das Zurücksetzen schreiben sollte, wurde geschrieben: Sein Ergebnis nennt den Grund.",
+      "undo": "Nichts, was das Rückgängigmachen des Zurücksetzens schreiben sollte, wurde geschrieben: Sein Ergebnis nennt den Grund.",
+      "pipeline": "Die Pipeline ist fehlgeschlagen.",
+      "pipelineTimeout": "Für die Pipeline reichte die Zeit nicht: sandforge.pipeline.timeout hat sie nach {{number}} ms angehalten.",
+      "matchedOn": "{{apiName}} wird über {{field}} abgeglichen. Dieses Feld ist {{cause}}. Gleichen Sie es über ein anderes Feld ab: seine externalId in einem SFDMU-Export oder seinen matchKey unter den abgeglichenen Objekten der Konfiguration.",
+      "matchedUnread": "Die {{apiName}}-Datensätze, die diese Konfiguration abgleicht und nie schreibt, konnten im Ziel nicht abgeglichen werden ({{why}}). Es wurde nichts geschrieben.",
+      "relatedUnread": "Die {{apiName}}-Datensätze, die zu denen der anderen Objekte gehören, konnten nicht aus der Quelle gelesen werden ({{why}}). Es wurde nichts geschrieben."
+    },
+    "notAKey": {
+      "notInTarget": "in der Ziel-Org nicht vorhanden",
+      "notFilterable": "nicht filterbar, sodass kein Lesen einen Datensatz darüber findet",
+      "formula": "eine Formel",
+      "decimals": "eine Zahl mit Nachkommastellen",
+      "textArea": "ein Textbereich",
+      "encrypted": "verschlüsselt",
+      "multiSelect": "eine Mehrfachauswahl-Auswahlliste",
+      "dateTime": "ein Datum mit Uhrzeit",
+      "ofType": "vom Typ {{type}}"
+    }
   }
 }

@@ -205,7 +205,7 @@ describe('LiveOperationsPanel, in the language of the panel', () => {
     await i18n.changeLanguage('fr');
     render(<LiveOperationsPanel operations={[operation({ status: 'failed', error })]} />);
 
-    expect(within(screen.getByTestId('live-op-op-1')).getByText(said)).toBeTruthy();
+    expect(await within(screen.getByTestId('live-op-op-1')).findByText(said)).toBeTruthy();
   });
 
   it.each([

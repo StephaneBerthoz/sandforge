@@ -3,7 +3,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import {
-  runFailureWords,
+  refusalWords,
   runReactionReasonKeys,
   runReactionReasonWords,
   withRunFileStops,
@@ -136,7 +136,7 @@ describe('why a run failed', () => {
           known = true;
           return '';
         });
-        return known ? true : runFailureWords(text);
+        return known ? true : refusalWords(text);
       }),
     ).toBe(true);
   });
@@ -150,7 +150,7 @@ describe('why a run failed', () => {
     ],
   ])('%s: %s, built before the run ends, has words too', (file, written, said) => {
     expect(readFileSync(path.join(HANDLERS, file), 'utf8')).toContain(written);
-    expect(runFailureWords(said)).toBeDefined();
+    expect(refusalWords(said)).toBeDefined();
   });
 
   it('of a Sync run stopped before its first write is the sentence its reads throw', () => {
@@ -167,12 +167,12 @@ describe('why a run failed', () => {
     for (const cause of ['a formula', 'a number with decimals', 'a text area', 'encrypted']) {
       expect(causes).toContain(`'${cause}'`);
       expect(
-        runFailureWords(
+        refusalWords(
           thrown[0].replace(HOLE, 'Product2').replace(HOLE, 'Family').replace(HOLE, cause),
-        )?.cause,
+        ),
       ).toBeDefined();
     }
-    for (const said of thrown.slice(1)) expect(worded(said, runFailureWords)).toBe(true);
+    for (const said of thrown.slice(1)) expect(worded(said, refusalWords)).toBe(true);
   });
 });
 

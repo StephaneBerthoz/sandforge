@@ -89,6 +89,7 @@ describe('refusalWords', () => {
       unwritable:
         'Contact (3 records): Account did not describe it, so what it takes could not be told',
       way: 'in History on the Sync page, delete what it created with "Sweep first" ticked',
+      notAKey: 'a multi-select picklist',
       number: '3',
       until: '2026-12-01T10:00:00.000Z',
       max: '2,000',

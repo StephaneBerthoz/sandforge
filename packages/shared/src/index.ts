@@ -606,12 +606,6 @@ export {
   type RunOperationWords,
 } from './utils/run-operations.js';
 export {
-  RUN_FAILURE_WORDINGS,
-  runFailureKeys,
-  runFailureWords,
-  type RunFailureWords,
-} from './utils/run-failures.js';
-export {
   runReactionReasonKeys,
   runReactionReasonWords,
   type RunReactionReasonWords,
