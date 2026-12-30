@@ -4501,8 +4501,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
         await sweepInput(stop.signal),
         {
           includeChanged: args.includeChanged,
-          // What the earlier removals of the run changed while they ran is no
-          // change since the run.
+          // What its earlier removals changed while they ran is no change since the run.
           removalSpans: state.removalSpans ?? [],
           ...sweepClassOptions(args),
           // What it found, said before the first delete: --sweep asked for it.
@@ -4540,8 +4539,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     ...new Set(objects.map(({ objectApiName }) => objectApiName)),
   ];
   const removalTarget = dates.watching(removalOrg(conn, 'sandforge sync --remove'));
-  // Read before the first delete, as Seed's removal reads them: the items
-  // that name them go with the records.
+  // Read before the first delete, as in Seed's removal: their items go with the records.
   const duplicateSets = await duplicateSetsOfRemoval(removalTarget, run.created, {
     toDelete: true,
   });
