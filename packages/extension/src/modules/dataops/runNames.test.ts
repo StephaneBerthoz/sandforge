@@ -913,6 +913,20 @@ describe('RunNames, the companies a record is tied to', () => {
     },
   );
 
+  it.each([
+    'Contrat de <b>Quenneville</b> Marine',
+    'Contrat de Quenne<wbr>ville Marine',
+    'Contrat de Quenne<b>ville</b>&ensp;Marine',
+    '<b>Contact</b>Quenneville Marine',
+  ])('is told left as redact finds it, whatever its tags cut: %s', (text) => {
+    const run = acme('Quenneville Marine SAS');
+    const names = run.around({ AccountId: ACCOUNT });
+    expect(namesCompany(text, names.companies[0]!, true)).toBe(true);
+    const written = redactText(text, { names, digest, machines: true, encoded: true });
+    expect(written).toContain('fake_ab12');
+    expect(namesCompany(written, names.companies[0]!, true)).toBe(false);
+  });
+
   it('takes the longest name of two companies that begin alike, and no part of a person', () => {
     const names = acme('Quenneville SA');
     names.addCompany(OTHER, 'Quenneville Marine SAS', () => 'fake_cd34');

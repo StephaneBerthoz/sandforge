@@ -474,7 +474,10 @@ const signsOf = (name: string): string => name.replace(WORD, '|');
  */
 function inWords(name: string, as: string, count: number): string[] {
   if (signsOf(name) === signsOf(as)) return name.match(WORD) ?? [];
-  const words = name.split(/[\s,;/_]+/).filter((word) => word !== '');
+  // "fake_ab12", what a run may write for a name, is one word.
+  const words = name
+    .split(as.includes('_') ? /[\s,;/_]+/ : /[\s,;/]+/)
+    .filter((word) => word !== '');
   const first = words.slice(0, count - 1);
   const last = words.slice(count - 1).join(' ') || (first.length > 1 ? first.pop()! : '');
   return Array.from({ length: count }, (_, at) => (at === count - 1 ? last : (first[at] ?? '')));

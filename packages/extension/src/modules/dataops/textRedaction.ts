@@ -1018,13 +1018,18 @@ export function namesCompany(
   encoded = false,
 ): boolean {
   const whole = original.trim();
-  const { text } = readable(written, encoded);
-  const apart = linksAndAddressesOf(text);
-  const stands = (at: number): boolean => !apart.some(([start, end]) => at >= start && at < end);
-  if (whole.length >= 3 && !isPlaceholder(whole)) {
-    for (const { index } of wordsOf(whole, asWritten).in(text)) if (stands(index)) return true;
-  }
-  return short !== undefined && shortNamesIn(text, short, encoded).some(([at]) => stands(at));
+  // "<b>Quorvath</b> Reliures", "Quor<wbr>vath": as redact reads it, over the tags and the cuts of its words.
+  const readings = encoded
+    ? linesReadIn(written, true).flatMap((lines) => [lines, joinedRead(lines)?.text ?? lines])
+    : [readable(written, encoded).text];
+  return [...new Set(readings)].some((text) => {
+    const apart = linksAndAddressesOf(text);
+    const stands = (at: number): boolean => !apart.some(([start, end]) => at >= start && at < end);
+    if (whole.length >= 3 && !isPlaceholder(whole)) {
+      for (const { index } of wordsOf(whole, asWritten).in(text)) if (stands(index)) return true;
+    }
+    return short !== undefined && shortNamesIn(text, short, encoded).some(([at]) => stands(at));
+  });
 }
 
 /** Every match of a global pattern in a text, with where it starts. */
