@@ -509,7 +509,7 @@ describe('verifyMasking', () => {
     ]);
   });
 
-  describe('of a masking that replaces every personal field, whom a record points at and it did not mask', () => {
+  describe('of a masking that replaces the recognized personal fields, whom a record points at and it did not mask', () => {
     const CASE = '500000000000001AAA';
     const BEFORE = 'Parcel of Jeanne Martinez for the fair';
     const ofCases = (id = 'tpl-auto-personal'): MaskingToVerify => ({
@@ -561,6 +561,46 @@ describe('verifyMasking', () => {
       const clean = await verifyMasking(written, ofCases(), OPTIONS);
       expect(clean.verdict).toBe('clean');
       expect(clean).not.toHaveProperty('peopleNotRead');
+    });
+
+    it('takes a last name made up in place of theirs for no one’s, and counts one that came besides', async () => {
+      const verified = async (before: string, now: string) => {
+        const org = casesOf(now);
+        const { query } = org;
+        const kept = { attributes: { type: 'Case' }, Id: CASE, Description: before };
+        // Paul Okafor was masked, his case's contact was not.
+        org.kept = async (snapshotId) =>
+          (async function* () {
+            yield snapshotId === 'contacts' ? [KEPT[1]!] : [kept];
+          })();
+        org.query = async (soql) =>
+          soql.includes(ID_2)
+            ? { totalSize: 1, records: [{ ...maskedRows()[ID_2]!, LastName: 'Vance' }] }
+            : query(soql);
+        const masking = ofCases();
+        return verifyMasking(
+          org,
+          {
+            ...masking,
+            rules: [...RULES, ...masking.rules],
+            parts: [
+              { objectApiName: 'Contact', snapshotId: 'contacts', records: 1 },
+              ...masking.parts,
+            ],
+          },
+          OPTIONS,
+        );
+      };
+
+      const written = await verified('Vu avec Mme Martinez', 'Vu avec Mme Okafor');
+      expect(written.objects.flatMap(({ elsewhere }) => elsewhere)).toEqual([]);
+      expect(written.verdict).toBe('clean');
+
+      const typed = await verified(
+        'Vu avec Mme Martinez',
+        'Vu avec Mme Lane et M. Okafor, puis Okafor Paul',
+      );
+      expect(typed.verdict).toBe('left');
     });
 
     it('looks for none of a masking of chosen fields, and asks nothing more', async () => {

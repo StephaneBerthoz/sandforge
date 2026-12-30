@@ -26,7 +26,7 @@ import {
   peopleReachedFrom,
   type PointingField,
 } from '../dataops/peoplePointedAt.js';
-import type { PeopleOfTheRun } from './peopleOfTheRun.js';
+import { aloneKeyOf, lastKeyOf, type PeopleOfTheRun } from './peopleOfTheRun.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
@@ -51,7 +51,7 @@ export interface PeopleOfTheCopiesRead {
 export class PeopleOfTheCopies {
   private readonly people: PeoplePointedAt;
 
-  /** The names of those the run did not copy, by their keys. */
+  /** The names of those the run did not copy, by their keys: the two together, and each alone. */
   private readonly outside = new Set<string>();
 
   private readonly unread = new Map<string, MaskingPeopleNotRead>();
@@ -181,10 +181,13 @@ export class PeopleOfTheCopies {
   private take(selected: readonly string[], row: Row): void {
     const id = String(row['Id']);
     const last = row['LastName'];
-    const keys = selected
-      .filter((name) => name === 'FirstName' || isOtherFirstNameField(name))
-      .map((name) => this.names.addPerson(id, row[name], last));
-    for (const key of keys) if (key !== undefined) this.outside.add(key);
+    for (const field of ['FirstName', ...selected.filter(isOtherFirstNameField)]) {
+      const first = row[field];
+      const full = this.names.addPerson(id, first, last);
+      for (const key of [full, aloneKeyOf(first), lastKeyOf(last)]) {
+        if (key !== undefined) this.outside.add(key);
+      }
+    }
   }
 
   private refused(objectApiName: string, err: unknown, count: number): void {

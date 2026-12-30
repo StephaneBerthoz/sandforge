@@ -70,6 +70,8 @@ export interface TextRead {
   asWritten?: { first: unknown; last: unknown };
   /** The text as the masking kept it, where it wrote the field. */
   before?: unknown;
+  /** How many names it wrote there for people it did not mask: as many of those come since are made up. */
+  madeUp?: () => number;
 }
 
 /** The names of the masking's people a text holds, by their keys, and what tells whether they were left there. */
@@ -226,6 +228,12 @@ export class KeptPeople {
     return this.namesIn(this.people.doubtsIn(text, record), record, read);
   }
 
+  /** How many of the names of theirs a text held, as the masking kept it, it no longer holds. */
+  goneFrom(text: string, record: Row, before: string): number {
+    const now = this.people.foundIn(text, record);
+    return [...this.people.foundIn(before, record)].filter((key) => !now.has(key)).length;
+  }
+
   /** What tells whether the names found in a text were left there, those set aside that it holds now. */
   private namesIn(found: Set<string>, record: Row, read: TextRead): NamesFound | undefined {
     if (found.size === 0) return undefined;
@@ -241,8 +249,10 @@ export class KeptPeople {
     const held = wrote
       ? new Set([...this.people.foundIn(before, record), ...this.people.doubtsIn(before, record)])
       : new Set<string>();
+    const since = [...found].filter((key) => !held.has(key));
+    const areMadeUp = since.length > 0 && since.length <= (read.madeUp?.() ?? 0);
     return {
-      since: [...found].filter((key) => !held.has(key)),
+      since: areMadeUp ? [] : since,
       before: [...found].filter((key) => held.has(key)),
       gone: [...held].filter((key) => !now.has(key)),
       wrote,

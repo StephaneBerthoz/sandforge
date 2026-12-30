@@ -1747,6 +1747,22 @@ describe('a clone in the mode everything, the people its records point at', () =
       },
     );
 
+    it.each([
+      [CASE, 'Lindqvist a rappelé'],
+      [ATLAS, 'Suivi par Mme Lindqvist'],
+    ])('finds their last name alone too, left in %s: %s', async (sourceId, left) => {
+      const source = pointing();
+      for (const { rows } of [source.Case, source.Account]) {
+        for (const row of rows) if (row['Id'] === sourceId) row['Description'] = left;
+      }
+      const ran = await cloned(source);
+      expect(ran.copies.get(sourceId)!['Description']).not.toContain('Lindqvist');
+      expect((await verified(ran, source)).verdict).toBe('clean');
+
+      const again = await verified(ran, source, { [sourceId]: { Description: left } });
+      expect(again.verdict).toBe('left');
+    });
+
     it('looks for no owner a run kept by name', async () => {
       const source = pointing();
       const ran = await cloned(source, { owners: 'same' });
@@ -1769,6 +1785,24 @@ describe('a clone in the mode everything, the people its records point at', () =
       source.Account.rows[0]['Referent__c'] = id('00Q', 9);
 
       expect((await verified(ran, source)).verdict).toBe('clean');
+    });
+
+    it('takes none for a name left where the text says their last name alone', async () => {
+      const source = pointing();
+      source.Case.rows[0]['Description'] = 'Lindqvist a rappelé, vu avec Mme Lindqvist';
+      const ran = await cloned(source);
+      const written = String(ran.copies.get(CASE)!['Description']);
+      const madeUp = /^(\S+) a rappelé, vu avec Mme \1$/.exec(written)?.[1];
+      expect(madeUp).toBeDefined();
+      expect(madeUp).not.toBe('Lindqvist');
+      // Someone else of the source goes by it, as in one anonymized before.
+      source.Lead.rows.push({ Id: id('00Q', 9), FirstName: 'Ines', LastName: madeUp });
+      source.Account.fields.push(lookup('Referent__c', 'Lead'));
+      source.Account.rows[0]['Referent__c'] = id('00Q', 9);
+
+      const verification = await verified(ran, source);
+      expect(verification.objects.flatMap(({ elsewhere }) => elsewhere)).toEqual([]);
+      expect(verification.verdict).toBe('clean');
     });
 
     it('says how many it could not look for, on which objects, and never that nothing is left', async () => {

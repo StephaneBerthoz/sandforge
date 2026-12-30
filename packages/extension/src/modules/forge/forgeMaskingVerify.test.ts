@@ -88,9 +88,9 @@ function targetRows(): Record<string, Record<string, unknown>> {
 /** What keeps a read through the recycle bin to the live rows. */
 const LIVE = ' AND IsDeleted = false';
 
-/** The read of the contacts tied to records of an account or of a case. */
+/** The read of the people tied to records of an account, of a case or of a task. */
 const TIED_PEOPLE =
-  /^SELECT .+ FROM (?:Contact|AccountContactRelation|CaseContactRole) WHERE (?:AccountId|CasesId) IN \(.+\) ORDER BY Id LIMIT 2000$/;
+  /^SELECT .+ FROM (?:Contact|AccountContactRelation|CaseContactRole|TaskRelation) WHERE (?:AccountId|CasesId|TaskId) IN \(.+\) ORDER BY Id LIMIT 2000$/;
 
 /** An org holding `rows`, read by Id, every query noted. */
 function orgOf(

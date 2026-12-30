@@ -1,8 +1,8 @@
 /**
  * The people the records of a verified masking point at and that it did not
- * mask, of a masking that replaces every personal field: the contact of a
- * case, where the contacts were not among its objects. Their own record keeps
- * their name, and the texts the masking wrote are to hold a made-up one
+ * mask, of a masking that replaces the recognized personal fields: the contact
+ * of a case, where the contacts were not among its objects. Their own record
+ * keeps their name, and the texts the masking wrote are to hold a made-up one
  * (`PeopleNotMasked`): a verification that looks only for the people whose
  * names were kept found no value left where every text named them.
  *
@@ -81,6 +81,12 @@ export class PeopleAMaskingLeft {
     if (typeof before !== 'string' || this.names.empty) return undefined;
     if (this.names.foundIn(text, record, { before })?.before.length) return 'name';
     return this.names.doubtsIn(text, record, { before })?.before.length ? 'words' : undefined;
+  }
+
+  /** How many of their names a text the masking wrote held and no longer holds: a made-up one stands for each. */
+  goneFrom(text: string, record: Row, before: unknown): number {
+    if (typeof before !== 'string' || this.names.empty) return 0;
+    return this.names.goneFrom(text, record, before);
   }
 
   /** Those whose name could not be read, by their object; nothing where every one was. */

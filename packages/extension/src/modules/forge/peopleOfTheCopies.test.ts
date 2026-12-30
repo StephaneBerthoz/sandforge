@@ -94,6 +94,16 @@ describe('the people the copies of a clone point at', () => {
     expect(astrid).toBeDefined();
     expect(people.isOutside(astrid!)).toBe(true);
     expect(names.foundIn('Vu avec Ferrand, Nadia').size).toBe(1);
+    // By their last name alone too, after a civility or on the record about them.
+    for (const [text, record] of [
+      ['Vu avec Mme Lindqvist', {}],
+      ['Lindqvist a rappelé', POINTING],
+      ['Rappeler Astrid', POINTING],
+    ] as const) {
+      const alone = [...names.foundIn(text, record)];
+      expect(alone, text).toHaveLength(1);
+      expect(people.isOutside(alone[0]!), text).toBe(true);
+    }
     // Whom the run copied, its own names are read for.
     expect(names.foundIn('Vu avec Paul Durand').size).toBe(0);
     expect(soql.filter((each) => each.includes('FROM Contact'))).toEqual([

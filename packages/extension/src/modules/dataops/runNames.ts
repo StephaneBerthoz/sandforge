@@ -44,7 +44,8 @@
  * What stays: a name alone of anyone else — "Rose", "Martin", "Paris" are
  * words —, a last name a sentence may say as well where its text says it as a
  * word, "Long call with the client" (`lastNameAlone`), a name written
- * otherwise than its record holds it, someone the run does not copy.
+ * otherwise than its record holds it, someone the run neither copies nor reads
+ * because a record of its own points at them (`PeoplePointedAt`).
  *
  * A text is read word by word, each looked up among the words a name begins
  * with: its cost does not grow with the names. They are held in memory for the

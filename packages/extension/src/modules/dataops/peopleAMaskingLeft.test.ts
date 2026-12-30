@@ -59,6 +59,18 @@ describe('PeopleAMaskingLeft', () => {
     expect(people.notRead()).toEqual({});
   });
 
+  it('counts those a text held and no longer holds, where a made-up name stands for each', async () => {
+    const { people, about } = reading();
+    const text = 'Mme Lindqvist, puis Mark Stone';
+    expect(people.goneFrom('', about(ASTRID), text)).toBe(0);
+    await people.readFor('Case', DESCRIBED.Case, [about(ASTRID), { ...about(MARK), Id: MARK }]);
+
+    expect(people.goneFrom(text, about(ASTRID), text)).toBe(0);
+    expect(people.goneFrom('Mme Hale, puis Mark Stone', about(ASTRID), text)).toBe(1);
+    expect(people.goneFrom('Mme Hale, puis Noor Vance', about(ASTRID), text)).toBe(2);
+    expect(people.goneFrom('Mme Hale', about(ASTRID), undefined)).toBe(0);
+  });
+
   it('asks nothing of someone the masking masked', async () => {
     const { people, soql, about } = reading();
     people.masked('Contact', ASTRID);

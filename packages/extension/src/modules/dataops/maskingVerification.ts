@@ -24,9 +24,9 @@
  *   name a record holds now is not one, nor is a field nobody writes read:
  *   a sandbox masked before holds names drawn from the names a masking
  *   writes, and a contact's composed `Name` read as another record's. Of a
- *   masking that replaces every personal field, the people its records point
- *   at and that it did not mask are read in the org, and looked for in the
- *   texts it wrote (`PeopleAMaskingLeft`).
+ *   masking that replaces the recognized personal fields, the people its
+ *   records point at and that it did not mask are read in the org, and looked
+ *   for in the texts it wrote (`PeopleAMaskingLeft`).
  * The words that may be such a name or a sentence's, "please mark stone", are
  * said for someone to read, and the verdict does not count them.
  * A record the org no longer gives back by Id, and one not read, are counted
@@ -601,7 +601,7 @@ export async function verifyMasking(
     const batches = await reads.kept(snapshotId, objectApiName, size);
     return batches && whatComesBack(batches, objectApiName, undefined, () => undefined);
   };
-  /** Of a masking of every personal field, those its records point at and that it did not mask. */
+  /** Of a masking of the recognized personal fields, those its records point at and that it did not mask. */
   const others =
     toVerify.from !== 'clone' && toVerify.template?.id === AUTO_PERSONAL_TEMPLATE_ID
       ? new PeopleAMaskingLeft({
@@ -917,11 +917,16 @@ export async function verifyMasking(
             // one the record is about.
             const looked =
               named && !found.includes('name') && written.has(field.name.toLowerCase());
+            const record = { ...current, Id: id };
             const beside = {
               ...(asKept ? { asWritten: asKept } : {}),
-              ...(tally.fields.has(field.name) ? { before: valueOf(row, field.name) } : {}),
+              ...(tally.fields.has(field.name)
+                ? {
+                    before: valueOf(row, field.name),
+                    madeUp: () => others?.goneFrom(value, record, valueOf(row, field.name)) ?? 0,
+                  }
+                : {}),
             };
-            const record = { ...current, Id: id };
             const other =
               tally.fields.has(field.name) && !found.includes('name')
                 ? others?.leftIn(value, record, valueOf(row, field.name))
@@ -929,7 +934,8 @@ export async function verifyMasking(
             if (other === 'name') found.push('name');
             const names = looked ? people.foundIn(value, record, beside) : undefined;
             const doubts = looked ? people.doubtsIn(value, record, beside) : undefined;
-            if (found.length === 0 && !inALink && !names && !doubts && other === undefined) continue;
+            if (found.length === 0 && !inALink && !names && !doubts && other === undefined)
+              continue;
             const said = {
               tally,
               fieldApiName: field.name,
