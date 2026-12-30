@@ -12,6 +12,8 @@ import {
   withRelationsStillKept,
   type RelationsAgainInput,
 } from './relationsMadeAgain.js';
+import type { CallGoing } from './callsOut.js';
+import type { NotedCall } from './sessionCallsOut.js';
 import type { SyncRunRemovalState } from './SyncRunCreations.js';
 import type { SyncUndeleteOutcome } from './SyncRunUndelete.js';
 
@@ -241,6 +243,17 @@ describe('relationsMadeAgain', () => {
     expect(create.mock.calls.map(([, records]) => records.length)).toEqual([4, 1, 2, 1]);
     expect(outcome.objects[0]).toMatchObject({ madeAgain: 4, refused: 0, reasons: [] });
     expect(outcome.left).toEqual([]);
+  });
+
+  it('sends its insert through what notes the calls of a removal', async () => {
+    const calls: CallGoing[] = [];
+    const noted: NotedCall = (call, send) => {
+      calls.push(call);
+      return send();
+    };
+    await again({ org: Object.assign(org, { noted }) });
+    expect(calls).toEqual([{ doing: 'insert', objectApiName: RELATION, rows: 1 }]);
+    expect(live()).toHaveLength(1);
   });
 
   it('finds back one made by a call that broke before its answer, and makes it once', async () => {

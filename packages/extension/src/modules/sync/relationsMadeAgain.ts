@@ -86,7 +86,7 @@ export function withRelationsStillKept<T extends Pick<SyncRunKept, 'relationsKep
 
 /** What making a run's relations again is given. */
 export interface RelationsAgainInput {
-  org: Pick<RemovalOrg, 'query' | 'serverTime'> & Partial<Pick<RemovalOrg, 'userId'>>;
+  org: Pick<RemovalOrg, 'query' | 'serverTime'> & Partial<Pick<RemovalOrg, 'userId' | 'noted'>>;
   /** What the removal's undeletes did, and left deleted. */
   undeleted: SyncUndeleteOutcome;
   /** Which relations the run kept, and in which backup. */
@@ -132,6 +132,8 @@ interface Making {
 
 /** What the sizes of its calls are kept under. */
 const MADE_AGAIN: CallKey = { objectApiName: ACCOUNT_CONTACT_RELATION, op: 'insert' };
+/** What a call that makes some is noted as while it is out. */
+const MADE = { objectApiName: ACCOUNT_CONTACT_RELATION, doing: 'insert' } as const;
 
 const pairOf = ({ contact, account }: Pick<Relation, 'contact' | 'account'>): string =>
   `${keyOf(contact)} ${keyOf(account)}`;
@@ -285,7 +287,10 @@ export async function relationsMadeAgain(input: RelationsAgainInput): Promise<Sy
           wrote = true;
           try {
             const rows = part.map(({ relation }) => ({ ...relation.values }));
-            return { answers: saveAnswersOf(await create(ACCOUNT_CONTACT_RELATION, rows)) };
+            const make = (): Promise<unknown> => create(ACCOUNT_CONTACT_RELATION, rows);
+            const { noted } = org;
+            const answer = await (noted ? noted({ ...MADE, rows: rows.length }, make) : make());
+            return { answers: saveAnswersOf(answer) };
           } catch (err: unknown) {
             // It may have gone through all the same: the next removal finds the pair then.
             const error = extractErrorMessage(err);
