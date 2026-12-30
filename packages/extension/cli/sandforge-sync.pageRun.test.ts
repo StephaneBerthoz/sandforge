@@ -13,6 +13,7 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -146,6 +147,33 @@ describe('sandforge-sync --remove of a run of the Sync page, given its file', ()
     // Read, never written: VS Code keeps the list of that folder.
     expect(readdirSync(backups)).toEqual([VALUES]);
     expect(readFileSync(join(backups, VALUES), 'utf8')).toBe(kept);
+  });
+
+  it("gives them back while the list of the command's own backups does not read, which keeps none of them", async () => {
+    mkdirSync(ownBackups(), { recursive: true });
+    const list = join(ownBackups(), 'snapshots.json');
+    writeFileSync(list, '{');
+
+    await run('--remove', file, '--target', 'TGT', '--json');
+
+    expect(account()).toBe('Before');
+    expect(exited).toBe(0);
+    expect(JSON.parse(stdout).result.valuesFrom).toBe(backups);
+
+    // Asked of a copy the run's own folder does not keep, it says what to do about it.
+    await keepPageSyncRun(storage, {
+      runId: 'run-2',
+      sourceOrgId: fakeId('00D', 1),
+      targetOrgId: ORG_ID,
+      created: {},
+      before: { Account: [{ Id: HELD, Name: 'Before' }] },
+    });
+    rmSync(join(backups, 'sync-before-run-2__Account.ndjson'));
+    await run('--remove', file.replace(RUN, 'run-2'), '--target', 'TGT', '--json').catch(
+      (err: unknown) => (stderr += String(err)),
+    );
+    expect(exited).not.toBe(0);
+    expect(stdout + stderr).toContain(list);
   });
 
   it('leaves the run removed for the page, which offers nothing of it again', async () => {

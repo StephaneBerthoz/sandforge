@@ -38,8 +38,8 @@ interface Looked {
   ownFolder?: string;
   /** Why the run's own folder was not read, and what to do. */
   unread?: string;
-  /** What the command's own store holds, when it is there and is not the run's. */
-  store?: BackupsHeld;
+  /** What the command's own store holds, when it is there: read for the first backup asked of it. */
+  store: BackupsHeld;
 }
 
 /** The run's own folder of backups, and the command's, each read as it is. */
@@ -49,22 +49,26 @@ function lookedFor(runFile: string | undefined): Looked {
   const ownFolder = home !== undefined ? join(home, 'backups') : undefined;
   if (ownFolder === storeDir) {
     const refused = openBackupStore(storeDir);
-    if (refused !== undefined) return { ownFolder, unread: refused };
+    if (refused !== undefined) return { ownFolder, unread: refused, store: () => undefined };
   }
-  const inStore = backupsHeldIn(storeDir);
-  const store = typeof inStore === 'function' ? { store: inStore } : {};
+  // Its list may not read, which stops a removal that needs none of its backups.
+  let inStore: ReturnType<typeof backupsHeldIn> | undefined;
+  const store: BackupsHeld = (backup) => {
+    inStore ??= backupsHeldIn(storeDir);
+    return typeof inStore === 'function' ? inStore(backup) : undefined;
+  };
   if (ownFolder === undefined) {
     return {
-      ...store,
+      store,
       unread:
         `The values the run wrote over are kept beside the folder of its file, and ${runFile} is ` +
         'not in the one it was written in (sync-runs): give the file where the run wrote it.',
     };
   }
-  const own = ownFolder === storeDir ? inStore : backupsHeldIn(ownFolder);
-  if (typeof own === 'function') return { own, ownFolder, ...store };
+  const own = backupsHeldIn(ownFolder);
+  if (typeof own === 'function') return { own, ownFolder, store };
   return {
-    ...store,
+    store,
     ownFolder,
     unread:
       own === 'absent'
@@ -97,7 +101,7 @@ export function backupsOfRun(run: SyncRunKept, runFile?: string): BackupsOfRun {
   const bringBack = syncUndeletePlan(run);
   if (back.length === 0 && !run.relationsKept) return { kept: { kept: [], notKept: 0 }, bringBack };
   const { own, ownFolder, unread, store } = lookedFor(runFile);
-  const heldNow = (backup: string): BackupHeld | undefined => own?.(backup) ?? store?.(backup);
+  const heldNow = (backup: string): BackupHeld | undefined => own?.(backup) ?? store(backup);
   const named = [
     ...new Set([
       ...back.map(({ backup }) => backup),
@@ -107,7 +111,7 @@ export function backupsOfRun(run: SyncRunKept, runFile?: string): BackupsOfRun {
   if (unread !== undefined && named.some((backup) => !heldNow(backup))) {
     return { kept: { kept: [...back], notKept: 0 }, bringBack, refused: unread };
   }
-  const inStore = named.some((backup) => !own?.(backup) && store?.(backup));
+  const inStore = named.some((backup) => !own?.(backup) && store(backup));
   const metaOf = (backup: string) => heldNow(backup)?.taken;
   return {
     kept: putBackKept(back, metaOf, BACKUP_MAX_AGE_DAYS_DEFAULT),
