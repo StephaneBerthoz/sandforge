@@ -164,10 +164,10 @@ interface SentCall {
   [ANSWER]?: () => unknown;
 }
 
-/** An error as jsforce throws the org's refusal: its code, and its words. */
 /** What names a page of a read, whatever version of the API it is asked under. */
 const cursorOf = (url: string): string => url.slice(url.lastIndexOf('/') + 1);
 
+/** An error as jsforce throws the org's refusal: its code, and its words. */
 function refusal(code: string, message: string): Error & { errorCode: string } {
   return Object.assign(new Error(`${code}: ${message}`), { errorCode: code });
 }
