@@ -3462,7 +3462,7 @@
     "verdictPartialReachable": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Nachschlagefeld stimmt, aber in Feldern, die der Lauf unerreichbar hätte schreiben sollen, stehen E-Mail-Adressen oder Telefonnummern, unter denen jemand erreichbar ist, wie unten aufgeführt.",
     "verdictPartialNames": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Nachschlagefeld stimmt, aber ein Text, den der Lauf anonymisiert hat, enthält noch einen Namen der Quelle, wie unten aufgeführt.",
     "verdictPartialUnchecked": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Nachschlagefeld stimmt, aber die E-Mail-Adressen und Telefonnummern wurden nicht alle gelesen: Dass sie unerreichbar sind, ist nicht belegt.",
-    "verdictPartialNotCompared": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Nachschlagefeld stimmt, aber eine Org hat auf das Lesen einer zu vergleichenden Stichprobe nicht geantwortet, wie unten angegeben: Klicken Sie auf „Erneut prüfen“, sobald beide Orgs antworten."
+    "verdictPartialNotCompared": "Teilweise: Jeder zurückgelesene Datensatz ist da und jedes geprüfte Nachschlagefeld stimmt, aber eine Org hat auf das Lesen einer zu vergleichenden Stichprobe oder der Personen, die deren Texte nennen können, nicht geantwortet, wie unten angegeben: Klicken Sie auf „Erneut prüfen“, sobald beide Orgs antworten."
   },
   "syncNotes": {
     "notInTarget": "{{object}} gibt es in der Ziel-Org nicht, oder der Benutzer, als der der Lauf schreibt, sieht es nicht: Keiner seiner Datensätze wird gesendet.",
@@ -5152,6 +5152,7 @@
     "peopleNotHeld_one": "Nicht gesucht: der Name von {{formatted}} Datensatz aus {{object}}, auf den Datensätze von {{from}} verweisen. Eine Prüfung kann nur eine begrenzte Zahl von Namen behalten. Lesen Sie die Texte dieser Datensätze selbst.",
     "peopleNotHeld_other": "Nicht gesucht: die Namen von {{formatted}} Datensätzen aus {{object}}, auf die Datensätze von {{from}} verweisen. Eine Prüfung kann nur eine begrenzte Zahl von Namen behalten. Lesen Sie die Texte dieser Datensätze selbst.",
     "peopleNotReadThrough": "Nicht gesucht: die Namen, zu denen Datensätze von {{from}} über {{object}} führen. {{object}} konnte nicht gelesen werden ({{code}}).",
+    "peopleNotReadAgain": "Ein Text kann noch einen dieser Namen enthalten. Prüfen Sie erneut, sobald die Org antwortet.",
     "peopleNotReadNext": "Ein Text kann noch einen dieser Namen enthalten. Geben Sie dem Benutzer, der sie liest, Zugriff auf diese Datensätze und auf die Felder, die ihren Namen enthalten, und prüfen Sie dann erneut.",
     "ownersKept": "Die Namen von Benutzern wurden nicht gesucht: Der Lauf hat dieselben Inhaber beibehalten.",
     "stoppedAtBound": "Bei der Grenze von {{max}} Anfragen angehalten: In der Befehlszeile liest verify mit einem höheren --max-requests weiter.",

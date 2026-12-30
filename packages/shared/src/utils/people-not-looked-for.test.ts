@@ -38,6 +38,20 @@ describe('peopleNotLookedForWords', () => {
     expect(lines[1]).toMatch(/^the name of 1 Lead record .+\. A text may still hold one of these/);
   });
 
+  it('asks to verify again for those the org did not answer for, and access for those it refuses alone', () => {
+    const cut = { objectApiName: 'User', code: 'ECONNRESET', people: 2, from: ['Task'] };
+    const refused = { objectApiName: 'Lead', code: 'INVALID_FIELD', people: 1, from: ['Task'] };
+    const answered = 'verify again once the org answers';
+    expect(peopleNotLookedForWords({ peopleNotRead: [{ ...cut, mayPass: true }] })).toEqual([
+      'the names of 2 User records the Task records point at, which could not be read ' +
+        `(ECONNRESET). A text may still hold one of these names: ${answered}`,
+    ]);
+    const lines = peopleNotLookedForWords({ peopleNotRead: [refused, { ...cut, mayPass: true }] });
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain(answered);
+    expect(lines[1]).toMatch(/^the name of 1 Lead record .+: give the user who reads them access/);
+  });
+
   it('says the users of a run that kept the same owners, and nothing of one that looked for everyone', () => {
     expect(peopleNotLookedForWords({ ownersKept: true })).toEqual([
       'the names of users: the run kept the same owners',

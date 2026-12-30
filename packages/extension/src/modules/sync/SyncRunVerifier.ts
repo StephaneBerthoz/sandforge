@@ -567,12 +567,14 @@ export class SyncRunVerifier {
     // A value someone can be reached at that the run should have written
     // unreachable, or one that could not be read, leaves the run short of
     // what it says: its records are not proven unreachable. So does a name
-    // left in a text it anonymized, and a sample an org did not answer the
-    // read of: nothing was compared, and the next verification may compare it.
+    // left in a text it anonymized, and a sample, or whom its texts may name,
+    // an org did not answer the read of: the next verification may read it.
+    const whom = names?.notRead();
     const short =
       (kept !== true && contactPoints.reachable > 0) ||
       contactPoints.unchecked !== undefined ||
-      rewritten.some((object) => object.mayPass || object.namesLeft !== undefined);
+      rewritten.some((object) => object.mayPass || object.namesLeft !== undefined) ||
+      whom?.peopleNotRead?.some((people) => people.mayPass) === true;
     return {
       ...verification,
       verdict: verification.verdict === 'verified' && short ? 'partial' : verification.verdict,
@@ -588,7 +590,7 @@ export class SyncRunVerifier {
         : input.configurationUnknown !== undefined
           ? { rewrittenUnchecked: input.configurationUnknown }
           : {}),
-      ...names?.notRead(),
+      ...whom,
       contactPoints,
     };
   }

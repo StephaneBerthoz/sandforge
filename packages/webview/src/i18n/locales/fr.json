@@ -3462,7 +3462,7 @@
     "verdictPartialReachable": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié est juste, mais des adresses e-mail ou des numéros de téléphone qui joignent quelqu'un sont dans des champs que l'exécution aurait dû rendre injoignables, comme indiqué ci-dessous.",
     "verdictPartialNames": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié est juste, mais un texte que l'exécution a anonymisé contient encore un nom de la source, comme indiqué ci-dessous.",
     "verdictPartialUnchecked": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié est juste, mais les adresses e-mail et les numéros de téléphone n'ont pas tous été lus : rien ne prouve qu'ils sont injoignables.",
-    "verdictPartialNotCompared": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié est correct, mais une org n'a pas répondu à la lecture d'un échantillon à comparer, comme indiqué ci-dessous : cliquez sur « Vérifier à nouveau » une fois que les deux orgs répondent."
+    "verdictPartialNotCompared": "Partiel : chaque enregistrement relu est là et chaque champ de référence vérifié est correct, mais une org n'a pas répondu à la lecture d'un échantillon à comparer, ou des personnes que ses textes peuvent nommer, comme indiqué ci-dessous : cliquez sur « Vérifier à nouveau » une fois que les deux orgs répondent."
   },
   "syncNotes": {
     "notInTarget": "{{object}} n'est pas dans l'org cible, ou l'utilisateur sous lequel l'exécution écrit ne le voit pas : aucun de ses enregistrements n'est envoyé.",
@@ -5152,6 +5152,7 @@
     "peopleNotHeld_one": "Non cherché : le nom de {{formatted}} enregistrement {{object}} vers lequel pointent les enregistrements {{from}}, au-delà du nombre de noms qu'une vérification peut garder. Lisez vous-même les textes de ces enregistrements.",
     "peopleNotHeld_other": "Non cherchés : les noms de {{formatted}} enregistrements {{object}} vers lesquels pointent les enregistrements {{from}}, au-delà du nombre de noms qu'une vérification peut garder. Lisez vous-même les textes de ces enregistrements.",
     "peopleNotReadThrough": "Non cherchés : les noms auxquels les enregistrements {{from}} mènent par {{object}}, qui n'a pas pu être lu ({{code}}).",
+    "peopleNotReadAgain": "Un texte peut encore contenir un de ces noms. Vérifiez à nouveau une fois que l'org répond.",
     "peopleNotReadNext": "Un texte peut encore contenir un de ces noms. Donnez à l'utilisateur qui les lit l'accès à ces enregistrements et aux champs qui contiennent leur nom, puis vérifiez à nouveau.",
     "ownersKept": "Les noms des utilisateurs n'ont pas été cherchés : l'exécution a gardé les mêmes propriétaires.",
     "stoppedAtBound": "Arrêtée à sa limite de {{max}} requêtes : en ligne de commande, verify avec un --max-requests plus élevé lit la suite.",

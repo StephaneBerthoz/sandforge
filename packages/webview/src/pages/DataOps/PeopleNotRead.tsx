@@ -47,7 +47,10 @@ export const PeopleNotRead: React.FC<PeopleNotReadProps> = ({ people: notRead, t
               )}
         </p>
       ))}
-      {notRead.some(({ code }) => code !== PAST_THE_NAMES_HELD) && (
+      {notRead.some(({ mayPass }) => mayPass) && (
+        <p className="text-text-secondary">{t('maskingVerify.peopleNotReadAgain')}</p>
+      )}
+      {notRead.some(({ code, mayPass }) => code !== PAST_THE_NAMES_HELD && !mayPass) && (
         <p className="text-text-secondary">{t('maskingVerify.peopleNotReadNext')}</p>
       )}
     </>

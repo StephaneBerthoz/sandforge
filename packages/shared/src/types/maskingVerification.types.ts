@@ -336,6 +336,8 @@ export interface MaskingPeopleNotRead {
   people?: number;
   /** The objects of the records that point at them. */
   from: string[];
+  /** Set when the org did not answer the read, and may once asked again: not one it refuses the user. */
+  mayPass?: true;
 }
 
 /**

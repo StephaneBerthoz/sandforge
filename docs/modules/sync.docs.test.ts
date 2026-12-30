@@ -545,7 +545,8 @@ describe('docs/modules/sync.md', () => {
     );
     expect(SYNC_RUN_VERIFIER.replace(/\s+/g, ' ')).toContain(
       '(kept !== true && contactPoints.reachable > 0) || contactPoints.unchecked !== undefined || ' +
-        'rewritten.some((object) => object.mayPass || object.namesLeft !== undefined);',
+        'rewritten.some((object) => object.mayPass || object.namesLeft !== undefined) || ' +
+        'whom?.peopleNotRead?.some((people) => people.mayPass) === true;',
     );
     expect(SYNC_VERIFY_CLI).toContain('partial: PARTIAL_EXIT,');
     expect(SYNC_VERIFY_CLI).toContain('unstable: UNSTABLE_EXIT,');

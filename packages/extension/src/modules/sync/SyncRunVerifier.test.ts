@@ -419,48 +419,52 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     );
   });
 
-  it('is partial on a text the run anonymized that still holds a name of its source, half of it too', async () => {
-    const verified = async (now: string) => {
-      const { source, target, targetRows } = orgs({
-        [C1.t]: { FirstName: 'Xavier', LastName: 'Perrin', Title: now },
-      });
-      const { describe: describedAs } = source;
-      const withFirstName = async (name: string) => {
-        const described = (await describedAs(name)) as { fields: unknown[] };
-        const fields = [
-          ...described.fields,
-          { label: 'First Name', ...writable('FirstName', 'string') },
-        ];
-        return name === 'Contact' ? { ...described, fields } : described;
-      };
-      const of = {
-        ...source,
-        describe: withFirstName,
-        query: async (soql: string) => {
-          // Who a record points at is read by the platform's lookups, of which it has none here.
-          if (!/ WHERE Id IN /.test(soql)) return { totalSize: 0, records: [] };
-          const { records, totalSize } = await source.query(soql);
-          return {
-            totalSize,
-            records: records.map((record) => {
-              const row = record as Record<string, unknown>;
-              if (row.Id !== C1.s) return row;
-              return { ...row, FirstName: 'Isaure', Title: 'Assistante de Isaure Doe' };
-            }),
-          };
-        },
-      };
-      expect(targetRows.Contact!.get(C1.t)?.Title).toBe(now);
-      return new SyncRunVerifier({
-        target: { ...target, describe: withFirstName },
-        source: of,
-      }).verify(
-        { run: runKept(), anonymized: { Contact: ['FirstName', 'LastName', 'Title'] } },
-        NO_WAIT,
-      );
+  /** The verification of a run that wrote `now` over the title of a contact its source names. */
+  async function verifiedText(now: string, whoIsNotGiven?: Error) {
+    const { source, target, targetRows } = orgs({
+      [C1.t]: { FirstName: 'Xavier', LastName: 'Perrin', Title: now },
+    });
+    const { describe: describedAs } = source;
+    const withFirstName = async (name: string) => {
+      // The user who created the contact is one its text may name.
+      if (name === 'User' && whoIsNotGiven) throw whoIsNotGiven;
+      const described = (await describedAs(name)) as { fields: unknown[] };
+      const fields = [
+        ...described.fields,
+        { label: 'First Name', ...writable('FirstName', 'string') },
+      ];
+      return name === 'Contact' ? { ...described, fields } : described;
     };
+    const of = {
+      ...source,
+      describe: withFirstName,
+      query: async (soql: string) => {
+        // Who a record points at is read by the platform's lookups, of which it has none here.
+        if (!/ WHERE Id IN /.test(soql)) return { totalSize: 0, records: [] };
+        const { records, totalSize } = await source.query(soql);
+        return {
+          totalSize,
+          records: records.map((record) => {
+            const row = record as Record<string, unknown>;
+            if (row.Id !== C1.s) return row;
+            const named = { ...row, FirstName: 'Isaure', Title: 'Assistante de Isaure Doe' };
+            return whoIsNotGiven ? { ...named, CreatedById: '005000000000001AAA' } : named;
+          }),
+        };
+      },
+    };
+    expect(targetRows.Contact!.get(C1.t)?.Title).toBe(now);
+    return new SyncRunVerifier({
+      target: { ...target, describe: withFirstName },
+      source: of,
+    }).verify(
+      { run: runKept(), anonymized: { Contact: ['FirstName', 'LastName', 'Title'] } },
+      NO_WAIT,
+    );
+  }
 
-    const half = await verified('Assistante de Isaure Perrin');
+  it('is partial on a text the run anonymized that still holds a name of its source, half of it too', async () => {
+    const half = await verifiedText('Assistante de Isaure Perrin');
     expect(half.rewritten.find((o) => o.objectApiName === 'Contact')?.namesLeft).toEqual([
       { field: 'Title', records: 1 },
     ]);
@@ -468,10 +472,30 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     expect(syncVerificationTotals(half)).toMatchObject({ textsWithNamesLeft: 1 });
     expect(JSON.stringify(half)).not.toMatch(/Isaure|Doe|Perrin/);
 
-    const clean = await verified('Assistante de Xavier Perrin');
+    const clean = await verifiedText('Assistante de Xavier Perrin');
     expect(clean.verdict).toBe('verified');
     expect(clean.rewritten.some((o) => o.namesLeft ?? o.namesToRead)).toBe(false);
     expect(syncVerificationTotals(clean)).not.toHaveProperty('textsWithNamesLeft');
+  });
+
+  it.each([
+    [
+      'is partial when the source did not answer who its texts may name',
+      Object.assign(new Error('request failed, reason: socket hang up'), { code: 'ECONNRESET' }),
+      { code: 'ECONNRESET', mayPass: true },
+      'partial',
+    ],
+    [
+      'keeps the verdict when the source does not give who its texts may name',
+      Object.assign(new Error('no'), { errorCode: 'INSUFFICIENT_ACCESS' }),
+      { code: 'INSUFFICIENT_ACCESS' },
+      'verified',
+    ],
+  ])('%s, and says so', async (_, refusal, said, verdict) => {
+    const verification = await verifiedText('Assistante de Xavier Perrin', refusal);
+    expect(verification).toMatchObject({ verdict, recordsVerdict: 'verified' });
+    expect(verification.peopleNotRead).toEqual([expect.objectContaining(said)]);
+    expect(verification.peopleNotRead?.[0]?.mayPass).toBe(verdict === 'partial' ? true : undefined);
   });
 
   it('says of a field held otherwise that the run may have anonymized it, when nothing names those it did', async () => {

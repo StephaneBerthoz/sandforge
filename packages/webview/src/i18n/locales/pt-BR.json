@@ -3462,7 +3462,7 @@
     "verdictPartialReachable": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido se mantém, mas há endereços de e-mail ou números de telefone pelos quais alguém pode ser contatado em campos que a execução deveria ter gravado inalcançáveis, como listado abaixo.",
     "verdictPartialNames": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido se mantém, mas um texto que a execução anonimizou ainda contém um nome da origem, como listado abaixo.",
     "verdictPartialUnchecked": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido se mantém, mas nem todos os endereços de e-mail e números de telefone foram lidos: não está provado que sejam inalcançáveis.",
-    "verdictPartialNotCompared": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido está correto, mas uma org não respondeu à leitura de uma amostra a comparar, como indicado abaixo: clique em “Verificar novamente” quando as duas orgs responderem."
+    "verdictPartialNotCompared": "Parcial: cada registro relido está lá e cada campo de pesquisa conferido está correto, mas uma org não respondeu à leitura de uma amostra a comparar, ou das pessoas que seus textos podem citar, como indicado abaixo: clique em “Verificar novamente” quando as duas orgs responderem."
   },
   "syncNotes": {
     "notInTarget": "{{object}} não está na org de destino, ou o usuário com que a execução grava não o vê: nenhum de seus registros é enviado.",
@@ -5152,6 +5152,7 @@
     "peopleNotHeld_one": "Não procurado: o nome de {{formatted}} registro de {{object}} para o qual apontam os registros de {{from}}, além do número de nomes que uma verificação consegue guardar. Leia você os textos desses registros.",
     "peopleNotHeld_other": "Não procurados: os nomes de {{formatted}} registros de {{object}} para os quais apontam os registros de {{from}}, além do número de nomes que uma verificação consegue guardar. Leia você os textos desses registros.",
     "peopleNotReadThrough": "Não procurados: os nomes a que os registros de {{from}} levam por meio de {{object}}, que não pôde ser lido ({{code}}).",
+    "peopleNotReadAgain": "Um texto ainda pode conter um desses nomes. Verifique de novo quando a org responder.",
     "peopleNotReadNext": "Um texto ainda pode conter um desses nomes. Dê ao usuário que os lê acesso a esses registros e aos campos que contêm o nome deles, e verifique de novo.",
     "ownersKept": "Os nomes dos usuários não foram procurados: a execução manteve os mesmos proprietários.",
     "stoppedAtBound": "Parou no limite de {{max}} solicitações: na linha de comando, verify com um --max-requests maior lê o restante.",

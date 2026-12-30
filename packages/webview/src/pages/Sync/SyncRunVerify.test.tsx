@@ -243,6 +243,28 @@ describe('SyncRunVerify', () => {
     );
   });
 
+  it('heads as partial one whose source did not answer who the texts may name, whom it says it looked for nowhere', () => {
+    render(<SyncRunVerify runId="run-1" />);
+    fireEvent.click(screen.getByTestId('sync-verify-run'));
+    answer('sync:verify', 'sync:verify:response', {
+      verification: {
+        ...FOUND,
+        contactPoints: { records: 3, reachable: 0, fields: [] },
+        peopleNotRead: [
+          { objectApiName: 'Lead', code: 'ECONNRESET', people: 1, from: ['Task'], mayPass: true },
+        ],
+      },
+    });
+    expect(screen.getByTestId('sync-verification-verdict').textContent).toContain(
+      'an org did not answer the read of a sample to compare, or of the people its texts may ' +
+        'name, as said below',
+    );
+    expect(screen.getByTestId('sync-verification-not-read').textContent).toContain('Lead');
+    const parts = screen.getByTestId('sync-verify').textContent;
+    expect(parts).toContain('Verify again once the org answers.');
+    expect(parts).not.toContain('Give the user who reads them access');
+  });
+
   it('says why the extension refused or failed', () => {
     render(<SyncRunVerify runId="run-1" />);
     fireEvent.click(screen.getByTestId('sync-verify-run'));

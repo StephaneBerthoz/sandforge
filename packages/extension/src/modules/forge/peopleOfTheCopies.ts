@@ -17,7 +17,7 @@
 
 import type { MaskingPeopleNotRead } from '@sandforge/shared';
 
-import { askedAgain } from '../../core/common/passingFailure.js';
+import { askedAgain, mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import { RequestBoundError } from '../../core/connection/requestTally.js';
 import { codeOf } from '../dataops/maskingVerification.js';
 import { RECORDS_PER_CALL, readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
@@ -231,6 +231,7 @@ export class PeopleOfTheCopies {
     // Those counted, and those a read refused would have named, are said apart.
     const key = `${objectApiName} ${code} ${count > 0 ? 'counted' : ''}`;
     const said = this.unread.get(key) ?? { objectApiName, code, from: [] };
+    if (mayPassByTheNextRun(err)) said.mayPass = true;
     if (count > 0) said.people = (said.people ?? 0) + count;
     if (!said.from.includes(this.from)) said.from.push(this.from);
     this.unread.set(key, said);

@@ -29,14 +29,26 @@ export function peopleNotLookedForWords({
       : `${named}, which could not be read (${code})`;
   };
   const isPast = ({ code }: MaskingPeopleNotRead): boolean => code === PAST_THE_NAMES_HELD;
-  const past = peopleNotRead.filter(isPast).map(said);
-  const lines = peopleNotRead.filter((each) => !isPast(each)).map(said);
-  if (lines.length > 0) {
-    lines[lines.length - 1] +=
-      '. A text may still hold one of these names: give the user who reads them access to these ' +
-      'records and to the fields that hold their names, then verify again';
-  }
-  lines.unshift(...past);
+  /** Those of a kind, a line each, the last followed by what to do of them all. */
+  const withNext = (those: readonly MaskingPeopleNotRead[], next: string): string[] =>
+    those.map(
+      (each, at) =>
+        said(each) +
+        (at === those.length - 1 ? `. A text may still hold one of these names: ${next}` : ''),
+    );
+  const unread = peopleNotRead.filter((each) => !isPast(each));
+  const lines = [
+    ...peopleNotRead.filter(isPast).map(said),
+    ...withNext(
+      unread.filter(({ mayPass }) => mayPass),
+      'verify again once the org answers',
+    ),
+    ...withNext(
+      unread.filter(({ mayPass }) => !mayPass),
+      'give the user who reads them access to these records and to the fields that hold their ' +
+        'names, then verify again',
+    ),
+  ];
   if (ownersKept) lines.push('the names of users: the run kept the same owners');
   return lines;
 }

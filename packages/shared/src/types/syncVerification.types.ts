@@ -149,8 +149,9 @@ export interface SyncRunVerification extends ForgeRunVerification {
   rewrittenUnchecked?: string;
   /**
    * The people the records compared point at whose name the source did not
-   * give, and so looked for in no text. Absent when it gave every one, or when
-   * the run anonymized no text of theirs.
+   * give, and so looked for in no text: the verification is partial when it
+   * did not answer their read (`mayPass`). Absent when it gave every one, or
+   * when the run anonymized no text of theirs.
    */
   peopleNotRead?: MaskingPeopleNotRead[];
   /** The contact points of the run's records someone can be reached at. */

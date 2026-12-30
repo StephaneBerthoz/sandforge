@@ -3462,7 +3462,7 @@
     "verdictPartialReachable": "Partial: every record read back is there and every lookup checked holds, but email addresses or phone numbers someone can be reached at are in fields the run should have written unreachable, as listed below.",
     "verdictPartialNames": "Partial: every record read back is there and every lookup checked holds, but a text the run anonymized still holds a name of the source, as listed below.",
     "verdictPartialUnchecked": "Partial: every record read back is there and every lookup checked holds, but the email addresses and phone numbers were not all read: they are not proven unreachable.",
-    "verdictPartialNotCompared": "Partial: every record read back is there and every lookup checked holds, but an org did not answer the read of a sample to compare, as said below: click “Verify again” once both orgs answer."
+    "verdictPartialNotCompared": "Partial: every record read back is there and every lookup checked holds, but an org did not answer the read of a sample to compare, or of the people its texts may name, as said below: click “Verify again” once both orgs answer."
   },
   "syncNotes": {
     "notInTarget": "{{object}} is not in the target org, or the user the run writes as cannot see it: none of its records is sent.",
@@ -5152,6 +5152,7 @@
     "peopleNotHeld_one": "Not looked for: the name of {{formatted}} {{object}} record that the {{from}} records point at, past the most names a verification holds. Read the texts of these records yourself.",
     "peopleNotHeld_other": "Not looked for: the names of {{formatted}} {{object}} records that the {{from}} records point at, past the most names a verification holds. Read the texts of these records yourself.",
     "peopleNotReadThrough": "Not looked for: the names the {{from}} records lead to through {{object}}, which could not be read ({{code}}).",
+    "peopleNotReadAgain": "A text may still hold one of these names. Verify again once the org answers.",
     "peopleNotReadNext": "A text may still hold one of these names. Give the user who reads them access to these records and to the fields that hold their names, then verify again.",
     "ownersKept": "The names of users were not looked for: the run kept the same owners.",
     "stoppedAtBound": "Stopped at its bound of {{max}} requests: on the command line, verify with a higher --max-requests reads further.",
