@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { SaveOutcome } from '../../core/common/existingRecordMatch.js';
+import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
+import { inItsOwnRun } from '../../core/engine/runStop.js';
 import { readRunFile } from '../sync/SyncRunCreations.js';
 import {
   AUTOPILOT_RUNS_DIR,
@@ -110,6 +112,20 @@ describe('AutopilotRunKeeper', () => {
 
     const run = readRunFile(readFileSync(keeper.file, 'utf8'));
     expect(run?.brokenCalls).toEqual([{ objectApiName: 'Lead', rows: 5, at: expect.any(String) }]);
+  });
+
+  it('names the record someone changed while a call of the run waited for the connection to come back, which its removal leaves', async () => {
+    const { runs } = store();
+    const [theirs, ours] = [fakeId('001', 1), fakeId('001', 2)];
+    const keeper = await inItsOwnRun(async () => {
+      const kept = new AutopilotRunKeeper(runs, start());
+      await kept.insert('Account', contacts(2), async () => [written(theirs), written(ours)]);
+      changedAsItWrote('Account', [theirs]);
+      await kept.end({ status: 'success' });
+      return kept;
+    });
+
+    expect(readRunFile(readFileSync(keeper.file, 'utf8'))?.changedAsItWrote).toEqual([theirs]);
   });
 
   it('says why its file took nothing, and stops no call for it', async () => {

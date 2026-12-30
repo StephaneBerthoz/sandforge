@@ -99,6 +99,7 @@ import {
   loadRecordsRefusal,
 } from '../src/modules/frozendataset/FrozenDatasetLoader.js';
 import { RELOAD_WAYS_OUT } from '../src/modules/frozendataset/undeletableHold.js';
+import { changedAsItWrote } from '../src/core/engine/changedAsItWrote.js';
 import { answeringDeliverability } from '../src/test/deliverabilityOrg.js';
 import { HIDDEN_FLOW_LABEL, readHiddenFlowOn } from '../src/test/hiddenFlowOrg.js';
 import {
@@ -783,6 +784,29 @@ describe('sandforge checkpoint replay --dry-run', () => {
     expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
     expect(await run(world, ...of(world, '--yes'))).toBe(0);
     expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
+  });
+
+  it('leaves at its removal the contact its own user changed while a call of the replay waited for the connection to come back, until what changed goes too', async () => {
+    const world = await made();
+    const { org } = world.target;
+    const create = org.create.bind(org);
+    let theirs: string | undefined;
+    vi.spyOn(org, 'create').mockImplementation(async (objectApiName, records) => {
+      const answers = await create(objectApiName, records);
+      if (objectApiName === 'Contact' && theirs === undefined) {
+        theirs = String(org.all('Contact')[0]?.Id);
+        org.edit('Contact', theirs, { LastName: 'By hand' });
+        changedAsItWrote('Contact', [theirs]);
+      }
+      return answers;
+    });
+    expect(await run(world, ...of(world, '--yes'))).toBe(0);
+
+    expect(await run(world, ...of(world, '--remove', '--yes'))).toBe(3);
+
+    expect(org.all('Contact')).toMatchObject([{ Id: theirs, LastName: 'By hand' }]);
+    expect(await run(world, ...of(world, '--remove', '--include-changed', '--yes'))).toBe(0);
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
   });
 
   it('says of an org that takes none of the checkpoint’s objects what to give its user, never to extract a dataset again', async () => {

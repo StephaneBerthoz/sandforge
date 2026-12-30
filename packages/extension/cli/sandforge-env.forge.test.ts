@@ -37,6 +37,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
   getJsforceConnection: vi.fn(),
 }));
 
+import { changedAsItWrote } from '../src/core/engine/changedAsItWrote.js';
 import { markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
 import { commandOf, typedWord } from './invocation.js';
 import type { CommandRunner } from './scriptRunner.js';
@@ -636,6 +637,29 @@ describe('plan and apply a forge resource', () => {
     expect(removal?.args[1]).toMatch(/runs[\\/]cloned[\\/]1\.summary\.json$/);
     // The destroy reads no source: what it takes back is what the state names.
     expect(world.calls.filter((call) => call.args.includes('--dry-run'))).toHaveLength(1);
+  });
+
+  it('leaves with destroy the contact the user it writes as changed while a call of the clone waited for the connection to come back, from the summary alone', async () => {
+    const add = world.org.add.bind(world.org);
+    let theirs: unknown;
+    vi.spyOn(world.org, 'add').mockImplementation((objectApiName, row, at) => {
+      add(objectApiName, row, at);
+      if (objectApiName !== 'Contact' || theirs !== undefined) return;
+      theirs = row.Id;
+      world.org.edit('Contact', String(theirs), { Title: 'By hand' });
+      changedAsItWrote('Contact', [String(theirs)]);
+    });
+    await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state']);
+    // Of a machine whose journal of the clone is gone.
+    rmSync(join(journalDir, 'forge-runs'), { recursive: true, force: true });
+
+    const destroyed = await run(['destroy', '--org', 'TGT', '--yes', '--json']);
+
+    expect(destroyed.code, destroyed.said).toBe(3);
+    expect(world.records('Contact')).toMatchObject([{ Id: theirs, Title: 'By hand' }]);
+    const all = await run(['destroy', '--org', 'TGT', '--yes', '--include-changed']);
+    expect(all.code, all.said).toBe(0);
+    expect(world.records('Contact')).toEqual([]);
   });
 
   it('leaves a run partial when its verification finds what it created not all there', async () => {
