@@ -7267,7 +7267,7 @@
       "notRead": "its fields could not be read",
       "othersNotRead": "its other fields could not be read",
       "mayBeUnticked": "Some of them may have been unticked for that part, which did not keep who left them.",
-      "putRight": "This part anonymized them. To put those records right, delete them from the history and clone again, or mask them in DataOps."
+      "putRight": "This part anonymizes them in the records it writes. To put the earlier ones right, delete them from the history and clone again, or mask them in DataOps."
     },
     "wholeOrgDryRun": {
       "title": "Simulation of the whole org",

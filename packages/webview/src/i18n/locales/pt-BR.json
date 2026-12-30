@@ -7267,7 +7267,7 @@
       "notRead": "não foi possível ler os campos dele",
       "othersNotRead": "não foi possível ler os demais campos dele",
       "mayBeUnticked": "Alguns podem ter sido desmarcados para aquela parte, que não guardou quem os deixou.",
-      "putRight": "Esta parte os anonimizou. Para corrigir esses registros, remova-os pelo histórico e clone de novo, ou mascare-os no DataOps."
+      "putRight": "Esta parte os anonimiza nos registros que grava. Para corrigir os anteriores, exclua-os pelo histórico e clone de novo, ou mascare-os no DataOps."
     },
     "wholeOrgDryRun": {
       "title": "Simulação da org inteira",

@@ -7267,7 +7267,7 @@
       "notRead": "seine Felder konnten nicht gelesen werden",
       "othersNotRead": "seine übrigen Felder konnten nicht gelesen werden",
       "mayBeUnticked": "Einige davon wurden möglicherweise für jenen Teil abgewählt, der nicht festgehalten hat, wer sie ausgelassen hat.",
-      "putRight": "Dieser Teil hat sie anonymisiert. Um jene Datensätze zu korrigieren, entfernen Sie sie über den Verlauf und klonen Sie erneut, oder maskieren Sie sie in DataOps."
+      "putRight": "Dieser Teil anonymisiert sie in den Datensätzen, die er schreibt. Um die früheren zu korrigieren, löschen Sie sie über den Verlauf und klonen Sie erneut, oder maskieren Sie sie in DataOps."
     },
     "wholeOrgDryRun": {
       "title": "Simulation der gesamten Org",

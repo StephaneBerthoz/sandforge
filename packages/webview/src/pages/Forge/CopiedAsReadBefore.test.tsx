@@ -22,7 +22,8 @@ describe('CopiedAsReadBefore', () => {
     );
     expect(said).toContain('Account: Phone, Website');
     expect(said).toContain('Contact: its fields could not be read');
-    expect(said).toContain('This part anonymized them.');
+    expect(said).toContain('This part anonymizes them in the records it writes.');
+    expect(said).toContain('To put the earlier ones right, delete them from the history');
     expect(said).toContain('delete them from the history and clone again, or mask them in DataOps');
     expect(said).not.toContain('unticked');
   });
