@@ -715,6 +715,71 @@ test.describe('Keyboard and screen reader — the Forge flow', () => {
     await expect(page.getByRole('group', { name: 'Review' })).toBeFocused();
   });
 
+  test('Clone directly hands the focus to its run once its discovery answers', async ({ page }) => {
+    await openModule(page, 'forge');
+    await fillForgeInput(page);
+    await page.getByTestId('forge-other-ways-toggle').click();
+    await pressWithKeyboard(page, 'forge-clone-directly-btn');
+    await page.getByTestId('forge-discovery-direct').waitFor({ timeout: 10_000 });
+
+    await answerAll(page, 'forge:discover', 'forge:discover:response', { graph: WIDE_GRAPH });
+    await expect(page.getByTestId('forge-execution-status')).toBeFocused({ timeout: 10_000 });
+  });
+
+  test('Clone directly leaves the focus to the palette opened while it discovers, when its run starts', async ({
+    page,
+  }) => {
+    const bridge = await openModule(page, 'forge');
+    await fillForgeInput(page);
+    await page.getByTestId('forge-other-ways-toggle').click();
+    await pressWithKeyboard(page, 'forge-clone-directly-btn');
+    await page.getByTestId('forge-discovery-direct').waitFor({ timeout: 10_000 });
+    await page.keyboard.press('Control+k');
+    const typed = page.getByTestId('command-palette-input');
+    await expect(typed).toBeFocused({ timeout: 10_000 });
+    await page.keyboard.type('Acc');
+
+    // The run took it here, minutes after the press, and the rest was typed nowhere.
+    await answerAll(page, 'forge:discover', 'forge:discover:response', { graph: WIDE_GRAPH });
+    await bridge.waitForMessage('forge:execute', { timeout: 10_000 });
+    await page.getByTestId('forge-execution-status').waitFor({ state: 'attached' });
+    await page.keyboard.type('ount');
+    await expect(typed).toBeFocused();
+    await expect(typed).toHaveValue('Account');
+  });
+
+  test('Retry of a report refused hands the focus to the line that says it is made, then to why it was refused again', async ({
+    page,
+  }) => {
+    const bridge = await openModule(page, 'forge');
+    await fillForgeInput(page);
+    await page.getByTestId('forge-discover-btn').click();
+    await bridge.waitForMessage('forge:discover', { timeout: 10_000 });
+    await answerAll(page, 'forge:discover', 'forge:discover:response', { graph: WIDE_GRAPH });
+    await page.getByTestId('forge-execute-btn').click();
+    await page.getByTestId('forge-review').waitFor({ timeout: 10_000 });
+    await page.getByTestId('tab-anonymization').click();
+    await page.getByTestId('framework-select').selectOption('gdpr');
+    await bridge.waitForMessage('forge:compliance:request', { timeout: 10_000 });
+    const refused = {
+      message: 'Compliance service not configured',
+      code: 'NOT_INITIALIZED',
+      retryable: false,
+    };
+    await answerAll(page, 'forge:compliance:request', 'forge:compliance:error', refused);
+
+    await pressWithKeyboard(page, 'compliance-retry');
+    await expect(page.getByTestId('compliance-loading')).toBeFocused();
+
+    await answerAll(page, 'forge:compliance:request', 'forge:compliance:error', refused);
+    await expect(page.getByTestId('compliance-error-message')).toBeFocused();
+    // The next Tab goes on from there: the banner's Copy, then Retry.
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('compliance-error-message-copy')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('compliance-retry')).toBeFocused();
+  });
+
   test('Tab onto a node outside the pane brings the node into view', async ({ page }) => {
     const bridge = await openModule(page, 'forge');
     await fillForgeInput(page);

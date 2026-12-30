@@ -5733,7 +5733,8 @@ for (const theme of SCANNED_THEMES) {
       await page
         .getByTestId('scenario-draft-text')
         .fill('An online shop. Write to jane@gmail.com.');
-      await page.getByTestId('btn-scenario-draft-start').click();
+      await pressByKeyboard(page, page.getByTestId('btn-scenario-draft-start'));
+      await expectWorkFocused(page.getByTestId('scenario-draft-busy'));
       await bridge.waitForMessage('ai:scenario-draft', { timeout: 10_000 });
       await answerAll(page, 'ai:scenario-draft', 'ai:scenario-draft:response', {
         success: false,
@@ -5749,6 +5750,7 @@ for (const theme of SCANNED_THEMES) {
         },
       });
       await page.waitForSelector('[data-testid="scenario-draft-partial"]', { timeout: 10_000 });
+      await expectOutcomeFocused(page.getByTestId('scenario-draft-stopped'));
       const results = await checkAccessibility(page);
       expectNoViolations(results);
       expect(
