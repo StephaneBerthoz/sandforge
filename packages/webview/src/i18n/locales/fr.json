@@ -11133,6 +11133,8 @@
         "notInTheSource": "que la source ne contient pas"
       },
       "namedByHeld": "Pas écrit : les seuls enregistrements qui le nomment sont des enregistrements {{child}} retenus, faute de {{why}}.",
+      "forNobody": "Pas écrit : lu pour des enregistrements qui ne peuvent pas être écrits sans lui, et aucun d'eux n'entre : il resterait dans la cible pour rien. Leurs propres lignes disent pourquoi.",
+      "forNobodyOf": "Pas écrit : lu pour les enregistrements {{apiNames}} qui ne peuvent pas être écrits sans lui, et aucun d'eux n'entre : il resterait dans la cible pour rien. Leurs propres lignes disent pourquoi.",
       "sellingModel": "Pas écrit : un prix vendu sous un modèle de vente a besoin de l'option de son produit pour ce modèle, et {{excluded}} est exclu de cette exécution.",
       "platformRefuses": "Pas écrit : la plateforme écrit elle-même ces enregistrements, et refuse ceux qu'une copie envoie ({{noun}}).",
       "platformWritesFrom": "Pas écrit : la plateforme écrit elle-même ces enregistrements, à partir de {{origin}} ({{noun}}).",
@@ -11195,6 +11197,8 @@
       "relation": {
         "outsideTheClone": "Pas écrit : son contact entre sans son compte, qui est hors du clone, et la cible refuse la relation d'un contact sans compte ({{refusal}}). Ajoutez son compte au clone : {{names}}.",
         "accountNotWritten": "Pas écrit : son contact entre sans son compte, que cette exécution a lu sans l'écrire, et la cible refuse la relation d'un contact sans compte ({{refusal}}) : {{names}}.",
+        "contactLeftOut": "Pas écrit : son contact est hors du clone, et le compte de ce contact aussi. La cible refuse la relation d'un contact sans compte ({{refusal}}) : le contact n'est donc pas écrit pour elle. Ajoutez son compte au clone : {{names}}.",
+        "contactLeftOutRead": "Pas écrit : son contact est hors du clone, et le compte de ce contact aussi, que cette exécution a lu sans l'écrire. La cible refuse la relation d'un contact sans compte ({{refusal}}) : le contact n'est donc pas écrit pour elle. Son compte : {{names}}.",
         "beforeItsAccount": "Pas écrit : son contact entre avant son compte, que cette exécution ne lui donne qu'une fois tous les objets écrits, après les relations, et la cible refuse la relation d'un contact sans compte ({{refusal}}). Un clone à partir d'enregistrements donne à chaque contact son compte avant ses relations : supprimez ce que cette exécution a écrit, si elle a eu lieu, puis clonez à partir de leurs enregistrements les comptes des relations et de leurs contacts, {{most}} au plus par exécution : {{names}}.",
         "neverGiven": "Pas écrit : son contact entre sans son compte, et cette exécution ne lui en donne jamais : {{why}}. La cible refuse la relation d'un contact sans compte ({{refusal}}). {{way}} : {{names}}.",
         "heldWithoutOne": "Pas écrit : la cible contenait déjà son contact, sans compte, et refuse la relation d'un contact sans compte ({{refusal}}). Donnez d'abord un compte au contact de la cible : {{names}}.",

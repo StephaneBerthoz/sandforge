@@ -11133,6 +11133,8 @@
         "notInTheSource": "the source does not hold"
       },
       "namedByHeld": "Not written: the only records that name it are {{child}} records held back for want of {{why}}.",
+      "forNobody": "Not written: read for records that cannot be written without it, and none of them goes in: it would stand in the target for nothing. Their own lines say why.",
+      "forNobodyOf": "Not written: read for the {{apiNames}} records that cannot be written without it, and none of them goes in: it would stand in the target for nothing. Their own lines say why.",
       "sellingModel": "Not written: a price sold under a selling model needs its product's option for that model, and {{excluded}} is excluded from this run.",
       "platformRefuses": "Not written: the platform writes these records itself, and refuses one a copy sends ({{noun}}).",
       "platformWritesFrom": "Not written: the platform writes these records itself, from {{origin}} ({{noun}}).",
@@ -11195,6 +11197,8 @@
       "relation": {
         "outsideTheClone": "Not written: its contact goes in without its account, which is outside the clone, and the target refuses the relation of a contact without an account ({{refusal}}). Add its account to the clone: {{names}}.",
         "accountNotWritten": "Not written: its contact goes in without its account, which this run read and did not write, and the target refuses the relation of a contact without an account ({{refusal}}): {{names}}.",
+        "contactLeftOut": "Not written: its contact is outside the clone, and so is that contact's account. The target refuses the relation of a contact without an account ({{refusal}}), so the contact is not written for it. Add its account to the clone: {{names}}.",
+        "contactLeftOutRead": "Not written: its contact is outside the clone, and so is that contact's account, which this run read and did not write. The target refuses the relation of a contact without an account ({{refusal}}), so the contact is not written for it. Its account: {{names}}.",
         "beforeItsAccount": "Not written: its contact goes in before its account, which this run gives it only once every object is written, after the relations, and the target refuses the relation of a contact without an account ({{refusal}}). A clone from records gives each contact its account before its relations: delete what this run wrote, if it ran, then clone from their records the accounts of the relations and of their contacts, {{most}} at most a run: {{names}}.",
         "neverGiven": "Not written: its contact goes in without its account, and this run never gives it one: {{why}}. The target refuses the relation of a contact without an account ({{refusal}}). {{way}}: {{names}}.",
         "heldWithoutOne": "Not written: the target already held its contact, without an account, and refuses the relation of a contact without an account ({{refusal}}). Give the target's contact an account first: {{names}}.",

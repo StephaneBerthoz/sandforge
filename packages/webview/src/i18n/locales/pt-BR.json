@@ -11133,6 +11133,8 @@
         "notInTheSource": "que a origem não tem"
       },
       "namedByHeld": "Não gravado: os únicos registros que o nomeiam são registros {{child}} retidos por falta de {{why}}.",
+      "forNobody": "Não gravado: lido para registros que não podem ser gravados sem ele, e nenhum deles entra: ele ficaria no destino para nada. As próprias linhas deles dizem por quê.",
+      "forNobodyOf": "Não gravado: lido para os registros {{apiNames}} que não podem ser gravados sem ele, e nenhum deles entra: ele ficaria no destino para nada. As próprias linhas deles dizem por quê.",
       "sellingModel": "Não gravado: um preço vendido com um modelo de venda precisa da opção do produto para esse modelo, e {{excluded}} foi deixado de fora desta execução.",
       "platformRefuses": "Não gravado: a própria plataforma grava estes registros, e recusa os que uma cópia envia ({{noun}}).",
       "platformWritesFrom": "Não gravado: a própria plataforma grava estes registros, a partir de {{origin}} ({{noun}}).",
@@ -11195,6 +11197,8 @@
       "relation": {
         "outsideTheClone": "Não gravado: o contato dele entra sem a conta, que está fora do clone, e o destino recusa a relação de um contato sem conta ({{refusal}}). Adicione a conta dele ao clone: {{names}}.",
         "accountNotWritten": "Não gravado: o contato dele entra sem a conta, que esta execução leu e não gravou, e o destino recusa a relação de um contato sem conta ({{refusal}}): {{names}}.",
+        "contactLeftOut": "Não gravado: o contato dele está fora do clone, e a conta desse contato também. O destino recusa a relação de um contato sem conta ({{refusal}}), então o contato não é gravado só para isso. Adicione a conta dele ao clone: {{names}}.",
+        "contactLeftOutRead": "Não gravado: o contato dele está fora do clone, e a conta desse contato também, que esta execução leu e não gravou. O destino recusa a relação de um contato sem conta ({{refusal}}), então o contato não é gravado só para isso. A conta dele: {{names}}.",
         "beforeItsAccount": "Não gravado: o contato dele entra antes da conta, que esta execução só lhe dá quando todos os objetos estão gravados, depois das relações, e o destino recusa a relação de um contato sem conta ({{refusal}}). Um clone a partir de registros dá a cada contato a conta antes das relações: exclua o que esta execução gravou, se ela ocorreu, e depois clone a partir dos registros deles as contas das relações e dos contatos, {{most}} no máximo por execução: {{names}}.",
         "neverGiven": "Não gravado: o contato dele entra sem a conta, e esta execução nunca lhe dá uma: {{why}}. O destino recusa a relação de um contato sem conta ({{refusal}}). {{way}}: {{names}}.",
         "heldWithoutOne": "Não gravado: o destino já tinha o contato dele, sem conta, e recusa a relação de um contato sem conta ({{refusal}}). Dê primeiro uma conta ao contato do destino: {{names}}.",

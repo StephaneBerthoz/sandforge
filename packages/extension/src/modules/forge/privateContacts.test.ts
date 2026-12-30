@@ -4,6 +4,7 @@ import { cpuTimer } from '../../test/cpuTime.js';
 import {
   DIRECT_RELATION_LEFT,
   OF_A_PRIVATE_CONTACT,
+  PRIVATE_CONTACT_REFUSAL,
   PrivateContacts,
   neverGivenReason,
   type RunWrites,
@@ -11,6 +12,7 @@ import {
   everyRecordHeldBack,
   everyRecordOfThePagesHeldBack,
   FOR_NOBODY,
+  contactLeftOutReason,
   heldByTheirWhy,
   heldWithoutAccountReason,
   notWrittenReason,
@@ -1458,6 +1460,21 @@ describe('PrivateContacts, what a simulation knows of the contact of each relati
       {
         key: 'runNotes.forge.relationsCountedAsNew',
         params: { count: 2, why: 'INSUFFICIENT_ACCESS: no' },
+      },
+    ]);
+  });
+});
+
+describe('a relation held back with its contact, as the panel is told it', () => {
+  it.each([
+    ['outside the clone', false, 'contactLeftOut'],
+    ['read and not written', true, 'contactLeftOutRead'],
+  ])('says why, the account of the contact %s', (_, read, key) => {
+    const reason = contactLeftOutReason(new Set([ACCOUNT_OUT]), read);
+    expect(runNoteWords(`Not written: ${reason}`)?.words).toEqual([
+      {
+        key: `runNotes.forge.relation.${key}`,
+        params: { refusal: PRIVATE_CONTACT_REFUSAL, names: ACCOUNT_OUT },
       },
     ]);
   });

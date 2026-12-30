@@ -11133,6 +11133,8 @@
         "notInTheSource": "den die Quelle nicht enthält"
       },
       "namedByHeld": "Nicht geschrieben: Nur Datensätze {{child}} nennen ihn, und die werden zurückgehalten, denn es fehlt {{why}}.",
+      "forNobody": "Nicht geschrieben: gelesen für Datensätze, die ohne ihn nicht geschrieben werden können, und keiner von ihnen wird übernommen: Er stünde ohne Nutzen im Ziel. Ihre eigenen Zeilen sagen, warum.",
+      "forNobodyOf": "Nicht geschrieben: gelesen für die Datensätze {{apiNames}}, die ohne ihn nicht geschrieben werden können, und keiner von ihnen wird übernommen: Er stünde ohne Nutzen im Ziel. Ihre eigenen Zeilen sagen, warum.",
       "sellingModel": "Nicht geschrieben: Ein Preis mit Verkaufsmodell braucht die Option seines Produkts für dieses Modell, und {{excluded}} ist von diesem Lauf ausgeschlossen.",
       "platformRefuses": "Nicht geschrieben: Diese Datensätze schreibt die Plattform selbst und lehnt die einer Kopie ab ({{noun}}).",
       "platformWritesFrom": "Nicht geschrieben: Diese Datensätze schreibt die Plattform selbst, ausgehend von {{origin}} ({{noun}}).",
@@ -11195,6 +11197,8 @@
       "relation": {
         "outsideTheClone": "Nicht geschrieben: Sein Kontakt wird ohne seinen Account übernommen, der außerhalb des Klons liegt, und das Ziel lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}). Nehmen Sie seinen Account in den Klon auf: {{names}}.",
         "accountNotWritten": "Nicht geschrieben: Sein Kontakt wird ohne seinen Account übernommen, den dieser Lauf gelesen, aber nicht geschrieben hat, und das Ziel lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}): {{names}}.",
+        "contactLeftOut": "Nicht geschrieben: Sein Kontakt liegt außerhalb des Klons, und der Account dieses Kontakts ebenfalls. Das Ziel lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}), daher wird der Kontakt nicht eigens dafür geschrieben. Nehmen Sie seinen Account in den Klon auf: {{names}}.",
+        "contactLeftOutRead": "Nicht geschrieben: Sein Kontakt liegt außerhalb des Klons, und der Account dieses Kontakts ebenfalls, den dieser Lauf gelesen, aber nicht geschrieben hat. Das Ziel lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}), daher wird der Kontakt nicht eigens dafür geschrieben. Sein Account: {{names}}.",
         "beforeItsAccount": "Nicht geschrieben: Sein Kontakt wird vor seinem Account übernommen, den dieser Lauf ihm erst gibt, wenn alle Objekte geschrieben sind, nach den Beziehungen, und das Ziel lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}). Ein Klon ab Datensätzen gibt jedem Kontakt seinen Account vor seinen Beziehungen: Löschen Sie, was dieser Lauf geschrieben hat, falls er lief, und klonen Sie dann ab ihren Datensätzen die Accounts der Beziehungen und ihrer Kontakte, höchstens {{most}} pro Lauf: {{names}}.",
         "neverGiven": "Nicht geschrieben: Sein Kontakt wird ohne seinen Account übernommen, und dieser Lauf gibt ihm nie einen: {{why}}. Das Ziel lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}). {{way}}: {{names}}.",
         "heldWithoutOne": "Nicht geschrieben: Das Ziel enthielt seinen Kontakt bereits, ohne Account, und lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}). Geben Sie dem Kontakt des Ziels zuerst einen Account: {{names}}.",

@@ -11133,6 +11133,8 @@
         "notInTheSource": "que el origen no tiene"
       },
       "namedByHeld": "No escrito: los únicos registros que lo nombran son registros {{child}} retenidos por falta de {{why}}.",
+      "forNobody": "No escrito: leído para registros que no pueden escribirse sin él, y ninguno de ellos entra: quedaría en el destino para nada. Sus propias líneas dicen por qué.",
+      "forNobodyOf": "No escrito: leído para los registros {{apiNames}} que no pueden escribirse sin él, y ninguno de ellos entra: quedaría en el destino para nada. Sus propias líneas dicen por qué.",
       "sellingModel": "No escrito: un precio vendido con un modelo de venta necesita la opción de su producto para ese modelo, y {{excluded}} está excluido de esta ejecución.",
       "platformRefuses": "No escrito: la propia plataforma escribe estos registros, y rechaza los que envía una copia ({{noun}}).",
       "platformWritesFrom": "No escrito: la propia plataforma escribe estos registros, a partir de {{origin}} ({{noun}}).",
@@ -11195,6 +11197,8 @@
       "relation": {
         "outsideTheClone": "No escrito: su contacto entra sin su cuenta, que está fuera del clon, y el destino rechaza la relación de un contacto sin cuenta ({{refusal}}). Añada su cuenta al clon: {{names}}.",
         "accountNotWritten": "No escrito: su contacto entra sin su cuenta, que esta ejecución leyó y no escribió, y el destino rechaza la relación de un contacto sin cuenta ({{refusal}}): {{names}}.",
+        "contactLeftOut": "No escrito: su contacto está fuera del clon, y la cuenta de ese contacto también. El destino rechaza la relación de un contacto sin cuenta ({{refusal}}), así que el contacto no se escribe solo para eso. Añada su cuenta al clon: {{names}}.",
+        "contactLeftOutRead": "No escrito: su contacto está fuera del clon, y la cuenta de ese contacto también, que esta ejecución leyó y no escribió. El destino rechaza la relación de un contacto sin cuenta ({{refusal}}), así que el contacto no se escribe solo para eso. Su cuenta: {{names}}.",
         "beforeItsAccount": "No escrito: su contacto entra antes que su cuenta, que esta ejecución solo le da cuando todos los objetos están escritos, después de las relaciones, y el destino rechaza la relación de un contacto sin cuenta ({{refusal}}). Un clon a partir de registros da a cada contacto su cuenta antes que sus relaciones: elimine lo que escribió esta ejecución, si se ejecutó, y clone después a partir de sus registros las cuentas de las relaciones y de sus contactos, {{most}} como máximo por ejecución: {{names}}.",
         "neverGiven": "No escrito: su contacto entra sin su cuenta, y esta ejecución nunca le da una: {{why}}. El destino rechaza la relación de un contacto sin cuenta ({{refusal}}). {{way}}: {{names}}.",
         "heldWithoutOne": "No escrito: el destino ya tenía su contacto, sin cuenta, y rechaza la relación de un contacto sin cuenta ({{refusal}}). Dé primero una cuenta al contacto del destino: {{names}}.",

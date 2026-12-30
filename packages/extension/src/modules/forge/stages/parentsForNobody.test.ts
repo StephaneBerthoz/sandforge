@@ -1,3 +1,4 @@
+import { runNoteWords } from '@sandforge/shared';
 import { describe, expect, it, vi } from 'vitest';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import { ContactsLeftOut } from './contactsLeftOut.js';
@@ -111,6 +112,11 @@ describe('the parents read by id for rows of which none goes in', () => {
         forNobody: true,
       },
     ]);
+    // The page of the results says it in its own language.
+    const said = [...held.values()].map(({ reason }) => runNoteWords(`Not written: ${reason}`));
+    expect(said.map((line) => line?.words)).toEqual([
+      [{ key: 'runNotes.forge.forNobodyOf', params: { apiNames: 'OpportunityContactRole' } }],
+    ]);
   });
 
   it('are those of an object that failed whole, refused, or read before its rows were held back', async () => {
@@ -120,7 +126,12 @@ describe('the parents read by id for rows of which none goes in', () => {
     );
     expect(await alone('Contact')).toEqual([0]);
     // The role left the run as an exclusion held it back: nothing names the contact.
-    expect(await run({}).alone('Contact')).toEqual([0]);
+    const { state, orgs, all, alone: named } = run({});
+    expect(await named('Contact')).toEqual([0]);
+    const [{ reason }] = (await parentsForNobody(state, orgs, 'Contact', all.Contact)).values();
+    expect(runNoteWords(`Not written: ${reason}`)?.words).toEqual([
+      { key: 'runNotes.forge.forNobody', params: {} },
+    ]);
   });
 
   it('leave out one that a row in the target, or another that goes, names', async () => {

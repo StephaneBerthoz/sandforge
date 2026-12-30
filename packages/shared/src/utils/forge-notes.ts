@@ -310,6 +310,16 @@ const HELD_SENTENCES: readonly Wording[] = [
       '{{why:forWhat}}.',
   ),
   wording(
+    'runNotes.forge.forNobody',
+    'Not written: read for records that cannot be written without it, and none of them goes in: ' +
+      'it would stand in the target for nothing. Their own lines say why.',
+  ),
+  wording(
+    'runNotes.forge.forNobodyOf',
+    'Not written: read for the {{apiNames}} records that cannot be written without it, and none ' +
+      'of them goes in: it would stand in the target for nothing. Their own lines say why.',
+  ),
+  wording(
     'runNotes.forge.sellingModel',
     "Not written: a price sold under a selling model needs its product's option for that model, " +
       'and {{excluded}} is excluded from this run.',
@@ -410,6 +420,17 @@ const HELD_SENTENCES: readonly Wording[] = [
     'runNotes.forge.relation.accountNotWritten',
     'Not written: its contact goes in without its account, one this run read and did not write, ' +
       `and ${NO_ACCOUNT}: {{names}}.`,
+  ),
+  wording(
+    'runNotes.forge.relation.contactLeftOut',
+    'Not written: its contact is outside the clone and so is the account of that contact, and ' +
+      `${NO_ACCOUNT}: the contact is not written for it. Add its Account to the clone: {{names}}.`,
+  ),
+  wording(
+    'runNotes.forge.relation.contactLeftOutRead',
+    'Not written: its contact is outside the clone and so is the account of that contact, which ' +
+      `this run read and did not write, and ${NO_ACCOUNT}: the contact is not written for it. ` +
+      '{{names}}.',
   ),
   wording(
     'runNotes.forge.relation.beforeItsAccount',
