@@ -44,6 +44,7 @@ const FIELDS = [
   'MailingPostalCode',
   'Department',
   'CreatedDate',
+  'SystemModstamp',
 ];
 
 function idOf(n: number): string {
@@ -64,6 +65,7 @@ function contactsOf(count: number): SlicedRow[] {
       MailingPostalCode: '75000',
       Department: 'Unmasked',
       CreatedDate: '2020-01-01T00:00:00.000Z',
+      SystemModstamp: '2020-01-01T00:00:00.000Z',
     } as SlicedRow;
   });
 }
