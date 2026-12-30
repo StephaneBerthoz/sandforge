@@ -41,7 +41,11 @@ import { sfChildEnv, withoutPersonalDetails } from '../src/core/connection/sfEnv
 import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
 import { stopProcessTree } from '../src/core/connection/stopProcessTree.js';
 import { loadsElsewhereWords } from '../src/modules/audit/loadsElsewhere.js';
-import { leavesSome, runningApartWords } from '../src/modules/audit/orgInventory.js';
+import {
+  leavesSome,
+  NOTHING_DELETED_IN_PRODUCTION,
+  runningApartWords,
+} from '../src/modules/audit/orgInventory.js';
 import { SF_ALIAS_RE } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT } from './exitCodes.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -609,8 +613,9 @@ export const RUNS_LEFT_TOOL = {
     'Autopilot, Frozen, sandforge users, a checkpoint replay, an environment or a mute that left ' +
     'something there, as sandforge audit --left --json says it, with the call that deletes or ' +
     'gives back what it left (takeBack): run_remove, or checkpoint_replay_remove, preview: true ' +
-    'first, then confirm; or the line a terminal does it by. Reads this machine, and asks sf for ' +
-    "the org's id; reads no record, writes nothing.",
+    'first, then confirm; or the line a terminal does it by; in a production org, where nothing of ' +
+    "SandForge deletes, that it stays there. Reads this machine, asks sf for the org's id, and the " +
+    'org, at most, whether it is a production one; reads no record, writes nothing.',
   args: z.strictObject({
     org: z
       .string()
@@ -750,7 +755,11 @@ export interface RunTakeBack {
   line?: string;
   /** The page of the VS Code panel that takes back a run of the panel. */
   panel?: string;
-  /** Why nothing takes it back now, as the audit says it: `running`, `beforeRefresh`, `nextMute`. */
+  /**
+   * Why nothing takes it back now, as the audit says it: `running`,
+   * `beforeRefresh`, `nextMute`, `production`; `line` beside the last lists
+   * what a call cut short may have left, deleting nothing.
+   */
   none?: string;
 }
 
@@ -872,7 +881,7 @@ function rowWords(row: LeftRow): string {
     ...(row.jobsUnanswered ?? []).map(
       (job) =>
         `Bulk API job ${job.job} of ${job.rows} ${job.objectApiName} row(s), ${minute(job.at)}, ` +
-        'not read back: its removal reads it back by its id first',
+        `not read back${row.takeBack.none === 'production' ? '' : ': its removal reads it back by its id first'}`,
     ),
     ...(row.leftUncounted?.length ? [`left, count unknown: ${row.leftUncounted.join(', ')}`] : []),
   ];
@@ -915,6 +924,27 @@ export function rowTakeBack(
   const base = { runId: row.runId, module: row.module };
   const head = `- ${rowWords(row)}.`;
   const { line, panel, none } = row.takeBack;
+  if (none === 'production') {
+    const cut = row.inFlightCall;
+    return {
+      takeBack: { ...base, ...(line !== undefined ? { line } : {}), none },
+      lines: [
+        head,
+        ...(cut !== undefined
+          ? [
+              `  A call of ${cut.rows} ${cut.objectApiName} row(s), ${minute(cut.at)}, was never ` +
+                'answered: what the org took of it is in no file.',
+            ]
+          : []),
+        ...(line !== undefined
+          ? [
+              `  In a terminal, this lists what the run's user created then, deleting nothing: ${line}`,
+            ]
+          : []),
+        `  ${NOTHING_DELETED_IN_PRODUCTION}.`,
+      ],
+    };
+  }
   if (none !== undefined) {
     return {
       takeBack: { ...base, none },
@@ -1011,6 +1041,8 @@ export function rowTakeBack(
   if (
     removal === undefined ||
     removal.switches.includes('--sweep-list') ||
+    // Filed under a username, taken back under it alone, which no answer says.
+    removal.target === '<username>' ||
     !RUN_ARGUMENT.test(removal.run) ||
     removal.run.length > 4096 ||
     // A store goes with a Sync run alone, one line, as `run_remove` takes it.

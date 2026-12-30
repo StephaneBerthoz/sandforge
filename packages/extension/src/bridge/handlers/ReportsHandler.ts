@@ -29,6 +29,7 @@ import { LineageStore } from '../../modules/audit/lineage.js';
 import { machineTrail, type MachineTrail } from '../../modules/audit/machineTrail.js';
 import { auditOrgKeysOf, orgFacetsOf, sameAuditOrg } from '../../modules/audit/auditOrgKeys.js';
 import {
+  inProductionOrg,
   publicInventoryOf,
   readOrgInventory,
   type HeldInventory,
@@ -281,10 +282,9 @@ export class ReportsHandler implements DomainHandler {
         (name): name is string => name !== undefined && name !== '',
       ),
       lineAlias: aliasWordOf(org),
-      production: !isDevelopmentOrg(org),
     };
     const journalRoot = this.options.journalRoot ?? journalRootOf();
-    return readOrgInventory(inventoryOrg, {
+    const held = await readOrgInventory(inventoryOrg, {
       journalRoot,
       ...(this.panelStorage !== undefined ? { panelStorage: this.panelStorage } : {}),
       panelForgeHistory: this.deps.configStore.get<ForgeExecutionResult[]>(FORGE_HISTORY_KEY) ?? [],
@@ -299,6 +299,9 @@ export class ReportsHandler implements DomainHandler {
         window: this.deps.configStore,
       }),
     });
+    // By what the registry holds the org for, as every removal of the panel is
+    // judged: a kind it does not know is a production org's.
+    return isDevelopmentOrg(org) ? held : inProductionOrg(held, { heldFor: true });
   }
 
   /** The sas the Frozen configuration saved in the window names, when it names one. */

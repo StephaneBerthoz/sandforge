@@ -5,6 +5,7 @@ import {
   ALIAS_PLACEHOLDER,
   aliasWordOf,
   backAfterRemoval,
+  isDevelopmentOrg,
   orgDisplayName,
   sweepTakenObjects,
 } from '@sandforge/shared';
@@ -311,16 +312,15 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
   const cleanupLine = info.data?.cleanupLine;
   if (info.data && !kept && dropped && cleanupLine) {
     const left = dropped.left.reduce((sum, { count }) => sum + count, 0);
+    const droppedFrom = orgs.find((o) => o.id === dropped.targetOrgId);
+    const droppedOrg = orgDisplayName(droppedFrom, dropped.targetOrgId);
     return (
       <div className="flex flex-col gap-1" data-testid="seed-removal-dropped">
         <p className="text-[11px] text-text-secondary">
           {t('seed.removal.dropped', {
             count: left,
             formatted: formatNumber(left),
-            org: orgDisplayName(
-              orgs.find((o) => o.id === dropped.targetOrgId),
-              dropped.targetOrgId,
-            ),
+            org: droppedOrg,
             date:
               formatStoredDate(dropped.droppedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'),
             objects: listWords(
@@ -335,7 +335,12 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
         >
           {cleanupLine}
         </code>
-        <p className="text-[11px] text-text-secondary">{t('seed.removal.droppedWays')}</p>
+        {/* Every way that deletes them is refused in a production org. */}
+        <p className="text-[11px] text-text-secondary">
+          {droppedFrom && !isDevelopmentOrg(droppedFrom)
+            ? t('seed.removal.droppedInProduction', { org: droppedOrg })
+            : t('seed.removal.droppedWays')}
+        </p>
       </div>
     );
   }

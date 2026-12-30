@@ -15,8 +15,10 @@
  * the seeds and syncs, the journals of the clones, the Frozen loads, the
  * runs of `sandforge users`, the environments, the mutes —, joined by org
  * (`orgInventory.ts`), with the line that takes each run back. It asks sf
- * for the org's Organization Id, which those stores are filed under; only
- * `--recount` reads records, by their Ids, within `--max-requests`.
+ * for the org's Organization Id, which those stores are filed under, and the
+ * org whether it is a production one, where no removal goes, when a run left
+ * something there; only `--recount` reads records, by their Ids, within
+ * `--max-requests`.
  * `--release-mute` is the one that writes to the org: once asked, it deletes
  * the permission set assignments the mutes of this machine's runs that
  * ended left there, as the user the session signs in as.
@@ -33,6 +35,7 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import type { Connection } from 'jsforce';
 import type {
   AuditLogEntry,
   InventoryRow,
@@ -51,6 +54,8 @@ import { maxRequestsOf } from './dataopsVerify.js';
 import { commandRequests, countedCommandReadingOnce } from './commandRequests.js';
 import { boundTooLowToRead } from './readBound.js';
 import type { Tool } from './sandforge.js';
+import type { SfOrg } from './sfSession.js';
+import { isProductionTarget, typeTarget } from '../src/core/precheck/orgKindLive.js';
 import {
   auditTrailFileOf,
   auditTrailFolderOf,
@@ -60,7 +65,10 @@ import { pageOf } from '../src/modules/audit/auditTrail.js';
 import { orgReactionAuditWords } from '../src/modules/audit/orgReaction.js';
 import { loadsElsewhereWords } from '../src/modules/audit/loadsElsewhere.js';
 import {
+  inProductionOrg,
   leavesSome,
+  linesRefusedInProduction,
+  NOTHING_DELETED_IN_PRODUCTION,
   publicInventoryOf,
   readOrgInventory,
   runningApartWords,
@@ -73,6 +81,7 @@ import {
   recountRequestsOf,
 } from '../src/modules/audit/inventoryRecount.js';
 import { inventoryMarkdownOf } from '../src/modules/audit/inventoryMarkdown.js';
+import { isScratchHost, myDomainHostOf, sandboxMyDomainOf } from '../src/modules/audit/orgHost.js';
 import { readLocalCopies } from '../src/modules/dataops/localCopies.js';
 import type { OrgSession } from '../src/modules/dataops/RecordRemoval.js';
 import {
@@ -182,16 +191,20 @@ under the alias alone, which it says, and nothing found so ends on 3, never 0:
 --org with that Id, 15 or 18 characters, looks for them all. A Frozen load this
 machine recorded in a sas that is not read is said so, and ends on 3 too when
 nothing else is left: --sas-dir with its folder reads it. The line of an
-Autopilot copy is the removal of a sync, which reads its file. One made before
-1.96.0, or whose file is gone, kept no Id of what it created: it is listed
-apart, with the dry run of a cleanup of its day. It is this machine's word: the
-runs of the VS Code panel, of another machine, of a CI job or a teammate are
-not here, and a record deleted by hand since, or a clone whose records were
-deleted from its summary before 1.89.0 or once its journal was gone from this
-machine, still reads as left. Only --recount reads records, at most
---max-requests requests, the newest runs first; what it does not reach is said
-not recounted. Without --release-mute it writes nothing to the org, and nothing
-on this machine but --out.
+Autopilot copy is the removal of a sync, which reads its file. A production org
+refuses every removal: what a run left there is named with no line but a listing
+that deletes nothing, and is deleted in the org itself (takeBack.none is
+production with --json). The org is asked what it is, two requests at most, only
+when a run left something there with a line and its address names no sandbox and
+no scratch org. An Autopilot copy made before 1.96.0, or whose file is gone, kept
+no Id of what it created: it is listed apart, with the dry run of a cleanup of
+its day. It is this machine's word: the runs of the VS Code panel, of another
+machine, of a CI job or a teammate are not here, and a record deleted by hand
+since, or a clone whose records were deleted from its summary before 1.89.0 or
+once its journal was gone from this machine, still reads as left. Only --recount
+reads records, at most --max-requests requests, the newest runs first; what it
+does not reach is said not recounted. Without --release-mute it writes nothing
+to the org, and nothing on this machine but --out.
 
 --release-mute takes back what the mutes of this machine's runs that ended
 left assigned: a lease past its end, whose process is gone, or that never
@@ -418,6 +431,11 @@ export function runLine(entry: AuditLogEntry): string {
 export interface LeftDeps {
   /** The Organization Id sf gives the alias or username: `sf org display`. */
   organizationIdOf: (org: string) => Promise<string | undefined>;
+  /**
+   * Whether the org is a production one, where every removal is refused: asked
+   * only when a run left something there with the line of one.
+   */
+  productionOf?: (org: string) => Promise<boolean>;
   /** A session on the org, for a recount. */
   sessionOf: (org: string) => Promise<Pick<OrgSession, 'query'>>;
   /** The Frozen sas folders read: `~/.sandforge-sas`. */
@@ -432,27 +450,45 @@ export interface LeftDeps {
   checks?: RunWriterChecks;
 }
 
-/** sf, and this user's folders. */
-const LEFT_DEPS: LeftDeps = {
-  organizationIdOf: async (org) => {
-    const { loadOrg } = await import('./sfSession.js');
-    return (await loadOrg(org)).orgId;
-  },
-  sessionOf: async (org) => {
-    const { loadOrg, makeConn } = await import('./sfSession.js');
-    const { orgSession } = await import('../src/modules/dataops/RecordRemoval.js');
-    const conn = makeConn(await loadOrg(org));
+/**
+ * sf, and this user's folders. sf is asked for the session of the org once,
+ * whatever reads it after: each time took it seconds.
+ */
+function sfDeps(): LeftDeps {
+  const loaded = new Map<string, SfOrg>();
+  const sessionFor = async (org: string): Promise<SfOrg> => {
+    const held = loaded.get(org) ?? (await (await import('./sfSession.js')).loadOrg(org));
+    loaded.set(org, held);
+    return held;
+  };
+  const connect = async (session: SfOrg): Promise<Connection> => {
+    const conn = (await import('./sfSession.js')).makeConn(session);
     commandRequests().count(conn);
-    return orgSession(conn, 'inventory recount');
-  },
-  sasDirs: () => [join(homedir(), '.sandforge-sas')],
-  muteLeasesDir: () => defaultMuteLeasesDir(),
-  muteOrgOf: async (org) => {
-    const { loadOrg, makeConn } = await import('./sfSession.js');
-    const session = await loadOrg(org);
-    return { org: leaseOrgOf(makeConn(session)), username: session.username };
-  },
-};
+    return conn;
+  };
+  return {
+    organizationIdOf: async (org) => (await sessionFor(org)).orgId,
+    productionOf: async (org) => {
+      const session = await sessionFor(org);
+      const host = myDomainHostOf(session.instanceUrl);
+      if (session.scratch || isScratchHost(host) || sandboxMyDomainOf(host) !== undefined) {
+        return false;
+      }
+      return isProductionTarget(await typeTarget(await connect(session)));
+    },
+    sessionOf: async (org) => {
+      const { orgSession } = await import('../src/modules/dataops/RecordRemoval.js');
+      return orgSession(await connect(await sessionFor(org)), 'inventory recount');
+    },
+    sasDirs: () => [join(homedir(), '.sandforge-sas')],
+    muteLeasesDir: () => defaultMuteLeasesDir(),
+    muteOrgOf: async (org) => {
+      const { makeConn } = await import('./sfSession.js');
+      const session = await sessionFor(org);
+      return { org: leaseOrgOf(makeConn(session)), username: session.username };
+    },
+  };
+}
 
 /** A placeholder of a line, `<alias>`, typed as it is. */
 const PLACEHOLDER = /^<[^<>\s]+>$/;
@@ -469,6 +505,10 @@ const TAKE_BACK_WORDS: Readonly<Record<string, string>> = {
   users: 'undo',
   audit: 'take back',
 };
+
+/** What `--left` says of a run cut short in a production org, where no removal looks for its records. */
+const LOOKED_FOR_BY_HAND =
+  "look for it among what the run's user created from then, and delete it in the org itself";
 
 /** What a row's state says, in words. */
 const STATE_WORDS: Readonly<Record<InventoryRow['state'], string>> = {
@@ -504,6 +544,8 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
     `${indent}${row.module.padEnd(7)} ${(row.surface ?? '-').padEnd(8)} ${row.runId}  ${minute(row.startedAt)}${row.endedAt ? ` → ${minute(row.endedAt)}` : ''}  ${STATE_WORDS[row.state]}`,
   ];
   const pad = `${indent}        `;
+  /** Nothing of SandForge deletes there: no removal is named, nor what one would do. */
+  const inProduction = row.takeBack.none === 'production';
   if (row.objects.length > 0) lines.push(`${pad}left: ${leftWords(row)}`);
   if (row.leftUncounted?.length) {
     lines.push(
@@ -543,9 +585,11 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       ? `a call of ${call.rows} ${call.objectApiName} row(s) broke once it was out`
       : `stopped during a call of ${call.rows} ${call.objectApiName} row(s)`;
     lines.push(
-      `${pad}${what}, ${minute(call.at)}: what the org took of it is in no file; --sweep-list of ` +
-        "its removal shows what the run's user created then, and --sweep deletes what it ties to " +
-        'the run',
+      `${pad}${what}, ${minute(call.at)}: what the org took of it is in no file; ` +
+        (inProduction
+          ? LOOKED_FOR_BY_HAND
+          : "--sweep-list of its removal shows what the run's user created then, and --sweep " +
+            'deletes what it ties to the run'),
     );
   }
   for (const job of row.jobsUnanswered ?? []) {
@@ -553,8 +597,10 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
     // word alone, by a seed's or a sync's removal: no sweep sees all a job may write.
     lines.push(
       `${pad}Bulk API job ${job.job} of ${job.rows} ${job.objectApiName} row(s), ` +
-        `${minute(job.at)}, not read back: what it wrote is in no file; its removal reads it ` +
-        'back by its id first, and deletes what it created' +
+        `${minute(job.at)}, not read back: what it wrote is in no file; ` +
+        (inProduction
+          ? LOOKED_FOR_BY_HAND
+          : 'its removal reads it back by its id first, and deletes what it created') +
         (row.module === 'seed' || row.module === 'sync'
           ? `; one the org can no longer be asked about is settled by ${ACCEPT_UNREAD_JOB} ` +
             `${job.job} of the removal alone, once you are sure nothing of it is left: its ` +
@@ -579,7 +625,13 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
   }
   for (const run of row.runs ?? []) lines.push(...rowLines(run, org, `${pad}↳ `));
   const take = row.takeBack;
-  if (take.command) {
+  if (inProduction) {
+    if (take.command)
+      lines.push(
+        `${pad}list what the run's user created then, deleting nothing: ${takeBackLine(take.command)}`,
+      );
+    lines.push(`${pad}${NOTHING_DELETED_IN_PRODUCTION}`);
+  } else if (take.command) {
     lines.push(
       // An Autopilot run only creates: its line is a Sync's, and gives nothing back.
       `${pad}${row.module === 'autopilot' ? 'delete' : (TAKE_BACK_WORDS[take.command.tool] ?? 'delete')}: ` +
@@ -714,7 +766,10 @@ function jsonRow(row: InventoryRow): Record<string, unknown> {
     ...(settle ? { settle: { line: takeBackLine(settle) } } : {}),
     ...(runs ? { runs: runs.map(jsonRow) } : {}),
     takeBack: takeBack.command
-      ? { line: takeBackLine(takeBack.command) }
+      ? {
+          line: takeBackLine(takeBack.command),
+          ...(takeBack.none ? { none: takeBack.none } : {}),
+        }
       : takeBack.page
         ? { panel: takeBack.page }
         : takeBack.none
@@ -762,7 +817,7 @@ export function leftExitCode(inventory: OrgInventory): number {
 }
 
 /** `--left`: see {@link HELP}. */
-export function leftMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS): Promise<void> {
+export function leftMain(args: CliArgs, deps: LeftDeps = sfDeps()): Promise<void> {
   return countedCommandReadingOnce(() => leftListed(args, deps));
 }
 
@@ -810,6 +865,16 @@ async function leftListed(args: CliArgs, deps: LeftDeps): Promise<void> {
   });
   if (args.module !== undefined)
     held = { ...held, rows: held.rows.filter((row) => row.module === args.module) };
+  // An org that does not say what it is keeps its lines: the removal asks it
+  // again, and says why it is refused.
+  if (
+    named !== undefined &&
+    organizationId !== undefined &&
+    linesRefusedInProduction(held) &&
+    (await deps.productionOf?.(named).catch(() => false))
+  ) {
+    held = inProductionOrg(held);
+  }
   if (args.recount) {
     const maxRequests = args.maxRequests ?? RECOUNT_DEFAULT_REQUESTS;
     const session = await deps.sessionOf(named ?? given);
@@ -883,7 +948,7 @@ function releasedLines(released: EndedMuteReleased, org: string): string[] {
  * is not seen, and that is said before the question. The release is added to
  * this machine's audit trail as a write: counts alone.
  */
-export async function releaseMuteMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS): Promise<void> {
+export async function releaseMuteMain(args: CliArgs, deps: LeftDeps = sfDeps()): Promise<void> {
   const given = args.org as string;
   // A username is never printed: the lines name the org <alias>.
   const alias = given.includes('@') ? '<alias>' : given;
@@ -950,7 +1015,7 @@ export async function releaseMuteMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS)
 
   let reached: { org: MuteOrg; username: string };
   try {
-    reached = await (deps.muteOrgOf ?? (LEFT_DEPS.muteOrgOf as NonNullable<LeftDeps['muteOrgOf']>))(
+    reached = await (deps.muteOrgOf ?? (sfDeps().muteOrgOf as NonNullable<LeftDeps['muteOrgOf']>))(
       given,
     );
   } catch (err: unknown) {

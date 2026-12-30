@@ -24,7 +24,9 @@ import { SasPathGuard, findRepoRoot } from '../frozendataset/SasPathGuard.js';
 import { SasReferenceIdMappingStore } from '../frozendataset/SasReferenceIdMappingStore.js';
 import { indexLoad, sasMarkOf } from '../frozendataset/otherSasLoads.js';
 import {
+  inProductionOrg,
   leavesSome,
+  linesRefusedInProduction,
   publicInventoryOf,
   readOrgInventory,
   type HeldInventory,
@@ -2113,52 +2115,6 @@ describe('readOrgInventory: the Autopilot copies', () => {
     expect(notTracked).toEqual([]);
   });
 
-  it('gives none in a production org, where its command refuses to delete, but the listing, which deletes nothing', async () => {
-    runFile(storage, 'autopilot-runs', 'panel-1', target, accounts);
-    const cut = runFile(storage, 'autopilot-runs', 'panel-2', target, [], {
-      ended: false,
-      lines: [{ sending: { object: 'Account', rows: 3, at: '2026-12-01T10:03:00.000Z' } }],
-    });
-
-    const { rows } = await read({ panelStorage: storage }, { ...org(), production: true });
-
-    expect(new Map(rows.map((row) => [row.runId, row.takeBack]))).toEqual(
-      new Map([
-        ['panel-1', { none: 'production' }],
-        [
-          'panel-2',
-          {
-            command: { tool: 'sync', words: ['--remove', cut, '--target', 'TGT', '--sweep-list'] },
-          },
-        ],
-      ]),
-    );
-  });
-
-  it('keeps the line of what a command line wrote in an org the panel takes for a production one: the command typed that org as it ran, and does so again', async () => {
-    const files = [
-      ['seed', runFile(journal, 'seed-runs', 'sandforge-seed-1', target, accounts)],
-      ['sync', runFile(journal, 'sync-runs', 'sandforge-sync-1', target, accounts)],
-      ['autopilot', runFile(journal, 'autopilot-runs', 'sandforge-autopilot-1', target, accounts)],
-    ] as const;
-
-    const { rows } = await read({}, { ...org(), production: true });
-
-    expect(new Map(rows.map((row) => [row.module, row.takeBack]))).toEqual(
-      new Map(
-        files.map(([module, file]) => [
-          module,
-          {
-            command: {
-              tool: module === 'seed' ? 'seed' : 'sync',
-              words: ['--remove', file, '--target', 'TGT', '--preview'],
-            },
-          },
-        ]),
-      ),
-    );
-  });
-
   it('offers one stopped during its first call the listing of what its user created then', async () => {
     const file = runFile(journal, 'autopilot-runs', 'sandforge-autopilot-1', target, [], {
       ended: false,
@@ -2435,6 +2391,125 @@ describe('readOrgInventory: reads, and writes nothing', () => {
 
     expect(inventory.rows.length).toBeGreaterThanOrEqual(6);
     expect(snapshot()).toEqual(before);
+  });
+});
+
+describe('inProductionOrg', () => {
+  const target = { targetOrgId: ORG, targetOrganizationId: ORG };
+  const sending = { sending: { object: 'Task', rows: 20, at: '2026-12-01T10:02:00.000Z' } };
+  const takeBacks = (held: HeldInventory): Record<string, unknown> =>
+    Object.fromEntries(held.rows.map((row) => [row.runId, row.takeBack]));
+
+  it('gives no line of a removal a production org refuses, and keeps the page of a run of the panel', async () => {
+    runFile(storage, 'autopilot-runs', 'panel-copy', target, [['Account', [fakeId('001', 1)]]]);
+    runFile(storage, 'sync-runs', 'panel-sync', target, [['Contact', [fakeId('003', 1)]]]);
+    const held = await read({ panelStorage: storage });
+    expect(linesRefusedInProduction(held)).toBe(true);
+
+    const there = inProductionOrg(held);
+
+    expect(takeBacks(there)).toEqual({
+      'panel-copy': { none: 'production' },
+      'panel-sync': { page: 'sync', none: 'production' },
+    });
+    // What was left is counted all the same.
+    expect(there.rows.map((row) => row.objects)).toEqual(held.rows.map((row) => row.objects));
+    expect(linesRefusedInProduction(there)).toBe(false);
+  });
+
+  it('keeps the listing of what the user of a run cut short created then, which deletes nothing', async () => {
+    const cut = runFile(storage, 'autopilot-runs', 'cut', target, [], {
+      ended: false,
+      lines: [sending],
+    });
+    const both = runFile(
+      storage,
+      'autopilot-runs',
+      'both',
+      target,
+      [['Account', [fakeId('001', 1)]]],
+      { ended: false, lines: [sending] },
+    );
+
+    const there = inProductionOrg(await read({ panelStorage: storage }));
+
+    const listing = (file: string): object => ({
+      command: { tool: 'sync', words: ['--remove', file, '--target', 'TGT', '--sweep-list'] },
+      none: 'production',
+    });
+    expect(takeBacks(there)).toEqual({ cut: listing(cut), both: listing(both) });
+  });
+
+  it('leaves a run of the panel that only wrote values over to its page, which gives them back there', async () => {
+    const held = await read();
+    const row = {
+      kind: 'sync' as const,
+      module: 'sync',
+      runId: 'over',
+      state: 'ended' as const,
+      objects: [],
+      restoreLeft: 2,
+      takeBack: { page: 'sync' as const },
+      ids: new Map(),
+    };
+
+    expect(inProductionOrg({ ...held, rows: [row] }).rows).toEqual([row]);
+  });
+
+  it('keeps the line of what a command line wrote in an org the panel takes for a production one: the command typed that org as it ran, and does so again', async () => {
+    const accounts: Array<[string, string[]]> = [['Account', [fakeId('001', 1)]]];
+    const files = [
+      ['seed', runFile(journal, 'seed-runs', 'sandforge-seed-1', target, accounts)],
+      ['sync', runFile(journal, 'sync-runs', 'sandforge-sync-1', target, accounts)],
+      ['autopilot', runFile(journal, 'autopilot-runs', 'sandforge-autopilot-1', target, accounts)],
+    ] as const;
+
+    const { rows } = inProductionOrg(await read(), { heldFor: true });
+
+    expect(new Map(rows.map((row) => [row.module, row.takeBack]))).toEqual(
+      new Map(
+        files.map(([module, file]) => [
+          module,
+          {
+            command: {
+              tool: module === 'seed' ? 'seed' : 'sync',
+              words: ['--remove', file, '--target', 'TGT', '--preview'],
+            },
+          },
+        ]),
+      ),
+    );
+  });
+
+  it('leaves a run at work, and one of before a refresh, as they are', async () => {
+    runFile(journal, 'seed-runs', 'before', { targetOrgId: FORMER, targetOrganizationId: FORMER }, [
+      ['Account', [fakeId('001', 1)]],
+    ]);
+    const held = await read({}, org({ formerOrganizationIds: [FORMER] }));
+
+    expect(linesRefusedInProduction(held)).toBe(false);
+    expect(takeBacks(inProductionOrg(held))).toEqual({ before: { none: 'beforeRefresh' } });
+  });
+});
+
+describe('readOrgInventory: a run filed under the name it was given', () => {
+  it('gives as the target the name the run was given, which its removal takes alone, and never prints a username', async () => {
+    // A file of before files named the Organization Id is refused under any
+    // other name: the line of a run given a username, or of an org renamed
+    // since, was one no removal takes.
+    const accounts: Array<[string, string[]]> = [['Account', [fakeId('001', 1)]]];
+    runFile(journal, 'seed-runs', 'alias', { targetOrgId: 'TGT' }, accounts);
+    runFile(journal, 'seed-runs', 'user', { targetOrgId: 'admin@example.com.test' }, accounts);
+
+    const { rows } = await read({}, org({ names: ['TGT', 'admin@example.com.test'] }));
+
+    const targets = Object.fromEntries(
+      rows.map((row) => {
+        const words = row.takeBack.command?.words ?? [];
+        return [row.runId, words[words.indexOf('--target') + 1]];
+      }),
+    );
+    expect(targets).toEqual({ alias: 'TGT', user: '<username>' });
   });
 });
 

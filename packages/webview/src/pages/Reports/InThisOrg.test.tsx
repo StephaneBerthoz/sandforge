@@ -95,6 +95,66 @@ describe('InThisOrg', () => {
     expect(within(cli as HTMLElement).queryByTestId('in-this-org-row-seed-open')).toBeNull();
   });
 
+  it('says that nothing of SandForge deletes in a production org, with no line, and keeps the page of a run of the panel', () => {
+    const copy: InventoryRow = {
+      ...panelSeed,
+      kind: 'autopilot',
+      module: 'autopilot',
+      runId: 'copy',
+      takeBack: { none: 'production' },
+    };
+    const seed: InventoryRow = { ...panelSeed, takeBack: { page: 'seed', none: 'production' } };
+    render(<InThisOrg {...props({ inventory: inventory({ rows: [copy, seed] }) })} />);
+
+    const said =
+      'SandForge deletes nothing in a production org: what it left stays there until you delete ' +
+      'it in the org itself.';
+    const autopilot = screen.getByTestId('in-this-org-row-autopilot');
+    expect(within(autopilot).getByTestId('in-this-org-row-autopilot-none').textContent).toBe(said);
+    expect(autopilot.textContent).not.toContain('npx sandforge');
+    expect(screen.getByTestId('in-this-org-row-seed-none').textContent).toBe(said);
+    expect(screen.queryByTestId('in-this-org-row-seed-open')).not.toBeNull();
+  });
+
+  it('gives of a run cut short in a production org the line that lists what its user created then, and no word of a sweep that deletes', () => {
+    const cut: InventoryRow = {
+      ...panelSeed,
+      kind: 'autopilot',
+      module: 'autopilot',
+      runId: 'cut',
+      state: 'unfinished',
+      objects: [],
+      inFlightCall: { objectApiName: 'Task', rows: 20, at: '2026-12-01T10:02:00.000Z' },
+      jobsUnanswered: [
+        { job: '750A', objectApiName: 'Case', rows: 300, at: '2026-12-01T10:03:00.000Z' },
+      ],
+      takeBack: {
+        command: {
+          tool: 'sync',
+          words: ['--remove', RUN_FILE, '--target', 'TGT', '--sweep-list'],
+        },
+        none: 'production',
+      },
+    };
+    render(<InThisOrg {...props({ inventory: inventory({ rows: [cut] }) })} />);
+
+    const row = screen.getByTestId('in-this-org-row-autopilot');
+    const byHand =
+      "Look for its records among those the run's user created from then, and delete them in the " +
+      'org itself.';
+    expect(within(row).getByTestId('in-this-org-row-autopilot-in-flight').textContent).toContain(
+      byHand,
+    );
+    expect(within(row).getByTestId('in-this-org-row-autopilot-job').textContent).toContain(byHand);
+    const line = within(row).getByTestId('in-this-org-row-autopilot-line');
+    expect(line.textContent).toContain('this line deletes nothing');
+    expect(line.textContent).toContain(
+      `npx sandforge sync --remove ${RUN_FILE} --target TGT --sweep-list`,
+    );
+    expect(row.textContent).not.toMatch(/--sweep deletes|deletes what it created/);
+    expect(within(row).queryByTestId('in-this-org-row-autopilot-none')).not.toBeNull();
+  });
+
   it('says under a line that ends with --preview that it only previews, and that the same line without it runs the removal', () => {
     const cliSync: InventoryRow = {
       ...cliSeed,
@@ -308,7 +368,7 @@ describe('InThisOrg', () => {
     );
 
     expect(screen.getByTestId('in-this-org-row-autopilot-none').textContent).toBe(
-      "SandForge does not delete an Autopilot run's records in a production org: delete them in the org itself.",
+      'SandForge deletes nothing in a production org: what it left stays there until you delete it in the org itself.',
     );
     expect(screen.queryByTestId('in-this-org-row-autopilot-line')).toBeNull();
   });

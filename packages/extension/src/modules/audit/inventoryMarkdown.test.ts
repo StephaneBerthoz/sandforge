@@ -108,7 +108,7 @@ describe('inventoryMarkdownOf', () => {
       'PROD',
     );
 
-    expect(text).toContain('| in the org itself |');
+    expect(text).toContain('| hand, in the org itself: a production org |');
   });
 
   it('keeps a pipe or a final backslash of a run inside its cell', () => {
@@ -147,6 +147,21 @@ describe('inventoryMarkdownOf', () => {
     expect(text).toContain(
       '| 2 relation(s) of contacts it did not make, still holding what it filled |',
     );
+  });
+
+  it('says of what a run left in a production org that it is deleted there by hand, no command named', () => {
+    const text = inventoryMarkdownOf(
+      inventory({
+        rows: [{ ...seed, takeBack: { page: 'seed', none: 'production' } }],
+        recount: undefined,
+      }),
+      'TGT',
+    );
+
+    // Under the column Deleted or given back by.
+    expect(text).toContain('| hand, in the org itself: a production org |');
+    expect(text).not.toContain('sandforge seed --remove');
+    expect(text).not.toContain('Seed page');
   });
 
   it('says nothing is left when nothing is', () => {

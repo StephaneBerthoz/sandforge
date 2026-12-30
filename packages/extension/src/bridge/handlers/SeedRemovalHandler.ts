@@ -543,7 +543,13 @@ export class SeedRemovalHandler implements DomainHandler {
         `for newer seeds. To delete its records, ${otherWays}`
       );
     }
-    return `${droppedRunWords(dropped, this.cleanupLineOf(dropped))} Or ${otherWays}`;
+    const listed = droppedRunWords(dropped, this.cleanupLineOf(dropped));
+    // Every way that deletes them is refused in a production org.
+    return this.deps.orgManager.getOrg(dropped.targetOrgId) &&
+      this.tierOf(dropped.targetOrgId) === 'production'
+      ? `${listed} In a production org, that is refused, as are a rewind and an emptying: delete ` +
+          'those records in the org itself.'
+      : `${listed} Or ${otherWays}`;
   }
 
   private async handleInfo(msg: InboundRequest): Promise<void> {

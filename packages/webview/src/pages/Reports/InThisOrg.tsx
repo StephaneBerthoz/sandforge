@@ -176,28 +176,30 @@ const RunRow: React.FC<{
                   a run's call were false of it. A replay is such a load, whose
                   own removal takes either. A clone's removal looks for the
                   rows of its call in the org itself. */}
-              {row.module === 'forge'
-                ? t('reports.inThisOrg.forgeCall')
-                : row.settle
-                  ? t(
-                      row.inFlightCall.loadedAt !== undefined
-                        ? 'reports.inThisOrg.replayCallSweepLine'
-                        : 'reports.inThisOrg.replayCallLine',
-                      { line: lineOf(row.settle) },
-                    )
-                  : row.module === 'frozen' && row.objects.length === 0
-                    ? row.inFlightCall.loadedAt !== undefined
-                      ? t('reports.inThisOrg.datedCallLine', {
-                          loadedAt: row.inFlightCall.loadedAt,
-                        })
-                      : t('reports.inThisOrg.undatedCallLine', {
-                          call: `${row.inFlightCall.objectApiName}@${row.inFlightCall.at}`,
-                        })
-                    : take.page
-                      ? row.module === 'sync'
-                        ? t('reports.inThisOrg.inFlightCallPageSync')
-                        : t('reports.inThisOrg.inFlightCallPage')
-                      : t('reports.inThisOrg.inFlightCallLine')}
+              {take.none === 'production'
+                ? t('reports.inThisOrg.productionCall')
+                : row.module === 'forge'
+                  ? t('reports.inThisOrg.forgeCall')
+                  : row.settle
+                    ? t(
+                        row.inFlightCall.loadedAt !== undefined
+                          ? 'reports.inThisOrg.replayCallSweepLine'
+                          : 'reports.inThisOrg.replayCallLine',
+                        { line: lineOf(row.settle) },
+                      )
+                    : row.module === 'frozen' && row.objects.length === 0
+                      ? row.inFlightCall.loadedAt !== undefined
+                        ? t('reports.inThisOrg.datedCallLine', {
+                            loadedAt: row.inFlightCall.loadedAt,
+                          })
+                        : t('reports.inThisOrg.undatedCallLine', {
+                            call: `${row.inFlightCall.objectApiName}@${row.inFlightCall.at}`,
+                          })
+                      : take.page
+                        ? row.module === 'sync'
+                          ? t('reports.inThisOrg.inFlightCallPageSync')
+                          : t('reports.inThisOrg.inFlightCallPage')
+                        : t('reports.inThisOrg.inFlightCallLine')}
             </span>
           )}
         </p>
@@ -218,11 +220,13 @@ const RunRow: React.FC<{
           </span>
           {!withEnv && (
             <span>
-              {row.module === 'forge'
-                ? t('reports.inThisOrg.forgeCall')
-                : take.page && row.module !== 'frozen'
-                  ? t('reports.inThisOrg.jobPage')
-                  : t('reports.inThisOrg.jobLine')}
+              {take.none === 'production'
+                ? t('reports.inThisOrg.productionCall')
+                : row.module === 'forge'
+                  ? t('reports.inThisOrg.forgeCall')
+                  : take.page && row.module !== 'frozen'
+                    ? t('reports.inThisOrg.jobPage')
+                    : t('reports.inThisOrg.jobLine')}
             </span>
           )}
         </p>
@@ -251,7 +255,13 @@ const RunRow: React.FC<{
           )}
           {line !== undefined && (
             <div className="flex flex-col gap-1 text-xs" data-testid={`${testId}-line`}>
-              <span className="text-text-secondary">{t('reports.inThisOrg.takeBackLine')}</span>
+              <span className="text-text-secondary">
+                {t(
+                  take.none === 'production'
+                    ? 'reports.inThisOrg.listLine'
+                    : 'reports.inThisOrg.takeBackLine',
+                )}
+              </span>
               <code className="break-all rounded-sm bg-surface-1 px-2 py-1 font-mono text-text-primary">
                 {line}
               </code>
@@ -297,7 +307,9 @@ const RunRow: React.FC<{
  * there, as this machine keeps it, every store read together (`orgInventory.ts`
  * on the host), each run with how it is taken back — the page of the panel
  * that took it, or, of a run of the command line and of an Autopilot run, the
- * line that does, which the panel never runs itself. Read only: a recount reads the org's records
+ * line that does, which the panel never runs itself; in a production org,
+ * where every removal is refused, that nothing of SandForge deletes there.
+ * Read only: a recount reads the org's records
  * on a click, within its budget, and writes nothing.
  */
 export const InThisOrg: React.FC<InThisOrgProps> = ({

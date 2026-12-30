@@ -108,6 +108,7 @@ import {
   syncUndeletePlan,
   type SyncRunKept,
 } from '../sync/SyncRunCreations.js';
+import { organizationIdOfRun } from '../sync/runOrganization.js';
 import {
   THIS_HOST,
   writtenElsewhere,
@@ -135,8 +136,6 @@ export interface InventoryOrg {
   names: readonly string[];
   /** What the lines to copy name the org by: its own alias, or `<alias>`, never a username. */
   lineAlias: string;
-  /** Whether the panel holds it for a production org, where no command line deletes; absent where nobody asked. */
-  production?: boolean;
 }
 
 /** Where the stores are read from. */
@@ -508,6 +507,12 @@ function runFileRow(
   /** The call alone is left: what shows its records is the line, the listing of what the run's user created then. */
   const callAlone =
     inFlightCall !== undefined && objects.length === 0 && restoreLeft === 0 && undeleteLeft === 0;
+  // A file of before files named the Organization Id is taken back under the
+  // name it was given alone (`runSubjectOf`): with the org's alias of today,
+  // the line of one given a username was refused. A username is never printed.
+  const named =
+    panel || organizationIdOfRun(run) !== undefined ? context.org.lineAlias : run.targetOrgId;
+  const target = named.includes('@') ? '<username>' : named;
   const surface: InventorySurface = panel
     ? run.pipeline !== undefined
       ? 'pipeline'
@@ -536,33 +541,28 @@ function runFileRow(
           ? { none: 'beforeRefresh' }
           : panel && module !== 'autopilot'
             ? { page: module }
-            : panel && context.org.production && !callAlone
-              ? // Its command refuses to delete there; a listing, which deletes
-                // nothing, runs. A run of the command line keeps its line: the
-                // command typed the org before it wrote there, and types it again.
-                { none: 'production' }
-              : {
-                  command: {
-                    // An Autopilot run's file is a Sync run's, whose removal
-                    // reads it: of the panel too, no page of which deletes it.
-                    tool: module === 'autopilot' ? 'sync' : module,
-                    // A removal says first what it would take, a Sync run's
-                    // what it gives back and brings back too. A run whose
-                    // call is all it left is offered the listing of what its
-                    // user created in the call's window, which deletes
-                    // nothing, --sweep taking then what
-                    // it ties to the run: once nothing of the call is left
-                    // there, it is settled in the run's file, which names it
-                    // no more.
-                    words: [
-                      '--remove',
-                      file,
-                      '--target',
-                      context.org.lineAlias,
-                      callAlone ? '--sweep-list' : '--preview',
-                    ],
-                  },
+            : {
+                command: {
+                  // An Autopilot run's file is a Sync run's, whose removal
+                  // reads it: of the panel too, no page of which deletes it.
+                  tool: module === 'autopilot' ? 'sync' : module,
+                  // A removal says first what it would take, a Sync run's
+                  // what it gives back and brings back too. A run whose
+                  // call is all it left is offered the listing of what its
+                  // user created in the call's window, which deletes
+                  // nothing, --sweep taking then what
+                  // it ties to the run: once nothing of the call is left
+                  // there, it is settled in the run's file, which names it
+                  // no more.
+                  words: [
+                    '--remove',
+                    file,
+                    '--target',
+                    target,
+                    callAlone ? '--sweep-list' : '--preview',
+                  ],
                 },
+              },
     ids,
     ...(ended !== undefined ? { until: { at: ended, clock: 'machine' as const } } : {}),
   };
@@ -1861,6 +1861,84 @@ export async function readOrgInventory(
     panelRead: places.panelStorage !== undefined,
     organizationIdKnown: org.organizationId !== undefined,
   };
+}
+
+/** What a row left in a production org says in place of the removal that would delete it. */
+export const NOTHING_DELETED_IN_PRODUCTION =
+  'SandForge deletes nothing in a production org: what it left stays there until someone ' +
+  'deletes it in the org itself';
+
+/** Whether what a row leaves is values and records its removal gives back alone, with nothing to delete. */
+function onlyGivesBack(row: HeldRow): boolean {
+  return (
+    row.module === 'sync' &&
+    row.objects.length === 0 &&
+    row.inFlightCall === undefined &&
+    row.jobsUnanswered === undefined
+  );
+}
+
+/** {@link inProductionOrg}, of one row. */
+function rowInProduction(row: HeldRow): HeldRow {
+  const { command, page } = row.takeBack;
+  const runs = row.runs ? { runs: row.runs.map(rowInProduction) } : {};
+  if (command === undefined && (page === undefined || onlyGivesBack(row))) {
+    return { ...row, ...runs };
+  }
+  const left = row.inFlightCall !== undefined || row.jobsUnanswered !== undefined;
+  const lists = left && (command?.tool === 'seed' || command?.tool === 'sync');
+  return {
+    ...row,
+    ...runs,
+    takeBack: {
+      ...(command !== undefined && lists
+        ? {
+            command: {
+              ...command,
+              words: command.words.map((word) => (word === '--preview' ? '--sweep-list' : word)),
+            },
+          }
+        : {}),
+      ...(page !== undefined ? { page } : {}),
+      none: 'production',
+    },
+  };
+}
+
+/**
+ * The inventory of a production org: nothing of SandForge deletes there. A
+ * run may have written to one all the same, once a person confirmed it in the
+ * panel, and its row gave the line of a removal the command refuses
+ * (`PRODUCTION_TARGET`), the way out of an Autopilot run among them.
+ *
+ * Kept: the page of a run of the panel, which lists its records and gives
+ * back in a production org the values a Sync wrote over; and, of a run cut
+ * short during a call or a Bulk API job, the listing of what its user created
+ * then, which deletes nothing and is taken there.
+ *
+ * @param options - `heldFor` where the org was not asked what it is, but is
+ *   held for a production one, as the panel holds one whose kind it does not
+ *   know: a run of the command line keeps its line then, the command having
+ *   asked the org before it wrote there, as it does again before it deletes.
+ */
+export function inProductionOrg(
+  held: HeldInventory,
+  { heldFor = false }: { heldFor?: boolean } = {},
+): HeldInventory {
+  const ofThePanel = ({ surface }: HeldRow): boolean =>
+    surface === 'panel' || surface === 'pipeline';
+  return {
+    ...held,
+    rows: held.rows.map((row) => (heldFor && !ofThePanel(row) ? row : rowInProduction(row))),
+  };
+}
+
+/** Whether a row gives a line that a production org refuses: what its org is then has to be known. */
+export function linesRefusedInProduction(held: HeldInventory): boolean {
+  const refused = (row: HeldRow): boolean =>
+    (row.takeBack.command !== undefined && row.takeBack.none === undefined) ||
+    (row.runs ?? []).some(refused);
+  return held.rows.some(refused);
 }
 
 /** A row as it leaves the extension: counts, objects and dates, the ids it holds left behind. */

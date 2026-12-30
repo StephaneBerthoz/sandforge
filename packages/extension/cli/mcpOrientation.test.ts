@@ -826,6 +826,57 @@ describe('runs_left: the call that takes each run back', () => {
     );
   });
 
+  it('gives no call in a production org, where nothing of SandForge deletes, and says so', () => {
+    const { takeBack, lines } = taken({
+      kind: 'autopilot',
+      module: 'autopilot',
+      takeBack: { none: 'production' },
+    });
+
+    expect(takeBack).toEqual({ runId: 'seed-1', module: 'autopilot', none: 'production' });
+    expect(lines.join('\n')).toContain(
+      'SandForge deletes nothing in a production org: what it left stays there until someone ' +
+        'deletes it in the org itself.',
+    );
+    expect(lines.join('\n')).not.toMatch(/run_remove|gives back/);
+  });
+
+  it('gives there the line that lists what the user of a run cut short created, and never says a sweep deletes it', () => {
+    const line = `${commandOf('sync')} --remove /j/autopilot-runs/a.ndjson --target DEV --sweep-list`;
+    const { takeBack, lines } = taken({
+      kind: 'autopilot',
+      module: 'autopilot',
+      state: 'unfinished',
+      objects: [],
+      inFlightCall: { objectApiName: 'Task', rows: 20, at: '2026-12-01T10:02:00.000Z' },
+      jobsUnanswered: [
+        { job: '750A', objectApiName: 'Case', rows: 300, at: '2026-12-01T10:03:00.000Z' },
+      ],
+      takeBack: { line, none: 'production' },
+    });
+
+    expect(takeBack).toEqual({ runId: 'seed-1', module: 'autopilot', line, none: 'production' });
+    const said = lines.join('\n');
+    expect(said).toContain('A call of 20 Task row(s), 2026-12-01 10:02 UTC, was never answered');
+    expect(said).toContain(
+      `this lists what the run's user created then, deleting nothing: ${line}`,
+    );
+    expect(said).toContain(
+      'Bulk API job 750A of 300 Case row(s), 2026-12-01 10:03 UTC, not read back',
+    );
+    expect(said).not.toMatch(/--sweep deletes|its removal reads it back/);
+  });
+
+  it('names no call for a run whose removal takes the username it was given alone', () => {
+    const line = `${commandOf('seed')} --remove /j/seed-runs/s.ndjson --target <username> --preview`;
+
+    expect(taken({ takeBack: { line } }).takeBack).toEqual({
+      runId: 'seed-1',
+      module: 'seed',
+      line,
+    });
+  });
+
   it('gives no call for a file run_remove would refuse: one that is not one line', () => {
     const { takeBack } = taken({
       takeBack: {

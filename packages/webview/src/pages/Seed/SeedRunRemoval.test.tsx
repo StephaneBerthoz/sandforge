@@ -463,6 +463,39 @@ describe('SeedRunRemoval', () => {
     expect(screen.queryByTestId('seed-removal-not-kept')).toBeNull();
   });
 
+  it('says, of a dropped run left in a production org, that the line without --dry-run, a rewind and an emptying are refused there', () => {
+    useOrgStore.setState({
+      orgs: [
+        {
+          ...DEV,
+          id: 'org-p',
+          alias: 'PROD',
+          orgType: 'Production',
+          metadata: { apiVersion: '64.0', edition: 'Enterprise Edition' },
+        },
+      ],
+    });
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', {
+      info: null,
+      dropped: {
+        runId: 'op-1',
+        targetOrgId: 'org-p',
+        startedAt: '2026-11-02T10:00:00.000Z',
+        droppedAt: '2026-11-18T09:00:00.000Z',
+        left: [{ objectApiName: 'Account', count: 3 }],
+      },
+      cleanupLine: 'npx sandforge cleanup --target PROD --since 2026-11-02 --dry-run',
+    });
+
+    const dropped = screen.getByTestId('seed-removal-dropped');
+    expect(dropped.textContent).toContain(
+      'PROD is a production org, where that line without --dry-run is refused, as are a rewind ' +
+        'and an emptying: delete those records in the org itself.',
+    );
+    expect(dropped.textContent).not.toContain('rewind the org to a checkpoint taken before it');
+  });
+
   it('shows a refused removal in the card', () => {
     render(<SeedRunRemoval runId="op-1" />);
     answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });

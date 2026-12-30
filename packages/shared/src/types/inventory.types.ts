@@ -90,10 +90,12 @@ export interface InventoryTakeBack {
   page?: 'seed' | 'sync' | 'forge' | 'frozen';
   /**
    * Why nothing takes it back from here: it is running; it wrote before a
-   * refresh, which took it all; it is an Autopilot run of the panel into a production org,
-   * where the command that would delete it refuses to. `nextMute`, a mute's assignments left to the
+   * refresh, which took it all. `nextMute`, a mute's assignments left to the
    * next run that mutes the org's automation, is said by an inventory of
    * before `sandforge audit --left --release-mute` took them back.
+   * `production`: nothing of SandForge deletes in a production org, where the
+   * run's page and every removal of the command line refuse it; beside it, a
+   * `command` lists what a call cut short may have left, deleting nothing.
    */
   none?: 'running' | 'nextMute' | 'beforeRefresh' | 'production';
 }

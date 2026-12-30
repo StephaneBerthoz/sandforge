@@ -245,6 +245,7 @@
   "development": "開発",
   "scratch": "スクラッチ",
   "SandForge: the record of a {0} run started {1} in {2}, whose {3} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. Delete those records with npx sandforge cleanup, or from the org.": "SandForge: {1} に {2} で開始された {0} の実行の記録は、作成した {3} 件のレコードがその組織にまだ残っていますが、このマシンに保持する実行を上限内に収めるために削除されました。これらのレコードは npx sandforge cleanup で、または組織から削除してください。",
+  "SandForge: the record of a {0} run started {1} in {2}, whose {3} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. Delete those records in the org itself: SandForge deletes nothing in a production org.": "SandForge: {1} に {2} で開始された {0} の実行の記録は、作成した {3} 件のレコードがその組織にまだ残っていますが、このマシンに保持する実行を上限内に収めるために削除されました。これらのレコードは組織で直接削除してください。SandForge は本番組織では何も削除しません。",
   "Left out: {0}, {1}: {2} has no such object, or the user the sync writes as cannot see it.": "除外: {0} の {1}。{2} にこのオブジェクトがないか、同期が書き込みに使うユーザーから参照できません。",
   "Left out: {0}, {1}: the user the sync writes as may not create its records in {2}.": "除外: {0} の {1}。同期が書き込みに使うユーザーは {2} でそのレコードを作成できません。",
   "Left out: {0}, {1}: the user the sync writes as may not edit its records in {2}.": "除外: {0} の {1}。同期が書き込みに使うユーザーは {2} でそのレコードを編集できません。",

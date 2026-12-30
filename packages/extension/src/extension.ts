@@ -1,5 +1,10 @@
 import * as vscode from 'vscode';
-import { editorLinkBase, orgDisplayName, type OrgStatus } from '@sandforge/shared';
+import {
+  editorLinkBase,
+  isDevelopmentOrg,
+  orgDisplayName,
+  type OrgStatus,
+} from '@sandforge/shared';
 import * as fs from 'fs/promises';
 import { readFileSync } from 'fs';
 import { MessageBroker } from './bridge/MessageBroker';
@@ -364,13 +369,22 @@ export function activate(context: vscode.ExtensionContext): void {
               records,
               panelCleanupLine(droppedOf(run, new Date().toISOString()), target),
             )
-          : vscode.l10n.t(
-              'SandForge: the record of a {0} run started {1} in {2}, whose {3} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. Delete those records with npx sandforge cleanup, or from the org.',
-              kind,
-              run.startedAt,
-              org,
-              records,
-            );
+          : target && !isDevelopmentOrg(target)
+            ? // A cleanup is refused there, as every delete of SandForge is.
+              vscode.l10n.t(
+                'SandForge: the record of a {0} run started {1} in {2}, whose {3} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. Delete those records in the org itself: SandForge deletes nothing in a production org.',
+                kind,
+                run.startedAt,
+                org,
+                records,
+              )
+            : vscode.l10n.t(
+                'SandForge: the record of a {0} run started {1} in {2}, whose {3} created record(s) are still in that org, was dropped to keep the runs kept on this machine within their bound. Delete those records with npx sandforge cleanup, or from the org.',
+                kind,
+                run.startedAt,
+                org,
+                records,
+              );
       logger.warn(message);
       void vscode.window.showWarningMessage(message);
     };

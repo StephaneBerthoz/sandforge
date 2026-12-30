@@ -710,7 +710,8 @@ describe('ReportsHandler — in this org', () => {
       refreshedTo?: string;
       /** When the refresh was seen. */
       refreshedAt?: string;
-      orgType?: string;
+      /** What the registry holds the org for; a sandbox when not told. */
+      kind?: { orgType: string; metadata?: { edition: string } };
       connect?: () => Promise<{
         query: (
           soql: string,
@@ -726,7 +727,7 @@ describe('ReportsHandler — in this org', () => {
       orgId: registryId,
       alias: 'TGT',
       username: 'admin@example.com.test',
-      orgType: over.orgType ?? 'Sandbox',
+      ...(over.kind ?? { orgType: 'Sandbox' }),
     };
     const deps = {
       nextId: () => 'resp-1',
@@ -803,22 +804,49 @@ describe('ReportsHandler — in this org', () => {
     expect(sent).not.toContain('admin@example.com.test');
   });
 
-  it('gives an Autopilot run the line that deletes it, but in a production org, where that line refuses to', async () => {
-    const file = runFile(join(dir, 'storage'), 'autopilot-runs', 'panel-1', { targetOrgId: ORG }, [
-      ['Account', [fakeId('001', 1)]],
-    ]);
-    const line = {
-      command: { tool: 'sync', words: ['--remove', file, '--target', 'TGT', '--preview'] },
-    };
-    for (const [orgType, takeBack] of [
-      ['Sandbox', line],
-      ['Production', { none: 'production' }],
-    ] as const) {
-      const { handler, posted } = windowOf(ORG, { orgType });
+  it('gives no line for a copy of Autopilot left in a production org, where the command refuses every removal, and one in a Developer Edition', async () => {
+    const file = runFile(
+      join(dir, 'storage'),
+      'autopilot-runs',
+      'panel-copy',
+      { targetOrgId: ORG, targetOrganizationId: ORG },
+      [['Account', [fakeId('001', 1)]]],
+    );
+    const answered = async (edition: string): Promise<InventoryPayload> => {
+      const kind = { orgType: 'Production', metadata: { edition } };
+      const { handler, posted } = windowOf(ORG, { kind });
       await handler.handle(ask('reports:inventory', { orgId: ORG }));
-      const { inventory } = (posted[0] as BaseMessage & { payload: InventoryPayload }).payload;
-      expect(inventory.rows.map((row) => row.takeBack)).toEqual([takeBack]);
-    }
+      return (posted[0] as BaseMessage & { payload: InventoryPayload }).payload;
+    };
+
+    const production = await answered('Enterprise Edition');
+    const [row] = production.inventory.rows;
+    expect(row?.takeBack).toEqual({ none: 'production' });
+    expect(row?.objects).toEqual([{ objectApiName: 'Account', left: 1 }]);
+    expect(production.markdown).toContain('hand, in the org itself: a production org');
+
+    // One of the command line, which asked the org what it is, keeps its line.
+    const cli = runFile(
+      join(dir, 'journal'),
+      'seed-runs',
+      'cli-seed',
+      { targetOrgId: ORG, targetOrganizationId: ORG },
+      [['Contact', [fakeId('003', 1)]]],
+    );
+    const both = await answered('Enterprise Edition');
+    expect(Object.fromEntries(both.inventory.rows.map((one) => [one.runId, one.takeBack]))).toEqual(
+      {
+        'panel-copy': { none: 'production' },
+        'cli-seed': {
+          command: { tool: 'seed', words: ['--remove', cli, '--target', 'TGT', '--preview'] },
+        },
+      },
+    );
+    rmSync(cli);
+
+    expect((await answered('Developer Edition')).inventory.rows[0]?.takeBack).toEqual({
+      command: { tool: 'sync', words: ['--remove', file, '--target', 'TGT', '--preview'] },
+    });
   });
 
   it('answers from a folder no repository holds, as an editor opened from the desktop starts in', async () => {

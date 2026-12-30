@@ -833,6 +833,25 @@ describe('SeedRemovalHandler', () => {
       expect(org.deletes).toEqual([]);
     });
 
+    it('says of a dropped run left in a production org that nothing of SandForge deletes there, and names no way it refuses', async () => {
+      orgType = 'Production';
+      edition = 'Enterprise Edition';
+      const kept = await runs.get('op-1');
+      await nodeSeedRunsDropped(storage).note(
+        { ...kept!, runId: 'op-dropped' },
+        '2026-11-18T09:00:00.000Z',
+      );
+
+      await handler.handle(buildMsg('seed:remove', { runId: 'op-dropped' }));
+
+      const message = errors()[0]?.payload.message ?? '';
+      expect(message).toContain('--dry-run lists, deleting nothing, every record you created');
+      expect(message).toMatch(
+        / In a production org, that is refused, as are a rewind and an emptying: delete those records in the org itself\.$/,
+      );
+      expect(message).not.toContain('rewind the org to a checkpoint');
+    });
+
     it('stops between two calls on a cancel through the registry, and offers what it left', async () => {
       org.beforeDelete = () => registry.abort('req-seed:remove');
 
