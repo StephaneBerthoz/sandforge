@@ -360,7 +360,11 @@ describe('BatchWriter', () => {
       expect(insertRecords).toHaveBeenCalledTimes(4);
       expect(wait).toHaveBeenCalledTimes(3);
       expect(result.mayHaveBeenWritten).toBeUndefined();
-      expect(result).toMatchObject({ successCount: 0, failureCount: 2 });
+      expect(result).toMatchObject({
+        successCount: 0,
+        failureCount: 2,
+        neverSent: { notSent: 2, code: 'ORG_TEMPORARILY_UNREACHABLE' },
+      });
       expect(result.errorSamples).toEqual([
         {
           recordSummary: 'Account batch 1/1: 2 records not written',

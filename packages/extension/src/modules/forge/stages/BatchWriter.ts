@@ -198,6 +198,7 @@ import {
 import type { PicklistField } from './RecordTypePicklists.js';
 import type { IdRemapper } from '../IdRemapper.js';
 import { ForgeAbortedError } from '../forgeAborted.js';
+import { neverSentOf, withNeverSent, type NeverSent } from '../neverSent.js';
 
 // Shared with Frozen's loader, which writes a refused row again on the same
 // rules; the stages of the clone read them from here.
@@ -688,6 +689,12 @@ export interface BatchWriteResult {
    * there, and rows of it were never sent.
    */
   cutShort?: true;
+  /**
+   * Of the failures, the rows no call carried to the target — of the call
+   * that never reached it, and of those the node was left without — and why.
+   * Absent when each was sent.
+   */
+  neverSent?: NeverSent;
 }
 
 /**
@@ -2657,6 +2664,8 @@ export class BatchWriter {
     const why = extractErrorMessage(threw.thrown);
     tally.cutShort = true;
     tally.failureCount += rows.length + after;
+    const never = withNeverSent(tally.neverSent, neverSentOf(threw, rows.length, after));
+    if (never) tally.neverSent = never;
     if (threw.left === 'may-have-written') {
       const sourceIds = rows
         .map((row) => row.built?.source['Id'])

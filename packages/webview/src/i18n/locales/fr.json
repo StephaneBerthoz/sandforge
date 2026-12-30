@@ -865,7 +865,8 @@
             "leftForLines": "{{pairs}} : pas de prix de la source dans la devise de l'enregistrement auquel leurs lignes appartiennent, et le prix part dans une autre devise pour d'autres lignes : la cible refuse les lignes d'un enregistrement dans cette devise"
           },
           "waitingForTask": "{{apiName}} : {{done}} sur une requête, en attente de leur tâche",
-          "allFailed": "{{apiName}} : aucun enregistrement écrit, {{failed}} en échec"
+          "allFailed": "{{apiName}} : aucun enregistrement écrit, {{failed}} en échec",
+          "noneSent": "{{apiName}} : aucun enregistrement envoyé, {{failed}} non envoyés"
         },
         "sets": "Suppression des ensembles d'enregistrements en double d'une exécution de Forge",
         "emptying_one": "Remise à vide de ce qu'une exécution de Forge avait rempli sur {{count}} relation contact-compte",
@@ -998,6 +999,7 @@
         "unnamed": "dont {{number}} déjà dans la cible sans que Salesforce nomme l'enregistrement : leurs enfants perdent le lien",
         "notSent_one": "{{number}} non envoyé",
         "notSent": "{{number}} non envoyés",
+        "neverSent": "dont {{number}} jamais envoyés",
         "cancelledNotSent_one": "arrêt avec {{number}} non envoyé",
         "cancelledNotSent": "arrêt avec {{number}} non envoyés",
         "waitingForTask_one": "{{number}} sur une requête, en attente de sa tâche",
@@ -7889,7 +7891,9 @@
       "leftDrafts_one": "{{count}} enregistrement resté en brouillon",
       "leftDrafts_other": "{{count}} enregistrements restés en brouillon",
       "mayBeDrafts_one": "{{count}} enregistrement peut-être encore en brouillon : l'org cible ne l'a pas dit",
-      "mayBeDrafts_other": "{{count}} enregistrements peut-être encore en brouillon : l'org cible ne l'a pas dit"
+      "mayBeDrafts_other": "{{count}} enregistrements peut-être encore en brouillon : l'org cible ne l'a pas dit",
+      "notSent_one": "{{count}} jamais envoyé",
+      "notSent_other": "{{count}} jamais envoyés"
     },
     "errorsCell": {
       "failed_one": "{{stage}} : {{formatted}} enregistrement en échec",

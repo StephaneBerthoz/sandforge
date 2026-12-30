@@ -1,5 +1,11 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { cloneErrorLines, leftOutOfTheClone, sayPartialClone } from './errorLines.js';
+import {
+  cloneErrorJson,
+  cloneErrorLines,
+  leftOutOfTheClone,
+  neverSentWords,
+  sayPartialClone,
+} from './errorLines.js';
 
 const parent = (objectApiName: string, count: number) => ({ objectApiName, count });
 
@@ -57,6 +63,35 @@ describe('cloneErrorLines', () => {
 
   it('says nothing of a run without a refusal', () => {
     expect(cloneErrorLines([])).toEqual([]);
+  });
+
+  it('tells the records no call carried to the target from those it refused', () => {
+    const unsent = {
+      stage: 'insert' as const,
+      objectApiName: 'OrderItem',
+      failedCount: 5,
+      attemptedCount: 5,
+      samples: [],
+      notSent: 3,
+      code: 'ORG_TEMPORARILY_UNREACHABLE',
+    };
+    const refused = { ...unsent, notSent: undefined, code: undefined };
+
+    expect(cloneErrorLines([unsent])[2]).toBe(
+      '  [insert] OrderItem  5/5 (3 of them never sent to the target)',
+    );
+    expect(cloneErrorLines([refused])[2]).toBe('  [insert] OrderItem  5/5');
+    expect(leftOutOfTheClone([unsent])[0]?.lines[0]).toBe(
+      '  OrderItem: 5 not written (3 of them never sent to the target)',
+    );
+    expect(neverSentWords([unsent, refused, unsent])).toBe(' (6 of them never sent to the target)');
+    expect(neverSentWords([refused])).toBe('');
+    expect(cloneErrorJson(unsent)).toMatchObject({
+      notSent: 3,
+      code: 'ORG_TEMPORARILY_UNREACHABLE',
+    });
+    expect(cloneErrorJson(refused)).not.toHaveProperty('notSent');
+    expect(cloneErrorJson(refused)).not.toHaveProperty('code');
   });
 
   it('names a step of the run in words, no key of its own', () => {

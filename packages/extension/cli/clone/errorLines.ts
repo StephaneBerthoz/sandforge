@@ -5,6 +5,7 @@
 import {
   FORGE_STEP_REPORTS,
   forgeReportName,
+  isForgeStepReport,
   parentsNotCopiedBy,
   refusalAdviceLines,
   type ForgeExecutionError,
@@ -36,6 +37,43 @@ function refusedEarlierLines(errors: readonly ForgeExecutionError[]): string[] {
   ];
 }
 
+/** A report of the run's refusals as `--json` gives it, a step of the run named in words beside its key. */
+export function cloneErrorJson(e: ForgeExecutionError) {
+  return {
+    objectApiName: e.objectApiName,
+    ...(isForgeStepReport(e) ? { name: forgeReportName(e) } : {}),
+    stage: e.stage,
+    failedCount: e.failedCount,
+    attemptedCount: e.attemptedCount,
+    samples: e.samples,
+    // What tells the rows of a report apart, as the audit trail tells them:
+    // reference data unmatched by name, counted neither written nor failed,
+    // and an object skipped whole, whose count may be none for want of a
+    // read. Left out, a CI job read either as the rows the run held back.
+    ...(e.referenceData === true ? { referenceData: true } : {}),
+    ...(e.skipped === true ? { skipped: true } : {}),
+    // Written, and counted so: left drafts, short of their source's status.
+    ...(e.leftDraft === true ? { leftDraft: true } : {}),
+    ...(e.perhapsDraft !== undefined ? { perhapsDraft: e.perhapsDraft } : {}),
+    // The lookups the run still owes, by the records that lack them.
+    ...(e.lookupsOwed ? { lookupsOwed: e.lookupsOwed } : {}),
+    // Lost by an earlier part of a run taken up, and counted by this one in nothing.
+    ...(e.refusedEarlier ? { refusedEarlier: e.refusedEarlier } : {}),
+    ...(e.lookupsSetSince ? { lookupsSetSince: e.lookupsSetSince } : {}),
+    ...(e.valuesSetSince ? { valuesSetSince: e.valuesSetSince } : {}),
+    ...(e.parentsNotCopied ? { parentsNotCopied: e.parentsNotCopied } : {}),
+    // The records no call carried to the target, and the code of why.
+    ...(e.notSent !== undefined ? { notSent: e.notSent } : {}),
+    ...(e.code !== undefined ? { code: e.code } : {}),
+  };
+}
+
+/** What the count of the records failed says of those never sent among them, or nothing. */
+export function neverSentWords(errors: readonly ForgeExecutionError[]): string {
+  const notSent = errors.reduce((sum, report) => sum + (report.notSent ?? 0), 0);
+  return notSent > 0 ? ` (${notSent} of them never sent to the target)` : '';
+}
+
 /**
  * The lines of a run's refusals, object by object: where it was refused and
  * how many records, each sample it kept, and what to do about a refusal whose
@@ -47,7 +85,9 @@ export function cloneErrorLines(reports: readonly ForgeExecutionError[]): string
   if (errors.length === 0) return lines;
   lines.push('', `errors (${errors.length} object(s)):`);
   for (const e of errors) {
-    lines.push(`  [${e.stage}] ${forgeReportName(e)}  ${e.failedCount}/${e.attemptedCount}`);
+    lines.push(
+      `  [${e.stage}] ${forgeReportName(e)}  ${e.failedCount}/${e.attemptedCount}${neverSentWords([e])}`,
+    );
     // Every sample the run kept, as the results panel shows them: grouped
     // by reason, a product clone's held-back products came in three groups,
     // and the command printed two.
@@ -100,7 +140,7 @@ export function leftOutOfTheClone(errors: readonly ForgeExecutionError[]): LeftO
           ? `${e.objectApiName}: ${e.failedCount} written, without their status`
           : e.failedCount === 0
             ? `${forgeReportName(e)}: left out whole, its records not counted`
-            : `${forgeReportName(e)}: ${e.failedCount} not written`;
+            : `${forgeReportName(e)}: ${e.failedCount} not written${neverSentWords([e])}`;
       const lines = [
         `  ${what}`,
         ...[...met, ...refusalAdviceLines(met)].map((line) => `      ${line}`),

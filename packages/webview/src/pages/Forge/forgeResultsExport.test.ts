@@ -496,6 +496,14 @@ describe('what the run failed of an object, for its Errors cell', () => {
     ).toBe('2 failed at insert: FIELD_CUSTOM_VALIDATION_EXCEPTION, DUPLICATES_DETECTED');
   });
 
+  it('tells the records no call carried to the target from those it refused', () => {
+    const unsent = report('OrderItem', { failedCount: 3, attemptedCount: 3, notSent: 3 });
+    expect(runFailuresOf('OrderItem', [unsent])).toEqual([
+      { stage: 'insert', failed: 3, skipped: false, drafts: false, notSent: 3, codes: [] },
+    ]);
+    expect(runFailureCell('OrderItem', [unsent])).toBe('3 failed at insert, 3 of them never sent');
+  });
+
   it('says an object skipped whole, the rows held back, and joins its reports with semicolons', () => {
     expect(runFailureCell('Invoice__c', [SKIPPED_WHOLE])).toBe('skipped whole');
     expect(

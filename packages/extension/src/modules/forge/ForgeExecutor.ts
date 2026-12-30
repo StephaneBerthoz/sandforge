@@ -449,6 +449,7 @@ import {
   type NamesOfTheRun,
   type NamesRead,
 } from './namesOfTheRun.js';
+import { noneWrittenWords, ofThemNeverSent, withNeverSent, type NeverSent } from './neverSent.js';
 import { peopleOfTheRecords, type PeopleOfARun } from './peopleOfTheRecords.js';
 import {
   changedSinceTheSample,
@@ -1876,6 +1877,9 @@ export interface ExecutionObjectError {
   refusedEarlier?: RowsLost;
   /** The parents it could not bring along, by object: see `ForgeExecutionError.parentsNotCopied`. */
   parentsNotCopied?: ForgeParentsNotCopied[];
+  /** Of the failed, the rows no call carried to the target, and why: see `ForgeExecutionError`. */
+  notSent?: number;
+  code?: string;
 }
 
 /**
@@ -2471,6 +2475,8 @@ interface PageCarry {
    */
   linkedByThePlatform: number;
   failed: number;
+  /** Of `failed`, the rows no call carried to the target. */
+  neverSent?: NeverSent;
   alreadyExists: number;
   unidentified: number;
   /** Rows the run retried wrote, linked to and not written again. */
@@ -4448,7 +4454,7 @@ function pagedCounts(
       : '';
   return (
     `${config.dryRun ? wouldBeWrittenRows(carry.succeeded, carry.upserted) : `${carry.succeeded} succeeded`}${updated}${linked}${withTheirEmail}${withTheirAccount}${withTheirOpportunity}${already}, ` +
-    `${carry.failed + heldBackCount(held)} failed${unidentified}${ofThemHeldBack(held)}`
+    `${carry.failed + heldBackCount(held)} failed${unidentified}${ofThemNeverSent(carry.neverSent)}${ofThemHeldBack(held)}`
   );
 }
 
@@ -11185,10 +11191,10 @@ export class ForgeExecutor {
       if (settled > 0) state.failedInPart.add(object);
       fail(
         settled === 0
-          ? `Failed all ${object} records: ${carry.failed + heldCount} failed` +
+          ? noneWrittenWords(object, carry.failed, heldCount, carry.neverSent) +
               `${ofThemHeldBack(held)}${ownNote}${picklists}${readById}`
           : `${carry.failed + heldCount}/${total + heldCount} ${object} records failed (>50%)` +
-              `${ofThemHeldBack(held)}${ownNote}${picklists}${withoutFields}${sentSmaller}${readById}` +
+              `${ofThemNeverSent(carry.neverSent)}${ofThemHeldBack(held)}${ownNote}${picklists}${withoutFields}${sentSmaller}${readById}` +
               PART_FAILED,
       );
       return;
@@ -11288,6 +11294,7 @@ export class ForgeExecutor {
         // whole included, as a node written whole counts them.
         attemptedCount: carry.succeeded + carry.updated + carry.linked + carry.failed,
         samples: refused.flatMap((error) => error.samples).slice(0, PAGED_SAMPLES_KEPT),
+        ...carry.neverSent,
       };
       const at = state.errors.indexOf(first);
       const rest = state.errors.filter((error) => !refused.includes(error));
@@ -18082,6 +18089,7 @@ export class ForgeExecutor {
           written.linkedExistingCount +
           written.failureCount,
         samples: written.errorSamples,
+        ...written.neverSent,
       });
     }
   }
@@ -20278,6 +20286,7 @@ export class ForgeExecutor {
       const nodeUpdated = writeResult.updatedCount;
       const nodeLinked = writeResult.linkedExistingCount;
       const nodeFailure = writeResult.failureCount;
+      const { neverSent } = writeResult;
       const nodeUnidentified = writeResult.unidentifiedExistingCount;
 
       if (page) {
@@ -20292,6 +20301,7 @@ export class ForgeExecutor {
         page.linkedToCreated += writeResult.linkedToCreatedCount ?? 0;
         page.linkedByThePlatform += writeResult.writtenByThePlatformCount ?? 0;
         page.failed += nodeFailure;
+        page.neverSent = withNeverSent(page.neverSent, writeResult.neverSent);
         page.alreadyExists += writeResult.alreadyExistsCount;
         page.unidentified += nodeUnidentified;
         page.rolesOfTheirOpportunity += rolesOfTheirOpportunity.linked;
@@ -20450,7 +20460,7 @@ export class ForgeExecutor {
       const counts = (reasons: readonly HeldBackReason[]): string =>
         `${nodeSuccess} ${succeeded}${takenFromTheSync}${updated}${linked}${writtenWithTheirEmail}` +
         `${writtenWithTheirAccount}${writtenWithTheirOpportunity}${already}, ` +
-        `${nodeFailure + heldBackCount(reasons)} failed${unidentified}${ofThemHeldBack(reasons)}`;
+        `${nodeFailure + heldBackCount(reasons)} failed${unidentified}${ofThemNeverSent(neverSent)}${ofThemHeldBack(reasons)}`;
       const rest = `${sentOnTheirOwn}${waitForTheirTask}${flagsNotKept}${picklists}${withoutFields}${sentSmaller}${waiting === 0 ? leftToThePlatform : ''}${readById}`;
 
       if (stoppedBy) {
@@ -20506,10 +20516,10 @@ export class ForgeExecutor {
           progress: 100,
           message:
             settled === 0
-              ? `Failed all ${node.objectApiName} records: ` +
-                `${nodeFailure + heldCount} failed${ofThemHeldBack(held)}${sentOnTheirOwn}${picklists}${readById}`
+              ? noneWrittenWords(node.objectApiName, nodeFailure, heldCount, neverSent) +
+                `${ofThemHeldBack(held)}${sentOnTheirOwn}${picklists}${readById}`
               : `${nodeFailure + heldCount}/${total + heldCount} ${node.objectApiName} records ` +
-                `failed (>50%)${ofThemHeldBack(held)}${sentOnTheirOwn}${picklists}${withoutFields}${sentSmaller}${readById}${PART_FAILED}`,
+                `failed (>50%)${ofThemNeverSent(neverSent)}${ofThemHeldBack(held)}${sentOnTheirOwn}${picklists}${withoutFields}${sentSmaller}${readById}${PART_FAILED}`,
         });
       } else {
         onProgress({

@@ -16,6 +16,7 @@ import {
   removalNotKept,
   stoppedByJournal,
   stoppedOnAnErrorLines,
+  targetLostJson,
   targetLostLine,
   type UnkeptSaid,
 } from './cloneTakeUp.js';
@@ -59,6 +60,14 @@ describe('how a clone whose rows were not all sent goes on', () => {
     expect(line).toContain(untrusted.fix);
     expect(line).toContain(` was sent. Do that first. ${takeUp}`);
     expect(line).not.toContain('wait until it answers');
+  });
+
+  it('gives a CI job the code of a target gone, and none of another failure', () => {
+    expect(targetLostJson(lost('unreached'))).toEqual({
+      error: expect.stringContaining(happened) as string,
+      code: 'ORG_TEMPORARILY_UNREACHABLE',
+    });
+    expect(targetLostJson(new Error('disk full'))).toEqual({ error: 'disk full' });
   });
 
   it('has a run that wrote nothing run again, which kept no journal', () => {

@@ -24,13 +24,18 @@
 import type { ConnectionFacts } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { isAuthError } from '../../core/common/isAuthError.js';
-import { orgNotReachedOf, sentNothing } from '../../core/common/orgNotReached.js';
+import {
+  orgNotReachedOf,
+  refusedOnTheWayOf,
+  sentNothing,
+} from '../../core/common/orgNotReached.js';
 import { connectionTroubleOf } from '../../core/connection/connectionTrouble.js';
 import {
   OrgConnectionError,
   type OrgConnectionErrorCode,
 } from '../../core/connection/OrgConnectionError.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import type { NeverSentCode } from './neverSent.js';
 import { RESENDS_OF_AN_UNREACHED_CALL } from './unreachedCalls.js';
 
 /** The deps of a run that write to its target. */
@@ -108,6 +113,13 @@ function toSetRight(cause: unknown, said: string): string | undefined {
   return said.includes(fix) ? 'Do that first.' : fix;
 }
 
+/** The code of each. */
+const CODES: Readonly<Record<TargetLoss, NeverSentCode>> = {
+  session: 'SESSION_REFUSED',
+  unreached: 'ORG_TEMPORARILY_UNREACHABLE',
+  requests: 'REQUEST_LIMIT_EXCEEDED',
+};
+
 /** What a call threw, under the code the org gave it, by which the page and the docs name what to do. */
 function whyOf(cause: unknown): string {
   const message = extractErrorMessage(cause);
@@ -123,6 +135,8 @@ export class ForgeTargetLostError extends Error {
   readonly trouble: TargetTrouble | undefined;
   /** What is to be set right on this side before the run is taken up: see {@link toSetRight}. */
   readonly toSetRight: string | undefined;
+  /** Why, by the code a command line's `--json` answers it under. */
+  readonly code: NeverSentCode;
 
   constructor(
     cause: unknown,
@@ -144,6 +158,7 @@ export class ForgeTargetLostError extends Error {
     this.happened = happened;
     this.trouble = trouble;
     this.toSetRight = setRight;
+    this.code = (loss === 'unreached' ? refusedOnTheWayOf(cause) : undefined) ?? CODES[loss];
   }
 }
 

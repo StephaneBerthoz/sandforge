@@ -1043,11 +1043,13 @@ describe('what a forge dry run counted, as the plan reads it', () => {
         dryRun: false,
         result: {
           successCount: 1,
-          failedCount: 2,
+          failedCount: 7,
           createdByObject: [{ objectApiName: 'Account', sourceIds: ['001000000000001AAA'] }],
           errors: [
             { objectApiName: 'Contact', failedCount: 2 },
             { objectApiName: 'Account', failedCount: 0 },
+            { objectApiName: 'Order', failedCount: 2, notSent: 1 },
+            { objectApiName: 'OrderItem', failedCount: 3, notSent: 3 },
           ],
         },
       }),
@@ -1055,6 +1057,18 @@ describe('what a forge dry run counted, as the plan reads it', () => {
       objects: [
         { object: 'Account', created: 1, refused: 0, errors: [] },
         { object: 'Contact', created: 0, refused: 2, errors: ['2 refused by the org'] },
+        {
+          object: 'Order',
+          created: 0,
+          refused: 2,
+          errors: ['1 refused by the org', '1 not sent: no call carried them to the org'],
+        },
+        {
+          object: 'OrderItem',
+          created: 0,
+          refused: 3,
+          errors: ['3 not sent: no call carried them to the org'],
+        },
       ],
       created: 1,
     });

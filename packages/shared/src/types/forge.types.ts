@@ -1726,6 +1726,19 @@ export interface ForgeExecutionError {
    * report, and from those of a run of a version that did not count them.
    */
   parentsNotCopied?: Array<{ objectApiName: string; count: number }>;
+  /**
+   * Of `failedCount`, the records no call carried to the target: the target
+   * refused none of them, and the run taken up sends them. Absent when each
+   * was sent.
+   */
+  notSent?: number;
+  /**
+   * Why they were not: `ORG_TEMPORARILY_UNREACHABLE` for a target no call
+   * reached, `PROXY_REFUSED` for the proxy of the machine, `SESSION_REFUSED`
+   * for a session it no longer takes, `REQUEST_LIMIT_EXCEEDED` for a day's
+   * requests all used. Absent when nothing told it.
+   */
+  code?: string;
 }
 
 /** The lookups of one field a run could not set, and the records they are of. */

@@ -865,7 +865,8 @@
             "leftForLines": "{{pairs}}: kein Preis der Quelle in der Währung des Datensatzes, zu dem ihre Positionen gehören, und der Preis wird für andere Positionen in einer anderen Währung geschrieben: Das Ziel lehnt die Positionen eines Datensatzes in dieser Währung ab"
           },
           "waitingForTask": "{{apiName}}: {{done}} zu einem Kundenvorgang, warten auf ihre Aufgabe",
-          "allFailed": "{{apiName}}: kein Datensatz geschrieben, {{failed}} fehlgeschlagen"
+          "allFailed": "{{apiName}}: kein Datensatz geschrieben, {{failed}} fehlgeschlagen",
+          "noneSent": "{{apiName}}: kein Datensatz gesendet, {{failed}} nicht gesendet"
         },
         "sets": "Löschen der Gruppen doppelter Datensätze eines Forge-Laufs",
         "emptying_one": "Erneutes Leeren dessen, was ein Forge-Lauf an {{count}} Kontakt-Account-Beziehung gefüllt hatte",
@@ -998,6 +999,7 @@
         "unnamed_one": "davon {{number}} bereits im Ziel, ohne dass Salesforce den Datensatz nennt: Seine untergeordneten Datensätze verlieren die Verknüpfung",
         "unnamed": "davon {{number}} bereits im Ziel, ohne dass Salesforce den Datensatz nennt: Ihre untergeordneten Datensätze verlieren die Verknüpfung",
         "notSent": "{{number}} nicht gesendet",
+        "neverSent": "davon {{number}} nie gesendet",
         "notSent_one": "{{number}} nicht gesendet",
         "cancelledNotSent_one": "gestoppt mit {{number}} nicht gesendeten Datensatz",
         "cancelledNotSent": "gestoppt mit {{number}} nicht gesendeten",
@@ -7889,7 +7891,9 @@
       "leftDrafts_one": "{{count}} Datensatz als Entwurf geblieben",
       "leftDrafts_other": "{{count}} Datensätze als Entwürfe geblieben",
       "mayBeDrafts_one": "{{count}} Datensatz vielleicht noch ein Entwurf: Die Ziel-Org hat es nicht gesagt",
-      "mayBeDrafts_other": "{{count}} Datensätze vielleicht noch Entwürfe: Die Ziel-Org hat es nicht gesagt"
+      "mayBeDrafts_other": "{{count}} Datensätze vielleicht noch Entwürfe: Die Ziel-Org hat es nicht gesagt",
+      "notSent_one": "{{count}} nie gesendet",
+      "notSent_other": "{{count}} nie gesendet"
     },
     "errorsCell": {
       "failed_one": "{{stage}}: {{formatted}} Datensatz fehlgeschlagen",

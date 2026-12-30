@@ -198,3 +198,50 @@ describe('ForgeExecutor, a target no update reaches any more', () => {
     expect(partialSummaryOf(stopped)?.successCount).toBe(1);
   });
 });
+
+describe('ForgeExecutor, a target no record reaches', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  // "Failed all Contact records: 401 failed" read as 401 refusals, and none
+  // had left the machine.
+  it.each([
+    ['read whole', false],
+    ['read page by page', true],
+  ])('says the records of an object %s not sent, and why', async (_how, streamed) => {
+    const org = orgOf('Contact');
+    const insertRecords: typeof org.deps.insertRecords = async (orgId, objectApiName, rows) => {
+      if (objectApiName !== 'Contact') return org.deps.insertRecords(orgId, objectApiName, rows);
+      throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+    };
+    const said: string[] = [];
+    const running = new ForgeExecutor({ ...org.deps, insertRecords })
+      .execute(
+        graphOf(
+          [graphNode('Account', 0), graphNode('Contact', 1)],
+          [graphEdge('Account', 'Contact')],
+        ),
+        'src',
+        'tgt',
+        ({ message }) => said.push(message),
+        streamed
+          ? { stream: { store: ForgeRunStore.open(memoryRunFile()) } }
+          : { rootRecordId: ACCOUNT, rootObjectApiName: 'Account' },
+      )
+      .catch((err: unknown) => err);
+    await vi.runAllTimersAsync();
+    const stopped = await running;
+
+    expect(stopped).toMatchObject({ code: 'ORG_TEMPORARILY_UNREACHABLE' });
+    expect(said.filter((line) => line.includes('Failed all'))).toEqual([]);
+    expect(said).toContain(`Sent no Contact record: ${ROWS} not sent`);
+    expect(partialSummaryOf(stopped)?.errors).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Contact',
+        failedCount: ROWS,
+        notSent: ROWS,
+        code: 'ORG_TEMPORARILY_UNREACHABLE',
+      }),
+    ]);
+  });
+});

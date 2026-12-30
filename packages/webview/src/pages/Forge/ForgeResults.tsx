@@ -252,7 +252,7 @@ function draftsWords(t: TFunction, still: number, perhaps: number): string[] {
  */
 function runFailureWords(
   t: TFunction,
-  { stage, failed, skipped, drafts, perhapsDrafts = 0, codes }: RunFailure,
+  { stage, failed, skipped, drafts, perhapsDrafts = 0, notSent, codes }: RunFailure,
 ): string {
   const counts = {
     count: failed,
@@ -268,7 +268,10 @@ function runFailureWords(
       : skipped
         ? t('forgeRun.errorsCell.failedSkipped', counts)
         : t('forgeRun.errorsCell.failed', counts);
-  return codes.length > 0 ? `${said} (${codes.join(', ')})` : said;
+  const never =
+    notSent !== undefined ? [t('forgeRun.errorsPanel.notSent', { count: notSent })] : [];
+  const whole = [said, ...never].join(', ');
+  return codes.length > 0 ? `${whole} (${codes.join(', ')})` : whole;
 }
 
 /**
@@ -2459,6 +2462,12 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
                 <span className="ml-auto text-xs text-text-secondary tabular-nums">
                   {err.failedCount}
                   {err.attemptedCount > 0 ? `/${err.attemptedCount}` : ''}
+                  {err.notSent !== undefined && (
+                    <span data-testid="forge-errors-not-sent">
+                      {' · '}
+                      {t('forgeRun.errorsPanel.notSent', { count: err.notSent })}
+                    </span>
+                  )}
                 </span>
               </button>
               {isOpen && err.samples.length > 0 && (

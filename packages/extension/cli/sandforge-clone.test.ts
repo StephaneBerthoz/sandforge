@@ -1221,6 +1221,21 @@ describe('sandforge-clone summary', () => {
     ]);
   });
 
+  it('gives a CI job the records never sent, and the code of why', () => {
+    const unsent = {
+      objectApiName: 'OrderItem',
+      stage: 'insert' as const,
+      failedCount: 3,
+      attemptedCount: 3,
+      samples: [],
+      notSent: 3,
+      code: 'ORG_TEMPORARILY_UNREACHABLE' as const,
+    };
+    const run = summary({ failedCount: 3, errors: [unsent] });
+    expect(jsonResult(run).errors).toEqual([unsent]);
+    expect(summaryLines(run)).toContain('failed:  3 (3 of them never sent to the target)');
+  });
+
   it('names the objects whose read failed on the failed line, and to a CI job', () => {
     const unread = summary({ failedCount: 1, failedReads: ['Contact', 'Case'] });
 

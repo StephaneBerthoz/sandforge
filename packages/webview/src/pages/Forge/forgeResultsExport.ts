@@ -536,6 +536,8 @@ export interface RunFailure {
   drafts: boolean;
   /** Of those left drafts, how many may have their status: the target never said. */
   perhapsDrafts?: number;
+  /** Of them, the records no call carried to the target, which refused none of those. */
+  notSent?: number;
   /** The codes its samples open with, each once, in the order first seen. */
   codes: string[];
 }
@@ -559,6 +561,7 @@ export function runFailuresOf(
       skipped: report.skipped === true,
       drafts: isDraftsReport(report),
       ...(perhapsDraftsOf([report]) > 0 ? { perhapsDrafts: perhapsDraftsOf([report]) } : {}),
+      ...(report.notSent !== undefined ? { notSent: report.notSent } : {}),
       codes: codesInSamples(report).map(({ code }) => code),
     }));
 }
@@ -575,7 +578,7 @@ export function runFailureCell(
   reports: readonly ForgeExecutionError[],
 ): string {
   return runFailuresOf(objectApiName, reports)
-    .map(({ stage, failed, skipped, drafts, perhapsDrafts = 0, codes }) => {
+    .map(({ stage, failed, skipped, drafts, perhapsDrafts = 0, notSent, codes }) => {
       const named = codes.length > 0 ? `: ${codes.join(', ')}` : '';
       if (drafts) {
         const still = failed - perhapsDrafts;
@@ -591,7 +594,8 @@ export function runFailureCell(
       const whole = skipped ? ' (skipped whole)' : '';
       // "failed" is the verb here, so the count needs no noun to agree with,
       // and the report is written in English whatever the panel's language.
-      return `${String(failed)} failed at ${stage}${whole}${named}`;
+      const never = notSent !== undefined ? `, ${String(notSent)} of them never sent` : '';
+      return `${String(failed)} failed at ${stage}${whole}${never}${named}`;
     })
     .join('; ');
 }

@@ -865,7 +865,8 @@
             "leftForLines": "{{pairs}}: no price of the source in the currency of the record their lines belong to, and the price goes in another currency for other lines: the target refuses the lines of a record in it"
           },
           "waitingForTask": "{{apiName}}: {{done}} on a case, waiting for their task",
-          "allFailed": "{{apiName}}: no record written, {{failed}} failed"
+          "allFailed": "{{apiName}}: no record written, {{failed}} failed",
+          "noneSent": "{{apiName}}: no record sent, {{failed}} not sent"
         },
         "sets": "Deleting the duplicate record sets of a Forge run",
         "emptying_one": "Emptying again what a Forge run filled of {{count}} contact-account relation",
@@ -998,6 +999,7 @@
         "unnamed_one": "{{number}} of them in the target already under an id Salesforce does not name: its children lose the link",
         "unnamed": "{{number}} of them in the target already under an id Salesforce does not name: their children lose the link",
         "notSent": "{{number}} not sent",
+        "neverSent": "{{number}} of them never sent",
         "notSent_one": "{{number}} not sent",
         "cancelledNotSent": "stopped with {{number}} not sent",
         "cancelledNotSent_one": "stopped with {{number}} not sent",
@@ -7889,7 +7891,9 @@
       "leftDrafts_one": "{{count}} record left a draft",
       "leftDrafts_other": "{{count}} records left as drafts",
       "mayBeDrafts_one": "{{count}} record perhaps still a draft: the target org did not say",
-      "mayBeDrafts_other": "{{count}} records perhaps still drafts: the target org did not say"
+      "mayBeDrafts_other": "{{count}} records perhaps still drafts: the target org did not say",
+      "notSent_one": "{{count}} never sent",
+      "notSent_other": "{{count}} never sent"
     },
     "errorsCell": {
       "failed_one": "{{stage}}: {{formatted}} record failed",

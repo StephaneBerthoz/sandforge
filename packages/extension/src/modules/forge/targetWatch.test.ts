@@ -97,7 +97,12 @@ describe('TargetWatch', () => {
       const happened =
         `The target could no longer be written to (${why}), and the run stopped there: what it ` +
         'wrote is kept, and nothing after it was sent.';
-      expect(stopped).toMatchObject({ loss, happened, message: `${happened} ${first}` });
+      const code = {
+        session: 'SESSION_REFUSED',
+        unreached: 'ORG_TEMPORARILY_UNREACHABLE',
+        requests: 'REQUEST_LIMIT_EXCEEDED',
+      }[loss];
+      expect(stopped).toMatchObject({ loss, code, happened, message: `${happened} ${first}` });
     },
   );
 

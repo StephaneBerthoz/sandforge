@@ -799,7 +799,8 @@
             "leftForLines": "{{pairs}}: 明細が属するレコードの通貨でのソースの価格がなく、価格は他の明細のため別の通貨で書き込まれます。その通貨のレコードの明細はターゲットが拒否します"
           },
           "waitingForTask": "{{apiName}}: ケースの {{done}} 件が ToDo を待機中",
-          "allFailed": "{{apiName}}: 書き込まれたレコードなし、失敗 {{failed}} 件"
+          "allFailed": "{{apiName}}: 書き込まれたレコードなし、失敗 {{failed}} 件",
+          "noneSent": "{{apiName}}: 送信されたレコードなし、未送信 {{failed}} 件"
         },
         "sets": "Forge の実行の重複レコードセットの削除",
         "emptying_other": "取引先責任者と取引先のリレーション {{count}} 件で、Forge の実行が入力した値を空に戻す処理"
@@ -904,6 +905,7 @@
         "failed": "失敗 {{number}} 件",
         "unnamed": "うち Salesforce がレコードを示さないままターゲットに既にあるもの {{number}} 件: 子のリンクは失われます",
         "notSent": "未送信 {{number}} 件",
+        "neverSent": "うち未送信 {{number}} 件",
         "cancelledNotSent": "停止により未送信 {{number}} 件",
         "waitingForTask": "ケースにあり ToDo を待機中 {{number}} 件",
         "stopped": "停止",
@@ -7138,7 +7140,8 @@
       "files": "レコードのファイル",
       "parentsNotCopied_other": "クローン外から取得した親レコード {{count}} 件をコピーできませんでした",
       "leftDrafts_other": "ドラフトのまま残ったレコード {{count}} 件",
-      "mayBeDrafts_other": "まだドラフトの可能性があるレコード {{count}} 件: ターゲット組織から回答がありませんでした"
+      "mayBeDrafts_other": "まだドラフトの可能性があるレコード {{count}} 件: ターゲット組織から回答がありませんでした",
+      "notSent_other": "未送信 {{count}} 件"
     },
     "errorsCell": {
       "failed_other": "{{stage}}: {{formatted}} 件のレコードが失敗",

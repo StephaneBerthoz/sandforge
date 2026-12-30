@@ -95,6 +95,8 @@ describe('operationText', () => {
       [26],
     ],
     ['Failed all Contact records: 44 failed', [44]],
+    ['Failed all Contact records: 44 failed, 30 of them never sent', [44, 30]],
+    ['Sent no Contact record: 46 not sent, 2 of them held back for want of their parent', [46, 2]],
     ['3/4 Contact records failed (>50%), 2 of them held back for want of their parent', [3, 4, 2]],
     ['Copied 8 files of 9, 1 failed', [8, 9, 1]],
     ['Pass 2 (cycle FK update): 3/9 resolved; cancelled with 6 not sent', [3, 9, 6]],

@@ -146,6 +146,7 @@ const PARTS: readonly Wording[] = [
       'lose the link',
   ),
   wording('monitor.liveOps.part.notSent', '{{number}} not sent'),
+  wording('monitor.liveOps.part.neverSent', '{{number}} of them never sent'),
   wording('monitor.liveOps.part.cancelledNotSent', 'cancelled with {{number}} not sent'),
   wording(
     'monitor.liveOps.part.waitingForTask',

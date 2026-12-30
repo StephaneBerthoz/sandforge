@@ -289,6 +289,18 @@ export function targetLostLine(lost: unknown, target: string, journal: string | 
   );
 }
 
+/**
+ * The same, as `--json` and `--summary` give it: why, and the code a command
+ * that reaches no org answers. The sentence alone said it, and a job that
+ * sends the run again once the network is back had only its words to go by.
+ */
+export function targetLostJson(lost: unknown): { error: string; code?: string } {
+  return {
+    error: extractErrorMessage(lost),
+    ...(lost instanceof ForgeTargetLostError ? { code: lost.code } : {}),
+  };
+}
+
 type Reports = ExecutionSummary['errors'];
 
 /**

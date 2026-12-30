@@ -865,7 +865,8 @@
             "leftForLines": "{{pairs}}: sem preço da origem na moeda do registro ao qual suas linhas pertencem, e o preço vai em outra moeda para outras linhas: o destino recusa as linhas de um registro nessa moeda"
           },
           "waitingForTask": "{{apiName}}: {{done}} de um caso, aguardando sua tarefa",
-          "allFailed": "{{apiName}}: nenhum registro gravado, {{failed}} com falha"
+          "allFailed": "{{apiName}}: nenhum registro gravado, {{failed}} com falha",
+          "noneSent": "{{apiName}}: nenhum registro enviado, {{failed}} não enviados"
         },
         "sets": "Exclusão dos conjuntos de registros duplicados de uma execução do Forge",
         "emptying_one": "Esvaziamento do que uma execução do Forge preencheu em {{count}} relação contato-conta",
@@ -998,6 +999,7 @@
         "unnamed": "{{number}} deles já no destino sem que o Salesforce indique o registro: seus filhos perdem o vínculo",
         "notSent_one": "{{number}} não enviado",
         "notSent": "{{number}} não enviados",
+        "neverSent": "{{number}} deles nunca enviados",
         "cancelledNotSent_one": "parado com {{number}} não enviado",
         "cancelledNotSent": "parado com {{number}} não enviados",
         "waitingForTask_one": "{{number}} de um caso, aguardando sua tarefa",
@@ -7889,7 +7891,9 @@
       "leftDrafts_one": "{{count}} registro permaneceu como rascunho",
       "leftDrafts_other": "{{count}} registros permaneceram como rascunhos",
       "mayBeDrafts_one": "{{count}} registro talvez ainda como rascunho: a org de destino não informou",
-      "mayBeDrafts_other": "{{count}} registros talvez ainda como rascunhos: a org de destino não informou"
+      "mayBeDrafts_other": "{{count}} registros talvez ainda como rascunhos: a org de destino não informou",
+      "notSent_one": "{{count}} nunca enviado",
+      "notSent_other": "{{count}} nunca enviados"
     },
     "errorsCell": {
       "failed_one": "{{stage}}: {{formatted}} registro com falha",

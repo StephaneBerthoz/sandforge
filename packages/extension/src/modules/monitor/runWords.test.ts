@@ -844,10 +844,16 @@ const STEPS: readonly Line[] = [
     'forge.step.failed',
   ],
   [
-    `${FORGE}/ForgeExecutor.ts`,
-    '`Failed all ${node.objectApiName} records: `',
+    `${FORGE}/neverSent.ts`,
+    '`Failed all ${objectApiName} records: ${count} failed${',
     'Failed all Contact records: 4 failed',
     'forge.step.allFailed',
+  ],
+  [
+    `${FORGE}/neverSent.ts`,
+    '`Sent no ${objectApiName} record: ${count} not sent`',
+    'Sent no Contact record: 4 not sent',
+    'forge.step.noneSent',
   ],
   [
     `${FORGE}/ForgeExecutor.ts`,
@@ -1708,6 +1714,12 @@ const PARTS: readonly Said[] = [
     'Reference data: 12 reused — Product2: 4 records share an identity key the target holds fewer ' +
       'records of: 3 inserted',
     ['sharedKey'],
+  ],
+  [
+    'modules/forge/neverSent.ts',
+    'of them never sent`',
+    'Failed all OrderItem records: 300 failed, 100 of them never sent',
+    ['neverSent'],
   ],
   [
     LOADER,

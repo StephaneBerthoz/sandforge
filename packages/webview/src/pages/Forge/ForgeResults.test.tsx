@@ -1187,6 +1187,23 @@ describe('ForgeResults', () => {
       }
     });
 
+    it('tells the records no call carried to the target from those it refused', () => {
+      cloneTheTrapRefused([
+        {
+          objectApiName: 'Contact',
+          stage: 'insert' as const,
+          failedCount: 3,
+          attemptedCount: 3,
+          samples: [],
+          notSent: 3,
+          code: 'ORG_TEMPORARILY_UNREACHABLE',
+        },
+      ]);
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-errors-not-sent').textContent).toBe(' · 3 never sent');
+    });
+
     it('names the files among the notes in words, not by the key of their report', () => {
       cloneTheTrapRefused([
         {

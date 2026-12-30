@@ -92,6 +92,7 @@ import {
   setSinceLines,
   stoppedByJournal,
   stoppedOnAnErrorLines,
+  targetLostJson,
   targetLostLine,
   uncertainRetryAt,
 } from './cloneTakeUp.js';
@@ -164,12 +165,10 @@ import {
   adminChangesOf,
   emailsPerInsertOf,
   forgeGapParts,
-  forgeReportName,
   forgeTemplateSelection,
   forgeWriteHeaders,
   formatFileSize,
   isFileBodiedObject,
-  isForgeStepReport,
   leftOutAsEmptyTable,
   mergeGaps,
   keepsOwnersByName,
@@ -634,7 +633,12 @@ import { writtenByThePlatform } from './clone/writtenByThePlatform.js';
 import { zeroObjectsFold } from './clone/zeroObjects.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { noteDoneBefore, noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
-import { cloneErrorLines, sayPartialClone } from './clone/errorLines.js';
+import {
+  cloneErrorJson,
+  cloneErrorLines,
+  neverSentWords,
+  sayPartialClone,
+} from './clone/errorLines.js';
 import { orphanParentsCopiedLines } from './clone/orphanParentsCopiedLines.js';
 import { parentsLeftAloneLines } from './clone/parentsLeftAloneLines.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
@@ -2001,6 +2005,7 @@ export function summaryLines(
     // A read that failed is the object's failure, counted in no record: the
     // clone never learned how many of its rows it held.
     `failed:  ${summary.failedCount}` +
+      neverSentWords(summary.errors) +
       (summary.failedReads.length > 0 ? ` (read failed: ${summary.failedReads.join(', ')})` : ''),
     `skipped: ${summary.skippedCount}`,
     `remaps:  ${summary.remapCount}`,
@@ -2544,29 +2549,7 @@ export function jsonResult(
     skippedCount: summary.skippedCount,
     remapCount: summary.remapCount,
     existingRecords: summary.existingRecords,
-    errors: summary.errors.map((e) => ({
-      objectApiName: e.objectApiName,
-      ...(isForgeStepReport(e) ? { name: forgeReportName(e) } : {}),
-      stage: e.stage,
-      failedCount: e.failedCount,
-      attemptedCount: e.attemptedCount,
-      samples: e.samples,
-      // What tells the rows of a report apart, as the audit trail does: reference data unmatched by
-      // name, neither written nor failed, and an object skipped whole, its count none for want of a
-      // read. Left out, a CI job read either as the rows the run held back.
-      ...(e.referenceData === true ? { referenceData: true } : {}),
-      ...(e.skipped === true ? { skipped: true } : {}),
-      // Written, and counted so: left drafts, short of their source's status.
-      ...(e.leftDraft === true ? { leftDraft: true } : {}),
-      ...(e.perhapsDraft !== undefined ? { perhapsDraft: e.perhapsDraft } : {}),
-      // The lookups the run still owes, by the records that lack them.
-      ...(e.lookupsOwed ? { lookupsOwed: e.lookupsOwed } : {}),
-      // Lost by an earlier part of a run taken up, and counted by this one in nothing.
-      ...(e.refusedEarlier ? { refusedEarlier: e.refusedEarlier } : {}),
-      ...(e.lookupsSetSince ? { lookupsSetSince: e.lookupsSetSince } : {}),
-      ...(e.valuesSetSince ? { valuesSetSince: e.valuesSetSince } : {}),
-      ...(e.parentsNotCopied ? { parentsNotCopied: e.parentsNotCopied } : {}),
-    })),
+    errors: summary.errors.map(cloneErrorJson),
     // remapTable only included in JSON output for CI consumers; the
     // text output stays terse (use --remap-csv for the file dump).
     remapTable: summary.remapTable,
@@ -7714,7 +7697,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   const runDocument = (
     counted: Parameters<typeof jsonResult>[0],
     at: Date,
-    state: { running?: true; interrupted?: true; error?: string } = {},
+    state: { running?: true; interrupted?: true; error?: string; code?: string } = {},
     ended?: ForgeRunStatus,
   ) => ({
     tool: 'sandforge-clone',
@@ -8465,11 +8448,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // nothing leaves nothing to delete, and is said as the fault it is.
     const aFault = !byTheUser && !unkept && !(err instanceof ForgeTargetLostError);
     if (partial && (!aFault || (wrote && !args.dryRun))) {
-      const said = byTheUser
-        ? { interrupted: true as const }
-        : unkept
-          ? {}
-          : { error: extractErrorMessage(err) };
+      const said = byTheUser ? { interrupted: true as const } : unkept ? {} : targetLostJson(err);
       const status = unkept?.status ?? statusOfACutClone(partial, byTheUser);
       const document = stoppedByJournal(
         runDocument(withRecordTypeCalls(partial), new Date(), said, status),

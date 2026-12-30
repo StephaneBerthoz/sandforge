@@ -384,6 +384,10 @@ const STEPS: readonly Wording[] = [
     'monitor.liveOps.forge.step.allFailed',
     'Failed all {{apiName}} records: {{failed}} failed',
   ),
+  ...opening(
+    'monitor.liveOps.forge.step.noneSent',
+    'Sent no {{apiName}} record: {{failed}} not sent',
+  ),
   wording(
     'monitor.liveOps.forge.step.mostFailed',
     '{{done}}/{{of}} {{apiName}} records failed (>50%){{why}}',

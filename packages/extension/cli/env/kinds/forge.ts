@@ -1176,6 +1176,8 @@ export const forgeRunAnswerSchema = z.object({
         leftDraft: z.literal(true).optional(),
         /** Of a `leftDraft` report, those that may have their status: the org did not say. */
         perhapsDraft: countSchema.optional(),
+        /** Of the failed, the records no call carried to the org. */
+        notSent: countSchema.optional(),
       }),
     ),
     ...forgeFieldsLeftOut,
@@ -1417,6 +1419,18 @@ function draftsSaid({
   ];
 }
 
+/** The records of a report the org refused, and those it never had. */
+function refusedOrNotSent({
+  failedCount,
+  notSent = 0,
+}: ForgeRunAnswer['result']['errors'][number]): string[] {
+  const refused = failedCount - notSent;
+  return [
+    ...(refused > 0 ? [`${refused} refused by the org`] : []),
+    ...(notSent > 0 ? [`${notSent} not sent: no call carried them to the org`] : []),
+  ];
+}
+
 /** What a forge run wrote, per object, from its summary: the records it created, and the refused. */
 export function forgeRunCount(answer: ForgeRunAnswer): EnvRunCount {
   // Past the bound, the ids are in the journal and the summary counts them.
@@ -1445,7 +1459,7 @@ export function forgeRunCount(answer: ForgeRunAnswer): EnvRunCount {
         ? draftsSaid(error)
         : error.objectApiName === FORGE_STEP_REPORTS.secondPass
           ? [`${error.failedCount} left empty`]
-          : [`${error.failedCount} refused by the org`];
+          : refusedOrNotSent(error);
     if (at !== undefined) {
       at.refused += error.failedCount;
       at.errors.push(...said);
