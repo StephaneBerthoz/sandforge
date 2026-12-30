@@ -12,6 +12,7 @@ import {
   OUT_OF_REACH_WORDS,
 } from './rewindOrg.js';
 import { heldInPlaceReason } from './rewindPlan.js';
+import { EMAIL_WITHOUT_ADDRESS_WORDS, RELATION_NOT_REMADE_WORDS } from './rewindPlatformRecords.js';
 
 /** What the org runs as a record is made: `names`, or not read. */
 const unasked = (objectApiName: string, names: readonly string[]) =>
@@ -48,6 +49,8 @@ const WRITTEN: ReadonlyArray<readonly [said: string, key: string, params: object
   ],
   [unasked('Contact', []), 'notAskedUnread', { org: 'Maple UAT' }],
   [unasked('Order', []), 'notAskedStatusUnread', { org: 'Maple UAT' }],
+  [RELATION_NOT_REMADE_WORDS, 'relationNotRemade', {}],
+  [EMAIL_WITHOUT_ADDRESS_WORDS, 'emailWithoutAddress', {}],
   [USER_LINK_WORDS, 'userLink', {}],
   [SHARE_TYPE_WORDS, 'shareType', {}],
 ];
@@ -118,14 +121,6 @@ const IN_PLACE: ReadonlyArray<
     'notWrittenUnread',
     REMADE,
     ['not written, its values not read: '],
-  ],
-  [
-    'The org ties an email to a record by an address: the one this relation names has none, and ' +
-      'the email holds none for it. Give that contact, lead or user an email address in the org, ' +
-      'then rewind again.',
-    'relationNoAddress',
-    'modules/checkpoint/rewindPlatformRecords.ts',
-    [],
   ],
   [
     '2 written by Salesforce with an email went without WhoId: the org lets no one update it',

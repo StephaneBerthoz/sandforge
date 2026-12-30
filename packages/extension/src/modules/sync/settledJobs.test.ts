@@ -93,12 +93,14 @@ describe('settleUnreadJobs', () => {
       new RegExp(`^Bulk API job ${JOB} could not be noted as ended on this machine \\(.*\\)\\. No`),
     );
     // Whichever page asked, it says so in its own language.
-    for (const words of [checkpointRefusalWords(said), dataOpsRefusalWords(said)]) {
-      expect(words?.map(({ key }) => key)).toEqual([
-        'common.callsRunning.jobNotNoted',
-        'checkpoint.refused.nothing.done',
-      ]);
-    }
+    expect(checkpointRefusalWords(said)?.map(({ key }) => key)).toEqual([
+      'common.callsRunning.jobNotNoted',
+      'checkpoint.refused.nothing.done',
+    ]);
+    expect(dataOpsRefusalWords(said)?.map(({ key }) => key)).toEqual([
+      'common.callsRunning.jobNotNoted',
+      'dataops.refused.nothingDone',
+    ]);
   });
 });
 

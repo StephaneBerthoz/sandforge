@@ -68,10 +68,18 @@ export const REWIND_REASONS: readonly SaidReason[] = [
   ],
   ['removalReasons.rewind.notWrittenUnread', 'not written, its values not read: {{why}}'],
   [
-    'removalReasons.rewind.relationNoAddress',
-    'The org ties an email to a record by an address: the one this relation names has none, and ' +
-      'the email holds none for it. Give that contact, lead or user an email address in the org, ' +
-      'then rewind again.',
+    'removalReasons.rewind.relationNotRemade',
+    'The email in the org does not hold the address of this relation, and Salesforce takes no new ' +
+      'one on an email already saved: the relation cannot be made again.',
+  ],
+  [
+    'removalReasons.rewind.emailWithoutAddress',
+    'The email in the org does not hold the address of this relation, and Salesforce takes no new ' +
+      'one on an email already saved. A rewind made that email again without it. To have it, let ' +
+      'the user who rewinds read and write the addresses of emails (FromAddress, ToAddress, ' +
+      'CcAddress, BccAddress), delete that email and empty it from the recycle bin, then rewind ' +
+      'again: it is made with the addresses the checkpoint holds of it. The content of its ' +
+      'attachments is lost, as no checkpoint holds it.',
   ],
   [
     'removalReasons.rewind.emailTaskWithout',

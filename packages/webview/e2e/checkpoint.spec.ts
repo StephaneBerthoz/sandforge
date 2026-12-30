@@ -341,7 +341,7 @@ for (const theme of THEMES) {
         `Contact.SSN__c is encrypted and ${CHECKPOINT_ORG.username} cannot view encrypted data`,
       );
       await expect(page.getByTestId('checkpoint-hidden')).toContainText(
-        `2 fields are hidden from ${CHECKPOINT_ORG.username} by field-level security`,
+        `2 fields are left out, as ${CHECKPOINT_ORG.username} may not write them`,
       );
       await page.getByTestId('checkpoint-see-objects').locator('summary').click();
       await page.getByTestId('checkpoint-left-out').locator('summary').click();

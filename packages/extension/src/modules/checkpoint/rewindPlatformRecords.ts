@@ -219,14 +219,14 @@ const NOT_HELD =
   'one on an email already saved';
 
 /** {@link NOT_HELD}, of an email the rewind leaves there: nothing gives it that address. */
-const CANNOT_BE_MADE = `${NOT_HELD}: the relation cannot be made again.`;
+export const RELATION_NOT_REMADE_WORDS = `${NOT_HELD}: the relation cannot be made again.`;
 
 /**
  * {@link NOT_HELD}, of an email a rewind made again without an address the
  * checkpoint holds of it: made once more, by a user who may write it, the
  * email has it. No other email is to be deleted for one of its relations.
  */
-const MADE_WITHOUT_IT =
+export const EMAIL_WITHOUT_ADDRESS_WORDS =
   `${NOT_HELD}. A rewind made that email again without it. To have it, let the user who rewinds ` +
   'read and write the addresses of emails (FromAddress, ToAddress, CcAddress, BccAddress), delete ' +
   'that email and empty it from the recycle bin, then rewind again: it is made with the addresses ' +
@@ -241,7 +241,7 @@ export interface EmailsHeld {
   ): Promise<ReadonlyArray<Readonly<Record<string, unknown>>>>;
 }
 
-/** Of `places`, relations whose email does not hold their address, those {@link MADE_WITHOUT_IT} is true of. */
+/** Of `places`, relations whose email does not hold their address, those {@link EMAIL_WITHOUT_ADDRESS_WORDS} is true of. */
 async function ofEmailsMadeWithoutIt(
   records: ReadonlyArray<Record<string, unknown>>,
   places: Iterable<number>,
@@ -375,7 +375,10 @@ export async function platformRecordsOf(
       const { held, untied } = await settleEmailRelations(query, records);
       const without = await ofEmailsMadeWithoutIt(records, untied.keys(), made, emails);
       for (const place of untied.keys()) {
-        refused.set(place, without.has(place) ? MADE_WITHOUT_IT : CANNOT_BE_MADE);
+        refused.set(
+          place,
+          without.has(place) ? EMAIL_WITHOUT_ADDRESS_WORDS : RELATION_NOT_REMADE_WORDS,
+        );
       }
       const dated = await byIds(
         query,
