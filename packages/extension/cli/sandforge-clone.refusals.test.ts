@@ -678,7 +678,7 @@ describe('sandforge-clone, its refusals and what they name', () => {
       // One that keeps each option names the one that differs, whatever else it keeps.
       const setup = { upsert: true, maxNodes: 80 };
       const options = optionsBegun({ upsert: false, maxNodes: 80 });
-      expect(resumeChangedWords({ options }, { graph: now, setup })).toBe('--upsert differ');
+      expect(resumeChangedWords({ options }, { graph: now, setup })).toBe('--upsert differs');
     });
   });
 

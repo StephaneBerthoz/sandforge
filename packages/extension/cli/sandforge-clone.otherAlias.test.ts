@@ -164,7 +164,7 @@ describe('a clone taken up from another alias of its source', () => {
     const other = await run('src-of-a-colleague', ['--resume', journal]);
     expect(other.code).toBe(1);
     expect(other.said).toContain('refused (RESUME_CHANGED)');
-    expect(other.said).toContain('--source differ');
+    expect(other.said).toContain('--source differs');
 
     expect((await run('SRC', ['--resume', journal])).code).toBeUndefined();
   });

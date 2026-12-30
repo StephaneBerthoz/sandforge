@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cliRunSetup, parseArgs } from '../sandforge-clone';
-import { configOtherwise, optionsBegun, optionsOtherwise } from './optionsBegun.js';
+import { configOtherwise, optionsBegun, optionsDiffer, optionsOtherwise } from './optionsBegun.js';
 
 const setupOf = (...words: string[]): Record<string, unknown> =>
   cliRunSetup(
@@ -37,6 +37,14 @@ describe('the options a clone began with, as its journal keeps them', () => {
     const none = optionsOtherwise({}, setupOf('--expand-orphans', '--max-orphans', '5'));
     for (const word of none) expect(word).toMatch(/--/);
     expect(none).toContain('--max-orphans');
+  });
+
+  it('says that they differ, one or several, as the words that name them ask', () => {
+    expect(optionsDiffer(['--upsert'])).toBe('--upsert differs');
+    expect(optionsDiffer(['--filter or --where'])).toBe('--filter or --where differs');
+    expect(optionsDiffer(['--depth', '--max'])).toBe('--depth, --max differ');
+    expect(optionsDiffer(['--fit and its --fit-* flags'])).toMatch(/ differ$/);
+    expect(optionsDiffer(['the decisions of --config or --template'])).toMatch(/ differ$/);
   });
 
   it('holds no value of an option, nor the ids of the orgs', () => {

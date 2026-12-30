@@ -112,7 +112,12 @@ import * as fieldsTakenUp from './clone/fieldsTakenUp.js';
 import { graphOfTheRunTakenUp, sinceJson, sinceLines } from './clone/graphTakenUp.js';
 import { planReplayed } from './clone/planReplayed.js';
 import { rootsChosenWords, windowWords } from './clone/rootsChosenWords.js';
-import { configOtherwise, optionsBegun, optionsOtherwise } from './clone/optionsBegun.js';
+import {
+  configOtherwise,
+  optionsBegun,
+  optionsDiffer,
+  optionsOtherwise,
+} from './clone/optionsBegun.js';
 import { fileNamed, noRunToTakeUpWords, noSetupWords } from './clone/resumeUnread.js';
 import { callsLookedFor, resumeHeld } from './clone/callsBeforeResume.js';
 
@@ -1405,7 +1410,7 @@ export function resumeChangedWords(
         (option) => option !== '--record' || said.length === 0,
       )
     : configOtherwise(before?.config, run.config);
-  if (flags.length > 0) said.push(`${flags.join(', ')} differ`);
+  if (flags.length > 0) said.push(optionsDiffer(flags));
   if (before && run.config) {
     const taken = (graph: Pick<ForgeGraph, 'nodes'>): Set<string> =>
       new Set(

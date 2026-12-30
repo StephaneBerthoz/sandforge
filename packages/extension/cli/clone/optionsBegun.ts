@@ -84,6 +84,12 @@ export function optionsOtherwise(
   ];
 }
 
+/** That the options named differ, one or several: some are named by words that hold several. */
+export function optionsDiffer(options: readonly string[]): string {
+  const one = options.length === 1 && !/^the | and /.test(options[0]);
+  return `${options.join(', ')} ${one ? 'differs' : 'differ'}`;
+}
+
 /** What a config's keys are given by on the line, as a refused resume names what differs. */
 const SETUP_KEY_WORDS: Readonly<Record<string, string>> = {
   sourceOrgId: '--source',

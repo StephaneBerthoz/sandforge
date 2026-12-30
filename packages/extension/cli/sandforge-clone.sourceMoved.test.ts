@@ -358,7 +358,7 @@ describe('clone --resume once the source moved', () => {
     expect(taken.creates).toEqual([]);
     expect(taken.said).toContain(
       'refused (RESUME_CHANGED): The clone is set up otherwise than the run to take up: --upsert ' +
-        'differ. Give the same',
+        'differs. Give the same',
     );
   });
 

@@ -276,7 +276,7 @@ describe('clone --resume of a clone 1.95.1 began and stopped', () => {
     expect(taken.creates).toEqual([]);
     expect(taken.said).toContain('refused (RESUME_CHANGED)');
     expect(taken.said).toContain(
-      'than the run to take up: --custom-depth differ; it anonymized Contact.Phone, which this ' +
+      'than the run to take up: --custom-depth differs; it anonymized Contact.Phone, which this ' +
         'one copies as read. Give the same',
     );
   });
