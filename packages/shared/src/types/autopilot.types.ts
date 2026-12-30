@@ -651,7 +651,7 @@ export interface AutopilotPlanDuplicateRules {
   readonly unread?: string;
 }
 
-/** A field the target takes no record without, and the run does not write. */
+/** A field the target takes no record without, and the run does not write, or not on every record. */
 export interface AutopilotRequiredField {
   readonly objectApiName: ApiName;
   readonly field: string;
@@ -661,11 +661,17 @@ export interface AutopilotRequiredField {
    * Why the run does not write it: the source describes no field of that name
    * to the user the run reads as (`notInSource`), the plan's framework
    * empties it (`emptied`), the records hold a value the target's list does
-   * not take (`valueNotInTarget`), which goes in on none of `records`, or it
+   * not take (`valueNotInTarget`), which goes in on none of `records`, it
    * names records that cannot be written before these, the target requiring a
-   * lookup the other way too (`requiredCycle`).
+   * lookup the other way too (`requiredCycle`), or the source has it too, and
+   * `records` leave it empty there (`emptyInSource`).
    */
-  readonly reason: 'notInSource' | 'emptied' | 'valueNotInTarget' | 'requiredCycle';
+  readonly reason:
+    | 'notInSource'
+    | 'emptied'
+    | 'valueNotInTarget'
+    | 'requiredCycle'
+    | 'emptyInSource';
   /** The records the target refuses for want of it, at most. */
   readonly records: number;
   /** Set on a field the target asks of person accounts alone, which `records` counts. */

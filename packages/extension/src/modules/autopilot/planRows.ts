@@ -4,7 +4,11 @@
  * by Id, as far as the run reads it, or the parents the plan reads by id.
  */
 
-import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import {
+  assertSoqlIdentifier,
+  assertSoqlWhere,
+  sanitizeSoqlValue,
+} from '../../core/common/soqlValidator.js';
 import { queryAllPages, type QueryPage } from '../forge/queryAllPages.js';
 import { IDS_PER_READ, type SchemaScanResult } from './SchemaScanner.js';
 
@@ -13,7 +17,9 @@ export const ROWS_READ_AHEAD = 50_000;
 
 /** The source's reads, as jsforce gives them. */
 export interface PlanSource {
-  query: (soql: string) => PromiseLike<QueryPage<Record<string, unknown>>>;
+  query: (
+    soql: string,
+  ) => PromiseLike<QueryPage<Record<string, unknown>> & { readonly totalSize?: number }>;
   queryMore?: (url: string) => PromiseLike<QueryPage<Record<string, unknown>>>;
 }
 
@@ -29,6 +35,14 @@ export interface PlanRows {
     objectApiName: string,
     fields: readonly string[],
   ) => Promise<Array<Record<string, unknown>>>;
+  /** How many records of an object's whole table a condition holds for, in one request. */
+  countWhere: (objectApiName: string, condition: string) => Promise<number>;
+  /**
+   * The ids of those records.
+   *
+   * @throws When there are more than {@link ROWS_READ_AHEAD}, or a read fails.
+   */
+  idsWhere: (objectApiName: string, condition: string) => Promise<string[]>;
   /** The requests sent to the source so far. */
   requests: () => number;
 }
@@ -52,6 +66,22 @@ export function planRowsOf(
   };
   return {
     requests: () => requests,
+    countWhere: async (name, condition) => {
+      const { totalSize } = await paged.query(
+        `SELECT COUNT() FROM ${assertSoqlIdentifier(name)} WHERE ${assertSoqlWhere(condition)}`,
+      );
+      if (typeof totalSize !== 'number') throw new Error('the source gave no count');
+      return totalSize;
+    },
+    idsWhere: async (name, condition) => {
+      const { records, truncated } = await queryAllPages(
+        paged,
+        `SELECT Id FROM ${assertSoqlIdentifier(name)} WHERE ${assertSoqlWhere(condition)} ORDER BY Id`,
+        ROWS_READ_AHEAD,
+      );
+      if (truncated) throw new Error(`more records than the ${ROWS_READ_AHEAD} read for it`);
+      return records.map((record) => String(record['Id']));
+    },
     rowsOf: async (name, fields) => {
       const copied = scan.recordCounts.get(name) ?? 0;
       if (copied > ROWS_READ_AHEAD) {

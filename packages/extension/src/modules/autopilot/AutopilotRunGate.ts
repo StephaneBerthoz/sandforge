@@ -311,8 +311,8 @@ export interface AutopilotSource {
  * @param fit - The fit of the plan under review, when it was fitted.
  * @param beside - What the command reads beside them: the record types and the
  *   lookups past a cut of a dry run, which the panel does not read, and the
- *   lookups of the records under those a field only the target requires leaves
- *   out, and the records of a dry run read for the picklist values the target
+ *   records that leave empty a field the target requires, with the lookups of
+ *   those under the ones it leaves out, and the records of a dry run read for the picklist values the target
  *   does not take, both of which the panel counts with the scan's.
  */
 export function sourceReadBeforeOf(

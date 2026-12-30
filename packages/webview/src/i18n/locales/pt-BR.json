@@ -8655,6 +8655,7 @@
       "title": "Campos que {{target}} exige e que esta execução não grava",
       "intro": "{{target}} recusa cada registro sem um deles, e a execução retém os registros que apontam para um recusado.",
       "notInSource": "A origem não tem nenhum campo com esse nome ou o oculta do usuário com o qual o SandForge lê.",
+      "emptyInSource": "A origem também tem este campo. Registros que o deixam vazio: até {{formatted}}. Preencha-o na origem; caso contrário, eles ficam de fora.",
       "emptied": "O framework de conformidade deste plano o esvazia.",
       "valueNotInTarget": "Registros com um valor que a lista não aceita lá: {{formatted}}. Adicione-o à lista; caso contrário, eles ficam de fora.",
       "requiredCycle": "Os registros para os quais aponta não podem ser gravados antes: {{target}} exige também um campo de pesquisa no sentido contrário, e nenhuma ordem grava os dois.",

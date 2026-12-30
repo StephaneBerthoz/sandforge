@@ -1728,9 +1728,11 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
                 (reasons.has('valueNotInTarget')
                   ? `unless the fields ${args.target} requires, named above, are made optional ` +
                     'there, or their lists take the values they do not.'
-                  : // A lookup both ways, the source may require as well.
-                    `unless the fields ${reasons.has('requiredCycle') ? '' : 'only '}` +
-                    `${args.target} requires, named above, are made optional there.`),
+                  : // A lookup both ways, or a field left empty, the source may require as well.
+                    `unless the fields ` +
+                    (reasons.has('requiredCycle') || reasons.has('emptyInSource') ? '' : 'only ') +
+                    `${args.target} requires, named above, are made optional there` +
+                    `${reasons.has('emptyInSource') ? ', or filled in the source' : ''}.`),
             }
           : {}),
         refusals: refusedFor,
@@ -2550,7 +2552,7 @@ export function sourceReadsLine(
     ...(fit > 0 ? ['the fit'] : []),
     ...(recordTypes > 0 ? ['the read of the record types'] : []),
     ...(lookups > 0 ? ['the read of the lookups past a cut'] : []),
-    ...(required > 0 ? ['the read of the records under those refused'] : []),
+    ...(required > 0 ? ['the read of the records a required field leaves out'] : []),
     ...(picklists > 0 ? ['the read of the picklist values'] : []),
   ];
   if (parts.length === 0) return line;

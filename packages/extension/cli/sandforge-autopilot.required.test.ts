@@ -106,8 +106,14 @@ function orgs(
   requires: Record<string, LargeOrgField[]>,
   /** The objects whose lookups the source gives no plan, each read of them timing out. */
   lookupsUnread: readonly string[] = [],
+  /** The source: its rows, and the fields it has beside, object by object. */
+  { rows = ROWS, has = {} }: { rows?: typeof ROWS; has?: Record<string, LargeOrgField[]> } = {},
 ) {
-  const source = fitConnection(fitOrg(ROWS));
+  const inSource = fitOrg(rows);
+  for (const [name, fields] of Object.entries(has)) {
+    inSource.objects.get(name)?.fields.push(...fields);
+  }
+  const source = fitConnection(inSource);
   const answered = source.conn.query;
   source.conn.query = async (soql: string) => {
     if (lookupsUnread.some((name) => READS_LOOKUPS_OF[name]?.test(soql))) {
@@ -335,6 +341,86 @@ describe('sandforge-autopilot — a field only the target requires', () => {
     ]);
   });
 
+  /** The source has the field too, optional, and holds a value in it on one account of the two. */
+  const ONE_EMPTY = {
+    rows: {
+      ...ROWS,
+      Account: ROWS.Account.map((row, at) => ({ ...row, [ONLY]: at === 0 ? null : 'Held' })),
+    },
+    has: { Account: [{ ...REQUIRED, nillable: true }] },
+  };
+
+  it('counts the records that leave empty a field the source has too, and leaves out as many as the run', async () => {
+    orgs({ Account: [REQUIRED] }, [], ONE_EMPTY);
+
+    await main(argv('--dry-run', '--json'));
+    const plan = JSON.parse(out.join('')) as Printed;
+
+    expect(plan.requiredInTarget).toEqual({
+      fields: [
+        {
+          objectApiName: 'Account',
+          field: ONLY,
+          type: 'string',
+          reason: 'emptyInSource',
+          records: 1,
+        },
+      ],
+      heldBack: [
+        { objectApiName: 'Account', records: 1 },
+        { objectApiName: 'Contact', records: 2, under: ['Account', 'Contact'] },
+        { objectApiName: 'Case', records: 2, under: ['Account', 'Contact'] },
+      ],
+    });
+
+    out = [];
+    await main(argv('--json'));
+    const run = JSON.parse(out.join('')) as Printed;
+    expect(run.result).toMatchObject({ totalSuccess: 6, totalFailure: 5 });
+    expect(
+      Object.fromEntries(
+        Object.entries(run.result.objectOutcomes).map(([name, { failed }]) => [name, failed]),
+      ),
+    ).toEqual({ Account: 1, Contact: 2, Case: 2 });
+    expect(run.requiredInTarget).toEqual(plan.requiredInTarget);
+  });
+
+  it('says of such a field how many records leave it empty, and that filling it keeps them', async () => {
+    orgs({ Account: [REQUIRED] }, [], ONE_EMPTY);
+
+    await main(argv('--dry-run'));
+
+    const printed = out.join('');
+    expect(printed).toContain(
+      `  Account.${ONLY} (string): the source has it too, and leaves it empty, on up to 1 record\n` +
+        '  left out for them: up to 1 Account record; up to 2 Contact records naming Account or ' +
+        'Contact; up to 2 Case records naming Account or Contact\n' +
+        '  to keep them, make the field optional in TGT, fill it in the source on the records that ' +
+        'leave it empty, or copy with sandforge clone, which takes a value for it (defaultValues, ' +
+        'in its --config)\n',
+    );
+    expect(printed.trimEnd().split('\n').slice(-4, -2)).toEqual([
+      'Would copy 6 records in 3 objects (Contact 3, Case 2, Account 1). 5 records would fail, as ' +
+        'said above.',
+      'A real run would go without them, unless the fields TGT requires, named above, are made ' +
+        'optional there, or filled in the source.',
+    ]);
+
+    // Filled there, as said: nothing stays out, in the plan nor in the run.
+    const filled = ROWS.Account.map((row) => ({ ...row, [ONLY]: 'Held' }));
+    orgs({ Account: [REQUIRED] }, [], { ...ONE_EMPTY, rows: { ...ROWS, Account: filled } });
+    out = [];
+    await main(argv('--dry-run'));
+    expect(out.join('')).toContain('Would copy 11 records in 3 objects');
+    expect(out.join('')).not.toContain(ONLY);
+    out = [];
+    await main(argv('--json'));
+    expect((JSON.parse(out.join('')) as Printed).result).toMatchObject({
+      totalSuccess: 11,
+      totalFailure: 0,
+    });
+  });
+
   it('says nothing, and reads nothing more, once the field is optional or filled in by the org', async () => {
     const alike = orgs({});
     await main(argv('--dry-run', '--json'));
@@ -366,8 +452,8 @@ describe('sandforge-autopilot — a field only the target requires', () => {
       required: 2,
     });
     expect(line).toContain(
-      'beside them, the scan and the read of the records under those refused read 5 request(s) ' +
-        'of SRC to make the plan',
+      'beside them, the scan and the read of the records a required field leaves out read 5 ' +
+        'request(s) of SRC to make the plan',
     );
   });
 });

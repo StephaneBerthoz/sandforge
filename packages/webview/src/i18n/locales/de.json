@@ -8655,6 +8655,7 @@
       "title": "Felder, die {{target}} verlangt und dieser Lauf nicht schreibt",
       "intro": "{{target}} lehnt jeden Datensatz ohne ein solches Feld ab, und der Lauf hält die Datensätze zurück, die auf einen abgelehnten verweisen.",
       "notInSource": "Die Quelle hat kein Feld dieses Namens oder verbirgt es vor dem Benutzer, mit dem SandForge liest.",
+      "emptyInSource": "Auch die Quelle hat dieses Feld. Datensätze, bei denen es dort leer ist: bis zu {{formatted}}. Füllen Sie es in der Quelle aus, sonst bleiben sie außen vor.",
       "emptied": "Das Framework dieses Plans leert es.",
       "valueNotInTarget": "Datensätze mit einem Wert, den die Auswahlliste dort nicht zulässt: {{formatted}}. Nehmen Sie ihn in die Liste auf, sonst bleiben sie außen vor.",
       "requiredCycle": "Die Datensätze, auf die es verweist, können nicht vorher geschrieben werden: {{target}} verlangt auch eine Nachschlagebeziehung in die Gegenrichtung, und keine Reihenfolge schreibt beide.",

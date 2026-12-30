@@ -21,7 +21,8 @@
  * would write none.
  *
  * With them, the records refused for a value of theirs: one the target's list
- * does not take, in a field it takes no record without (`planPicklists.ts`).
+ * does not take, in a field it takes no record without (`planPicklists.ts`),
+ * or none at all in a field the source has too (`emptyInSource.ts`).
  */
 
 import type {
@@ -37,6 +38,7 @@ import type {
 import { isPersonAccountField } from '../../core/common/platformRecords.js';
 import { inFlight } from '../forge/TargetAutomationReader.js';
 import type { DescribedTargetField } from './autopilotPicklists.js';
+import { mayBeEmpty, readEmptyInSource, type FieldToCount } from './emptyInSource.js';
 import {
   readPlanPicklists,
   type PlanPicklistReads,
@@ -107,8 +109,9 @@ function namesRecordsWrittenLater(
 }
 
 /**
- * The fields of an object the target takes no record without and the run does
- * not write, with how many records it refuses for each.
+ * The fields of an object the target takes no record without: those the run
+ * does not write, with how many records it refuses for each, and those it
+ * writes that a record of the source may leave empty (`mayBeEmpty`).
  *
  * The run sends what the source answers under the target's own names, so a
  * field is written when the source describes one of that name; one the
@@ -124,10 +127,12 @@ function missingOf(
   target: readonly TargetField[],
   { scan, rules, graph }: RequiredFieldsPlan,
   order: readonly string[],
-): AutopilotRequiredField[] {
+): { missing: AutopilotRequiredField[]; written: FieldToCount[] } {
   const records = scan.recordCounts.get(objectApiName) ?? 0;
   const persons = scan.personAccounts.get(ACCOUNT) ?? 0;
-  const inSource = new Set(scan.objectDescribes.get(objectApiName)?.fields.map((f) => f.name));
+  const inSource = new Map(
+    scan.objectDescribes.get(objectApiName)?.fields.map((field) => [field.name, field]),
+  );
   const emptied = new Set(
     rules
       .filter(
@@ -136,31 +141,33 @@ function missingOf(
       )
       .map((rule) => rule.fieldApiName),
   );
-  return target.flatMap((field): AutopilotRequiredField[] => {
-    if (field.createable !== true || field.nillable !== false || field.defaultedOnCreate === true) {
-      return [];
-    }
-    const reason = !inSource.has(field.name)
+  const missing: AutopilotRequiredField[] = [];
+  const written: FieldToCount[] = [];
+  for (const { name, type, createable, nillable, defaultedOnCreate } of target) {
+    if (createable !== true || nillable !== false || defaultedOnCreate === true) continue;
+    const personAccountsOnly = objectApiName === ACCOUNT && isPersonAccountField(name);
+    if (personAccountsOnly && persons === 0) continue;
+    const field: FieldToCount = {
+      field: name,
+      type: typeof type === 'string' ? type : '',
+      ...(personAccountsOnly ? { personAccountsOnly: true as const } : {}),
+    };
+    const sourced = inSource.get(name);
+    const reason = !sourced
       ? 'notInSource'
-      : emptied.has(field.name)
+      : emptied.has(name)
         ? 'emptied'
-        : namesRecordsWrittenLater(objectApiName, field.name, order, graph.edges)
+        : namesRecordsWrittenLater(objectApiName, name, order, graph.edges)
           ? 'requiredCycle'
           : undefined;
-    if (reason === undefined) return [];
-    const personAccountsOnly = objectApiName === ACCOUNT && isPersonAccountField(field.name);
-    if (personAccountsOnly && persons === 0) return [];
-    return [
-      {
-        objectApiName,
-        field: field.name,
-        type: typeof field.type === 'string' ? field.type : '',
-        reason,
-        records: personAccountsOnly ? persons : records,
-        ...(personAccountsOnly ? { personAccountsOnly: true as const } : {}),
-      },
-    ];
-  });
+    if (reason !== undefined) {
+      const of = personAccountsOnly ? persons : records;
+      missing.push({ objectApiName, ...field, reason, records: of });
+    } else if (sourced && mayBeEmpty(sourced)) {
+      written.push(field);
+    }
+  }
+  return { missing, written };
 }
 
 /** What of an object's records the run leaves out: all of them, or those whose ids are known. */
@@ -173,7 +180,8 @@ type Refused = 'every record' | ReadonlySet<string>;
  *
  * @returns What the plan says of them, what it says of its picklist values
  *   when those were read, and the requests its reads sent the source: for the
- *   records under those refused, and for the picklist values.
+ *   records that leave such a field empty and those under the ones refused,
+ *   and for the picklist values.
  */
 export async function readRequiredInTarget(
   reads: RequiredFieldsReads,
@@ -191,11 +199,13 @@ export async function readRequiredInTarget(
   const notRead: Array<{ objectApiName: string; why: string }> = [];
   const notCounted: Array<{ objectApiName: string; why: string }> = [];
   const missing = new Map<string, AutopilotRequiredField[]>();
+  const written = new Map<string, FieldToCount[]>();
   await inFlight(
     objects.map((name) => async () => {
       try {
         const fields = missingOf(name, await reads.targetFields(name), of, objects);
-        if (fields.length > 0) missing.set(name, fields);
+        if (fields.missing.length > 0) missing.set(name, fields.missing);
+        if (fields.written.length > 0) written.set(name, fields.written);
       } catch (err: unknown) {
         notRead.push({ objectApiName: name, why: wordsOf(err) });
       }
@@ -214,6 +224,7 @@ export async function readRequiredInTarget(
     }));
   const picklistRequests = rows.requests();
   const valueRefused: ReadonlyMap<string, RefusedForAValue> = picklists?.refused ?? new Map();
+  const empty = await readEmptyInSource(rows, scan, written);
   const { rowsOf } = rows;
 
   // In the order the run writes them: a lookup at a record written later
@@ -274,16 +285,21 @@ export async function readRequiredInTarget(
       }
       continue;
     }
-    const byValue = valueRefused.get(name)?.ids;
-    if (under.length === 0 && own.length === 0 && !byValue) continue;
+    const unread = empty.get(name)?.unread;
+    const byValue = new Set([
+      ...(valueRefused.get(name)?.ids ?? []),
+      ...(empty.get(name)?.ids ?? []),
+    ]);
+    if (under.length === 0 && own.length === 0 && byValue.size === 0 && !unread) continue;
     // Its own records name one another too: a contact under one held back.
     const read = edges.filter((edge) => refused.has(edge.from) || edge.from === name);
-    if (byValue && read.length === 0 && own.length === 0) {
+    if (!unread && read.length === 0 && own.length === 0) {
       leaveOut(name, byValue);
       heldBack.push({ objectApiName: name, records: byValue.size });
       continue;
     }
     try {
+      if (unread) throw new Error(unread.why);
       const rows = await rowsOf(name, [
         ...read.map((edge) => edge.fieldApiName),
         ...(own.length > 0 ? [PERSON_FLAG] : []),
@@ -294,8 +310,7 @@ export async function readRequiredInTarget(
       leaveOut(name, out, forSure);
       for (const row of rows) {
         const id = idKey(String(row['Id']));
-        const refusedItself =
-          byValue?.has(id) === true || (own.length > 0 && row[PERSON_FLAG] === true);
+        const refusedItself = byValue.has(id) || (own.length > 0 && row[PERSON_FLAG] === true);
         const by = read.find((edge) => names(refused, edge, row[edge.fieldApiName]));
         if (!by && !refusedItself) continue;
         if (by) parents.add(by.from);
@@ -317,7 +332,11 @@ export async function readRequiredInTarget(
       // Any of them may name one: all of it at most, and at least those the
       // target refuses for a field of their own, which the scan counted.
       notKnown(name, err);
-      const atLeast = Math.max(byValue?.size ?? 0, ...own.map((field) => field.records));
+      const atLeast = Math.max(
+        byValue.size,
+        unread?.atLeast ?? 0,
+        ...own.map((field) => field.records),
+      );
       heldBack.push({
         objectApiName: name,
         records: copied,
@@ -331,6 +350,7 @@ export async function readRequiredInTarget(
     list: {
       fields: objects.flatMap((name) => [
         ...(missing.get(name) ?? []),
+        ...(empty.get(name)?.fields ?? []),
         ...(valueRefused.get(name)?.fields ?? []),
       ]),
       heldBack,
@@ -354,6 +374,7 @@ const plural = (count: number, word: string): string => `${count} ${word}${count
 /** Why the run does not write a field, as a line says it. */
 const REASON_WORDS: Readonly<Record<AutopilotRequiredField['reason'], string>> = {
   notInSource: 'the source has no field of that name, or hides it from the user the run reads as',
+  emptyInSource: 'the source has it too, and leaves it empty',
   emptied: 'the framework empties it',
   valueNotInTarget: 'the records hold a value its list does not take there',
   requiredCycle:
@@ -381,7 +402,11 @@ export function requiredInTargetLines(list: AutopilotPlanRequiredFields, target:
       lines.push(
         `  ${field.objectApiName}.${field.field}${field.type === '' ? '' : ` (${field.type})`}` +
           `${of}: ${REASON_WORDS[field.reason]}` +
-          (field.reason === 'valueNotInTarget' ? `, on ${plural(field.records, 'record')}` : ''),
+          (field.reason === 'valueNotInTarget'
+            ? `, on ${plural(field.records, 'record')}`
+            : field.reason === 'emptyInSource'
+              ? `, on up to ${plural(field.records, 'record')}`
+              : ''),
       );
     }
     lines.push(
@@ -401,6 +426,9 @@ export function requiredInTargetLines(list: AutopilotPlanRequiredFields, target:
     }
     lines.push(
       `  to keep them, make the field optional in ${target}, ` +
+        (list.fields.some(({ reason }) => reason === 'emptyInSource')
+          ? 'fill it in the source on the records that leave it empty, '
+          : '') +
         (list.fields.some(({ reason }) => reason === 'valueNotInTarget')
           ? 'add to its list the values it does not take, '
           : '') +

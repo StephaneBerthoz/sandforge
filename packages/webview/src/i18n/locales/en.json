@@ -8655,6 +8655,7 @@
       "title": "Fields {{target}} requires that this run does not write",
       "intro": "{{target}} refuses each record without one, and the run holds back the records that name a refused one.",
       "notInSource": "The source has no field of that name, or hides it from the user SandForge reads as.",
+      "emptyInSource": "The source has this field too. Records that leave it empty: up to {{formatted}}. Fill it there, or they stay out.",
       "emptied": "The framework of this plan empties it.",
       "valueNotInTarget": "The records hold a value its list does not take there: {{formatted}}. Add it to the list, or they stay out.",
       "requiredCycle": "The records it names cannot be written before: {{target}} requires a lookup the other way too, and no order writes both.",

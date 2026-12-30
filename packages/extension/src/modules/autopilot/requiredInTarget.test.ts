@@ -79,6 +79,11 @@ const ACCOUNTS: LargeOrgRow[] = [1, 2, 3].map((n) => ({ Id: id('001', n), Name: 
 describe('readRequiredInTarget', () => {
   it('asks the source nothing of a plan whose target requires no more', async () => {
     const org = planOf({ Account: ACCOUNTS }, []);
+    // As a real org describes the name of an account: never empty.
+    const [name] = org.of.scan.objectDescribes
+      .get('Account')!
+      .fields.filter((field) => field.name === 'Name');
+    name.nillable = false;
 
     const { list, requests } = await read(org, {
       Account: [
@@ -105,7 +110,8 @@ describe('readRequiredInTarget', () => {
   });
 
   it('names a field the framework empties, but one it makes up for a source that requires it', async () => {
-    const org = planOf({ Account: ACCOUNTS }, [], {
+    const held = { ParentId: id('001', 1), Territory__c: id('a01', 1) };
+    const org = planOf({ Account: ACCOUNTS.map((row) => ({ ...row, ...held })) }, [], {
       rules: [
         { objectApiName: 'Account', fieldApiName: 'Name', method: 'nullify' },
         { objectApiName: 'Account', fieldApiName: 'ParentId', method: 'nullify', required: true },
@@ -152,7 +158,8 @@ describe('readRequiredInTarget', () => {
       { objectApiName: 'Account', records: 3 },
       { objectApiName: 'Contact', records: 3, under: ['Account'] },
     ]);
-    expect(requests).toBe(1);
+    // The contacts with no account counted, then the account of each.
+    expect(requests).toBe(2);
     expect(requiredInTargetLines(list, 'TGT')[1]).toBe(
       '  Account.Primary_Contact__c (reference): the records it names cannot go in before: the ' +
         'target requires a lookup the other way too, and no order writes both',
@@ -401,6 +408,97 @@ describe('readRequiredInTarget', () => {
     expect(requests).toBe(0);
     expect(list.heldBack[1]).toMatchObject({ records: ROWS_READ_AHEAD + 1, atLeast: 0 });
     expect(list.notCounted?.[0].why).toContain('more than the 50000 read for it');
+  });
+
+  it('leaves out the records that hold no value in a field the source has too, and those under them alone', async () => {
+    const rows = {
+      Account: ACCOUNTS.map((row, i) => ({ ...row, Territory__c: i === 1 ? null : id('a01', 1) })),
+      Contact: ACCOUNTS.map(({ Id }, i) => ({ Id: id('003', i + 1), AccountId: Id })),
+    };
+    const org = planOf(rows, [edge('Account', 'Contact', 'AccountId')]);
+    const field = { ...ONLY, name: 'Territory__c', type: 'reference' };
+
+    const { list, requests } = await read(org, { Account: [field] });
+
+    expect(list).toEqual({
+      fields: [
+        {
+          objectApiName: 'Account',
+          field: 'Territory__c',
+          type: 'reference',
+          reason: 'emptyInSource',
+          records: 1,
+        },
+      ],
+      heldBack: [
+        { objectApiName: 'Account', records: 1 },
+        { objectApiName: 'Contact', records: 1, under: ['Account'] },
+      ],
+    });
+    // The count, the id of the one counted, and the lookups of the contacts.
+    expect(requests).toBe(3);
+    expect(requests).toBe(org.source.total());
+
+    // Held by every record, the field costs its count, and nothing is said of it.
+    const held = planOf(
+      { ...rows, Account: rows.Account.map((row) => ({ ...row, Territory__c: id('a01', 1) })) },
+      [edge('Account', 'Contact', 'AccountId')],
+    );
+    expect(await read(held, { Account: [field] })).toMatchObject({
+      list: { fields: [], heldBack: [] },
+      requests: 1,
+    });
+  });
+
+  it('counts once a record two fields leave out, one empty and one whose value the list does not take', async () => {
+    const rows = {
+      Account: ACCOUNTS.map((row, i) => ({
+        ...row,
+        Name: i === 0 ? null : `A${i}`,
+        ParentId: i === 2 ? id('001', 1) : null,
+      })),
+    };
+    const { list } = await read(planOf(rows, [edge('Account', 'Account', 'ParentId')]), {
+      Account: [
+        { ...ONLY, name: 'Name' },
+        { ...ONLY, name: 'Territory__c' },
+      ],
+    });
+
+    expect(list.fields.map(({ field, records }) => [field, records])).toEqual([
+      ['Name', 1],
+      ['Territory__c', 3],
+    ]);
+    expect(list.heldBack).toEqual([{ objectApiName: 'Account', records: 3, under: ['Account'] }]);
+  });
+
+  it('says the most and the least where which records leave the field empty could not be read', async () => {
+    const rows = {
+      Account: ACCOUNTS.map((row) => ({ ...row, Territory__c: null })),
+      Contact: ACCOUNTS.map(({ Id }, i) => ({ Id: id('003', i + 1), AccountId: Id })),
+    };
+    const org = planOf(rows, [edge('Account', 'Contact', 'AccountId')], {
+      recordCounts: new Map([
+        ['Account', 5],
+        ['Contact', 3],
+      ]),
+    });
+    const { query } = org.source.conn;
+    org.source.conn.query = async (soql) => {
+      if (soql.includes('FROM Account') && !soql.includes('COUNT()')) {
+        throw new Error('QUERY_TIMEOUT');
+      }
+      return query(soql);
+    };
+
+    const { list } = await read(org, { Account: [{ ...ONLY, name: 'Territory__c' }] });
+
+    expect(list.fields).toMatchObject([{ reason: 'emptyInSource', records: 3 }]);
+    expect(list.heldBack).toEqual([
+      { objectApiName: 'Account', records: 5, atLeast: 3 },
+      { objectApiName: 'Contact', records: 3, atLeast: 0, under: ['Account'] },
+    ]);
+    expect(list.notCounted).toEqual([{ objectApiName: 'Account', why: 'QUERY_TIMEOUT' }]);
   });
 
   it('says the objects the target would not describe, whatever the others require', async () => {

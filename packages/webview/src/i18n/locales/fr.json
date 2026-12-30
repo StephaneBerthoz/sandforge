@@ -8655,6 +8655,7 @@
       "title": "Champs que {{target}} exige et que cette exécution n'écrit pas",
       "intro": "{{target}} refuse chaque enregistrement qui en est privé, et l'exécution retient ceux qui pointent vers un enregistrement refusé.",
       "notInSource": "La source n'a aucun champ de ce nom, ou le masque à l'utilisateur avec lequel SandForge la lit.",
+      "emptyInSource": "La source a ce champ elle aussi. Enregistrements qui l'y laissent vide : jusqu'à {{formatted}}. Remplissez-le dans la source, sinon ils restent de côté.",
       "emptied": "Le cadre de conformité de ce plan le vide.",
       "valueNotInTarget": "Les enregistrements portent une valeur que sa liste n'accepte pas dans cette org : {{formatted}}. Ajoutez-la à la liste, sinon ils restent de côté.",
       "requiredCycle": "Les enregistrements qu'il désigne ne peuvent pas être écrits avant : {{target}} exige aussi un champ de référence dans l'autre sens, et aucun ordre n'écrit les deux.",

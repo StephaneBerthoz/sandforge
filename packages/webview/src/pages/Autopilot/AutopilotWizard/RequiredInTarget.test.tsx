@@ -162,4 +162,25 @@ describe('RequiredInTarget', () => {
       'Case.Level__cThe records hold a value its list does not take there: 1,200. Add it to the list, or they stay out.',
     );
   });
+
+  it('says how many records leave empty a field the source has too, beside a value its list does not take', () => {
+    const field = { objectApiName: 'Case', field: 'Level__c', type: 'picklist' };
+    render(
+      <RequiredInTarget
+        required={{
+          fields: [
+            { ...field, reason: 'emptyInSource', records: 1300 },
+            { ...field, reason: 'valueNotInTarget', records: 2 },
+          ],
+          heldBack: [{ objectApiName: 'Case', records: 1302 }],
+        }}
+        target="QA"
+      />,
+    );
+
+    expect(screen.getAllByTestId('step4-required-field').map((line) => line.textContent)).toEqual([
+      'Case.Level__cThe source has this field too. Records that leave it empty: up to 1,300. Fill it there, or they stay out.',
+      'Case.Level__cThe records hold a value its list does not take there: 2. Add it to the list, or they stay out.',
+    ]);
+  });
 });

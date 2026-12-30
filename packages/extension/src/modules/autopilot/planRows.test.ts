@@ -44,4 +44,41 @@ describe('planRowsOf', () => {
     );
     expect(source.total()).toBe(0);
   });
+
+  it('counts the records of a table a condition holds for, and reads their ids, a request each', async () => {
+    const some = ACCOUNTS.slice(0, 5).map((row, at) => ({
+      ...row,
+      ParentId: at < 2 ? null : id(1),
+    }));
+    const source = fitConnection(fitOrg({ Account: some }));
+    const rows = planRowsOf(source.conn, {
+      recordCounts: new Map([['Account', 5]]),
+      parentIds: new Map(),
+    });
+
+    expect(await rows.countWhere('Account', 'ParentId = null')).toBe(2);
+    expect(await rows.idsWhere('Account', 'ParentId = null')).toEqual([id(1), id(2)]);
+    expect(rows.requests()).toBe(2);
+  });
+
+  it('gives neither the ids of a read its bound cut short nor a count the source did not answer', async () => {
+    const page = { records: [{ Id: id(1) }], done: false, nextRecordsUrl: '/next' };
+    let served = 0;
+    const rows = planRowsOf(
+      {
+        query: async () => ({ ...page, records: Array(ROWS_READ_AHEAD).fill({ Id: id(1) }) }),
+        queryMore: async () => {
+          served++;
+          return page;
+        },
+      },
+      { recordCounts: new Map([['Account', 60_000]]), parentIds: new Map() },
+    );
+
+    await expect(rows.idsWhere('Account', 'ParentId = null')).rejects.toThrow(
+      'more records than the 50000 read for it',
+    );
+    expect(served).toBeLessThanOrEqual(1);
+    await expect(rows.countWhere('Account', 'ParentId = null')).rejects.toThrow('gave no count');
+  });
 });
