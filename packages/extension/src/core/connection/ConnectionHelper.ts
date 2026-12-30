@@ -8,7 +8,12 @@ import { CircuitBreaker } from './CircuitBreaker';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { isAuthError } from '../common/isAuthError.js';
 import { isNetworkError, networkFailureOf } from '../common/isNetworkError.js';
-import { orgNotReachedOf, PROXY_REFUSED, proxyRefusalOf } from '../common/orgNotReached.js';
+import {
+  beforeItsCall,
+  orgNotReachedOf,
+  PROXY_REFUSED,
+  proxyRefusalOf,
+} from '../common/orgNotReached.js';
 import { connectionCheck } from './connectionChecks.js';
 import { OrgConnectionError } from './OrgConnectionError.js';
 import { sessionNotRenewed, sfDocumentOf } from './sfDocument.js';
@@ -622,10 +627,11 @@ const checksInFlight = new Map<string, SessionCheck>();
 function connectionFailed(orgId: string, alias: string, err: unknown): Error {
   const cause = orgNotReachedOf(err);
   if (proxyRefusalOf(err) === undefined) {
-    return new Error(
+    const failed = new Error(
       `Connection failed for "${alias}": ${extractErrorMessage(err)}`,
       cause === undefined ? undefined : { cause },
     );
+    return networkFailureOf(err) === undefined ? failed : beforeItsCall(failed);
   }
   const said =
     cause === undefined

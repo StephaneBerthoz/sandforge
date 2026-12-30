@@ -15,6 +15,7 @@ import {
   sessionRenewalWords,
 } from './ConnectionHelper';
 import { orgNotReachedOf, OrgNotReachedError, refusedByProxy } from '../common/orgNotReached';
+import { whatTheWriteLeft } from '../common/thrownWrite';
 import { OrgConnectionError } from './OrgConnectionError';
 import { resetSfReading } from './sfRun';
 import { connectionCheckRequests } from './connectionChecks';
@@ -598,6 +599,50 @@ describe('ConnectionHelper', () => {
         'Connection failed for "test-org": acme could not be reached. Check the network.',
       );
       expect(orgNotReachedOf(failure)?.fix).toBe('Check the network.');
+    });
+
+    /** What is told of a write whose connection could not be had, each time it is asked for. */
+    const leftByWrites = async (times: number, org = makeOrg()): Promise<unknown[]> => {
+      const orgManager = createMockOrgManager(org);
+      const orgRegistry = createMockOrgRegistry(makeCreds());
+      const left: unknown[] = [];
+      for (let asked = 0; asked < times; asked++) {
+        left.push(
+          await getJsforceConnection('org-1', orgRegistry, orgManager).then(
+            () => 'connected',
+            whatTheWriteLeft,
+          ),
+        );
+      }
+      return left;
+    };
+
+    it.each([
+      [
+        'the network breaks',
+        Object.assign(new Error('request to https://acme failed, reason: socket hang up'), {
+          code: 'ECONNRESET',
+        }),
+      ],
+      ['a proxy refuses', refusedByProxy(502, 'acme.my.salesforce.com', undefined)],
+    ])(
+      'says that the org never had a write whose session check %s, nor one asked for just after three of them',
+      async (_what, failure) => {
+        mockIdentity.mockRejectedValue(failure);
+        expect(await leftByWrites(4)).toEqual(Array(4).fill('not-received'));
+        expect(mockIdentity).toHaveBeenCalledTimes(3);
+      },
+    );
+
+    it('says that the org never had a write whose session ended, or whose scratch org is gone', async () => {
+      mockIdentity.mockRejectedValue(new Error('INVALID_SESSION_ID'));
+      mockCliInvoker.mockRejectedValue(new Error('sf not found') as never);
+      expect(await leftByWrites(1)).toEqual(['not-received']);
+      const gone = makeOrg({
+        orgType: 'Scratch',
+        metadata: { ...makeOrg().metadata, expirationDate: '2020-01-31' },
+      });
+      expect(await leftByWrites(1, gone)).toEqual(['not-received']);
     });
 
     it('should recover from INVALID_AUTH_HEADER (HTTP 401) via a single CLI refresh', async () => {

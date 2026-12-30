@@ -326,6 +326,24 @@ export function sentNothing(err: unknown): boolean {
   return err instanceof Error && nothingSent.has(err);
 }
 
+/** What the check of a session threw, the network having broken it: see {@link beforeItsCall}. */
+const beforeTheCall = new WeakSet<object>();
+
+/**
+ * `err`, of a session the network kept from being checked: the call the
+ * session was asked for was never made, though Node's words are those of one
+ * the org may have had ("socket hang up").
+ */
+export function beforeItsCall<E extends Error>(err: E): E {
+  beforeTheCall.add(err);
+  return err;
+}
+
+/** Whether `err` itself is of a call never made, its session not having been checked: it may go again. */
+export function neverMade(err: unknown): boolean {
+  return err instanceof Error && beforeTheCall.has(err);
+}
+
 /** The error `err` is, or was made of, when the call never reached the org. */
 export function orgNotReachedOf(err: unknown): OrgNotReachedError | undefined {
   if (err instanceof OrgNotReachedError) return err;

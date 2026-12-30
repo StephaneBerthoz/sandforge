@@ -3,8 +3,10 @@ import { extractErrorCode, extractErrorMessage } from './extractErrorMessage.js'
 import { isNetworkError, networkFailureOf } from './isNetworkError.js';
 import {
   alsoSaying,
+  beforeItsCall,
   CHECK_NETWORK,
   neverLeft,
+  neverMade,
   notReached,
   orgNotReachedOf,
   OrgNotReachedError,
@@ -226,6 +228,14 @@ describe('a call that found no way to its host', () => {
     expect(sentNothing(untrusted)).toBe(true);
     expect(sentNothing(new Error('made of it', { cause: untrusted }))).toBe(false);
     expect(neverLeft('not an error', URL_OF_THE_CALL, PROXY)).toBe('not an error');
+  });
+
+  it('knows a call never made, its session not checked, from one that broke in the same words', () => {
+    const broken = failed('socket hang up', 'ECONNRESET');
+    expect(neverMade(broken)).toBe(false);
+    expect(beforeItsCall(broken)).toBe(broken);
+    expect(neverMade(broken)).toBe(true);
+    expect(neverMade(new Error('made of it', { cause: broken }))).toBe(false);
   });
 
   it('takes one more sentence before what to do about it, and stays the failure it was', () => {
