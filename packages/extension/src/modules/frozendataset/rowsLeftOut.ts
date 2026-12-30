@@ -11,6 +11,7 @@ import type {
   LeftToThePlatform,
   PlatformWrittenRows,
   RowsLeftOut,
+  RowsLeftToThePlatform,
 } from '../../core/common/platformRecords.js';
 import { leftEmpty } from './keyedLookup.js';
 import type { FrozenLoadConfig, TargetObjectDescribe } from './loadTypes.js';
@@ -159,6 +160,20 @@ export function clearedFlagsNote(
     `${untold} sent, any of which may be ${flags.map((flag) => TOLD_BY[flag]).join(' or ')}: ` +
       `the rules that extracted the dataset cleared ${flags.join(' and ')} — extract it again to ` +
       'leave those out',
+  ];
+}
+
+/** What a load says of the records of an object whose dataset does not say what they are. */
+export function untoldNotes(
+  objectApiName: string,
+  untypedFeedItems: Pick<RowsLeftToThePlatform, 'counts'>,
+  dataset: Pick<FrozenDataset, 'objects'>,
+): string[] {
+  return [
+    ...untypedFeedItems
+      .counts(objectApiName)
+      .map(({ why, count }) => untypedFeedItemNote(count, why)),
+    ...clearedFlagsNote(objectApiName, dataset),
   ];
 }
 

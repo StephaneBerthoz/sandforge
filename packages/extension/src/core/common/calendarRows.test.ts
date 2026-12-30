@@ -7,6 +7,7 @@ import {
   isCopyForAnInvitee,
   relationsOfNoSeries,
   repeatedAs,
+  rowsSent,
   seriesInWords,
   tiesToASeries,
   withoutItsSeries,
@@ -56,6 +57,28 @@ describe('calendarRowsNotSent', () => {
     count.mockClear();
     expect(await calendarRowsNotSent('Account', 5, count)).toEqual({});
     expect(count).not.toHaveBeenCalled();
+  });
+});
+
+describe('rowsSent', () => {
+  const read = { read: 10, writtenBefore: 0, linkedToTarget: 0 };
+
+  it('counts out of the rows read those no run writes, and says each kind there is', async () => {
+    const count = async (condition: string) => (condition.includes('IsChild') ? 4 : 2);
+
+    expect(await rowsSent('Event', { ...read, writtenBefore: 3 }, count)).toEqual({
+      rows: 1,
+      leftOut: { writtenBefore: 3, eventCopies: 4, series: 2 },
+    });
+    expect(await rowsSent('Pricebook2', { ...read, linkedToTarget: 1 }, count)).toEqual({
+      rows: 9,
+      leftOut: { linkedToTarget: 1 },
+    });
+  });
+
+  it('says nothing left out of a table whose every row goes', async () => {
+    expect(await rowsSent('Event', read, async () => 0)).toEqual({ rows: 10 });
+    expect(await rowsSent('Account', read, async () => 5)).toEqual({ rows: 10 });
   });
 });
 

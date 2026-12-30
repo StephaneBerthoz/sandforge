@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import {
   canNameAUserToo,
@@ -89,6 +89,8 @@ describe('rowsOfNobodyThere', () => {
     learn: vi.fn(async () => undefined),
     userId: (id: string) => (id === BEN ? '005000000000009AAA' : undefined),
   });
+  const read = { add: vi.fn() };
+  beforeEach(() => read.add.mockClear());
   const heldOf = (overrides: Partial<RowsNamingUsers> = {}) =>
     rowsOfNobodyThere({
       objectApiName: 'CaseTeamMember',
@@ -142,13 +144,14 @@ describe('rowsOfNobodyThere', () => {
   it('sends the rows of a user mapped to one of the target for that one, when nobody there is the same', async () => {
     const mapped: NonNullable<RowsNamingUsers['mapped']> = new Map();
     const DEE = '005000000000008AAA';
-    const ownerMappings = { [ADA]: DEE, [BEN]: DEE };
+    const run = { config: { ownerMappings: { [ADA]: DEE, [BEN]: DEE } }, ownersRead: read };
 
-    const held = await heldOf({ sameUsers: sameUsers(), ownerMappings, mapped });
+    const held = await heldOf({ sameUsers: sameUsers(), run, mapped });
 
     // Ben is there under his username, and stays himself.
     expect([...held.keys()]).toEqual([3]);
     expect([...mapped]).toEqual([[members[1], { MemberId: DEE }]]);
+    expect(read.add.mock.calls).toEqual([[[members[1]], 'MemberId']]);
   });
 
   it('holds a row back whole when one of the two users it names is mapped and the other not', async () => {
@@ -157,12 +160,13 @@ describe('rowsOfNobodyThere', () => {
       sameUsers: sameUsers(),
       fieldInfos: ['MemberId', 'OtherId'].map((name) => lookup(name, ['Contact', 'User'])),
       records: [{ Id: '0B7', MemberId: ADA, OtherId: CY }],
-      ownerMappings: { [ADA]: BEN },
+      run: { config: { ownerMappings: { [ADA]: BEN } }, ownersRead: read },
       mapped,
     });
 
     expect(held.get(0)?.field).toBe('OtherId');
     expect(mapped.size).toBe(0);
+    expect(read.add).not.toHaveBeenCalled();
   });
 
   it('asks nothing when no row names a user, or when the target holds them all', async () => {

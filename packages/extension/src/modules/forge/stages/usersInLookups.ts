@@ -16,7 +16,7 @@ import { isRequiredLookup } from '@sandforge/shared';
 import { EMAIL_RELATION } from '../../../core/common/emailRelations.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import { isNeverCopied } from '../excludedObjects.js';
-import type { OwnersInTarget } from '../ownersInTarget.js';
+import type { OwnersInTarget, OwnersRead } from '../ownersInTarget.js';
 
 /** The object of an org's users. */
 const USER = 'User';
@@ -91,10 +91,13 @@ export interface RowsNamingUsers {
   ) => Promise<ReadonlySet<string>>;
   /** The source's users found the same in the target, of a run that keeps the owners. */
   readonly sameUsers?: Pick<OwnersInTarget, 'learn' | 'userId'> | null;
-  /** The target's user the owners mapped give a source user. */
-  readonly ownerMappings?: Readonly<Record<string, string>>;
+  /** The target's user the owners mapped give a source user, and what is told a mapping served. */
+  readonly run?: {
+    readonly config: { readonly ownerMappings: Readonly<Record<string, string>> };
+    readonly ownersRead: Pick<OwnersRead, 'add'>;
+  };
   /** Filled with the lookups that go for a user mapped, per row: nobody else is there for theirs. */
-  readonly mapped?: Map<Readonly<Record<string, unknown>>, Record<string, string>>;
+  readonly mapped?: Map<Readonly<Record<string, unknown>>, Readonly<Record<string, string>>>;
 }
 
 /** Why a line says the rows naming a user with nobody the same in the target were held back. */
@@ -113,14 +116,16 @@ export const OF_NOBODY_THERE =
  * looks for no user. The relations of the emails are held to the target by
  * their own rule (`leaveUntied`).
  */
-export async function rowsOfNobodyThere(run: RowsNamingUsers): Promise<Map<number, UserNotThere>> {
-  const { objectApiName, records, lacking, sameUsers, ownerMappings = {}, mapped } = run;
+export async function rowsOfNobodyThere(
+  asked: RowsNamingUsers,
+): Promise<Map<number, UserNotThere>> {
+  const { objectApiName, records, lacking, sameUsers, run, mapped } = asked;
   const held = new Map<number, UserNotThere>();
   if ((!lacking && !sameUsers) || objectApiName === EMAIL_RELATION) return held;
-  const lookups = run.fieldInfos.filter(
+  const lookups = asked.fieldInfos.filter(
     (field) =>
       field.isReference &&
-      run.carried(field.name) &&
+      asked.carried(field.name) &&
       canNameAUserToo(field.referenceTo) &&
       isRequiredLookup(objectApiName, field.name, field.nillable),
   );
@@ -150,13 +155,15 @@ export async function rowsOfNobodyThere(run: RowsNamingUsers): Promise<Map<numbe
     const unmet: Record<string, string | undefined> = {};
     for (const { name } of lookups) {
       const user = row[name];
-      if (namesAUser(user) && nobody.has(user)) unmet[name] = ownerMappings[user];
+      if (namesAUser(user) && nobody.has(user)) unmet[name] = run?.config.ownerMappings[user];
     }
     const names = Object.keys(unmet);
     if (names.length === 0) return;
     const field = names.find((name) => unmet[name] === undefined);
     if (field === undefined) {
       mapped?.set(row, unmet as Record<string, string>);
+      // It served, though the user may own none of the records.
+      for (const name of names) run?.ownersRead.add([row], name);
       return;
     }
     held.set(index, {

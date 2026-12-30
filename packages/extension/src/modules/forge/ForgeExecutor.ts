@@ -316,7 +316,7 @@ import {
 } from '../../core/common/platformRecords.js';
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { UNSCOPED_NO_PARENT_REASON } from './ScopedSoqlBuilder.js';
-import { calendarRowsNotSent } from '../../core/common/calendarRows.js';
+import { rowsSent, type CalendarRowsNotSent } from '../../core/common/calendarRows.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { idLists } from '../dataops/RecordRemoval.js';
@@ -1454,7 +1454,7 @@ export interface ForgeMayBeByThePlatform {
 }
 
 /** What a run will not write of an object it read or counted: see {@link ForgeWriteBoundary.objects}. */
-export interface ForgeRowsLeftOut {
+export interface ForgeRowsLeftOut extends CalendarRowsNotSent {
   /** Rows the run it retries or resumes wrote: linked to, never written again. */
   writtenBefore?: number;
   /**
@@ -1517,9 +1517,6 @@ export interface ForgeRowsLeftOut {
    * (`pricesReplacedAtTheGate`). Neither created nor failed.
    */
   currencyReplaced?: number;
-  /** Copies of an event the platform makes again, and series: see `calendarRowsNotSent`. */
-  eventCopies?: number;
-  series?: number;
 }
 
 /** A lookup a run writes empty, and the rows it writes so: see `ForgeWriteBoundary` objects' `leftEmpty`. */
@@ -9828,17 +9825,11 @@ export class ForgeExecutor {
       object === PRICEBOOK_OBJECT
         ? Math.min(read - writtenBefore, await this.standardBookOfTheTable(state, count))
         : 0;
-    const notSent = await calendarRowsNotSent(object, read - writtenBefore, count);
-    const rows =
-      read - writtenBefore - linkedToTarget - (notSent.eventCopies ?? 0) - (notSent.series ?? 0);
-    const leftOut =
-      writtenBefore > 0 || linkedToTarget > 0 || Object.keys(notSent).length > 0
-        ? {
-            ...(writtenBefore > 0 ? { writtenBefore } : {}),
-            ...(linkedToTarget > 0 ? { linkedToTarget } : {}),
-            ...notSent,
-          }
-        : undefined;
+    const { rows, leftOut } = await rowsSent(
+      object,
+      { read, writtenBefore, linkedToTarget },
+      count,
+    );
     const takenUp = resumed ? { takenUp: true as const } : {};
     const counted = (personAccounts?: number): ForgeCountedObject =>
       personAccounts === undefined ? { rows, ...takenUp } : { rows, personAccounts, ...takenUp };
@@ -19378,25 +19369,20 @@ export class ForgeExecutor {
       });
       // And a row that names, where it can name a record the run copies too, a
       // user the target has nobody for: see `rowsOfNobodyThere`.
-      const mapped = new Map<Readonly<Record<string, unknown>>, Record<string, string>>();
       const ofNobody = await rowsOfNobodyThere({
         objectApiName: node.objectApiName,
         fieldInfos,
         records: toWrite,
         carried,
         sameUsers: state.sameOwners,
-        ownerMappings: config.ownerMappings,
-        mapped,
+        run: state,
+        mapped: team.lookups,
         ...(config.referenceFallback === 'keep'
           ? { lacking: (fields, rows) => this.idsTheTargetLacks(state, fields, rows, () => true) }
           : {}),
       });
       for (const [index, why] of ofNobody) {
         if (!withoutParent.has(index)) withoutParent.set(index, why);
-      }
-      // A user mapped served, though it owns none of the records.
-      for (const [row, users] of mapped) {
-        for (const field of Object.keys(users)) state.ownersRead.add([row], field);
       }
       // And a relation of a contact without an account in the target: see `PrivateContacts`.
       const ofPrivate = await state.privateContacts.held(node.objectApiName, toWrite, state);
@@ -19703,10 +19689,7 @@ export class ForgeExecutor {
         writtenObjects: state.writtenObjects,
         neverCopied: (objectApiName) => neverCopiedIn(state, objectApiName),
         ownerMappings: config.ownerMappings,
-        // Never both: a team names its users in a lookup at a user alone.
-        ...(team.lookups.size + mapped.size > 0
-          ? { resolvedLookups: team.lookups.size > 0 ? team.lookups : mapped }
-          : {}),
+        ...(team.lookups.size > 0 ? { resolvedLookups: team.lookups } : {}),
         ...(targetLacks && targetLacks.size > 0 ? { targetLacks } : {}),
         ...(inactiveOwners ? { inactiveOwners } : {}),
         // Whose the rows go in as past the owner mappings, and what became

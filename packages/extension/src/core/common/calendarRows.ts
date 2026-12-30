@@ -140,6 +140,41 @@ export async function calendarRowsNotSent(
 }
 
 /**
+ * Of a table a run counts before it reads it, the rows left to write once the
+ * others are counted out, and what those are, where there are any: written
+ * before, linked to the target's own, a copy of an event, a series.
+ *
+ * @param counted - The rows `read`, and of them those counted out already.
+ * @param count - As {@link calendarRowsNotSent} takes it.
+ */
+export async function rowsSent(
+  objectApiName: string,
+  counted: {
+    readonly read: number;
+    readonly writtenBefore: number;
+    readonly linkedToTarget: number;
+  },
+  count: (condition: string) => Promise<number | undefined>,
+): Promise<{
+  rows: number;
+  leftOut?: CalendarRowsNotSent & { writtenBefore?: number; linkedToTarget?: number };
+}> {
+  const { read, writtenBefore, linkedToTarget } = counted;
+  const left = read - writtenBefore - linkedToTarget;
+  const notSent = await calendarRowsNotSent(objectApiName, left, count);
+  const rows = left - (notSent.eventCopies ?? 0) - (notSent.series ?? 0);
+  if (rows === read) return { rows };
+  return {
+    rows,
+    leftOut: {
+      ...(writtenBefore > 0 ? { writtenBefore } : {}),
+      ...(linkedToTarget > 0 ? { linkedToTarget } : {}),
+      ...notSent,
+    },
+  };
+}
+
+/**
  * The relations of an event or a task that belong to no series, as a SOQL
  * condition, or nothing for another object. Through the relation's own path:
  * SOQL takes no semi-join on Event or Task. An org that would refuse it is

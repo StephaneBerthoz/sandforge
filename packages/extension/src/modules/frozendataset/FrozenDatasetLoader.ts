@@ -227,12 +227,12 @@ import {
   type KeysShared,
 } from './keyedLookup.js';
 import {
-  clearedFlagsNote,
   heldForAnExcludedParent,
   heldForExcludedParentsOf,
   heldForExclusionNote,
   lookupsAtExcludedObjects,
   sentAlone,
+  untoldNotes,
   untypedFeedItem,
   untypedFeedItemNote,
   type ExcludedParentLookup,
@@ -2948,10 +2948,7 @@ export class FrozenDatasetLoader {
         ...leftToThePlatform
           .counts(objectApiName)
           .map(({ why, count }) => leftToThePlatformNote(count, why)),
-        ...untypedFeedItems
-          .counts(objectApiName)
-          .map(({ why, count }) => untypedFeedItemNote(count, why)),
-        ...clearedFlagsNote(objectApiName, prepared.loading),
+        ...untoldNotes(objectApiName, untypedFeedItems, prepared.loading),
         ...heldForExclusions
           .counts(objectApiName)
           .map(({ why, count }) => heldForExclusionNote(count, why)),
