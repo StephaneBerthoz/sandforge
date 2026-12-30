@@ -90,7 +90,7 @@ import { byFirstWord, NamedSoFar, type ByFirstWord } from './namedSoFar.js';
 import { saysAPerson } from './nameOfAPerson.js';
 import {
   isAVerbAfter,
-  isSomeoneOfTwoWords,
+  isNamedWithOneCapital,
   sayTheWords,
   sayWhatAThingMayDo,
   writesCapitals,
@@ -1631,7 +1631,7 @@ class WordsOfText {
     if (its) return 'name';
     if (capital && lastCapital) return 'name';
     if (capital && first === from && last === end - 1 && isAVerbAfter(words[last])) {
-      return isSomeoneOfTwoWords(both) ? 'name' : 'doubt';
+      return isNamedWithOneCapital(both) ? 'name' : 'doubt';
     }
     if (!two) return 'name';
     const beside = (): Reading =>

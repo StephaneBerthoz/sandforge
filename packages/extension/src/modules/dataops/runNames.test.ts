@@ -245,6 +245,7 @@ describe('RunNames, the people of a run in a text', () => {
     'New customer waters rose',
     'Meeting: Paul Roy and waters rose',
     'Saw waters rose today',
+    'Vu avec Rose waters',
   ])('finds the same two words typed for their name, whoever the text is about: %s', (text) => {
     const names = naming('Rose', 'Waters');
     const found = text
@@ -280,6 +281,11 @@ describe('RunNames, the people of a run in a text', () => {
   );
 
   it.each([
+    ['Paul', 'Marks', 'The call from Paul marks the start'],
+    ['Rose', 'Fields', 'Email from Rose fields the same question'],
+    ['Marie', 'Works', 'The meeting with Marie works for me'],
+    ['Paul', 'Fields', 'Paul fields calls from customers'],
+    ['Rose', 'Waters', 'These are the plants Rose waters.'],
     ['May', 'Rains', 'The rains may flood the site'],
   ])(
     'leaves what someone or something does, but in a text about the person, and says it may be their name: %s %s, %s',

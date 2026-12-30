@@ -21,6 +21,10 @@
  * A word that says someone goes before all of these, "the rose waters file",
  * and so does what marks a last name put first, "WATERS rose", "waters, rose".
  *
+ * With its capital to the first name alone, "Rose waters" says someone's verb
+ * as often: it is the name where nothing the verb takes follows
+ * ({@link isNamedWithOneCapital}).
+ *
  * Of a text about the person themselves nothing is asked here: the two words
  * are their name there, however they are written.
  *
@@ -45,6 +49,9 @@ const ENDS = '^[^\\S\\r\\n]*(?:$|[\\r\\n]|[.,;:!?\u2026)\\]"\u201d\u00bb\u2013\u
 const ALSO_A_VERB_AFTER = setOf(`
   waters banks marks parks brooks fields stokes rains flowers powers mills hands means wells
   burns combs hooks staples stocks speaks works walls grounds sails rides boots keys`);
+
+/** Those a call, a meeting or a parcel does itself: "The meeting with Marie works". */
+const DONE_BY_A_THING = setOf('works speaks rides sails');
 
 /** Flowers, then places and seasons, and what each is said with: "rose waters", "river banks". */
 const FLOWER = setOf('rose lily daisy violet olive');
@@ -186,6 +193,60 @@ const REACHED_AT = /^[\s,:(<-]*(?:\+?\d(?:[\s.-]?\d){7,}|[^\s@<>(),]+@)/u;
 /** "With" says how as often as whom: "a house with stone walls". */
 const WITH = wordsBefore('with');
 
+/** After these a name is told or asked something, and "Rose waters" is whole: "told Rose waters the date". */
+const TOLD = wordsBefore('told|tell|asked|ask|reminded|remind');
+
+/**
+ * What someone does or did, after a name that reads as a verb. "Paul fields
+ * calls", "marks signed copies" and "marks a page" are the verb's: "a" is
+ * French before a participle alone.
+ */
+const ACTS = new RegExp(
+  wordsAfter(
+    '(?:has|had)\\s+\\p{L}+|called|said|says|asked|told|wrote|writes|replied|wants|wanted|prefers|' +
+      'agrees|insists|thinks|hopes|complains|' +
+      "(?:(?:nous|vous|[mtln]['\\u2019])\\s*)?a\\s+(?:(?:bien|d[ée]j[àa]|pas|encore|toujours)\\s+)?" +
+      '(?:\\p{L}*(?:é|e\\u0301)e?s?|r?appele|demande|confirme|envoye|signe|valide|eu|fait|vu|pris|' +
+      'mis|re[çc]u|rendu|voulu|choisi|promis|transmis|ouvert|dit|[ée]crit|besoin|une|des|rendez|rdv)|' +
+      'r?appelle|r?appellera|demande|r[ée]pond|veut|souhaite|pr[ée]f[èe]re|passera|' +
+      'llam[óo]|dijo|pidi[óo]|quiere|ligou|disse|pediu|quer',
+  ),
+  'iu',
+);
+
+/** What no verb is followed by: "Rose waters will call", "Rose waters's file". */
+const NO_VERB_BEFORE = new RegExp(
+  `^['\\u2019]s(?!\\p{L})|${wordsAfter('will|can|cannot|could|would|should|must|might|did|had|have')}`,
+  'iu',
+);
+
+/** So many of a thing: "2 Rose waters". */
+const NUMBER_BEFORE = /\d\s+$/;
+
+/** What the verb is done to, said before it: "the plants Rose waters", "what Paul marks". */
+const SAID_BEFORE_IT = new RegExp(
+  '(?<![\\p{L}\\p{M}])(?:that|which|what|whom|where|why|how(?:\\s+\\p{L}+)?|whatever|all|' +
+    '(?:every|any|some|no)(?:thing|one)|' +
+    '(?:the|this|that|these|those|an?|all|every|each|any|some|no|his|her|its|their|my|our|your)\\s+' +
+    `(?!(?:${ROLE}|from|with|by|for|to|of|about|and|or|at|in|on)\\s)\\p{L}+)\\s+$`,
+  'iu',
+);
+
+/** What ends a name, and no verb that wants a thing: a sign, the end of the line, "from Acme". */
+const ENDS_A_NAME =
+  /^(?:[^\S\r\n]*(?:$|[!?;:,()[\]"\u201d\u00bb\u2026/|\u2013\u2014]|\.(?![\p{L}\p{N}])|\s-|[\r\n]+\s*(?!\s|\p{Ll}))|\s+from[^\S\r\n]+(?!(?:an?|above|below|h(?:er|is))\s)\S)/u;
+
+/** What goes on after a name, and after no verb that wants a thing: "on Monday", "about the invoice". */
+const GOES_ON_AFTER_A_NAME = new RegExp(
+  `${wordsAfter(
+    'back|again|today|tomorrow|yesterday|tonight|now|soon|asap|about|regarding|concerning|re|on|at|' +
+      'in|by|with|to|and|or|but|before|after|since|until|via|from|if|when|whether|who|whose|please|' +
+      'last\\s+\\p{L}+|next\\s+\\p{L}+|this\\s+(?:morning|afternoon|evening|week|month|year)|' +
+      'for(?!\\s+(?:me|us|you|him|her|them|everyone|all|both|it|now)(?!\\p{L}))',
+  )}|^\\s+\\d{1,2}[/.:h-]\\d`,
+  'iu',
+);
+
 const WORD_BEFORE = /([\p{L}\p{M}]+)\s+$/u;
 const WORD_AFTER = /^(?:['\u2019]s?)?\s+([\p{L}\p{M}]+)/u;
 
@@ -286,4 +347,32 @@ export function sayTheWords(two: TwoWords): boolean {
       (THE.test(before) && AFTER_A_THING.test(after)) ||
       (last === 'rains' && DURING.test(before)));
   return (isDone || isAThing) && !isSomeoneOfTwoWords(two);
+}
+
+/**
+ * Whether two words, the first alone with its capital and the last one a verb
+ * as well, are someone's name, "Vu avec Rose waters", and
+ * not what someone else does, "Rose waters the garden".
+ *
+ * A word before them that says someone says it of the first name alone as
+ * often: "The call from Paul marks the start". They are the name where what
+ * follows is nothing the verb takes or goes on with.
+ */
+export function isNamedWithOneCapital(two: TwoWords): boolean {
+  const [before, after] = beside(two);
+  const [previous, next] = nextTo(before, after);
+  if (TOLD.test(before) || ACTS.test(after) || REACHED_AT.test(after)) return true;
+  if ([previous, next].some(isAWordOfAnotherLanguage)) return true;
+  if (THE.test(before) && isWhatSomeoneHas(next)) return true;
+  // "The plants Rose waters", "a bottle of Rose waters": the verb, or a thing with its capital.
+  if ([SAID_BEFORE_IT, THE, AMOUNT_OF, NUMBER_BEFORE].some((said) => said.test(before))) {
+    return false;
+  }
+  if (IS_OR_HAS.test(after) || NO_VERB_BEFORE.test(after)) return true;
+  if (!ENDS_A_NAME.test(after) && !GOES_ON_AFTER_A_NAME.test(after)) return false;
+  // "The meeting with Marie works", "The parcel for Marie sails on Monday".
+  if (DONE_BY_A_THING.has(two.last)) {
+    return LABEL.test(before) || (LINE_BEFORE.test(before) && LINE_AFTER.test(after));
+  }
+  return isSomeoneOfTwoWords(two);
 }

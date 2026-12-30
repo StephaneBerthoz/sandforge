@@ -580,6 +580,10 @@ describe('what the pages say of a text, on examples the rule reads', () => {
       ['New customer waters rose', 'New customer Ashbury Alex'],
       ['if rose waters the buyer calls', 'if Alex Ashbury the buyer calls'],
       ['Rose waters from Acme', 'Rose waters from Acme'],
+      ['Vu avec Rose waters', 'Vu avec Alex Ashbury'],
+      ['The call from Paul marks the start', 'The call from Paul marks the start'],
+      ['Send Rose waters the quote', 'Send Rose waters the quote'],
+      ['Marie parks, directrice', 'Marie parks, directrice'],
     ]) {
       expect(page).toContain(`"${example}"`);
       expect(written(example)).toEqual({ oneLine: becomes, long: becomes });

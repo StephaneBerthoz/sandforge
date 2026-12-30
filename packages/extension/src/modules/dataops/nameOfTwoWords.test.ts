@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isAVerbAfter,
+  isNamedWithOneCapital,
   isSomeoneOfTwoWords,
   sayTheWords,
   sayWhatAThingMayDo,
@@ -141,6 +142,59 @@ describe('isSomeoneOfTwoWords', () => {
     'Thanks to the frost and to [Rose waters] are low',
   ])('is not beside what says the words: %s', (marked) => {
     expect(isSomeoneOfTwoWords(twoWords(marked, 'rose'))).toBe(false);
+  });
+});
+
+describe('isNamedWithOneCapital', () => {
+  const isNamed = (marked: string): boolean => {
+    const first = /\[(\p{L}+)/u.exec(marked)?.[1] ?? '';
+    return isNamedWithOneCapital(twoWords(marked, first.toLowerCase()));
+  };
+
+  it.each([
+    'Vu avec [Rose waters]',
+    '[Rose waters] a appelé',
+    'Call [Rose waters] back',
+    'Told [Rose waters] the file is closed',
+    'Quote for [Rose waters] on Monday',
+    'Close the [Rose waters] file',
+    'The buyer [Rose waters] is away',
+    '[Rose waters] will call',
+    "[Paul marks]'s file",
+    'The call from [Paul marks]',
+    'Call from [Paul marks] about the invoice',
+    'Contact: [Marie works]',
+    'Vu avec [Marie works] hier',
+  ])('is so where someone is said, and nothing the verb takes: %s', (marked) => {
+    expect(isNamed(marked)).toBe(true);
+  });
+
+  it.each([
+    'The call from [Paul marks] the start',
+    'Email from [Rose fields] the same question',
+    'The email from [Paul marks] a change',
+    'The meeting with [Marie works] for me',
+    'The meeting with [Marie works] better',
+    'The meeting with [Marie works]',
+    'The parcel for [Paul sails] on Monday',
+    '[Rose waters] the garden',
+    '[Rose waters] a tree',
+    '[Paul fields] calls from customers',
+    '[Paul marks] replies as read',
+    // What it is done to stands before it.
+    'These are the plants [Rose waters].',
+    'The garden [Rose waters] is large',
+    'What [Paul fields], we answer',
+    'The shop where [Marie works] is closed',
+    'It grows because [Rose waters].',
+    // A thing with its capital.
+    'Two bottles of [Rose waters], one box',
+    '2 [Rose waters], 1 box',
+    // Those that say something alone.
+    '[Marie parks], then walks',
+    '[Paul speaks] from the stage',
+  ])('is not where it may be what someone or something does: %s', (marked) => {
+    expect(isNamed(marked)).toBe(false);
   });
 });
 

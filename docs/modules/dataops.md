@@ -1218,10 +1218,14 @@ mask:
   texts about the person themselves, "mark stone" on Mark Stone's own task, "the
   waters rose" on a case of Rose Waters. A sentence takes the name all the same
   with a capital to each word, "The Waters Rose", or where what follows does not
-  tell, "the rose waters smell nice"; and "Rose waters from Acme", with a capital
-  to the first name alone and no word that says someone, stays. A "will"
-  or a "may" after its subject is the verb wherever it stands, "she will power
-  on", "this may best suit you", and stays. What stays of the others is said by
+  tell, "the rose waters smell nice". With a capital to the first name alone, a
+  last name that is a verb as well is found beside a word that says someone,
+  where nothing the verb takes follows, "Vu avec Rose waters"; it stays where
+  it may be what someone does, "The call from Paul marks the start", and so does
+  a real name typed so, "Rose waters from Acme", "Send Rose waters the quote" or
+  "Marie parks, directrice".
+  A "will" or a "may" after its subject is the verb wherever it stands, "she
+  will power on", "this may best suit you", and stays. What stays of the others is said by
   the verification, for someone to read ([Verifying a
   masking](#verifying-a-masking)). A text that is a person's first and last name and
   nothing else is theirs whatever its case and whatever stands between the two,
