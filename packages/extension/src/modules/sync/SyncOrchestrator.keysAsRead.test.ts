@@ -454,6 +454,29 @@ describe('SyncOrchestrator, the key of a configuration changed between two runs'
     expect(names()).toHaveLength(2);
   });
 
+  it('writes the records its key finds beside one whose name is empty now, which it holds back', async () => {
+    source.Opportunity[1].Name = 'Signature Jeanne Petit';
+    source.Contact.push({
+      ...source.Contact[0],
+      Id: fakeId('003', 2),
+      FirstName: 'Jeanne',
+      LastName: 'Petit',
+      Ext_Id__c: 'C-2',
+    });
+    await runKept(config({}));
+    // The second is another record of the target too: it is the one written over.
+    target.insert('Opportunity', [source.Opportunity[1]]);
+    source.Opportunity[0].Name = '';
+
+    const simulated = await new SyncOrchestrator(deps(keeping(byName))).simulate(byName);
+    expect(simulated.error).toBeUndefined();
+    const result = await runKept(byName);
+
+    expect(result.objectResults[1]).toMatchObject({ success: 1, failed: 1 });
+    expect(result.objectResults[1].errors.join(' ')).toContain('MATCH_KEY_EMPTY');
+    expect(names()).toHaveLength(3);
+  });
+
   it('writes over the record that holds the name, where an older run already made one more', async () => {
     await runKept(config({}));
     target.insert('Opportunity', [SOURCE().Opportunity[0]]);

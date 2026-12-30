@@ -230,14 +230,20 @@ export class EarlierKeys {
     const described = target && matchKeyFieldsOf(target, key);
     if (!described || 'cause' in described) return lost;
     const { fields } = described;
+    // A row whose key is empty now finds nothing and creates nothing: the
+    // write holds it back itself (`MATCH_KEY_EMPTY`), and the others go.
+    const asked = [...copies].filter(([source]) => {
+      const row = rowOf.get(source) ?? {};
+      return fields.every(({ name, kind }) => keyPartOf(kind, valueOf(row, name)) !== null);
+    });
 
     const held = await this.held(
       object.objectApiName,
       fields,
-      [...copies.values()].map(({ copy }) => copy),
+      asked.map(([, { copy }]) => copy),
     );
     const heldById = new Map(held.map((row) => [idKey(String(row.Id)), row]));
-    for (const [source, copy] of copies) {
+    for (const [source, copy] of asked) {
       const there = heldById.get(idKey(copy.copy));
       const row = rowOf.get(source) ?? {};
       const rewritten = fields.filter(({ name }) => copy.fields.includes(name.toLowerCase()));
