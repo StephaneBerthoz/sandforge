@@ -15969,6 +15969,8 @@
     "noEdgeCase": "no record matches this edge case",
     "noneHealthyLast": "none of the records tried ({{number}}) can be used ({{max}} at most are tried). The last one: {{why}}",
     "noneHealthy": "none of the records tried ({{number}}) can be used ({{max}} at most are tried)",
+    "noneInDossier": "no {{apiName}} record in its dossier",
+    "dossierUnread": "its dossier could not be read ({{why}})",
     "nothingWritten": "Nothing was written.",
     "nothingReadWritten": "Nothing was read or written.",
     "runDeclined": "The sync was cancelled before it wrote anything.",

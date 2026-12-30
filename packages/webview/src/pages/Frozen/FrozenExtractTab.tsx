@@ -16,7 +16,6 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { useFrozenStore } from '../../stores/useFrozenStore';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useMessageListener } from '../../hooks/useMessageBus';
-import { useSayRefusal } from '../../hooks/useRefusalText';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody } from '../../components/ui/Card';
@@ -192,7 +191,6 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
   const orgs = useOrgStore((s) => s.orgs);
   const status = useFrozenStore((s) => s.status);
   const selection = useFrozenStore((s) => s.selection);
-  const sayRefusal = useSayRefusal(Boolean(selection?.uncovered.length));
   const setSelection = useFrozenStore((s) => s.setSelection);
   const controlReport = useFrozenStore((s) => s.controlReport);
   const setConfig = useFrozenStore((s) => s.setConfig);

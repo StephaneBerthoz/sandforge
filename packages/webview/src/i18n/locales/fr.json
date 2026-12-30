@@ -15969,6 +15969,8 @@
     "noEdgeCase": "aucun enregistrement ne correspond à ce cas limite",
     "noneHealthyLast": "aucun des enregistrements essayés ({{number}}) ne convient ({{max}} au plus sont essayés). Le dernier : {{why}}",
     "noneHealthy": "aucun des enregistrements essayés ({{number}}) ne convient ({{max}} au plus sont essayés)",
+    "noneInDossier": "aucun enregistrement {{apiName}} dans son dossier",
+    "dossierUnread": "son dossier n'a pas pu être lu ({{why}})",
     "nothingWritten": "Rien n'a été écrit.",
     "nothingReadWritten": "Rien n'a été lu ni écrit.",
     "runDeclined": "La synchronisation a été annulée avant d'écrire quoi que ce soit.",

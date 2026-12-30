@@ -563,7 +563,7 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
     answer('seed:scenario:execute', 'seed:execute:response', result({ kind: 'failed', message }));
     try {
       await act(() => i18n.changeLanguage('es'));
-      const line = await screen.findByText(/Las ejecuciones no se conservan en esta ventana\./);
+      const line = await screen.findByText(/\(las ejecuciones no se conservan en esta ventana\)/);
       expect(line.textContent).not.toContain(message);
     } finally {
       await act(() => i18n.changeLanguage('en'));

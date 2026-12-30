@@ -654,6 +654,9 @@ const SELECTION: readonly Wording[] = [
     'refusals.noneHealthy',
     'no healthy candidate among the {{number}} probed (limit {{max}})',
   ),
+  // What the last of them lacked, said in its turn.
+  wording('refusals.noneInDossier', 'no {{apiName}} record in this dossier'),
+  wording('refusals.dossierUnread', 'extraction failed: {{why}}'),
 ];
 
 /** What stops a run before it writes, or part way: sentences its run builds from what it counted. */

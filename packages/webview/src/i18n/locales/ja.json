@@ -14531,6 +14531,8 @@
     "noEdgeCase": "この境界ケースに一致するレコードがありません",
     "noneHealthyLast": "試した {{number}} 件のレコードはどれも使えません (試すのは最大 {{max}} 件)。最後の 1 件: {{why}}",
     "noneHealthy": "試した {{number}} 件のレコードはどれも使えません (試すのは最大 {{max}} 件)",
+    "noneInDossier": "関連データに {{apiName}} レコードがありません",
+    "dossierUnread": "関連データを読み取れませんでした ({{why}})",
     "nothingWritten": "何も書き込まれていません。",
     "nothingReadWritten": "何も読み取りも書き込みもしていません。",
     "runDeclined": "同期は何も書き込む前にキャンセルされました。",

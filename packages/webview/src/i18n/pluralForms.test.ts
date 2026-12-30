@@ -190,6 +190,7 @@ const MORE_THAN_ONE: Record<string, readonly string[]> = {
     'refusals.locksNotCounted',
     'refusals.readsNotCounted',
     'refusals.retrievalUnread',
+    'runNotes.forge.call.neverReached',
     'stepWords.verify.bound',
   ],
   'said of several alone, or of the first of a longer list': [
@@ -201,6 +202,9 @@ const MORE_THAN_ONE: Record<string, readonly string[]> = {
     'monitor.liveOps.part.sharedKey',
     'monitor.storage.listed',
     'removalReasons.limitRefusedAlone_one',
+    'runNotes.forge.limit.refusedAlone_one',
+    'runNotes.row.ruleMatchedSeveral',
+    'runNotes.row.ruleNamesSeveral',
     'runRemoval.sweep.refusalReason.severalUsers',
     'seed.scenario.knowledge.bodySummary',
     'stepWords.cron.manyByHand',

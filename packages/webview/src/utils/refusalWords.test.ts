@@ -38,6 +38,18 @@ describe('refusalText', () => {
     ).toMatch(/INVALID_TYPE$/);
   });
 
+  it('says what the last record tried for a combination of Frozen lacked', async () => {
+    await i18n.changeLanguage('fr');
+    const tried = 'no healthy candidate among the 5 probed (limit 25) — last: ';
+    expect(refusalText(i18n.t, `${tried}no Quote record in this dossier`)).toBe(
+      'aucun des enregistrements essayés (5) ne convient (25 au plus sont essayés). Le dernier : ' +
+        'aucun enregistrement Quote dans son dossier',
+    );
+    expect(refusalText(i18n.t, `${tried}extraction failed: INVALID_FIELD`)).toMatch(
+      /Le dernier : son dossier n'a pas pu être lu \(INVALID_FIELD\)$/,
+    );
+  });
+
   it('says each thing wrong in a rules file on its own line', async () => {
     await i18n.changeLanguage('fr');
     expect(

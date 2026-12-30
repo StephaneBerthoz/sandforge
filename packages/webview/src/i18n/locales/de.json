@@ -15969,6 +15969,8 @@
     "noEdgeCase": "kein Datensatz passt zu diesem Grenzfall",
     "noneHealthyLast": "keiner der geprüften Datensätze ({{number}}) ist geeignet (höchstens {{max}} werden geprüft). Der letzte: {{why}}",
     "noneHealthy": "keiner der geprüften Datensätze ({{number}}) ist geeignet (höchstens {{max}} werden geprüft)",
+    "noneInDossier": "kein Datensatz {{apiName}} in seiner Akte",
+    "dossierUnread": "seine Akte konnte nicht gelesen werden ({{why}})",
     "nothingWritten": "Es wurde nichts geschrieben.",
     "nothingReadWritten": "Es wurde nichts gelesen oder geschrieben.",
     "runDeclined": "Die Synchronisierung wurde abgebrochen, bevor sie etwas schrieb.",

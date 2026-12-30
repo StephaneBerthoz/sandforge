@@ -15969,6 +15969,8 @@
     "noEdgeCase": "nenhum registro corresponde a este caso limite",
     "noneHealthyLast": "nenhum dos registros testados ({{number}}) serve (no máximo {{max}} são testados). O último: {{why}}",
     "noneHealthy": "nenhum dos registros testados ({{number}}) serve (no máximo {{max}} são testados)",
+    "noneInDossier": "nenhum registro {{apiName}} em seu dossiê",
+    "dossierUnread": "não foi possível ler seu dossiê ({{why}})",
     "nothingWritten": "Nada foi gravado.",
     "nothingReadWritten": "Nada foi lido nem gravado.",
     "runDeclined": "A sincronização foi cancelada antes de gravar qualquer coisa.",
