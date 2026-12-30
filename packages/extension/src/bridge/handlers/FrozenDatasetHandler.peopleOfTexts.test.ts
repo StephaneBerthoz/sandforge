@@ -208,12 +208,12 @@ describe('FrozenDatasetHandler — the people a text names, whom the dataset doe
     const { description, files, coverage, askedAtSelection } = await frozenFrom(org());
 
     expect(description).not.toMatch(/Astrid|Okafor|Grace/);
-    // Where the name is a place's, it is no one's.
+    // On a record about her, her last name alone goes with her, a place's included.
     expect(description).toMatch(
-      /^Parcel of (\p{L}+) [\p{L}' -]+, taken by [\p{L}' -]+\. \1 calls back; the road to Lindqvist Bay is closed\.$/u,
+      /^Parcel of (\p{L}+) ([\p{L}' -]+), taken by [\p{L}' -]+\. \1 calls back; the road to \2 Bay is closed\.$/u,
     );
     // Nothing of them in any other file, the working folder's included.
-    expect(files).not.toMatch(/Astrid|Okafor/);
+    expect(files).not.toMatch(/Astrid|Okafor|Lindqvist/);
     expect(coverage).not.toHaveProperty('peopleNotRead');
     // A selection measures, and reads no name.
     expect(askedAtSelection.join('\n')).not.toMatch(/FirstName/);

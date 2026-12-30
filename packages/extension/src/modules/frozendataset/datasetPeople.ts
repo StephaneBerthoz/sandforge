@@ -21,9 +21,9 @@
 import { PEOPLE_OBJECTS, PeoplePointedAt, type PeopleRead } from '../dataops/peoplePointedAt.js';
 import { isOtherFirstNameField } from '../dataops/firstNameFields.js';
 import { RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
-import { linksOf, type NamesAround } from '../dataops/textRedaction.js';
+import { namesReadIn, type NamesAround } from '../dataops/textRedaction.js';
 import type { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
-import { namesInLinks } from './namesInLinks.js';
+import { isFullName, namesInLinks } from './namesInLinks.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import type { ExtractedDataset, PeopleOfADataset } from './types.js';
 
@@ -141,9 +141,9 @@ export class DatasetNames {
   private take(objectApiName: string, row: Row, held: boolean): void {
     const { Id: id, LastName: last, MiddleName: middle } = row;
     if (typeof id !== 'string') return;
-    for (const [field, first] of Object.entries(row)) {
-      const other = isOtherFirstNameField(field);
-      if (field !== 'FirstName' && !other) continue;
+    for (const field of ['FirstName', ...Object.keys(row).filter(isOtherFirstNameField)]) {
+      const first = row[field];
+      const other = field !== 'FirstName';
       this.names.addPerson({ id, first, last, middle, ...(other ? { other } : {}) }, () => {
         const written = {
           first: this.written(objectApiName, field, first, held),
@@ -181,8 +181,8 @@ export class DatasetNames {
     const { companies, foundIn } = this.names.around(fields);
     return {
       companies,
-      foundIn: (text, apart, named) => [
-        ...foundIn(text, apart, named),
+      foundIn: (text, apart, named, ahead) => [
+        ...foundIn(text, apart, named, ahead),
         ...namesInLinks(text, (words) => foundIn(words, [])),
       ],
     };
@@ -190,19 +190,27 @@ export class DatasetNames {
 
   /**
    * Whether a redacted text still says the full name of someone its source
-   * said, and it was to replace: read as the redaction read it, or a name it
-   * never looks at would refuse the dataset for good.
+   * said, and it was to replace: read as the redaction read it
+   * (`namesReadIn`), or a name it never looks at would refuse the dataset for
+   * good.
    */
   isLeftIn(fields: Row, source: string, redacted: string): boolean {
     if (this.names.empty) return false;
     const { foundIn } = this.names.around(fields);
-    const full = (text: string): string[] =>
-      [
-        ...foundIn(text, linksOf(text)).flatMap(({ alone, start, end }) =>
-          alone === undefined ? [text.slice(start, end)] : [],
-        ),
-        ...namesInLinks(text, (words) => foundIn(words, [])).map(({ name }) => name),
-      ].map(asOneName);
+    const full = (text: string): string[] => {
+      const names: string[] = [];
+      namesReadIn(text, {
+        companies: [],
+        foundIn: (part, ...read) => {
+          for (const found of foundIn(part, ...read)) {
+            if (isFullName(found)) names.push(part.slice(found.start, found.end));
+          }
+          names.push(...namesInLinks(part, (words) => foundIn(words, [])).map(({ name }) => name));
+          return [];
+        },
+      });
+      return names.map(asOneName);
+    };
     const said = new Set(full(source));
     return said.size > 0 && full(redacted).some((name) => said.has(name) && !this.drawn.has(name));
   }

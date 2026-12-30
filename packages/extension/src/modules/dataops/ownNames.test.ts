@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { ownNamesLeftIn, ownNamesOf } from './ownNames.js';
+import { ownNamesLeftIn, ownNamesOf, withOwnNames } from './ownNames.js';
+import { RunNames } from './runNames.js';
 import { redactText, type KnownValue } from './textRedaction.js';
 
 const digest = (): string => 'a'.repeat(64);
@@ -61,6 +62,23 @@ describe('ownNamesOf', () => {
       ownNamesOf(contact('Rémi', 'Lefèvre').map(({ original, masked }) => ({ original, masked }))),
     ).toBeUndefined();
     expect(ownNamesOf([{ field: 'Phone', original: '0612345678', masked: 'x' }])).toBeUndefined();
+  });
+});
+
+describe('withOwnNames', () => {
+  it('reads what stands before a name on its line, of the record’s own and of the run’s', () => {
+    const run = new RunNames();
+    run.addPerson({ id: '003000000000002AAA', first: 'Paul', last: 'Long' }, () => ({
+      first: 'Robin',
+      last: 'Hale',
+    }));
+    const known = contact('Astrid', 'Petit');
+    const names = withOwnNames(known, run.around({ Id: '003000000000001AAA' }));
+    const written = (text: string): string => redactText(text, { known, names, digest });
+
+    expect(written('Mme <b>Petit</b>, M. <i>Long</i>: a petit souci, a <i>long</i> call')).toBe(
+      'Mme <b>Ashbury</b>, M. <i>Hale</i>: a petit souci, a <i>long</i> call',
+    );
   });
 });
 

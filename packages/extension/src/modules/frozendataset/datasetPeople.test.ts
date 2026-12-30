@@ -273,6 +273,33 @@ describe('DatasetNames', () => {
     expect(report.passed).toBe(true);
   });
 
+  it('leaves a link that says a first or a last name alone, whoever the text is about, and passes the control', () => {
+    const last = String(pseudonymizer.pseudonymize('lastName', 'Lindqvist'));
+    const site = 'www.lindqvist-plumbing.example, https://people.example/astrid/2026';
+    const { text, report } = descriptionOf(
+      datasetOf({ Case: [aCase(`Lindqvist called: ${site}`)] }, LEFT_OUT),
+    );
+
+    expect(text).toBe(`${last} called: ${site}`);
+    expect(report.checks.flatMap(({ violations }) => violations)).toEqual([]);
+  });
+
+  it('takes out the last name alone after a title, set in bold or not, of someone with no first name too', () => {
+    const petit = { Id: ROSE, LastName: 'Petit' };
+    const people = { named: [{ objectApiName: 'Contact', rows: [petit] }], notRead: [] };
+    const last = String(pseudonymizer.pseudonymize('lastName', 'Petit'));
+    for (const [open, close] of [
+      ['', ''],
+      ['<b>', '</b>'],
+    ]) {
+      const said = (name: string): string => `Seen Mme ${open}${name}${close}, a petit souci`;
+      const { text, report } = descriptionOf(datasetOf({ Case: [aCase(said('Petit'))] }, people));
+
+      expect(text).toBe(said(last));
+      expect(report.passed).toBe(true);
+    }
+  });
+
   it('fails the control on a full name left in a link', () => {
     const said = 'See https://people.example/astrid.lindqvist';
     const extracted = datasetOf({ Case: [aCase(said)] }, LEFT_OUT);

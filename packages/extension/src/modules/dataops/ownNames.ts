@@ -61,10 +61,10 @@ export function withOwnNames(
   if (!own || !around) return own ?? around;
   return {
     companies: [...own.companies, ...around.companies],
-    foundIn: (text, apart, named) => {
-      const found = own.foundIn(text, apart, named);
+    foundIn: (text, apart, named, ahead) => {
+      const found = own.foundIn(text, apart, named, ahead);
       const taken = found.map(({ start, end }) => [start, end] as const);
-      return [...found, ...around.foundIn(text, [...apart, ...taken], named)].sort(
+      return [...found, ...around.foundIn(text, [...apart, ...taken], named, ahead)].sort(
         (a, b) => a.start - b.start,
       );
     },

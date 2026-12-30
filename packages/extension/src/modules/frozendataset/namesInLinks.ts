@@ -8,8 +8,9 @@
  * one refused the extraction for good. So the links of its texts are read too,
  * for both names of someone side by side: a dot, a hyphen, an underscore, a
  * plus sign or an escaped space between them read as a space, and the escapes
- * of a letter as that letter. A first name alone, and two names run together,
- * stay.
+ * of a letter as that letter. A first or a last name alone, whoever the text is
+ * about, "www.lindqvist-plumbing.example", and two names run together stay, as
+ * in any text redacted.
  */
 
 import { linksOf, type NameFound } from '../dataops/textRedaction.js';
@@ -18,6 +19,10 @@ import { linksOf, type NameFound } from '../dataops/textRedaction.js';
 export interface NameInALink extends NameFound {
   name: string;
 }
+
+/** Whether a name found is the first and the last one of someone, together. */
+export const isFullName = ({ alone, last, beside }: NameFound): boolean =>
+  alone === undefined && last === undefined && beside === undefined;
 
 /** What joins two words of a link. */
 const JOINED = /^[-._+\s]$/;
@@ -78,7 +83,7 @@ export function namesInLinks(
   return linksOf(text).flatMap(([start, end]) => {
     const { words, at } = readLink(text.slice(start, end));
     return foundIn(words).flatMap((found): NameInALink[] => {
-      if (found.alone !== undefined) return [];
+      if (!isFullName(found)) return [];
       const name = words.slice(found.start, found.end);
       const between = found.start + name.indexOf(' ');
       const sign = name.includes(' ')
