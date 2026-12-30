@@ -956,11 +956,11 @@ export class RunNames {
     let takenThen = -1;
     return {
       companies: [...new Set([...direct, ...through])],
-      foundIn: (text, apart, named, ahead, behind) => {
+      foundIn: (text, apart, named, ahead, behind, areTogether) => {
         if (this.kept === 0) return [];
         if (!looked || takenThen !== this.taken) looked = this.lookedAround(about);
         takenThen = this.taken;
-        return this.read(text, apart, looked, named, ahead, behind);
+        return this.read(text, apart, looked, named, ahead, behind, areTogether);
       },
       loginOf: (login) => this.loginOf(login, about),
     };
@@ -1027,6 +1027,7 @@ export class RunNames {
     named: NamedInText[] = [],
     ahead = '',
     behind = '',
+    areTogether = true,
   ): NameFound[] {
     const found: NameFound[] = [];
     const read = new WordsOfText(text, ahead, apart, behind);
@@ -1075,7 +1076,7 @@ export class RunNames {
       // civility a last name, before a first one: "M. Martin".
       at = take(
         at,
-        this.matchAt(this.everywhere, read, at, about) ??
+        this.matchAt(this.everywhere, read, at, about, { areTogether }) ??
           (wrote && this.matchAt(wrote, read, at, about)) ??
           matchOf(this.lasts.afterACivility(read, at, lasts, SURELY)) ??
           read.calledAt(at, called, namesThemAlone) ??
@@ -1115,8 +1116,8 @@ export class RunNames {
     const wide: NameFound[] = [];
     for (let at = 0; at < read.count; at++) {
       const match =
-        this.matchAt(this.everywhere, read, at, about, true) ??
-        (wrote && this.matchAt(wrote, read, at, about, true)) ??
+        this.matchAt(this.everywhere, read, at, about, { doubtful: true }) ??
+        (wrote && this.matchAt(wrote, read, at, about, { doubtful: true })) ??
         matchOf(this.lasts.afterACivility(read, at, lasts, MAYBE)) ??
         read.calledAt(at, called, mayNameThem) ??
         matchOf(lastNameAloneAt(read, at, lasts, MAYBE));
@@ -1252,13 +1253,14 @@ export class RunNames {
    * The longest name that starts at the word `at`, the word past its end, and what replaces it.
    *
    * @param doubtful - Whether words that may be a name or not are taken for one.
+   * @param areTogether - Whether a word may be the two names of someone.
    */
   private matchAt(
     looked: Looked,
     read: WordsOfText,
     at: number,
     about: ReadonlySet<string>,
-    doubtful = false,
+    { doubtful = false, areTogether = true }: { doubtful?: boolean; areTogether?: boolean } = {},
   ): Match | undefined {
     const bits = looked.begins.get(read.words[at]) ?? 0;
     if (bits === 0) return undefined;
@@ -1343,7 +1345,8 @@ export class RunNames {
         );
       }
     });
-    return best ?? ((bits & TOGETHER) === 0 ? undefined : togetherAt(looked, read, at, about));
+    if (best || !areTogether || (bits & TOGETHER) === 0) return best;
+    return togetherAt(looked, read, at, about);
   }
 }
 

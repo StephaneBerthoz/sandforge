@@ -97,6 +97,34 @@ describe('the two names of someone else of the run, run together', () => {
   });
 });
 
+describe('the two names run together, under rules someone wrote', () => {
+  const names = new RunNames();
+  names.addPerson({ id: '003000000000009AAA', first: 'Astrid', last: 'Lindqvist' }, () => ({
+    first: 'Rory',
+    last: 'Hale',
+  }));
+
+  it.each([
+    'AstridLindqvist called',
+    'AstridLindqvist-Astrid called',
+    'astridlindqvist-martin, astrid',
+  ])('are left with every character beside them: %s', (text) => {
+    expect(redactText(text, { names: names.around({ Id: '500000000000001AAA' }), digest })).toBe(
+      text,
+    );
+  });
+
+  it('are what those rules write for the name a form gave', () => {
+    const known = [
+      { original: 'AstridLindqvist', masked: 'Grace Ashfield', field: 'SuppliedName' },
+    ];
+    const around = names.around({ Id: '500000000000001AAA' });
+    expect(redactText('AstridLindqvist called', { known, names: around, digest })).toBe(
+      'Grace Ashfield called',
+    );
+  });
+});
+
 describe('a login made of a last name and an initial', () => {
   it.each([
     ['login: zquorvath', 'login: gashfield'],

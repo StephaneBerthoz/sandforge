@@ -173,7 +173,7 @@ export interface NameFound {
   last?: string;
   /** Of the first name of someone else beside a last name found alone, "Tor Lindqvist". */
   beside?: true;
-  /** Of two names run together, "ZelmirandeQuorvath", the words of the two, folded: one read for its letters alone keeps them. */
+  /** Of two names run together, "ZelmirandeQuorvath", the words of the two, folded. */
   together?: string;
 }
 
@@ -203,6 +203,8 @@ export interface NamesAround {
    * @param ahead - What stands right before it on its line, of a part of a
    *   rich text: "Mme " before "<b>Lindqvist</b>".
    * @param behind - What stands right after it on its line, likewise.
+   * @param areTogether - Whether two names run together are looked for,
+   *   "ZelmirandeQuorvath" ({@link NameFound.together}); they are where nothing says so.
    */
   foundIn: (
     text: string,
@@ -210,6 +212,7 @@ export interface NamesAround {
     named?: NamedInText[],
     ahead?: string,
     behind?: string,
+    areTogether?: boolean,
   ) => NameFound[];
   /**
    * The full names a link holds, or words an underscore joins, given with a
@@ -845,10 +848,11 @@ export function isPlaceholder(original: string): boolean {
 function nameOfTheirRecord(
   { original, field = '' }: KnownValue,
   names: NamesAround | undefined,
+  encoded: boolean,
 ): string | undefined {
   if (!names || !isTypedByASender(field)) return undefined;
   const name = original.trim();
-  const [found] = names.foundIn(name, []);
+  const [found] = names.foundIn(name, [], undefined, undefined, undefined, encoded);
   return found?.start === 0 && found.end === name.length ? found.replacement : undefined;
 }
 
@@ -907,7 +911,7 @@ function knownOf({
   for (const value of names ? [...own, ...names.companies] : own) {
     const original = value.original.trim();
     if (original.length < 2 || original === value.masked || isPlaceholder(original)) continue;
-    const replacement = nameOfTheirRecord(value, names) ?? replacementOf(value);
+    const replacement = nameOfTheirRecord(value, names, encoded) ?? replacementOf(value);
     if (EMAIL_VALUE.test(original)) {
       known.emails.set(original.toLowerCase(), replacement);
       continue;
@@ -1532,10 +1536,9 @@ function changesIn(
       known.named,
       known.ahead,
       known.behind,
+      known.encoded,
     );
-    for (const { start, end, replacement, together } of names) {
-      if (together === undefined || known.encoded) add(start, end - start, 1, replacement);
-    }
+    for (const { start, end, replacement } of names) add(start, end - start, 1, replacement);
   }
   if (known.encoded) {
     for (const { start, end, replacement } of ownTogetherIn(text, plain, known.together)) {
