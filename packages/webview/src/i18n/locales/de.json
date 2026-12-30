@@ -4267,6 +4267,14 @@
       "notAllowed": "Die Org hat {{counted}} mit {{codes}} abgelehnt ({{ids}}): Sie behalten ihren Inhalt, und eine Fortsetzung würde ebenso abgelehnt. Um sie zu maskieren, bearbeiten oder löschen Sie diese Datensätze, oder erstellen Sie die Kopie erneut, anonymisiert.",
       "nothing": "Es gibt nichts anderes zu maskieren: Anwenden wird abgelehnt und maskiert nichts."
     },
+    "readRefused": {
+      "field": "Der Benutzer, mit dem sich SandForge mit dieser Org verbindet, sieht das Feld {{field}} von {{object}} nicht ({{code}}). Geben Sie ihm in Setup Zugriff auf dieses Feld und beginnen Sie dann erneut.",
+      "object": "Der Benutzer, mit dem sich SandForge mit dieser Org verbindet, sieht {{object}} nicht ({{code}}). Geben Sie ihm in Setup Zugriff auf dieses Objekt und beginnen Sie dann erneut.",
+      "tooMuch": "Für Salesforce ist das zu viel auf einmal ({{code}}). Beginnen Sie zu einer ruhigeren Zeit erneut, oder geben Sie dem Benutzer, mit dem sich SandForge mit dieser Org verbindet, die Berechtigung „Alle Daten anzeigen“.",
+      "busy": "Salesforce hat nicht geantwortet ({{code}}). Warten Sie einen Moment und beginnen Sie dann erneut.",
+      "requests": "Die Org hat keine API-Anfrage mehr frei ({{code}}). Salesforce zählt sie über die letzten 24 Stunden: Beginnen Sie später erneut.",
+      "other": "Salesforce hat dieses Lesen abgelehnt ({{code}}). Suchen Sie direkt in Salesforce."
+    },
     "history": {
       "title": "Feldverlauf",
       "tracked": "{{object}}: Sein Feldverlauf ({{history}}) speichert {{fields}}. Jeder maskierte Datensatz fügt pro geändertem Feld eine Zeile hinzu, mit dem ursprünglichen Wert.",
@@ -4291,6 +4299,7 @@
       "leftNotKnown_other": "Ob der Verlauf von {{formatted}} Datensätzen noch einen Wert enthält, ist nicht bekannt: Die Org wollte ihn nicht lesen.",
       "archive": "Field Audit Trail hat, wo die Org einen führt, eine eigene Kopie solcher Zeilen, die nicht gelesen wird. Die Dokumentation von DataOps sagt unter „Out of reach“, wie man sie löscht.",
       "activities": "Wo Setup den Verlauf von Aktivitäten verfolgt, behält er die früheren Werte der verfolgten Felder von {{objects}}. Dieser Verlauf wird hier weder gelesen noch gelöscht: Die Dokumentation von DataOps sagt unter „Out of reach“, wie man ihn löscht.",
+      "approvals": "Nicht gelesen: die Kommentare zu Genehmigungsschritten, die diese Person nennen können. Sie stehen im Genehmigungsverlauf jedes Datensatzes.",
       "feed": {
         "title": "Beiträge des Feeds",
         "keeps": "{{object}}: Salesforce hat in seinem Feed ({{feed}}) Beiträge erstellt, als {{fields}} geändert wurden, jeder mit dem Wert davor und dem danach.",
@@ -4350,8 +4359,8 @@
         "byNameAlone_one": "{{formatted}} davon enthält einen Namen ohne Id: Gemeint sein kann jemand anderes mit diesem Namen.",
         "byNameAlone_other": "{{formatted}} davon enthalten einen Namen ohne Id: Gemeint sein kann jemand anderes mit diesem Namen.",
         "lastOnly": "Nur die letzten wurden gelesen: Es können weitere vorhanden sein.",
-        "unread": "{{object}}: Was seine Datensätze über diese Person sagen, wurde nicht gelesen. Die Org antwortete: {{reason}}",
-        "unreadAll": "Was andere Datensätze über diese Person sagen, wurde nicht gelesen. Die Org antwortete: {{reason}}",
+        "unread": "{{object}}: Was seine Datensätze über diese Person sagen, wurde nicht gelesen. {{reason}}",
+        "unreadAll": "Was andere Datensätze über diese Person sagen, wurde nicht gelesen. {{reason}}",
         "purge": "Danach löschen, was andere Datensätze über diese Person sagen (nicht umkehrbar)",
         "purgeBoth": "Danach den Feldverlauf dessen löschen, was diese Löschung überschreibt, die Beiträge seines Feeds und was andere Datensätze über diese Person sagen (nicht umkehrbar)",
         "hint": "Die Zeilen des Feldverlaufs und die Beiträge, die sagen, dass ein anderer Datensatz auf diese Person verwies, werden endgültig gelöscht; dieser Datensatz bleibt, wie er ist. Ohne Häkchen bleiben sie, und eine spätere Löschung findet sie nicht mehr alle.",

@@ -41,10 +41,12 @@ describe('RecordFeedNotice', () => {
     expect(text('f-Contact-feed')).toContain('The org said: no access to Chatter');
   });
 
-  it('says a count that failed in the interface language, with the words of the org', () => {
+  it('says a count that failed in the interface language, with what to do', () => {
     const unread = 'its posts were not counted: QUERY_TIMEOUT';
     render(<RecordFeedNotice feeds={[{ ...posts, rows: undefined, unread }]} testId="f" />);
-    expect(text('f-Contact-feed')).toContain('Its posts could not be counted: QUERY_TIMEOUT');
+    expect(text('f-Contact-feed')).toContain(
+      'Its posts could not be counted: There is too much for Salesforce to read at once (QUERY_TIMEOUT).',
+    );
     expect(text('f-Contact-feed')).not.toContain('The org said');
   });
 });

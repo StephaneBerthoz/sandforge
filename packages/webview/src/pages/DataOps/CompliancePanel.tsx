@@ -290,7 +290,9 @@ const InventoryObject: React.FC<{ object: PiiInventoryObjectResult }> = ({ objec
       </div>
       {object.sampleError && (
         <p className="text-xs text-status-warning" data-testid="inventory-sample-error">
-          {t('dataops.inventory.sampleRefused', { message: object.sampleError })}
+          {t('dataops.inventory.sampleRefused', {
+            message: objectReasonWords(object.sampleError, t),
+          })}
         </p>
       )}
       {/* Classified by the org and hidden from the connected user: never

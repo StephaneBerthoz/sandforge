@@ -79,6 +79,9 @@ const GLOBAL = [
   { name: 'CampaignMember', feedEnabled: false },
 ];
 
+/** The fields a describe lists, by their names. */
+const columns = (...names: string[]): Row[] => names.map((name) => ({ name }));
+
 /** An org of tables, each read answered by the object it is from, the last rows first. */
 function orgOf(
   tables: Record<string, Row[]>,
@@ -175,15 +178,18 @@ describe('PersonNamedElsewhere', () => {
     ]);
     expect(JSON.stringify(elsewhere.said)).not.toMatch(/Jane|Doe|003/);
     // Asked of what keeps a history or a feed alone, by the names a change goes under.
-    expect(soql.slice(1)).toEqual([
-      'SELECT Id, CaseId, Field, OldValue, NewValue, CreatedDate FROM CaseHistory ' +
-        `WHERE Field IN ('ContactId', 'Contact') ORDER BY Id DESC LIMIT ${LINES_READ}`,
-      expect.stringContaining("FROM CaseFeed WHERE Type = 'TrackedChange' ORDER BY Id DESC"),
-      expect.stringContaining("FROM AccountHistory WHERE Field IN ('Primary_Contact__c')"),
-      expect.stringContaining(
-        'SELECT Id, ParentId, Field, OldValue, NewValue, CreatedDate FROM Visit__History',
-      ),
-    ]);
+    expect(soql).toHaveLength(5);
+    expect(soql).toEqual(
+      expect.arrayContaining([
+        'SELECT Id, CaseId, Field, OldValue, NewValue, CreatedDate FROM CaseHistory ' +
+          `WHERE Field IN ('ContactId', 'Contact') ORDER BY Id DESC LIMIT ${LINES_READ}`,
+        expect.stringContaining("FROM CaseFeed WHERE Type = 'TrackedChange' ORDER BY Id DESC"),
+        expect.stringContaining("FROM AccountHistory WHERE Field IN ('Primary_Contact__c')"),
+        expect.stringContaining(
+          'SELECT Id, ParentId, Field, OldValue, NewValue, CreatedDate FROM Visit__History',
+        ),
+      ]),
+    );
 
     // Nothing goes before the person did.
     await elsewhere.delete(never);
@@ -313,6 +319,83 @@ describe('PersonNamedElsewhere', () => {
     ]);
     elsewhere.add('Account', [account]);
     expect(elsewhere.result()).toMatchObject([{ historyObject: 'CaseHistory', left: 2 }]);
+  });
+
+  it('neither asks nor names what is called a history and keeps no change of a field', async () => {
+    // Every org has the two, and a contact is what both may be of.
+    const pointed = [
+      { childSObject: 'ProcessInstance', field: 'TargetObjectId' },
+      { childSObject: 'RecordAction', field: 'RecordId' },
+    ];
+    const { org, soql } = orgOf(
+      { Contact: PEOPLE, CaseHistory: moved({ CaseId: 'c' }, 'Contact', [JANE, JOHN]) },
+      {
+        describes: {
+          Contact: { ...CONTACT, childRelationships: [...CONTACT.childRelationships, ...pointed] },
+          ProcessInstanceHistory: {
+            ...{ name: 'ProcessInstanceHistory', queryable: false, deletable: false },
+            fields: columns('Id', 'ProcessInstanceId', 'StepStatus', 'Comments'),
+          },
+          RecordActionHistory: {
+            ...{ name: 'RecordActionHistory', queryable: true, deletable: false },
+            fields: columns('Id', 'ParentRecordId', 'State', 'ActionDefinitionApiName'),
+          },
+          CaseHistory: {
+            ...{ name: 'CaseHistory', queryable: true, deletable: true },
+            fields: columns('Id', 'CaseId', 'Field', 'OldValue', 'NewValue', 'CreatedDate'),
+          },
+        },
+        refuses: {
+          ProcessInstanceHistory:
+            'INVALID_TYPE_FOR_OPERATION: entity type ProcessInstanceHistory does not support query',
+          RecordActionHistory: "INVALID_FIELD: No such column 'Field' on entity",
+        },
+      },
+    );
+    const sobjects = ['ProcessInstance', 'RecordAction'].flatMap((name) => [
+      { name },
+      { name: `${name}History` },
+    ]);
+    vi.mocked(org.describeGlobal).mockResolvedValue({ sobjects: [...GLOBAL, ...sobjects] });
+
+    const elsewhere = await PersonNamedElsewhere.read(org, [deleted()]);
+
+    expect(elsewhere.said).toMatchObject([{ historyObject: 'CaseHistory', rows: 2 }]);
+    expect(elsewhere.said).toHaveLength(1);
+    expect(soql.join('\n')).not.toMatch(/ProcessInstance|RecordAction/);
+  });
+
+  it('reads a history by the column its describe gives its record', async () => {
+    const { org, soql } = orgOf(
+      {
+        Contact: PEOPLE,
+        AccountHistory: moved({ ParentId: 'a' }, 'Primary_Contact__c', [JANE, JOHN]),
+      },
+      {
+        describes: {
+          AccountHistory: {
+            ...{ name: 'AccountHistory', queryable: true, deletable: true },
+            fields: columns('Id', 'ParentId', 'Field', 'OldValue', 'NewValue', 'CreatedDate'),
+          },
+        },
+      },
+    );
+    const elsewhere = await PersonNamedElsewhere.read(org, [deleted()]);
+    expect(elsewhere.said).toMatchObject([{ historyObject: 'AccountHistory', rows: 2 }]);
+    expect(soql.find((one) => one.includes('AccountHistory'))).toMatch(/^SELECT Id, ParentId, /);
+  });
+
+  it('says a history the org would not describe was not read', async () => {
+    const { org } = orgOf({ Contact: PEOPLE });
+    const describeOf = org.describe;
+    org.describe = async (name) => {
+      if (name === 'CaseHistory') throw new Error('SERVER_UNAVAILABLE');
+      return describeOf(name);
+    };
+    const elsewhere = await PersonNamedElsewhere.read(org, [deleted()]);
+    expect(elsewhere.said).toMatchObject([
+      { historyObject: 'CaseHistory', deletable: false, unread: 'SERVER_UNAVAILABLE' },
+    ]);
   });
 
   it('asks nothing of an erasure that leaves the name, or was refused', async () => {

@@ -38,6 +38,7 @@ export const ENGLISH_PIECES = {
     'backupStatus',
     'history',
     'notHere',
+    'readRefused',
     'refused',
     'restoreConfirm',
     'restoreLeftOut',

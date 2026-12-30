@@ -619,6 +619,12 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
               {t('dataops.history.activities', { objects: activitiesErased.join(', ') })}
             </p>
           )}
+          {/* Free text on the steps of an approval, which no lookup leads to. */}
+          {erase.data?.outcome && !erase.data.dryRun && erase.data.outcome.done > 0 && (
+            <p className="text-xs text-text-secondary" data-testid="dsr-approvals">
+              {t('dataops.history.approvals')}
+            </p>
+          )}
           {/* What the erasure muted of the org's automation, when its box was
               ticked: what it assigned, kept quiet and took back. */}
           <MutedAutomationResult muted={mutedByErasure} org={orgName} testId="dsr-erase-muted" />

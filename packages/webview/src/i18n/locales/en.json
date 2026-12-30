@@ -4267,6 +4267,14 @@
       "notAllowed": "The org refused {{counted}} under {{codes}} ({{ids}}): they keep what they hold, and a resume would be refused the same way. To mask them, edit or delete those records, or make the copy again, anonymized.",
       "nothing": "There is nothing else to mask: Apply will be refused, and will mask nothing."
     },
+    "readRefused": {
+      "field": "The user SandForge connects to this org as does not see the field {{field}} of {{object}} ({{code}}). Give this user access to it in Setup, then start again.",
+      "object": "The user SandForge connects to this org as does not see {{object}} ({{code}}). Give this user access to it in Setup, then start again.",
+      "tooMuch": "There is too much for Salesforce to read at once ({{code}}). Start again at a quieter hour, or give the user SandForge connects to this org as the View All Data permission.",
+      "busy": "Salesforce did not answer ({{code}}). Wait a moment, then start again.",
+      "requests": "The org has no API request left ({{code}}). Salesforce counts them over the last 24 hours: start again later.",
+      "other": "Salesforce refused this reading ({{code}}). Look for it in Salesforce itself."
+    },
     "history": {
       "title": "Field history",
       "tracked": "{{object}}: its field history ({{history}}) keeps {{fields}}. Each record masked adds a line per field it changes, the original value with it.",
@@ -4291,6 +4299,7 @@
       "leftNotKnown_other": "Whether the history of {{formatted}} records still holds a value is not known: the org would not read it.",
       "archive": "Field Audit Trail, where the org keeps one, holds its own copy of such lines, which is not read. The documentation of DataOps, under “Out of reach”, says how to delete it.",
       "activities": "Where Setup tracks the history of activities, it keeps the values from before of the fields it tracks of {{objects}}. That history is neither read nor deleted here: the documentation of DataOps, under “Out of reach”, says how to delete it.",
+      "approvals": "Not read: the comments people left on approval steps, which may name this person. They show in the approval history of each record.",
       "feed": {
         "title": "Posts of the feed",
         "keeps": "{{object}}: Salesforce made posts in its feed ({{feed}}) as {{fields}} changed, each with the value before and the one after.",
@@ -4350,8 +4359,8 @@
         "byNameAlone_one": "{{formatted}} of them holds a name and no Id: it may be about someone else of that name.",
         "byNameAlone_other": "{{formatted}} of them hold a name and no Id: they may be about someone else of that name.",
         "lastOnly": "The last ones alone were read: there may be more.",
-        "unread": "{{object}}: what its records say of this person was not read. The org said: {{reason}}",
-        "unreadAll": "What other records say of this person was not read. The org said: {{reason}}",
+        "unread": "{{object}}: what its records say of this person was not read. {{reason}}",
+        "unreadAll": "What other records say of this person was not read. {{reason}}",
         "purge": "Then delete what other records say of this person (cannot be undone)",
         "purgeBoth": "Then delete the field history of what this erasure overwrites, the posts of its feed, and what other records say of this person (cannot be undone)",
         "hint": "The lines of field history and the posts that say another record pointed at this person go for good; that record stays as it is. Unticked, they stay, and a later erasure no longer finds them all.",

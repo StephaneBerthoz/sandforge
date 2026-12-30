@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { NO_FIGURES, TIED_PAST_BOUND, type AutomaticMaskingPlan } from '@sandforge/shared';
 
 import { formatNumber } from '../../utils/formatters';
+import { reasonInPassing } from './dataOpsRefusal';
 
 /** What masks one of them: one object a run, on the command line alone. */
 const ONE_BY_ONE =
@@ -45,7 +46,7 @@ export const OtherObjects: React.FC<OtherObjectsProps> = ({ plan }) => {
             ? t('dataops.tied.pastBound')
             : unread === NO_FIGURES
               ? t('dataops.automatic.noFigures')
-              : unread,
+              : reasonInPassing(unread, t),
       }),
   ].filter((sentence): sentence is string => sentence !== false);
   return (

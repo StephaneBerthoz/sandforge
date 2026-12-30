@@ -2781,8 +2781,11 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   - Of each object whose lookups point at an object of the records ticked, the
     last 20,000 lines of field history a lookup wrote and the last 5,000 posts
     are read. Past them, the review says there may be more; an object the org
-    refuses is named with its answer. One describe of the org's objects and
-    one read or a few per such object: a review takes that much longer
+    refuses is named, with why and what to do. One describe of the org's
+    objects, and one describe and one read or a few per such object: a review
+    takes that much longer. An object whose history lists something else than
+    the changes of its fields, an approval or a guided action, is not among
+    them
   - A line or a post is the person's by their Id: Salesforce writes two lines
     for a lookup, one with the Ids, one with the names, and the second goes with
     the first; what a post says of one lookup is read together the same way.
@@ -2800,6 +2803,17 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   - Of a task or an event it erased, the result says that the history of
     activities was not read, and of lines it deleted, that Field Audit Trail
     keeps its own copy (see [Out of reach](#field-history))
+  - The comments people left on the steps of an approval
+    (`ProcessInstanceStep.Comments`) may name the person, and are not read: the
+    result says so. They show in the approval history of each record, and
+    `SELECT Id, ProcessInstance.TargetObjectId, Comments FROM
+    ProcessInstanceStep` lists them. The API of Salesforce neither changes nor
+    deletes one
+- **A reading the org refuses** -- the records of an object, a field, a
+  history -- is said in words, with what to do: a field or an object the user
+  of the connection does not see, too much to read at once, no API request
+  left. The code Salesforce gives stands beside them, never the statement it
+  refused
 - A copy of the org taken before the erasure still holds the person's
   records -- a backup, a checkpoint and the journals of its rewinds, a
   snapshot of the command line or of an environment's mask resource -- and

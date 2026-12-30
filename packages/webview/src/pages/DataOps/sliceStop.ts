@@ -1,7 +1,7 @@
 import type { RunNotice } from '@sandforge/shared';
 import { formatFileSize, formatNumber } from '../../utils/formatters';
 import type { Translate } from '../../utils/refusalSentences';
-import { objectReasonWords } from './dataOpsRefusal';
+import { reasonInPassing } from './dataOpsRefusal';
 
 /** The words of each stop, by its code; a backup not taken has the code of what refused it. */
 const STOP_KEYS: Readonly<Record<string, string>> = {
@@ -39,7 +39,7 @@ export function sliceStopWords(
     Object.fromEntries(
       Object.entries(params).map(([name, value]) => {
         if (typeof value === 'string')
-          return [name, name === 'why' ? objectReasonWords(value, t) : value];
+          return [name, name === 'why' ? reasonInPassing(value, t) : value];
         return [
           name,
           name === 'needed' || name === 'free' ? formatFileSize(value) : formatNumber(value),

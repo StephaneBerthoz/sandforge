@@ -19,7 +19,9 @@ import {
   dataOpsErrorWords,
   dataOpsReasonWords,
   dataOpsRefusedWords,
+  historyUnreadWords,
   objectReasonWords,
+  reasonInPassing,
 } from './dataOpsRefusal';
 
 const LOCALES = { en, fr, de, es, ja, 'pt-BR': ptBR };
@@ -316,6 +318,30 @@ describe('what the DataOps page is refused, in the interface language', () => {
     );
     expect(objectReasonWords('INVALID_TYPE: no such column', t)).toBe(
       'INVALID_TYPE: no such column',
+    );
+  });
+
+  it('says a reading the org refused by what to do, never by its statement', async () => {
+    await i18n.changeLanguage('fr');
+    const refused =
+      "INVALID_FIELD: \nSELECT Id, Ssn__c FROM Lead\n           ^\nERROR at Row:1:Column:12\nNo such column 'Ssn__c' on entity 'Lead'.";
+    const words = objectReasonWords(refused, t);
+    expect(words).toContain('ne voit pas le champ Ssn__c de Lead (INVALID_FIELD)');
+    expect(historyUnreadWords(refused, t)).toBe(words);
+    expect(historyUnreadWords('no access to Chatter', t)).toBe(
+      i18n.t('dataops.history.unread', { reason: 'no access to Chatter' }),
+    );
+    // Within a sentence that says what to do itself: the code and why, no statement.
+    expect(reasonInPassing(refused, t)).toBe(
+      "INVALID_FIELD: No such column 'Ssn__c' on entity 'Lead'.",
+    );
+    expect(historyUnreadWords(`its lines were not counted: ${refused}`, t)).toBe(
+      i18n.t('dataops.history.linesNotCounted', { why: words }),
+    );
+    // The banner of an act too; one with no statement is said as on every page.
+    expect(shown({ code: 'DSR_SEARCH_FAILED', message: refused })).toBe(words);
+    expect(shown({ code: 'DSR_SEARCH_FAILED', message: 'QUERY_TIMEOUT: too long' })).toBe(
+      'QUERY_TIMEOUT: too long',
     );
   });
 

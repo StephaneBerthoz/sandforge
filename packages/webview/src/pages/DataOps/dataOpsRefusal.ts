@@ -4,6 +4,7 @@ import { saidByPage } from '../../utils/channelWords';
 import { maskingStoppedWords, readMaskingStopped } from '../../utils/maskingStopped';
 import { muteRefusalWords } from '../../utils/muteRefusal';
 import { refusalSentences, type Translate } from '../../utils/refusalSentences';
+import { quotesAStatement, readRefusedWords, withoutItsStatement } from './readRefused';
 import { restoreErasedWords } from './restoreErased';
 import { templateFileWords } from './templateFile';
 
@@ -31,30 +32,56 @@ const labels = (t: Translate): Record<string, string> => ({
 export function dataOpsReasonWords(said: string, t: Translate): string | undefined {
   const words = dataOpsRefusalWords(said)?.map(({ key, params }) => {
     if (typeof params.why !== 'string') return { key, params };
-    const why = whyWords(params.why, t);
+    const why = whyWords(params.why, t, ENDS_ON_ITS_REASON.has(key));
     // The guard's reason is under `reason` in the words every page has of it.
     return { key, params: { ...params, why, reason: why } };
   });
   return words && refusalSentences(words, t, labels(t));
 }
 
-/** What a refusal gives as its reason, when SandForge wrote that one too: what a backup holds, or another refusal. */
-function whyWords(why: string, t: Translate): string {
+/** The sentences that end on their reason, and say nothing of what to do. */
+const ENDS_ON_ITS_REASON: ReadonlySet<string> = new Set([
+  'dataops.history.notRead',
+  'dataops.history.linesNotCounted',
+  'dataops.history.postsNotCounted',
+]);
+
+/**
+ * What a refusal gives as its reason, when SandForge wrote that one too: what
+ * a backup holds, or another refusal. What the org said is told whole at the
+ * end of a sentence, and in passing within one, never with its statement.
+ */
+function whyWords(why: string, t: Translate, atTheEnd: boolean): string {
   const short = backupShortWords(why)?.map((object) => refusalSentences([object], t));
-  return short?.join('; ') ?? dataOpsReasonWords(why, t) ?? why;
+  return (
+    short?.join('; ') ??
+    dataOpsReasonWords(why, t) ??
+    (atTheEnd ? readRefusedWords(why, t) : undefined) ??
+    withoutItsStatement(why)
+  );
 }
 
-/** Why a part of an answer, one object of it mostly, was not read or done: in the interface language where SandForge wrote it, else in the org's words. */
+/**
+ * Why a part of an answer, one object of it mostly, was not read or done: in
+ * the interface language where SandForge wrote it, or where the org refused a
+ * reading ({@link readRefusedWords}); else in the org's words.
+ */
 export const objectReasonWords = (said: string, t: Translate): string =>
-  dataOpsReasonWords(said, t) ?? said;
+  dataOpsReasonWords(said, t) ?? readRefusedWords(said, t) ?? said;
+
+/** {@link objectReasonWords}, for a sentence that gives the reason in passing: between brackets, mostly. */
+export const reasonInPassing = (said: string, t: Translate): string =>
+  dataOpsReasonWords(said, t) ?? withoutItsStatement(said);
 
 /**
  * What of a field history, or of the posts of a feed, was not read or done,
- * and why: in the interface language where SandForge wrote it, else as what
- * the org said.
+ * and why: in the interface language where SandForge wrote it or the org
+ * refused a reading, else as what the org said.
  */
 export const historyUnreadWords = (said: string, t: Translate): string =>
-  dataOpsReasonWords(said, t) ?? t('dataops.history.unread', { reason: said });
+  dataOpsReasonWords(said, t) ??
+  readRefusedWords(said, t) ??
+  t('dataops.history.unread', { reason: said });
 
 /** One refusal among those an act met: by its sentence, or by its code. */
 export function dataOpsRefusedWords(
@@ -65,7 +92,9 @@ export function dataOpsRefusedWords(
   const said = typeof refusal.message === 'string' ? refusal.message : '';
   return (
     dataOpsReasonWords(said, t) ??
-    (code in GATE_KEYS ? t(GATE_KEYS[code]) : muteRefusalWords(code, said, t))
+    (code in GATE_KEYS ? t(GATE_KEYS[code]) : muteRefusalWords(code, said, t)) ??
+    // One that quotes no statement is said as on every page, by its code.
+    (quotesAStatement(said) ? readRefusedWords(said, t) : undefined)
   );
 }
 

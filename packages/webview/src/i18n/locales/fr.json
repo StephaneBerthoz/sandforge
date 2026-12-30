@@ -4267,6 +4267,14 @@
       "notAllowed": "L'org a refusé {{counted}} avec {{codes}} ({{ids}}) : ils gardent ce qu'ils contiennent, et une reprise serait refusée de même. Pour les masquer, modifiez ou supprimez ces enregistrements, ou refaites la copie, anonymisée.",
       "nothing": "Il n'y a rien d'autre à masquer : Appliquer sera refusé et ne masquera rien."
     },
+    "readRefused": {
+      "field": "L'utilisateur avec lequel SandForge se connecte à cette org ne voit pas le champ {{field}} de {{object}} ({{code}}). Donnez-lui accès à ce champ dans la Configuration, puis recommencez.",
+      "object": "L'utilisateur avec lequel SandForge se connecte à cette org ne voit pas {{object}} ({{code}}). Donnez-lui accès à cet objet dans la Configuration, puis recommencez.",
+      "tooMuch": "Il y a trop à lire en une fois pour Salesforce ({{code}}). Recommencez à une heure plus calme, ou donnez à l'utilisateur avec lequel SandForge se connecte à cette org l'autorisation « Afficher toutes les données ».",
+      "busy": "Salesforce n'a pas répondu ({{code}}). Attendez un instant, puis recommencez.",
+      "requests": "L'org n'a plus de requête API disponible ({{code}}). Salesforce les compte sur une fenêtre glissante de 24 heures : recommencez plus tard.",
+      "other": "Salesforce a refusé cette lecture ({{code}}). Cherchez directement dans Salesforce."
+    },
     "history": {
       "title": "Historique des champs",
       "tracked": "{{object}} : son historique des champs ({{history}}) garde {{fields}}. Chaque enregistrement masqué y ajoute une ligne par champ changé, avec la valeur d’origine.",
@@ -4291,6 +4299,7 @@
       "leftNotKnown_other": "On ne sait pas si l’historique de {{formatted}} enregistrements garde encore une valeur : l’org n’a pas voulu le lire.",
       "archive": "Field Audit Trail, quand l’org en garde un, détient sa propre copie de ces lignes, qui n’est pas lue. La documentation de DataOps, sous « Out of reach », dit comment la supprimer.",
       "activities": "Là où la Configuration suit l’historique des activités, il garde les valeurs d’avant des champs qu’il suit de {{objects}}. Cet historique n’est ni lu ni supprimé ici : la documentation de DataOps, sous « Out of reach », dit comment le supprimer.",
+      "approvals": "Non lus : les commentaires laissés sur les étapes d’approbation, qui peuvent nommer cette personne. Ils figurent dans l’historique des approbations de chaque enregistrement.",
       "feed": {
         "title": "Publications du fil",
         "keeps": "{{object}} : Salesforce a fait des publications dans son fil ({{feed}}) quand {{fields}} ont changé, chacune avec la valeur d’avant et celle d’après.",
@@ -4350,8 +4359,8 @@
         "byNameAlone_one": "{{formatted}} porte un nom sans Id : il peut s’agir de quelqu’un d’autre du même nom.",
         "byNameAlone_other": "{{formatted}} portent un nom sans Id : il peut s’agir de quelqu’un d’autre du même nom.",
         "lastOnly": "Seules les dernières ont été lues : il peut y en avoir d’autres.",
-        "unread": "{{object}} : ce que ses enregistrements disent de cette personne n’a pas été lu. L’org a répondu : {{reason}}",
-        "unreadAll": "Ce que d’autres enregistrements disent de cette personne n’a pas été lu. L’org a répondu : {{reason}}",
+        "unread": "{{object}} : ce que ses enregistrements disent de cette personne n’a pas été lu. {{reason}}",
+        "unreadAll": "Ce que d’autres enregistrements disent de cette personne n’a pas été lu. {{reason}}",
         "purge": "Puis supprimer ce que d’autres enregistrements disent de cette personne (irréversible)",
         "purgeBoth": "Puis supprimer l’historique des champs de ce que cet effacement écrase, les publications de son fil, et ce que d’autres enregistrements disent de cette personne (irréversible)",
         "hint": "Les lignes d’historique et les publications qui disent qu’un autre enregistrement pointait vers cette personne sont supprimées définitivement ; cet enregistrement reste tel quel. Case décochée, elles restent, et un effacement suivant ne les retrouve plus toutes.",

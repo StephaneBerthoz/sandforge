@@ -54,7 +54,7 @@ describe('FieldHistoryNotice', () => {
       'ContactHistory could not be read: INVALID_TYPE',
     );
     expect(unreadIs('its lines were not counted: QUERY_TIMEOUT')).toContain(
-      'Its lines could not be counted: QUERY_TIMEOUT',
+      'Its lines could not be counted: There is too much for Salesforce to read at once (QUERY_TIMEOUT).',
     );
   });
 

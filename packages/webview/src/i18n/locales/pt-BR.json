@@ -4267,6 +4267,14 @@
       "notAllowed": "A org recusou {{counted}} com {{codes}} ({{ids}}): eles mantêm o que contêm, e uma retomada seria recusada da mesma forma. Para mascará-los, edite ou exclua esses registros, ou refaça a cópia, anonimizada.",
       "nothing": "Não há mais nada a mascarar: Aplicar será recusado e não mascarará nada."
     },
+    "readRefused": {
+      "field": "O usuário com que o SandForge se conecta a esta org não vê o campo {{field}} de {{object}} ({{code}}). Dê a ele acesso a esse campo na Configuração e comece de novo.",
+      "object": "O usuário com que o SandForge se conecta a esta org não vê {{object}} ({{code}}). Dê a ele acesso a esse objeto na Configuração e comece de novo.",
+      "tooMuch": "Há coisa demais para o Salesforce ler de uma vez ({{code}}). Comece de novo em um horário mais calmo, ou dê ao usuário com que o SandForge se conecta a esta org a permissão Ver todos os dados.",
+      "busy": "O Salesforce não respondeu ({{code}}). Espere um momento e comece de novo.",
+      "requests": "A org não tem mais nenhuma solicitação de API disponível ({{code}}). O Salesforce as conta em uma janela móvel de 24 horas: comece de novo mais tarde.",
+      "other": "O Salesforce recusou esta leitura ({{code}}). Procure diretamente no Salesforce."
+    },
     "history": {
       "title": "Histórico de campos",
       "tracked": "{{object}}: seu histórico de campos ({{history}}) guarda {{fields}}. Cada registro mascarado adiciona uma linha por campo alterado, com o valor original.",
@@ -4291,6 +4299,7 @@
       "leftNotKnown_other": "Não se sabe se o histórico de {{formatted}} registros ainda guarda um valor: a org não quis lê-lo.",
       "archive": "O Field Audit Trail, quando a org mantém um, guarda a própria cópia dessas linhas, que não é lida. A documentação do DataOps, em “Out of reach”, diz como excluí-la.",
       "activities": "Onde a Configuração rastreia o histórico de atividades, ele guarda os valores de antes dos campos que rastreia de {{objects}}. Esse histórico não é lido nem excluído aqui: a documentação do DataOps, em “Out of reach”, diz como excluí-lo.",
+      "approvals": "Não foram lidos os comentários das etapas de aprovação, que podem citar esta pessoa. Eles aparecem no histórico de aprovações de cada registro.",
       "feed": {
         "title": "Publicações do feed",
         "keeps": "{{object}}: o Salesforce fez publicações no feed ({{feed}}) quando {{fields}} mudou, cada uma com o valor de antes e o de depois.",
@@ -4350,8 +4359,8 @@
         "byNameAlone_one": "{{formatted}} traz um nome sem Id: pode ser outra pessoa com esse nome.",
         "byNameAlone_other": "{{formatted}} trazem um nome sem Id: pode ser outra pessoa com esse nome.",
         "lastOnly": "Só as últimas foram lidas: pode haver mais.",
-        "unread": "{{object}}: o que os seus registros dizem desta pessoa não foi lido. A org respondeu: {{reason}}",
-        "unreadAll": "O que outros registros dizem desta pessoa não foi lido. A org respondeu: {{reason}}",
+        "unread": "{{object}}: o que os seus registros dizem desta pessoa não foi lido. {{reason}}",
+        "unreadAll": "O que outros registros dizem desta pessoa não foi lido. {{reason}}",
         "purge": "Depois excluir o que outros registros dizem desta pessoa (irreversível)",
         "purgeBoth": "Depois excluir o histórico de campos do que este apagamento sobrescreve, as publicações do feed e o que outros registros dizem desta pessoa (irreversível)",
         "hint": "As linhas do histórico e as publicações que dizem que outro registro apontava para esta pessoa são excluídas para sempre; esse registro fica como está. Desmarcada, elas ficam, e um apagamento posterior já não encontra todas.",

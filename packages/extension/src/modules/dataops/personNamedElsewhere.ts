@@ -19,7 +19,12 @@
  * Neither column can be filtered on: the last {@link LINES_READ} lines of an
  * object are read, and its last {@link POSTS_READ} posts; past them, what is
  * found is said as at least. An object that keeps neither is not asked: the
- * list of the org's objects says which do.
+ * list of the org's objects says which do, and the describe of its history
+ * whether it is one of fields. An approval and a guided action have an object
+ * named as a history is, `ProcessInstanceHistory` and `RecordActionHistory`,
+ * which lists their steps: every org has both, and refuses to be asked of
+ * their fields. What people wrote on the steps of an approval is not read; the
+ * page says so.
  *
  * Counts, object and field names only: never a value a line or a post holds.
  */
@@ -96,6 +101,38 @@ interface Naming {
 interface Found {
   said: MaskingHistoryObject;
   naming: Naming[];
+}
+
+const historyShapeSchema = z
+  .object({
+    queryable: z.boolean().optional(),
+    deletable: z.boolean().optional(),
+    fields: z.array(z.object({ name: z.string() }).loose()).optional(),
+  })
+  .loose();
+
+/** What the describe of a history object says of it: whether its lines can go, and the column of their record. */
+interface HistoryShape {
+  deletable: boolean;
+  parent: string;
+}
+
+/**
+ * The shape of `historyObject`, that of the fields of `objectApiName`;
+ * undefined for one that holds no change of a field, or that no statement
+ * reads. A describe that lists no field is one the org says nothing in: the
+ * object is read as every history is.
+ */
+function shapeOf(described: unknown, objectApiName: string): HistoryShape | undefined {
+  const { queryable, deletable, fields = [] } = historyShapeSchema.parse(described);
+  const names = new Set(fields.map(({ name }) => name));
+  const own = objectApiName.endsWith('__c') ? 'ParentId' : `${objectApiName}Id`;
+  const shape = { deletable: deletable === true, parent: own };
+  if (names.size === 0) return shape;
+  if (queryable === false) return undefined;
+  if (!['Field', 'OldValue', 'NewValue'].every((name) => names.has(name))) return undefined;
+  const parent = [own, 'ParentId'].find((name) => names.has(name));
+  return parent === undefined ? undefined : { ...shape, parent };
 }
 
 /** One object whose lookups may have pointed at a person of the erasure. */
@@ -223,11 +260,10 @@ function lookupOf(name: string, lookups: readonly string[]): string | undefined 
 /** The lines of history of an object that name people of the erasure. */
 async function linesNaming(
   org: ElsewhereOrg,
-  { objectApiName, lookups }: Pointing,
-  historyObject: string,
+  { lookups }: Pointing,
+  { historyObject, parent }: { historyObject: string; parent: string },
   people: People,
 ): Promise<{ naming: Naming[]; fields: string[]; atLeast: boolean }> {
-  const parent = objectApiName.endsWith('__c') ? 'ParentId' : `${objectApiName}Id`;
   const names = lookups.flatMap(namesOf).map((name) => `'${name}'`);
   const rows = await org.rows(
     `SELECT Id, ${parent}, Field, OldValue, NewValue, CreatedDate FROM ${historyObject} ` +
@@ -317,19 +353,17 @@ async function foundIn(
     ...{ trackedFields: of.lookups, deletable: false },
   };
   try {
-    const { naming, fields, atLeast } = await (feed ? postsNaming : linesNaming)(
-      org,
-      of,
-      historyObject,
-      people,
-    );
+    const shape = feed ? undefined : shapeOf(await org.describe(historyObject), of.objectApiName);
+    if (!feed && shape === undefined) return [];
+    const { naming, fields, atLeast } = shape
+      ? await linesNaming(org, of, { historyObject, parent: shape.parent }, people)
+      : await postsNaming(org, of, historyObject, people);
     if (naming.length === 0) return [];
     const commented = naming.filter(({ comments }) => comments > 0).length;
     const byNameAlone = naming.filter((one) => one.byNameAlone).length;
-    const describedAs = z
-      .object({ deletable: z.boolean().optional() })
-      .loose()
-      .parse(await org.describe(feed ? FEED_POSTS : historyObject));
+    const deletable =
+      shape?.deletable ??
+      historyShapeSchema.parse(await org.describe(FEED_POSTS)).deletable === true;
     return [
       {
         said: {
@@ -338,7 +372,7 @@ async function foundIn(
           ...(atLeast ? { atLeast: true as const } : {}),
           ...(commented > 0 ? { commented } : {}),
           ...(byNameAlone > 0 ? { byNameAlone } : {}),
-          deletable: describedAs.deletable === true,
+          deletable,
         },
         naming,
       },

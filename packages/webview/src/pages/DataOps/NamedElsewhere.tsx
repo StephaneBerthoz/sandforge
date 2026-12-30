@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MaskingHistoryObject, MaskingHistoryRunObject } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
-import { historyUnreadWords, objectReasonWords } from './dataOpsRefusal';
+import { historyUnreadWords } from './dataOpsRefusal';
 
 /** What keeps its id apart from the history and the feed of the person's own object. */
 const idOf = (testId: string, { objectApiName, feed }: { objectApiName: string; feed?: true }) =>
@@ -45,7 +45,7 @@ export const NamedElsewhereNotice: React.FC<NamedElsewhereNoticeProps> = ({ obje
         {objects.map((o) => (
           <li key={o.historyObject} data-testid={idOf(testId, o)}>
             {o.unread !== undefined ? (
-              <Unread of={o} reason={objectReasonWords(o.unread, t)} />
+              <Unread of={o} reason={historyUnreadWords(o.unread, t)} />
             ) : (
               <>
                 {t(o.feed ? 'dataops.history.elsewhere.posts' : 'dataops.history.elsewhere.lines', {
@@ -115,7 +115,7 @@ export const NamedElsewhereResult: React.FC<NamedElsewhereResultProps> = ({ obje
                 )}
               </>
             ) : o.unread !== undefined ? (
-              <Unread of={o} reason={objectReasonWords(o.unread, t)} />
+              <Unread of={o} reason={historyUnreadWords(o.unread, t)} />
             ) : (
               t('dataops.history.elsewhere.left', {
                 history: o.historyObject,

@@ -105,6 +105,7 @@ const SAID_ONCE_A_PART_IS_IN: Readonly<
       'dataops.slices.',
       'dataops.snapshot.',
     ],
+    'pages/DataOps/readRefused.ts': ['dataops.readRefused.'],
     'pages/DataOps/restoreErased.ts': ['dataops.refused.', 'dataops.restoreConfirm.'],
     'pages/DataOps/templateFile.ts': ['dataops.templateEditor.', 'dataops.templateLibrary.'],
     '../../shared/src/utils/dataops-refusals.ts': [

@@ -238,6 +238,22 @@ describe('SubjectRequestSection — field history', () => {
       'Field Audit Trail, where the org keeps one, holds its own copy',
     );
     expect(screen.queryByTestId('dsr-activities')).toBeNull();
+    expect(screen.getByTestId('dsr-approvals').textContent).toContain(
+      'Not read: the comments people left on approval steps, which may name this person.',
+    );
+  });
+
+  it('says nothing of the approvals while nothing was erased', () => {
+    states['dataops:dsr:search'].data = found;
+    states.erase.data = {
+      requestId: REQUEST,
+      mode: 'anonymize',
+      dryRun: false,
+      plan: [],
+      outcome: { status: 'failed', done: 0, failed: 1, errors: [], objects: [] },
+    };
+    section();
+    expect(screen.queryByTestId('dsr-approvals')).toBeNull();
   });
 
   it('says that the history of an activity erased was not read', () => {

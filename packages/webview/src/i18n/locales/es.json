@@ -4267,6 +4267,14 @@
       "notAllowed": "La org rechazó {{counted}} con {{codes}} ({{ids}}): conservan lo que contienen, y una reanudación se rechazaría igual. Para enmascararlos, edite o elimine esos registros, o vuelva a hacer la copia, anonimizada.",
       "nothing": "No hay nada más que enmascarar: Aplicar se rechazará y no enmascarará nada."
     },
+    "readRefused": {
+      "field": "El usuario con el que SandForge se conecta a esta org no ve el campo {{field}} de {{object}} ({{code}}). Dele acceso a ese campo en Configuración y vuelva a empezar.",
+      "object": "El usuario con el que SandForge se conecta a esta org no ve {{object}} ({{code}}). Dele acceso a ese objeto en Configuración y vuelva a empezar.",
+      "tooMuch": "Hay demasiado para que Salesforce lo lea de una vez ({{code}}). Vuelva a empezar a una hora más tranquila, o dé al usuario con el que SandForge se conecta a esta org el permiso Ver todos los datos.",
+      "busy": "Salesforce no respondió ({{code}}). Espere un momento y vuelva a empezar.",
+      "requests": "A la org no le queda ninguna solicitud de API ({{code}}). Salesforce las cuenta en una ventana móvil de 24 horas: vuelva a empezar más tarde.",
+      "other": "Salesforce rechazó esta lectura ({{code}}). Busque directamente en Salesforce."
+    },
     "history": {
       "title": "Historial de campos",
       "tracked": "{{object}}: su historial de campos ({{history}}) guarda {{fields}}. Cada registro enmascarado añade una línea por campo cambiado, con el valor original.",
@@ -4291,6 +4299,7 @@
       "leftNotKnown_other": "No se sabe si el historial de {{formatted}} registros aún guarda un valor: la org no quiso leerlo.",
       "archive": "Field Audit Trail, si la org tiene uno, guarda su propia copia de esas líneas, que no se lee. La documentación de DataOps, en «Out of reach», dice cómo eliminarla.",
       "activities": "Donde Configuración hace seguimiento del historial de actividades, este guarda los valores de antes de los campos que sigue de {{objects}}. Ese historial no se lee ni se elimina aquí: la documentación de DataOps, en «Out of reach», dice cómo eliminarlo.",
+      "approvals": "No se leyeron los comentarios de los pasos de aprobación, que pueden nombrar a esta persona. Figuran en el historial de aprobaciones de cada registro.",
       "feed": {
         "title": "Publicaciones del feed",
         "keeps": "{{object}}: Salesforce creó publicaciones en su feed ({{feed}}) cuando cambió {{fields}}, cada una con el valor de antes y el de después.",
@@ -4350,8 +4359,8 @@
         "byNameAlone_one": "{{formatted}} lleva un nombre sin Id: puede tratarse de otra persona con ese nombre.",
         "byNameAlone_other": "{{formatted}} llevan un nombre sin Id: puede tratarse de otra persona con ese nombre.",
         "lastOnly": "Solo se leyeron las últimas: puede haber más.",
-        "unread": "{{object}}: no se leyó lo que sus registros dicen de esta persona. La org respondió: {{reason}}",
-        "unreadAll": "No se leyó lo que otros registros dicen de esta persona. La org respondió: {{reason}}",
+        "unread": "{{object}}: no se leyó lo que sus registros dicen de esta persona. {{reason}}",
+        "unreadAll": "No se leyó lo que otros registros dicen de esta persona. {{reason}}",
         "purge": "Después eliminar lo que otros registros dicen de esta persona (irreversible)",
         "purgeBoth": "Después eliminar el historial de campos de lo que sobrescribe este borrado, las publicaciones de su feed y lo que otros registros dicen de esta persona (irreversible)",
         "hint": "Las líneas del historial y las publicaciones que dicen que otro registro apuntaba a esta persona se eliminan para siempre; ese registro se queda como está. Sin marcar, se quedan, y un borrado posterior ya no las encuentra todas.",

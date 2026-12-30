@@ -110,8 +110,15 @@ describe('what other records say of a person erased', () => {
   });
 
   it('says what was not read, which takes no box away', () => {
-    const unread = { ...lines, rows: undefined, deletable: false, unread: 'QUERY_TIMEOUT' };
-    const all = { ...unread, objectApiName: 'Contact', historyObject: '' };
+    const unread = {
+      ...{ ...lines, rows: undefined, deletable: false },
+      unread:
+        "INVALID_FIELD: \nSELECT Id, CaseId, Field, OldValue\n                   ^\nERROR at Row:1:Column:19\nNo such column 'Field' on entity 'CaseHistory'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name.",
+    };
+    const all = {
+      ...{ ...unread, objectApiName: 'Contact', historyObject: '' },
+      unread: 'No access to Chatter.',
+    };
     render(
       <FieldHistoryNotice
         history={[own, unread, all]}
@@ -120,8 +127,13 @@ describe('what other records say of a person erased', () => {
         testId="h"
       />,
     );
-    expect(text('h-elsewhere-Case')).toContain('was not read. The org said: QUERY_TIMEOUT');
-    expect(text('h-elsewhere-Contact')).toMatch(/^What other records say of this person was not/);
+    expect(text('h-elsewhere-Case')).toMatch(
+      /was not read\. The user SandForge connects to this org as does not see the field Field of CaseHistory \(INVALID_FIELD\)\./,
+    );
+    expect(text('h-elsewhere-Case')).not.toMatch(/SELECT|\^|Row:/);
+    expect(text('h-elsewhere-Contact')).toMatch(
+      /^What other records say of this person was not .*The org said: No access to Chatter\.$/,
+    );
     expect(screen.getByTestId('h-purge')).not.toBeNull();
   });
 

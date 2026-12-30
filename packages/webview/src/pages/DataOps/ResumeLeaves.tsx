@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DataOpsAnonymizeCoverageResponse } from '@sandforge/shared';
+import { objectReasonWords } from './dataOpsRefusal';
 
 type Checkpoint = NonNullable<DataOpsAnonymizeCoverageResponse['payload']['checkpoint']>;
 
@@ -25,7 +26,8 @@ export const ResumeLeaves: React.FC<ResumeLeavesProps> = ({ checkpoint, testId }
     <p className="text-xs text-status-warning" data-testid={testId}>
       {fields.length > 0 && t('dataops.resumeLeaves', { fields: fields.join(', ') })}
       {fields.length > 0 && unread !== undefined && ' '}
-      {unread !== undefined && t('dataops.resumeLeavesUnread', { reason: unread })}
+      {unread !== undefined &&
+        t('dataops.resumeLeavesUnread', { reason: objectReasonWords(unread, t) })}
     </p>
   );
 };

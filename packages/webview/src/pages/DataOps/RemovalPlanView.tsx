@@ -5,7 +5,8 @@ import { orgClassificationLabel } from '@sandforge/shared';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber } from '../../utils/formatters';
 import { removalReasonText } from '../../utils/removalReason';
-import { dataOpsReasonWords } from './dataOpsRefusal';
+import { dataOpsReasonWords, objectReasonWords } from './dataOpsRefusal';
+import { readRefusedWords } from './readRefused';
 
 /** Props for {@link RemovalPlanView}. */
 export interface RemovalPlanViewProps {
@@ -49,7 +50,7 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan }) 
           {object.refused ? (
             <p className="text-status-error" data-testid="removal-plan-refused">
               {t('dataops.removal.refused', {
-                reason: dataOpsReasonWords(object.refused, t) ?? object.refused,
+                reason: objectReasonWords(object.refused, t),
               })}
             </p>
           ) : mode === 'anonymize' ? (
@@ -109,7 +110,7 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan }) 
               {object.classificationError && (
                 <p className="text-status-warning" data-testid="removal-plan-classification-unread">
                   {t('dataops.removal.classificationUnread', {
-                    message: object.classificationError,
+                    message: objectReasonWords(object.classificationError, t),
                   })}
                 </p>
               )}
@@ -214,7 +215,9 @@ export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, ou
           {outcome.errors.map((error, index) => (
             <li key={`${error.objectApiName}-${index}`}>
               {error.objectApiName}:{' '}
-              {dataOpsReasonWords(error.message, t) ?? removalReasonText(error.message, t)}
+              {dataOpsReasonWords(error.message, t) ??
+                readRefusedWords(error.message, t) ??
+                removalReasonText(error.message, t)}
             </li>
           ))}
         </ul>
