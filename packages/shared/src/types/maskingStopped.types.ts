@@ -28,7 +28,8 @@ export interface MaskingStopped extends MaskingCounts, WhyCallFailed {
    * The run Resume carries on, and when it stopped; `slices` when it masks in
    * slices, `rebuilt` when where it stopped was made again from the rest of
    * what this computer holds; `objects`, those with records the org would
-   * refuse again, or masked but for a field, which it does not mask again.
+   * refuse again, or masked but for a field, which it does not mask again, or
+   * masked with their history and posts still to delete.
    * Absent when this computer cannot carry it on.
    */
   resume?: {
@@ -36,7 +37,9 @@ export interface MaskingStopped extends MaskingCounts, WhyCallFailed {
     savedAt: string;
     slices?: true;
     rebuilt?: true;
-    objects?: Array<Pick<MaskingResumeObject, 'objectApiName' | 'refusedToStay' | 'keepAValue'>>;
+    objects?: Array<
+      Pick<MaskingResumeObject, 'objectApiName' | 'refusedToStay' | 'keepAValue' | 'historyOf'>
+    >;
   };
 }
 

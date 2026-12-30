@@ -138,12 +138,32 @@ describe('deleteTrackedPosts', () => {
     expect(org.deletes.map((call) => call.length - 1)).toEqual([200, 200]);
   });
 
-  it('says why the posts could not be read, and deletes none', async () => {
-    const org = fakeOrg({ followed: true, posts: POSTS, feedRefused: 'no access to Chatter' });
-    expect(await deleteTrackedPosts(org, NAME, [C1])).toMatchObject({
-      ...{ deleted: 0, errors: ['no access to Chatter'] },
+  it('gives back the records whose posts it could not read, with why, deletes none, and goes on', async () => {
+    const { posts, parents } = manyPosts(450);
+    const org = fakeOrg({
+      ...{ followed: true, posts },
+      feedRefused: (read) => (read === 1 ? 'QUERY_TIMEOUT' : undefined),
     });
-    expect(org.deletes).toEqual([]);
+    expect(await deleteTrackedPosts(org, NAME, parents)).toMatchObject({
+      ...{ deleted: 250, refused: 0, left: 0, errors: [] },
+      unread: { ids: parents.slice(0, 200), why: ['QUERY_TIMEOUT'] },
+    });
+  });
+
+  it('knows what is left from the answers of its deletes when the count after them fails, and not without one', async () => {
+    const countFails = {
+      ...{ followed: true, posts: POSTS },
+      feedRefused: (read: number) => (read > 1 ? 'QUERY_TIMEOUT' : undefined),
+    };
+    // One deleted, one kept for its comments: each answered, nothing is unknown.
+    expect(await deleteTrackedPosts(fakeOrg(countFails), NAME, [C1, C2])).toMatchObject({
+      ...{ deleted: 2, left: 1, commented: 1, errors: [], unread: { ids: [], why: [] } },
+    });
+    const org = fakeOrg({ ...countFails, deletesUnanswered: true });
+    expect(await deleteTrackedPosts(org, NAME, [C1, C2])).toMatchObject({
+      ...{ deleted: 0, refused: 0, left: 0, errors: [] },
+      unread: { ids: [C1, C2], why: ['QUERY_TIMEOUT'] },
+    });
   });
 
   it('counts again what a call that gave no answer may have deleted', async () => {

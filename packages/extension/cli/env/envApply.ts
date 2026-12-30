@@ -1788,6 +1788,17 @@ function maskEnd(
         `it connects as read ${objects}, and apply again`,
     );
   }
+  if (masking?.historyToDelete) {
+    const resume = `${commandOf('dataops')} anonymize, with the resource's store and --resume, deletes`;
+    shorts.push(
+      'it left some of the field history or of the posts of the feed it was asked to delete, ' +
+        'which may hold values it masked: ' +
+        (masking.historyToDelete === 'set'
+          ? `its set of slices ${masking.snapshotId ?? ''} stays open, and the next apply is ` +
+            `refused until ${resume} them`
+          : `the next apply masks again and deletes them, or ${resume} them alone`),
+    );
+  }
   if (masking?.lateNotCounted) {
     shorts.push(
       `whether ${masking.lateNotCounted.join(', ')} records created during the run were left ` +

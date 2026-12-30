@@ -76,8 +76,9 @@ export const MAX_CHECKPOINT_REFUSED = 2_000;
 
 /**
  * The most masked records of one object whose field history a checkpoint
- * keeps to delete: a run deletes it after each page it writes, so a stop
- * leaves a page's worth at most.
+ * keeps to delete. A run deletes it after each page it writes, so a stop
+ * leaves a page's worth at most; one the org would not read the history to
+ * may leave more, and says as it ends what a resume does not take up.
  */
 export const MAX_HISTORY_PENDING = 10_000;
 
@@ -494,6 +495,19 @@ export function unconfirmedRowOf(row: Readonly<Record<string, unknown>>): Unconf
 }
 
 /**
+ * The records a run masked whose field history and posts it had still to
+ * delete, as it was asked to: of one object, or of them all.
+ */
+export function historyToDeleteOf(
+  { history }: Pick<MaskingCheckpoint, 'history'>,
+  objectApiName?: string,
+): number {
+  return (history?.pending ?? [])
+    .filter((one) => objectApiName === undefined || one.objectApiName === objectApiName)
+    .reduce((sum, { ids }) => sum + ids.length, 0);
+}
+
+/**
  * A checkpoint as a coverage names it, with what a resume of it does, object
  * by object (`MaskingResumeObject`): the page offers the resume by its id, and
  * a dry run of it says what it reads back, tries again and masks.
@@ -525,6 +539,7 @@ export async function resumeSaidOf(
     const listed = slices.reduce((sum, slice) => sum + slice.refused, 0);
     const toRetry = o.refused.length + Math.max(0, listed - putBack);
     const refusedToStay = Math.min(o.refusedToStay ?? 0, toRetry);
+    const historyOf = historyToDeleteOf(checkpoint, o.objectApiName);
     objects.push({
       objectApiName: o.objectApiName,
       done: inSet
@@ -538,6 +553,7 @@ export async function resumeSaidOf(
       ...(refusedToStay > 0 ? { refusedToStay } : {}),
       ...(o.keepsAValue ? { keepAValue: o.keepsAValue.records } : {}),
       ...(putBack > 0 ? { putBack } : {}),
+      ...(historyOf > 0 ? { historyOf } : {}),
       ...(counted ? { toRead: await countPast(o.objectApiName, o.afterId) } : {}),
     });
   }

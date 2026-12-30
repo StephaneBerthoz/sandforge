@@ -291,6 +291,34 @@ describe('the maskings that stopped, on the Masking tab', () => {
     );
   });
 
+  it('says of one that masked every record the history and the posts left to delete, on each way out', () => {
+    list = state({ maskings: [{ ...CONTACTS, left: 0, historyOf: 240 }] });
+    coverage = state({
+      templateId: 'tpl-1',
+      objects: [],
+      checkpoint: {
+        id: 'run-1',
+        savedAt: '2026-12-01T10:00:00.000Z',
+        objects: [
+          { objectApiName: 'Contact', done: true, toReadBack: 0, toRetry: 0, historyOf: 240 },
+        ],
+      },
+    });
+    render(panel());
+    expect(screen.getByTestId('waiting-history-left')).toHaveTextContent(
+      'The field history and the feed of 240 records it masked are still to delete',
+    );
+
+    fireEvent.click(screen.getByTestId('waiting-abandon-run-1'));
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'What the field history and the feed still hold of 240 records it masked stays too.',
+    );
+    fireEvent.click(screen.getByTestId('waiting-resume-run-1'));
+    expect(screen.getByTestId('waiting-resume-history')).toHaveTextContent(
+      'It deletes for good what the field history and the feed still hold of 240 records',
+    );
+  });
+
   it('resumes one in slices by its set', () => {
     list = state({ maskings: [{ ...LEADS, id: 'set-1', setId: 'set-1' }] });
     render(panel());

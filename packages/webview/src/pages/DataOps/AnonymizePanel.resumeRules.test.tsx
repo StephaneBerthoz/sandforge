@@ -130,6 +130,27 @@ describe('the records a resume tries again', () => {
   });
 });
 
+describe('the field history and the posts a resume deletes', () => {
+  const left = { objectApiName: 'Contact', done: true, toReadBack: 0, toRetry: 0, historyOf: 240 };
+
+  it('are said where Resume is confirmed, and not where Apply is', () => {
+    shown({
+      coverage: { ...COVERAGE, checkpoint: { ...COVERAGE.checkpoint, objects: [left] } },
+    });
+    expect(screen.getByTestId('resume-hint')).toHaveTextContent(
+      'masked every record, and left the field history and the feed of 240 to delete',
+    );
+
+    fireEvent.click(screen.getByTestId('resume-btn'));
+    expect(screen.getByTestId('confirm-resume-history')).toHaveTextContent(
+      'It deletes for good what the field history and the feed still hold of 240 records',
+    );
+    fireEvent.click(screen.getByTestId('danger-dismiss-btn'));
+    fireEvent.click(screen.getByTestId('apply-btn'));
+    expect(screen.queryByTestId('confirm-resume-history')).toBeNull();
+  });
+});
+
 describe('the rules a resume of the automatic template masks with', () => {
   it('lists those of the run that stopped beside Resume, and those of the day for Apply', () => {
     shown();

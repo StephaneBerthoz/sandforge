@@ -205,6 +205,13 @@ describe('SliceWords', () => {
     expect(said).not.toMatch(/masks the rest|counts them again|could not be read/);
   });
 
+  it('says a resume deletes the history alone, where that is all a run left', () => {
+    const said = commandLine.ended(openSet(), undefined, undefined, false, { historyAlone: true });
+    expect(said).toMatch(
+      /The same line with --resume deletes what it left of the history and the feed, and masks nothing again\.$/,
+    );
+  });
+
   it('says the rows created late that no snapshot holds', () => {
     const [contacts] = openSet().objects;
     const set = openSet({ state: 'done', objects: [{ ...contacts, done: true, tailLeft: 3 }] });

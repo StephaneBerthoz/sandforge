@@ -13,7 +13,11 @@ import {
   type MaskingWaiting,
 } from '@sandforge/shared';
 
-import type { KeptMasking, ToGiveUp } from '../src/modules/dataops/maskingsWaiting.js';
+import {
+  leftInWords,
+  type KeptMasking,
+  type ToGiveUp,
+} from '../src/modules/dataops/maskingsWaiting.js';
 import { NOTHING_TO_RESUME } from '../src/modules/dataops/resumeOffer.js';
 import { stoppedWhen } from '../src/modules/dataops/stoppedRun.js';
 import { setReached } from '../src/modules/dataops/slices/backupSet.js';
@@ -126,8 +130,7 @@ function waitingWords(one: MaskingWaiting): string {
         ? ', its filter not kept'
         : '';
   const template = one.templateName ?? 'a template deleted since';
-  const left = one.left === undefined ? '' : `, ${one.left} record(s) left`;
-  return `${objects}${filter}, with ${template}${left}${unansweredAside(one.unanswered)}`;
+  return `${objects}${filter}, with ${template}${leftInWords(one)}${unansweredAside(one.unanswered)}`;
 }
 
 /** Why no line carries one on, where none does. */
@@ -162,6 +165,7 @@ export function waitingLines(waiting: readonly MaskingWaiting[], of: WaitingOf):
     const name = one.setId !== undefined ? `set ${one.setId}` : `run ${one.id}`;
     if (one.goesOn) return [`  ${name} goes on: ${waitingWords(one)}`];
     const { resume } = one;
+    const historyAlone = one.left === 0 && one.historyOf !== undefined;
     const template =
       one.templateId === AUTO_PERSONAL_TEMPLATE_ID
         ? ` ${ANONYMIZE_EVERYTHING_FLAG}`
@@ -177,7 +181,7 @@ export function waitingLines(waiting: readonly MaskingWaiting[], of: WaitingOf):
       : noLineWords(one);
     return [
       `  ${name}${when !== undefined ? `, stopped ${when}` : ''}: ${waitingWords(one)}`,
-      `    to mask the rest: ${carriedOn}`,
+      `    ${historyAlone ? 'to delete them:  ' : 'to mask the rest:'} ${carriedOn}`,
       `    to give it up:    ${start} --abandon ${typedWord(id)}${store}`,
     ];
   });

@@ -6,6 +6,7 @@ import { PostsMade } from '../../core/connection/postsMade.js';
 import { HistoryPurge, historyPurgeOf, historyRunSentence } from './historyPurge.js';
 import { C1, C2, fakeOrg, idOf, LINES, POSTS } from './maskingHistory.fixtures.js';
 import { HISTORY_COUNT_RECORDS, readMaskingHistory } from './maskingHistory.js';
+import { MAX_HISTORY_PENDING } from './MaskingCheckpointStore.js';
 
 describe('HistoryPurge', () => {
   it('deletes the lines of the records handed over at each flush, and keeps what a stop left for a resume', async () => {
@@ -194,11 +195,16 @@ describe('HistoryPurge over a feed', () => {
     unread.add('Contact', [C1]);
     await unread.flushAll();
     expect(unread.sentence()).toContain('is not known. The org said: its posts were not counted');
+    expect(unread.result()[0]).toMatchObject({ notRead: 1 });
+    expect(unread.result()[0]).not.toHaveProperty('left');
+    // It deletes none: a resume has nothing to do for it.
+    expect(unread.pending()).toEqual([]);
 
     const stopped = historyPurgeOf(quiet, read, { deletes: false })!;
     stopped.add('Contact', [C1]);
     await stopped.flushAll(() => true);
-    expect(stopped.result()[0]).toMatchObject({ left: 0, atLeast: true });
+    expect(stopped.result()[0]).toMatchObject({ notRead: 1 });
+    expect(stopped.result()[0]).not.toHaveProperty('left');
   });
 
   it('counts, of a feed whose posts the user may not delete, those left, and keeps none for a resume', async () => {
@@ -222,6 +228,75 @@ describe('HistoryPurge over a feed', () => {
     ]);
     expect(org.deletes.map(([object]) => object)).toEqual(['ContactHistory']);
     expect(purge.requestsFor('Contact', 1)).toBe(3);
+  });
+
+  describe('of records whose posts or lines the org would not read', () => {
+    const TIMEOUT = 'QUERY_TIMEOUT';
+    const purgeOver = async (refused: Parameters<typeof fakeOrg>[0]) => {
+      const org = fakeOrg({
+        ...{ lines: LINES, tracked: ['Email'], deletable: true },
+        ...{ followed: true, posts: POSTS, ...refused },
+      });
+      const read = await readMaskingHistory(org, [target], { count: false });
+      const purge = historyPurgeOf(org, read, { deletes: true, commentedPosts: true })!;
+      purge.add('Contact', [C1, C2]);
+      await purge.flush('Contact');
+      return { org, purge };
+    };
+
+    it('keeps them for a resume, says what they hold is not known, and why, once tried again at the end', async () => {
+      const { org, purge } = await purgeOver({ feedRefused: TIMEOUT, linesRefused: () => TIMEOUT });
+      expect(purge.pending()).toEqual([{ objectApiName: 'Contact', ids: [C1, C2] }]);
+      const before = org.statements.length;
+      // Not at each page: a masking of a million records would ask for the first of them each time.
+      await purge.flush('Contact');
+      expect(org.statements).toHaveLength(before);
+      await purge.flushAll();
+      expect(org.statements).toHaveLength(before + 2);
+      const said = { deleted: 0, refused: 0, notRead: 2, unread: TIMEOUT };
+      expect(purge.result()).toEqual([
+        {
+          ...{ objectApiName: 'Contact', historyObject: 'ContactHistory' },
+          ...{ trackedFields: ['Email'], ...said },
+        },
+        {
+          ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true },
+          ...{ trackedFields: [], ...said },
+        },
+      ]);
+      expect(purge.counts()).toEqual({
+        ...{ historyDeleted: 0, historyRefused: 0, historyNotRead: 2 },
+        ...{ postsDeleted: 0, postsRefused: 0, postsNotRead: 2 },
+      });
+      expect(purge.pending()).toEqual([{ objectApiName: 'Contact', ids: [C1, C2] }]);
+      expect(purge.kept().history?.pending).toHaveLength(1);
+    });
+
+    it('says no more of them when the org answered at the end', async () => {
+      const once = (read: number) => (read === 1 ? TIMEOUT : undefined);
+      const { org, purge } = await purgeOver({ feedRefused: once, linesRefused: once });
+      expect(org.deletes).toEqual([]);
+      await purge.flushAll();
+      expect(purge.result()).toMatchObject([
+        { deleted: 2, left: 0 },
+        { deleted: 3, left: 0 },
+      ]);
+      expect(JSON.stringify(purge.result())).not.toMatch(/notRead|unread/);
+      expect(purge.pending()).toEqual([]);
+    });
+
+    it('keeps for a resume no more of them than a checkpoint holds, a stop coming before the last try', async () => {
+      const { purge } = await purgeOver({ feedRefused: TIMEOUT, linesRefused: () => TIMEOUT });
+      const many = Array.from({ length: MAX_HISTORY_PENDING }, (_, i) => idOf('003', i + 10));
+      purge.add('Contact', many);
+      await purge.flush('Contact');
+      await purge.flushAll(() => true);
+      const [pending] = purge.pending();
+      expect(pending!.ids).toHaveLength(MAX_HISTORY_PENDING);
+      const [lines] = purge.result();
+      expect((lines!.notRead ?? 0) + (lines!.notReached ?? 0)).toBe(MAX_HISTORY_PENDING + 2);
+      expect(purge.sentence()).toContain('10000 of them at most');
+    });
   });
 
   it('is nothing for a run that deletes none and writes nothing the org follows', () => {
@@ -264,6 +339,19 @@ describe('historyRunSentence', () => {
     expect(historyRunSentence([{ ...purged, commented: 0, left: 0, commentsDeleted: 3 }])).toBe(
       'Feed: 5 post(s) deleted for good (ContactFeed 5), 3 comment(s) with them, 0 refused by ' +
         'the org, 0 left holding a value of a masked field.',
+    );
+  });
+
+  it('says not known what the org would not read, never that none is left', () => {
+    const none = { ...feed, trackedFields: [], deleted: 0, refused: 0, notRead: 3, unread: 'TIME' };
+    expect(historyRunSentence([none])).toBe(
+      'Feed: 0 post(s) deleted for good (ContactFeed 0), 0 refused by the org. Whether the feed ' +
+        'of 3 masked record(s) still holds a value of a masked field is not known. The org said: ' +
+        'TIME',
+    );
+    const lines = { ...none, feed: undefined, historyObject: 'ContactHistory', left: 1 };
+    expect(historyRunSentence([lines])).toContain(
+      '1 left holding a value of a masked field. Whether the history of 3 masked record(s)',
     );
   });
 

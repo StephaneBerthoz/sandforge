@@ -610,6 +610,22 @@ describe('the rows of an object a masking that waits holds to', () => {
 });
 
 describe('several, in words', () => {
+  it('says of one that masked every record the history and the posts it has still to delete', () => {
+    const history = {
+      purge: true as const,
+      pending: [{ objectApiName: 'Contact', ids: [idOf(3), idOf(4)] }],
+    };
+    stopped('run-1', 10, {}, { history, left: 0 });
+    const [said] = waiting.saidOn('org-1');
+    expect(said).toMatchObject({ left: 0, historyOf: 2 });
+    expect(maskingsInWords(said ? [said] : [])).toBe(
+      'run run-1 (Contact, with GDPR, 0 record(s) left, the field history and the feed of 2 it ' +
+        'masked to delete)',
+    );
+    stopped('run-1', 10);
+    expect(waiting.saidOn('org-1')[0]).not.toHaveProperty('historyOf');
+  });
+
   it('names three and counts the rest', () => {
     for (const [n, where] of ['a', 'b', 'c', 'd'].entries()) {
       stopped(`run-${n}`, 10 + n, { where: `LastName = '${where}'` });

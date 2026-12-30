@@ -52,7 +52,12 @@ export interface MaskingWaiting {
   stoppedAfter?: ISODateString;
   /** How many records it left with their values; absent when it is not known. */
   left?: number;
-  /** Of those, the records of the call it stopped during; absent when the org answered each of its calls. */
+  /**
+   * Of one asked to delete the field history of what it masks, the records it
+   * masked whose history and posts it had still to delete. Absent when none.
+   */
+  historyOf?: number;
+  /** Of those {@link left}, the records of the call it stopped during; absent when the org answered each of its calls. */
   unanswered?: MaskingUnanswered;
   /** Set while a run of it still writes: it has not stopped, and is not given up. */
   goesOn?: true;

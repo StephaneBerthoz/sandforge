@@ -81,6 +81,7 @@ import { fileConfigStore } from '../../fileConfigStore.js';
 import {
   historyLines,
   historyRefusedLine,
+  historyToDelete,
   PURGE_COMMENTED_POSTS,
 } from '../../maskingHistoryWords.js';
 import { masksObject, missingFieldLine, notWritableLine } from '../../sandforge-dataops.js';
@@ -941,6 +942,21 @@ const resultSchema = z
     tied: tiedSchema.optional(),
     // The org refused every record: nothing was masked.
     wroteNothing: z.literal(true).optional(),
+    // What it did with the field history and the posts it was asked to delete.
+    history: z
+      .object({
+        objects: z.array(
+          z
+            .object({
+              deleted: countSchema.optional(),
+              notReached: countSchema.optional(),
+              notRead: countSchema.optional(),
+            })
+            .loose(),
+        ),
+      })
+      .loose()
+      .optional(),
     message: z.string().optional(),
     errors: z.array(z.object({ objectApiName: z.string(), message: z.string() })).optional(),
   })
@@ -979,6 +995,12 @@ export interface MaskRunCount {
   namesNotRead?: string[];
   /** What it says beside how it ended: the records tied to those it masked, which keep what they hold. */
   notes?: string[];
+  /**
+   * Set when it left some of the field history or the posts it was asked to
+   * delete: a stop came first, or the org would not read them. `set` when
+   * the run was in slices, whose set stays open for it.
+   */
+  historyToDelete?: 'run' | 'set';
   /** What refused or stopped it, in the handler's words. */
   refusal?: string;
   /**
@@ -1098,6 +1120,9 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
     ...(data.lateNotCounted?.length ? { createdUntold: data.lateNotCounted } : {}),
     ...(data.namesNotRead?.length ? { namesNotRead: data.namesNotRead } : {}),
     ...(notes.length > 0 ? { notes } : {}),
+    ...(historyToDelete(data.history)
+      ? { historyToDelete: data.slices !== undefined ? ('set' as const) : ('run' as const) }
+      : {}),
     ...(error !== undefined ? { refusal: error } : {}),
     ...(missing.length > 0 ? { short: missing.join('; ') } : {}),
     ...(verification !== undefined ? { verification } : {}),

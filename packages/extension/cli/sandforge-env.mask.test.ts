@@ -707,7 +707,18 @@ describe('a mask resource', () => {
     );
   });
 
-  it('leaves partial a masking the org refused to say whom the texts are about, and says what takes their names out', async () => {
+  it.each([
+    [
+      'the org refused to say whom the texts are about, and says what takes their names out',
+      { namesNotRead: ['Case'] },
+      /^the org refused to give, in Case, whom the texts it masked are about, whose names may stay in those texts: restore its snapshot \S+, let the user it connects as read Case, and apply again$/,
+    ],
+    [
+      'left some of the history it was asked to delete, and says what deletes it',
+      { history: { purge: true, objects: [{ objectApiName: 'Contact', deleted: 0, notRead: 3 }] } },
+      /^it left some of the field history or of the posts of the feed it was asked to delete, which may hold values it masked: the next apply masks again and deletes them, or .*dataops\S* anonymize, with the resource's store and --resume, deletes them alone$/,
+    ],
+  ])('leaves partial a masking %s', async (_, said, reason) => {
     const runner: CommandRunner = async (script, args, signal) => {
       const ran = await world.runner(script, args, signal);
       if (script !== 'sandforge-dataops' || args.includes('--dry-run')) return ran;
@@ -715,7 +726,7 @@ describe('a mask resource', () => {
         posted: Array<{ type: string; payload: Record<string, unknown> }>;
       };
       const masked = answer.posted.find((m) => m.type === 'dataops:anonymize:response')!;
-      Object.assign(masked.payload, { status: 'partial', namesNotRead: ['Case'] });
+      Object.assign(masked.payload, { status: 'partial', ...said });
       return { ...ran, code: 3, stdout: JSON.stringify(answer) };
     };
 
@@ -724,9 +735,7 @@ describe('a mask resource', () => {
     expect(ran.code, ran.said).toBe(3);
     const [step] = envRunResultSchema.parse(ran.answer).steps;
     expect(step).toMatchObject({ status: 'partial', exitCode: 3 });
-    expect(step?.reason).toMatch(
-      /^the org refused to give, in Case, whom the texts it masked are about, whose names may stay in those texts: restore its snapshot \S+, let the user it connects as read Case, and apply again$/,
-    );
+    expect(step?.reason).toMatch(reason);
   });
 
   it('leaves partial a masking whose verification said nothing, never taken for one verified', async () => {

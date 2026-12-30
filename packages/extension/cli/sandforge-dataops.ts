@@ -174,6 +174,7 @@ import {
   historyQuestionWords,
   historyRefusedLine,
   historyResultLines,
+  historyToDelete,
   PURGE_COMMENTED_POSTS,
 } from './maskingHistoryWords.js';
 import { refusalsAnswered } from './dataopsRefused.js';
@@ -529,6 +530,8 @@ too the posts of the feed that already hold one: Salesforce makes a post, with
 the value before and the one after, of each change of a field it follows, the
 name of a contact among them. A run asks it to make none of what it writes, and
 says at its end the posts of before that are left; --purge-history deletes them.
+What --purge-history could not delete as the org would not read it, or as the
+run stopped first, is said, exits 3, and --resume deletes it.
 
 Before it writes, a run and a --restore say what the org runs as the records are
 written over — its record-triggered flows, Apex triggers, processes and workflow
@@ -1158,12 +1161,18 @@ export function resultLines(
  * the org would refuse each of them again for the reason it gave, which the
  * message says with what lets it take them. Nothing where a resume masks
  * none: a record masked but for one field is not masked a second time, and one
- * the org lets no one change is not masked at all.
- * Exported so it can be tested.
+ * the org lets no one change is not masked at all; but where the run left
+ * field history or posts it was asked to delete, which the resume then
+ * deletes. Exported so it can be tested.
  *
  * @param left - The records the run left that its snapshot holds.
+ * @param history - Whether it left some of that history.
  */
-export function resumeOfferLines(left: number, objects: readonly ResultObject[]): string[] {
+export function resumeOfferLines(
+  left: number,
+  objects: readonly ResultObject[],
+  history = false,
+): string[] {
   const sum = (of: (object: ResultObject) => number): number =>
     objects.reduce((total, object) => total + of(object), 0);
   const toResume =
@@ -1172,8 +1181,12 @@ export function resumeOfferLines(left: number, objects: readonly ResultObject[])
       ({ keepAValue = 0, neverChanged = 0, notAllowed }) =>
         keepAValue + neverChanged + (notAllowed?.records ?? 0),
     );
-  if (toResume <= 0) return [];
   const again = 'the same line with --resume, in place of the snapshot it does not take again.';
+  if (toResume <= 0) {
+    return history
+      ? [`A resume deletes what this run left of the history and the feed: ${again}`]
+      : [];
+  }
   return toResume <= sum(({ failedToStay = 0 }) => failedToStay)
     ? [`Once the org takes what it refused: ${again}`]
     : [`A resume masks only what this run left: ${again}`];
@@ -1854,6 +1867,11 @@ export function resumeDryRunLines(offered: ResumeOffered): string[] {
       does.push(
         `leaves the ${o.keepAValue} record(s) it masked but for a field as they are, and ends ` +
           'saying which',
+      );
+    }
+    if (o.historyOf) {
+      does.push(
+        `deletes what field history and the feed still hold of ${o.historyOf} record(s) it masked`,
       );
     }
     lines.push(
@@ -3020,8 +3038,11 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   // slice masked: personal data the run did not mask, whatever it counted. A
   // run whose store could not keep what it left, that could not look for the
   // records created while it went, or that the org refused to say whom its
-  // texts are about, says so, and is no success.
+  // texts are about, says so, and is no success. Nor is one that left some of
+  // the field history or the posts it was asked to delete.
+  const historyLeft = historyToDelete(answer.payload?.history as MaskingHistoryRun | undefined);
   if (
+    historyLeft ||
     left > 0 ||
     set?.state === 'open' ||
     set?.lateNotCounted !== undefined ||
@@ -3034,7 +3055,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     const uncopied = Number(answer.payload?.recordsNotInSnapshot ?? 0);
     const objects = (answer.payload?.objects as ResultObject[] | undefined) ?? [];
     if (set === undefined) {
-      for (const line of resumeOfferLines(left - uncopied, objects)) log(line);
+      for (const line of resumeOfferLines(left - uncopied, objects, historyLeft)) log(line);
     }
     for (const line of notInSnapshotLines(argv.slice(2), objects)) log(line);
     // Personal data stays in the org: a pipeline that masks after a refresh

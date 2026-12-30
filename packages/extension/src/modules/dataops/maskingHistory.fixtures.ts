@@ -33,8 +33,12 @@ export interface FakeOrgOptions {
   posts?: Post[];
   /** Whether the user may delete posts: true unless said. */
   postsDeletable?: boolean;
-  /** What a read of posts is refused with. */
-  feedRefused?: string;
+  /** What a read of posts is refused with; given which one it is, the first being 1. */
+  feedRefused?: string | ((read: number) => string | undefined);
+  /** What a read or a count of lines is refused with, given which one it is, the first being 1. */
+  linesRefused?: (read: number) => string | undefined;
+  /** Whether a call that deletes gives no answer once it deleted. */
+  deletesUnanswered?: boolean;
 }
 
 /** A post of the feed of a contact. */
@@ -67,7 +71,14 @@ export function fakeOrg(options: FakeOrgOptions = {}): HistoryOrg & {
   const lines = [...(options.lines ?? [])];
   const posts = [...(options.posts ?? [])];
   const contacts = options.contacts ?? [];
+  const asked = { posts: 0, lines: 0 };
+  const gaveUp = (what: keyof typeof asked, refused: FakeOrgOptions['feedRefused']): void => {
+    asked[what]++;
+    const why = typeof refused === 'function' ? refused(asked[what]) : refused;
+    if (why !== undefined) throw new Error(why);
+  };
   const select = (soql: string): Line[] => {
+    gaveUp('lines', options.linesRefused);
     const fields = /Field IN \(([^)]*)\)/.exec(soql)?.[1] ?? '';
     const names = fields.split(',').map((f) => f.trim().replace(/'/g, ''));
     const parents = /ContactId IN \(([^)]*)\)/.exec(soql)?.[1];
@@ -141,7 +152,7 @@ export function fakeOrg(options: FakeOrgOptions = {}): HistoryOrg & {
     },
     rows: async (soql) => {
       statements.push(soql);
-      if (options.feedRefused) throw new Error(options.feedRefused);
+      gaveUp('posts', options.feedRefused);
       const type = /Type = '(\w+)'/.exec(soql)?.[1];
       const parents = /ParentId IN \(([^)]*)\)/.exec(soql)?.[1]?.split(',');
       const ids = parents?.map((p) => p.trim().replace(/'/g, ''));
@@ -171,7 +182,7 @@ export function fakeOrg(options: FakeOrgOptions = {}): HistoryOrg & {
     destroy: async (objectApiName, ids) => {
       deletes.push([objectApiName, ...ids]);
       if (ids.length > 200) throw new Error('EXCEEDED_ID_LIMIT');
-      return ids.map((id) => {
+      const answer = ids.map((id) => {
         if (options.undeletable?.includes(id)) {
           return { id, success: false, errors: [{ message: 'insufficient access rights' }] };
         }
@@ -180,6 +191,8 @@ export function fakeOrg(options: FakeOrgOptions = {}): HistoryOrg & {
         if (at >= 0) held.splice(at, 1);
         return { id, success: true, errors: [] };
       });
+      if (options.deletesUnanswered) throw new Error('socket hang up');
+      return answer;
     },
     tooling: {
       query: async (soql) => {

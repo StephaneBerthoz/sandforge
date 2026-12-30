@@ -200,10 +200,22 @@ const REFUSED_AGAIN =
  * left; but the records the org refused for what they hold, or for what the
  * rules write, it refuses the same way until one or the other changes. The run
  * offered Resume for them, and Resume offered itself again.
+ *
+ * @param history - Whether the run left some of the field history or the
+ *   posts it was asked to delete.
  */
-export function resumeSentence(tallies: readonly MaskingTally[], resumable: boolean): string {
+export function resumeSentence(
+  tallies: readonly MaskingTally[],
+  resumable: boolean,
+  history = false,
+): string {
   const left = rowsToResume(tallies);
-  if (!resumable || left === 0) return '';
+  if (!resumable) return '';
+  if (left === 0) {
+    return history
+      ? ' Resume deletes what it left of the history and the feed, and masks nothing again.'
+      : '';
+  }
   const again = refusedToStay(tallies);
   if (again === 0) return ' Resume masks only what this run left.';
   return again >= left

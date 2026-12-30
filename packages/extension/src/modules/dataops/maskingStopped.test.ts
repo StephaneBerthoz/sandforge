@@ -121,6 +121,20 @@ describe('maskingStoppedOf', () => {
     });
   });
 
+  it('says with the resume the records whose history and posts it has still to delete', () => {
+    const { resume } = maskingStoppedOf(new Error('socket hang up'), [LEADS], {
+      org: 'DevSandbox',
+      stoppedAt: {
+        ...STOPPED_AT,
+        history: {
+          purge: true,
+          pending: [{ objectApiName: 'Lead', ids: ['00Q000000000001AAA', '00Q000000000002AAA'] }],
+        },
+      },
+    });
+    expect(resume?.objects).toEqual([{ objectApiName: 'Lead', historyOf: 2 }]);
+  });
+
   it('counts a record masked but for a field among those left, and says how many they are', () => {
     expect(
       maskingStoppedOf(new Error('socket hang up'), [KEPT], { org: 'DevSandbox' }),

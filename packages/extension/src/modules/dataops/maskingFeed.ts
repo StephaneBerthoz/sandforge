@@ -321,11 +321,32 @@ export async function countTrackedPosts(
   return sum;
 }
 
+/**
+ * The records a delete could not tell the end of: what holds their values was
+ * not read, or the count after a delete that got no answer was not. Whether
+ * they still hold one is not known.
+ */
+export interface RecordsUnread {
+  ids: string[];
+  /** Why, in the org's words, each reason once. */
+  why: string[];
+}
+
+/** Add the records of a call to those unread, with what the org said. */
+export function noteUnread(unread: RecordsUnread, ids: readonly string[], err: unknown): void {
+  for (const id of ids) unread.ids.push(id);
+  const why = extractErrorMessage(err);
+  if (!unread.why.includes(why) && unread.why.length < 5) unread.why.push(why);
+}
+
 /** What one delete of the posts of a feed did. */
 export interface PostsPurged {
   deleted: number;
   refused: number;
-  /** Posts still holding a value of the fields, for the records, counted after. */
+  /**
+   * Posts still holding a value of the fields, for the records read, counted
+   * after; or, when that count failed, those no delete answered it deleted.
+   */
   left: number;
   /** Of those left, the ones people commented on. */
   commented: number;
@@ -335,6 +356,8 @@ export interface PostsPurged {
   fields: string[];
   /** The records whose posts it did not reach: a stop came first. */
   notReached: string[];
+  /** The records whose posts it could not read: neither `left` nor `refused` counts theirs. */
+  unread: RecordsUnread;
   /** What the org refused, the first of each, in its words. */
   errors: string[];
   /** The most requests it sent for two hundred records. */
@@ -356,7 +379,8 @@ const deleteAnswerSchema = z.array(
  * each on its own, and counted again after. Those people commented on stay
  * unless `commented` is asked for. A stop is honoured before each two hundred
  * records and before each call that deletes: the records not reached are given
- * back. A refusal of the org is counted, and the rest goes on.
+ * back, as are those whose posts could not be read. A refusal of the org is
+ * counted, and the rest goes on.
  */
 export async function deleteTrackedPosts(
   org: FeedOrg,
@@ -367,10 +391,7 @@ export async function deleteTrackedPosts(
   const stop = options.stop ?? ((): boolean => false);
   const purged: PostsPurged = {
     ...{ deleted: 0, refused: 0, left: 0, commented: 0, commentsDeleted: 0 },
-    ...{ fields: [], notReached: [], errors: [], mostPerCall: 0 },
-  };
-  const note = (message: string): void => {
-    if (!purged.errors.includes(message) && purged.errors.length < 5) purged.errors.push(message);
+    ...{ fields: [], notReached: [], unread: { ids: [], why: [] }, errors: [], mostPerCall: 0 },
   };
   if (of.names.length === 0) return purged;
   const ids = parents.filter(isRecordId);
@@ -379,7 +400,8 @@ export async function deleteTrackedPosts(
       purged.notReached = ids.slice(at);
       break;
     }
-    const [list] = idLists(ids.slice(at, at + RECORDS_PER_CALL));
+    const records = ids.slice(at, at + RECORDS_PER_CALL);
+    const [list] = idLists(records);
     const found: TrackedPost[] = [];
     let calls = 0;
     try {
@@ -392,15 +414,17 @@ export async function deleteTrackedPosts(
         purged.notReached = ids.slice(at);
         break;
       }
-      note(extractErrorMessage(err));
+      noteUnread(purged.unread, records, err);
       continue;
     }
     for (const field of found.flatMap((post) => post.fields)) {
       if (!purged.fields.includes(field)) purged.fields.push(field);
     }
     const toDelete = found.filter((post) => post.comments === 0 || options.commented === true);
-    let gone = 0;
-    /** Whether a call that deletes may have, and gave no answer. */
+    const gone = new Set<string>();
+    let refused = 0;
+    const refusals: string[] = [];
+    /** Whether a post the org gave no answer of may be deleted. */
     let unanswered = false;
     let stopped = false;
     for (let from = 0; from < toDelete.length; from += RECORDS_PER_CALL) {
@@ -417,43 +441,60 @@ export async function deleteTrackedPosts(
         );
         const rows = answer.success ? answer.data : [];
         rows.forEach((row, i) => {
+          const post = part[i];
           if (row.success) {
-            gone++;
-            purged.commentsDeleted += part[i]?.comments ?? 0;
+            if (post) gone.add(post.id);
+            purged.commentsDeleted += post?.comments ?? 0;
             return;
           }
-          purged.refused++;
-          note(formatSaveError(row.errors?.[0] ?? 'The org gave no reason.'));
+          refused++;
+          refusals.push(formatSaveError(row.errors?.[0] ?? 'The org gave no reason.'));
         });
         // An answer that names fewer posts than were sent says nothing of the rest.
-        purged.refused += Math.max(0, part.length - rows.length);
+        refused += Math.max(0, part.length - rows.length);
+        if (rows.length < part.length) unanswered = true;
       } catch (err: unknown) {
         unanswered = true;
-        purged.refused += part.length;
-        note(extractErrorMessage(err));
+        refused += part.length;
+        refusals.push(extractErrorMessage(err));
       }
     }
-    purged.deleted += gone;
+    purged.deleted += gone.size;
+    purged.mostPerCall = Math.max(purged.mostPerCall, calls);
     if (stopped) {
       purged.notReached = ids.slice(at);
       break;
     }
-    // Nothing deleted, nothing changed: what was read is what is left.
-    const kept: PostsCounted = { rows: 0, commented: 0, withOtherFields: 0, fields: [] };
-    if (gone === 0 && !unanswered) countIn(kept, found);
-    else {
+    // Nothing deleted, nothing changed: what was read is what is left. Nor is
+    // more, once each delete was answered, than what none of them deleted.
+    let left = found.filter((post) => !gone.has(post.id));
+    if (gone.size > 0 || unanswered) {
       try {
+        const after: TrackedPost[] = [];
         for await (const { posts } of trackedPosts(org, of, postsOf(list!))) {
           calls++;
-          countIn(kept, posts);
+          for (const post of posts) after.push(post);
         }
+        left = after;
       } catch (err: unknown) {
-        note(extractErrorMessage(err));
+        if (unanswered) {
+          noteUnread(purged.unread, records, err);
+          continue;
+        }
       }
     }
+    purged.mostPerCall = Math.max(purged.mostPerCall, calls);
+    purged.refused += refused;
+    for (const refusal of refusals) noteOnce(purged.errors, refusal);
+    const kept: PostsCounted = { rows: 0, commented: 0, withOtherFields: 0, fields: [] };
+    countIn(kept, left);
     purged.left += kept.rows;
     purged.commented += kept.commented;
-    purged.mostPerCall = Math.max(purged.mostPerCall, calls);
   }
   return purged;
+}
+
+/** Keep a refusal of the org once, the first five at most. */
+function noteOnce(errors: string[], refusal: string): void {
+  if (!errors.includes(refusal) && errors.length < 5) errors.push(refusal);
 }

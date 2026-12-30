@@ -76,14 +76,17 @@ const PostsDeleted: React.FC<{ feed: MaskingHistoryRunObject }> = ({ feed: o }) 
         {t(`dataops.history.feed.${key}`, { count: n, formatted: formatNumber(n) })}
       </span>
     );
+  const done = {
+    feed: o.historyObject,
+    deleted: formatNumber(o.deleted ?? 0),
+    refused: formatNumber(o.refused ?? 0),
+  };
   return (
     <>
-      {t('dataops.history.feed.result', {
-        feed: o.historyObject,
-        deleted: formatNumber(o.deleted ?? 0),
-        refused: formatNumber(o.refused ?? 0),
-        left: formatNumber(o.left ?? 0),
-      })}
+      {/* None left, of records whose posts were not read, would say more than is known. */}
+      {o.left === undefined
+        ? t('dataops.history.feed.resultNotCounted', done)
+        : t('dataops.history.feed.result', { ...done, left: formatNumber(o.left) })}
       {line('commentsDeleted', o.commentsDeleted)}
       {line('keptCommented', o.commented)}
       {line('notReached', o.notReached)}
@@ -158,6 +161,14 @@ export const RecordFeedResult: React.FC<RecordFeedResultProps> = ({ feeds, testI
               <PostsLeft feed={o} />
             ) : (
               t('dataops.history.feed.leftUnknown', { feed: o.historyObject })
+            )}
+            {o.notRead !== undefined && (
+              <span className="block">
+                {t('dataops.history.feed.leftNotKnown', {
+                  count: o.notRead,
+                  formatted: formatNumber(o.notRead),
+                })}
+              </span>
             )}
             {o.unread !== undefined && (
               <span className="block text-text-secondary">{historyUnreadWords(o.unread, t)}</span>

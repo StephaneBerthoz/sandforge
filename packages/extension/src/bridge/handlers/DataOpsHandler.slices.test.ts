@@ -29,6 +29,7 @@ import type { RunKeyStore } from '../../modules/dataops/slices/runKeyStore.js';
 import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
+import { followInFeed } from '../../test/followedOrg.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -1035,6 +1036,47 @@ describe('DataOpsHandler — masking in slices', () => {
       expect(org.row(idOf(7))?.Email).toBe('person7@example.com');
       expect(await verified()).toEqual({ verdict: 'incomplete', notRead: 1000 });
     });
+  });
+
+  it('keeps its set open where the org would not read the posts it was asked to delete, and its resume deletes them and masks nothing again', async () => {
+    const rows = contactsOf(1500);
+    const { connection } = orgOf(rows);
+    vi.mocked(getJsforceConnection).mockResolvedValue(connection as never);
+    let answers = false;
+    const feed = followInFeed(connection as never, {
+      ...{ objectApiName: 'Contact', fields: ['LastName'] },
+      recordOf: (id) => rows.find((row) => row.Id === id),
+      readRefused: () => (answers ? undefined : 'QUERY_TIMEOUT'),
+    });
+    const changes = [{ FieldName: 'Contact.LastName', OldValue: 'Real', NewValue: 'Real Lee' }];
+    for (const n of [1, 1400]) feed.post({ ParentId: idOf(n), changes });
+
+    await send('dataops:anonymize', { ...MASK, purgeHistory: true });
+
+    const said = last('dataops:anonymize:response')?.payload;
+    expect(said).toMatchObject({
+      ...{ status: 'partial', recordsNotMasked: 0, slices: { state: 'open' } },
+      history: { objects: [{ feed: true, deleted: 0, notRead: 1500 }] },
+    });
+    expect(said?.message).toContain(
+      'The same line with --resume deletes what it left of the history and the feed, and masks ' +
+        'nothing again.',
+    );
+    expect(updated()).toHaveLength(1500);
+
+    answers = true;
+    await send(
+      'dataops:anonymize',
+      { ...MASK, snapshot: undefined, resumeFrom: await checkpointId() },
+      'run-2',
+    );
+
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+      ...{ status: 'success', slices: { state: 'done' } },
+      history: { objects: [{ feed: true, deleted: 2, left: 0 }] },
+    });
+    expect(feed.posts).toEqual([]);
+    expect(updated()).toHaveLength(1500);
   });
 
   it('says a row created in a range already masked, leaves it, and a resume masks it with a snapshot of its own (T7)', async () => {

@@ -55,6 +55,7 @@ import { TemplateGaps } from './TemplateGaps';
 import { TiedRecords } from './TiedRecords';
 import { AutomaticTemplatePlan } from './AutomaticTemplatePlan';
 import { resumeHintWords } from './resumeHint';
+import { ResumeHistory } from './ResumeHistory';
 import { ResumeLeaves } from './ResumeLeaves';
 import { ResumeRules } from './ResumeRules';
 import { resumeNotOfferedWords } from './resumeRefusal';
@@ -1512,6 +1513,9 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
               )}
               {confirming === 'resume' && (
                 <ResumeLeaves checkpoint={checkpoint} testId="confirm-resume-leaves" />
+              )}
+              {confirming === 'resume' && (
+                <ResumeHistory objects={checkpoint?.objects} testId="confirm-resume-history" />
               )}
               {/* A resume of a run in slices holds the org as the run did. */}
               {confirming === 'resume' && resumesSlices && (

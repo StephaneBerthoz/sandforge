@@ -268,6 +268,21 @@ describe('FieldHistoryResult', () => {
     expect(line).toContain('The history of 2 masked records was not reached');
   });
 
+  it('says not known, never none left, of the records whose lines the org would not read', () => {
+    const lines = {
+      objectApiName: 'Contact',
+      historyObject: 'ContactHistory',
+      trackedFields: ['Email'],
+      ...{ deleted: 0, refused: 0, notRead: 200, unread: 'QUERY_TIMEOUT' },
+    };
+    render(<FieldHistoryResult run={{ purge: true, objects: [lines] }} testId="r" />);
+    const said = screen.getByTestId('r-Contact').textContent ?? '';
+    expect(said).toContain('ContactHistory: 0 deleted, 0 refused by the org');
+    expect(said).not.toContain('left holding a value');
+    expect(said).toContain('Whether the history of 200 records still holds a value is not known');
+    expect(said).toContain('QUERY_TIMEOUT');
+  });
+
   it('shows nothing for a run that deleted no history', () => {
     const { container } = render(
       <FieldHistoryResult run={{ purge: false, objects: [] }} testId="r" />,

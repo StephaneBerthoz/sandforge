@@ -6,6 +6,7 @@ import {
   historyQuestionWords,
   historyRefusedLine,
   historyResultLines,
+  historyToDelete,
 } from './maskingHistoryWords';
 
 /** What a line asks with --purge-history alone. */
@@ -148,9 +149,13 @@ describe('the feed of what a run masks', () => {
     ).toContain('those people commented on with their comments');
   });
 
+  /** The same feed, as the end of a run names it. */
+  const of = {
+    ...{ objectApiName: feed.objectApiName, historyObject: feed.historyObject },
+    ...{ trackedFields: feed.trackedFields, feed: true as const },
+  };
+
   it('says at the end the posts deleted, kept for their comments and left', () => {
-    const { objectApiName, historyObject, trackedFields } = feed;
-    const of = { objectApiName, historyObject, trackedFields, feed: true as const };
     expect(
       historyResultLines({
         purge: true,
@@ -167,6 +172,24 @@ describe('the feed of what a run masks', () => {
       '  feed posts    ContactFeed            left 3  made by this run 2',
     ]);
     expect(historyResultLines(undefined)).toEqual([]);
+  });
+
+  it('says not known, and why, what a run could not read, never none left', () => {
+    const unread = { ...of, deleted: 0, refused: 0, notRead: 3, unread: 'QUERY_TIMEOUT' };
+    expect(historyResultLines({ purge: true, objects: [unread] })).toEqual([
+      '  feed posts    ContactFeed            deleted 0  refused 0  left not known  not known for ' +
+        '3 masked record(s): QUERY_TIMEOUT',
+    ]);
+    const some = { ...of, left: 2, atLeast: true as const, notRead: 200, unread: 'QUERY_TIMEOUT' };
+    expect(historyResultLines({ purge: false, objects: [some] })).toEqual([
+      '  feed posts    ContactFeed            left at least 2  not known for 200 masked ' +
+        'record(s): QUERY_TIMEOUT',
+    ]);
+    // A run that deletes takes it up again; one that only counts has nothing to.
+    expect(historyToDelete({ objects: [unread] })).toBe(true);
+    expect(historyToDelete({ objects: [{ deleted: 1, notReached: 2 }] })).toBe(true);
+    expect(historyToDelete({ objects: [some, { deleted: 1 }] })).toBe(false);
+    expect(historyToDelete(undefined)).toBe(false);
   });
 
   it('says at the end of a run that deleted lines of history that their archive was not read', () => {

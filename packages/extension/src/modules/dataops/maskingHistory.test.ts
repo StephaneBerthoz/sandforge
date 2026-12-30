@@ -417,6 +417,32 @@ describe('purgeHistoryLines', () => {
     expect(purged.errors).toEqual(['insufficient access rights']);
   });
 
+  it('gives back the records whose lines it could not read, with why, and goes on', async () => {
+    const parents = Array.from({ length: 250 }, (_, i) => idOf('003', i + 1));
+    const lines = parents.map((parent, i) => ({ Id: idOf('017', i + 1), parent, Field: 'Email' }));
+    const org = fakeOrg({ lines, linesRefused: (n) => (n === 1 ? 'QUERY_TIMEOUT' : undefined) });
+    expect(await purgeHistoryLines(org, of, parents)).toMatchObject({
+      ...{ deleted: 50, refused: 0, left: 0, errors: [], notReached: [] },
+      unread: { ids: parents.slice(0, 200), why: ['QUERY_TIMEOUT'] },
+    });
+  });
+
+  it('knows what is left from the answers of its deletes when the count after them fails, and not without one', async () => {
+    const countFails = {
+      ...{ lines: LINES, undeletable: [idOf('017', 3)] },
+      linesRefused: (n: number) => (n > 1 ? 'QUERY_TIMEOUT' : undefined),
+    };
+    expect(await purgeHistoryLines(fakeOrg(countFails), of, [C1])).toMatchObject({
+      ...{ deleted: 1, refused: 1, left: 1, errors: ['insufficient access rights'] },
+      unread: { ids: [], why: [] },
+    });
+    const org = fakeOrg({ ...countFails, deletesUnanswered: true });
+    expect(await purgeHistoryLines(org, of, [C1])).toMatchObject({
+      ...{ deleted: 0, refused: 0, left: 0, errors: [] },
+      unread: { ids: [C1], why: ['QUERY_TIMEOUT'] },
+    });
+  });
+
   it('gives back the records a stop came before', async () => {
     const parents = Array.from({ length: 450 }, (_, i) => idOf('003', i + 1));
     const org = fakeOrg({ lines: [] });

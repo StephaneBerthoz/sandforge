@@ -462,6 +462,12 @@ export interface MaskingResumeObject {
   /** Of a run in slices, the rows put back since a slice masked them, masked again. Absent when none. */
   putBack?: number;
   /**
+   * Of a run asked to delete the field history of what it masks, the records
+   * it masked whose history and posts it had still to delete: the resume
+   * deletes them, and does not mask those records again. Absent when none.
+   */
+  historyOf?: number;
+  /**
    * Rows past where it stopped, as the org counts them now; null when the
    * org would not count them. Absent for an object read to its end, and of
    * a run in slices, whose set says what is left.

@@ -234,5 +234,10 @@ describe('what a masking says of the values it could not write as its rules do',
     // Nothing to resume, or nothing left: nothing said.
     expect(resumeSentence([refused(3, 3)], false)).toBe('');
     expect(resumeSentence([tally()], true)).toBe('');
+    // Every record masked, and some of their history still to delete.
+    expect(resumeSentence([tally()], true, true)).toBe(
+      ' Resume deletes what it left of the history and the feed, and masks nothing again.',
+    );
+    expect(resumeSentence([tally()], false, true)).toBe('');
   });
 });

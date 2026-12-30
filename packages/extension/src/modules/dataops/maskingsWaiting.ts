@@ -21,6 +21,7 @@ import {
 import { ACCOUNT } from '../../core/common/platformRecords.js';
 import { isAutomaticTemplate } from './automaticTemplate.js';
 import {
+  historyToDeleteOf,
   maskingFingerprint,
   rulesKeptWith,
   type MaskingCheckpoint,
@@ -289,6 +290,7 @@ export class MaskingsWaiting {
     const way = this.wayOf(one, template, given);
     const where = one.asked?.where ?? given?.asked.where;
     const left = leftOf(one);
+    const historyOf = one.checkpoint ? historyToDeleteOf(one.checkpoint) : 0;
     const unanswered = this.unansweredOf(one);
     return {
       id: one.id,
@@ -301,6 +303,7 @@ export class MaskingsWaiting {
       ...(one.at !== undefined ? { stoppedAt: one.at } : {}),
       ...(one.after !== undefined ? { stoppedAfter: one.after } : {}),
       ...(left !== undefined ? { left } : {}),
+      ...(historyOf > 0 ? { historyOf } : {}),
       ...(unanswered ? { unanswered } : {}),
       ...(one.goesOn !== undefined ? { goesOn: true as const } : {}),
       ...way,
@@ -552,7 +555,7 @@ function isCovered(
   const { history } = checkpoint;
   if (history && !run.purged) return false;
   if (history?.commentedPosts && !run.commentedPosts) return false;
-  if (history?.pending.some(({ ids }) => ids.length > 0)) return false;
+  if (historyToDeleteOf(checkpoint) > 0) return false;
   const masked = new Set(run.objects.map((name) => name.toLowerCase()));
   if (!objects.every((name) => masked.has(name.toLowerCase()))) return false;
   return (
@@ -603,6 +606,16 @@ function askedWithoutFilter(
   return sameObjects(named, objects) || sameObjects(named, others) ? {} : { objects: [...objects] };
 }
 
+/** What one left, after its name: the records not masked, and those masked whose history and posts it had still to delete. */
+export function leftInWords({ left, historyOf }: MaskingWaiting): string {
+  return (
+    (left !== undefined ? `, ${left} record(s) left` : '') +
+    (historyOf !== undefined
+      ? `, the field history and the feed of ${historyOf} it masked to delete`
+      : '')
+  );
+}
+
 /** One, in a sentence: its run, its objects, whether it has a filter, what it left, and that it goes on. */
 function namedInWords(one: MaskingWaiting): string {
   const of = one.setId !== undefined ? `set ${one.setId}` : `run ${one.id}`;
@@ -612,9 +625,7 @@ function namedInWords(one: MaskingWaiting): string {
       : one.filterUnknown
         ? ', whose filter was not kept'
         : '';
-  const left =
-    (one.left !== undefined ? `, ${one.left} record(s) left` : '') +
-    (one.goesOn ? ', still going on' : '');
+  const left = leftInWords(one) + (one.goesOn ? ', still going on' : '');
   return (
     `${of} (${one.objects.join(', ') || 'objects not kept'}${held}, with ` +
     `${one.templateName ?? 'a template deleted since'}${left})`

@@ -20,6 +20,7 @@ import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters
 import { ruleTypeLabel } from './ruleTypeLabel';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { mayMaskWords, unansweredWords } from './maskingUnanswered';
+import { ResumeHistory } from './ResumeHistory';
 import { ResumeLeaves } from './ResumeLeaves';
 import { ResumeRules } from './ResumeRules';
 import { resumeReasonShown } from './resumeRefusal';
@@ -156,6 +157,7 @@ const ResumeOne: React.FC<{
       )}
       <ResumeRules plan={place?.automatic} testId="waiting-resume-rules" />
       <ResumeLeaves checkpoint={place} testId="waiting-resume-leaves" />
+      <ResumeHistory objects={place?.objects} testId="waiting-resume-history" />
       {one.setId !== undefined && (
         <p className="text-xs text-text-secondary">
           {t('dataops.slices.confirm.lock', { org: orgName })}
@@ -392,6 +394,14 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
                             formatted: formatNumber(one.left),
                           })}
                     </span>
+                    {one.historyOf !== undefined && (
+                      <span data-testid="waiting-history-left">
+                        {t('dataops.waiting.historyLeft', {
+                          count: one.historyOf,
+                          formatted: formatNumber(one.historyOf),
+                        })}
+                      </span>
+                    )}
                     {one.unanswered && (
                       <span data-testid="waiting-unanswered">
                         {mayMaskWords(t, one.unanswered)}
@@ -463,7 +473,14 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
               : t('dataops.waiting.abandonDescription', {
                   count: chosen.left,
                   formatted: formatNumber(chosen.left),
-                })) + (chosen.unanswered ? ` ${unansweredWords(t, chosen.unanswered)}` : '')
+                })) +
+            (chosen.historyOf === undefined
+              ? ''
+              : ` ${t('dataops.waiting.abandonHistory', {
+                  count: chosen.historyOf,
+                  formatted: formatNumber(chosen.historyOf),
+                })}`) +
+            (chosen.unanswered ? ` ${unansweredWords(t, chosen.unanswered)}` : '')
           }
           confirmLabel={t('dataops.waiting.abandon')}
         />

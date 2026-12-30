@@ -213,6 +213,19 @@ describe('historyStillHeld', () => {
     );
   });
 
+  it('says not known what the org would not read, not that values are held', () => {
+    const unread = { left: undefined, notRead: 3, unread: 'QUERY_TIMEOUT' };
+    expect(historyStillHeld(run(unread))).toBe(
+      'whether its field history still holds a value it masked is not known for 3 masked ' +
+        'record(s); the org said: QUERY_TIMEOUT',
+    );
+    expect(historyStillHeld(run({ ...unread, left: 1 }))).toBe(
+      'its field history still holds values it masked: 0 refused by the org, 1 left, and whether ' +
+        'its field history still holds a value it masked is not known for 3 masked record(s); ' +
+        'the org said: QUERY_TIMEOUT',
+    );
+  });
+
   it('says the posts of the feed apart, those people commented on with what deletes them', () => {
     const feed = run({ feed: true, historyObject: 'ContactFeed', left: 2, commented: 2 });
     expect(historyStillHeld(feed)).toBe(

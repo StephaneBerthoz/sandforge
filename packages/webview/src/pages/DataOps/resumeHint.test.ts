@@ -33,6 +33,15 @@ describe('resumeHintWords', () => {
     }
   });
 
+  it('says that it masked every record, of one that left only history and posts to delete', () => {
+    const said = hint([object({ historyOf: 200 }), object({ historyOf: 40 }), object()]);
+    expect(said).toContain('masked every record, and left the field history and the feed of 240');
+    expect(said).toContain('masks nothing again');
+    expect(said).not.toContain('stopped before the end');
+    expect(hint([object({ historyOf: 200, toRetry: 2 })])).toContain('left 2 as they were');
+    expect(hint([object({ historyOf: 200, done: false })])).toContain('stopped before the end');
+  });
+
   it('says first that its place was made again, whatever it left', () => {
     expect(hint([object({ toRetry: 2 })], true)).toContain('does not say whole where');
   });

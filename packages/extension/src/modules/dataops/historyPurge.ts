@@ -26,6 +26,7 @@ import {
   type HistoryOfObject,
   type HistoryOrg,
 } from './maskingHistory.js';
+import { MAX_HISTORY_PENDING } from './MaskingCheckpointStore.js';
 import { isRecordId, RECORDS_PER_CALL } from './RecordRemoval.js';
 
 /** One history object, or one feed, a run deletes from or counts. */
@@ -35,6 +36,11 @@ interface Work {
   counts: boolean;
   /** The records handed over and not gone through yet. */
   waiting: string[];
+  /** The records gone through whose lines or posts the org would not read, and why. */
+  unread: string[];
+  why: string[];
+  /** Whether the lines or posts of one record at least were read. */
+  read: boolean;
   /** Records past the bound of a count, not gone through. */
   past: boolean;
   /** The most requests two hundred records took: their lines read, one delete, a count. */
@@ -101,7 +107,8 @@ export function historyPurgeOf(
  * The deletes of field history and feed posts a run makes as it goes: the
  * records it masked are handed over as each write is answered, and their
  * lines and posts deleted once the write is over (`flush`). What a stop left
- * undeleted is kept (`pending`), for a resume.
+ * undeleted, and what the org would not read, is kept (`pending`), for a
+ * resume.
  *
  * Of a run not asked to delete them, it counts at the end the posts of the
  * feed that hold a value of what the run masked, for the first records it
@@ -126,7 +133,7 @@ export class HistoryPurge {
     this.work = of
       .filter((o) => asked.deletes || o.feed === true)
       .map((o) => ({
-        ...{ of: o, waiting: [], past: false, perCall: 0 },
+        ...{ of: o, waiting: [], unread: [], why: [], read: false, past: false, perCall: 0 },
         counts: !asked.deletes || (o.feed === true && !o.deletable),
         done: {
           ...{ deleted: 0, refused: 0, left: 0, commented: 0, commentsDeleted: 0, made: 0 },
@@ -177,13 +184,38 @@ export class HistoryPurge {
     }
   }
 
-  /** Flush every object; and count the posts left of the feeds it deletes nothing from. */
+  /**
+   * Flush every object, what the org would not read once more; and count the
+   * posts left of the feeds it deletes nothing from.
+   */
   async flushAll(stop: () => boolean = () => false): Promise<void> {
     for (const work of this.work) {
-      if (work.waiting.length === 0) continue;
-      if (work.counts) await this.countFor(work, stop);
-      else await this.deleteFor(work, stop);
+      if (work.waiting.length > 0) {
+        if (work.counts) await this.countFor(work, stop);
+        else await this.deleteFor(work, stop);
+      }
+      if (!work.counts && !stop()) await this.readAgain(work, stop);
     }
+  }
+
+  /**
+   * Go once more, as the run ends, through the records the org would not read
+   * the first time: by two hundred, until some are refused again, as what
+   * refuses them then lasts.
+   */
+  private async readAgain(work: Work, stop: () => boolean): Promise<void> {
+    const { why } = work;
+    let again = work.unread;
+    if (again.length === 0) return;
+    Object.assign(work, { unread: [], why: [] });
+    while (again.length > 0 && work.unread.length + work.waiting.length === 0) {
+      work.waiting = again.slice(0, RECORDS_PER_CALL);
+      again = again.slice(RECORDS_PER_CALL);
+      await this.deleteFor(work, stop);
+    }
+    if (again.length === 0) return;
+    work.unread = [...work.unread, ...again];
+    noteOnce(work.why, why);
   }
 
   private async deleteFor(work: Work, stop: () => boolean): Promise<void> {
@@ -195,7 +227,11 @@ export class HistoryPurge {
         })
       : undefined;
     const purged = posts ?? (await purgeHistoryLines(this.org, of, waiting, stop));
-    work.waiting = purged.notReached;
+    const { notReached, unread } = purged;
+    if (notReached.length + unread.ids.length < waiting.length) work.read = true;
+    work.waiting = notReached;
+    work.unread = [...work.unread, ...unread.ids];
+    noteOnce(work.why, unread.why);
     work.perCall = Math.max(work.perCall, purged.mostPerCall);
     done.deleted += purged.deleted;
     done.refused += purged.refused;
@@ -256,26 +292,41 @@ export class HistoryPurge {
       work.waiting = work.waiting.slice(RECORDS_PER_CALL);
       try {
         const counted = await countTrackedPosts(this.org, of, ids, tell);
+        work.read = true;
         done.left += counted.rows;
         done.commented += counted.commented;
         noteOnce(done.fields, counted.fields);
       } catch (err: unknown) {
+        work.unread = ids;
         noteOnce(done.errors, [`its posts were not counted: ${extractErrorMessage(err)}`]);
         return;
       }
     }
   }
 
-  /** The records whose lines or posts were not deleted yet, per object: what a resume deletes. */
+  /**
+   * The records whose lines or posts were not deleted yet, or could not be
+   * read, per object: what a resume deletes. As many of an object as a
+   * checkpoint keeps, {@link MAX_HISTORY_PENDING}.
+   */
   pending(): Array<{ objectApiName: string; ids: string[] }> {
     const pending = new Map<string, Set<string>>();
-    for (const { of, counts, waiting } of this.work) {
-      if (counts || waiting.length === 0) continue;
+    for (const { of, counts, unread, waiting } of this.work) {
+      if (counts || unread.length + waiting.length === 0) continue;
       const ids = pending.get(of.objectApiName) ?? new Set<string>();
+      for (const id of unread) ids.add(id);
       for (const id of waiting) ids.add(id);
       pending.set(of.objectApiName, ids);
     }
-    return [...pending].map(([objectApiName, ids]) => ({ objectApiName, ids: [...ids] }));
+    return [...pending].map(([objectApiName, ids]) => ({
+      objectApiName,
+      ids: [...ids].slice(0, MAX_HISTORY_PENDING),
+    }));
+  }
+
+  /** Whether it left some for a resume to delete. */
+  get leavesSome(): boolean {
+    return this.work.some((w) => !w.counts && w.unread.length + w.waiting.length > 0);
   }
 
   /** What a checkpoint of the run keeps of it: nothing of a run that deletes none. */
@@ -312,7 +363,8 @@ export class HistoryPurge {
    * each feed it only counts that still holds a value.
    */
   result(): MaskingHistoryRunObject[] {
-    return this.work.flatMap(({ of, counts, waiting, past, done }): MaskingHistoryRunObject[] => {
+    return this.work.flatMap((work): MaskingHistoryRunObject[] => {
+      const { of, counts, waiting, unread, done } = work;
       const said = {
         objectApiName: of.objectApiName,
         historyObject: of.historyObject,
@@ -321,26 +373,40 @@ export class HistoryPurge {
           (field, i, all) => all.indexOf(field) === i,
         ),
       };
+      // Of records none of which was read, none left would say more than is known.
+      const known = work.read || waiting.length + unread.length === 0;
+      const left = known ? { left: done.left } : {};
       const commented = done.commented > 0 ? { commented: done.commented } : {};
-      const unread = done.errors.length > 0 ? { unread: done.errors.join(' ') } : {};
+      const why = [...done.errors, ...work.why];
+      const words = why.length > 0 ? { unread: why.join(' ') } : {};
       if (counts) {
-        if (done.left === 0 && done.errors.length === 0) return [];
-        const kept = this.deletes ? { notDeletable: true as const } : {};
-        const atLeast = past || waiting.length > 0 ? { atLeast: true as const } : {};
+        const notRead = waiting.length + unread.length;
+        if (done.left === 0 && notRead === 0) return [];
         const { made, madeBecause } = done;
-        const own = made > 0 ? { made, madeBecause: [...madeBecause] } : {};
-        return [{ ...said, left: done.left, ...atLeast, ...kept, ...commented, ...own, ...unread }];
+        return [
+          {
+            ...said,
+            ...left,
+            ...(known && (work.past || notRead > 0) ? { atLeast: true as const } : {}),
+            ...(this.deletes ? { notDeletable: true as const } : {}),
+            ...commented,
+            ...(made > 0 ? { made, madeBecause: [...madeBecause] } : {}),
+            ...(notRead > 0 ? { notRead } : {}),
+            ...words,
+          },
+        ];
       }
       return [
         {
           ...said,
           deleted: done.deleted,
           refused: done.refused,
-          left: done.left,
+          ...left,
           ...commented,
           ...(done.commentsDeleted > 0 ? { commentsDeleted: done.commentsDeleted } : {}),
           ...(waiting.length > 0 ? { notReached: waiting.length } : {}),
-          ...unread,
+          ...(unread.length > 0 ? { notRead: unread.length } : {}),
+          ...words,
         },
       ];
     });
@@ -356,22 +422,32 @@ export class HistoryPurge {
   /** The counts the audit trail keeps of a run that deletes them, or that left posts. */
   counts(): Record<string, number> {
     const objects = this.result();
-    const sum = (key: 'deleted' | 'refused' | 'left' | 'made', feed: boolean): number =>
-      objects.reduce((total, o) => total + ((o.feed ?? false) === feed ? (o[key] ?? 0) : 0), 0);
-    const feeds = objects.some((o) => o.feed);
-    const made = sum('made', true);
+    const lines = objects.filter((o) => !o.feed);
+    const feeds = objects.filter((o) => o.feed === true);
+    const sum = (
+      of: readonly MaskingHistoryRunObject[],
+      key: 'deleted' | 'refused' | 'left' | 'made' | 'notRead',
+    ): number => of.reduce((total, o) => total + (o[key] ?? 0), 0);
+    /** What is left of those read, and how many records were not: neither says the other. */
+    const heldBy = (of: readonly MaskingHistoryRunObject[], what: 'history' | 'posts') => ({
+      ...(of.every((o) => o.left === undefined) && of.length > 0
+        ? {}
+        : { [`${what}Left`]: sum(of, 'left') }),
+      ...(sum(of, 'notRead') > 0 ? { [`${what}NotRead`]: sum(of, 'notRead') } : {}),
+    });
+    const made = sum(feeds, 'made');
     return {
       ...(this.deletes
         ? {
-            historyDeleted: sum('deleted', false),
-            historyRefused: sum('refused', false),
-            historyLeft: sum('left', false),
+            historyDeleted: sum(lines, 'deleted'),
+            historyRefused: sum(lines, 'refused'),
+            ...heldBy(lines, 'history'),
           }
         : {}),
-      ...(feeds && this.deletes
-        ? { postsDeleted: sum('deleted', true), postsRefused: sum('refused', true) }
+      ...(feeds.length > 0 && this.deletes
+        ? { postsDeleted: sum(feeds, 'deleted'), postsRefused: sum(feeds, 'refused') }
         : {}),
-      ...(feeds ? { postsLeft: sum('left', true) } : {}),
+      ...(feeds.length > 0 ? heldBy(feeds, 'posts') : {}),
       ...(made > 0 ? { postsMade: made } : {}),
     };
   }
@@ -407,6 +483,11 @@ function madeBecauseWords(objects: readonly MaskingHistoryRunObject[]): string {
   return [...why].map((each) => MADE_BECAUSE[each]).join(', and because ');
 }
 
+/** What a run's end counts of an object's history or feed. */
+type CountOfRun =
+  | ('deleted' | 'refused' | 'left' | 'notReached' | 'notRead')
+  | ('commented' | 'commentsDeleted' | 'made');
+
 /** `ContactHistory 4, LeadHistory 2`: each object with what `of` counts of it. */
 const each = (
   objects: readonly MaskingHistoryRunObject[],
@@ -419,19 +500,34 @@ const each = (
  * neither.
  */
 export function historyRunSentence(objects: readonly MaskingHistoryRunObject[]): string {
-  const sum = (
-    of: readonly MaskingHistoryRunObject[],
-    key: 'deleted' | 'refused' | 'left' | 'notReached' | 'commented' | 'commentsDeleted' | 'made',
-  ): number => of.reduce((total, o) => total + (o[key] ?? 0), 0);
+  const sum = (of: readonly MaskingHistoryRunObject[], key: CountOfRun): number =>
+    of.reduce((total, o) => total + (o[key] ?? 0), 0);
   const reason = (of: readonly MaskingHistoryRunObject[]): string => {
     const unread = of.find((o) => o.unread !== undefined)?.unread;
     return unread !== undefined ? ` The org said: ${unread}` : '';
   };
-  const notReachedWords = (of: readonly MaskingHistoryRunObject[], what: string): string => {
-    const notReached = sum(of, 'notReached');
-    return notReached > 0
-      ? ` The ${what} of ${notReached} masked record(s) was not reached before the run stopped.`
+  /** What is left of the records read, when some were. */
+  const leftWords = (of: readonly MaskingHistoryRunObject[]): string =>
+    of.some((o) => o.left !== undefined)
+      ? `, ${sum(of, 'left')} left holding a value of a masked field`
       : '';
+  const notReadWords = (of: readonly MaskingHistoryRunObject[], what: string): string => {
+    const notReached = sum(of, 'notReached');
+    const notRead = sum(of, 'notRead');
+    const past = of.some((o) => (o.notReached ?? 0) + (o.notRead ?? 0) > MAX_HISTORY_PENDING);
+    return (
+      (notReached > 0
+        ? ` The ${what} of ${notReached} masked record(s) was not reached before the run stopped.`
+        : '') +
+      (notRead > 0
+        ? ` Whether the ${what} of ${notRead} masked record(s) still holds a value of a masked ` +
+          'field is not known.'
+        : '') +
+      (past
+        ? ` A resume goes through ${MAX_HISTORY_PENDING} of them at most, object by object: a ` +
+          'verification of the masking says what the others hold.'
+        : '')
+    );
   };
   const lines = objects.filter((o) => !o.feed);
   const purged = objects.filter((o) => o.feed && o.deleted !== undefined);
@@ -440,9 +536,9 @@ export function historyRunSentence(objects: readonly MaskingHistoryRunObject[]):
   if (lines.length > 0) {
     said.push(
       `Field history: ${sum(lines, 'deleted')} line(s) deleted for good ` +
-        `(${each(lines, (o) => o.deleted ?? 0)}), ${sum(lines, 'refused')} refused by the org, ` +
-        `${sum(lines, 'left')} left holding a value of a masked field.` +
-        notReachedWords(lines, 'history') +
+        `(${each(lines, (o) => o.deleted ?? 0)}), ${sum(lines, 'refused')} refused by the org` +
+        `${leftWords(lines)}.` +
+        notReadWords(lines, 'history') +
         reason(lines) +
         ` ${ARCHIVE_NOT_READ}`,
     );
@@ -454,12 +550,11 @@ export function historyRunSentence(objects: readonly MaskingHistoryRunObject[]):
       `Feed: ${sum(purged, 'deleted')} post(s) deleted for good ` +
         `(${each(purged, (o) => o.deleted ?? 0)})` +
         (comments > 0 ? `, ${comments} comment(s) with them` : '') +
-        `, ${sum(purged, 'refused')} refused by the org, ${sum(purged, 'left')} left holding a ` +
-        'value of a masked field' +
+        `, ${sum(purged, 'refused')} refused by the org${leftWords(purged)}` +
         (commented > 0 ? `, ${commented} of them because people commented on them` : '') +
         '.' +
         (sum(purged, 'refused') > 0 ? ` ${FEED_DELETE_RIGHT}` : '') +
-        notReachedWords(purged, 'feed') +
+        notReadWords(purged, 'feed') +
         reason(purged),
     );
   }

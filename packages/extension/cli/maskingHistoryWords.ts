@@ -163,7 +163,9 @@ export function historyQuestionWords(
 /** What a run says, once it ends, of one history or feed: what it deleted, and what is left. */
 function resultLine(o: MaskingHistoryRunObject): string {
   const count = (word: string, n: number | undefined): string => (n ? `  ${word} ${n}` : '');
-  const left = `left ${o.atLeast ? 'at least ' : ''}${o.left ?? 0}`;
+  // None left, of records whose posts were not read, would say more than is known.
+  const left =
+    o.left === undefined ? 'left not known' : `left ${o.atLeast ? 'at least ' : ''}${o.left}`;
   const deleted = `deleted ${o.deleted ?? 0}  refused ${o.refused ?? 0}  `;
   return (
     `  ${o.feed ? 'feed posts   ' : 'field history'} ${o.historyObject.padEnd(22)} ` +
@@ -173,7 +175,25 @@ function resultLine(o: MaskingHistoryRunObject): string {
     count('made by this run', o.made) +
     count('commented on', o.commented) +
     count('comments deleted', o.commentsDeleted) +
-    (o.notReached ? `  not reached ${o.notReached} masked record(s)` : '')
+    (o.notReached ? `  not reached ${o.notReached} masked record(s)` : '') +
+    (o.notRead ? `  not known for ${o.notRead} masked record(s): ${o.unread ?? 'not read'}` : '')
+  );
+}
+
+/**
+ * Whether a run left some of the field history or of the posts it was asked
+ * to delete, which a resume deletes: a stop came first, or the org would not
+ * read them.
+ */
+export function historyToDelete(
+  history:
+    | {
+        objects: ReadonlyArray<Pick<MaskingHistoryRunObject, 'deleted' | 'notReached' | 'notRead'>>;
+      }
+    | undefined,
+): boolean {
+  return (history?.objects ?? []).some(
+    (o) => o.deleted !== undefined && (o.notReached ?? 0) + (o.notRead ?? 0) > 0,
   );
 }
 

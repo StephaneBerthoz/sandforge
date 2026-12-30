@@ -166,6 +166,17 @@ describe('the maskings that wait, each with its lines', () => {
     );
   });
 
+  it('says of one that masked every record what its resume deletes, and no rest to mask', () => {
+    const [named, rest] = waitingLines([{ ...WAITS, left: 0, historyOf: 240 }], { org: 'ORG' });
+    expect(named).toMatch(
+      /, 0 record\(s\) left, the field history and the feed of 240 it masked to delete$/,
+    );
+    expect(rest).toMatch(/^ {4}to delete them: .*--resume$/);
+    const [both, more] = waitingLines([{ ...WAITS, historyOf: 240 }], { org: 'ORG' });
+    expect(both).toContain('5 record(s) left, the field history and the feed of 240');
+    expect(more).toMatch(/^ {4}to mask the rest: /);
+  });
+
   it('says one killed stopped after it was last seen, not at a time nothing kept says', () => {
     const [named] = waitingLines([{ ...WAITS, stoppedAt: undefined, stoppedAfter: SAVED }], {
       org: 'ORG',

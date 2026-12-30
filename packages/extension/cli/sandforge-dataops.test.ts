@@ -66,6 +66,7 @@ import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js
 import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
 import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
 import { BackupRecordStore } from '../src/modules/dataops/BackupRecordStore.js';
+import { followInFeed } from '../src/test/followedOrg.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { commandOf, typedWord } from './invocation.js';
 import {
@@ -1849,6 +1850,47 @@ describe('sandforge-dataops', () => {
       expect((await run(...line, ...how)) ?? 0).toBe(0);
     });
 
+    it('exits 3, every contact masked, when the org would not read the posts --purge-history deletes, and --resume deletes them', async () => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(3, 3);
+      const { update } = orgOf(rows);
+      const conn = (await getJsforceConnection('ORG', {} as never, {} as never)) as never;
+      let answers = false;
+      const feed = followInFeed(conn, {
+        ...{ objectApiName: 'Contact', fields: ['LastName'] },
+        recordOf: (id) => rows.find((row) => row.Id === id),
+        readRefused: () => (answers ? undefined : 'QUERY_TIMEOUT: too long'),
+      });
+      const changes = [{ FieldName: 'Contact.LastName', OldValue: 'Real', NewValue: 'Scoped1' }];
+      feed.post({ ParentId: String(rows[0]!.Id), changes });
+      const scope = ['--org', 'ORG', '--template', 'tpl-gdpr-standard', '--object', 'Contact'];
+      const line = ['anonymize', ...scope, '--purge-history'];
+
+      expect(await run(...line, '--yes')).toBe(3);
+
+      expect(stdout).toMatch(
+        /feed posts {4}ContactFeed +deleted 0 {2}refused 0 {2}left not known {2}not known for 3 masked record\(s\): QUERY_TIMEOUT: too long/,
+      );
+      expect(stdout).toContain(
+        'A resume deletes what this run left of the history and the feed: the same line with ' +
+          '--resume',
+      );
+      expect(rows.some((row) => String(row.LastName).startsWith('Scoped'))).toBe(false);
+
+      answers = true;
+      stdout = '';
+      process.exitCode = undefined;
+      await run(...line, '--resume', '--dry-run');
+      expect(stdout).toContain(
+        'Contact: deletes what field history and the feed still hold of 3 record(s) it masked',
+      );
+      const calls = update.mock.calls.length;
+      process.exitCode = undefined;
+      expect((await run(...line, '--resume', '--yes')) ?? 0).toBe(0);
+      expect(feed.posts).toEqual([]);
+      expect(update).toHaveBeenCalledTimes(calls);
+    });
+
     it('exits 3, every contact masked, when the org refuses to say whom their texts are about, and names the object', async () => {
       orgIs('Developer Edition');
       const rows = contactsOf(3, 3);
@@ -2855,6 +2897,9 @@ describe('sandforge-dataops', () => {
       const again = 'the same line with --resume, in place of the snapshot it does not take again.';
 
       expect(resumeOfferLines(0, [contact])).toEqual([]);
+      expect(resumeOfferLines(0, [contact], true)).toEqual([
+        `A resume deletes what this run left of the history and the feed: ${again}`,
+      ]);
       expect(resumeOfferLines(2, [contact])).toEqual([
         `A resume masks only what this run left: ${again}`,
       ]);

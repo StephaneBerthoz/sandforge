@@ -215,13 +215,16 @@ export class SliceWords {
    * What a run's end says of its set of slices: why it stopped between two,
    * how far they went and how a restore puts them back, the rows created
    * late that no snapshot holds, and how the run goes on.
+   *
+   * @param more.historyAlone - Every record is masked, and only field history
+   *   or posts it was asked to delete are left.
    */
   ended(
     set: BackupSet,
     stopped: Pick<SliceStop, 'code' | 'message' | 'lastCheck'> | undefined,
     voice: DataOpsVoice | undefined,
     left: boolean,
-    lateUnread: readonly string[] = [],
+    more: { lateUnread?: readonly string[]; historyAlone?: boolean } = {},
   ): string {
     const ways = this.ways(voice);
     const late = lateRowsOf(set);
@@ -236,7 +239,7 @@ export class SliceWords {
               'past its last slice: no snapshot holds them, and they were not masked.',
           ]
         : []),
-      ...(stopped?.lastCheck !== undefined ? [] : lateUnreadSentence(set, lateUnread)),
+      ...(stopped?.lastCheck !== undefined ? [] : lateUnreadSentence(set, more.lateUnread ?? [])),
       ...(set.state === 'open' && stopped?.lastCheck === undefined
         ? [
             stopped?.code === SLICE_REFUSAL.tooMany
@@ -246,7 +249,9 @@ export class SliceWords {
               : `${ways.resume[0].toUpperCase()}${ways.resume.slice(1)} ` +
                 (left
                   ? 'masks the rest, each slice backed up first.'
-                  : 'counts them again, and masks those it finds.'),
+                  : more.historyAlone
+                    ? 'deletes what it left of the history and the feed, and masks nothing again.'
+                    : 'counts them again, and masks those it finds.'),
           ]
         : []),
       ...(stopped?.code === SLICE_REFUSAL.readTooHeavy ? [this.lighter(set, ways)] : []),

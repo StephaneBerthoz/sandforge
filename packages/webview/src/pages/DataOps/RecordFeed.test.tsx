@@ -70,6 +70,29 @@ describe('RecordFeedResult', () => {
     expect(said).toContain('Moderate Chatter');
   });
 
+  it('says not known, never none left, of the records whose posts the org would not read', () => {
+    const { rerender } = render(
+      <RecordFeedResult
+        feeds={[{ ...run, deleted: 0, refused: 0, notRead: 200, unread: 'QUERY_TIMEOUT' }]}
+        testId="r"
+      />,
+    );
+    expect(text('r-Contact-feed')).toContain('ContactFeed: 0 deleted, 0 refused by the org');
+    expect(text('r-Contact-feed')).not.toContain('left holding a value');
+    expect(text('r-Contact-feed')).toContain(
+      'Whether the feed of 200 records still holds a value is not known',
+    );
+    expect(text('r-Contact-feed')).toContain('QUERY_TIMEOUT');
+    rerender(<RecordFeedResult feeds={[{ ...run, deleted: 5, left: 1, notRead: 1 }]} testId="r" />);
+    expect(text('r-Contact-feed')).toContain('5 deleted, 0 refused by the org, 1 left holding');
+    expect(text('r-Contact-feed')).toContain('Whether the feed of 1 record still holds a value');
+    rerender(
+      <RecordFeedResult feeds={[{ ...run, left: 3, atLeast: true, notRead: 40 }]} testId="r" />,
+    );
+    expect(text('r-Contact-feed')).toContain('at least 3 posts still hold a value');
+    expect(text('r-Contact-feed')).toContain('Whether the feed of 40 records still holds a value');
+  });
+
   it('says of an act that deleted none the posts it left, and the box that deletes them', () => {
     render(
       <FieldHistoryResult run={{ purge: false, objects: [{ ...run, left: 3 }] }} testId="r" />,

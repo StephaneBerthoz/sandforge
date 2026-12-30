@@ -1,6 +1,10 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MaskingHistoryObject, MaskingHistoryRun } from '@sandforge/shared';
+import type {
+  MaskingHistoryObject,
+  MaskingHistoryRun,
+  MaskingHistoryRunObject,
+} from '@sandforge/shared';
 import { historyHoldsValues } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 import { historyUnreadWords } from './dataOpsRefusal';
@@ -180,6 +184,38 @@ export const FieldHistoryNotice: React.FC<FieldHistoryNoticeProps> = ({
   );
 };
 
+/** What is said of the lines of one history object an act deleted from. */
+const LinesDeleted: React.FC<{ history: MaskingHistoryRunObject; testId: string }> = ({
+  history: o,
+  testId,
+}) => {
+  const { t } = useTranslation();
+  const done = {
+    history: o.historyObject,
+    deleted: formatNumber(o.deleted ?? 0),
+    refused: formatNumber(o.refused ?? 0),
+  };
+  const ofRecords = (key: 'notReached' | 'leftNotKnown', n = 0) =>
+    n > 0 && (
+      <span className="block">
+        {t(`dataops.history.${key}`, { count: n, formatted: formatNumber(n) })}
+      </span>
+    );
+  return (
+    <li data-testid={`${testId}-${o.objectApiName}`}>
+      {/* None left, of records whose lines were not read, would say more than is known. */}
+      {o.left === undefined
+        ? t('dataops.history.resultNotCounted', done)
+        : t('dataops.history.result', { ...done, left: formatNumber(o.left) })}
+      {ofRecords('notReached', o.notReached)}
+      {ofRecords('leftNotKnown', o.notRead)}
+      {o.unread !== undefined && (
+        <span className="block text-text-secondary">{historyUnreadWords(o.unread, t)}</span>
+      )}
+    </li>
+  );
+};
+
 /** Props for {@link FieldHistoryResult}. */
 export interface FieldHistoryResultProps {
   /** What the act did with the field history of what it wrote, and with the posts of its feed. */
@@ -211,25 +247,7 @@ export const FieldHistoryResult: React.FC<FieldHistoryResultProps> = ({ run, tes
       {lines.length > 0 && <span className="font-medium">{t('dataops.history.resultTitle')}</span>}
       <ul className="list-disc pl-4 empty:hidden">
         {lines.map((o) => (
-          <li key={o.objectApiName} data-testid={`${testId}-${o.objectApiName}`}>
-            {t('dataops.history.result', {
-              history: o.historyObject,
-              deleted: formatNumber(o.deleted ?? 0),
-              refused: formatNumber(o.refused ?? 0),
-              left: formatNumber(o.left ?? 0),
-            })}
-            {(o.notReached ?? 0) > 0 && (
-              <span className="block">
-                {t('dataops.history.notReached', {
-                  count: o.notReached,
-                  formatted: formatNumber(o.notReached ?? 0),
-                })}
-              </span>
-            )}
-            {o.unread !== undefined && (
-              <span className="block text-text-secondary">{historyUnreadWords(o.unread, t)}</span>
-            )}
-          </li>
+          <LinesDeleted key={o.objectApiName} history={o} testId={testId} />
         ))}
       </ul>
       <RecordFeedResult feeds={feeds} testId={testId} />

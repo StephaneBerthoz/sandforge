@@ -57,6 +57,8 @@ export interface FollowedOptions {
   invalid?: (row: Row) => string | undefined;
   /** Whether its describe of posts says the user may delete them; false for one with no access to Chatter. */
   deletable?: boolean;
+  /** What it refuses a read of posts with, the first being 1. */
+  readRefused?: (read: number) => string | undefined;
   /** The posts it refuses to delete. */
   refuses?: (post: FollowedPost) => boolean;
   /** What it does with a field the real org would refuse: refuses it when absent. */
@@ -196,6 +198,8 @@ export function followInFeed(conn: Faked, options: FollowedOptions): Followed {
       const refused = readAsTheOrg(soql, describes, ASKED_BY);
       if (refused) throw refused;
       held.statements.push(soql);
+      const gaveUp = options.readRefused?.(held.statements.length);
+      if (gaveUp !== undefined) throw new Error(gaveUp);
       const parents = listIn(soql, 'ParentId');
       const after = /\bId > '(\w+)'/.exec(soql)?.[1] ?? '';
       const type = /\bType = '(\w+)'/.exec(soql)?.[1];

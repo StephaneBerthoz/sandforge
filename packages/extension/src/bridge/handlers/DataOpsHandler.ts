@@ -5822,7 +5822,7 @@ export class DataOpsHandler implements DomainHandler {
         0,
       );
       // The masked records whose field history a stop came before: a resume deletes it.
-      const historyLeft = (purge?.pending().length ?? 0) > 0;
+      const historyLeft = purge?.leavesSome === true;
       try {
         // A set of slices done, or given up, is resumed no more.
         if (
@@ -7671,6 +7671,7 @@ export class DataOpsHandler implements DomainHandler {
       // What field history is still to delete — the resume's, of the run it
       // resumes — once every object was written, unless a stop came first.
       await purge?.flushAll(purgeStops);
+      const historyToDelete = purge?.leavesSome === true;
       if (unreadAgain !== undefined) {
         throw Object.assign(new Error(unreadAgain), { code: COUNT_FAILED });
       }
@@ -7707,7 +7708,7 @@ export class DataOpsHandler implements DomainHandler {
           if (late > 0) t.late = late;
         }
         // A row masked but for a field is done with: a resume of the set would not write it.
-        if (rowsToResume(tallies) === 0 && maskedWhole(sliceSet)) {
+        if (rowsToResume(tallies) === 0 && maskedWhole(sliceSet) && !historyToDelete) {
           sliceSet.state = 'done';
         }
         if (slicesOf(sliceSet).length === 0 && sliceSet.state === 'open') {
@@ -7729,7 +7730,7 @@ export class DataOpsHandler implements DomainHandler {
         }
       }
 
-      const unkept = leftNotKept !== undefined || heldOpen(sliceSet) || !told;
+      const unkept = leftNotKept !== undefined || heldOpen(sliceSet) || !told || historyToDelete;
       const lateNotCounted = notLookedFor.map(({ objectApiName }) => objectApiName);
       const namesNotRead = people.notRead;
       noteGivenApart(tallies, engine.givenApart());
@@ -7807,16 +7808,13 @@ export class DataOpsHandler implements DomainHandler {
       const nothing = wroteNothing(tallies, carried, sliceSet);
       const kept = keptIn !== null;
       const ranMessage = ranSentence(tallies, { ...ranTo, resumable });
-      const resumeHint = resumeSentence(tallies, resumable);
+      const resumeHint = resumeSentence(tallies, resumable, historyToDelete);
       const duplicatesSaid = maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId));
       const slicesSaid = sliceSet
-        ? this.words.ended(
-            sliceSet,
-            sliceStop,
-            replies.voice,
-            rowsToResume(tallies) > 0,
+        ? this.words.ended(sliceSet, sliceStop, replies.voice, rowsToResume(tallies) > 0, {
             lateUnread,
-          )
+            historyAlone: historyToDelete && maskedWhole(sliceSet),
+          })
         : '';
       const whole = !resumed && where === undefined && status === 'success';
       const others = beside.atEnd({

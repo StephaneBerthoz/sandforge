@@ -381,22 +381,31 @@ function stillHeld(
   objects: readonly MaskingHistoryRunObject[],
   what: 'history' | 'feed',
 ): string | undefined {
-  const sum = (key: 'refused' | 'left' | 'notReached' | 'commented'): number =>
+  const sum = (key: 'refused' | 'left' | 'notReached' | 'notRead' | 'commented'): number =>
     objects.reduce((total, o) => total + (o[key] ?? 0), 0);
+  const whose = what === 'feed' ? 'feed' : 'field history';
   const refused = sum('refused');
   const left = sum('left');
   const notReached = sum('notReached');
   const commented = sum('commented');
+  const notRead = sum('notRead');
   const unread = objects.find((o) => o.unread !== undefined)?.unread;
-  if (refused + left + notReached === 0 && unread === undefined) return undefined;
+  const said = unread !== undefined ? `; the org said: ${unread}` : '';
+  const notKnown =
+    `whether its ${whose} still holds a value it masked is not known for ${notRead} masked ` +
+    'record(s)';
+  if (refused + left + notReached === 0) {
+    if (notRead > 0) return `${notKnown}${said}`;
+    if (unread === undefined) return undefined;
+  }
   return (
-    `its ${what === 'feed' ? 'feed' : 'field history'} still holds values it masked: ${refused} ` +
-    `refused by the org, ${left} left` +
+    `its ${whose} still holds values it masked: ${refused} refused by the org, ${left} left` +
     (commented > 0
       ? `, ${commented} of them posts people commented on, which purgeCommentedPosts deletes too`
       : '') +
     (notReached > 0 ? `, the ${what} of ${notReached} masked record(s) not reached` : '') +
-    (unread !== undefined ? `; the org said: ${unread}` : '')
+    (notRead > 0 ? `, and ${notKnown}` : '') +
+    said
   );
 }
 

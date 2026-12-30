@@ -103,7 +103,11 @@ export interface MaskingHistoryRunObject {
   deleted?: number;
   /** Lines the org would not delete. */
   refused?: number;
-  /** Lines still holding a value of a field it wrote, for the records it wrote, counted after. */
+  /**
+   * Lines still holding a value of a field it wrote, for the records it wrote
+   * and read, counted after. Absent when it read none of them: what they hold
+   * is then not known.
+   */
   left?: number;
   /** Counted on the first records it wrote alone: there are at least `left`. */
   atLeast?: true;
@@ -126,6 +130,12 @@ export interface MaskingHistoryRunObject {
    * or an error stopped it first. A resume deletes it.
    */
   notReached?: number;
+  /**
+   * Records it wrote whose history the org would not read: whether it still
+   * holds a value is not known, and `left` counts none of theirs. A resume of
+   * a run that deletes it reads it again. Absent when every one was read.
+   */
+  notRead?: number;
   /** What the org would not say or delete, in its words. */
   unread?: string;
 }

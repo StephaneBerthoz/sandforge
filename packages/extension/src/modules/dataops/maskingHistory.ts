@@ -54,7 +54,9 @@ import {
   FEED_POSTS,
   feedFieldNames,
   feedOf,
+  noteUnread,
   type FeedOrg,
+  type RecordsUnread,
 } from './maskingFeed.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from './RecordRemoval.js';
 
@@ -592,10 +594,15 @@ async function feedsWritten(
 export interface HistoryPurged {
   deleted: number;
   refused: number;
-  /** Lines still holding a value of the fields, for the records, counted after. */
+  /**
+   * Lines still holding a value of the fields, for the records read, counted
+   * after; or, when that count failed, those no delete answered it deleted.
+   */
   left: number;
   /** The records whose lines it did not reach: a stop came first. */
   notReached: string[];
+  /** The records whose lines it could not read: neither `left` nor `refused` counts theirs. */
+  unread: RecordsUnread;
   /** What the org refused, the first of each, in its words. */
   errors: string[];
   /** The most requests it sent for two hundred records. */
@@ -617,7 +624,8 @@ const deleteAnswerSchema = z.array(
  * deleted by two hundred lines, each line on its own, and counted again
  * after. The `created` line of a record, which holds no value, stays. A stop
  * is honoured before each two hundred records: those not reached are given
- * back. A refusal of the org is counted, and the rest goes on.
+ * back, as are those whose lines could not be read. A refusal of the org is
+ * counted, and the rest goes on.
  */
 export async function purgeHistoryLines(
   org: HistoryOrg,
@@ -627,7 +635,7 @@ export async function purgeHistoryLines(
 ): Promise<HistoryPurged> {
   const purged: HistoryPurged = {
     ...{ deleted: 0, refused: 0, left: 0, notReached: [], errors: [] },
-    mostPerCall: 0,
+    ...{ unread: { ids: [], why: [] }, mostPerCall: 0 },
   };
   const ids = parents.filter(isRecordId);
   const note = (message: string): void => {
@@ -639,7 +647,8 @@ export async function purgeHistoryLines(
       purged.notReached = ids.slice(at);
       break;
     }
-    const [list] = idLists(ids.slice(at, at + RECORDS_PER_CALL));
+    const records = ids.slice(at, at + RECORDS_PER_CALL);
+    const [list] = idLists(records);
     const where = `${linesOf(of)} AND ${of.parentField} IN (${list})`;
     let lines: string[];
     try {
@@ -649,7 +658,7 @@ export async function purgeHistoryLines(
         purged.notReached = ids.slice(at);
         break;
       }
-      note(extractErrorMessage(err));
+      noteUnread(purged.unread, records, err);
       continue;
     }
     // Their read, their deletes, and the count of what is left.
@@ -658,6 +667,11 @@ export async function purgeHistoryLines(
     // A record holds as many lines as its fields changed: a stop is heard
     // before each call, and the lines left are read again.
     let stopped = false;
+    let gone = 0;
+    let refused = 0;
+    const refusals: string[] = [];
+    /** Whether a line the org gave no answer of may be deleted. */
+    let unanswered = false;
     for (let from = 0; from < lines.length; from += RECORDS_PER_CALL) {
       stopped = stop();
       if (stopped) break;
@@ -667,29 +681,40 @@ export async function purgeHistoryLines(
         const rows = answer.success ? answer.data : [];
         for (const row of rows) {
           if (row.success) {
-            purged.deleted++;
+            gone++;
             continue;
           }
-          purged.refused++;
+          refused++;
           const first = row.errors?.[0];
-          note(formatSaveError(first ?? 'The org gave no reason.'));
+          refusals.push(formatSaveError(first ?? 'The org gave no reason.'));
         }
         // An answer that names fewer lines than were sent says nothing of the rest.
-        purged.refused += Math.max(0, part.length - rows.length);
+        refused += Math.max(0, part.length - rows.length);
+        if (rows.length < part.length) unanswered = true;
       } catch (err: unknown) {
-        purged.refused += part.length;
-        note(extractErrorMessage(err));
+        unanswered = true;
+        refused += part.length;
+        refusals.push(extractErrorMessage(err));
       }
     }
+    purged.deleted += gone;
     if (stopped) {
       purged.notReached = ids.slice(at);
       break;
     }
+    // Once each delete was answered, no more is left than what none of them deleted.
+    let left = lines.length - gone;
     try {
-      purged.left += await org.count(`SELECT COUNT() ${where}`);
+      left = await org.count(`SELECT COUNT() ${where}`);
     } catch (err: unknown) {
-      note(extractErrorMessage(err));
+      if (unanswered) {
+        noteUnread(purged.unread, records, err);
+        continue;
+      }
     }
+    purged.left += left;
+    purged.refused += refused;
+    for (const refusal of refusals) note(refusal);
   }
   return purged;
 }

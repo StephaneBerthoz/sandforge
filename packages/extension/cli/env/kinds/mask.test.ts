@@ -1129,6 +1129,18 @@ describe('what the script answers', () => {
       namesNotRead: ['Case'],
     });
     expect(maskRunCount(answer({ status: 'success' }))).not.toHaveProperty('namesNotRead');
+    // Nor the history and the posts it was asked to delete that it left, its set open for them.
+    const history = {
+      purge: true,
+      objects: [{ objectApiName: 'Contact', deleted: 0, notRead: 3 }],
+    };
+    const left = { status: 'partial', history };
+    expect(maskRunCount(answer(left))).toMatchObject({ historyToDelete: 'run' });
+    expect(maskRunCount(answer({ ...left, slices: { setId: 'set-1' } }))).toMatchObject({
+      ...{ historyToDelete: 'set', snapshotId: 'set-1' },
+    });
+    const kept = { purge: false, objects: [{ objectApiName: 'Contact', left: 2, notRead: 1 }] };
+    expect(maskRunCount(answer({ history: kept }))).not.toHaveProperty('historyToDelete');
   });
 
   it('refuses to read what is not an answer of the script, naming it', () => {

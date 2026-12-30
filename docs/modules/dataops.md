@@ -2101,12 +2101,20 @@ history production had, those values among it, before any masking.
   the audit trail and the output channel say, per history object, the lines
   deleted, those the org refused, and those left holding a value of a masked
   field for the masked records, counted again after the delete. The feed's
-  posts are said beside them, `feed: true` on their entry
+  posts are said beside them, `feed: true` on their entry. Where the org would
+  not read the lines or the posts of some records, a query that times out for
+  one, whether those still hold a value is said not known, for how many
+  (`notRead`), never that none is left; `left` counts the others, and is absent
+  when none was read
 - **Stopped, resumed.** A cancel or the org's day stops the deletes with the
   run: the records it masked whose lines it had not reached are kept with its
-  checkpoint, and the result says how many. A resume of a run that deleted
-  its history deletes them first, and deletes as it goes, whatever its own
-  box
+  checkpoint, and the result says how many. So are those whose lines or posts
+  the org would not read, asked again once as the run ends. Either way the run
+  ends partial, exit `3`, though every record is masked, and a resume of it
+  deletes them first, masks none of them again, and deletes as it goes,
+  whatever its own box. The checkpoint keeps 10,000 records an object: past
+  them, the end of the run says that a resume leaves the others, and a
+  [verification](#verifying-a-masking) what those hold
 - **A restore writes the values back** to the fields, and the history keeps
   that too: a line per field it puts back, the masked value old and the
   original new

@@ -13,7 +13,7 @@ import type {
   MaskingStopped,
 } from '@sandforge/shared';
 import { whyCallFailed } from '../../core/common/whyCallFailed.js';
-import type { MaskingCheckpoint } from './MaskingCheckpointStore.js';
+import { historyToDeleteOf, type MaskingCheckpoint } from './MaskingCheckpointStore.js';
 import { alreadyMaskedOf } from './maskingResume.js';
 import {
   butForTheirTexts,
@@ -42,13 +42,18 @@ export interface StoppedRun {
 /** The run a resume carries on, as the page asks for it. */
 function resumeOf(stoppedAt: MaskingCheckpoint): MaskingStopped['resume'] {
   const { id, savedAt, setId, rebuilt } = stoppedAt;
-  const objects = stoppedAt.objects
-    .filter((o) => o.refusedToStay !== undefined || o.keepsAValue !== undefined)
-    .map(({ objectApiName, refusedToStay, keepsAValue }) => ({
-      objectApiName,
-      ...(refusedToStay ? { refusedToStay } : {}),
-      ...(keepsAValue ? { keepAValue: keepsAValue.records } : {}),
-    }));
+  const objects = stoppedAt.objects.flatMap(({ objectApiName, refusedToStay, keepsAValue }) => {
+    const historyOf = historyToDeleteOf(stoppedAt, objectApiName);
+    if (refusedToStay === undefined && keepsAValue === undefined && historyOf === 0) return [];
+    return [
+      {
+        objectApiName,
+        ...(refusedToStay ? { refusedToStay } : {}),
+        ...(keepsAValue ? { keepAValue: keepsAValue.records } : {}),
+        ...(historyOf > 0 ? { historyOf } : {}),
+      },
+    ];
+  });
   return {
     id,
     savedAt,

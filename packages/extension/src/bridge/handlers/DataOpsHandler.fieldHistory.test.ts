@@ -910,6 +910,60 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
     });
   });
 
+  it('ends partial, and keeps for a resume, where the org would not read the posts it was asked to delete', async () => {
+    let answers = false;
+    const { feed } = followedOrgOf(contactsOf(5, 3), {
+      readRefused: () => (answers ? undefined : 'QUERY_TIMEOUT: Your query request was running'),
+    });
+    feed.post(nameChanged(contactId(1), 'Real'));
+
+    await send('dataops:anonymize', { ...scope, purgeHistory: true }, 'run-unread');
+
+    const answer = last('dataops:anonymize:response')?.payload;
+    expect(answer).toMatchObject({ status: 'partial', recordsProcessed: 3, recordsNotMasked: 0 });
+    const { entry, said } = feedLeft();
+    expect(entry).toMatchObject({ notRead: 3, unread: expect.stringContaining('QUERY_TIMEOUT') });
+    expect(entry).not.toHaveProperty('left');
+    expect(said).toContain(
+      'Whether the feed of 3 masked record(s) still holds a value of a masked field is not ' +
+        'known. The org said: QUERY_TIMEOUT: Your query request was running',
+    );
+    expect(said).toContain('Resume deletes what it left of the history and the feed');
+    expect(stoppingPointOf(store, 'org-1', 'tpl-gdpr-standard')).toMatchObject({
+      left: 0,
+      history: { pending: [{ objectApiName: 'Contact', ids: [1, 2, 3].map(contactId) }] },
+    });
+    expect(new AuditTrailStore(store).list().entries[0]).toMatchObject({
+      ...{ outcome: 'partial', details: { postsNotRead: 3 } },
+    });
+    // What its resume does, as the page and a dry run of it say it.
+    await send('dataops:anonymize:coverage', scope);
+    expect(last('dataops:anonymize:coverage:response')?.payload.checkpoint).toMatchObject({
+      objects: [{ objectApiName: 'Contact', done: true, toRetry: 0, historyOf: 3 }],
+    });
+
+    answers = true;
+    await send('dataops:anonymize', { ...scope, resumeFrom: 'run-unread' }, 'run-again');
+
+    expect(feed.posts).toEqual([]);
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+    expect(feedLeft().entry).toMatchObject({ deleted: 1, left: 0 });
+    expect(stoppingPointOf(store, 'org-1', 'tpl-gdpr-standard')).toBeUndefined();
+  });
+
+  it('keeps no run for a resume where it was not asked to delete the posts it could not count', async () => {
+    followedOrgOf(contactsOf(5, 3), { readRefused: () => 'QUERY_TIMEOUT' });
+
+    await send('dataops:anonymize', scope, 'run-uncounted');
+
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+    const { entry, said } = feedLeft();
+    expect(entry).toMatchObject({ notRead: 3 });
+    expect(entry).not.toHaveProperty('left');
+    expect(said).not.toContain('Resume deletes');
+    expect(stoppingPointOf(store, 'org-1', 'tpl-gdpr-standard')).toBeUndefined();
+  });
+
   it('refuses the comments’ choice without the history’s', async () => {
     const { update } = orgOf(contactsOf(5, 3), { deletable: true });
     await send('dataops:anonymize', { ...scope, purgeCommentedPosts: true }, 'run-alone');
