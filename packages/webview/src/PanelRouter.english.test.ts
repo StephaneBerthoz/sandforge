@@ -634,12 +634,20 @@ describe('the English a panel loads', () => {
    * the pages that say them load them: `productionEndpoints`, `syncParts`,
    * `dataops` and `orgAutomation`. Seed waited for 90 kB of words its
    * gallery does not show, those of its flows and of the seeds it kept,
-   * which now load with each.
+   * which now load with each. DataOps came back past its 960 kB, 16 of them
+   * the words of a verification and of the values a masking could not write,
+   * said by the tabs it loads once it has painted.
    */
   it('loads before a page paints no namespace for words another page or a later part says', () => {
     const notBeforePaint: Record<string, string[]> = {
       'pages/Sync/SyncPage.tsx': ['home', 'migration', 'recovery'],
-      'pages/DataOps/DataOpsPage.tsx': ['forgeRun', 'removalReasons', 'runRemoval'],
+      'pages/DataOps/DataOpsPage.tsx': [
+        'forgeRun',
+        'maskedValues',
+        'maskingVerify',
+        'removalReasons',
+        'runRemoval',
+      ],
       'pages/Seed/SeedPage.tsx': [
         'anonymizationMode',
         'automationMute',

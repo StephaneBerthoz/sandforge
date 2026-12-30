@@ -129,12 +129,12 @@ export const TiedRecordsFound: React.FC<{
           {one.fields.map((field) => (
             <div key={`${field.fieldApiName}-${field.as}`}>
               <p>
-                {t('dataops.verify.elsewhere', {
+                {t('maskingVerify.elsewhere', {
                   count: field.records,
                   formatted: formatNumber(field.records),
                   object: one.objectApiName,
                   field: field.fieldApiName,
-                  as: t(`dataops.verify.as.${field.as}`),
+                  as: t(`maskingVerify.as.${field.as}`),
                 })}
               </p>
               <RecordIds
@@ -149,7 +149,7 @@ export const TiedRecordsFound: React.FC<{
           {(one.toReadAgain ?? []).map((again) => (
             <div key={`${again.fieldApiName}-again`}>
               <p className="text-text-secondary">
-                {t('dataops.verify.mayBeName', {
+                {t('maskingVerify.mayBeName', {
                   count: again.records,
                   formatted: formatNumber(again.records),
                   object: one.objectApiName,

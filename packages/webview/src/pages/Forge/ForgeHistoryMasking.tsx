@@ -11,7 +11,10 @@ import { lazyPart } from '../../utils/loadOnce';
  * history that holds none.
  */
 const ForgeResultsMasking = lazyPart(() =>
-  withEnglish(() => import('./ForgeResultsMasking'), ['dataops', 'forgeRun'])().then((module) => ({
+  withEnglish(
+    () => import('./ForgeResultsMasking'),
+    ['dataops', 'forgeRun', 'maskingVerify'],
+  )().then((module) => ({
     default: module.ForgeResultsMasking,
   })),
 );

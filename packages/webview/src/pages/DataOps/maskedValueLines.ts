@@ -11,16 +11,16 @@ type AnsweredObject = DataOpsAnonymizeResponse['payload']['objects'][number];
 
 /** Why a field holds another value than its rule writes, by what refused it. */
 const WHY: Readonly<Record<string, string>> = {
-  repeats: 'dataops.maskedValues.repeats',
-  duplicate: 'dataops.maskedValues.duplicate',
-  'too-long': 'dataops.maskedValues.tooLong',
-  picklist: 'dataops.maskedValues.picklist',
-  required: 'dataops.maskedValues.required',
-  rule: 'dataops.maskedValues.rule',
-  format: 'dataops.maskedValues.format',
+  repeats: 'maskedValues.repeats',
+  duplicate: 'maskedValues.duplicate',
+  'too-long': 'maskedValues.tooLong',
+  picklist: 'maskedValues.picklist',
+  required: 'maskedValues.required',
+  rule: 'maskedValues.rule',
+  format: 'maskedValues.format',
 };
 
-const MAY_REPEAT = 'dataops.maskedValues.mayRepeat';
+const MAY_REPEAT = 'maskedValues.mayRepeat';
 
 /** The Ids a line names. */
 const IDS_SAID = 5;
@@ -58,10 +58,10 @@ export function maskedValueLines(
     ids.slice(0, IDS_SAID).join(', ') + (records > IDS_SAID ? '…' : '');
   /** What masks what a user typed in a record that may be masked. */
   const typedSince = resumable
-    ? [t('dataops.maskedValues.mayBeMaskedUntilResume')]
+    ? [t('maskedValues.mayBeMaskedUntilResume')]
     : [
-        t('dataops.maskedValues.mayBeMaskedInClear'),
-        ...(resumable === false ? [t('dataops.maskedValues.mayBeMaskedAnew')] : []),
+        t('maskedValues.mayBeMaskedInClear'),
+        ...(resumable === false ? [t('maskedValues.mayBeMaskedAnew')] : []),
       ];
   return objects.flatMap((of) => {
     const object = of.objectApiName;
@@ -73,13 +73,13 @@ export function maskedValueLines(
             method: ruleTypeLabel(t, method),
             said,
           }),
-          ...counted('dataops.maskedValues.madeUp', madeUp),
-          ...counted('dataops.maskedValues.emptied', emptied),
-          ...counted('dataops.maskedValues.kept', kept),
+          ...counted('maskedValues.madeUp', madeUp),
+          ...counted('maskedValues.emptied', emptied),
+          ...counted('maskedValues.kept', kept),
           ...(methods.length > 0
-            ? [t('dataops.maskedValues.change', { methods: methodChoice(t, methods) })]
-            : counted('dataops.maskedValues.changeOrg', kept - untried)),
-          ...counted('dataops.maskedValues.untried', untried),
+            ? [t('maskedValues.change', { methods: methodChoice(t, methods) })]
+            : counted('maskedValues.changeOrg', kept - untried)),
+          ...counted('maskedValues.untried', untried),
         ].join(' '),
     );
     // Those the org refused any change of are named apart, with what is left to do of them.
@@ -89,7 +89,7 @@ export function maskedValueLines(
       ...values,
       ...(refused.length > 0
         ? [
-            t('dataops.maskedValues.refusedIds', {
+            t('maskedValues.refusedIds', {
               object,
               ids: named(refused, of.failed - (of.notAllowed?.records ?? 0)),
             }),
@@ -97,7 +97,7 @@ export function maskedValueLines(
         : []),
       ...(of.keepAValueIds && of.keepAValueIds.length > 0
         ? [
-            t('dataops.maskedValues.keptIds', {
+            t('maskedValues.keptIds', {
               object,
               ids: named(of.keepAValueIds, of.keepAValue),
             }),
@@ -105,7 +105,7 @@ export function maskedValueLines(
         : []),
       ...(of.textsAlone
         ? [
-            t('dataops.maskedValues.textsAlone', {
+            t('maskedValues.textsAlone', {
               object,
               ids: named(of.textsAlone.ids, of.textsAlone.records),
             }),
@@ -114,21 +114,19 @@ export function maskedValueLines(
       ...((of.mayBeMasked ?? 0) > 0
         ? [
             [
-              ...counted('dataops.maskedValues.mayBeMasked', of.mayBeMasked ?? 0, {
+              ...counted('maskedValues.mayBeMasked', of.mayBeMasked ?? 0, {
                 object,
                 ids: named(of.mayBeMaskedIds, of.mayBeMasked),
               }),
               ...typedSince,
               ...(valuesKept
-                ? counted('dataops.maskedValues.mayBeMaskedRestored', of.mayBeMasked ?? 0)
+                ? counted('maskedValues.mayBeMaskedRestored', of.mayBeMasked ?? 0)
                 : []),
             ].join(' '),
           ]
         : []),
       ...counted(
-        resumable === false
-          ? 'dataops.maskedValues.refusedAgainAnew'
-          : 'dataops.maskedValues.refusedAgain',
+        resumable === false ? 'maskedValues.refusedAgainAnew' : 'maskedValues.refusedAgain',
         of.failedToStay ?? 0,
         { object },
       ),
@@ -154,8 +152,8 @@ export function valuesAheadLines(
           field: `${objectApiName}.${field}`,
           method: ruleTypeLabel(t, method),
         }),
-        t(by === 'repeats' ? 'dataops.maskedValues.others' : 'dataops.maskedValues.each'),
-        t('dataops.maskedValues.change', { methods: methodChoice(t, methods) }),
+        t(by === 'repeats' ? 'maskedValues.others' : 'maskedValues.each'),
+        t('maskedValues.change', { methods: methodChoice(t, methods) }),
       ].join(' '),
     ),
   );

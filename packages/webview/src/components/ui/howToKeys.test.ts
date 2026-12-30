@@ -70,7 +70,7 @@ describe('MODULE_HOW_TO', () => {
       // Forge's Review line opens with the mode's name, then a colon.
       const everything = said('forgeRun.review.everything').split(/[:：]/)[0].trim();
       const named: Array<[step: string, label: string]> = [
-        [said('howTo.dataops.step1'), said('dataops.verify.button')],
+        [said('howTo.dataops.step1'), said('maskingVerify.button')],
         [said('howTo.dataops.tip'), said('dataops.templateLibrary.fromOrg.open')],
         [said('howTo.dataops.tip'), said('dataops.automatic.name')],
         [said('howTo.forge.step2'), said('forge.discoverGraph')],

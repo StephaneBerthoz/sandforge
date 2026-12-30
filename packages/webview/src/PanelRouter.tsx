@@ -115,8 +115,8 @@ const panelComponents: Record<string, PanelPage> = {
     // What the org runs as a masking, a restore or a cleanup writes, listed
     // by the confirmation as Forge's removal lists it, with the mute's box.
     'automationMute',
-    // With what Verify the masking says of a clone's copies, which Forge's
-    // Verify the values shows.
+    // Without what Verify the masking says, a clone's copies among it, nor why
+    // a masked field holds another value: the tabs that say them load them.
     'dataops',
     'emptyState',
     'errors',

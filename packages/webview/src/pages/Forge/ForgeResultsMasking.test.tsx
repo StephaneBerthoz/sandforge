@@ -436,8 +436,8 @@ describe('ForgeResultsMasking', () => {
   });
 
   it.each([
-    ['everything', 'dataops.verify.clone.cannotSee'],
-    ['standard', 'dataops.verify.clone.cannotSeeStandard'],
+    ['everything', 'maskingVerify.clone.cannotSee'],
+    ['standard', 'maskingVerify.clone.cannotSeeStandard'],
   ] as const)(
     'says under any verdict what a verification of the mode %s cannot see',
     (anonymizationMode, key) => {

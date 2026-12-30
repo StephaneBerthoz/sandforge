@@ -855,12 +855,12 @@ test('both READMEs offer to verify a masking as the panel does, and the DataOps 
     'Masking no longer deletes the field history — re-read the DataOps rows',
   );
   assert.match(
-    label('dataops.verify.verdict.clean'),
+    label('maskingVerify.verdict.clean'),
     /No value left/,
     'Verify the masking no longer says no value is left — re-read the DataOps rows',
   );
   assert.equal(
-    label('dataops.verify.button'),
+    label('maskingVerify.button'),
     'Verify the masking',
     'the verification is no longer a button of its own — re-read the DataOps rows',
   );
@@ -880,7 +880,7 @@ test('both READMEs offer to verify a masking as the panel does, and the DataOps 
   for (const said of [
     'and those the org classifies in Setup, whatever their names',
     `**${label('dataops.history.purge')}**`,
-    `**${label('dataops.verify.button')}** looks afterwards at what the org holds`,
+    `**${label('maskingVerify.button')}** looks afterwards at what the org holds`,
     '**The verdict**: no value left',
   ]) {
     assert.ok(guide.includes(said), `the DataOps guide no longer says: ${said}`);

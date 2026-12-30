@@ -14,7 +14,7 @@ import type { SeedRunVerifyProps } from './SeedRunVerify';
 const SeedRunVerify = lazyPart(() =>
   withEnglish(
     () => import('./SeedRunVerify'),
-    ['dataops', 'forge', 'forgeRun', 'seedVerify'],
+    ['dataops', 'forge', 'forgeRun', 'maskingVerify', 'seedVerify'],
   )().then((module) => ({ default: module.SeedRunVerify })),
 );
 

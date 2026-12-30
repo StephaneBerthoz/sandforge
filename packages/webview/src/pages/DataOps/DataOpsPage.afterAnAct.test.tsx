@@ -498,7 +498,7 @@ describe('DataOpsPage once a masking had records refused', () => {
         resumable,
       );
 
-      const { maskedValues } = en.dataops;
+      const { maskedValues } = en;
       expect(screen.getByTestId('anonymize-object-notes').textContent).toBe(
         [
           maskedValues.mayBeMasked_one

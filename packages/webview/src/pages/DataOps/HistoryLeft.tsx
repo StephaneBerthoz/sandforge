@@ -20,12 +20,12 @@ export const HistoryLeft: React.FC<{ history: MaskingHistoryLeft }> = ({ history
     return (
       <p className={line} data-testid={`masking-verify-history-${history.objectApiName}-feed`}>
         {history.unread !== undefined
-          ? t('dataops.verify.history.feed.unread', { ...of, code: history.unread })
+          ? t('maskingVerify.history.feed.unread', { ...of, code: history.unread })
           : left > 0
-            ? t('dataops.verify.history.feed.left', { ...of, ...count })
-            : t('dataops.verify.history.feed.none', of)}
+            ? t('maskingVerify.history.feed.left', { ...of, ...count })
+            : t('maskingVerify.history.feed.none', of)}
         {commented > 0 &&
-          ` ${t('dataops.verify.history.feed.commented', {
+          ` ${t('maskingVerify.history.feed.commented', {
             count: commented,
             formatted: formatNumber(commented),
           })}`}
@@ -35,15 +35,15 @@ export const HistoryLeft: React.FC<{ history: MaskingHistoryLeft }> = ({ history
   return (
     <p className={line} data-testid={`masking-verify-history-${history.objectApiName}`}>
       {history.notTracked
-        ? t('dataops.verify.history.notTracked', { object: history.objectApiName })
+        ? t('maskingVerify.history.notTracked', { object: history.objectApiName })
         : history.unread !== undefined
-          ? t('dataops.verify.history.unread', {
+          ? t('maskingVerify.history.unread', {
               object: history.objectApiName,
               code: history.unread,
             })
           : left > 0
-            ? t('dataops.verify.history.left', { ...about, ...count })
-            : t('dataops.verify.history.none', about)}
+            ? t('maskingVerify.history.left', { ...about, ...count })
+            : t('maskingVerify.history.none', about)}
     </p>
   );
 };

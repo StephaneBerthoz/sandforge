@@ -22,14 +22,14 @@ export const RecordIds: React.FC<RecordIdsProps> = ({ ids, count, object, org, o
   if (!ids || ids.length === 0) return null;
   return (
     <p className="pl-4 font-mono text-[11px] text-text-secondary break-all select-text">
-      {t(ids.length < count ? 'dataops.verify.idsFirst' : 'dataops.verify.ids')}{' '}
+      {t(ids.length < count ? 'maskingVerify.idsFirst' : 'maskingVerify.ids')}{' '}
       {ids.map((id, at) => (
         <React.Fragment key={id}>
           {at > 0 && ', '}
           <button
             type="button"
             onClick={() => onOpen(id)}
-            aria-label={t('dataops.verify.openRecord', { object, id, org })}
+            aria-label={t('maskingVerify.openRecord', { object, id, org })}
             data-testid="masking-verify-open"
             className="inline-flex items-center gap-1 font-mono text-text-primary underline decoration-dotted underline-offset-2 hover:decoration-solid"
           >

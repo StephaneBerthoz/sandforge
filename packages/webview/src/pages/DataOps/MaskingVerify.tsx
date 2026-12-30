@@ -38,8 +38,8 @@ type OpenAnswer = DataOpsAnonymizeVerifyOpenResponse['payload'];
  * no longer gives them all back.
  */
 const NOT_READ_KEYS: Readonly<Record<string, string>> = {
-  [NOT_ON_THIS_MACHINE]: 'dataops.verify.notHere',
-  SNAPSHOT_DAMAGED: 'dataops.verify.damaged',
+  [NOT_ON_THIS_MACHINE]: 'maskingVerify.notHere',
+  SNAPSHOT_DAMAGED: 'maskingVerify.damaged',
 };
 
 /**
@@ -53,8 +53,8 @@ const REFUSED_KEYS: Readonly<Record<string, string>> = {
 
 /** What a text to read again holds. */
 const TO_READ_KEYS: Readonly<Record<MaskingToReadAs, string>> = {
-  sender: 'dataops.verify.clone.toReadAgain',
-  words: 'dataops.verify.mayBeName',
+  sender: 'maskingVerify.clone.toReadAgain',
+  words: 'maskingVerify.mayBeName',
 };
 
 /** The color each verdict is said in. */
@@ -111,38 +111,38 @@ export const VerificationResult: React.FC<{
       >
         {/* Whose name a text keeps was looked for nowhere: a user's is said apart. */}
         {clone && found.verdict === 'clean' && found.ownersKept
-          ? t('dataops.verify.clone.verdict.cleanOwnersKept')
+          ? t('maskingVerify.clone.verdict.cleanOwnersKept')
           : clone
-            ? t(`dataops.verify.clone.verdict.${found.verdict}`)
+            ? t(`maskingVerify.clone.verdict.${found.verdict}`)
             : found.verdict === 'clean' && resumeLeft
-              ? t('dataops.verify.verdict.cleanMasked')
+              ? t('maskingVerify.verdict.cleanMasked')
               : found.verdict === 'clean' && (found.tied ?? []).length > 0
-                ? t('dataops.verify.verdict.cleanRecords')
-                : t(`dataops.verify.verdict.${found.verdict}`)}
+                ? t('maskingVerify.verdict.cleanRecords')
+                : t(`maskingVerify.verdict.${found.verdict}`)}
       </p>
       {found.recognizedSince && (
         <p className="text-status-warning" data-testid="masking-verify-not-masked">
-          {t('dataops.verify.notMaskedSince', { fields: found.recognizedSince.join(', ') })}
+          {t('maskingVerify.notMaskedSince', { fields: found.recognizedSince.join(', ') })}
         </p>
       )}
       {found.recognizedSinceUnread && (
         <p className="text-status-warning" data-testid="masking-verify-not-masked-unread">
-          {t('dataops.verify.notMaskedSinceUnread')}
+          {t('maskingVerify.notMaskedSinceUnread')}
         </p>
       )}
       <p className="text-text-secondary" data-testid="masking-verify-cannot-see">
         {t(
           !clone
             ? found.template?.id === AUTO_PERSONAL_TEMPLATE_ID
-              ? 'dataops.verify.cannotSeeAutomatic'
-              : 'dataops.verify.cannotSee'
+              ? 'maskingVerify.cannotSeeAutomatic'
+              : 'maskingVerify.cannotSee'
             : found.anonymizationMode === 'everything'
-              ? 'dataops.verify.clone.cannotSee'
-              : 'dataops.verify.clone.cannotSeeStandard',
+              ? 'maskingVerify.clone.cannotSee'
+              : 'maskingVerify.clone.cannotSeeStandard',
         )}
       </p>
       <p className="text-text-secondary" data-testid="masking-verify-totals">
-        {t(clone ? 'dataops.verify.clone.totals' : 'dataops.verify.totals', {
+        {t(clone ? 'maskingVerify.clone.totals' : 'maskingVerify.totals', {
           kept: formatNumber(totals.kept),
           verified: formatNumber(totals.verified),
           gone: formatNumber(totals.gone),
@@ -153,7 +153,7 @@ export const VerificationResult: React.FC<{
       </p>
       {clone && sourceApart > 0 && (
         <p className="text-status-warning" data-testid="masking-verify-source-apart">
-          {t('dataops.verify.clone.sourceApart', {
+          {t('maskingVerify.clone.sourceApart', {
             gone: formatNumber(totals.sourceGone ?? 0),
             changed: formatNumber(totals.changedInSource ?? 0),
           })}
@@ -174,12 +174,12 @@ export const VerificationResult: React.FC<{
           data-testid="masking-verify-people-not-read"
         >
           {people === undefined
-            ? t('dataops.verify.peopleNotReadThrough', {
+            ? t('maskingVerify.peopleNotReadThrough', {
                 object: objectApiName,
                 from: from.join(', '),
                 code,
               })
-            : t('dataops.verify.peopleNotRead', {
+            : t('maskingVerify.peopleNotRead', {
                 count: people,
                 formatted: formatNumber(people),
                 object: objectApiName,
@@ -189,26 +189,26 @@ export const VerificationResult: React.FC<{
         </p>
       ))}
       {peopleNotRead.length > 0 && (
-        <p className="text-text-secondary">{t('dataops.verify.peopleNotReadNext')}</p>
+        <p className="text-text-secondary">{t('maskingVerify.peopleNotReadNext')}</p>
       )}
       {found.ownersKept && (
         <p className="text-text-secondary" data-testid="masking-verify-owners-kept">
-          {t('dataops.verify.ownersKept')}
+          {t('maskingVerify.ownersKept')}
         </p>
       )}
       {reads.stoppedAtBound && (
         <p className="text-status-warning">
-          {t('dataops.verify.stoppedAtBound', { max: formatNumber(reads.maxRequests) })}
+          {t('maskingVerify.stoppedAtBound', { max: formatNumber(reads.maxRequests) })}
         </p>
       )}
       {found.leftUnsaid && (
         <p className="text-status-warning" data-testid="masking-verify-left-unsaid">
-          {t('dataops.verify.leftUnsaid')}
+          {t('maskingVerify.leftUnsaid')}
         </p>
       )}
       {found.slices && (
         <p className="text-text-secondary">
-          {t('dataops.verify.slices', {
+          {t('maskingVerify.slices', {
             read: formatNumber(found.slices.read),
             restored: formatNumber(found.slices.restored),
             notTaken: formatNumber(found.slices.notTaken),
@@ -223,12 +223,12 @@ export const VerificationResult: React.FC<{
           data-testid={`masking-verify-not-reached-${objectApiName}`}
         >
           {records !== undefined
-            ? t('dataops.verify.notReached', {
+            ? t('maskingVerify.notReached', {
                 count: records,
                 formatted: formatNumber(records),
                 object: objectApiName,
               })
-            : t('dataops.verify.notReachedUnknown', { object: objectApiName })}
+            : t('maskingVerify.notReachedUnknown', { object: objectApiName })}
         </p>
       ))}
       {(found.slices?.lateNotCounted ?? []).map((object) => (
@@ -237,12 +237,12 @@ export const VerificationResult: React.FC<{
           className="text-status-warning"
           data-testid={`masking-verify-late-not-counted-${object}`}
         >
-          {t('dataops.verify.lateNotCounted', { object })}
+          {t('maskingVerify.lateNotCounted', { object })}
         </p>
       ))}
       {compared > 0 && totals.valuesLeft === compared && (
         <p className="text-text-secondary">
-          {t(clone ? 'dataops.verify.clone.allLeft' : 'dataops.verify.allLeft')}
+          {t(clone ? 'maskingVerify.clone.allLeft' : 'maskingVerify.allLeft')}
         </p>
       )}
       {(found.history ?? []).map((history) => (
@@ -266,7 +266,7 @@ export const VerificationResult: React.FC<{
                 data-testid={`masking-verify-left-${object.objectApiName}-${field.fieldApiName}`}
               >
                 <p>
-                  {t('dataops.verify.fieldLeft', {
+                  {t('maskingVerify.fieldLeft', {
                     count: field.left,
                     formatted: formatNumber(field.left),
                     object: object.objectApiName,
@@ -291,7 +291,7 @@ export const VerificationResult: React.FC<{
                 className="text-text-secondary"
                 data-testid={`masking-verify-fictional-${object.objectApiName}-${field.fieldApiName}`}
               >
-                {t('dataops.verify.clone.alreadyFictional', {
+                {t('maskingVerify.clone.alreadyFictional', {
                   count: field.alreadyFictional,
                   formatted: formatNumber(field.alreadyFictional ?? 0),
                   object: object.objectApiName,
@@ -305,12 +305,12 @@ export const VerificationResult: React.FC<{
               data-testid={`masking-verify-elsewhere-${object.objectApiName}-${found.fieldApiName}-${found.as}`}
             >
               <p>
-                {t('dataops.verify.elsewhere', {
+                {t('maskingVerify.elsewhere', {
                   count: found.records,
                   formatted: formatNumber(found.records),
                   object: object.objectApiName,
                   field: found.fieldApiName,
-                  as: t(`dataops.verify.as.${found.as}`),
+                  as: t(`maskingVerify.as.${found.as}`),
                 })}
               </p>
               <RecordIds
@@ -328,12 +328,12 @@ export const VerificationResult: React.FC<{
               data-testid={`masking-verify-reachable-${object.objectApiName}-${reaches.fieldApiName}`}
             >
               <p>
-                {t('dataops.verify.clone.reachable', {
+                {t('maskingVerify.clone.reachable', {
                   count: reaches.records,
                   formatted: formatNumber(reaches.records),
                   object: object.objectApiName,
                   field: reaches.fieldApiName,
-                  as: t(`dataops.verify.clone.as.${reaches.as}`),
+                  as: t(`maskingVerify.clone.as.${reaches.as}`),
                 })}
               </p>
               <RecordIds
@@ -375,7 +375,7 @@ export const VerificationResult: React.FC<{
               className="text-status-warning"
               data-testid={`masking-verify-not-kept-${object.objectApiName}`}
             >
-              {t('dataops.verify.leftUnmasked', {
+              {t('maskingVerify.leftUnmasked', {
                 count: object.notKept,
                 formatted: formatNumber(object.notKept),
                 object: object.objectApiName,
@@ -384,7 +384,7 @@ export const VerificationResult: React.FC<{
           )}
           {object.fieldsUnseen && object.fieldsUnseen.length > 0 && (
             <p className="text-status-warning">
-              {t(clone ? 'dataops.verify.clone.unseen' : 'dataops.verify.unseen', {
+              {t(clone ? 'maskingVerify.clone.unseen' : 'maskingVerify.unseen', {
                 object: object.objectApiName,
                 fields: object.fieldsUnseen.join(', '),
               })}
@@ -395,7 +395,7 @@ export const VerificationResult: React.FC<{
               className="text-text-secondary"
               data-testid={`masking-verify-not-written-${object.objectApiName}`}
             >
-              {t('dataops.verify.clone.notWritten', {
+              {t('maskingVerify.clone.notWritten', {
                 object: object.objectApiName,
                 fields: object.fieldsNotWritten.join(', '),
               })}
@@ -406,7 +406,7 @@ export const VerificationResult: React.FC<{
               className="text-status-warning"
               data-testid={`masking-verify-not-anonymized-${object.objectApiName}`}
             >
-              {t('dataops.verify.clone.notAnonymized', {
+              {t('maskingVerify.clone.notAnonymized', {
                 object: object.objectApiName,
                 fields: object.fieldsNotAnonymized.join(', '),
               })}
@@ -417,12 +417,12 @@ export const VerificationResult: React.FC<{
               className="text-status-warning"
               data-testid={`masking-verify-not-recorded-${object.objectApiName}`}
             >
-              {t('dataops.verify.clone.notRecorded', { object: object.objectApiName })}
+              {t('maskingVerify.clone.notRecorded', { object: object.objectApiName })}
             </p>
           ) : (
             object.notReadCode !== undefined && (
               <p className="text-status-warning">
-                {t(NOT_READ_KEYS[object.notReadCode] ?? 'dataops.verify.notRead', {
+                {t(NOT_READ_KEYS[object.notReadCode] ?? 'maskingVerify.notRead', {
                   object: object.objectApiName,
                   code: object.notReadCode,
                 })}
@@ -434,12 +434,12 @@ export const VerificationResult: React.FC<{
       <TiedRecordsFound tied={found.tied} org={orgName} onOpen={onOpen} />
       {holdsToRead('sender') && (
         <p className="text-text-secondary" data-testid="masking-verify-to-read-again-note">
-          {t('dataops.verify.clone.toReadAgainNote')}
+          {t('maskingVerify.clone.toReadAgainNote')}
         </p>
       )}
       {holdsToRead('words') && (
         <p className="text-text-secondary" data-testid="masking-verify-may-be-name-note">
-          {t('dataops.verify.mayBeNameNote')}
+          {t('maskingVerify.mayBeNameNote')}
         </p>
       )}
     </div>
@@ -475,7 +475,7 @@ export const AttestationExport: React.FC<{ verificationId: string }> = ({ verifi
           focusableWhenDisabled
           data-testid="masking-verify-export-md"
         >
-          {t('dataops.verify.exportMarkdown')}
+          {t('maskingVerify.exportMarkdown')}
         </Button>
         <Button
           variant="secondary"
@@ -485,10 +485,10 @@ export const AttestationExport: React.FC<{ verificationId: string }> = ({ verifi
           focusableWhenDisabled
           data-testid="masking-verify-export-json"
         >
-          {t('dataops.verify.exportJson')}
+          {t('maskingVerify.exportJson')}
         </Button>
       </div>
-      <p className="text-xs text-text-secondary">{t('dataops.verify.exportNote')}</p>
+      <p className="text-xs text-text-secondary">{t('maskingVerify.exportNote')}</p>
       {saved && (
         <p
           role="status"
@@ -496,8 +496,8 @@ export const AttestationExport: React.FC<{ verificationId: string }> = ({ verifi
           data-testid="masking-verify-exported"
         >
           {saved.saved.status === 'saved'
-            ? t('dataops.verify.exported', { path: saved.saved.path, sha256: saved.sha256 })
-            : t('dataops.verify.exportCancelled')}
+            ? t('maskingVerify.exported', { path: saved.saved.path, sha256: saved.sha256 })
+            : t('maskingVerify.exportCancelled')}
         </p>
       )}
       {exported.error && !exported.loading && (
@@ -563,10 +563,10 @@ export const MaskingVerify: React.FC<MaskingVerifyProps> = ({ orgId, backupId })
           aria-describedby={hintId}
           data-testid="masking-verify-btn"
         >
-          {verify.loading ? t('dataops.verify.running') : t('dataops.verify.button')}
+          {verify.loading ? t('maskingVerify.running') : t('maskingVerify.button')}
         </Button>
         <span id={hintId} className="text-xs text-text-secondary">
-          {t('dataops.verify.hint')}
+          {t('maskingVerify.hint')}
         </span>
       </div>
       {verify.error && !verify.loading && (
@@ -614,7 +614,7 @@ export const MaskingNotVerifiable: React.FC = () => {
   const { t } = useTranslation();
   return (
     <p className="text-xs text-text-secondary" data-testid="masking-verify-not-kept">
-      {t('dataops.verify.notKept')}
+      {t('maskingVerify.notKept')}
     </p>
   );
 };

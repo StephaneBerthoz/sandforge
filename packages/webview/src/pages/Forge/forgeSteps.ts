@@ -70,6 +70,7 @@ const loadResults = loadOnce(() =>
       'dataops',
       'forgeRun',
       'list',
+      'maskingVerify',
       // The lines of its log, in the words Live Operations has for them.
       'monitor',
       'orgAutomation',

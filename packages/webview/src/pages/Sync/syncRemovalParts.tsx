@@ -29,7 +29,7 @@ const LoadedRunRemoval = lazyPart(() =>
 const LoadedRunVerify = lazyPart(() =>
   withEnglish(
     () => import('./SyncRunVerify'),
-    ['dataops', 'forge', 'forgeRun', 'syncVerify'],
+    ['dataops', 'forge', 'forgeRun', 'maskingVerify', 'syncVerify'],
   )().then((module) => ({
     default: module.SyncRunVerify,
   })),

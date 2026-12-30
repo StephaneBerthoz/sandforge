@@ -14,14 +14,15 @@ import { lazyPart } from '../../utils/loadOnce';
 /*
  * The tabs of the DataOps page its first paint does not draw, each a chunk of
  * its own fetched the first time it is opened: Masking, the tab the page opens
- * on, is fetched once the page has painted, and Backups, Personal data,
- * Cleanup and Emptying once their tab is chosen. Most of their words are the
- * page's own namespace, loaded with the page. The page parsed 900 kB before it
- * painted while it held Personal data, Cleanup and Emptying, its budget to the
- * byte; 1,009 kB while it held Masking, past its budget of 1 MB once the
- * masking in slices came: the tab's 160 kB, zod's 97 of them, for the template
- * schema built beside the constants its editor reads; and 959.6 kB, of the 960
- * it may now, while it held Backups.
+ * on, is fetched once the page has painted, and Backups, Personal data, Cleanup
+ * and Emptying once their tab is chosen. Most of their words are the page's own
+ * namespace, loaded with the page; those of a verification and of the values a
+ * masking could not write come with the tabs that say them. The page parsed 900
+ * kB before it painted while it held Personal data, Cleanup and Emptying, its
+ * budget to the byte; 1,009 kB while it held Masking, past its budget of 1 MB
+ * once the masking in slices came: the tab's 160 kB, zod's 97 of them, for the
+ * template schema built beside the constants its editor reads; and 959.6 kB, of
+ * the 960 it may now, while it held Backups.
  */
 
 // Why records of an object stayed is said in the words every removal has for it.
@@ -56,12 +57,20 @@ const LoadedEmptyPanel = lazyPart(() =>
 );
 
 const LoadedAnonymizePanel = lazyPart(() =>
-  // A masking's line and resource of sandforge.yaml, copied under its run, the
-  // step it is at, in the words Live Operations has for it, and what it says of
-  // the copies of an event it leaves to Salesforce.
   withEnglish(
     () => import('./AnonymizePanel'),
-    ['adminCopy', 'asCode', 'eventCopies', 'monitor'],
+    [
+      // A masking's line and resource of sandforge.yaml, copied under its run.
+      'adminCopy',
+      'asCode',
+      // What it says of the copies of an event it leaves to Salesforce.
+      'eventCopies',
+      // What it says of the values the org did not take, and of its verification.
+      'maskedValues',
+      'maskingVerify',
+      // The step it is at, in the words Live Operations has for it.
+      'monitor',
+    ],
   )().then((module) => ({
     default: module.AnonymizePanel,
   })),
@@ -85,7 +94,7 @@ export const RestoreRefusedReasons: FC<RefusedReasonsProps> = (props) => (
 
 // The verification of a masking, on a tab the page does not open on.
 const LoadedMaskingVerify = lazyPart(() =>
-  withEnglish(() => import('./MaskingVerify'), [])().then((module) => ({
+  withEnglish(() => import('./MaskingVerify'), ['maskingVerify'])().then((module) => ({
     default: module.MaskingVerify,
   })),
 );
