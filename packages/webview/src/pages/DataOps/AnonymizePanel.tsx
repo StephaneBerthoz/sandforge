@@ -1434,7 +1434,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                         {o.objectApiName}:{' '}
                         {o.rows === null
                           ? t('dataops.coverage.notCounted')
-                          : t('common.recordCountFormatted', {
+                          : t(o.upTo ? 'dataops.coverage.upTo' : 'common.recordCountFormatted', {
                               count: o.rows,
                               formatted: formatNumber(o.rows),
                             })}

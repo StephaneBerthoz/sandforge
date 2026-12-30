@@ -454,8 +454,15 @@ export interface AnonymizeCoverageObject {
    */
   otherFields?: true;
   /**
+   * Set when the latest backup, of every row, stopped before the object's end
+   * and the run is held to a filter: which of the rows it masks are among
+   * those the backup holds is not known.
+   */
+  rowsCut?: true;
+  /**
    * The backup, or the set of slices, that holds more of the rows the run
-   * masks than the latest one does: of those, the one that holds the most.
+   * masks than the latest is known to: of those, the one that holds the most.
+   * Of a latest that may hold none of them, fewer than its `backedUp` is more.
    * Absent when the latest holds them all, or no other holds more.
    */
   elsewhere?: { timestamp: string; backedUp: number };

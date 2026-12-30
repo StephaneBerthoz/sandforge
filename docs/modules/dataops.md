@@ -549,11 +549,16 @@ mask:
   values it compares with: `8, under a condition (Company LIKE '…')`. Where
   another backup, or a backup in slices, brings back more of an object
   than the latest, it names that one and its date, but for the snapshot of a masking by
-  another template, which keeps the fields that one masks. Apply's confirmation,
-  with **Keep the values first** unticked, names per object the records no
-  backup on this machine holds, and says of which objects the backup holds
-  other rows, those of another condition than the masking's, or other fields,
-  those another template masks. An object holding more records than one backup
+  another template, which keeps the fields that one masks. What the latest
+  holds may not be what the masking writes over: rows of another condition than
+  the masking's, rows read before a backup stopped short of the end of an
+  object the masking takes some rows of, or the fields another template masks.
+  The check says of which objects, counts none of those rows as held, and names
+  the backup that does hold rows and fields to mask for certain, even fewer.
+  Apply's confirmation, with **Keep the values first** unticked, names per
+  object the records no backup on this machine holds for certain:
+  `Lead: 12 records`, or `Lead: up to 20 records` where the latest may hold
+  some of them. An object holding more records than one backup
   does is planned there in slices, which keep a backup of every record a run
   masks (see
   [Masking in slices](#masking-in-slices))

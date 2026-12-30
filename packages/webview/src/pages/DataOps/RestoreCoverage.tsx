@@ -14,33 +14,55 @@ type CoverageObject = AnonymizeCoverage['objects'][number];
  */
 export type CoverageKeeps = 'first' | 'set' | 'nothing';
 
-/** The rows of an object one backup holds: the latest, or the one that holds more. */
-const heldOf = (o: CoverageObject): number => Math.max(o.backedUp, o.elsewhere?.backedUp ?? 0);
+/**
+ * Whether the rows the latest backup holds of an object may not be what the
+ * run writes over: under another filter than the run's, of the fields another
+ * template masks, or cut before the object's end where the run takes some rows.
+ */
+const mayHoldOthers = (o: CoverageObject): boolean =>
+  o.backedUp > 0 &&
+  (o.underFilter?.otherRows === true || o.otherFields === true || o.rowsCut === true);
+
+/**
+ * The rows of an object the run masks that one backup holds for certain: the
+ * latest, or the one that holds more of them. Counted as held, the eight rows
+ * a backup keeps under another condition had the page say twelve of twenty
+ * were lost, and none of eight, where all of them may be.
+ */
+const heldOf = (o: CoverageObject): number =>
+  Math.max(mayHoldOthers(o) ? 0 : o.backedUp, o.elsewhere?.backedUp ?? 0);
+
+/** Rows of an object nothing brings back once masked; at most as many with `upTo`. */
+interface Unrestorable {
+  objectApiName: string;
+  rows: number | null;
+  upTo?: true;
+}
 
 /**
  * Per object, the rows no backup of this machine holds, which nothing brings
  * back once a run has masked them without keeping them: those past what the
- * fullest one holds, all of them without a backup; `null` where the org did
- * not count them and nothing says they are held.
+ * fullest one holds, all of them without a backup; `upTo` where the latest may
+ * hold some of them; `null` where the org did not count them and nothing says
+ * they are held.
  */
-export function unrestorable(
-  coverage: AnonymizeCoverage,
-): Array<{ objectApiName: string; rows: number | null }> {
-  return coverage.objects.flatMap((o): Array<{ objectApiName: string; rows: number | null }> => {
+export function unrestorable(coverage: AnonymizeCoverage): Unrestorable[] {
+  return coverage.objects.flatMap((o): Unrestorable[] => {
+    const { objectApiName } = o;
     if (o.count === null) {
-      return o.truncated || o.filtered || heldOf(o) === 0
-        ? [{ objectApiName: o.objectApiName, rows: null }]
-        : [];
+      return o.truncated || o.filtered || heldOf(o) === 0 ? [{ objectApiName, rows: null }] : [];
     }
     const rows = o.count - heldOf(o);
-    return rows > 0 ? [{ objectApiName: o.objectApiName, rows }] : [];
+    if (rows <= 0) return [];
+    return [{ objectApiName, rows, ...(mayHoldOthers(o) ? { upTo: true as const } : {}) }];
   });
 }
 
 /**
  * What the latest backup holds without saying whether it is what the run
  * writes over, unless another backup holds the object whole: its rows under
- * another filter than the run's, or the fields another template masks alone.
+ * another filter than the run's, those read before it stopped short of the
+ * run's, or the fields another template masks alone.
  */
 export const HeldInPart: React.FC<{ coverage: AnonymizeCoverage; testId: string }> = ({
   coverage,
@@ -54,8 +76,14 @@ export const HeldInPart: React.FC<{ coverage: AnonymizeCoverage; testId: string 
       .join(', ');
   const otherRows = of((o) => o.underFilter?.otherRows);
   const otherFields = of((o) => o.otherFields);
+  const rowsCut = of((o) => o.rowsCut);
   return (
     <>
+      {rowsCut !== '' && (
+        <span className="text-xs text-text-primary" data-testid={`${testId}-rows-cut`}>
+          {t('dataops.coverage.rowsCut', { objects: rowsCut })}
+        </span>
+      )}
       {otherRows !== '' && (
         <span className="text-xs text-text-primary" data-testid={`${testId}-other-rows`}>
           {t('dataops.coverage.otherRows', { objects: otherRows })}
@@ -86,7 +114,11 @@ export const RestoreCoverage: React.FC<{ coverage: AnonymizeCoverage; keeps: Cov
   const dated = (timestamp: string): string =>
     formatStoredDate(timestamp, (d) => d.toLocaleString(uiLocale())) ?? t('common.dateUnknown');
   const short = coverage.objects
-    .filter((o) => (o.truncated && !o.elsewhere) || (o.count !== null && o.count > heldOf(o)))
+    .filter((o) =>
+      o.count === null
+        ? !o.elsewhere && (o.truncated || mayHoldOthers(o))
+        : (o.truncated && !o.elsewhere) || o.count > heldOf(o),
+    )
     .map((o) => o.objectApiName);
   /** The rows of the latest backup as its cell says them. */
   const inBackup = (o: CoverageObject): string => {
@@ -101,12 +133,17 @@ export const RestoreCoverage: React.FC<{ coverage: AnonymizeCoverage; keeps: Cov
       ? t('dataops.coverage.underFilter', { rows, condition: o.underFilter.condition })
       : rows;
   };
-  // The backups that hold more of an object than the latest, by their date.
-  const elsewhere = new Map<string, string[]>();
-  for (const { objectApiName, elsewhere: other } of coverage.objects) {
+  // The backups that hold more of an object than the latest, by their date;
+  // apart, those that hold for certain no more than the table gives a latest
+  // that may hold other rows.
+  const elsewhere = new Map<string, { more: string[]; forCertain: string[] }>();
+  for (const { objectApiName, backedUp, elsewhere: other } of coverage.objects) {
     if (!other) continue;
-    const said = `${objectApiName} (${formatNumber(other.backedUp)})`;
-    elsewhere.set(other.timestamp, [...(elsewhere.get(other.timestamp) ?? []), said]);
+    const said = elsewhere.get(other.timestamp) ?? { more: [], forCertain: [] };
+    said[other.backedUp > backedUp ? 'more' : 'forCertain'].push(
+      `${objectApiName} (${formatNumber(other.backedUp)})`,
+    );
+    elsewhere.set(other.timestamp, said);
   }
   const someOf = (figure: 'archived' | 'copies'): string[] =>
     coverage.objects.flatMap(({ objectApiName, [figure]: some }) => {
@@ -213,16 +250,21 @@ export const RestoreCoverage: React.FC<{ coverage: AnonymizeCoverage; keeps: Cov
           {coverage.objects.some((o) => o.copiesUnderFilter) && ` ${t('eventCopies.underFilter')}`}
         </span>
       )}
-      {[...elsewhere].map(([timestamp, objects]) => (
+      {[...elsewhere].map(([timestamp, { more, forCertain }]) => (
         <span
           key={timestamp}
           className="text-xs text-text-primary"
           data-testid="restore-coverage-elsewhere"
         >
-          {t('dataops.coverage.elsewhere', {
-            date: dated(timestamp),
-            objects: objects.join(', '),
-          })}
+          {[
+            { key: 'dataops.coverage.elsewhere', objects: more },
+            { key: 'dataops.coverage.elsewhereForCertain', objects: forCertain },
+          ]
+            .filter(({ objects }) => objects.length > 0)
+            .map(({ key, objects }) =>
+              t(key, { date: dated(timestamp), objects: objects.join(', ') }),
+            )
+            .join(' ')}
         </span>
       ))}
       <HeldInPart coverage={coverage} testId="restore-coverage" />

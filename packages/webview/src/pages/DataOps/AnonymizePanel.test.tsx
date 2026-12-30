@@ -1033,27 +1033,39 @@ describe('AnonymizePanel', () => {
       ).toEqual(['Contact: 28,000 records', 'Lead: Not counted']);
     });
 
-    it('says in the confirmation of a run that keeps nothing which rows the backup may not hold', () => {
-      const underFilter = { condition: "Company LIKE '…'", otherRows: true as const };
-      const lead = { objectApiName: 'Lead', count: 8, backedUp: 8, truncated: false };
-      render(
-        <AnonymizePanel
-          orgName="dev1"
-          templates={templates}
-          selectedTemplateId="tpl-1"
-          coverage={{ ...coverage, objects: [{ ...lead, filtered: true, underFilter }] }}
-        />,
-      );
+    it.each([
+      [8, 'Lead: up to 8 records'],
+      [20, 'Lead: up to 20 records'],
+      [1, 'Lead: up to 1 record'],
+      [null, 'Lead: Not counted'],
+    ])(
+      'names in the confirmation of a run that keeps nothing the %s rows the backup may not hold, and why',
+      (count, said) => {
+        const underFilter = { condition: "Company LIKE '…'", otherRows: true as const };
+        const lead = { objectApiName: 'Lead', count, backedUp: 8, truncated: false };
+        render(
+          <AnonymizePanel
+            orgName="dev1"
+            templates={templates}
+            selectedTemplateId="tpl-1"
+            coverage={{ ...coverage, objects: [{ ...lead, filtered: true, underFilter }] }}
+          />,
+        );
 
-      fireEvent.click(screen.getByTestId('apply-btn'));
-      expect(screen.queryByTestId('confirm-other-rows')).toBeNull();
-      fireEvent.click(screen.getByTestId('confirm-keep-values-toggle'));
-      expect(screen.getByTestId('confirm-other-rows').textContent).toBe(
-        'The backup holds Lead under another condition than this masking: how many of the rows ' +
-          'to mask it holds is not known.',
-      );
-      expect(screen.queryByTestId('confirm-unrestorable')).toBeNull();
-    });
+        fireEvent.click(screen.getByTestId('apply-btn'));
+        expect(screen.queryByTestId('confirm-other-rows')).toBeNull();
+        fireEvent.click(screen.getByTestId('confirm-keep-values-toggle'));
+        expect(screen.getByTestId('confirm-other-rows').textContent).toBe(
+          'The backup holds Lead under another condition than this masking: how many of the rows ' +
+            'to mask it holds is not known.',
+        );
+        expect(
+          within(screen.getByTestId('confirm-unrestorable'))
+            .getAllByRole('listitem')
+            .map((item) => item.textContent),
+        ).toEqual([said]);
+      },
+    );
 
     it('says nothing more in the confirmation when the backup holds every record', () => {
       render(

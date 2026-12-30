@@ -48,6 +48,7 @@ export type HeldOfObject = Pick<
   | 'filtered'
   | 'underFilter'
   | 'otherFields'
+  | 'rowsCut'
   | 'elsewhere'
 >;
 
@@ -102,10 +103,13 @@ export function heldByBackups(
   sets: readonly KeptBackup[],
   { objectApiName, where, rows, templateId }: ObjectToMask,
 ): HeldOfObject {
-  // Rows under a filter are among those of the whole object; under another
-  // filter than the run's, which of the run's rows they are is not known.
+  // Rows under a filter are among those of the whole object, unless the read
+  // of it stopped before its end; under another filter than the run's, which
+  // of the run's rows they are is not known.
   const told = (held: BackupObjectHeld): boolean =>
-    where === undefined || held.where === undefined || held.where === where;
+    where === undefined ||
+    held.where === where ||
+    (held.where === undefined && held.truncated !== true);
 
   // What another template masked says nothing of the fields this one does.
   const ofItsFields = ({ maskedWith }: KeptBackup): boolean =>
@@ -140,6 +144,7 @@ export function heldByBackups(
         }
       : {}),
     ...(held && !ofItsFields(latest) ? { otherFields: true as const } : {}),
+    ...(held && held.where === undefined && !told(held) ? { rowsCut: true as const } : {}),
     ...(best ? { elsewhere: { timestamp: best.timestamp, backedUp: best.held.recordCount } } : {}),
   };
 }

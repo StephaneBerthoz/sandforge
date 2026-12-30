@@ -55,6 +55,28 @@ describe('heldByBackups', () => {
     });
   });
 
+  it('says that a backup of every row, cut before the end, may lack those of a run held to a filter', () => {
+    const cut = lead(500, { truncated: true, stoppedAt: 'cap' });
+    const latest = backup('2026-12-03', cut);
+    const before = backup('2026-12-02', lead(5, { where: BY_COMPANY }));
+
+    expect(heldByBackups([latest, before], [], asked('Lead', BY_COMPANY, 20))).toEqual({
+      backedUp: 500,
+      truncated: true,
+      stoppedAt: 'cap',
+      rowsCut: true,
+      elsewhere: { timestamp: '2026-12-02', backedUp: 5 },
+    });
+    // Nor does one of the kind bring back for sure what the latest lacks.
+    expect(heldByBackups([before, latest], [], asked('Lead', BY_COMPANY, 20))).not.toHaveProperty(
+      'elsewhere',
+    );
+    // A run of every row masks the 500 among them.
+    expect(heldByBackups([latest], [], asked('Lead', undefined, 900))).not.toHaveProperty(
+      'rowsCut',
+    );
+  });
+
   it('keeps why the backup stopped, and the fields a restore leaves, of one under a filter too', () => {
     const latest = backup(
       '2026-12-02',
