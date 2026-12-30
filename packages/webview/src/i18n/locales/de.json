@@ -1456,7 +1456,7 @@
         "multiCurrency": "Die Währung eines Datensatzes wird in der Ziel-Org nicht geschrieben: seine Beträge gehen in deren einzige Währung. Setup › Unternehmensinformationen schaltet mehrere Währungen ein, dauerhaft.",
         "stateCountryTarget": "Die Ziel-Org nimmt nur die Bundesländer und Länder ihrer Listen an: ein Name, den sie nicht enthalten, wird abgelehnt. Setup › Auswahllisten für Bundesstaat und Land/Region (State and Country/Territory Picklists) listet sie.",
         "stateCountrySource": "Die Ziel-Org führt Bundesländer und Länder als Text: ihre Codes werden nicht geschrieben. Setup › Auswahllisten für Bundesstaat und Land/Region (State and Country/Territory Picklists) schaltet sie ein.",
-        "recordTypeAbsent": "„Unterschiede“ findet ihn mit angehaktem Record Type; „Aus Diff bereitstellen“ stellt ihn bereit, zuerst validiert.",
+        "recordTypeAbsent": "„Unterschiede“ findet ihn mit angehaktem RecordType; „Aus Diff bereitstellen“ stellt ihn bereit, zuerst validiert.",
         "recordTypeInactive": "Setup › Objekt-Manager › {{object}} › Datensatztypen aktiviert ihn.",
         "customSetting": "Setup › Benutzerdefinierte Einstellungen › Verwalten füllt sie in der Ziel-Org."
       },

@@ -3,6 +3,11 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { CompareDataComparison } from '@sandforge/shared';
 import { COMPARE_DATA_TIMEOUT_MS } from '@sandforge/shared';
 import '../../i18n';
+import de from '../../i18n/locales/de.json';
+import es from '../../i18n/locales/es.json';
+import fr from '../../i18n/locales/fr.json';
+import ja from '../../i18n/locales/ja.json';
+import ptBR from '../../i18n/locales/pt-BR.json';
 import { useAppStore } from '../../stores/useAppStore';
 import { ALL_COMPONENT_TYPES } from './CategorySelector';
 import { DataComparison, readDataComparison } from './DataComparison';
@@ -155,6 +160,16 @@ describe('DataComparison', () => {
     fireEvent.click(screen.getByTestId('data-compare-run'));
     const hint = screen.getByTestId('data-record-type-Account.Partner').textContent;
     expect(ALL_COMPONENT_TYPES).toContain(/with (.+?) ticked/.exec(hint)?.[1]);
+  });
+
+  it('names that box as it stands in every language, where its label is not translated', () => {
+    const hints = { de, es, fr, ja, 'pt-BR': ptBR };
+    for (const [language, texts] of Object.entries(hints)) {
+      const quoted = ALL_COMPONENT_TYPES.filter((type) =>
+        texts.compare.data.hint.recordTypeAbsent.includes(type),
+      );
+      expect({ language, quoted }).toEqual({ language, quoted: ['RecordType'] });
+    }
   });
 
   it('says the target holds what the source holds when nothing is missing', () => {

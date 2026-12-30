@@ -1456,7 +1456,7 @@
         "multiCurrency": "La devise d'un enregistrement ne s'écrit pas dans l'org cible : ses montants y vont dans son unique devise. Configuration › Informations sur la société active les devises multiples, définitivement.",
         "stateCountryTarget": "L'org cible ne prend que les États et pays de ses listes : un nom qu'elles n'ont pas est refusé. Configuration › Listes de sélection d’États et de pays/territoires les liste.",
         "stateCountrySource": "L'org cible garde les États et pays en texte : leurs codes ne s'écrivent pas. Configuration › Listes de sélection d’États et de pays/territoires les active.",
-        "recordTypeAbsent": "« Différences », avec Record Type coché, le trouve ; « Déployer depuis le diff » le déploie, une fois validé.",
+        "recordTypeAbsent": "« Différences », avec RecordType coché, le trouve ; « Déployer depuis le diff » le déploie, une fois validé.",
         "recordTypeInactive": "Configuration › Gestionnaire d'objet › {{object}} › Types d'enregistrement l'active.",
         "customSetting": "Configuration › Paramètres personnalisés › Gérer le remplit dans l'org cible."
       },
