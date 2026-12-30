@@ -179,4 +179,27 @@ describe('refusalText', () => {
       'INVALID_SESSION_ID: Session expired',
     );
   });
+
+  it('says why Autopilot planned nothing, and what of an org or of a checkpoint was not read', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      refusalText(
+        i18n.t,
+        'Nothing was planned: part of the selection cannot be copied as asked. The user the ' +
+          'target is written as may not create Quote, Case: give that user Create on it. Or ' +
+          'leave the object out of the selection, then start again.',
+      ),
+    ).toBe(
+      "Rien n'a été planifié : une partie de la sélection ne peut pas être copiée telle quelle. " +
+        "L'utilisateur avec lequel la cible est écrite ne peut pas créer Quote, Case : " +
+        'donnez-lui la création sur cet objet. Ou laissez cet objet hors de la sélection, puis ' +
+        'recommencez.',
+    );
+    expect(
+      refusalText(i18n.t, 'The recycle bin of Account could not be read whole: QUERY_TIMEOUT'),
+    ).toBe("La corbeille n'a pas pu être lue en entier pour Account : QUERY_TIMEOUT");
+    expect(
+      refusalText(i18n.t, 'The checkpoint’s snapshot of Account is not on this machine.'),
+    ).toBe("Ce que ce point de contrôle garde de Account n'est plus sur cette machine.");
+  });
 });

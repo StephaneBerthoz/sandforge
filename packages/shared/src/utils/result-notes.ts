@@ -478,6 +478,25 @@ const CONTROL_SENTENCES: readonly Wording[] = [
   wording('runNotes.control.format', 'format not conserved for {{apiName}}'),
   wording('runNotes.control.idLeft', 'checksum-valid Salesforce ID survived the sweep'),
   wording('runNotes.control.idInText', 'a record id is left within the redacted text'),
+  wording(
+    'runNotes.control.nameInText',
+    'transversal leak: the name of someone the dataset holds or points at left in the redacted text "{{field}}"',
+  ),
+  wording(
+    'runNotes.control.halfNameInText',
+    'transversal leak: a first or a last name, of a full name its source says, left in the redacted text "{{field}}"',
+  ),
+  wording(
+    'runNotes.control.companyInText',
+    'transversal leak: the name of a company its record is tied to left in the redacted text "{{field}}"',
+  ),
+  wording('runNotes.control.contactPointKept', 'an address or a phone number kept without a rule'),
+  wording(
+    'runNotes.control.unlistedKept',
+    'a value its picklist does not list, kept without a rule',
+  ),
+  // The kinds found, each named: an IBAN, a card number, a social security number, a phone number.
+  wording('runNotes.control.numberInText', '{{_}} left in the redacted text'),
 ];
 
 /** Why no record was kept for a combination of a Frozen selection. */

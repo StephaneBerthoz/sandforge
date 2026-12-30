@@ -11,6 +11,7 @@
  */
 import { CONNECTION_LISTS, CONNECTION_SENTENCES } from './connection-notes.js';
 import { NOT_A_KEY, RUN_FAILED } from './run-failures.js';
+import { NOT_PLANNED, NOT_READ } from './unread-refusals.js';
 import {
   wording,
   wordsIn,
@@ -894,6 +895,9 @@ export const REFUSAL_WORDINGS: readonly Wording[] = [
   ...SELECTION,
   ...RUNS,
   ...RUN_FAILED,
+  ...NOT_PLANNED,
+  // Last: one of them holds whatever a checkpoint says of its files.
+  ...NOT_READ,
 ];
 
 /**

@@ -505,5 +505,7 @@
   "What an earlier Autopilot run created could not be read, in {0} ({1}): whether one already copied these records is not known. If one did, this run inserts them again, and each is then there twice.": "Was ein früherer Autopilot-Lauf erstellt hat, konnte in {0} nicht gelesen werden ({1}): Ob einer diese Datensätze bereits kopiert hat, ist nicht bekannt. Wenn ja, fügt dieser Lauf sie erneut ein, und jeder ist dann doppelt vorhanden.",
   "To leave no second copy, cancel, then remove that run from Results or the history, which deletes the records it created.": "Um keine zweite Kopie zu hinterlassen, brechen Sie ab und entfernen Sie diesen Lauf unter Ergebnisse oder im Verlauf: Das löscht die Datensätze, die er erstellt hat.",
   "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}": "Um keine zweite Kopie zu hinterlassen, brechen Sie ab und löschen Sie die Datensätze dieses Laufs in einem Terminal: {0}",
-  "To leave no second copy, cancel, then delete those records in {0} itself.": "Um keine zweite Kopie zu hinterlassen, brechen Sie ab und löschen Sie diese Datensätze in {0} selbst."
+  "To leave no second copy, cancel, then delete those records in {0} itself.": "Um keine zweite Kopie zu hinterlassen, brechen Sie ab und löschen Sie diese Datensätze in {0} selbst.",
+  "it does not read as the file of a run": "sie lässt sich nicht als Datei eines Laufs lesen",
+  "files: {0}, {1} the first: {2}": "Dateien: {0}, zuerst {1}: {2}"
 }

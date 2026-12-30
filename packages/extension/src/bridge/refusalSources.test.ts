@@ -29,16 +29,43 @@ const SOURCES: readonly string[] = [
   'bridge/handlers/SyncOpsHandler.ts',
   'bridge/handlers/SyncScheduleHandler.ts',
   'composition/autopilotComposition.ts',
+  'core/common/soqlQueryHelper.ts',
+  'core/common/wideRead.ts',
+  'core/connection/OrgRegistry.ts',
+  'core/connection/whoAnswered.ts',
+  'core/engine/BulkApiExecutor.ts',
+  'core/engine/ingestJobRead.ts',
+  'core/engine/jsforceBulk.ts',
+  'core/precheck/orgKindLive.ts',
+  'core/removal/tableIds.ts',
+  'core/storage/fileLock.ts',
   'modules/agentforce/agentTestCases.ts',
   'modules/autopilot/AutopilotExecutor.ts',
   'modules/autopilot/SchemaScanner.ts',
+  'modules/checkpoint/checkpointFiles.ts',
+  'modules/checkpoint/checkpointGuard.ts',
+  'modules/checkpoint/fileLinksDiff.ts',
+  'modules/checkpoint/orgStreams.ts',
+  'modules/checkpoint/previewCheckpoint.ts',
+  'modules/checkpoint/relationsOutside.ts',
+  'modules/checkpoint/rewindDiff.ts',
+  'modules/checkpoint/rewindOrg.ts',
+  'modules/checkpoint/rewindPlan.ts',
+  'modules/checkpoint/snapshotIndex.ts',
+  'modules/checkpoint/takeCheckpoint.ts',
   'modules/compare/DataCompare.ts',
   'modules/compare/MetadataDeployer.ts',
+  'modules/dataops/maskedTexts.ts',
   'modules/forge/ForgeOrchestrator.ts',
   'modules/forge/GraphDiscoveryService.ts',
+  'modules/forge/ScopedSoqlBuilder.ts',
   'modules/forge/WholeOrgDiscovery.ts',
+  'modules/forge/duplicateRecordSets.ts',
+  'modules/forge/fileTransfer.ts',
+  'modules/forge/movedDates.ts',
   'modules/forge/rehearsal/compositeCalls.ts',
   'modules/forge/rehearsal/rehearse.ts',
+  'modules/forge/stages/FileCopier.ts',
   'modules/forge/stages/ScopeResolver.ts',
   'modules/frozendataset/CountingContract.ts',
   'modules/frozendataset/CoverageMatrixSelector.ts',
@@ -69,6 +96,7 @@ const BY_ITS_ISSUES = 'each of its issues goes with it, and is said as a schema�
 const NEVER_MET = 'the extension broke a rule of its own: no reader can do anything about it';
 const BY_PAGE_ONLY = 'the page builds the request, and never this one';
 const CAUGHT = 'caught where it is thrown: another sentence says what came of it';
+const OF_A_ROW = 'why a row was left, said beside the row (`rowNoteWords`)';
 const IN_PARTS = 'read whole below, or each of its forms has its wording';
 /** The errors a page is not to word, each with why. */
 const NOT_WORDED: Readonly<Record<string, string>> = {
@@ -124,8 +152,29 @@ const NOT_WORDED: Readonly<Record<string, string>> = {
   '□ row □ names a record the run creates that its call does not hold': NEVER_MET,
   'Invalid token name □': NEVER_MET,
   'Unresolved placeholder(s) after render: □': NEVER_MET,
+  'A chunk of the snapshot reads □ records at most; □ were asked.': NEVER_MET,
+  'A rewind acts on the preview it names: the one given is another.': NEVER_MET,
+  "A rewind's plan is written to a folder of its own: □ is not empty.": NEVER_MET,
+  'A sample of the whole org keeps its plan on disk, in the extension’s storage, which this window has none of. Nothing was read or written.':
+    NEVER_MET,
+  'Bulk API job □: this connection reads no failed or unprocessed rows': NEVER_MET,
+  'Its clock is not read here.': NEVER_MET,
+  'Not a Salesforce API name': NEVER_MET,
+  'Not a date: □': NEVER_MET,
+  'Not a number of records: □': NEVER_MET,
+  'Not a record id: □': NEVER_MET,
+  'The recycle bin is not read here.': NEVER_MET,
+  'the org named the user □': NEVER_MET,
+  '□ pre-checks for □ objects': NEVER_MET,
   'Another load was recorded since this one was shown: check what a reload replaces now.':
     BY_ITS_CODE,
+  'A clone of the whole org is not rehearsed: a rehearsal holds every row it prepares. Simulate it, which stops at its gate, and its confirmation lists what it writes. Nothing was read or sent.':
+    BY_ITS_CODE,
+  'The checkpoint was stopped before it was taken: nothing of it was kept.': BY_ITS_CODE,
+  'The rewind was stopped before it wrote anything to the org.': BY_ITS_CODE,
+  'This run anonymizes its records, and a file cannot be anonymized: its content and its name would be copied as the source holds them. Accept that the files are copied as they are -- the box under the files option of the Sync page, files.acceptedAsIs in the configuration, or --files-as-is beside --files on the command line --, or turn the files off. Nothing was read or written.':
+    BY_ITS_CODE,
+  'It was changed after it was read, and the run stopped before it was masked again.': OF_A_ROW,
   'No frozen dataset configuration saved — save the project configuration first (frozen:config:save: coverage axes, root object, budget, load rules).':
     BY_ITS_CODE,
   'No load into this org is recorded — run a load (frozen:load) into it before verifying.':
@@ -186,14 +235,21 @@ const NOT_WORDED: Readonly<Record<string, string>> = {
   'No frozen dataset at □: it holds no □.': IN_PARTS,
   'Placeholder insert failed for required lookup □ on □: □. □': IN_PARTS,
   '□ sync cancelled (confirmation declined).': IN_PARTS,
+  'READ_CUT_SHORT: □ reached its bound of □ rows with more left in the org, and stopped rather than go on with part of them. Filter what it reads, or split it into smaller reads.':
+    IN_PARTS,
+  'The snapshot was read from □, not from □: it is not kept.': IN_PARTS,
+  '□ was not changed: other commands kept writing it for □ s□. Run the command again once they end; if none runs, delete □ first.':
+    IN_PARTS,
 };
 
-/** What a node says when it throws or sends an error, or nothing. */
+/** What a node says when it throws or sends an error, or nothing: after its code, where it has one. */
 function thrownBy(node: ts.Node): ts.Expression | undefined {
   const thrown =
     (ts.isNewExpression(node) && /Error$/.test(node.expression.getText())) ||
     (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.SuperKeyword);
-  return thrown ? node.arguments?.[0] : undefined;
+  if (!thrown) return undefined;
+  const coded = ts.isNewExpression(node) && node.expression.getText() === 'CheckpointStoreError';
+  return node.arguments?.[coded ? 1 : 0];
 }
 
 /** What a node of {@link MUTES} says when the mute is refused, or nothing. */
@@ -208,6 +264,10 @@ function muteRefusedBy(node: ts.Node): ts.Expression | undefined {
     ? node.arguments[0]
     : undefined;
 }
+
+/** Whether a constant is a sentence: a literal, or several put end to end. */
+const isSentence = (node: ts.Expression): boolean =>
+  ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || ts.isBinaryExpression(node);
 
 /** What `file` says it refuses, each hole as □: by default, what it throws. */
 function errorsOf(file: string, saidBy = thrownBy): string[] {
@@ -234,7 +294,7 @@ function errorsOf(file: string, saidBy = thrownBy): string[] {
       return read(node.left) + read(node.right);
     }
     const constant = ts.isIdentifier(node) ? constants.get(node.text) : undefined;
-    return constant && ts.isStringLiteralLike(constant) ? constant.text : '□';
+    return constant && isSentence(constant) ? read(constant) : '□';
   };
   const found = new Set<string>();
   const visit = (node: ts.Node): void => {
@@ -291,6 +351,12 @@ describe('what a module refuses', () => {
     'Placeholder insert failed for required lookup Contact.AccountId on Account: UNABLE_TO_LOCK_ROW. Load again once what holds the record lets go of it.',
     'Pipeline sync cancelled (confirmation declined).',
     'Scheduled sync cancelled (confirmation declined).',
+    'READ_CUT_SHORT: The read of Account reached its bound of 2000 rows with more left in the org, and stopped rather than go on with part of them. Filter what it reads, or split it into smaller reads.',
+    'READ_CUT_SHORT: The read reached its bound of 2000 rows with more left in the org, and stopped rather than go on with part of them. Filter what it reads, or split it into smaller reads.',
+    '/home/me/config.json was not changed: other commands kept writing it for 10 s, process 4242 of my-machine the last. Run the command again once they end; if none runs, delete /home/me/config.json.lock first.',
+    '/home/me/config.json was not changed: other commands kept writing it for 10 s. Run the command again once they end; if none runs, delete /home/me/config.json.lock first.',
+    'The snapshot was read from an org that did not say which it is, not from Atlas: it is not kept.',
+    'The snapshot was read from another org (00D000000000001AAA), not from Atlas: it is not kept.',
   ])('is worded in each of its forms: %s', (said) => {
     expect(refusalWords(said)).toHaveLength(1);
   });

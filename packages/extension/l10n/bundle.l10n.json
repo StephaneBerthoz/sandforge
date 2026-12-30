@@ -505,5 +505,7 @@
   "What an earlier Autopilot run created could not be read, in {0} ({1}): whether one already copied these records is not known. If one did, this run inserts them again, and each is then there twice.": "What an earlier Autopilot run created could not be read, in {0} ({1}): whether one already copied these records is not known. If one did, this run inserts them again, and each is then there twice.",
   "To leave no second copy, cancel, then remove that run from Results or the history, which deletes the records it created.": "To leave no second copy, cancel, then remove that run from Results or the history, which deletes the records it created.",
   "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}": "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}",
-  "To leave no second copy, cancel, then delete those records in {0} itself.": "To leave no second copy, cancel, then delete those records in {0} itself."
+  "To leave no second copy, cancel, then delete those records in {0} itself.": "To leave no second copy, cancel, then delete those records in {0} itself.",
+  "it does not read as the file of a run": "it does not read as the file of a run",
+  "files: {0}, {1} the first: {2}": "files: {0}, {1} the first: {2}"
 }

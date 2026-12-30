@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 
+const inFrench = vi.hoisted(() => ({ words: {} as Record<string, string> }));
 vi.mock('vscode', () => ({
   l10n: {
     t: (text: string, ...args: unknown[]) =>
-      text.replace(/\{(\d+)\}/g, (_match, n: string) => String(args[Number(n)])),
+      (inFrench.words[text] ?? text).replace(/\{(\d+)\}/g, (_match, n: string) =>
+        String(args[Number(n)]),
+      ),
   },
 }));
 
+import french from '../../l10n/bundle.l10n.fr.json';
 import { earlierCopiesQuestionLines } from './earlierCopiesLines';
 
 const saidAt = (at: Date): string => at.toISOString().slice(0, 10);
@@ -73,5 +77,27 @@ describe('earlierCopiesQuestionLines', () => {
 
     expect(earlierCopiesQuestionLines(of, saidAt)).toEqual([said]);
     expect(earlierCopiesQuestionLines({ ...of, earlierCopies }, saidAt).at(-1)).toBe(said);
+  });
+
+  it('says why it could not be read in the language of VS Code, where the words are SandForge’s', () => {
+    inFrench.words = french;
+    const asked = (reason: string): string =>
+      earlierCopiesQuestionLines(
+        { org: 'DEV', module: 'autopilot', earlierRunsUnread: { path: '/runs', reason } },
+        saidAt,
+      )[0];
+    try {
+      expect(asked('it does not read as the file of a run')).toContain(
+        "dans /runs (il ne se lit pas comme le fichier d'une exécution) :",
+      );
+      expect(asked('2 files, r.ndjson the first: it does not read as the file of a run')).toContain(
+        "(fichiers : 2, r.ndjson le premier : il ne se lit pas comme le fichier d'une exécution) :",
+      );
+      expect(asked('3 files, r.ndjson the first: EACCES: permission denied')).toContain(
+        '(fichiers : 3, r.ndjson le premier : EACCES: permission denied) :',
+      );
+    } finally {
+      inFrench.words = {};
+    }
   });
 });

@@ -9,6 +9,21 @@
 import * as vscode from 'vscode';
 import type { WriteConfirmation } from '../core/precheck/ProductionGuard';
 
+/** Several files a run could not read, told as one: how many, the first, and why it could not. */
+const SEVERAL = /^(\d+) files, (.+?) the first: (.+)$/s;
+
+/** Why what an earlier run created was not read: SandForge's own words in the language of VS Code, the system's as they came. */
+function whyUnread(reason: string): string {
+  const several = SEVERAL.exec(reason);
+  if (several) {
+    const [, count, first, why] = several;
+    return vscode.l10n.t('files: {0}, {1} the first: {2}', count, first, whyUnread(why));
+  }
+  return reason === 'it does not read as the file of a run'
+    ? vscode.l10n.t('it does not read as the file of a run')
+    : reason;
+}
+
 /** The lines, none for a run known to make no second copy. `startedAt` is said as `saidAt` words it. */
 export function earlierCopiesQuestionLines(
   {
@@ -24,7 +39,7 @@ export function earlierCopiesQuestionLines(
         vscode.l10n.t(
           'What an earlier Autopilot run created could not be read, in {0} ({1}): whether one already copied these records is not known. If one did, this run inserts them again, and each is then there twice.',
           earlierRunsUnread.path,
-          earlierRunsUnread.reason,
+          whyUnread(earlierRunsUnread.reason),
         ),
       ]
     : [];

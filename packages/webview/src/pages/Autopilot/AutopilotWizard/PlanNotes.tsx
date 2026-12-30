@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AutopilotPlanPicklists, EarlierCopies, EarlierRunsUnread } from '@sandforge/shared';
 import { EarlierCopiesNotice } from '../../../components/ui/EarlierCopiesNotice';
+import { useRefusalText } from '../../../hooks/useRefusalText';
 import { PlanPicklists } from './PlanPicklists';
 
 /** Props for {@link PlanNotes}. */
@@ -24,6 +25,7 @@ export const PlanNotes: React.FC<PlanNotesProps> = ({
   target,
 }) => {
   const { t } = useTranslation();
+  const reason = useRefusalText(runsUnread?.reason);
   return (
     <>
       {earlierCopies && (
@@ -36,7 +38,7 @@ export const PlanNotes: React.FC<PlanNotesProps> = ({
       )}
       {runsUnread && (
         <p className="text-xs text-status-warning wrap-anywhere" data-testid="step4-earlier-unread">
-          {t('runResults.earlierCopies.autopilotUnread', { ...runsUnread })}
+          {t('runResults.earlierCopies.autopilotUnread', { ...runsUnread, reason })}
         </p>
       )}
       {picklists && <PlanPicklists picklists={picklists} target={target} />}

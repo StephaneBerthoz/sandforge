@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import ts from 'typescript';
 
 import { runNoteWords } from '@sandforge/shared';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -322,6 +323,44 @@ describe('what the control of a dataset found, as the panel is told it', () => {
       'control.valueInAnother',
       'control.valueInText',
     ]);
+  });
+
+  it('words every sentence it says of a value left, whatever finds it', () => {
+    const file = path.join(__dirname, 'NonReidentificationControl.ts');
+    const source = ts.createSourceFile(
+      file,
+      fs.readFileSync(file, 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const details: string[] = [];
+    /** What an expression says, each of its forms, a field or a rule in each hole. */
+    const read = (node: ts.Expression): void => {
+      if (ts.isConditionalExpression(node)) {
+        read(node.whenTrue);
+        read(node.whenFalse);
+      } else if (ts.isTemplateExpression(node)) {
+        details.push(
+          node.head.text + node.templateSpans.map((span) => `redact${span.literal.text}`).join(''),
+        );
+      } else {
+        details.push(ts.isStringLiteralLike(node) ? node.text : `not read: ${node.getText()}`);
+      }
+    };
+    const visit = (node: ts.Node): void => {
+      if (ts.isPropertyAssignment(node) && node.name.getText() === 'detail') {
+        read(node.initializer);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    expect(details.length).toBeGreaterThan(14);
+    expect(details.filter((detail) => said(detail) === undefined)).toEqual([]);
+    // Each by its own words, never by those of another.
+    expect(said('an IBAN, a phone number left in the redacted text')).toEqual([
+      'control.numberInText',
+    ]);
+    expect(new Set(details.flatMap((detail) => said(detail) ?? [])).size).toBe(16);
   });
 });
 

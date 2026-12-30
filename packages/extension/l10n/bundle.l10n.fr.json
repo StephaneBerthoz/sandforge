@@ -505,5 +505,7 @@
   "What an earlier Autopilot run created could not be read, in {0} ({1}): whether one already copied these records is not known. If one did, this run inserts them again, and each is then there twice.": "Impossible de lire ce qu'une exécution Autopilot précédente a créé, dans {0} ({1}) : on ne sait pas si l'une d'elles a déjà copié ces enregistrements. Si c'est le cas, celle-ci les insère à nouveau : chacun y sera alors en double.",
   "To leave no second copy, cancel, then remove that run from Results or the history, which deletes the records it created.": "Pour ne pas laisser de seconde copie, annulez, puis supprimez, depuis les Résultats ou l'historique, les enregistrements que cette exécution a créés.",
   "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}": "Pour ne pas laisser de seconde copie, annulez, puis supprimez les enregistrements de cette exécution depuis un terminal : {0}",
-  "To leave no second copy, cancel, then delete those records in {0} itself.": "Pour ne pas laisser de seconde copie, annulez, puis supprimez ces enregistrements dans {0}, depuis l'org elle-même."
+  "To leave no second copy, cancel, then delete those records in {0} itself.": "Pour ne pas laisser de seconde copie, annulez, puis supprimez ces enregistrements dans {0}, depuis l'org elle-même.",
+  "it does not read as the file of a run": "il ne se lit pas comme le fichier d'une exécution",
+  "files: {0}, {1} the first: {2}": "fichiers : {0}, {1} le premier : {2}"
 }

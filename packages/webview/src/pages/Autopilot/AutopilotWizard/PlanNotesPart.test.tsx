@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import '../../../i18n';
+import { afterEach, describe, expect, it } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import i18n from '../../../i18n';
+import fr from '../../../i18n/locales/fr.json';
 import { PlanNotesPart } from './PlanNotesPart';
+
+afterEach(async () => {
+  await i18n.changeLanguage('en');
+});
 
 describe('PlanNotesPart', () => {
   it('says what the last run left, and the values the target does not take, once its code is in', async () => {
@@ -36,6 +41,28 @@ describe('PlanNotesPart', () => {
       'could not be read, in /runs/old.ndjson (EACCES)',
     );
     expect(screen.getByTestId('step4-picklists').textContent).toContain('Case.Level__c');
+  });
+
+  it('says in the interface language why the runs before it could not be read', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    render(
+      <PlanNotesPart
+        earlierCopies={null}
+        runsUnread={{
+          path: '/runs',
+          reason: '2 files, old.ndjson the first: it does not read as the file of a run',
+        }}
+        picklists={null}
+        target="QA"
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId('step4-earlier-unread').textContent).toContain(
+        "dans /runs (fichiers : 2, old.ndjson le premier : il ne se lit pas comme le fichier d'une exécution)",
+      ),
+    );
   });
 
   it('is nothing for a plan with no note', () => {

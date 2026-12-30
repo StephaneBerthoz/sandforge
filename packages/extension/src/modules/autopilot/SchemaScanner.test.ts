@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { refusalWords } from '@sandforge/shared';
 import { cpuTimer } from '../../test/cpuTime.js';
 import { DEFAULT_SCAN_OBJECTS, SchemaScanner } from './SchemaScanner';
 import { countingConnection, fakeId, largeOrg, type LargeOrgField } from '../../test/largeOrg';
@@ -536,6 +537,43 @@ describe('SchemaScanner', () => {
     expect(rest.scope.selected).toEqual(['Account']);
   });
 
+  it('is read by the page sentence by sentence, for each reason a selection is refused for', async () => {
+    const source = mockConn({
+      globalSObjects: ['Account', 'Restricted', 'Product2'].map((name) => mockGlobalSObject(name)),
+      describes: { Account: mockDescribe('Account'), Product2: mockDescribe('Product2') },
+    });
+    const { query, describe: describes } = source;
+    source.describe = vi.fn((name: string) =>
+      name === 'Restricted' || name === 'Contcat'
+        ? Promise.reject(new Error(name === 'Contcat' ? 'NOT_FOUND' : 'ECONNRESET'))
+        : describes(name),
+    );
+    source.query = vi.fn((soql: string) =>
+      soql === 'SELECT COUNT() FROM Product2'
+        ? Promise.reject(new Error('QUERY_TIMEOUT'))
+        : query(soql),
+    );
+    const target = mockConn({
+      globalSObjects: ['Account', 'Product2'].map((name) => mockGlobalSObject(name)),
+    });
+    const keysOf = async (...selected: string[]): Promise<string[] | undefined> => {
+      const refused: unknown = await scanner.scan(source, target, selected, false).then(
+        () => undefined,
+        (err: unknown) => err,
+      );
+      const said = refused instanceof Error ? refusalWords(refused.message) : undefined;
+      return said?.map(({ key }) => key.replace(/^refusals\.notPlanned\./, ''));
+    };
+
+    expect(await keysOf('Account', 'Contcat', 'Restricted')).toEqual([
+      'title',
+      'unknown',
+      'notDescribed',
+      'orLeaveOut',
+    ]);
+    expect(await keysOf('Account', 'Product2')).toEqual(['title', 'notCounted', 'orLeaveOut']);
+  });
+
   it('refuses a selected object whose describe names no field, which a run would read whole and write as it stands', async () => {
     const source = mockConn({
       describes: { Contact: { ...mockDescribe('Contact'), fields: [] } },
@@ -731,6 +769,14 @@ describe('objects no copy can create', () => {
       await expect(scanner.scan(org, orgWithUsers(), ['Account', asked], true)).rejects.toThrow(
         `No copy creates ${asked} in the target`,
       );
+      const refused: unknown = await scanner
+        .scan(org, orgWithUsers(), [asked], true)
+        .catch((err: unknown) => err);
+      expect(refusalWords((refused as Error).message)?.map(({ key }) => key)).toEqual([
+        'refusals.notPlanned.title',
+        'refusals.notPlanned.neverCopied',
+        'refusals.notPlanned.leaveOut',
+      ]);
 
       const rest = await scanner.scan(org, orgWithUsers(), ['Account'], true);
       expect([...rest.objectDescribes.keys()]).toEqual(['Account']);

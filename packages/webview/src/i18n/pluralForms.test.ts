@@ -170,6 +170,8 @@ const MORE_THAN_ONE: Record<string, readonly string[]> = {
     'refusals.apiPastParts',
     'refusals.apiReadsPast',
     'refusals.leftOutMany',
+    'refusals.notRead.cutShort',
+    'refusals.notRead.cutShortAny',
     'refusals.singleEmails',
     'refusals.tooManyObjects',
     'refusals.tooManyPairs',
