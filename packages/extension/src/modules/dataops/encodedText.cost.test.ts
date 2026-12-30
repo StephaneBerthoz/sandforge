@@ -57,13 +57,15 @@ describe('redactText, the forms a name is written in', () => {
         redactText(text, { known: KNOWN, names, digest, machines: true, encoded });
       return worked();
     };
-    const [every, letters]: [number[], number[]] = [[], []];
-    for (let round = 0; round < 6; round++) {
-      letters.push(costOf(false));
-      every.push(costOf(true));
+    let [every, letters] = [Infinity, Infinity];
+    // A twentieth more, measured on ten thousand of them; the rest is what a
+    // busy machine adds, less of it the more rounds are played.
+    const isClose = (): boolean => every < 1.4 * letters + 5;
+    for (let round = 0; round < 6 || (round < 60 && !isClose()); round++) {
+      letters = Math.min(letters, costOf(false));
+      every = Math.min(every, costOf(true));
     }
-    // A twentieth more, measured on ten thousand of them; the rest is what a busy machine adds.
-    expect(Math.min(...every)).toBeLessThan(1.4 * Math.min(...letters) + 5);
+    expect(every).toBeLessThan(1.4 * letters + 5);
   });
 
   it('costs no more a character however often it repeats what one begins with', () => {
@@ -93,6 +95,9 @@ describe('redactText, the forms a name is written in', () => {
       '\u00ad',
       'q\u200b',
       '<wbr>',
+      '<b>q',
+      '<b>zelmirande</b> ',
+      '<b>Qaaaande</b> <i>Zaabvath</i>',
       'https://wa.me/3361 ',
       'https://x.example/',
       'https://x.example/?a=zelmirande&b=',
