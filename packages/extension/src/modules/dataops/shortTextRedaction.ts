@@ -82,6 +82,7 @@ import {
   isContactPointValue,
   isLookedForAsWritten,
   isPlaceholder,
+  isSomeoneOf,
   numbersApartFrom,
   ownDigitsOf,
   phonesOf,
@@ -367,7 +368,18 @@ function provenSpans(
   const ownAddresses = new Map(
     known.filter(isAnAddress).map(({ original }) => [original.trim().toLowerCase(), true]),
   );
-  for (const { start, end, address } of disguisedAddressesIn(text, ownAddresses, plain)) {
+  const isSomeone = (local: string): boolean => {
+    const ofA = (isIts: (field: string) => boolean): KnownValue[] =>
+      known.filter(({ field: from }) => from !== undefined && isIts(from));
+    const own = ownTogether(ofA(isFirstNameField), ofA(isLastNameField));
+    return ownLogin(local, own) !== undefined || isSomeoneOf(run, local);
+  };
+  for (const { start, end, address } of disguisedAddressesIn(
+    text,
+    ownAddresses,
+    plain,
+    isSomeone,
+  )) {
     spans.push({ start, end, address });
   }
   for (const value of addresses) {

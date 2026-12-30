@@ -1144,9 +1144,12 @@ mask:
     Rose Water; and in what is a login, `login: zquorvath` or `ACME\zquorvath`,
     with the initial of a first name of its person, but for a word of a
     sentence, "user brand guidelines" where a contact is named Bruno Rand
-  - spelled out, `jane (at) acme.example`, "jane [at] acme [dot] example" or
-    `jane @ acme.example`; "arrive (at) noon", "3 @ 5 EUR" and "meet at
-    acme.example" stay
+  - spelled out, `jane (at) acme.example` or "jane [at] acme [dot] example";
+    with spaces alone around its sign, `jane @ acme.example`, where the record
+    holds the address, where a name or a login stands before the sign, or what
+    has a dot, an underscore or digits after its letters,
+    `j.roy @ acme.example`; "webinar @ zoom.us", "arrive (at) noon",
+    "3 @ 5 EUR" and "meet at acme.example" stay
 
   A Redact rule of a template you write reads none of these forms, but for a
   plain address in a link: mask the texts that hold them by the automatic

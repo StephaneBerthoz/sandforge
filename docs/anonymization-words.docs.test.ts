@@ -611,10 +611,17 @@ describe('what the pages say of a text, on examples the rule reads', () => {
   });
 
   it('replaces an address spelled out, and an encoded word it cannot read', () => {
-    expect(guide).toContain('`marie (at) acme.example`');
-    expect(written('Write to marie (at) acme.example').long).toMatch(
-      /^Write to redacted-[\da-f]{8}@example\.invalid$/,
-    );
+    for (const address of ['marie (at) acme.example', 'marie @ acme.example']) {
+      expect(guide).toContain(`\`${address}\``);
+      expect(written(`Write to ${address}`).long).toMatch(
+        /^Write to redacted-[\da-f]{8}@example\.invalid$/,
+      );
+    }
+    expect(guide).toContain('"webinar @ zoom.us"');
+    expect(written('webinar @ zoom.us')).toEqual({
+      oneLine: 'webinar @ zoom.us',
+      long: 'webinar @ zoom.us',
+    });
     expect(written('=?x-none?B?TWFyaWU=?=')).toEqual({ oneLine: '[REDACTED]', long: '[REDACTED]' });
   });
 

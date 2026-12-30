@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { disguisedAddressesIn } from './disguisedAddresses.js';
+import { RunNames } from './runNames.js';
 import { redactShortText } from './shortTextRedaction.js';
 import { redactText, type KnownValue } from './textRedaction.js';
 
@@ -43,10 +44,40 @@ describe('an address written so that no machine reads it', () => {
     ['bob (at) shop.example', 'bob@shop.example'],
     ['bob.roy [at] mail.shop [dot] co [dot] uk', 'bob.roy@mail.shop.co.uk'],
     ['bob @ shop.com', 'bob@shop.com'],
+    ['Écrire à bob.roy @ shop.com', 'bob.roy@shop.com'],
+    ['roy42 @ shop.com', 'roy42@shop.com'],
+    ['webinar (at) shop.com', 'webinar@shop.com'],
     ['bob at shop dot com', 'bob@shop.com'],
   ])('is someone’s the run does not know as well: %s', (text, address) => {
     expect(addresses(text)).toEqual([address]);
-    expect(redacted(text)).toBe('redacted-aaaaaaaa@example.invalid');
+    expect(redacted(text)).toBe(text.replace(/\S+ ?[([@a].*/, 'redacted-aaaaaaaa@example.invalid'));
+  });
+
+  it('is someone’s of the run where their name or their login stands before a bare sign', () => {
+    const names = new RunNames();
+    names.addPerson(
+      { id: '003000000000001AAA', first: 'Zelmirande', last: 'Quillfeather' },
+      () => ({
+        first: 'Nora',
+        last: 'Keller',
+      }),
+    );
+    const options = { known: KNOWN, names: names.around({}), digest, machines: true };
+    for (const redact of [redactText, redactShortText]) {
+      for (const local of [
+        'quillfeather',
+        'zelmirande',
+        'zquillfeather',
+        'zelmirandequillfeather',
+      ]) {
+        expect(redact(`Vu ${local} @ client.com hier`, options)).toBe(
+          'Vu redacted-aaaaaaaa@example.invalid hier',
+        );
+      }
+      expect(redact('Quillfare @ client.com, webinar @ client.com', options)).toBe(
+        'Quillfare @ client.com, webinar @ client.com',
+      );
+    }
   });
 
   it.each([
@@ -57,6 +88,14 @@ describe('an address written so that no machine reads it', () => {
     '12 pcs @ 3.20',
     'meet at acme.com',
     'lunch @ acme.com',
+    'webinar @ zoom.us',
+    'standup @ zoom.us at 9',
+    'kickoff @ client.com',
+    'pizza @ luigi.it',
+    'follow-up @ client.com',
+    'summer @ client.com',
+    'demain 5pm @ zoom.us',
+    'v2.1 @ client.com',
     'RDV @ acme.com',
     'Dupont @ acme.com travaille',
     'réunion @ acme.com',

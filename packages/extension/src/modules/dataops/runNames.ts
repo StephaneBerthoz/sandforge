@@ -72,7 +72,7 @@ import {
 import { civilityBefore, mayBeAnHonorific } from './civilities.js';
 import { shortNameOf } from './companyShortNames.js';
 import { mayNameThem, namesNoOther, namesThemAgain } from './firstNameAgain.js';
-import { isAParticle, isNoOnesName } from './commonLastNames.js';
+import { isAParticle, isNoOnesName, readsAs } from './commonLastNames.js';
 import { isSomeoneBeside, namesThemAlone, saysWillThere } from './firstNameAlone.js';
 import { firstNamesBeside } from './firstNameBeside.js';
 import { isAFirstName } from './firstNamesKnown.js';
@@ -990,6 +990,10 @@ export class RunNames {
         return last;
       },
       loginOf: (login, isSaid) => this.loginOf(login, lookedNow(), isSaid),
+      isAName: (word) => {
+        const read = folded(word);
+        return this.everywhere.begins.has(read) && readsAs(read) === 'name';
+      },
     };
   }
 

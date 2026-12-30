@@ -237,6 +237,8 @@ export interface NamesAround {
    *   two names of someone run together alone are theirs. It does where nothing says so.
    */
   loginOf?: (login: string, isSaid?: boolean) => LoginHeld | undefined;
+  /** Whether a word is the first or the last name of someone the run copies, and no word of a sentence. */
+  isAName?: (word: string) => boolean;
 }
 
 /** A login made of the names of someone: what it becomes, and whose it is. */
@@ -247,6 +249,10 @@ export interface LoginHeld {
   /** Of the two names run together, as {@link NameFound.together} gives them. */
   together?: string;
 }
+
+/** Whether what stands before the sign of an address names someone the run copies: their name, or a login made of it. */
+export const isSomeoneOf = (names: NamesAround | undefined, local: string): boolean =>
+  names?.isAName?.(local) === true || names?.loginOf?.(local) !== undefined;
 
 /** What redact needs besides the text. */
 export interface RedactionOptions {
@@ -1526,7 +1532,14 @@ function changesIn(
     addAddress(index, address.length, address);
   }
   if (known.forms.disguised) {
-    for (const { start, end, address } of disguisedAddressesIn(text, known.emails, plain)) {
+    const isSomeone = (local: string): boolean =>
+      ownLogin(local, known.together) !== undefined || isSomeoneOf(known.names, local);
+    for (const { start, end, address } of disguisedAddressesIn(
+      text,
+      known.emails,
+      plain,
+      isSomeone,
+    )) {
       addAddress(start, end - start, address);
     }
   }

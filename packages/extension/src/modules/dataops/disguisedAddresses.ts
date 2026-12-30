@@ -4,12 +4,19 @@
  * reads whom to write to all the same.
  *
  * What says a place or a price stays: "arrive (at) noon" and "3 @ 5 EUR" name
- * no domain, and "lunch @ acme.example" no one. With the word alone between the
- * two, "meet at acme.example", it is an address only where the record holds
- * it, or where its dot is spelled too, "zq at acme dot example".
+ * no domain, and "lunch @ acme.example" no one. With spaces alone around the
+ * sign, "webinar @ zoom.us" says where: it is an address where the record holds
+ * it, where someone is named before it, "jane @ acme.example", or where that has
+ * the shape of a mailbox, "j.roy @ acme.example". With the word alone between
+ * the two, "meet at acme.example", it is one only where the record holds it, or
+ * where its dot is spelled too, "zq at acme dot example".
  *
  * Pure: a text in, where its addresses stand out.
  */
+
+import { readsAs } from './commonLastNames.js';
+import { folded } from './firstNameAlone.js';
+import { isAFirstName } from './firstNamesKnown.js';
 
 /** Such an address: where it stands, and what it is. */
 export interface DisguisedAddress {
@@ -73,6 +80,16 @@ const NO_MAILBOX: ReadonlySet<string> = new Set(
   ).split(' '),
 );
 
+/** Two parts of a name joined, "j.roy", or letters then digits, "roy42": a mailbox's, and no "5pm" nor "v2.1". */
+const isAMailbox = (local: string): boolean =>
+  /\p{L}{2}/u.test(local) && /[\p{L}\p{N}][._][\p{L}\p{N}]|\p{L}{2}\d/u.test(local);
+
+/** Whether what stands before a sign between two spaces is a first name, and no word of a sentence. */
+const isCalledSo = (local: string): boolean => {
+  const word = folded(local);
+  return isAFirstName(word) && readsAs(word) === 'name';
+};
+
 /** A word that starts no domain: "boom at the dot com". */
 const NO_DOMAIN =
   /^(?:the|a|an|this|that|every|each|le|la|les|un|une|der|die|das|el|los|las|o|os|as)\./i;
@@ -117,11 +134,14 @@ export const mayHoldADisguised = (text: string, held: Held): boolean =>
  *
  * @param held - The addresses the record holds, in lower case.
  * @param plain - The text through `withoutAccents`, by which it is told at once that it gives none of them.
+ * @param isSomeone - Whether what stands before the sign is a name of someone
+ *   the run knows, or a login made of theirs.
  */
 export function disguisedAddressesIn(
   text: string,
   held: Held = new Map(),
   plain = text.toLowerCase(),
+  isSomeone: (local: string) => boolean = () => false,
 ): DisguisedAddress[] {
   const found: DisguisedAddress[] = [];
   const take = (at: number, past: number, accepts: (local: string, domain: string) => boolean) => {
@@ -146,7 +166,10 @@ export function disguisedAddressesIn(
         (local, domain) =>
           isBetweenBrackets ||
           // "Dupont @ acme.example" says where someone works, "tell zq @acme.example" whom to follow.
-          (isApart && KNOWN_TOP.test(domain) && !/^\p{Lu}/u.test(local)),
+          (isApart &&
+            KNOWN_TOP.test(domain) &&
+            !/^\p{Lu}/u.test(local) &&
+            (isAMailbox(local) || isCalledSo(local) || isSomeone(local))),
       );
     }
   }

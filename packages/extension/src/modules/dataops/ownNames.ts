@@ -69,6 +69,7 @@ export function withOwnNames(
       );
     },
     loginOf: (...read) => own.loginOf?.(...read) ?? around.loginOf?.(...read),
+    isAName: (word) => own.isAName?.(word) === true || around.isAName?.(word) === true,
   };
 }
 
