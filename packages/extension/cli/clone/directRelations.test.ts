@@ -19,7 +19,8 @@ describe('what a clone prints of the relations it linked to those the platform m
         "not written; 2 given the source's fields they lacked.",
       '  1 of them given without Roles, which the target refused (FIELD_INTEGRITY_EXCEPTION: Roles).',
       '  1 of them keeps its own value of IsActive, which the source holds another of: only what it ' +
-        'held empty is given to a relation the run did not just make.',
+        'held empty is given to a relation the run did not just make, or that someone has ' +
+        'written to since.',
     ]);
   });
 

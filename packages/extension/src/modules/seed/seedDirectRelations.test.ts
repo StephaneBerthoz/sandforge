@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { editedRelation, THEIR_ROLE } from '../../test/editedRelation.js';
 import type { InsertResult } from './SeedOrchestrator.js';
 import type { UpdatedRow } from './seedPlatformRoles.js';
 import type { SentAgain } from './sendRefusedRowsAgain.js';
@@ -61,6 +62,23 @@ describe('SeedDirectRelations', () => {
       writtenByThePlatform: { records: 1, given: 1 },
       notes: [],
     });
+  });
+
+  it('keeps the role someone gives the relation of a contact of the run as its update goes', async () => {
+    const target = editedRelation(relation({ IsActive: null }));
+    const relations = new SeedDirectRelations({
+      ...deps([]),
+      readTarget: target.query,
+      update: (_org, _object, records, condition) => target.update(records, condition),
+    });
+    await relations.link([generated({ IsActive: false })], [CONTACT]);
+
+    expect(target.held()).toMatchObject({ Roles: THEIR_ROLE, IsActive: false });
+    expect(relations.result().writtenByThePlatform).toEqual({ records: 1, given: 1 });
+    expect(relations.result().notes).toEqual([
+      '1 of them left with its own value of Roles: someone has written to the relation since ' +
+        'the run made the contact.',
+    ]);
   });
 
   it('adds up the slices of a run, and tells those of a contact it did not create', async () => {

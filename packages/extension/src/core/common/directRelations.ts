@@ -12,11 +12,12 @@
  * So before it writes relations, a run reads the direct ones the target
  * holds of their contacts, takes each for the source's of the same contact
  * and account, and gives it by an update the source's fields it lacks. That
- * of a contact the run created is the platform's, made a moment before. That
- * of a contact the target held already may hold what someone put there: it is
- * given only the fields it holds empty, and keeps the others, which is said;
- * what fills one of them between that read and the update is someone's, and is
- * kept too (`UpdatesHeld`).
+ * of a contact the run created is as the platform made it, unless its dates
+ * say someone has written to it since. That of a contact the target held
+ * already may hold what someone put there. Either is given only the fields it
+ * holds empty, and keeps the others, which is said; what someone writes
+ * between that read and the update is theirs, and is kept too
+ * (`UpdatesHeld`).
  *
  * A clone linked to that relation and gave it nothing: seen on a real org,
  * the copy of a "Decision Maker" had no role and that of a former employee
@@ -64,7 +65,8 @@ const NOT_GIVEN: ReadonlySet<string> = new Set([
 ]);
 
 /** When a record was made and last written: what tells a relation nobody wrote to since. */
-const DATES = ['CreatedDate', 'LastModifiedDate'] as const;
+const MADE_AT = 'CreatedDate';
+const DATES = [MADE_AT, 'LastModifiedDate'] as const;
 
 /** When a record was last modified, and by whom. */
 export const LAST_WRITE = ['LastModifiedDate', 'LastModifiedById'] as const;
@@ -105,9 +107,18 @@ export interface DirectRelation {
    * (`currencyOfNewRelations`); absent when no row carries one, or not known.
    */
   currency?: string;
-  /** Whether the run created its contact, the relation being the platform's of a moment before. */
+  /** Whether the run created its contact, the platform having made the relation with it. */
   ofItsContact: boolean;
+  /**
+   * Set when someone has written to the relation of such a contact since the
+   * platform made it: it is given only the fields it holds empty.
+   */
+  changed?: true;
 }
+
+/** Whether what a relation holds is what the platform made it with: the source's values go over it. */
+const asMadeByThePlatform = ({ ofItsContact, changed }: DirectRelation): boolean =>
+  ofItsContact && changed !== true;
 
 /** What an update gives the relations taken for the source's, and what they keep. */
 export interface RelationsGiven {
@@ -370,10 +381,10 @@ export async function findDirectRelations(input: {
     if (pairOf(payload) === undefined) continue;
     const contact = String(payload[CONTACT_FIELD]);
     const written = contactOf(contact, at);
-    dated ||= written?.earlier === true;
     heldBefore ||= written?.created !== true || written.earlier === true;
     if (!simulated || !written || (!written.created && written.account === undefined)) {
       toRead.add(contact);
+      dated ||= written?.created === true;
     } else if (
       written.account !== undefined &&
       idKey(written.account) === idKey(payload[ACCOUNT_FIELD])
@@ -408,13 +419,14 @@ export async function findDirectRelations(input: {
     const byItsKey =
       keys.length > 0 && keys.every((key) => isFilled(held[key]) && holds(held[key], payload[key]));
     if (byItsKey) continue;
-    const written = contactOf(String(payload[CONTACT_FIELD]), at);
+    const { created = false, earlier = false } =
+      contactOf(String(payload[CONTACT_FIELD]), at) ?? {};
+    const asMade = untouched(held) || lastWrittenBy(held, ownWrites);
     found.set(at, {
       id: String(held['Id']),
       held,
-      ofItsContact:
-        written?.created === true &&
-        (written.earlier !== true || untouched(held) || lastWrittenBy(held, ownWrites)),
+      ofItsContact: created && (!earlier || asMade),
+      ...(created && !earlier && !asMade && isFilled(held[MADE_AT]) ? { changed: true } : {}),
     });
   }
   return found;
@@ -422,8 +434,8 @@ export async function findDirectRelations(input: {
 
 /**
  * What to give each relation taken for a row's: the fields it holds another
- * value of, when its contact came with the run; those it holds empty, when
- * the target held the contact before. Two rows that stand for one relation —
+ * value of, when its contact came with the run and nobody has written to it
+ * since; those it holds empty otherwise. Two rows that stand for one relation —
  * two accounts of the source the target takes for one — give it the first's.
  *
  * @param fixedFields - The fields of the rows no update sets
@@ -458,7 +470,7 @@ export function relationsGiven(
         continue;
       }
       if (holds(relation.held[field], value)) continue;
-      if (relation.ofItsContact || !isFilled(relation.held[field])) given[field] = value;
+      if (asMadeByThePlatform(relation) || !isFilled(relation.held[field])) given[field] = value;
       else if (isFilled(value)) {
         keeps = true;
         keptFields.add(field);
@@ -519,7 +531,7 @@ function refusedOf(record: Readonly<Record<string, unknown>>, answer: RelationAn
   return out.length < sent.length ? out : [];
 }
 
-/** What holds the updates of relations the target held before the run to the read of them. */
+/** What holds the updates of relations to the read of them. */
 export interface UpdatesHeld {
   /** Reads the target: a relation it refuses as changed since is read again. */
   query: SoqlQuery;
@@ -575,21 +587,21 @@ async function relationsById(
 }
 
 /**
- * Update relations the target held before the run, each given only what it
- * was read to hold empty. One someone wrote to since is refused by the org
- * alone (`updateUnlessChanged`), read again, and sent what it still holds
- * empty; none when nothing is left to give it.
+ * Update relations, each as it was read. One someone wrote to since is refused
+ * by the org alone (`updateUnlessChanged`), read again, and sent what it still
+ * holds empty, and, of one the platform made with a contact of the run, what
+ * it still holds as the platform made it; none when nothing is left to give it.
  *
  * @param sent - The updates; what someone filled meanwhile is taken out of their records.
  * @param now - Told each relation read again, by its id: what the target holds of it.
- * @param held - The relations as read before, by their ids.
+ * @param found - The relations as read before, by their ids.
  * @param tell - Told, before an update goes again, what it is to give each relation.
  * @throws What the update threw, with the answers that came before it.
  */
-async function updateStillEmpty(
+async function updateAsRead(
   sent: readonly RelationSent[],
   { query, clock, began }: UpdatesHeld,
-  held: (id: unknown) => Readonly<Record<string, unknown>> | undefined,
+  found: (id: unknown) => DirectRelation | undefined,
   now: Map<string, Readonly<Record<string, unknown>>>,
   update: UpdateRelations,
   tell: (records: Array<Record<string, unknown>>) => void,
@@ -611,7 +623,10 @@ async function updateStillEmpty(
   >({
     rows: sent,
     clock,
-    read: { began, of: new Map(sent.map((one) => [one, readOf(one, held(one.record['Id']))])) },
+    read: {
+      began,
+      of: new Map(sent.map((one) => [one, readOf(one, found(one.record['Id'])?.held)])),
+    },
     readAgain: (rows) =>
       readFrom(async () => {
         const fields = rows.flatMap(({ record }) => Object.keys(record));
@@ -620,22 +635,28 @@ async function updateStillEmpty(
           rows.map(({ record }) => record['Id']),
           fields,
         );
-        const found = new Map<RelationSent, RecordRead<'filled'>>();
+        const reread = new Map<RelationSent, RecordRead<'filled'>>();
         for (const one of rows) {
           const key = idKey(one.record['Id']);
           const relation = read.get(key);
           if (!relation) continue;
-          now.set(key, relation);
+          const before = found(one.record['Id']);
+          const asMade = before && asMadeByThePlatform(before) ? before.held : undefined;
           one.record = Object.fromEntries(
             Object.entries(one.record).filter(
-              ([field]) => field === 'Id' || !isFilled(relation[field]),
+              ([field]) =>
+                field === 'Id' ||
+                !isFilled(relation[field]) ||
+                (asMade !== undefined && holds(relation[field], asMade[field])),
             ),
           );
-          found.set(one, readOf(one, relation));
+          // What it is still given is none it keeps a value of its own of.
+          now.set(key, { ...relation, ...one.record });
+          reread.set(one, readOf(one, relation));
         }
-        const left = rows.filter((one) => found.get(one)?.theirs !== undefined);
+        const left = rows.filter((one) => reread.get(one)?.theirs !== undefined);
         if (left.length > 0) tell(left.map(({ record }) => record));
-        return found;
+        return reread;
       }),
     send: async (rows, condition) => {
       const records = rows.map(({ record }) => record);
@@ -692,9 +713,8 @@ export async function giveRelationsTheirFields(input: {
    */
   beforeUpdate?: (records: ReadonlyArray<Readonly<Record<string, unknown>>>) => void;
   /**
-   * Given, what fills a relation the target held before the run, between the
-   * read that found it empty and its update, is kept. Not needed by a run
-   * that updates only the relations of the contacts it created.
+   * Given, what someone writes to a relation between its read and its update
+   * is kept. Left out where `update` itself reads them again (`now`).
    */
   heldTo?: UpdatesHeld;
   /**
@@ -759,31 +779,22 @@ export async function giveRelationsTheirFields(input: {
     beforeUpdate?.(recordsOf(sent));
     const ofItsContact = ({ record }: RelationSent): boolean =>
       relationOf.get(record['Id'] as string)?.ofItsContact === true;
-    const before = sent.filter((one) => !ofItsContact(one));
-    if (!heldTo || before.length === 0) return update(recordsOf(sent));
+    if (!heldTo) return update(recordsOf(sent));
     // Those of the contacts the run created go in a call of their own: made a
-    // moment ago, their dates would hold the others to that moment only.
-    const own = sent.filter(ofItsContact);
+    // moment ago, they would have the others read again with them.
+    const groups = [sent.filter((one) => !ofItsContact(one)), sent.filter(ofItsContact)];
     const answers = new Map<RelationSent, RelationAnswer | undefined>();
-    const groups = [
-      {
-        of: before,
-        go: () =>
-          updateStillEmpty(
-            before,
-            heldTo,
-            (id) => relationOf.get(id as string)?.held,
-            now,
-            update,
-            (records) => beforeUpdate?.(records),
-          ),
-      },
-      ...(own.length > 0 ? [{ of: own, go: () => update(recordsOf(own)) }] : []),
-    ];
-    for (const { of, go } of groups) {
+    for (const of of groups.filter((group) => group.length > 0)) {
       let came: ReadonlyArray<RelationAnswer | undefined>;
       try {
-        came = await go();
+        came = await updateAsRead(
+          of,
+          heldTo,
+          (id) => relationOf.get(id as string),
+          now,
+          update,
+          (records) => beforeUpdate?.(records),
+        );
       } catch (err: unknown) {
         writtenBefore(err).forEach((answer, at) => answers.set(of[at], answer));
         throw new RelationsUpdateStopped(
@@ -852,11 +863,17 @@ export async function giveRelationsOfItsContacts(
     new Map(held.map(([at, relation]) => [at, { ...relation, ofItsContact: true }])),
     [...fields, ...fixedFields],
   );
+  const { kept = { records: 0, fields: [] } } = said;
   return {
     ...said,
     records: found.size,
     ...(updates.length > 0
-      ? { kept: { records: updates.length, fields: fieldsGiven(updates) } }
+      ? {
+          kept: {
+            records: kept.records + updates.length,
+            fields: [...new Set([...kept.fields, ...fieldsGiven(updates)])].sort(),
+          },
+        }
       : {}),
   };
 }
@@ -915,8 +932,9 @@ export function directRelationsFell(said: SyncObjectResult['directRelations']): 
   return said?.refusal !== undefined || said?.without !== undefined;
 }
 
-/** Why a relation keeps its own value, where only a contact held before the run makes it keep one. */
-const HELD_BEFORE = 'the target held the contact before the run';
+/** Why a relation keeps its own value. */
+const HELD_BEFORE =
+  'the target held the contact before the run, or someone has written to the relation since it was made';
 
 /**
  * The lines the command prints of the relations a run took for the source's.

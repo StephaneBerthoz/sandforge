@@ -62,7 +62,8 @@ import { refusedForALock } from './UpdateResends.js';
 export const RELATIONS_FILLED_KEPT = 50_000;
 
 /** Why a relation keeps its own value of a field. */
-const KEEPS_ITS_OWN = 'only what it held empty is given to a relation the run did not just make';
+const KEEPS_ITS_OWN =
+  'only what it held empty is given to a relation the run did not just make, or that someone has written to since';
 
 /** Why a relation the target's answer leaves out is said not updated. */
 const NO_ANSWER = 'No result returned for the relation update';
@@ -131,7 +132,7 @@ export class DirectRelations {
   private wouldSaid = 0;
   /** The target's fields of a relation, described once a run. */
   private fields?: RelationFields;
-  /** The target's clock, asked once a run that fills relations the target held. */
+  /** The target's clock, asked once a run that gives relations their fields. */
   private clock?: OrgClock;
   /** Of a simulation: the currency the platform will make the relations in, asked once a run. */
   private currency?: { readonly of: string | undefined };
@@ -221,6 +222,7 @@ export class DirectRelations {
     const others = new Map<number, string>();
     const { orgTime } = this.deps;
     this.clock ??= new OrgClock(orgTime ? { serverTime: () => orgTime(targetOrgId) } : {});
+    if (rows.some(({ at }) => contactAt('', at)?.created === true)) await this.clock.pastNowOnce();
     const began = monotonicNow();
     const found = await findDirectRelations({
       rows,

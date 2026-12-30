@@ -2561,7 +2561,7 @@ describe('messageLines', () => {
         "account, not written; 3 given the source's fields they lacked.",
       '      1 of them given without Roles, which the target refused (07k1: bad value).',
       '      1 of them keeps its own value of IsActive, which the source holds another of: ' +
-        'a load leaves a record it reuses as it is.',
+        'a load leaves a record it reuses as it is, and a relation someone has written to since.',
     ]);
   });
 

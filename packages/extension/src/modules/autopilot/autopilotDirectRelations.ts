@@ -25,6 +25,7 @@ import { monotonicNow } from '../../core/common/monotonic.js';
 import type { OrgClock } from '../../core/common/orgClock.js';
 import {
   ACCOUNT_CONTACT_RELATION,
+  CONTACT_FIELD,
   directAccountContactRelations,
   type SoqlQuery,
 } from '../../core/common/platformRecords.js';
@@ -55,8 +56,9 @@ export class ContactsCreated {
 /**
  * Of a page of relations about to be written, those the target holds as the
  * direct relation of the same contact and account, once each was given what
- * it lacks: every field of the source's when the run created its contact,
- * and only those it holds empty when the target held the contact before. One
+ * it lacks: every field of the source's when the run created its contact and
+ * nobody has written to the relation since, and only those it holds empty
+ * otherwise. One
  * the target holds of such a contact with another account is linked as it is.
  *
  * The page is given as the write would send it: its lookups at the target's
@@ -64,8 +66,8 @@ export class ContactsCreated {
  *
  * @param input.fixed - The fields no update of the target sets, as its
  *   describe says; without them the target says what it refuses.
- * @param input.clock - The target's, which the update of a relation it held
- *   before is held to its read by.
+ * @param input.clock - The target's, which the update of a relation is held to
+ *   its read by.
  * @param input.update - Updates relations, and answers for those sent before
  *   the run was stopped. A run that updates nothing only links.
  * @param input.onGiven - Told each relation that took an update, by its place
@@ -91,6 +93,9 @@ export async function linkDirectRelations(input: {
   const fields = givenFieldsOf(rows, target);
   const fixedFields = fixedFieldsOf(rows, target);
   const linked = new Map<number, string>();
+  if (rows.some(({ payload }) => created.has(String(payload[CONTACT_FIELD])))) {
+    await clock.pastNowOnce();
+  }
   const began = monotonicNow();
   const found = await findDirectRelations({
     rows,
@@ -134,6 +139,7 @@ export function directRelationsPlanLines(
   return [
     `  ${ACCOUNT_CONTACT_RELATION}: the relation of a contact with its own account is the one ` +
       "the target makes with the contact. The run links to it, and an update gives it the source's " +
-      'fields it lacks; that of a contact the target held already keeps what it holds.',
+      'fields it lacks; that of a contact the target held already keeps what it holds, and so ' +
+      'does one someone writes to meanwhile.',
   ];
 }

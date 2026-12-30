@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { OrgClock } from '../../core/common/orgClock.js';
+import { editedRelation, THEIR_ROLE } from '../../test/editedRelation.js';
 import {
   directRelationsNoteOf,
   linkDirectRelationsOfTheLoad,
@@ -42,6 +44,7 @@ function load(over: Partial<Parameters<typeof linkDirectRelationsOfTheLoad>[0]> 
     query: async () => [
       { Id: RELATION, AccountId: ACCOUNT, ContactId: CONTACT, IsActive: true, Roles: null },
     ],
+    clock: new OrgClock({}),
     judge: async () => undefined,
     update: async (records) => {
       updates.push(records);
@@ -119,6 +122,21 @@ describe('linkDirectRelationsOfTheLoad', () => {
 
     expect(await linkDirectRelationsOfTheLoad(input)).toBeUndefined();
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it('keeps the role someone gives the relation of a contact it loaded as its update goes', async () => {
+    const target = editedRelation({
+      Id: RELATION,
+      AccountId: ACCOUNT,
+      ContactId: CONTACT,
+      Roles: null,
+    });
+    const { input } = load({ query: target.query, update: target.update });
+
+    const said = await linkDirectRelationsOfTheLoad(input);
+
+    expect(target.held()).toMatchObject({ Roles: THEIR_ROLE });
+    expect(said).toEqual({ records: 1, given: 0, kept: { records: 1, fields: ['Roles'] } });
   });
 
   it('counts what was answered of an update the cancel cut short', async () => {
@@ -225,12 +243,12 @@ describe('the words of a load for its direct relations', () => {
     const said = { records: 2, given: 1, kept: { records: 1, fields: ['Roles'] } };
 
     expect(loadDirectRelationsLines(said)[1]).toContain(
-      'a load leaves a record it reuses as it is',
+      'a load leaves a record it reuses as it is, and a relation someone has written to since',
     );
     expect(directRelationsNoteOf(said)).toBe(
       '2 record(s) linked to the relation the platform makes of their contact with its account, ' +
         "not written; 1 given the source's fields it lacked; 1 of them keeps its own value of " +
-        'Roles, which the source holds another of: a load leaves a record it reuses as it is',
+        'Roles, which the source holds another of: a load leaves a record it reuses as it is, and a relation someone has written to since',
     );
   });
 });

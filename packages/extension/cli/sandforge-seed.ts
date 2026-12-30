@@ -1787,6 +1787,7 @@ export function seedOrchestrator(deps: {
   refusalReads?: SeedOrchestratorDependencies['refusalReads'];
   standardPrices?: SeedOrchestratorDependencies['standardPrices'];
   update?: SeedOrchestratorDependencies['update'];
+  clock?: SeedOrchestratorDependencies['clock'];
   seed: number;
   locale?: string;
   /** The run's Ctrl-C: the orchestrator stops before its next object, as at the panel's Cancel. */
@@ -1820,6 +1821,7 @@ export function seedOrchestrator(deps: {
     ...(deps.refusalReads ? { refusalReads: deps.refusalReads } : {}),
     ...(deps.standardPrices ? { standardPrices: deps.standardPrices } : {}),
     ...(deps.update ? { update: deps.update } : {}),
+    ...(deps.clock ? { clock: deps.clock } : {}),
     planBuilder: new DataPlanBuilder(),
     // An AI generator that refuses. The faker answers every rule the templates
     // here carry, and a run that needs an API key is a run nobody can

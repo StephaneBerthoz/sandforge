@@ -33,6 +33,7 @@ import type { CallLine } from '../../core/engine/callLines.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import type { UnmatchedWrites } from '../sync/unmatchedWrites.js';
 import type { SafetyTier } from '../../core/precheck/ProductionGuard.js';
+import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import type { PersonContactLink } from './types.js';
 
 export type { SafetyTier };
@@ -213,10 +214,12 @@ export interface FrozenDmlWriter {
       broken(rows: number): void;
     },
   ): Promise<OperationOutcome[]>;
+  /** @param condition - What the records were read to hold: the org refuses alone one changed since. */
   update(
     orgId: string,
     objectApiName: string,
     records: Array<Record<string, unknown>>,
+    condition?: WriteCondition,
   ): Promise<OperationOutcome[]>;
   delete(orgId: string, objectApiName: string, recordIds: string[]): Promise<OperationOutcome[]>;
 }

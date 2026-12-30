@@ -30,7 +30,7 @@ describe('<ForgeDirectRelations>', () => {
 
     const box = screen.getByTestId('forge-results-direct-relations');
     expect(box.textContent).toContain(
-      '1 of them keeps its own value of IsActive, which the source holds another of: the target org held the contact before the run.',
+      '1 of them keeps its own value of IsActive, which the source holds another of: the target org held the contact before the run, or someone has written to the relation since it was made.',
     );
     expect(box.textContent).not.toContain('only the fields it holds empty');
   });

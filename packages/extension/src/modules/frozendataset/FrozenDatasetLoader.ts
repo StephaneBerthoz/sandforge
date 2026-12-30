@@ -81,6 +81,8 @@ import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlV
 import { directRelationsFell } from '../../core/common/directRelations.js';
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { OrgClock } from '../../core/common/orgClock.js';
+import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { refusedForALock } from '../../core/engine/lockedRows.js';
 import { fillingIn } from '../../core/engine/sameSentTwice.js';
 import {
@@ -1454,6 +1456,7 @@ export class FrozenDatasetLoader {
    * them (`sentAgainForALock`).
    */
   private lockResent: LockResentWrites | undefined;
+  private targetClock = new OrgClock({});
 
   constructor(private readonly deps: FrozenDatasetLoaderDeps) {
     this.config = deps.config ?? {};
@@ -2334,6 +2337,7 @@ export class FrozenDatasetLoader {
     this.journal = this.deps.mappingStore.journal?.(startedAt);
     const lockResent = new LockResentWrites();
     this.lockResent = lockResent;
+    this.targetClock = new OrgClock({ serverTime: this.deps.serverTime });
 
     const prepared = await this.prepare(options, emit, running);
     const {
@@ -3248,8 +3252,10 @@ export class FrozenDatasetLoader {
           pendingFk,
           fixedAtInsert: fixedAtInsert.get(objectApiName) ?? new Set(),
           query: (soql) => this.deps.orgAccess.query(orgId, soql),
+          clock: this.targetClock,
           judge: (records) => this.checkGuard(options, 'update', objectApiName, records),
-          update: (records) => this.updateRecords(orgId, objectApiName, records),
+          update: (records, condition) =>
+            this.updateRecords(orgId, objectApiName, records, this.deps.writer, condition),
           cancelled: () => options.signal?.aborted === true,
         });
         flagsNotKept = directRelationsNoteOf(directRelations);
@@ -4936,8 +4942,11 @@ export class FrozenDatasetLoader {
     objectApiName: string,
     records: Array<Record<string, unknown>>,
     writer: FrozenDmlWriter = this.deps.writer,
+    condition?: WriteCondition,
   ): Promise<OperationOutcome[]> {
-    const outcomes = await writer.update(orgId, objectApiName, records);
+    const outcomes = condition
+      ? await writer.update(orgId, objectApiName, records, condition)
+      : await writer.update(orgId, objectApiName, records);
     this.lockResent?.updated(objectApiName, outcomes);
     return outcomes;
   }

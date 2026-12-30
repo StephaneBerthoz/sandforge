@@ -34,6 +34,7 @@ import {
 import { mayHaveWrittenOf } from '../../core/engine/brokenCall.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
+import type { OrgClock } from '../../core/common/orgClock.js';
 import { addWrittenWithoutFields } from '../../core/common/refusedFields.js';
 import { refusalText, type SeedValidator } from './SeedValidator.js';
 import type { DataPlanBuilder } from './DataPlanBuilder';
@@ -387,6 +388,8 @@ export interface SeedOrchestratorDependencies {
    * Without it one keeps what the platform wrote, and the result says so.
    */
   update?: UpdateFn;
+  /** The target's clock: see `SeedPlatformRolesDeps.clock`. */
+  clock?: OrgClock;
   /**
    * Called once every object is written, before the run answers: what a
    * scenario does with its records once they are all in the org — its
@@ -978,6 +981,7 @@ export class SeedOrchestrator {
       orgId,
       readTarget: this.deps.readTarget,
       update: this.deps.update,
+      ...(this.deps.clock ? { clock: this.deps.clock } : {}),
       stopped: () => this.deps.signal?.aborted === true,
     };
   }

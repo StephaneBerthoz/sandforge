@@ -11212,15 +11212,15 @@
       "title": "Relations of contacts with their own accounts",
       "wouldGive_one": "{{count}} relation would be linked to the one the platform makes of its contact with its account, not written. Would be given the source's fields they lack ({{fields}}): {{given}}.",
       "wouldGive_other": "{{count}} relations would be linked to the ones the platform makes of a contact with its account, not written. Would be given the source's fields they lack ({{fields}}): {{given}}.",
-      "kept_one": "{{count}} of them keeps its own value of {{fields}}, which the source holds another of: a relation the run did not just make is given only the fields it holds empty.",
-      "kept_other": "{{count}} of them keep their own value of {{fields}}, which the source holds another of: a relation the run did not just make is given only the fields it holds empty.",
+      "kept_one": "{{count}} of them keeps its own value of {{fields}}, which the source holds another of: a relation the run did not just make, or that someone has written to since, is given only the fields it holds empty.",
+      "kept_other": "{{count}} of them keep their own value of {{fields}}, which the source holds another of: a relation the run did not just make, or that someone has written to since, is given only the fields it holds empty.",
       "plan": "The relation of a contact with its own account is the one the target org makes with the contact: the run links to it, does not write it again, and gives it the source's fields it lacks. One of a contact the target org already holds keeps the values it has.",
       "given_one": "{{count}} relation linked to the one the platform makes of its contact with its account, not written; given the source's fields it lacked: {{given}}.",
       "given_other": "{{count}} relations linked to the ones the platform makes of a contact with its account, not written; given the source's fields they lacked: {{given}}.",
       "without_one": "{{count}} of them was given the other fields without {{fields}}, which the target refused.",
       "without_other": "{{count}} of them were given the other fields without {{fields}}, which the target refused.",
-      "keptHeld_one": "{{count}} of them keeps its own value of {{fields}}, which the source holds another of: the target org held the contact before the run.",
-      "keptHeld_other": "{{count}} of them keep their own value of {{fields}}, which the source holds another of: the target org held the contact before the run."
+      "keptHeld_one": "{{count}} of them keeps its own value of {{fields}}, which the source holds another of: the target org held the contact before the run, or someone has written to the relation since it was made.",
+      "keptHeld_other": "{{count}} of them keep their own value of {{fields}}, which the source holds another of: the target org held the contact before the run, or someone has written to the relation since it was made."
     },
     "linkedWithout": {
       "fixed_one": "{{count}} {{object}} record linked without {{field}}, which the target org does not let be updated.",

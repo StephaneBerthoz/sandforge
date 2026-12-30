@@ -1371,8 +1371,8 @@ export const WHOLE_ORG_SOURCE_READS_PER_OBJECT = 3;
 
 /**
  * What linking the direct relations of contacts sends the target, at most:
- * the update that gives each the source's fields it lacks, and, of a clone of
- * the whole org, the read of those it holds of the contacts named, which any
+ * the update that gives each the source's fields it lacks, the target's clock
+ * that update is dated by, and, of a clone of the whole org, the read of those it holds of the contacts named, which any
  * other run counts with what else its write reads (`readsOfTheWrite`). The
  * platform writes the direct ones, which a count of the plan tells apart
  * where it knows them; where it does not, any of the relations may be one.
@@ -1387,9 +1387,11 @@ function relationsRequests(
       .reduce((sum, { rows }) => sum + rows, 0);
   const sent = rowsOf(plan.objects);
   const direct = rowsOf(plan.leftOut?.byThePlatform);
+  const updates = Math.ceil((direct > 0 ? direct : sent) / RELATIONS_PER_UPDATE);
   return (
     (wholeOrg ? Math.ceil((sent + direct) / RELATION_READS_PER_STATEMENT) : 0) +
-    Math.ceil((direct > 0 ? direct : sent) / RELATIONS_PER_UPDATE)
+    updates +
+    (updates > 0 ? 1 : 0)
   );
 }
 

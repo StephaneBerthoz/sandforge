@@ -11212,15 +11212,15 @@
       "title": "Relations des contacts avec leur propre compte",
       "wouldGive_one": "{{count}} relation serait liée à celle que la plateforme crée entre son contact et le compte de celui-ci, sans être écrite. Recevraient les champs de la source qui leur manquent ({{fields}}) : {{given}}.",
       "wouldGive_other": "{{count}} relations seraient liées à celles que la plateforme crée entre un contact et son compte, sans être écrites. Recevraient les champs de la source qui leur manquent ({{fields}}) : {{given}}.",
-      "kept_one": "{{count}} d'entre elles garde sa propre valeur de {{fields}}, différente de celle de la source : une relation que l'exécution ne vient pas de créer ne reçoit que les champs qu'elle a vides.",
-      "kept_other": "{{count}} d'entre elles gardent leur propre valeur de {{fields}}, différente de celle de la source : une relation que l'exécution ne vient pas de créer ne reçoit que les champs qu'elle a vides.",
+      "kept_one": "{{count}} d'entre elles garde sa propre valeur de {{fields}}, différente de celle de la source : une relation que l'exécution ne vient pas de créer, ou que quelqu'un a modifiée depuis, ne reçoit que les champs qu'elle a vides.",
+      "kept_other": "{{count}} d'entre elles gardent leur propre valeur de {{fields}}, différente de celle de la source : une relation que l'exécution ne vient pas de créer, ou que quelqu'un a modifiée depuis, ne reçoit que les champs qu'elle a vides.",
       "plan": "La relation d'un contact avec son propre compte est celle que l'org cible crée avec le contact : l'exécution s'y lie, ne l'écrit pas une seconde fois et lui donne les champs de la source qui lui manquent. Celle d'un contact que l'org cible a déjà garde ses valeurs.",
       "given_one": "{{count}} relation liée à celle que la plateforme crée entre son contact et le compte de celui-ci, non écrite ; ayant reçu les champs de la source qui lui manquaient : {{given}}.",
       "given_other": "{{count}} relations liées à celles que la plateforme crée entre un contact et son compte, non écrites ; ayant reçu les champs de la source qui leur manquaient : {{given}}.",
       "without_one": "{{count}} d'entre elles a reçu les autres champs sans {{fields}}, refusé par l'org cible.",
       "without_other": "{{count}} d'entre elles ont reçu les autres champs sans {{fields}}, refusé par l'org cible.",
-      "keptHeld_one": "{{count}} d'entre elles garde sa propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution.",
-      "keptHeld_other": "{{count}} d'entre elles gardent leur propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution."
+      "keptHeld_one": "{{count}} d'entre elles garde sa propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution, ou quelqu'un a modifié la relation depuis sa création.",
+      "keptHeld_other": "{{count}} d'entre elles gardent leur propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution, ou quelqu'un a modifié la relation depuis sa création."
     },
     "linkedWithout": {
       "fixed_one": "{{count}} enregistrement {{object}} lié sans {{field}}, que l'org cible ne laisse pas mettre à jour.",

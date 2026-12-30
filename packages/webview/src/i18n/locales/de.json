@@ -11212,15 +11212,15 @@
       "title": "Beziehungen von Kontakten zu ihrem eigenen Account",
       "wouldGive_one": "{{count}} Beziehung würde mit der verknüpft, die die Plattform zwischen ihrem Kontakt und dessen Account anlegt, und nicht geschrieben. Um die fehlenden Felder der Quelle ({{fields}}) würden ergänzt: {{given}}.",
       "wouldGive_other": "{{count}} Beziehungen würden mit denen verknüpft, die die Plattform zwischen einem Kontakt und dessen Account anlegt, und nicht geschrieben. Um die fehlenden Felder der Quelle ({{fields}}) würden ergänzt: {{given}}.",
-      "kept_one": "{{count}} davon behält ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Eine Beziehung, die der Lauf nicht gerade erst angelegt hat, erhält nur die Felder, die bei ihr leer sind.",
-      "kept_other": "{{count}} davon behalten ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Eine Beziehung, die der Lauf nicht gerade erst angelegt hat, erhält nur die Felder, die bei ihr leer sind.",
+      "kept_one": "{{count}} davon behält ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Eine Beziehung, die der Lauf nicht gerade erst angelegt hat oder die seitdem jemand geändert hat, erhält nur die Felder, die bei ihr leer sind.",
+      "kept_other": "{{count}} davon behalten ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Eine Beziehung, die der Lauf nicht gerade erst angelegt hat oder die seitdem jemand geändert hat, erhält nur die Felder, die bei ihr leer sind.",
       "plan": "Die Beziehung eines Kontakts zu seinem eigenen Account ist die, die die Ziel-Org mit dem Kontakt anlegt: Der Lauf verknüpft mit ihr, schreibt sie nicht noch einmal und ergänzt die Felder der Quelle, die ihr fehlen. Die eines Kontakts, den die Ziel-Org schon enthält, behält ihre Werte.",
       "given_one": "{{count}} Beziehung mit der verknüpft, die die Plattform zwischen ihrem Kontakt und dessen Account anlegt, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
       "given_other": "{{count}} Beziehungen mit denen verknüpft, die die Plattform zwischen einem Kontakt und dessen Account anlegt, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
       "without_one": "{{count}} davon erhielt die übrigen Felder ohne {{fields}}, was die Ziel-Org abgelehnt hat.",
       "without_other": "{{count}} davon erhielten die übrigen Felder ohne {{fields}}, was die Ziel-Org abgelehnt hat.",
-      "keptHeld_one": "{{count}} davon behält ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf.",
-      "keptHeld_other": "{{count}} davon behalten ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf."
+      "keptHeld_one": "{{count}} davon behält ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf, oder jemand hat die Beziehung seit ihrer Erstellung geändert.",
+      "keptHeld_other": "{{count}} davon behalten ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf, oder jemand hat die Beziehung seit ihrer Erstellung geändert."
     },
     "linkedWithout": {
       "fixed_one": "{{count}} Datensatz {{object}} ohne {{field}} verknüpft: Die Ziel-Org lässt das Feld nicht aktualisieren.",

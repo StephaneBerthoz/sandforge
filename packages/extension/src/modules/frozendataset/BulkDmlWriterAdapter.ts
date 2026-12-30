@@ -38,8 +38,12 @@ export function createBulkDmlWriter(
           callsOf(onAnswered, onSending, onUnanswered) ?? unkept,
         ),
       ),
-    update: (_orgId, objectApiName, records) =>
-      writtenBeforeTheCancel(writer.update(objectApiName, records, batchSize)),
+    update: (_orgId, objectApiName, records, condition) =>
+      writtenBeforeTheCancel(
+        condition
+          ? writer.update(objectApiName, records, batchSize, { condition })
+          : writer.update(objectApiName, records, batchSize),
+      ),
     delete: (_orgId, objectApiName, recordIds) =>
       writtenBeforeTheCancel(writer.delete(objectApiName, recordIds, batchSize)),
   };

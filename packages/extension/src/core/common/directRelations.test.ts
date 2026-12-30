@@ -133,11 +133,47 @@ describe('the relation of a contact the run created before it was taken up', () 
     expect((await foundOf(held(), earlier)).relation?.ofItsContact).toBe(false);
   });
 
-  it('is the platform’s, no date asked, when the run has just created the contact', async () => {
-    const { asked, relation } = await foundOf(held(), { created: true });
+  it('is not asked its dates where the target held the contact', async () => {
+    const { asked, relation } = await foundOf(held(), undefined);
     expect(asked[0]).not.toContain('CreatedDate');
-    expect(relation?.ofItsContact).toBe(true);
-    expect((await foundOf(held(), undefined)).relation?.ofItsContact).toBe(false);
+    expect(relation?.ofItsContact).toBe(false);
+  });
+});
+
+describe('the relation of a contact the run has just created', () => {
+  const made = { CreatedDate: MADE, LastModifiedDate: MADE };
+  const given = (relation: DirectRelation | undefined) =>
+    relationsGiven(
+      [row(0, { Roles: 'Decision Maker', IsActive: false })],
+      new Map(relation ? [[0, relation]] : []),
+      ['IsActive', 'Roles'],
+    );
+
+  it('is given the source’s fields over those the platform made it with', async () => {
+    const { asked, relation } = await foundOf(held({ ...made, IsActive: true }), { created: true });
+
+    expect(asked[0]).toContain('CreatedDate, LastModifiedDate');
+    expect(relation).toMatchObject({ ofItsContact: true });
+    expect(relation).not.toHaveProperty('changed');
+    expect(given(relation).updates).toEqual([
+      { Id: RELATION, IsActive: false, Roles: 'Decision Maker' },
+    ]);
+  });
+
+  it('keeps the role someone has given it since, and is given only what it holds empty', async () => {
+    const theirs = { ...made, LastModifiedDate: LATER, IsActive: null, Roles: 'Influencer' };
+    const { relation } = await foundOf(held(theirs), { created: true });
+
+    expect(relation).toMatchObject({ ofItsContact: true, changed: true });
+    expect(given(relation)).toEqual({
+      updates: [{ Id: RELATION, IsActive: false }],
+      kept: { records: 1, fields: ['Roles'] },
+    });
+  });
+
+  it('is the platform’s still where the target gives no date of it', async () => {
+    const { relation } = await foundOf(held({ IsActive: true }), { created: true });
+    expect(relation).not.toHaveProperty('changed');
   });
 });
 
@@ -298,15 +334,16 @@ describe('what an update is to give', () => {
   });
 });
 
-describe('the relations a target held before the run, as their update goes', () => {
+describe('the relations taken for the source’s, as their update goes', () => {
   const BEGAN = Date.parse('2026-01-05T12:00:00.000Z');
   const [MINE, HELD, OTHER] = [id('07k', 1), id('07k', 2), id('07k', 3)];
   const refusal = CHANGED_SINCE_REFUSAL;
 
   /**
    * A target that holds three relations, the first of a contact the run made
-   * at `BEGAN`, and the update of the source's fields they lack. `meanwhile`
-   * is what someone does there once it read them, as the first call goes.
+   * at `BEGAN`, active, and the update of the source's fields they lack.
+   * `meanwhile` is what someone does there once it read them, as the first
+   * call goes.
    */
   async function given(
     meanwhile: (relations: Map<string, Record<string, unknown>>, at: string) => void = () =>
@@ -323,7 +360,7 @@ describe('the relations a target held before the run, as their update goes', () 
       ...(dated ? { LastModifiedDate } : {}),
     });
     const relations = new Map([
-      [MINE, relation(MINE, now())],
+      [MINE, { ...relation(MINE, now()), IsActive: true }],
       [HELD, relation(HELD, MADE)],
       [OTHER, relation(OTHER, LATER)],
     ]);
@@ -340,21 +377,27 @@ describe('the relations a target held before the run, as their update goes', () 
     ] = [[], [], []];
     let clocks = 0;
     let goes = meanwhile;
+    const clock = new OrgClock({
+      serverTime: async () => {
+        clocks++;
+        return now();
+      },
+    });
+    if (dated) await clock.pastNow();
     const said = await giveRelationsTheirFields({
-      rows: [...relations.keys()].map((_, at) =>
-        row(at, { Roles: 'Buyer', StartDate: '2026-01-01' }),
+      rows: [...relations.keys()].map((Id, at) =>
+        row(at, {
+          Roles: 'Buyer',
+          StartDate: '2026-01-01',
+          ...(Id === MINE ? { IsActive: false } : {}),
+        }),
       ),
       found,
-      fields: ['Roles', 'StartDate'],
+      fields: ['IsActive', 'Roles', 'StartDate'],
       beforeUpdate: (records) => told.push(records.map((record) => ({ ...record }))),
       heldTo: {
         began: monotonicNow(),
-        clock: new OrgClock({
-          serverTime: async () => {
-            clocks++;
-            return now();
-          },
-        }),
+        clock,
         query: async (soql) => {
           read.push(soql);
           return [...relations.values()].filter((one) => soql.includes(`'${String(one['Id'])}'`));
@@ -396,11 +439,27 @@ describe('the relations a target held before the run, as their update goes', () 
         ],
         condition: { unmodifiedSince: Date.parse(LATER) },
       },
-      { records: [{ Id: MINE, ...all }] },
+      {
+        records: [{ Id: MINE, ...all, IsActive: false }],
+        condition: { unmodifiedSince: BEGAN },
+      },
     ]);
     expect(said).toEqual({ records: 3, given: 3 });
     expect(read).toEqual([]);
     expect(clocks()).toBe(1);
+  });
+
+  it('keep the role someone gives that of a contact the run made, made inactive all the same', async () => {
+    const { said, relations } = await given((target, at) => {
+      Object.assign(target.get(MINE) ?? {}, { Roles: 'Influencer', LastModifiedDate: at });
+    });
+
+    expect(relations.get(MINE)).toMatchObject({
+      Roles: 'Influencer',
+      StartDate: '2026-01-01',
+      IsActive: false,
+    });
+    expect(said).toEqual({ records: 3, given: 3, kept: { records: 1, fields: ['Roles'] } });
   });
 
   it('keep the role someone gives one of them between its read and its update, given the rest', async () => {
@@ -462,8 +521,8 @@ describe('the relations a target held before the run, as their update goes', () 
       ]),
       fields: ['Roles'],
       heldTo: { began: monotonicNow(), clock: new OrgClock({}), query: async () => [] },
-      update: async (_, condition) => {
-        if (!condition) throw new Error('socket hang up');
+      update: async ([{ Id }]) => {
+        if (Id === MINE) throw new Error('socket hang up');
         return [{ success: true, errors: [] }];
       },
     });

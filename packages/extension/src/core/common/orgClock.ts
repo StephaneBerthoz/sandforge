@@ -40,6 +40,7 @@ interface Reading {
 /** See the module's comment. */
 export class OrgClock {
   private reading: Promise<Reading | undefined> | undefined;
+  private waited: Promise<void> | undefined;
 
   constructor(private readonly org: TellsTime) {}
 
@@ -80,6 +81,25 @@ export class OrgClock {
       now = await this.now();
     }
     return now !== undefined;
+  }
+
+  /**
+   * Wait until the second now under way is over there, a second at most: what
+   * was written before is then dated earlier than any change made after it is
+   * read, which one read tells apart.
+   */
+  async pastNow(signal?: AbortSignal): Promise<void> {
+    const now = await this.now();
+    if (now !== undefined) await this.past(now, signal);
+  }
+
+  /**
+   * {@link pastNow}, the first time it is asked: of what a run reads a page at
+   * a time, the second page was written long before.
+   */
+  pastNowOnce(signal?: AbortSignal): Promise<void> {
+    this.waited ??= this.pastNow(signal);
+    return this.waited;
   }
 
   private read(): Promise<Reading | undefined> {

@@ -213,7 +213,7 @@ describe('SyncWrittenLines', () => {
     );
     expect(screen.getByTestId('lines-directRelationsKept').textContent).toBe(
       '2 of them keep their own value of IsActive, Roles, which the source holds another of: ' +
-        'the target org held the contact before the run.',
+        'the target org held the contact before the run, or someone has written to the relation since it was made.',
     );
   });
 

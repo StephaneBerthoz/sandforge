@@ -11212,15 +11212,15 @@
       "title": "Relaciones de los contactos con su propia cuenta",
       "wouldGive_one": "{{count}} relación se vincularía a la que la plataforma crea entre su contacto y la cuenta de este, sin escribirse. Recibirían los campos del origen que les faltan ({{fields}}): {{given}}.",
       "wouldGive_other": "{{count}} relaciones se vincularían a las que la plataforma crea entre un contacto y su cuenta, sin escribirse. Recibirían los campos del origen que les faltan ({{fields}}): {{given}}.",
-      "kept_one": "{{count}} de ellas conserva su propio valor de {{fields}}, distinto del que tiene el origen: una relación que la ejecución no acaba de crear solo recibe los campos que tiene vacíos.",
-      "kept_other": "{{count}} de ellas conservan su propio valor de {{fields}}, distinto del que tiene el origen: una relación que la ejecución no acaba de crear solo recibe los campos que tiene vacíos.",
+      "kept_one": "{{count}} de ellas conserva su propio valor de {{fields}}, distinto del que tiene el origen: una relación que la ejecución no acaba de crear, o que alguien ha modificado desde entonces, solo recibe los campos que tiene vacíos.",
+      "kept_other": "{{count}} de ellas conservan su propio valor de {{fields}}, distinto del que tiene el origen: una relación que la ejecución no acaba de crear, o que alguien ha modificado desde entonces, solo recibe los campos que tiene vacíos.",
       "plan": "La relación de un contacto con su propia cuenta es la que la org de destino crea con el contacto: la ejecución se vincula a ella, no la escribe otra vez y le da los campos del origen que le faltan. La de un contacto que la org de destino ya tiene conserva sus valores.",
       "given_one": "{{count}} relación vinculada a la que la plataforma crea entre su contacto y la cuenta de este, no escrita; con los campos del origen que le faltaban: {{given}}.",
       "given_other": "{{count}} relaciones vinculadas a las que la plataforma crea entre un contacto y su cuenta, no escritas; con los campos del origen que les faltaban: {{given}}.",
       "without_one": "{{count}} de ellas recibió los demás campos sin {{fields}}, que la org de destino rechazó.",
       "without_other": "{{count}} de ellas recibieron los demás campos sin {{fields}}, que la org de destino rechazó.",
-      "keptHeld_one": "{{count}} de ellas conserva su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución.",
-      "keptHeld_other": "{{count}} de ellas conservan su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución."
+      "keptHeld_one": "{{count}} de ellas conserva su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución, o alguien ha modificado la relación desde que se creó.",
+      "keptHeld_other": "{{count}} de ellas conservan su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución, o alguien ha modificado la relación desde que se creó."
     },
     "linkedWithout": {
       "fixed_one": "{{count}} registro {{object}} vinculado sin {{field}}, que la org de destino no deja actualizar.",

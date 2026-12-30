@@ -42,6 +42,8 @@ import {
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
+import { OrgClock } from '../../core/common/orgClock.js';
+import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import {
   limitSplitting,
   splitAllowanceAnswerOf,
@@ -1886,6 +1888,9 @@ export class SeedCloneHandler implements DomainHandler {
       /** The same, the tasks and events the target archived included: it holds them. */
       const heldInTarget: SoqlQuery = (soql) => queryAll(withArchivedActivities(targetConn), soql);
       const drafts = new CloneDraftStatuses(readTarget, (id) => globalIdMap.get(id));
+      const targetClock = new OrgClock({
+        serverTime: async () => (await targetConn.soap.getServerTimestamp()).timestamp,
+      });
       /** The currency each record goes in, and its amounts, when the target lacks the one read. */
       const currencies = new CloneCurrencies(
         currencyReadsOf(sourceConn),
@@ -2330,6 +2335,7 @@ export class SeedCloneHandler implements DomainHandler {
             rows: writeRecords,
             created: (contactId) => contactsCreated.has(contactId),
             query: readTarget,
+            clock: targetClock,
             fixed: new Set(described.filter((f) => f.updateable === false).map(({ name }) => name)),
           });
         } catch (err: unknown) {
@@ -2348,9 +2354,12 @@ export class SeedCloneHandler implements DomainHandler {
       const updateLinked = async (
         objectApiName: string,
         records: Record<string, unknown>[],
+        condition?: WriteCondition,
       ): ReturnType<BulkDataWriter['update']> => {
         try {
-          return await writer.update(objectApiName, records, defaultBatchSize);
+          return condition
+            ? await writer.update(objectApiName, records, defaultBatchSize, { condition })
+            : await writer.update(objectApiName, records, defaultBatchSize);
         } catch (updateErr: unknown) {
           if (!(updateErr instanceof WriteCancelledError)) throw updateErr;
           stops.note(updateErr, objectApiName);
@@ -2907,10 +2916,10 @@ export class SeedCloneHandler implements DomainHandler {
         if (directRelations && linkedRows.length > 0) {
           await asTheyGo(objectApiName, relationsOfTheClone, relationsRead, false);
           relationsSaid = await directRelations.give(
-            (records) =>
+            (records, condition) =>
               cancelled || abortController.signal.aborted
                 ? Promise.resolve([])
-                : updateLinked(objectApiName, records),
+                : updateLinked(objectApiName, records, condition),
             (row, sent) => contactPoints?.wrote(objectApiName, row, { sent }),
           );
         }

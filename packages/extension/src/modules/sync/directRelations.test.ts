@@ -403,7 +403,7 @@ describe('what a run and a simulation say of them', () => {
         "not written; 1 given the source's fields it lacked, the others left as they are " +
         '(INVALID_FIELD: no).',
       '1 of them keeps its own value of Roles, which the source holds another of: the target ' +
-        'held the contact before the run.',
+        'held the contact before the run, or someone has written to the relation since it was made.',
     ]);
     expect(
       directRelationsLines({

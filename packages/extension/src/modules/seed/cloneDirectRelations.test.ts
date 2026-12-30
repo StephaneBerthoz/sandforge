@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { OrgClock } from '../../core/common/orgClock.js';
+import { editedRelation, THEIR_ROLE } from '../../test/editedRelation.js';
 import { directRelationsOfTheClone } from './cloneDirectRelations.js';
 
 type Row = Record<string, unknown>;
@@ -28,6 +30,7 @@ const find = (sent: Row[], fixed: string[] = []) =>
     rows: sent,
     created: (contactId) => contactId === MADE,
     query: target,
+    clock: new OrgClock({}),
     fixed: new Set(fixed),
   });
 
@@ -54,6 +57,7 @@ describe('directRelationsOfTheClone', () => {
         soql.includes('IsDirect = true')
           ? []
           : [{ Id: '07k000000000009AAA', AccountId: other, ContactId: HELD, IsDirect: false }],
+      clock: new OrgClock({}),
       fixed: new Set(),
     });
 
@@ -75,6 +79,28 @@ describe('directRelationsOfTheClone', () => {
 
     expect(updates).toEqual([[{ Id: '07k000000000001AAA', Roles: 'Buyer' }]]);
     expect(said).toEqual({ records: 2, given: 1, kept: { records: 1, fields: ['Roles'] } });
+  });
+
+  it('keeps the role someone gives the relation of a contact of its own as its update goes', async () => {
+    const target = editedRelation({
+      Id: '07k000000000001AAA',
+      AccountId: ACCOUNT,
+      ContactId: MADE,
+      Roles: null,
+      Once__c: null,
+    });
+    const relations = await directRelationsOfTheClone({
+      rows: rows().slice(1, 2),
+      created: () => true,
+      query: target.query,
+      clock: new OrgClock({}),
+      fixed: new Set(),
+    });
+
+    const said = await relations.give(target.update);
+
+    expect(target.held()).toMatchObject({ Roles: THEIR_ROLE, Once__c: 'x' });
+    expect(said).toEqual({ records: 1, given: 1, kept: { records: 1, fields: ['Roles'] } });
   });
 
   it('names a field no update sets, lost', async () => {

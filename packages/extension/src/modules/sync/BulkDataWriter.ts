@@ -374,6 +374,11 @@ export interface UpdateOptions {
   sendOnce?: boolean;
   /** As {@link WriterCalls.leaves}: an update's rows are told of by the writer's own hooks alone. */
   leaves?: LeavesToTarget;
+  /**
+   * What each REST call is held to, where the caller read the records itself:
+   * the target refuses alone one changed since. A Bulk API job takes none.
+   */
+  condition?: WriteCondition;
 }
 
 /** One call that deletes records: what the org answered of each, in their order. */
@@ -1173,10 +1178,10 @@ export class BulkDataWriter {
     objectName: string,
     records: Record<string, unknown>[],
     batchSize: number,
-    { sendOnce: once = false, leaves }: UpdateOptions,
+    { sendOnce: once = false, leaves, condition: given }: UpdateOptions,
   ): Promise<OperationOutcome[]> {
     const calls = leaves && this.deps.calls ? { ...this.deps.calls, leaves } : this.deps.calls;
-    const update = (batch: Record<string, unknown>[], condition?: WriteCondition) =>
+    const update = (batch: Record<string, unknown>[], condition = given) =>
       (this.deps.outOfFeed?.update(objectName, batch, condition && { condition }) ??
         this.deps.connection
           .sobject(objectName)

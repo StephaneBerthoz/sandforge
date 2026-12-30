@@ -4,6 +4,7 @@ import {
   CHANGED_SINCE_REFUSAL,
   type WriteCondition,
 } from '../../core/common/updateUnlessChanged.js';
+import { editedRelation, THEIR_ROLE } from '../../test/editedRelation.js';
 import {
   ContactsCreated,
   directRelationsPlanLines,
@@ -44,7 +45,7 @@ describe('linkDirectRelations', () => {
 
     const direct = await linkDirectRelations({ page, created, query, clock, update });
 
-    // Held to nothing: the relation goes with its contact, the run's own.
+    // The target dates no change of it here: there is nothing to hold the update to.
     expect(update).toHaveBeenCalledExactlyOnceWith(
       [{ Id: RELATION, IsActive: false, Roles: 'Evaluator' }],
       undefined,
@@ -53,7 +54,7 @@ describe('linkDirectRelations', () => {
     expect(direct.said).toEqual({ records: 1, given: 1 });
     // The source's id is of no use to the target's read.
     expect(query.mock.calls[0]?.[0]).toBe(
-      'SELECT Id, AccountId, ContactId, IsActive, Roles, LastModifiedDate ' +
+      'SELECT Id, AccountId, ContactId, IsActive, Roles, LastModifiedDate, CreatedDate ' +
         'FROM AccountContactRelation ' +
         `WHERE IsDirect = true AND ContactId IN ('${CONTACT}')`,
     );
@@ -79,6 +80,24 @@ describe('linkDirectRelations', () => {
       given: 1,
       kept: { records: 1, fields: ['IsActive'] },
     });
+  });
+
+  it('keeps the role someone gives the relation of a contact the run made as its update goes', async () => {
+    const created = new ContactsCreated();
+    created.add(CONTACT);
+    const target = editedRelation({
+      Id: RELATION,
+      AccountId: ACCOUNT,
+      ContactId: CONTACT,
+      Roles: null,
+      IsActive: null,
+    });
+
+    const { query, update } = target;
+    const { said } = await linkDirectRelations({ page, created, clock, query, update });
+
+    expect(target.held()).toMatchObject({ Roles: THEIR_ROLE, IsActive: false });
+    expect(said).toEqual({ records: 1, given: 1, kept: { records: 1, fields: ['Roles'] } });
   });
 
   it('keeps the role someone gives the relation of a contact the target held as its update goes', async () => {

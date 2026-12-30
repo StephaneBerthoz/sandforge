@@ -129,7 +129,11 @@ export async function giveDirectRelations(input: {
     const theirs = Object.keys(row).filter(
       (field) => field !== 'Id' && isFilled(held[field]) && !holds(before[field], held[field]),
     );
-    if (theirs.length > 0) now.set(idKey(row['Id']), { ...before, ...held });
+    if (theirs.length > 0) {
+      // What the row still gives is none the relation keeps a value of its own of.
+      const given = Object.entries(row).filter(([field]) => !theirs.includes(field));
+      now.set(idKey(row['Id']), { ...before, ...held, ...Object.fromEntries(given) });
+    }
     return theirs;
   };
   return giveRelationsTheirFields({

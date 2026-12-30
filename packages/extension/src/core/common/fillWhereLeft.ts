@@ -133,14 +133,9 @@ export class OrgToFill {
     return this.userRead;
   }
 
-  /**
-   * Wait until the second now under way is over on the org's clock, a second
-   * at most: the records written before are then dated earlier than any change
-   * made after they are read, and are read once.
-   */
-  async pastWhatWasJustWritten(): Promise<void> {
-    const now = await this.clock.now();
-    if (now !== undefined) await this.clock.past(now);
+  /** Have the records written so far read once: see `OrgClock.pastNow`. */
+  pastWhatWasJustWritten(): Promise<void> {
+    return this.clock.pastNow();
   }
 
   /** The records `ids` with `fields` and what dates their last change, by the first 15 characters of their Id. */

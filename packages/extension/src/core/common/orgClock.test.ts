@@ -72,6 +72,27 @@ describe('OrgClock', () => {
     expect(monotonicNow() - before).toBeLessThan(500);
   });
 
+  it('waits until the second under way is over, each time it is asked, or the first time alone', async () => {
+    const clock = new OrgClock(org());
+
+    await clock.pastNowOnce();
+    const now = (await clock.now()) ?? Number.NaN;
+    expect(now).toBeGreaterThanOrEqual(secondOf(T0) + 1_000);
+    expect(now).toBeLessThan(secondOf(T0) + 2_000);
+    await clock.pastNowOnce();
+    expect((await clock.now()) ?? Number.NaN).toBeLessThan(now + 500);
+    await clock.pastNow();
+    expect(await clock.now()).toBeGreaterThanOrEqual(secondOf(now) + 1_000);
+  });
+
+  it('waits for nothing in an org that does not say its time', async () => {
+    const clock = new OrgClock({});
+    const before = monotonicNow();
+    await clock.pastNow();
+    await clock.pastNowOnce();
+    expect(monotonicNow() - before).toBeLessThan(500);
+  });
+
   it('asks again for a date far ahead, and does not wait for it when the org says so too', async () => {
     const asked = org();
     const clock = new OrgClock(asked);

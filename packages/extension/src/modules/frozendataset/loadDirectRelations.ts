@@ -30,6 +30,8 @@ import {
   type DirectRelationsSaid,
   type RelationRow,
 } from '../../core/common/directRelations.js';
+import { monotonicNow } from '../../core/common/monotonic.js';
+import type { OrgClock } from '../../core/common/orgClock.js';
 import {
   ACCOUNT_CONTACT_RELATION,
   CONTACT_FIELD,
@@ -39,6 +41,7 @@ import {
   currencyOfNewRelations,
   type RelationCurrencyAsked,
 } from '../../core/common/relationCurrency.js';
+import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 
 /** A record of the dataset, as the target takes it, its lookups by referenceId. */
@@ -56,7 +59,8 @@ export interface OwedLookup {
 }
 
 /** Why a relation keeps its own value: words of the load's lines. */
-const LEFT_AS_IT_IS = 'a load leaves a record it reuses as it is';
+const LEFT_AS_IT_IS =
+  'a load leaves a record it reuses as it is, and a relation someone has written to since';
 
 const CANCELLED = 'the load was cancelled before the update';
 
@@ -67,6 +71,7 @@ const CANCELLED = 'the load was cancelled before the update';
  * account is linked to the one the target holds, as it is.
  *
  * @param input.contacts - The dataset's contacts, which tell their account.
+ * @param input.clock - The target's, which their update is held to what was read of them by.
  * @param input.update - Updates relations, judged by Production Guard first.
  *   What it throws before a write goes — a refusal of the guard — ends the load.
  * @returns What was linked and given; nothing when no relation is direct.
@@ -83,8 +88,12 @@ export async function linkDirectRelationsOfTheLoad(input: {
   /** The relation's fields no update can set, as the target describes it. */
   fixedAtInsert: ReadonlySet<string>;
   query: SoqlQuery;
+  clock: OrgClock;
   judge: (records: number) => Promise<void>;
-  update: (records: Record<string, unknown>[]) => Promise<OperationOutcome[]>;
+  update: (
+    records: Record<string, unknown>[],
+    condition?: WriteCondition,
+  ) => Promise<OperationOutcome[]>;
   cancelled: () => boolean;
 }): Promise<DirectRelationsSaid | undefined> {
   const { relations, contacts, mapping, reused } = input;
@@ -112,6 +121,8 @@ export async function linkDirectRelationsOfTheLoad(input: {
   const fields = givenFieldsOf(rows, target);
   const fixedFields = fixedFieldsOf(rows, target);
   const others = new Map<number, string>();
+  if (written.size > 0) await input.clock.pastNowOnce();
+  const began = monotonicNow();
   const found = await findDirectRelations({
     rows,
     fields: [...fields, ...fixedFields],
@@ -142,7 +153,8 @@ export async function linkDirectRelationsOfTheLoad(input: {
     found,
     fields,
     fixedFields,
-    update: async (records) => {
+    heldTo: { query: input.query, clock: input.clock, began },
+    update: async (records, condition) => {
       if (input.cancelled()) throw new RelationsUpdateStopped(CANCELLED, []);
       try {
         await input.judge(records.length);
@@ -150,7 +162,7 @@ export async function linkDirectRelationsOfTheLoad(input: {
         refusedByTheGuard = { cause };
         throw cause;
       }
-      const answers = await input.update(records);
+      const answers = await input.update(records, condition);
       if (answers.length < records.length) throw new RelationsUpdateStopped(CANCELLED, answers);
       return answers;
     },

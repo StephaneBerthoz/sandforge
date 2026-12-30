@@ -30,7 +30,9 @@ import {
   type SoqlQuery,
 } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { OrgClock } from '../../core/common/orgClock.js';
 import { queryAll } from '../../core/common/soqlQueryHelper.js';
+import { conditionHeaders, type WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import {
   recordErrorText,
   saveErrorDetail,
@@ -60,6 +62,7 @@ export type UpdateFn = (
   orgId: string,
   objectApiName: string,
   records: Array<Record<string, unknown> & { Id: string }>,
+  condition?: WriteCondition,
 ) => Promise<UpdatedRow[]>;
 
 /** What a role object's result says of the roles linked to the platform's. */
@@ -96,6 +99,8 @@ export interface SeedPlatformRolesDeps {
   readTarget: SoqlQuery | undefined;
   /** Updates records of the target; without it, a linked role keeps what the platform wrote. */
   update: UpdateFn | undefined;
+  /** The target's clock, which each update is held to what was read before it by; absent, to nothing but that read. */
+  clock?: OrgClock;
   /** Whether the run's cancel came: no role is given its fields after it. */
   stopped: () => boolean;
 }
@@ -401,21 +406,26 @@ export function seedTargetOf(
   refusalReads: RefusalReads;
   standardPrices: SeedPrices;
   update: UpdateFn;
+  clock: OrgClock;
 } {
   return {
+    clock: new OrgClock({
+      serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
+    }),
     readTarget: (soql) => queryAll(conn, soql),
     standardPrices: seedPricesOf(conn),
     refusalReads: refusalReadsOf(conn),
-    update: async (_orgId, objectApiName, records) => {
+    update: async (_orgId, objectApiName, records, condition) => {
       // With the headers of every write of a seed: duplicate rules waived,
       // the target's assignment rules off.
       const answered: unknown = await sendNoted(
         callsOut,
         { doing: 'update', objectApiName, rows: records.length },
         () =>
-          conn
-            .sobject(objectApiName)
-            .update(records, { allOrNone: false, headers: recordWriteHeaders() }),
+          conn.sobject(objectApiName).update(records, {
+            allOrNone: false,
+            headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
+          }),
       );
       const answers = (Array.isArray(answered) ? answered : [answered]) as Array<
         { success?: boolean; errors?: unknown[] } | undefined

@@ -37,11 +37,14 @@ import {
   type RelationRow,
 } from '../../core/common/directRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { monotonicNow } from '../../core/common/monotonic.js';
+import { OrgClock } from '../../core/common/orgClock.js';
 import {
   ACCOUNT_CONTACT_RELATION,
   CONTACT_FIELD,
   type SoqlQuery,
 } from '../../core/common/platformRecords.js';
+import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import type { InsertedRow } from './SeedOrchestrator.js';
 import type { RolesWrittenByThePlatform, SeedPlatformRolesDeps } from './seedPlatformRoles.js';
 import { keepWhatASliceWrote, type SentAgain } from './sendRefusedRowsAgain.js';
@@ -96,7 +99,12 @@ export class SeedDirectRelations {
   /** The relations generated for two that another one of the run joins. */
   private again = 0;
 
-  constructor(private readonly deps: SeedPlatformRolesDeps) {}
+  /** The target's clock, which their updates are held to what was read of them by. */
+  private readonly clock: OrgClock;
+
+  constructor(private readonly deps: SeedPlatformRolesDeps) {
+    this.clock = deps.clock ?? new OrgClock({});
+  }
 
   /**
    * Write a slice of relations, each contact and account once: the org
@@ -211,7 +219,12 @@ export class SeedDirectRelations {
     const fields = givenFieldsOf(rows, null);
     const others = new Map<number, string>();
     let found: Awaited<ReturnType<typeof findDirectRelations>>;
+    let began: number;
     try {
+      if (rows.some(({ payload }) => created.has(idKey(payload[CONTACT_FIELD])))) {
+        await this.clock.pastNowOnce();
+      }
+      began = monotonicNow();
       found = await findDirectRelations({
         rows,
         others,
@@ -238,14 +251,18 @@ export class SeedDirectRelations {
         rows,
         found,
         fields,
-        update: (updates) => this.update(updates),
+        heldTo: { query: read, clock: this.clock, began },
+        update: (updates, condition) => this.update(updates, condition),
       }),
     );
     return new Map([...linked].map(([at, id]) => [at, { Id: id }]));
   }
 
   /** The update of relations, each by its id, answered in order. */
-  private async update(records: readonly Record<string, unknown>[]): Promise<RelationAnswer[]> {
+  private async update(
+    records: readonly Record<string, unknown>[],
+    condition?: WriteCondition,
+  ): Promise<RelationAnswer[]> {
     const { update, stopped, orgId } = this.deps;
     if (!update) throw new Error('This run cannot update the target.');
     const answers: RelationAnswer[] = [];
@@ -261,7 +278,9 @@ export class SeedDirectRelations {
         .map((record) => ({ ...record, Id: String(record['Id']) }));
       let answered;
       try {
-        answered = await update(orgId, ACCOUNT_CONTACT_RELATION, chunk);
+        answered = condition
+          ? await update(orgId, ACCOUNT_CONTACT_RELATION, chunk, condition)
+          : await update(orgId, ACCOUNT_CONTACT_RELATION, chunk);
       } catch (err: unknown) {
         throw new RelationsUpdateStopped(extractErrorMessage(err), answers);
       }
@@ -285,7 +304,7 @@ export class SeedDirectRelations {
   } {
     const { leftAsHeld, again, said, unread } = this;
     const linked = this.linked + again;
-    const without = said?.without;
+    const { without, kept } = said ?? {};
     return {
       linkedIds: [...this.linkedIds],
       ...(linked > 0
@@ -303,6 +322,13 @@ export class SeedDirectRelations {
           ? [
               `${leftAsHeld} of them left as ${leftAsHeld === 1 ? 'it is' : 'they are'}: the org ` +
                 `held ${leftAsHeld === 1 ? 'its contact' : 'their contacts'} before the run.`,
+            ]
+          : []),
+        ...(kept
+          ? [
+              `${kept.records} of them left with ${kept.records === 1 ? 'its' : 'their'} own value ` +
+                `of ${kept.fields.join(', ')}: someone has written to ` +
+                `${kept.records === 1 ? 'the relation' : 'the relations'} since the run made the contact.`,
             ]
           : []),
         ...(again > 0 ? [linkedToAnotherNote(again)] : []),

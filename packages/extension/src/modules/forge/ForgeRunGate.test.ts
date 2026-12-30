@@ -2714,18 +2714,21 @@ describe('the named parts of a run’s API requests', () => {
         ...input,
       }).run;
 
-    // Two calls of relations; any of them may be a direct one: two updates.
+    // Two calls of relations; any of them may be a direct one: two updates,
+    // and the clock of the target they are dated by.
     // The two reads that find them are among those of the write (`writeReads`).
-    expect(of({ objectApiName: 'AccountContactRelation', rows: rows(400) })).toBe(2 + 2);
+    expect(of({ objectApiName: 'AccountContactRelation', rows: rows(400) })).toBe(2 + 2 + 1);
     // The direct ones counted apart, they alone are updated.
     const apart = {
       objectApiName: 'AccountContactRelation',
       rows: rows(400),
       leftOut: { byThePlatform: 200 },
     };
-    expect(of(apart)).toBe(2 + 1);
+    expect(of(apart)).toBe(2 + 1 + 1);
     // A clone of the whole org counts its reads by the object, and those besides.
-    expect(of(apart, { bulk: {} })).toBe(2 + 1 + WHOLE_ORG_TARGET_READS_PER_OBJECT + 3);
+    expect(of(apart, { bulk: {} })).toBe(
+      2 + 1 + 1 + WHOLE_ORG_TARGET_READS_PER_OBJECT + 3,
+    );
   });
 
   it('names the rows sent again on their own among the parts, and never refuses a run for them alone', () => {
