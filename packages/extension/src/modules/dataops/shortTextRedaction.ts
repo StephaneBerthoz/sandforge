@@ -90,6 +90,8 @@ import {
   saysAWordOf,
   startPast,
   redactText,
+  withLineEnds,
+  withTagsLeftOut,
   withinLength,
   wordsOf,
   type KnownValue,
@@ -366,7 +368,7 @@ function provenSpans(
     known.filter(isAnAddress).map(({ original }) => [original.trim().toLowerCase(), true]),
   );
   for (const { start, end, address } of disguisedAddressesIn(text, ownAddresses, plain)) {
-    if (!inLink(start)) spans.push({ start, end, address });
+    spans.push({ start, end, address });
   }
   for (const value of addresses) {
     for (const [start, end] of addressesIn(text, value.original)) {
@@ -614,22 +616,37 @@ export function redactShortText(text: string, options: ShortTextOptions): string
   const changesIn = (said: string): Change[] =>
     // Read with its spaces and hyphens written as such, one character for one:
     // a card or an IBAN pasted with no-break spaces stayed in clear.
-    provenSpans(asLookedUp(said), known, beside, options.field, names, options.addresses ?? []).map(
-      ({ start, end, token, digits, address }): Change => {
-        const read = digits === undefined ? (address ?? said.slice(start, end)) : `+${digits}`;
-        // The token of what proved it; or what a long text takes there: an
-        // address or a number of the run's own, or what the run wrote over the
-        // record's value. A number is given the values that hold one alone: every
-        // name of the record was looked for in the digits of each phone.
-        const values = digits === undefined ? known : (numbers ??= known.filter(holdsANumber));
-        const replacement = token ?? redactText(read, { known: values, digest, addressOf });
-        return { start, end, replacement };
-      },
-    );
-  let changes: readonly Change[] = changesIn(decoded);
-  // What it holds once the words it cuts in two are read whole.
-  const joined = joinedRead(decoded);
-  if (joined) changes = withWordsCut(decoded, changes, joined, changesIn(joined.text));
+    provenSpans(
+      withLineEnds(asLookedUp(said)),
+      known,
+      beside,
+      options.field,
+      names,
+      options.addresses ?? [],
+    ).map(({ start, end, token, digits, address }): Change => {
+      const read = digits === undefined ? (address ?? said.slice(start, end)) : `+${digits}`;
+      // The token of what proved it; or what a long text takes there: an
+      // address or a number of the run's own, or what the run wrote over the
+      // record's value. A number is given the values that hold one alone: every
+      // name of the record was looked for in the digits of each phone.
+      const values = digits === undefined ? known : (numbers ??= known.filter(holdsANumber));
+      const replacement = token ?? redactText(read, { known: values, digest, addressOf });
+      return { start, end, replacement };
+    });
+  const changesOf = (said: string): readonly Change[] => {
+    const changes = changesIn(said);
+    // What it holds once the words it cuts in two are read whole.
+    const joined = joinedRead(said);
+    return joined ? withWordsCut(said, changes, joined, changesIn(joined.text)) : changes;
+  };
+  const phones = new Set(known.flatMap(({ original }) => phonesOf(original).map(({ key }) => key)));
+  const changes = withTagsLeftOut(decoded, changesOf(decoded), (line) =>
+    // No number two parts of it make, but a phone of the record's.
+    changesOf(line).filter(({ start, end }) => {
+      const said = line.slice(start, end);
+      return /\p{L}/u.test(said) || phones.has(said.replace(/\D/g, '').slice(-8));
+    }),
+  );
   const redacted = changed(text, reading?.back(changes) ?? changes);
   const held = withinLength(redacted, options.length);
   return held === text ? text : held;

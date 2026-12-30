@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { PeopleOfTheRun } from '../forge/peopleOfTheRun.js';
+import { RunNames } from './runNames.js';
+import { redactShortText } from './shortTextRedaction.js';
 import { asItReads, readingsOf, wordsJoined } from './textAsRead.js';
+import { redactText } from './textRedaction.js';
 
 const base64 = (text: string): string => Buffer.from(text, 'utf8').toString('base64');
 
@@ -68,5 +72,80 @@ describe('wordsJoined', () => {
     expect(wordsJoined('https://x.example/?to=zelie.quorvath@acme.example&n=2')).toEqual([
       `https: x example ${'|'.repeat(27)} 2 | to | n`,
     ]);
+  });
+});
+
+describe('what a run that anonymizes everything wrote', () => {
+  const PEOPLE = [
+    ['003000000000001AAA', 'Zélmirande', 'Quorvath'],
+    ['003000000000002AAA', 'Astrid', 'Lindqvist'],
+    ['003000000000003AAA', 'Anne-Lise', 'van Brandvold'],
+  ] as const;
+  const names = new RunNames();
+  const verified = new PeopleOfTheRun(true);
+  for (const [id, first, last] of PEOPLE) {
+    names.addPerson({ id, first, last }, () => ({ first: 'Rory', last: 'Hale' }));
+    verified.addPerson(id, first, last);
+  }
+  const address = 'zq@acme.example';
+  const known = [{ original: address, masked: 'grace@example.invalid', field: 'Email' }];
+  const inQ = (text: string): string =>
+    Array.from(Buffer.from(text, 'utf8'), (byte) => `=${byte.toString(16).toUpperCase()}`).join('');
+  const half = (text: string): number => Math.ceil(text.length / 2) + 1;
+
+  /** The forms a text writes someone in, each with what it says before and after it. */
+  const FORMS: ReadonlyArray<(said: string) => string> = [
+    (said) => said,
+    (said) => `'${said}'`,
+    (said) => `'Dossier 45' ${said} a dit`,
+    (said) => `=?UTF-8?B?${base64(said)}?= <x>`,
+    (said) => `=?UTF-8?Q?${inQ(said)}?=`,
+    (said) => `voir https://x.example/?n=${encodeURIComponent(said)}&b=1`,
+    (said) => `voir https://x.example/|${said}. merci`,
+    (said) => `<b>${said}</b>`,
+    (said) => `${said}<br>`,
+    (said) => `${said.replace(' ', ' <span class=SpellE>')}</span>`,
+    (said) => `<i>${said.replace(' ', '</i> ')} a dit`,
+    (said) => `${said.slice(0, half(said))}<b>${said.slice(half(said))}</b> a dit`,
+    (said) =>
+      `<a href="https://x.example/p">https://x.example/p</a>${said.replace(' ', ' <i>')}</i>`,
+    (said) => `${said.slice(0, half(said))}\u00ad${said.slice(half(said))}`,
+    (said) => said.replace(' ', '&nbsp;'),
+  ];
+  const SAID = [
+    ...PEOPLE.flatMap(([, first, last]) => [
+      `${first} ${last}`,
+      `${last}, ${first}`,
+      `Mme ${last}`,
+    ]),
+    address,
+    'zq (at) acme.example',
+    'zq [at] acme [dot] example',
+  ];
+
+  it.each([
+    ['a long text', redactText],
+    ['a text of one line', redactShortText],
+  ])('reads as holding none of them, in %s', (_kind, redact) => {
+    const left = SAID.flatMap((said) =>
+      FORMS.flatMap((form) =>
+        [{ Id: '500000000000001AAA' }, { Id: '500000000000001AAA', ContactId: PEOPLE[0][0] }]
+          .map((record) => {
+            const text = redact(form(said), {
+              known,
+              names: names.around(record),
+              digest: () => 'a'.repeat(64),
+              machines: true,
+              encoded: true,
+            });
+            const isLeft =
+              verified.foundIn(text, record).size > 0 ||
+              readingsOf(text, new Set([address])).some((read) => read.includes(address));
+            return isLeft ? `${form(said)} -> ${text}` : '';
+          })
+          .filter((each) => each !== ''),
+      ),
+    );
+    expect(left).toEqual([]);
   });
 });

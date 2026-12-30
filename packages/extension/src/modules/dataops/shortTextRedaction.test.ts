@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { isFirstNameField, isOtherFirstNameField, saysFirstName } from './firstNameFields.js';
+import { RunNames } from './runNames.js';
 import { redactShortText } from './shortTextRedaction.js';
 import { redactText, type KnownValue } from './textRedaction.js';
 
@@ -1091,5 +1092,51 @@ describe('redactShortText', () => {
   it('leaves an empty text as it is', () => {
     expect(redactShortText('', { digest })).toBe('');
     expect(redactShortText('   ', { digest })).toBe('   ');
+  });
+});
+
+describe('redactShortText, over the tags of a line', () => {
+  const names = new RunNames();
+  for (const [n, [first, last, madeFirst, madeLast]] of [
+    ['Astrid', 'Lindqvist', 'Nora', 'Keller'],
+    ['Dean', 'Rand', 'Ines', 'Ashbury'],
+  ].entries()) {
+    names.addPerson({ id: `00300000000000${n}AAA`, first, last }, () => ({
+      first: madeFirst,
+      last: madeLast,
+    }));
+  }
+  const known: KnownValue[] = [
+    { original: 'Dean', masked: 'Jordan', field: 'FirstName' },
+    { original: '06 12 34 56 78', masked: '+33639981234', field: 'Phone' },
+  ];
+  const redacted = (text: string): string =>
+    redactShortText(text, { known, names: names.around({}), digest });
+
+  it.each([
+    ['Vu <b>Astrid</b> Lindqvist hier', 'Vu <b>Nora Keller</b> hier'],
+    ['Astrid Lind<i>qvist</i>', 'Nora Keller<i></i>'],
+    ['Mme <b>Lindqvist</b> et Astrid <i>Lindqvist</i>', 'Mme <b>Keller</b> et Nora Keller<i></i>'],
+    ["'<b>Dr</b> Lindqvist' a dit", "'<b>Dr</b> Keller' a dit"],
+    ['Lindqvist,.Astrid<br>', 'Keller,.Nora<br>'],
+    ['<p><b>Dean</b></p>', '<p><b>Jordan</b></p>'],
+    ['06 12 <b>34 56 78</b>', '+33639981234<b></b>'],
+    ['<p>Tel</p><p>Astrid Lindqvist</p>', '<p>Tel</p><p>Nora Keller</p>'],
+    // What an entity writes between brackets, or a mail program without it, is no tag.
+    ['Fwd &lt;Lindqvist Astrid&gt;', 'Fwd &lt;Keller Nora&gt;'],
+    ['Fwd <Astrid Lindqvist> hier', 'Fwd <Nora Keller> hier'],
+    ['Fwd <a Lindqvist Astrid>', 'Fwd <a Keller Nora>'],
+  ])('replaces the name of someone in %s', (text, expected) => {
+    expect(redacted(text)).toBe(expected);
+  });
+
+  it.each([
+    '<b>Dean</b> of Students',
+    '<p>Astrid</p><p>Lindqvist</p>',
+    'Lot 7004 <b>5123</b> 4509 1122',
+    '<b>12</b> 99 56 71',
+    'x < y > z <br/> <3',
+  ])('leaves as it is %s', (text) => {
+    expect(redacted(text)).toBe(text);
   });
 });

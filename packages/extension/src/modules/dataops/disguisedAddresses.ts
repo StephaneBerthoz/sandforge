@@ -97,6 +97,15 @@ const mayBeWritten = (held: Held, plain: string): string[] =>
     plain.includes(` ${address.slice(address.indexOf('@') + 1)}`),
   );
 
+/** The sign of such an address or a dot of it, each as a rich text may write it, an entity among it. */
+const SPELLS_A_SIGN = new RegExp(
+  String.raw`(?:^|[ \t])(?:@|%40)|(?:@|%40)(?:[ \t]|$)|&(?:commat|lpar|lsqb|lbrack|lcub|lbrace|#0*(?:64|40|91|123)|#x0*(?:40|28|5b|7b));|[([{](?:[ \t]|&nbsp;){0,3}(?:[@.]|(?:${AT_WORDS}|${DOT_WORDS})(?!\p{L}))|[ \t](?:${DOT_WORDS})[ \t]`,
+  'iu',
+);
+
+/** Whether a line of a rich text, its tags left out, may write the sign or a dot of such an address there. */
+export const maySpellASign = (line: string): boolean => SPELLS_A_SIGN.test(line);
+
 /** Whether a text may hold such an address: one that cannot is not read for them. */
 export const mayHoldADisguised = (text: string, held: Held): boolean =>
   (HAS_A_SIGN.test(text) && MAY_HOLD_A_SIGN.test(text)) ||

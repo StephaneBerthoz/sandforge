@@ -71,6 +71,52 @@ describe('a name the tags of a rich text cut', () => {
     expect(redacted(text)).toBe(expected);
   });
 
+  it.each([
+    ['<span class=SpellE>zq</span> (at) acme.example', '<span class=SpellE>@</span>'],
+    ['<p>zq (at) <b>acme.example</b> ce soir</p>', '<p>@<b></b> ce soir</p>'],
+    ['<p>zq (<i>at</i>) acme.example</p>', '<p>@<i></i></p>'],
+    ['<b>zq</b> @ acme.example', '<b>@</b>'],
+    ['<b>zq</b> &commat; acme.example', '<b>@</b>'],
+    ['<b>zq</b> &#40;at&#41; acme.example', '<b>@</b>'],
+    ['zq (at) acme <b>[dot]</b> example', '@<b></b>'],
+    ['zq at acme <b>dot</b> example', '@<b></b>'],
+    ['zq at <b>acme.example</b>', '@<b></b>'],
+    ['zq <i>at</i> acme.example', '@<i></i>'],
+  ])('is found where the sign of an address is spelled out beside a tag: %s', (text, expected) => {
+    expect(redacted(text)).toBe(expected.replace('@', 'grace@example.invalid'));
+  });
+
+  it.each([
+    '<b>Livraison</b> (at) noon',
+    'le <b>point</b> sur la livraison',
+    '<b>3</b> @ 5 EUR',
+    '<p>meet at <b>acme.example</b></p>',
+    '<b>Atelier</b> (atelier 2) <i>lundi</i>',
+  ])('leaves what spells no address beside a tag: %s', (text) => {
+    expect(redacted(text)).toBe(text);
+  });
+
+  it.each([
+    [
+      '<a href="https://x.example/p">https://x.example/p</a>Astrid <span>Lindqvist</span> a dit',
+      '<a href="https://x.example/p">https://x.example/p</a>Nora <span>Keller</span> a dit',
+    ],
+    [
+      '<b>www.x.example/<i>p</i></b>Astrid <span>Lindqvist</span>',
+      '<b>www.x.example/<i>p</i></b>Nora <span>Keller</span>',
+    ],
+    [
+      'https://x.example/in/<b>astrid</b>-lindqvist a dit',
+      'https://x.example/in/<b>Nora-Keller</b> a dit',
+    ],
+    [
+      '<a href="#">https://x.example/in/<b>astrid</b>-lindqvist</a>Quorvath',
+      '<a href="#">https://x.example/in/<b>Nora-Keller</b></a>Ashfield',
+    ],
+  ])('is told from a link the tag closes, and found in one it cuts: %s', (text, expected) => {
+    expect(redacted(text)).toBe(expected);
+  });
+
   it('is what the verification of the run reads there', () => {
     const [read] = linesReadIn('<p>Astrid <span class=SpellE>Lindqvist</span></p>', true);
     expect(read).toContain('Astrid Lindqvist');

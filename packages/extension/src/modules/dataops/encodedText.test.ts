@@ -344,6 +344,10 @@ describe('a name beside a quote', () => {
     ]) {
       expect(ofAnother(`${sign}${name}${sign} a dit`)).toBe(`${sign}${written}${sign} a dit`);
       expect(ofAnother(`Objet : ${sign}${name}${sign}`)).toBe(`Objet : ${sign}${written}${sign}`);
+      const [called, ...rest] = written.split(' ');
+      expect(ofAnother(`${sign}<b>Dr</b> Lindqvist${sign} ${called} ${rest.join(' ')}`)).toBe(
+        `${sign}<b>Dr</b> Hale${sign} ${called} ${rest.join(' ')}`,
+      );
     }
   });
 

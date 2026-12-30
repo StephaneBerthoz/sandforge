@@ -95,6 +95,7 @@ import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 import { isWithinAWord, joinedRead, mayBeCut, withWordsCut } from './wordsCut.js';
 import {
   linesOverTags,
+  readsAs,
   withWordsOverTags,
   type LastBeginning,
   type LineOverTags,
@@ -1526,7 +1527,7 @@ function changesIn(
   }
   if (known.forms.disguised) {
     for (const { start, end, address } of disguisedAddressesIn(text, known.emails, plain)) {
-      if (!inLink(start)) addAddress(start, end - start, address);
+      addAddress(start, end - start, address);
     }
   }
   for (const { start, end, replacement } of ownWordsIn(text, plain, known.words, known.encoded)) {
@@ -1789,8 +1790,10 @@ const DIGITS_BEFORE = /(?:\d[ .-]*){2,}$/;
 const CODE_BEFORE = /\+\d{1,3}[ .-]*$/;
 
 /** Where a name of the run, a value or a phone of the record may begin in the words before a tag, and go on after it. */
-function lastBeginningOf({ names, phones, words: values }: Known): LastBeginning {
+function lastBeginningOf({ names, phones, words: values, emails }: Known): LastBeginning {
   const several = values.filter(({ words }) => words.several);
+  // An address of theirs with the word alone, "zq at <b>acme.example</b>".
+  const mailboxes = Array.from(emails.keys(), (address) => address.slice(0, address.indexOf('@')));
   return (words) => {
     // Any place will do in words an entity writes: they are read whole.
     const { text } = words.includes('&') ? readable(words, true) : { text: words };
@@ -1801,6 +1804,8 @@ function lastBeginningOf({ names, phones, words: values }: Known): LastBeginning
       if (several.some((value) => value.words.mayStandIn(plain))) return words.length - 1;
     }
     if (phones.size > 0 && CODE_BEFORE.test(text)) return words.length - 1;
+    const lower = mailboxes.length > 0 ? text.toLowerCase() : '';
+    if (mailboxes.some((mailbox) => lower.includes(mailbox))) return words.length - 1;
     const digits = phones.size === 0 ? undefined : DIGITS_BEFORE.exec(text)?.[0];
     if (digits === undefined) return -1;
     const isTheirs = [...phones].some(([key, { prefix }]) =>
@@ -1818,6 +1823,8 @@ function changesOverTags(
 ): Change[] {
   known.ahead = lineBefore(readable(line.ahead, known.encoded).text);
   known.behind = readable(line.behind, known.encoded).text;
+  // Told of the text with its tags, "zq (<b>at</b>) acme.example" spells none.
+  known.forms = { ...known.forms, disguised: true };
   const found = changesInPlain(line.text, known, digest);
   known.ahead = '';
   known.behind = '';
@@ -1826,6 +1833,112 @@ function changesOverTags(
     ({ start, end, replacement }) =>
       /\p{L}/u.test(line.text.slice(start, end)) || phones.has(replacement),
   );
+}
+
+/** A tag of a page that ends a line. */
+const ENDS_A_LINE =
+  /^<\/?(?:address|article|aside|blockquote|body|br|caption|center|dd|div|dl|dt|figure|footer|form|h[1-6]|head|header|hr|html|li|main|nav|ol|p|pre|section|table|tbody|td|tfoot|th|thead|title|tr|ul)(?![a-z0-9:-])/i;
+
+/** What a tag holds after its name: nothing, or the values of its attributes. */
+const AFTER_ITS_NAME = /^<\/?[a-z][a-z0-9]*(?:\s*\/?|\s+[\w:-]+\s*=[^<>]*)>$/i;
+
+/**
+ * The tags of a text of one line, those of a page alone: its entities are
+ * read before them, and "&lt;Dupont Marie&gt;" is no tag.
+ */
+const tagsOfALine = (text: string): Array<{ index: number; found: string }> =>
+  [...matchesOf(MARKUP, text)].filter(
+    ({ found }) =>
+      found.startsWith('<!--') ||
+      (AFTER_ITS_NAME.test(found) && (WITHIN_A_LINE.test(found) || ENDS_A_LINE.test(found))),
+  );
+
+/**
+ * A text of one line with an end of line for each tag that ends one, and for
+ * those before its first word or after its last, one character for one: a
+ * name before "<br>", or in "<b>Astrid</b>", is alone on its line. What a tag
+ * says in its attributes stays, on a line of its own.
+ */
+export function withLineEnds(text: string): string {
+  if (!text.includes('<')) return text;
+  const tags = tagsOfALine(text).map(({ index, found }) => ({
+    start: index,
+    end: index + found.length,
+    ends: !WITHIN_A_LINE.test(found),
+  }));
+  const isBlank = (from: number, to: number): boolean => text.slice(from, to).trim() === '';
+  let first = 0;
+  for (const { start, end } of tags) {
+    if (!isBlank(first, start)) break;
+    first = end;
+  }
+  let last = text.length;
+  for (const { start, end } of [...tags].reverse()) {
+    if (!isBlank(end, last)) break;
+    last = start;
+  }
+  let lines = '';
+  let at = 0;
+  for (const { start, end, ends } of tags) {
+    if (!ends && start >= first && end <= last) continue;
+    const said = text.slice(start + 1, end - 1);
+    lines += `${text.slice(at, start)}\n${said.includes('=') || said.startsWith('!--') ? said : '|'.repeat(said.length)}\n`;
+    at = end;
+  }
+  return lines + text.slice(at);
+}
+
+/**
+ * The changes of a text of one line that holds tags, with those of what it
+ * reads without them, "Marie <b>Dupont</b>", as {@link redactText} has them.
+ *
+ * @param changes - Those of the text as it is written, in order.
+ * @param changesOf - What a line of it becomes, no number that two of its parts make among it.
+ */
+export function withTagsLeftOut(
+  text: string,
+  changes: readonly Change[],
+  changesOf: (line: string) => readonly Change[],
+): readonly Change[] {
+  if (!text.includes('<')) return changes;
+  const lines = linesOverTags(
+    text,
+    tagsOfALine(text),
+    (tag) => WITHIN_A_LINE.test(tag),
+    (words) => words.length - 1,
+  );
+  if (lines.length === 0) return changes;
+  const read = lines.map((line) => ({ line, found: changesOf(line.text) }));
+  return withWordsOverTags(text, besides(changes, read.flatMap(withinItsParts)), read);
+}
+
+/** What a line reads that stands within one of its parts, told by what is before its tag: "Mme <b>Petit</b>". */
+const withinItsParts = ({
+  line: { at, from, read },
+  found,
+}: {
+  line: LineOverTags;
+  found: readonly Change[];
+}): Change[] =>
+  found
+    .map((change) => ({ ...change, start: change.start + at, end: change.end + at }))
+    .filter(({ start, end }) => !read.runsOverACut(start, end))
+    .map(({ start, end, replacement }) => ({
+      start: read.startOf(start) + from,
+      end: read.endOf(end) + from,
+      replacement,
+    }));
+
+/** Some changes of a text, in order, with those of others that are over none of them. */
+function besides(changes: readonly Change[], others: readonly Change[]): Change[] {
+  const all: Change[] = [];
+  let next = 0;
+  for (const other of others) {
+    while (next < changes.length && changes[next].end <= other.start) all.push(changes[next++]);
+    const isFree = next === changes.length || other.end <= changes[next].start;
+    if (isFree && (all.at(-1)?.end ?? 0) <= other.start) all.push(other);
+  }
+  return [...all, ...changes.slice(next)];
 }
 
 function cutAtItsTags(text: string, known: Known): CutAtItsTags {
@@ -1852,15 +1965,18 @@ function changesInRich(
   const changes: Change[] = [];
   let at = 0;
   let ahead = '';
+  // A quote that opens before a tag, "'<b>Dr</b> Rand'", is told by the word in it.
+  const upTo = (line: string): string => lineBefore(known.encoded ? asLookedUp(line) : line);
   known.forms = forms;
   for (const [place, { index, found: tag }] of tags.entries()) {
     const part = text.slice(at, index);
     known.ahead = ahead;
     known.behind = behinds[place] ?? '';
     for (const change of shifted(changesInPlain(part, known, digest), at)) changes.push(change);
+    const parted = known.encoded ? readsAs({ index, found: tag }, text, 0) : '';
     ahead =
       known.names && WITHIN_A_LINE.test(tag)
-        ? lineBefore(ahead + readable(part.slice(-LINE_REACH), known.encoded).text)
+        ? upTo(ahead + readable(part.slice(-LINE_REACH), known.encoded).text + parted)
         : '';
     known.ahead = '';
     known.behind = '';

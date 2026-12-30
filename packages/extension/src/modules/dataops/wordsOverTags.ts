@@ -8,6 +8,7 @@
  * Pure: a text and its tags in, the lines to read and their changes out.
  */
 
+import { maySpellASign } from './disguisedAddresses.js';
 import { BESIDE_REACH } from './firstNameAlone.js';
 import { PiecesRead, type Change, type Piece } from './textReading.js';
 
@@ -74,6 +75,33 @@ function sidesOf(line: string, place: number): 'within' | 'between' | undefined 
   return WORD_BEFORE.test(before.replace(BETWEEN_BEFORE, '')) ? 'between' : undefined;
 }
 
+/** A link up to the end of a text, as a tag right after it ends it; the tags within it are its own. */
+const ENDS_ON_A_LINK = /\b(?:https?:\/\/|www\.)(?:[^\s<>"']|<[^<>]*>)*$/i;
+
+/** The most characters of a link, and of its tags, before the one that ends it. */
+const LINK_REACH = 300;
+
+/**
+ * What a tag of a line reads: nothing, or a space where it closes what holds a
+ * link, "https://x.example/p</a>Astrid": the word after it is none of the link's.
+ *
+ * @param from - Where its line starts in the text.
+ */
+export function readsAs(
+  { index, found }: { index: number; found: string },
+  text: string,
+  from: number,
+): string {
+  const name = /^<\/([\w:-]+)/.exec(found)?.[1];
+  const link =
+    name && ENDS_ON_A_LINK.exec(text.slice(Math.max(from, index - LINK_REACH), index))?.[0];
+  if (!link) return '';
+  // "https://x.example/in/<b>astrid</b>-lindqvist" goes on: what the tag closes began within the link.
+  const theirs = [...link.matchAll(new RegExp(`<(/?)${name}(?![\\w:-])`, 'gi'))];
+  const opened = theirs.filter(([, closes]) => closes === '').length;
+  return 2 * opened > theirs.length ? '' : ' ';
+}
+
 /**
  * The stretches of a line to read, each whole words, one for tags near one
  * another: about the tags within a word, and those a name may begin before.
@@ -89,8 +117,12 @@ function stretchesOf(
   // Each word before a tag is read once, however many tags come after it.
   let readTo = 0;
   let beginning = -1;
+  // About the sign of an address spelled out, "<b>zq</b> (at) acme.example", or a dot of it.
+  const spells = maySpellASign(line);
+  const isNearASign = (place: number): boolean =>
+    spells && maySpellASign(line.slice(Math.max(0, place - BESIDE_REACH), place + BESIDE_REACH));
   for (const place of places) {
-    const sides = sidesOf(line, place);
+    const sides = isNearASign(place) ? 'within' : sidesOf(line, place);
     if (sides === undefined) continue;
     if (sides === 'between') {
       const from = Math.max(readTo, place - BESIDE_REACH);
@@ -135,7 +167,7 @@ export function linesOverTags(
     for (const cut of cuts) {
       const place = cut.start - gone;
       if (place !== places.at(-1)) places.push(place);
-      gone += cut.end - cut.start;
+      gone += cut.end - cut.start - cut.reads.length;
     }
     for (const [start, stop] of stretchesOf(line.text, places, lastBeginning)) {
       lines.push({
@@ -149,10 +181,12 @@ export function linesOverTags(
       });
     }
   };
-  for (const { index, found } of tags) {
+  for (const tag of tags) {
+    const { index, found } = tag;
     const end = index + found.length;
-    if (endsNoLine(found)) cuts.push({ start: index - from, end: end - from, reads: '' });
-    else {
+    if (endsNoLine(found)) {
+      cuts.push({ start: index - from, end: end - from, reads: readsAs(tag, text, from) });
+    } else {
       read(index);
       from = end;
       cuts = [];
