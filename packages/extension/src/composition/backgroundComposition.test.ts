@@ -1495,6 +1495,29 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     expect(runQuestionDetail(write)).not.toContain('personal fields');
   });
 
+  it('names the objects whose classification by the source org a run taken up could not read, by what the org answered', () => {
+    const refused = (objectApiName: string, message: string): Record<string, string> => ({
+      objectApiName,
+      message,
+    });
+    const lines = runQuestionDetail({
+      ...write,
+      classificationNotRead: [
+        refused('Account', 'INVALID_SESSION_ID: Session expired'),
+        refused('Contact', 'INVALID_SESSION_ID: Session expired'),
+        refused('Case', 'The org did not answer for this object.'),
+      ],
+    } as WriteConfirmation).split('\n');
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        'How the source org classifies the fields of these objects could not be read, and this run anonymizes there only what SandForge recognizes by itself:',
+        '• Account, Contact: INVALID_SESSION_ID: Session expired',
+        '• Case: The org did not answer for this object.',
+      ]),
+    );
+    expect(runQuestionDetail(write)).not.toContain('classifies the fields');
+  });
+
   it('says apart what the platform writes itself, which the records to write leave out', () => {
     const lines = runQuestionDetail({
       ...write,

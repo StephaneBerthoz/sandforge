@@ -16,6 +16,7 @@ import { ForgeRunJournal } from '../../modules/forge/ForgeRunJournal.js';
 import { GraphDiscoveryService } from '../../modules/forge/GraphDiscoveryService.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import { cursorPages } from '../../modules/forge/queryAllPages.js';
+import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
 import {
   ProductionGuard,
@@ -142,11 +143,14 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
   let contacts: 'taken' | 'refused' | 'aborted' | 'one, then aborted';
   let asked: RunConfirmation[];
   let answer: boolean;
+  /** Whether the source org says how it classifies its fields. */
+  let classifies: boolean;
 
   beforeEach(() => {
     sent = [];
     asked = [];
     answer = true;
+    classifies = true;
     contacts = 'taken';
     files = new Map();
     locks = windowJournalLocks();
@@ -226,6 +230,11 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
       }),
       queryCount: async (_org, soql) => (await source.query(soql)).totalSize,
       detectPII: (fields) => personalFieldsByApiName(detector, fields),
+      readFieldClassification: async (_org, objects) => {
+        if (!classifies) throw new Error('INVALID_SESSION_ID');
+        const none = { fields: new Map<string, ClassifiedField>() };
+        return { requests: 1, objects: new Map(objects.map((object) => [object, none])) };
+      },
       describeGlobal: async () =>
         Object.entries(PREFIX).map(([name, keyPrefix]) => ({ name, keyPrefix })),
     });
@@ -397,6 +406,24 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
     expect(result.copiedAsReadBefore).toEqual(copied);
     // Its own entry says who left what: a retry of it reads nothing again.
     expect(result.graph.leftAsChosen).toBe(true);
+  });
+
+  it('says before it writes, and in its results, that the source org did not say how it classifies its fields', async () => {
+    const run = await stoppedRun('aborted');
+    classifies = false;
+    const { result } = await answered<{ result: ForgeExecutionResult }>(
+      'forge:resume-run',
+      { forgeId: run.forgeId },
+      'forge:execute:response',
+    );
+
+    const notRead = ['Account', 'Contact'].map((objectApiName) => ({
+      objectApiName,
+      message: 'INVALID_SESSION_ID',
+    }));
+    expect(writeQuestion()?.classificationNotRead).toEqual(notRead);
+    expect(result.graph.classification?.refused).toEqual(notRead);
+    expect((await history())[0]?.graph.classification?.refused).toEqual(notRead);
   });
 
   it('goes on as it began with a run of this version, whose fields its person left', async () => {

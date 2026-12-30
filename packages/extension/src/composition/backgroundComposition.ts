@@ -1504,7 +1504,6 @@ function rootsLead(
   );
 }
 
-/** What a run's question says of the rows it is about to write, and their storage. */
 /** Personal fields of an object a run's question names; its results name each. */
 const FIELDS_IN_A_QUESTION = 8;
 
@@ -1560,6 +1559,33 @@ function copiedAsReadLines({
   return lines;
 }
 
+/**
+ * Of such a run, the objects the source org did not say how it classifies the
+ * fields of, grouped by what it answered: nobody was shown them on Review.
+ */
+function classificationNotReadLines(
+  refused: NonNullable<WriteConfirmation['classificationNotRead']>,
+): string[] {
+  if (refused.length === 0) return [];
+  const byMessage = new Map<string, string[]>();
+  for (const { objectApiName, message } of refused) {
+    byMessage.set(message, [...(byMessage.get(message) ?? []), objectApiName]);
+  }
+  return [
+    vscode.l10n.t(
+      'How the source org classifies the fields of these objects could not be read, and this run anonymizes there only what SandForge recognizes by itself:',
+    ),
+    ...[...byMessage].map(([message, objects]) => {
+      const named = objects.slice(0, LISTED_IN_A_QUESTION).join(', ');
+      const more = objects.length - LISTED_IN_A_QUESTION;
+      return more > 0
+        ? vscode.l10n.t('• {0} and {1} more: {2}', named, more, message)
+        : `• ${named}: ${message}`;
+    }),
+  ];
+}
+
+/** What a run's question says of the rows it is about to write, and their storage. */
 function writeQuestion(question: WriteConfirmation, now = new Date()): string[] {
   const { wholeOrg, roots } = question;
   const lines = [
@@ -1667,6 +1693,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     );
   }
   if (question.copiedAsReadBefore) lines.push(...copiedAsReadLines(question.copiedAsReadBefore));
+  lines.push(...classificationNotReadLines(question.classificationNotRead ?? []));
   // The objects the target takes none of: confirmed, the sync leaves them out.
   for (const { objectApiName, rows, why, key } of question.unwritable ?? []) {
     lines.push(

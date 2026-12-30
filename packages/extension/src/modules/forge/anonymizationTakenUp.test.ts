@@ -166,7 +166,7 @@ describe('anonymizationTakenUp', () => {
         { objectApiName: 'Contact', fields: ['Email', 'Phone'] },
       ],
     });
-    expect(answer.ask).toBe(true);
+    expect(answer.ask).toEqual({ copiedAsReadBefore: answer.copied });
   });
 
   it('reads again an object a simulation had counted and nobody named a field of', async () => {
@@ -310,13 +310,16 @@ describe('anonymizationTakenUp', () => {
     expect(read.graph.nodes[0]!.orgClassified).toEqual({ Tier__c: tier });
     expect(read.requests).toBe(1);
 
-    const held = graphOf(
-      node('Account', {
-        piiFields: ['Phone', 'Tier__c'],
-        anonymizeFields: ['Tier__c'],
-        orgClassified: { Tier__c: tier },
-      }),
-    );
+    const held: ForgeGraph = {
+      ...graphOf(
+        node('Account', {
+          piiFields: ['Phone', 'Tier__c'],
+          anonymizeFields: ['Tier__c'],
+          orgClassified: { Tier__c: tier },
+        }),
+      ),
+      classification: { requests: 1, refused: [] },
+    };
     const failing = { ...reads(), readClassification: vi.fn().mockRejectedValue(new Error('no')) };
     const kept = await anonymizationTakenUp(
       held,
@@ -329,6 +332,75 @@ describe('anonymizationTakenUp', () => {
     expect(kept.copied?.objects).toEqual([
       { objectApiName: 'Account', fields: ['Phone', 'Website'] },
     ]);
+    // Read for the first part, how the org classifies its fields stands: nothing is to be said.
+    expect(kept.graph.classification).toEqual({ requests: 1, refused: [] });
+    expect(kept.ask).toEqual({ copiedAsReadBefore: kept.copied });
+  });
+
+  it.each([
+    ['refused', async () => Promise.reject(new Error('INVALID_SESSION_ID')), 'INVALID_SESSION_ID'],
+    ['not read by the session', async () => undefined, 'This session cannot read'],
+  ])(
+    'names on its graph and asks of the objects whose classification by the org is %s, never read before',
+    async (_how, readClassification, message) => {
+      const whole = graphOf(
+        node('Account', { piiFields: ['Phone', 'Website'], anonymizeFields: ['Phone', 'Website'] }),
+        node('Contact', { included: false }),
+      );
+      const before = run(whole, {
+        anonymizedAsWritten: [{ objectApiName: 'Account', fields: ['Phone', 'Website'] }],
+        idRemapTable: { '001000000000001AAA': '001900000000001AAA' },
+        idRemapCreated: [{ objectApiName: 'Account', sourceIds: ['001000000000001AAA'] }],
+      });
+      const answer = await anonymizationTakenUp(whole, CONFIG, [before], {
+        ...reads(),
+        readClassification,
+      });
+
+      const notRead = [{ objectApiName: 'Account', message: expect.stringContaining(message) }];
+      expect(answer.graph.classification).toEqual({ requests: 0, refused: notRead });
+      expect(answer.ask).toEqual({ classificationNotRead: notRead });
+      expect(answer).not.toHaveProperty('copied');
+    },
+  );
+
+  it('names the one object the org refused, keeps what it says of the others and what the graph held', async () => {
+    const before = run(NOTHING_SELECTED, { anonymizedAsWritten: [] });
+    const refused = [{ objectApiName: 'Contact', message: 'INSUFFICIENT_ACCESS' }];
+    const classified: ForgeClassificationResult = {
+      objects: [{ objectApiName: 'Account', fields: { Tier__c: GDPR } }],
+      requests: 1,
+      refused,
+    };
+    const first = await anonymizationTakenUp(
+      NOTHING_SELECTED,
+      CONFIG,
+      [before],
+      reads({ classified }),
+    );
+    expect(first.graph.classification).toEqual({ requests: 1, refused });
+    expect(first.ask).toEqual({
+      copiedAsReadBefore: first.copied,
+      classificationNotRead: refused,
+    });
+
+    // Read for the first part, the contact's stands, with what it copies.
+    const badge = { objectApiName: 'Contact', fieldApiName: 'Shift__c', kind: 'time' as const };
+    const copied = [{ ...badge, classification: GDPR }];
+    const held: ForgeGraph = {
+      ...NOTHING_SELECTED,
+      classification: { requests: 2, refused: [], copied },
+      nodes: NOTHING_SELECTED.nodes.map((n) =>
+        n.objectApiName === 'Contact' ? { ...n, orgClassified: { Rank__c: GDPR } } : n,
+      ),
+    };
+    const again = await anonymizationTakenUp(held, CONFIG, [before], reads({ classified }));
+    expect(again.graph.classification).toEqual({ requests: 1, refused: [], copied });
+    expect(selectedOf(again.graph)).toEqual({
+      Account: ['Phone', 'Website', 'Tier__c'],
+      Contact: ['Email', 'Phone', 'Full__c', 'Rank__c'],
+    });
+    expect(again.ask).toEqual({ copiedAsReadBefore: again.copied });
   });
 
   it('keeps what the graph said of an object whose describe is refused, and names one that said nothing', async () => {
@@ -371,7 +443,7 @@ describe('anonymizationTakenUp', () => {
       objects: [{ objectApiName: 'Account', fields: [] }],
       notRead: ['Account'],
     });
-    expect(answer.ask).toBe(true);
+    expect(answer.ask).toEqual({ copiedAsReadBefore: answer.copied });
 
     // Beside those its graph names and did not select.
     const some = graphOf(

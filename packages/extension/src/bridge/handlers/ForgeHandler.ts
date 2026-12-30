@@ -3878,7 +3878,7 @@ export class ForgeHandler implements DomainHandler {
           return { running, mute: muteLeaseRequests(runMute?.plan, boundary.typesReadAgain) };
         },
         mayBeInTarget,
-        ...(takenUp.ask ? copiedBefore : {}),
+        ...(takenUp.ask ? { takenUp: takenUp.ask } : {}),
         ...(jobsUnderway && jobsUnderway.length > 0 ? { jobsUnderway } : {}),
         ...(dryRun ? {} : { simulated: this.simulations.of(volumeCase) }),
         updatedAfterInsert: () => [...updatedNames],
@@ -5517,8 +5517,8 @@ export class ForgeHandler implements DomainHandler {
      * question names the job and when to resume again.
      */
     jobsUnderway?: readonly InFlightJobUnderway[];
-    /** What the run it takes up copied of the personal fields this one anonymizes: said before it writes. */
-    copiedAsReadBefore?: WriteConfirmation['copiedAsReadBefore'];
+    /** What of the run it takes up it says before it writes. */
+    takenUp?: takingUp.AnonymizationTakenUp['ask'];
     /** What the last simulation of the run's case counted to write, when this window ran one. */
     simulated?: SimulatedWrite;
     /** Told, on a simulation, what it would write, measured as the run's rows are. */
@@ -5970,7 +5970,7 @@ export class ForgeHandler implements DomainHandler {
         unreadEmails.length === 0 &&
         uncounted === undefined &&
         uncertain.length === 0 &&
-        run.copiedAsReadBefore === undefined &&
+        run.takenUp === undefined &&
         simulated?.farAbove !== true &&
         !requests.asks
       ) {
@@ -6004,7 +6004,7 @@ export class ForgeHandler implements DomainHandler {
         ...(uncertain.length > 0 && run.jobsUnderway && run.jobsUnderway.length > 0
           ? { jobsUnderway: jobsUnderwayOf(run.jobsUnderway) }
           : {}),
-        ...(run.copiedAsReadBefore ? { copiedAsReadBefore: run.copiedAsReadBefore } : {}),
+        ...run.takenUp,
         ...(boundary.capped ? { capped: boundary.capped } : {}),
         ...(simulated ? { simulated } : {}),
         // A clone of the whole org says the target's requests among its own

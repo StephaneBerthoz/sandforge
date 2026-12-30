@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { BYTES_PER_MB } from '@sandforge/shared';
 import type {
+  ForgeClassificationRead,
   ForgeCopiedAsRead,
   ForgeRemovalRisk,
   ForgeSampleDraw,
@@ -375,6 +376,12 @@ export interface WriteConfirmation {
    * written hold as the source does, which this one anonymizes. Absent when none.
    */
   copiedAsReadBefore?: ForgeCopiedAsRead;
+  /**
+   * Of such a run, the objects whose classification by the source org could
+   * not be read, with what the org answered: a field it alone names personal
+   * is written there as read. Absent when none.
+   */
+  classificationNotRead?: ForgeClassificationRead['refused'];
   /**
    * Set when the rows were counted rather than read: a run of whole tables
    * read page by page asks before it reads anything.

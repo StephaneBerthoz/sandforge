@@ -139,6 +139,8 @@
   "• {0}: {1} and {2} more": "• {0}: {1} y {2} más",
   "Some of them may have been unticked for the run that wrote those records: it did not keep who left them.": "Es posible que algunos se desmarcaran para la ejecución que escribió esos registros: no guardó quién los dejó.",
   "This run anonymizes them in what it still has to write. To put those records right, delete them from the history of Forge once it ends and clone again, or mask them in DataOps.": "Esta ejecución los anonimiza en lo que le queda por escribir. Para corregir esos registros, elimínelos desde el historial de Forge cuando termine y vuelva a clonar, o enmascárelos en DataOps.",
+  "How the source org classifies the fields of these objects could not be read, and this run anonymizes there only what SandForge recognizes by itself:": "No se pudo leer cómo clasifica la org de origen los campos de estos objetos, y esta ejecución anonimiza en ellos solo lo que SandForge reconoce por sí mismo:",
+  "• {0} and {1} more: {2}": "• {0} y {1} más: {2}",
   "Not counted: {0}, {1} records, held back for a record type closed to the user the run writes as.": "No contados: {0}, {1} registros, retenidos por un tipo de registro cerrado al usuario con el que escribe la ejecución.",
   "Not counted: {0}, {1} records, held back for a record type the target has none of, which it would refuse.": "No contados: {0}, {1} registros, retenidos por un tipo de registro que el destino no tiene, que rechazaría.",
   "Not counted: {0}, {1} records held back with a record they cannot be written without, held back itself.": "No contados: {0}, {1} registros retenidos con un registro sin el que no pueden escribirse, retenido a su vez.",

@@ -23,6 +23,7 @@ import {
 } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import type { WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
 import { logger } from '../../logger.js';
 import { lineOfRuns } from './runRetried.js';
 
@@ -35,13 +36,16 @@ export interface PersonalFieldsReads {
     signal?: AbortSignal,
     notRead?: (objectApiName: string) => void,
   ): Promise<ForgeGraph>;
-  /** See `GraphDiscoveryService.readClassification`; absent, or none, when the session cannot read it. */
-  readClassification?(
+  /** See `GraphDiscoveryService.readClassification`; none when the session cannot read it. */
+  readClassification(
     sourceOrgId: string,
     objectApiNames: readonly string[],
     signal?: AbortSignal,
   ): Promise<ForgeClassificationResult | undefined>;
 }
+
+/** What a run that takes another up says in its question: `copied`, and what the org did not say. */
+type SaidBeforeItWrites = Pick<WriteConfirmation, 'copiedAsReadBefore' | 'classificationNotRead'>;
 
 /** What a run goes on with, once the one it takes up was looked at. */
 export interface AnonymizationTakenUp {
@@ -54,8 +58,8 @@ export interface AnonymizationTakenUp {
   setUpWith: ForgeGraph;
   /** What the part already written holds of them as the source does: in its result. */
   copied?: ForgeCopiedAsRead;
-  /** Set when nobody was told of `copied` yet: the run asks before it writes. */
-  ask?: true;
+  /** What it says and asks before it writes, when nobody was told of it yet. */
+  ask?: SaidBeforeItWrites;
   /** The requests its read of the org's classification sent the source. */
   requests: number;
 }
@@ -185,10 +189,16 @@ export async function anonymizationTakenUp(
           ...(objects.some((object) => object.unsure) ? { unsure: true as const } : {}),
           ...(kept.mayBeUnticked(objects) ? { mayBeUnticked: true as const } : {}),
         };
+  const classificationNotRead = kept.graph.classification?.refused ?? [];
+  const ask: SaidBeforeItWrites = {
+    ...(copied ? { copiedAsReadBefore: copied } : {}),
+    ...(classificationNotRead.length > 0 ? { classificationNotRead } : {}),
+  };
   return {
     graph: { ...kept.graph, leftAsChosen: true },
     setUpWith: graph,
-    ...(copied ? { copied, ask: true as const } : {}),
+    ...(copied ? { copied } : {}),
+    ...(Object.keys(ask).length > 0 ? { ask } : {}),
     requests: read.requests,
   };
 }
@@ -221,35 +231,70 @@ async function personalFieldsReadAgain(
     }),
   };
   const read = await classificationOf(graph, config, reads, signal);
-  if (read) {
-    const { requests } = read;
-    return { graph: withForgeClassification(found, read, true), notRead, requests };
-  }
-  // Not read again, the org's classification stands as the nodes hold it.
-  const objects = graph.nodes.flatMap(({ objectApiName, orgClassified }) =>
-    orgClassified ? [{ objectApiName, fields: orgClassified }] : [],
-  );
-  const held = withForgeClassification(found, { objects, requests: 0, refused: [] }, true);
-  delete held.classification;
-  if (graph.classification) held.classification = graph.classification;
-  return { graph: held, notRead, requests: 0 };
+  return {
+    graph: withForgeClassification(found, withWhatStands(read, graph), true),
+    notRead,
+    requests: read.requests,
+  };
 }
 
-/** How the source org classifies the fields of the objects the run takes; undefined when it cannot be read. */
+/**
+ * How the source org classifies the fields of the objects the run takes. A
+ * read that failed whole leaves each as one the org refused, as Review does:
+ * the run names them.
+ */
 async function classificationOf(
   graph: ForgeGraph,
   config: ForgeConfig,
   reads: PersonalFieldsReads,
   signal: AbortSignal | undefined,
-): Promise<ForgeClassificationResult | undefined> {
+): Promise<ForgeClassificationResult> {
   const objects = graph.nodes.filter((node) => node.included).map((node) => node.objectApiName);
   try {
-    const read = await reads.readClassification?.(config.sourceOrgId, objects, signal);
-    return read && forgeClassificationInMode(read, config.anonymizationMode);
+    const read = await reads.readClassification(config.sourceOrgId, objects, signal);
+    if (!read) throw new Error('This session cannot read how the org classifies its fields.');
+    return forgeClassificationInMode(read, config.anonymizationMode);
   } catch (err: unknown) {
-    logger.warn(`[forge] classification not read again: ${extractErrorMessage(err)}`);
-    return undefined;
+    const message = extractErrorMessage(err);
+    logger.warn(`[forge] classification not read again: ${message}`);
+    const refused = objects.map((objectApiName) => ({ objectApiName, message }));
+    return { objects: [], requests: 0, refused };
   }
+}
+
+/**
+ * `read` with what `graph` holds of the objects it did not answer for: how
+ * the org classifies their fields stands as it was read for that graph, with
+ * what it names there that no run reads or replaces. Only an object it was
+ * never read for stays refused.
+ */
+function withWhatStands(
+  read: ForgeClassificationResult,
+  graph: ForgeGraph,
+): ForgeClassificationResult {
+  const refused = new Set(read.refused.map((object) => object.objectApiName));
+  const before = graph.classification;
+  const stands = ({ objectApiName }: { objectApiName: string }): boolean =>
+    refused.has(objectApiName) &&
+    before !== undefined &&
+    before.readFor?.includes(objectApiName) !== false &&
+    !before.refused.some((object) => object.objectApiName === objectApiName);
+  const hidden = [...(read.hidden ?? []), ...(before?.hidden ?? []).filter(stands)];
+  const copied = [...(read.copied ?? []), ...(before?.copied ?? []).filter(stands)];
+  return {
+    objects: [
+      ...read.objects,
+      ...graph.nodes.flatMap(({ objectApiName, included, orgClassified }) =>
+        orgClassified && (refused.has(objectApiName) || !included)
+          ? [{ objectApiName, fields: orgClassified }]
+          : [],
+      ),
+    ],
+    requests: read.requests || (before?.requests ?? 0),
+    refused: read.refused.filter((object) => !stands(object)),
+    ...(hidden.length > 0 ? { hidden } : {}),
+    ...(copied.length > 0 ? { copied } : {}),
+  };
 }
 
 /** `read` with the fields the run anonymizes, from those `graph` selected and left. */
