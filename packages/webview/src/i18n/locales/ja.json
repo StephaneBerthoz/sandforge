@@ -3749,7 +3749,7 @@
       "overwritten_other": "{{formatted}} 件を上書きしました。",
       "deleted_other": "{{formatted}} 件を削除しました。",
       "refusedByOrg_other": "{{formatted}} 件は組織に拒否され、そのまま残っています。",
-      "notWhole_other": "{{formatted}} 件は一部が上書きされていません。組織がレコード、またはその一部の項目を拒否しました。",
+      "notWhole_other": "{{formatted}} 件は一部が上書きされていません。理由は以下のとおりです。",
       "classified": "組織が分類した項目：",
       "classificationUnread": "これらの項目の組織による分類を読み取れなかったため、上書きするのは検出器が特定した項目です：{{message}}",
       "optOuts": "本人の選択（オプトアウト、拒否、同意）を示すため、そのまま残す項目：{{fields}}。オフにすると、本人が別の選択をしたことになってしまいます。",

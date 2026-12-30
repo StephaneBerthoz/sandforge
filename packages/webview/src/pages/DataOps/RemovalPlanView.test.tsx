@@ -501,10 +501,33 @@ describe('RemovalOutcomeView', () => {
       />,
     );
     const said = screen.getByRole('status').textContent;
-    expect(said).toContain(
-      '2 records overwritten. 1 not fully overwritten: the org refused it, or some of its fields.',
-    );
+    expect(said).toContain('2 records overwritten. 1 not fully overwritten, for the reason below.');
     expect(said).not.toContain('left as it was');
+  });
+
+  it('does not say the org refused the emails an erasure never sent it', () => {
+    const kept = (id: string) => ({
+      objectApiName: 'EmailMessage',
+      recordId: id,
+      message:
+        'Salesforce lets no one change an email sent or received, nor its addresses: delete the ' +
+        'email instead.',
+    });
+    render(
+      <RemovalOutcomeView
+        mode="anonymize"
+        outcome={{
+          status: 'partial',
+          done: 1,
+          failed: 2,
+          objects: [{ objectApiName: 'EmailMessage', done: 1, failed: 2 }],
+          errors: [kept('02sxx1'), kept('02sxx2')],
+        }}
+      />,
+    );
+    const said = screen.getByRole('status').textContent;
+    expect(said).toContain('2 not fully overwritten, for the reasons below.');
+    expect(said).not.toContain('refused');
   });
 
   it('says in the interface language which field an erasure left a value in', async () => {
