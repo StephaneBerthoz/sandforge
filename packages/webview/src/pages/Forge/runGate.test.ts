@@ -218,17 +218,15 @@ describe('every button that starts a clone', () => {
     .filter(({ source }) => source.match(STARTS));
 
   it('is known', () => {
-    expect(senders.map(({ name }) => name).sort()).toEqual([
-      'ForgeHistoryPanel.tsx',
-      'ForgeResults.tsx',
-      'startForgeRun.ts',
-    ]);
+    expect(senders.map(({ name }) => name).sort()).toEqual(['goingOn.ts', 'startForgeRun.ts']);
   });
 
   // The store forgets there why the run before stopped: a start that kept its
   // request anywhere else would show its results under the words of another.
+  // A retry and a resume hand theirs through `goOn`, the one place they share.
   it.each(senders)('hands its request to the store, in $name', ({ source }) => {
-    expect(source.match(/\.setExecutionRequestId\(requestId\)/g)?.length).toBe(
+    const shared = /\.setExecutionRequestId\(send\(/.test(source) ? /\bgoOn\('/g : undefined;
+    expect(source.match(shared ?? /\.setExecutionRequestId\(requestId\)/g)?.length).toBe(
       source.match(STARTS)?.length,
     );
   });

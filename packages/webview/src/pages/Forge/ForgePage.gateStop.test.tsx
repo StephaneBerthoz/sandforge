@@ -150,7 +150,11 @@ function lastSent(type: string): string {
 
 /** The extension answering the last `request` with `type`. */
 function answer(request: string, type: string, payload: Record<string, unknown>): void {
-  const correlationId = lastSent(request);
+  answerTo(lastSent(request), type, payload);
+}
+
+/** The extension answering the request `correlationId` with `type`. */
+function answerTo(correlationId: string, type: string, payload: Record<string, unknown>): void {
   act(() => {
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -161,14 +165,12 @@ function answer(request: string, type: string, payload: Record<string, unknown>)
 }
 
 /** The question of the run on screen, answered Cancel. */
-function cancelledAtTheQuestion(request: string): void {
-  answer(request, 'forge:execute:error', {
-    message: 'Forge execution was cancelled before it wrote the records it had read.',
-    code: 'WRITE_DECLINED',
-    retryable: true,
-    gate: { code: 'WRITE_DECLINED' },
-  });
-}
+const DECLINED = {
+  message: 'Forge execution was cancelled before it wrote the records it had read.',
+  code: 'WRITE_DECLINED',
+  retryable: true,
+  gate: { code: 'WRITE_DECLINED' },
+};
 
 /** What the notice says of it. */
 const declined = (): string => i18n.t('forgeRun.gate.writeDeclined');
@@ -190,8 +192,9 @@ describe('ForgePage — a clone taken up again after its question was answered C
   it('says nothing of the refusal once it wrote, in its results as in the Review of the next clone', async () => {
     render(<ForgePage />);
     await resumeFromTheHistory();
-    cancelledAtTheQuestion('forge:resume-run');
-    // Said where it is true: over the Review the refused run goes back to.
+    answer('forge:resume-run', 'forge:execute:error', DECLINED);
+    // Said where it is true: over the results of the run, which it goes back to.
+    expect(screen.getByTestId('forge-results')).toBeTruthy();
     expect((await screen.findByTestId('forge-run-gate-notice')).textContent).toContain(declined());
 
     await resumeFromTheHistory();
@@ -216,10 +219,16 @@ describe('ForgePage — a clone taken up again after its question was answered C
     expect(screen.queryByTestId('forge-run-gate-notice')).toBeNull();
   });
 
-  it('says it still over the Review of the clone refused, a choice of it changed', async () => {
+  it('says it still over the Review a clone refused was sent from, a choice of it changed', async () => {
     render(<ForgePage />);
-    await resumeFromTheHistory();
-    cancelledAtTheQuestion('forge:resume-run');
+    act(() => {
+      const store = useForgeStore.getState();
+      store.setConfig(CONFIG);
+      store.setGraph(GRAPH);
+      store.setExecutionRequestId('sent-from-review');
+      store.setPhase('execution');
+    });
+    answerTo('sent-from-review', 'forge:execute:error', DECLINED);
     await screen.findByTestId('forge-review');
 
     act(() => useForgeStore.getState().setCheckpointFirst(true));
