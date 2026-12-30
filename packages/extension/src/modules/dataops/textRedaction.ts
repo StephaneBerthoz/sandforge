@@ -2178,7 +2178,37 @@ function changesWithLines(
   const found = read.flatMap(foundInTheText);
   const own = withoutThoseCut(text, tags, changes, found, isOfAName);
   const within = found.filter(({ isOverATag }) => !isOverATag);
-  return withWordsOverTags(text, besides(own, within), read, howKnown);
+  return withWordsOverTags(
+    text,
+    besides(withNamesReadWhole(own, within, text), within),
+    read,
+    howKnown,
+  );
+}
+
+/**
+ * The changes of the parts read by themselves, with each name a line reads
+ * more of within one of them in place of what the part reads there:
+ * "_Rose_Waters.pdf" after "Scan<b>" holds the two names of someone, and
+ * "Waters" alone by itself. One that takes no more than a half of another name
+ * is read from the middle of its line, and gives way.
+ */
+function withNamesReadWhole(
+  own: readonly Change[],
+  within: readonly Change[],
+  text: string,
+): readonly Change[] {
+  const isAName = ({ start, end, replacement }: Change): boolean =>
+    !replacement.includes('@') && !/\d/.test(text.slice(start, end));
+  const whole = apartFromEachOther(within).filter((each) => {
+    const held = isAName(each) ? overlapping(own, each) : [];
+    const isPartOfIt = (one: Change): boolean =>
+      isAName(one) && each.start <= one.start && one.end <= each.end;
+    const [first] = held;
+    if (!first || !held.every(isPartOfIt)) return false;
+    return each.start < first.start || held.at(-1)!.end < each.end;
+  });
+  return whole.length === 0 ? own : besides(whole, own);
 }
 
 /** What a line reads, where it stands in the text. */
@@ -2262,14 +2292,21 @@ function withoutThoseCut(
   });
 }
 
-/** Some changes in order, those that nothing but a space parts together: a name is written by its words, "R. " then "Waters". */
+/**
+ * Some changes in order, those that nothing but a space parts together: a name
+ * is written by its words, "R. " then "Waters". A number is by itself.
+ */
 function runsOf(text: string, changes: readonly Change[]): Change[][] {
   const runs: Change[][] = [];
   let end = -1;
+  let wasANumber = false;
   for (const change of changes) {
-    if (end >= 0 && text.slice(end, change.start).trim() === '') runs.at(-1)!.push(change);
+    const isANumber = /\d/.test(text.slice(change.start, change.end));
+    const goesOn = end >= 0 && !isANumber && !wasANumber;
+    if (goesOn && text.slice(end, change.start).trim() === '') runs.at(-1)!.push(change);
     else runs.push([change]);
     end = change.end;
+    wasANumber = isANumber;
   }
   return runs;
 }

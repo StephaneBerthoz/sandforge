@@ -187,6 +187,58 @@ describe('a form of a plain text a tag touches', () => {
   });
 });
 
+describe('what a part of a rich text holds beside a name a tag cuts', () => {
+  const PHONE = '07 11 22 33 44';
+  const [MADE] = /\+\d+/.exec(redactText(PHONE, OPTIONS))!;
+
+  it('is replaced, a phone past what is read with the name among it', () => {
+    const particle = new RunNames();
+    particle.addPerson(
+      { id: '003000000000009AAA', first: 'Jean-Élie', last: 'Le Vorlatin' },
+      () => ({
+        first: 'Hugo',
+        last: 'Stone',
+      }),
+    );
+    const [before, after] = ['voir https://x.example/in/jean-elie-le<b>', '</b>'];
+    for (const read of [redactText, redactShortText]) {
+      const said = read(`${before}vorlatin LE VORLATIN Jean-Élie ${PHONE}${after}`, {
+        ...OPTIONS,
+        names: particle.around({}),
+      });
+      expect(said).toContain(`Stone Hugo ${MADE}</b>`);
+      expect(said).not.toMatch(/vorlatin/i);
+    }
+  });
+
+  it('is replaced, said again after a full name its line reads the end of alone', () => {
+    const particle = new RunNames();
+    particle.addPerson(
+      { id: '003000000000009AAA', first: 'Jean-Élie', last: 'Le Vorlatin' },
+      () => ({
+        first: 'Hugo',
+        last: 'Stone',
+      }),
+    );
+    const text = 'Jean-Élie Le Vorlatin Jean-Élie et Pierre Le Vorlat<b>i</b>n';
+    for (const read of [redactText, redactShortText]) {
+      expect(read(text, { ...OPTIONS, names: particle.around({}) })).toMatch(
+        /^Hugo Stone Hugo et \S+ Stone<b><\/b>$/,
+      );
+    }
+  });
+
+  it('is replaced whole where its line alone reads the two names, "_Rose_Waters" beside another word', () => {
+    const about = names.around({ Id: '003000000000001AAA' });
+    const text = 'Scan<b>_Rose_Waters.pdf</b>, le colis';
+    for (const read of [redactText, redactShortText]) {
+      expect(read(text, { ...OPTIONS, names: about })).toBe(
+        'Scan<b>_Ines_Ashbury.pdf</b>, le colis',
+      );
+    }
+  });
+});
+
 describe('a tag no list of a page holds', () => {
   it.each([
     ['of another namespace', '<h:em>@</h:em> <h:em>#</h:em>'],
