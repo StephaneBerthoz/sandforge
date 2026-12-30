@@ -118,7 +118,7 @@ import { earlierCopiesLines } from '../src/modules/sync/earlierRunCopies.js';
 import { owedLookupsLines, owesLookups } from '../src/modules/sync/owedLookups.js';
 import { elapsedSince } from './elapsedSince.js';
 import { cliEarlierRuns } from './syncEarlierRuns.js';
-import { orgsOfLine, storeKnowsOrgs } from './syncStoreOrgs.js';
+import { orgsOfLine, storeKnowsOrgs, type LeftAside } from './syncStoreOrgs.js';
 import { asCountRefusal, countRefusal } from './syncUncounted.js';
 import {
   runGoingOnLine,
@@ -2476,6 +2476,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   });
   // The orgs of the line, as a saved configuration's store keeps what its runs wrote.
   let orgs = orgsOfLine(args, sourceSession, targetSession, typed);
+  let leftAside: LeftAside[] = [];
   const { store, dryRun } = args;
   const pairs =
     saved && store !== undefined
@@ -2485,7 +2486,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
         })
       : undefined;
   if (saved && store !== undefined) {
-    orgs = await storeKnowsOrgs({ store, configs: saved, configId: config.id, orgs, dryRun, say });
+    const known = { store, configs: saved, configId: config.id, orgs, dryRun, say };
+    ({ orgs, leftAside } = await storeKnowsOrgs(known));
   }
   // Who the run writes as, for the sweep of its removal: its file takes it
   // whenever the target says, and only an object settled by date waits for it,
@@ -3299,7 +3301,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       for (const line of syncForGoodLines(simulation.objects)) say(line);
       for (const line of keysAsReadLines(simulation.anonymization ?? {})) say(`anonymize: ${line}`);
       process.stdout.write(
-        `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...sfdmuJson(exported), ...anonymizationJson(simulation.anonymization), simulation, ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
+        `${JSON.stringify({ tool: 'sandforge-sync', source: args.source, target: args.target, dryRun: true, ...sfdmuJson(exported), ...anonymizationJson(simulation.anonymization), simulation, ...(leftAside.length > 0 ? { leftAside } : {}), ...(automationRead ? { targetAutomation: automationRead } : {}), ...readCutJson(), ...dryRunMuteOf(planned), ...(checkpointPlanned ? { checkpoint: checkpointPlanned } : {}), apiRequests: syncApiRequestsJson(simulation.writeCheck?.apiRequests, requestsSent()), ...wouldBeRefusedJson(wouldBeRefused), elapsedMs: elapsed }, null, 2)}\n`,
       );
       if (verdict) sayDryRunVerdict(verdict, say);
       return;
@@ -3531,6 +3533,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
           ...(targetOrgId ? { targetOrgId } : {}),
           // The saved configuration that ran: --remove tells its store.
           ...(saved ? { configId: config.id } : {}),
+          ...(leftAside.length > 0 ? { leftAside } : {}),
           dryRun: args.dryRun,
           ...sfdmuJson(exported),
           ...anonymizationJson(result.anonymization),

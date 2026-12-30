@@ -379,6 +379,30 @@ describe('sandforge sync of a saved configuration under another alias of the sam
     expect(names(uat)).toEqual(COPIED_SINCE);
   });
 
+  it('names the alias a source had before it was refreshed and named otherwise at once, and finds the copies once run under it', async () => {
+    const { prod, uat } = aliases;
+    await syncOf('prod', 'uat');
+    const refreshed = refreshedFrom(prod);
+    aliases = { uat, 'prod-2027': refreshed };
+
+    const dry = await syncOf('prod-2027', 'uat', '--dry-run');
+    expect(simulated(dry)[0]).toEqual({ objectApiName: 'Account', insert: 3, alreadyCopied: 0 });
+    expect(dry.stderr).toContain('3 record(s) of its earlier runs were copied into uat from prod');
+    expect(dry.stderr).toContain('run it once with --source prod --target uat first');
+    expect(dry.stderr).toContain('sf alias set prod=<username of prod-2027>');
+    expect(JSON.parse(dry.stdout)).toMatchObject({
+      leftAside: [{ source: 'prod', target: 'uat', records: 3, why: 'otherSource' }],
+    });
+
+    aliases = { ...aliases, prod: refreshed };
+    for (const source of ['prod', 'prod-2027']) {
+      const run = await syncOf(source, 'uat');
+      expect(run.code, run.stderr).toBe(DONE_EXIT);
+      expect(run.stderr).not.toContain('of its earlier runs');
+      expect(names(uat)).toEqual(COPIED_SINCE);
+    }
+  });
+
   it('is refused by a run of the source its alias named before that stopped part way', async () => {
     const { prod, uat } = aliases;
     await syncOf('prod', 'uat');
@@ -406,11 +430,19 @@ describe('sandforge sync of a saved configuration under another alias of the sam
         'version of SandForge that did not keep which orgs these are.',
     );
     expect(dry.stderr).toContain('run it once with --source prod --target uat first');
+    // The line's target is named by its username, which the alias is given back to as it is.
+    expect(dry.stderr).toMatch(
+      /sf alias set prod=<username of ci-prod> uat=['"]?ops@example\.invalid\.uat/,
+    );
+    expect(JSON.parse(dry.stdout)).toMatchObject({
+      leftAside: [{ source: 'prod', target: 'uat', records: 3, why: 'orgsNotKept' }],
+    });
 
     // A dry run under them changes nothing in the store.
     const own = await syncOf('prod', 'uat', '--dry-run');
     expect(simulated(own)[0]).toEqual({ objectApiName: 'Account', insert: 0, alreadyCopied: 2 });
     expect(own.stderr).not.toContain('are kept under');
+    expect(JSON.parse(own.stdout)).not.toHaveProperty('leftAside');
     expect(readFileSync(links(), 'utf8')).not.toContain(SOURCE_ORG);
 
     await syncOf('prod', 'uat');
