@@ -287,9 +287,10 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
           {t('sync.written.personContactsKept', { count: persons?.kept ?? 0 })}
         </li>
       )}
-      {(result.lookupsLeftOut ?? []).map(({ records, fields, reason, refusal }, at) => (
+      {(result.lookupsLeftOut ?? []).map(({ records, fields, reason, refusal, runAgain }, at) => (
         <li key={`${reason}:${fields.join(',')}:${at}`} data-testid={`${testId}-${reason}`}>
           {t(`sync.written.${reason}`, { count: records, fields: fields.join(', ') })}
+          {runAgain && ` ${t(`sync.written.runAgain.${runAgain}`)}`}
           {words(refusal)}
         </li>
       ))}

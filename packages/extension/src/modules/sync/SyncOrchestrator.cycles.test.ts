@@ -321,8 +321,14 @@ describe('SyncOrchestrator — objects whose lookups name each other', () => {
 
     expect(result.cancelled).toBe(true);
     expect(target.update).not.toHaveBeenCalled();
+    // An insert no configuration keeps the pairs of knows nothing of these copies.
     expect(result.objectResults[0].lookupsLeftOut).toEqual([
-      { records: 2, fields: ['Primary_Contact__c'], reason: 'notReached' },
+      {
+        records: 2,
+        fields: ['Primary_Contact__c'],
+        reason: 'notReached',
+        runAgain: 'copiesAgain',
+      },
     ]);
   });
 

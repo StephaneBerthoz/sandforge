@@ -506,6 +506,35 @@ describe('SyncWrittenLines', () => {
     expect(screen.getByTestId('lines').className).not.toContain('status-error');
   });
 
+  it.each([
+    ['sets', 'The same sync, run again, sets it.'],
+    [
+      'copiesAgain',
+      'Run again, the same sync would copy these records a second time: delete what this one ' +
+        'created first, or set it by hand.',
+    ],
+  ] as const)(
+    'says what the same run made again does of a lookup a stop left: %s',
+    (runAgain, said) => {
+      render(
+        <SyncWrittenLines
+          result={{
+            lookupsLeftOut: [
+              { records: 2, fields: ['ParentId'], reason: 'notReached', runAgain },
+              { records: 1, fields: ['OwnerId'], reason: 'notInTarget' },
+            ],
+          }}
+          testId="lines"
+        />,
+      );
+
+      expect(screen.getByTestId('lines-notReached').textContent).toBe(
+        `2 records written without ParentId: the run was stopped before setting it. ${said}`,
+      );
+      expect(screen.getByTestId('lines-notInTarget').textContent).not.toContain('again');
+    },
+  );
+
   it('says the record type the target gave the records created without one, as read back, and names what still ran where it set another', () => {
     const result = {
       recordTypeGiven: {

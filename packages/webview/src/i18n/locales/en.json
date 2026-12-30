@@ -3342,6 +3342,10 @@
       "whoseNotKnown_other": "{{count}} records written without {{fields}}: it names another record, and the target org did not say if it did before the run. Left as it is: the next run sets it.",
       "notReached_one": "{{count}} record written without {{fields}}: the run was stopped before setting it.",
       "notReached_other": "{{count}} records written without {{fields}}: the run was stopped before setting it.",
+      "runAgain": {
+        "sets": "The same sync, run again, sets it.",
+        "copiesAgain": "Run again, the same sync would copy these records a second time: delete what this one created first, or set it by hand."
+      },
       "setAfter_one": "{{count}} record given {{fields}} once the {{objects}} records were written: they name each other, so it went in first without it.",
       "setAfter_other": "{{count}} records given {{fields}} once the {{objects}} records were written: they name each other, so they went in first without it.",
       "owedSet_one": "{{count}} record an earlier run left without {{fields}}: set now.",

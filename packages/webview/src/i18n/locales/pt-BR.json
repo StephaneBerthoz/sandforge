@@ -3342,6 +3342,10 @@
       "whoseNotKnown_other": "{{count}} registros gravados sem {{fields}}: o campo indica outro registro, e a org de destino não informou se já o fazia antes da execução. Deixado como está: a próxima execução o preenche.",
       "notReached_one": "{{count}} registro gravado sem {{fields}}: a execução foi interrompida antes de preenchê-lo.",
       "notReached_other": "{{count}} registros gravados sem {{fields}}: a execução foi interrompida antes de preenchê-lo.",
+      "runAgain": {
+        "sets": "A mesma sincronização, executada de novo, o preenche.",
+        "copiesAgain": "Executada de novo, a mesma sincronização copiaria estes registros uma segunda vez: exclua primeiro o que esta criou, ou preencha-o à mão."
+      },
       "setAfter_one": "{{count}} registro recebeu {{fields}} depois que os registros de {{objects}} foram gravados: eles apontam um para o outro, então ele foi gravado primeiro sem esse campo.",
       "setAfter_other": "{{count}} registros receberam {{fields}} depois que os registros de {{objects}} foram gravados: eles apontam um para o outro, então foram gravados primeiro sem esse campo.",
       "owedSet_one": "{{count}} registro que uma execução anterior deixou sem {{fields}}: preenchido agora.",

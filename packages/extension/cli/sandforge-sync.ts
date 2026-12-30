@@ -71,7 +71,6 @@ import type {
   RunCheckpointTaken,
   SyncConfig,
   SyncDeltaOutcome,
-  SyncLookupsLeftOut,
   SyncObjectConfig,
   SyncObjectResult,
   SyncSimulationResult,
@@ -284,10 +283,12 @@ import {
 import { dryRunExit, endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { lostSessionFirst } from './lostSession.js';
 import { syncCreatedJson, syncStoppedLines } from './syncDoneBefore.js';
-import { syncEndLines } from './syncEndLines.js';
+import { syncEndLines, syncWayOnLine } from './syncEndLines.js';
 import { syncForGoodLines } from './syncForGoodLines.js';
 import {
   leftOutOfTheSync,
+  leftToSetLines,
+  lookupsLeftOutLines,
   objectCountsLine,
   objectErrorLines,
   refusedLinesOf,
@@ -2182,19 +2183,6 @@ export function simulationLines(
   return lines;
 }
 
-/** Why records went without lookups they held, as a line says it after their count and fields. */
-const LEFT_OUT_BECAUSE: Readonly<Record<SyncLookupsLeftOut['reason'], string>> = {
-  notInTarget: ': the lookup held an id from the source org that the target does not have.',
-  ownerRefusedEarlier:
-    ', left out from the start: the target refused the same owner earlier in this run, an ' +
-    'id from the source org that the target does not have.',
-  parentRefused: ': the record it names, written after them, was refused in this run.',
-  notSet: ': the target refused setting it once the record it names was written',
-  whoseNotKnown:
-    ': it names another record, and the target did not say if it did before the run. The next run sets it.',
-  notReached: ': the run was stopped before it was set, once the record it names was written.',
-};
-
 /**
  * What the command prints of an object's write that no refusal says: records
  * linked to one the target holds rather than written, those without lookups
@@ -2240,12 +2228,7 @@ export function objectWrittenLines(
     );
   }
   lines.push(...linkedToThePlatformLines(result));
-  for (const { records, fields, reason, refusal } of result.lookupsLeftOut ?? []) {
-    const said = reason === 'notSet' ? `${refusal ? ` (${refusal})` : ''}.` : '';
-    lines.push(
-      `${records} record(s) written without ${fields.join(', ')}${LEFT_OUT_BECAUSE[reason]}${said}`,
-    );
-  }
+  lines.push(...lookupsLeftOutLines(result));
   const setAfter = result.lookupsSetAfter;
   if (setAfter) {
     lines.push(
@@ -3431,6 +3414,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   let ending: { status: 'success' | 'partial' | 'failure'; cancelled?: boolean } = {
     status: 'failure',
   };
+  const wayOn = (): string =>
+    syncWayOnLine({ created: kept.created(), objects: config.objects, keepsPairs: !!pairs });
   /** A line its file refused, which stopped the run before the call it named. */
   let fileStop: RunFileStop<typeof result> | undefined;
   try {
@@ -3481,6 +3466,10 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
         err instanceof SyncRunFailure ? err.result : undefined,
       );
       for (const line of stopped) process.stderr.write(`${saidLine(line)}\n`);
+      if (stopped.length > 0) {
+        const done = err instanceof SyncRunFailure ? err.result.objectResults : [];
+        for (const line of [...leftToSetLines(done), wayOn()]) process.stderr.write(`${line}\n`);
+      }
       throw err;
     }
     noteWritten();
@@ -3560,6 +3549,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   // over a record, read once its last write is through, its mute given back
   // and its checkpoint settled: said after its summary, kept in its entry and
   // its --json (`orgReactionCli.ts`).
+  const stopped = (cut !== undefined || fileStop !== undefined) && targetOrgId !== undefined;
   const orgReaction =
     targetOrgId !== undefined && [...created, ...overwritten].some(({ ids }) => ids.length > 0)
       ? await syncOrgReaction({
@@ -3637,6 +3627,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       )}\n`,
     );
     for (const line of orgReactionSaid(orgReaction, 'sync', keptInFile, args.target)) say(line);
+    if (stopped) say(wayOn());
     if (interrupted && !cut) say(stopCutNothingLine('the run'));
     // A run stopped, or relayed, ends on no such lines: its refusals are said all the same.
     if (!sayWhatIsMissing()) for (const line of refusedLinesOf(result.objectResults)) say(line);
@@ -3730,6 +3721,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     keptInFile,
   }))
     log(line);
+  if (stopped) log(wayOn());
   for (const line of orgReactionSaid(orgReaction, 'sync', keptInFile, args.target)) log(line);
   log(`\ndone in ${elapsedMs}ms`);
   if (interrupted && !cut) say(stopCutNothingLine('the run'));

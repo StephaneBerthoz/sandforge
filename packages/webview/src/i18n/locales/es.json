@@ -3342,6 +3342,10 @@
       "whoseNotKnown_other": "{{count}} registros escritos sin {{fields}}: el campo indica otro registro, y la org de destino no dijo si ya lo hacía antes de la ejecución. Se dejó como está: la próxima ejecución lo rellena.",
       "notReached_one": "{{count}} registro escrito sin {{fields}}: la ejecución se detuvo antes de rellenarlo.",
       "notReached_other": "{{count}} registros escritos sin {{fields}}: la ejecución se detuvo antes de rellenarlo.",
+      "runAgain": {
+        "sets": "La misma sincronización, ejecutada de nuevo, lo rellena.",
+        "copiesAgain": "Ejecutada de nuevo, la misma sincronización copiaría estos registros por segunda vez: elimine primero lo que creó esta, o rellénelo a mano."
+      },
       "setAfter_one": "{{count}} registro recibió {{fields}} una vez escritos los registros de {{objects}}: se apuntan entre sí, así que primero se escribió sin él.",
       "setAfter_other": "{{count}} registros recibieron {{fields}} una vez escritos los registros de {{objects}}: se apuntan entre sí, así que primero se escribieron sin él.",
       "owedSet_one": "{{count}} registro que una ejecución anterior dejó sin {{fields}}: rellenado ahora.",

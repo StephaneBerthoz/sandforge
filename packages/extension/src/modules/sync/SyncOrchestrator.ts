@@ -51,6 +51,7 @@ import {
   owedAtTheGate,
   payOwedLookups,
   simulateOwedLookups,
+  withWhatRunAgainDoes,
   type OwedLookupsPaid,
 } from './owedLookups.js';
 import { SYNC_EARLIER_RUN_OPEN, earlierRunOpenOf, type EarlierRuns } from './earlierRunOpen.js';
@@ -2840,6 +2841,7 @@ export class SyncOrchestrator {
       );
       const withFiles = {
         ...result,
+        objectResults: withWhatRunAgainDoes(result.objectResults, earlier.links !== undefined),
         ...(filePlan ? { files: filePlan.storage } : {}),
         ...(said ? { contactPoints: said } : {}),
         ...(anonymizer

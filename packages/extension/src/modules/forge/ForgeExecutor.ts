@@ -287,7 +287,7 @@ import {
   type StatusOwed,
 } from './stages/DraftStatuses.js';
 import { owedAsRead } from './stages/LookupsAsRead.js';
-import { leftAsSetIn, valueSetByOthersNote, leftOwedIn, lookupsNotSetSince, lostUpdatesIn, sentNowOrLater } from './stages/LookupsLeftOwed.js';
+import { leftAsSetIn, valueSetByOthersNote } from './stages/LookupsLeftOwed.js';
 import { nameLookupsLeft } from './stages/lookupsAtTheStop.js';
 import type { LookedAtIn } from './stages/RetriedRows.js';
 import { withoutThoseFilledInSince } from './stages/InsertOnlyLookups.js';

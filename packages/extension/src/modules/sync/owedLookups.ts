@@ -40,6 +40,7 @@ import type {
   SyncLookupsFromEarlierRuns,
   SyncLookupsFromEarlierRunsKept,
   SyncObjectConfig,
+  SyncObjectResult,
   SyncOperation,
 } from '@sandforge/shared';
 
@@ -131,6 +132,36 @@ export class LookupsOwedByRun {
         : {}),
     };
   }
+}
+
+/**
+ * `results`, each lookup a stop left unset with what the same run made again
+ * does of it (`SyncLookupsLeftOut.runAgain`): `keptPairs` when the run's
+ * configuration keeps which record became which, so that its insert copies
+ * none a second time and sets what it owes.
+ */
+export function withWhatRunAgainDoes(
+  results: readonly SyncObjectResult[],
+  keptPairs: boolean,
+): SyncObjectResult[] {
+  return results.map((result) =>
+    result.lookupsLeftOut?.some(({ reason }) => reason === 'notReached')
+      ? {
+          ...result,
+          lookupsLeftOut: result.lookupsLeftOut.map((left) =>
+            left.reason === 'notReached'
+              ? {
+                  ...left,
+                  runAgain:
+                    keptPairs || result.operation !== 'insert'
+                      ? ('sets' as const)
+                      : ('copiesAgain' as const),
+                }
+              : left,
+          ),
+        }
+      : result,
+  );
 }
 
 /** What reads the owed lookups of an object's records in the target. */

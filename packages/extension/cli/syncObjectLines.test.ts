@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import type { SyncObjectResult } from '@sandforge/shared';
 import { RUN_NOTES } from '../src/modules/sync/runNotes.js';
-import { leftOutOfTheSync, objectCountsLine, objectErrorLines } from './syncObjectLines.js';
+import {
+  leftOutOfTheSync,
+  leftToSetLines,
+  lookupsLeftOutLines,
+  objectCountsLine,
+  objectErrorLines,
+} from './syncObjectLines.js';
 
 describe('objectErrorLines', () => {
   it('prints the first refusals, and every line on what it held back', () => {
@@ -180,5 +186,47 @@ describe('leftOutOfTheSync', () => {
       lines: expect.arrayContaining([`      ${lost}`]),
       lostForGood: true,
     });
+  });
+});
+
+describe('the lookups a stop left unset', () => {
+  const left = (runAgain?: 'sets' | 'copiesAgain') => ({
+    records: 2,
+    fields: ['Primary_Contact__c'],
+    reason: 'notReached' as const,
+    ...(runAgain ? { runAgain } : {}),
+  });
+
+  it('say what the same run made again does of them', () => {
+    const why =
+      '2 record(s) written without Primary_Contact__c: the run was stopped before it was set, ' +
+      'once the record it names was written.';
+
+    expect(lookupsLeftOutLines({ lookupsLeftOut: [left('sets')] })).toEqual([
+      `${why} The same run made again sets it.`,
+    ]);
+    expect(lookupsLeftOutLines({ lookupsLeftOut: [left('copiesAgain')] })).toEqual([
+      `${why} The same run made again would copy these records a second time: delete this one ` +
+        'first, or set it by hand.',
+    ]);
+    // A run kept before it was said.
+    expect(lookupsLeftOutLines({ lookupsLeftOut: [left()] })).toEqual([why]);
+  });
+
+  it('are said after their object for a run an error ended, and nothing else it left out', () => {
+    const object = (objectApiName: string, lookupsLeftOut: SyncObjectResult['lookupsLeftOut']) =>
+      ({ objectApiName, lookupsLeftOut }) as unknown as SyncObjectResult;
+
+    expect(
+      leftToSetLines([
+        object('Account', [
+          left('sets'),
+          { records: 1, fields: ['OwnerId'], reason: 'notInTarget' },
+        ]),
+        object('Contact', undefined),
+      ]),
+    ).toEqual([
+      expect.stringMatching(/^Account: 2 record\(s\) written without Primary_Contact__c/),
+    ]);
   });
 });

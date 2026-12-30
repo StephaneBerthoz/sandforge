@@ -3,7 +3,11 @@
  * summary and in the last lines of a run that left records out.
  */
 
-import { refusalAdviceLines, type SyncObjectResult } from '@sandforge/shared';
+import {
+  refusalAdviceLines,
+  type SyncLookupsLeftOut,
+  type SyncObjectResult,
+} from '@sandforge/shared';
 import { linkedOfTheResult } from '../src/modules/sync/directRelations.js';
 import type { LeftOutOfTheRun } from './partialRun.js';
 import { saysForGood } from './syncForGoodLines.js';
@@ -79,4 +83,50 @@ export function leftOutOfTheSync(results: readonly SyncObjectResult[]): LeftOutO
     lines: refusedLinesOf([object]),
     ...(object.errors.some(saysForGood) ? { lostForGood: true } : {}),
   }));
+}
+
+/** Why records went without lookups they held, as a line says it after their count and fields. */
+const LEFT_OUT_BECAUSE: Readonly<Record<SyncLookupsLeftOut['reason'], string>> = {
+  notInTarget: ': the lookup held an id from the source org that the target does not have.',
+  ownerRefusedEarlier:
+    ', left out from the start: the target refused the same owner earlier in this run, an ' +
+    'id from the source org that the target does not have.',
+  parentRefused: ': the record it names, written after them, was refused in this run.',
+  notSet: ': the target refused setting it once the record it names was written',
+  whoseNotKnown:
+    ': it names another record, and the target did not say if it did before the run. The next run sets it.',
+  notReached: ': the run was stopped before it was set, once the record it names was written.',
+};
+
+/** What sets a lookup a stop left unset, as its line ends. */
+const SET_BY: Readonly<Record<NonNullable<SyncLookupsLeftOut['runAgain']>, string>> = {
+  sets: ' The same run made again sets it.',
+  copiesAgain:
+    ' The same run made again would copy these records a second time: delete this one first, ' +
+    'or set it by hand.',
+};
+
+/** What the command prints of the records of an object written without lookups they held. */
+export function lookupsLeftOutLines({
+  lookupsLeftOut,
+}: Pick<SyncObjectResult, 'lookupsLeftOut'>): string[] {
+  return (lookupsLeftOut ?? []).map(({ records, fields, reason, refusal, runAgain }) => {
+    const said = reason === 'notSet' ? `${refusal ? ` (${refusal})` : ''}.` : '';
+    return (
+      `${records} record(s) written without ${fields.join(', ')}${LEFT_OUT_BECAUSE[reason]}` +
+      `${said}${runAgain === undefined ? '' : SET_BY[runAgain]}`
+    );
+  });
+}
+
+/**
+ * What the command says on stderr of the lookups a run an error ended leaves
+ * unset, each after its object: that run prints no summary to say them in.
+ */
+export function leftToSetLines(results: readonly SyncObjectResult[]): string[] {
+  return results.flatMap(({ objectApiName, lookupsLeftOut = [] }) =>
+    lookupsLeftOutLines({
+      lookupsLeftOut: lookupsLeftOut.filter(({ reason }) => reason === 'notReached'),
+    }).map((line) => `${objectApiName}: ${line}`),
+  );
 }

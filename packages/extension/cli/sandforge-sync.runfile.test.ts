@@ -68,6 +68,7 @@ import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 import { main, savedConfigStore } from './sandforge-sync.js';
 import { typedWord } from './invocation.js';
+import { SyncRunFailure } from '../src/modules/sync/SyncRunFailure.js';
 import { mayNotComeBackWords } from '../src/modules/sync/deletionTies.js';
 import { RUN_NOTES } from '../src/modules/sync/runNotes.js';
 
@@ -667,6 +668,126 @@ describe('the file a run of sandforge-sync keeps', () => {
     });
     expect(stderr).toContain('interrupted: the run stops before its next call');
     expect(stderr).toContain('(Ctrl-C again ends it at once)');
+  });
+
+  describe('the way on of a run stopped, said beside what deletes what it created', () => {
+    const GOES_ON =
+      'stopped before its end: the same run made again writes what is left, and copies nothing twice';
+    const TWICE =
+      'stopped before its end: the same run made again would copy a second time the 1 record(s) ' +
+      'it inserted, unless they are deleted first';
+    const left = {
+      records: 1,
+      fields: ['Primary_Contact__c'],
+      reason: 'notReached' as const,
+      runAgain: 'sets' as const,
+    };
+    const account = (config: SyncConfig, over: object = {}) => ({
+      objectApiName: 'Account',
+      operation: config.objects[0].operation,
+      processed: 1,
+      success: 1,
+      failed: 0,
+      skipped: 0,
+      conflictCount: 0,
+      errors: [],
+      lookupsLeftOut: [left],
+      ...over,
+    });
+    /** The run's account created, then what ends it. */
+    const stopsAt = (end: 'SIGINT' | Error): void => {
+      engine.run = async (deps, config) => {
+        deps.creations?.note('Account', [A1]);
+        const objectResults = [account(config)];
+        if (end !== 'SIGINT') {
+          throw new SyncRunFailure(end.message, answered(config, { objectResults }), end);
+        }
+        process.emit('SIGINT');
+        return answered(config, { status: 'partial', cancelled: true, objectResults });
+      };
+    };
+    /** The run of a saved configuration that inserts accounts. */
+    const saved = (...more: string[]): Promise<void> => {
+      const file = join(process.env['SANDFORGE_JOURNAL_DIR'] ?? '', 'inserts.json');
+      const store = join(process.env['SANDFORGE_JOURNAL_DIR'] ?? '', 'inserts-state');
+      rmSync(store, { recursive: true, force: true });
+      writeFileSync(
+        file,
+        JSON.stringify({
+          id: 'cfg-inserts',
+          name: 'Accounts',
+          description: '',
+          sourceOrgId: 'SRC',
+          targetOrgId: 'TGT',
+          direction: 'source_to_target',
+          mode: 'full',
+          objects: [
+            {
+              objectApiName: 'Account',
+              operation: 'insert',
+              fieldMappings: [],
+              transformRules: [],
+              excludedFields: [],
+              addOnFields: [],
+              insertOrder: 0,
+            },
+          ],
+          conflictStrategy: 'source_wins',
+          enableRollback: false,
+        }),
+      );
+      const orgs = ['--source', 'SRC', '--target', 'TGT'];
+      return main(argv('--config-file', file, '--store', store, ...orgs, ...more));
+    };
+    afterEach(() => {
+      process.exitCode = undefined;
+    });
+
+    it('is the same configuration run again, which keeps what became of each record', async () => {
+      stopsAt('SIGINT');
+
+      await saved();
+
+      expect(process.exitCode).toBe(130);
+      const lines = stdout.split('\n');
+      const deletes = lines.findIndex((line) => line.includes('deletes them'));
+      expect(lines[deletes + 1]).toBe(GOES_ON);
+      expect(stdout).toContain(
+        '1 record(s) written without Primary_Contact__c: the run was stopped before it was set, ' +
+          'once the record it names was written. The same run made again sets it.',
+      );
+    });
+
+    it('says on stderr under --json that a run of the line would insert its records again', async () => {
+      stopsAt('SIGINT');
+
+      await run();
+
+      expect(stderr).toContain(TWICE);
+      expect(JSON.parse(stdout).result.objectResults[0].lookupsLeftOut).toEqual([left]);
+    });
+
+    it('is said of a run an error ended, with the lookups it leaves unset', async () => {
+      stopsAt(new Error('INVALID_SESSION_ID: Session expired or invalid'));
+
+      await expect(saved()).rejects.toThrow('INVALID_SESSION_ID');
+
+      expect(stderr).toContain('Account: 1 record(s) written without Primary_Contact__c');
+      expect(stderr).toContain('The same run made again sets it.');
+      expect(stderr).toContain(GOES_ON);
+    });
+
+    it('is not said of a run that went to its end', async () => {
+      engine.run = async (deps, config) => {
+        deps.creations?.note('Account', [A1]);
+        return answered(config, { objectResults: [account(config, { lookupsLeftOut: [] })] });
+      };
+
+      await saved();
+
+      expect(stdout).toContain('deletes them');
+      expect(stdout).not.toContain('stopped before its end');
+    });
   });
 
   it('stops at a SIGTERM, as Jenkins sends on abort or timeout, as at Ctrl-C, and exits 143', async () => {

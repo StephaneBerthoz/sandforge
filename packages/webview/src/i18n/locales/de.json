@@ -3342,6 +3342,10 @@
       "whoseNotKnown_other": "{{count}} Datensätze ohne {{fields}} geschrieben: Das Feld verweist auf einen anderen Datensatz, und die Ziel-Org hat nicht angegeben, ob das schon vor dem Lauf so war. So belassen, wie es ist: Der nächste Lauf setzt es.",
       "notReached_one": "{{count}} Datensatz ohne {{fields}} geschrieben: Der Lauf wurde angehalten, bevor es gesetzt wurde.",
       "notReached_other": "{{count}} Datensätze ohne {{fields}} geschrieben: Der Lauf wurde angehalten, bevor es gesetzt wurde.",
+      "runAgain": {
+        "sets": "Dieselbe Synchronisierung setzt es, wenn sie erneut gestartet wird.",
+        "copiesAgain": "Erneut gestartet würde dieselbe Synchronisierung diese Datensätze ein zweites Mal kopieren: Löschen Sie zuerst, was diese erstellt hat, oder setzen Sie es von Hand."
+      },
       "setAfter_one": "{{count}} Datensatz hat {{fields}} erhalten, sobald die {{objects}}-Datensätze geschrieben waren: Sie verweisen aufeinander, daher wurde er zunächst ohne geschrieben.",
       "setAfter_other": "{{count}} Datensätze haben {{fields}} erhalten, sobald die {{objects}}-Datensätze geschrieben waren: Sie verweisen aufeinander, daher wurden sie zunächst ohne geschrieben.",
       "owedSet_one": "{{count}} Datensatz, den ein früherer Lauf ohne {{fields}} gelassen hat: jetzt gesetzt.",

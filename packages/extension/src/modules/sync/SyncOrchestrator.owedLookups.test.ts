@@ -450,10 +450,31 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
     it('keeps what the accounts are owed as a run stops after the contacts, before the pass', async () => {
       const target = targetOrg();
 
-      await stoppedAfterTheContacts(target);
+      const stopped = await stoppedAfterTheContacts(target);
 
       expect([...(await owedOnDisk())]).toEqual([
         ['Account', [1, 2, 3].map((n) => owedOf(target, n))],
+      ]);
+      // Said with what sets them: the same configuration, run again.
+      expect(stopped.objectResults[0].lookupsLeftOut).toEqual([
+        { records: 3, fields: [PRIMARY], reason: 'notReached', runAgain: 'sets' },
+      ]);
+    });
+
+    it('says what the accounts are owed, and that the same configuration sets it, as a read ends the run on an error', async () => {
+      const querySource = async (_org: string, objectConfig: SyncObjectConfig) => {
+        if (objectConfig.objectApiName === 'Contact') {
+          throw new Error('INVALID_SESSION_ID: Session expired or invalid');
+        }
+        return sourceOrg()[objectConfig.objectApiName];
+      };
+
+      const failed = await runOf(targetOrg(), 'run-1', sourceOrg(), { querySource })
+        .execute(CONFIG)
+        .catch((err: unknown) => err);
+
+      expect((failed as SyncRunFailure).result.objectResults[0].lookupsLeftOut).toEqual([
+        { records: 3, fields: [PRIMARY], reason: 'notReached', runAgain: 'sets' },
       ]);
     });
 
