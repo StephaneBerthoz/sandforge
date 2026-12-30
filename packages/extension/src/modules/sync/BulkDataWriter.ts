@@ -1700,12 +1700,12 @@ export class BulkDataWriter {
       // Told to the run as the insert takes it: linked, or not.
       const told: WriterCalls = {
         ...calls,
-        answered: (name, operation, answers, places) =>
+        answered: (name, operation, answers, ...rest) =>
           calls.answered(
             name,
             operation,
             answers.map((answer) => settled(at, answer)),
-            places,
+            ...rest,
           ),
       };
       threw = undefined;

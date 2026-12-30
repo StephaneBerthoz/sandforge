@@ -71,6 +71,19 @@ describe('SyncRunProgress', () => {
     expect(last()?.object?.sent).toBe(10);
   });
 
+  it('hands on all the target answered, the records a job matched to no row included', () => {
+    const { calls, own } = followed();
+    const ofNoRow = { ids: ['001000000000001AAA'], created: ['001000000000001AAA'] };
+
+    calls.answered('Account', 'insert', outcomes(2), undefined, ofNoRow);
+    calls.answered('Account', 'insert', outcomes(1), [4]);
+
+    expect(own.answered.mock.calls).toEqual([
+      ['Account', 'insert', outcomes(2), undefined, ofNoRow],
+      ['Account', 'insert', outcomes(1), [4]],
+    ]);
+  });
+
   it('says a step with no object before the first one begins', () => {
     const { progress, last } = followed();
     progress.step(10, 0, 1, 'Initializing sync');

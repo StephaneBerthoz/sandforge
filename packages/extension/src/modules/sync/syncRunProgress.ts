@@ -63,8 +63,10 @@ export class SyncRunProgress {
   over(calls: WriterCalls): WriterCalls {
     return {
       ...calls,
-      answered: (objectName, operation, outcomes, at) => {
-        calls.answered(objectName, operation, outcomes, at);
+      answered: (...told) => {
+        // Whole, the records a job matched to no row included: the run's file names them.
+        calls.answered(...told);
+        const [objectName, operation, outcomes, at] = told;
         // Rows sent again were counted when they first went.
         if (at !== undefined || !this.counts(objectName, operation)) return;
         this.answered += outcomes.length;

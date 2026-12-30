@@ -2407,6 +2407,48 @@ describe('SyncOpsHandler', () => {
       expect((kept[1] as { inFlight?: unknown }).inFlight).toBeUndefined();
     });
 
+    it('names in the run the records a Bulk API job created and matched to no row, so its removal reaches them', async () => {
+      handler.setRunCreations(creations);
+      const OF_NO_ROW = '001000000000888AAA';
+      deps.services = {
+        getSandforgeSetting: vi.fn(function () {
+          return 200;
+        }),
+        syncOrchestrator: vi.fn(function () {
+          return {
+            execute: vi.fn(async () => {
+              const { calls } = vi.mocked(BulkDataWriter).mock.calls[0][0];
+              calls?.sending('Account', 'insert', 2);
+              calls?.answered(
+                'Account',
+                'insert',
+                [
+                  { success: true, id: CREATED, errors: [] },
+                  { success: false, errors: ['No result for this row'] },
+                ],
+                undefined,
+                { ids: [OF_NO_ROW], created: [OF_NO_ROW] },
+              );
+              return { status: 'success', objectResults: [] };
+            }),
+          };
+        }),
+      } as unknown as HandlerDeps['services'];
+
+      await handler.handle(
+        inboundRequest({
+          id: 'sync-no-row-1',
+          type: 'sync:execute',
+          timestamp: Date.now(),
+          payload: { config: validSyncConfig() },
+        } as BaseMessage),
+      );
+
+      expect(await creations.get('sync-no-row-1')).toMatchObject({
+        created: [{ objectApiName: 'Account', ids: [CREATED, OF_NO_ROW] }],
+      });
+    });
+
     it('dates the run’s first write by its first call, an update before anything was created', async () => {
       // The sweep of its removal starts there: what the target's flows did on
       // the records it updated first was left out of a window that began at
