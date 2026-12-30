@@ -1433,10 +1433,7 @@ function setsMayBeLeft(run: Pick<ForgeExecutionResult, 'runUserId' | 'undo'>): b
   return run.runUserId !== undefined && run.undo !== undefined && !removalTookAll(run.undo);
 }
 
-type RunToRemove = Pick<
-  ForgeRemovalPlan,
-  'forgeId' | 'targetOrgId' | 'writtenBetween'
-> &
+type RunToRemove = Pick<ForgeRemovalPlan, 'forgeId' | 'targetOrgId' | 'writtenBetween'> &
   UndatedRun &
   RemovalState &
   RunThatFilled & {
