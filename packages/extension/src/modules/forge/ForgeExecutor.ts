@@ -5956,7 +5956,7 @@ export class ForgeExecutor {
     }
     // 2 000 smaller calls until a gate that read the target's requests allows fewer.
     const splitting = limitSplitting();
-    this.unreached.begin(onProgress, splitting.again);
+    this.unreached.begin(onProgress, splitting.again, store?.callsOut);
     const bulk = await this.bulkTransportOf(config, targetOrgId);
     const anonymize = config.anonymization ? this.anonymizerForRun() : null;
     const state: ExecutionState = {

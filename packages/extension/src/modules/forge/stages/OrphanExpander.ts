@@ -83,6 +83,7 @@ import {
   type RecordTypeReadNote,
   type RecordTypeValues,
 } from './RecordTypePicklists.js';
+import { KeptCall } from './keptCall.js';
 import type { AnonymizedWrite } from '../anonymizedAsWritten.js';
 import {
   fieldsToLeaveOut,
@@ -372,7 +373,7 @@ type ParentCopy =
       owedStatus?: string;
       source: Record<string, unknown>;
       /** The insert that created it, as the journal keeps it: closed once it is registered. */
-      callId?: string;
+      call?: KeptCall;
     }
   | { refused: string[] };
 
@@ -519,7 +520,7 @@ export class OrphanExpander {
                     input.oweStatus?.(entry.object, parent.id, parent.owedStatus);
                   // Closed once the parent is registered: a reader of the
                   // call finds the record first.
-                  if (parent.callId !== undefined) input.calls?.answered(parent.callId);
+                  parent.call?.answered();
                   // On disk before the other expansions are awaited: see `IdRemapper.persist`.
                   remapper.persist();
                 }
@@ -847,7 +848,7 @@ export class OrphanExpander {
     const mayBeLeftOut = mayBeLeftOutOf(targetSets?.fields);
     const {
       written,
-      callId,
+      call,
       sent,
       refusals,
       forms,
@@ -878,7 +879,7 @@ export class OrphanExpander {
         existing: false,
         owedStatus,
         source: r,
-        ...(callId !== undefined ? { callId } : {}),
+        call,
       };
     }
     // The parent is often in the target already — which is why it was not in
@@ -1048,7 +1049,7 @@ export class OrphanExpander {
     },
   ): Promise<{
     written: InsertResult | undefined;
-    callId?: string;
+    call: KeptCall;
     /** The parent as last sent. */
     sent: Record<string, unknown>;
     refusals: RefusalOnFields[];
@@ -1147,7 +1148,7 @@ export class OrphanExpander {
    * of what it writes, as a row of the run is kept. An answer that created
    * nothing closes the call at once, and so does a throw that proves the
    * target never wrote it; one that created the parent is closed by the
-   * caller once the parent is registered (`callId`), and one that may have
+   * caller once the parent is registered (`call`), and one that may have
    * written it stays open, for a run taken up to look for it.
    */
   private async insertParent(
@@ -1155,29 +1156,25 @@ export class OrphanExpander {
     objectName: string,
     sourceRecordId: string,
     payload: Record<string, unknown>,
-  ): Promise<{ written: InsertResult | undefined; callId?: string }> {
-    const callId = input.calls?.sending(objectName, [{ sourceId: sourceRecordId, payload }]);
+  ): Promise<{ written: InsertResult | undefined; call: KeptCall }> {
+    const call = new KeptCall(input.calls, objectName, { sourceId: sourceRecordId, payload });
     let written: InsertResult | undefined;
     try {
-      written = (await this.deps.insertRecords(input.targetOrgId, objectName, [payload]))[0];
-      // Refused by a duplicate rule that says nothing of what it matched: a
-      // call of its own says it, for the parent to be linked or refused.
-      const { insertAlone } = this.deps;
-      if (insertAlone && written && refusedWithoutARecord(written)) {
-        written = await insertAlone(input.targetOrgId, objectName, payload);
-      }
+      written = await call.through(async () => {
+        const [answer] = await this.deps.insertRecords(input.targetOrgId, objectName, [payload]);
+        // Refused by a duplicate rule that says nothing of what it matched: a
+        // call of its own says it, for the parent to be linked or refused.
+        const { insertAlone } = this.deps;
+        if (!insertAlone || !answer || !refusedWithoutARecord(answer)) return answer;
+        call.goesAgain();
+        return insertAlone(input.targetOrgId, objectName, payload);
+      });
     } catch (err) {
-      if (callId !== undefined && whatTheWriteLeft(err) !== 'may-have-written') {
-        input.calls?.answered(callId);
-      }
+      if (whatTheWriteLeft(err) !== 'may-have-written') call.answered();
       throw err;
     }
-    if (callId === undefined) return { written };
-    if (!written?.success) {
-      input.calls?.answered(callId);
-      return { written };
-    }
-    return { written, callId };
+    if (!written?.success) call.answered();
+    return { written, call };
   }
 
   /**

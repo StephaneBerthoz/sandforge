@@ -886,11 +886,12 @@ export class ForgeRunStore {
     this.clock = read && new JournalClock(read, (line) => void this.write(line));
   }
 
-  private callsOut?: CallsOut;
+  /** Where the run's calls are noted while they are out: see {@link noteCalls}. */
+  callsOut?: CallsOut;
   /** By the id of each insert call the run waits on, its note: see {@link noteCalls}. */
   private readonly noted = new Map<string, CallNoted>();
 
-  /** Note each insert call too while it is out, in `callsOut`: a rewind of the org waits for it. */
+  /** Note each call of the run while it is out, in `callsOut`: a rewind of the org waits for it. */
   noteCalls(callsOut: CallsOut): void {
     this.callsOut = callsOut;
   }

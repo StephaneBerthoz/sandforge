@@ -30,6 +30,8 @@ import {
   sendUntilAnswered,
 } from '../../core/engine/sameSentTwice.js';
 import { logger } from '../../logger.js';
+import type { CallsOut } from '../sync/callsOut.js';
+import { writesNotedIn } from '../sync/writesOfDeps.js';
 import type { ForgeProgressEvent, UpdateResult } from './ForgeExecutor.js';
 
 /**
@@ -58,6 +60,13 @@ export const UPDATES_ALONE: ReadonlySet<PropertyKey> = new Set(['updateRecords']
 
 /** The other calls whose answer says that their org is back; what describes an object may be held already. */
 const READS: ReadonlySet<PropertyKey> = new Set(['queryRecords', 'countRecords']);
+
+/** The records a run inserts that its journal keeps no call of: links of its files, tasks its emails need. */
+const IN_NO_JOURNAL: ReadonlySet<string> = new Set(['ContentDocumentLink', 'Task']);
+
+/** Whether the run's journal keeps the call, and notes it itself: those that create its records. */
+const inTheJournal = (write: PropertyKey, objectApiName: string): boolean =>
+  write === 'insertFile' || (write === 'insertRecords' && !IN_NO_JOURNAL.has(objectApiName));
 
 /** What a run says of a call no object of the graph is named by. */
 const WRITTEN: Readonly<Record<string, string>> = {
@@ -113,6 +122,7 @@ type Call = (...args: unknown[]) => unknown;
 export class UnreachedCalls {
   private tell: (event: ForgeProgressEvent) => void = () => undefined;
   private again: CallsSentAgain | undefined;
+  private callsOut: CallsOut | undefined;
   /** The org whose last call that waited went as many times as it may, the network breaking each, until it answers one. */
   private silent: unknown;
 
@@ -127,10 +137,19 @@ export class UnreachedCalls {
     private readonly wait?: (ms: number) => Promise<void>,
   ) {}
 
-  /** A run begins: `tell` is where it says that it waits, `again` where it counts what it sends again. */
-  begin(tell: (event: ForgeProgressEvent) => void, again?: CallsSentAgain): void {
+  /**
+   * A run begins: `tell` is where it says that it waits, `again` where it
+   * counts what it sends again, `callsOut` where its calls are noted while
+   * they are out.
+   */
+  begin(
+    tell: (event: ForgeProgressEvent) => void,
+    again?: CallsSentAgain,
+    callsOut?: CallsOut,
+  ): void {
     this.tell = tell;
     this.again = again;
+    this.callsOut = callsOut;
     this.silent = undefined;
   }
 
@@ -138,9 +157,15 @@ export class UnreachedCalls {
    * `deps`, each of their `writes` sent again while the network breaks it,
    * three times at most. Once one went so to no answer, those after it go once
    * each until its org answers any call, a read as well: a pass of a thousand
-   * calls would wait a quarter of a minute for every one.
+   * calls would wait a quarter of a minute for every one. Those the run's
+   * journal keeps no call of are noted until they are answered, a job too.
    */
   waitingOut<D extends object>(deps: D, writes: ReadonlySet<PropertyKey> = EVERY_WRITE): D {
+    return writesNotedIn(this.sentAgain(deps, writes), () => this.callsOut, inTheJournal);
+  }
+
+  /** `deps`, its `writes` sent again as {@link waitingOut} says. */
+  private sentAgain<D extends object>(deps: D, writes: ReadonlySet<PropertyKey>): D {
     return new Proxy(deps, {
       get: (target, property, receiver) => {
         const value: unknown = Reflect.get(target, property, receiver);

@@ -3,6 +3,7 @@ import { CallsSentAgain } from '../../core/common/callsSentAgain.js';
 import type { ForgeProgressEvent } from './ForgeExecutor.js';
 import { connectionTo, DroppingOrg, shortWaits } from '../../test/droppingOrg.js';
 import { publishArticleVersion } from '../../core/common/articlePublication.js';
+import { CallsOut, callsOutIn } from '../sync/callsOut.js';
 import { UnreachedCalls, UPDATES_ALONE, waitingForTheTarget } from './unreachedCalls.js';
 
 vi.mock('../../logger.js', () => ({
@@ -40,6 +41,49 @@ function aRun(answers: Array<() => Error>, state: { gone?: boolean; stopped?: bo
   };
   return { calls, deps, answer, waited, said, state, again };
 }
+
+describe('the calls of a run noted while they are out', () => {
+  const ORG = '00D000000000001AAA';
+
+  it('are those its journal keeps no call of, dated as they last went', async () => {
+    const { calls, deps, answer } = aRun([lost]);
+    let clock = 0;
+    const seen: string[] = [];
+    answer.mockImplementationOnce(async () => {
+      seen.push(...callsOutIn(ORG).map(({ at }) => at));
+      throw lost();
+    });
+    calls.begin(
+      () => undefined,
+      undefined,
+      new CallsOut(
+        { orgId: ORG, runId: 'run', by: 'clone' },
+        { now: () => new Date(Date.UTC(2026, 0, 1) + clock++) },
+      ),
+    );
+    const noted = () =>
+      callsOutIn(ORG).map(({ doing, objectApiName }) => `${doing} ${objectApiName}`);
+
+    const writes = calls.waitingOut(deps);
+    answer.mockImplementation(async (...args) => {
+      seen.push(`${String(args[1])}: ${noted().join(', ')}`);
+      return 'taken';
+    });
+    await writes.updateRecords(ORG, 'Contact', [{}]);
+    await writes.insertRecords(ORG, 'ContentDocumentLink', [{}]);
+    await writes.insertRecords(ORG, 'Account', [{}]);
+    await writes.insertFile(ORG, 'ContentVersion', {});
+
+    expect(seen).toEqual([
+      '2026-01-01T00:00:00.000Z',
+      'Contact: update Contact',
+      'ContentDocumentLink: insert ContentDocumentLink',
+      'Account: ',
+      'ContentVersion: ',
+    ]);
+    expect(noted()).toEqual([]);
+  });
+});
 
 describe('the waits of a run for a target no call reaches', () => {
   it.each([

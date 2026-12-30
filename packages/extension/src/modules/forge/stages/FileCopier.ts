@@ -41,6 +41,7 @@ import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js
 import { sanitizeSoqlValue } from '../../../core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import type { InsertCallJournal } from './BatchWriter.js';
+import { KeptCall } from './keptCall.js';
 import { shareAsTheSource } from './fileSharing.js';
 import type { WrittenBefore } from './ForgeStageConfig.js';
 
@@ -1015,24 +1016,23 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
     let written: InsertResult;
     attempt(file.objectApiName, 'insert');
     // Kept before it goes: see `FileCopyInput.calls`.
-    const callId = input.calls?.sending(file.body.objectApiName, [
-      { sourceId: file.sourceId, payload: fileFingerprint(file, content, publishedOn) },
-    ]);
-    /** Close the call: once the file is registered, or once it is known to have written nothing. */
-    const answered = (): void => {
-      if (callId !== undefined) input.calls?.answered(callId);
-    };
+    const call = new KeptCall(input.calls, file.body.objectApiName, {
+      sourceId: file.sourceId,
+      payload: fileFingerprint(file, content, publishedOn),
+    });
     try {
-      written = await deps.insertFile(targetOrgId, file.body.objectApiName, record);
+      written = await call.through(() =>
+        deps.insertFile(targetOrgId, file.body.objectApiName, record),
+      );
     } catch (err) {
       // One that may have written the file stays open, for a run taken up to look for it.
-      if (whatTheWriteLeft(err) !== 'may-have-written') answered();
+      if (whatTheWriteLeft(err) !== 'may-have-written') call.answered();
       else input.onAnswerLost?.(file);
       failFile(file, 'insert', extractErrorMessage(err));
       continue;
     }
     if (!written.success || !written.id) {
-      answered();
+      call.answered();
       failFile(file, 'insert', written.errors.join('; ') || 'The target gave no reason.');
       continue;
     }
@@ -1040,7 +1040,7 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
 
     if (file.body.objectApiName === 'Attachment') {
       remapper.add(file.sourceId, written.id, 'Attachment');
-      answered();
+      call.answered();
       remapper.persist?.();
       onCopied?.(file, {
         targetId: written.id,
@@ -1052,7 +1052,7 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
 
     if (into) {
       remapper.add(file.sourceId, into.documentId, 'ContentDocument');
-      answered();
+      call.answered();
       remapper.persist?.();
       const linked = await link(file, into.documentId, unlinked);
       onCopied?.(file, { targetId: into.documentId, linked, asVersion: true });
@@ -1068,7 +1068,7 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
     // (`calls`): a process killed while it is under way leaves a file the
     // part taking the run up looks for first, and links to once found.
     remapper.add(file.sourceId, written.id, 'ContentVersion');
-    answered();
+    call.answered();
     remapper.persist?.();
 
     // The document the version created: what removing the run deletes, which

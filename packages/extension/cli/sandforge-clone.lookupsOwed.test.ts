@@ -12,6 +12,7 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 
 import { loadOrg, makeConn } from './sfSession.js';
 import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
+import { callsOutIn } from '../src/modules/sync/callsOut.js';
 import { typedWord } from './invocation.js';
 import { main } from './sandforge-clone';
 
@@ -28,6 +29,7 @@ class ExitCalled extends Error {
   }
 }
 
+const TARGET_ORG = '00D000000000002AAA';
 const ACCOUNT = '001000000000001AAA';
 const REPORT = '003000000000001AAA';
 const BOSS = '003000000000002AAA';
@@ -84,8 +86,15 @@ const ROWS: Record<string, FakeRow[]> = {
   ],
 };
 
-/** An org holding `tables`, that keeps what it is sent; the network may cut an update: the code it fails with. */
-function fakeOrg(orgId: string, tables: Record<string, FakeRow[]>, network: { cut?: string } = {}) {
+/**
+ * An org holding `tables`, that keeps what it is sent; the network may cut an
+ * update, `cut` the code it fails with, once `updating` is told of it.
+ */
+function fakeOrg(
+  orgId: string,
+  tables: Record<string, FakeRow[]>,
+  network: { cut?: string; updating?: () => void } = {},
+) {
   const updated: Array<Record<string, unknown>> = [];
   const inserted: string[] = [];
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
@@ -101,6 +110,7 @@ function fakeOrg(orgId: string, tables: Record<string, FakeRow[]>, network: { cu
         });
       },
       update: async (records: FakeRow[]) => {
+        network.updating?.();
         if (network.cut) {
           throw Object.assign(new Error('no network'), { code: network.cut });
         }
@@ -155,7 +165,7 @@ describe('sandforge clone, the network gone as it sets its last lookup', () => {
     dir = mkdtempSync(join(tmpdir(), 'sandforge-clone-owed-'));
     vi.stubEnv('SANDFORGE_JOURNAL_DIR', dir);
     said = [];
-    target = fakeOrg('00D000000000002AAA', {});
+    target = fakeOrg(TARGET_ORG, {});
     const orgs = { SRC: fakeOrg('00D000000000001AAA', ROWS), TGT: target };
     vi.mocked(loadOrg).mockImplementation(async (alias) => ({
       alias,
@@ -189,6 +199,31 @@ describe('sandforge clone, the network gone as it sets its last lookup', () => {
     const line = said.find((text) => text.startsWith('journal: ')) ?? '';
     return line.slice('journal: '.length, line.indexOf(' (--resume'));
   };
+
+  it('notes the update while it is out, dated as it last went, for a rewind of the org to wait for', async () => {
+    target.network.cut = 'ECONNRESET';
+    const dates: Array<string | undefined> = [];
+    target.network.updating = () => dates.push(callsOutIn(TARGET_ORG)[0]?.at);
+
+    expect(await clone()).toBe(0);
+
+    // The last update of each of the two passes got no answer: each may still be under way.
+    const out = callsOutIn(TARGET_ORG);
+    expect(out).toEqual(
+      [1, 2].map(() =>
+        expect.objectContaining({
+          by: 'clone',
+          doing: 'update',
+          objectApiName: 'Contact',
+          rows: 1,
+        }),
+      ),
+    );
+    // Dated by its fourth send, some seconds after the first.
+    expect(dates).toHaveLength(8);
+    expect(Date.parse(dates[3] ?? '')).toBeGreaterThan(Date.parse(dates[0] ?? ''));
+    expect(out.map(({ at }) => at)).toContain(dates[3]);
+  });
 
   it('waits, names the contact and its lookup, and gives the line that sets it, which does', async () => {
     target.network.cut = 'ECONNRESET';
