@@ -54,6 +54,12 @@ were left out: the clone did not go down to OpportunityLineItem from the
 Opportunity records they go with. A clone that starts from those Opportunity
 records brings them.`
 
+A filter you set on an object leaves rows of it out as well, and the run says
+how many of those under the records cloned: `2 Case records under the records
+cloned were left out by the filter on Case. A clone without that filter reads
+them.` A clone of whole tables counts them among the whole table. The other
+counts above stay within the filter, so no row is counted twice.
+
 Tasks and events are read with those the org archived, which a query no longer
 answers: through `queryAll`, `IsDeleted = false` keeping the recycle bin out.
 The run says how many of those it read are archived, and a filter

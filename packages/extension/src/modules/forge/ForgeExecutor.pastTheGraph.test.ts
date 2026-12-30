@@ -137,7 +137,11 @@ async function clone(of: ReturnType<typeof graph>, options: ExecuteOptions, rows
   const summary = await new ForgeExecutor({
     ...org.deps,
     childrenOf: async (_org, object) => CHILDREN[object] ?? [],
-    countRecords: async (_org, soql) => selectRows(rows, soql).length,
+    // The reader of the fake org takes no statement without a WHERE.
+    countRecords: async (_org, soql) =>
+      soql.includes(' WHERE ')
+        ? selectRows(rows, soql).length
+        : (rows[soql.slice(soql.indexOf(' FROM ') + 6)]?.length ?? 0),
   }).execute(of, 'src', 'tgt', () => undefined, options);
   const names = (object: string) =>
     org.rowsOf(object).map((row) => row['Description'] ?? row['Role'] ?? row['Name']);
@@ -261,5 +265,32 @@ describe('ForgeExecutor, what goes with a record read by its id for the row that
     expect(names('OpportunityLineItem')).toEqual(['line 2', 'line 3', 'line 4']);
     expect(names('OpportunityContactRole')).toEqual(['Guest', 'Host']);
     expect(notes.join(' ')).not.toContain('did not go down');
+  });
+});
+
+describe('ForgeExecutor, what the filter on an object keeps out', () => {
+  const filtered = { objectSoqlFilters: { Order: "Status = 'Draft'" } };
+  const LEFT =
+    'Order: 1 Order record under the records cloned was left out by the filter on Order. A clone ' +
+    'without that filter reads it.';
+  const GRAPH = () => graph(['Account'], ['Order'], ['OrderItem']);
+
+  it('is counted and said, by the run and by its dry run', async () => {
+    const { names, notes, summary } = await clone(GRAPH(), { ...FROM_THE_ACCOUNT, ...filtered });
+    const dry = await clone(GRAPH(), { ...FROM_THE_ACCOUNT, ...filtered, dryRun: true });
+
+    expect(names('Order')).toEqual(['In draft']);
+    expect(notes).toEqual([LEFT]);
+    expect(finishedRunStatus(summary)).toBe('success');
+    expect(dry.notes).toEqual([LEFT]);
+  });
+
+  it('is counted of a clone of whole tables too', async () => {
+    const { notes } = await clone(GRAPH(), filtered);
+
+    expect(notes).toContain(
+      'Order: 1 Order record was left out by the filter on Order. A clone without that filter ' +
+        'reads it.',
+    );
   });
 });

@@ -138,6 +138,7 @@ import {
 } from './stages/ScopeResolver.js';
 import { ownerOfAParent } from './stages/parentOwner.js';
 import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js';
+import { sayWhatFiltersLeftOut } from './stages/LeftOutByFilter.js';
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { RowsNoStatusNeeds, noteReadUnder, sayWhatIsPastTheGraph } from './stages/PastTheGraph.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
@@ -6997,6 +6998,7 @@ export class ForgeExecutor {
 
     state.ownersRead.end(state);
     state.errors.push(...state.noStatusNeeds.notes(state.statusChildren, state.graph));
+    await sayWhatFiltersLeftOut(state, this.deps, (object) => this.readsArchived(state, object));
     if (twoPhase) {
       await sayWhatIsLeftOut(state, this.deps.countRecords);
       await sayWhatIsPastTheGraph(state, this.deps);
