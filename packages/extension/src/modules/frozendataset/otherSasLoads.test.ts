@@ -33,6 +33,13 @@ describe('sasMarkOf', () => {
 
 describe('otherSasRunsOf', () => {
   const own = [{ startedAt: START, endedAt: END }];
+  /** A load named by no record, whose record says when it ended and not how. */
+  const untold = {
+    ids: [],
+    idsUntold: true,
+    action: 'frozen_load',
+    lastCallUntold: true,
+  };
 
   it('counts a load another sas marked as a run of its own span, whose records it does not name', () => {
     expect(
@@ -40,7 +47,7 @@ describe('otherSasRunsOf', () => {
         sasMark: 'sha256:a',
         own,
       }),
-    ).toEqual([{ ids: [], idsUntold: true, from: Date.parse(START), to: Date.parse(END) }]);
+    ).toEqual([{ ...untold, from: Date.parse(START), to: Date.parse(END) }]);
   });
 
   it('dates a load another sas marked by its last write, where it was recorded, and by its end otherwise', () => {
@@ -63,8 +70,7 @@ describe('otherSasRunsOf', () => {
 
     const byItsWrites = runOf({ ...other, lastWriteAt: '2026-11-04T12:11:50.000Z' });
     expect(byItsWrites).toEqual({
-      ids: [],
-      idsUntold: true,
+      ...untold,
       from: Date.parse(other.startedAt),
       to: Date.parse('2026-11-04T12:11:50.000Z'),
     });
@@ -93,8 +99,7 @@ describe('otherSasRunsOf', () => {
 
     expect(runs).toEqual([
       {
-        ids: [],
-        idsUntold: true,
+        ...untold,
         from: Date.parse('2026-10-01T11:00:00.000Z'),
         to: Date.parse('2026-10-01T11:00:00.000Z'),
       },
@@ -139,8 +144,14 @@ describe('auditedLoadsOf', () => {
         { action: 'frozen_load', outcome: 'failure', timestamp: END, details: {} },
       ]),
     ).toEqual([
-      { sas: 'sha256:b', startedAt: START, endedAt: END, lastWriteAt: '2026-10-01T10:04:57.000Z' },
-      { endedAt: END },
+      {
+        sas: 'sha256:b',
+        action: 'frozen_load',
+        startedAt: START,
+        endedAt: END,
+        lastWriteAt: '2026-10-01T10:04:57.000Z',
+      },
+      { action: 'frozen_load', endedAt: END },
     ]);
   });
 
@@ -155,7 +166,7 @@ describe('auditedLoadsOf', () => {
         },
         { action: 'checkpoint_replay', outcome: 'stopped', timestamp: END, details: {} },
       ]),
-    ).toEqual([{ sas: 'sha256:r', startedAt: START, endedAt: END }]);
+    ).toEqual([{ sas: 'sha256:r', action: 'checkpoint_replay', startedAt: START, endedAt: END }]);
   });
 });
 
@@ -226,7 +237,14 @@ describe('a load of another sas that never said it ended', () => {
     };
     const load = { sas: 'sha256:b', startedAt: START, endedAt: END, unended };
     expect(otherSasRunsOf([load], { sasMark: 'sha256:a', own: [] })).toEqual([
-      { ids: [], idsUntold: true, from: Date.parse(START), to: Date.parse(END), unended },
+      {
+        ids: [],
+        idsUntold: true,
+        action: 'frozen_load',
+        from: Date.parse(START),
+        to: Date.parse(END),
+        unended,
+      },
     ]);
   });
 });
@@ -252,12 +270,13 @@ describe('notedLoadsInto', () => {
     expect(notedLoadsInto(ORG)).toEqual([
       {
         sas: 'sha256:b',
+        action: 'frozen_load',
         startedAt: START,
         endedAt: expect.any(String) as string,
         // What a refusal beside it names it by.
         unended: expect.objectContaining({ action: 'frozen_load', begunAt: START }) as object,
       },
-      { sas: 'sha256:c', startedAt: START, endedAt: END },
+      { sas: 'sha256:c', action: 'frozen_load', startedAt: START, endedAt: END },
     ]);
   });
 });

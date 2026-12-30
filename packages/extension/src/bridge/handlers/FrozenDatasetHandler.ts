@@ -112,10 +112,12 @@ import {
   sweepOrgOf,
   sweepRefusalCode,
   withoutPlatformCopies,
+  writtenWithCalls,
   type LocalRun,
   type OtherModuleRuns,
   type RemovalSweep,
 } from './removalSweep.js';
+import { unansweredWrite } from '../../modules/forge/runsBesideCalls.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import {
   isMuteRefusedError,
@@ -7302,10 +7304,20 @@ export class FrozenDatasetHandler implements DomainHandler {
       }
       const first = Date.parse(other.writtenBetween?.first ?? other.startedAt ?? other.endedAt);
       const last = Date.parse(other.writtenBetween?.last ?? other.endedAt);
-      others.push({ ids, from: first, to: Number.isFinite(last) ? last : first });
+      const unanswered = openCallsOfLoad(other).map(({ call }) => unansweredWrite(call));
+      others.push({
+        ids,
+        from: first,
+        to: Number.isFinite(last) ? last : first,
+        ...(unanswered.length > 0 ? { action: 'frozen_load', unanswered } : {}),
+      });
     }
     // The runs of the other modules on the org, and a run writing to it now.
-    others.push(...(await this.otherModuleRuns(load.orgId, writtenBetween).catch(() => [])));
+    const calls = openCallsOfLoad(load).flatMap(({ call }) =>
+      call.job === undefined ? [unansweredWrite(call)] : [],
+    );
+    const reach = writtenWithCalls(writtenBetween, calls);
+    others.push(...(await this.otherModuleRuns(load.orgId, reach).catch(() => [])));
     // The loads another sas wrote into the org, which this sas's mapping
     // does not know: the audit trail records them with the sas they wrote to.
     others.push(
@@ -7317,7 +7329,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     const began = removalBeganOf(load.removalSpans);
     return {
       ties: {
-        otherRuns: otherRunsInSweep(writtenBetween, others),
+        otherRuns: otherRunsInSweep(writtenBetween, others, calls),
         ...(began ? { removalBegan: began } : {}),
         ...(load.madeEarlier ? { madeEarlier: load.madeEarlier } : {}),
         ...(load.lateEarlier ? { lateEarlier: load.lateEarlier } : {}),

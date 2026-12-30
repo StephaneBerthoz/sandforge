@@ -108,6 +108,7 @@ import {
   type InFlightCall,
   type OrgClock,
 } from './inFlightCall.js';
+import { callSpansOf } from '../src/modules/sync/openWrites.js';
 import { jobsJson, jobsUnanswered as unansweredJobsOf } from './jobLines.js';
 import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 import { acceptedJobsIn, readJobs, withSettledJobs } from './unreadJobs.js';
@@ -3693,6 +3694,7 @@ async function seedRemovalSweepInput(
         ...(subject.runFile !== undefined ? { runFile: subject.runFile } : {}),
         ids: run.created.flatMap((object) => object.ids),
       },
+      calls: callSpansOf(run),
     }),
     ...(subject.muted ? { muted: subject.muted } : {}),
     ...(earlier?.removalSpans ? { removalSpans: earlier.removalSpans } : {}),

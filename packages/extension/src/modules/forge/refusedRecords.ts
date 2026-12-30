@@ -13,6 +13,8 @@ interface FoundRow {
   id: string;
   name?: string;
   class: string;
+  /** Set of one that holds the values of a row of a call no answer came for. */
+  alike?: true;
 }
 
 /** The records of one class per object, an object with none of it left out. */
@@ -23,7 +25,11 @@ function ofClass(
   return [...rows].flatMap(([objectApiName, found]) => {
     const records = found
       .filter((row) => row.class === name)
-      .map((row) => (row.name === undefined ? { id: row.id } : { id: row.id, name: row.name }));
+      .map(({ id, name: called, alike }) => ({
+        id,
+        ...(called !== undefined ? { name: called } : {}),
+        ...(alike ? { alike } : {}),
+      }));
     return records.length > 0 ? [{ objectApiName, records }] : [];
   });
 }

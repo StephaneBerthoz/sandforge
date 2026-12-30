@@ -25,19 +25,24 @@
  * - it was created with another such record of the same call, within
  *   {@link SAME_SAVE_MS}. A call is one save, all its records dated together;
  *   records typed by hand come one at a time, seconds apart at the least;
- * - and no other group of records so created holds other rows of the call: a
- *   file loaded again by another tool goes in the batches of that tool.
+ * - no other group of records so created holds other rows of the call: a
+ *   file loaded again by another tool goes in the batches of that tool;
+ * - and no other run of this machine whose records are not all named may have
+ *   written that object in the time of the call (`runsBesideCalls.ts`): the same
+ *   page imported again, from another window or a terminal, leaves the same
+ *   values, in one save too. Those of a run that names its records are left
+ *   out by their Ids before this reads any.
  *
  * What is left holding a row's values without that proof is said apart
  * ({@link CallRows.alike}): the person who looks at it has that to go by.
  *
  * What this cannot tell apart: the rows of the call, written again in one
- * save by another tool or another machine, as the same user, in the same ten
- * minutes, while the call itself wrote nothing. A SandForge run of this
- * machine is told by its ids. What a sweep would delete is counted and named
- * before it does.
+ * save by another tool, another machine or a CI, as the same user, in the
+ * same ten minutes, while the call itself wrote nothing. What a sweep would
+ * delete is counted and named before it does.
  */
 
+import type { ForgeRunBeside } from '@sandforge/shared';
 import { readRecordsById } from '../dataops/RecordRemoval.js';
 import type { DescribedObject } from '../dataops/DataQualityScanner.js';
 import type { RemovalOrg } from './ForgeRunRemoval.js';
@@ -56,6 +61,12 @@ export interface PrintedCall {
   /** When it went, and when the org can no longer be running it, in epoch milliseconds. */
   went: number;
   ended: number;
+  /**
+   * The other runs of this machine that may have written its object
+   * meanwhile, whose records nothing names (`runsBesideCalls.ts`): while there is
+   * one, no record is told to be the call's.
+   */
+  beside?: readonly ForgeRunBeside[];
 }
 
 /** A record found, as far as its being a call's is told. */
@@ -79,7 +90,12 @@ export interface CallRows {
   ofCall: Set<string>;
   /** Those that hold the values of a row a call sent, with nothing to say who wrote them. */
   alike: Set<string>;
+  /** Of those, the ones another run may have written, whose call they match (`PrintedCall.beside`). */
+  beside: Set<string>;
 }
+
+/** Nothing told of any record. */
+const noneTold = (): CallRows => ({ ofCall: new Set(), alike: new Set(), beside: new Set() });
 
 /** The types of the fields that hold a text a person writes. */
 const WRITTEN_TEXT: ReadonlySet<string> = new Set([
@@ -163,7 +179,7 @@ export function callRowsAmong(
   fields: readonly PrintableField[],
   readAt: number,
 ): CallRows {
-  const found: CallRows = { ofCall: new Set(), alike: new Set() };
+  const found = noneTold();
   const over = calls.filter((call) => readAt >= call.ended);
   if (over.length === 0) return found;
 
@@ -206,11 +222,13 @@ export function callRowsAmong(
       .find((one) => one !== undefined);
     if (!match) continue;
     found.alike.add(candidate.id);
+    if (over[match.call].beside?.length) found.beside.add(candidate.id);
     records.set(match.print, (records.get(match.print) ?? 0) + 1);
     matches.push(match);
   }
 
-  for (const call of over.keys()) {
+  for (const [call, { beside }] of over.entries()) {
+    if (beside?.length) continue;
     // One row, one record: a row sent twice, or there twice, proves neither.
     const proven = matches.filter(
       (match) =>
@@ -250,7 +268,7 @@ export async function rowsOfCalls(
   candidates: readonly CallCandidate[],
   readAt: number,
 ): Promise<CallRows> {
-  const none: CallRows = { ofCall: new Set(), alike: new Set() };
+  const none = noneTold();
   const ofObject = calls.filter(
     (call) => call.objectApiName.toLowerCase() === described.name.toLowerCase(),
   );

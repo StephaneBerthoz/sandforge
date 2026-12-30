@@ -36,8 +36,14 @@ const RUN_WORDS: Readonly<Record<string, string>> = {
   sync_execute: 'A Sync run',
 };
 
+/** What a run does, in the middle of a sentence: `a CSV import`; `a run` when nothing says. */
+export function runWords(action: string | undefined): string {
+  const words = (action !== undefined ? RUN_WORDS[action] : undefined) ?? 'A run';
+  return `${words.charAt(0).toLowerCase()}${words.slice(1)}`;
+}
+
 /** A date as a sentence says it, to the minute: `2026-12-29 13:21 UTC`. */
-function minuteOf(at: string): string {
+export function minuteOf(at: string): string {
   return `${at.slice(0, 16).replace('T', ' ')} UTC`;
 }
 
@@ -118,8 +124,9 @@ function wordsOf(reason: SweepRefusalReason): string {
     case 'lateOfAnotherRun':
       return (
         'A run of this machine whose records nothing here names (a Frozen load, a replay of a ' +
-        'checkpoint, an Autopilot copy, a restore or a rewind; for a removal from a terminal, any ' +
-        'run of the extension; for one from the extension, any run of a terminal) wrote to the ' +
+        'checkpoint, an Autopilot copy, a restore or a rewind; a run one of whose calls got no ' +
+        'answer; for a removal from a terminal, any run of the extension; for one from the ' +
+        'extension, any run of a terminal) wrote to the ' +
         'target in this run’s window or in the quarter of an hour after it: what came late may be ' +
         'its, and is left. Delete by hand what the target’s automation made of it.' +
         unendedWords(reason.unended)

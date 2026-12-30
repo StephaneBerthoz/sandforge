@@ -495,10 +495,11 @@ What stays, listed with its name and its Id for you to look at:
 - a record whose values are those of no row, or whose row the org's automation changed as it saved it;
 - a record found alone: a person who types again the one row an import seemed to have lost leaves the same record as the call would. The list says that it holds the values of a row the call sent;
 - a row the call wrote and a person typed again: neither is taken, both are named so;
+- the rows another run of SandForge on this machine may have written in those ten minutes: the same file imported again leaves the same records. Those of a run whose file names them are told apart by their Ids. Beside one that names none -- a run of the command line seen from VS Code, one of VS Code seen from the command line, an import killed during a call of its own --, no record of that object is taken as the call's. The list says which run it is and when it wrote, and names each record: delete in the org those this run wrote, then ask for the list again;
 - rows that tell nothing: two alike in one call, or one with no text of its own, a record type, a lookup or a tick alone;
 - the records of an object of which a field the call sent cannot be read, or is encrypted or computed by the org.
 
-**What it cannot tell.** The same rows loaded a second time in one save by another tool, as the run's user, within ten minutes of a call that wrote nothing, read as the call's. The runs of SandForge on this machine are told apart by their own files; another tool is not, and the list says so: check the names before you confirm. Records are deleted into the recycle bin.
+**What it cannot tell.** The same rows loaded a second time in one save by another tool, from another machine or by a CI, as the run's user, within ten minutes of a call that wrote nothing, read as the call's. The list says so: check the records before you confirm. Records are deleted into the recycle bin.
 
 ## Resume a run that stopped
 

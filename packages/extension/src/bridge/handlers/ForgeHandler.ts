@@ -293,6 +293,7 @@ import {
 import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
 import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import { callsLeftOpen } from '../../modules/forge/callsLeftOpen.js';
+import { clonesBeside } from '../../modules/forge/clonesBeside.js';
 import {
   listSweep,
   sweepAuditDetails,
@@ -8972,7 +8973,8 @@ export class ForgeHandler implements DomainHandler {
    * it created, read from its journal for a run past the bound that wrote in
    * the window `written` says. A journal gone leaves such a run to count by
    * when it wrote, its records unnamed: while the entry held no ids it counted
-   * for nothing, and what it wrote read as tied to nothing.
+   * for nothing, and what it wrote read as tied to nothing. With the calls each
+   * left open, and the clones no history holds yet (`clonesBeside.ts`).
    */
   async localRunsOn(
     targetOrgId: string | undefined,
@@ -8980,6 +8982,10 @@ export class ForgeHandler implements DomainHandler {
     except?: string,
   ): Promise<LocalRun[]> {
     const plans = await this.removalPlans?.list().catch(() => []);
+    const history = this.loadHistory();
+    const beside = clonesBeside([...history, ...(plans ?? [])], except, this.runJournal, (span) =>
+      inSweepWindow(written, span),
+    );
     const listed = new Set<string>();
     const runs: LocalRun[] = [];
     const inJournal = async (
@@ -8990,12 +8996,12 @@ export class ForgeHandler implements DomainHandler {
       const records = await read();
       return records
         ? { ids: records.flatMap(({ ids }) => ids), ...span }
-        : { ids: [], idsUntold: true, ...span };
+        : { ids: [], idsUntold: true, action: 'forge_execute', ...span };
     };
-    for (const other of this.loadHistory()) {
+    for (const other of history) {
       listed.add(other.forgeId);
       if (other.forgeId === except || other.targetOrgId !== targetOrgId) continue;
-      const span = spanOf(other);
+      const span = beside.spanOf(other, spanOf(other));
       runs.push(
         other.remapInJournal
           ? await inJournal(span, async () => {
@@ -9008,7 +9014,7 @@ export class ForgeHandler implements DomainHandler {
     for (const plan of plans ?? []) {
       if (listed.has(plan.forgeId) || plan.forgeId === except) continue;
       if (plan.targetOrgId !== targetOrgId) continue;
-      const span = spanOf(plan);
+      const span = beside.spanOf(plan, spanOf(plan));
       const kept = plan.inJournal;
       runs.push(
         kept
@@ -9019,7 +9025,7 @@ export class ForgeHandler implements DomainHandler {
           : { ids: plan.objects.flatMap(({ ids }) => ids), ...span },
       );
     }
-    return runs;
+    return [...runs, ...beside.notListed(targetOrgId)];
   }
 
   /** Where the runs of the other modules on an org are read from, for a sweep to be told of them. */

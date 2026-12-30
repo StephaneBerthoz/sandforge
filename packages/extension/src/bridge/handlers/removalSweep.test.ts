@@ -10,6 +10,7 @@ import {
   noteStorageSaid,
   noteStorageWritten,
 } from '../../modules/forge/storageWritten.js';
+import { OTHER_RUN_LEEWAY_MS } from '../../modules/forge/runsBesideCalls.js';
 import { LATE_WITHIN_MS } from '../../modules/forge/sweepTies.js';
 import type { SweepInput } from '../../modules/forge/ForgeRunSweep.js';
 import type { SyncRunKept } from '../../modules/sync/SyncRunCreations.js';
@@ -22,7 +23,6 @@ import {
   keptRunsOn,
   keptRunTies,
   notedRunsOn,
-  OTHER_RUN_LEEWAY_MS,
   otherRunsInSweep,
   removalBeganOf,
   removalSweepOf,
@@ -30,6 +30,7 @@ import {
   sweepRefusalCode,
   withoutPlatformCopies,
   withSweepFinds,
+  writtenWithCalls,
   type RemovalSweepRequest,
 } from './removalSweep.js';
 
@@ -517,10 +518,47 @@ describe('the runs of this machine on an org', () => {
   it('counts a run with no record named when it says none could be, by when it wrote', () => {
     const unnamed = { ids: [], idsUntold: true as const, from: during, to: during };
 
-    expect(otherRunsInSweep(WRITTEN, [unnamed])).toEqual([{ ids: [], idsUntold: true }]);
+    expect(otherRunsInSweep(WRITTEN, [unnamed])).toEqual([unnamed]);
     expect(otherRunsInSweep(WRITTEN, [{ ids: [], from: during, to: during }])).toEqual([]);
     const later = Date.parse(LAST_WRITE) + LATE_WITHIN_MS + OTHER_RUN_LEEWAY_MS + 1;
     expect(otherRunsInSweep(WRITTEN, [{ ...unnamed, from: later, to: later }])).toEqual([]);
+  });
+
+  it('counts a run killed in its first call, which names no record, with when the org may have run it', () => {
+    const at = new Date(during).toISOString();
+    const call = { objectApiName: 'Contact', rows: 30, at };
+    const killed = kept('run-2', {
+      created: [],
+      firstWrittenAt: at,
+      lastWriteAt: at,
+      inFlight: call,
+    });
+    const unanswered = [{ objectApiName: 'Contact', from: during, to: during + 10 * 60_000 }];
+
+    expect(otherRunsInSweep(WRITTEN, [keptRunOf(killed)])).toEqual([
+      { ids: [], action: 'sync_execute', from: during, to: during, unanswered },
+    ]);
+    // One that names its records beside such a call says both.
+    const partly = keptRunOf({ ...killed, created: [{ objectApiName: 'Task', ids: [TASK] }] });
+    expect(otherRunsInSweep(WRITTEN, [partly])[0]).toMatchObject({ ids: [TASK], unanswered });
+  });
+
+  it('counts one that wrote in the time of a call of the run alone, as one outside its window', () => {
+    const later = Date.parse(LAST_WRITE) + LATE_WITHIN_MS + 5 * 60_000;
+    const run = { ids: [], idsUntold: true as const, from: later, to: later + 1_000 };
+    const call = { from: later - 60_000, to: later + 9 * 60_000 };
+
+    expect(otherRunsInSweep(WRITTEN, [run])).toEqual([]);
+    expect(otherRunsInSweep(WRITTEN, [run], [call])).toEqual([{ ...run, outsideWindow: true }]);
+    expect(writtenWithCalls(WRITTEN, [call])).toEqual({
+      first: FIRST_WRITE,
+      last: new Date(call.to).toISOString(),
+    });
+    expect(writtenWithCalls(WRITTEN, [])).toEqual({
+      first: FIRST_WRITE,
+      last: new Date(LAST_WRITE).toISOString(),
+    });
+    expect(writtenWithCalls(undefined, [call])).toBeUndefined();
   });
 
   it('tells nothing of a window that was not dated', () => {
@@ -549,10 +587,12 @@ describe('the runs of this machine on an org', () => {
       entry('compare_execute'),
     ]);
 
+    const untold = { ids: [], idsUntold: true, from: during, to: during };
     expect(runs).toEqual([
-      { ids: [], idsUntold: true, from: during, to: during },
-      { ids: [], idsUntold: true, from: during, to: during },
-      { ids: [], idsUntold: true, from: during, to: during },
+      { ...untold, action: 'autopilot_execute' },
+      // Its last call may have been out as it ended: the org goes on with it.
+      { ...untold, action: 'frozen_load', lastCallUntold: true },
+      { ...untold, action: 'checkpoint_replay' },
     ]);
     // The loads of a sas, a replay's among them, are told by the sas they wrote to.
     const loads = [entry('frozen_load'), entry('checkpoint_replay')];
@@ -572,7 +612,13 @@ describe('the runs of this machine on an org', () => {
       ]);
 
     expect(load(Date.parse(LAST_WRITE) + 5 * 60_000)).toEqual([
-      { ids: [], idsUntold: true, from: Date.parse(LAST_WRITE) + 5 * 60_000, to: ended },
+      {
+        ids: [],
+        idsUntold: true,
+        action: 'frozen_load',
+        from: Date.parse(LAST_WRITE) + 5 * 60_000,
+        to: ended,
+      },
     ]);
     expect(otherRunsInSweep(WRITTEN, load(Date.parse(LAST_WRITE) + 5 * 60_000))).toHaveLength(1);
     expect(otherRunsInSweep(WRITTEN, load(Date.parse(LAST_WRITE) + 20 * 60_000))).toEqual([]);
@@ -590,9 +636,9 @@ describe('the runs of this machine on an org', () => {
     const runs = auditedRunsOf([entry('anonymize_execute'), entry('subject_erase')]);
 
     expect(runs.map((run) => run.createsNone)).toEqual([true, true]);
-    expect(otherRunsInSweep(WRITTEN, runs)).toEqual([
-      { ids: [], idsUntold: true, createsNone: true },
-      { ids: [], idsUntold: true, createsNone: true },
+    expect(otherRunsInSweep(WRITTEN, runs)).toMatchObject([
+      { ids: [], idsUntold: true, createsNone: true, action: 'anonymize_execute' },
+      { ids: [], idsUntold: true, createsNone: true, action: 'subject_erase' },
     ]);
     // One that puts records back creates some.
     expect(auditedRunsOf([entry('checkpoint_rewind')])[0]?.createsNone).toBeUndefined();
@@ -635,10 +681,13 @@ describe('the runs of this machine on an org', () => {
         stopped: true,
       };
       // First seen gone as the removal looks.
+      const untold = { ids: [], idsUntold: true, action: 'backup_restore' };
+      const from = day('13:21:04').getTime();
       expect(beside(() => undefined)).toEqual([
         {
-          ids: [],
-          idsUntold: true,
+          ...untold,
+          from,
+          to: day('13:56:03').getTime(),
           unended: { ...unended, countedTo: day('13:56:03').toISOString() },
         },
       ]);
@@ -649,8 +698,10 @@ describe('the runs of this machine on an org', () => {
         }),
       ).toEqual([
         {
-          ids: [],
-          idsUntold: true,
+          ...untold,
+          from,
+          // What it had written up to as the removal looked.
+          to: day('13:58:03').getTime(),
           unended: { ...unended, countedTo: day('14:05:50').toISOString() },
         },
       ]);
@@ -685,7 +736,7 @@ describe('the runs of this machine on an org', () => {
 
     expect(asked).toEqual([['org-1', WRITTEN]]);
     expect(ties).toEqual({
-      otherRuns: [{ ids: [TASK] }, { ids: [], idsUntold: true }],
+      otherRuns: [{ ids: [TASK] }, { ids: [], idsUntold: true, from: during, to: during }],
       removalBegan: LAST_WRITE,
       madeEarlier: [made],
       countedEarlier: COUNTED,

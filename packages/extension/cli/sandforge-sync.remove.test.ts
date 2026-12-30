@@ -19,7 +19,9 @@ import { newPrintKey, printsOf } from '../src/core/common/rowPrints.js';
 import { describeContacts } from '../src/test/describedContacts.js';
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
+import { noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
 import {
+  noteRunsAs,
   noteStorageSaid,
   noteStorageWritten,
   uncountedWritesOf,
@@ -2304,6 +2306,82 @@ describe('sandforge-sync --remove', () => {
         expect(existsSync(printsFile)).toBe(false);
         // Neither the key nor a print is said anywhere.
         expect(stdout + exit.stderr()).not.toContain(key);
+      });
+
+      it('deletes none of them when a run of the extension wrote the same rows meanwhile, and says which run it is', async () => {
+        // The call wrote nothing: the same page went again two minutes later
+        // from the panel, whose records no command line can name.
+        const minutesOn = (minutes: number) => new Date(Date.parse(at) + minutes * 60_000);
+        const minute = (on: Date) => `${on.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+        const names = ['Imported One', 'Imported Two', 'Imported Three'];
+        names.forEach((LastName, n) =>
+          org.add(
+            'Contact',
+            { Id: fakeId('003', n + 7), LastName, CreatedById: MEMORY_ORG_USER },
+            minutesOn(2).toISOString(),
+          ),
+        );
+        describeContacts(org, ['LastName']);
+        const key = newPrintKey();
+        const prints = printsOf(
+          key,
+          'Contact',
+          names.map((LastName) => ({ LastName })),
+        );
+        const printsFile = runFile.replace(/\.ndjson$/, CALL_PRINTS_SUFFIX);
+        writeFileSync(
+          printsFile,
+          JSON.stringify({
+            version: 1,
+            key,
+            calls: [{ object: 'Contact', at, fields: prints?.fields, shapes: prints?.shapes }],
+          }),
+        );
+        const imported = { action: 'seed_csv_import', orgId: ORG_ID, operationId: 'op-1' } as const;
+        noteRunsAs('extension');
+        try {
+          noteRunBegun(imported, 0, minutesOn(1));
+          noteRunWritten({ ...imported, objects: [] }, minutesOn(3));
+        } finally {
+          noteRunsAs('terminal');
+        }
+        const exit = stubExit();
+
+        await main(argv('--remove', runFile, '--target', 'TGT', '--sweep-list', '--json'));
+
+        const { listing } = JSON.parse(stdout) as { listing: ForgeSweepListing };
+        expect(listing.found).toEqual([]);
+        expect(listing.handWork).toMatchObject([
+          { objectApiName: 'Contact', count: 3, records: names.map(() => ({ alike: true })) },
+        ]);
+        expect(listing.callsBeside).toEqual([
+          {
+            objectApiName: 'Contact',
+            count: 3,
+            runs: [
+              {
+                action: 'seed_csv_import',
+                from: minutesOn(1).toISOString(),
+                to: minutesOn(3).toISOString(),
+              },
+            ],
+          },
+        ]);
+        expect(exit.stderr()).toContain(
+          '  Contact: 3 record(s) hold the values of rows the call sent, and another run of this ' +
+            `machine may have written them: a CSV import, from ${minute(minutesOn(1))} to ` +
+            `${minute(minutesOn(3))}. None is deleted`,
+        );
+        stdout = '';
+
+        await expect(
+          main(argv('--remove', runFile, '--target', 'TGT', '--sweep', '--sweep-untied', '--json')),
+        ).rejects.toThrow('exit 3');
+
+        expect(org.all('Contact').map((row) => row.LastName)).toEqual(
+          expect.arrayContaining(names),
+        );
+        expect(existsSync(printsFile)).toBe(true);
       });
     });
 

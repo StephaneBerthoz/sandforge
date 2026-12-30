@@ -59,6 +59,8 @@ export interface OwnLoad {
 export interface MarkedLoad {
   /** Absent from an entry recorded before loads left one. */
   sas?: string;
+  /** What it was, a load or a replay (`LOADS_OF_A_SAS`); absent from the index of a command line. */
+  action?: string;
   startedAt?: string;
   endedAt: string;
   /**
@@ -138,6 +140,9 @@ export function otherSasRunsOf(
     runs.push({
       ids: [],
       idsUntold: true,
+      action: load.action ?? 'frozen_load',
+      // Recorded as it ended, not how: its last call may have run on.
+      ...(load.unended ? {} : { lastCallUntold: true as const }),
       from: Number.isFinite(from) ? Math.min(from, to) : to,
       to,
       ...(load.unended ? { unended: load.unended } : {}),
@@ -236,6 +241,7 @@ export function auditedLoadsOf(
       const lastWriteAt = entry.details?.lastWriteAt;
       return {
         endedAt: entry.timestamp,
+        action: entry.action,
         ...(typeof sas === 'string' ? { sas } : {}),
         ...(typeof startedAt === 'string' ? { startedAt } : {}),
         ...(typeof lastWriteAt === 'string' ? { lastWriteAt } : {}),
@@ -258,6 +264,7 @@ export function notedLoadsInto(orgId: string): MarkedLoad[] {
       ? [
           {
             sas: run.sas,
+            action: run.action,
             startedAt: new Date(run.from).toISOString(),
             endedAt: new Date(run.to).toISOString(),
             ...(run.unended ? { unended: run.unended } : {}),

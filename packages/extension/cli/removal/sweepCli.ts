@@ -44,6 +44,15 @@ import { lastModifiedSchema } from '../../src/modules/forge/changedWhileWriting.
 import { storageWrittenDirIn } from '../../src/modules/forge/storageWritten.js';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
 import { handWorkCounts } from '../../src/modules/forge/handWorkOfCalls.js';
+import { openWritesOfClone } from '../../src/modules/forge/clonesBeside.js';
+import {
+  spansMeet,
+  withLastCall,
+  type Span,
+  type UnansweredWrite,
+} from '../../src/modules/forge/runsBesideCalls.js';
+import { runsBesideWords } from '../../src/modules/forge/runsBesideWords.js';
+import { actionOfRun, openWritesOf } from '../../src/modules/sync/openWrites.js';
 import {
   SWEEP_LEAD_MS,
   SWEEP_LOOK_BOUND,
@@ -1081,9 +1090,10 @@ function handWorkTakenLines(listing: ForgeSweepListing, take: SweepClassArgs): s
 
 /** What a sweep cannot tell from the records of a call it knows by their values. */
 const LOADED_AGAIN =
-  "a record is known as the call's by its values and by when it was created: the same rows " +
-  "loaded again with another tool, as the run's user, within ten minutes of the call read the " +
-  'same: check the names before a --sweep';
+  "a record is known as the call's by its values and by when it was created, once no other run " +
+  'of SandForge on this machine may have written it: the same rows loaded again with another ' +
+  "tool, from another machine or by a CI, as the run's user, within ten minutes of the call read " +
+  'the same: check the names before a --sweep';
 
 /** Where a sweep takes what the target's automation made for the run, asked nothing more. */
 const MADE_WHERE = "under the run's records within a minute of them";
@@ -1159,6 +1169,7 @@ export function sweepListingLines(
     ...sweepClassLines(listing, take ?? {}, before),
     ...sweepGapLines(listing),
     ...sweepNoteLines(listing),
+    ...runsBesideWords(listing),
     ...handWorkRecordLines(listing.handWork),
     ...(listing.refusal ? [`sweep refused: ${listing.refusal}`] : []),
   ];
@@ -1716,6 +1727,12 @@ export interface OtherRunsInput {
    */
   span: MachineSpan | undefined;
   own: OwnRun;
+  /**
+   * The run's own calls no answer came for: the org may have run one after
+   * the run's last write, and a run that wrote then counts, as one outside
+   * its window.
+   */
+  calls?: readonly Span[];
   /** The folder the runs are kept in (`SANDFORGE_JOURNAL_DIR`): {@link journalDirOf} unless told. */
   journalDir?: string;
 }
@@ -1768,19 +1785,27 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     first: new Date(span.from).toISOString(),
     last: new Date(span.to).toISOString(),
   };
+  const calls = input.calls ?? [];
   /** Whether a run counts for the sweep; one that cannot be dated does. */
-  const inReach = (from: number, to: number): boolean =>
+  const inReach = (run: Span & Pick<OtherRunKept, 'lastCallUntold'>): boolean =>
     !written ||
-    !Number.isFinite(from) ||
-    !Number.isFinite(to) ||
-    inSweepWindow(written, { from, to });
+    !Number.isFinite(run.from) ||
+    !Number.isFinite(run.to) ||
+    inSweepWindow(written, run) ||
+    calls.some((call) => spansMeet(call, withLastCall(run)));
   /** Whether it wrote only outside the window what is tied to nothing is read in. */
   const outside = (from: number, to: number): boolean =>
     span !== undefined &&
     (from > span.to + SWEEP_TRAIL_MS || Math.max(from, to) < span.from - SWEEP_LEAD_MS);
   const others: OtherRunKept[] = [];
   const add = (
-    wrote: { created: readonly string[]; over?: readonly string[] },
+    wrote: {
+      created: readonly string[];
+      over?: readonly string[];
+      /** What it does, and its calls and jobs that name no record (`OtherRun.unanswered`). */
+      action?: string;
+      unanswered?: readonly UnansweredWrite[];
+    },
     from: number,
     to: number,
   ): void => {
@@ -1788,8 +1813,18 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     // as much as one that created. A record of the run it wrote over does not
     // make it the run itself.
     const ids = [...wrote.created, ...(wrote.over ?? [])];
-    if (ids.length === 0 || wrote.created.some((id) => ownKeys.has(id.slice(0, 15)))) return;
-    others.push({ ids, ...(outside(from, to) ? { outsideWindow: true } : {}) });
+    const { action, unanswered = [] } = wrote;
+    if (ids.length === 0 && unanswered.length === 0) return;
+    if (wrote.created.some((id) => ownKeys.has(id.slice(0, 15)))) return;
+    others.push({
+      ids,
+      ...([{ from, to }, ...unanswered].every((one) => outside(one.from, one.to))
+        ? { outsideWindow: true }
+        : {}),
+      ...(unanswered.length > 0
+        ? { ...(action !== undefined ? { action } : {}), from, to, unanswered }
+        : {}),
+    });
   };
 
   // Where the runs are kept: this folder, and the one the run removed is in.
@@ -1820,7 +1855,9 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       const end = await journals.lastEndAt(path);
       const from = Date.parse(head.startedAt);
       const to = Date.parse(end?.at ?? '') || statSync(path).mtimeMs;
-      if (!inReach(from, to)) continue;
+      // A call it stopped during may have run on past the last line of its journal.
+      const reach = { from, to, ...(end ? {} : { lastCallUntold: true as const }) };
+      if (!inReach(withLastCall(reach))) continue;
       const read = await journals.readAt(path, 'all');
       if (!read) continue;
       const over = (read.remap.updatedByObject ?? []).flatMap((object) => object.sourceIds);
@@ -1828,6 +1865,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
         {
           created: read.created.flatMap((object) => object.ids),
           over: over.flatMap((id) => read.remap.table[id] ?? []),
+          ...openWritesOfClone(journals, path),
         },
         from,
         to,
@@ -1839,7 +1877,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
 
   // The run's other parts, each as a run of its own: see `OwnRun.otherParts`.
   for (const part of input.own.otherParts ?? []) {
-    if (inReach(part.from, part.to)) add({ created: part.ids }, part.from, part.to);
+    if (inReach(part)) add({ created: part.ids }, part.from, part.to);
   }
 
   // The Sync and Seed runs, each by its file.
@@ -1867,10 +1905,20 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       const to = run.end
         ? Date.parse(run.end.at)
         : Date.parse(run.lastWriteAt ?? run.lastWrittenAt ?? '') || Date.now();
-      if (!inReach(from, to)) continue;
+      const unanswered = openWritesOf(run);
+      if (![{ from, to }, ...unanswered].some(inReach)) continue;
       const idsOf = (objects: SyncRunKept['created'] = []): string[] =>
         objects.flatMap((object) => object.ids);
-      add({ created: idsOf(run.created), over: idsOf(run.overwritten) }, from, to);
+      add(
+        {
+          created: idsOf(run.created),
+          over: idsOf(run.overwritten),
+          action: actionOfRun(run),
+          unanswered,
+        },
+        from,
+        to,
+      );
     }
   }
 
@@ -1901,12 +1949,16 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       { dir: storageWrittenDirIn(dir) },
     ),
   ];
-  for (const { from, to, createsNone, unended } of unnamed) {
-    if (inReach(from, to)) {
+  for (const { from, to, action, createsNone, lastCallUntold, unended } of unnamed) {
+    if (inReach({ from, to, ...(lastCallUntold ? { lastCallUntold } : {}) })) {
       others.push({
         ids: [],
         idsUntold: true,
         ...(createsNone ? { createsNone } : {}),
+        ...(action !== undefined ? { action } : {}),
+        ...(lastCallUntold ? { lastCallUntold } : {}),
+        from,
+        to,
         // One an earlier version dated by its end alone may have written in the window before it.
         ...(from < to && outside(from, to) ? { outsideWindow: true } : {}),
         ...(unended ? { unended } : {}),

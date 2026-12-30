@@ -229,6 +229,7 @@ import {
   type InFlightCall,
   type OrgClock,
 } from './inFlightCall.js';
+import { callSpansOf } from '../src/modules/sync/openWrites.js';
 import { writtenElsewhere } from '../src/modules/sync/runWriter.js';
 import {
   maskedEncryptedFields,
@@ -4070,6 +4071,7 @@ async function syncRemovalSweepInput(
         ...(subject.runFile !== undefined ? { runFile: subject.runFile } : {}),
         ids: run.created.flatMap((object) => object.ids),
       },
+      calls: callSpansOf(run),
     }),
     ...(subject.muted ? { muted: subject.muted } : {}),
     ...(earlier?.removalSpans ? { removalSpans: earlier.removalSpans } : {}),

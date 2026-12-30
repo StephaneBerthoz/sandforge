@@ -2354,6 +2354,20 @@ export interface ForgeUnendedRun {
 }
 
 /**
+ * Another run of this machine that may have written the rows of a call no
+ * answer came for, as a list names it: see `ForgeSweepListing.callsBeside`.
+ */
+export interface ForgeRunBeside {
+  /** What it does, by its action in the audit trail: `sync_execute`. Absent when nothing says. */
+  action?: string;
+  /** From when to when it wrote, or its own call may have, ISO 8601. Absent when nothing says. */
+  from?: string;
+  to?: string;
+  /** Set when a call or a Bulk API job of its own that got no answer may have written them. */
+  unanswered?: true;
+}
+
+/**
  * What a sweep could not tell of the target's automation: the objects it may
  * have created that the sweep does not look at.
  */
@@ -2413,6 +2427,13 @@ export interface ForgeSweepListing {
    * of the run names is the run's, not hand work.
    */
   handWork: ForgeSweepHandWork[];
+  /**
+   * Per object, how many of the records left hold the values of rows a call of
+   * the run sent, while another run of this machine whose records nothing
+   * names wrote in the time of that call, and which: the call's or that run's,
+   * nothing tells, and none is taken for the call's. Absent when there is none.
+   */
+  callsBeside?: Array<ForgeRemovalLeftCount & { runs: ForgeRunBeside[] }>;
   /**
    * Per object, the records found of an object that is never deleted there —
    * a reload deactivates them (`undeletableObjects`) — and what hangs from

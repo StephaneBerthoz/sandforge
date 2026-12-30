@@ -619,6 +619,148 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
       expect(removed()).toMatchObject({ inFlightCall: { settled: false } });
       expect(existsSync(printsFile())).toBe(true);
     });
+
+    describe('beside another run of this machine that wrote the same thirty rows, the call having written nothing', () => {
+      const TEN_PAST_FIVE = '2026-09-20T10:05:00.000+0000';
+      const FROM = Date.parse('2026-09-20T10:04:30.000Z');
+      const TO = Date.parse('2026-09-20T10:05:30.000Z');
+      /** The thirty accounts the other run created, in one save. */
+      const ofTheOther = (): Row[] =>
+        NAMES.map((Name, i) => rec(id('001', 300 + i), USER, TEN_PAST_FIVE, { Name }));
+      const every = ofTheOther().map((row) => ({ id: row.Id, name: row.Name, alike: true }));
+      /** The same page imported again five minutes later, under its own file. */
+      const importedAgain = async () => {
+        vi.setSystemTime(FROM);
+        const recorder = runs.recorder({
+          runId: 'seed-again',
+          origin: 'csv',
+          templateName: 'accounts.csv',
+          targetOrgId: TARGET_ORG,
+          runUserId: USER,
+        } as never);
+        await recorder.sending('Account' as never, NAMES.length, {
+          sent: NAMES.map((Name) => ({ Name })),
+        });
+        return recorder;
+      };
+      /** The list, then the removal asked all it can be: every one of the thirty stays. */
+      const keepsThemAll = async () => {
+        later();
+        const { listing } = await sweepListed();
+        await handler.handle(
+          buildMsg('seed:remove', { runId: 'seed-killed', sweep: true, sweepUntied: true }),
+        );
+        expect(org.rows.get('Account')).toHaveLength(30);
+        expect(removed()).toMatchObject({ inFlightCall: { settled: false } });
+        expect(existsSync(printsFile())).toBe(true);
+        return listing;
+      };
+
+      it('takes none of those a run of a terminal wrote meanwhile, whose records it cannot name, and says which run it is', async () => {
+        await killedInItsCall();
+        org.rows.set('Account', ofTheOther());
+        handler.setOtherModuleRuns(async () => [
+          { ids: [], idsUntold: true, action: 'seed_csv_import', from: FROM, to: TO },
+        ]);
+
+        const listing = await keepsThemAll();
+
+        expect(listing.found).toEqual([]);
+        expect(listing.handWork).toEqual([
+          { objectApiName: 'Account', count: 30, ofCalls: 30, records: every },
+        ]);
+        expect(listing.callsBeside).toEqual([
+          {
+            objectApiName: 'Account',
+            count: 30,
+            runs: [
+              {
+                action: 'seed_csv_import',
+                from: new Date(FROM).toISOString(),
+                to: new Date(TO).toISOString(),
+              },
+            ],
+          },
+        ]);
+      });
+
+      it('takes none of those a second import killed in its call wrote, which names none of them', async () => {
+        await killedInItsCall();
+        await importedAgain();
+        org.rows.set('Account', ofTheOther());
+
+        const listing = await keepsThemAll();
+
+        expect(listing.found).toEqual([]);
+        expect(listing.handWork).toMatchObject([{ count: 30, records: every }]);
+        expect(listing.callsBeside).toEqual([
+          {
+            objectApiName: 'Account',
+            count: 30,
+            runs: [
+              {
+                action: 'seed_csv_import',
+                from: new Date(FROM).toISOString(),
+                to: new Date(FROM + 10 * 60_000).toISOString(),
+                unanswered: true,
+              },
+            ],
+          },
+        ]);
+      });
+
+      it('leaves out by their Ids those of a second import that had its answer', async () => {
+        await killedInItsCall();
+        const again = await importedAgain();
+        const rows = ofTheOther();
+        again.answered?.(
+          'Account',
+          rows.map((row) => String(row.Id)),
+        );
+        org.rows.set('Account', rows);
+        later();
+
+        const { listing } = await sweepListed();
+
+        expect(listing.found).toEqual([]);
+        expect(listing.handWork).toEqual([]);
+        expect(listing).not.toHaveProperty('callsBeside');
+        await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+        expect(org.rows.get('Account')).toHaveLength(30);
+      });
+
+      it.each([
+        [
+          'one that ended before the call went',
+          { ids: [], idsUntold: true, from: FROM - 3_600_000, to: Date.parse(CALL_AT) - 120_000 },
+        ],
+        [
+          'one that creates no record',
+          { ids: [], idsUntold: true, createsNone: true, from: FROM, to: TO },
+        ],
+        [
+          'one whose open call is of another object',
+          {
+            ids: [],
+            from: FROM,
+            to: TO,
+            unanswered: [{ objectApiName: 'Contact', from: FROM, to: TO }],
+          },
+        ],
+      ] as const)('takes the thirty the call wrote beside %s', async (_, other) => {
+        await killedInItsCall();
+        org.rows.set('Account', written());
+        handler.setOtherModuleRuns(async () => [other]);
+        later();
+
+        const { listing } = await sweepListed();
+        expect(listing.found).toMatchObject([{ classes: { made: 30, ofCall: 30 } }]);
+        expect(listing).not.toHaveProperty('callsBeside');
+        await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+
+        expect(org.rows.get('Account')).toEqual([]);
+      });
+    });
   });
 
   it('settles by the confirmation’s list a call that broke once out, finding nothing of it, deleting nothing', async () => {

@@ -31,6 +31,18 @@ describe('refusedRecordsOf', () => {
     });
   });
 
+  it('says which hold the values of a row the call sent, whose nobody can say they are', () => {
+    const alike = { ...UNTIED, alike: true as const };
+    expect(
+      refusedRecordsOf(
+        { untied: { objects: [], refusal: 'another run wrote by then' } },
+        new Map([['Lead', [alike, UNTIED]]]),
+      ).refusedRecords?.untied,
+    ).toEqual([
+      { objectApiName: 'Lead', records: [{ id: UNTIED.id, alike: true }, { id: UNTIED.id }] },
+    ]);
+  });
+
   it('says nothing of a refused box that holds no record', () => {
     expect(
       refusedRecordsOf(

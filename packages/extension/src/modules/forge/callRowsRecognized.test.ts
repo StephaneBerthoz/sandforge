@@ -163,6 +163,19 @@ describe('the records of a call no answer came for', () => {
     });
   });
 
+  it('are told of no call whose object another run may have written meanwhile, and are said to be alike', () => {
+    const one = call([ACME, GLOBEX, INITECH]);
+    const rows = [ACME, GLOBEX, INITECH].map((row) => ({ seconds: 40, row }));
+    expect(told([one], rows)).toEqual({ ofCall: [0, 1, 2], alike: [] });
+
+    const { candidates, values } = org(rows);
+    const beside = [{ action: 'sync_execute' }];
+    const found = callRowsAmong([{ ...one, beside }], candidates, values, FIELDS, ENDED);
+    expect(found.ofCall.size).toBe(0);
+    expect([...found.alike]).toEqual(candidates.map(({ id }) => id));
+    expect(found.beside).toEqual(found.alike);
+  });
+
   it('are not told of two rows alike, nor of one two calls sent', () => {
     expect(
       told(
@@ -255,6 +268,6 @@ describe('the records of a call no answer came for', () => {
       candidates,
       ENDED,
     );
-    expect(refused).toEqual({ ofCall: new Set(), alike: new Set() });
+    expect(refused).toEqual({ ofCall: new Set(), alike: new Set(), beside: new Set() });
   });
 });

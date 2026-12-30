@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, renderHook, screen, act, within, fireEvent } from '@testing-library/react';
 import type {
   BaseMessage,
+  ForgeRunBeside,
   ForgeSweepListing,
   ForgeSweepRefusalReason,
   ForgeSweepResult,
@@ -492,6 +493,38 @@ describe('ForgeSweepListingView', () => {
 
     expect(screen.queryByTestId('forge-sweep-own-work')).toBeNull();
     expect(screen.getByTestId('forge-sweep-own-work-of-call')).toBeDefined();
+  });
+
+  it('names the run of this machine that may have written the rows the call sent, and what to do', () => {
+    const beside = (runs: ForgeRunBeside[], count = 30) =>
+      render(
+        <ForgeSweepListingView
+          listing={{
+            ...LISTING,
+            found: [],
+            callsBeside: [{ objectApiName: 'Account', count, runs }],
+          }}
+        />,
+      );
+    const from = '2026-09-20T10:04:30.000Z';
+    const to = '2026-09-20T10:05:30.000Z';
+    const { unmount } = beside([
+      { action: 'seed_csv_import', from, to },
+      { action: 'sync_execute', from, to, unanswered: true },
+      { to },
+    ]);
+
+    const said = screen.getByTestId('forge-sweep-calls-beside-Account').textContent ?? '';
+    expect(said).toContain('Account: 30 records hold the values of rows the call sent');
+    expect(said).toMatch(
+      /CSV import, from 2026-09-20 \d\d:04:30 to 2026-09-20 \d\d:05:30; Sync run, one of whose own calls, sent 2026-09-20 \d\d:04:30, got no answer; a run nothing here names, until 2026-09-20 \d\d:05:30\. They are left/,
+    );
+    expect(said).toContain('delete in the org those this run wrote, then ask for the list again');
+    unmount();
+    beside([{ action: 'seed_execute' }], 1);
+    expect(screen.getByTestId('forge-sweep-calls-beside-Account').textContent).toContain(
+      'another run of this machine may have written it: seed. It is left',
+    );
   });
 
   it('marks, among what stays, a record that holds the values of a row the call sent', () => {

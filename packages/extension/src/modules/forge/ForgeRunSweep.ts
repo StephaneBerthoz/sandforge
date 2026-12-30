@@ -61,6 +61,7 @@ import type {
   ForgeLastModified,
   ForgeRemovalLeftCount,
   ForgeRemovalSpan,
+  ForgeRunBeside,
   ForgeSweepAutomationGaps,
   ForgeSweepClasses,
   ForgeSweepFound,
@@ -131,6 +132,7 @@ import {
 import { rowsOfCalls, type PrintedCall } from './callRowsRecognized.js';
 import { handWorkCounted, handWorkFound, type UnansweredRows } from './handWorkOfCalls.js';
 import { refusedRecordsOf } from './refusedRecords.js';
+import { mayHaveWritten, type OtherRun } from './runsBesideCalls.js';
 import { sweepRefusalOf, type SweepRefusal, type SweepRefusalReason } from './sweepRefusals.js';
 import {
   LATE_WITHIN_MS,
@@ -382,16 +384,12 @@ export interface SweepTies {
    * What came late is not swept either while one whose records could not be
    * named is there, unless it creates none (`createsNone`): an Autopilot copy
    * written under the run's records ten minutes later came late too, and
-   * went with it.
+   * went with it. Nor are the records of a call no answer came for told by
+   * the values it sent while one whose records are not all named may have
+   * written its object meanwhile (`runsThatMayHaveWritten`): they are left,
+   * and the run is named ({@link ForgeSweepListing.callsBeside}).
    */
-  otherRuns?: ReadonlyArray<{
-    readonly ids: readonly string[];
-    readonly idsUntold?: true;
-    readonly createsNone?: true;
-    readonly outsideWindow?: true;
-    /** Of one that never said it ended, what the refusals name it by. */
-    readonly unended?: ForgeUnendedRun;
-  }>;
+  otherRuns?: readonly OtherRun[];
   /**
    * The ids of the assignments the run's mute created: never swept. No caller
    * has them to pass: a lease keeps no ids, and {@link NEVER_SWEPT} holds what
@@ -596,6 +594,8 @@ interface SweepRow {
   sameSave?: boolean;
   /** Set of a record of a call no answer came for, told by its values. */
   ofCall?: true;
+  /** Set of one that holds the values of a row of such a call, with nothing to say who wrote it. */
+  alike?: true;
   /** When it goes against the run's own records. */
   turn: SweepTurn;
   name?: string;
@@ -969,7 +969,7 @@ async function readSweep(
     epochOf(input.writtenBetween?.last),
   );
   listing.window = { from: soqlDate(window.from), to: soqlDate(window.to) };
-  const { ends: callEnds, printed } = await callEndsOf(org, input.calls, listing);
+  const calls = await callEndsOf(org, input.calls, input.ties.otherRuns ?? [], listing);
 
   // A user told goes into the sweep's queries: an id, or nothing.
   const kept =
@@ -991,46 +991,48 @@ async function readSweep(
     return asItIs;
   }
   findings.user = told.user;
-  return findTied(
-    org,
-    input,
-    input.ties,
-    told.user,
-    findings,
-    window,
-    removalSpans,
-    callEnds,
-    printed,
-  );
+  return findTied(org, input, input.ties, told.user, findings, window, removalSpans, calls);
 }
 
 /**
  * Until when the org may run each of the calls no answer came for, by object,
  * epoch milliseconds on its clock, the last of an object's calls; and those
- * whose rows the run kept the prints of. Its time now is kept in `listing`
- * (`readAt`), read before any record is.
+ * whose rows the run kept the prints of, each with those of `otherRuns` that
+ * may have written its object meanwhile, which `besideCalls` holds of all the
+ * calls. The org's time now is kept in `listing` (`readAt`), read before any
+ * record is.
  */
 async function callEndsOf(
   org: Pick<RemovalOrg, 'serverTime'>,
   calls: SweepInput['calls'],
+  otherRuns: readonly OtherRun[],
   listing: ForgeSweepListing,
-): Promise<{ ends: Map<string, number>; printed: PrintedCall[] }> {
+): Promise<{ ends: Map<string, number>; printed: PrintedCall[]; besideCalls: Set<OtherRun> }> {
   const ends = new Map<string, number>();
   const printed: PrintedCall[] = [];
-  if (!calls?.length) return { ends, printed };
+  const besideCalls = new Set<OtherRun>();
+  if (!calls?.length) return { ends, printed, besideCalls };
   const before = Date.now();
   const orgNow = epochOf(await org.serverTime().catch(() => undefined));
   if (Number.isFinite(orgNow)) listing.readAt = new Date(orgNow).toISOString();
   const aheadNow = orgNow - (before + Date.now()) / 2;
   for (const { objectApiName, at, ahead, prints } of calls) {
-    const went = epochOf(at) + (ahead ?? aheadNow);
+    const sent = epochOf(at);
+    const went = sent + (ahead ?? aheadNow);
     const end = went + LONGEST_CALL_MS;
     const key = objectApiName.toLowerCase();
     if (!Number.isFinite(end)) continue;
     ends.set(key, Math.max(end, ends.get(key) ?? end));
-    if (prints) printed.push({ objectApiName, prints, went, ended: end });
+    // By either clock: the other runs are dated by this machine's, or by the org's.
+    const during = { from: Math.min(sent, went), to: Math.max(sent, went) + LONGEST_CALL_MS };
+    const beside = otherRuns.flatMap((run) => {
+      const named = mayHaveWritten(run, objectApiName, during);
+      if (named) besideCalls.add(run);
+      return named ?? [];
+    });
+    if (prints) printed.push({ objectApiName, prints, went, ended: end, beside });
   }
-  return { ends, printed };
+  return { ends, printed, besideCalls };
 }
 
 // ─── What ties a record to the run ───────────────────────────────────────────
@@ -1464,6 +1466,21 @@ function neverDeletedAmong(
   return { left, ofTheRuns };
 }
 
+/** The records that hold the values of a row a call sent, whose they are not told. */
+interface AlikeRows {
+  /** Their keys. */
+  alike: ReadonlySet<string>;
+  /** Of those, the ones another run may have written, each with these runs. */
+  beside: ReadonlyMap<string, readonly ForgeRunBeside[]>;
+  /** The other runs that may have written the object of a call no answer came for, in its time. */
+  besideCalls: ReadonlySet<OtherRun>;
+}
+
+/** Each run of `runs` once, however many records or calls name it. */
+function eachRunOnce(runs: readonly ForgeRunBeside[]): ForgeRunBeside[] {
+  return [...new Map(runs.map((run) => [JSON.stringify(run), run])).values()];
+}
+
 /**
  * Put each record found in its class, per object, into the listing and the
  * rows to sweep: what is tied to nothing on an object people make by hand is
@@ -1485,7 +1502,7 @@ function classify(
   unanswered: SweepInput['unansweredRows'],
   left: ReadonlySet<string>,
   ofTheRuns: ReadonlySet<string>,
-  alike: ReadonlySet<string>,
+  { alike, beside, besideCalls }: AlikeRows,
 ): void {
   const { listing } = findings;
   const handWorkKeys = new Set(HAND_WORK_OBJECTS.map((name) => name.toLowerCase()));
@@ -1539,6 +1556,7 @@ function classify(
         class: tie.class,
         sameSave: tie.sameSave,
         ...(tie.ofCall ? { ofCall: true as const } : {}),
+        ...(alike.has(key) ? { alike: true as const } : {}),
         turn: tie.turn,
         ...(row.modifiedBy !== undefined ? { modifiedBy: row.modifiedBy } : {}),
         ...(row.changedBy !== undefined ? { changedBy: row.changedBy } : {}),
@@ -1553,6 +1571,20 @@ function classify(
         ...(alike.has(recordKey(id)) ? { alike: true as const } : {}),
       }));
       listing.handWork.push(handWorkFound(objectApiName, judged, unanswered, told));
+    }
+    // Those left alone: one tied to the run otherwise goes with what it is tied to.
+    const mayBeTheirs = [...handWork, ...kept.filter((row) => row.class === 'untied')].flatMap(
+      ({ id }) => {
+        const runs = beside.get(recordKey(id));
+        return runs ? [runs] : [];
+      },
+    );
+    if (mayBeTheirs.length > 0) {
+      (listing.callsBeside ??= []).push({
+        objectApiName,
+        count: mayBeTheirs.length,
+        runs: eachRunOnce(mayBeTheirs[0]),
+      });
     }
     if (inPlace > 0) (listing.leftInPlace ??= []).push({ objectApiName, count: inPlace });
     if (kept.length === 0) continue;
@@ -1608,8 +1640,13 @@ function classify(
   if (listing.handWork.length > 0) {
     refusals.push({ code: 'handWork', objects: handWorkCounted(listing.handWork) });
   }
+  // One outside the window that may have written the object of a call in its
+  // time counts: that object is read until the call can no longer run.
   const others = (ties.otherRuns ?? []).filter(
-    (run) => run.outsideWindow !== true && (run.ids.length > 0 || run.idsUntold === true),
+    (run) =>
+      besideCalls.has(run) ||
+      (run.outsideWindow !== true &&
+        (run.ids.length > 0 || run.idsUntold === true || (run.unanswered ?? []).length > 0)),
   );
   if (others.length > 0) {
     refusals.push({ code: 'otherRuns', runs: others.length, ...unendedOf(others) });
@@ -1621,7 +1658,8 @@ function classify(
   };
   listing.late = late;
   const lateWriters = (ties.otherRuns ?? []).filter(
-    (run) => run.idsUntold === true && run.createsNone !== true,
+    (run) =>
+      (run.idsUntold === true && run.createsNone !== true) || (run.unanswered ?? []).length > 0,
   );
   if (late.length > 0 && lateWriters.length > 0) {
     const { refusal, refusalReasons } = sweepRefusalOf({
@@ -1657,8 +1695,7 @@ async function findTied(
   findings: SweepFindings,
   window: Window,
   removalSpans: readonly ForgeRemovalSpan[],
-  callEnds: ReadonlyMap<string, number> = new Map(),
-  printed: readonly PrintedCall[] = [],
+  { ends: callEnds, printed, besideCalls }: Awaited<ReturnType<typeof callEndsOf>>,
 ): Promise<SweepReading> {
   const { listing } = findings;
   const stopped = (): boolean => input.signal?.aborted === true;
@@ -1863,6 +1900,8 @@ async function findTied(
   // The records of the calls no answer came for, told by the values they
   // hold: the run's own, though none of its lines names them.
   const alike = new Set<string>();
+  /** Those another run may have written, with the runs, by key. */
+  const beside = new Map<string, readonly ForgeRunBeside[]>();
   /** The records of the run's, those among them. */
   const tying = new Map<string, Anchor>(anchors);
   for (const objectApiName of new Set(overCalls.map((call) => call.objectApiName))) {
@@ -1875,6 +1914,10 @@ async function findTied(
     );
     const told = await rowsOfCalls(org, overCalls, described, mayBe, readAt);
     for (const id of told.alike) alike.add(recordKey(id));
+    const runs = overCalls
+      .filter((call) => sameName(call.objectApiName, objectApiName))
+      .flatMap((call) => call.beside ?? []);
+    for (const id of told.beside) beside.set(recordKey(id), runs);
     for (const { id, created } of mayBe.filter((row) => told.ofCall.has(row.id))) {
       tying.set(recordKey(id), {
         kind: 'created',
@@ -1998,7 +2041,7 @@ async function findTied(
       input.unansweredRows,
       left,
       never.ofTheRuns,
-      alike,
+      { alike, beside, besideCalls },
     );
     const named = listing.found.flatMap(({ classes }) =>
       Object.values(classes?.redatedByAutomation ?? {}).flatMap(({ users }) => users),

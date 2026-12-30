@@ -802,7 +802,7 @@ describe('commandLineOtherRuns', () => {
 
     const runs = await commandLineOtherRuns('TGT', dir, 'sha256:this')(ORG, WRITTEN);
 
-    expect(otherRunsInSweep(WRITTEN, runs)).toEqual([{ ids: [], idsUntold: true }]);
+    expect(otherRunsInSweep(WRITTEN, runs)).toMatchObject([{ ids: [], idsUntold: true }]);
   });
 
   it('names a load this command ran from another sas into the org in the window, and none of its own sas', async () => {
@@ -823,7 +823,7 @@ describe('commandLineOtherRuns', () => {
 
     const runs = await commandLineOtherRuns('TGT', dir, 'sha256:this')(ORG, WRITTEN);
 
-    expect(otherRunsInSweep(WRITTEN, runs)).toEqual([{ ids: [], idsUntold: true }]);
+    expect(otherRunsInSweep(WRITTEN, runs)).toMatchObject([{ ids: [], idsUntold: true }]);
   });
 
   it('counts a replay of a checkpoint once, and not the one whose records it removes', async () => {
@@ -851,6 +851,6 @@ describe('commandLineOtherRuns', () => {
     const runs = await commandLineOtherRuns('TGT', dir, 'sha256:this')(ORG, WRITTEN);
     vi.unstubAllEnvs();
 
-    expect(otherRunsInSweep(WRITTEN, runs)).toEqual([{ ids: [], idsUntold: true }]);
+    expect(otherRunsInSweep(WRITTEN, runs)).toMatchObject([{ ids: [], idsUntold: true }]);
   });
 });

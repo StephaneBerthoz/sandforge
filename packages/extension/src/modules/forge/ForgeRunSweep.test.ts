@@ -3649,8 +3649,8 @@ describe('what a sweep takes', () => {
     // Read in the panel and in a terminal alike: each is told which runs of
     // the other side refuse it. "And the reverse" told neither.
     expect(listing.lateRefusal).toContain(
-      'an Autopilot copy, a restore or a rewind; for a removal from a terminal, any run of the ' +
-        'extension; for one from the extension, any run of a terminal) wrote to the target',
+      'an Autopilot copy, a restore or a rewind; a run one of whose calls got no answer; for a ' +
+        'removal from a terminal, any run of the extension; for one from the extension, any run of a terminal) wrote to the target',
     );
     expect(listing.late).toEqual([{ objectApiName: 'Task', count: 2 }]);
     // Told to delete there what is the run's, a person looks each up by its Id.

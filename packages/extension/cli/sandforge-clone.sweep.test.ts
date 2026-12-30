@@ -446,6 +446,88 @@ describe('otherRunsOf', () => {
     vi.unstubAllEnvs();
   });
 
+  it('says of a Sync run and a clone killed during a call which object it wrote and until when, though its file names no record', async () => {
+    const at = '2026-10-15T09:03:00.000Z';
+    const until = Date.parse(at) + 10 * 60_000;
+    // The Sync run began and was killed during its first call, the clone too.
+    mkdirSync(join(dir, 'sync-runs'), { recursive: true });
+    writeFileSync(
+      join(dir, 'sync-runs', 'killed.ndjson'),
+      [
+        {
+          run: {
+            runId: 'killed',
+            configId: 'sandforge-sync',
+            configName: 'killed',
+            sourceOrgId: 'SRC',
+            targetOrgId: 'TGT',
+            startedAt: '2026-10-15T09:02:00.000Z',
+            targetOrganizationId: ORG,
+          },
+        },
+        { sending: { object: 'Lead', rows: 30, at } },
+      ]
+        .map((value) => `${JSON.stringify(value)}\n`)
+        .join(''),
+    );
+    const journals = nodeRunJournal(dir);
+    await journals.begin('cut', ORG, new Date('2026-10-15T09:02:00.000Z'));
+    const store = journals.open('cut');
+    store.beginPart(new Date('2026-10-15T09:02:00.000Z'));
+    store.sent(
+      'Account',
+      ['Name'],
+      [{ sourceId: fakeId('001', 3), fingerprint: '0'.repeat(14) }],
+      new Date(at),
+    );
+    store.close();
+
+    const others = await otherRunsOf({
+      organizationId: ORG,
+      alias: 'TGT',
+      span: SPAN,
+      own: OWN,
+      journalDir: dir,
+    });
+
+    expect(others).toHaveLength(2);
+    expect(others).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ids: [],
+          action: 'sync_execute',
+          unanswered: [{ objectApiName: 'Lead', from: Date.parse(at), to: until }],
+        }),
+        expect.objectContaining({
+          ids: [],
+          action: 'forge_execute',
+          unanswered: [{ objectApiName: 'Account', from: Date.parse(at), to: until }],
+        }),
+      ]),
+    );
+  });
+
+  it('counts a run in reach of a call the run removed was killed during, though it wrote past the run’s last write', async () => {
+    await cloneRan('meanwhile', ORG, '2026-10-15T09:21:30Z', '2026-10-15T09:22:00Z', [
+      ['Account', fakeId('001', 5)],
+    ]);
+    const call = {
+      from: Date.parse('2026-10-15T09:15:00Z'),
+      to: Date.parse('2026-10-15T09:25:00Z'),
+    };
+    const besides = (calls?: Array<{ from: number; to: number }>) =>
+      otherRunsOf({
+        organizationId: ORG,
+        span: SPAN,
+        own: OWN,
+        journalDir: dir,
+        ...(calls ? { calls } : {}),
+      });
+
+    expect(await besides()).toEqual([]);
+    expect(await besides([call])).toEqual([{ ids: [fakeId('001', 5)], outsideWindow: true }]);
+  });
+
   it('names the records of a run that began in the quarter of an hour what comes late is read in, as outside the window', async () => {
     await cloneRan('later', ORG, '2026-10-15T09:19:00Z', '2026-10-15T09:30:00Z', [
       ['Account', fakeId('001', 5)],
@@ -547,11 +629,11 @@ describe('otherRunsOf', () => {
 
     it('counts it, by the alias the removal is typed on or by what this machine saw it name', async () => {
       trailed('restore-1', 'TGT', '2026-10-15T09:04:00.000Z');
-      expect(await besides('TGT')).toEqual(COUNTED);
+      expect(await besides('TGT')).toMatchObject(COUNTED);
 
       trailed('clone-1', ORG, '2026-10-15T09:05:00.000Z', 'forge_execute');
       // The same org, under another alias of it.
-      expect(await besides('SAME_ORG')).toEqual(COUNTED);
+      expect(await besides('SAME_ORG')).toMatchObject(COUNTED);
     });
 
     it('counts it on an org made again under the alias, which nothing named before the restore', async () => {
@@ -560,12 +642,12 @@ describe('otherRunsOf', () => {
       trailed('seed-0', ANOTHER, '2026-10-01T09:00:00.000Z', 'seed_execute');
       trailed('restore-1', 'TGT', '2026-10-15T09:04:00.000Z');
 
-      expect(await besides('TGT')).toEqual(COUNTED);
+      expect(await besides('TGT')).toMatchObject(COUNTED);
 
       // The clone removed, or another run, two hours after it, is no answer either.
       trailed('clone-2', ORG, '2026-10-15T11:04:00.000Z', 'forge_execute');
-      expect(await besides('TGT')).toEqual(COUNTED);
-      expect(await besides('SAME_ORG')).toEqual(COUNTED);
+      expect(await besides('TGT')).toMatchObject(COUNTED);
+      expect(await besides('SAME_ORG')).toMatchObject(COUNTED);
     });
 
     it('leaves it out when the alias named another org before it, and still did after', async () => {
@@ -579,11 +661,11 @@ describe('otherRunsOf', () => {
 
     it('counts it when the alias changed hands about then, and when nothing tells its org', async () => {
       trailed('restore-1', 'TGT', '2026-10-15T09:04:00.000Z');
-      expect(await besides('ANOTHER-ALIAS')).toEqual(COUNTED);
+      expect(await besides('ANOTHER-ALIAS')).toMatchObject(COUNTED);
 
       trailed('clone-0', ANOTHER, '2026-10-14T09:00:00.000Z', 'forge_execute');
       trailed('clone-1', ORG, '2026-10-15T09:05:00.000Z', 'forge_execute');
-      expect(await besides('TGT')).toEqual(COUNTED);
+      expect(await besides('TGT')).toMatchObject(COUNTED);
     });
   });
 
@@ -612,7 +694,17 @@ describe('otherRunsOf', () => {
     it('counts it for a clone that names no journal, though it spans the whole run', async () => {
       extensionCloned('forge-run-1');
 
-      expect(await besides(OWN)).toEqual([{ ids: [], idsUntold: true }]);
+      // Its note says when it ended, and not that its last call was answered.
+      expect(await besides(OWN)).toEqual([
+        {
+          ids: [],
+          idsUntold: true,
+          action: 'forge_execute',
+          lastCallUntold: true,
+          from: Date.parse('2026-10-15T08:59:00Z'),
+          to: Date.parse('2026-10-15T09:06:00Z'),
+        },
+      ]);
     });
 
     it('leaves it out when it is the run removed, by its journal, and counts another beside it', async () => {
@@ -626,7 +718,7 @@ describe('otherRunsOf', () => {
         expect(await besides(own)).toEqual([]);
 
         extensionCloned('forge-run-2');
-        expect(await besides(own)).toEqual([{ ids: [], idsUntold: true }]);
+        expect(await besides(own)).toMatchObject([{ ids: [], idsUntold: true }]);
       } finally {
         rmSync(editor, { recursive: true, force: true });
       }

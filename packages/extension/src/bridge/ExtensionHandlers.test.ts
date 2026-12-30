@@ -479,7 +479,7 @@ describe('ExtensionHandlers', () => {
         const runs = await all.syncRemovalHandler.otherModuleRuns('org-x', WRITTEN);
 
         expect(runs.filter((one) => one.idsUntold)).toEqual([
-          { ids: [], idsUntold: true, from: during, to: during },
+          { ids: [], idsUntold: true, action: 'autopilot_execute', from: during, to: during },
         ]);
         vi.restoreAllMocks();
       });
@@ -563,7 +563,7 @@ describe('ExtensionHandlers', () => {
           const runs = await parts()[name].otherModuleRuns('org-x', WRITTEN);
 
           const unnamed = { ids: [], idsUntold: true, from: during, to: during + 60 * 60_000 };
-          expect(runs.filter((one) => one.idsUntold)).toEqual(
+          expect(runs.filter((one) => one.idsUntold)).toMatchObject(
             Array.from({ length: 2 * each }, () => unnamed),
           );
           vi.restoreAllMocks();
@@ -622,7 +622,7 @@ describe('ExtensionHandlers', () => {
         it('counts one a version up to 1.95 filed under the org’s alias, and noted nowhere', async () => {
           trailed('op-1', 'UAT');
 
-          expect(await untold()).toEqual([COUNTED]);
+          expect(await untold()).toMatchObject([COUNTED]);
         });
 
         it('counts once one that was noted as it began, and is in the trail since it ended', async () => {
@@ -631,7 +631,7 @@ describe('ExtensionHandlers', () => {
           noteRunWritten({ ...run, objects: [] }, new Date(during));
           trailed('op-2', ORG);
 
-          expect(await untold()).toEqual([COUNTED]);
+          expect(await untold()).toMatchObject([COUNTED]);
         });
 
         it('counts one noted under the id a refreshed sandbox answers with, as a terminal is told of the panel’s', async () => {
@@ -643,7 +643,7 @@ describe('ExtensionHandlers', () => {
           noteRunWritten({ ...run, orgId: REFRESHED, objects: [] }, ended);
           noteOrgsUnder((id) => handlers.organizationIdNowOf(id));
 
-          expect(await untold()).toEqual([COUNTED]);
+          expect(await untold()).toMatchObject([COUNTED]);
 
           noteRunBegun({ ...run, orgId: ORG, operationId: 'op-4' }, 0, ended);
           noteOrgsUnder(() => undefined);

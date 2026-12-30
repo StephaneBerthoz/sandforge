@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import type {
   ForgeRedatedByAutomation,
   ForgeRemovalLeftCount,
+  ForgeRunBeside,
   ForgeSweepClasses,
   ForgeSweepLeftClass,
   ForgeSweepHandWork,
@@ -555,6 +556,44 @@ const RefusedRecords: React.FC<{ objects?: ForgeSweepRefusedRecords[]; testId: s
   </>
 );
 
+/** A run that may have written the rows of a call too: what it is, and when. */
+function besideWords(t: TFunction, { action, from, to, unanswered }: ForgeRunBeside): string {
+  const label = action !== undefined ? UNENDED_RUNS[action] : undefined;
+  const run = label ? t(label) : (action ?? t('runRemoval.sweep.besideAny'));
+  const at = (iso: string | undefined): string =>
+    iso === undefined ? t('common.dateUnknown') : shownAt(t, iso);
+  if (unanswered) return t('runRemoval.sweep.besideCall', { run, from: at(from) });
+  if (to === undefined) return run;
+  return from === undefined
+    ? t('runRemoval.sweep.besideUntil', { run, to: at(to) })
+    : t('runRemoval.sweep.besideBetween', { run, from: at(from), to: at(to) });
+}
+
+/**
+ * Per object, the records left that hold the values of rows a call sent while
+ * another run of this machine may have written them: which runs, and what to
+ * do of the records, which the list names.
+ */
+const CallsBeside: React.FC<{ objects: ForgeSweepListing['callsBeside'] }> = ({ objects = [] }) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      {objects.map(({ objectApiName, count, runs }) => (
+        <p
+          key={objectApiName}
+          data-testid={`forge-sweep-calls-beside-${objectApiName}`}
+          className="text-status-warning wrap-break-word"
+        >
+          {counted(t, 'runRemoval.sweep.callsBeside', count, {
+            object: objectApiName,
+            runs: runs.map((run) => besideWords(t, run)).join('; '),
+          })}
+        </p>
+      ))}
+    </>
+  );
+};
+
 /**
  * What a sweep could not look at, what of the target's automation it could
  * not read, the hand work that refuses it, and what it leaves whatever it is
@@ -875,6 +914,7 @@ export const ForgeSweepListingView: React.FC<ForgeSweepListingViewProps> = ({
           <p className="text-text-secondary">{t('runRemoval.sweep.noBypass')}</p>
         </div>
       )}
+      <CallsBeside objects={listing.callsBeside} />
       <SweepNotes notes={listing} />
       {told && (
         <details data-testid="forge-sweep-stays">

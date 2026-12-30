@@ -1717,7 +1717,7 @@ const VERDICT_EXIT: Readonly<Record<string, number>> = {
  * (`ExtensionHandlers`): while one wrote in a load's window, a sweep takes
  * nothing tied to nothing of the load, whose it is cannot be told. Without
  * it, `--sweep-untied` took what a Sync run had just written. Each is dated
- * by the load's window it was found in. So are the loads this command ran
+ * as it says, or by the load's window it was found in. So are the loads this command ran
  * from another sas into the org (`indexLoad`), each by its own span: those of
  * the sas it runs on its mapping names. Exported so it can be tested.
  *
@@ -1740,7 +1740,7 @@ export function commandLineOtherRuns(
       ...(journalDir !== undefined ? { journalDir } : {}),
     });
     return [
-      ...runs.map((run) => ({ ...run, from, to })),
+      ...runs.map((run) => ({ from, to, ...run })),
       ...otherSasRunsOf(indexedLoadsOf(journalDir ?? journalDirOf(), organizationId), {
         sasMark,
         own: [],

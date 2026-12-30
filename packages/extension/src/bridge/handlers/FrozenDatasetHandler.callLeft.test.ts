@@ -297,6 +297,36 @@ describe('a Frozen load killed during a call, once nothing of it is left to date
     await expect(loads()).resolves.toEqual([]);
   });
 
+  it('takes none of the contacts another load of the sas may have written meanwhile, killed as it sent the same rows', async () => {
+    // The first call wrote nothing: the load went again from another window,
+    // was killed in its turn, and the org ran that second call.
+    await killedAsItBegan();
+    await killedAsItBegan({ begun: 2 * MINUTE });
+    callLands(3 * MINUTE);
+
+    at(20 * MINUTE);
+    const [again, load] = await loads();
+    expect([load?.inFlightCall?.at, again?.inFlightCall?.at]).toEqual([
+      new Date(STARTED + 10_000).toISOString(),
+      new Date(STARTED + 2 * MINUTE + 10_000).toISOString(),
+    ]);
+    await send('frozen:remove:sweep', { loadedAt: load?.loadedAt });
+    const listing = last<{ listing: ForgeSweepListing }>('frozen:remove:sweep:response')?.listing;
+    expect(listing?.found).toEqual([]);
+    expect(listing?.callsBeside).toMatchObject([
+      {
+        objectApiName: 'Contact',
+        count: 3,
+        runs: [{ action: 'frozen_load', from: again?.inFlightCall?.at, unanswered: true }],
+      },
+    ]);
+
+    const removed = await remove(load, { sweep: true });
+
+    expect(org.ids('Contact')).toEqual(CONTACTS);
+    expect(removed?.inFlightCall).toMatchObject({ settled: false });
+  });
+
   it('gives the time to ask again while the org may still run its first call, and settles nothing before', async () => {
     await killedAsItBegan();
 

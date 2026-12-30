@@ -1170,6 +1170,12 @@ export interface SyncRunKept
    */
   callsAccepted?: Array<{ objectApiName: string; at: string; settledAt: string }>;
   /**
+   * The Bulk API jobs the person settled at their word (`--accept-unread-job`),
+   * as each was sent: what they made is in the org and in no file. Absent when
+   * none.
+   */
+  jobsAccepted?: SyncRunCall[];
+  /**
    * Every Bulk API job the org opened for the run that no line answers,
    * whether the run ended or not: the job runs on to its end on the org's
    * side whatever becomes of the run. A run whose job failed while it was
@@ -1397,6 +1403,7 @@ export function readRunFile(
   const reopened = new Map<string, number>();
   /** The REST calls settled at the person's word. */
   const callsAccepted: NonNullable<SyncRunKept['callsAccepted']> = [];
+  const jobsAccepted: SyncRunCall[] = [];
   /** Whether `call` is the call of `object` that went at `at`. */
   const isCall = (call: SyncRunCall, object: string, at: string): boolean =>
     call.job === undefined &&
@@ -1634,6 +1641,8 @@ export function readRunFile(
       const { object, job } = created.data;
       if (job !== undefined) {
         // The answer of that job, and of no other call.
+        const sent = jobs.get(job);
+        if (created.data.settledBy === 'accepted' && sent) jobsAccepted.push(sent);
         jobs.delete(job);
         if (inFlight?.job === job) inFlight = undefined;
       } else if (inFlight?.objectApiName === object) {
@@ -1730,6 +1739,7 @@ export function readRunFile(
     ...(broke.length > 0 ? { brokenCalls: broke } : {}),
     ...(upsertsNamed.length > 0 ? { upsertsNamed } : {}),
     ...(callsAccepted.length > 0 ? { callsAccepted } : {}),
+    ...(jobsAccepted.length > 0 ? { jobsAccepted } : {}),
     ...(jobs.size > 0 ? { jobs: [...jobs.values()] } : {}),
     created: [...byObject].flatMap(([objectApiName, ids]) =>
       ids.length > 0 ? [{ objectApiName, ids }] : [],
