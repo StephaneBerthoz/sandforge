@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ForgeTargetAutomation } from '@sandforge/shared';
 import type { OrgClock } from '../../core/common/orgClock.js';
 import type { PagedReads } from '../../core/common/soqlQueryHelper.js';
-import { changedInSlice, changesOfAMasking, sliceStoppedIn } from './changesOfAMasking.js';
+import {
+  changedInSlice,
+  changesOfAMasking,
+  latestInSlice,
+  sliceStoppedIn,
+} from './changesOfAMasking.js';
 import type { SinceLine } from './keptSince.js';
 import type { MaskingCheckpoint } from './MaskingCheckpointStore.js';
 import type { MaskingTally } from './maskingTally.js';
@@ -62,7 +67,9 @@ async function resumedOver(
     runUser: async () => RUN_USER,
     may: () => may,
     asked: vi.fn(),
+    keeps: true,
   });
+  if (!changes) throw new Error('nothing told of it');
   const read = await changes.of('run-1-snapshot', 'Contact', () => ['Phone'], [], true);
   read([{ Id: idOf(1), Phone: '1' }]);
   await changes.keep({ objectApiName: 'Contact' } as MaskingTally, [{ Id: idOf(1), Phone: '2' }]);
@@ -110,6 +117,12 @@ describe('what a masking knows of who changed its records', () => {
     );
     expect(kept).toEqual([{ Id: idOf(1), [as]: { Phone: '2' } }]);
   });
+
+  it('is told nothing of a run that keeps no value it writes over', () => {
+    const { conn } = orgOf();
+    const of = { orgId: 'org-1', conn, keeps: false } as Parameters<typeof changesOfAMasking>[0];
+    expect(changesOfAMasking(of)).toBeUndefined();
+  });
 });
 
 describe('the records of a slice that changed since it was read', () => {
@@ -137,6 +150,42 @@ describe('the records of a slice that changed since it was read', () => {
     expect(await of(slice)).toBeUndefined();
     expect(await of({ ...slice, lastId: undefined })).toEqual(new Map());
     expect(asked).toEqual([]);
+  });
+});
+
+describe('the rows a slice is masked from', () => {
+  const file = [
+    { Id: idOf(1), Phone: '1' },
+    { Id: idOf(2), Phone: '2' },
+  ];
+  const slice = { snapshotId: 's-1', lastId: idOf(2) } as BackupSlice;
+  /** A run that keeps the values it writes over, on an org that answers `answers`. */
+  const of = async (stoppedIn: boolean, may: boolean, ...answers: Parameters<typeof orgOf>) => {
+    const { conn, asked } = orgOf(...answers);
+    const changes = changesOfAMasking({
+      ...{ orgId: 'org-1', conn, clock: { aheadMs: async () => 0 } as OrgClock, keeps: true },
+      kept: { since: async () => (async function* () {})(), keepSince: async () => undefined },
+      config: { get: () => undefined, getKeysByPrefix: () => [] },
+      runUser: async () => RUN_USER,
+      ...{ may: () => may, asked: vi.fn() },
+    });
+    const latestOf = await latestInSlice(changes, {
+      ...{ conn, objectApiName: 'Contact', fields: 'Id, Phone', written: () => ['Phone'], slice },
+      ...{ stoppedIn, afterId: undefined, pageSize: 200, may: () => may, asked: vi.fn() },
+    });
+    return { rows: latestOf?.(file), asked };
+  };
+
+  it('are what the org holds of those changed since, in the slice the run stopped in', async () => {
+    const typed = { Id: idOf(2), Phone: 'typed' };
+    expect((await of(true, true, [typed])).rows).toEqual([file[0], typed]);
+  });
+
+  it('are the file’s in any other, nothing asked, and none when the run may not ask', async () => {
+    const other = await of(false, false);
+    expect(other.rows).toBe(file);
+    expect(other.asked).toEqual([]);
+    expect((await of(true, false)).rows).toBeUndefined();
   });
 });
 

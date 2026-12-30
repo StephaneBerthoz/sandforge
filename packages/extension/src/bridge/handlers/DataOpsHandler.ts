@@ -61,8 +61,8 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
 import { changedSinceSentence, keptWith } from '../../modules/dataops/changedSinceSnapshot.js';
 import {
-  changedInSlice,
   changesOfAMasking,
+  latestInSlice,
   sliceStoppedIn,
 } from '../../modules/dataops/changesOfAMasking.js';
 import { latestGivenBack } from '../../modules/dataops/keptSince.js';
@@ -6229,16 +6229,12 @@ export class DataOpsHandler implements DomainHandler {
       copies = this.copiesOf(snapshot?.operationId, carriesOn);
       copies?.carryOn(work, since);
       // What someone changed on its records since they were read is kept with them, before it goes.
-      const changes =
-        copies || sliceSet
-          ? changesOfAMasking({
-              ...{ orgId, conn, kept: this.kept, config: this.deps.configStore, resumed },
-              ...{ automation: gated.answer.automation, clock: orgClock, runUser },
-              may: (requests) => !halted() && room.has(requests),
-              asked: noteApiUsage,
-              takenAt: copies?.takenAt ?? sliceSet?.startedAt,
-            })
-          : undefined;
+      const changes = changesOfAMasking({
+        ...{ orgId, conn, kept: this.kept, config: this.deps.configStore, resumed, runUser },
+        ...{ automation: gated.answer.automation, clock: orgClock, asked: noteApiUsage },
+        may: (requests) => !halted() && room.has(requests),
+        ...{ keeps: Boolean(copies ?? sliceSet), takenAt: copies?.takenAt ?? sliceSet?.startedAt },
+      });
       if (copies) forCheckpoints.heldToCopies();
       if (sliceSet && since) keepRecognizedSince(sliceSet, since);
       // Which run writes its set now, for the other programs of this machine to tell.
@@ -6410,7 +6406,7 @@ export class DataOpsHandler implements DomainHandler {
         // and lie behind every row still to come.
         for (const slice of entry.slices) {
           const ids = await refusals.idsOf(slice);
-          if (ids.length > 0) await changes?.ofSlice(sliceRows, slice, safeObj, written, ids);
+          await changes?.ofSlice(sliceRows, slice, safeObj, written, ids);
           for (let i = 0; i < ids.length; i += MASKING_BATCH_SIZE) {
             if (stop.signal.aborted) {
               cancelled = true;
@@ -6458,17 +6454,12 @@ export class DataOpsHandler implements DomainHandler {
         const maskFromSnapshot = async (slice: BackupSlice): Promise<boolean> => {
           const position = progress.slice?.index === slice.index ? progress.afterId : undefined;
           let passed = position === undefined;
-          await changes?.of(slice.snapshotId, safeObj, written, [], false);
-          const more = (): boolean => !stop.signal.aborted && !usageAtStop() && !outOfRoom(1);
-          // Of the one the run stopped in, what its records left hold now.
-          const now =
-            slice === current
-              ? await changedInSlice(
-                  ...([conn, safeObj, fields, slice, position, pageSize, more] as const),
-                  noteApiUsage,
-                )
-              : undefined;
-          if (slice === current && !now) {
+          const latestOf = await latestInSlice(changes, {
+            ...{ conn, objectApiName: safeObj, fields, written, slice, afterId: position },
+            ...{ stoppedIn: slice === current, pageSize, asked: noteApiUsage },
+            may: () => !stop.signal.aborted && !usageAtStop() && !outOfRoom(1),
+          });
+          if (!latestOf) {
             cancelled = stop.signal.aborted;
             return true;
           }
@@ -6491,7 +6482,7 @@ export class DataOpsHandler implements DomainHandler {
               return true;
             }
             if (usageAtStop() || outOfRoom(asks + batchRequests(safeObj, peopleReads))) return true;
-            const latest = now ? rows.map((row) => changes?.latest(row, now) ?? row) : rows;
+            const latest = latestOf(rows);
             const toWrite = asks
               ? await onesToWrite(ruled, latest, (soql) => rowsById(conn, safeObj, soql))
               : latest;
@@ -6780,15 +6771,12 @@ export class DataOpsHandler implements DomainHandler {
           rulesOf(row).map((rule) => rule.fieldApiName);
         /** The records read again by Id before any other, whose first values are looked up. */
         const again = [...progress.refused, ...(progress.unconfirmed ?? []).map((row) => row.id)];
-        if (copies) {
-          const read = await changes?.of(copies.snapshotId, safeObj, written, again, true);
-          await copies.of(tally, read);
-        }
+        const read = copies && changes?.of(copies.snapshotId, safeObj, written, again, true);
+        await copies?.of(tally, await read);
         if (inSet) {
           const rowsOf = this.sliceRowsOf(safeObj, replies.voice);
           await rowsOf.stillWhole(inSet.slices, progress);
-          const stoppedIn = again.length > 0 ? sliceStoppedIn(inSet.slices) : undefined;
-          if (stoppedIn) await changes?.ofSlice(rowsOf, stoppedIn, safeObj, written, again);
+          await changes?.ofSlice(rowsOf, sliceStoppedIn(inSet.slices), safeObj, written, again);
         }
 
         /**
@@ -6962,12 +6950,7 @@ export class DataOpsHandler implements DomainHandler {
               refusals.add(safeObj, r.errors);
             });
             const halves = refusedIds.filter((id) => texts.holdsTextsAlone(id));
-            await changes?.mayHold(
-              batch.filter(
-                ({ Id }, i) =>
-                  mayHoldWhatWasSent(answers[i]?.errors) || halves.includes(String(Id)),
-              ),
-            );
+            await changes?.mayHold(batch, answers, halves);
             noteTextsAlone(tally, halves);
             // Its lines of field history are deleted once this write is over;
             // those of a record a text alone of which it wrote, or that may be
@@ -7029,11 +7012,7 @@ export class DataOpsHandler implements DomainHandler {
             } else original.push(sent.id);
           }
           keepWithProgress({ tally, progress });
-          await changes?.keep(
-            tally,
-            rows.filter((row) => original.includes(String(row.Id))),
-            part,
-          );
+          await changes?.keep(tally, rows, part, original);
           const checked = new Set(part.map((row) => row.id));
           const left = (progress.unconfirmed ?? []).filter((row) => !checked.has(row.id));
           if (left.length > 0) progress.unconfirmed = left;

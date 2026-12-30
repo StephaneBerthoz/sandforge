@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ForgeTargetAutomation } from '@sandforge/shared';
+import { MAY_BE_WRITTEN_THEN_CHANGED as MAY_HOLD } from '../../core/common/changedSinceSent.js';
 import {
   ChangedSinceSnapshot,
   changedSinceSentence,
@@ -98,11 +99,29 @@ describe('the records of a snapshot that hold something else when they are maske
     ]);
 
     kept.length = 0;
-    await changes.mayHold([{ Id: idOf(3), LastName: 'Roy', Phone: '***3' }]);
+    await changes.mayHold([{ Id: idOf(3), LastName: 'Roy', Phone: '***3' }], [], [idOf(3)]);
     await changes.keep(tally, [{ Id: idOf(3), LastName: 'Roy', Phone: '***3' }]);
     expect(kept).toEqual([
       { Id: idOf(3), sent: { LastName: expect.any(String), Phone: expect.any(String) } },
     ]);
+    expect(tally.changedSince).toBe(1);
+
+    // A row the org refused outright holds nothing of what was sent; the one it may hold is told by its answer.
+    kept.length = 0;
+    const [first, second] = SNAPSHOT.map(({ Id }) => ({ Id, Phone: '***' }));
+    await changes.mayHold(
+      [first, second],
+      [{ errors: [{ statusCode: 'LOCKED' }] }, { errors: [{ statusCode: MAY_HOLD }] }],
+      [],
+    );
+    expect(kept.map(({ Id }) => Id)).toEqual([second.Id]);
+  });
+
+  it('are kept of the rows read back that do not hold what was sent, and of none other', async () => {
+    const { changes, kept, tally } = await comparing();
+    const rows = SNAPSHOT.map((row) => ({ ...row, Phone: 'typed' }));
+    await changes.keep(tally, rows, [], [idOf(3)]);
+    expect(kept).toMatchObject([{ Id: idOf(3), now: { Phone: 'typed' } }]);
     expect(tally.changedSince).toBe(1);
   });
 

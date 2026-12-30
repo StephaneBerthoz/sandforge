@@ -22,6 +22,7 @@
  */
 
 import type { ForgeTargetAutomation } from '@sandforge/shared';
+import { mayHoldWhatWasSent } from '../../core/common/changedSinceSent.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { PLATFORM_USER_TYPES } from '../forge/changedWhileWriting.js';
 import { idKey } from '../forge/sample/sampleRank.js';
@@ -157,14 +158,15 @@ export class ChangedSinceSnapshot {
     };
   }
 
-  /** The same for the records of a slice tried again by Id: its rows are read for them alone. */
+  /** The same for the records of a slice tried again by Id: its rows are read for them alone, and none without one. */
   async ofSlice(
     rowsOf: { of: (slice: BackupSlice) => AsyncIterable<readonly Row[]> },
-    slice: BackupSlice,
+    slice: BackupSlice | undefined,
     objectApiName: string,
     fieldsOf: (row: Row) => readonly string[],
     ids: readonly string[],
   ): Promise<void> {
+    if (!slice || ids.length === 0) return;
     const read = await this.of(slice.snapshotId, objectApiName, fieldsOf, ids, false);
     for await (const rows of rowsOf.of(slice)) read(rows);
   }
@@ -188,13 +190,21 @@ export class ChangedSinceSnapshot {
    * does not, and count them.
    *
    * @param sent - Of rows read back because the answer to their update was lost, what it sent.
+   * @param only - Of those rows, the ones that do not hold it: none other is kept.
    * @throws When it could not be kept: nothing is to be written over them.
    */
   async keep(
     tally: MaskingTally,
     rows: readonly Row[],
     sent: readonly UnconfirmedRow[] = [],
+    only?: readonly string[],
   ): Promise<void> {
+    if (only)
+      return this.keep(
+        tally,
+        rows.filter(({ Id }) => only.includes(String(Id))),
+        sent,
+      );
     if (this.held.size === 0) this.held = new Set(rows.flatMap((row) => Object.keys(row)));
     // Read again while they are written, rows are those of the batch before still.
     if (!rows.some((row) => this.last.has(idKey(String(row.Id))))) this.last = new Map();
@@ -220,8 +230,18 @@ export class ChangedSinceSnapshot {
    * Of an update the org answered, the rows that may hold what it sent though
    * it refused them: what it sent of each field is kept, for the resume that
    * reads them again to know it from what someone typed.
+   *
+   * @param answers - The org's, row by row.
+   * @param halves - The records a text alone of which it wrote.
    */
-  async mayHold(rows: readonly Row[]): Promise<void> {
+  async mayHold(
+    sentRows: readonly Row[],
+    answers: ReadonlyArray<{ errors?: unknown } | undefined>,
+    halves: readonly string[],
+  ): Promise<void> {
+    const rows = sentRows.filter(
+      ({ Id }, at) => mayHoldWhatWasSent(answers[at]?.errors) || halves.includes(String(Id)),
+    );
     if (rows.length === 0) return;
     const sentOf = ({ Id: _id, ...values }: Row): SentValues =>
       Object.fromEntries(
