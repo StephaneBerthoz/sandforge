@@ -15779,6 +15779,7 @@
     "notKeptFirst_other": "Não foi possível guardar o que estes {{formatted}} registros de {{object}} contêm agora antes de gravá-los ({{why}}), então nenhum foi gravado: nada é sobrescrito que não possa ser devolvido.",
     "changesUnread_one": "Não foi possível ler se alguém alterou este registro de {{object}} desde que foi lido ({{why}}), então ele não foi gravado: o que ele contém agora pode ser de outra pessoa.",
     "changesUnread_other": "Não foi possível ler se alguém alterou estes {{formatted}} registros de {{object}} desde que foram lidos ({{why}}), então nenhum foi gravado: o que eles contêm agora pode ser de outra pessoa.",
+    "othersUnread": "Não foi possível ler o que outras pessoas alteram em {{object}} enquanto o SandForge grava ({{why}}), então nenhum destes registros foi sobrescrito nem excluído: o que eles contêm agora pode ser de outra pessoa. Execute de novo para que sejam lidos outra vez.",
     "stillThereUnread_one": "Não foi possível ler se {{formatted}} registro de {{object}} recusado como excluído ainda está na org ({{why}}): fica por devolver",
     "stillThereUnread_other": "Não foi possível ler se {{formatted}} registros de {{object}} recusados como excluídos ainda estão na org ({{why}}): ficam por devolver",
     "call": {

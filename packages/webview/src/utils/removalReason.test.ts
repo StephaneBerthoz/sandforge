@@ -69,6 +69,23 @@ describe('removalReasonText', () => {
     );
   });
 
+  it('says why records were left when what others change was not read, and what to do', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      removalReasonText(
+        'What others change in Account as SandForge writes could not be read (QUERY_TIMEOUT: too ' +
+          'long), so none of these records was written over or deleted: what they hold now may be ' +
+          'someone else’s. Run the same again to have them read again.',
+        t,
+      ),
+    ).toBe(
+      "Impossible de lire ce que d'autres modifient dans Account pendant que SandForge écrit " +
+        "(QUERY_TIMEOUT: too long), aucun de ces enregistrements n'a donc été écrasé ni supprimé : " +
+        "ce qu'ils contiennent maintenant est peut-être à quelqu'un d'autre. Relancez la même " +
+        "opération pour qu'ils soient relus.",
+    );
+  });
+
   it('says that someone, or the org’s automation, changed a record before its values came', async () => {
     await i18n.changeLanguage('fr');
     const automation =

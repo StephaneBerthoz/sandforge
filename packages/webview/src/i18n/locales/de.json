@@ -15779,6 +15779,7 @@
     "notKeptFirst_other": "Was diese {{formatted}} Datensätze von {{object}} jetzt enthalten, konnte vor dem Schreiben nicht festgehalten werden ({{why}}), daher wurde keiner davon geschrieben: Nichts wird überschrieben, was sich nicht zurückschreiben lässt.",
     "changesUnread_one": "Ob jemand diesen Datensatz von {{object}} geändert hat, seit er gelesen wurde, konnte nicht gelesen werden ({{why}}), daher wurde er nicht geschrieben: Was er jetzt enthält, stammt vielleicht von jemand anderem.",
     "changesUnread_other": "Ob jemand diese {{formatted}} Datensätze von {{object}} geändert hat, seit sie gelesen wurden, konnte nicht gelesen werden ({{why}}), daher wurde keiner davon geschrieben: Was sie jetzt enthalten, stammt vielleicht von jemand anderem.",
+    "othersUnread": "Was andere in {{object}} ändern, während SandForge schreibt, konnte nicht gelesen werden ({{why}}), daher wurde keiner dieser Datensätze überschrieben oder gelöscht: Was sie jetzt enthalten, stammt vielleicht von jemand anderem. Starten Sie denselben Vorgang erneut, damit sie noch einmal gelesen werden.",
     "stillThereUnread_one": "Ob {{formatted}} als gelöscht abgelehnter Datensatz von {{object}} noch in der Org ist, konnte nicht gelesen werden ({{why}}): bleibt zum erneuten Zurückschreiben",
     "stillThereUnread_other": "Ob {{formatted}} als gelöscht abgelehnte Datensätze von {{object}} noch in der Org sind, konnte nicht gelesen werden ({{why}}): bleiben zum erneuten Zurückschreiben",
     "call": {

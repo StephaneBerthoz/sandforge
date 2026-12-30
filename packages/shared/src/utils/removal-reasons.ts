@@ -382,6 +382,12 @@ const REASONS: readonly SaidReason[] = [
       'be read ({{why}}), so none of them was written: what they hold now may be someone else’s.',
   ],
   [
+    'removalReasons.othersUnread',
+    'What others change in {{object}} as SandForge writes could not be read ({{why}}), so none of ' +
+      'these records was written over or deleted: what they hold now may be someone else’s. Run ' +
+      'the same again to have them read again.',
+  ],
+  [
     'removalReasons.stillThereUnread',
     'Whether {{count}} {{object}} record(s) refused as deleted are still in the org could not be ' +
       'read ({{why}}): left to be given back again',

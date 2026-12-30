@@ -339,15 +339,19 @@ describe('a rewind that signs anew a record a colleague changes as it goes', () 
     });
   });
 
-  it('leaves the accounts, with why, when the org will not say what others changed in them', async () => {
+  it('leaves the accounts, with why, when the org will not say what others changed in them, to the rewind it asks for', async () => {
     const t = await taken(accountsWithOpportunities);
     clock.now = SINCE;
     t.org.edit('Account', account(1), { Name: 'Renamed' });
     t.org.trash('Opportunity', opportunity(1));
     const { previewId } = await previewed(t);
+    let answers = false;
     beforeItReadsWhatOthersChanged(
       t,
-      () => t.org.refuseRead.set('Account', { errorCode: 'QUERY_TIMEOUT', message: 'too long' }),
+      () => {
+        if (answers) return;
+        t.org.refuseRead.set('Account', { errorCode: 'QUERY_TIMEOUT', message: 'too long' });
+      },
       () => t.org.refuseRead.delete('Account'),
     );
 
@@ -359,9 +363,16 @@ describe('a rewind that signs anew a record a colleague changes as it goes', () 
     ]);
     expect(result.notes).toContainEqual(
       expect.stringMatching(
-        /^What others changed in Account as the rewind wrote could not be read/,
+        /^What others changed in Account as the rewind wrote could not be read .*Rewind again to undo it\.$/,
       ),
     );
+
+    answers = true;
+    clock.now += 60_000;
+    const again = ranOf(await rewound(t, (await previewed(t)).previewId));
+
+    expect(heldBy(t, 1).Name).toBe('Account 1');
+    expect(again.status).toBe('success');
   });
 });
 

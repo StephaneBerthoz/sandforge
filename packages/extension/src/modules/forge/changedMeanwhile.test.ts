@@ -224,8 +224,8 @@ describe('OthersMeanwhile: what others changed', () => {
       ['Account'],
       ['Contact'],
     ]);
-    expect(othersUnreadWords('Account', 'QUERY_TIMEOUT: too long')).toContain(
-      'none of these records was written over or deleted',
+    expect(othersUnreadWords('Account', 'QUERY_TIMEOUT: too long')).toMatch(
+      /none of these records was written over or deleted: .*\. Run the same again to have them read again\.$/,
     );
   });
 

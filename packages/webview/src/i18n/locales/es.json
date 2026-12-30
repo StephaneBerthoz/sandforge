@@ -15779,6 +15779,7 @@
     "notKeptFirst_other": "No se pudo conservar lo que estos {{formatted}} registros de {{object}} contienen ahora antes de escribirlos ({{why}}), así que no se escribió ninguno: no se sobrescribe nada que no pueda devolverse.",
     "changesUnread_one": "No se pudo leer si alguien cambió este registro de {{object}} desde que se leyó ({{why}}), así que no se escribió: lo que contiene ahora puede ser de otra persona.",
     "changesUnread_other": "No se pudo leer si alguien cambió estos {{formatted}} registros de {{object}} desde que se leyeron ({{why}}), así que no se escribió ninguno: lo que contienen ahora puede ser de otra persona.",
+    "othersUnread": "No se pudo leer lo que otras personas modifican en {{object}} mientras SandForge escribe ({{why}}), así que no se sobrescribió ni se eliminó ninguno de estos registros: lo que contienen ahora puede ser de otra persona. Vuelva a ejecutar lo mismo para que se lean de nuevo.",
     "stillThereUnread_one": "No se pudo leer si {{formatted}} registro de {{object}} rechazado por eliminado sigue en la org ({{why}}): queda por devolver",
     "stillThereUnread_other": "No se pudo leer si {{formatted}} registros de {{object}} rechazados por eliminados siguen en la org ({{why}}): quedan por devolver",
     "call": {

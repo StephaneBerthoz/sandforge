@@ -980,6 +980,42 @@ describe('removeSyncRun, of a run that deleted deals of the accounts it wrote ov
     ]);
     expect(store.state.restoreLeft).toEqual([ACCOUNTS[1]]);
   });
+
+  it('leaves the accounts, with why, when the org will not say what others change in them, to the removal it asks for', async () => {
+    const { org, run: deleting } = synced();
+    const store = stateStore();
+    const query = org.query.bind(org);
+    let answers = false;
+    org.query = async (soql) => {
+      if (!answers && soql.includes('NOT IN')) throw new Error('QUERY_TIMEOUT: too long');
+      return query(soql);
+    };
+    const remove = async (removal?: SyncRunRemovalState) =>
+      (
+        await removeSyncRun({
+          run: { ...deleting, ...(removal ? { removal } : {}) },
+          org,
+          includeChanged: false,
+          store,
+          backups,
+          undelete: (ids) => org.undelete(ids),
+        })
+      ).result;
+
+    const [left] = (await remove()).restored ?? [];
+    expect(left).toMatchObject({ objectApiName: 'Account', restored: 0, refused: 2 });
+    expect(left.reasons).toEqual([
+      expect.stringMatching(
+        /\(QUERY_TIMEOUT: too long\).* Run the same again to have them read again\.$/,
+      ),
+    ]);
+    expect(org.all('Account').map((row) => row.Name)).toEqual(['After', 'After']);
+
+    answers = true;
+    const again = await remove(store.state);
+    expect(again.status).toBe('success');
+    expect(org.all('Account').map((row) => row.Name)).toEqual(['Before', 'Before']);
+  });
 });
 
 describe('removeSyncRun, of two runs that wrote over the same record, newest first', () => {

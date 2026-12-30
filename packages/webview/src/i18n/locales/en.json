@@ -15779,6 +15779,7 @@
     "notKeptFirst_other": "What these {{formatted}} {{object}} records hold now could not be kept before they were written ({{why}}), so none of them was written: nothing is written over that cannot be put back.",
     "changesUnread_one": "Whether someone changed this {{object}} record since it was read could not be read ({{why}}), so it was not written: what it holds now may be someone else's.",
     "changesUnread_other": "Whether someone changed these {{formatted}} {{object}} records since they were read could not be read ({{why}}), so none of them was written: what they hold now may be someone else's.",
+    "othersUnread": "What others change in {{object}} as SandForge writes could not be read ({{why}}), so none of these records was written over or deleted: what they hold now may be someone else's. Run the same again to have them read again.",
     "stillThereUnread_one": "Whether {{formatted}} {{object}} record refused as deleted is still in the org could not be read ({{why}}): left to be given back again",
     "stillThereUnread_other": "Whether {{formatted}} {{object}} records refused as deleted are still in the org could not be read ({{why}}): left to be given back again",
     "call": {

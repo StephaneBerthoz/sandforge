@@ -15779,6 +15779,7 @@
     "notKeptFirst_other": "Ce que ces {{formatted}} enregistrements {{object}} contiennent maintenant n'a pas pu être gardé avant d'être écrit ({{why}}), aucun n'a donc été écrit : rien n'est écrasé qui ne puisse être remis.",
     "changesUnread_one": "Impossible de lire si quelqu'un a modifié cet enregistrement {{object}} depuis sa lecture ({{why}}), il n'a donc pas été écrit : ce qu'il contient maintenant est peut-être à quelqu'un d'autre.",
     "changesUnread_other": "Impossible de lire si quelqu'un a modifié ces {{formatted}} enregistrements {{object}} depuis leur lecture ({{why}}), aucun n'a donc été écrit : ce qu'ils contiennent maintenant est peut-être à quelqu'un d'autre.",
+    "othersUnread": "Impossible de lire ce que d'autres modifient dans {{object}} pendant que SandForge écrit ({{why}}), aucun de ces enregistrements n'a donc été écrasé ni supprimé : ce qu'ils contiennent maintenant est peut-être à quelqu'un d'autre. Relancez la même opération pour qu'ils soient relus.",
     "stillThereUnread_one": "Impossible de lire si {{formatted}} enregistrement {{object}} refusé comme supprimé est encore dans l'org ({{why}}) : laissé à rétablir",
     "stillThereUnread_other": "Impossible de lire si {{formatted}} enregistrements {{object}} refusés comme supprimés sont encore dans l'org ({{why}}) : laissés à rétablir",
     "call": {

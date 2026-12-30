@@ -6,6 +6,7 @@ import {
   dependentsUnsaidWords,
 } from '../../modules/forge/everyDependent.js';
 import { undeletableReason, whoChangedUnread } from '../../modules/forge/ForgeRunRemoval.js';
+import { othersUnreadWords } from '../../modules/forge/changedMeanwhile.js';
 import { notCountedUnderOthers } from '../../modules/forge/underOtherParts.js';
 import { OTHER_VERSIONS_KEPT } from '../../modules/seed/articleRemoval.js';
 import { SETS_TAKEN_AFTER } from '../../modules/seed/seedRunSweep.js';
@@ -85,6 +86,7 @@ const WRITTEN: ReadonlyArray<readonly [said: string, key: string, params: object
     { object: 'Contact', count: 12 },
   ],
   [whoChangedUnread('reset'), 'whoChangedUnread', { why: 'reset' }],
+  [othersUnreadWords('Contact', 'reset'), 'othersUnread', { object: 'Contact', why: 'reset' }],
   [NOT_COUNTED, 'notCounted', { object: 'Order' }],
   [dependentsUnreadWords('Case', 'reset'), 'hangsUnread', { object: 'Case', why: 'reset' }],
   [dependentsUnsaidWords('Contact', 'reset'), 'hangsUnsaid', { object: 'Contact', why: 'reset' }],

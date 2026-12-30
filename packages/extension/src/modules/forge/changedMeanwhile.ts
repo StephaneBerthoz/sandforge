@@ -93,7 +93,8 @@ export interface ChangesRead {
 export function othersUnreadWords(objectApiName: string, reason: string): string {
   return (
     `What others change in ${objectApiName} as SandForge writes could not be read (${reason}), so ` +
-    'none of these records was written over or deleted: what they hold now may be someone else’s.'
+    'none of these records was written over or deleted: what they hold now may be someone else’s. ' +
+    'Run the same again to have them read again.'
   );
 }
 
