@@ -518,6 +518,42 @@
       "title": "Wiederherstellung",
       "broughtBack": "Seit der Sicherung gelöscht und aus dem Papierkorb wiederhergestellt: {{records}}. Datensätze, die wie in der Sicherung zurückkamen, mussten nicht geschrieben werden.",
       "broughtBackAtLeast": "Seit der Sicherung gelöscht und aus dem Papierkorb wiederhergestellt: mindestens {{records}}. Weitere können mit ihnen zurückgekommen sein: Die Wiederherstellung wurde gestoppt, oder die Org hat einen Lesezugriff abgelehnt, bevor nach allen gesucht werden konnte."
+    },
+    "autopilotToasts": {
+      "scanFailed": "Das Schema wurde nicht gescannt: {{said}}",
+      "noScan": "Es ist noch kein Schema gescannt: Scannen Sie es zuerst und erstellen Sie dann den Plan.",
+      "planFailed": "Der Plan wurde nicht erstellt: {{said}}",
+      "noPlan": "Es gibt noch keinen Plan zum Ausführen: Erstellen Sie ihn zuerst.",
+      "runFailed": "Der Lauf ist fehlgeschlagen: {{said}}",
+      "notRunning": "Es läuft gerade kein Autopilot-Lauf.",
+      "paused": "Der Lauf ist pausiert.",
+      "pauseFailed": "Der Lauf wurde nicht pausiert: {{said}}",
+      "resumed": "Der Lauf geht weiter.",
+      "resumeFailed": "Der Lauf wurde nicht fortgesetzt: {{said}}",
+      "objectSkipped": "{{object}} wird übersprungen: Der Lauf schreibt keinen seiner Datensätze.",
+      "skipFailed": "Das Objekt wurde nicht übersprungen: {{said}}",
+      "noReportData": "Es gibt noch nichts zu berichten: Erstellen Sie zuerst den Plan und fordern Sie dann den Compliance-Bericht an.",
+      "reportFailed": "Der Compliance-Bericht wurde nicht erstellt: {{said}}"
+    },
+    "scheduleToasts": {
+      "failedTitle": "Sync-Zeitplan fehlgeschlagen",
+      "startedTitle": "Sync-Zeitplan gestartet",
+      "skippedTitle": "Sync-Zeitplan ausgelassen",
+      "cancelledTitle": "Sync-Zeitplan abgebrochen",
+      "withErrorsTitle": "Sync-Zeitplan mit Fehlern abgeschlossen",
+      "partCopiedTitle": "Sync-Zeitplan: ein Teil der Quelle kopiert",
+      "namesUnreadTitle": "Sync-Zeitplan: Namen nicht gelesen",
+      "completedTitle": "Sync-Zeitplan abgeschlossen",
+      "textsOwedTitle": "Sync-Zeitplan abgeschlossen, Texte weiterhin nicht geschrieben",
+      "started": "Der Lauf von {{name}} hat begonnen.",
+      "completed": "Der Lauf von {{name}} ist beendet.",
+      "why": "{{name}}: {{said}}",
+      "configGone": "{{name}}: Die Sync-Konfiguration existiert nicht mehr. Bearbeiten Sie den Zeitplan, um ihm eine andere zu geben, oder löschen Sie ihn.",
+      "skipped": "{{name}}: Ein anderer Lauf der Konfiguration war im Gange.",
+      "cancelled": "{{name}}: Der Lauf wurde abgebrochen. Sein Eintrag im Sync-Verlauf enthält, was er geschrieben hat.",
+      "cancelledWhy": "{{name}}: {{said}} Der Eintrag im Sync-Verlauf enthält, was der Lauf geschrieben hat.",
+      "failed": "{{name}}: Der Lauf ist fehlgeschlagen. Sein Eintrag im Sync-Verlauf enthält die Einzelheiten.",
+      "withErrors": "{{name}}: Einige Datensätze sind fehlgeschlagen. Der Eintrag im Sync-Verlauf enthält die Einzelheiten."
     }
   },
   "status": {

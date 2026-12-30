@@ -518,6 +518,42 @@
       "title": "Restauración",
       "broughtBack": "Eliminados desde el respaldo y recuperados de la papelera de reciclaje: {{records}}. Los que volvieron tal como están en el respaldo no necesitaron escribirse.",
       "broughtBackAtLeast": "Eliminados desde el respaldo y recuperados de la papelera de reciclaje: al menos {{records}}. Pueden haber vuelto otros con ellos: la restauración se detuvo, o la org rechazó una lectura, antes de poder buscarlos todos."
+    },
+    "autopilotToasts": {
+      "scanFailed": "El esquema no se escaneó: {{said}}",
+      "noScan": "Aún no hay ningún esquema escaneado: escanéelo primero y luego cree el plan.",
+      "planFailed": "El plan no se creó: {{said}}",
+      "noPlan": "Aún no hay ningún plan que ejecutar: créelo primero.",
+      "runFailed": "La ejecución falló: {{said}}",
+      "notRunning": "No hay ninguna ejecución de Autopilot en curso.",
+      "paused": "La ejecución está en pausa.",
+      "pauseFailed": "La ejecución no se pausó: {{said}}",
+      "resumed": "La ejecución continúa.",
+      "resumeFailed": "La ejecución no se reanudó: {{said}}",
+      "objectSkipped": "{{object}} se omite: la ejecución no escribe ninguno de sus registros.",
+      "skipFailed": "El objeto no se omitió: {{said}}",
+      "noReportData": "Aún no hay nada que informar: cree primero el plan y luego pida el informe de cumplimiento.",
+      "reportFailed": "El informe de cumplimiento no se creó: {{said}}"
+    },
+    "scheduleToasts": {
+      "failedTitle": "Programación de Sync con error",
+      "startedTitle": "Programación de Sync iniciada",
+      "skippedTitle": "Programación de Sync omitida",
+      "cancelledTitle": "Programación de Sync cancelada",
+      "withErrorsTitle": "Programación de Sync completada con errores",
+      "partCopiedTitle": "Programación de Sync: se copió una parte del origen",
+      "namesUnreadTitle": "Programación de Sync: nombres sin leer",
+      "completedTitle": "Programación de Sync completada",
+      "textsOwedTitle": "Programación de Sync completada, con textos aún sin escribir",
+      "started": "La ejecución de {{name}} ha comenzado.",
+      "completed": "La ejecución de {{name}} ha terminado.",
+      "why": "{{name}}: {{said}}",
+      "configGone": "{{name}}: su configuración de sincronización ya no existe. Edite la programación para darle otra o elimínela.",
+      "skipped": "{{name}}: había otra ejecución de su configuración en curso.",
+      "cancelled": "{{name}}: la ejecución se canceló. Su entrada en el historial de sincronizaciones contiene lo que escribió.",
+      "cancelledWhy": "{{name}}: {{said}} Su entrada en el historial de sincronizaciones contiene lo que escribió.",
+      "failed": "{{name}}: la ejecución falló. Su entrada en el historial de sincronizaciones da los detalles.",
+      "withErrors": "{{name}}: algunos registros fallaron. Su entrada en el historial de sincronizaciones da los detalles."
     }
   },
   "status": {

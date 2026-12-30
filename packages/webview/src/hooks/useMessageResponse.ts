@@ -14,6 +14,7 @@ import {
 import { saidByPage } from '../utils/channelWords';
 import { formatNumber } from '../utils/formatters';
 import { noticesWords } from '../utils/hostNotices';
+import { notInEnglish } from '../utils/interfaceLanguage';
 import { listWords } from '../utils/listWords';
 import { maskingRefusalWords } from '../utils/maskingRefusal';
 import { saveRefusedWords } from '../utils/saveRefused';
@@ -448,10 +449,6 @@ async function refusedWords(issues: readonly SchemaIssue[]): Promise<string> {
   const { refusedPayloadWords } = await loadSchemaIssues();
   return refusedPayloadWords(i18n.t, issues);
 }
-
-/** Whether the interface is in another language than the one the extension writes its refusals in. */
-const notInEnglish = (): boolean =>
-  i18n.isInitialized && (i18n.resolvedLanguage ?? i18n.language) !== 'en';
 
 /** A refusal no code and no page words, in the interface language when its sentence is known. */
 async function refusalSaid(message: string): Promise<string> {

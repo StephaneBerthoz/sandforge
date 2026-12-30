@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
-import i18n from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useLoaded, type Thenable } from '../utils/loadOnce';
+import { notInEnglish } from '../utils/interfaceLanguage';
 import { loadRefusalWords } from '../utils/refusalWordsLoader';
 
 type RefusalWords = typeof import('../utils/refusalWords');
@@ -18,7 +18,7 @@ const asItCame = (): Thenable<RefusalWords> => ({ then: () => undefined });
  */
 export function useSayRefusal(any: boolean): (text: string) => string {
   const { t } = useTranslation();
-  const wanted = any && (i18n.resolvedLanguage ?? i18n.language ?? 'en') !== 'en';
+  const wanted = any && notInEnglish();
   const words = useLoaded(wanted ? loadRefusalWords : asItCame);
   return useCallback(
     (text) => (wanted && words ? words.refusalText(t, text) : text),

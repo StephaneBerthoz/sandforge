@@ -1,4 +1,4 @@
-import type { RestoreNotice } from '@sandforge/shared';
+import type { NotificationMessage, RestoreNotice } from '@sandforge/shared';
 import { formatNumber } from './formatters';
 import { LIMIT_ALERT_KEYS } from './limitAlerts';
 
@@ -16,9 +16,31 @@ import { LIMIT_ALERT_KEYS } from './limitAlerts';
  * one the notification reaches, and Frozen's namespace comes only with its page.
  */
 export const NOTIFICATION_CODE_KEYS: Readonly<
-  Record<string, { message?: string; title?: string }>
+  Record<
+    string,
+    {
+      message?: string;
+      title?: string;
+      /** Its message where it gives a reason, held as `said`: why a run failed, what stopped it. */
+      why?: string;
+    }
+  >
 > = {
   AUTOPILOT_NOT_READY: { message: 'common.refusal.autopilotNotReady' },
+  AUTOPILOT_NOT_RUNNING: { message: 'common.autopilotToasts.notRunning' },
+  AUTOPILOT_NO_PLAN: { message: 'common.autopilotToasts.noPlan' },
+  AUTOPILOT_NO_REPORT_DATA: { message: 'common.autopilotToasts.noReportData' },
+  AUTOPILOT_NO_SCAN: { message: 'common.autopilotToasts.noScan' },
+  AUTOPILOT_OBJECT_SKIPPED: { message: 'common.autopilotToasts.objectSkipped' },
+  AUTOPILOT_PAUSED: { message: 'common.autopilotToasts.paused' },
+  AUTOPILOT_PAUSE_FAILED: { why: 'common.autopilotToasts.pauseFailed' },
+  AUTOPILOT_PLAN_FAILED: { why: 'common.autopilotToasts.planFailed' },
+  AUTOPILOT_REPORT_FAILED: { why: 'common.autopilotToasts.reportFailed' },
+  AUTOPILOT_RESUMED: { message: 'common.autopilotToasts.resumed' },
+  AUTOPILOT_RESUME_FAILED: { why: 'common.autopilotToasts.resumeFailed' },
+  AUTOPILOT_RUN_FAILED: { why: 'common.autopilotToasts.runFailed' },
+  AUTOPILOT_SCAN_FAILED: { why: 'common.autopilotToasts.scanFailed' },
+  AUTOPILOT_SKIP_FAILED: { why: 'common.autopilotToasts.skipFailed' },
   BACKUP_CANCELLED: {
     message: 'common.backupToasts.cancelled',
     title: 'common.backupToasts.title',
@@ -114,6 +136,50 @@ export const NOTIFICATION_CODE_KEYS: Readonly<
   SF_CLI_TIMED_OUT: { message: 'common.orgToasts.cliTimedOut' },
   SYNC_READ_CUT: { message: 'common.syncToasts.readCut' },
   SYNC_READ_CUT_AT_MOST: { message: 'common.syncToasts.readCutAtMost' },
+  SYNC_SCHEDULE_CANCELLED: {
+    message: 'common.scheduleToasts.cancelled',
+    why: 'common.scheduleToasts.cancelledWhy',
+    title: 'common.scheduleToasts.cancelledTitle',
+  },
+  SYNC_SCHEDULE_COMPLETED: {
+    message: 'common.scheduleToasts.completed',
+    title: 'common.scheduleToasts.completedTitle',
+  },
+  SYNC_SCHEDULE_CONFIG_GONE: {
+    message: 'common.scheduleToasts.configGone',
+    title: 'common.scheduleToasts.failedTitle',
+  },
+  SYNC_SCHEDULE_FAILED: {
+    message: 'common.scheduleToasts.failed',
+    why: 'common.scheduleToasts.why',
+    title: 'common.scheduleToasts.failedTitle',
+  },
+  SYNC_SCHEDULE_NAMES_UNREAD: {
+    why: 'common.scheduleToasts.why',
+    title: 'common.scheduleToasts.namesUnreadTitle',
+  },
+  SYNC_SCHEDULE_PART_COPIED: {
+    why: 'common.scheduleToasts.why',
+    title: 'common.scheduleToasts.partCopiedTitle',
+  },
+  SYNC_SCHEDULE_SKIPPED: {
+    message: 'common.scheduleToasts.skipped',
+    why: 'common.scheduleToasts.why',
+    title: 'common.scheduleToasts.skippedTitle',
+  },
+  SYNC_SCHEDULE_STARTED: {
+    message: 'common.scheduleToasts.started',
+    title: 'common.scheduleToasts.startedTitle',
+  },
+  SYNC_SCHEDULE_TEXTS_OWED: {
+    why: 'common.scheduleToasts.why',
+    title: 'common.scheduleToasts.textsOwedTitle',
+  },
+  SYNC_SCHEDULE_WITH_ERRORS: {
+    message: 'common.scheduleToasts.withErrors',
+    why: 'common.scheduleToasts.why',
+    title: 'common.scheduleToasts.withErrorsTitle',
+  },
   // The alert of a limit over its threshold, by the limit it watches.
   ...Object.fromEntries(
     Object.entries(LIMIT_ALERT_KEYS).map(([definition, message]) => [
@@ -133,6 +199,31 @@ export function writtenParams(
       name !== 'count' && typeof value === 'number' ? formatNumber(value) : value,
     ]),
   );
+}
+
+/** A sentence closed as the language closes one, where it came without its stop. */
+const closed = (text: string): string =>
+  /[.。!?…]$/.test(text)
+    ? text
+    : `${text}${/[\u3040-\u30ff\u4e00-\u9fff]$/.test(text) ? '。' : '.'}`;
+
+/**
+ * What a notification says by its code, or nothing when no wording holds it:
+ * the message is then what the host wrote.
+ *
+ * @param say - How a sentence of the host is said in the interface language.
+ */
+export function codedWords(
+  { code, params, said = [] }: Pick<NotificationMessage['payload'], 'code' | 'params' | 'said'>,
+  t: (key: string, options?: Record<string, unknown>) => string,
+  say: (text: string) => string,
+): string | undefined {
+  const keys = code === undefined ? undefined : NOTIFICATION_CODE_KEYS[code];
+  if (keys?.why && said.length > 0) {
+    const why = said.map((text) => closed(say(text))).join(' ');
+    return t(keys.why, { ...writtenParams(params), said: why });
+  }
+  return keys?.message ? t(keys.message, writtenParams(params)) : undefined;
 }
 
 /** What a restore says beside its own words, each in those of the notification that says it alone. */

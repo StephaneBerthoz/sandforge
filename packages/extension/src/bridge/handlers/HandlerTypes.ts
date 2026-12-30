@@ -430,6 +430,8 @@ export interface NotificationOptions {
   code?: string;
   /** What the panel's wording of `code` says of this one: a count, an org's name. */
   params?: Record<string, string | number>;
+  /** Why, in the sentences the run or the org gave it in, for the panel's wording of `code` to hold. */
+  said?: string[];
   /** Why an import or a sign-in failed, for the panel to say it in place of the message. */
   facts?: OrgFailureFacts;
   /** What a masking that left something did, for the panel to say it in place of the message. */
@@ -471,6 +473,7 @@ export function sendNotification(
       ...(options.actions ? { actions: options.actions } : {}),
       ...(options.code ? { code: options.code } : {}),
       ...(options.params ? { params: options.params } : {}),
+      ...(options.said?.length ? { said: options.said } : {}),
       ...(options.maskingEnded ? { maskingEnded: options.maskingEnded } : {}),
       ...(options.restoreEnded ? { restoreEnded: options.restoreEnded } : {}),
       ...options.facts,

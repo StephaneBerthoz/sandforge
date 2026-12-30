@@ -518,6 +518,42 @@
       "title": "Restauration",
       "broughtBack": "Supprimés depuis la sauvegarde et rétablis depuis la corbeille : {{records}}. Ceux revenus tels que la sauvegarde les contient n'avaient pas à être réécrits.",
       "broughtBackAtLeast": "Supprimés depuis la sauvegarde et rétablis depuis la corbeille : au moins {{records}}. D'autres ont pu revenir avec eux : la restauration a été arrêtée, ou l'org a refusé une lecture, avant qu'elle ait pu tous les chercher."
+    },
+    "autopilotToasts": {
+      "scanFailed": "Le schéma n'a pas été scanné : {{said}}",
+      "noScan": "Aucun schéma n'est encore scanné : scannez-le d'abord, puis créez le plan.",
+      "planFailed": "Le plan n'a pas été créé : {{said}}",
+      "noPlan": "Il n'y a pas encore de plan à exécuter : créez-le d'abord.",
+      "runFailed": "L'exécution a échoué : {{said}}",
+      "notRunning": "Aucune exécution d'Autopilot n'est en cours.",
+      "paused": "L'exécution est en pause.",
+      "pauseFailed": "L'exécution n'a pas été mise en pause : {{said}}",
+      "resumed": "L'exécution reprend.",
+      "resumeFailed": "L'exécution n'a pas repris : {{said}}",
+      "objectSkipped": "{{object}} est ignoré : l'exécution n'écrit aucun de ses enregistrements.",
+      "skipFailed": "L'objet n'a pas été ignoré : {{said}}",
+      "noReportData": "Il n'y a encore rien à rapporter : créez d'abord le plan, puis demandez le rapport de conformité.",
+      "reportFailed": "Le rapport de conformité n'a pas été créé : {{said}}"
+    },
+    "scheduleToasts": {
+      "failedTitle": "Planification Sync en échec",
+      "startedTitle": "Planification Sync démarrée",
+      "skippedTitle": "Planification Sync non exécutée",
+      "cancelledTitle": "Planification Sync annulée",
+      "withErrorsTitle": "Planification Sync terminée avec des erreurs",
+      "partCopiedTitle": "Planification Sync : une partie de la source copiée",
+      "namesUnreadTitle": "Planification Sync : des noms non lus",
+      "completedTitle": "Planification Sync terminée",
+      "textsOwedTitle": "Planification Sync terminée, des textes toujours pas écrits",
+      "started": "L'exécution de {{name}} a démarré.",
+      "completed": "L'exécution de {{name}} est terminée.",
+      "why": "{{name}} : {{said}}",
+      "configGone": "{{name}} : sa configuration de synchronisation n'existe plus. Modifiez la planification pour lui en donner une autre, ou supprimez-la.",
+      "skipped": "{{name}} : une autre exécution de sa configuration était en cours.",
+      "cancelled": "{{name}} : l'exécution a été annulée. Son entrée dans l'historique des synchronisations contient ce qu'elle a écrit.",
+      "cancelledWhy": "{{name}} : {{said}} Son entrée dans l'historique des synchronisations contient ce qu'elle a écrit.",
+      "failed": "{{name}} : l'exécution a échoué. Son entrée dans l'historique des synchronisations donne les détails.",
+      "withErrors": "{{name}} : des enregistrements ont échoué. Son entrée dans l'historique des synchronisations donne les détails."
     }
   },
   "status": {

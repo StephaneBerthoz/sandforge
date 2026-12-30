@@ -28,10 +28,12 @@ import { followLink } from './followLink';
 import { offerReconnect } from './offerReconnect';
 import { buildMessage } from './messageHelpers';
 import { firstConnected, orgToOpenOn } from './orgToOpenOn';
-import { NOTIFICATION_CODE_KEYS, noticesWords, writtenParams } from '../utils/hostNotices';
+import { NOTIFICATION_CODE_KEYS, codedWords, noticesWords } from '../utils/hostNotices';
+import { notInEnglish } from '../utils/interfaceLanguage';
 import { maskingEndedShortWords } from '../utils/maskingStopped';
 import { restoreEndedWords } from '../utils/restoreEnded';
 import { orgFailureWords } from '../utils/orgFailure';
+import { whenNoticeText } from './noticeWordsLoader';
 import { isRequestFromHere } from './sendBridgeMessage';
 
 /**
@@ -167,6 +169,7 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
         actions?: NotificationAction[];
         code?: string;
         params?: Record<string, string | number>;
+        said?: string[];
         maskingEnded?: MaskingEndedShort;
         restoreEnded?: RestoreEndedShort;
       };
@@ -184,20 +187,30 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
       : restoreEnded && restoreEndedWords(restoreEnded, t, noticesWords(restoreEnded.notices, t));
     const key =
       msg.payload.code !== undefined ? NOTIFICATION_CODE_KEYS[msg.payload.code] : undefined;
-    useNotificationStore.getState().addNotification({
-      level: msg.payload.level,
-      title: key?.title ? t(key.title) : ended ? t('nav.dataops') : msg.payload.title,
-      message: key?.message
-        ? t(key.message, writtenParams(msg.payload.params))
-        : (ended ?? orgFailureWords(msg.payload, t) ?? msg.payload.message),
-      autoDismissMs: msg.payload.autoDismissMs,
-      // Dropped until now: a host notification could carry buttons and the
-      // toast rendered none of them.
-      actions: msg.payload.actions?.map((action) => {
-        const label = NOTIFICATION_ACTION_KEYS[action.command];
-        return label ? { ...action, label: t(label) } : action;
-      }),
-    });
+    const worded = (say: (text: string) => string): string | undefined =>
+      codedWords(msg.payload, t, say) ?? ended ?? orgFailureWords(msg.payload, t);
+    const show = (say: (text: string) => string): void => {
+      useNotificationStore.getState().addNotification({
+        level: msg.payload.level,
+        title: key?.title ? t(key.title) : ended ? t('nav.dataops') : msg.payload.title,
+        message: worded(say) ?? say(msg.payload.message),
+        autoDismissMs: msg.payload.autoDismissMs,
+        // Dropped until now: a host notification could carry buttons and the
+        // toast rendered none of them.
+        actions: msg.payload.actions?.map((action) => {
+          const label = NOTIFICATION_ACTION_KEYS[action.command];
+          return label ? { ...action, label: t(label) } : action;
+        }),
+      });
+    };
+    // A sentence of the run's own is said by the words of what it ran, which
+    // no panel starts with: the toast comes once they are in.
+    const asItCame = (text: string): string => text;
+    if (notInEnglish() && (msg.payload.said?.length || worded(asItCame) === undefined)) {
+      whenNoticeText(t, show);
+    } else {
+      show(asItCame);
+    }
     if (msg.payload.level === 'error' || msg.payload.level === 'success') {
       useOrgStore.getState().setConnecting(false);
     }

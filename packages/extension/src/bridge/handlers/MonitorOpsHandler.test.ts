@@ -1974,6 +1974,7 @@ describe('MonitorOpsHandler', () => {
       detail: string;
       affectedJobs: string[];
       recommendation: string;
+      facts?: unknown;
     }
 
     interface RefreshPayload {

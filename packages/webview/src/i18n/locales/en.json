@@ -518,6 +518,42 @@
       "title": "Restore",
       "broughtBack": "Deleted since the backup and brought back from the recycle bin: {{records}}. Those that came back as the backup holds them needed no write.",
       "broughtBackAtLeast": "Deleted since the backup and brought back from the recycle bin: at least {{records}}. Others may have come back with them: the restore was stopped, or the org refused a read, before it could look for them all."
+    },
+    "autopilotToasts": {
+      "scanFailed": "The schema was not scanned: {{said}}",
+      "noScan": "No schema is scanned yet: scan it first, then make the plan.",
+      "planFailed": "The plan was not made: {{said}}",
+      "noPlan": "There is no plan to run yet: make it first.",
+      "runFailed": "The run failed: {{said}}",
+      "notRunning": "No Autopilot run is under way.",
+      "paused": "The run is paused.",
+      "pauseFailed": "The run was not paused: {{said}}",
+      "resumed": "The run goes on.",
+      "resumeFailed": "The run was not resumed: {{said}}",
+      "objectSkipped": "{{object}} is skipped: the run writes none of its records.",
+      "skipFailed": "The object was not skipped: {{said}}",
+      "noReportData": "There is nothing to report on yet: make the plan first, then ask for the compliance report.",
+      "reportFailed": "The compliance report was not made: {{said}}"
+    },
+    "scheduleToasts": {
+      "failedTitle": "Sync schedule failed",
+      "startedTitle": "Sync schedule started",
+      "skippedTitle": "Sync schedule skipped",
+      "cancelledTitle": "Sync schedule cancelled",
+      "withErrorsTitle": "Sync schedule completed with errors",
+      "partCopiedTitle": "Sync schedule copied part of the source",
+      "namesUnreadTitle": "Sync schedule did not read every name",
+      "completedTitle": "Sync schedule completed",
+      "textsOwedTitle": "Sync schedule completed, with texts still not written",
+      "started": "The run of {{name}} has started.",
+      "completed": "The run of {{name}} has ended.",
+      "why": "{{name}}: {{said}}",
+      "configGone": "{{name}}: its sync configuration no longer exists. Edit the schedule to give it another one, or delete it.",
+      "skipped": "{{name}}: another run of its configuration was under way.",
+      "cancelled": "{{name}}: the run was cancelled. Its entry in the sync history has what it wrote.",
+      "cancelledWhy": "{{name}}: {{said}} Its entry in the sync history has what it wrote.",
+      "failed": "{{name}}: the run failed. Its entry in the sync history has the details.",
+      "withErrors": "{{name}}: some records failed. Its entry in the sync history has the details."
     }
   },
   "status": {

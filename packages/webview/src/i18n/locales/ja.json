@@ -477,6 +477,42 @@
       "title": "リストア",
       "broughtBack": "バックアップ後に削除され、ごみ箱から復元したレコード: {{records}}件。バックアップと同じ値で戻ったレコードは、書き込む必要がありませんでした。",
       "broughtBackAtLeast": "バックアップ後に削除され、ごみ箱から復元したレコード: {{records}}件以上。すべてを確認する前にリストアが停止されたか、組織が読み取りを拒否したため、ほかのレコードも一緒に戻っている可能性があります。"
+    },
+    "autopilotToasts": {
+      "scanFailed": "スキーマをスキャンできませんでした: {{said}}",
+      "noScan": "スキーマがまだスキャンされていません。先にスキャンしてから、プランを作成してください。",
+      "planFailed": "プランを作成できませんでした: {{said}}",
+      "noPlan": "実行するプランがまだありません。先に作成してください。",
+      "runFailed": "実行に失敗しました: {{said}}",
+      "notRunning": "進行中の Autopilot の実行はありません。",
+      "paused": "実行を一時停止しました。",
+      "pauseFailed": "実行を一時停止できませんでした: {{said}}",
+      "resumed": "実行を再開しました。",
+      "resumeFailed": "実行を再開できませんでした: {{said}}",
+      "objectSkipped": "{{object}} をスキップします。この実行はそのレコードを書き込みません。",
+      "skipFailed": "オブジェクトをスキップできませんでした: {{said}}",
+      "noReportData": "報告する内容がまだありません。先にプランを作成してから、コンプライアンスレポートを要求してください。",
+      "reportFailed": "コンプライアンスレポートを作成できませんでした: {{said}}"
+    },
+    "scheduleToasts": {
+      "failedTitle": "Sync のスケジュールの失敗",
+      "startedTitle": "Sync のスケジュールの開始",
+      "skippedTitle": "Sync のスケジュールの見送り",
+      "cancelledTitle": "Sync のスケジュールのキャンセル",
+      "withErrorsTitle": "Sync のスケジュールの完了 (エラーあり)",
+      "partCopiedTitle": "Sync のスケジュール: ソースの一部をコピー",
+      "namesUnreadTitle": "Sync のスケジュール: 読み取れない名前",
+      "completedTitle": "Sync のスケジュールの完了",
+      "textsOwedTitle": "Sync のスケジュールの完了 (未書き込みのテキストあり)",
+      "started": "{{name}} の実行を開始しました。",
+      "completed": "{{name}} の実行が終了しました。",
+      "why": "{{name}}: {{said}}",
+      "configGone": "{{name}}: 同期設定はもう存在しません。スケジュールを編集して別の設定を選ぶか、スケジュールを削除してください。",
+      "skipped": "{{name}}: 同じ設定の別の実行が進行中でした。",
+      "cancelled": "{{name}}: 実行がキャンセルされました。書き込んだ内容は 同期履歴で確認できます。",
+      "cancelledWhy": "{{name}}: {{said}} 書き込んだ内容は 同期履歴で確認できます。",
+      "failed": "{{name}}: 実行に失敗しました。詳細は 同期履歴で確認できます。",
+      "withErrors": "{{name}}: 一部のレコードが失敗しました。詳細は 同期履歴で確認できます。"
     }
   },
   "status": {

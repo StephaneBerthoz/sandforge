@@ -33,6 +33,7 @@ import {
   GUARD_REFUSAL,
   guardBlockedError,
 } from './HandlerTypes.js';
+import { sendAutopilotNotice } from './autopilotNotices.js';
 import {
   validatePayload,
   autopilotListObjectsPayloadSchema,
@@ -668,12 +669,7 @@ export class AutopilotHandler implements DomainHandler {
         this.currentOperationId = previousCurrentId;
       }
       sendHandlerError(this.deps, 'autopilot:scan-schema', 'autopilot:error', msg, err);
-      sendNotification(
-        this.deps,
-        'error',
-        'Autopilot',
-        `Schema scan failed: ${extractErrorMessage(err)}`,
-      );
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_SCAN_FAILED', { error: err });
     }
   }
 
@@ -706,12 +702,7 @@ export class AutopilotHandler implements DomainHandler {
     }
     const operation = this.resolveCurrentOperation();
     if (!operation?.graph) {
-      sendNotification(
-        this.deps,
-        'error',
-        'Autopilot',
-        'No schema scan result available. Run scan-schema first.',
-      );
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_NO_SCAN');
       return;
     }
     const parsed = validatePayload(
@@ -791,12 +782,7 @@ export class AutopilotHandler implements DomainHandler {
       await this.sendPlanReady(msg, operation);
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'autopilot:generate-plan', 'autopilot:error', msg, err);
-      sendNotification(
-        this.deps,
-        'error',
-        'Autopilot',
-        `Plan generation failed: ${extractErrorMessage(err)}`,
-      );
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_PLAN_FAILED', { error: err });
     }
   }
 
@@ -1474,12 +1460,7 @@ export class AutopilotHandler implements DomainHandler {
     }
     const operation = this.resolveCurrentOperation();
     if (!operation?.plan || !operation.graph || !operation.rules || !operation.scanResult) {
-      sendNotification(
-        this.deps,
-        'error',
-        'Autopilot',
-        'No execution plan available. Run generate-plan first.',
-      );
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_NO_PLAN');
       return;
     }
     const parsed = validatePayload(
@@ -2402,12 +2383,7 @@ export class AutopilotHandler implements DomainHandler {
         err,
         checkpoint ? { extraPayload: { checkpoint } } : undefined,
       );
-      sendNotification(
-        this.deps,
-        'error',
-        'Autopilot',
-        `Execution failed: ${extractErrorMessage(err)}`,
-      );
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_RUN_FAILED', { error: err });
     } finally {
       this.executingOperations.delete(operation.id);
       await this.again.end(kept, ending);
@@ -2719,22 +2695,17 @@ export class AutopilotHandler implements DomainHandler {
       return;
     }
     if (!this.hasExecutingOperation()) {
-      sendNotification(this.deps, 'warning', 'Autopilot', 'No autopilot execution in progress.');
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_NOT_RUNNING');
       return;
     }
     try {
       this.orchestrator.pause();
       // Listed paused in Live Operations, as a paused Sync run is.
       for (const requestId of this.runningRequests) this.liveTracker?.pause(requestId);
-      sendNotification(this.deps, 'info', 'Autopilot', 'Execution paused.');
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_PAUSED');
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'autopilot:pause', 'autopilot:error', msg, err);
-      sendNotification(
-        this.deps,
-        'error',
-        'Autopilot',
-        `Pause failed: ${extractErrorMessage(err)}`,
-      );
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_PAUSE_FAILED', { error: err });
     }
   }
 
@@ -2745,21 +2716,16 @@ export class AutopilotHandler implements DomainHandler {
       return;
     }
     if (!this.hasExecutingOperation()) {
-      sendNotification(this.deps, 'warning', 'Autopilot', 'No autopilot execution in progress.');
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_NOT_RUNNING');
       return;
     }
     try {
       this.orchestrator.resume();
       for (const requestId of this.runningRequests) this.liveTracker?.resume(requestId);
-      sendNotification(this.deps, 'info', 'Autopilot', 'Execution resumed.');
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_RESUMED');
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'autopilot:resume', 'autopilot:error', msg, err);
-      sendNotification(
-        this.deps,
-        'error',
-        'Autopilot',
-        `Resume failed: ${extractErrorMessage(err)}`,
-      );
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_RESUME_FAILED', { error: err });
     }
   }
 
@@ -2778,15 +2744,15 @@ export class AutopilotHandler implements DomainHandler {
     if (!parsed) return;
     const payload = parsed;
     if (!this.hasExecutingOperation()) {
-      sendNotification(this.deps, 'warning', 'Autopilot', 'No autopilot execution in progress.');
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_NOT_RUNNING');
       return;
     }
     try {
       this.orchestrator.skip(payload.objectApiName);
-      sendNotification(this.deps, 'info', 'Autopilot', `Skipped node: ${payload.objectApiName}`);
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_OBJECT_SKIPPED', { object: payload.objectApiName });
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'autopilot:skip-node', 'autopilot:error', msg, err);
-      sendNotification(this.deps, 'error', 'Autopilot', `Skip failed: ${extractErrorMessage(err)}`);
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_SKIP_FAILED', { error: err });
     }
   }
 
@@ -2798,12 +2764,7 @@ export class AutopilotHandler implements DomainHandler {
     }
     const operation = this.resolveCurrentOperation();
     if (!operation?.profile || !operation.rules || !operation.scanResult) {
-      sendNotification(
-        this.deps,
-        'error',
-        'Autopilot',
-        'No compliance data available. Run generate-plan first.',
-      );
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_NO_REPORT_DATA');
       return;
     }
     try {
@@ -2840,12 +2801,7 @@ export class AutopilotHandler implements DomainHandler {
       this.deps.broker.postToWebview(response);
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'autopilot:compliance-report', 'autopilot:error', msg, err);
-      sendNotification(
-        this.deps,
-        'error',
-        'Autopilot',
-        `Report generation failed: ${extractErrorMessage(err)}`,
-      );
+      sendAutopilotNotice(this.deps, 'AUTOPILOT_REPORT_FAILED', { error: err });
     }
   }
 }

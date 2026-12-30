@@ -572,11 +572,13 @@ describe('SyncScheduleExecutor', () => {
         'info',
         'Sync schedule started',
         'Daily Account Sync',
+        { code: 'SYNC_SCHEDULE_STARTED', params: { name: 'Daily Account Sync' } },
       );
       expect(deps.notificationCenter.notify).toHaveBeenCalledWith(
         'success',
         'Sync schedule completed',
         'Daily Account Sync',
+        { code: 'SYNC_SCHEDULE_COMPLETED', params: { name: 'Daily Account Sync' } },
       );
     });
 
@@ -608,6 +610,11 @@ describe('SyncScheduleExecutor', () => {
         'error',
         'Sync schedule failed',
         'Daily Account Sync: Connection timeout',
+        {
+          code: 'SYNC_SCHEDULE_FAILED',
+          params: { name: 'Daily Account Sync' },
+          said: ['Connection timeout'],
+        },
       );
     });
   });
@@ -660,11 +667,13 @@ describe('SyncScheduleExecutor', () => {
         'success',
         'Sync schedule completed',
         expect.anything(),
+        expect.anything(),
       );
       expect(deps.notificationCenter.notify).toHaveBeenCalledWith(
         'error',
         'Sync schedule failed',
         'Daily Account Sync: INVALID_SESSION_ID',
+        expect.objectContaining({ code: 'SYNC_SCHEDULE_FAILED', said: ['INVALID_SESSION_ID'] }),
       );
       expect(lastSaved(deps)?.lastResult).toBe('failure');
     });
@@ -739,11 +748,16 @@ describe('SyncScheduleExecutor', () => {
         'success',
         expect.anything(),
         expect.anything(),
+        expect.anything(),
       );
       expect(deps.notificationCenter.notify).toHaveBeenCalledWith(
         'warning',
         'Sync schedule completed with errors',
         'Daily Account Sync: REQUIRED_FIELD_MISSING: LastName',
+        expect.objectContaining({
+          code: 'SYNC_SCHEDULE_WITH_ERRORS',
+          said: ['REQUIRED_FIELD_MISSING: LastName'],
+        }),
       );
       expect(lastSaved(deps)?.lastResult).toBe('partial');
     });
@@ -794,6 +808,7 @@ describe('SyncScheduleExecutor', () => {
             'what changed since this one. Give the user read access to the object, to its fields ' +
             'and to its records, then have the texts written by a full run: "Run full next time" ' +
             'beside the configuration, or its mode set to full',
+          expect.objectContaining({ code: 'SYNC_SCHEDULE_NAMES_UNREAD' }),
         ],
       ]);
     });
@@ -849,6 +864,7 @@ describe('SyncScheduleExecutor', () => {
             'Daily Account Sync: texts of Case that may say a name of Contact are not written ' +
               'since 2026-03-20T09:00:00.000Z',
           ),
+          expect.objectContaining({ code: 'SYNC_SCHEDULE_TEXTS_OWED' }),
         ],
       ]);
     });
@@ -893,6 +909,7 @@ describe('SyncScheduleExecutor', () => {
             'slices: a filter on CreatedDate, one range per run. To copy a sample of the source ' +
             'that fits the target instead, use Forge, with Depth ALL and Records per object set ' +
             'to A sample that fits the target.',
+          expect.objectContaining({ code: 'SYNC_SCHEDULE_PART_COPIED' }),
         ],
       ]);
       expect(lastSaved(deps)?.lastResult).toBe('partial');
@@ -934,8 +951,13 @@ describe('SyncScheduleExecutor', () => {
           'info',
           'Sync schedule skipped',
           `Daily Account Sync: ${refusal}`,
+          {
+            code: 'SYNC_SCHEDULE_SKIPPED',
+            params: { name: 'Daily Account Sync' },
+            said: [refusal],
+          },
         );
-        expect(notify).not.toHaveBeenCalledWith('error', expect.anything(), expect.anything());
+        expect(notify.mock.calls.map(([level]) => level)).not.toContain('error');
         const kept = save.mock.calls.at(-1)?.[0] as SyncScheduleEntry;
         expect(kept.lastResult).toBe('skipped');
         expect(Date.parse(kept.nextRunAt ?? '')).toBeGreaterThan(FIXED_NOW);
@@ -978,6 +1000,10 @@ describe('SyncScheduleExecutor', () => {
           'info',
           'Sync schedule cancelled',
           'Daily Account Sync: Cancelled before Contact was synced. Its entry in the sync history has what it wrote.',
+          expect.objectContaining({
+            code: 'SYNC_SCHEDULE_CANCELLED',
+            said: ['Cancelled before Contact was synced.'],
+          }),
         ],
       ]);
       // Stored as its partial status, the schedule's badge read "Partial".

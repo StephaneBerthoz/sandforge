@@ -6,7 +6,7 @@ import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import ja from '../i18n/locales/ja.json';
 import ptBR from '../i18n/locales/pt-BR.json';
-import { NOTIFICATION_CODE_KEYS, noticesWords } from './hostNotices';
+import { NOTIFICATION_CODE_KEYS, codedWords, noticesWords } from './hostNotices';
 
 const LOCALES = { en, fr, de, es, ja, 'pt-BR': ptBR };
 const t = (key: string, options?: Record<string, unknown>): string => i18n.t(key, options ?? {});
@@ -14,6 +14,32 @@ const NOT_TOLD = { code: 'MASKING_NOT_TOLD', params: { object: 'Contact', why: '
 
 afterEach(async () => {
   await i18n.changeLanguage('en');
+});
+
+describe('codedWords', () => {
+  const FAILED = { code: 'SYNC_SCHEDULE_FAILED', params: { name: 'Nightly' } };
+  const asItCame = (text: string): string => text;
+
+  it('holds each reason given, closed as a sentence, in the words of its code', () => {
+    expect(codedWords({ ...FAILED, said: ['a failed', 'b failed.'] }, t, asItCame)).toBe(
+      'Nightly: a failed. b failed.',
+    );
+    expect(codedWords({ ...FAILED, said: ['失敗しました'] }, t, asItCame)).toBe(
+      'Nightly: 失敗しました。',
+    );
+  });
+
+  it('says so where no reason was given', () => {
+    expect(codedWords(FAILED, t, asItCame)).toBe(
+      'Nightly: the run failed. Its entry in the sync history has the details.',
+    );
+  });
+
+  it('says nothing of a code it does not know, or of one that is nothing without its reason', () => {
+    expect(codedWords({ code: 'NOT_A_CODE' }, t, asItCame)).toBeUndefined();
+    expect(codedWords({ code: 'AUTOPILOT_SCAN_FAILED' }, t, asItCame)).toBeUndefined();
+    expect(codedWords({}, t, asItCame)).toBeUndefined();
+  });
 });
 
 describe('noticesWords', () => {
@@ -51,7 +77,7 @@ describe('noticesWords', () => {
           catalogue,
         );
     const missing = Object.values(NOTIFICATION_CODE_KEYS)
-      .flatMap(({ message, title }) => [message, title])
+      .flatMap(({ message, title, why }) => [message, title, why])
       .filter((key) => key !== undefined && (held(key) ?? held(`${key}_other`)) === undefined);
     expect(missing).toEqual([]);
   });

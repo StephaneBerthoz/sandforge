@@ -104,9 +104,9 @@ export class SyncScheduleHandler implements DomainHandler {
           // that started, finished or failed said nothing on screen. It is
           // also raised in whichever SandForge panels are open; with none
           // open, the log line and the schedule's last result remain.
-          notify: (level, title, message) => {
+          notify: (level, title, message, words) => {
             this.deps.log(`[SyncSchedule] ${level}: ${title} — ${message}`);
-            sendNotification(this.deps, level, title, message);
+            sendNotification(this.deps, level, title, message, words);
           },
         },
         log: this.deps.log,

@@ -106,6 +106,12 @@ export interface NotificationMessage extends BaseMessage {
     code?: string;
     /** What the panel's wording of `code` says of this one: a count, an org's name. */
     params?: Record<string, string | number>;
+    /**
+     * Why, in the sentences the run or the org gave it in: the panel says each
+     * in the interface language when it knows it, as it came otherwise, and
+     * its wording of `code` holds them together as `said`.
+     */
+    said?: string[];
     /** What a masking that left something did, for the panel to say it in place of the message. */
     maskingEnded?: MaskingEndedShort;
     /** The same, of a restore. */

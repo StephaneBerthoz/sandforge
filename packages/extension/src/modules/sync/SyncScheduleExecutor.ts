@@ -9,6 +9,7 @@ import { memoryTriggerClaims, type TriggerClaims } from '../automation/TriggerCl
 import { runReadCutSaid } from './syncReadCap.js';
 import { namesNotReadSaid } from '../dataops/namesInTexts.js';
 import { textsOwedSaid } from './textsOwed.js';
+import { scheduleNotice, type ScheduleNotice } from './scheduleNotices.js';
 import { SYNC_ALREADY_RUNNING } from './syncRunLock.js';
 
 /** Dependencies required by SyncScheduleExecutor. */
@@ -25,7 +26,12 @@ export interface SyncScheduleExecutorDeps {
    * free string that only ever reached a log line.
    */
   notificationCenter: {
-    notify(level: 'info' | 'success' | 'warning' | 'error', title: string, message: string): void;
+    notify(
+      level: ScheduleNotice['level'],
+      title: string,
+      message: string,
+      words: ScheduleNotice['words'],
+    ): void;
   };
   /** Logger function. */
   log: (msg: string) => void;
@@ -48,6 +54,9 @@ const CLAIM_LIFETIME_MS = 2 * 24 * 60 * 60_000;
 
 /** How often old claims are pruned. */
 const PRUNE_INTERVAL_MS = 60 * 60_000;
+
+/** What a run gave as its reason, or nothing. */
+const saidOf = (text: string | undefined): string[] => (text === undefined ? [] : [text]);
 
 /**
  * Cron-based sync schedule executor with persistence, sleep-wake resilience,
@@ -272,18 +281,17 @@ export class SyncScheduleExecutor {
         });
 
         if (schedule.notifyOnFailure) {
-          this.deps.notificationCenter.notify(
-            'error',
-            'Sync schedule failed',
-            `${schedule.name}: sync configuration "${schedule.configId}" no longer exists. ` +
+          this.tell('SYNC_SCHEDULE_CONFIG_GONE', schedule.name, [], {
+            instead:
+              `sync configuration "${schedule.configId}" no longer exists. ` +
               `Save the configuration again, or delete the schedule.`,
-          );
+          });
         }
         continue;
       }
 
       if (schedule.notifyOnComplete) {
-        this.deps.notificationCenter.notify('info', 'Sync schedule started', schedule.name);
+        this.tell('SYNC_SCHEDULE_STARTED', schedule.name);
       }
 
       this.running.add(schedule.id);
@@ -308,28 +316,23 @@ export class SyncScheduleExecutor {
         // read as a run that had had records refused.
         if (skipped) {
           if (schedule.notifyOnComplete || schedule.notifyOnFailure) {
-            this.deps.notificationCenter.notify(
-              'info',
-              'Sync schedule skipped',
-              `${schedule.name}: ${result.error ?? 'another run of its configuration was under way.'}`,
-            );
+            this.tell('SYNC_SCHEDULE_SKIPPED', schedule.name, saidOf(result.error), {
+              instead: 'another run of its configuration was under way.',
+            });
           }
         } else if (result.cancelled) {
           if (schedule.notifyOnComplete) {
-            this.deps.notificationCenter.notify(
-              'info',
-              'Sync schedule cancelled',
-              `${schedule.name}: ${result.error ?? 'the run was cancelled.'} Its entry in the sync history has what it wrote.`,
-            );
+            this.tell('SYNC_SCHEDULE_CANCELLED', schedule.name, saidOf(result.error), {
+              instead: 'the run was cancelled.',
+              after: 'Its entry in the sync history has what it wrote.',
+            });
           }
         } else if (result.status === 'failure') {
           if (schedule.notifyOnFailure) {
             const firstError = result.objectResults.flatMap((o) => o.errors)[0];
-            this.deps.notificationCenter.notify(
-              'error',
-              'Sync schedule failed',
-              `${schedule.name}: ${firstError ?? 'the run failed; its entry in the sync history has the details.'}`,
-            );
+            this.tell('SYNC_SCHEDULE_FAILED', schedule.name, saidOf(firstError), {
+              instead: 'the run failed; its entry in the sync history has the details.',
+            });
           }
         } else if (result.status === 'partial' && schedule.notifyOnComplete) {
           // Some records were refused, the bound cut a read, or names its texts
@@ -341,25 +344,24 @@ export class SyncScheduleExecutor {
           const said = [firstError, cut, names, textsOwedSaid(result.objectResults)].filter(
             (part) => part !== undefined,
           );
-          this.deps.notificationCenter.notify(
-            'warning',
+          this.tell(
             firstError !== undefined || said.length === 0
-              ? 'Sync schedule completed with errors'
+              ? 'SYNC_SCHEDULE_WITH_ERRORS'
               : cut !== undefined
-                ? 'Sync schedule copied part of the source'
-                : 'Sync schedule did not read every name',
-            `${schedule.name}: ${said.length > 0 ? said.join('; ') : 'some records failed; its entry in the sync history has the details.'}`,
+                ? 'SYNC_SCHEDULE_PART_COPIED'
+                : 'SYNC_SCHEDULE_NAMES_UNREAD',
+            schedule.name,
+            said,
+            { instead: 'some records failed; its entry in the sync history has the details.' },
           );
         } else if (schedule.notifyOnComplete) {
           // A run that read past texts an earlier one left out wrote all it
           // was to, and the target still lacks them.
           const owed = textsOwedSaid(result.objectResults);
-          this.deps.notificationCenter.notify(
-            owed === undefined ? 'success' : 'warning',
-            owed === undefined
-              ? 'Sync schedule completed'
-              : 'Sync schedule completed, with texts still not written',
-            owed === undefined ? schedule.name : `${schedule.name}: ${owed}`,
+          this.tell(
+            owed === undefined ? 'SYNC_SCHEDULE_COMPLETED' : 'SYNC_SCHEDULE_TEXTS_OWED',
+            schedule.name,
+            saidOf(owed),
           );
         }
       } catch (err: unknown) {
@@ -371,16 +373,18 @@ export class SyncScheduleExecutor {
 
         if (schedule.notifyOnFailure) {
           const errorMsg = err instanceof Error ? err.message : String(err);
-          this.deps.notificationCenter.notify(
-            'error',
-            'Sync schedule failed',
-            `${schedule.name}: ${errorMsg}`,
-          );
+          this.tell('SYNC_SCHEDULE_FAILED', schedule.name, [errorMsg]);
         }
       } finally {
         this.running.delete(schedule.id);
       }
     }
+  }
+
+  /** Tell whoever has a panel open what a schedule did, or why it did not. */
+  private tell(...notice: Parameters<typeof scheduleNotice>): void {
+    const { level, title, message, words } = scheduleNotice(...notice);
+    this.deps.notificationCenter.notify(level, title, message, words);
   }
 
   /**

@@ -518,6 +518,42 @@
       "title": "Restauração",
       "broughtBack": "Excluídos desde o backup e recuperados da lixeira: {{records}}. Os que voltaram como estão no backup não precisaram ser gravados.",
       "broughtBackAtLeast": "Excluídos desde o backup e recuperados da lixeira: pelo menos {{records}}. Outros podem ter voltado com eles: a restauração foi interrompida, ou a org recusou uma leitura, antes de poder procurar todos."
+    },
+    "autopilotToasts": {
+      "scanFailed": "O esquema não foi escaneado: {{said}}",
+      "noScan": "Nenhum esquema foi escaneado ainda: escaneie-o primeiro e depois crie o plano.",
+      "planFailed": "O plano não foi criado: {{said}}",
+      "noPlan": "Ainda não há plano para executar: crie-o primeiro.",
+      "runFailed": "A execução falhou: {{said}}",
+      "notRunning": "Nenhuma execução do Autopilot está em andamento.",
+      "paused": "A execução está em pausa.",
+      "pauseFailed": "A execução não foi pausada: {{said}}",
+      "resumed": "A execução continua.",
+      "resumeFailed": "A execução não foi retomada: {{said}}",
+      "objectSkipped": "{{object}} é ignorado: a execução não grava nenhum dos seus registros.",
+      "skipFailed": "O objeto não foi ignorado: {{said}}",
+      "noReportData": "Ainda não há nada a relatar: crie primeiro o plano e depois peça o relatório de conformidade.",
+      "reportFailed": "O relatório de conformidade não foi criado: {{said}}"
+    },
+    "scheduleToasts": {
+      "failedTitle": "Agendamento do Sync com falha",
+      "startedTitle": "Agendamento do Sync iniciado",
+      "skippedTitle": "Agendamento do Sync ignorado",
+      "cancelledTitle": "Agendamento do Sync cancelado",
+      "withErrorsTitle": "Agendamento do Sync concluído com erros",
+      "partCopiedTitle": "Agendamento do Sync: parte da origem copiada",
+      "namesUnreadTitle": "Agendamento do Sync: nomes não lidos",
+      "completedTitle": "Agendamento do Sync concluído",
+      "textsOwedTitle": "Agendamento do Sync concluído, com textos ainda não gravados",
+      "started": "A execução de {{name}} começou.",
+      "completed": "A execução de {{name}} terminou.",
+      "why": "{{name}}: {{said}}",
+      "configGone": "{{name}}: a configuração de sincronização não existe mais. Edite o agendamento para lhe dar outra ou exclua-o.",
+      "skipped": "{{name}}: outra execução da configuração estava em andamento.",
+      "cancelled": "{{name}}: a execução foi cancelada. A entrada dela no histórico de sincronizações contém o que ela gravou.",
+      "cancelledWhy": "{{name}}: {{said}} A entrada dela no histórico de sincronizações contém o que ela gravou.",
+      "failed": "{{name}}: a execução falhou. A entrada dela no histórico de sincronizações traz os detalhes.",
+      "withErrors": "{{name}}: alguns registros falharam. A entrada no histórico de sincronizações traz os detalhes."
     }
   },
   "status": {

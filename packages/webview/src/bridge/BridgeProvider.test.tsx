@@ -6,6 +6,7 @@ import { useBridgeMutation } from '../hooks/useBridgeMutation';
 import { useOrgStore } from '../stores/useOrgStore';
 import { useAppStore } from '../stores/useAppStore';
 import { useNotificationStore } from '../stores/useNotificationStore';
+import { loadNoticeWords } from './noticeWordsLoader';
 import { useForgeViewStore } from '../stores/useForgeViewStore';
 import i18n, { changeLanguageLazy } from '../i18n';
 import { OrgSafetyTier } from '@sandforge/shared';
@@ -226,6 +227,56 @@ describe('BridgeProvider', () => {
     await act(async () => {
       await i18n.changeLanguage('en');
     });
+  });
+
+  it('says why a schedule failed, and a refusal that carries no code, in the language of the page', async () => {
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+    const switched = changeLanguageLazy('fr');
+    await act(async () => {
+      await answerCapturedLocaleRequests(mockPostMessage);
+      expect(await switched).toBe(true);
+    });
+    const notify = (id: string, payload: Record<string, unknown>): void =>
+      fireMessage({ id, type: 'notification', timestamp: Date.now(), payload });
+    const shown = (): string[] =>
+      useNotificationStore.getState().notifications.map(({ message }) => message);
+    try {
+      notify('n-schedule', {
+        level: 'error',
+        title: 'Sync schedule failed',
+        message: 'Nightly: Scheduled sync cancelled (confirmation declined).',
+        code: 'SYNC_SCHEDULE_FAILED',
+        params: { name: 'Nightly' },
+        said: ['Scheduled sync cancelled (confirmation declined).'],
+      });
+      // Its words are those of what a schedule runs: the toast waits for them.
+      await waitFor(() => expect(shown()).toHaveLength(1));
+      expect(useNotificationStore.getState().notifications[0]).toMatchObject({
+        title: 'Planification Sync en échec',
+        message:
+          "Nightly : La synchronisation a été annulée à sa confirmation : rien n'a été écrit.",
+      });
+
+      notify('n-org', {
+        level: 'error',
+        title: 'Sync',
+        message: 'The seed was cancelled before it wrote anything. Nothing was written.',
+      });
+      await waitFor(() => expect(shown()).toHaveLength(2));
+      expect(shown().join()).toContain("Le seed a été annulé avant d'écrire quoi que ce soit.");
+
+      notify('n-raw', { level: 'error', title: 'Sync', message: 'INVALID_LOGIN: bad password' });
+      await waitFor(() => expect(shown()).toHaveLength(3));
+      expect(shown()).toContain('INVALID_LOGIN: bad password');
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
   });
 
   it('words what a backup in slices, a rewind and an erasure notify in the language of the page', async () => {
@@ -607,6 +658,7 @@ describe('BridgeProvider', () => {
       'Requêtes API quotidiennes : 92 % de la limite',
     ]);
     // What Salesforce or the CLI answered is theirs: the title alone is worded.
+    await loadNoticeWords();
     expect(toastOf('ORG_IMPORT_FAILED')).toEqual(["Échec de l'import", 'Host words']);
     expect(toastOf('ORG_SIGN_IN_FAILED')).toEqual(['Échec de la connexion', 'Host words']);
 
