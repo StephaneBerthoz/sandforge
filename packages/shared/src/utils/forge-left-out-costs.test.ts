@@ -81,13 +81,20 @@ describe('leftOutCosts', () => {
   });
 
   it('costs nothing for a lookup no write sets, nor for an empty table', () => {
-    const nodes = [unchecked('Contact'), node('Account'), node('Case', { recordCount: 0 })];
+    const nodes = [
+      unchecked('Contact'),
+      node('Account'),
+      node('Case', { recordCount: 0 }),
+      { ...unchecked('Campaign'), recordCount: 0 },
+    ];
     expect(
       leftOutCosts({
         nodes,
         edges: [
           { ...edge('Contact', 'Account', false), settable: false },
           edge('Contact', 'Case', false),
+          // The source holds no campaign for an account to arrive without.
+          edge('Campaign', 'Account', false),
         ],
       }),
     ).toEqual([]);

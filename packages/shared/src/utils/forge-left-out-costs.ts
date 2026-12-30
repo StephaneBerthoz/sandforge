@@ -55,9 +55,10 @@ export function leftOutCosts(graph: Pick<ForgeGraph, 'nodes' | 'edges'>): ForgeL
   for (const edge of byGravity) {
     const { sourceObject: parent, targetObject: child } = edge;
     if (!leftOut.has(parent) || !written.has(child) || said.has(`${parent}|${child}`)) continue;
-    // A lookup no write sets is the platform's to fill, and an empty table
-    // holds no record that arrives without its parent.
-    if (edge.required !== true && (edge.settable === false || empty.has(child))) continue;
+    // A lookup no write sets is the platform's to fill, and of two objects one
+    // of which has no record, none arrives without its parent.
+    const without = edge.settable !== false && !empty.has(child) && !empty.has(parent);
+    if (edge.required !== true && !without) continue;
     said.add(`${parent}|${child}`);
     costs.push({
       leftOut: parent,
