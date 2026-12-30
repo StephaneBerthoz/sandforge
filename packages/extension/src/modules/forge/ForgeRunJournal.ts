@@ -234,12 +234,21 @@ const journalGraphSchema = forgeGraphSchema.extend({
 });
 
 /**
+ * The config of a run as its journal keeps it. A clone of a few tables, from
+ * the command line, leaves out every other object its discovery reached:
+ * under a high --max-nodes, more than the page may name.
+ */
+const journalConfigSchema = forgeConfigSchema.extend({
+  excludedObjects: z.array(z.string()).optional(),
+});
+
+/**
  * What the run was started with, which the extension runs again to take it
  * up, and the command holds what it discovers again to.
  */
 const startedWithSchema = z.object({
   graph: journalGraphSchema,
-  config: forgeConfigSchema,
+  config: journalConfigSchema,
   anonymizationRules: forgeAnonymizationRulesSchema.optional(),
 });
 

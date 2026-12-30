@@ -636,6 +636,24 @@ describe("a run's journal", () => {
     expect((await journal.head('command'))?.resume).toEqual(begun);
   });
 
+  it('keeps every object a clone of a few tables left out, past the most the page may name', async () => {
+    const { deps } = memoryDisk();
+    const journal = new ForgeRunJournal(deps);
+    const excludedObjects = Array.from({ length: 900 }, (_, nth) => `Custom_${nth}__c`);
+    const begun: ForgeRunResumeHead = {
+      ...RESUME,
+      startedWith: {
+        ...STARTED_WITH,
+        config: { ...STARTED_WITH.config, excludedObjects },
+      },
+    };
+    await runThatWrote(journal, 'tables', begun);
+
+    const head = await journal.head('tables');
+    expect(head?.setupUnread).toBeUndefined();
+    expect(head?.resume).toEqual(begun);
+  });
+
   it('reads what 1.95.1 says a clone of a real org began with: 200 objects, 103 of 1 205 lookups without a name', async () => {
     const head = await nodeRunJournal(os.tmpdir(), { readOnly: true }).headAt(
       writtenBy1951('stoppedClone'),
