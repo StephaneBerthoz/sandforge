@@ -2689,6 +2689,8 @@
         "average": "prom.: {{value}}ms",
         "since": "desde {{time}}",
         "evtPerSec": "ev/s",
+        "undecided_one": "{{count}} no escrito: la sesión se detuvo antes de una decisión",
+        "undecided_other": "{{count}} no escritos: la sesión se detuvo antes de una decisión",
         "kept_one": "{{count}} conservado como está en el destino",
         "kept_other": "{{count}} conservados como están en el destino"
       },

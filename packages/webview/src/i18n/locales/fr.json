@@ -2689,6 +2689,8 @@
         "average": "moy. : {{value}} ms",
         "since": "depuis {{time}}",
         "evtPerSec": "évt/s",
+        "undecided_one": "{{count}} non écrit : la session s'est arrêtée avant une décision",
+        "undecided_other": "{{count}} non écrits : la session s'est arrêtée avant une décision",
         "kept_one": "{{count}} gardé tel qu'il est dans la cible",
         "kept_other": "{{count}} gardés tels qu'ils sont dans la cible"
       },

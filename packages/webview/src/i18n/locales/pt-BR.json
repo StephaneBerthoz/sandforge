@@ -2689,6 +2689,8 @@
         "average": "média: {{value}}ms",
         "since": "desde {{time}}",
         "evtPerSec": "evt/s",
+        "undecided_one": "{{count}} não gravado: a sessão parou antes de uma decisão",
+        "undecided_other": "{{count}} não gravados: a sessão parou antes de uma decisão",
         "kept_one": "{{count}} mantido como está no destino",
         "kept_other": "{{count}} mantidos como estão no destino"
       },

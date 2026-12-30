@@ -635,11 +635,11 @@ Before execution, the Review step shows:
 - **What a session counts** -- **Records Written** and **Records Failed** count
   records, once for each change that names them, and a decision counts as it is
   taken; under them, how many were kept as the target has them and how many wait
-  for a decision. The session's entry in the audit trail says per object how
-  many records it created, updated and deleted, and beside them those kept and
-  those nobody decided. It ends partial when some records were refused and
-  others written. Its removal covers what was written alone: a record kept, held
-  or refused is not in it.
+  for a decision, said not written once the session has stopped. The session's
+  entry in the audit trail says per object how many records it created, updated
+  and deleted, and beside them those kept and those nobody decided. It ends
+  partial when some records were refused and others written. Its removal covers
+  what was written alone: a record kept, held or refused is not in it.
 
 ### Simulation
 

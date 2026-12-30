@@ -2689,6 +2689,8 @@
         "average": "avg: {{value}}ms",
         "since": "since {{time}}",
         "evtPerSec": "evt/s",
+        "undecided_one": "{{count}} not written: the session stopped before a decision",
+        "undecided_other": "{{count}} not written: the session stopped before a decision",
         "kept_one": "{{count}} kept as the target has it",
         "kept_other": "{{count}} kept as the target has them"
       },

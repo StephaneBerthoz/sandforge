@@ -2689,6 +2689,8 @@
         "average": "Ø {{value}}ms",
         "since": "seit {{time}}",
         "evtPerSec": "Ereign./s",
+        "undecided_one": "{{count}} nicht geschrieben: Die Sitzung endete vor einer Entscheidung",
+        "undecided_other": "{{count}} nicht geschrieben: Die Sitzung endete vor einer Entscheidung",
         "kept_one": "{{count}} wie im Ziel belassen",
         "kept_other": "{{count}} wie im Ziel belassen"
       },

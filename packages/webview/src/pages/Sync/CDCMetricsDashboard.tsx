@@ -7,6 +7,7 @@ import {
   getUptimeSeconds,
 } from '../../stores/useCDCMetricsStore';
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
+import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { uiLocale } from '../../utils/formatters';
 
 /** SVG viewBox dimensions for sparklines. */
@@ -112,20 +113,27 @@ export const CDCMetricsDashboard: React.FC = () => {
   const startPolling = useCDCMetricsStore((s) => s.startPolling);
   const stopPolling = useCDCMetricsStore((s) => s.stopPolling);
   const status = useCDCLiveStore((s) => s.status);
+  const sessionId = useCDCLiveStore((s) => s.sessionId);
+  // One that gave up is over, and the changes it holds can be decided until it is stopped.
+  const isOpen =
+    status === 'syncing' || status === 'paused' || (status === 'error' && sessionId !== null);
 
   const [uptimeDisplay, setUptimeDisplay] = useState('0s');
 
-  // Start/stop polling based on connection status
+  // Start/stop polling with the session
   useEffect(() => {
-    if (status === 'syncing' || status === 'paused') {
+    if (isOpen) {
       startPolling();
     } else {
       stopPolling();
+      // Its stop finishes a batch: read last up to five seconds before it, the
+      // counts missed what it wrote then, and said one of the session before.
+      if (useCDCMetricsStore.getState().metrics) sendBridgeMessage('realtime:metrics');
     }
     return () => {
       stopPolling();
     };
-  }, [status, startPolling, stopPolling]);
+  }, [isOpen, startPolling, stopPolling]);
 
   // Update uptime display every second
   useEffect(() => {
@@ -218,7 +226,9 @@ export const CDCMetricsDashboard: React.FC = () => {
         )}
         {metrics.recordsHeld > 0 && (
           <div className="text-xs text-text-secondary" data-testid="cdc-metric-held">
-            {t('sync.realtime.parts.held', { count: metrics.recordsHeld })}
+            {t(isOpen ? 'sync.realtime.parts.held' : 'sync.realtime.metricsPanel.undecided', {
+              count: metrics.recordsHeld,
+            })}
           </div>
         )}
       </div>

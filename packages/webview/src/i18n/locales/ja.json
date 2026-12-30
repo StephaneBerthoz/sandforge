@@ -2441,6 +2441,7 @@
         "average": "平均： {{value}}ms",
         "since": "{{time}}から",
         "evtPerSec": "evt/s",
+        "undecided_other": "{{count}}件は書き込みなし: 判断の前にセッションが停止",
         "kept_other": "{{count}}件はターゲットのまま保持"
       },
       "eventCount_other": "{{count}}件のイベント",
