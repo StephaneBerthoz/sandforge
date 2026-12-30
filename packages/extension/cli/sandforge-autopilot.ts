@@ -58,6 +58,7 @@ import {
   takeBackLine,
   type SecondCopyArgs,
 } from './secondCopyAsk.js';
+import { lostCallLines } from './autopilotLostCalls.js';
 import { countInTargetOver } from '../src/core/common/earlierCopies.js';
 import { autopilotRunDroppedWords } from '../src/modules/autopilot/autopilotRunsDropped.js';
 import {
@@ -2014,6 +2015,9 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   // What became of its emails and phones: neutralized, or kept but for those
   // the framework replaced, which the result alone does not say.
   const contactPoints = contactPointsOfRun(result, rules);
+  // The calls no answer came for, on stderr with --json too, as a stop is.
+  const lostCalls = lostCallLines(result.objectOutcomes, kept.file, args.target);
+  for (const line of lostCalls) process.stderr.write(`${saidLine(line)}\n`);
   /** Say, last, what a stop kept from the run, or that it kept nothing. */
   const sayTheStop = (): void => {
     if (stoppedBy === undefined) return;
@@ -2036,7 +2040,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       ...(result.stopped === true ? { cancelled: true } : {}),
     };
     process.stdout.write(
-      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(created.size > 0 ? { runFile: kept.file } : {}), ...(earlierCopies ? { earlierCopies } : {}), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), ...(requiredInTarget ? { requiredInTarget } : {}), ...(rulesOnWritten ? { duplicateRules: rulesOnWritten } : {}), ...(changeEvents ? { changeEvents } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
+      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(created.size > 0 || lostCalls.length > 0 ? { runFile: kept.file } : {}), ...(earlierCopies ? { earlierCopies } : {}), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), ...(requiredInTarget ? { requiredInTarget } : {}), ...(rulesOnWritten ? { duplicateRules: rulesOnWritten } : {}), ...(changeEvents ? { changeEvents } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
     );
     sayTheStop();
     sayWhatIsMissing();

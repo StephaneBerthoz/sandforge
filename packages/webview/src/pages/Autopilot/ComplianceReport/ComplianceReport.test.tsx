@@ -158,7 +158,8 @@ describe('ComplianceReport', () => {
 
     expect(screen.getByTestId('report-may-hold').textContent).toBe(
       'Calls that sent records of Contact, Lead broke once sent: the org may hold records the run ' +
-        'did not count. Look there for those created during the run.',
+        'did not count. The In this org tab of Reports gives, for this run, the command that finds ' +
+        'them and deletes them.',
     );
   });
 

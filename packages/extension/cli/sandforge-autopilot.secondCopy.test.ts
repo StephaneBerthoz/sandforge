@@ -14,7 +14,7 @@ vi.mock('./sandforge-clone.js', async (importOriginal) => ({
 }));
 
 import { loadOrg, makeConn } from './sfSession.js';
-import { typedWord } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import { main } from './sandforge-autopilot';
 import { readRunFile, syncRemovalPlan } from '../src/modules/sync/SyncRunCreations.js';
 import { countingConnection, describeOf, largeOrg } from '../src/test/largeOrg';
@@ -230,6 +230,28 @@ describe('sandforge-autopilot: a second run between the same orgs', () => {
     await main(argv('--json', '--dry-run'));
     expect(err.join('')).toContain(said(folder));
     expect(err.join('')).toContain(unknown);
+  });
+
+  it('names its file, and the line that finds the records of a call whose answer was lost, its first', async () => {
+    // Nothing answered, the summary named no file: the records the call may
+    // have left were to look for by hand.
+    const { create } = orgs();
+    create.mockRejectedValue(
+      Object.assign(new Error('read ECONNRESET'), { name: 'FetchError', code: 'ECONNRESET' }),
+    );
+
+    await main(argv('--json')).catch(() => undefined);
+
+    const [file] = runFiles();
+    expect(JSON.parse(out.join(''))).toMatchObject({
+      runFile: file,
+      result: { objectOutcomes: { Lead: { mayHaveWritten: true } } },
+    });
+    expect(err.join('')).toContain(
+      'a call that created records of Lead broke once it was out, its answer never back: TGT may ' +
+        'hold records of it that no count of the run holds. From ten minutes after the call, ' +
+        `${commandOf('sync')} --remove ${typedWord(file ?? '')} --target TGT --sweep-list`,
+    );
   });
 
   it('keeps what it created in a file a removal reads whole', async () => {

@@ -138,7 +138,8 @@ describe('ComplianceStatus', () => {
     expect(figure('anonymized')).toBe('2');
     expect(screen.getByTestId('compliance-may-hold').textContent).toBe(
       'A call that sent records of Contact broke once sent: the org may hold records the run did ' +
-        'not count. Look there for those created during the run.',
+        'not count. The In this org tab of Reports gives, for this run, the command that finds them ' +
+        'and deletes them.',
     );
     expect(screen.getByTestId('compliance-status').textContent).not.toContain('copied nothing');
   });
