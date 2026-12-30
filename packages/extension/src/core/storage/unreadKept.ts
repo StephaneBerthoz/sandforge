@@ -133,15 +133,14 @@ export function readKeptText<T>(
 }
 
 /**
- * Say a whole line of a file that is none its reader knows, by the first thing
- * it names. One cut short as it was written is no line, and is not said.
+ * Say, once, that a file holds a whole line its reader knows none like. One
+ * cut short as it was written is no line, and is not said.
  *
  * @param file - What the line is of: `the file of the run sync-1`.
  */
 export function sayUnknownLine(file: string, line: unknown): void {
   if (line === undefined) return;
-  const [key] = typeof line === 'object' && line !== null ? Object.keys(line) : [];
-  sayUnread(`A line of ${file}`, `this version reads no line of ${key ?? 'that kind'} so written`);
+  sayUnread(`A line of ${file}`, 'this version reads no line of this kind');
 }
 
 /** A list of a store, told apart: what reads, and what does not, as it is kept. */

@@ -462,7 +462,7 @@ describe('what an earlier version kept in a file of its own', () => {
     await nodeSyncRunCreations(dir).get(SYNC_RUN);
     expect(lines()).toEqual([
       `A line of the file of the run ${SYNC_RUN} is kept, and does not read: ` +
-        'this version reads no line of copied so written. It is left out.',
+        'this version reads no line of this kind. It is left out.',
     ]);
   });
 

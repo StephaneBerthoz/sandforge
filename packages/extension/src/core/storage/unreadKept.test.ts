@@ -70,11 +70,12 @@ describe('what is said of a kept file', () => {
   it('is a whole line its reader does not know, never one cut short', () => {
     sayUnknownLine('the file of the run r-1', undefined);
     expect(lines()).toEqual([]);
-    sayUnknownLine('the file of the run r-1', { settled: { object: 'Account' } });
+    // Its keys say nothing to who reads them: `at`, of a line that dates itself first.
+    sayUnknownLine('the file of the run r-1', { at: '2026-12-30T08:00:00.000Z', moved: 12 });
     sayUnknownLine('the file of the run r-1', 7);
     expect(lines()).toEqual([
-      expect.stringMatching(/^A line of the file of the run r-1 is kept.* no line of settled so/),
-      expect.stringContaining('no line of that kind so written'),
+      'A line of the file of the run r-1 is kept, and does not read: ' +
+        'this version reads no line of this kind. It is left out.',
     ]);
   });
 });
