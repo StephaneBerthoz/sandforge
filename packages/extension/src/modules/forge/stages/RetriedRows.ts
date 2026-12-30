@@ -96,12 +96,13 @@ export async function lookupsStillEmpty(
     [...new Set(lookups.map(({ fieldName }) => fieldName))],
   );
   const notSaid = lookups.filter(({ newId }) => unread.has(keyOf(newId)));
-  const owed = lookups.filter(({ newId, fieldName, sourceRefId }) => {
-    const key = keyOf(newId);
-    if (unread.has(key)) return false;
+  const owed = lookups.flatMap((lookup) => {
+    const key = keyOf(lookup.newId);
+    if (unread.has(key)) return [];
     const row = held.get(key);
-    if (!row) return neverWritten(sourceRefId);
-    return row[fieldName] === null || row[fieldName] === undefined || row[fieldName] === '';
+    if (!row) return neverWritten(lookup.sourceRefId) ? [lookup] : [];
+    // Said empty here: any value it holds once the pass comes to it was given since.
+    return (row[lookup.fieldName] ?? '') === '' ? [{ ...lookup, found: null }] : [];
   });
   if (notSaid.length === 0) return { owed };
   return {

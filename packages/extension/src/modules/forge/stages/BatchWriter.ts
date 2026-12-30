@@ -311,8 +311,9 @@ export interface PendingFkUpdate {
   /**
    * What the lookup held as the run was through with a record the target held
    * before, null for nothing: its value of old, which the second pass writes
-   * over, where another one was given since. Absent of a record the run made,
-   * whose dates tell it, and of one the target did not say it of.
+   * over, where another one was given since. Null too of one a retry just
+   * read empty in the target. Absent of a record the run made, whose dates
+   * tell it, and of one the target did not say it of.
    */
   found?: string | null;
   /** Set once the target said it holds the record under the id the source gives it, which it then goes with. */

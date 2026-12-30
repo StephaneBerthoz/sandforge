@@ -101,7 +101,7 @@ describe('the lookups a retry fills in', () => {
       written,
     );
 
-    expect(owed.map(({ newId }) => newId)).toEqual([target(1)]);
+    expect(owed).toEqual([{ ...lookup(1), found: null }]);
     expect(unread).toBeUndefined();
   });
 

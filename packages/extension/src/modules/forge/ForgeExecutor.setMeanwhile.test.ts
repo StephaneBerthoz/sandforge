@@ -13,6 +13,7 @@ import {
 import { ForgeExecutor, type ExecuteOptions } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile, type RunFile } from './ForgeRunStore.js';
 import { finishedRunStatus } from './runResult.js';
+import { whatTheLineLeft } from './runRetried.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -250,38 +251,40 @@ describe.each(READS)('ForgeExecutor, a clone %s whose contacts report to one ano
   });
 });
 
+/** Who the contacts report to in the target, before a clone writes over them. */
+const OF_OLD = '003000000000088AAA';
+const byKey = {
+  ...FIELDS,
+  Contact: [...FIELDS.Contact, textField('Ext__c', { externalId: true })],
+};
+
+/** Such a pair of orgs: each contact by its key, which reports to someone else in the target. */
+function overHeldContacts(meanwhile: Meanwhile = {}): Org {
+  const org = datedTargetOrg(
+    [
+      byKey,
+      {
+        Account: [{ Id: ACCOUNT, Name: 'Acme' }],
+        Contact: contacts().map((row, at) => ({ ...row, Ext__c: `C-${String(at + 1)}` })),
+      },
+    ],
+    meanwhile,
+  );
+  for (const n of [1, 2, 3]) {
+    org.rowsOf('Contact').push({
+      Id: `003TGT00000050${String(n)}AAA`,
+      LastName: `Contact ${String(n)}`,
+      Ext__c: `C-${String(n)}`,
+      ReportsToId: OF_OLD,
+    });
+  }
+  return org;
+}
+
 describe.each(READS)(
   'ForgeExecutor, a clone %s over contacts the target held already',
   (_, how) => {
-    const OF_OLD = '003000000000088AAA';
     const upserting: ExecuteOptions = { ...how, upsertMode: 'auto' };
-    const byKey = {
-      ...FIELDS,
-      Contact: [...FIELDS.Contact, textField('Ext__c', { externalId: true })],
-    };
-
-    /** Such a pair of orgs: each contact by its key, which reports to someone else in the target. */
-    function holding(meanwhile: Meanwhile = {}): Org {
-      const org = datedTargetOrg(
-        [
-          byKey,
-          {
-            Account: [{ Id: ACCOUNT, Name: 'Acme' }],
-            Contact: contacts().map((row, at) => ({ ...row, Ext__c: `C-${String(at + 1)}` })),
-          },
-        ],
-        meanwhile,
-      );
-      for (const n of [1, 2, 3]) {
-        org.rowsOf('Contact').push({
-          Id: `003TGT00000050${String(n)}AAA`,
-          LastName: `Contact ${String(n)}`,
-          Ext__c: `C-${String(n)}`,
-          ReportsToId: OF_OLD,
-        });
-      }
-      return org;
-    }
     /** `does`, once the target has said whom its contacts reported to: the clone goes on for minutes. */
     const onceTheyAreIn = (does: () => void): Meanwhile => {
       let said = false;
@@ -297,7 +300,7 @@ describe.each(READS)(
     const ofTheSource = (org: Org): string[] => [2, 3, 1].map((n) => idOf(org, n));
 
     it('gives each its manager over the one of old, though a colleague changed the title of one', async () => {
-      const org: Org = holding(
+      const org: Org = overHeldContacts(
         onceTheyAreIn(() => org.edit('Contact', idOf(org, 2), { Title: 'Head of sales' })),
       );
 
@@ -315,7 +318,7 @@ describe.each(READS)(
       ['a colleague', COLLEAGUE],
       ['the user the clone writes as', RUN_USER],
     ])('leaves the manager %s gave one of them since, and says so', async (_who, by) => {
-      const org: Org = holding(
+      const org: Org = overHeldContacts(
         onceTheyAreIn(() =>
           org.edit('Contact', idOf(org, 2), { ReportsToId: OF_THE_COLLEAGUE }, by),
         ),
@@ -329,7 +332,7 @@ describe.each(READS)(
     });
 
     it('gives it to them once taken up too, what each named of old being in the journal', async () => {
-      const org = holding();
+      const org = overHeldContacts();
       const { queryRecords } = org.deps;
       let reads = 0;
       org.deps.queryRecords = async (at, soql) => {
@@ -355,7 +358,7 @@ describe.each(READS)(
     });
 
     it('leaves them as they are, owed and never said set since, when the target did not say whom they named', async () => {
-      const org = holding();
+      const org = overHeldContacts();
       const { queryRecords } = org.deps;
       let reads = 0;
       org.deps.queryRecords = async (at, soql) => {
@@ -387,6 +390,66 @@ describe.each(READS)(
     });
   },
 );
+
+describe.each<[string, () => ExecuteOptions]>([
+  ['from memory', () => ({})],
+  ['from its journal', () => ({ stream: { store: ForgeRunStore.open(memoryRunFile()) } })],
+])('ForgeExecutor, a retry that fills in %s the managers its run left empty', (_, more) => {
+  const ROOT = READS[0][1];
+  const run = (org: Org, options: ExecuteOptions = {}) =>
+    new ForgeExecutor(org.deps).execute(
+      graphOf(
+        [graphNode('Account', 0), graphNode('Contact', 1)],
+        [graphEdge('Account', 'Contact'), graphEdge('Contact', 'Contact')],
+      ),
+      'src',
+      'tgt',
+      () => undefined,
+      { ...ROOT, ...options },
+    );
+  /** What the handler hands a retry of `last`. */
+  const retryOf = (last: Awaited<ReturnType<typeof run>>): ExecuteOptions => ({
+    writtenBefore: last.remapTable,
+    retried: whatTheLineLeft([
+      {
+        status: finishedRunStatus(last),
+        idRemapTable: last.remapTable,
+        idRemapExisting: last.existingSourceIds,
+        idRemapCreated: last.createdByObject,
+        errors: last.errors,
+      },
+    ]),
+    ...more(),
+  });
+
+  it.each([
+    ['a colleague', COLLEAGUE],
+    ['the user the clone writes as', RUN_USER],
+  ])('leaves the one %s gives once it was read empty, and says so', async (_who, by) => {
+    const meanwhile: Meanwhile = {};
+    const org = orgWith(meanwhile);
+    org.rules.update = () => 'FIELD_FILTER_VALIDATION_EXCEPTION: no manager yet';
+    const first = await run(org);
+    expect(named(org, 2)['ReportsToId']).toBeUndefined();
+    org.rules.update = undefined;
+    let said = false;
+    meanwhile.read = (soql) => {
+      if (said || !soql.includes('ReportsToId')) return;
+      said = true;
+      org.edit('Contact', idOf(org, 2), { ReportsToId: OF_THE_COLLEAGUE }, by);
+    };
+
+    const second = await run(org, retryOf(first));
+
+    expect([1, 2, 3].map((n) => named(org, n)['ReportsToId'])).toEqual([
+      idOf(org, 2),
+      OF_THE_COLLEAGUE,
+      idOf(org, 1),
+    ]);
+    expect(second.errors).toEqual([leftAsSet(org, 2)]);
+    expect(finishedRunStatus(second)).toBe('success');
+  });
+});
 
 describe('ForgeExecutor, a clone whose tasks name one another, of a target that archives them at once', () => {
   it('leaves what a colleague set on an archived task, and gives the other its own', async () => {
