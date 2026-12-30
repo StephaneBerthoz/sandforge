@@ -79,6 +79,20 @@ test('the reference and the help name a copy whose source is gone or changed sin
   );
 });
 
+test('the reference and the help say that the fields the version of the clone did not recognize are compared in either mode', () => {
+  assert.match(VALUES, /const notNamed = fieldsNoNodeNamed\(/, 'the comparison moved');
+  for (const [where, text] of [
+    ['the reference', valuesParagraph()],
+    ['the help of --values', valuesHelp()],
+  ]) {
+    assert.match(
+      text,
+      /in either mode those 1\.96\.0 recognizes and that version did not/,
+      `${where} no longer says what is compared in the mode standard`,
+    );
+  }
+});
+
 test('anchor: the command reads the renames and what the run anonymized as it wrote, and counts apart what an older summary leaves unsaid', () => {
   assert.match(VALUES, /fieldMappings: z/, 'the summary schema no longer reads fieldMappings');
   assert.match(

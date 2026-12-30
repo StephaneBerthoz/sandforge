@@ -1278,8 +1278,9 @@ Verify what a run created:
                          version before 1.96.0, which did not say who had left
                          them, the personal fields it copied are read too when
                          it was to anonymize everything (personalFieldsCopied),
-                         and named apart: one that still holds the source's
-                         value is left, exit 1. Of a clone that
+                         and in either mode those 1.96.0 recognizes and that
+                         version did not, all named apart: one that still holds
+                         the source's value is left, exit 1. Of a clone that
                          anonymized everything, it lists too, to read again,
                          the texts that hold a name given on a web form or by
                          an email's sender, that no address given with it says

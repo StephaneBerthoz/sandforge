@@ -96,7 +96,10 @@ const COPIED: Record<string, Row> = {
   [SECOND]: { ...SOURCE[SECOND], FirstName: 'Avery', LastName: 'Lane' },
 };
 
-/** An org of these rows, its objects described as a real org describes them. */
+/** The person accounts' field of a contact's own, which 1.95.1 did not recognize. */
+const PERSON_FIELD = { name: 'SSN__pc', type: 'string', createable: true, updateable: true };
+
+/** An org of these rows, its objects described as a real org describes them, person accounts on. */
 function orgOf(alias: string, rows: Record<string, Row>): Connection {
   const query = async (
     soql: string,
@@ -119,13 +122,16 @@ function orgOf(alias: string, rows: Record<string, Row>): Connection {
     queryAll: query,
     describe: async (name: string) => ({
       name,
-      fields: Object.entries(realDescribe(name)?.fields ?? {}).map(([field, [type, ...flags]]) => ({
-        name: field,
-        type,
-        createable: flags.includes('create'),
-        updateable: flags.includes('update'),
-        nillable: true,
-      })),
+      fields: [
+        ...Object.entries(realDescribe(name)?.fields ?? {}).map(([field, [type, ...flags]]) => ({
+          name: field,
+          type,
+          createable: flags.includes('create'),
+          updateable: flags.includes('update'),
+          nillable: true,
+        })),
+        ...(name === 'Account' ? [{ ...PERSON_FIELD, nillable: true }] : []),
+      ],
     }),
   } as unknown as Connection;
 }
@@ -172,6 +178,7 @@ afterEach(() => {
 async function verified(
   copies: Record<string, Row>,
   change: (summary: Summary & Record<string, unknown>) => void = () => undefined,
+  source: Record<string, Row> = SOURCE,
 ): Promise<{ code: number | undefined; masking: MaskingVerification }> {
   const summary = structuredClone(PRINTED) as Summary & Record<string, unknown>;
   change(summary);
@@ -181,7 +188,7 @@ async function verified(
     Object.entries(copies).map(([id, row]) => [PRINTED.result.remapTable[id] ?? id, row]),
   );
   vi.mocked(makeConn).mockImplementation(({ alias }) =>
-    alias === 'SRC' ? orgOf(alias, SOURCE) : orgOf(alias, target),
+    alias === 'SRC' ? orgOf(alias, source) : orgOf(alias, target),
   );
   let code: number | undefined;
   try {
@@ -243,12 +250,29 @@ describe('clone --verify --values of a clone 1.95.1 asked to anonymize everythin
     expect(code).toBeUndefined();
   });
 
-  it('compares in the mode standard what the run anonymized alone: the rest it copies by itself', async () => {
-    const { code, masking } = await verified(COPIED, (summary) => {
+  describe('in the mode standard', () => {
+    const standard = (summary: Summary & Record<string, unknown>): void => {
       summary.anonymizationMode = 'standard';
+    };
+
+    it('compares none of the fields its summary says that mode copies', async () => {
+      const { code, masking } = await verified(COPIED, standard);
+
+      expect(masking.verdict).toBe('clean');
+      expect(code).toBeUndefined();
     });
 
-    expect(masking.verdict).toBe('clean');
-    expect(code).toBeUndefined();
+    it('finds left a personal field this version recognizes and that one did not, exit 1', async () => {
+      const held = { SSN__pc: '078-05-1120' };
+      const { code, masking } = await verified(
+        { ...COPIED, [ACCOUNT]: { ...COPIED[ACCOUNT], ...held } },
+        standard,
+        { ...SOURCE, [ACCOUNT]: { ...SOURCE[ACCOUNT], ...held } },
+      );
+
+      expect(masking.verdict).toBe('left');
+      expect(code).toBe(1);
+      expect(of(masking, 'Account')?.fieldsNotAnonymized).toEqual(['SSN__pc']);
+    });
   });
 });
