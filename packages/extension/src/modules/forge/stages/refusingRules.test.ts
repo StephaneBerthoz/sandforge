@@ -135,6 +135,17 @@ describe('RefusingRules', () => {
     expect(rules.of('emailmessage', refusal.message)?.reads).toEqual(['ToAddress']);
   });
 
+  it('knows a rule whose author wrote an entity in its message, which a refusal carries as an entity of its own', async () => {
+    const org = new ValidationRulesOrg([{ ...RULE, message: 'Write &quot;R&amp;D&quot; in full' }]);
+    const refusal = at('Write &quot;R&amp;D&quot; in full');
+    const rules = await rulesFor(org, row([refusal]));
+
+    expect(refusal.message).toContain('&amp;quot;R&amp;amp;D');
+    expect(rules.of('emailmessage', refusal.message)?.reads).toEqual(['ToAddress']);
+    // Not the rule of another message, which reads the same once shown on a page.
+    expect(rules.of('emailmessage', at('Write "R&D" in full').message)).toBeUndefined();
+  });
+
   it('gives the fields of both when two rules carry the same words, and none when one could not be read', async () => {
     const other: OrgRule = { ...RULE, name: 'No_Cc', formula: 'CONTAINS(CcAddress, "x")' };
     const both = await rulesFor(new ValidationRulesOrg([RULE, other]), row([at(NO_INVALID)]));

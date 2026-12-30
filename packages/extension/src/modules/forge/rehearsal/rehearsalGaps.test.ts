@@ -222,6 +222,7 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     ['angle brackets', 'Not an <address> of ours'],
     ['an apostrophe', "This address isn't ours"],
     ['two lines', 'No "fake" domain:\r\nsee the page of addresses'],
+    ['an entity its author wrote', 'Write "R&amp;D", not "R&D"'],
   ])('know the rule a refusal is of by a message that holds %s', (_, message) => {
     const refusal = ValidationRulesOrg.refusal(message);
     const [gap] = rehearsalGaps(

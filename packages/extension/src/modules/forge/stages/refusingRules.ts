@@ -111,17 +111,23 @@ const ENTITIES: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * A rule's message as it is compared, the one its author wrote and the one a
- * refusal carries alike: its words, whatever the lines and entities it came
- * with. An org writes `"`, `&`, `<` and `>` of it as entities when it refuses
- * a row, by REST and by the Bulk API alike, and as they are when its rules are
- * read.
+ * A rule's message as its author wrote it, as it is compared: its words,
+ * whatever the lines it came with.
  */
 export function wordsOfARule(message: string): string {
-  return message
-    .replace(/&(?:quot|#39|lt|gt|amp);/g, (entity) => ENTITIES.get(entity) ?? entity)
-    .replace(/\s+/g, ' ')
-    .trim();
+  return message.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * A refusal's message as it is compared with a rule's. An org writes `"`, `&`,
+ * `<` and `>` of the rule's as entities when it refuses a row, by REST and by
+ * the Bulk API alike, and as they are when its rules are read: read back in
+ * the refusal alone, an entity the author wrote stays one.
+ */
+export function ruleWordsOfARefusal(message: string): string {
+  return wordsOfARule(
+    message.replace(/&(?:quot|#39|lt|gt|amp);/g, (entity) => ENTITIES.get(entity) ?? entity),
+  );
 }
 
 /** A rule of an object as listed, and its formula's fields once a refusal had them read. */
@@ -182,7 +188,7 @@ export class RefusingRules {
         if (statusCode !== VALIDATION_RULE_REFUSAL) continue;
         const key = row.objectApiName.toLowerCase();
         const known = wanted.get(key) ?? { objectApiName: row.objectApiName, words: new Set() };
-        known.words.add(wordsOfARule(message));
+        known.words.add(ruleWordsOfARefusal(message));
         wanted.set(key, known);
       }
     }
@@ -252,7 +258,7 @@ export class RefusingRules {
 
   /** Read the rules of an object one of `messages` is of: what {@link of} then tells. */
   async read(objectApiName: string, messages: Iterable<string>): Promise<void> {
-    await this.met(objectApiName, new Set([...messages].map(wordsOfARule)));
+    await this.met(objectApiName, new Set([...messages].map(ruleWordsOfARefusal)));
   }
 
   /**
@@ -262,7 +268,7 @@ export class RefusingRules {
    */
   readsFor(objectApiName: string, messages: Iterable<string>): number {
     const key = objectApiName.toLowerCase();
-    const words = new Set([...messages].map(wordsOfARule));
+    const words = new Set([...messages].map(ruleWordsOfARefusal));
     if (!this.reads.tooling || (words.size === 0 && !this.listed.has(key))) return 0;
     const listed = this.rules.get(key);
     const formulas = listed
@@ -281,7 +287,7 @@ export class RefusingRules {
 
   /** The rules read of an object whose message is `message`; nothing when none is. */
   of(objectApiName: string, message: string): RuleMet | undefined {
-    const words = wordsOfARule(message);
+    const words = ruleWordsOfARefusal(message);
     const met = (this.rules.get(objectApiName.toLowerCase()) ?? []).filter(
       (rule) => rule.words === words,
     );
