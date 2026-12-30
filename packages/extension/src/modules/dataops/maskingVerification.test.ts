@@ -500,6 +500,48 @@ describe('verifyMasking', () => {
     expect(left.verdict).toBe('left');
   });
 
+  it('lists a name within a link to read again, and counts the record’s own where no rule redacts the text', async () => {
+    const kept: BackupRecord[] = [
+      { ...KEPT[0]!, FirstName: 'Mark', LastName: 'Stone', Description: 'x' },
+      { ...KEPT[1]!, FirstName: 'Will', LastName: 'Müller', Description: 'x' },
+    ];
+    const redacted = [
+      ...RULES,
+      {
+        objectApiName: 'Contact',
+        fieldApiName: 'Description',
+        method: 'redact' as const,
+        config: {},
+      },
+    ];
+    const verified = async (Description: string, rules = redacted) => {
+      const rows = maskedRows();
+      rows[ID_2]!.Description = Description;
+      const org = orgOf(rows, { 'run-1-snapshot': kept });
+      const { objects, verdict } = await verifyMasking(org, snapshotOf(kept, rules), OPTIONS);
+      return { elsewhere: objects[0]!.elsewhere, toReadAgain: objects[0]!.toReadAgain, verdict };
+    };
+    const again = [{ fieldApiName: 'Description', as: 'words', records: 1, ids: [ID_2] }];
+    for (const text of [
+      'Profil : https://social.example/in/will-müller-4a1',
+      'Site : www.müller-klempner.example',
+    ]) {
+      expect(await verified(text), text).toEqual({
+        elsewhere: [],
+        toReadAgain: again,
+        verdict: 'clean',
+      });
+    }
+    // Beside the link, or in a text no rule redacts, it is left.
+    const left = [{ fieldApiName: 'Description', as: 'name', records: 1, ids: [ID_2] }];
+    const beside = 'Will Müller, https://social.example/in/will-müller-4a1';
+    expect((await verified(beside)).elsewhere).toEqual(left);
+    expect((await verified('https://social.example/in/will-müller', RULES)).elsewhere).toEqual(
+      left,
+    );
+    expect((await verified('https://social.example/in/someone-else')).toReadAgain).toBeUndefined();
+  });
+
   it('counts no name the second masking of a sandbox wrote, and still counts one it left', async () => {
     const CASE_1 = '500000000000001AAA';
     const CASE_2 = '500000000000002AAA';

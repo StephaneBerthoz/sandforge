@@ -49,6 +49,38 @@ describe('PeopleOfTheRun', () => {
     expect(run.doubtsIn('Delivered on Monday').size).toBe(0);
   });
 
+  it('finds no name in a link, which the run leaves as it is, and gives apart those a link holds', () => {
+    const run = new PeopleOfTheRun(true);
+    run.addPerson(CONTACT, 'Jörg', 'Lindqvist');
+    for (const [link, held] of [
+      ['www.lindqvist-plomberie.example', [lastKeyOf('Lindqvist')]],
+      ['https://social.example/in/j%C3%B6rg-lindqvist-4a1', [key('Jörg Lindqvist')]],
+      ['https://social.example/in/lindqvist.jorg?of=8', [key('Jörg Lindqvist')]],
+      ['https://social.example/%E0%A4%A', []],
+      ['https://shop.example/parcel/42', []],
+    ] as const) {
+      const rich = `<p>Voir <a href="${link.startsWith('www') ? `https://${link}` : link}">ici</a></p>`;
+      for (const text of [`Voir ${link}`, rich]) {
+        expect([...run.foundIn(text, CASE)], text).toEqual([]);
+        expect([...run.doubtsIn(text, CASE)], text).toEqual(held);
+      }
+    }
+    // Beside one, and in an address, which the run writes over.
+    const beside = 'M. Lindqvist, www.lindqvist-plomberie.example';
+    expect([...run.foundIn(beside, CASE)]).toEqual([lastKeyOf('Lindqvist')]);
+    expect(run.foundIn('jorg.lindqvist@mail.example', CASE).size).toBe(1);
+    // Two links side by side name no one between them.
+    const two = 'https://a.example/jorg https://lindqvist.example/';
+    expect([...run.doubtsIn(two, { Id: CASE.Id })]).toEqual([]);
+  });
+
+  it('reads a link as any other words in a run of the mode standard', () => {
+    const run = people(false);
+    const link = 'https://social.example/?of=will müller';
+    expect([...run.foundIn(link)]).toEqual([key('Will Müller')]);
+    expect(run.doubtsIn(link).size).toBe(0);
+  });
+
   it('looks in a run of the mode standard for a full name as it is written alone, and doubts nothing', () => {
     const run = people(false);
 

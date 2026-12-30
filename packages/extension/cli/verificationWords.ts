@@ -146,8 +146,9 @@ export function verificationLines(verification: MaskingVerification): string[] {
   if (toRead.has('words')) {
     lines.push(
       '  to read again: these words may be the name of someone anonymized, or say something ' +
-        'else, "please mark stone as delivered" where a contact is named Mark Stone. The verdict ' +
-        'does not count them. Open these records, and change by hand what is a name',
+        'else, "please mark stone as delivered" where a contact is named Mark Stone; or the name ' +
+        'is in a link, which is left as it was. The verdict does not count them. Open these ' +
+        'records, and change by hand what is a name',
     );
   }
   if (toRead.has('sender')) {

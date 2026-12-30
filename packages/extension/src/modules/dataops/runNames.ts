@@ -1032,12 +1032,16 @@ export class RunNames {
    * sentence as a word does, "Long call" on Mr Long's. For a verification,
    * which says them apart from the names it finds.
    *
-   * @param text - The text, its addresses and its links out of it.
    * @param record - The record it is of, as {@link around} takes it.
+   * @param apart - As {@link foundIn} takes it.
    */
-  doubtsIn(text: string, record: Readonly<Record<string, unknown>> = {}): NameFound[] {
+  doubtsIn(
+    text: string,
+    record: Readonly<Record<string, unknown>> = {},
+    apart: ReadonlyArray<readonly [number, number]> = [],
+  ): NameFound[] {
     if (this.kept === 0) return [];
-    const read = new WordsOfText(text);
+    const read = new WordsOfText(text, '', apart);
     const around = this.lookedAround(pointedAtBy(record));
     const { about, wrote, called, looked: lasts } = around;
     const wide: NameFound[] = [];
@@ -1061,8 +1065,11 @@ export class RunNames {
       at = end - 1;
     }
     if (wide.length === 0) return wide;
-    const sure = this.read(text, [], around);
-    return wide.filter(({ start, end }) => !sure.some((it) => it.start < end && start < it.end));
+    const sure: ReadonlyArray<readonly [number, number]> = [
+      ...this.read(text, apart, around).map(({ start, end }) => [start, end] as const),
+      ...apart,
+    ];
+    return wide.filter(({ start, end }) => !sure.some(([from, to]) => from < end && start < to));
   }
 
   /**

@@ -292,7 +292,8 @@ const TO_READ_AS_WORDS: Readonly<Record<MaskingToReadAs, string>> = {
     'sender, in a text about another message. It may be a person or a tool.',
   words:
     'To read again, not counted in the verdict: words that may be the name of someone ' +
-    'anonymized, or say something else, "please mark stone as delivered".',
+    'anonymized, or say something else, "please mark stone as delivered", or that name in a ' +
+    'link, which is left as it was.',
 };
 
 /**

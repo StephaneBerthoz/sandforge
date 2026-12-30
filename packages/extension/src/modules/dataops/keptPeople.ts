@@ -42,7 +42,7 @@ import { fullNameOf, nameKeyOf } from './runFullNames.js';
 import { idKey, mayBeAnId, RUN_NAMES_MOST } from './runNames.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
 import { LastNamesGiven } from './lastNamesGiven.js';
-import { EMAIL_IN_TEXT } from './textRedaction.js';
+import { linksAndAddressesOf } from './textRedaction.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
@@ -52,13 +52,6 @@ export type KeptValues = (
   objectApiName: string,
   size: number,
 ) => Promise<AsyncIterable<readonly Row[]> | null>;
-
-/** A link, whose words are its own. */
-const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
-
-/** A text without its addresses and its links: a kept address is looked for as one. */
-const withoutAddresses = (text: string): string =>
-  text.replace(EMAIL_IN_TEXT, ' | ').replace(LINK, ' | ');
 
 /** The records read from the kept values at a time. */
 const KEPT_BATCH = 200;
@@ -122,7 +115,8 @@ export class KeptPeople {
 
   /** @param most - The most people looked for so; those past it, by their first and last name in that order. */
   constructor(most: number = RUN_NAMES_MOST) {
-    this.people = new PeopleOfTheRun(true, most);
+    // An address kept is looked for as one, and a link is another's words.
+    this.people = new PeopleOfTheRun(true, most, linksAndAddressesOf);
   }
 
   /** Whether it holds no one. */
@@ -211,17 +205,17 @@ export class KeptPeople {
    * @param record - The record as read back, its Id and its lookups among it.
    */
   foundIn(text: string, record: Row, read: TextRead = {}): NamesFound | undefined {
-    return this.namesIn(this.people.foundIn(withoutAddresses(text), record), record, read);
+    return this.namesIn(this.people.foundIn(text, record), record, read);
   }
 
   /**
    * The names of theirs a text of a record may hold, where its words say
-   * something else as well: "please mark stone". Read as {@link foundIn}
-   * reads those it holds, and left as those are: for someone to look at, and
-   * no value left.
+   * something else as well, "please mark stone", or where a link holds them.
+   * Read as {@link foundIn} reads those it holds, and left as those are: for
+   * someone to look at, and no value left.
    */
   doubtsIn(text: string, record: Row, read: TextRead = {}): NamesFound | undefined {
-    return this.namesIn(this.people.doubtsIn(withoutAddresses(text), record), record, read);
+    return this.namesIn(this.people.doubtsIn(text, record), record, read);
   }
 
   /** What tells whether the names found in a text were left there, those set aside that it holds now. */
@@ -235,7 +229,7 @@ export class KeptPeople {
     }
     if (found.size === 0) return undefined;
     const wrote = typeof read.before === 'string';
-    const before = wrote ? withoutAddresses(read.before as string) : '';
+    const before = wrote ? (read.before as string) : '';
     const held = wrote
       ? new Set([...this.people.foundIn(before, record), ...this.people.doubtsIn(before, record)])
       : new Set<string>();

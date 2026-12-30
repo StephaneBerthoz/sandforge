@@ -491,7 +491,8 @@ describe('the attestation of a clone', () => {
     const markdown = attestationMarkdown(said);
     const words = markdown.indexOf(
       'To read again, not counted in the verdict: words that may be the name of someone ' +
-        'anonymized, or say something else, "please mark stone as delivered".',
+        'anonymized, or say something else, "please mark stone as delivered", or that name in a ' +
+        'link, which is left as it was.',
     );
     expect(words).toBeGreaterThan(markdown.indexOf('| Subject | 2 |'));
     expect(markdown.indexOf('| Description | 3 |')).toBeGreaterThan(words);

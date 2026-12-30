@@ -1984,7 +1984,10 @@ those values. It writes nothing.
   anonymized and that the masking leaves, because a sentence says them as well:
   "please mark stone as delivered" where a contact is named Mark Stone, "la luz
   roja" for Luz Roja, and, on the person's own record, "Livraison à Nancy" for
-  Nancy, "the june file" for June or "Long wait" for Tom Long. So is a last
+  Nancy, "the june file" for June or "Long wait" for Tom Long. So is a name in
+  a link, which a redaction leaves as it was: "www.roy-plumbing.example" on Rémi
+  Roy's case, or the address of his profile; his full name in a link of his own
+  record is a value left where no rule redacts the field. So is a last
   name alone that the masking wrote for someone else as well, in an org masked
   before. A text masked before 1.96.0 may hold more of
   them, "the hope file" on Hope's own task. Words the sentence plainly says,

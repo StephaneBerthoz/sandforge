@@ -75,7 +75,7 @@ import { shortOfSet, type SetShort } from './slices/setReach.js';
 import { SNAPSHOT_DAMAGED, whatComesBack } from './snapshotRows.js';
 import { countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
-import { withPlainSeparators, wordsOf } from './textRedaction.js';
+import { linksOf, withPlainSeparators, wordsOf } from './textRedaction.js';
 import type { WordsAsWritten } from './wordsAsWritten.js';
 
 /**
@@ -327,6 +327,12 @@ export interface VerifyOptions {
    * fiction, counted apart (`alreadyFictional`): what a clone copies as it is.
    */
   alreadyFictional?: (rule: MaskingRuleKept, kept: unknown) => boolean;
+  /**
+   * Whether the links of a field's text were left as they were by its rule (a
+   * redaction, the default): the full name of the record within one is for
+   * someone to read again, and no value the masking missed.
+   */
+  leavesLinks?: (rule: MaskingRuleKept) => boolean;
 }
 
 /**
@@ -454,8 +460,12 @@ function needlesOf(
   return needles;
 }
 
-/** What of a record's kept values a text holds, if any. */
-function foundIn(text: string, needles: Needles): MaskingFoundAs[] {
+/** What of a record's kept values a text holds, if any, and whether its links alone hold its name. */
+function foundIn(
+  text: string,
+  needles: Needles,
+  leavesLinks: boolean,
+): { found: MaskingFoundAs[]; inALink: boolean } {
   const found: MaskingFoundAs[] = [];
   if (needles.emails.size > 0) {
     for (const match of text.matchAll(EMAILS_IN_TEXT)) {
@@ -477,8 +487,17 @@ function foundIn(text: string, needles: Needles): MaskingFoundAs[] {
       }
     }
   }
-  if (needles.name && !needles.name.in(withPlainSeparators(text)).next().done) found.push('name');
-  return found;
+  if (!needles.name) return { found, inALink: false };
+  const links = leavesLinks ? linksOf(text) : [];
+  let inALink = false;
+  for (const { index } of needles.name.in(withPlainSeparators(text))) {
+    inALink = links.some(([start, end]) => start <= index && index < end);
+    if (!inALink) {
+      found.push('name');
+      break;
+    }
+  }
+  return { found, inALink };
 }
 
 /** One object as it is counted while it is read. */
@@ -495,6 +514,8 @@ interface TextHolding {
   fieldApiName: string;
   id: string;
   found: MaskingFoundAs[];
+  /** Whether one of its links holds the name of the record itself, and nothing else of it does. */
+  inALink: boolean;
   names?: NamesFound;
   /** The words that may be one of their names, in a text that holds none for sure. */
   doubts?: NamesFound;
@@ -517,6 +538,7 @@ export async function verifyMasking(
   const maxRequests = options.maxRequests ?? VERIFY_MAX_REQUESTS;
   const idsShown = options.idsShown ?? VERIFY_IDS_SHOWN;
   const writesItSo = options.asItsRuleWrites ?? asItsRuleWrites;
+  const leavesLinks = options.leavesLinks ?? (({ method }) => method === 'redact');
   let calls = 0;
   let stoppedAtBound = false;
   const requests = (): number => options.sent?.() ?? calls;
@@ -571,7 +593,7 @@ export async function verifyMasking(
     ...objectNames.filter((name) => !people?.holds(name)),
   ];
   const sayElsewhere = (text: TextHolding): void => {
-    const { tally, fieldApiName, id, found, names, doubts } = text;
+    const { tally, fieldApiName, id, found, inALink, names, doubts } = text;
     const say = <As extends string>(
       counts: Map<string, { fieldApiName: string; as: As; records: number; ids?: string[] }>,
       as: As,
@@ -585,6 +607,7 @@ export async function verifyMasking(
     const isLeft = names !== undefined && people?.isLeft(names) === true;
     for (const as of isLeft ? [...found, 'name' as const] : found) say(tally.elsewhere, as);
     const mayBeLeft =
+      inALink ||
       (doubts !== undefined && people?.isLeft(doubts) === true) ||
       (names !== undefined && people?.mayBeLeft(names) === true);
     if (!isLeft && mayBeLeft) say(tally.toReadAgain, 'words');
@@ -836,7 +859,10 @@ export async function verifyMasking(
             if (leftHere.has(field.name)) continue;
             const value = current[field.name];
             if (typeof value !== 'string' || value === '') continue;
-            const found = foundIn(value, needles);
+            const rule = tally.fields.has(field.name)
+              ? masked.find(({ name }) => name === field.name)?.rule
+              : undefined;
+            const { found, inALink } = foundIn(value, needles, !!rule && leavesLinks(rule));
             // The full name of a person of the masking, or the first name of
             // one the record is about.
             const looked =
@@ -848,12 +874,13 @@ export async function verifyMasking(
             const record = { ...current, Id: id };
             const names = looked ? people.foundIn(value, record, beside) : undefined;
             const doubts = looked ? people.doubtsIn(value, record, beside) : undefined;
-            if (found.length === 0 && !names && !doubts) continue;
+            if (found.length === 0 && !inALink && !names && !doubts) continue;
             const said = {
               tally,
               fieldApiName: field.name,
               id,
               found,
+              inALink,
               ...(names ? { names } : {}),
               ...(doubts ? { doubts } : {}),
             };

@@ -165,9 +165,12 @@ describe('KeptPeople.heldIn', () => {
     for (const text of [
       'JEANNE.MARTINEZ@corp-sample.test',
       'https://www.example.com/Jeanne/Martinez',
+      'Site : www.martinez-plomberie.example',
+      '<a href="https://social.example/in/martinez">profil</a>',
     ]) {
       expect(held.heldIn(text, { Id: CONTACT }), text).toBe(false);
     }
+    expect(held.heldIn('Martinez, www.example.com', { Id: CONTACT })).toBe(true);
   });
 
   it('looks past its bound for a first and a last name in that order alone', () => {
@@ -198,6 +201,20 @@ describe('KeptPeople.doubtsIn', () => {
     for (const none of ['Mark Stone called', 'the stone is marked', 'mark.stone@corp.test']) {
       expect(mayHold(held, none, { Id: CASE }), none).toBe(false);
     }
+  });
+
+  it('finds the name a link holds, for someone to read, and none in an address', () => {
+    const held = people([CONTACT, 'Jeanne', 'Martinez']);
+    const link = 'Site : www.martinez-plomberie.example';
+    expect(mayHold(held, link, { Id: CASE, ContactId: CONTACT })).toBe(true);
+    // Held before too, it was left; written over since, there is none.
+    expect(mayHold(held, link, { Id: CONTACT }, { before: link })).toBe(true);
+    expect(mayHold(held, 'Site : www.lane-plomberie.example', { Id: CONTACT })).toBe(false);
+    // Of someone the record is not about, by both names alone.
+    expect(mayHold(held, link, { Id: CASE })).toBe(false);
+    const profile = 'https://social.example/in/jeanne-martinez';
+    expect(mayHold(held, profile, { Id: CASE })).toBe(true);
+    expect(mayHold(held, 'jeanne.martinez@corp-sample.test', { Id: CONTACT })).toBe(false);
   });
 
   it('sets aside those a record holds now, and those the masking wrote where it wrote the text', () => {

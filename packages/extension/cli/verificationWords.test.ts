@@ -285,8 +285,9 @@ describe('a verification read back', () => {
     );
     expect(lines).toContain(
       '  to read again: these words may be the name of someone anonymized, or say something ' +
-        'else, "please mark stone as delivered" where a contact is named Mark Stone. The verdict ' +
-        'does not count them. Open these records, and change by hand what is a name',
+        'else, "please mark stone as delivered" where a contact is named Mark Stone; or the name ' +
+        'is in a link, which is left as it was. The verdict does not count them. Open these ' +
+        'records, and change by hand what is a name',
     );
     expect(lines.join('\n')).not.toContain('web form');
     expect(JSON.stringify(withoutRecordIds(masking))).not.toContain(RECORD);

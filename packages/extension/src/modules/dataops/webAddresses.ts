@@ -54,3 +54,26 @@ export function addressesIn(text: string, value: string): Array<[number, number]
     .map((match): [number, number] => [match.index, match.index + match[0].length])
     .filter(([start]) => !links.some(([from, to]) => from < start && start < to));
 }
+
+/** What a link writes a character by, "%C3%BC", read as it; as written where it is none. */
+function decoded(link: string): string {
+  try {
+    return decodeURIComponent(link);
+  } catch {
+    return link;
+  }
+}
+
+/**
+ * The words of links, as the name one holds is looked for: "in lindqvist
+ * astrid" of `https://social.example/in/lindqvist-astrid`; a bar between two links.
+ */
+export function wordsOfLinks(links: readonly string[]): string {
+  return links
+    .map((link) =>
+      decoded(link)
+        .replace(/[^\p{L}\p{M}\p{N}'\u2019]+/gu, ' ')
+        .trim(),
+    )
+    .join(' | ');
+}

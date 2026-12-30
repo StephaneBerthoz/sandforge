@@ -102,7 +102,7 @@ export interface MaskingFoundElsewhere {
 /**
  * What a text to read again holds: `sender`, the name whoever wrote in gave,
  * on a web form or as an email's sender; `words`, words that may be the name of
- * someone anonymized and say something else as well.
+ * someone anonymized and say something else as well, or their name in a link.
  */
 export type MaskingToReadAs = 'sender' | 'words';
 
@@ -115,7 +115,8 @@ export type MaskingToReadAs = 'sender' | 'words';
  *   other texts.
  * - `words`: a first and a last name that a sentence may say too, "please mark
  *   stone", or a first or a last name alone that is a word or a town as well,
- *   on a record about its person.
+ *   on a record about its person; and a name in a link, which is left as it was,
+ *   "www.lindqvist-plumbing.example".
  */
 export interface MaskingToReadAgain {
   fieldApiName: string;

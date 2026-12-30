@@ -14,11 +14,14 @@
  * by its words in their order (`RunFullNames`), as is any name of a run in the
  * mode `standard`, which reads no text for the names of its other records.
  *
+ * A link is another's words, which the run leaves as they are, and no name is
+ * found in one: "www.martinez-plomberie.example", on the case of Ana Martinez.
+ *
  * Two other things are read apart, for someone to look at: the names whoever
  * wrote in gave, in the texts the run leaves them in, a person's now and then
  * ({@link PeopleOfTheRun.sendersApartIn}); and the words that may be a name of
- * the run or a sentence's, which the run leaves too, "please mark stone"
- * ({@link PeopleOfTheRun.doubtsIn}).
+ * the run or a sentence's, which the run leaves too, "please mark stone", with
+ * the names its links hold ({@link PeopleOfTheRun.doubtsIn}).
  *
  * Held for the time of a verification, never written, said nor logged.
  */
@@ -37,9 +40,24 @@ import {
   wordsOfAFirstName,
   wordsOfALastName,
 } from '../dataops/runNames.js';
-import { asItsLinesRead, type NameFound } from '../dataops/textRedaction.js';
+import { asItsLinesRead, linksOf, type NameFound } from '../dataops/textRedaction.js';
+import { wordsOfLinks } from '../dataops/webAddresses.js';
 
 type Row = Readonly<Record<string, unknown>>;
+
+/** Where no name is looked for in a text, start and end, in order. */
+type Apart = (text: string) => Array<[number, number]>;
+
+/** A text without what no name is looked for in. */
+function withoutThem(text: string, apart: ReadonlyArray<readonly [number, number]>): string {
+  let rest = '';
+  let at = 0;
+  for (const [start, end] of apart) {
+    rest += `${text.slice(at, start)} | `;
+    at = end;
+  }
+  return rest + text.slice(at);
+}
 
 /**
  * What the index writes for a name: its key after a sign no text has, in one
@@ -110,10 +128,13 @@ export class PeopleOfTheRun {
    * @param everything - Whether the run read its texts for the names of its other records.
    * @param most - The most people looked for as the run looks for them; those
    *   past it are looked for by their full name in its order alone.
+   * @param apart - What no name is looked for in: the links of a text; its
+   *   addresses too for a caller that looks for them as such.
    */
   constructor(
     private readonly everything: boolean,
     most = Infinity,
+    private readonly apart: Apart = linksOf,
   ) {
     this.index = new RunNames(most);
   }
@@ -214,28 +235,39 @@ export class PeopleOfTheRun {
    *   messages it is about. None says it is about none.
    */
   foundIn(text: string, record: Row = {}): Set<string> {
-    const found = this.inOrder.foundIn(text);
-    if (!this.everything) return found;
+    if (!this.everything) return this.inOrder.foundIn(text);
+    const apart = this.apart(text);
+    const rest = withoutThem(text, apart);
+    const found = this.inOrder.foundIn(rest);
     const around = this.index.around(record);
-    for (const key of keysOf(around.foundIn(text, []), text)) found.add(key);
+    for (const key of keysOf(around.foundIn(text, apart), text)) found.add(key);
     // "Mme <b>Lindqvist</b>" is read by the words of its line, as the run reads it.
     const line = asItsLinesRead(text);
-    if (line !== text) for (const key of keysOf(around.foundIn(line, []), line)) found.add(key);
+    if (line !== text) {
+      for (const key of keysOf(around.foundIn(line, this.apart(line)), line)) found.add(key);
+    }
     const own = this.inTheirMessage.get(idKey(String(record['Id'] ?? '')));
-    for (const key of own?.foundIn(text) ?? []) found.add(key);
+    for (const key of own?.foundIn(rest) ?? []) found.add(key);
     return found;
   }
 
   /**
    * The names a text may hold, by their keys, where the words say something
-   * else as well and the run leaves them (`RunNames.doubtsIn`). None of a run
-   * that read no text for the names of its other records: each full name is
-   * looked for there as it is written, whatever its words say.
+   * else as well and the run leaves them (`RunNames.doubtsIn`), and those its
+   * links hold. None of a run that read no text for the names of its other
+   * records: each full name is looked for there as it is written, whatever its
+   * words say.
    *
    * @param record - As {@link foundIn} takes it.
    */
   doubtsIn(text: string, record: Row = {}): Set<string> {
-    return new Set(this.everything ? keysOf(this.index.doubtsIn(text, record), text) : []);
+    if (!this.everything) return new Set();
+    const doubts = keysOf(this.index.doubtsIn(text, record, this.apart(text)), text);
+    const links = linksOf(text).map(([start, end]) => text.slice(start, end));
+    if (links.length === 0) return new Set(doubts);
+    const words = wordsOfLinks(links);
+    const inLinks = keysOf(this.index.around(record).foundIn(words, []), words);
+    return new Set([...doubts, ...inLinks, ...this.inOrder.foundIn(words)]);
   }
 
   /**

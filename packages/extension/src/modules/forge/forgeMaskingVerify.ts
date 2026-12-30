@@ -1276,6 +1276,9 @@ async function verifyValues(
           'number' &&
         typeof kept === 'string' &&
         isFictionalNumber(kept),
+      leavesLinks: ({ objectApiName, fieldApiName }) =>
+        clone.mode === 'everything' &&
+        plans.get(objectApiName)?.writtenAs.get(fieldApiName.toLowerCase()) === 'redacted',
     },
   );
 

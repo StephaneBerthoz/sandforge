@@ -1292,6 +1292,27 @@ describe('verifyCloneMasking', () => {
       });
     });
 
+    it('counts no name within a link the run leaves, and lists it to read again', async () => {
+      const again = [{ fieldApiName: 'Subject', as: 'words', records: 1, ids: [pair.target] }];
+      for (const text of [
+        'Site : www.martinez-plomberie.example',
+        'https://social.example/in/jeanne-martinez',
+      ]) {
+        expect(await verified(text, text), text).toEqual({
+          elsewhere: [],
+          toReadAgain: again,
+          verdict: 'clean',
+        });
+      }
+      const beside = 'Mme Martinez, www.martinez-plomberie.example';
+      expect(await verify(beside, beside)).toEqual(left);
+      expect(await verified(beside, 'Mme Lane, www.martinez-plomberie.example')).toEqual({
+        elsewhere: [],
+        toReadAgain: again,
+        verdict: 'clean',
+      });
+    });
+
     it('counts after a civility the last name of anyone the run copied, and without one of no one else', async () => {
       const ofPaul = { who: SOURCE_2 };
       const ofNoOne = { who: null };

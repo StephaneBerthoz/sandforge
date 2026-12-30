@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressesIn } from './webAddresses.js';
+import { addressesIn, wordsOfLinks } from './webAddresses.js';
 
 /** A text with the address a value holds written "X". */
 function without(text: string, value: string): string {
@@ -85,5 +85,21 @@ describe('addressesIn', () => {
     'marie@acme.example',
   ])('looks for no value that is no web address: "%s"', (value) => {
     expect(addressesIn(`x ${value} y`, value)).toEqual([]);
+  });
+});
+
+describe('wordsOfLinks', () => {
+  it.each([
+    [['https://social.example/in/lindqvist-astrid'], 'https social example in lindqvist astrid'],
+    [
+      ["www.müller_sohn.example/über?of=8&a=O'Brien"],
+      "www müller sohn example über of 8 a O'Brien",
+    ],
+    [['https://a.example/J%C3%B6rg%20Hale'], 'https a example Jörg Hale'],
+    [['https://a.example/%E0%A4%A/hale'], 'https a example E0 A4 A hale'],
+    [['www.a.example', 'www.b.example/'], 'www a example | www b example'],
+    [[], ''],
+  ])('reads %j as words', (links, words) => {
+    expect(wordsOfLinks(links)).toBe(words);
   });
 });

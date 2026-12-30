@@ -3657,7 +3657,7 @@
       "elsewhere_other": "{{object}}.{{field}} holds {{as}} on {{formatted}} records",
       "mayBeName_one": "To read again: {{object}}.{{field}} holds words that may be the name of someone anonymized, on {{formatted}} record",
       "mayBeName_other": "To read again: {{object}}.{{field}} holds words that may be the name of someone anonymized, on {{formatted}} records",
-      "mayBeNameNote": "These words may be a person's name or say something else, “please mark stone as delivered” where a contact is named Mark Stone. The verdict does not count them. Open these records, and change by hand what is a name.",
+      "mayBeNameNote": "These words may be a person's name or say something else, “please mark stone as delivered” where a contact is named Mark Stone; or the name is in a link, which is left as it was. The verdict does not count them. Open these records, and change by hand what is a name.",
       "as": {
         "email": "an email address",
         "phone": "a phone number (its last 8 digits)",
