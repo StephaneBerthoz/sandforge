@@ -689,6 +689,33 @@ describe('AutopilotHandler — what each node came to', () => {
     });
   });
 
+  it('ends the run on what someone set in its records while it went on, the run a success all the same', async () => {
+    const valuesSetSince = [
+      { objectApiName: 'Contact', field: 'ReportsToId', count: 1, recordIds: ['003A'] },
+    ];
+    const executePlan = vi.fn().mockResolvedValue({
+      totalSuccess: 2,
+      totalFailure: 0,
+      totalSkipped: 0,
+      elapsedMs: 1,
+      completedObjects: ['Contact'],
+      failedObjects: [],
+      skippedObjects: [],
+      valuesSetSince,
+    });
+
+    await execute(executePlan);
+
+    const completed = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message)
+      .find((message) => message.type === 'autopilot:completed');
+    expect((completed as { payload?: unknown } | undefined)?.payload).toMatchObject({
+      status: 'success',
+      valuesSetSince,
+    });
+  });
+
   it('ends the run on what a Salesforce limit of the target cost it, and on the API calls it took', async () => {
     const smallerCalls = [
       {

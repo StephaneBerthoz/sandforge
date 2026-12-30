@@ -54,17 +54,28 @@ function orgs(remaining: number) {
     DailyApiRequests: { Max: 15_000, Remaining: remaining },
     SingleEmail: { Max: 15, Remaining: 15 },
   });
+  /** An update held to a date goes by the REST call that takes one, to the same trigger. */
+  const rest = async (sent: { method?: string; body?: string } | string) => {
+    if (typeof sent === 'string' || sent.method !== 'PATCH') return limits();
+    const { records } = JSON.parse(sent.body ?? '') as {
+      records: Array<{ attributes: { type: string }; id: string } & Record<string, unknown>>;
+    };
+    return triggered.connection
+      .sobject(records[0].attributes.type)
+      .update(records.map(({ attributes: _type, id: Id, ...values }) => ({ Id, ...values })));
+  };
   const targetConn = {
     ...target.conn,
-    query: async (soql: string) =>
-      soql.includes('FROM Organization')
-        ? {
-            records: [{ Id: '00D000000000001AAA', IsSandbox: true }],
-            totalSize: 1,
-            done: true as const,
-          }
-        : target.conn.query(soql),
-    request: limits,
+    query: async (soql: string) => {
+      const own = triggered.written.filter(({ id }) => soql.includes(`'${id}'`));
+      if (!soql.includes('FROM Organization') && own.length === 0) return target.conn.query(soql);
+      // Of what the run wrote, what it wrote there.
+      const records = soql.includes('FROM Organization')
+        ? [{ Id: '00D000000000001AAA', IsSandbox: true }]
+        : own.map(({ id: Id, row }) => ({ ...row, Id }));
+      return { records, totalSize: records.length, done: true as const };
+    },
+    request: rest,
     sobject: (name: string) => ({
       ...target.conn.sobject(name),
       create: triggered.connection.sobject(name).create,
@@ -144,8 +155,8 @@ describe('sandforge-autopilot — an object whose trigger passes a Salesforce li
   });
 
   it("spends no request the target's day does not leave: the records stay refused, and it says why", async () => {
-    // The run is priced at four requests, of five left: none to split with.
-    const { rest } = orgs(5);
+    // The run is priced at ten requests, of eleven left: none to split with.
+    const { rest } = orgs(11);
 
     await main(argv('--json'));
 

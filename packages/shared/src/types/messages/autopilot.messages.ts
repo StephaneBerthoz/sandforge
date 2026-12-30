@@ -30,6 +30,7 @@ import type { EarlierCopies, EarlierRunsUnread } from '../earlierCopies.types.js
 import type { ComplianceReport } from '../compliance.types.js';
 import type {
   ForgeContactPointsReport,
+  ForgeLookupsOwed,
   ForgePicklistValuesChanged,
   ForgeFieldsAnonymized,
   ForgeFieldsLeftOut,
@@ -486,6 +487,12 @@ export interface AutopilotCompleted extends BaseMessage {
      * kept them.
      */
     contactPoints?: ForgeContactPointsReport;
+    /**
+     * The fields someone set in the records of the run once they were in,
+     * where it was to give a lookup, a status or a field of the source's: it
+     * left them. Absent when nobody did.
+     */
+    valuesSetSince?: ForgeLookupsOwed[];
     /**
      * The target's active duplicate rules on the objects the run wrote
      * records of, whose duplicate record sets stay once those records are

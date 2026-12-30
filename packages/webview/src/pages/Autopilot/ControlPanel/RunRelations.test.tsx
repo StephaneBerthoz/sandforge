@@ -19,6 +19,20 @@ describe('<RunRelations>', () => {
     expect(screen.getByTestId('linked-without').textContent).toContain('IsInvitee');
   });
 
+  it('names what someone set in the records of the run while it went on', () => {
+    render(
+      <RunRelations
+        linkedWithout={[]}
+        valuesSetSince={[
+          { objectApiName: 'Contact', field: 'ReportsToId', count: 1, recordIds: ['003A'] },
+        ]}
+      />,
+    );
+    expect(screen.getByTestId('autopilot-set-since-Contact-ReportsToId').textContent).toBe(
+      'Contact.ReportsToId — 1 record (003A)',
+    );
+  });
+
   it('leaves no empty band for a run that linked none', () => {
     const { container } = render(<RunRelations linkedWithout={[]} />);
     expect(container.childElementCount).toBe(0);

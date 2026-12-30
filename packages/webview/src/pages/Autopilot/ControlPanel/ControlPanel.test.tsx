@@ -745,6 +745,22 @@ describe('ControlPanel', () => {
       expect(lines).toContain('a direct relation stays active');
     });
 
+    it('are followed by what someone set in the records of the run, which stays a success', async () => {
+      mockStoreState.executionStatus = 'completed';
+      render(
+        <ControlPanel
+          runStatus="success"
+          valuesSetSince={[
+            { objectApiName: 'Contact', field: 'ReportsToId', count: 1, recordIds: ['003A'] },
+          ]}
+        />,
+      );
+
+      expect(
+        (await screen.findByTestId('autopilot-set-since-Contact-ReportsToId')).textContent,
+      ).toContain('003A');
+    });
+
     it('of an event went without its invitation: said, the run partial for that alone', async () => {
       mockStoreState.executionStatus = 'completed';
       render(

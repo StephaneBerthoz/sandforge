@@ -19,6 +19,7 @@ import type {
   ApiName,
   AutopilotPlanScope,
   ForgeContactPointsReport,
+  ForgeLookupsOwed,
   ForgeFieldsAnonymized,
   ForgeFieldsLeftOut,
   HeldInKeys,
@@ -98,7 +99,9 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { atInsertDeps, orderWithinGroup, waveGroupsOf } from '../../core/common/insertionOrder.js';
 import { LookupPatchSet } from '../../core/common/lookupPatches.js';
 import { EMAIL_LOOKUPS_HELD_ONLY, takesLookupsUnchecked } from '../../core/common/lookupsTaken.js';
+import { asThePlatformLeft, type AsLeft } from '../../core/common/fillWhereLeft.js';
 import { OrgClock } from '../../core/common/orgClock.js';
+import { OwnRecords, takenOf, type OwnRecordUpdated } from '../../core/common/ownRecords.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { lookupsAtObjectsLeftOut } from '../forge/excludedObjects.js';
@@ -663,6 +666,12 @@ export interface ExecutionResult {
    * ({@link AutopilotRunOptions.keepContactPoints}).
    */
   contactPoints?: ForgeContactPointsReport;
+  /**
+   * What someone set in the records of the run once they were in, where the
+   * run was to give a lookup, a status or a field of the source's, by field:
+   * it left them. Absent when nobody did.
+   */
+  valuesSetSince?: ForgeLookupsOwed[];
   /**
    * Under the framework `every_personal_field`, the texts of one line the run
    * read for the personal data they hold, by object and field, as a clone says
@@ -1253,6 +1262,8 @@ interface DeferredStatus {
   /** Source id of the record read. */
   sourceId: string;
   status: string;
+  /** The status it went in with. */
+  draft: string;
 }
 
 /**
@@ -1284,9 +1295,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private calls = new AutopilotCalls();
   /** The contacts the run created: what their direct relations hold is the platform's alone. */
   private readonly contactsCreated = new ContactsCreated();
-  /** The target's clock, asked once a run that fills relations the target held. */
-  private targetClock?: OrgClock;
-  /** The calls sent after the waves' inserts, which no object's own count holds. */
+  /** The target's clock, asked once by a run that updates what is in the target. */
+  private readonly targetClock: OrgClock;
+  /** What the run gives its own records once they are in, and what someone typed in them since; absent where it asks its target nothing. */
+  private readonly own?: OwnRecords;
+  /** The updates sent after the waves' inserts, and what is read before each, which no object's own count holds. */
   private updateCalls = 0;
   /** What neutralizes the run's emails and phone numbers; absent when it keeps them. */
   private contactPoints: ContactPointNeutralizer | undefined;
@@ -1511,6 +1524,15 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     this.deps = deps;
     this.picklists = new AutopilotPicklists(deps);
     this.batchSize = deps.batchSize ?? 200;
+    this.targetClock = new OrgClock(deps);
+    const { queryTarget } = deps;
+    if (queryTarget) {
+      const counted: SoqlQuery = (soql) => {
+        this.updateCalls++;
+        return queryTarget(soql);
+      };
+      this.own = new OwnRecords(counted, this.targetClock, deps.runningUser);
+    }
     this.refusingRules = new RefusingRules({
       ...(deps.toolingTarget ? { tooling: deps.toolingTarget } : {}),
       ...(deps.queryTarget ? { records: deps.queryTarget } : {}),
@@ -2537,12 +2559,13 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         }
         const part = records.slice(i, i + this.batchSize);
         const results = await fillingIn(() =>
-          this.updateSendingLocksAgain(update, objectApiName, part, 'lookup update(s)'),
+          this.updateOwn(update, objectApiName, part, 'lookup update(s)'),
         );
         part.forEach((patch, index) => {
           const outcome = results[index];
           if (outcome?.success) {
-            filled++;
+            // One someone set since the record went in is theirs: said apart.
+            if (takenOf(patch, outcome)) filled++;
             return;
           }
           if (outcome === NEVER_SENT) {
@@ -3082,6 +3105,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    */
   private reportAnonymized(result: ExecutionResult): void {
     if (this.contactPoints) result.contactPoints = this.contactPoints.report();
+    Object.assign(result, this.own?.said());
     Object.assign(result, this.oneLineTexts?.report(), this.readMasked?.report());
   }
 
@@ -3528,8 +3552,13 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         }
         const status = drafts.get(index);
         if (status && outcome.id) {
-          const { id } = outcome;
-          this.deferredStatuses.push({ objectApiName, id, sourceId: sourceId ?? '', status });
+          this.deferredStatuses.push({
+            objectApiName,
+            id: outcome.id,
+            sourceId: sourceId ?? '',
+            status,
+            draft: String(record['Status']),
+          });
         }
         // Only a record the run wrote owes a lookup: one the target already
         // held is linked to, and never written to.
@@ -3885,6 +3914,42 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   }
 
   /**
+   * {@link updateSendingLocksAgain}, each value given only where its record
+   * still holds what the run, or the platform, left there (`OwnRecords`): what
+   * someone typed since stays, and the result names it.
+   *
+   * @param asLeft - What tells what was left in a field: nothing, unless said.
+   */
+  private async updateOwn(
+    update: UpdateFn,
+    objectApiName: string,
+    records: readonly Record<string, unknown>[],
+    what: string,
+    asLeft?: AsLeft,
+  ): Promise<Array<SaveOutcome & Pick<OwnRecordUpdated, 'nothingLeft' | 'kept'>>> {
+    const { own } = this;
+    if (!own) return this.updateSendingLocksAgain(update, objectApiName, [...records], what);
+    /** The records the stop came before: answered for by none, and told from those refused. */
+    const unsent = new Set<unknown>();
+    const answers = await own.update(
+      objectApiName,
+      records,
+      async (rows, condition) => {
+        const held: UpdateFn = condition ? (name, part) => update(name, part, condition) : update;
+        const outcomes = await this.updateSendingLocksAgain(held, objectApiName, rows, what);
+        rows.forEach(({ Id: id }, at) => {
+          if (outcomes[at] === NEVER_SENT) unsent.add(id);
+        });
+        return outcomes;
+      },
+      asLeft ? { asLeft } : {},
+    );
+    return answers.map((answer, at) =>
+      unsent.has(records[at]['Id']) ? NEVER_SENT : { id: '', ...answer },
+    );
+  }
+
+  /**
    * Link the relations of a page to those the platform made of the same
    * contacts and accounts, given the source's fields they lack
    * (`linkDirectRelations`). A record of them locked by another write is sent
@@ -3907,7 +3972,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       page,
       created: this.contactsCreated,
       query,
-      clock: (this.targetClock ??= new OrgClock(this.deps)),
+      clock: this.targetClock,
       onGiven: (at, sent) =>
         this.contactPoints?.wrote(objectApiName, readOf.get(page[at]) ?? page[at], { sent }),
       ...(fixed ? { fixed } : {}),
@@ -3956,7 +4021,13 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       async (records) =>
         // Those the stop came before are not answered for: said as the stop's.
         untilTheStop(
-          await this.updateInCalls(update, objectApiName, records, () => state.apiCallsUsed++),
+          await this.updateOwn(
+            update,
+            objectApiName,
+            records,
+            'relation update(s)',
+            asThePlatformLeft,
+          ),
         ),
       () => this.stopped(),
     );
@@ -4061,11 +4132,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         updatable: (field) => !fixed?.has(field),
         ...(update
           ? {
-              update: async (records) =>
+              update: async (records, asLeft) =>
                 (await this.checkPause())
                   ? []
                   : untilTheStop(
-                      await this.updateSendingLocksAgain(update, TASK, records, 'task update(s)'),
+                      await this.updateOwn(update, TASK, records, 'task update(s)', asLeft),
                     ),
             }
           : {}),
@@ -4959,15 +5030,19 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           break;
         }
         const part = entries.slice(i, i + this.batchSize);
-        const results = await this.updateSendingLocksAgain(
+        const drafts = new Map(part.map((entry) => [entry.id, entry.draft]));
+        const results = await this.updateOwn(
           update,
           objectApiName,
           part.map((entry) => ({ Id: entry.id, Status: entry.status })),
           'status update(s)',
+          (status, _field, { Id: id }) => status === drafts.get(String(id)),
         );
         part.forEach((entry, index) => {
           const outcome = results[index];
           if (outcome?.success) {
+            // Changed by someone since, it is no draft of the run's: said apart.
+            if (outcome.kept) return;
             applied++;
             this.shortOfRows.gaveStatus(objectApiName, entry.id, entry.status);
             return;

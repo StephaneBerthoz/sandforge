@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { ApiName, ForgeTargetAutomation } from '@sandforge/shared';
+import type { ApiName, ExecutionPlan, ForgeTargetAutomation } from '@sandforge/shared';
 
 import type { WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
 import type { DataStorage } from '../forge/ForgeRunGate.js';
@@ -132,7 +132,31 @@ describe('autopilotApiCheck', () => {
 
     // Who the run writes as, beside its calls.
     expect((await of('Opportunity')).estimate).toBe(1 + 3);
-    expect((await of('AccountContactRelation')).estimate).toBe(1 + 3 * 3);
+    // And the target's clock, which each update is held to.
+    expect((await of('AccountContactRelation')).estimate).toBe(1 + 3 * 3 + 1);
+  });
+
+  it('counts, of what the run updates once it is in, the read each update is held to', async () => {
+    const of = async (
+      rows: number,
+      objects: string[],
+      cycleResolutions?: ExecutionPlan['cycleResolutions'],
+    ) => {
+      const planned = { ...planOf(...objects), ...(cycleResolutions ? { cycleResolutions } : {}) };
+      const written = autopilotWritePlan(planned, new Map(objects.map((name) => [name, rows])));
+      return (await autopilotApiCheck(written, storageOf(14_000), vi.fn())).estimate;
+    };
+    const cycle: ExecutionPlan['cycleResolutions'] = [
+      { objects: ['Contact' as ApiName], strategy: 'two_pass', description: 'ReportsToId' },
+    ];
+
+    // Who the run writes as, a call of 200 each, and nothing more of what it never updates.
+    expect(await of(450, ['Contact'])).toBe(1 + 3);
+    // A read and an update of 200 each, and the target's clock once.
+    expect(await of(450, ['Contact'], cycle)).toBe(1 + 3 + 6 + 1);
+    expect(await of(200, ['Order'])).toBe(1 + 1 + 2 + 1);
+    expect(await of(200, ['EventRelation', 'Contract'])).toBe(1 + 2 + 4 + 1);
+    expect(await of(0, ['Order'])).toBe(1);
   });
 
   it('counts the reads and the updates of the tasks the target writes of emails', async () => {
@@ -149,11 +173,12 @@ describe('autopilotApiCheck', () => {
 
     // Who the run writes as, and a call of each object.
     expect(await of('EmailMessage', 'Opportunity')).toBe(1 + 2);
-    // The task each email names and what it holds, then one update.
-    expect(await of('EmailMessage', 'Task')).toBe(1 + 2 + 3);
+    // The task each email names and what it holds, then one update, held to a
+    // read of them and to the target's clock.
+    expect(await of('EmailMessage', 'Task')).toBe(1 + 2 + 5);
     // And, of emails tied to people, the emails and the tasks of each, the
     // task each of those emails names, and which email names the others.
-    expect(await of('EmailMessage', 'EmailMessageRelation', 'Task')).toBe(1 + 3 + 3 + 4);
+    expect(await of('EmailMessage', 'EmailMessageRelation', 'Task')).toBe(1 + 3 + 5 + 4);
   });
 });
 

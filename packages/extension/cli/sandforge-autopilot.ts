@@ -183,6 +183,8 @@ import { whatTheWriteLeft } from '../src/core/common/thrownWrite.js';
 import { LOCK_RESENDS_NOT_COUNTED, lockedRowsLine } from '../src/core/engine/lockedRows.js';
 import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
 import { contactPointsOfRun } from '../src/modules/autopilot/keptContactPoints.js';
+import { withArchivedActivities } from '../src/modules/dataops/archivedActivities.js';
+import { valuesSetSinceLines } from './valuesSetSince.js';
 import {
   readRequiredInTarget,
   requiredInTargetLines,
@@ -775,7 +777,9 @@ function fitModeOf(fit: CliFit): AutopilotFitMode {
  * relation they hold, and an event's invitees take it past the 2 000 records
  * of a page. Exported so the read can be tested.
  */
-export function everyPage(conn: Connection): (soql: string) => Promise<Record<string, unknown>[]> {
+export function everyPage(
+  conn: Pick<Connection, 'query' | 'queryMore'>,
+): (soql: string) => Promise<Record<string, unknown>[]> {
   return async (soql) =>
     (
       await queryAllPages<Record<string, unknown>>(
@@ -941,7 +945,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     // Each read of the source is bounded, as it is for the panel; the
     // target is read to its last page.
     querySource: async (soql) => (await sourceConn.query<Record<string, unknown>>(soql)).records,
-    queryTarget: everyPage(targetConn),
+    queryTarget: everyPage(withArchivedActivities(targetConn)),
     // In whose currency a price sent with none goes in.
     runningUser: async () => (await targetConn.identity()).user_id,
     // Each org's currency settings: whether advanced currency management
@@ -2764,6 +2768,7 @@ export function outcomeLines(
     }
   }
   lines.push(...smallerCallsLines(result.smallerCalls ?? []));
+  for (const line of valuesSetSinceLines(result.valuesSetSince)) lines.push(`  ${line}`);
   // The record types the target gave the records created without one, read
   // back once the last write was through, as a clone says them.
   lines.push(...recordTypeGivenOfObjectsLines(Object.values(result.objectOutcomes ?? {}), false));

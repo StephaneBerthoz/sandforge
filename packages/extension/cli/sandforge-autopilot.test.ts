@@ -137,6 +137,26 @@ describe('sandforge-autopilot — the run summary', () => {
     ]);
   });
 
+  it('names what someone set in the records of the run while it went on', () => {
+    const lines = outcomeLines({
+      totalSuccess: 2,
+      totalFailure: 0,
+      totalSkipped: 0,
+      elapsedMs: 1,
+      completedObjects: ['Contact'],
+      failedObjects: [],
+      skippedObjects: [],
+      valuesSetSince: [
+        { objectApiName: 'Contact', field: 'ReportsToId', count: 1, recordIds: ['003A'] },
+      ],
+    });
+
+    expect(lines).toEqual([
+      '  set to another value since the run wrote the record, and left as it is: ' +
+        'Contact.ReportsToId on 1 record(s): 003A',
+    ]);
+  });
+
   it('says under a contact of a person account refused what to do about it', () => {
     const lines = outcomeLines({
       totalSuccess: 0,

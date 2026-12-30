@@ -16,9 +16,11 @@ const LoadedRunRelations = lazyPart(() =>
   })),
 );
 
-/** The records a run linked rather than wrote; nothing, and nothing fetched, for a run that linked none. */
+/** The records a run linked rather than wrote, and what someone set in its own; nothing, and nothing fetched, for a run with neither. */
 export const RunRelationsPart: React.FC<RunRelationsProps> = (props) =>
-  props.directRelations === undefined && props.linkedWithout.length === 0 ? null : (
+  props.directRelations === undefined &&
+  props.linkedWithout.length === 0 &&
+  props.valuesSetSince === undefined ? null : (
     <PartBoundary>
       <PartSuspense fallback={null}>
         <LoadedRunRelations {...props} />

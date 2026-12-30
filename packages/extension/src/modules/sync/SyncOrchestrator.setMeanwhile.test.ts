@@ -8,7 +8,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import { OrgClock } from '../../core/common/orgClock.js';
-import { CHANGED_SINCE_REFUSAL } from '../../core/common/updateUnlessChanged.js';
+import { fakeId, RUN, workedInTarget, type WorkedInTarget } from '../../test/workedInTarget.js';
 import { SyncOrchestrator } from './SyncOrchestrator.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
 import type { UpdateOptions } from './BulkDataWriter.js';
@@ -21,9 +21,6 @@ vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
-const RUN = fakeId('005', 1);
-const COLLEAGUE = fakeId('005', 2);
 /** The accounts and the contact a colleague picks: the target held them before. */
 const PICKED = fakeId('001', 500);
 const JANE = fakeId('003', 500);
@@ -54,77 +51,13 @@ const DESCRIBES: Record<string, TargetWriteFields> = {
   }),
 };
 
-/** A target that dates what it is sent, as {@link RUN} writes it. */
-function target(meanwhile: (object: string, org: ReturnType<typeof target>) => void) {
-  const held = new Map<string, Record<string, unknown>>();
-  let now = Date.parse('2026-12-01T09:00:00.000Z');
-  let next = 900;
-  const date = (): string => {
-    now += 1_000;
-    return new Date(now).toISOString().replace('Z', '+0000');
-  };
-  const reads: string[] = [];
-  const org = {
-    held,
-    reads,
-    /** What a colleague types, dated as it is saved. */
-    edit: (name: string, values: Record<string, unknown>): void => {
-      const record = [...held.values()].find((one) => (one.Name ?? one.LastName) === name);
-      Object.assign(record ?? {}, values, {
-        LastModifiedDate: date(),
-        LastModifiedById: COLLEAGUE,
-      });
-    },
-    named: (name: string) =>
-      [...held.values()].find((one) => (one.Name ?? one.LastName) === name) ?? {},
-    insert: async (
-      object: string,
-      records: Record<string, unknown>[],
-    ): Promise<OperationOutcome[]> => {
-      const outcomes = records.map((record) => {
-        const id = fakeId(object === 'Account' ? '001' : '003', next++);
-        const at = date();
-        held.set(id, {
-          Primary_Contact__c: null,
-          ParentId: null,
-          ...record,
-          Id: id,
-          CreatedDate: at,
-          CreatedById: RUN,
-          LastModifiedDate: at,
-          LastModifiedById: RUN,
-        });
-        return { id, success: true, errors: [], created: true };
-      });
-      meanwhile(object, org);
-      return outcomes;
-    },
-    update: async (
-      _object: string,
-      records: Record<string, unknown>[],
-      options: UpdateOptions = {},
-    ): Promise<OperationOutcome[]> =>
-      records.map((record) => {
-        const id = String(record.Id);
-        const known = held.get(id);
-        const since = options.condition?.unmodifiedSince ?? Infinity;
-        if (Date.parse(String(known?.LastModifiedDate)) > since) {
-          const { statusCode, message } = CHANGED_SINCE_REFUSAL;
-          return { success: false, errors: [`${statusCode}: ${message}`] };
-        }
-        held.set(id, { ...known, ...record, LastModifiedDate: date(), LastModifiedById: RUN });
-        return { id, success: true, errors: [] };
-      }),
-    query: async (soql: string): Promise<Record<string, unknown>[]> => {
-      reads.push(soql);
-      return [...held.values()]
-        .filter(({ Id }) => soql.includes(`'${String(Id)}'`))
-        .map((record) => ({ ...record }));
-    },
-    clock: new OrgClock({ serverTime: async () => new Date((now += 2_000)).toISOString() }),
-  };
-  return org;
-}
+/** A target of accounts and contacts, `meanwhile` called once each insert went in. */
+const target = (meanwhile: (object: string, org: WorkedInTarget) => void): WorkedInTarget =>
+  workedInTarget({
+    prefixes: { Account: '001', Contact: '003' },
+    bornWith: { Account: { ParentId: null, Primary_Contact__c: null } },
+    inserted: meanwhile,
+  });
 
 const insertOf = (objectApiName: string, insertOrder: number): SyncObjectConfig => ({
   objectApiName,
@@ -153,7 +86,7 @@ const configOf = (...objects: string[]): SyncConfig => ({
 });
 
 function run(
-  org: ReturnType<typeof target>,
+  org: WorkedInTarget,
   source: Record<string, Record<string, unknown>[]>,
 ): ReturnType<SyncOrchestrator['execute']> {
   const unused = async (): Promise<OperationOutcome[]> => [];
@@ -161,7 +94,8 @@ function run(
   return new SyncOrchestrator({
     dataSync: new DataSync({
       insert: (object, records) => org.insert(object, records),
-      update: (object, records, _size, options) => org.update(object, records, options),
+      update: (_object, records, _size, options?: UpdateOptions) =>
+        org.update(records, options?.condition),
       upsert: unused,
       delete: unused,
       describeTargetFields,
@@ -173,7 +107,7 @@ function run(
     queryTarget: async () => [],
     describeTargetFields,
     queryTargetRows: org.query,
-    targetClock: org.clock,
+    targetClock: new OrgClock(org),
     runningUser: async () => RUN,
   }).execute(configOf(...Object.keys(source)));
 }

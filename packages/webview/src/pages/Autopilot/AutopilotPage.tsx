@@ -420,6 +420,7 @@ export const AutopilotPage: React.FC = () => {
               contactPoints={outcome?.contactPoints}
               directRelations={outcome?.directRelations}
               linkedWithout={outcome?.linkedWithout}
+              valuesSetSince={outcome?.valuesSetSince}
             />
           </div>
         </div>

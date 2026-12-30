@@ -147,6 +147,33 @@ describe('AutopilotExecutor — the tasks of an email tied to its contacts', () 
     expect(autopilotRunStatus(result)).toBe('success');
   });
 
+  it('leaves what someone typed on a task since the target wrote it, and names it', async () => {
+    const target = new EmailTarget();
+    const query = target.query.bind(target);
+    const held = (id: string) => target.tables['Task'].find((task) => task['Id'] === id);
+    target.query = (soql) => {
+      const asked = / FROM Task WHERE \(?Id IN \('(\w+)'/.exec(soql)?.[1];
+      // A colleague opens a contact's task as the run is about to give the tasks their fields.
+      if (asked && held(asked)?.['Description'] !== 'Handled by phone') {
+        Object.assign(held(asked) ?? {}, {
+          Description: 'Handled by phone',
+          LastModifiedDate: '2099-01-01T00:00:00.000+0000',
+          LastModifiedById: '005TGT000000002AAA',
+        });
+      }
+      return query(soql);
+    };
+
+    const { result } = await copy({ target });
+
+    expect(result.valuesSetSince).toEqual([
+      { objectApiName: 'Task', field: 'Description', count: 1, recordIds: [expect.any(String)] },
+    ]);
+    const [typedOn] = result.valuesSetSince?.[0].recordIds ?? [];
+    expect(held(typedOn)).toMatchObject({ Description: 'Handled by phone' });
+    expect(autopilotRunStatus(result)).toBe('success');
+  });
+
   it('names what the update could not give, and is partial', async () => {
     const { result } = await copy({ deps: { update: async () => [] } });
 

@@ -2391,6 +2391,7 @@ export class AutopilotHandler implements DomainHandler {
         ...(result.smallerCalls ? { smallerCalls: result.smallerCalls } : {}),
         ...(duplicateRules ? { duplicateRules } : {}),
         ...(contactPoints ? { contactPoints } : {}),
+        ...(result.valuesSetSince ? { valuesSetSince: result.valuesSetSince } : {}),
         ...(lookupsNotFilled.length > 0 ? { lookupsNotFilled } : {}),
         ...(statusesNotApplied.length > 0 ? { statusesNotApplied } : {}),
         ...directRelationsOfRun(result),

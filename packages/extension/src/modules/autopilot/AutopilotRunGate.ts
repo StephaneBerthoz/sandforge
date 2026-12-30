@@ -67,6 +67,8 @@ import { splitAllowanceAnswerOf } from '../../core/common/governorLimit.js';
 import {
   ACCOUNT_CONTACT_RELATION,
   EMAIL_MESSAGE,
+  FLAGS_THE_PLATFORM_LEAVES,
+  STATUS_LIFECYCLES,
   TASK,
 } from '../../core/common/platformRecords.js';
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
@@ -127,11 +129,12 @@ export const AUTOPILOT_FIT_CODES = {
  *   accounts or their contacts, as the scan counted them.
  */
 export function autopilotWritePlan(
-  plan: Pick<ExecutionPlan, 'waves'>,
+  plan: Pick<ExecutionPlan, 'waves'> & Partial<Pick<ExecutionPlan, 'cycleResolutions'>>,
   recordCounts: ReadonlyMap<string, number>,
   personAccounts: ReadonlyMap<string, number> = new Map(),
-): WritePlan {
-  return writePlanOf(
+): AutopilotWritePlan {
+  const inACycle = new Set<string>(plan.cycleResolutions?.flatMap(({ objects }) => objects));
+  const written = writePlanOf(
     plan.waves
       .flatMap((wave) => wave.objects)
       .map((objectApiName) => {
@@ -146,6 +149,24 @@ export function autopilotWritePlan(
         };
       }),
   );
+  const updatedAfter = written.objects.flatMap(({ objectApiName, rows }) =>
+    [
+      inACycle.has(objectApiName),
+      Object.hasOwn(STATUS_LIFECYCLES, objectApiName),
+      Object.hasOwn(FLAGS_THE_PLATFORM_LEAVES, objectApiName),
+    ].flatMap((updated) => (updated && rows > 0 ? [{ rows }] : [])),
+  );
+  return { ...written, ...(updatedAfter.length > 0 ? { updatedAfter } : {}) };
+}
+
+/** What a plan writes, and of which of its records it writes again. */
+export interface AutopilotWritePlan extends WritePlan {
+  /**
+   * The updates of its own records once they are in, at most: of a cycle of
+   * lookups, those that waited; of orders and contracts, their status; of who
+   * an event invites, the invitation. Absent when there are none.
+   */
+  updatedAfter?: ReadonlyArray<{ rows: number }>;
 }
 
 /** The objects a plan writes, each once, in the order of its waves. */
@@ -222,7 +243,7 @@ export function autopilotReadBackOf(plan: Pick<WritePlan, 'objects'>): number {
  *   the deliverability (`deliverabilityPartOf`); absent or 0 when there are none.
  */
 export async function autopilotApiCheck(
-  plan: Pick<WritePlan, 'objects'>,
+  plan: Pick<AutopilotWritePlan, 'objects' | 'updatedAfter'>,
   storage: DataStorage | { unread: string },
   readApiBudget: () => Promise<ApiBudget>,
   checkpoint?: Pick<RunCheckpointEstimate, 'estimate'>,
@@ -238,6 +259,13 @@ export async function autopilotApiCheck(
         }))
       : storage.dailyApiRequests;
   const { readBack = 0, deliverability = 0, mute = 0, picklistReads = 0 } = parts;
+  const { objects, updatedAfter = [] } = plan;
+  // So may the tasks of its emails (`emailTaskLinks.ts`): their count has the target's clock.
+  const tasks = emailTaskRequestsOfThePlan(objects);
+  const relations = objects.some(
+    ({ objectApiName, rows }) => objectApiName === ACCOUNT_CONTACT_RELATION && rows > 0,
+  );
+  const clock = tasks === 0 && (relations || updatedAfter.length > 0) ? 1 : 0;
   return apiBudgetCheckOf(
     {
       run:
@@ -245,7 +273,7 @@ export async function autopilotApiCheck(
         IDENTITY_REQUESTS +
         picklistReads +
         runRequestsEstimate(
-          plan.objects.flatMap(({ objectApiName, rows }) =>
+          objects.flatMap(({ objectApiName, rows }) =>
             objectApiName === ACCOUNT_CONTACT_RELATION
               ? // Any of them may be the platform's: read in the target, and given
                 // by an update what it lacks (`autopilotDirectRelations.ts`).
@@ -253,8 +281,10 @@ export async function autopilotApiCheck(
               : [{ rows }],
           ),
         ) +
-        // So may the tasks of its emails (`emailTaskLinks.ts`).
-        emailTaskRequestsOfThePlan(plan.objects),
+        tasks +
+        // What someone set since, read before each update of its own records.
+        runRequestsEstimate(updatedAfter.flatMap((update) => [update, update])) +
+        clock,
       ...checkpointPartOf(checkpoint),
       ...(mute > 0 ? { mute } : {}),
       ...(readBack > 0 ? { readBack } : {}),

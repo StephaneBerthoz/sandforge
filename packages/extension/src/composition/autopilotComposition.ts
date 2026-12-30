@@ -14,6 +14,7 @@ import {
 } from '../core/metadata/recordTypeAvailability';
 import { describedLookups, type DescribedLookup } from '../core/metadata/describedLookups';
 import { currencyFieldsOf } from '../core/common/recordCurrencies';
+import { withArchivedActivities } from '../modules/dataops/archivedActivities';
 import type { FieldInfo } from '../modules/forge/ForgeExecutor';
 import { readRecordTypePicklists } from '../core/metadata/recordTypePicklists';
 import type { DescribedTargetField } from '../modules/autopilot/autopilotPicklists';
@@ -201,7 +202,9 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
               // invitees take it past a page. The target is read to its last.
               querySource: async (soql) =>
                 (await source.query<Record<string, unknown>>(soql)).records,
-              queryTarget: async (soql) => queryAll<Record<string, unknown>>(target, soql),
+              // With the activities it archived, an email's old task among them.
+              queryTarget: async (soql) =>
+                queryAll<Record<string, unknown>>(withArchivedActivities(target), soql),
               // In whose currency a price sent with none goes in.
               runningUser: async () => (await target.identity()).user_id,
               // Each org's currency settings: whether advanced currency

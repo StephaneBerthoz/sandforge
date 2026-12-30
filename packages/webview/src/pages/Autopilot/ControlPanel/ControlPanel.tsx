@@ -115,6 +115,8 @@ export interface ControlPanelProps {
   directRelations?: AutopilotCompleted['payload']['directRelations'];
   /** Once the run ended, the relations of events it linked without a field of the source's. */
   linkedWithout?: AutopilotCompleted['payload']['linkedWithout'];
+  /** Once the run ended, the fields someone set in its records before it did: it left them. */
+  valuesSetSince?: AutopilotCompleted['payload']['valuesSetSince'];
 }
 
 /** Tesla-style side panel with live stats, node detail, anonymization preview, and compliance. */
@@ -143,6 +145,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   contactPoints,
   directRelations,
   linkedWithout = [],
+  valuesSetSince,
 }) => {
   const { t } = useTranslation();
   const targetOrgId = useAutopilotStore((s) => s.targetOrgId);
@@ -506,7 +509,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
       {/* Linked rather than written, and given what they lacked: what the
           target refused of it is on no node, their records being in. */}
-      <RunRelationsPart directRelations={directRelations} linkedWithout={linkedWithout} />
+      <RunRelationsPart
+        directRelations={directRelations}
+        linkedWithout={linkedWithout}
+        valuesSetSince={valuesSetSince}
+      />
       {/* Written, and activated short of a product the target refused. */}
       {statusesGivenShort.length > 0 && (
         <div className="px-4 py-2 border-b border-(--sf-border)">
