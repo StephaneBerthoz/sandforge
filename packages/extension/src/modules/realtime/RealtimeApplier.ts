@@ -980,11 +980,13 @@ export class RealtimeApplier {
       const record = this.recordFor(change, key, fields, true);
       if (mayBePersonContacts(object, fields) && isPersonAccountRow(row)) {
         for (const field of HELD_BY_ITS_ACCOUNT) delete record[field];
-        const byIdAlone = relation === undefined || this.plan.keyField === 'Id';
-        if (byIdAlone && Object.keys(record).length === 1) {
-          report(change, { outcome: 'applied' });
-          continue;
-        }
+      }
+      // With no field the target lets it write, a change sends nothing: its key
+      // alone would date the record anew. One found otherwise is given its key.
+      const byItsKey = relation === undefined || this.plan.keyField === 'Id';
+      if (byItsKey && Object.keys(record).length === 1) {
+        report(change, { outcome: 'applied' });
+        continue;
       }
       const asMade = relation !== undefined && asThePlatformMadeIt(row);
       const collides = !asMade && (await this.editedByAnother(row)) > change.commitTimestamp;

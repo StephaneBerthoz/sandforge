@@ -453,6 +453,8 @@ Before execution, the Review step shows:
   every change of the object. Run it from the Sync page instead.
 - An update of a record the target does not have yet copies the whole source
   record, not the one field that changed.
+- A change of fields the target lacks, or lets no one write, sends nothing when
+  the target holds the record, which keeps its date and who edited it last.
 - **A burst the target's automation cannot take in one call** -- refused for a
   Salesforce limit, such as too many queries, it goes again smaller as a Sync
   run's records do (see [Execution and Results](#execution-and-results)), and the size found is

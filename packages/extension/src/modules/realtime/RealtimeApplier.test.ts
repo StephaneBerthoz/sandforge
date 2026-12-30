@@ -1059,6 +1059,24 @@ describe('RealtimeApplier — a target edited after the change', () => {
     expect(results).toEqual([{ outcome: 'applied' }]);
   });
 
+  // Sent with its key alone, it changed no value but the record's date and who
+  // edited it last; held, there was nothing to decide.
+  it.each(['source_wins', 'manual'] as const)(
+    'sends nothing of a change of fields the target lacks or lets no one write, under %s',
+    async (strategy) => {
+      const { write } = recordingWrite();
+      const target = new MemoryOrg([{ ...targetTwin, LastModifiedDate: AFTER }]);
+
+      const { results, held } = await applier(new MemoryOrg([sourceLead]), target, write, {
+        strategy,
+      }).apply([event({ values: { OnlyInTheSource__c: 'x', IsConverted: true } })]);
+
+      expect(results).toEqual([{ outcome: 'applied' }]);
+      expect(held).toEqual([]);
+      expect(write).not.toHaveBeenCalled();
+    },
+  );
+
   it('remembers the edit its own write left, so the next change to the record is no collision', async () => {
     const ledger = new OwnWriteLedger();
     const row = { ...targetTwin };
