@@ -276,6 +276,8 @@ describe('the maskings that stopped, on the Masking tab', () => {
       resume: true,
     });
     expect(screen.getByText('Resume the masking of Contact on dev1?')).toBeInTheDocument();
+    // What bounds it, which a pipeline asked and whoever resumes may not know.
+    expect(screen.getByTestId('waiting-resume-filter')).toHaveTextContent(`Filter: ${FILTER}`);
     // Its own rules alone, and what it left: 2 sent, 1 of them held, 1 refused and 3 not read.
     expect(screen.getByText(/Contact\.Email/)).not.toHaveTextContent('Lead.Email');
     expect(screen.getByTestId('waiting-resume-left')).toHaveTextContent('Contact: 5 records');
@@ -323,6 +325,9 @@ describe('the maskings that stopped, on the Masking tab', () => {
     list = state({ maskings: [{ ...LEADS, id: 'set-1', setId: 'set-1' }] });
     render(panel());
     fireEvent.click(screen.getByTestId('waiting-resume-set-1'));
+    expect(screen.getByTestId('waiting-resume-filter')).toHaveTextContent(
+      'Every record, no filter',
+    );
     fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev1' } });
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));
     expect(onResume.mock.calls[0]?.[3]).toEqual({ objects: ['Lead'], slices: true });
@@ -408,6 +413,7 @@ describe('the maskings that stopped, on the Masking tab', () => {
     const { rerender } = render(panel());
     fireEvent.click(screen.getByTestId('waiting-abandon-run-1'));
     expect(screen.getByText('Abandon the masking of Contact on dev1?')).toBeInTheDocument();
+    expect(screen.getByTestId('waiting-abandon-filter')).toHaveTextContent(`Filter: ${FILTER}`);
     expect(screen.getByText(/The 5 records it left keep their values/)).toBeInTheDocument();
     expect(onAbandon).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));

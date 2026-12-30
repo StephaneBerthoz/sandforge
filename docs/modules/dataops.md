@@ -1897,7 +1897,8 @@ until it is resumed.
 
 - **Where they are listed.** The Masking tab lists each masking of the org that
   stopped, with its objects, its filter, the template, how many records it left
-  when that is known, and two ways out, **Resume** and **Abandon**. Of one killed
+  when that is known, and two ways out, **Resume** and **Abandon**, whose
+  questions say its filter again, as when a pipeline gave it. Of one killed
   or cut off during a write, it says how many records the org may still mask, and
   until when; so do the question **Abandon** asks and what it ends on, with the
   way their values come back. What one

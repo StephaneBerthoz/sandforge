@@ -62,6 +62,12 @@ function leftOf(o: MaskingResumeObject): number | null {
 /** The object a rule masks a field of. */
 const objectOf = (fieldPattern: string): string => (fieldPattern.split('.')[0] ?? '').toLowerCase();
 
+/** What bounds a masking: its filter, that it has none, or that it was not kept. */
+function filterWords(t: TFunction, one: MaskingWaiting): string {
+  if (one.where !== undefined) return t('dataops.waiting.filter', { where: one.where });
+  return t(one.filterUnknown ? 'dataops.waiting.filterUnknown' : 'dataops.waiting.noFilter');
+}
+
 /**
  * The confirmation of the resume of one masking, asked for with the objects
  * and the filter it was given: what it masks, counted in the org as it opens,
@@ -140,6 +146,11 @@ const ResumeOne: React.FC<{
       }
       confirmText={orgName}
     >
+      {/* A pipeline's masking of the contacts of one city was resumed on a
+          question that named the object alone. */}
+      <p className="text-xs break-words text-text-primary" data-testid="waiting-resume-filter">
+        {filterWords(t, one)}
+      </p>
       {left.length > 0 && (
         <ul className="list-disc pl-4 text-xs text-text-primary" data-testid="waiting-resume-left">
           {left.map((o) => (
@@ -375,13 +386,7 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="font-medium break-words">{objectsOf(one)}</span>
                     <span className="break-words" data-testid="waiting-filter">
-                      {one.where !== undefined
-                        ? t('dataops.waiting.filter', { where: one.where })
-                        : t(
-                            one.filterUnknown
-                              ? 'dataops.waiting.filterUnknown'
-                              : 'dataops.waiting.noFilter',
-                          )}
+                      {filterWords(t, one)}
                     </span>
                     <span data-testid="waiting-left">
                       {one.left === undefined
@@ -484,7 +489,11 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
             (chosen.unanswered ? ` ${unansweredWords(t, chosen.unanswered)}` : '')
           }
           confirmLabel={t('dataops.waiting.abandon')}
-        />
+        >
+          <p className="text-xs break-words text-text-primary" data-testid="waiting-abandon-filter">
+            {filterWords(t, chosen)}
+          </p>
+        </DangerConfirm>
       )}
     </section>
   );
