@@ -333,7 +333,10 @@ export class UpdatesWithoutPost {
     const rest = async (some: readonly Row[]): Promise<UpdateSaved[]> =>
       answersOf(
         await this.conn.sobject(objectApiName).update([...some] as Array<Row & { Id: string }>, {
-          headers: { ...this.headers(), ...conditionHeaders(held?.condition) },
+          headers: {
+            ...(this.options.headers?.() ?? recordWriteHeaders()),
+            ...conditionHeaders(held?.condition),
+          },
         }),
       );
     if (held === undefined) return this.write(objectApiName, rows, {}, rest);
@@ -377,7 +380,7 @@ export class UpdatesWithoutPost {
         await this.conn
           .sobject(objectApiName)
           .upsert(withZeroKeysTaken([...some], externalIdField), externalIdField, {
-            headers: this.headers(),
+            headers: this.options.headers?.() ?? recordWriteHeaders(),
           }),
       ),
     );

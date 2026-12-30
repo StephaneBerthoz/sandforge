@@ -14,7 +14,12 @@
  */
 
 import type { Connection } from 'jsforce';
-import { forgeWriteHeaders, SF_LIMITS, type ForgeWriteOptions } from '@sandforge/shared';
+import {
+  forgeWriteHeaders,
+  SF_LIMITS,
+  type ForgeWriteOptions,
+  type WrittenOverHistoryLeft,
+} from '@sandforge/shared';
 
 import { toSaveOutcomes } from '../../core/common/existingRecordMatch.js';
 import { allReplaced, readsOfWhatIsLeft, ValuesWrittenOver } from '../dataops/valuesWrittenOver.js';
@@ -25,6 +30,12 @@ export interface CloneUpserts extends ForgeWriteOptions {
   upsert: boolean;
   anonymize: boolean;
   dryRun: boolean;
+}
+
+/** What a run's summary says of them. */
+export interface WrittenOverSaid {
+  /** What is left of the values its upserts wrote over; absent when nothing is. */
+  historyLeft?: WrittenOverHistoryLeft[];
 }
 
 /** Whether the upserts of a run of `options` write made-up values over what they find. */

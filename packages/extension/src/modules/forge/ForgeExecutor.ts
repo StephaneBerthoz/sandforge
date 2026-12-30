@@ -30,7 +30,6 @@ import type {
   ForgeRootsFrom,
   ForgeRunRoots,
   ForgeWrittenBetween,
-  WrittenOverHistoryLeft,
   ForgeArticles,
   ForgeDirectRelations,
   ForgeSentAgainForALock,
@@ -443,6 +442,7 @@ import { targetClock } from './journalClock.js';
 import { emailTaskSourceReads } from './emailTasksAtTheGate.js';
 import { readsOfTheWrite } from './readsOfTheWrite.js';
 import { CloneDates } from './cloneDates.js';
+import type { WrittenOverSaid } from './cloneWrittenOver.js';
 import type { MovedDates } from './movedDates.js';
 import { ResumeStamps } from './resumeStamps.js';
 import { isDoneBefore, wasWrittenBefore } from './writtenBefore.js';
@@ -1866,7 +1866,7 @@ export interface NotSentReport {
 }
 
 /** Summary returned after execution completes. */
-export interface ExecutionSummary extends UnattributedSaid, AnonymizedSaid {
+export interface ExecutionSummary extends UnattributedSaid, AnonymizedSaid, WrittenOverSaid {
   /** Number of records the run created. */
   successCount: number;
   /**
@@ -2101,8 +2101,6 @@ export interface ExecutionSummary extends UnattributedSaid, AnonymizedSaid {
    * an upsert matched rows by (`KeysAsRead`). Absent when it wrote none so.
    */
   keysAsRead?: ForgeFieldsAnonymized[];
-  /** What is left of the values its upserts wrote over (`CloneWrittenOver`); absent when nothing is. */
-  historyLeft?: WrittenOverHistoryLeft[];
   /**
    * Whose the records the run sent went in as (`ExecuteOptions.owners`),
    * counted by record: kept, or given to the user the run writes as, with why.

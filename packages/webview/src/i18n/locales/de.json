@@ -4413,11 +4413,11 @@
         "notReached_one": "Der Feed von {{formatted}} maskierten Datensatz wurde vor dem Ende des Laufs nicht erreicht: Fortsetzen löscht seine Beiträge.",
         "notReached_other": "Der Feed von {{formatted}} maskierten Datensätzen wurde vor dem Ende des Laufs nicht erreicht: Fortsetzen löscht ihre Beiträge.",
         "leftTitle": "Verbliebene Beiträge des Feeds",
-        "left_one": "{{feed}}: {{formatted}} Beitrag enthält noch einen Wert eines soeben überschriebenen Felds, aus einer früheren Änderung. Das Häkchen, das den Feldverlauf löscht, löscht auch ihn.",
-        "left_other": "{{feed}}: {{formatted}} Beiträge enthalten noch einen Wert eines soeben überschriebenen Felds, aus früheren Änderungen. Das Häkchen, das den Feldverlauf löscht, löscht auch sie.",
-        "leftAtLeast_one": "{{feed}}: Mindestens {{formatted}} Beitrag enthält noch einen Wert eines soeben überschriebenen Felds, aus einer früheren Änderung. Das Häkchen, das den Feldverlauf löscht, löscht auch ihn.",
-        "leftAtLeast_other": "{{feed}}: Mindestens {{formatted}} Beiträge enthalten noch einen Wert eines soeben überschriebenen Felds, aus früheren Änderungen. Das Häkchen, das den Feldverlauf löscht, löscht auch sie.",
-        "leftUnknown": "{{feed}}: Ob seine Beiträge noch einen Wert eines soeben überschriebenen Felds enthalten, ist nicht bekannt."
+        "left_one": "{{feed}}: {{formatted}} Beitrag enthält noch einen Wert eines gerade überschriebenen Felds, aus einer früheren Änderung. Das Häkchen, das den Feldverlauf löscht, löscht auch ihn.",
+        "left_other": "{{feed}}: {{formatted}} Beiträge enthalten noch einen Wert eines gerade überschriebenen Felds, aus früheren Änderungen. Das Häkchen, das den Feldverlauf löscht, löscht auch sie.",
+        "leftAtLeast_one": "{{feed}}: Mindestens {{formatted}} Beitrag enthält noch einen Wert eines gerade überschriebenen Felds, aus einer früheren Änderung. Das Häkchen, das den Feldverlauf löscht, löscht auch ihn.",
+        "leftAtLeast_other": "{{feed}}: Mindestens {{formatted}} Beiträge enthalten noch einen Wert eines gerade überschriebenen Felds, aus früheren Änderungen. Das Häkchen, das den Feldverlauf löscht, löscht auch sie.",
+        "leftUnknown": "{{feed}}: Ob seine Beiträge noch einen Wert eines gerade überschriebenen Felds enthalten, ist nicht bekannt."
       },
       "elsewhere": {
         "title": "In anderen Datensätzen",
