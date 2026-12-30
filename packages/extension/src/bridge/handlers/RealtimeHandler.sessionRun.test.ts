@@ -206,6 +206,8 @@ function setup(
     requestsLeft?: number;
     /** Whether the disk takes no more of the session's file. */
     diskFull?: () => boolean;
+    /** How many upserts the target takes before its session ends, and it refuses every call. */
+    endsAfter?: number;
     /** The language the editor is set to; English when absent. */
     language?: string;
     /** The object the session watches and its fields; Lead when absent. */
@@ -248,6 +250,9 @@ function setup(
   const rowsSent: Array<Record<string, unknown>> = [];
   const sobject = {
     upsert: vi.fn(async (rows: Array<Record<string, unknown>>) => {
+      if (sent.length >= (options.endsAfter ?? Infinity)) {
+        throw Object.assign(new Error(SESSION_ENDED), { errorCode: 'INVALID_SESSION_ID' });
+      }
       sent.push(`upsert ${rows.map((row) => String(row.Ext__c)).join(',')}`);
       rowsSent.push(...rows);
       if (
@@ -323,6 +328,9 @@ function setup(
     configStore,
   };
 }
+
+/** What an org answers every call once its session ended. */
+const SESSION_ENDED = 'INVALID_SESSION_ID: Session expired or invalid';
 
 /** A trigger that runs a query per record, on a call of more than it can take. */
 const LIMIT_REFUSAL = {
@@ -457,6 +465,38 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     expect(await runs.get(sessionId)).toMatchObject({
       created: [{ objectApiName: 'Lead', ids: [MADE] }],
       end: { status: 'success' },
+    });
+  });
+
+  it('says each change the target refuses once its session ended, and keeps what went before for its removal', async () => {
+    const { handler, transport, runs, sent, ofType } = setup({ targetRows: [], endsAfter: 1 });
+    await handler.handle(start());
+    const sessionId = String(ofType('realtime:started')[0].payload.sessionId);
+    transport.send(
+      '/data/LeadChangeEvent',
+      leadChange(8, 'CREATE', { Ext__c: 'K2', Title: 'New' }),
+    );
+    await vi.advanceTimersByTimeAsync(150);
+
+    transport.send(
+      '/data/LeadChangeEvent',
+      leadChange(9, 'CREATE', { Ext__c: 'K3', Title: 'Late' }),
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    await handler.handle(request('realtime:stop', { sessionId }));
+
+    expect(sent).toEqual(['upsert K2']);
+    expect(
+      ofType('realtime:events-batch').flatMap(
+        ({ payload }) => payload.events as Array<{ outcome: string; error?: string }>,
+      ),
+    ).toMatchObject([
+      { outcome: 'applied' },
+      { outcome: 'failed', error: expect.stringContaining('INVALID_SESSION_ID') },
+    ]);
+    expect(await runs.get(sessionId)).toMatchObject({
+      created: [{ objectApiName: 'Lead', ids: [MADE] }],
+      end: { status: 'partial' },
     });
   });
 
