@@ -294,9 +294,10 @@ describe('the price of a clone taken up', () => {
   });
 
   it('holds the statuses of more orders than one call takes', async () => {
-    const both = orgs({ files: 1, orders: 450 });
+    const both = orgs({ files: 2, orders: 450 });
     const journal = memoryRunFile();
     await clone(both, journal, 'file');
+    expect(statusesOf(both)).toEqual(['Draft']);
 
     const { rows, sent, priced } = await clone(both, journal);
 
