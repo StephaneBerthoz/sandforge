@@ -196,11 +196,13 @@ for (const [command, main, folder, configId, source] of [
         'what stays there is in no file, and no removal names the call again',
       );
       expect(stderr).not.toContain('delete by hand');
-      // The first ten on the terminal, by name and Id, and how many more.
-      expect(stderr).toContain(`Contact: Typed 1 (${CONTACTS[0]}), Typed 2 (${CONTACTS[1]}), `);
-      expect(stderr).toContain(`Typed 10 (${CONTACTS[9]}) and 2 more`);
-      expect(stderr).not.toContain('Typed 11');
-      // Every one of them under --json.
+      // Past ten, a line each on the terminal, by name and Id.
+      const lines = stderr.split('\n');
+      const named = CONTACTS.map((id, n) => `      Typed ${n + 1} (${id})`);
+      const first = lines.indexOf(named[0]);
+      expect(lines[first - 1]).toBe('    Contact:');
+      expect(lines.slice(first, first + named.length)).toEqual(named);
+      // And under --json.
       const { listing, inFlightCall } = JSON.parse(stdout);
       expect(listing.handWork).toEqual([
         {
