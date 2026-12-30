@@ -172,12 +172,12 @@ describe('AutomaticMaskingPlans', () => {
         return { totalSize: records.length, done: true, records };
       }),
     };
-    let began: AnonymizationTemplateRule[] | undefined;
+    const run: { rules?: AnonymizationTemplateRule[] } = {};
     const plans = new AutomaticMaskingPlans({
       reads: async () => ({ session: people, tooling }),
       detector: () => new PIIDetector(),
       shippedObjects: ['Contact'],
-      keptRules: () => began,
+      keptRules: () => run.rules,
     });
     const how = (planned: { plan: { rules: ReadonlyArray<{ fieldPattern: string }> } }): unknown =>
       planned.plan.rules.find((rule) => rule.fieldPattern === 'Contact.Title');
@@ -188,7 +188,7 @@ describe('AutomaticMaskingPlans', () => {
     expect(await plans.since('org-1', undefined, before)).toEqual({});
 
     classified = true;
-    began = before.plan.rules.map(({ fieldPattern, ruleType }) => ({
+    run.rules = before.plan.rules.map(({ fieldPattern, ruleType }) => ({
       fieldPattern,
       ruleType: ruleType as AnonymizationTemplateRule['ruleType'],
       description: '',
