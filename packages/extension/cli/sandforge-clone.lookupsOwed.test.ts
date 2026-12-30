@@ -94,13 +94,15 @@ const MADE = {
 
 /**
  * An org holding `tables`, that keeps what it is sent; the network may cut an
- * update, `cut` the code it fails with, once `updating` is told of it.
+ * update, `cut` the code it fails with, once `updating` is told of it, as
+ * `inserting` is of an insert.
  */
 function fakeOrg(
   orgId: string,
   tables: Record<string, FakeRow[]>,
-  network: { cut?: string; updating?: () => void } = {},
+  told: { cut?: string; updating?: () => void; inserting?: (name: string) => void } = {},
 ) {
+  const org = { network: told };
   const updated: Array<Record<string, unknown>> = [];
   const inserted: string[] = [];
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
@@ -109,6 +111,7 @@ function fakeOrg(
       describe: async () => describes[name],
       create: async (records: FakeRow[]) => {
         inserted.push(name);
+        org.network.inserting?.(name);
         return records.map((record, i) => {
           const id = `${describes[name].keyPrefix}00000000090${i}AAA`;
           (tables[name] ??= []).push({ ReportsToId: null, ...record, ...MADE, Id: id });
@@ -116,9 +119,9 @@ function fakeOrg(
         });
       },
       update: async (records: FakeRow[]) => {
-        network.updating?.();
-        if (network.cut) {
-          throw Object.assign(new Error('no network'), { code: network.cut });
+        org.network.updating?.();
+        if (org.network.cut) {
+          throw Object.assign(new Error('no network'), { code: org.network.cut });
         }
         return records.map((record) => {
           updated.push(record);
@@ -148,7 +151,7 @@ function fakeOrg(
     request: async () => ({}),
     metadata: { read: async () => [] },
   };
-  return { conn: conn as unknown as Connection, updated, inserted, network, tables };
+  return Object.assign(org, { conn: conn as unknown as Connection, updated, inserted, tables });
 }
 
 describe('sandforge clone, the network gone as it sets its last lookup', () => {
@@ -308,6 +311,63 @@ describe('sandforge clone, the network gone as it sets its last lookup', () => {
           `Contact.ReportsToId on 1 record(s): ${REPORT_THERE}`,
       );
       expect(said).not.toContain(owed);
+    },
+  );
+
+  /** Ctrl-C, as the terminal sends it to the command. */
+  const interrupt = (once: { mock: { calls: unknown[][] } }): void => {
+    const [, stop] = once.mock.calls.find(([event]) => event === 'SIGINT') ?? [];
+    (stop as () => void)();
+  };
+
+  it.each([
+    ['before it goes again, the network having cut it', 'ECONNRESET', []],
+    ['before it goes again, with --json', 'ECONNRESET', ['--json']],
+    ['as the target answers it', undefined, []],
+  ])(
+    'names the lookup it leaves to set when Ctrl-C comes %s, and the line that sets it',
+    async (_, cut, mode) => {
+      const once = vi.spyOn(process, 'once');
+      if (cut === undefined) {
+        // Stopped by its last insert: no update of the second pass is sent.
+        target.network.inserting = (name) => {
+          if (name === 'Contact') interrupt(once);
+        };
+      } else {
+        target.network.cut = cut;
+        target.network.updating = () => interrupt(once);
+      }
+
+      expect(await clone(...mode)).toBe(130);
+
+      const journal = journalSaid();
+      const owed = `still to set: Contact.ReportsToId on 1 record(s): ${REPORT_THERE}`;
+      expect(said.filter((line) => line.startsWith('still to set: '))).toEqual([owed]);
+      expect(said.slice(-2)).toEqual([
+        owed,
+        expect.stringMatching(/^interrupted: the clone stopped before it was through; .*--remove/),
+      ]);
+      expect(said.at(-1)).toContain(
+        `; the same line with --resume ${typedWord(journal)} writes what is left, and nothing twice`,
+      );
+      if (mode.length > 0) {
+        const { result } = JSON.parse(said.find((line) => line.startsWith('{')) ?? '{}') as {
+          result: { errors: Array<{ lookupsOwed?: unknown }> };
+        };
+        expect(result.errors.flatMap(({ lookupsOwed }) => lookupsOwed ?? [])).toEqual([
+          { objectApiName: 'Contact', field: 'ReportsToId', count: 1, recordIds: [REPORT_THERE] },
+        ]);
+      }
+
+      // The line given sets the lookup, and writes nothing else.
+      target.network = {};
+      target.inserted.length = 0;
+      target.updated.length = 0;
+      said.length = 0;
+      expect(await clone('--resume', journal)).toBe(0);
+      expect(target.inserted).toEqual([]);
+      expect(target.updated).toEqual([{ Id: REPORT_THERE, ReportsToId: BOSS_THERE }]);
+      expect(said.filter((line) => line.startsWith('still to set: '))).toEqual([]);
     },
   );
 });

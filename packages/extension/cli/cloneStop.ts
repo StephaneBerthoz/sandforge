@@ -53,6 +53,8 @@ export interface StopOfAClone {
   leftSome: boolean;
   /** The file --summary wrote, when it was given. */
   summaryPath?: string;
+  /** The run's journal, for a run that takes it up; none of a run nothing takes up. */
+  journal?: string;
 }
 
 /**
@@ -65,13 +67,13 @@ export interface StopOfAClone {
  * @param say - Says a line on stderr.
  */
 export function codeOfAStoppedClone(
-  { signal, afterwards, leftSome, summaryPath }: StopOfAClone,
+  { signal, afterwards, leftSome, summaryPath, journal }: StopOfAClone,
   code: number,
   say: (line: string) => void,
 ): number {
   if (signal === undefined) return code;
   if (!afterwards && leftSome) {
-    say(interruptedLine(summaryPath));
+    say(interruptedLine(summaryPath, journal));
     return stopExitCode(signal);
   }
   say(stopCutNothingLine('the clone'));

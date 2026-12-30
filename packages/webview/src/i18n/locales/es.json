@@ -12024,6 +12024,7 @@
         "jobLost": "El destino puede tener algunos de estos campos de búsqueda: se cuentan como dejados vacíos.",
         "jobUnsaid": "El trabajo de Bulk API puede haber escrito esta actualización sin decirlo.",
         "cancelled": "La ejecución se canceló antes de rellenarlos: siguen vacíos.",
+        "stopped": "La ejecución se detuvo antes de rellenarlos: siguen vacíos hasta que se retome, lo que los rellena.",
         "untold": "El destino no dijo qué campos de búsqueda dejó vacíos la ejecución reintentada ({{why}}): no se rellenó ninguno de estos. Reinténtelo cuando responda.",
         "retryFillsIn": "La ejecución reintentada los dejó vacíos en registros que escribió: un reintento actualiza esos registros para rellenarlos.",
         "nothingSays": "Vacíos en el destino, o no leídos allí, en registros que escribió una ejecución que ya no está en el historial, o que el destino tenía antes: nada dice cuáles, y el reintento no rellena ninguno. Rellene en el destino los que el clon debía rellenar.",

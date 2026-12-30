@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+
+import type { ExecutionObjectError } from '../ForgeExecutor.js';
+import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
+import type { PendingFkUpdate } from './BatchWriter.js';
+import { STOPPED_BEFORE_THEM, nameLookupsLeft } from './lookupsAtTheStop.js';
+import { lookupsOwedIn } from './lookupsOwed.js';
+
+const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+/** The lookup `fieldName` of the contact `n`, at the contact `at` of the source. */
+const reportsTo = (
+  n: number,
+  at: number,
+  more: Partial<PendingFkUpdate> = {},
+): PendingFkUpdate => ({
+  objectApiName: 'Contact',
+  newId: id('003', 900 + n),
+  sourceId: id('003', n),
+  fieldName: 'ReportsToId',
+  sourceRefId: id('003', at),
+  ...more,
+});
+
+/** A run that stops, its journal owing `owed`; every record of the source is in the target. */
+function stopping(owed: readonly PendingFkUpdate[], errors: ExecutionObjectError[] = []) {
+  const store = ForgeRunStore.open(memoryRunFile());
+  for (const update of owed) store.owe(update);
+  return {
+    store,
+    errors,
+    pendingFkUpdates: [] as PendingFkUpdate[],
+    owedToRowsWrittenBefore: [] as PendingFkUpdate[],
+    remapper: { get: (sourceId: string): string | undefined => `there-${sourceId}` },
+  };
+}
+const every = (): boolean => true;
+
+describe('nameLookupsLeft', () => {
+  it('names each lookup the journal owes and the run did not set, once, a note a field', () => {
+    const run = stopping([
+      reportsTo(1, 9),
+      reportsTo(2, 9),
+      reportsTo(3, 9),
+      reportsTo(3, 9),
+      { ...reportsTo(1, 5), fieldName: 'AssistantId' },
+    ]);
+    run.store.patched(id('003', 902), 'ReportsToId');
+    // Held in memory as well, as a clone of records holds them.
+    run.pendingFkUpdates.push(reportsTo(1, 9));
+
+    nameLookupsLeft(run, every);
+
+    const lookup = { objectApiName: 'Contact', field: 'ReportsToId' };
+    const note = { objectApiName: 'Contact', stage: 'scope', failedCount: 0, attemptedCount: 0 };
+    expect(run.errors).toEqual([
+      {
+        ...note,
+        samples: [
+          {
+            recordSummary: `${id('003', 901)}, ${id('003', 903)}: ReportsToId`,
+            messages: [STOPPED_BEFORE_THEM],
+          },
+        ],
+        lookupsOwed: [{ ...lookup, count: 2, recordIds: [id('003', 901), id('003', 903)] }],
+      },
+      {
+        ...note,
+        samples: [
+          { recordSummary: `${id('003', 901)}: AssistantId`, messages: [STOPPED_BEFORE_THEM] },
+        ],
+        lookupsOwed: [{ ...lookup, field: 'AssistantId', count: 1, recordIds: [id('003', 901)] }],
+      },
+    ]);
+  });
+
+  it('counts one the network broke with the others, once, its report kept', () => {
+    const owed = [
+      { objectApiName: 'Contact', field: 'ReportsToId', count: 1, recordIds: [id('003', 901)] },
+    ];
+    const broken: ExecutionObjectError = {
+      objectApiName: '__pass2__',
+      stage: 'insert',
+      failedCount: 1,
+      attemptedCount: 1,
+      samples: [],
+      lookupsOwed: owed,
+    };
+    const run = stopping([reportsTo(1, 9), reportsTo(2, 9)], [broken]);
+
+    nameLookupsLeft(run, every);
+
+    expect(run.errors[0]).toMatchObject({ objectApiName: '__pass2__', failedCount: 1 });
+    expect(lookupsOwedIn(run.errors)).toEqual([
+      { ...owed[0], count: 2, recordIds: [id('003', 901), id('003', 902)] },
+    ]);
+  });
+
+  it('leaves out what no run sets: one only an insert sets, one at a record left out, one someone set since', () => {
+    const since: ExecutionObjectError = {
+      objectApiName: 'Contact',
+      stage: 'scope',
+      failedCount: 0,
+      attemptedCount: 0,
+      samples: [],
+      lookupsSetSince: [
+        { objectApiName: 'Contact', field: 'ReportsToId', count: 1, recordIds: [id('003', 903)] },
+      ],
+    };
+    const run = stopping(
+      [reportsTo(1, 9, { insertOnly: true }), reportsTo(2, 8), reportsTo(3, 9)],
+      [since],
+    );
+
+    nameLookupsLeft(run, ({ sourceRefId }) => sourceRefId !== id('003', 8));
+
+    expect(run.errors).toEqual([since]);
+  });
+
+  it('names one of a row an earlier part wrote only once its record is in', () => {
+    const run = stopping([]);
+    run.store.owe(reportsTo(1, 9), true);
+    run.store.owe(reportsTo(2, 8), true);
+    run.owedToRowsWrittenBefore.push(reportsTo(3, 9), reportsTo(4, 8));
+    run.remapper.get = (sourceId) => (sourceId === id('003', 9) ? 'there' : undefined);
+
+    nameLookupsLeft(run, every);
+
+    expect(lookupsOwedIn(run.errors).flatMap(({ recordIds }) => recordIds)).toEqual([
+      id('003', 901),
+      id('003', 903),
+    ]);
+  });
+
+  it('names none of a run that keeps no journal, nor of one that owes nothing', () => {
+    const run = stopping([]);
+    nameLookupsLeft(run, every);
+    nameLookupsLeft({ ...run, store: undefined, pendingFkUpdates: [reportsTo(1, 9)] }, every);
+    expect(run.errors).toEqual([]);
+  });
+});

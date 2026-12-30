@@ -8499,7 +8499,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       for (const line of leftAtTheStop(partial, args.target)) say(line);
       say(
         byTheUser
-          ? interruptedLine(args.summary)
+          ? interruptedLine(args.summary, keptJournal())
           : unkept
             ? journalStoppedLine(args.target, keptJournal(), unkeptSaid())
             : targetLostLine(err, args.target, keptJournal()),
@@ -8673,6 +8673,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       afterwards: cutBy.signal === undefined,
       leftSome: left.length > 0,
       summaryPath: args.summary,
+      journal: keptJournal(),
     },
     runExitCode(status, args.failOnPartial || wholeOrg),
     say,

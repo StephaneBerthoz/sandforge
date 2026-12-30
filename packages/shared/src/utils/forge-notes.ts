@@ -874,6 +874,11 @@ const CALL_SENTENCES: readonly Wording[] = [
     'The run was cancelled before they were filled in: they stay empty.',
   ),
   wording(
+    'runNotes.forge.lookup.stopped',
+    'The run stopped before they were filled in: they stay empty until it is taken up, which fills ' +
+      'them in.',
+  ),
+  wording(
     'runNotes.forge.lookup.untold',
     'The target did not say which lookups the run retried left empty ({{why}}): none of these ' +
       'was filled in. Retry once it answers.',

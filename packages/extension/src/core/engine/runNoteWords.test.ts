@@ -54,6 +54,7 @@ import {
 } from '../../modules/forge/stages/LeftOutOfScope.js';
 import { sayWhatIsPastTheGraph } from '../../modules/forge/stages/PastTheGraph.js';
 import { recordTypeReadSample } from '../../modules/forge/stages/RecordTypePicklists.js';
+import { STOPPED_BEFORE_THEM } from '../../modules/forge/stages/lookupsAtTheStop.js';
 import {
   LookupsOwed,
   RECORDS_NAMED,
@@ -205,6 +206,7 @@ const SAID: ReadonlyArray<readonly [said: string, keys: readonly string[]]> = [
     recordTypeBlockedMessageWithoutMapping({ ...USE, unmapped: true, inactiveInSource: true }),
     ['type.inactiveInSource', 'type.activateInBoth'],
   ],
+  [STOPPED_BEFORE_THEM, ['forge.lookup.stopped']],
   [rolesMadeAlikeWords(2, 'generated'), ['seed.rolesAlike']],
   [rolesNotLookedUpNote('A: b.'), ['seed.rolesNotLookedUpWhy']],
   [relationsNotLookedUpNote('A: b.'), ['seed.relationsNotLookedUp']],

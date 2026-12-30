@@ -1,0 +1,92 @@
+/**
+ * The lookups a run that stops part way leaves to set, named in its reports.
+ *
+ * A record goes in with the lookups its target cannot take yet left empty, and
+ * a second pass sets them. A run stopped before that pass is through leaves
+ * them empty in records that read as done: its journal owes them to the run
+ * that takes it up, and its reports named those alone whose call the network
+ * broke each time it went. Stopped by the person as such a call was about to
+ * go again, a clone said "7 succeeded, 0 failed", and nothing of the two
+ * contacts it left without their manager.
+ */
+import type { ExecutionObjectError } from '../ForgeExecutor.js';
+import type { ForgeRunStore } from '../ForgeRunStore.js';
+import type { PendingFkUpdate } from './BatchWriter.js';
+import { LookupsOwed, lookupsSetSinceIn, recordsOwing } from './lookupsOwed.js';
+
+/** The lookups of a run read from its journal at a time. */
+const OWED_PAGE = 2_000;
+
+/** What is said of each lookup named. */
+export const STOPPED_BEFORE_THEM =
+  'The run stopped before they were filled in: they stay empty until it is taken up, which fills them in.';
+
+/** The run that stops. */
+export interface RunStopping {
+  /** Its journal; none of a run nothing takes up. */
+  readonly store?: Pick<ForgeRunStore, 'owedPages' | 'wasPatched'>;
+  /** The lookups it holds in memory for its second pass. */
+  readonly pendingFkUpdates: readonly PendingFkUpdate[];
+  /** Those of rows an earlier part wrote. */
+  readonly owedToRowsWrittenBefore: readonly PendingFkUpdate[];
+  readonly remapper: { get(sourceId: string): string | undefined };
+  readonly errors: ExecutionObjectError[];
+}
+
+/**
+ * Put in the reports of `run` every lookup its journal owes and it did not
+ * set, by object and field, in place of those its passes had named: they are
+ * owed whatever stopped the run, and whatever became of their call.
+ *
+ * @param comes - Whether the record a lookup names is written, or is to be by
+ *   the run that takes this one up: a lookup at a record left out of the clone
+ *   stays empty for good.
+ */
+export function nameLookupsLeft(
+  run: RunStopping,
+  comes: (update: PendingFkUpdate) => boolean,
+): void {
+  const { store, remapper, errors } = run;
+  if (!store) return;
+  const seen = new Set<string>();
+  for (const { objectApiName, field, recordIds } of lookupsSetSinceIn(errors)) {
+    for (const id of recordIds) seen.add(`${objectApiName}.${field}.${id}`);
+  }
+  const owed = new LookupsOwed();
+  const take = (update: PendingFkUpdate): void => {
+    const { objectApiName, newId, fieldName, insertOnly } = update;
+    // One only an insert sets is set by no run that takes this one up.
+    if (insertOnly || store.wasPatched(newId, fieldName) || !comes(update)) return;
+    const key = `${objectApiName}.${fieldName}.${newId}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    owed.add(objectApiName, { Id: newId, [fieldName]: null });
+  };
+  for (const page of store.owedPages(OWED_PAGE)) {
+    for (const { update, toRowWrittenBefore } of page) {
+      // Of a row the run retried wrote, that run said it, unless its record is in by now.
+      if (!toRowWrittenBefore || remapper.get(update.sourceRefId) !== undefined) take(update);
+    }
+  }
+  run.pendingFkUpdates.forEach(take);
+  run.owedToRowsWrittenBefore
+    .filter(({ sourceRefId }) => remapper.get(sourceRefId) !== undefined)
+    .forEach(take);
+  if (owed.count === 0) return;
+  for (const report of errors) delete report.lookupsOwed;
+  errors.push(
+    ...owed.list().map((lookup): ExecutionObjectError => ({
+      objectApiName: lookup.objectApiName,
+      stage: 'scope',
+      failedCount: 0,
+      attemptedCount: 0,
+      samples: [
+        {
+          recordSummary: `${recordsOwing(lookup)}: ${lookup.field}`,
+          messages: [STOPPED_BEFORE_THEM],
+        },
+      ],
+      lookupsOwed: [lookup],
+    })),
+  );
+}

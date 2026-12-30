@@ -23,14 +23,24 @@ describe('codeOfAStoppedClone', () => {
 
     expect(
       codeOfAStoppedClone(
-        { afterwards: false, leftSome: false, summaryPath: '/tmp/run.json', ...stop },
+        {
+          afterwards: false,
+          leftSome: false,
+          summaryPath: '/tmp/run.json',
+          journal: '/tmp/run',
+          ...stop,
+        },
         3,
         (line) => lines.push(line),
       ),
     ).toBe(code);
 
     expect(lines).toEqual(
-      said === 'over' ? [CUT_NOTHING] : said === 'cut' ? [interruptedLine('/tmp/run.json')] : [],
+      said === 'over'
+        ? [CUT_NOTHING]
+        : said === 'cut'
+          ? [interruptedLine('/tmp/run.json', '/tmp/run')]
+          : [],
     );
   });
 });

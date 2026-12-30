@@ -12024,6 +12024,7 @@
         "jobLost": "Das Ziel enthält vielleicht einige dieser Nachschlagefelder: Sie werden als leer gelassen gezählt.",
         "jobUnsaid": "Der Bulk-API-Job hat diese Aktualisierung vielleicht geschrieben, ohne es zu melden.",
         "cancelled": "Der Lauf wurde abgebrochen, bevor sie ausgefüllt wurden: Sie bleiben leer.",
+        "stopped": "Der Lauf wurde angehalten, bevor sie ausgefüllt wurden: Sie bleiben leer, bis er wieder aufgenommen wird, was sie ausfüllt.",
         "untold": "Das Ziel sagte nicht, welche Nachschlagefelder der wiederholte Lauf leer ließ ({{why}}): Keines davon wurde ausgefüllt. Versuchen Sie es erneut, sobald es antwortet.",
         "retryFillsIn": "Vom wiederholten Lauf auf seinen geschriebenen Datensätzen leer gelassen: Ein erneuter Versuch aktualisiert diese Datensätze, um sie auszufüllen.",
         "nothingSays": "Im Ziel leer oder dort nicht gelesen, auf Datensätzen, die ein nicht mehr im Verlauf stehender Lauf schrieb oder die das Ziel vorher enthielt: Nichts sagt, welche, und der erneute Versuch füllt keines aus. Setzen Sie im Ziel die, die der Klon ausfüllen sollte.",

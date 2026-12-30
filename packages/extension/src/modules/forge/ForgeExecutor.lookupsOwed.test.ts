@@ -11,7 +11,9 @@ import {
 } from '../../test/keptTargetOrg.js';
 import { ForgeExecutor, type ExecuteOptions } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile, type RunFile } from './ForgeRunStore.js';
+import { partialSummaryOf } from './interruptedRun.js';
 import { finishedRunStatus } from './runResult.js';
+import { lookupsOwedIn } from './stages/lookupsOwed.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -103,6 +105,32 @@ async function updatesCut(options: ExecuteOptions, applied = false) {
   return { org, file, first };
 }
 
+/** What stops a run part way, told of each call that writes. */
+type Stop = (call: { op: 'insert' | 'update'; object: string; abort: () => void }) => void;
+const stops: ReadonlyArray<readonly [string, Stop]> = [
+  [
+    'by the person as the network cuts the call',
+    ({ op, abort }) => {
+      if (op !== 'update') return;
+      abort();
+      throw cut();
+    },
+  ],
+  [
+    'by the person before the call goes',
+    ({ op, object, abort }) => {
+      if (op === 'insert' && object === 'Contact') abort();
+    },
+  ],
+  [
+    'its session over',
+    ({ op }) => {
+      if (op === 'update')
+        throw Object.assign(new Error('Session expired'), { errorCode: 'INVALID_SESSION_ID' });
+    },
+  ],
+];
+
 const accountOf = (org: Org) => org.rowsOf('Account')[0] ?? {};
 const contactOf = (org: Org) => org.rowsOf('Contact')[0]?.['Id'];
 
@@ -134,6 +162,48 @@ describe.each(READS)(
           ],
         }),
       ]);
+    });
+
+    it.each(stops)('names it when the run is stopped %s, and is given it once', async (_, stop) => {
+      const org = pair();
+      const { insertRecords, updateRecords } = org.deps;
+      const file = memoryRunFile();
+      const executor = new ForgeExecutor({
+        ...org.deps,
+        insertRecords: async (at, object, rows) => {
+          stop({ op: 'insert', object, abort: () => executor.abort() });
+          return insertRecords(at, object, rows);
+        },
+        updateRecords: async (at, object, rows) => {
+          stop({ op: 'update', object, abort: () => executor.abort() });
+          return updateRecords(at, object, rows);
+        },
+      });
+
+      const thrown: unknown = await executor
+        .execute(graph(), 'src', 'tgt', () => {}, {
+          ...options,
+          stream: { store: ForgeRunStore.open(file) },
+        })
+        .catch((err: unknown) => err);
+
+      const left = {
+        objectApiName: 'Account',
+        field: 'Key_Contact__c',
+        count: 1,
+        recordIds: [accountOf(org)['Id']],
+      };
+      expect(lookupsOwedIn(partialSummaryOf(thrown)?.errors)).toEqual([left]);
+      org.sent.length = 0;
+      const { summary } = await run(org, file, options, 'takesUp');
+      expect(org.sent.filter(({ op }) => op === 'update')).toEqual([
+        {
+          op: 'update',
+          objectApiName: 'Account',
+          rows: [{ Id: accountOf(org)['Id'], Key_Contact__c: contactOf(org) }],
+        },
+      ]);
+      expect(lookupsOwedIn(summary.errors)).toEqual([]);
     });
 
     it('is given it by the part that takes the run up, which writes nothing else', async () => {

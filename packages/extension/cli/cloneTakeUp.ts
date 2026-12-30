@@ -200,17 +200,27 @@ export function removalNotKept(journal: string, { message }: Error): RunRefusal 
 }
 
 /**
- * What a clone Ctrl-C stopped says last: that it was stopped, and what
- * --remove takes it back from.
+ * What a clone Ctrl-C stopped says last: that it was stopped, what --remove
+ * takes it back from, and what --resume goes on from.
  *
  * @param summaryPath - The file --summary wrote, when it was given.
+ * @param journal - The run's journal; none of a run nothing takes up.
  */
-export function interruptedLine(summaryPath: string | undefined): string {
-  return summaryPath
-    ? `interrupted: the clone stopped before it was through; ${summaryPath} says what it ` +
+export function interruptedLine(
+  summaryPath: string | undefined,
+  journal: string | undefined,
+): string {
+  return (
+    (summaryPath
+      ? `interrupted: the clone stopped before it was through; ${summaryPath} says what it ` +
         `created, and --remove ${typedWord(summaryPath)} deletes it`
-    : 'interrupted: the clone stopped before it was through; the summary above says what it ' +
-        'created, and --remove deletes it, given that summary saved to a file (--json)';
+      : 'interrupted: the clone stopped before it was through; the summary above says what it ' +
+        'created, and --remove deletes it, given that summary saved to a file (--json)') +
+    // An environment never takes a run up: its next apply takes it back.
+    (journal === undefined || relayedByAnEnvironment()
+      ? ''
+      : `; the same line with --resume ${typedWord(journal)} writes what is left, and nothing twice`)
+  );
 }
 
 /**

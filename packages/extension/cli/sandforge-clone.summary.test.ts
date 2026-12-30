@@ -444,7 +444,7 @@ describe('sandforge-clone --summary', () => {
       'interrupted: the clone stops after the call under way, and says what it created ' +
         '(Ctrl-C again ends it at once)\n',
     );
-    expect(printed).toContain(interruptedLine(path));
+    expect(printed).toContain(interruptedLine(path, String(kept.journal)));
     expect(process.listenerCount('SIGINT')).toBe(listening);
     // What --remove takes back: the account the run had created.
     const read = parseRunSummary(readFileSync(path, 'utf8'));
@@ -645,7 +645,7 @@ describe('sandforge-clone --summary', () => {
     expect(printedSummary.interrupted).toBe(true);
     expect(printedSummary.result).toMatchObject({ status: 'partial' });
     expect('summary' in parseRunSummary(stdout)).toBe(true);
-    expect(printed).toContain(interruptedLine(undefined));
+    expect(printed).toContain(interruptedLine(undefined, String(printedSummary.journal)));
   });
 
   describe('a run the target refused records of', () => {
@@ -1762,7 +1762,11 @@ describe('sandforge-clone --summary', () => {
         process.env['SANDFORGE_JOURNAL_DIR'] = journalDir;
       }
       const summary = join(dir, 'my summaries', 'clone.json');
-      expect(interruptedLine(summary)).toContain(`--remove ${typedWord(summary)} deletes it`);
+      // Its journal let go, nothing takes it up.
+      expect(interruptedLine(summary, undefined)).toMatch(/ deletes it$/);
+      expect(interruptedLine(summary, undefined)).toContain(
+        `--remove ${typedWord(summary)} deletes it`,
+      );
     });
 
     it('keeps its journals in SANDFORGE_JOURNAL_DIR, or in the home directory, and reads a run id in them', () => {
