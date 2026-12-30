@@ -233,8 +233,11 @@ export const CleanupObjectResult: React.FC<CleanupObjectResultProps> = ({
                 value: f.fieldApiName,
                 label: f.label === f.fieldApiName ? f.label : `${f.label} (${f.fieldApiName})`,
               }))}
-              onChange={(e) => onKeyChange(e.target.value)}
-              disabled={busy}
+              // Picked, it counts again: `disabled` meanwhile handed its keyboard to the page.
+              onChange={(e) => {
+                if (!busy) onKeyChange(e.target.value);
+              }}
+              aria-disabled={busy || undefined}
               data-testid="cleanup-duplicate-key"
             />
           </div>

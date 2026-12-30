@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import type { CleanupObjectResult, CleanupScanResult } from '@sandforge/shared';
@@ -378,6 +378,45 @@ describe('CleanupPanel', () => {
     expect(states.remove.mutate).toHaveBeenCalledWith(
       expect.objectContaining({ acceptAutomation: true, acceptEmails: true }),
     );
+  });
+
+  it('keeps the keyboard on the field duplicates are found by while the object is counted again by it, and takes no other meanwhile', () => {
+    const [account] = scanned.objects;
+    states['dataops:cleanup:scan'].data = {
+      ...scanned,
+      objects: [
+        {
+          ...account,
+          keyFields: [
+            { fieldApiName: 'Name', label: 'Account Name' },
+            { fieldApiName: 'Phone', label: 'Account Phone' },
+          ],
+        },
+      ],
+    };
+    const panel = () => <CleanupPanel orgId="org-1" orgName="dev1" />;
+    const { rerender } = render(panel());
+    const key = (): HTMLSelectElement => screen.getByTestId('cleanup-duplicate-key');
+    act(() => key().focus());
+    const { mutate } = states['dataops:cleanup:scan'];
+    fireEvent.change(key(), { target: { value: 'Phone' } });
+    expect(mutate).toHaveBeenLastCalledWith({
+      orgId: 'org-1',
+      objects: [{ objectApiName: 'Account', duplicateKey: 'Phone' }],
+      staleDays: 365,
+    });
+
+    states['dataops:cleanup:scan'].loading = true;
+    rerender(panel());
+    expect(keyboardOn()).toBe('cleanup-duplicate-key');
+    expect(key().getAttribute('aria-disabled')).toBe('true');
+    mutate.mockClear();
+    fireEvent.change(key(), { target: { value: 'Name' } });
+    expect(mutate).not.toHaveBeenCalled();
+
+    states['dataops:cleanup:scan'].loading = false;
+    rerender(panel());
+    expect(key().getAttribute('aria-disabled')).toBeNull();
   });
 
   it('names the lookup a delete reviews by its label, as the scan read it', () => {
