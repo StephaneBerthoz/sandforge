@@ -1959,7 +1959,9 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   with neither, the only one of the template. With several and neither given,
   none is given up: exit `1`, `SEVERAL_MASKINGS_STOPPED`, each listed with its
   id. When none stopped, exit `1`, `NOTHING_TO_ABANDON`, the other maskings of
-  the org that wait listed under it. While another process still writes that run, or when
+  the org that wait listed under it. An id the store kept once is said with
+  when it went and why: a `--resume` withdrew it, the snapshot it reads back
+  being gone, a later run masked what it had left, or it was given up. While another process still writes that run, or when
   the system keeps the journal, nothing is given up: exit `1`, naming the run
   or the file. The records it left keep their values until a run masks them,
   but for those of a write it was killed or cut off during: giving a masking up

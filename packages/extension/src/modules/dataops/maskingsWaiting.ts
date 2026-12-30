@@ -26,6 +26,11 @@ import {
   type MaskingCheckpoint,
   type MaskingCheckpointStore,
 } from './MaskingCheckpointStore.js';
+import {
+  withdrawnSentence,
+  type WithdrawnBecause,
+  type WithdrawnMasking,
+} from './withdrawnMaskings.js';
 import type { DataOpsVoice } from './dataOpsAutomation.js';
 import { filterOf, sameObject, whereOfObject } from './maskedRows.js';
 import { maskingLineOf } from './maskingLine.js';
@@ -74,7 +79,7 @@ interface GivenTo {
 
 /** What the maskings that wait are read from. */
 export interface MaskingsWaitingDeps {
-  checkpoints: () => Pick<MaskingCheckpointStore, 'templatesOf'>;
+  checkpoints: () => Pick<MaskingCheckpointStore, 'templatesOf' | 'withdrawn'>;
   journals: Pick<MaskingJournals, 'everyLeft' | 'giveUp' | 'templatesOf'> & {
     calls: Pick<MaskingJournals['calls'], 'ofMasking'>;
   };
@@ -91,8 +96,11 @@ export interface MaskingsWaitingDeps {
 /** A masking to give up, or why none is. */
 export type ToGiveUp =
   | { given: KeptMasking }
-  /** None of the template is as asked; the others of the org, if any. */
-  | { none: true; others: KeptMasking[] }
+  /**
+   * None of the template is as asked; the others of the org, if any, and when
+   * and why the one named went, when it was kept once.
+   */
+  | { none: true; others: KeptMasking[]; withdrawn?: WithdrawnMasking }
   /** Several are, and the request names none. */
   | { several: KeptMasking[] };
 
@@ -153,7 +161,9 @@ export function notGivenUp(
   return {
     code: SLICE_REFUSAL.nothingToAbandon,
     message:
-      `${what}: there is nothing to give up.` +
+      (found.withdrawn
+        ? withdrawnSentence(found.withdrawn)
+        : `${what}: there is nothing to give up.`) +
       othersWaitSentence(found.others.map(said.of), said.ways),
   };
 }
@@ -399,7 +409,9 @@ export class MaskingsWaiting {
     const { orgId, templateId, abandonRun } = asked;
     if (abandonRun !== undefined) {
       const given = this.named(orgId, abandonRun);
-      return given ? { given } : { none: true, others: this.keptOn(orgId) };
+      if (given) return { given };
+      const withdrawn = this.withdrawn(orgId, abandonRun);
+      return { none: true, others: this.keptOn(orgId), ...(withdrawn ? { withdrawn } : {}) };
     }
     const ofTemplate = this.keptOn(orgId, templateId);
     const scoped = asked.objects !== undefined || (asked.where?.trim() ?? '') !== '';
@@ -407,6 +419,11 @@ export class MaskingsWaiting {
     const [given, another] = found;
     if (another) return { several: found };
     return given ? { given } : { none: true, others: this.keptOn(orgId) };
+  }
+
+  /** When and why a masking kept once went, by its run. */
+  withdrawn(orgId: string, id: string): WithdrawnMasking | undefined {
+    return this.deps.checkpoints().withdrawn.of(orgId, id);
   }
 
   /** The masking of an org a run's id, or a set's, names. */
@@ -441,9 +458,18 @@ export class MaskingsWaiting {
     return new MaskingsBeside(this, { orgId, templateId }, kept);
   }
 
-  /** Give up one of whole objects: what is kept of it goes, unless it goes on. */
-  giveUp({ orgId, templateId, id }: KeptMasking): MaskingStopped {
-    return this.deps.journals.giveUp(orgId, templateId, id);
+  /**
+   * Give up one of whole objects: what is kept of it goes, unless it goes on.
+   *
+   * @param why - What is noted of it; that no resume could carry it on, when none could.
+   */
+  giveUp(
+    { orgId, templateId, id, checkpoint }: KeptMasking,
+    why: WithdrawnBecause = checkpoint && !this.hasItsSnapshot(checkpoint)
+      ? 'snapshotGone'
+      : 'givenUp',
+  ): MaskingStopped {
+    return this.deps.journals.giveUp(orgId, templateId, id, why);
   }
 }
 
@@ -497,7 +523,7 @@ export class MaskingsBeside {
     const { whole } = ended;
     const covered = whole ? others.filter((one) => isCovered(one, whole)) : [];
     const said = covered.map((one) => this.waiting.said(one));
-    for (const one of covered) this.waiting.giveUp(one);
+    for (const one of covered) this.waiting.giveUp(one, 'covered');
     const waiting = this.waiting
       .saidOn(this.run.orgId)
       .filter(({ id, setId }) => !own.has(id) && !(setId !== undefined && own.has(setId)));

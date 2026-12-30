@@ -13,6 +13,7 @@ import { compareIds, idKey } from '../forge/sample/sampleRank.js';
 import { archivesRows } from './archivedActivities.js';
 import { maskingAskedSchema, maskingLineOf } from './maskingLine.js';
 import { BackupSetStore, KEY_PREFIX, sliceDone, type BackupSet } from './slices/backupSet.js';
+import { WithdrawnMaskings } from './withdrawnMaskings.js';
 
 /**
  * Key prefix for masking checkpoints in the config store: the org, the
@@ -653,7 +654,12 @@ export class MaskingCheckpointStore {
     private readonly by?: string,
     private readonly dead?: (marks: readonly MaskingWritingMark[]) => MaskingWritingMark[],
     private readonly ofLine?: MaskingRunLine,
-  ) {}
+  ) {
+    this.withdrawn = new WithdrawnMaskings(configStore);
+  }
+
+  /** The maskings it keeps no more, by their run: when each went, and why. */
+  readonly withdrawn: WithdrawnMaskings;
 
   /**
    * This store, as the store of the run `runId` saves or clears where it got

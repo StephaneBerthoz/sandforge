@@ -167,13 +167,17 @@ describe('sandforge-dataops after a masking that stopped', () => {
   });
 
   /** Run the line over the contacts with `more`, and the exit code it ended on. */
-  async function run(...more: string[]): Promise<number | undefined> {
+  const run = (...more: string[]): Promise<number | undefined> =>
+    typed('--object', 'Contact', '--anonymize-everything', ...more);
+
+  /** Run `anonymize` on the org with these flags alone, and the exit code it ended on. */
+  async function typed(...flags: string[]): Promise<number | undefined> {
     stdout = '';
     stderr = '';
     process.exitCode = undefined;
-    const line = ['anonymize', '--org', 'ORG', '--object', 'Contact', '--anonymize-everything'];
+    const line = ['anonymize', '--org', 'ORG', ...flags];
     try {
-      await main(['node', 'sandforge-dataops.ts', ...line, ...more, '--store', store]);
+      await main(['node', 'sandforge-dataops.ts', ...line, '--store', store]);
     } catch (err: unknown) {
       if (err instanceof ExitCalled) return err.code;
       throw err;
@@ -407,7 +411,21 @@ describe('sandforge-dataops after a masking that stopped', () => {
     expect(kept()).toHaveLength(1);
     expect(await run('--resume', '--yes', '--json')).toBe(1);
     expect((JSON.parse(stdout) as Printed).refused?.code).toBe('NOTHING_TO_RESUME');
+    expect(stderr).toMatch(
+      /Masking run \S+ is withdrawn: it waits no more, with nothing to give up/,
+    );
     expect(kept()).toEqual([]);
+
+    // Named after that, the store says it was withdrawn, and never that it keeps none.
+    const runId = snapshot.slice('backup:'.length, -'-snapshot'.length);
+    expect(await typed('--abandon', runId, '--yes')).toBe(1);
+    expect(stderr).toMatch(
+      new RegExp(
+        `Masking run ${runId} was withdrawn on \\S+: no resume could carry it on, as the snapshot ` +
+          'it reads back is no longer kept\\. There is nothing to give up\\.',
+      ),
+    );
+    expect(stdout + stderr).not.toContain('This store keeps no masking run');
   });
 
   it('masks nothing with rules the org changed while the question waited, and masks with them once shown', async () => {

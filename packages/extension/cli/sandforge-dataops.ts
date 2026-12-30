@@ -78,6 +78,7 @@ import { archivedWords } from '../src/modules/dataops/archivedActivities.js';
 import { otherObjectsWords } from '../src/modules/dataops/otherObjectsWords.js';
 import { neverChangedLine, neverChangedWays } from '../src/modules/dataops/neverChangedWords.js';
 import { tiedLines } from '../src/modules/dataops/tiedWords.js';
+import { withdrawnSentence } from '../src/modules/dataops/withdrawnMaskings.js';
 import { valuesAheadLines } from '../src/modules/dataops/maskedValueWords.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
@@ -2430,10 +2431,13 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       args.abandonId !== undefined ? handler.waiting.named(args.org, args.abandonId) : undefined;
     if (args.abandonId !== undefined && !byId) {
       const set = sets.get(args.abandonId);
+      const withdrawn = handler.waiting.withdrawn(args.org, args.abandonId);
       fail(
         set?.kind === 'masking' && set.orgId === args.org
           ? `Set ${set.setId} is not open (${set.state}): there is nothing to give up.`
-          : `This store keeps no masking run or set "${args.abandonId}" of ${args.org} ` +
+          : withdrawn
+            ? withdrawnSentence(withdrawn)
+            : `This store keeps no masking run or set "${args.abandonId}" of ${args.org} ` +
               `(${args.storeDir}).`,
       );
       for (const line of othersWaitingLines(handler.waiting.saidOn(args.org), waitingOf)) log(line);
@@ -2836,6 +2840,11 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     }
     emit('resume', refusedJson([refused]));
     fail(refused.message);
+    if (resumeGone === true && handler.waiting.withdrawn(args.org, String(resumeRefusedRun))) {
+      log(
+        `Masking run ${resumeRefusedRun} is withdrawn: it waits no more, with nothing to give up.`,
+      );
+    }
     for (const line of waitingBeside(handler.waiting.saidOn(args.org))) log(line);
     return;
   }

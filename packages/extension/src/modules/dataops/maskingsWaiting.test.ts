@@ -425,6 +425,57 @@ describe('the masking a request gives up', () => {
     );
   });
 
+  it('says of one that went when, and why: its snapshot gone, covered by a run, or given up', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-02T09:30:00.000Z') });
+    try {
+      const why = (id: string): string => {
+        const found = waiting.toGiveUp({ ...asked, abandonRun: id });
+        if ('given' in found) throw new Error('one was found');
+        const ways = waitingWays('page', false);
+        const of = waiting.said.bind(waiting);
+        const refused = notGivenUp(
+          { ...found, others: [] },
+          { abandonRun: id },
+          { orgName: 'UAT', ways, of },
+        );
+        expect(refused.code).toBe('NOTHING_TO_ABANDON');
+        return refused.message;
+      };
+      // As a resume refused for its snapshot takes it off, and as whoever asks for it does.
+      journals.forget('org-1', 'tpl-1', 'run-1');
+      const gone =
+        'was withdrawn on 2026-12-02T09:30:00.000Z: no resume could carry it on, as the snapshot ' +
+        'it reads back is no longer kept. There is nothing to give up.';
+      expect(why('run-1')).toBe(`Masking run run-1 ${gone}`);
+      stopped('run-4', 13, { object: 'Lead' }, { snapshot: true });
+      waiting.giveUp(waiting.named('org-1', 'run-4')!);
+      expect(why('run-4')).toBe(`Masking run run-4 ${gone}`);
+
+      waiting.beside('org-1', 'tpl-1').atEnd({
+        id: 'run-9',
+        whole: { rules: RULES, objects: ['Contact'] },
+      });
+      expect(why('run-2')).toBe(
+        'Masking run run-2 was given up on 2026-12-02T09:30:00.000Z by a run that masked every ' +
+          'record it had left, with the same rules. There is nothing to give up.',
+      );
+      waiting.giveUp(waiting.named('org-1', 'run-3')!);
+      expect(why('run-3')).toBe(
+        'Masking run run-3 was given up on 2026-12-02T09:30:00.000Z. There is nothing to give up.',
+      );
+      // Of another org, or an id typed wrong, nothing was ever kept.
+      expect(waiting.withdrawn('org-2', 'run-3')).toBeUndefined();
+      expect(why('run-33')).toBe(
+        'No masking run-33 is open or stopped on UAT: there is nothing to give up.',
+      );
+      // Kept again, it is given up as any other.
+      stopped('run-3', 14, { object: 'Lead', templateId: 'tpl-2' });
+      expect(idAsked({ ...asked, abandonRun: 'run-3' })).toBe('run-3');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('finds the rules a masking was given: of the one named, or of the same objects and filter', () => {
     const rules = [{ fieldPattern: 'Contact.Title', ruleType: 'fake' as const, description: '' }];
     stopped('run-1', 10, { where: FILTER }, { rules });

@@ -129,6 +129,7 @@ import { MaskingCalls } from './maskingCallsUnderway.js';
 import { MASKING_LINE, type AskedOfMasking } from './maskingLine.js';
 import { rebuiltCheckpoint, type LeftOfRuns, type SnapshotsOfRuns } from './maskingRebuilt.js';
 import { FirstWrite, resumeRefusals, type MaskedRun } from './maskingResume.js';
+import type { WithdrawnBecause } from './withdrawnMaskings.js';
 
 /** The folder, beside the backups' own, the journals go in. */
 const JOURNAL_FOLDER = 'masking-journal';
@@ -1107,12 +1108,18 @@ export class MaskingJournals {
    *
    * @param id - The masking to give up, as {@link everyLeft} names it; every
    *   one that stopped, when none is named.
+   * @param why - What is noted of each, for whoever asks for it after.
    * @returns The last one given up; while one goes on, that one, and nothing
    *   of it is removed.
    * @throws When the system keeps a journal, which would bring its run
    *   back: nothing else is removed then.
    */
-  giveUp(orgId: string, templateId: string, id?: string): MaskingStopped {
+  giveUp(
+    orgId: string,
+    templateId: string,
+    id?: string,
+    why: WithdrawnBecause = 'givenUp',
+  ): MaskingStopped {
     const kept = this.everyKept(orgId, templateId).filter(
       (one) => id === undefined || one.id === id,
     );
@@ -1138,15 +1145,19 @@ export class MaskingJournals {
       if (one.line !== undefined) checkpoints.clearLine(orgId, templateId, { line: one.line });
       for (const key of one.keys) checkpoints.forget(key);
       for (const runId of one.runs) checkpoints.unmark(orgId, templateId, runId);
+      checkpoints.withdrawn.note(orgId, one.id, why);
     }
     const unplaced = kept.filter((one) => !one.checkpoint && one.named).at(-1);
     return stoppedOf(unplaced ?? stopped);
   }
 
-  /** {@link giveUp}, of a run no resume will ever carry on: what keeps it from going is said in the log. */
+  /**
+   * {@link giveUp}, of a run whose snapshot is gone, which no resume will ever
+   * carry on: what keeps it from going is said in the log.
+   */
   forget(orgId: string, templateId: string, id: string): void {
     try {
-      this.giveUp(orgId, templateId, id);
+      this.giveUp(orgId, templateId, id, 'snapshotGone');
     } catch (err: unknown) {
       this.deps.log(
         `[WARN] dataops:anonymize: ${err instanceof Error ? err.message : String(err)}`,
