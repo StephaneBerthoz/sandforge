@@ -4135,7 +4135,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       ? savedConfigStore(args.store)
       : undefined;
     if (!configs?.isSaved(subject.configId)) {
-      process.stderr.write(`${notInStoreLine(subject.run, subject.configId, args.store)}\n`);
+      process.stderr.write(
+        `${saidLine(notInStoreLine(subject.run, subject.configId, args.store))}\n`,
+      );
       process.exit(2);
     }
   }
@@ -4715,7 +4717,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const took = outcome.result.objects.some((o) => o.deleted + o.alreadyGone > 0);
   if (subject.configId !== undefined && !configs && took) {
     const untoldStore = configurationUntoldLine(run, subject.configId, ownOptionWords('--store'));
-    if (untoldStore !== undefined) process.stderr.write(`${untoldStore}\n`);
+    if (untoldStore !== undefined) process.stderr.write(`${saidLine(untoldStore)}\n`);
   }
   const { readWhole, filesForgotten } = outcome.result;
   const sweep = parts?.result();

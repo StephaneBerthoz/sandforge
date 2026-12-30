@@ -690,7 +690,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       // under another name read as a snapshot lost.
       process.stderr.write(
         `No snapshot "${args.restoreId}" in ${args.storeDir}. ` +
-          `${snapshotElsewhereWords(args.storeDir, args.restoreId, args.org)}\n`,
+          `${saidLine(snapshotElsewhereWords(args.storeDir, args.restoreId, args.org))}\n`,
       );
       process.exit(1);
     }
