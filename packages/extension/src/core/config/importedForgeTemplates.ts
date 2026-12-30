@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import * as z from 'zod';
 import type { ForgeTemplate } from '@sandforge/shared';
 import type { ConfigStore } from '../storage/ConfigStore.js';
+import { readEachKept, type EachKept } from '../storage/unreadKept.js';
 
 /**
  * Where the Forge templates a profile brought wait for the workspace they were
@@ -107,18 +108,17 @@ function sameFolder(a: string, b: string): boolean {
   return path.resolve(a) === path.resolve(b);
 }
 
-/** Every set the ConfigStore holds, oldest first, leaving out what does not read as one. */
-function readSets(configStore: ConfigStore): ImportedForgeTemplates[] {
-  const stored = configStore.get<unknown>(IMPORTED_FORGE_TEMPLATES_KEY);
-  if (!Array.isArray(stored)) return [];
-  const sets: ImportedForgeTemplates[] = [];
-  for (const entry of stored) {
-    const parsed = storedSetSchema.safeParse(entry);
-    if (!parsed.success) continue;
-    const { folder, templates, replacing } = parsed.data;
-    sets.push({ folder, templates: templates.filter(isTemplateEntry), replacing });
-  }
-  return sets;
+/** Every set the ConfigStore holds, oldest first, what does not read as one told apart. */
+function readSets(configStore: ConfigStore): EachKept<ImportedForgeTemplates> {
+  const { read, unread } = readEachKept(
+    storedSetSchema,
+    configStore.get<unknown>(IMPORTED_FORGE_TEMPLATES_KEY),
+    'The Forge templates an import left for a folder to merge',
+  );
+  return {
+    read: read.map((set) => ({ ...set, templates: set.templates.filter(isTemplateEntry) })),
+    unread,
+  };
 }
 
 /**
@@ -131,7 +131,7 @@ export function importedTemplatesFor(
   configStore: ConfigStore,
   folder: string,
 ): ImportedForgeTemplates | undefined {
-  return readSets(configStore).find((set) => sameFolder(set.folder, folder));
+  return readSets(configStore).read.find((set) => sameFolder(set.folder, folder));
 }
 
 /**
@@ -152,7 +152,7 @@ export function recordImportedTemplates(
   replacing: readonly string[],
 ): void {
   if (templates.length === 0) return;
-  const sets = readSets(configStore);
+  const { read: sets, unread } = readSets(configStore);
   const at = sets.findIndex((set) => sameFolder(set.folder, folder));
   const earlier = at >= 0 ? sets.splice(at, 1)[0] : undefined;
   const byId = new Map((earlier?.templates ?? []).map((template) => [template.id, template]));
@@ -162,7 +162,11 @@ export function recordImportedTemplates(
     templates: [...byId.values()],
     replacing: [...new Set([...(earlier?.replacing ?? []), ...replacing])],
   });
-  configStore.set(IMPORTED_FORGE_TEMPLATES_KEY, sets.slice(-MAX_WAITING_FOLDERS), FORGE_CATEGORY);
+  configStore.set(
+    IMPORTED_FORGE_TEMPLATES_KEY,
+    [...unread, ...sets.slice(-MAX_WAITING_FOLDERS)],
+    FORGE_CATEGORY,
+  );
 }
 
 /**
@@ -173,7 +177,8 @@ export function recordImportedTemplates(
  * @param folder - The workspace folder whose file received the set.
  */
 export function dropImportedTemplates(configStore: ConfigStore, folder: string): void {
-  const rest = readSets(configStore).filter((set) => !sameFolder(set.folder, folder));
+  const { read, unread } = readSets(configStore);
+  const rest = [...unread, ...read.filter((set) => !sameFolder(set.folder, folder))];
   if (rest.length > 0) {
     configStore.set(IMPORTED_FORGE_TEMPLATES_KEY, rest, FORGE_CATEGORY);
   } else {

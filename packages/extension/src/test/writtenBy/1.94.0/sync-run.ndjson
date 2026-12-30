@@ -1,0 +1,7 @@
+{"run":{"runId":"sandforge-sync-44ecec1b-b6ab-48f8-bbcb-e5cd61e2ebb3","configId":"sandforge-sync","configName":"sandforge-sync","sourceOrgId":"source-org","targetOrgId":"00D000000000004AAA","targetAlias":"target-org","targetOrganizationId":"00D000000000004AAA","matchFields":{},"startedAt":"2026-12-24T01:11:52.951Z","answersNameJobs":true,"writer":{"pid":2893404,"hostStartedAt":"2026-12-24T01:11:49.072Z"},"runUserId":"005S00000000011AAA"}}
+{"sending":{"object":"Lead","rows":1,"at":"2026-12-24T01:11:56.015Z"}}
+{"object":"Lead","created":[],"at":"2026-12-24T01:11:56.250Z"}
+{"sending":{"object":"Lead","rows":1,"at":"2026-12-24T01:11:56.252Z"}}
+{"object":"Lead","created":["00QS00000000003AAA"],"at":"2026-12-24T01:11:56.586Z"}
+{"copies":{"object":"Lead","pairs":[["00QS00000000004AAA","00QS00000000003AAA"]]}}
+{"end":{"at":"2026-12-24T01:11:56.590Z","status":"success"}}

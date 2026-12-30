@@ -698,6 +698,16 @@ describe('clone_org', () => {
     expect(textOf(unknown)).toContain('plan "co-20260101-000000-zzzz" is not on this machine');
     expect(textOf(unknown)).toContain('clone_org_plan again with the same parameters');
 
+    // There, and written otherwise than this version reads: never said to be gone.
+    const kept = readFileSync(join(plansDirOf(journalDir), `${id}.json`), 'utf8');
+    const cut = 'co-20260101-000000-cutt';
+    writeFileSync(join(plansDirOf(journalDir), `${cut}.json`), kept.slice(0, 80));
+    const unread = await c.call('clone_org', { plan: cut, confirm: 'TGT' });
+    expect(unread.structuredContent.refusal?.code).toBe('PLAN_GONE');
+    expect(textOf(unread)).toContain(
+      `plan "${cut}" is kept on this machine and does not read: runs_left names what a run of it left`,
+    );
+
     const scoped = await c.call('clone_org', {
       plan: id,
       confirm: 'TGT',

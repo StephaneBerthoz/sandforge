@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "organizationId": "00D000000000005AAA",
+  "run": 2,
+  "replaces": 1,
+  "status": "success",
+  "startedAt": "2026-12-03T23:45:52.967Z",
+  "endedAt": "2026-12-03T23:45:54.056Z",
+  "emailsToPeople": 0,
+  "users": [
+    {
+      "applied": {
+        "username": "probe@example.com.sandbox",
+        "userId": "005S00000000012AAA",
+        "before": {
+          "isActive": true,
+          "isFrozen": false,
+          "profileId": "00eS00000000001AAA"
+        },
+        "done": [
+          {
+            "what": "permissionSet",
+            "name": "Permissions_Probe",
+            "to": "removed"
+          }
+        ],
+        "created": {
+          "permissionSetAssignments": [],
+          "groupMembers": []
+        },
+        "alreadyGone": [
+          {
+            "what": "permissionSetLicense",
+            "name": "SurveyCreatorPsl",
+            "to": "removed"
+          }
+        ]
+      },
+      "after": {
+        "isActive": true,
+        "isFrozen": false,
+        "profileId": "00eS00000000001AAA"
+      },
+      "accesses": [],
+      "inFile": true
+    }
+  ]
+}

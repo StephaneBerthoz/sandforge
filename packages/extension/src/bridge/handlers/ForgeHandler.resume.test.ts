@@ -20,6 +20,11 @@ import {
   leftAfterLine,
   stampsKeptLine,
 } from '../../modules/forge/changedAtResume.js';
+import { sayUnreadThrough } from '../../core/storage/unreadKept.js';
+import {
+  ForgeRemovalPlanStore,
+  REMOVAL_PLANS_FILE,
+} from '../../modules/forge/ForgeRemovalPlanStore.js';
 import { ForgeRunJournal, HISTORY_IDS_BOUND } from '../../modules/forge/ForgeRunJournal.js';
 import { fingerprintFields, rowFingerprint } from '../../modules/forge/ForgeInFlight.js';
 import { keepPartialSummary } from '../../modules/forge/interruptedRun.js';
@@ -267,6 +272,7 @@ describe('a run taken up where it stopped', () => {
   function windowRunning(
     execute: Execute,
     journal: ForgeRunJournal = journalOnMemory(files),
+    removalPlans?: ForgeRemovalPlanStore,
   ): {
     handler: ForgeHandler;
     execute: ReturnType<typeof vi.fn>;
@@ -282,7 +288,12 @@ describe('a run taken up where it stopped', () => {
         resume: vi.fn(),
         clearDiscoveryCache: vi.fn(),
       } as unknown as ForgeOrchestrator,
-      { targetAutomation: reader, runJournal: journal, journalLocks: locks.opened() },
+      {
+        targetAutomation: reader,
+        runJournal: journal,
+        journalLocks: locks.opened(),
+        ...(removalPlans ? { removalPlans } : {}),
+      },
     );
     handler.setLiveOperationTracker(tracker);
     return { handler, execute: run };
@@ -628,6 +639,100 @@ describe('a run taken up where it stopped', () => {
 
     await send(handler, 'wv-resume', 'forge:resume-run', { forgeId: listed[0].forgeId });
     expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  /** Rewrite the journal kept, as a version to come could write it; gives its path. */
+  function editJournal(edit: (text: string) => string): string {
+    const [kept] = [...files].filter(([file]) => file.endsWith('.ndjson'));
+    const [path, text] = kept ?? ['', ''];
+    const edited = edit(text);
+    expect(edited).not.toBe(text);
+    files.set(path, edited);
+    return path;
+  }
+
+  const unreadSetup = (text: string): string => text.replace('"config":{', '"config":7,"was":{');
+
+  it('keeps a run a closed window stopped whose setup it cannot read removable, and its journal as it is', async () => {
+    const said = vi.fn();
+    sayUnreadThrough(said);
+    try {
+      const first = windowRunning(async (_graph, _config, options) => {
+        const store = options?.stream?.store;
+        store?.beginPart(new Date());
+        store?.setMapping('created', CONTACT, NEW_CONTACT, 'Contact');
+        store?.flush();
+        return new Promise<ForgeExecutionResult>(() => {});
+      });
+      void send(first.handler, 'wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+      await vi.waitFor(() => expect(first.execute).toHaveBeenCalled());
+      const path = editJournal(unreadSetup);
+
+      const { handler } = windowRunning(
+        async () => DONE,
+        journalOnMemory(files),
+        new ForgeRemovalPlanStore({
+          storagePath: '/storage',
+          readFile: async (file) => {
+            const text = files.get(file);
+            if (text === undefined) throw Object.assign(new Error('none'), { code: 'ENOENT' });
+            return text;
+          },
+          writeFile: async (file, text) => void files.set(file, text),
+          rename: async (from, to) => {
+            files.set(to, files.get(from) ?? '');
+            files.delete(from);
+          },
+          mkdir: async () => {},
+        }),
+      );
+      await history(handler);
+      await history(handler);
+      const older = posted('forge:history:list:response').at(-1)?.payload.olderRuns;
+      expect(older).toEqual([
+        expect.objectContaining({
+          targetOrgId: 'tgt-org',
+          objects: [expect.objectContaining({ objectApiName: 'Contact', ids: [NEW_CONTACT] })],
+        }),
+      ]);
+      expect(files.get(path)).toContain(NEW_CONTACT);
+      const words = /was set up is kept, and does not read: run\.resume\.startedWith\.config/;
+      expect(said.mock.calls).toEqual([[expect.stringMatching(words)]]);
+
+      // Its records removed, its plan goes, and nothing names the journal any more.
+      files.set(`/storage/${REMOVAL_PLANS_FILE}`, '{"version":1,"plans":[7]}');
+      await history(handler);
+      expect(files.has(path)).toBe(true);
+      files.delete(`/storage/${REMOVAL_PLANS_FILE}`);
+      await history(handler);
+      expect(files.has(path)).toBe(false);
+    } finally {
+      sayUnreadThrough();
+    }
+  });
+
+  it('says why a run cannot be taken up from a journal that does not read, never that it was taken up already', async () => {
+    const { stopped } = await cancelledRun();
+    const { handler, execute } = windowRunning(async () => DONE);
+    const refused = async (id: string): Promise<string> => {
+      await send(handler, id, 'forge:resume-run', { forgeId: stopped.forgeId });
+      expect(refusal(id)).toMatchObject({ code: 'RESUME_UNAVAILABLE' });
+      return String(refusal(id)?.message);
+    };
+
+    const path = editJournal(unreadSetup);
+    expect(await refused('wv-setup')).toMatch(
+      /^The journal of this run says how it was set up in a way this version cannot read \(run\.resume\.startedWith\.config: /,
+    );
+    files.delete(path.replace(/ndjson$/, 'end.json'));
+    expect(await refused('wv-end')).toMatch(
+      /^The journal of this run does not say how its last part ended: /,
+    );
+    files.delete(path);
+    expect(await refused('wv-gone')).toMatch(
+      /^The journal of this run is no longer on this machine, or does not read as one: /,
+    );
+    expect(execute).not.toHaveBeenCalled();
   });
 
   describe('what the run names beside its records', () => {

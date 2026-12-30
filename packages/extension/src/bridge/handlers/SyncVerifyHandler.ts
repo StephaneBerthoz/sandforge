@@ -14,6 +14,7 @@ import {
   madeAgainCount,
   notComingBackCount,
   type SyncRunCreations,
+  type SyncRunKept,
 } from '../../modules/sync/SyncRunCreations.js';
 import { leftAsReadOf, withLeftAsRead } from '../../modules/sync/keysAsRead.js';
 import { toldByTheRunFile } from '../../modules/sync/notAsRead.js';
@@ -84,7 +85,13 @@ export class SyncVerifyHandler implements DomainHandler {
       });
     };
 
-    const run = await this.creations?.get(runId);
+    let run: SyncRunKept | undefined;
+    try {
+      run = await this.creations?.get(runId);
+    } catch (err: unknown) {
+      refuse(extractErrorMessage(err), 'RUN_UNREAD');
+      return;
+    }
     if (!run) {
       refuse('Nothing this run wrote is kept: there is nothing to verify.', 'NOT_KEPT');
       return;

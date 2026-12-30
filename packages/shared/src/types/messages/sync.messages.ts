@@ -561,9 +561,9 @@ export interface SyncRemoveResponse extends BaseMessage {
 
 /**
  * `sync:remove:error`. Extension -> WebView. A removal refused before it
- * started (`NOT_KEPT`, `NOTHING_TO_REMOVE`, `ALREADY_REMOVED`, `DUPLICATE`,
- * `RUNNING`, `ORG_GONE`, the guard's codes), one that failed, or a read of
- * what a run kept that failed. The facts say what the refusal names.
+ * started (`NOT_KEPT`, `RUN_UNREAD`, `NOTHING_TO_REMOVE`, `ALREADY_REMOVED`,
+ * `DUPLICATE`, `RUNNING`, `ORG_GONE`, the guard's codes), one that failed, or a
+ * read of what a run kept that failed. The facts say what the refusal names.
  */
 export interface SyncRemoveErrorResponse extends BaseMessage {
   type: 'sync:remove:error';
@@ -614,7 +614,7 @@ export interface SyncVerifyResponse extends BaseMessage {
 
 /**
  * `sync:verify:error`. Extension -> WebView. A verification refused before it
- * read anything (`NOT_KEPT`, `NOTHING_TO_VERIFY`, `RUNNING`, `ORG_GONE`,
+ * read anything (`NOT_KEPT`, `RUN_UNREAD`, `NOTHING_TO_VERIFY`, `RUNNING`, `ORG_GONE`,
  * `VERIFY_RUNNING`), or one that failed (`VERIFY_ERROR`).
  */
 export interface SyncVerifyErrorResponse extends BaseMessage {

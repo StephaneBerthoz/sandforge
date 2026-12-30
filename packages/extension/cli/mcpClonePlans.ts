@@ -35,6 +35,7 @@ import {
   copySamplePlanTo,
 } from '../src/modules/forge/sample/samplePlanStore.js';
 import { PLANNED_ORGS_FLAG, plannedOrgsValue, type PlannedOrgs } from './clone/plannedOrgs.js';
+import { readKeptText } from '../src/core/storage/unreadKept.js';
 import { RUN_HANDLE, readRunSummary, stampedId, writePrivate } from './mcpRuns.js';
 
 /** The folder of the plans under the journal folder. */
@@ -302,26 +303,24 @@ async function saveReceipt(journalDir: string, receipt: ClonePlanReceipt): Promi
   );
 }
 
-/** The receipt of the plan `id`, read back; nothing when there is none, or it does not read as one. */
+/** The receipt of the plan `id`, read back; nothing when there is none, or it does not read as one, which is said. */
 export async function readClonePlan(
   journalDir: string,
   id: string,
 ): Promise<ClonePlanReceipt | undefined> {
   if (!isPlanId(id)) return undefined;
-  try {
-    const receipt = receiptSchema.parse(
-      JSON.parse(await readFile(receiptPathOf(journalDir, id), 'utf8')),
-    );
-    return receipt.id === id ? receipt : undefined;
-  } catch {
-    return undefined;
-  }
+  const file = receiptPathOf(journalDir, id);
+  const text = await readFile(file, 'utf8').catch(() => undefined);
+  const receipt = readKeptText(receiptSchema, text, `The clone plan ${file}`);
+  return receipt?.id === id ? receipt : undefined;
 }
 
 /** Why a plan can no longer be written, as {@link openClonePlan} says it. */
 export type ClonePlanGone =
-  /** No receipt of it on this machine, or one that does not read as one. */
+  /** No receipt of it on this machine. */
   | 'unknown'
+  /** A receipt of it on this machine, that does not read as one. */
+  | 'unread'
   /** Past its day, no run of it having written. */
   | 'expired'
   /** A run of it was refused for what changed since it was planned. */
@@ -373,7 +372,10 @@ export async function openClonePlan(
   now: Date = new Date(),
 ): Promise<OpenedClonePlan> {
   const receipt = await readClonePlan(journalDir, id);
-  if (!receipt) return { state: 'gone', why: 'unknown' };
+  if (!receipt) {
+    const kept = isPlanId(id) && existsSync(receiptPathOf(journalDir, id));
+    return { state: 'gone', why: kept ? 'unread' : 'unknown' };
+  }
   const writers: ClonePlanRun[] = [];
   for (const run of receipt.runs) if (await mayHaveWritten(run)) writers.push(run);
   if (writers.length > 0) {
@@ -564,7 +566,10 @@ export async function sweepClonePlans(
       if (keep(id)) continue;
       const opened = await openClonePlan(journalDir, id, now);
       if (opened.state !== 'gone') continue;
-      if (opened.why === 'unknown' && !(await olderThanADay(join(root, name), now))) continue;
+      const { why } = opened;
+      if (why === 'unknown' || why === 'unread') {
+        if (!(await olderThanADay(join(root, name), now))) continue;
+      }
       if (opened.why === 'dead' && now.getTime() < Date.parse(opened.receipt?.expiresAt ?? '')) {
         continue;
       }

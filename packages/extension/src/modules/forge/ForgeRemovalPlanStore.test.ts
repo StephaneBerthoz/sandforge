@@ -29,7 +29,9 @@ function memoryDisk() {
       storagePath: STORAGE,
       readFile: async (filePath: string) => {
         const content = files.get(filePath);
-        if (content === undefined) throw new Error(`ENOENT: ${filePath}`);
+        if (content === undefined) {
+          throw Object.assign(new Error(`ENOENT: ${filePath}`), { code: 'ENOENT' });
+        }
         return content;
       },
       writeFile: async (filePath: string, content: string) => {

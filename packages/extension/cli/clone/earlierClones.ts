@@ -27,6 +27,7 @@ import { earlierCloneCopies, type KeptClone } from '../../src/modules/forge/earl
 import type { ForgeWriteBoundary } from '../../src/modules/forge/ForgeExecutor.js';
 import { RUN_CANCELLED } from '../../src/modules/forge/forgeAudit.js';
 import { nodeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
+import { headOrSaid, saySetupUnread } from '../../src/modules/forge/journalUnread.js';
 import {
   earlierRunsUnreadLine,
   secondCopyLines,
@@ -73,8 +74,10 @@ export async function* clonesBetween(
   const heads: Array<{ path: string; startedAt: string }> = [];
   for (const name of names.filter((file) => file.endsWith('.ndjson'))) {
     const path = join(folder, name);
-    const head = await journals.headAt(path);
-    if (!head?.resume || !sameAuditOrg(head.targetOrgId, pair.targetId)) continue;
+    const head = await headOrSaid(journals, path);
+    if (!head || !sameAuditOrg(head.targetOrgId, pair.targetId)) continue;
+    saySetupUnread(path, head);
+    if (!head.resume) continue;
     const { sourceOrgId, sourceSalesforceOrgId } = head.resume;
     // By its Organization Id where both are known: an alias names another org
     // once a scratch org is made again, and an org has more than one name.

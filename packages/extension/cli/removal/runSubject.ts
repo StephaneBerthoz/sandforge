@@ -13,7 +13,6 @@ import { dirname } from 'node:path';
 import type { z } from 'zod';
 import {
   nodeSyncRunCreations,
-  readRemovalState,
   readRunFile,
   type SyncRunCreations,
   type SyncRunKept,
@@ -21,10 +20,12 @@ import {
 } from '../../src/modules/sync/SyncRunCreations.js';
 import { organizationIdOfRun } from '../../src/modules/sync/runOrganization.js';
 import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../../src/core/storage/ownerOnlyFiles.js';
+import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
 import { runFileRemovalMark } from '../runFileRemovalMark.js';
 import { saidLine } from '../saidLine.js';
-import { savedText, textNamedBy } from '../savedText.js';
+import { textNamedBy } from '../savedText.js';
 import { withBrokenCallsOfRunFile } from '../summaryBrokenCalls.js';
+import { REMOVALS_ASIDE, removalsKept } from './removalsKept.js';
 import {
   runsBesideSummary,
   withRemovalsBeside,
@@ -112,6 +113,15 @@ function badLine(words: string): never {
   return process.exit(2);
 }
 
+/** What `read` finds, or the end of the line, exit 2, with the file of the run that does not read. */
+async function orBadLine<T>(read: Promise<T>): Promise<T> {
+  try {
+    return await read;
+  } catch (err: unknown) {
+    return badLine(extractErrorMessage(err));
+  }
+}
+
 /** What a command's summary says of its run, read by the command's own schema. */
 export interface SummaryOfRun {
   /** The org the run wrote to, by the alias it was given. */
@@ -157,34 +167,14 @@ export async function subjectOfSummary(input: {
   // a second removal would take what the first wrote to a record it left for
   // a change since the run, and keep the record.
   const removalsFile = removalsPathOf(args.summaryPath);
-  let earlier: SyncRunRemovalState | undefined;
-  let removalsText: string | undefined;
-  try {
-    removalsText = savedText(removalsFile);
-  } catch (err: unknown) {
-    if ((err as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') {
-      badLine(
-        `${removalsFile} cannot be read: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
+  const removals = removalsKept(removalsFile, summary.runId);
+  if ('unread' in removals) badLine(`${removalsFile} ${removals.unread} ${REMOVALS_ASIDE}`);
+  if ('ofAnother' in removals) {
+    say(`${removalsFile} is of another run: it is not read, and this removal's takes its place`);
   }
-  if (removalsText !== undefined) {
-    let raw: unknown;
-    try {
-      raw = JSON.parse(removalsText);
-    } catch {
-      raw = undefined;
-    }
-    const ofRun = (raw as { runId?: unknown } | undefined)?.runId;
-    earlier = ofRun === summary.runId ? readRemovalState(raw) : undefined;
-    if (ofRun !== summary.runId) {
-      say(`${removalsFile} is of another run: it is not read, and this removal's takes its place`);
-    } else if (!earlier) {
-      badLine(`${removalsFile} does not read as what earlier removals did.`);
-    }
-  }
+  let earlier = 'state' in removals ? removals.state : undefined;
   const runId = summary.run(earlier).runId;
-  const beside = await runsBesideSummary(summary.runFile, runId, input.runFileConfig);
+  const beside = await orBadLine(runsBesideSummary(summary.runFile, runId, input.runFileConfig));
   const file = 'runs' in beside ? beside.run : undefined;
   earlier = withRemovalsBeside(earlier, file?.removal);
   const { run: named, callStore } = withBrokenCallsOfRunFile(summary.run(earlier), summary.runFile);
@@ -263,7 +253,7 @@ export async function subjectOfRunFile(input: {
         `${runs.pathOf(read.runId)}, where what its removals did is kept beside it.`,
     );
   }
-  const run: SyncRunKept = (await runs.get(read.runId)) ?? read;
+  const run: SyncRunKept = (await orBadLine(runs.get(read.runId))) ?? read;
   const organizationId = organizationIdOfRun(run);
   if (organizationId === undefined && run.targetOrgId !== args.target) {
     badLine(

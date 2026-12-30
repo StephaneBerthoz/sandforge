@@ -110,6 +110,7 @@ import * as chosenMasking from './clone/anonymizationChoices.js';
 import { cloneClassificationRefusal } from './clone/classificationRefusal.js';
 import * as fieldsTakenUp from './clone/fieldsTakenUp.js';
 import { rootsChosenWords, windowWords } from './clone/rootsChosenWords.js';
+import { noRunToTakeUpWords, noSetupWords } from './clone/resumeUnread.js';
 import { callsLookedFor, resumeHeld } from './clone/callsBeforeResume.js';
 
 import type {
@@ -438,7 +439,11 @@ import {
   SUMMARY_IDS_BOUND,
   nodeRunJournal,
 } from '../src/modules/forge/ForgeRunJournal.js';
-import type { ForgeRunPartEnd, ForgeRunResumeHead } from '../src/modules/forge/ForgeRunJournal.js';
+import type {
+  ForgeRunJournalHead,
+  ForgeRunPartEnd,
+  ForgeRunResumeHead,
+} from '../src/modules/forge/ForgeRunJournal.js';
 import type { ForgeRunStore } from '../src/modules/forge/ForgeRunStore.js';
 import { CallsOut } from '../src/modules/sync/callsOut.js';
 import {
@@ -1291,24 +1296,11 @@ export async function resumeRefusal(
 ): Promise<{ code: string; message: string } | undefined> {
   const head = await journals.headAt(journalPath);
   if (!head) {
-    return {
-      code: 'RESUME_UNAVAILABLE',
-      message:
-        `--resume ${journalPath}: there is no journal of a run there. Every run that writes ` +
-        'says its journal as it starts (journal: …), under SANDFORGE_JOURNAL_DIR when it is ' +
-        'set: give that file, or its run id. Nothing was written.',
-    };
+    const message = await noRunToTakeUpWords(journals, journalPath);
+    return { code: 'RESUME_UNAVAILABLE', message };
   }
-  // Begun before its journal kept its setup, the run cannot be taken up:
-  // what it wrote can still be taken back, and the clone run again whole.
   if (!head.resume) {
-    return {
-      code: 'RESUME_UNAVAILABLE',
-      message:
-        `--resume ${journalPath}: the journal does not say how its run was set up, and the run ` +
-        `cannot be taken up: --remove ${typedWord(journalPath)} deletes what it wrote, then run the ` +
-        'clone again. Nothing was written.',
-    };
+    return { code: 'RESUME_UNAVAILABLE', message: noSetupWords(journalPath, head.setupUnread) };
   }
   const end = await journals.lastEndAt(journalPath);
   if (end?.status === 'success') {
@@ -1370,7 +1362,7 @@ export async function resumeRefusal(
     return {
       code: 'RESUME_CHANGED',
       message:
-        `The clone is set up otherwise than the run to take up: ${resumeChangedWords(head.resume, run)}.` +
+        `The clone is set up otherwise than the run to take up: ${resumeChangedWords({ ...head.resume, setupUnread: head.setupUnread }, run)}.` +
         `${run.anonymized ? resumeAnonymizedWords(head.resume.startedWith?.config, run.anonymized) : ''} ` +
         'Give the same record or tables, orgs, depth, choices and flags it ran with; or delete ' +
         `what it wrote with --remove ${typedWord(journalPath)}, and run the clone again as it is now. ` +
@@ -1418,7 +1410,8 @@ const SETUP_KEYS_UNSAID = new Set(['inputMode', 'targetOrgId', 'skipEmpty', 'bat
  * every flag by hand. Exported so it can be tested.
  */
 export function resumeChangedWords(
-  head: Pick<ForgeRunResumeHead, 'recordId' | 'startedWith'>,
+  head: Pick<ForgeRunResumeHead, 'recordId' | 'startedWith'> &
+    Pick<ForgeRunJournalHead, 'setupUnread'>,
   run: { graph: ForgeGraph; config?: ForgeConfig; record?: string },
 ): string {
   const said: string[] = [];
@@ -1458,6 +1451,12 @@ export function resumeChangedWords(
     said.push(...fieldsTakenUp.anonymizedOtherwiseWords(head, run));
   }
   if (said.length > 0) return said.join('; ');
+  if (head.setupUnread !== undefined) {
+    return (
+      'what differs cannot be named, as its journal says what it began with in a way this ' +
+      `version cannot read (${head.setupUnread})`
+    );
+  }
   return (
     'what differs is among what its journal does not keep: --upsert, --expand-orphans, ' +
     '--max-orphans, --max-nodes, --max-records-per-object, --files, --keep-contact-points, ' +

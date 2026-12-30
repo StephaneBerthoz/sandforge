@@ -80,6 +80,7 @@ import {
   nodeRunJournal,
   type ForgeRunJournalRead,
 } from '../../src/modules/forge/ForgeRunJournal.js';
+import { headOrSaid, saySetupUnread } from '../../src/modules/forge/journalUnread.js';
 import { heardAnswersOf, type HeardAnswers } from '../../src/modules/forge/ForgeInFlight.js';
 import { createdTogether, unattributedTogether } from '../../src/modules/forge/idsTogether.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
@@ -511,7 +512,11 @@ async function runSummaryOfJournal(
   journals: ForgeRunJournal,
 ): Promise<{ summary: RunSummary } | { refusal: string }> {
   const read = await journals.readAt(filePath, 'all');
-  if (!read) return { refusal: 'is not the journal of a run.' };
+  if (!read) {
+    const unread = await journals.headUnread(filePath);
+    return { refusal: `is not the journal of a run${unread === undefined ? '' : `: ${unread}`}.` };
+  }
+  saySetupUnread(filePath, read);
   const end = await journals.lastEndAt(filePath);
   // A run a killed process left has no end, and the one a window gives a run
   // it finds interrupted is when it found it: its last call is when it
@@ -1763,7 +1768,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       continue;
     }
     try {
-      const head = await journals.headAt(path);
+      const head = await headOrSaid(journals, path);
       if (!head || !sameOrgId(head.targetOrgId, input.organizationId)) continue;
       const end = await journals.lastEndAt(path);
       const from = Date.parse(head.startedAt);

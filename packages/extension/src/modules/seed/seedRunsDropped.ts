@@ -25,6 +25,7 @@ import {
   OWNER_ONLY_FILE_MODE,
   shutOwnerOnly,
 } from '../../core/storage/ownerOnlyFiles.js';
+import { readKept } from '../../core/storage/unreadKept.js';
 import { syncRemovalPlan, type SyncRunKept } from '../sync/SyncRunCreations.js';
 
 /** The file, under the folder the runs' folder is in, that keeps the dropped runs. */
@@ -63,7 +64,7 @@ const NODE_FILES: SeedRunsDroppedFiles = {
   },
 };
 
-/** One line of the file, as it is read back: a line that does not hold is passed over. */
+/** One line of the file, as it is read back: a line that does not hold is passed over, and said. */
 const droppedSchema = z.object({
   runId: z.string().min(1),
   targetOrgId: z.string().min(1),
@@ -137,10 +138,11 @@ export class SeedRunsDropped {
       try {
         raw = JSON.parse(line);
       } catch {
+        // Cut short as it was written.
         continue;
       }
-      const parsed = droppedSchema.safeParse(raw);
-      if (parsed.success) entries.push(parsed.data);
+      const entry = readKept(droppedSchema, raw, `A line of ${this.file}`);
+      if (entry) entries.push(entry);
     }
     return entries;
   }

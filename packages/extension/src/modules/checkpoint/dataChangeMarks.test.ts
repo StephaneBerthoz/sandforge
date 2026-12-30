@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrgCheckpoint } from '@sandforge/shared';
-import { logger } from '../../logger.js';
+import { sayUnreadThrough } from '../../core/storage/unreadKept.js';
 import { organizationKey } from './OrgCheckpointStore.js';
 import {
   DATA_CHANGES_FILE,
@@ -35,6 +35,7 @@ function tempDir(): string {
 }
 
 afterEach(() => {
+  sayUnreadThrough();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -126,7 +127,8 @@ describe('dataChangesOf', () => {
   });
 
   it('says a line that was cut short in the log, naming the file and nothing it held, and reads the one written after it on the same row', async () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const warn = vi.fn();
+    sayUnreadThrough(warn);
     const root = tempDir();
     const folder = { dir: join(root, KEY, 'ck-1'), organizationId: KEY };
     const file = join(root, KEY, DATA_CHANGES_FILE);
@@ -146,7 +148,23 @@ describe('dataChangesOf', () => {
     const said = String(warn.mock.calls[0]?.[0]);
     expect(said).toContain(`1 line of ${file} could not be read`);
     expect(said).not.toContain('Contact');
-    warn.mockRestore();
+  });
+
+  it('says a whole line it cannot read as it says one cut short: a masking kept there is not counted', async () => {
+    const warn = vi.fn();
+    sayUnreadThrough(warn);
+    const root = tempDir();
+    const folder = { dir: join(root, KEY, 'ck-1'), organizationId: KEY };
+    const file = join(root, KEY, DATA_CHANGES_FILE);
+    const now = new Date('2026-11-21T08:00:00.000Z');
+    await markDataChange(ORG, { kind: 'masked', fields: ['Contact.Email'] }, { root, now });
+    const kept = readFileSync(file, 'utf8');
+    writeFileSync(file, `${kept.replace('"masked"', '"masked-otherwise"')}${kept}`);
+
+    expect(await dataChangesOf(folder, root)).toHaveLength(1);
+    expect(warn.mock.calls.flat()).toEqual([
+      expect.stringContaining(`1 line of ${file} could not be read: a masking or an erasure`),
+    ]);
   });
 
   it('reads a masking killed on its way, and none once the org refused all it sent', async () => {

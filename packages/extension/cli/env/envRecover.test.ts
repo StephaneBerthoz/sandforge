@@ -501,6 +501,28 @@ describe('state recover: what it refuses, writing nothing', () => {
     expect(message).toContain(`The summary ${file} does not read (not JSON)`);
   });
 
+  it('refuses what a removal of a seed did once it does not read, beside its summary or its run file', async () => {
+    await applyThenReplace();
+    const lost = await lose();
+    const runId = lost.resources['contacts']?.runs[0]?.runId ?? '';
+    const sidecar = join(folder(), 'runs', 'contacts', '1.summary.removals.json');
+    const beside = join(journalDir, 'seed-runs', `${runId}.removal.json`);
+    const kept = readFileSync(beside, 'utf8');
+    writeFileSync(beside, '{"undo":');
+    expect(await refusedRecover('RUN_UNREAD')).toMatch(
+      /\.removal\.json, which does not read \(it is not JSON\)\. Put that file back/,
+    );
+
+    // What the run file's says is not enough to call the run taken back whole.
+    writeFileSync(beside, kept);
+    rmSync(beside);
+    writeFileSync(sidecar, '{"undo":');
+    expect(await refusedRecover('RUN_UNREAD')).toContain(
+      `${sidecar} does not read as what earlier removals did: it is not JSON. It says what the ` +
+        'removals of run 1 of contacts deleted. Move it aside',
+    );
+  });
+
   it('refuses two seed runs kept for one rank: the state they come from cannot be told', async () => {
     const applied = await run(line('apply', '--yes', '--accept-no-state', '--json'));
     expect(applied.code, applied.said).toBe(0);
@@ -897,8 +919,16 @@ describe('state recover: a forge resource', () => {
     await lose('clone-flow');
     expect((await recovered()).resources['cloned']).toMatchObject({ takenBack: [] });
 
+    // Nor is it guessed of a file that does not read as what a removal did.
+    writeFileSync(sidecar, '{"runKey":');
+    await lose('clone-flow');
+    const refused = await refusedRecover('RUN_UNREAD');
+    expect(refused).toContain(`${sidecar} `);
+    expect(refused).toContain(
+      'It says what the removals of run 1 of cloned deleted. Move it aside',
+    );
+
     // Control: the sidecar gone, nothing proves the removal.
-    rmSync(join(folder('clone-flow'), 'state.json'));
     rmSync(sidecar);
     const unproved = await recovered();
     expect(unproved.resources['cloned']).toMatchObject({ status: 'applied', takenBack: [] });

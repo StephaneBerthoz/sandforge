@@ -88,7 +88,7 @@ import { logger } from '../../logger.js';
 import { BackupRecordStore, nodeBackupFiles } from '../dataops/BackupRecordStore.js';
 import { isRunRecords, type RunRecords, type RunRemovalOutcome } from '../forge/ForgeRunRemoval.js';
 import { CallsOut } from '../sync/callsOut.js';
-import { readRemovalState, type SyncRunRemovalState } from '../sync/SyncRunCreations.js';
+import { removalStateOf, type SyncRunRemovalState } from '../sync/SyncRunCreations.js';
 import type { BackupReader } from '../sync/SyncRunRestore.js';
 import type { UndeleteCall } from '../sync/SyncRunUndelete.js';
 import {
@@ -1412,11 +1412,14 @@ function foldState(states: readonly SyncRunRemovalState[]): SyncRunRemovalState 
 
 /** A state a line holds, or damage. */
 function stateOf(raw: unknown): SyncRunRemovalState {
-  const state = readRemovalState(raw);
-  if (state === undefined) {
-    throw new CheckpointStoreError('damaged', 'The rewind’s journal holds a state it cannot read.');
+  const read = removalStateOf(raw);
+  if ('unread' in read) {
+    throw new CheckpointStoreError(
+      'damaged',
+      `The rewind’s journal holds a state it cannot read (${read.unread}).`,
+    );
   }
-  return state;
+  return read.state;
 }
 
 /**

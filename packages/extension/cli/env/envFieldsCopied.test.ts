@@ -141,7 +141,7 @@ describe('fieldsCopiedByRuns', () => {
     const now = given('everything', LISTS);
     const runs = [run(1, { summary: 'runs/data/1.summary.json' })];
     put('runs/data/1.summary.json', printed);
-    expect(copiedBy(runs, now)?.['Account']).toContain('Name');
+    expect(copiedBy(runs, now)).toMatchObject({ Account: expect.arrayContaining(['Name']) });
 
     put('runs/data/1.summary.json', { ...printed, leftAsChosen: true });
     expect(copiedBy(runs, now)).toBeUndefined();

@@ -58,8 +58,8 @@ import {
   type RewindErasedSince,
   type RewindMaskedSince,
 } from '@sandforge/shared';
-import { logger } from '../../logger.js';
 import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
+import { sayKept } from '../../core/storage/unreadKept.js';
 import {
   comparedFields,
   spokenForFields,
@@ -494,9 +494,10 @@ async function linesIn(file: string): Promise<DataChangeLine[]> {
     }
     const line = lineSchema.safeParse(parsed);
     if (line.success) lines.push(line.data);
+    else unread += 1;
   }
   if (unread > 0) {
-    logger.warn(
+    sayKept(
       `${unread} ${unread === 1 ? 'line' : 'lines'} of ${file} could not be read: a masking or ` +
         `an erasure kept there may not be counted against the checkpoints of its org`,
     );

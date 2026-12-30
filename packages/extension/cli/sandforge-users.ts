@@ -717,9 +717,8 @@ async function replacedRun(
       refusal: {
         code: USERS_RUN_NOT_FOUND,
         message:
-          `--replaces ${run}: this machine keeps no run of that number for this org, whose ` +
-          `Organization Id is ${organizationId}: a sandbox refreshed since answers another, and what ` +
-          'its runs set up was deleted by the refresh. Plan without --replaces to set the users up anew',
+          `--replaces ${run}: ${await store.notReadWords(organizationId, run)}. ` +
+          'Plan without --replaces to set the users up anew',
       },
     };
   }

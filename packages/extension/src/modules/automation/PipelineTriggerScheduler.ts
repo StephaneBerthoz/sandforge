@@ -8,6 +8,7 @@ import type {
   PipelineTriggerStatus,
 } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { readKept } from '../../core/storage/unreadKept.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { TriggerEngine, savedTriggerSchema } from './TriggerEngine.js';
 import type { RunHolder, TriggerClaims } from './TriggerClaims.js';
@@ -716,9 +717,13 @@ export class PipelineTriggerScheduler {
   private triggersOf(pipeline: PipelineDefinition): PipelineTrigger[] {
     const triggers: unknown[] = Array.isArray(pipeline.triggers) ? pipeline.triggers : [];
     return triggers.flatMap((raw) => {
-      const parsed = savedTriggerSchema.safeParse(raw);
-      if (!parsed.success) return [];
-      const trigger = parsed.data as PipelineTrigger;
+      const read = readKept(
+        savedTriggerSchema,
+        raw,
+        `A trigger of the pipeline "${pipeline.name}"`,
+      );
+      if (!read) return [];
+      const trigger = read as PipelineTrigger;
       return trigger.type === 'schedule' || trigger.type === 'sandbox_refresh' ? [trigger] : [];
     });
   }
@@ -739,10 +744,8 @@ export class PipelineTriggerScheduler {
   }
 
   private read(pipelineId: string, triggerId: string): TriggerState {
-    const parsed = triggerStateSchema.safeParse(
-      this.deps.store.get(stateKey(pipelineId, triggerId)),
-    );
-    return parsed.success ? parsed.data : {};
+    const key = stateKey(pipelineId, triggerId);
+    return readKept(triggerStateSchema, this.deps.store.get(key), `The state ${key}`) ?? {};
   }
 
   private write(pipelineId: string, triggerId: string, state: TriggerState): void {

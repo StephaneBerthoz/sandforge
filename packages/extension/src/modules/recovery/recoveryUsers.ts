@@ -32,6 +32,7 @@ import {
   type UsersRemoveAnswer,
 } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { readKept } from '../../core/storage/unreadKept.js';
 import type { UserToRestore } from '../users/usersGates.js';
 import type { UsersRefusal } from '../users/usersPlan.js';
 import {
@@ -109,8 +110,7 @@ export function readSavedTesters(
   configStore: Pick<ConfigStore, 'get'>,
   key: string,
 ): SavedTesters | undefined {
-  const parsed = savedTestersSchema.safeParse(configStore.get<unknown>(key));
-  return parsed.success ? parsed.data : undefined;
+  return readKept(savedTestersSchema, configStore.get<unknown>(key), `The list of testers ${key}`);
 }
 
 /** Keep the testers under `key`, and say when. */

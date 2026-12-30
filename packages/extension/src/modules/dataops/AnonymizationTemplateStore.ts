@@ -6,6 +6,7 @@ import {
 } from '@sandforge/shared';
 import type { ListedAnonymizationTemplate } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { readKept } from '../../core/storage/unreadKept.js';
 
 /** Key prefix for saved masking templates in the config store. */
 const TEMPLATE_PREFIX = 'anonymization:template:';
@@ -16,7 +17,7 @@ const TEMPLATE_CATEGORY = 'anonymizationTemplates';
 /**
  * A template as it is stored: read back through this schema, so an entry
  * edited by hand or written by another version is left out of the list rather
- * than handed to the masking run.
+ * than handed to the masking run, and said.
  */
 const savedTemplateSchema = z.object({
   id: z.string().min(1).max(100),
@@ -35,6 +36,11 @@ const savedTemplateSchema = z.object({
 
 /** A masking template the user saved, as it is stored. */
 export type SavedAnonymizationTemplate = z.infer<typeof savedTemplateSchema>;
+
+/** What a store keeps under `key`, read as a template: undefined, and said, when it is not one. */
+function readTemplate(value: unknown, key: string): SavedAnonymizationTemplate | undefined {
+  return readKept(savedTemplateSchema, value, `The saved masking template ${key}`);
+}
 
 /**
  * A saved template as the panel lists it: its list, its save and its import
@@ -103,8 +109,8 @@ export class AnonymizationTemplateStore {
    * @returns The stored template, or `undefined` if there is none or it does not read as one.
    */
   load(id: string): SavedAnonymizationTemplate | undefined {
-    const parsed = savedTemplateSchema.safeParse(this.configStore.get(`${TEMPLATE_PREFIX}${id}`));
-    return parsed.success ? parsed.data : undefined;
+    const key = `${TEMPLATE_PREFIX}${id}`;
+    return readTemplate(this.configStore.get(key), key);
   }
 
   /** The saved templates as the panel lists them, in the order of {@link list}. */
@@ -118,11 +124,8 @@ export class AnonymizationTemplateStore {
    * @returns Every stored template that reads as one.
    */
   list(): SavedAnonymizationTemplate[] {
-    const templates: SavedAnonymizationTemplate[] = [];
-    for (const value of Object.values(this.configStore.getByCategory(TEMPLATE_CATEGORY))) {
-      const parsed = savedTemplateSchema.safeParse(value);
-      if (parsed.success) templates.push(parsed.data);
-    }
+    const kept = Object.entries(this.configStore.getByCategory(TEMPLATE_CATEGORY));
+    const templates = kept.flatMap(([key, value]) => readTemplate(value, key) ?? []);
     return templates.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 

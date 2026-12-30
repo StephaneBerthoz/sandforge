@@ -621,6 +621,9 @@ describe('cleaning up', () => {
     await writeFile(join(root, `${broken}.json`), '{"version":');
     await mkdir(join(root, orphan, 'sample'), { recursive: true });
     expect(await sweepClonePlans(journalDir, now)).toBe(0);
+    // There, and no plan to run: told apart from one that is not there.
+    expect(await openClonePlan(journalDir, broken, now)).toEqual({ state: 'gone', why: 'unread' });
+    expect(await openClonePlan(journalDir, orphan, now)).toEqual({ state: 'gone', why: 'unknown' });
 
     const dayAgo = new Date(now.getTime() - SAMPLE_PLAN_MAX_AGE_MS - 1_000);
     for (const path of [half, join(root, `${broken}.json`), join(root, orphan)]) {

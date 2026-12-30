@@ -57,6 +57,7 @@ import * as z from 'zod';
 import { fileLines } from '../../core/common/fileLines.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { makeOwnerOnlyDirSync, OWNER_ONLY_FILE_MODE } from '../../core/storage/ownerOnlyFiles.js';
+import { sayUnknownLine } from '../../core/storage/unreadKept.js';
 import { asGivenBack, GivenBack, jsonOf, type GivenBackLine } from '../checkpoint/givenBack.js';
 import {
   idLists,
@@ -884,7 +885,9 @@ export class MovedDates {
     const alongOf = new Map<string, Map<string, string>>();
     for await (const line of fileLines(this.file)) {
       if (!line.includes('"named"')) continue;
-      const read = clearedSchema.safeParse(jsonOf(line));
+      const said = jsonOf(line);
+      const read = clearedSchema.safeParse(said);
+      if (!read.success) sayUnknownLine(this.file, said);
       if (!read.success || !back.has(keyOf(read.data.named))) continue;
       const { id, of, named, along } = read.data;
       if (itself.has(keyOf(id)) || this.isOwn(keyOf(id)) || found.has(keyOf(id))) continue;

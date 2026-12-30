@@ -14,7 +14,6 @@
  * whose removal kept a record is not marked taken back.
  */
 
-import { readFileSync } from 'node:fs';
 import type {
   EnvPersonalDataLeft,
   EnvPlan,
@@ -25,6 +24,7 @@ import type {
 } from '@sandforge/shared';
 import { z } from 'zod';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
+import { jsonKeptAt } from '../../src/core/storage/jsonKeptAt.js';
 import { commandOf, typedWord } from '../invocation.js';
 import type { ModeOfRun } from './envEverything.js';
 import type { EnvFileResource } from './envFile.js';
@@ -59,13 +59,9 @@ const saysModeSchema = z.union([
 
 /** The mode a file of a run says it went in; undefined when it is not there, or says none. */
 function modeOfFile(file: string): ModeOfRun | undefined {
-  try {
-    const read = saysModeSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')));
-    if (!read.success) return undefined;
-    return read.data.anonymize ? (read.data.anonymizationMode ?? 'standard') : 'none';
-  } catch {
-    return undefined;
-  }
+  const read = saysModeSchema.safeParse(jsonKeptAt(file));
+  if (!read.success) return undefined;
+  return read.data.anonymize ? (read.data.anonymizationMode ?? 'standard') : 'none';
 }
 
 /** Whether a resource of the state copies an org's records: the kinds that have a mode. */

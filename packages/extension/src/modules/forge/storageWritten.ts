@@ -41,6 +41,7 @@ import * as z from 'zod';
 import { BYTES_PER_MB, type ForgeUnendedRun, type UncountedWrites } from '@sandforge/shared';
 import { FILE_HELD, putInPlace, withFileHeld } from '../../core/storage/fileLock.js';
 import { makeOwnerOnlyDirSync } from '../../core/storage/ownerOnlyFiles.js';
+import { sayUnknownLine } from '../../core/storage/unreadKept.js';
 import { isOrganizationId } from '../audit/auditOrgKeys.js';
 
 /**
@@ -313,7 +314,7 @@ interface Gone {
 }
 type Note = Said | Wrote | Begun | Gone;
 
-/** The notes of a file in the order they were added, a line that does not hold passed over. */
+/** The notes of a file in the order they were added, a line that does not hold passed over, said when it is whole. */
 function notesAdded(file: string): Note[] {
   let text: string;
   try {
@@ -324,13 +325,17 @@ function notesAdded(file: string): Note[] {
   const notes: Note[] = [];
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
-    let read: ReturnType<typeof noteSchema.safeParse>;
+    let said: unknown;
     try {
-      read = noteSchema.safeParse(JSON.parse(line));
+      said = JSON.parse(line);
     } catch {
       continue;
     }
-    if (!read.success) continue;
+    const read = noteSchema.safeParse(said);
+    if (!read.success) {
+      sayUnknownLine(file, said);
+      continue;
+    }
     const time = Date.parse(read.data.at);
     if (Number.isNaN(time)) continue;
     const { data } = read;

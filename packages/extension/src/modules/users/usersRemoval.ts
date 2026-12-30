@@ -282,9 +282,7 @@ async function readRemoval(
   if (!kept) {
     return refuse(
       'USERS_RUN_NOT_FOUND',
-      `run ${run}: this machine keeps no run of that number for this org, whose Organization Id ` +
-        `is ${connected.organizationId}: a sandbox refreshed since answers another, and what its runs ` +
-        'set up was deleted by the refresh',
+      `run ${run}: ${await store.notReadWords(connected.organizationId, run)}`,
     );
   }
   // What it gives after it is read here would stay in the org, of a run said taken back.

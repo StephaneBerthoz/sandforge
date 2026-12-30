@@ -26,6 +26,7 @@ import type {
 } from '@sandforge/shared';
 
 import type { ConfigStore } from '../../../core/storage/ConfigStore.js';
+import { readKept } from '../../../core/storage/unreadKept.js';
 import { notedObjects } from '../backupNotes.js';
 import type { SliceStop } from './requestRoom.js';
 import { shortOfSet } from './setReach.js';
@@ -427,8 +428,12 @@ export class BackupSetStore {
 
   /** A set's manifest, or undefined when none reads as one. */
   get(setId: string): BackupSet | undefined {
-    const parsed = setSchema.safeParse(this.configStore.get(this.key(setId)));
-    return parsed.success && parsed.data.setId === setId ? parsed.data : undefined;
+    const set = readKept(
+      setSchema,
+      this.configStore.get(this.key(setId)),
+      `The set of slices ${setId}`,
+    );
+    return set?.setId === setId ? set : undefined;
   }
 
   /**

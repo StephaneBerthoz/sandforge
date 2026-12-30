@@ -1,0 +1,169 @@
+{
+  "tool": "sandforge-sync",
+  "source": "source-org",
+  "target": "target-org",
+  "targetOrgId": "00D000000000004AAA",
+  "dryRun": false,
+  "anonymizationMode": "everything",
+  "anonymized": true,
+  "anonymizedFields": {
+    "Lead": [
+      "City",
+      "Company",
+      "Country",
+      "CountryCode",
+      "Description",
+      "Email",
+      "Fax",
+      "FirstName",
+      "LastName",
+      "Latitude",
+      "Longitude",
+      "MobilePhone",
+      "Phone",
+      "PostalCode",
+      "Salutation",
+      "State",
+      "StateCode",
+      "Street"
+    ]
+  },
+  "shortTexts": {
+    "Lead": [
+      "CompanyDunsNumber",
+      "CurrentGenerators__c",
+      "Jigsaw",
+      "SICCode__c",
+      "Title"
+    ]
+  },
+  "startedAt": "2026-12-24T01:11:52.952Z",
+  "finishedAt": "2026-12-24T01:11:59.412Z",
+  "result": {
+    "configId": "cli-1798074709844",
+    "operationId": "sync-1798074712954",
+    "status": "success",
+    "objectResults": [
+      {
+        "objectApiName": "Lead",
+        "operation": "insert",
+        "processed": 1,
+        "success": 1,
+        "failed": 0,
+        "skipped": 0,
+        "conflictCount": 0,
+        "errors": [],
+        "lookupsLeftOut": [
+          {
+            "records": 1,
+            "fields": [
+              "OwnerId"
+            ],
+            "reason": "notInTarget"
+          }
+        ]
+      }
+    ],
+    "totalProcessed": 1,
+    "totalSuccess": 1,
+    "totalFailed": 0,
+    "totalSkipped": 0,
+    "duration": 3635,
+    "timestamp": "2026-12-24T01:11:56.589Z",
+    "anonymization": {
+      "fields": {
+        "Lead": [
+          "City",
+          "Company",
+          "Country",
+          "CountryCode",
+          "Description",
+          "Email",
+          "Fax",
+          "FirstName",
+          "LastName",
+          "Latitude",
+          "Longitude",
+          "MobilePhone",
+          "Phone",
+          "PostalCode",
+          "Salutation",
+          "State",
+          "StateCode",
+          "Street"
+        ]
+      },
+      "shortTexts": {
+        "Lead": [
+          "CompanyDunsNumber",
+          "CurrentGenerators__c",
+          "Jigsaw",
+          "SICCode__c",
+          "Title"
+        ]
+      },
+      "values": 4,
+      "saltFingerprint": "0a1b2c3d4e5f",
+      "saltSource": "file"
+    },
+    "created": {
+      "runId": "sandforge-sync-44ecec1b-b6ab-48f8-bbcb-e5cd61e2ebb3",
+      "objects": [
+        {
+          "objectApiName": "Lead",
+          "count": 1
+        }
+      ],
+      "files": 0
+    },
+    "runUserId": "005S00000000011AAA"
+  },
+  "orgReaction": {
+    "window": {
+      "from": "2026-12-24T01:11:54Z",
+      "to": "2026-12-24T01:12:57Z"
+    },
+    "readAfterMs": 753,
+    "made": [],
+    "late": [],
+    "untied": [],
+    "handWork": [],
+    "jobs": [],
+    "looked": 28,
+    "notLooked": 0,
+    "unread": [],
+    "undated": [
+      "ContentDocumentLink"
+    ],
+    "requests": 14
+  },
+  "apiRequests": {
+    "verdict": "fits",
+    "estimate": 51,
+    "remaining": 6712,
+    "max": 15000,
+    "parts": {
+      "run": 20,
+      "observe": 30,
+      "duplicates": 1
+    },
+    "sent": 34
+  },
+  "created": {
+    "runId": "sandforge-sync-44ecec1b-b6ab-48f8-bbcb-e5cd61e2ebb3",
+    "lastWrittenAt": "2026-12-24T01:11:56.587Z",
+    "firstWrittenAt": "2026-12-24T01:11:56.015Z",
+    "lastWriteAt": "2026-12-24T01:11:56.587Z",
+    "runFile": "/work/journal/sync-runs/sandforge-sync-44ecec1b-b6ab-48f8-bbcb-e5cd61e2ebb3.ndjson",
+    "matchFields": {},
+    "objects": [
+      {
+        "objectApiName": "Lead",
+        "ids": [
+          "00QS00000000003AAA"
+        ]
+      }
+    ]
+  },
+  "elapsedMs": 6747
+}

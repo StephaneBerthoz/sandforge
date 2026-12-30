@@ -252,7 +252,7 @@ export interface InventoryUnread {
   store: string;
   /** Its folder, never one named after an org. */
   folder: string;
-  /** Why, in a word: an error code, or `does not parse`. */
+  /** Why: an error code, `does not parse`, or what in it does not read. */
   reason: string;
   /**
    * Of Frozen loads into the org recorded on this machine in a sas not read

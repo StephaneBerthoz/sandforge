@@ -2028,6 +2028,8 @@ function planGoneWords(id: string, why: string, receipt?: ClonePlanReceipt): str
         `a run of plan "${id}" wrote, and its journal is no longer on this machine: nothing ` +
         'says what it wrote, to take it up or delete it'
       );
+    case 'unread':
+      return `plan "${id}" is kept on this machine and does not read: runs_left names what a run of it left`;
     default:
       return `plan "${id}" is not on this machine`;
   }

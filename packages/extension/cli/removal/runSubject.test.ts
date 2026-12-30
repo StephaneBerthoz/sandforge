@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodeSyncRunCreations, type SyncRunKept } from '../../src/modules/sync/SyncRunCreations.js';
+import { writtenEarlier } from '../../src/test/writtenBy.js';
 import {
   removalsPathOf,
   subjectOfRunFile,
@@ -152,6 +153,44 @@ describe('the run a removal takes back', () => {
       }),
     ).rejects.toThrow('exit 2');
     expect(exit.stderr()).toContain(`--remove ${summaryPath} is the summary of a dry run.`);
+  });
+
+  it('refuses what earlier removals did once it does not read, beside the summary or the run file', async () => {
+    const summaryPath = join(dir, 'run.json');
+    writeFileSync(summaryPath, '{}');
+    const beside = removalsPathOf(summaryPath);
+    writeFileSync(beside, '{"runId":"run-1","removal');
+    const exit = stubExit();
+    const say = vi.fn();
+    const ofSummary = (): Promise<unknown> =>
+      subjectOfSummary({
+        args: { summaryPath, target: 'TGT' },
+        read: () => ({ summary: summaryOf() }),
+        say,
+      });
+
+    // Cut short, it named no run and was taken for another's, then written over.
+    await expect(ofSummary()).rejects.toThrow('exit 2');
+    expect(exit.stderr()).toBe(
+      `${beside} does not read as what earlier removals did: it is not JSON. ` +
+        'Move it aside to have the run read as one no removal deleted anything of.\n',
+    );
+    expect(say).not.toHaveBeenCalled();
+    expect(readFileSync(beside, 'utf8')).toBe('{"runId":"run-1","removal');
+
+    const runId = 'sandforge-seed-40b6a661-932c-4ae8-a39f-a25d6d3fae54';
+    const file = join(dir, `${runId}.ndjson`);
+    copyFileSync(writtenEarlier('seedRun'), file);
+    writeFileSync(join(dir, `${runId}.removal.json`), '{"undo":7}');
+    await expect(
+      subjectOfRunFile({
+        file,
+        args: { target: 'TGT' },
+        command: 'sandforge seed',
+        ofCommand: () => true,
+      }),
+    ).rejects.toThrow('exit 2');
+    expect(exit.stderr()).toMatch(/\.removal\.json, which does not read \(version: .*\)\. Put/);
   });
 
   it('refuses a run file of another command, naming the command', async () => {

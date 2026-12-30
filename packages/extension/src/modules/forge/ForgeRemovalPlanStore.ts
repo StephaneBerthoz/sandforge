@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import * as z from 'zod';
 import type { ForgeRemovalPlan } from '@sandforge/shared';
+import { readEachKept, sayKept, sayUnread, unreadWords } from '../../core/storage/unreadKept.js';
 import { lastModifiedSchema, removalCountSchema } from './changedWhileWriting.js';
 import { MADE_KEPT_PER_OBJECT, madeKept } from './sweepTies.js';
 
@@ -159,22 +160,44 @@ const planSchema = z.object({
     .optional(),
 });
 
-const fileSchema = z.object({ version: z.literal(1), plans: z.array(z.unknown()) });
+/** The files of the store: a version, and the list each keeps, whose entries are read apart. */
+const PLANS_FILE = {
+  name: REMOVAL_PLANS_FILE,
+  schema: z
+    .object({ version: z.literal(1), plans: z.array(z.unknown()) })
+    .transform(({ plans }) => plans),
+};
+const MADE_FILE = {
+  name: SWEEP_MADE_FILE,
+  schema: z
+    .object({ version: z.literal(1), runs: z.array(z.unknown()) })
+    .transform(({ runs }) => runs),
+};
 
-/** The finds of the sweeps of each run, as their file holds them: external input, checked. */
-const madeFileSchema = z.object({
-  version: z.literal(1),
-  runs: z.array(
-    z.object({
-      forgeId: z.string().min(1).max(300),
-      ids: z.array(idSchema),
-      late: z.array(idSchema).optional(),
-    }),
-  ),
+/** The finds of the sweeps of one run, as their file holds them: external input, checked. */
+const findsSchema = z.object({
+  forgeId: z.string().min(1).max(300),
+  ids: z.array(idSchema),
+  late: z.array(idSchema).optional(),
 });
 
 /** What the sweeps of one run found, as the file keeps it. */
-type RunFinds = z.infer<typeof madeFileSchema>['runs'][number];
+type RunFinds = z.infer<typeof findsSchema>;
+
+/** The plans as the file keeps them. */
+interface PlansKept {
+  plans: ForgeRemovalPlan[];
+  /** Those that do not read, as they stand. */
+  unread: unknown[];
+  /** The file itself is none the store writes. */
+  broken?: true;
+}
+
+/** The run an entry says it is of, whatever else of it does not read. */
+function forgeIdOf(entry: unknown): string | undefined {
+  const forgeId = (entry as { forgeId?: unknown } | null)?.forgeId;
+  return typeof forgeId === 'string' && forgeId !== '' ? forgeId : undefined;
+}
 
 /**
  * The removal plans of past runs, kept in a file of the extension's own
@@ -186,8 +209,11 @@ type RunFinds = z.infer<typeof madeFileSchema>['runs'][number];
  * bounded on bytes rather than on runs: a run of ten thousand records weighs
  * what a hundred small ones do. Each change reads the file afresh and writes
  * it whole, through a file beside it renamed over it, so a window that stops
- * mid-write leaves the last whole file. A plan the file holds that is not
- * what a plan should be is left out, and the others stand.
+ * mid-write leaves the last whole file. A plan the file holds that does not
+ * read as one is said, left out, and written back as it stands by each
+ * change; a file that is none is set aside, under a name of its own, by the
+ * first change made after it. Dropped, they took with them the only list of
+ * the records a run of another version had created.
  */
 export class ForgeRemovalPlanStore {
   private readonly file: string;
@@ -203,9 +229,23 @@ export class ForgeRemovalPlanStore {
     this.hardMaxBytes = Math.max(this.maxBytes, deps.hardMaxBytes ?? REMOVAL_PLANS_HARD_MAX_BYTES);
   }
 
-  /** The plans kept, newest first. */
-  list(): Promise<ForgeRemovalPlan[]> {
-    return this.enqueue(() => this.read());
+  /**
+   * The plans kept, newest first.
+   *
+   * @param onUnread - Told of each plan that does not read, and of a file that
+   *   does not, with why; without it, they are said in the log.
+   * @throws When the file is there and cannot be read.
+   */
+  list(onUnread?: (why: string) => void): Promise<ForgeRemovalPlan[]> {
+    return this.enqueue(async () => (await this.read(onUnread)).plans);
+  }
+
+  /** Whether every plan kept reads: what one that does not names is not known. */
+  readsWhole(): Promise<boolean> {
+    return this.enqueue(async () => {
+      const { unread, broken } = await this.read(() => undefined);
+      return unread.length === 0 && broken !== true;
+    });
   }
 
   /** The plan of one run, or undefined when none is kept. */
@@ -216,8 +256,12 @@ export class ForgeRemovalPlanStore {
   /** Keep a run's plan first, in place of one kept for the same run. */
   put(plan: ForgeRemovalPlan): Promise<void> {
     return this.enqueue(async () => {
-      const plans = (await this.read()).filter((kept) => kept.forgeId !== plan.forgeId);
-      await this.write([plan, ...plans]);
+      const kept = await this.read();
+      const plans = kept.plans.filter(({ forgeId }) => forgeId !== plan.forgeId);
+      await this.write([plan, ...plans], {
+        ...kept,
+        unread: kept.unread.filter((other) => forgeIdOf(other) !== plan.forgeId),
+      });
     });
   }
 
@@ -227,9 +271,12 @@ export class ForgeRemovalPlanStore {
    */
   putIfAbsent(plan: ForgeRemovalPlan): Promise<void> {
     return this.enqueue(async () => {
-      const plans = await this.read();
-      if (plans.some((kept) => kept.forgeId === plan.forgeId)) return;
-      await this.write([...plans, plan]);
+      const kept = await this.read();
+      const { forgeId } = plan;
+      // One of the run that does not read is left the run's: it may say what removals took.
+      if (kept.plans.some((other) => other.forgeId === forgeId)) return;
+      if (kept.unread.some((other) => forgeIdOf(other) === forgeId)) return;
+      await this.write([...kept.plans, plan], kept);
     });
   }
 
@@ -243,14 +290,15 @@ export class ForgeRemovalPlanStore {
     change: (plan: ForgeRemovalPlan) => ForgeRemovalPlan | undefined,
   ): Promise<void> {
     return this.enqueue(async () => {
-      const plans = await this.read();
+      const kept = await this.read();
+      const { plans } = kept;
       const at = plans.findIndex((plan) => plan.forgeId === forgeId);
       if (at < 0) return;
       const changed = change(plans[at]);
       const next = changed
         ? [...plans.slice(0, at), changed, ...plans.slice(at + 1)]
         : [...plans.slice(0, at), ...plans.slice(at + 1)];
-      await this.write(next);
+      await this.write(next, kept);
     });
   }
 
@@ -263,7 +311,7 @@ export class ForgeRemovalPlanStore {
    */
   madeOf(forgeId: string): Promise<string[]> {
     return this.enqueue(async () => {
-      const runs = await this.readMade();
+      const { runs } = await this.readMade();
       return runs.find((run) => run.forgeId === forgeId)?.ids ?? [];
     });
   }
@@ -277,7 +325,7 @@ export class ForgeRemovalPlanStore {
    */
   lateOf(forgeId: string): Promise<string[]> {
     return this.enqueue(async () => {
-      const runs = await this.readMade();
+      const { runs } = await this.readMade();
       return runs.find((run) => run.forgeId === forgeId)?.late ?? [];
     });
   }
@@ -297,7 +345,7 @@ export class ForgeRemovalPlanStore {
     gone: Iterable<string> = [],
   ): Promise<void> {
     return this.enqueue(async () => {
-      const runs = await this.readMade();
+      const { runs, unread, broken } = await this.readMade();
       const before = runs.find((run) => run.forgeId === forgeId);
       const said = [...gone];
       const kept = madeKept(before?.ids, ids, said);
@@ -319,23 +367,65 @@ export class ForgeRemovalPlanStore {
       );
       await this.deps.mkdir(this.deps.storagePath).catch(() => undefined);
       const file = path.join(this.deps.storagePath, SWEEP_MADE_FILE);
+      if (broken) await this.setAside(file);
       const written = `${file}.${process.pid}.tmp`;
-      await this.deps.writeFile(written, JSON.stringify({ version: 1, runs: next }));
+      await this.deps.writeFile(
+        written,
+        JSON.stringify({ version: 1, runs: [...next, ...unread] }),
+      );
       await this.deps.rename(written, file);
     });
   }
 
-  /** The finds the file holds, newest run first; none when there is no file, or it is not one. */
-  private async readMade(): Promise<RunFinds[]> {
+  /** The finds the file holds, newest run first, those that do not read told apart. */
+  private async readMade(): Promise<{ runs: RunFinds[]; unread: unknown[]; broken?: true }> {
+    const { entries, broken } = await this.entriesOf(MADE_FILE);
+    const { read: runs, unread } = readEachKept(
+      findsSchema,
+      entries,
+      `The finds of the removals kept in ${path.join(this.deps.storagePath, SWEEP_MADE_FILE)}`,
+    );
+    return { runs, unread, ...(broken ? { broken } : {}) };
+  }
+
+  /**
+   * What a file of the store lists; nothing when there is none, and `broken`
+   * for one that is not what the store writes, which is said.
+   *
+   * @throws When the file is there and cannot be read: taken for one that is
+   *   not there, the next write put a new one in its place.
+   */
+  private async entriesOf(
+    { name, schema }: { name: string; schema: z.ZodType<unknown[]> },
+    onUnread?: (why: string) => void,
+  ): Promise<{ entries: unknown[]; broken?: true }> {
+    const file = path.join(this.deps.storagePath, name);
+    let text: string;
     try {
-      const raw: unknown = JSON.parse(
-        await this.deps.readFile(path.join(this.deps.storagePath, SWEEP_MADE_FILE)),
-      );
-      const file = madeFileSchema.safeParse(raw);
-      return file.success ? file.data.runs : [];
-    } catch {
-      return [];
+      text = await this.deps.readFile(file);
+    } catch (err: unknown) {
+      const code = (err as NodeJS.ErrnoException | undefined)?.code;
+      if (code === 'ENOENT' || code === 'ENOTDIR') return { entries: [] };
+      throw err;
     }
+    let why: string;
+    try {
+      const read = schema.safeParse(JSON.parse(text));
+      if (read.success) return { entries: read.data };
+      why = unreadWords(read.error);
+    } catch {
+      why = 'it is not JSON';
+    }
+    if (onUnread) onUnread(why);
+    else sayUnread(file, why);
+    return { entries: [], broken: true };
+  }
+
+  /** Put a file that does not read out of the way of the one about to be written, and say where. */
+  private async setAside(file: string): Promise<void> {
+    const aside = `${file}.unread-${Date.now()}`;
+    await this.deps.rename(file, aside);
+    sayKept(`${file} did not read: it is kept as ${aside}, and a new one takes its place.`);
   }
 
   private enqueue<T>(work: () => Promise<T>): Promise<T> {
@@ -344,20 +434,27 @@ export class ForgeRemovalPlanStore {
     return next;
   }
 
-  /** The plans the file holds, newest first; none when there is no file, or it is not one. */
-  private async read(): Promise<ForgeRemovalPlan[]> {
-    let raw: unknown;
-    try {
-      raw = JSON.parse(await this.deps.readFile(this.file));
-    } catch {
-      return [];
+  /** The plans the file holds, newest first, those that do not read told apart. */
+  private async read(onUnread?: (why: string) => void): Promise<PlansKept> {
+    const { entries, broken } = await this.entriesOf(PLANS_FILE, onUnread);
+    const kept: PlansKept = { plans: [], unread: [], ...(broken ? { broken } : {}) };
+    for (const entry of entries) {
+      const read = planSchema.safeParse(entry);
+      if (read.success) {
+        kept.plans.push(read.data);
+        continue;
+      }
+      kept.unread.push(entry);
+      const why = unreadWords(read.error);
+      const run = forgeIdOf(entry);
+      if (onUnread) onUnread(run === undefined ? why : `the plan of the run ${run}: ${why}`);
+      else
+        sayUnread(
+          `The removal plan${run === undefined ? '' : ` of the run ${run}`}, in ${this.file},`,
+          why,
+        );
     }
-    const file = fileSchema.safeParse(raw);
-    if (!file.success) return [];
-    return file.data.plans.flatMap((plan) => {
-      const parsed = planSchema.safeParse(plan);
-      return parsed.success ? [parsed.data] : [];
-    });
+    return kept;
   }
 
   /**
@@ -367,15 +464,19 @@ export class ForgeRemovalPlanStore {
    * newest stays whatever its size, so the run that just ended is always
    * removable.
    */
-  private async write(plans: ForgeRemovalPlan[]): Promise<void> {
+  private async write(
+    plans: ForgeRemovalPlan[],
+    { unread, broken }: Pick<PlansKept, 'unread' | 'broken'>,
+  ): Promise<void> {
     const kept = [...plans].sort((a, b) => dateOf(b) - dateOf(a) || 0);
     const bytes = (): number => Buffer.byteLength(serialize(kept), 'utf8');
     for (let i = kept.length - 1; i > 0 && bytes() > this.maxBytes; i -= 1) {
       if (settled(kept[i])) kept.splice(i, 1);
     }
     while (kept.length > 1 && bytes() > this.hardMaxBytes) kept.pop();
-    const content = serialize(kept);
+    const content = serialize([...kept, ...unread]);
     await this.deps.mkdir(this.deps.storagePath).catch(() => undefined);
+    if (broken) await this.setAside(this.file);
     const written = `${this.file}.${process.pid}.tmp`;
     await this.deps.writeFile(written, content);
     await this.deps.rename(written, this.file);
@@ -397,6 +498,6 @@ function dateOf(plan: ForgeRemovalPlan): number {
   return Number.isNaN(at) ? Number.NEGATIVE_INFINITY : at;
 }
 
-function serialize(plans: readonly ForgeRemovalPlan[]): string {
+function serialize(plans: readonly unknown[]): string {
   return JSON.stringify({ version: 1, plans });
 }

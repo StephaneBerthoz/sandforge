@@ -58,6 +58,7 @@ import {
   shutOwnerOnly,
 } from '../../core/storage/ownerOnlyFiles.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { sayUnknownLine, sayUnread, unreadWords } from '../../core/storage/unreadKept.js';
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
 import type { ClockReading, ReadClock } from './clockReadings.js';
@@ -952,8 +953,14 @@ const removalSchema = z.object({
  * ends up in a delete.
  */
 export function readRemovalState(raw: unknown): SyncRunRemovalState | undefined {
+  const read = removalStateOf(raw);
+  return 'unread' in read ? undefined : read.state;
+}
+
+/** As {@link readRemovalState}, or what of it does not read. */
+export function removalStateOf(raw: unknown): { state: SyncRunRemovalState } | { unread: string } {
   const parsed = removalSchema.safeParse(raw);
-  if (!parsed.success) return undefined;
+  if (!parsed.success) return { unread: unreadWords(parsed.error) };
   const {
     undo,
     removalStamps,
@@ -969,7 +976,7 @@ export function readRemovalState(raw: unknown): SyncRunRemovalState | undefined 
     lateEarlier,
     countedEarlier,
   } = parsed.data;
-  return {
+  const state: SyncRunRemovalState = {
     ...(undo ? { undo } : {}),
     ...(removalStamps ? { removalStamps } : {}),
     ...(removalSpans ? { removalSpans } : {}),
@@ -984,6 +991,7 @@ export function readRemovalState(raw: unknown): SyncRunRemovalState | undefined 
     ...(lateEarlier ? { lateEarlier } : {}),
     ...(countedEarlier ? { countedEarlier } : {}),
   };
+  return { state };
 }
 
 /** What the removals of a run did, and left on its records for the next one. */
@@ -1671,6 +1679,7 @@ export function readRunFile(
     }
     const ended = endSchema.safeParse(value);
     if (ended.success) end = ended.data.end;
+    else sayUnknownLine(`the file of the run ${head.runId}`, value);
   }
   if (!head) return undefined;
   // How the file's lines read is no part of the run.
@@ -3029,7 +3038,11 @@ export class SyncRunCreations {
     return this.links;
   }
 
-  /** What one run kept, or undefined when nothing of it is. */
+  /**
+   * What one run kept, or undefined when nothing of it is.
+   *
+   * @throws When what its removals did is kept and does not read.
+   */
   async get(runId: string): Promise<SyncRunKept | undefined> {
     let text: string;
     try {
@@ -3092,7 +3105,15 @@ export class SyncRunCreations {
         if (text.includes('\n')) onUnread?.(filePath, 'it does not read as the file of a run');
         continue;
       }
-      const removal = await this.readRemoval(run.runId);
+      let removal: SyncRunRemovalState | undefined;
+      try {
+        removal = await this.readRemoval(run.runId);
+      } catch (err: unknown) {
+        // Listed all the same: its records are named, and reading it alone says why no removal goes.
+        const why = extractErrorMessage(err);
+        if (onUnread) onUnread(this.removalPath(run.runId), why);
+        else sayUnread(this.removalPath(run.runId), why);
+      }
       runs.push(removal ? asMadeAgain({ ...run, removal }) : run);
     }
     return runs.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || 0);
@@ -3247,14 +3268,35 @@ export class SyncRunCreations {
     await this.deps.rm(this.scenarioPath(runId));
   }
 
+  /**
+   * What the removals of a run did; undefined when none did anything.
+   *
+   * @throws When it is kept and does not read. Read as nothing, the next
+   *   removal set out as though none had been made, over records people had
+   *   changed since, and wrote its own in its place.
+   */
   private async readRemoval(runId: string): Promise<SyncRunRemovalState | undefined> {
+    const file = this.removalPath(runId);
+    let text: string;
+    try {
+      text = await this.deps.readFile(file);
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return undefined;
+      throw err;
+    }
     let raw: unknown;
     try {
-      raw = JSON.parse(await this.deps.readFile(this.removalPath(runId)));
+      raw = JSON.parse(text);
     } catch {
-      return undefined;
+      raw = undefined;
     }
-    return readRemovalState(raw);
+    const read = raw === undefined ? { unread: 'it is not JSON' } : removalStateOf(raw);
+    if ('state' in read) return read.state;
+    throw new Error(
+      `What the removals of the run ${runId} did is kept in ${file}, which does not read ` +
+        `(${read.unread}). Put that file back as it was; without it, move it away, and the run is ` +
+        'read as one no removal deleted anything of.',
+    );
   }
 
   /**

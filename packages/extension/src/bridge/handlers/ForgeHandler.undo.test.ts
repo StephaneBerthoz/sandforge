@@ -1900,7 +1900,8 @@ describe('forge:undo', () => {
           storagePath: '/extension-storage',
           readFile: async (path) => {
             const content = disk.get(path);
-            if (content === undefined) throw new Error(`ENOENT: ${path}`);
+            if (content === undefined)
+              throw Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' });
             return content;
           },
           writeFile: async (path, content) => void disk.set(path, content),
@@ -2093,7 +2094,8 @@ describe('forge:undo', () => {
         storagePath: '/extension-storage',
         readFile: async (path) => {
           const content = disk.get(path);
-          if (content === undefined) throw new Error(`ENOENT: ${path}`);
+          if (content === undefined)
+            throw Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' });
           return content;
         },
         writeFile: async (path, content) => {

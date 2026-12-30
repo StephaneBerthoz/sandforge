@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DescribeSObjectResult } from 'jsforce';
@@ -14,6 +14,7 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 import { GraphDiscoveryService } from '../src/modules/forge/GraphDiscoveryService.js';
 import { SampleSourceOrg } from '../src/test/sampleSourceOrg.js';
 import { copyOf1951, writtenBy1951 } from '../src/test/writtenBy.js';
+import { typedWord } from './invocation.js';
 import { main } from './sandforge-clone';
 import { loadOrg, makeConn } from './sfSession.js';
 import { sourceConn, sourceId, targetConn } from './testing/cloneRootsWorld.js';
@@ -230,6 +231,36 @@ describe('clone --resume of a clone 1.95.1 began and stopped', () => {
     ]);
     expect(copiedAsReadBefore.objects[0]?.fields).toContain('Name');
     expect(copiedAsReadBefore.objects[1]?.fields).toContain('MobilePhone');
+  });
+
+  it('names what of its journal does not read, and never says the clone was set up otherwise', async () => {
+    const journal = journalLeft();
+    const text = readFileSync(journal, 'utf8');
+    // As a version to come could write it: its graph, then its run, said otherwise.
+    writeFileSync(
+      journal,
+      text.replace('"startedWith":{"graph":{', '"startedWith":{"graph":7,"was":{'),
+    );
+    const unread = await resume(discoveredNow(), '2', '--resume', journal);
+    expect(unread.code).toBe(1);
+    expect(unread.creates).toEqual([]);
+    expect(unread.said).toContain(
+      'what differs cannot be named, as its journal says what it began with in a way this version ' +
+        'cannot read (run.resume.startedWith.graph: ',
+    );
+    expect(unread.said).toContain(`--remove ${typedWord(journal)}`);
+
+    said = [];
+    writeFileSync(journal, text.replace('"sourceOrgId":"SRC"', '"sourceOrgId":7'));
+    expect((await resume(discoveredNow(), '3', '--resume', journal)).said).toContain(
+      `the journal says how its run was set up in a way this version cannot read (run.resume.sourceOrgId: `,
+    );
+
+    said = [];
+    writeFileSync(journal, text.replace('"targetOrgId":"', '"targetOrgId":7,"was":"'));
+    expect((await resume(discoveredNow(), '3', '--resume', journal)).said).toContain(
+      `${journal} is no journal this version can read: run.targetOrgId: `,
+    );
   });
 
   it('refuses it set up otherwise by what its journal says it began with, never by what it might be', async () => {

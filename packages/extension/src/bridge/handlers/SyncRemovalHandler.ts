@@ -1350,11 +1350,17 @@ export class SyncRemovalHandler implements DomainHandler {
       );
       return;
     }
+    let inFile: SyncRunKept | undefined;
+    try {
+      inFile = await store.get(parsed.runId);
+    } catch (err: unknown) {
+      this.refuse(msg, extractErrorMessage(err), 'RUN_UNREAD');
+      return;
+    }
     let run: SyncRunKept | undefined;
     /** What the org said of the Bulk API jobs of the run it left unanswered. */
     let states: JobStates = new Map();
     try {
-      const inFile = await store.get(parsed.runId);
       if (inFile) ({ run, states } = await this.jobsReadBack(inFile));
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'sync:remove', 'sync:remove:error', msg, err, {

@@ -51,6 +51,7 @@ import { appendFile, readFile, readdir, rename, rm, stat, writeFile } from 'node
 import * as path from 'node:path';
 import * as z from 'zod';
 import { withFileHeldAsync } from '../../core/storage/fileLock.js';
+import { sayUnknownLine } from '../../core/storage/unreadKept.js';
 import {
   OWNER_ONLY_DIR_MODE,
   OWNER_ONLY_FILE_MODE,
@@ -460,8 +461,12 @@ type FileLine =
   | { kind: 'forget'; line: z.infer<typeof forgetSchema> }
   | { kind: 'met'; line: z.infer<typeof metSchema> };
 
-/** A line read as one of the kinds a file holds, or undefined for one that does not read. */
-function lineOf(text: string): FileLine | undefined {
+/**
+ * A line read as one of the kinds a file holds, or undefined for one that
+ * does not read: cut short, or whole and of a kind this version does not
+ * know, which is said, as one of `file`.
+ */
+function lineOf(text: string, file: string): FileLine | undefined {
   if (text.trim() === '') return undefined;
   const value = parseLine(text);
   const pairs = pairsSchema.safeParse(value);
@@ -477,7 +482,9 @@ function lineOf(text: string): FileLine | undefined {
   const forget = forgetSchema.safeParse(value);
   if (forget.success) return { kind: 'forget', line: forget.data };
   const met = metSchema.safeParse(value);
-  return met.success ? { kind: 'met', line: met.data } : undefined;
+  if (met.success) return { kind: 'met', line: met.data };
+  sayUnknownLine(file, value);
+  return undefined;
 }
 
 /**
@@ -565,14 +572,15 @@ function idsKey(source: string, target: string): string | undefined {
 /**
  * What a file says, every org pair's: each source record's last record in the
  * target, by its orgs and source id, oldest first, and the lookups owed and
- * not paid. Forgotten records are left out, with what they were owed; a line
- * that does not read is skipped.
+ * not paid. Forgotten records are left out, with what they were owed; a
+ * line cut short is skipped, and a whole one this version does not know is
+ * said, as one of `file`.
  */
-function readPairs(text: string): FileRead {
+function readPairs(text: string, file: string): FileRead {
   const kept: FileRead['pairs'] = new Map();
   const owed: FileRead['owed'] = new Map();
   const personsLooked: FileRead['personsLooked'] = new Map();
-  const lines = text.split('\n').flatMap((line) => lineOf(line) ?? []);
+  const lines = text.split('\n').flatMap((line) => lineOf(line, file) ?? []);
   meetLaterIds(lines);
   const orgsOfFile = new OrgsOfFile(lines);
   for (const read of lines) {
@@ -741,11 +749,11 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
       text = await this.deps.readFile(this.fileOf(configId));
     } catch (err: unknown) {
       if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
-        return readPairs('');
+        return readPairs('', '');
       }
       throw err;
     }
-    return readPairs(text);
+    return readPairs(text, this.fileOf(configId));
   }
 
   /** See {@link SyncIdMapStore.load}. */

@@ -39,6 +39,7 @@ import { join } from 'node:path';
 import * as z from 'zod';
 import type { ForgeRemovalSpan, OrgCheckpoint } from '@sandforge/shared';
 import { fileLines } from '../../core/common/fileLines.js';
+import { sayUnknownLine } from '../../core/storage/unreadKept.js';
 import { datedByTheOrgAs } from '../../core/common/updateUnlessChanged.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { OrgRow } from './compositeQueries.js';
@@ -136,14 +137,19 @@ export class GivenBack {
    * The list of a file added to line by line, by any run of this machine, in
    * the order its writes were made: a record dated anew twice reads by its
    * first date. A line that does not read — one the machine went down on —
-   * is left out, and its record read as the org dates it.
+   * is left out, and its record read as the org dates it; a whole one this
+   * version does not know is said.
    */
   static async gathered(file: string): Promise<GivenBack> {
     const list = new GivenBack();
     try {
       for await (const line of fileLines(file)) {
-        const read = lineSchema.safeParse(jsonOf(line));
-        if (!read.success) continue;
+        const said = jsonOf(line);
+        const read = lineSchema.safeParse(said);
+        if (!read.success) {
+          sayUnknownLine(file, said);
+          continue;
+        }
         if ('span' in read.data) list.take(read.data);
         else list.follow(datesOf(read.data));
       }

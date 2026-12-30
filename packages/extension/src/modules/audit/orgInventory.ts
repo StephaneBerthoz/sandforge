@@ -647,7 +647,11 @@ async function cliForgeRows(
     const path = join(folder, name);
     try {
       const head = await journals.headAt(path);
-      if (!head) continue;
+      if (!head) {
+        // Whose records it names is not known: they may be this org's.
+        if ((await journals.headUnread(path)) !== undefined) failed ??= 'does not parse';
+        continue;
+      }
       const matched = byOrganizationId(org, head.targetOrgId);
       if (matched === undefined) continue;
       const read = await journals.readAt(path, 'all');
@@ -745,21 +749,20 @@ async function panelForgeRows(
   context: { self: RunWriterHost; checks: RunWriterChecks },
   unread: InventoryUnread[],
 ): Promise<HeldRow[]> {
-  let failed: string | undefined;
   const plans = new ForgeRemovalPlanStore({
     storagePath: storage,
-    readFile: (file) =>
-      readFile(file, 'utf8').catch((err: unknown) => {
-        if (!absent(err)) failed = reasonOf(err);
-        throw err;
-      }),
+    readFile: (file) => readFile(file, 'utf8'),
     writeFile: NO_WRITE,
     rename: NO_WRITE,
     mkdir: NO_WRITE,
   });
-  const kept: ForgeRemovalPlan[] = await plans.list();
-  if (failed !== undefined)
-    unread.push({ store: 'forge-removal-plans', folder: storage, reason: failed });
+  const plansUnread = (reason: string): void => {
+    unread.push({ store: 'forge-removal-plans', folder: storage, reason });
+  };
+  const kept: ForgeRemovalPlan[] = await plans.list(plansUnread).catch((err: unknown) => {
+    plansUnread(reasonOf(err));
+    return [];
+  });
   const journals = nodeRunJournal(storage, { readOnly: true });
   const named = [
     ...history.flatMap((entry) =>
@@ -868,8 +871,11 @@ async function panelForgeRows(
   }
   // A run a closed window left: its journal, which the Forge page takes in
   // as it lists its runs, and offers for removal.
+  let failed: string | undefined;
   try {
-    for (const read of await journals.leftOver()) {
+    // Whose records one that does not read names is not known: they may be this org's.
+    const left = await journals.leftOver(undefined, () => (failed ??= 'does not parse'));
+    for (const read of left) {
       if (listed.has(read.journalId) || !byPanelId(org, read.targetOrgId)) continue;
       const { objects, ids } = objectsOf(withUnattributed(read.created, read.unattributed));
       const open = cloneCallsOpen(journals.pathOf(read.journalId));
@@ -895,11 +901,10 @@ async function panelForgeRows(
       });
     }
   } catch (err: unknown) {
-    unread.push({
-      store: 'forge-runs',
-      folder: join(storage, 'forge-runs'),
-      reason: reasonOf(err),
-    });
+    failed ??= reasonOf(err);
+  }
+  if (failed !== undefined) {
+    unread.push({ store: 'forge-runs', folder: join(storage, 'forge-runs'), reason: failed });
   }
   return rows;
 }

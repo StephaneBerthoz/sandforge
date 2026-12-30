@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "orgId": "00D000000000004AAA",
+  "organizationId": "00D000000000004AAA",
+  "updatedAt": "2026-12-24T01:17:17.497Z",
+  "mapping": {
+    "Pricebook2-000002": "01sS00000000003AAA"
+  },
+  "created": [],
+  "load": {
+    "startedAt": "2026-12-24T01:15:54.565Z",
+    "endedAt": "2026-12-24T01:15:58.003Z"
+  },
+  "writtenBetween": {
+    "first": "2026-12-24T01:15:56.000Z",
+    "last": "2026-12-24T01:15:57.000Z"
+  },
+  "runUserId": "005S00000000011AAA",
+  "removal": {
+    "removedAt": "2026-12-24T01:17:17.484Z",
+    "deleted": 10,
+    "alreadyGone": 0,
+    "kept": 0,
+    "refused": 0
+  },
+  "removalSpans": [
+    {
+      "first": "2026-12-24T01:17:10.000Z",
+      "last": "2026-12-24T01:17:27.064Z",
+      "userId": "005S00000000011"
+    }
+  ]
+}

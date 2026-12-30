@@ -1,0 +1,1 @@
+{"version":1,"plans":[{"forgeId":"forge-run-1","targetOrgId":"00D000000000004AAA","timestamp":"2026-12-30T07:26:20.392Z","duration":1000,"status":"success","objects":[{"objectApiName":"Account","ids":["001S00000000003AAA"]},{"objectApiName":"Contact","ids":["003S00000000003AAA","003S00000000005AAA"]}],"linked":0}]}

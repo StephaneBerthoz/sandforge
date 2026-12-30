@@ -426,6 +426,7 @@ import {
   type ForgeRunJournalRead,
   type ForgeRunResumeHead,
 } from '../../modules/forge/ForgeRunJournal.js';
+import { saySetupUnread } from '../../modules/forge/journalUnread.js';
 import type { JournalDatesTarget } from '../../modules/forge/journalDates.js';
 import {
   heldBy,
@@ -6546,7 +6547,8 @@ export class ForgeHandler implements DomainHandler {
    * Drop the journals of runs that ended which neither the history nor a
    * removal plan names any longer: kept for a run to be taken up, or for the
    * ids of a run past the bound, they were never dropped once the history let
-   * the run go — a journal of a million records weighs some hundred MB.
+   * the run go — a journal of a million records weighs some hundred MB. None
+   * while a plan kept does not read: which journal it names is not known.
    */
   private async dropJournalsNoLongerNamed(
     history: readonly ForgeExecutionResult[],
@@ -6564,8 +6566,13 @@ export class ForgeHandler implements DomainHandler {
           .filter((journalId): journalId is string => journalId !== undefined)
           .map((journalId) => journal.fileNameOf(journalId)),
       );
-      for (const file of await journal.endedFiles()) {
-        if (!named.has(file)) await journal.forgetFile(file);
+      const unnamed = (await journal.endedFiles()).filter((file) => !named.has(file));
+      if (unnamed.length === 0 || (await this.removalPlans?.readsWhole()) === false) return;
+      for (const file of unnamed) {
+        // Its run is listed by its plan alone, as how it was set up does not read.
+        const plan = plans.find(({ forgeId }) => journal.fileNameOf(forgeId) === file);
+        if (plan && (await journal.head(plan.forgeId))?.setupUnread !== undefined) continue;
+        await journal.forgetFile(file);
       }
     } catch (err: unknown) {
       logger.warn(`Forge run journals could not be dropped: ${extractErrorMessage(err)}`);
@@ -6890,8 +6897,9 @@ export class ForgeHandler implements DomainHandler {
    * that part ended. A last part that created nothing leaves the part before
    * it the one to take up, or, the run's only part, nothing to keep. A
    * journal of 1.50, which says nothing of the run's setup, is listed with
-   * the runs the history dropped, removable from there, and dropped. One that
-   * cannot be read is left for the next listing.
+   * the runs the history dropped, removable from there, and dropped; one
+   * whose setup does not read is listed so too, and kept. One that cannot be
+   * read is left for the next listing.
    */
   private async keepRunsLeftOver(): Promise<void> {
     const journal = this.runJournal;
@@ -6908,7 +6916,16 @@ export class ForgeHandler implements DomainHandler {
           const plan = ForgeRunJournal.planOf(read);
           const store = this.removalPlans;
           if (plan && store) await store.putIfAbsent(plan);
-          if (!plan || store) await journal.forget(read.journalId);
+          if (read.setupUnread !== undefined) {
+            // It says how it was set up, and does not read: kept while it left
+            // something in the org, for the version that reads it.
+            saySetupUnread(journal.pathOf(read.journalId), read);
+            if (plan && store) {
+              await journal.stop(read.journalId, 'interrupted', plan.forgeId);
+            } else if (!plan && journal.callsInFlight(read.journalId) === 0) {
+              await journal.forget(read.journalId);
+            }
+          } else if (!plan || store) await journal.forget(read.journalId);
           continue;
         }
         // In the history already, its end refused by a full disk: told it again.
@@ -7001,7 +7018,14 @@ export class ForgeHandler implements DomainHandler {
     const busy = this.journalBusy(entry.journalId, 'resume');
     if (busy) return { refused: busy.said, targetOrgId, writing: busy.writing };
     const end = await journal.lastEnd(entry.journalId);
-    if (!end || end.forgeId !== entry.forgeId || !RESUMABLE_ENDS.has(end.status)) {
+    const head = await journal.head(entry.journalId);
+    if (!end) {
+      const says = head
+        ? 'does not say how its last part ended'
+        : 'is no longer on this machine, or does not read as one';
+      return { refused: `The journal of this run ${says}: ${RERUN_INSTEAD}`, targetOrgId };
+    }
+    if (end.forgeId !== entry.forgeId || !RESUMABLE_ENDS.has(end.status)) {
       return {
         refused:
           'This run was taken up already, or its run ended: only the last part of a run that stopped can be resumed.',
@@ -7015,13 +7039,13 @@ export class ForgeHandler implements DomainHandler {
         targetOrgId,
       };
     }
-    const head = await journal.head(entry.journalId);
     const startedWith = head?.resume?.startedWith;
     if (!head?.resume || !startedWith || head.targetOrgId !== targetOrgId) {
-      return {
-        refused: `The journal of this run does not say how it was set up: ${RERUN_INSTEAD}`,
-        targetOrgId,
-      };
+      const says =
+        head?.setupUnread === undefined
+          ? 'does not say how it was set up'
+          : `says how it was set up in a way this version cannot read (${head.setupUnread})`;
+      return { refused: `The journal of this run ${says}: ${RERUN_INSTEAD}`, targetOrgId };
     }
     return {
       entry,

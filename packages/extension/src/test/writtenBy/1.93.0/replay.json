@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "checkpoint": {
+    "checkpointId": "ck-20261223-165702-f1yh",
+    "name": "accounts-env",
+    "organizationId": "00D000000000003AAA",
+    "alias": "source-org",
+    "tier": "sandbox",
+    "takenAt": "2026-12-23T16:57:07.775Z"
+  },
+  "targets": [
+    {
+      "organizationId": "00D000000000004AAA",
+      "name": "target-org",
+      "choices": {
+        "owners": "same",
+        "customSettings": false,
+        "mask": false,
+        "contactPoints": "neutralized",
+        "objects": [
+          "Product2"
+        ],
+        "excluded": [],
+        "link": []
+      },
+      "firstAt": "2026-12-23T16:59:59.937Z",
+      "lastAt": "2026-12-23T16:59:59.937Z"
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import { pipelineRewindStepConfigSchema, rewindGrantDigest } from '@sandforge/sh
 import * as z from 'zod';
 
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { readKept } from '../../core/storage/unreadKept.js';
 
 /**
  * The confirmations of pipelines' Rewind steps kept on this machine: what a
@@ -107,16 +108,15 @@ export class RewindGrants {
 
   /** Every confirmation kept that reads; one that does not is no confirmation. */
   all(): RewindGrant[] {
-    return Object.values(this.store.getByCategory(REWIND_GRANTS_CATEGORY)).flatMap((value) => {
-      const read = rewindGrantSchema.safeParse(value);
-      return read.success ? [read.data] : [];
-    });
+    return Object.entries(this.store.getByCategory(REWIND_GRANTS_CATEGORY)).flatMap(
+      ([key, value]) => readKept(rewindGrantSchema, value, `The confirmation ${key}`) ?? [],
+    );
   }
 
   /** The confirmation kept for a step, if one is and it reads. */
   get(pipelineId: string, stepId: string): RewindGrant | undefined {
-    const read = rewindGrantSchema.safeParse(this.store.get<unknown>(keyOf(pipelineId, stepId)));
-    return read.success ? read.data : undefined;
+    const key = keyOf(pipelineId, stepId);
+    return readKept(rewindGrantSchema, this.store.get<unknown>(key), `The confirmation ${key}`);
   }
 
   /** Keep `grant`, in place of any kept for its step. */

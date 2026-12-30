@@ -39,6 +39,7 @@ import type {
   ForgeWrittenBetween,
 } from '@sandforge/shared';
 import { LoadLineRefusedError } from '../../core/engine/callLines.js';
+import { sayUnknownLine, sayUnread, unreadWords } from '../../core/storage/unreadKept.js';
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { SWEEP_MADE_PER_OBJECT } from '../forge/ForgeRemovalPlanStore.js';
 import { CallsOut } from '../sync/callsOut.js';
@@ -266,7 +267,10 @@ function readJournal(text: string): JournalRead | undefined {
       continue;
     }
     const batch = journalBatchSchema.safeParse(value);
-    if (!batch.success) continue;
+    if (!batch.success) {
+      sayUnknownLine(`the journal of the load begun ${head.startedAt}`, value);
+      continue;
+    }
     lastWriteAt = laterOf(lastWriteAt, batch.data.at);
     if (firstSent === undefined) answeredUnsaid = true;
     // Answered: the call said before it is no longer under way. Read back
@@ -412,6 +416,12 @@ export function referenceIdMappingFileName(orgId: string): string {
   return `referenceid-mapping.${orgFileKey(orgId)}.json`;
 }
 
+/** What puts a sas whose mapping does not read back to work. */
+const MAPPING_WAY_OUT =
+  'Put back a copy of it from a backup of the sas; without one, move it out of the sas: the ' +
+  'loads it recorded are then no longer known, and the records they created stay in the org ' +
+  'until you delete them or refresh the sandbox.';
+
 /** The file as written, or `undefined` when there is none. */
 async function readMappingFile(filePath: string): Promise<MappingFilePayload | undefined> {
   let content: string;
@@ -426,20 +436,31 @@ async function readMappingFile(filePath: string): Promise<MappingFilePayload | u
     }
     throw err;
   }
+  let payload: MappingFilePayload;
   try {
-    return JSON.parse(content) as MappingFilePayload;
+    payload = JSON.parse(content) as MappingFilePayload;
   } catch (err: unknown) {
     // Read as a parse error, the file said nothing of where it is, nor of
     // what to do: a load, a reload, a removal and a sweep all stopped on it.
     // Read again as a load or a removal ends, it cannot say nothing was written.
     throw new Error(
       `The mapping of the loads of this sas, ${filePath}, does not read as JSON: a write of it ` +
-        'was cut short. Put back a copy of it from a backup of the sas; without one, move it ' +
-        'out of the sas: the loads it recorded are then no longer known, and the records they ' +
-        'created stay in the org until you delete them or refresh the sandbox.',
+        `was cut short. ${MAPPING_WAY_OUT}`,
       { cause: err },
     );
   }
+  // Left out in silence, the part was gone with the next write of the file:
+  // of what a load created, no removal and no reload took it any more.
+  const { needed, apart } = partsUnread(payload);
+  for (const why of apart) sayUnread(`A part of the mapping of the loads of ${filePath}`, why);
+  const [unread] = needed;
+  if (unread !== undefined) {
+    throw new Error(
+      `The mapping of the loads of this sas, ${filePath}, holds what does not read: ${unread}. ` +
+        `The next write of it would lose that. ${MAPPING_WAY_OUT}`,
+    );
+  }
+  return payload;
 }
 
 /**
@@ -674,6 +695,48 @@ const callsSpanSchema = z.object({
   first: z.string().min(1).max(40),
   last: z.string().min(1).max(40),
 });
+
+/** What a load keeps that its removal cannot do without: what it wrote, and what removals took. */
+const NEEDED_PARTS: Readonly<Record<string, z.ZodType>> = {
+  created: createdSchema,
+  load: loadSpanSchema,
+  writtenBetween: writtenBetweenSchema,
+  removal: removalMarkSchema,
+  removalStamps: removalStampsSchema,
+  removalSpans: removalSpansSchema,
+  personContacts: keyLinksSchema,
+  withTheirRecord: keyLinksSchema,
+  inFlight: journalCallSchema,
+  unanswered: z.array(journalCallSchema).nonempty(),
+  calls: callsSpanSchema,
+};
+
+/** What a sweep reads again of the org, or goes without. */
+const PARTS_APART: Readonly<Record<string, z.ZodType>> = {
+  sweepWindow: writtenBetweenSchema,
+  runUserId: recordIdSchema,
+  madeEarlier: z.array(recordIdSchema),
+  lateEarlier: z.array(recordIdSchema),
+  countedEarlier: lastModifiedSchema,
+};
+
+/** The parts of the loads of a file their schemas do not read, each by where it is and why. */
+function partsUnread(payload: MappingFilePayload | null): { needed: string[]; apart: string[] } {
+  if (typeof payload !== 'object' || payload === null) {
+    return { needed: ['it is no mapping'], apart: [] };
+  }
+  const earlier: unknown[] = Array.isArray(payload.earlier) ? payload.earlier : [];
+  const unreadOf = (parts: Readonly<Record<string, z.ZodType>>): string[] =>
+    [payload, ...earlier].flatMap((load: unknown, at) =>
+      Object.entries(parts).flatMap(([part, schema]) => {
+        const value = (load as Record<string, unknown> | null)?.[part];
+        const read = value === undefined ? undefined : schema.safeParse(value);
+        if (!read || read.success) return [];
+        return [unreadWords(read.error, at === 0 ? part : `earlier.${at - 1}.${part}`)];
+      }),
+    );
+  return { needed: unreadOf(NEEDED_PARTS), apart: unreadOf(PARTS_APART) };
+}
 
 /** The value a schema reads in `value`, or undefined when it reads none. */
 function readAs<T>(schema: z.ZodType<T>, value: unknown): T | undefined {

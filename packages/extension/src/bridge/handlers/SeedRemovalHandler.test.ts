@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BaseMessage, SeedRemovalResult, SeedRunRemovalInfo } from '@sandforge/shared';
@@ -785,6 +792,20 @@ describe('SeedRemovalHandler', () => {
           'objects (DataOps, Cleanup, Empty objects), which deletes every record of them.',
       );
       expect(org.deletes).toEqual([]);
+    });
+
+    it('refuses a run whose earlier removals are kept and do not read, deleting nothing, their file kept as it is', async () => {
+      await runs.updateRemoval('op-1', (state) => ({ ...state, removalSpans: [] }));
+      const kept = runs.pathOf('op-1').replace(/ndjson$/, 'removal.json');
+      expect(existsSync(kept)).toBe(true);
+      writeFileSync(kept, '{"removalSpans":');
+
+      await remove();
+
+      expect(errors().map((e) => e.payload.code)).toEqual(['RUN_UNREAD']);
+      expect(errors()[0]?.payload.message).toContain('which does not read (it is not JSON). Put');
+      expect(org.deletes).toEqual([]);
+      expect(readFileSync(kept, 'utf8')).toBe('{"removalSpans":');
     });
 
     it('refuses a run the bound on the runs’ files dropped by what it left and the cleanup line that lists it, before the rewind and the emptying', async () => {

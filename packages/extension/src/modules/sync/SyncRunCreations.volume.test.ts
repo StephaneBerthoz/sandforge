@@ -47,7 +47,13 @@ describe('the file of a run at a hundred thousand lines', () => {
   /** A disk of one file, kept open: what a line costs is the module's, not the system's. */
   const disk = (): SyncRunCreationsDeps => ({
     storagePath: folder,
-    readFile: async () => readFileSync(join(folder, 'run'), 'utf8'),
+    readFile: async (path) => {
+      // No removal of the run was made: the file it would leave is not there.
+      if (path.endsWith('.removal.json')) {
+        throw Object.assign(new Error('no such file'), { code: 'ENOENT' });
+      }
+      return readFileSync(join(folder, 'run'), 'utf8');
+    },
     writeFile: async () => undefined,
     appendFile: async (_path, content) => void writeSync(descriptor, content),
     rename: async () => undefined,

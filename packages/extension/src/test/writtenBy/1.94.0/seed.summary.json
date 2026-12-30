@@ -1,0 +1,82 @@
+{
+  "tool": "sandforge-seed",
+  "target": "target-org",
+  "targetOrgId": "00D000000000004AAA",
+  "dryRun": false,
+  "seed": 3609592444,
+  "startedAt": "2026-12-24T00:45:39.749Z",
+  "finishedAt": "2026-12-24T00:45:55.156Z",
+  "emails": {
+    "checks": []
+  },
+  "apiRequests": {
+    "verdict": "fits",
+    "estimate": 59,
+    "max": 15000,
+    "remaining": 9874,
+    "parts": {
+      "run": 29,
+      "observe": 30
+    },
+    "sent": 54
+  },
+  "result": {
+    "templateId": "cli-1798073139749",
+    "operationId": "sandforge-seed-40b6a661-932c-4ae8-a39f-a25d6d3fae54",
+    "status": "success",
+    "objectResults": [
+      {
+        "objectApiName": "Account",
+        "recordsCreated": 2,
+        "recordsFailed": 0,
+        "createdIds": [
+          "001S00000000009AAA",
+          "001S00000000010AAA"
+        ],
+        "errors": []
+      },
+      {
+        "objectApiName": "Contact",
+        "recordsCreated": 3,
+        "recordsFailed": 0,
+        "createdIds": [
+          "003S00000000008AAA",
+          "003S00000000009AAA",
+          "003S00000000010AAA"
+        ],
+        "errors": []
+      }
+    ],
+    "totalRecordsCreated": 5,
+    "totalRecordsFailed": 0,
+    "duration": 2549,
+    "timestamp": "2026-12-24T00:45:48.965Z",
+    "runUserId": "005S00000000011AAA"
+  },
+  "orgReaction": {
+    "window": {
+      "from": "2026-12-24T00:45:46Z",
+      "to": "2026-12-24T00:46:49Z"
+    },
+    "readAfterMs": 1347,
+    "made": [],
+    "late": [
+      {
+        "objectApiName": "DuplicateRecordItem",
+        "count": 3
+      }
+    ],
+    "untied": [],
+    "handWork": [],
+    "jobs": [],
+    "looked": 58,
+    "notLooked": 0,
+    "unread": [],
+    "undated": [
+      "ContentDocumentLink"
+    ],
+    "requests": 28
+  },
+  "runFile": "/work/journal/seed-runs/sandforge-seed-40b6a661-932c-4ae8-a39f-a25d6d3fae54.ndjson",
+  "elapsedMs": 9226
+}

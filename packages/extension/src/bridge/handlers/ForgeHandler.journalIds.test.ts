@@ -263,7 +263,7 @@ function memoryPlans(): ForgeRemovalPlanStore {
   return new ForgeRemovalPlanStore({
     storagePath: '/storage',
     readFile: async () => {
-      if (!text) throw new Error('ENOENT');
+      if (!text) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
       return text;
     },
     writeFile: async (_filePath, content) => {

@@ -20,7 +20,12 @@ import { awaitedNamesOf } from './namesAwaited.js';
 import { asNamedBy, saidBy, withIdsOf } from './keptBetweenOrgs.js';
 import { withReplacedOrgs, type OrganizationIds } from './replacedOrgs.js';
 import { betweenSameOrgs, mayBeOfRemoval, sameNames, type RunOrgs } from './runOrganization.js';
-import { readOwnWrites, withOwnWrite, type SyncOwnWritesStore } from './ownWrites.js';
+import {
+  readOwnWrites,
+  withOwnWrite,
+  type SyncOwnWritesStore,
+  type OwnWrite,
+} from './ownWrites.js';
 
 /** Key prefix for sync config entries in the config store. */
 const SYNC_CONFIG_PREFIX = 'sync:config:';
@@ -149,8 +154,7 @@ export class SyncConfigStore {
    * @param run - The orgs of the run, where it names them by aliases.
    */
   ownWritesStore(run?: RunOrgs): SyncOwnWritesStore {
-    const read = (configId: string) =>
-      readOwnWrites(this.configStore.get<unknown>(`${SYNC_WRITES_PREFIX}${configId}`));
+    const read = (configId: string) => this.ownWrites(configId);
     return {
       load: (configId) => {
         if (!this.isSaved(configId)) return null;
@@ -195,7 +199,7 @@ export class SyncConfigStore {
         this.configStore.set(`${SYNC_FILES_PREFIX}${id}`, map, SYNC_FILES_CATEGORY);
       }
     }
-    const writes = readOwnWrites(this.configStore.get<unknown>(`${SYNC_WRITES_PREFIX}${id}`));
+    const writes = this.ownWrites(id);
     const said = saidBy(writes, run);
     if (said !== writes) {
       this.configStore.set(
@@ -215,6 +219,12 @@ export class SyncConfigStore {
     const byCategory = this.configStore.getByCategory(SYNC_CONFIG_CATEGORY);
     const configs = Object.values(byCategory) as SyncConfig[];
     return configs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  /** What the runs of a configuration wrote, as the store keeps it. */
+  private ownWrites(id: string): OwnWrite[] {
+    const key = `${SYNC_WRITES_PREFIX}${id}`;
+    return readOwnWrites(this.configStore.get<unknown>(key), key);
   }
 
   /**
@@ -409,7 +419,7 @@ export class SyncConfigStore {
   private forgetWrittenIn(id: string, targetOrgId: string, unsaid = false): void {
     const stays = (entry: RunOrgs): boolean =>
       entry.targetOrgId !== targetOrgId || (unsaid && entry.targetOrganizationId !== undefined);
-    const writes = readOwnWrites(this.configStore.get<unknown>(`${SYNC_WRITES_PREFIX}${id}`));
+    const writes = this.ownWrites(id);
     const left = writes.filter(stays);
     if (left.length < writes.length) {
       this.configStore.set(

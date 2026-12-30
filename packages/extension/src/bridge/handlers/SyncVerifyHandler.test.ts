@@ -432,6 +432,21 @@ describe('SyncVerifyHandler — sync:verify', () => {
     expect(errors()[0]?.payload.code).toBe('NOTHING_TO_VERIFY');
   });
 
+  it('refuses a run whose removals are kept and do not read, saying which file and what to do of it', async () => {
+    await creations.updateRemoval('run-1', (state) => ({ ...state, removalLeft: [] }));
+    const kept = creations.pathOf('run-1').replace(/ndjson$/, 'removal.json');
+    expect(fs.existsSync(kept)).toBe(true);
+    fs.writeFileSync(kept, '{"removalLeft":');
+
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-1' }));
+
+    expect(errors()[0]?.payload.code).toBe('RUN_UNREAD');
+    expect(errors()[0]?.payload.message).toContain(
+      'which does not read (it is not JSON). Put that',
+    );
+    expect(verifierCalls).toHaveLength(0);
+  });
+
   it('says of a run that only deleted what the source had deleted that it wrote no record, never that a removal took it back', async () => {
     // A delta run with nothing else to carry: told that a removal had taken
     // back everything it wrote, though none had ever run.

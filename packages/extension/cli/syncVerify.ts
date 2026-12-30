@@ -25,16 +25,19 @@ import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { elapsedSince } from './elapsedSince.js';
 import { DONE_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT } from './exitCodes.js';
 import { fileConfigStore } from './fileConfigStore.js';
+import { typedWord } from './invocation.js';
 import { ownOptionWords } from './relayWords.js';
 import { OTHER_ORG, refusalOfSummary, refusedLine, refusedSummaryWords } from './runRefused.js';
 import { saidLine, saidLines } from './saidLine.js';
 import { verificationLines } from './sandforge-clone.js';
 import { readRunSummary, removalsPathOf, runOfSummary } from './sandforge-sync.js';
+import { REMOVALS_ASIDE, removalsKept } from './removal/removalsKept.js';
 import { runFileOf } from './runFileOf.js';
 import { SFDMU_FLAG, readSfdmuExport } from './sfdmuExport.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { readOrgRecord, typeTarget } from './targetKind.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
+import { sayUnread, unreadWords } from '../src/core/storage/unreadKept.js';
 import { verifiedOrg, type SourceOrg } from '../src/modules/forge/RunVerifier.js';
 import { savedText } from './savedText.js';
 import { SyncConfigStore } from '../src/modules/sync/SyncConfigStore.js';
@@ -47,10 +50,8 @@ import {
   configOrgsOf,
   configTargetOf,
   nodeSyncRunCreations,
-  readRemovalState,
   readRunFile,
   type SyncRunKept,
-  type SyncRunRemovalState,
 } from '../src/modules/sync/SyncRunCreations.js';
 import {
   SyncRunVerifier,
@@ -207,14 +208,10 @@ function subjectOfSummary(path: string): VerifySubject {
   const read = readRunSummary(text);
   if ('refusal' in read) refuseLine(`--verify ${path} ${read.refusal}`);
   const { summary } = read;
-  let earlier: SyncRunRemovalState | undefined;
-  try {
-    const removals = JSON.parse(savedText(removalsPathOf(path))) as { runId?: unknown };
-    if (removals.runId === summary.created?.runId) earlier = readRemovalState(removals);
-  } catch {
-    // No removal kept anything beside the summary.
-  }
-  let run = runOfSummary(summary, earlier);
+  const removalsFile = removalsPathOf(path);
+  const removals = removalsKept(removalsFile, summary.created?.runId);
+  if ('unread' in removals) refuseLine(`${removalsFile} ${removals.unread} ${REMOVALS_ASIDE}`);
+  let run = runOfSummary(summary, 'state' in removals ? removals.state : undefined);
   // The run's file, when the summary names it and it is that run's: which
   // source record each record came from, who the run wrote as, and the key
   // each object matched on.
@@ -233,26 +230,34 @@ function subjectOfSummary(path: string): VerifySubject {
           ...(kept.matchFields ? { matchFields: kept.matchFields } : {}),
         };
       }
-    } catch {
+    } catch (err: unknown) {
       // Unread, the run is verified from its summary alone.
+      sayUnread(`The file of the run, ${file},`, extractErrorMessage(err));
     }
   }
-  const result = summaryResultSchema.safeParse(raw);
+  const said = summaryResultSchema.safeParse(raw);
+  // Read without it, each field the run anonymized counts as one the target wrote over.
+  if (!said.success) {
+    refuseLine(
+      `--verify ${path} holds what its run wrote in a way this version cannot read ` +
+        `(${unreadWords(said.error)}): verify it with the version of sandforge that wrote it` +
+        (file !== undefined && existsSync(file)
+          ? `, or from the file of the run, --verify ${typedWord(file)}.`
+          : '.'),
+    );
+  }
+  const { result, sfdmu } = said.data;
   const writtenWithout: Record<string, string[]> = {};
-  for (const object of result.success ? (result.data.result.objectResults ?? []) : []) {
+  for (const object of result.objectResults ?? []) {
     const fields = object.writtenWithoutFields?.fields.map((f) => f.field) ?? [];
     if (fields.length > 0) writtenWithout[object.objectApiName] = fields;
   }
-  const neutralized = result.success ? result.data.result.contactPoints?.neutralized : undefined;
+  const neutralized = result.contactPoints?.neutralized;
   // Its pseudonyms and its redacted short texts: not compared with the source.
-  const anonymized = result.success
-    ? rewrittenFieldsOf(result.data.result.anonymization)
-    : undefined;
-  const shortTexts = result.success
-    ? shortTextsReadOf(result.data.result.anonymization)
-    : undefined;
+  const anonymized = rewrittenFieldsOf(result.anonymization);
+  const shortTexts = shortTextsReadOf(result.anonymization);
   // What it left as read that is personal, or holds personal data.
-  const leftAsRead = result.success ? leftAsReadOf(result.data.result.anonymization) : undefined;
+  const leftAsRead = leftAsReadOf(result.anonymization);
   const runUserId = (raw as { result?: { runUserId?: unknown } }).result?.runUserId;
   if (typeof runUserId === 'string' && run.runUserId === undefined) run = { ...run, runUserId };
   return {
@@ -264,7 +269,7 @@ function subjectOfSummary(path: string): VerifySubject {
     ...(anonymized && Object.keys(anonymized).length > 0 ? { anonymized } : {}),
     ...(shortTexts ? { shortTexts } : {}),
     ...(leftAsRead ? { leftAsRead } : {}),
-    ...(result.success && result.data.sfdmu ? { ofExport: result.data.sfdmu.file } : {}),
+    ...(sfdmu ? { ofExport: sfdmu.file } : {}),
   };
 }
 
@@ -277,7 +282,12 @@ async function subjectOfRunFile(file: string): Promise<VerifySubject> {
     refuseLine(`--verify ${file} cannot be read: ${extractErrorMessage(err)}`);
   }
   if (!read) refuseLine(`--verify ${file} names no run of sandforge sync.`);
-  const run = (await nodeSyncRunCreations(dirname(file), '').get(read.runId)) ?? read;
+  let run: SyncRunKept;
+  try {
+    run = (await nodeSyncRunCreations(dirname(file), '').get(read.runId)) ?? read;
+  } catch (err: unknown) {
+    refuseLine(extractErrorMessage(err));
+  }
   const organizationId = organizationIdOfRun(run);
   return {
     run,

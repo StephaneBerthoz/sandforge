@@ -181,6 +181,21 @@ describe('SeedVerifyHandler — seed:verify', () => {
     expect(verifierCalls).toHaveLength(0);
   });
 
+  it('refuses a run whose removals are kept and do not read, saying which file and what to do of it', async () => {
+    await creations.updateRemoval('run-1', (state) => ({ ...state, removalLeft: [] }));
+    const kept = creations.pathOf('run-1').replace(/ndjson$/, 'removal.json');
+    expect(fs.existsSync(kept)).toBe(true);
+    fs.writeFileSync(kept, '{"removalLeft":');
+
+    await handler.handle(buildMsg('seed:verify', { runId: 'run-1' }));
+
+    expect(errors()[0]?.payload.code).toBe('RUN_UNREAD');
+    expect(errors()[0]?.payload.message).toContain(
+      'which does not read (it is not JSON). Put that',
+    );
+    expect(verifierCalls).toHaveLength(0);
+  });
+
   it('says a verification that failed, retryable, and records it as failed', async () => {
     verifierAnswer = new Error('the org did not answer');
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SyncConfig } from '@sandforge/shared';
+import { sayUnreadThrough } from '../../core/storage/unreadKept.js';
 import { fakeId } from '../../test/sampleSource.js';
 import {
   OwnWritesOfRun,
@@ -69,9 +70,19 @@ describe('the writes kept', () => {
   });
 
   it('read as such or as none', () => {
-    expect(readOwnWrites({ version: 1, entries: [write()] })).toEqual([write()]);
-    expect(readOwnWrites({ version: 1, entries: [{ ...write(), from: 'then' }] })).toEqual([]);
-    expect(readOwnWrites(undefined)).toEqual([]);
+    const said = vi.fn();
+    sayUnreadThrough(said);
+    expect(readOwnWrites({ version: 1, entries: [write()] }, 'sync:own-writes:cfg')).toEqual([
+      write(),
+    ]);
+    expect(readOwnWrites(undefined, 'sync:own-writes:cfg')).toEqual([]);
+    expect(said).not.toHaveBeenCalled();
+    const later = { version: 1, entries: [{ ...write(), from: 'then' }] };
+    expect(readOwnWrites(later, 'sync:own-writes:cfg')).toEqual([]);
+    expect(said.mock.calls.flat()).toEqual([
+      expect.stringMatching(/sync:own-writes:cfg.* is kept, and does not read: entries\.0\.from: /),
+    ]);
+    sayUnreadThrough();
   });
 });
 

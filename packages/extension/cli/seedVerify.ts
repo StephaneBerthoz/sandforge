@@ -42,11 +42,13 @@ import { saidLine, saidLines } from './saidLine.js';
 import { verificationLines } from './sandforge-clone.js';
 import { readRunSummary, runOfSummary } from './sandforge-seed.js';
 import { removalsPathOf } from './sandforge-sync.js';
+import { REMOVALS_ASIDE, removalsKept } from './removal/removalsKept.js';
 import { runFileOf } from './runFileOf.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { readOrgRecord, typeTarget } from './targetKind.js';
 import { savedText } from './savedText.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
+import { readKept, sayUnread } from '../src/core/storage/unreadKept.js';
 import { verifiedOrg } from '../src/modules/forge/RunVerifier.js';
 import { SEED_RUNS_DIR } from '../src/modules/seed/SeedRunCreations.js';
 import {
@@ -56,10 +58,8 @@ import {
 } from '../src/modules/seed/SeedRunVerifier.js';
 import {
   nodeSyncRunCreations,
-  readRemovalState,
   readRunFile,
   type SyncRunKept,
-  type SyncRunRemovalState,
 } from '../src/modules/sync/SyncRunCreations.js';
 import { organizationIdOfRun } from '../src/modules/sync/runOrganization.js';
 import { writtenElsewhere } from '../src/modules/sync/runWriter.js';
@@ -178,14 +178,10 @@ function subjectOfSummary(path: string): VerifySubject {
   if ('refusal' in read) refuseLine(`--verify ${path} ${read.refusal}`);
   const { summary } = read;
   const runId = summary.result.operationId ?? 'sandforge-seed';
-  let earlier: SyncRunRemovalState | undefined;
-  try {
-    const removals = JSON.parse(savedText(removalsPathOf(path))) as { runId?: unknown };
-    if (removals.runId === runId) earlier = readRemovalState(removals);
-  } catch {
-    // No removal kept anything beside the summary.
-  }
-  let run = runOfSummary(summary, earlier);
+  const removalsFile = removalsPathOf(path);
+  const removals = removalsKept(removalsFile, runId);
+  if ('unread' in removals) refuseLine(`${removalsFile} ${removals.unread} ${REMOVALS_ASIDE}`);
+  let run = runOfSummary(summary, 'state' in removals ? removals.state : undefined);
   // The run's file, when the summary names it and it is that run's: the
   // lookups it declared, who it wrote as, and when it wrote.
   const file = summary.runFile;
@@ -202,14 +198,18 @@ function subjectOfSummary(path: string): VerifySubject {
           ...(kept.lastWriteAt ? { lastWriteAt: kept.lastWriteAt } : {}),
         };
       }
-    } catch {
+    } catch (err: unknown) {
       // Unread, the run is verified from its summary alone.
+      sayUnread(`The file of the run, ${file},`, extractErrorMessage(err));
     }
   }
   const runUserId = (raw as { result?: { runUserId?: unknown } }).result?.runUserId;
   if (typeof runUserId === 'string' && run.runUserId === undefined) run = { ...run, runUserId };
-  const knowledge = summaryKnowledgeSchema.safeParse(raw);
-  const said = knowledge.success ? knowledge.data.result.knowledge : undefined;
+  const said = readKept(
+    summaryKnowledgeSchema,
+    raw,
+    `What ${path} says of the articles the run published and linked`,
+  )?.result.knowledge;
   return {
     run,
     ...(summary.targetOrgId !== undefined ? { targetOrgId: summary.targetOrgId } : {}),
@@ -229,7 +229,12 @@ async function subjectOfRunFile(file: string): Promise<VerifySubject> {
   if (!read || read.configId !== SEED_CONFIGURATION) {
     refuseLine(`--verify ${file} names no run of sandforge seed.`);
   }
-  const run = (await nodeSyncRunCreations(dirname(file), '').get(read.runId)) ?? read;
+  let run: SyncRunKept;
+  try {
+    run = (await nodeSyncRunCreations(dirname(file), '').get(read.runId)) ?? read;
+  } catch (err: unknown) {
+    refuseLine(extractErrorMessage(err));
+  }
   const organizationId = organizationIdOfRun(run);
   return {
     run,

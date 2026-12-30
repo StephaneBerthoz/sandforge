@@ -1117,7 +1117,13 @@ export class SeedRemovalHandler implements DomainHandler {
     const parsed = validatePayload(seedRemovePayloadSchema, msg, 'seed:remove:error', this.deps);
     if (!parsed) return;
     const store = this.creations;
-    const inFile = await store?.get(parsed.runId);
+    let inFile: SyncRunKept | undefined;
+    try {
+      inFile = await store?.get(parsed.runId);
+    } catch (err: unknown) {
+      this.refuse(msg, extractErrorMessage(err), 'RUN_UNREAD');
+      return;
+    }
     if (!store || !inFile) {
       this.refuse(msg, this.notKeptWords(await store?.dropped(parsed.runId)), 'NOT_KEPT');
       return;

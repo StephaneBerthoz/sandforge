@@ -9,6 +9,7 @@ import type {
 } from '@sandforge/shared';
 import { PERSON_ACCOUNT_FLAG } from '../../core/common/platformRecords.js';
 import { asOneChange, type ConfigStore } from '../../core/storage/ConfigStore.js';
+import { readKept } from '../../core/storage/unreadKept.js';
 import { compareIds, idKey } from '../forge/sample/sampleRank.js';
 import { archivesRows } from './archivedActivities.js';
 import { maskingAskedSchema, maskingLineOf } from './maskingLine.js';
@@ -1249,10 +1250,13 @@ export class MaskingCheckpointStore {
       .getKeysByPrefix(first)
       .filter((key) => key === first || key.startsWith(`${first}:`))
       .flatMap((key): MaskingPoint[] => {
-        const parsed = checkpointSchema.safeParse(this.configStore.get(key));
-        if (!parsed.success) return [];
-        const checkpoint = parsed.data;
-        if (checkpoint.orgId !== orgId || checkpoint.templateId !== templateId) return [];
+        const checkpoint = readKept(
+          checkpointSchema,
+          this.configStore.get(key),
+          `Where a masking stopped, ${key},`,
+        );
+        if (!checkpoint || checkpoint.orgId !== orgId || checkpoint.templateId !== templateId)
+          return [];
         const line = this.lineOf(checkpoint);
         return [{ key, checkpoint, ...(line !== undefined ? { line } : {}) }];
       })

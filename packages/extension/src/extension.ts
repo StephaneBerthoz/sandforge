@@ -16,6 +16,7 @@ import { postGrappeEvent, readGrappeConfig } from './bridge/handlers/HandlerType
 import { PipelineMarketplace } from './modules/automation/PipelineMarketplace';
 import { LiveOperationTracker } from './modules/monitor/LiveOperationTracker';
 import { noteOrgsUnder, noteRunsAs } from './modules/forge/storageWritten';
+import { sayUnreadThrough } from './core/storage/unreadKept';
 import { BackupRecordStore, nodeBackupFiles } from './modules/dataops/BackupRecordStore';
 import {
   createdCount,
@@ -230,6 +231,7 @@ export function activate(context: vscode.ExtensionContext): void {
   // a removal from a terminal reads neither their files nor their audit trail,
   // both in the editor's storage. Here and nowhere the command lines share.
   noteRunsAs('extension', (line) => logger.warn(line));
+  sayUnreadThrough((line) => logger.warn(line));
 
   // 1b. Composition root — wires core adapters (telemetry, storage, fs)
   // and exposes orchestrator factories. Also kicks off SecretStorage migration.

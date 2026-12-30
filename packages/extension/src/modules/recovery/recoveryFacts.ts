@@ -43,6 +43,7 @@ import {
   type SalesforceOrg,
 } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { readKept } from '../../core/storage/unreadKept.js';
 import { AuditTrailStore } from '../audit/auditTrail.js';
 import { readInventories } from '../audit/auditStore.js';
 import { myDomainHostOf } from '../audit/orgHost.js';
@@ -127,8 +128,8 @@ export function recoveryAckKeyOf(
 
 /** The acknowledgements kept under `key`; none when nothing that reads is kept. */
 export function readAcks(configStore: Pick<ConfigStore, 'get'>, key: string): RecoveryAcks {
-  const parsed = recoveryAcksSchema.safeParse(configStore.get<unknown>(key));
-  return parsed.success ? parsed.data : { steps: {} };
+  const kept = configStore.get<unknown>(key);
+  return readKept(recoveryAcksSchema, kept, `The note of the steps done ${key}`) ?? { steps: {} };
 }
 
 /**

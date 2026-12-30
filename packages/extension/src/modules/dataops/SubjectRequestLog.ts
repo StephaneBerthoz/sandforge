@@ -3,6 +3,7 @@ import type { SubjectRequestEvent, SubjectRequestLogEntry } from '@sandforge/sha
 import { SUBJECT_REQUEST_LOG_LIMIT } from '@sandforge/shared';
 
 import { asOneChange, type ConfigStore } from '../../core/storage/ConfigStore.js';
+import { readEachKept, type EachKept } from '../../core/storage/unreadKept.js';
 
 /**
  * Where the log lives: one array, oldest first, in ConfigStore beside the
@@ -19,7 +20,8 @@ const objectCountsSchema = z.object({
 
 /**
  * An event as it is stored, read back through this schema: an entry edited by
- * hand, or written by another version, is left out rather than shown wrong.
+ * hand, or written by another version, is left out rather than shown wrong,
+ * said, and kept as it stands.
  */
 const eventSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -89,14 +91,14 @@ export class SubjectRequestLog {
    */
   record(requestId: string, orgId: string, event: SubjectRequestEvent): void {
     asOneChange(this.configStore, () => {
-      const entries = this.read();
+      const { read: entries, unread } = this.kept();
       let entry = entries.find((e) => e.requestId === requestId && e.orgId === orgId);
       if (!entry) {
         entry = { requestId, orgId, openedAt: event.at, events: [] };
         entries.push(entry);
       }
       entry.events.push(event);
-      this.write(entries);
+      this.configStore.set(LOG_KEY, [...unread, ...entries.slice(-this.limit)], LOG_CATEGORY);
     });
   }
 
@@ -107,15 +109,15 @@ export class SubjectRequestLog {
 
   /** What is stored, oldest first, with anything unreadable left out. */
   private read(): SubjectRequestLogEntry[] {
-    const raw = this.configStore.get<unknown>(LOG_KEY);
-    if (!Array.isArray(raw)) return [];
-    return raw.flatMap((value) => {
-      const parsed = entrySchema.safeParse(value);
-      return parsed.success ? [parsed.data] : [];
-    });
+    return this.kept().read;
   }
 
-  private write(entries: SubjectRequestLogEntry[]): void {
-    this.configStore.set(LOG_KEY, entries.slice(-this.limit), LOG_CATEGORY);
+  /** What is stored, oldest first, what does not read told apart. */
+  private kept(): EachKept<SubjectRequestLogEntry> {
+    return readEachKept(
+      entrySchema,
+      this.configStore.get<unknown>(LOG_KEY),
+      'The log of the requests of data subjects',
+    );
   }
 }

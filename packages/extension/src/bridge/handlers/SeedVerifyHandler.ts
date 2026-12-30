@@ -1,6 +1,7 @@
 import type { DomainHandler, HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { buildResponse, sendHandlerError } from './HandlerTypes.js';
 import { seedVerifyPayloadSchema, validatePayload } from '../validatePayload.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { verifiedOrg } from '../../modules/forge/RunVerifier.js';
@@ -10,6 +11,7 @@ import {
   seedRunLeft,
   seedVerificationTotals,
 } from '../../modules/seed/SeedRunVerifier.js';
+import type { SyncRunKept } from '../../modules/sync/SyncRunCreations.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
 
 /** Message types handled by SeedVerifyHandler. */
@@ -61,7 +63,13 @@ export class SeedVerifyHandler implements DomainHandler {
       });
     };
 
-    const run = await this.creations?.get(runId);
+    let run: SyncRunKept | undefined;
+    try {
+      run = await this.creations?.get(runId);
+    } catch (err: unknown) {
+      refuse(extractErrorMessage(err), 'RUN_UNREAD');
+      return;
+    }
     if (!run) {
       refuse('Nothing this run created is kept: there is nothing to verify.', 'NOT_KEPT');
       return;

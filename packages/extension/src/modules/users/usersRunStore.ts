@@ -52,6 +52,7 @@ import {
   usersAppliedUserSchema,
 } from '@sandforge/shared';
 
+import { sayUnread, unreadWords } from '../../core/storage/unreadKept.js';
 import {
   CHECKPOINT_FILE_MODE,
   makePrivateDir,
@@ -253,6 +254,18 @@ const RUN_FILE = /^run-([1-9]\d{0,5})\.json$/;
 
 const runLockSchema = z.object(lockHolderShape);
 
+/** A run's file as its schema reads it, or what in it does not read. */
+function readRecord(text: string): { record: UsersRunRecord } | { unread: string } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { unread: 'it is not JSON' };
+  }
+  const read = usersRunRecordSchema.safeParse(raw);
+  return read.success ? { record: read.data } : { unread: unreadWords(read.error) };
+}
+
 const RUN_LOCKS = linkedLockKind((content) => runLockSchema.safeParse(content).data);
 
 /** See the module's comment. */
@@ -375,7 +388,7 @@ export class UsersRunStore {
     }
   }
 
-  /** A run of an org; undefined when it was never kept, or does not read. */
+  /** A run of an org; undefined when it was never kept, or does not read, which is said. */
   async read(organizationId: string, run: number): Promise<UsersRunRecord | undefined> {
     let text: string;
     try {
@@ -384,12 +397,29 @@ export class UsersRunStore {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw err;
     }
-    try {
-      const parsed = usersRunRecordSchema.safeParse(JSON.parse(text));
-      return parsed.success && parsed.data.run === run ? parsed.data : undefined;
-    } catch {
+    const read = readRecord(text);
+    if ('unread' in read) {
+      sayUnread(`The run ${this.fileOf(organizationId, run)}`, read.unread);
       return undefined;
     }
+    return read.record.run === run ? read.record : undefined;
+  }
+
+  /**
+   * What a run that cannot be taken back or replaced is said by, once none is
+   * read under its number: that this machine keeps none for the org — a
+   * sandbox refreshed since answers another Organization Id —, or that it
+   * keeps one, by its file, that does not read.
+   */
+  async notReadWords(organizationId: string, run: number): Promise<string> {
+    const file = this.fileOf(organizationId, run);
+    const text = await readFile(file, 'utf8').catch(() => undefined);
+    const read = text === undefined ? undefined : readRecord(text);
+    return read !== undefined && 'unread' in read
+      ? `this machine keeps that run in ${file}, which does not read: ${read.unread}`
+      : `this machine keeps no run of that number for this org, whose Organization Id is ` +
+          `${organizationId}: a sandbox refreshed since answers another, and what its runs set up ` +
+          'was deleted by the refresh';
   }
 
   /**

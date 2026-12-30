@@ -775,6 +775,20 @@ describe('SyncRemovalHandler', () => {
       expect(org.deletes).toEqual([]);
     });
 
+    it('refuses a run whose earlier removals are kept and do not read, deleting nothing, their file kept as it is', async () => {
+      await creations.updateRemoval('run-1', (state) => ({ ...state, removalSpans: [] }));
+      const kept = creations.pathOf('run-1').replace(/ndjson$/, 'removal.json');
+      expect(fs.existsSync(kept)).toBe(true);
+      fs.writeFileSync(kept, '{"removalSpans":');
+
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-1' }));
+
+      expect(errors().map((e) => e.payload.code)).toEqual(['RUN_UNREAD']);
+      expect(errors()[0]?.payload.message).toContain('which does not read (it is not JSON). Put');
+      expect(org.deletes).toEqual([]);
+      expect(fs.readFileSync(kept, 'utf8')).toBe('{"removalSpans":');
+    });
+
     it('stops between two calls on a cancel through the registry, recorded as cancelled', async () => {
       org.beforeDelete = () => registry.abort('req-sync:remove');
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Connection } from 'jsforce';
@@ -37,6 +37,7 @@ import type { SeedRunToVerify } from '../src/modules/seed/SeedRunVerifier.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { wroteToOrg } from '../src/modules/audit/auditTrail.js';
 import { seedVerificationTotals } from '../src/modules/seed/SeedRunVerifier.js';
+import { writtenEarlier } from '../src/test/writtenBy.js';
 import { main } from './sandforge-seed';
 import { seedVerificationLines } from './seedVerify';
 
@@ -316,6 +317,41 @@ describe('sandforge-seed --verify', () => {
       ),
     });
     expect(verifierCalls).toHaveLength(0);
+  });
+
+  it('verifies the summary 1.94.0 printed, what its removals did read beside it, and refuses it once they do not read', async () => {
+    const printed = readFileSync(writtenEarlier('seedSummary'), 'utf8');
+    const { target, targetOrgId } = JSON.parse(printed) as Record<string, string>;
+    organization.Id = targetOrgId!;
+    const path = file(printed);
+    const removals = readFileSync(writtenEarlier('seedSummaryRemovals'), 'utf8');
+    file(removals, 'seed-summary.removals.json');
+    expect(await run(['--verify', path, '--target', target!])).toBeUndefined();
+    // Its removal took every record: nothing of it is left to verify.
+    expect(verifierCalls).toHaveLength(0);
+    expect(stderr.join('')).not.toContain('does not read');
+
+    vi.mocked(loadOrg).mockClear();
+    file(removals.replace('"deleted": 6', '"deleted": "six"'), 'seed-summary.removals.json');
+    expect(await run(['--verify', path, '--target', target!])).toBe(2);
+    expect(stderr.join('')).toMatch(
+      /seed-summary\.removals\.json does not read as what earlier removals did \(undo\.deleted: .*\)\. Move it aside/,
+    );
+    expect(loadOrg).not.toHaveBeenCalled();
+  });
+
+  it('refuses the file of a run whose removals are kept and do not read, before any org', async () => {
+    const runs = join(dir, 'seed-runs');
+    mkdirSync(runs, { recursive: true });
+    const runId = 'sandforge-seed-40b6a661-932c-4ae8-a39f-a25d6d3fae54';
+    copyFileSync(writtenEarlier('seedRun'), join(runs, `${runId}.ndjson`));
+    writeFileSync(join(runs, `${runId}.removal.json`), '{"undo":');
+
+    expect(await run(['--verify', runId, '--target', 'TGT'])).toBe(2);
+    expect(stderr.join('')).toMatch(
+      /\.removal\.json, which does not read \(it is not JSON\)\. Put/,
+    );
+    expect(loadOrg).not.toHaveBeenCalled();
   });
 
   it('refuses an org that is not the one the run wrote to, reading nothing of the run', async () => {

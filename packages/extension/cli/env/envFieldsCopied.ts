@@ -11,11 +11,12 @@
  * printed, kept as its summary, and the template it was given.
  */
 
-import { readFileSync } from 'node:fs';
 import { forgeTemplateNamesNone } from '@sandforge/shared';
 import type { EnvResourceState, EnvState } from '@sandforge/shared';
 import { z } from 'zod';
 import { PIIDetector, personalFieldsByApiName } from '../../src/core/precheck/PIIDetector.js';
+import { jsonKeptAt } from '../../src/core/storage/jsonKeptAt.js';
+import { readKept } from '../../src/core/storage/unreadKept.js';
 import { commandOf, typedWord } from '../invocation.js';
 import type { EnvFileResource } from './envFile.js';
 import { runTemplatePathOf } from './envState.js';
@@ -54,14 +55,21 @@ const templateSchema = z.object({
     .optional(),
 });
 
-/** A file of a run, read by `schema`; undefined when it is not there, or says something else. */
+/** What a run's summary, or its template, says of one that anonymized. */
+const anonymizesSchema = z.union([
+  z.object({ anonymize: z.literal(true) }),
+  z.object({ config: z.object({ anonymizePII: z.literal(true) }) }),
+]);
+
+/**
+ * A file of a run that anonymized, read by `schema`; undefined when it is not
+ * there, when the run anonymized nothing, and when it does not read, which is
+ * said: without it, no line names what its run copied.
+ */
 function fileRead<T>(schema: z.ZodType<T>, file: string): T | undefined {
-  try {
-    const read = schema.safeParse(JSON.parse(readFileSync(file, 'utf8')));
-    return read.success ? read.data : undefined;
-  } catch {
-    return undefined;
-  }
+  const raw = jsonKeptAt(file);
+  if (!anonymizesSchema.safeParse(raw).success) return undefined;
+  return readKept(schema, raw, `The file ${file}`);
 }
 
 let detector: PIIDetector | undefined;

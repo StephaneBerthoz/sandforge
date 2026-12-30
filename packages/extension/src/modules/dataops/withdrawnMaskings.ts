@@ -10,6 +10,7 @@
 import * as z from 'zod';
 
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { readEachKept, type EachKept } from '../../core/storage/unreadKept.js';
 
 /** Key prefix, before the org. */
 const WITHDRAWN_PREFIX = 'anonymization:withdrawn:';
@@ -43,9 +44,14 @@ export class WithdrawnMaskings {
   /** Note one that goes, in place of what was noted of it before. */
   note(orgId: string, id: string, why: WithdrawnBecause, at = new Date()): void {
     try {
-      const others = this.notedOn(orgId).filter((one) => one.id !== id);
+      const { read, unread } = this.notedOn(orgId);
+      const others = read.filter((one) => one.id !== id);
       const noted: WithdrawnMasking[] = [...others, { id, at: at.toISOString(), why }];
-      this.store.set(`${WITHDRAWN_PREFIX}${orgId}`, noted.slice(-MOST_NOTED), WITHDRAWN_CATEGORY);
+      this.store.set(
+        `${WITHDRAWN_PREFIX}${orgId}`,
+        [...unread, ...noted.slice(-MOST_NOTED)],
+        WITHDRAWN_CATEGORY,
+      );
     } catch {
       // The masking goes all the same.
     }
@@ -54,17 +60,18 @@ export class WithdrawnMaskings {
   /** What was noted of one, by its run. */
   of(orgId: string, id: string): WithdrawnMasking | undefined {
     try {
-      return this.notedOn(orgId).find((one) => one.id === id);
+      return this.notedOn(orgId).read.find((one) => one.id === id);
     } catch {
       return undefined;
     }
   }
 
-  private notedOn(orgId: string): WithdrawnMasking[] {
-    const noted = z
-      .array(z.unknown())
-      .safeParse(this.store.get<unknown>(`${WITHDRAWN_PREFIX}${orgId}`));
-    return (noted.data ?? []).flatMap((one) => withdrawnSchema.safeParse(one).data ?? []);
+  private notedOn(orgId: string): EachKept<WithdrawnMasking> {
+    return readEachKept(
+      withdrawnSchema,
+      this.store.get<unknown>(`${WITHDRAWN_PREFIX}${orgId}`),
+      `The note of the maskings of ${orgId} given up`,
+    );
   }
 }
 

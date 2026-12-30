@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Connection } from 'jsforce';
@@ -37,11 +37,13 @@ vi.mock('../src/modules/forge/RunVerifier.js', async (importOriginal) => {
   return { ...actual, verifiedOrg: (conn: { alias: string }) => ({ org: conn.alias }) };
 });
 
+import { typedWord } from './invocation.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import type { SyncRunToVerify } from '../src/modules/sync/SyncRunVerifier.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { wroteToOrg } from '../src/modules/audit/auditTrail.js';
 import { syncVerificationTotals } from '../src/modules/sync/SyncRunVerifier.js';
+import { writtenEarlier } from '../src/test/writtenBy.js';
 import { main } from './sandforge-sync';
 import { syncVerificationLines } from './syncVerify';
 
@@ -63,6 +65,8 @@ async function run(args: string[]): Promise<number | undefined | Error> {
 }
 
 const TARGET_ORG = '00D000000000002AAA';
+/** The run whose file 1.94.0 wrote. */
+const SYNC_RUN_KEPT = 'sandforge-sync-44ecec1b-b6ab-48f8-bbcb-e5cd61e2ebb3';
 const OTHER_ORG_ID = '00D000000000009AAA';
 const RUN_USER = '005000000000001AAA';
 const fakeId = (prefix: string, n: number, tail = 'AAA'): string =>
@@ -700,6 +704,77 @@ describe('sandforge-sync --verify', () => {
 
     expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
     expect(verifierCalls).toHaveLength(1);
+  });
+
+  it('verifies the summary 1.94.0 printed, what its removals did read beside it', async () => {
+    const printed = readFileSync(writtenEarlier('syncSummary'), 'utf8');
+    const { target, targetOrgId } = JSON.parse(printed) as Record<string, string>;
+    organization.Id = targetOrgId!;
+    const path = file(printed);
+    const removal = JSON.parse(readFileSync(writtenEarlier('syncRemoval'), 'utf8')) as object;
+
+    expect(await run(['--verify', path, '--target', target!])).toBeUndefined();
+    expect(verifierCalls).toHaveLength(1);
+    expect(verifierCalls[0]?.input.anonymized?.Lead).toContain('LastName');
+
+    // Its removal took every record back: nothing of it is left to verify.
+    file({ ...removal, runId: SYNC_RUN_KEPT }, 'sync-summary.removals.json');
+    expect(await run(['--verify', path, '--target', target!])).toBeUndefined();
+    expect(verifierCalls).toHaveLength(1);
+    expect(stderr.join('')).not.toContain('does not read');
+  });
+
+  it('refuses, before any org, a summary whose fields it cannot read, naming them and the ways out', async () => {
+    const printed = JSON.parse(readFileSync(writtenEarlier('syncSummary'), 'utf8')) as {
+      target: string;
+      result: { anonymization: object };
+      created: object;
+    };
+    // As a version to come could say it: what was anonymized, otherwise.
+    printed.result.anonymization = { ...printed.result.anonymization, fields: 'all' };
+    const runFile = join(dir, 'kept by it.ndjson');
+    copyFileSync(writtenEarlier('syncRun'), runFile);
+    const named = { ...printed.created, runFile };
+    const path = file({ ...printed, created: named });
+
+    expect(await run(['--verify', path, '--target', printed.target])).toBe(2);
+    const refused = stderr.join('');
+    expect(refused).toContain(
+      `--verify ${path} holds what its run wrote in a way this version cannot read ` +
+        '(result.anonymization.fields: ',
+    );
+    expect(refused).toContain(
+      `with the version of sandforge that wrote it, or from the file of the run, --verify ${typedWord(runFile)}.`,
+    );
+    // The file of its run is no way out once it is gone.
+    rmSync(runFile);
+    stderr.length = 0;
+    expect(await run(['--verify', path, '--target', printed.target])).toBe(2);
+    expect(stderr.join('')).toMatch(/with the version of sandforge that wrote it\.\n$/);
+    expect(loadOrg).not.toHaveBeenCalled();
+  });
+
+  it('refuses, before any org, a run whose removals are kept and do not read, and says to move them aside', async () => {
+    const path = file(runSummary());
+    const kept = file(
+      { version: 1, runId: 'sandforge-sync-1', undo: 7 },
+      'sync-summary.removals.json',
+    );
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBe(2);
+    expect(stderr.join('')).toMatch(
+      /sync-summary\.removals\.json does not read as what earlier removals did \(undo: .*\)\. Move it aside/,
+    );
+
+    rmSync(kept);
+    const runs = join(dir, 'sync-runs');
+    mkdirSync(runs, { recursive: true });
+    copyFileSync(writtenEarlier('syncRun'), join(runs, `${SYNC_RUN_KEPT}.ndjson`));
+    writeFileSync(join(runs, `${SYNC_RUN_KEPT}.removal.json`), '{"undo":');
+    expect(await run(['--verify', SYNC_RUN_KEPT, '--target', 'TGT'])).toBe(2);
+    expect(stderr.join('')).toMatch(
+      /\.removal\.json, which does not read \(it is not JSON\)\. Put/,
+    );
+    expect(loadOrg).not.toHaveBeenCalled();
   });
 
   it('refuses an org that is not the one the run wrote to, OTHER_ORG, exit 1, reading nothing of the run', async () => {

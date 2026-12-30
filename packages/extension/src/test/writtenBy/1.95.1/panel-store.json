@@ -1,0 +1,42 @@
+{
+ "anonymization:template:tpl-saved-b94e44cc-9a86-46dd-99b7-49c64de4d188": {
+  "value": "{\"id\":\"tpl-saved-b94e44cc-9a86-46dd-99b7-49c64de4d188\",\"name\":\"A field to empty\",\"description\":\"\",\"complianceFramework\":\"custom\",\"rules\":[{\"fieldPattern\":\"Contact.Missing__c\",\"ruleType\":\"nullify\",\"description\":\"\"}],\"saved\":true,\"createdAt\":\"2026-10-30T21:44:36.831Z\"}",
+  "category": "anonymizationTemplates"
+ },
+ "dataops:subject-requests": {
+  "value": "[{\"requestId\":\"1f86cd19-70b3-4f30-8f17-a66e8c8e3a7b\",\"orgId\":\"00D000000000005AAA\",\"openedAt\":\"2026-12-02T12:02:33.363Z\",\"events\":[{\"kind\":\"searched\",\"at\":\"2026-12-02T12:02:33.363Z\",\"searchedBy\":[\"email\"],\"objects\":[{\"objectApiName\":\"Contact\",\"found\":1,\"truncated\":false}]}]},{\"requestId\":\"51ce6259-8f3a-4c15-a476-c53769dce39f\",\"orgId\":\"00D000000000005AAA\",\"openedAt\":\"2026-12-02T12:03:03.863Z\",\"events\":[{\"kind\":\"searched\",\"at\":\"2026-12-02T12:03:03.863Z\",\"searchedBy\":[\"email\"],\"objects\":[{\"objectApiName\":\"Contact\",\"found\":1,\"truncated\":false}]},{\"kind\":\"erased\",\"at\":\"2026-12-02T12:03:14.714Z\",\"mode\":\"anonymize\",\"outcome\":\"success\",\"operationId\":\"d12960d7-485d-4335-bfe5-a3077ad9ef4c\",\"objects\":[{\"objectApiName\":\"Contact\",\"done\":1,\"failed\":0}]}]},{\"requestId\":\"3184adcd-f67e-4b49-ad87-a2701539474a\",\"orgId\":\"00D000000000005AAA\",\"openedAt\":\"2026-12-02T12:05:12.863Z\",\"events\":[{\"kind\":\"searched\",\"at\":\"2026-12-02T12:05:12.863Z\",\"searchedBy\":[\"email\"],\"objects\":[{\"objectApiName\":\"Contact\",\"found\":1,\"truncated\":false}]},{\"kind\":\"erased\",\"at\":\"2026-12-02T12:05:15.193Z\",\"mode\":\"anonymize\",\"outcome\":\"stopped\",\"operationId\":\"83b64f55-4664-41a5-bd53-f247fdf8795b\",\"objects\":[]}]},{\"requestId\":\"d97ad1fa-d6ca-4628-a537-028cbe318455\",\"orgId\":\"00D000000000005AAA\",\"openedAt\":\"2026-12-02T12:15:46.139Z\",\"events\":[{\"kind\":\"searched\",\"at\":\"2026-12-02T12:15:46.139Z\",\"searchedBy\":[\"email\"],\"objects\":[{\"objectApiName\":\"Contact\",\"found\":1,\"truncated\":false}]}]}]",
+  "category": "audit"
+ },
+ "backupSet:cli-backup-1798551139286": {
+  "value": "{\"setId\":\"cli-backup-1798551139286\",\"kind\":\"backup\",\"orgId\":\"target-org\",\"organizationId\":\"00D000000000004AAA\",\"size\":50000,\"state\":\"done\",\"startedAt\":\"2026-12-29T13:32:20.252Z\",\"lastActivityAt\":\"2026-12-29T13:32:58.986Z\",\"requestsSpent\":5,\"readAs\":{\"viewAllData\":true},\"objects\":[{\"objectApiName\":\"Account\",\"where\":\"Name = 'Loop'\",\"done\":true,\"slices\":[{\"index\":1,\"lastId\":\"001S00000000011AAA\",\"rows\":1,\"snapshotId\":\"cli-backup-1798551139286-s0001\",\"takenAt\":\"2026-12-29T13:32:21.242Z\",\"state\":\"restored\",\"masked\":0,\"refused\":0,\"deletedSince\":0,\"nothingToMask\":0,\"sizeUsed\":50000,\"restoredAt\":\"2026-12-29T13:32:58.986Z\"}]},{\"objectApiName\":\"Contact\",\"where\":\"LastName LIKE 'Child%'\",\"done\":true,\"slices\":[{\"index\":2,\"lastId\":\"003S00000000011AAA\",\"rows\":3,\"snapshotId\":\"cli-backup-1798551139286-s0002\",\"takenAt\":\"2026-12-29T13:32:22.912Z\",\"state\":\"snapshotted\",\"masked\":0,\"refused\":0,\"deletedSince\":0,\"nothingToMask\":0,\"sizeUsed\":50000}]}]}",
+  "category": "backups"
+ },
+ "forge:imported-templates": {
+  "value": "[{\"folder\":\"/work/project\",\"templates\":[{\"id\":\"forge-1\",\"name\":\"Case and contacts\",\"objects\":[{\"objectApiName\":\"Case\"}]}],\"replacing\":[]}]",
+  "category": "forge"
+ },
+ "pipeline:rewind-grant:pipe-1:step-1": {
+  "value": "{\"pipelineId\":\"pipe-1\",\"stepId\":\"step-1\",\"organizationId\":\"00D000000000004AAA\",\"checkpointId\":\"ck-20261223-165702-f1yh\",\"digest\":\"sha256:abababababababababababababababababababababababababababababababab\",\"grantedAt\":\"2026-12-29T18:00:00.000Z\"}",
+  "category": "pipeline-rewind-grants"
+ },
+ "sync:config:sync-1": {
+  "value": "{\"id\":\"sync-1\",\"name\":\"Accounts\",\"sourceOrgId\":\"source-org\",\"targetOrgId\":\"target-org\",\"direction\":\"bidirectional\",\"conflictStrategy\":\"newest_wins\",\"objects\":[{\"objectApiName\":\"Account\"}],\"createdAt\":\"2026-12-29T18:00:00.000Z\",\"updatedAt\":\"2026-12-29T18:00:00.000Z\"}",
+  "category": "syncConfigs"
+ },
+ "sync:writes:sync-1": {
+  "value": "{\"version\":1,\"entries\":[{\"sourceOrgId\":\"source-org\",\"targetOrgId\":\"target-org\",\"objectApiName\":\"Account\",\"readUpTo\":\"2026-12-29T17:00:00.000Z\",\"from\":\"2026-12-29T17:01:00.000Z\",\"to\":\"2026-12-29T17:02:00.000Z\",\"userId\":\"005S00000000011AAA\"}]}",
+  "category": "syncWrites"
+ },
+ "recoveryTesters:host:target.sandbox.my.salesforce.com": {
+  "value": "{\"config\":{\"users\":[{\"username\":\"probe@example.com.sandbox\",\"active\":true}]},\"savedAt\":\"2026-12-29T18:00:00.000Z\"}",
+  "category": "recovery"
+ },
+ "recovery:refresh-1:none": {
+  "value": "{\"steps\":{\"users\":\"skipped\"}}",
+  "category": "recovery"
+ },
+ "pipeline-trigger:pipe-1:trig-1": {
+  "value": "{\"cron\":\"0 2 * * *\",\"timezone\":\"UTC\",\"nextRunAt\":1798596000000}",
+  "category": "pipeline-triggers"
+ }
+}

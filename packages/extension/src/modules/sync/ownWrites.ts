@@ -20,6 +20,7 @@
 import * as z from 'zod';
 import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import { sanitizeSoqlObjectName } from '@sandforge/shared';
+import { readKept } from '../../core/storage/unreadKept.js';
 import { isRecordId } from '../dataops/RecordRemoval.js';
 import type { OperationOutcome } from './DataSync.js';
 import { organizationIdsShape } from './replacedOrgs.js';
@@ -61,10 +62,13 @@ const ownWritesSchema = z.object({
   entries: z.array(ownWriteSchema).max(KEPT_PER_CONFIG),
 });
 
-/** What a store holds, read as a configuration's writes; anything else is none. */
-export function readOwnWrites(raw: unknown): OwnWrite[] {
-  const parsed = ownWritesSchema.safeParse(raw);
-  return parsed.success ? parsed.data.entries : [];
+/**
+ * What a store holds, read as a configuration's writes; anything else is none, and is said.
+ *
+ * @param key - What the store keeps them under.
+ */
+export function readOwnWrites(raw: unknown, key: string): OwnWrite[] {
+  return readKept(ownWritesSchema, raw, `What the runs of a sync wrote, ${key},`)?.entries ?? [];
 }
 
 /** `entries` with `write` added, the oldest of its object dropped past what is kept. */

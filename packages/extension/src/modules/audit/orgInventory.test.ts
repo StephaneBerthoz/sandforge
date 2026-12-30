@@ -15,7 +15,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditLogEntry, ForgeExecutionResult } from '@sandforge/shared';
 
 import { A_THIRD_PID, ANOTHER_PID } from '../../test/otherProcesses.js';
+import { writtenBy1951 } from '../../test/writtenBy.js';
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
+import { REMOVAL_PLANS_FILE } from '../forge/ForgeRemovalPlanStore.js';
 import { nodeRunJournal } from '../forge/ForgeRunJournal.js';
 import { lockForgeRun } from '../forge/ForgeRunLock.js';
 import { SasPathGuard, findRepoRoot } from '../frozendataset/SasPathGuard.js';
@@ -1980,6 +1982,38 @@ describe('readOrgInventory: what no store keeps, and what does not read', () => 
     expect(inventory.unread).toEqual([
       { store: 'env', folder: join(journal, 'env'), reason: 'does not parse' },
     ]);
+  });
+
+  it('names the journals and the removal plans of clones once one of them does not read, whose org it cannot tell', async () => {
+    const runs = join(journal, 'forge-runs');
+    mkdirSync(runs, { recursive: true });
+    const text = readFileSync(writtenBy1951('stoppedClone'), 'utf8').replace(
+      '"targetOrgId":"',
+      '"targetOrgId":7,"was":"',
+    );
+    writeFileSync(join(runs, 'sandforge-clone-later.ndjson'), text);
+    const ofPanel = join(storage, 'forge-runs');
+    mkdirSync(ofPanel, { recursive: true });
+    writeFileSync(join(ofPanel, 'panel-later.ndjson'), text);
+    const plans = readFileSync(writtenBy1951('removalPlans'), 'utf8');
+    writeFileSync(
+      join(storage, REMOVAL_PLANS_FILE),
+      plans.replace('"status":"success"', '"status":"settled"'),
+    );
+
+    const { unread } = await read({ panelStorage: storage });
+
+    expect(unread).toEqual(
+      expect.arrayContaining([
+        { store: 'forge-runs', folder: runs, reason: 'does not parse' },
+        { store: 'forge-runs', folder: ofPanel, reason: 'does not parse' },
+        {
+          store: 'forge-removal-plans',
+          folder: storage,
+          reason: expect.stringContaining('status'),
+        },
+      ]),
+    );
   });
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(

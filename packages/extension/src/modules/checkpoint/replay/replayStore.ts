@@ -27,6 +27,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { open, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -46,6 +47,7 @@ import {
   makePrivateDir,
   organizationKey,
 } from '../OrgCheckpointStore.js';
+import { readKeptText, sayKept } from '../../../core/storage/unreadKept.js';
 import { countingContractPath } from '../../frozendataset/CountingContract.js';
 import { loadCreatedRecords, loadRecordsLeft } from '../../frozendataset/loadRecords.js';
 import { SasPathGuard } from '../../frozendataset/SasPathGuard.js';
@@ -221,6 +223,12 @@ export class ReplayStore {
     const work = async (): Promise<void> => {
       const at = this.now().toISOString();
       const before = await readRecord(file);
+      // Named beside the one that takes its place: it says which replays of other orgs were recorded.
+      if (before === undefined && existsSync(file)) {
+        const aside = `${file}.unread-${Date.now()}`;
+        await rename(file, aside);
+        sayKept(`${file} did not read: it is kept as ${aside}, and a new one takes its place.`);
+      }
       const kept = before?.targets.find((each) => each.organizationId === targetKey);
       const record: ReplayRecord = {
         version: 1,
@@ -415,7 +423,7 @@ export function replaysInPlaceWords(entries: readonly ReplayEntry[]): string | u
 
 // ─── Files ───────────────────────────────────────────────────────────────────
 
-/** `replay.json`, checked; undefined when it is not there or does not read. */
+/** `replay.json`, checked; undefined when it is not there, or does not read, which is said. */
 async function readRecord(file: string): Promise<ReplayRecord | undefined> {
   let text: string;
   try {
@@ -424,12 +432,7 @@ async function readRecord(file: string): Promise<ReplayRecord | undefined> {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw err;
   }
-  try {
-    const parsed = replayRecordSchema.safeParse(JSON.parse(text));
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
-  }
+  return readKeptText(replayRecordSchema, text, `The record of the replays ${file}`);
 }
 
 /** Write a file whole, its owner's alone: through a file beside it, renamed over it once flushed. */

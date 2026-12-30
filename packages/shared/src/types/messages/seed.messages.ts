@@ -382,9 +382,9 @@ export interface SeedRemoveResponse extends BaseMessage {
 
 /**
  * `seed:remove:error`. Extension -> WebView. A removal refused before it
- * started (`NOT_KEPT`, `NOTHING_TO_REMOVE`, `ALREADY_REMOVED`, `DUPLICATE`,
- * `ORG_GONE`, the guard's codes), one that failed, or a read of what a run
- * kept that failed. The facts say what the refusal names.
+ * started (`NOT_KEPT`, `RUN_UNREAD`, `NOTHING_TO_REMOVE`, `ALREADY_REMOVED`,
+ * `DUPLICATE`, `ORG_GONE`, the guard's codes), one that failed, or a read of
+ * what a run kept that failed. The facts say what the refusal names.
  */
 export interface SeedRemoveErrorResponse extends BaseMessage {
   type: 'seed:remove:error';
@@ -410,8 +410,8 @@ export interface SeedVerifyResponse extends BaseMessage {
 
 /**
  * `seed:verify:error`. Extension -> WebView. A verification refused before it
- * read anything (`NOT_KEPT`, `NOTHING_TO_VERIFY`, `RUNNING`, `ORG_GONE`,
- * `VERIFY_RUNNING`), or one that failed (`VERIFY_ERROR`).
+ * read anything (`NOT_KEPT`, `RUN_UNREAD`, `NOTHING_TO_VERIFY`, `RUNNING`,
+ * `ORG_GONE`, `VERIFY_RUNNING`), or one that failed (`VERIFY_ERROR`).
  */
 export interface SeedVerifyErrorResponse extends BaseMessage {
   type: 'seed:verify:error';

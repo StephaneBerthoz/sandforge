@@ -79,6 +79,8 @@ import {
   type EnvRunObject,
   type EnvState,
 } from '@sandforge/shared';
+import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
+import { readKeptText } from '../../src/core/storage/unreadKept.js';
 import type { LinkedLockOptions } from '../../src/modules/checkpoint/linkedLock.js';
 import {
   OrgCheckpointStore,
@@ -94,10 +96,10 @@ import { SasPathGuard } from '../../src/modules/frozendataset/SasPathGuard.js';
 import { SEED_RUNS_DIR, seedRunKept } from '../../src/modules/seed/SeedRunCreations.js';
 import {
   nodeSyncRunCreations,
-  readRemovalState,
   syncRemovalPlan,
   type SyncRunKept,
 } from '../../src/modules/sync/SyncRunCreations.js';
+import { REMOVALS_ASIDE, removalsKept } from '../removal/removalsKept.js';
 import { readEarlierRemovals, removalPlan, runKey, runSummaryOfFile } from '../sandforge-clone.js';
 import { checkpointNameOf, envCheckpointStoreOf } from './envCheckpoints.js';
 import type { EnvFileResolved } from './envFile.js';
@@ -196,6 +198,10 @@ class Refused extends Error {
 }
 
 const NOTHING = 'Nothing was written.';
+
+/** What to do of a file that says what the removals of a run did, and does not read. */
+const removalsAsideWords = (resource: string, n: number): string =>
+  `It says what the removals of run ${n} of ${resource} deleted. ${REMOVALS_ASIDE}`;
 
 // ─── What the folder and the journal keep ────────────────────────────────────
 
@@ -312,7 +318,12 @@ async function findRuns(
     const claimant = longer.find((other) => runId.startsWith(`env-${other}-`));
     if (claimant !== undefined && !ours) continue;
     const file = join(deps.journalDir, SEED_RUNS_DIR, name);
-    const run = await runs.get(runId);
+    let run: SyncRunKept | undefined;
+    try {
+      run = await runs.get(runId);
+    } catch (err: unknown) {
+      throw new Refused('RUN_UNREAD', `${extractErrorMessage(err)} ${NOTHING}`);
+    }
     if (run === undefined) {
       throw new Refused(
         'RUN_UNREAD',
@@ -557,20 +568,16 @@ async function seedRun(
   }
   let tookAll = file !== undefined && seedRemovalTookAll(file.run);
   if (answer !== undefined && !tookAll) {
-    const sidecar = await readFile(where(runRemovalsPathOf(resource, n)), 'utf8').catch(
-      () => undefined,
-    );
-    let raw: unknown;
-    try {
-      raw = sidecar !== undefined ? JSON.parse(sidecar) : undefined;
-    } catch {
-      raw = undefined;
-    }
     // The sidecar of this run alone: the seed's removal reads it by the run's id too.
-    const removal =
-      (raw as { runId?: unknown } | undefined)?.runId === answer.result.operationId
-        ? readRemovalState(raw)
-        : undefined;
+    const sidecar = where(runRemovalsPathOf(resource, n));
+    const removals = removalsKept(sidecar, answer.result.operationId);
+    if ('unread' in removals) {
+      throw new Refused(
+        'RUN_UNREAD',
+        `${sidecar} ${removals.unread} ${removalsAsideWords(resource, n)} ${NOTHING}`,
+      );
+    }
+    const removal = 'state' in removals ? removals.state : undefined;
     tookAll =
       removal !== undefined &&
       answer.result.objectResults.every((object) => object.truncated !== true) &&
@@ -631,10 +638,12 @@ async function forgeRun(
   const file = deps.store.fileOf(input.target.organizationId, env, path);
   const { answer } = read;
   let tookAll = false;
-  const sidecar = await readFile(
-    deps.store.fileOf(input.target.organizationId, env, runRemovalsPathOf(resource, n)),
-    'utf8',
-  ).catch(() => undefined);
+  const beside = deps.store.fileOf(
+    input.target.organizationId,
+    env,
+    runRemovalsPathOf(resource, n),
+  );
+  const sidecar = await readFile(beside, 'utf8').catch(() => undefined);
   if (sidecar !== undefined) {
     const summary = await runSummaryOfFile(
       file,
@@ -644,10 +653,15 @@ async function forgeRun(
     );
     if (!('refusal' in summary)) {
       const earlier = readEarlierRemovals(sidecar, runKey(removalPlan(summary.summary)));
+      if ('refusal' in earlier) {
+        throw new Refused(
+          'RUN_UNREAD',
+          `${beside} ${earlier.refusal} ${removalsAsideWords(resource, n)} ${NOTHING}`,
+        );
+      }
       // One that left relations it filled as they are has them to empty
       // still, and one whose Bulk API job was still writing has what it wrote since.
       tookAll =
-        'earlier' in earlier &&
         earlier.earlier?.removalLeft?.length === 0 &&
         (earlier.earlier.relationsLeft ?? 0) === 0 &&
         earlier.earlier.jobsUnderway === undefined;
@@ -772,27 +786,21 @@ function usersFolderOf(deps: Pick<EnvRecoverDeps, 'journalDir'>, input: EnvRecov
 /**
  * The run file of `sandforge users` run `run` keeps on this machine: the run
  * it converged from, and whether its last removal took it back whole.
- * Undefined when there is none, or it does not read.
+ * Undefined when there is none, or it does not read, which is said.
  */
 async function usersRecordOf(
   deps: Pick<EnvRecoverDeps, 'journalDir'>,
   input: EnvRecoverInput,
   run: number,
 ): Promise<{ replaces?: number; takenBackWhole: boolean } | undefined> {
-  const text = await readFile(join(usersFolderOf(deps, input), `run-${run}.json`), 'utf8').catch(
-    () => undefined,
-  );
-  if (text === undefined) return undefined;
-  try {
-    const read = usersRecordSchema.safeParse(JSON.parse(text));
-    if (!read.success || read.data.run !== run) return undefined;
-    return {
-      ...(read.data.replaces !== undefined ? { replaces: read.data.replaces } : {}),
-      takenBackWhole: read.data.removals?.at(-1)?.status === 'success',
-    };
-  } catch {
-    return undefined;
-  }
+  const file = join(usersFolderOf(deps, input), `run-${run}.json`);
+  const text = await readFile(file, 'utf8').catch(() => undefined);
+  const read = readKeptText(usersRecordSchema, text, `The run file ${file}`);
+  if (read?.run !== run) return undefined;
+  return {
+    ...(read.replaces !== undefined ? { replaces: read.replaces } : {}),
+    takenBackWhole: read.removals?.at(-1)?.status === 'success',
+  };
 }
 
 /**

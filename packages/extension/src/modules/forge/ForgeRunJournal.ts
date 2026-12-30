@@ -21,6 +21,7 @@ import {
   type RunCheckpointTaken,
 } from '@sandforge/shared';
 import { fileLines } from '../../core/common/fileLines.js';
+import { readKept, sayUnknownLine, sayUnread, unreadWords } from '../../core/storage/unreadKept.js';
 import {
   FOUND_AFTER_STOP,
   FOUND_OWING_KEPT,
@@ -247,12 +248,20 @@ export type ForgeRunResumeHead = z.infer<typeof resumeSchema> & {
   startedWith?: z.infer<typeof startedWithSchema>;
 };
 
-/** The setup a head says its run was begun with; undefined when it says none, or not one that reads. */
-function resumeOf(value: unknown): ForgeRunResumeHead | undefined {
+/**
+ * The setup a head says its run was begun with, and what of it does not read:
+ * none of either for a run whose head says none.
+ */
+function resumeOf(value: unknown): { setup?: ForgeRunResumeHead; unread?: string } {
+  if (value === undefined) return {};
   const setup = resumeSchema.safeParse(value);
-  if (!setup.success) return undefined;
-  const startedWith = startedWithSchema.safeParse((value as { startedWith?: unknown }).startedWith);
-  return { ...setup.data, ...(startedWith.success ? { startedWith: startedWith.data } : {}) };
+  if (!setup.success) return { unread: unreadWords(setup.error, 'run.resume') };
+  const { startedWith: begun } = value as { startedWith?: unknown };
+  if (begun === undefined) return { setup: setup.data };
+  const startedWith = startedWithSchema.safeParse(begun);
+  return startedWith.success
+    ? { setup: { ...setup.data, startedWith: startedWith.data } }
+    : { setup: setup.data, unread: unreadWords(startedWith.error, 'run.resume.startedWith') };
 }
 
 /** The first line of a journal: the run, and the org it writes to. */
@@ -328,7 +337,7 @@ const pageSchema = z.object({
 /** The head of a journal: the run, its org, what it was started with. */
 export type ForgeRunJournalHead = Pick<
   ForgeRunJournalRead,
-  'journalId' | 'targetOrgId' | 'startedAt' | 'resume' | 'runUserId'
+  'journalId' | 'targetOrgId' | 'startedAt' | 'resume' | 'setupUnread' | 'runUserId'
 >;
 
 /** The user a head names, when it names a Salesforce id: it goes into a sweep's queries. */
@@ -406,6 +415,11 @@ export interface ForgeRunJournalRead {
   startedAt: string;
   /** What the run was started with; absent from a journal kept before runs could be resumed. */
   resume?: ForgeRunResumeHead;
+  /**
+   * What the journal says of that and does not read, by where it is and why:
+   * `resume` is then without it, or absent.
+   */
+  setupUnread?: string;
   /**
    * The user the run writes as, by Salesforce id; absent from a journal kept
    * before runs named it, or of a run that could not read it.
@@ -579,7 +593,7 @@ export class ForgeRunJournal {
    */
   async keepCheckpoint(journalId: string, checkpoint: RunCheckpointTaken): Promise<void> {
     const line = checkpointSchema.safeParse({ checkpoint });
-    if (!line.success) return;
+    if (!line.success) throw new Error(unreadWords(line.error, 'its checkpoint'));
     const filePath = checkpointPathOf(this.filePath(journalId));
     await this.deps.rm(filePath);
     await this.deps.appendFile(filePath, `${JSON.stringify(line.data)}\n`);
@@ -587,14 +601,21 @@ export class ForgeRunJournal {
 
   /** The checkpoint kept beside the journal at `filePath`, or undefined when none reads. */
   private async checkpointAt(filePath: string): Promise<RunCheckpointTaken | undefined> {
-    for await (const line of this.deps.readLines(checkpointPathOf(filePath))) {
+    return (await this.noteAt(checkpointPathOf(filePath), checkpointSchema))?.checkpoint;
+  }
+
+  /** The line a file beside a journal holds; undefined for no file, and for one that does not read, which is said. */
+  private async noteAt<T>(file: string, schema: z.ZodType<T>): Promise<T | undefined> {
+    for await (const line of this.deps.readLines(file)) {
       if (line.trim() === '') continue;
+      let value: unknown;
       try {
-        const kept = checkpointSchema.safeParse(JSON.parse(line));
-        return kept.success ? kept.data.checkpoint : undefined;
+        value = JSON.parse(line);
       } catch {
+        sayUnread(file, 'it is not JSON');
         return undefined;
       }
+      return readKept(schema, value, file);
     }
     return undefined;
   }
@@ -991,16 +1012,7 @@ export class ForgeRunJournal {
 
   /** {@link lastEnd}, of the journal at `filePath`. */
   async lastEndAt(filePath: string): Promise<ForgeRunJournalRead['lastEnd']> {
-    for await (const line of this.deps.readLines(endPathOf(filePath))) {
-      if (line.trim() === '') continue;
-      try {
-        const end = endSchema.safeParse(JSON.parse(line));
-        return end.success ? end.data.end : undefined;
-      } catch {
-        return undefined;
-      }
-    }
-    return undefined;
+    return (await this.noteAt(endPathOf(filePath), endSchema))?.end;
   }
 
   /**
@@ -1377,9 +1389,34 @@ export class ForgeRunJournal {
       const parsed = headSchema.safeParse(value);
       if (!parsed.success) return undefined;
       const { resume, runUserId, ...run } = parsed.data.run;
-      const setup = resumeOf(resume);
+      const { setup, unread } = resumeOf(resume);
       const user = runUserOf(runUserId);
-      return { ...run, ...(setup ? { resume: setup } : {}), ...(user ? { runUserId: user } : {}) };
+      return {
+        ...run,
+        ...(setup ? { resume: setup } : {}),
+        ...(unread !== undefined ? { setupUnread: unread } : {}),
+        ...(user ? { runUserId: user } : {}),
+      };
+    }
+    return undefined;
+  }
+
+  /**
+   * What of the first line of the file at `filePath` does not read as the
+   * head of a run's journal, of one {@link headAt} reads none in; undefined
+   * when there is no file there, or nothing in it.
+   */
+  async headUnread(filePath: string): Promise<string | undefined> {
+    for await (const line of this.deps.readLines(filePath)) {
+      if (line.trim() === '') continue;
+      let value: unknown;
+      try {
+        value = JSON.parse(line);
+      } catch {
+        return 'its first line is not JSON';
+      }
+      const parsed = headSchema.safeParse(value);
+      return parsed.success ? undefined : unreadWords(parsed.error);
     }
     return undefined;
   }
@@ -1410,11 +1447,16 @@ export class ForgeRunJournal {
    * remove, and, when its head says what the run was started with, to
    * resume. A line that is not what the journal writes is left out — the
    * last one of a window that closed mid-write among them — and the others
-   * stand; a journal whose first line is not a run's is left out whole.
+   * stand; a journal whose first line does not read as a run's is left out
+   * whole, and said.
    *
    * @param running - The journals of runs under way, which are not left over.
+   * @param onUnread - Told the file of each such journal, and what of it does not read.
    */
-  async leftOver(running: ReadonlySet<string> = new Set()): Promise<ForgeRunJournalRead[]> {
+  async leftOver(
+    running: ReadonlySet<string> = new Set(),
+    onUnread = (file: string, why: string): void => sayUnread(`The journal ${file}`, why),
+  ): Promise<ForgeRunJournalRead[]> {
     const found: ForgeRunJournalRead[] = [];
     const names = await this.deps.listFiles(this.dir);
     const ended = new Set(names.filter((name) => name.endsWith('.end.json')));
@@ -1422,8 +1464,14 @@ export class ForgeRunJournal {
       if (!name.endsWith('.ndjson')) continue;
       // Ended, as the file beside it says: not read again at each listing.
       if (ended.has(name.replace(/\.ndjson$/, '.end.json'))) continue;
-      const read = await this.readFile(path.join(this.dir, name), 'last');
-      if (!read || running.has(read.journalId) || read.lastEnd) continue;
+      const file = path.join(this.dir, name);
+      const read = await this.readFile(file, 'last');
+      if (!read) {
+        const why = await this.headUnread(file);
+        if (why !== undefined) onUnread(file, why);
+        continue;
+      }
+      if (running.has(read.journalId) || read.lastEnd) continue;
       found.push(read);
     }
     return found;
@@ -1555,8 +1603,10 @@ export class ForgeRunJournal {
         }
         if (tag !== 'c' && tag !== 'e' && tag !== 'u') continue;
         if (!reading()) continue;
-        if (!idSchema.safeParse(sourceId).success || !idSchema.safeParse(targetId).success)
+        if (!idSchema.safeParse(sourceId).success || !idSchema.safeParse(targetId).success) {
+          sayUnread(`A record of the run in ${filePath}`, 'it is named by what is no record Id');
           continue;
+        }
         table.set(String(sourceId), {
           targetId: String(targetId),
           object:
@@ -1589,10 +1639,16 @@ export class ForgeRunJournal {
         for (const [sourceId, targetId] of page.data.created) {
           table.set(sourceId, { targetId, object: page.data.object, created: true });
         }
+        continue;
+      }
+      // The lines of other readers, passed over here, name none of these.
+      if (typeof value === 'object' && value !== null) {
+        const ours = ['part', 'end', 'created'].some((key) => key in value);
+        if (ours) sayUnknownLine(filePath, value);
       }
     }
     if (!head) return undefined;
-    const resume = resumeOf(head.resume);
+    const { setup: resume, unread: setupUnread } = resumeOf(head.resume);
     const runUserId = runUserOf(head.runUserId);
     const checkpoint = await this.checkpointAt(filePath);
     const idRemapTable: Record<string, string> = {};
@@ -1632,6 +1688,7 @@ export class ForgeRunJournal {
       targetOrgId: head.targetOrgId,
       startedAt: head.startedAt,
       ...(resume ? { resume } : {}),
+      ...(setupUnread !== undefined ? { setupUnread } : {}),
       ...(runUserId ? { runUserId } : {}),
       ...(checkpoint ? { checkpoint } : {}),
       ...(roots ? { roots } : {}),

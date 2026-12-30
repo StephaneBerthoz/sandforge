@@ -32,6 +32,7 @@ import {
   CHECKPOINT_FILE_MODE,
   makePrivateDir,
 } from '../src/modules/checkpoint/OrgCheckpointStore.js';
+import { readKeptText } from '../src/core/storage/unreadKept.js';
 import { forgeRunWriting } from '../src/modules/forge/ForgeRunLock.js';
 import { THIS_HOST, processRunning, type RunWriterHost } from '../src/modules/sync/runWriter.js';
 import { FAILED_EXIT } from './exitCodes.js';
@@ -188,17 +189,13 @@ export async function keepAnswer(dir: string, kept: AnswerKept): Promise<string>
   return file;
 }
 
-/** The whole answer kept by `handle`: nothing when none is, the handle is not one, or its file reads otherwise. */
+/** The whole answer kept by `handle`: nothing when none is, the handle is not one, or its file does not read, which is said. */
 export async function readAnswer(dir: string, handle: string): Promise<AnswerKept | undefined> {
   if (!isRunHandle(handle)) return undefined;
-  let raw: unknown;
-  try {
-    raw = JSON.parse(await readFile(answerPathOf(dir, handle), 'utf8'));
-  } catch {
-    return undefined;
-  }
-  const parsed = answerKeptSchema.safeParse(raw);
-  return parsed.success && parsed.data.answer === handle ? parsed.data : undefined;
+  const file = answerPathOf(dir, handle);
+  const text = await readFile(file, 'utf8').catch(() => undefined);
+  const read = readKeptText(answerKeptSchema, text, `The answer ${file}`);
+  return read?.answer === handle ? read : undefined;
 }
 
 // ─── The last lines a script said ────────────────────────────────────────────
