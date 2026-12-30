@@ -24,10 +24,12 @@ export const isFullName = ({ alone, last, beside }: NameFound): boolean =>
 const JOINED = /[-._+\u0001]/g;
 
 /**
- * Words an underscore joins out of any link, "astrid_lindqvist": a login's, a
- * file's, and the names of someone in them all the same.
+ * Words an underscore joins out of any link, "astrid_lindqvist" or
+ * "CV_2026_Jean-Pierre_Vasseur": a login's, a file's, and the names of someone
+ * in them all the same.
  */
-const UNDERSCORED = /(?<![\p{L}\p{N}_])\p{L}+(?:_\p{L}+)+(?![\p{L}\p{N}_])/gu;
+const UNDERSCORED =
+  /(?<![\p{L}\p{N}_]|[\p{L}\p{N}]['\u2019-])[\p{L}\p{N}]+(?:['\u2019-][\p{L}\p{N}]+)*(?:_+[\p{L}\p{N}]+(?:['\u2019-][\p{L}\p{N}]+)*)+/gu;
 
 /** Where a text holds words so joined, start and end. */
 export const underscoredIn = (text: string): Array<[number, number]> =>
@@ -103,7 +105,9 @@ export function wordsJoinedIn(
       return held.map((half, nth) => {
         // Half of a name in each part that held one of it; within one, joined as it was.
         const own = nth === held.length - 1 ? says.slice(nth) : says.slice(nth, nth + 1);
-        const [sign = ' '] = written.slice(half.start, half.end).match(JOINED) ?? [];
+        // The hyphen of "Jean-Pierre_Vasseur" joins no two of them.
+        const signs = written.slice(half.start, half.end).match(JOINED) ?? [];
+        const sign = signs.find((each) => each !== '-') ?? signs[0] ?? ' ';
         return { start: from + half.start, end: from + half.end, replacement: own.join(sign) };
       });
     });

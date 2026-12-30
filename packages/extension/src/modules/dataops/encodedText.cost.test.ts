@@ -95,6 +95,8 @@ describe('redactText, the forms a name is written in', () => {
       '&#x40;',
       '&amp;',
       'zelmirande_',
+      'zelmirande-',
+      'a-1_',
       'quor-\n',
       '\u00ad',
       'q\u200b',

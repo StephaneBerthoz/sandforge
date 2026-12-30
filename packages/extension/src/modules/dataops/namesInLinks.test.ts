@@ -6,6 +6,7 @@ const PEOPLE = [
   ['Astrid', 'Lindqvist', 'Nora', 'Keller'],
   ['Rémi', 'Lefèvre', 'Hugo', "O'Dell"],
   ['Mark', 'Stone', 'Ines', 'Marchetti'],
+  ['Jean-Pierre', 'Vasseur', 'Hugo', 'Marchetti'],
 ];
 
 const names = new RunNames();
@@ -90,6 +91,28 @@ describe('the names the links of a text hold', () => {
       'https://people.example/astrid/lindqvistsson/',
       'https://people.example/%E9%zz-100%',
       '',
+    ]) {
+      expect(read(text)).toEqual({ text, names: 0 });
+    }
+  });
+
+  it.each([
+    ['CV_Astrid_Lindqvist.pdf', 'CV_Nora_Keller.pdf'],
+    ['CV_2026_Astrid_Lindqvist.pdf', 'CV_2026_Nora_Keller.pdf'],
+    ['Lindqvist_Astrid_V2', 'Keller_Nora_V2'],
+    ['Astrid_Lindqvist_2026-12-01_signed', 'Nora_Keller_2026-12-01_signed'],
+    ['Contrat-2026_Jean-Pierre_Vasseur.pdf', 'Contrat-2026_Hugo_Marchetti.pdf'],
+    ['CV__Astrid_Lindqvist_.pdf', 'CV__Nora_Keller_.pdf'],
+  ])('are found where an underscore joins them in the name of a file: %s', (file, written) => {
+    expect(read(`See ${file} today.`)).toEqual({ text: `See ${written} today.`, names: 1 });
+  });
+
+  it('are none of a code an underscore joins', () => {
+    for (const text of [
+      'Lot ASTRID_2026_01, LINDQVIST_X7',
+      'field please_mark_stone_as_delivered__c',
+      'e-mail_template_2',
+      'Astrid-2_Lindqvistsson',
     ]) {
       expect(read(text)).toEqual({ text, names: 0 });
     }
