@@ -345,6 +345,7 @@ export const SyncPage: React.FC = () => {
     setCheckpointFirst,
     stoppedCheckpoint,
     wroteBeforeCut,
+    stoppedRun,
     handleExecute,
     handleSimulate,
     handleSaveConfig,
@@ -1220,7 +1221,7 @@ export const SyncPage: React.FC = () => {
                 <p className="text-xs text-text-secondary">{t('sync.executeDesc')}</p>
                 {/* Stopped on this step: what became of the checkpoint it took
                     first, under the error that says why. */}
-                {!busy && (
+                {!busy && !stoppedRun && (
                   <RewindBeforeRun
                     checkpoint={stoppedCheckpoint}
                     orgId={targetOrgId}
@@ -1236,6 +1237,19 @@ export const SyncPage: React.FC = () => {
                   >
                     {t('sync.wroteBeforeCut')}
                   </p>
+                )}
+                {/* What it had written by then, and its removal: the way back
+                    was in the History alone. */}
+                {!busy && stoppedRun && (
+                  <PartBoundary data-testid="sync-stopped-run-failed">
+                    <PartSuspense fallback={<SkeletonTable rows={4} columns={4} />}>
+                      <SyncRunResult
+                        result={stoppedRun}
+                        targetOrg={targetOrgName}
+                        targetOrgId={targetOrgId}
+                      />
+                    </PartSuspense>
+                  </PartBoundary>
                 )}
                 {/* While it runs: back on this step afterwards, Run is the
                   wizard's, unless another page opened a saved configuration

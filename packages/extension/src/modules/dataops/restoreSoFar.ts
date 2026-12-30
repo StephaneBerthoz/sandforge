@@ -36,12 +36,15 @@ export class RestoreSoFar {
     if (under === undefined) return [...counts];
     const at = counts.findIndex(({ objectApiName }) => objectApiName === under.objectApiName);
     if (at < 0) return [...counts, under];
-    const known = counts[at];
-    return counts.with(at, {
-      ...known,
-      updated: known.updated + under.updated,
-      failed: known.failed + under.failed,
-    });
+    return counts.map((count, place) =>
+      place === at
+        ? {
+            ...count,
+            updated: count.updated + under.updated,
+            failed: count.failed + under.failed,
+          }
+        : count,
+    );
   }
 
   /**

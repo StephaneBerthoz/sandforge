@@ -1053,6 +1053,80 @@ describe('SyncPage', () => {
       );
     });
 
+    it('shows under the error of a run the org ended once it had written what each object took, and its removal', async () => {
+      draft.value = {
+        currentStep: 4,
+        direction: 'source_to_target',
+        mode: 'full',
+        conflictStrategy: 'source_wins',
+        sourceOrgId: 'org-1',
+        targetOrgId: 'org-2',
+        objectEntries: [upsertEntry],
+        mappingsByObject: {},
+        transforms: [],
+      };
+      mockExecuteMutationState.requestId = 'run-1';
+      useOrgStore.setState({ orgs: mockOrgs });
+      render(<SyncPage />);
+      expect(screen.queryByTestId('sync-result')).toBeNull();
+      const object = { operation: 'insert', skipped: 0, conflictCount: 0 };
+
+      fromHost({
+        id: 'e1',
+        type: 'sync:error',
+        correlationId: 'run-1',
+        payload: {
+          message: 'TotalRequests Limit exceeded.',
+          code: 'UNKNOWN',
+          retryable: true,
+          result: {
+            configId: 'cfg',
+            operationId: 'run-1',
+            status: 'failure',
+            error: 'TotalRequests Limit exceeded.',
+            objectResults: [
+              {
+                ...object,
+                objectApiName: 'Account',
+                processed: 3,
+                success: 3,
+                failed: 0,
+                errors: [],
+              },
+              {
+                ...object,
+                objectApiName: 'Contact',
+                processed: 0,
+                success: 0,
+                failed: 1,
+                errors: ['TotalRequests Limit exceeded.'],
+              },
+            ],
+            totalProcessed: 3,
+            totalSuccess: 3,
+            totalFailed: 1,
+            totalSkipped: 0,
+            duration: 1,
+            timestamp: '2026-12-01T10:15:00.000Z',
+            created: {
+              runId: 'run-1',
+              files: 0,
+              objects: [{ objectApiName: 'Account', count: 3 }],
+            },
+            checkpoint: { state: 'deleted', deleted: 'nothingWritten' },
+          },
+        },
+      });
+
+      const run = await screen.findByTestId('sync-result');
+      expect(run.textContent).toContain('Account');
+      expect(run.textContent).toContain('3/3');
+      expect(within(run).getByTestId('sync-result-next')).toBeTruthy();
+      // Said once each: the error by the banner, the checkpoint by the run.
+      expect(screen.queryByTestId('sync-result-why')).toBeNull();
+      expect(screen.queryByTestId('sync-error-checkpoint-deleted')).toBeNull();
+    });
+
     it('names under the removal the checkpoint the run took, with the way to rewind to it', () => {
       draft.value = {
         currentStep: 5,

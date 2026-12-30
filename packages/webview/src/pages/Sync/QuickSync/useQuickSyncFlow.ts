@@ -13,6 +13,7 @@ import { useLatestRef } from '../../../hooks/useLatestRef';
 import { useOperationProgress } from '../../../hooks/useOperationProgress';
 import { useMessageListener } from '../../../hooks/useMessageBus';
 import { useStoppedRunCheckpoint } from '../../../hooks/useStoppedRunCheckpoint';
+import { useStoppedSyncRun } from '../useStoppedSyncRun';
 
 /** Step in the Quick Sync 3-screen flow. */
 export type QuickSyncStep = 'orgs' | 'objects' | 'preview' | 'executing' | 'results';
@@ -74,6 +75,8 @@ export interface QuickSyncFlowState {
   checkpointFirst: boolean;
   /** What became of the checkpoint the last run took first, when its error says. */
   stoppedCheckpoint: RunCheckpointInfo | undefined;
+  /** What the last run had done when an error ended it, once it had written into the target picked. */
+  stoppedRun: SyncExecutionResult | undefined;
   /**
    * The operation id of the last run when the network cut it once it had
    * written into the target picked: Go would insert its first records again.
@@ -209,6 +212,7 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     timeoutMs: WRITE_RUN_TIMEOUT_MS,
   });
   const stoppedCheckpoint = useStoppedRunCheckpoint('sync:error', syncMutation.requestId);
+  const stoppedRun = useStoppedSyncRun(syncMutation.requestId);
   /** The target the last run was sent for: another one picked since has no checkpoint of it. */
   const [ranInto, setRanInto] = useState<string | null>(null);
   const stillInto = ranInto === null || ranInto === draft.targetOrgId;
@@ -440,6 +444,7 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     muteAutomation,
     checkpointFirst,
     stoppedCheckpoint: stillInto ? stoppedCheckpoint : undefined,
+    stoppedRun: !isExecuting && stillInto ? stoppedRun : undefined,
     cutRunId: !isExecuting && stillInto && cutRun === syncMutation.requestId ? cutRun : null,
   };
 

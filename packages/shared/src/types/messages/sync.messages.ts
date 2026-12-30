@@ -198,6 +198,11 @@ export interface SyncErrorResponse extends BaseMessage {
      * itself, some of its records being in the target already.
      */
     wroteBeforeCut?: boolean;
+    /**
+     * Of a run that had written: what it did by then, object by object, and
+     * what it created, which its removal takes back.
+     */
+    result?: SyncExecutionResult;
   };
 }
 

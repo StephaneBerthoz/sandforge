@@ -3425,17 +3425,6 @@ export class SyncOpsHandler implements DomainHandler {
         : replayable && wrote
           ? new Error(`${extractErrorMessage(err)} ${NOT_REPLAYED_WROTE_WORDS}`)
           : err;
-      // The page says a run cut after it wrote is not run again in its
-      // language, beside the connection's words and code, which it explains.
-      sendHandlerError(this.deps, 'sync:execute', 'sync:error', msg, err, {
-        extraPayload: {
-          ...(kept ? { checkpoint: kept } : {}),
-          ...(replayable && wrote ? { wroteBeforeCut: true } : {}),
-        },
-      });
-      sendOperationFailed(this.deps, operationId, extractErrorMessage(failed), true, {
-        context: { module: 'sync', operation: msg.type, ...objectsFailureContext(config.objects) },
-      });
       // Failure-status result (instead of a rejection) so scheduled executions
       // can persist lastResult='failure' without an unhandled rejection in the
       // BackgroundOperationRegistry's monitored promise.
@@ -3458,6 +3447,20 @@ export class SyncOpsHandler implements DomainHandler {
         error: extractErrorMessage(failed),
         ...(kept ? { checkpoint: kept } : {}),
       };
+
+      // The page says a run cut after it wrote is not run again in its
+      // language, beside the connection's words and code, which it explains;
+      // and shows of any that wrote what it did by then, and its removal.
+      sendHandlerError(this.deps, 'sync:execute', 'sync:error', msg, err, {
+        extraPayload: {
+          ...(kept ? { checkpoint: kept } : {}),
+          ...(replayable && wrote ? { wroteBeforeCut: true } : {}),
+          ...(partial?.created ? { result: failureResult } : {}),
+        },
+      });
+      sendOperationFailed(this.deps, operationId, extractErrorMessage(failed), true, {
+        context: { module: 'sync', operation: msg.type, ...objectsFailureContext(config.objects) },
+      });
 
       // Persist the failed execution too (same contract as the success path
       // above). A run that threw is precisely the one the user needs in the

@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuickSyncFlow } from './useQuickSyncFlow';
 import { syncOutcomeSentence } from '../SyncOutcome';
+import { SyncRunResult } from '../SyncRunResult';
 import { QuickSyncOrgStep } from './QuickSyncOrgStep';
 import { QuickSyncObjectStep } from './QuickSyncObjectStep';
 import { QuickSyncPreviewStep } from './QuickSyncPreviewStep';
@@ -286,14 +287,23 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
           )}
         </div>
       )}
-      {/* What became of the checkpoint a stopped run took first. */}
-      <RewindBeforeRun
-        checkpoint={state.stoppedCheckpoint}
-        orgId={state.targetOrgId}
-        beside="run"
-        compact
-        testId="quick-sync-error-checkpoint"
-      />
+      {/* What a run an error ended had written by then, its removal and its
+          checkpoint; of one that wrote nothing, what became of its checkpoint. */}
+      {state.stoppedRun ? (
+        <SyncRunResult
+          result={state.stoppedRun}
+          targetOrg={targetOrgName}
+          targetOrgId={state.targetOrgId}
+        />
+      ) : (
+        <RewindBeforeRun
+          checkpoint={state.stoppedCheckpoint}
+          orgId={state.targetOrgId}
+          beside="run"
+          compact
+          testId="quick-sync-error-checkpoint"
+        />
+      )}
     </div>
   );
 };

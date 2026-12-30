@@ -217,6 +217,55 @@ describe('SyncPage with a Quick Sync run under way', () => {
     expect(useSyncHistoryStore.getState().pendingRun).toBe(runId);
   });
 
+  it('shows what a run the org ended had written by then, beside the error, until it is sent again', async () => {
+    await openOnPreview();
+    startRun();
+    host.answerLast('sync:execute', 'sync:error', {
+      message: 'TotalRequests Limit exceeded.',
+      result: {
+        ...RESULT,
+        status: 'failure',
+        error: 'TotalRequests Limit exceeded.',
+        objectResults: [
+          {
+            objectApiName: 'Account',
+            operation: 'insert',
+            processed: 12,
+            success: 12,
+            failed: 0,
+            skipped: 0,
+            conflictCount: 0,
+            errors: [],
+          },
+        ],
+        created: { runId: 'op-1', files: 0, objects: [{ objectApiName: 'Account', count: 12 }] },
+      },
+    });
+    await settle();
+
+    const run = screen.getByTestId('sync-result');
+    expect(run.textContent).toContain('12/12');
+    await waitFor(() => expect(host.sent('sync:removal:info')).toHaveLength(1));
+    host.answerLast('sync:removal:info', 'sync:removal:info:response', {
+      info: {
+        runId: 'op-1',
+        configId: 'cfg-1',
+        configName: 'Quick Sync',
+        sourceOrgId: 'org-1',
+        targetOrgId: 'org-2',
+        startedAt: '2026-01-01T00:00:00.000Z',
+        endedAt: '2026-01-01T00:01:00.000Z',
+        created: 12,
+        left: [{ objectApiName: 'Account', count: 12 }],
+      },
+    });
+    expect(screen.getByRole('button', { name: 'Delete what this run created' })).toBeVisible();
+    expect(screen.queryByTestId('sync-result-why')).toBeNull();
+
+    startRun();
+    expect(screen.queryByTestId('sync-result')).toBeNull();
+  });
+
   it('says nothing of a cut for a run the target refused, nor once the run is sent again', async () => {
     await openOnPreview();
     startRun();

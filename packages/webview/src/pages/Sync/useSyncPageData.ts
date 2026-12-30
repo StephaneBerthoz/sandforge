@@ -43,6 +43,7 @@ import { useAppStore } from '../../stores/useAppStore';
 import { useLatestRef } from '../../hooks/useLatestRef';
 import { actStarted } from '../../hooks/useOutcomeFocus';
 import { useStoppedRunCheckpoint } from '../../hooks/useStoppedRunCheckpoint';
+import { useStoppedSyncRun } from './useStoppedSyncRun';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
@@ -317,6 +318,8 @@ export interface SyncPageData {
   stoppedCheckpoint: RunCheckpointInfo | undefined;
   /** Whether the network cut the last run once it had written, which is not run again by itself. */
   wroteBeforeCut: boolean;
+  /** What the last run had done when an error ended it, once it had written. */
+  stoppedRun: SyncExecutionResult | undefined;
   /** Execute the sync with current configuration. */
   handleExecute: () => void;
   /** Simulate the sync with current configuration: read, compare, write nothing. */
@@ -839,6 +842,7 @@ export function useSyncPageData(): SyncPageData {
   });
 
   const stoppedCheckpoint = useStoppedRunCheckpoint('sync:error', executeMutation.requestId);
+  const stoppedRun = useStoppedSyncRun(executeMutation.requestId);
   // A run the network cut once it had written is not run again by itself, and
   // Run would write its first objects again: its error says so beside the
   // connection's own words and code, which the banner explains. Kept with the
@@ -1712,6 +1716,7 @@ export function useSyncPageData(): SyncPageData {
     setCheckpointFirst,
     // Rewound from the step that names this configuration's target.
     stoppedCheckpoint: ranThisConfig ? stoppedCheckpoint : undefined,
+    stoppedRun: ranThisConfig ? stoppedRun : undefined,
     wroteBeforeCut,
     handleExecute,
     handleSimulate,

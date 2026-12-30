@@ -65,6 +65,7 @@ const OBJECTS: QuickSyncFlowState = {
   muteAutomation: false,
   checkpointFirst: false,
   stoppedCheckpoint: undefined,
+  stoppedRun: undefined,
   cutRunId: null,
 };
 

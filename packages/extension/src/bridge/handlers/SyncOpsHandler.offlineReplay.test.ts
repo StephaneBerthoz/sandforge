@@ -106,8 +106,8 @@ const FIELDS: Record<string, Array<Record<string, unknown>>> = {
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
-/** Two accounts and a contact in the source, the contact's read cut by the network. */
-function mockOrgs() {
+/** Two accounts and a contact in the source, the contact's read cut by the network, or refused with `refusal`. */
+function mockOrgs(refusal?: Error) {
   const accounts = ['Acme', 'Globex'].map((Name, n) => ({
     attributes: { type: 'Account' },
     Id: fakeId('001', n + 1),
@@ -131,7 +131,7 @@ function mockOrgs() {
             return { done: true, totalSize: accounts.length, records: accounts };
           }
           if (orgId === 'src-org' && /^SELECT Id, LastName\b.* FROM Contact/.test(soql)) {
-            throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+            throw refusal ?? Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
           }
           return { done: true, totalSize: 0, records: [] };
         }),
@@ -232,5 +232,60 @@ describe('a Sync run the network cut once it had written', () => {
       .find((m) => m.type === 'sync:error');
     expect(error?.correlationId).toBe('run-cut');
     expect(error?.payload).toMatchObject({ message: 'read ECONNRESET', wroteBeforeCut: true });
+  });
+
+  /** Run the configuration, its last object read answered `refusal`, and return what the page is sent of it. */
+  async function errorOfRun(refusal: Error, of: SyncConfig = config()) {
+    const store = memoryConfigStore();
+    const deps = { ...createDeps(new OfflineManager(store)), configStore: store };
+    const handler = new SyncOpsHandler(deps);
+    handler.setTargetAutomation(QUIET_TARGET);
+    handler.setRunCreations(nodeSyncRunCreations(dir));
+    mockOrgs(refusal);
+    await handler.handle(
+      inboundRequest({
+        id: 'run-refused',
+        type: 'sync:execute',
+        timestamp: Date.now(),
+        payload: { config: of },
+      } as BaseMessage),
+    );
+    const sent = (): Array<BaseMessage & { payload: Record<string, unknown> }> =>
+      vi.mocked(deps.broker.postToWebview).mock.calls.map(([m]) => m as never);
+    await vi.waitFor(() => expect(sent().map(({ type }) => type)).toContain('operation:failed'));
+    return sent().find(({ type }) => type === 'sync:error')?.payload;
+  }
+  const spent = () =>
+    Object.assign(new Error('TotalRequests Limit exceeded.'), {
+      errorCode: 'REQUEST_LIMIT_EXCEEDED',
+    });
+
+  it('sends the page what it had written by then, object by object, and the run its removal reads, when the org refuses its last object', async () => {
+    const payload = await errorOfRun(spent());
+
+    expect(payload).not.toHaveProperty('wroteBeforeCut');
+    expect(payload).toMatchObject({
+      message: expect.stringContaining('TotalRequests Limit exceeded.'),
+      result: {
+        operationId: 'run-refused',
+        status: 'failure',
+        totalSuccess: 2,
+        objectResults: [
+          { objectApiName: 'Account', success: 2, failed: 0 },
+          { objectApiName: 'Contact', success: 0, failed: 1 },
+        ],
+        created: { runId: 'run-refused' },
+      },
+    });
+  });
+
+  it('sends the page no result of a run the org refused before its first write', async () => {
+    const payload = await errorOfRun(spent(), {
+      ...config(),
+      objects: [object('Contact', 0), object('Account', 1)],
+    });
+
+    expect(payload?.message).toContain('TotalRequests Limit exceeded.');
+    expect(payload).not.toHaveProperty('result');
   });
 });
