@@ -33,6 +33,14 @@ describe('cliEarlierRuns', () => {
     expect(cliEarlierRuns(runs, undefined, 'TGT').target).toEqual({ targetOrgId: 'TGT' });
   });
 
+  it('names the source by its Organization id beside the alias, when its session says it', () => {
+    const source = '00D000000000009AAA';
+    expect(cliEarlierRuns(runs, undefined, 'TGT', undefined, source).sourceOrganizationId).toBe(
+      source,
+    );
+    expect(cliEarlierRuns(runs, undefined, 'TGT')).not.toHaveProperty('sourceOrganizationId');
+  });
+
   it('lists a run stopped during a call by its sweep first, then takes it back with it', () => {
     const file = runs.pathOf('sandforge-sync-1');
     const removal = `${commandOf('sync')} --remove ${typedWord(file)} --target ${typedWord('MY ORG')}`;

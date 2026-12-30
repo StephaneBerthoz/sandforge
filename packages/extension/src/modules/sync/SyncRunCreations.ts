@@ -241,6 +241,13 @@ const headSchema = z.object({
     configName: z.string().max(500),
     sourceOrgId: z.string().min(1).max(200),
     /**
+     * The source's own Organization id, when known: `sourceOrgId` is the alias
+     * the command line was given, and an org has as many as one gives it
+     * (`sameSourceOrg`). Absent from a file written before 1.96.0; one that
+     * does not read is left out, never the run.
+     */
+    sourceOrganizationId: idSchema.optional().catch(undefined),
+    /**
      * The org the run wrote to: the panel names it by the id it registers the
      * org under; the command line by its Organization id, as its summary
      * names it, the alias it was given beside it (`targetAlias`). A file of

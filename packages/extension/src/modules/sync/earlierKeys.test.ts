@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SyncObjectConfig } from '@sandforge/shared';
 import { cpuCostOf } from '../../test/cpuTime.js';
 import { EarlierKeys } from './earlierKeys.js';
+import type { EarlierRuns } from './earlierRunOpen.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
 import { MatchKeyReadCancelled } from './syncMatchKeys.js';
 import { targetWriteFieldsOf } from './targetWriteFields.js';
@@ -67,6 +68,7 @@ const matchedOnName = (over: Partial<SyncRunKept> = {}): SyncRunKept =>
 function keysOf(
   runs: readonly SyncRunKept[],
   held: ReadonlyArray<Record<string, unknown>> = [{ Id: COPY, Name: 'Contrat Rosa Vega' }],
+  source: Pick<EarlierRuns, 'sourceOrganizationId'> = {},
 ) {
   const query = vi.fn(async (soql: string) =>
     held.filter((row) =>
@@ -81,6 +83,7 @@ function keysOf(
         list: async () => runs,
         pathOf: (runId) => `${runId}.ndjson`,
         target: { targetOrgId: 'TGT' },
+        ...source,
         wayOut,
       },
       query,
@@ -172,6 +175,19 @@ describe('EarlierKeys, an upsert on a field an earlier run anonymized', () => {
     expect(await keysOf([later, kept()]).refusal()).toBeUndefined();
     const before = matchedOnName({ runId: 'run-0', startedAt: '2026-11-30T10:00:00.000Z' });
     expect(await keysOf([kept(), before]).refusal()).toContain('run-1.ndjson');
+  });
+
+  it('knows a run given the source by another alias, by the Organization Id each keeps', async () => {
+    const ORG = '00D000000000001AAA';
+    const given = (sourceOrganizationId?: string) => (run: SyncRunKept) =>
+      keysOf([run], undefined, { sourceOrganizationId }).refusal();
+    const other = kept({ sourceOrgId: 'uat', sourceOrganizationId: ORG });
+
+    expect(await given(ORG)(other)).toContain('run-1.ndjson');
+    expect(await given('00D000000000002AAA')(other)).toBeUndefined();
+    // A file kept before, or an org that does not say: the alias alone tells.
+    expect(await given()(other)).toBeUndefined();
+    expect(await given(ORG)(kept())).toContain('run-1.ndjson');
   });
 
   it('reads nothing of the target where no run says it rewrote the key', async () => {
