@@ -252,6 +252,8 @@ interface Looked {
    * their own.
    */
   readonly begins: Map<string, number>;
+  /** The words a name of several goes on with, "élie" of Jean-Élie: what tells one a tag cuts. */
+  readonly goesOn: Set<string>;
   /** Those of them with a name of several words, by the words of the two names: the others are told by their letters. */
   readonly together: Map<string, Whole>;
 }
@@ -510,17 +512,21 @@ function isTheirs(sender: Whole, name: string, address: unknown): boolean {
 const lookedForNoOne = (): Looked => ({
   people: new Map(),
   begins: new Map(),
+  goesOn: new Set(),
   together: new Map(),
 });
 
 /** Have a text read for the names that begin with the first word of each of the two. */
-function beginWith({ begins, together }: Looked, { firsts, lasts }: Whole): void {
+function beginWith({ begins, goesOn, together }: Looked, { firsts, lasts }: Whole): void {
   const add = (word: string, bit: number): void => {
     const bits = begins.get(word) ?? 0;
     if ((bits & bit) === 0) begins.set(word, bits | bit);
   };
   add(firsts[0], 1 << (firsts.length - 1));
   add(lasts[0], 1 << (FIRST_WORDS + lasts.length - 1));
+  for (const words of [firsts, lasts]) {
+    for (let at = 1; at < words.length; at++) goesOn.add(words[at]);
+  }
   const two = { first: firsts.join(''), last: lasts.join('') };
   if (!areLookedForTogether(two)) return;
   const isOfTwoWords = firsts.length === 1 && lasts.length === 1;
@@ -1016,9 +1022,7 @@ export class RunNames {
       },
       lastBeginning: (words) => {
         if (this.kept === 0 && !own) return -1;
-        looked ??= this.lookedAround(about, own);
-        const begin = looked.held.map(({ everywhere }) => everywhere.begins);
-        if (looked.wrote) begin.push(looked.wrote.begins);
+        const begin = this.lookedForIn(lookedNow()).map(({ begins }) => begins);
         // Words in plain English are read as they are, each a lookup away.
         const lower = words.toLowerCase();
         const isPlain = !/[\u0080-\uffff]/.test(lower);
@@ -1030,6 +1034,13 @@ export class RunNames {
         }
         return last;
       },
+      isOfAName: (word) => {
+        if (this.kept === 0 && !own) return false;
+        const read = folded(word);
+        return this.lookedForIn(lookedNow()).some(
+          ({ begins, goesOn }) => begins.has(read) || goesOn.has(read),
+        );
+      },
       loginOf: (login, isSaid) =>
         own?.loginOf(login, lookedNow(), isSaid) ?? this.loginOf(login, lookedNow(), isSaid),
       isAName: (word) => {
@@ -1038,6 +1049,11 @@ export class RunNames {
         return isHeld && readsAs(read) === 'name';
       },
     };
+  }
+
+  /** Everyone the texts of a record are read for: the run's people, others beside them, whoever wrote in. */
+  private lookedForIn({ held, wrote }: LookedAround): Looked[] {
+    return [...held.map(({ everywhere }) => everywhere), ...(wrote ? [wrote] : [])];
   }
 
   /**

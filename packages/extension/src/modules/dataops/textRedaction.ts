@@ -237,6 +237,8 @@ export interface NamesAround {
   inALink?: (words: string) => NameFound[];
   /** Where the last word of some that a name may begin with starts, for one a tag cuts after them; absent, any may. */
   lastBeginning?: LastBeginning;
+  /** Whether a word is one of a name, the first or one it goes on with, for one a tag cuts; absent, any may be. */
+  isOfAName?: (word: string) => boolean;
   /**
    * What a login becomes where it is made of the names of someone the run
    * copies, "zquorvath"; undefined for any other.
@@ -2002,7 +2004,7 @@ function cutAtItsTags(text: string, known: Known): CutAtItsTags {
           tags,
           (tag) => isWithinALine(tag, true),
           lastBeginningOf(known),
-          (word) => (known.names?.lastBeginning?.(readable(word, true).text) ?? 0) >= 0,
+          (word) => known.names?.isOfAName?.(readable(word, true).text) ?? true,
         )
       : [],
   };

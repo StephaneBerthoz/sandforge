@@ -177,14 +177,14 @@ const MOST_PARTS = 8;
 
 /**
  * What the tags read as at the places of a line where they stand within what
- * reads as a word: nothing where they cut one a name begins with,
+ * reads as a word: nothing where they cut one of a name,
  * "Quill<b>feather</b>", a space between two such words, "Isaure</b><b>Quill",
  * and {@link PARTED} beside any other, "Contact</b>Isaure".
  */
 function readWithin(
   line: string,
   places: readonly number[],
-  beginsAName: (word: string) => boolean,
+  isOfAName: (word: string) => boolean,
 ): Map<number, string> {
   const reads = new Map<number, string>();
   const endOf = (place: number): number =>
@@ -199,7 +199,7 @@ function readWithin(
     }
     bounds.push(endOf(bounds.at(-1)!));
     const isAName = (from: number, to: number): boolean =>
-      beginsAName(line.slice(bounds[from], bounds[to]));
+      isOfAName(line.slice(bounds[from], bounds[to]));
     const areNames = (from: number, to: number): boolean =>
       bounds.slice(from, to).every((_, part) => isAName(from + part, from + part + 1));
     let wasAName = false;
@@ -224,7 +224,7 @@ function readWithin(
 function partedWhereTogether(
   line: string,
   tags: readonly Piece[],
-  beginsAName: (word: string) => boolean,
+  isOfAName: (word: string) => boolean,
 ): Piece[] | undefined {
   const { text } = new PiecesRead(line, tags);
   let gone = 0;
@@ -235,11 +235,11 @@ function partedWhereTogether(
   });
   const within = [...new Set(places)].filter((place) => sidesOf(text, place) === 'within');
   if (within.length === 0) return undefined;
-  const reads = readWithin(text, within, beginsAName);
+  const reads = readWithin(text, within, isOfAName);
   if ([...reads.values()].every((read) => read === '')) return undefined;
   // Of several at one place, the first says it.
   return tags.map((tag, at) =>
-    places[at] === places[at - 1] ? tag : { ...tag, reads: reads.get(places[at]) ?? '' },
+    places[at] === places[at - 1] ? tag : { ...tag, reads: reads.get(places[at]) ?? tag.reads },
   );
 }
 
@@ -252,14 +252,14 @@ function partedWhereTogether(
  * @param endsNoLine - Whether what stands before a tag goes on after it.
  * @param lastBeginning - Where a name may begin in the words before a tag, one
  *   that stands between two words.
- * @param beginsAName - Whether a word is one a name begins with, of parts a tag cuts.
+ * @param isOfAName - Whether a word is one of a name, its first or another, of parts a tag cuts.
  */
 export function linesOverTags(
   text: string,
   tags: ReadonlyArray<{ index: number; found: string }>,
   endsNoLine: (tag: string) => boolean,
   lastBeginning: LastBeginning,
-  beginsAName: (word: string) => boolean,
+  isOfAName: (word: string) => boolean,
 ): LineOverTags[] {
   const lines: LineOverTags[] = [];
   let from = 0;
@@ -288,7 +288,7 @@ export function linesOverTags(
   const readTo = (end: number): void => {
     if (cuts.length === 0) return;
     read(end, cuts);
-    const apart = partedWhereTogether(text.slice(from, end), cuts, beginsAName);
+    const apart = partedWhereTogether(text.slice(from, end), cuts, isOfAName);
     if (apart) read(end, apart);
   };
   for (const tag of tags) {
@@ -330,16 +330,22 @@ function without(stretches: readonly Stretch[], others: readonly Stretch[]): Str
   return left;
 }
 
+/** How many of the first `count` of some in order, looked at by their place, are before a point. */
+function countBefore(count: number, isBefore: (at: number) => boolean): number {
+  let from = 0;
+  for (let past = count; from < past;) {
+    const middle = (from + past) >> 1;
+    if (isBefore(middle)) from = middle + 1;
+    else past = middle;
+  }
+  return from;
+}
+
 /** The parts of a stretch of a line between its tags, as the text writes them. */
 function partsOf({ from, read, tags }: LineOverTags, start: number, end: number): Stretch[] {
   const [first, last] = [read.startOf(start), read.endOf(end)];
   // A line may hold a hundred thousand tags, and as many names: only those within are looked at.
-  let at = 0;
-  for (let past = tags.length; at < past;) {
-    const middle = (at + past) >> 1;
-    if (tags[middle].end <= first) at = middle + 1;
-    else past = middle;
-  }
+  let at = countBefore(tags.length, (tag) => tags[tag].end <= first);
   const within: Piece[] = [];
   for (; at < tags.length && tags[at].start < last; at++) within.push(tags[at]);
   return without([{ start: first, end: last }], within).map((part) => ({
@@ -396,7 +402,11 @@ interface OverATag {
   parts: Stretch[];
 }
 
-/** Those of the lines, in order; of two over one another, the longest. */
+/**
+ * Those of the lines, in order, none over another: of those over one another,
+ * the ones that take the most of the text, "Quorvath Ada" twice in "Quorvath
+ * Ada. Quorvath Ada" before the "Ada. Quorvath" a line reads in its middle.
+ */
 function changesOverATag(
   lines: ReadonlyArray<{ line: LineOverTags; found: readonly Change[] }>,
 ): OverATag[] {
@@ -408,14 +418,25 @@ function changesOverATag(
       return parts.length > 0 ? [{ line, change, parts }] : [];
     }),
   );
-  const lengthOf = ({ change }: OverATag): number => change.end - change.start;
-  const kept: OverATag[] = [];
-  for (const one of all.sort((a, b) => a.parts[0].start - b.parts[0].start)) {
-    const last = kept.at(-1);
-    if (!last || last.parts.at(-1)!.end <= one.parts[0].start) kept.push(one);
-    else if (lengthOf(one) > lengthOf(last)) kept[kept.length - 1] = one;
+  const endOf = ({ parts }: OverATag): number => parts.at(-1)!.end;
+  all.sort((a, b) => endOf(a) - endOf(b));
+  // How many end before each starts, and the most those up to it take.
+  const free: number[] = [];
+  const most = [0];
+  for (const [at, one] of all.entries()) {
+    const before = countBefore(at, (other) => endOf(all[other]) <= one.parts[0].start);
+    free.push(before);
+    most.push(Math.max(most[at], most[before] + one.change.end - one.change.start));
   }
-  return kept;
+  const kept: OverATag[] = [];
+  for (let at = all.length; at > 0;) {
+    if (most[at] === most[at - 1]) at--;
+    else {
+      kept.push(all[at - 1]);
+      at = free[at - 1];
+    }
+  }
+  return kept.reverse();
 }
 
 /**

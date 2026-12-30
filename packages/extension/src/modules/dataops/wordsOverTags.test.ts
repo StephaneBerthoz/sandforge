@@ -26,6 +26,7 @@ for (const [n, [first, last, madeFirst, madeLast]] of [
   ['Astrid', 'Lindqvist', 'Nora', 'Keller'],
   ['Jean Pierre', 'Vasseur', 'Hugo', 'Marchetti'],
   ['Rose', 'Waters', 'Ines', 'Ashbury'],
+  ['Jean-Élie', 'Le Vorlatin', 'Louis', 'Seguin'],
 ].entries()) {
   names.addPerson({ id: `00300000000000${n}AAA`, first, last }, () => ({
     first: madeFirst,
@@ -206,6 +207,18 @@ describe('a name the tags of a rich text cut', () => {
     [
       '<b>Contact</b>Astrid&nbsp;Lind<i>qvi</i>st<b>Tel</b>',
       '<b>Contact</b>Nora&nbsp;Keller<i></i><b>Tel</b>',
+    ],
+    // One it cuts within the second word of a first or of a last name of two.
+    [
+      '<b>Contact</b>Jean-É<i>lie</i> Le Vorla<i>tin</i><b>Tel</b>',
+      '<b>Contact</b>Louis<i></i> Seguin<i></i><b>Tel</b>',
+    ],
+    ['<b>Ref12</b>Le Vor<b>latin</b>, Jean-<i>Élie</i>', '<b>Ref12</b>Seguin<b></b>, Louis<i></i>'],
+    ['Jean-Élie Le<b></b><i>Vorlatin</i><b>Tel</b>', 'Louis<b></b><i>Seguin</i><b>Tel</b>'],
+    // Said twice in a row: neither is lost to what the end of one and the start of the other read as.
+    [
+      '<b>Ref12</b>Lind<i>qvist</i> Astrid<i>. Lindqvist</i> <u>Astrid</u>',
+      '<b>Ref12</b>Keller<i></i> Nora<i>. Keller</i> <u>Nora</u>',
     ],
   ])('is found beside a label that a tag alone parts from it: %s', (text, expected) => {
     expect(redacted(text)).toBe(expected);
