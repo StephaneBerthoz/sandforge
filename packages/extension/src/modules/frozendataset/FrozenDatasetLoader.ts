@@ -229,6 +229,7 @@ import {
   withoutTheTaskOfTheTied,
 } from './loadEmailTasks.js';
 import { cancelledBeforeItNamed, mayHaveBeenWrittenPart } from './loadWrote.js';
+import { leftOfTheLoad, leftWords } from './stoppedLoad.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
 import { alreadyGoneNote, countPurged, type ReadBeforePurge } from './purgedRecords.js';
 import { deactivatedHoldReads, keptUnderDeactivated } from './undeletableHold.js';
@@ -299,6 +300,7 @@ import {
   type FrozenLoadReport,
   type LoadPlanContext,
   type MissingRequiredField,
+  type LoadLeft,
   type PerObjectLoadResult,
   type PicklistRule,
   type PlaceholderCreation,
@@ -627,8 +629,8 @@ export type LoadWritten = Pick<
   FrozenLoadReport,
   'perObject' | 'placeholders' | 'purge' | 'sentAgainForALock' | 'mayHaveBeenWritten'
 > & {
-  /** The objects of the dataset it stopped before, with the records it was to insert. Absent when none. */
-  notReached?: ReadonlyArray<{ objectApiName: string; records: number }>;
+  /** What it still had to do, once it had written: absent of a load that had done it all. */
+  left?: LoadLeft;
 };
 
 /**
@@ -734,12 +736,14 @@ function whatTheLoadLeft(written: LoadWritten, notKept: string | undefined): str
   } else {
     named =
       created > 0
-        ? 'What it created is kept in the mapping: a removal deletes it, and a reload deletes it or finds it again.'
+        ? 'What it created is kept in the mapping: a removal deletes it, and a reload deletes it or finds it again.' +
+          (written.left ? ' The reload then writes the whole dataset.' : '')
         : 'What the earlier loads created and it did not delete is still named in the mapping, for a removal or the next reload.';
   }
+  const toDo = leftWords(written.left);
   return left === ''
-    ? `before it had written the whole dataset. ${named}`
-    : `after it had ${left}. ${named}`;
+    ? `before it had written the whole dataset.${toDo} ${named}`
+    : `after it had ${left}.${toDo} ${named}`;
 }
 
 /** What `load` is handed of a load as it runs, to end it however it stops. */
@@ -2533,21 +2537,17 @@ export class FrozenDatasetLoader {
      * purge alone, and what met the lock before it stopped was in the
      * writer's log alone: a load stopped part way has no report.
      */
+    let leftSoFar: () => LoadLeft | undefined = () => undefined;
     const writtenSoFar = (): LoadWritten => {
       const sentAgainForALock = lockResent.list(purgeCounts(purge));
-      // Without them, what went in read as the whole dataset. Nothing written, there is no part of it.
-      const notReached = [...alignedByObject].flatMap(([objectApiName, rows]) => {
-        const records = rows.filter((r) => !reused.has(r.referenceId)).length;
-        const reached = perObject.some((o) => o.objectApiName === objectApiName);
-        return !reached && records > 0 && wroteSome() ? [{ objectApiName, records }] : [];
-      });
+      const left = wroteSome() ? leftSoFar() : undefined;
       return {
         perObject,
         placeholders,
         purge,
-        ...(notReached.length > 0 ? { notReached } : {}),
         ...(sentAgainForALock.length > 0 ? { sentAgainForALock } : {}),
         ...mayHaveBeenWrittenPart(this.journal),
+        ...(left ? { left } : {}),
       };
     };
 
@@ -2827,6 +2827,18 @@ export class FrozenDatasetLoader {
         : group,
     );
     const pendingFk: PendingFk[] = [];
+    /** The records whose lookups the pass after the inserts had an answer for. */
+    const answeredFk = new Set<string>();
+    leftSoFar = () =>
+      leftOfTheLoad({
+        objects: insertOrder.map((objectApiName) => ({
+          objectApiName,
+          referenceIds: (alignedByObject.get(objectApiName) ?? []).map((r) => r.referenceId),
+        })),
+        perObject,
+        pending: pendingFk.filter(({ referenceId }) => !answeredFk.has(referenceId)),
+        mapping,
+      });
     const deferredStatuses: DeferredStatus[] = [];
     const duplicatePatterns =
       this.config.duplicateErrorPatterns ?? DEFAULT_DUPLICATE_ERROR_PATTERNS;
@@ -3610,7 +3622,7 @@ export class FrozenDatasetLoader {
         failedOn,
       );
     try {
-      await this.patchCycleFks(options, patches, mapping, created, cyclePass);
+      await this.patchCycleFks(options, patches, mapping, created, cyclePass, answeredFk);
     } catch (err: unknown) {
       emit(endOfPass2({ cause: err }));
       throw err;
@@ -6199,6 +6211,7 @@ export class FrozenDatasetLoader {
     mapping: ReadonlyMap<string, string>,
     created: CreatedKeys,
     pass: PassSoFar<FrozenLoadReport['pass2']>,
+    answered: Set<string>,
   ): Promise<void> {
     const { unresolved } = pass.report;
     const updatesByObject = new Map<string, Map<string, Record<string, unknown>>>();
@@ -6242,6 +6255,7 @@ export class FrozenDatasetLoader {
         created.createdIn(objectApiName, mapping),
       );
       outcomes.forEach((outcome, i) => {
+        answered.add(refIdByChildId.get(String(records[i].Id)) ?? '');
         if (outcome.success) {
           // Minus its Id, and what someone set since, said apart.
           pass.report.resolved += Object.keys(records[i]).length - 1 - (outcome.kept?.length ?? 0);

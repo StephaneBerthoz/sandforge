@@ -1039,6 +1039,8 @@ export interface FrozenWrittenBeforeStop {
   deactivated: number;
   /** Records of the dataset the stop kept from the target. Absent when none. */
   notSent?: number;
+  /** The lookups its records of it were still to be given, by field. Absent when none. */
+  lookupsLeft?: Array<{ field: string; records: number }>;
 }
 
 /**

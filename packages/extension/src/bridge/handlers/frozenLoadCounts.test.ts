@@ -31,7 +31,10 @@ describe('frozenAuditObjects', () => {
 
   it('counts whole each object of the dataset a stop came before', () => {
     expect(
-      frozenAuditObjects({ ...LOADED, notReached: [{ objectApiName: 'Order', records: 5 }] }),
+      frozenAuditObjects({
+        ...LOADED,
+        left: { records: [{ objectApiName: 'Order', records: 5 }], lookups: [] },
+      }),
     ).toContainEqual({
       objectApiName: 'Order',
       created: 0,
@@ -111,7 +114,10 @@ describe('loadedRecords', () => {
   it('counts them out of what a stopped load was to go through, the objects it never reached among it', () => {
     expect(loadedRecords(LOADED)).toEqual({ records: 8, of: 12 });
     expect(
-      loadedRecords({ ...LOADED, notReached: [{ objectApiName: 'Order', records: 5 }] }),
+      loadedRecords({
+        ...LOADED,
+        left: { records: [{ objectApiName: 'Order', records: 5 }], lookups: [] },
+      }),
     ).toEqual({ records: 8, of: 17 });
   });
 });

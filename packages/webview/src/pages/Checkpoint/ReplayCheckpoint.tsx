@@ -823,6 +823,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
       <WrittenBeforeStop
         written={bridge.written}
         title={t('checkpoint.replay.writtenBeforeEnd')}
+        run="replay"
         testId="checkpoint-replay-error-written"
       />
 

@@ -400,6 +400,9 @@ describe('the --json answer of each step, as an environment reads it', () => {
         failed: 1,
         deleted: 0,
         deactivated: 0,
+        // What it had still to do of them, beside it.
+        notSent: 40,
+        lookupsLeft: [{ field: 'Main__c', records: 2 }],
       },
       {
         objectApiName: 'Opportunity',

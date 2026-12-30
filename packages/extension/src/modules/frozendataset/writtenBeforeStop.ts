@@ -7,7 +7,8 @@ import type { LoadWritten } from './FrozenDatasetLoader.js';
  * the placeholders it created, the records the target refused, and what its
  * reload's purge deleted or deactivated, in the order the load reached them,
  * and the rows the stop kept from the target, of the object it cut and of
- * those it came before, without which what went in read as the whole dataset.
+ * those it came before, without which what went in read as the whole dataset,
+ * and the lookups its records were still to be given.
  * No report follows such a load: what it created per object was in its
  * English message alone, and the panel said its count. Nothing when it wrote
  * and was refused nothing.
@@ -37,9 +38,6 @@ export function writtenPerObjectPart(
     counts.failed += object.failed.length;
     if (object.notInserted) counts.notSent = (counts.notSent ?? 0) + object.notInserted;
   }
-  for (const { objectApiName, records } of written.notReached ?? []) {
-    of(objectApiName).notSent = records;
-  }
   for (const placeholder of written.placeholders)
     of(placeholder.placeholderObjectApiName).placeholders++;
   for (const [objectApiName, rows] of Object.entries(written.purge.deleted)) {
@@ -48,6 +46,13 @@ export function writtenPerObjectPart(
   for (const [objectApiName, rows] of Object.entries(written.purge.deactivated)) {
     of(objectApiName).deactivated += rows;
   }
+  for (const { objectApiName, records } of written.left?.records ?? []) {
+    of(objectApiName).notSent = records;
+  }
+  for (const { objectApiName, field, records } of written.left?.lookups ?? []) {
+    const counts = of(objectApiName);
+    counts.lookupsLeft = [...(counts.lookupsLeft ?? []), { field, records }];
+  }
   const writtenPerObject = [...byObject.values()].filter(
     (counts) =>
       counts.inserted +
@@ -55,7 +60,8 @@ export function writtenPerObjectPart(
         counts.failed +
         counts.deleted +
         counts.deactivated +
-        (counts.notSent ?? 0) >
+        (counts.notSent ?? 0) +
+        (counts.lookupsLeft?.length ?? 0) >
       0,
   );
   return writtenPerObject.length > 0 ? { writtenPerObject } : {};

@@ -1218,10 +1218,14 @@ export interface FrozenWords {
   done: string;
   /** What a run sets up, as its question names it. */
   source: string;
+  /** What a run writes, as a line says the whole of it: `dataset`, `checkpoint`. */
+  whole: string;
   /** Where its runs are recorded, as a line says nothing is. */
   recordedIn: string;
   /** What takes a run back, as a line names it. */
   remove: string;
+  /** The command that runs it again over the runs before, as a line names it. */
+  runAgain: string;
   /** The word an error's line opens with in place of the request's `frozen`. */
   module: string;
   /**
@@ -1245,8 +1249,10 @@ export const DATASET_WORDS: FrozenWords = {
   run: 'load',
   done: 'loaded',
   source: 'the frozen dataset',
+  whole: 'dataset',
   recordedIn: 'in this sas',
   remove: '`remove`',
+  runAgain: '`load --reload`',
   module: 'frozen',
   again: 'reload',
   againSubject: { purge: 'reload', sweep: 'reloadSweep' },
@@ -1967,14 +1973,24 @@ function smallerCallsLines(entries: readonly FrozenSmallerCalls[]): string[] {
  * What a load a cancel or a failure stopped had written per object before it,
  * as its error carries it, under a line naming it: no report follows such a
  * load, and its message said what it created per object and what its purge
- * took as one count. Nothing when it wrote nothing.
+ * took as one count. What it still had to write of each, and the lookups its
+ * records were left without, beside it. Nothing when it wrote nothing.
  */
 function writtenBeforeStopLines(
   entries: readonly FrozenWrittenBeforeStop[],
   run: string,
 ): string[] {
   const lines = entries.flatMap(
-    ({ objectApiName, inserted, placeholders, failed, deleted, deactivated, notSent }) => {
+    ({
+      objectApiName,
+      inserted,
+      placeholders,
+      failed,
+      deleted,
+      deactivated,
+      notSent,
+      lookupsLeft = [],
+    }) => {
       const parts = [
         ...(inserted > 0 ? [`${inserted} inserted`] : []),
         ...(placeholders > 0 ? [`${placeholders} placeholder(s) created`] : []),
@@ -1982,6 +1998,7 @@ function writtenBeforeStopLines(
         ...(deleted > 0 ? [`${deleted} deleted by the purge`] : []),
         ...(deactivated > 0 ? [`${deactivated} deactivated by the purge`] : []),
         ...(notSent ? [`${notSent} never sent`] : []),
+        ...lookupsLeft.map(({ field, records }) => `${field} left to set on ${records}`),
       ];
       return parts.length > 0 ? [`  ${objectApiName}: ${parts.join(', ')}`] : [];
     },
@@ -2949,12 +2966,18 @@ export interface FrozenAnswer {
    * Per object, what the step counted; for a removal, with what it took
    * along that the load never wrote, where it took any: added or changed
    * since (`tookAlong`), or come with its records (`cameAlong`), and what it
-   * keeps apart: see {@link keptApartJson}.
+   * keeps apart: see {@link keptApartJson}. Of a load stopped part way, what
+   * it left to write (`left`), and to set (`lookupsLeft`).
    */
   objects?: Array<
     Record<
       string,
-      string | number | string[] | { count: number; objects: string[] } | ForgeRedatedByAutomation
+      | string
+      | number
+      | string[]
+      | { count: number; objects: string[] }
+      | ForgeRedatedByAutomation
+      | NonNullable<FrozenWrittenBeforeStop['lookupsLeft']>
     >
   >;
   /**
@@ -5360,7 +5383,8 @@ export function frozenInterruptedLine(
   if (step === 'load') {
     return (
       `interrupted: the ${words.run} stopped before it was through; what it wrote is recorded ` +
-      `in ${kept} and the audit trail, and ${words.remove} deletes it`
+      `in ${kept} and the audit trail, and ${words.remove} deletes it; ${words.runAgain} ` +
+      `deletes it, or finds it again, then writes the whole ${words.whole}`
     );
   }
   // Stopped before its question was answered, a removal deleted nothing.

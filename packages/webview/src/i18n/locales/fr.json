@@ -10102,6 +10102,11 @@
       "takeBackLeaving": "Supprimer les enregistrements du chargement sauf ceux-ci…",
       "takeBack": "Supprimer les enregistrements du chargement avec ceux-ci…"
     },
+    "stoppedLeft": {
+      "lookups": "Champs de référence restant à renseigner : {{fields}}.",
+      "load": "Un rechargement supprime ce que ce chargement a créé, ou le retrouve, puis écrit tout le jeu de données.",
+      "replay": "Le même rejeu, relancé avec « Remplacer le dernier rejeu » coché, supprime ce que celui-ci a créé, ou le retrouve, puis écrit tout le point de contrôle."
+    },
     "coverage": {
       "truncated": "La découverte s'est arrêtée à {{objects}} objets (plafond {{maxNodes}}) : les objets plus éloignés de la racine n'ont pas été lus, ce jeu de données peut donc en manquer. Augmentez maxNodes dans la configuration avancée, puis relancez.",
       "truncatedRaised": "La découverte s'est arrêtée à {{objects}} objets pour un plafond de {{maxNodes}} (relevé pour les parents sans lesquels leurs enregistrements ne peuvent pas être écrits) : les objets plus éloignés de la racine n'ont pas été lus, ce jeu de données peut donc en manquer. Augmentez maxNodes dans la configuration avancée, puis relancez.",

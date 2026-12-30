@@ -34,7 +34,6 @@ import type {
   FrozenRulesFileInfo,
   FrozenSelectProgress,
   FrozenSelectionSummary,
-  FrozenSentAgainForALock,
   FrozenStatusInfo,
   ForgeRunObjectRecords,
   ForgeTargetAutomation,
@@ -387,7 +386,7 @@ import {
   type LoadPreviewRuns,
 } from '../../modules/frozendataset/loadPreviewRuns.js';
 import { gateLoadTier } from '../../modules/frozendataset/loadTierGate.js';
-import { lockResentOfAStoppedLoad } from '../../modules/frozendataset/lockResentWrites.js';
+import { lockResentPart } from '../../modules/frozendataset/stoppedLoad.js';
 import { recordsWritten, wroteOrMayHave } from '../../modules/frozendataset/loadWrote.js';
 import { writtenPerObjectPart } from '../../modules/frozendataset/writtenBeforeStop.js';
 import { makeFolderOf } from '../../modules/frozendataset/sasFolder.js';
@@ -1286,19 +1285,6 @@ class CheckpointFirstStop extends Error {
  * Of the records inserted, those the org took only once written again without
  * the fields it refused them on, which lack a value the dataset holds.
  */
-/**
- * What a load a cancel or a failure stopped sent again for a lock, for its
- * error's payload (`sentAgainForALock`): nothing when none met the lock. No
- * report follows such a load, and its sends again were in the writer's log
- * alone.
- */
-function lockResentPart(
-  written: LoadWritten,
-): { sentAgainForALock: FrozenSentAgainForALock[] } | Record<string, never> {
-  const sentAgainForALock = lockResentOfAStoppedLoad(written);
-  return sentAgainForALock.length > 0 ? { sentAgainForALock } : {};
-}
-
 /**
  * Per object, the dataset records the load gave a real id in the target, read
  * back from the mapping store it persists — reused and inserted alike. The

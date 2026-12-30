@@ -4543,7 +4543,7 @@ describe('FrozenDatasetLoader — a cancel', () => {
       expect.objectContaining({ objectApiName: 'Account', inserted: 1 }),
     ]);
     // ...with what the stop came before: read alone, the account was the dataset...
-    expect((error as FrozenLoadCancelledError).written.notReached).toEqual([
+    expect((error as FrozenLoadCancelledError).written.left?.records).toEqual([
       { objectApiName: 'Contact', records: 1 },
     ]);
     // ...and kept where a reload looks for it.
@@ -4602,7 +4602,7 @@ describe('FrozenDatasetLoader — a cancel', () => {
       expect.objectContaining({ objectApiName: 'Account', inserted: 0 }),
     ]);
     // Nothing went in: there is no part of the dataset to tell from the rest.
-    expect((error as FrozenLoadCancelledError).written.notReached).toBeUndefined();
+    expect((error as FrozenLoadCancelledError).written.left).toBeUndefined();
   });
 
   it('keeps the residuals it had not purged yet when the cancel comes during a reload', async () => {
@@ -4680,9 +4680,9 @@ describe('FrozenDatasetLoader — a cancel', () => {
 
       expect(error).toBeInstanceOf(FrozenLoadCancelledError);
       expect((error as Error).message).toBe(
-        'The load was cancelled after it had created 1 record(s) (Account: 1). What it created ' +
-          'is kept in the mapping: a removal deletes it, and a reload deletes it or finds it ' +
-          'again.',
+        'The load was cancelled after it had created 1 record(s) (Account: 1). Still to write ' +
+          '(Contact: 1). What it created is kept in the mapping: a removal deletes it, and a ' +
+          'reload deletes it or finds it again. The reload then writes the whole dataset.',
       );
       expect(await removalPlan(deps.sasDir)).toEqual([
         { objectApiName: 'Account', ids: ['001000000000001'] },
@@ -5277,6 +5277,63 @@ describe('FrozenDatasetLoader — a cancel', () => {
           'Pass 2: 2 resolved, 0 unresolved, 1 not resolved: the load was cancelled first',
         ],
       ]);
+    });
+
+    it('names each lookup left to set when the cancel comes between the inserts and the pass that sets them', async () => {
+      // It named what it had created alone: the records it left without
+      // their lookup read as whole.
+      const dataset: FrozenDataset = {
+        datasetVersion: '1.0.0',
+        objects: cycle(3),
+        recordTypes: {},
+        personContactSidecar: [],
+      };
+      const stop = new AbortController();
+      const calls: DmlCall[] = [];
+      const writer = makeWriter(calls);
+      const insert = writer.insert;
+      writer.insert = vi.fn(async (...args: Parameters<FrozenDmlWriter['insert']>) => {
+        const answer = await insert(...args);
+        if (args[1] === 'ObjB__c') stop.abort();
+        return answer;
+      });
+      const deps = makeDeps({ dataset, writer });
+
+      const error: unknown = await new FrozenDatasetLoader(deps)
+        .load(makeOptions(deps, dataset, { signal: stop.signal }))
+        .catch((e: unknown) => e);
+
+      expect(calls.filter((c) => c.op === 'update')).toHaveLength(0);
+      expect((error as FrozenLoadCancelledError).written.left).toEqual({
+        records: [],
+        lookups: [{ objectApiName: 'ObjA__c', field: 'B__c', records: 3 }],
+      });
+      expect((error as Error).message).toBe(
+        'The load was cancelled after it had created 4 record(s) (ObjA__c: 3, ObjB__c: 1). ' +
+          'Lookups still to set (ObjA__c.B__c: 3). What it created is kept in the mapping: a ' +
+          'removal deletes it, and a reload deletes it or finds it again. The reload then writes ' +
+          'the whole dataset.',
+      );
+    });
+
+    it('names the lookups its pass did not get to alone, those it set and the records written left out', async () => {
+      const dataset: FrozenDataset = {
+        datasetVersion: '1.0.0',
+        objects: cycle(3),
+        recordTypes: {},
+        personContactSidecar: [],
+      };
+      const stop = new AbortController();
+      const deps = makeDeps({ dataset, writer: cutShortAt(stop, 'update', 'ObjA__c', 2) });
+
+      const error: unknown = await new FrozenDatasetLoader(deps)
+        .load(makeOptions(deps, dataset, { signal: stop.signal }))
+        .catch((e: unknown) => e);
+
+      expect((error as FrozenLoadCancelledError).written.left).toEqual({
+        records: [],
+        lookups: [{ objectApiName: 'ObjA__c', field: 'B__c', records: 1 }],
+      });
     });
 
     it('neither judges nor sends the patches of an object after the cancel, and counts their links as kept back', async () => {

@@ -10102,6 +10102,11 @@
       "takeBackLeaving": "Datensätze des Ladevorgangs außer diesen löschen…",
       "takeBack": "Datensätze des Ladevorgangs mit diesen löschen…"
     },
+    "stoppedLeft": {
+      "lookups": "Noch zu setzende Nachschlagefelder: {{fields}}.",
+      "load": "Ein Neuladen löscht, was dieser Ladevorgang erstellt hat, oder findet es wieder, und schreibt dann das ganze Dataset.",
+      "replay": "Dieselbe Wiedergabe löscht, mit „Ersetzen“ erneut gestartet, was diese angelegt hat, oder findet es wieder, und schreibt dann den ganzen Prüfpunkt."
+    },
     "coverage": {
       "truncated": "Die Ermittlung endete bei {{objects}} Objekten (Grenze {{maxNodes}}): Objekte weiter von der Wurzel entfernt wurden nicht gelesen, dieses Dataset kann also unvollständig sein. Erhöhen Sie maxNodes in der erweiterten Konfiguration und starten Sie erneut.",
       "truncatedRaised": "Die Ermittlung endete bei {{objects}} Objekten mit einer Grenze von {{maxNodes}} (angehoben für die übergeordneten Objekte, ohne die ihre Datensätze nicht geschrieben werden können): Objekte weiter von der Wurzel entfernt wurden nicht gelesen, dieses Dataset kann also unvollständig sein. Erhöhen Sie maxNodes in der erweiterten Konfiguration und starten Sie erneut.",

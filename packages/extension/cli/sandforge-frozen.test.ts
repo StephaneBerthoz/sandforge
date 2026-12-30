@@ -1098,6 +1098,15 @@ describe('messageLines', () => {
     expect(frozenInterruptedLine('load')).toContain('`remove` deletes it');
   });
 
+  it('ends a load stopped once it had written on what deletes it, and what writes the rest', () => {
+    // It named the line that deletes alone.
+    expect(frozenInterruptedLine('load')).toBe(
+      'interrupted: the load stopped before it was through; what it wrote is recorded in the sas ' +
+        'and the audit trail, and `remove` deletes it; `load --reload` deletes it, or finds it ' +
+        'again, then writes the whole dataset',
+    );
+  });
+
   it('names in a dry run the lookup filters of what the load inserts, which it cannot check', () => {
     // Run on the trap org, a dry run said 76 to insert, and the filter of the
     // contacts' preferred account refused six: nothing named it.
@@ -2166,6 +2175,36 @@ describe('messageLines', () => {
       '  Order: 1 update(s) refused because the target could not lock a record their write ' +
         'needed (UNABLE_TO_LOCK_ROW), sent again up to 3 times, waiting longer each time: ' +
         '0 written, 1 still refused for the lock',
+    ]);
+  });
+
+  it('says beside the error of a stopped load what it never sent of each object, and the lookups it left to set', () => {
+    // It said what it had written alone: the records left without their
+    // lookup read as whole, and the objects it never reached were nowhere.
+    const none = { inserted: 0, placeholders: 0, failed: 0, deleted: 0, deactivated: 0 };
+    const lines = messageLines({
+      type: 'frozen:load:error',
+      payload: {
+        message: 'The load was cancelled.',
+        code: 'LOAD_CANCELLED',
+        writtenPerObject: [
+          {
+            ...none,
+            objectApiName: 'Account',
+            inserted: 3,
+            lookupsLeft: [{ field: 'Main__c', records: 2 }],
+          },
+          { ...none, objectApiName: 'Contact', inserted: 200, notSent: 60 },
+          { ...none, objectApiName: 'Case', notSent: 12 },
+        ],
+      },
+    });
+
+    expect(lines.slice(1)).toEqual([
+      'before the load ended, it had written this:',
+      '  Account: 3 inserted, Main__c left to set on 2',
+      '  Contact: 200 inserted, 60 never sent',
+      '  Case: 12 never sent',
     ]);
   });
 

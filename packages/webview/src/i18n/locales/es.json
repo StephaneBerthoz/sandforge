@@ -10102,6 +10102,11 @@
       "takeBackLeaving": "Eliminar los registros de la carga salvo estos…",
       "takeBack": "Eliminar los registros de la carga con estos…"
     },
+    "stoppedLeft": {
+      "lookups": "Campos de búsqueda que quedan por rellenar: {{fields}}.",
+      "load": "Una recarga elimina lo que creó esta carga, o lo vuelve a encontrar, y luego escribe todo el conjunto de datos.",
+      "replay": "La misma reproducción, ejecutada de nuevo con Reemplazar marcado, elimina lo que creó esta, o lo vuelve a encontrar, y luego escribe todo el punto de control."
+    },
     "coverage": {
       "truncated": "El descubrimiento se detuvo en {{objects}} objetos (límite {{maxNodes}}): los objetos más alejados de la raíz no se leyeron, así que a este dataset pueden faltarle algunos. Aumente maxNodes en la configuración avanzada y vuelva a ejecutarlo.",
       "truncatedRaised": "El descubrimiento se detuvo en {{objects}} objetos con un límite de {{maxNodes}} (elevado para los padres sin los que sus registros no se pueden escribir): los objetos más alejados de la raíz no se leyeron, así que a este dataset pueden faltarle algunos. Aumente maxNodes en la configuración avanzada y vuelva a ejecutarlo.",

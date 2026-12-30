@@ -12,7 +12,7 @@ import { wentThrough } from './liveRun.js';
 
 /** What a load wrote before its end, or by the time it stopped. */
 type Loaded = Pick<FrozenLoadReport, 'perObject' | 'placeholders' | 'purge'> &
-  Pick<LoadWritten, 'notReached'>;
+  Pick<LoadWritten, 'left'>;
 
 /** The records a load wrote, removed or had refused, per object. */
 export function frozenAuditObjects(report: Loaded): AuditObjectCounts[] {
@@ -33,7 +33,7 @@ export function frozenAuditObjects(report: Loaded): AuditObjectCounts[] {
       counts.writtenWithoutFields = (counts.writtenWithoutFields ?? 0) + rows - otherFormOnly;
     }
   }
-  for (const { objectApiName, records } of report.notReached ?? []) {
+  for (const { objectApiName, records } of report.left?.records ?? []) {
     countsOf(objectApiName).notSent = records;
   }
   for (const placeholder of report.placeholders) {

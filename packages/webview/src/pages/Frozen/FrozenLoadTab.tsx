@@ -1274,6 +1274,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
             <WrittenBeforeStop
               written={writtenAfterError}
               title={t('frozen.load.writtenBeforeEnd')}
+              run="load"
               testId="frozen-load-error-written"
             />
           )}

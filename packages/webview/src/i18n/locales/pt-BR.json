@@ -10102,6 +10102,11 @@
       "takeBackLeaving": "Excluir os registros da carga, menos estes…",
       "takeBack": "Excluir os registros da carga com estes…"
     },
+    "stoppedLeft": {
+      "lookups": "Campos de pesquisa que falta preencher: {{fields}}.",
+      "load": "Uma recarga exclui o que esta carga criou, ou o encontra de novo, e depois grava todo o conjunto de dados.",
+      "replay": "A mesma reprodução, executada de novo com Substituir marcado, exclui o que esta criou, ou o encontra de novo, e depois grava todo o ponto de verificação."
+    },
     "coverage": {
       "truncated": "A descoberta parou em {{objects}} objetos (limite {{maxNodes}}): objetos mais distantes da raiz não foram lidos, então este dataset pode não tê-los. Aumente maxNodes na configuração avançada e execute novamente.",
       "truncatedRaised": "A descoberta parou em {{objects}} objetos com um limite de {{maxNodes}} (elevado para os pais sem os quais seus registros não podem ser gravados): objetos mais distantes da raiz não foram lidos, então este dataset pode não tê-los. Aumente maxNodes na configuração avançada e execute novamente.",

@@ -104,8 +104,9 @@ export const ENGLISH_PIECES = {
     'unreadJobs',
   ],
   // A load and a replay of a checkpoint: what their preview and their report
-  // say, and what takes them back out of their org. The page opens on Extract.
-  'frozen-load': ['preview', 'reloadRefused', 'removal', 'report'],
+  // say, what one that was stopped left to do, and what takes them back out of
+  // their org. The page opens on Extract.
+  'frozen-load': ['preview', 'reloadRefused', 'removal', 'report', 'stoppedLeft'],
   // The line of a run and the step it is at, with the notes that end it: said
   // by the panel that lists the runs, and by the pages that follow one of theirs.
   'monitor-liveOps': ['liveOps'],

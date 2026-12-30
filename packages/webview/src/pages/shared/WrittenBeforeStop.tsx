@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FrozenWrittenBeforeStop } from '@sandforge/shared';
 import { DataTable } from '../../components/ui/DataTable';
+import { formatNumber } from '../../utils/formatters';
 
 /** The counts of what a load a cancel or a failure stopped had written of an object. */
 const WRITTEN_BEFORE_STOP_COUNTS = [
@@ -38,9 +39,25 @@ export function writtenAfterErrorOf(value: unknown): FrozenWrittenBeforeStop[] {
     const counts = entry as Record<string, unknown>;
     return (
       typeof counts.objectApiName === 'string' &&
-      WRITTEN_BEFORE_STOP_COUNTS.every((count) => typeof counts[count] === 'number')
+      WRITTEN_BEFORE_STOP_COUNTS.every((count) => typeof counts[count] === 'number') &&
+      (counts.notSent === undefined || typeof counts.notSent === 'number') &&
+      (counts.lookupsLeft === undefined || areLookupsLeft(counts.lookupsLeft))
     );
   });
+}
+
+/** Whether a value reads as the lookups a stopped load left to set: a field, and its records. */
+function areLookupsLeft(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (lookup: unknown) =>
+        typeof lookup === 'object' &&
+        lookup !== null &&
+        typeof (lookup as { field?: unknown }).field === 'string' &&
+        typeof (lookup as { records?: unknown }).records === 'number',
+    )
+  );
 }
 
 /** Props for {@link WrittenBeforeStop}. */
@@ -49,9 +66,17 @@ export interface WrittenBeforeStopProps {
   written: readonly FrozenWrittenBeforeStop[];
   /** The line above the table: which run it was. */
   title: string;
+  /** Which run it was: it says the way on of what the run left to do. */
+  run: 'load' | 'replay';
   /** Test id of the whole. */
   testId: string;
 }
+
+/** The line that says how what a stopped run left to do is done, by run. */
+const WAY_ON_KEYS: Readonly<Record<WrittenBeforeStopProps['run'], string>> = {
+  load: 'frozen.stoppedLeft.load',
+  replay: 'frozen.stoppedLeft.replay',
+};
 
 /**
  * What a Frozen load, or a checkpoint's replay, a cancel or a failure stopped
@@ -59,10 +84,23 @@ export interface WrittenBeforeStopProps {
  * error says one count of them all. A column of a count nothing was written
  * of is left out, but what it inserted. The records the stop kept from the
  * target are counted beside. Nothing when it had written nothing.
+ * Under it, the lookups its records are left without and the way on, when it
+ * left something to do.
  */
-export const WrittenBeforeStop: React.FC<WrittenBeforeStopProps> = ({ written, title, testId }) => {
+export const WrittenBeforeStop: React.FC<WrittenBeforeStopProps> = ({
+  written,
+  title,
+  run,
+  testId,
+}) => {
   const { t } = useTranslation();
   if (written.length === 0) return null;
+  const leftToWrite = written.some((o) => (o.notSent ?? 0) > 0);
+  const lookups = written.flatMap((o) =>
+    (o.lookupsLeft ?? []).map(
+      ({ field, records }) => `${o.objectApiName}.${field} (${formatNumber(records)})`,
+    ),
+  );
   return (
     <div className="flex flex-col gap-1" data-testid={testId}>
       <span className="text-xs font-medium text-text-primary">{title}</span>
@@ -77,13 +115,26 @@ export const WrittenBeforeStop: React.FC<WrittenBeforeStopProps> = ({ written, t
             header: t(WRITTEN_BEFORE_STOP_HEADERS[count]),
             align: 'right' as const,
           })),
-          ...(written.some((o) => (o.notSent ?? 0) > 0)
+          ...(leftToWrite
             ? [{ key: NOT_SENT.key, header: t(NOT_SENT.header), align: 'right' as const }]
             : []),
         ]}
-        data={written.map((o) => ({ ...o, notSent: o.notSent ?? 0 }))}
+        data={written.map(({ lookupsLeft: _, ...o }) => ({ ...o, notSent: o.notSent ?? 0 }))}
         keyExtractor={(row) => String(row.objectApiName)}
       />
+      {lookups.length > 0 && (
+        <p
+          className="text-xs text-text-primary wrap-break-word"
+          data-testid={`${testId}-lookups-left`}
+        >
+          {t('frozen.stoppedLeft.lookups', { fields: lookups.join(', ') })}
+        </p>
+      )}
+      {(leftToWrite || lookups.length > 0) && (
+        <p className="text-xs text-text-secondary" data-testid={`${testId}-way-on`}>
+          {t(WAY_ON_KEYS[run])}
+        </p>
+      )}
     </div>
   );
 };

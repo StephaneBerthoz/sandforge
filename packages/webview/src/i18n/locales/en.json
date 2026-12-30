@@ -10102,6 +10102,11 @@
       "takeBackLeaving": "Delete the load's records but these…",
       "takeBack": "Delete the load's records with these…"
     },
+    "stoppedLeft": {
+      "lookups": "Lookups left to set: {{fields}}.",
+      "load": "A reload deletes what this load created, or finds it again, then writes the whole dataset.",
+      "replay": "The same replay, run again with Replace ticked, deletes what this one created, or finds it again, then writes the whole checkpoint."
+    },
     "coverage": {
       "truncated": "Discovery stopped at {{objects}} objects (cap {{maxNodes}}): objects further from the root were not read, so this dataset may miss some. Raise maxNodes in the advanced configuration, then run it again.",
       "truncatedRaised": "Discovery stopped at {{objects}} objects at a cap of {{maxNodes}} (raised for the parents their records cannot be written without): objects further from the root were not read, so this dataset may miss some. Raise maxNodes in the advanced configuration, then run it again.",

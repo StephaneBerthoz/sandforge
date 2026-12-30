@@ -508,6 +508,16 @@ export interface FailedRecord {
   errors: string[];
 }
 
+/**
+ * What a load a cancel or a failure stopped once it had written still had to
+ * do: the records of each object it never sent, in the order it writes them,
+ * and the lookups its records went in without, by field.
+ */
+export interface LoadLeft {
+  records: Array<{ objectApiName: string; records: number }>;
+  lookups: Array<{ objectApiName: string; field: string; records: number }>;
+}
+
 /** Per-object load accounting (feeds the counting contract). */
 export interface PerObjectLoadResult {
   objectApiName: string;
