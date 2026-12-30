@@ -12,7 +12,7 @@ import { SeedCloneHandler } from './SeedCloneHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { EmailTarget } from '../../test/emailTarget.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
-import { TASK_OF_KIM, tasksHeld, tiedEmail, withoutItsRecipients } from '../../test/tiedEmail.js';
+import { TASK_OF_KIM, tasksHeld, tiedEmail, withoutItsRecipients, KIM, TYPED } from '../../test/tiedEmail.js';
 import {
   nodeSeedRunCreations,
   type SeedRunCreations,
@@ -68,6 +68,7 @@ const lookup = (name: string, referenceTo: string[], nillable = true) => ({
   nillable,
 });
 const FIELDS: Record<string, unknown[]> = {
+  Account: [field('Name')],
   Case: [field('Subject')],
   Contact: [field('LastName'), field('Email', 'email')],
   EmailMessage: [
@@ -76,6 +77,7 @@ const FIELDS: Record<string, unknown[]> = {
     field('ToAddress', 'textarea'),
     field('CcAddress', 'textarea'),
     lookup('ParentId', ['Case']),
+    lookup('RelatedToId', ['Account', 'Case']),
     { ...lookup('ActivityId', ['Task']), updateable: false },
   ],
   EmailMessageRelation: [
@@ -99,6 +101,7 @@ const FIELDS: Record<string, unknown[]> = {
   ],
 };
 const PREFIXES: Record<string, string> = {
+  Account: '001',
   Case: '500',
   Contact: '003',
   EmailMessage: '02s',
@@ -304,5 +307,64 @@ describe('SeedCloneHandler — the tasks of an email tied to its contacts', () =
     expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
     expect(result.secondPass).toMatchObject({ owed: 1, filled: 0 });
     expect(result.status).toBe('partial');
+  });
+
+  describe('beside a record the target refused', () => {
+    const ACCOUNT = '001SRC000000001AAA';
+    const REFUSED = 'DUPLICATES_DETECTED: Use one of these records?';
+
+    /** The target refuses every record of `object`, and may hold some under the source's ids. */
+    function refuses(object: string, ...heldUnderTheSameId: FakeRow[]): void {
+      (target.tables[object] ??= []).push(...heldUnderTheSameId);
+      writer.insert.mockImplementation(async (name: string, records: Record<string, unknown>[]) =>
+        name === object
+          ? records.map(() => ({ id: '', success: false, errors: [REFUSED] }))
+          : target.insert(name, records),
+      );
+    }
+
+    it.each<[string, FakeRow[]]>([
+      ['holds no contact of that id', []],
+      ['holds a contact of its own of that id', [{ Id: KIM, LastName: 'Other' }]],
+    ])(
+      "gives the task of its email nothing of the source's id of a contact, where the target %s",
+      async (_, held) => {
+        // An update gave Salesforce's task the contact by its id in the source:
+        // refused, or taken by a target that holds another under it.
+        rows['Account'] = [{ Id: ACCOUNT, Name: 'Acme' }];
+        const [email] = rows['EmailMessage'];
+        delete email['ParentId'];
+        email['RelatedToId'] = ACCOUNT;
+        rows['Task'] = [{ ...rows['Task'][0], WhatId: ACCOUNT }];
+        refuses('Contact', ...held);
+
+        const result = await clone(['Task', 'EmailMessage', 'Contact', 'Account']);
+
+        const [task] = target.tables['Task'];
+        expect(target.tables['Task']).toHaveLength(1);
+        expect(target.updated['Task']).toEqual([{ Id: task['Id'], ...TYPED }]);
+        expect(tasksOf(result)).toMatchObject({
+          linkedCount: 1,
+          errors: [],
+          lookupsLeftEmpty: [{ field: 'WhoId', records: 1, why: 'notWritten' }],
+        });
+        expect(tasksOf(result)?.linkedWithout).toBeUndefined();
+      },
+    );
+
+    it("leaves the task of its email on the email's case where its own account was refused", async () => {
+      rows['Account'] = [{ Id: ACCOUNT, Name: 'Acme' }];
+      rows['Task'][0]['WhatId'] = ACCOUNT;
+      refuses('Account', { Id: ACCOUNT, Name: 'Other' });
+
+      const result = await clone([...ALL, 'Account']);
+
+      expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
+      expect(target.updated['Task']).toEqual([expect.not.objectContaining({ WhatId: ACCOUNT })]);
+      expect(tasksOf(result)).toMatchObject({
+        linkedCount: 2,
+        lookupsLeftEmpty: [{ field: 'WhatId', records: 1, why: 'notWritten' }],
+      });
+    });
   });
 });

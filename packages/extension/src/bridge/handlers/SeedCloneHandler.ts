@@ -2167,13 +2167,14 @@ export class SeedCloneHandler implements DomainHandler {
             ties: tiesEmails,
             query: readTarget,
             updatable: (field) => !fixedIn(TASK, field),
-            makeReady: (places) =>
-              asTheyGo(
-                TASK,
-                places.map((i) => writeRecords[i]),
-                places.map((i) => sourceRecords[i]),
-                false,
-              ),
+            makeReady: async (places) => {
+              const read = places.map((i) => sourceRecords[i]);
+              const rows = places.map((i) => writeRecords[i]);
+              // Linked, they are out of the rows settled before the insert: the
+              // platform's task was given a contact by its id in the source.
+              await parents.settle({ objectApiName: TASK, read, rows, linked: true });
+              await asTheyGo(TASK, rows, read, false);
+            },
             update: (records) => updateLinked(TASK, records),
             gave: (i, sent) => contactPoints?.wrote(TASK, writeRecords[i], { sent }),
             stopped: () => cancelled || abortController.signal.aborted,
