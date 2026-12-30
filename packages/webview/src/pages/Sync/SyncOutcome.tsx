@@ -82,6 +82,7 @@ export function syncOutcomeSentence(
     said.push(
       unwritten > 0
         ? t('syncParts.outcome.syncedOf', {
+            count: synced + unwritten,
             written: formatNumber(synced),
             total: formatNumber(synced + unwritten),
             org: where,

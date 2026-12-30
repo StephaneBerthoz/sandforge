@@ -1250,7 +1250,7 @@ describe('useMessageResponse', () => {
         );
       });
       expect(result.current.error).toBe(
-        'The import was refused before it wrote anything: its 3 rows take about 0.01 MB of ' +
+        'The import was refused before it wrote anything: its rows (3) take about 0.01 MB of ' +
           'data storage, and my-dev-org has 0 MB left of 5 MB, room for none of them. Free data ' +
           'storage in my-dev-org, then import it again.',
       );

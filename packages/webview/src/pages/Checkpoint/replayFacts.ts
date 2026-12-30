@@ -484,6 +484,7 @@ export function replayLines(info: FrozenReplayInfo, target: string, t: Translate
       id: `emptied-${emptied.field}`,
       text: t(`checkpoint.replay.plan.lookupEmptied.${emptied.reason}`, {
         field: emptied.field,
+        count: emptied.records,
         records: n(emptied.records),
         target,
       }),
@@ -584,6 +585,7 @@ export function replayLines(info: FrozenReplayInfo, target: string, t: Translate
     lines.push({
       id: 'archived',
       text: t('checkpoint.replay.plan.archived', {
+        count: summary.archivedActivities ?? 0,
         records: n(summary.archivedActivities ?? 0),
         target,
       }),

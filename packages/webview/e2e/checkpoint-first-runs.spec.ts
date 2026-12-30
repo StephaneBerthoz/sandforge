@@ -252,7 +252,7 @@ for (const theme of THEMES) {
       await bridge.respond('sync:simulate:response', SIMULATION);
 
       await expect(page.getByTestId('sync-simulation-checkpoint-cost')).toContainText(
-        'A real run would take a checkpoint first: about 7,588 records of Account and Task',
+        'A real run would take a checkpoint first: records of Account and Task, about 7,588',
       );
       await expect(page.getByTestId('sync-simulation-checkpoint-added-Task')).toHaveText(
         "Task · The target's flow 'Account follow-up' creates Task records as Account records go in.",

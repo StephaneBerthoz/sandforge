@@ -74,7 +74,7 @@ describe('SyncMatchKeyLine', () => {
     render(<SyncMatchKeyLine matchKey={FOUND} testId="line" />);
 
     expect(screen.getByTestId('line').textContent).toContain(
-      'Apparié sur ProductCode : 4 trouvés dans la cible, 1 introuvables.',
+      'Apparié sur ProductCode, trouvés dans la cible : 4, introuvables : 1.',
     );
   });
 });

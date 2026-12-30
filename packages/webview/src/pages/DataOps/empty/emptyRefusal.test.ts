@@ -140,7 +140,7 @@ describe('what an emptying is refused for, in the interface language', () => {
         'out. Nothing was deleted.',
     });
     expect(said).toMatch(
-      /^Up to 12 of the records .* Leave Account out as well: .* Nothing was deleted\.$/,
+      /^Records that would stay deleted after Undo: up to 12\. .* Leave Account out as well: .* Nothing was deleted\.$/,
     );
   });
 

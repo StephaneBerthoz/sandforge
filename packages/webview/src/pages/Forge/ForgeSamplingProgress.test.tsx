@@ -50,10 +50,10 @@ describe('ForgeSamplingProgress', () => {
     const status = screen.getByTestId('forge-sampling');
     expect(status.getAttribute('role')).toBe('status');
     expect(screen.getByTestId('forge-sampling-step').textContent).toBe(
-      'Drawing the sample, before anything is written: counting the records each object may draw from — Contact, 2 of 4 objects.',
+      'Drawing the sample, before anything is written: counting the records each object may draw from — Contact, objects: 2 of 4.',
     );
     expect(screen.getByTestId('forge-sampling-counts').textContent).toBe(
-      '0 records read, 3 API requests of prod of about 120 priced.',
+      'Records read: 0. API requests of prod: 3, of about 120 priced.',
     );
   });
 
@@ -71,7 +71,7 @@ describe('ForgeSamplingProgress', () => {
       'Drawing the sample, before anything is written: cutting it to what the target has room for.',
     );
     expect(screen.getByTestId('forge-sampling-counts').textContent).toBe(
-      '1,812 records read, 61 API requests of prod.',
+      'Records read: 1,812. API requests of prod: 61.',
     );
   });
 });

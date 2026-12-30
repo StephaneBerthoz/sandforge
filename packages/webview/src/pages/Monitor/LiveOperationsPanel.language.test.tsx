@@ -90,14 +90,14 @@ describe('LiveOperationsPanel, in the language of the panel', () => {
       'Executing forge operation',
       'Completed Account: 38 succeeded, 2 failed',
       'Clonage avec Forge',
-      'Account terminé : 38 écrits, 2 en échec',
+      'Account terminé, écrits : 38, en échec : 2',
     ],
     [
       'forge',
       'Executing forge operation',
       'Completed Account: 38 succeeded, 1 linked to records already in the target, 12 failed',
       'Clonage avec Forge',
-      'Account terminé, 38 écrits, 1 liés à des enregistrements que la cible contient, 12 en échec',
+      'Account terminé, 38 écrits, 1 lié à un enregistrement que la cible contient, 12 en échec',
     ],
     [
       'frozen',
@@ -118,7 +118,7 @@ describe('LiveOperationsPanel, in the language of the panel', () => {
       'Anonymizing with Contacts',
       'Anonymized Lead (401/831)',
       'Masquage avec Contacts',
-      'Masquage de Lead : 401 enregistrements sur 831',
+      'Masquage de Lead, enregistrements : 401 sur 831',
     ],
   ])(
     'says a run of %s and its step in French',

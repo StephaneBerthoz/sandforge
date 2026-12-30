@@ -178,7 +178,7 @@ describe('RecoveryUsers', () => {
         applyId,
       ),
     );
-    expect(screen.getByTestId('recovery-users-progress')).toHaveTextContent('1 of 1 users');
+    expect(screen.getByTestId('recovery-users-progress')).toHaveTextContent('Users: 1 of 1');
 
     fireEvent.click(screen.getByTestId('recovery-users-stop'));
     expect(host.current?.lastPayload('recovery:users:cancel')).toEqual({ orgId: 'org-uat' });

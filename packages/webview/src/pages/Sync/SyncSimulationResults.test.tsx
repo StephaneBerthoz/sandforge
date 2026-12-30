@@ -144,7 +144,7 @@ describe('SyncSimulationResults', () => {
     );
 
     expect(screen.getByTestId('sync-simulation-checkpoint-cost').textContent).toContain(
-      'A real run would take a checkpoint first: about 7,588 records of Account and Contact, 43 API requests',
+      'A real run would take a checkpoint first: records of Account and Contact, about 7,588, 43 API requests',
     );
     expect(screen.getByTestId('sync-simulation-checkpoint-added-Task')).toBeDefined();
     expect(screen.getByTestId('sync-simulation-checkpoint-not-held-FeedItem')).toBeDefined();

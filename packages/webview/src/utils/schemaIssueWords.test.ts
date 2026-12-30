@@ -43,7 +43,7 @@ describe('a request the extension refused as it came', () => {
       ]),
     ).toBe(
       'SandForge a refusé cette demande avant de commencer. ' +
-        'objects[0].where : Trop long : 2\u202f000 caractères au plus. ' +
+        'objects[0].where : Trop long. Caractères au plus : 2\u202f000. ' +
         'mode : On y attend l\'une de ces valeurs : "full", "delta". ' +
         'objects : Absent. On y attend une liste.',
     );

@@ -1372,7 +1372,7 @@ for (const theme of THEMES) {
         'Account: 2 records Salesforce still lists as deleted but will not bring back — emptied from the recycle bin, or kept there for good: rewind again with “Recreate, with new Ids, records already emptied from the Recycle Bin” ticked to make them again, with new Ids',
       );
       await expect(page.getByTestId('checkpoint-result-undeleted-Account')).toHaveText(
-        'Account: 1 of 2 brought back, with their Ids · no longer in the recycle bin, gone for good: 1',
+        'Account, brought back with their Ids: 1 of 2 · no longer in the recycle bin, gone for good: 1',
       );
       await expect(page.getByTestId('checkpoint-result-restored-Account')).toHaveText(
         'Account: 3 of 4 given their checkpoint values back · changed by someone else during the rewind, left as they made them: 1',

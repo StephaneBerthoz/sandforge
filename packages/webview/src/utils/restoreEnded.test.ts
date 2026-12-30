@@ -175,8 +175,8 @@ describe('restoreEndedWords', () => {
       'The restore of uat ended. 1,200 records written back. The backup had only part of the ' +
         'records of these objects, and the others stay as they are: Contact, 550 of the 1,000 it ' +
         'lists (the others are no longer on this machine); Lead, 5,000 of 12,345 (the backup ' +
-        'stopped at its cap); Case, the first 200 (the read failed as the backup was taken); ' +
-        'Task, none (the backup stopped before it); Event, the first 40. The Backups tab of ' +
+        'stopped at its cap); Case, its first records alone: 200 (the read failed as the backup was taken); ' +
+        'Task, none (the backup stopped before it); Event, its first records alone: 40. The Backups tab of ' +
         'DataOps says what is left as it was, or could not be read back, and why.',
     );
 

@@ -575,7 +575,7 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
         );
       });
       expect(screen.getByTestId('frozen-preview-checkpoint-cost')).toHaveTextContent(
-        'The load would take a checkpoint first: about 12 records of Account, 9 API requests, 8s, 1 MB on this machine, kept 7 days.',
+        'The load would take a checkpoint first: records of Account, about 12, 9 API requests, 8s, 1 MB on this machine, kept 7 days.',
       );
     });
   });

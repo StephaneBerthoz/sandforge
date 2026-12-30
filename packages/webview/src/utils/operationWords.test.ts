@@ -58,10 +58,21 @@ describe('operationText', () => {
       'Retour arrière de UAT à Before the demo',
     );
     expect(operationText(i18n.t, 'Anonymized Lead (12401/20831)')).toBe(
-      `Masquage de Lead : ${(12401).toLocaleString('fr')} enregistrements sur ${(20831).toLocaleString('fr')}`,
+      `Masquage de Lead, enregistrements : ${(12401).toLocaleString('fr')} sur ${(20831).toLocaleString('fr')}`,
     );
     await i18n.changeLanguage('ja');
     expect(operationText(i18n.t, 'Clone 3 object(s)')).toBe('3 オブジェクトのクローン');
+  });
+
+  it('writes one of a thing as one, and several as several', async () => {
+    const line = (count: number) =>
+      operationText(i18n.t, `Skipped Case (parent failed): ${count} not sent`);
+    await i18n.changeLanguage('fr');
+    expect(line(1)).toContain('1 non envoyé');
+    expect(line(1)).not.toContain('envoyés');
+    expect(line(3)).toContain('3 non envoyés');
+    await i18n.changeLanguage('es');
+    expect(line(1)).toMatch(/1 no enviado(?!s)/);
   });
 
   it('keeps in English a line its name says less of', () => {
@@ -171,7 +182,8 @@ describe('operationText', () => {
       const forms = [key, `${key}_one`, `${key}_other`].filter((form) => wordsAt(held, form));
       expect(forms, key).not.toEqual([]);
       for (const form of forms)
-        expect(holes(wordsAt(held, form)), form).toBe(holes(wordsAt(en, form)));
+        // A singular English has no need of names what its key names.
+        expect(holes(wordsAt(held, form)), form).toBe(holes(wordsAt(en, form) ?? wordsAt(en, key)));
     }
   });
 });

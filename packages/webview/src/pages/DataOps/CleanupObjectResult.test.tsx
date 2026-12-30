@@ -34,12 +34,12 @@ const contact: CleanupResult = {
   errors: [],
 };
 
-function result(over: Partial<CleanupResult> = {}, busy = false) {
+function result(over: Partial<CleanupResult> = {}, busy = false, staleDays = 365) {
   const handlers = { onKeyChange: vi.fn(), onExport: vi.fn(), onReview: vi.fn() };
   render(
     <CleanupObjectResult
       result={{ ...contact, ...over } as CleanupResult}
-      staleDays={365}
+      staleDays={staleDays}
       orphanThreshold={0.9}
       duplicateGroupLimit={2000}
       singleFieldQueries={20}
@@ -118,6 +118,14 @@ describe('CleanupObjectResult', () => {
     expect(screen.getByTestId('cleanup-stale-delete')).toHaveProperty('disabled', false);
     // Nothing held back, nothing to point at.
     expect(screen.getByTestId('cleanup-stale-delete').getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('says one day as one', () => {
+    result({}, false, 1);
+
+    expect(screen.getByTestId('cleanup-stale-count').textContent).toBe(
+      '30 records not modified in the last 1 day.',
+    );
   });
 
   it('names each recommendation with its count, and the rule behind the orphans', () => {

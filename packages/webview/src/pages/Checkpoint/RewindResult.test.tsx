@@ -148,7 +148,7 @@ describe('RewindResult', () => {
       'Brought back from the recycle bin of DEV-SB',
     );
     expect(screen.getByTestId('checkpoint-result-undeleted-Account').textContent).toBe(
-      'Account: 1 of 1 brought back, with their Ids',
+      'Account, brought back with their Ids: 1 of 1',
     );
     const restored = screen.getByTestId('checkpoint-result-restored');
     expect(within(restored).getByRole('heading').textContent).toBe(
@@ -319,7 +319,7 @@ describe('RewindResult', () => {
       'Account: 3 of 4 given their checkpoint values back · changed by someone else during the rewind, left as they made them: 1',
     );
     expect(screen.getByTestId('checkpoint-result-undeleted-Account').textContent).toBe(
-      'Account: 1 of 2 brought back, with their Ids · no longer in the recycle bin, gone for good: 1',
+      'Account, brought back with their Ids: 1 of 2 · no longer in the recycle bin, gone for good: 1',
     );
     expect(
       within(screen.getByTestId('forge-removal-result')).getByRole('heading').textContent,

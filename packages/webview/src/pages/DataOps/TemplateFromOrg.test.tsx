@@ -168,7 +168,7 @@ describe('DraftNotes', () => {
       />,
     );
     expect(screen.getByTestId('template-draft-notes').textContent).toContain(
-      'A copy of GDPR Standard, 2 rules',
+      'A copy of GDPR Standard, rules: 2',
     );
     expect(screen.queryByTestId('template-draft-unruled')).toBeNull();
   });

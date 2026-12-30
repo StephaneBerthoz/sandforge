@@ -244,6 +244,16 @@ describe('ReplayCheckpoint', () => {
     expect(screen.getByTestId('checkpoint-replay-mask')).not.toBeChecked();
   });
 
+  it('says one record as one, where a checkpoint holds a single one', () => {
+    const entry = refreshedEntry();
+    const [first] = entry.checkpoint!.objects;
+    renderReplay({
+      ...entry,
+      checkpoint: { ...entry.checkpoint!, objects: [{ ...first, records: 1 }] },
+    } as Entry);
+    expect(screen.getByTestId('checkpoint-replay-facts').textContent).toMatch(/ · 1 record$/);
+  });
+
   it('names the target picked once its session has ended, the only one there is included', () => {
     renderReplay();
     for (const orgs of [

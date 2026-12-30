@@ -358,7 +358,7 @@ describe('ForgeDiscovery', () => {
     // Said too, through the throttled announcer: the wait can run for minutes.
     await waitFor(() => {
       expect(screen.getByTestId('forge-discovery-status').textContent).toBe(
-        'Discovering… 134 objects scanned, 12 queued',
+        'Discovering… objects scanned: 134, queued: 12',
       );
     });
     expect(screen.getByTestId('forge-discovery-status').getAttribute('role')).toBe('status');
@@ -651,7 +651,7 @@ describe('ForgeDiscovery', () => {
       });
       await waitFor(() =>
         expect(screen.getByTestId('forge-discovery-progress').textContent).toBe(
-          'Counting the records: 1,200 of 1,500 objects',
+          'Counting the records, objects: 1,200 of 1,500',
         ),
       );
       progress({

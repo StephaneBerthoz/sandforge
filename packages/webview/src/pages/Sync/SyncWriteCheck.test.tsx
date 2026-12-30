@@ -239,11 +239,11 @@ describe('SyncWriteCheckCard', () => {
     );
 
     expect(screen.getByTestId('sync-write-check-unwritable-Case').textContent).toBe(
-      'Case (120 records): the user the run writes as may not create its records in the target ' +
+      'Case (records: 120): the user the run writes as may not create its records in the target ' +
         'org. None of them can be written.',
     );
     expect(screen.getByTestId('sync-write-check-unwritable-Invoice__c').textContent).toBe(
-      'Invoice__c (8 records): the target org has no such object, or the user the run writes as ' +
+      'Invoice__c (records: 8): the target org has no such object, or the user the run writes as ' +
         'cannot see it. None of its records can be written. If the target has not the object, ' +
         'Compare deploys it from the source: tick Data Model, compare, then Deploy from Diff.',
     );

@@ -485,7 +485,7 @@ test.describe('Compare panel — running a comparison', () => {
       'Only in the source (+): a deployment creates it in the target.',
     );
     await expect(page.getByTestId('compare-coverage-compared')).toHaveText(
-      'Content compared for 128 of the 131 components both orgs hold.',
+      'Components both orgs hold whose content was compared: 128 of 131.',
     );
     await expect(page.getByTestId('compare-coverage-unreadable')).toHaveText(
       'Content that cannot be read, such as Apex from a managed package: 1',

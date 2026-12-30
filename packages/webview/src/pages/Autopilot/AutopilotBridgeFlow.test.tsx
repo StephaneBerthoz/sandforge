@@ -1515,7 +1515,7 @@ describe('Autopilot bridge flow, the fit to storage', () => {
       useAutopilotStore.getState().selectNode('Contact');
     });
     expect(screen.getByTestId('node-fit-kept').textContent).toBe(
-      '40 of the 80 records in the source kept',
+      'records in the source kept: 40 of 80',
     );
     expect(screen.getByTestId('node-fit-cut-since').textContent).toContain(': 2');
   });

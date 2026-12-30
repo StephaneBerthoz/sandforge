@@ -70,7 +70,8 @@ describe('refusalText', () => {
       i18n.t,
       'An earlier run of this configuration into this org stopped part way, and Contact is inserted: what it left there would be copied a second time. /runs/run-1.ndjson holds a call of 200 Contact row(s) it stopped during, whose records the target gave no id of, and 3 Contact record(s) it created whose source record no pair of the configuration names: in History on the Sync page, under "Runs the history does not list", delete what it created with "Sweep first" ticked: a call it stopped during is settled once that sweep finds nothing of it left in the call\'s window; when nothing the run created is left in the org to date it, or it holds what the call or someone made, the run\'s card names the command that settles the call at your word: the run\'s removal, which undoes the rest of the run. Nothing was written.',
     );
-    expect(said).toContain('/runs/run-1.ndjson contient un appel de 200 lignes Contact');
+    expect(said).toContain('/runs/run-1.ndjson contient un appel pendant lequel elle');
+    expect(said).toContain('(lignes Contact : 200)');
     expect(said).toContain(
       "« Balayer d'abord ». L'appel est réglé dès que ce balayage n'en trouve plus rien",
     );

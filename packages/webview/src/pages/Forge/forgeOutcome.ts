@@ -190,6 +190,7 @@ export function forgeOutcomeSentence(
       ? t(nothingNew ? 'forgeRun.outcome.nothingNew' : 'forgeRun.outcome.nothing', { org: where })
       : written < toWrite
         ? t('forgeRun.outcome.copiedOf', {
+            count: toWrite,
             written: formatNumber(written),
             total: formatNumber(toWrite),
             org: where,

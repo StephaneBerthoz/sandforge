@@ -22,7 +22,7 @@ describe('SchemaIssueText', () => {
       await loadSchemaIssues();
     });
     expect(screen.getByTestId('line').textContent).toBe(
-      'topics : La liste est trop courte : 3 éléments au moins.',
+      'topics : La liste est trop courte. Éléments au moins : 3.',
     );
   });
 });

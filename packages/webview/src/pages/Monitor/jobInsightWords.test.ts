@@ -40,7 +40,7 @@ describe('jobInsightWords', () => {
     );
     expect(plain(title)).toBe('BatchApex 707000000000001AAA : aucun lot terminé en 3 h 10 min');
     expect(plain(detail)).toBe(
-      '3 lots traités sur 12, un nombre inchangé depuis 3 h 10 min que ce tableau de bord le suit (Processing). Un job est dit bloqué après 45 min sans aucun lot.',
+      'Lots traités : 3 sur 12, un nombre inchangé depuis 3 h 10 min que ce tableau de bord le suit (Processing). Un job est dit bloqué après 45 min sans aucun lot.',
     );
   });
 
@@ -64,10 +64,10 @@ describe('jobInsightWords', () => {
 
   it.each([
     [undefined, 'It counts no batches, so its progress cannot be watched.'],
-    [{ done: 1, total: 2 }, '1 of 2 batches processed, as this refresh first saw it.'],
+    [{ done: 1, total: 2 }, 'Batches processed: 1 of 2, as this refresh first saw it.'],
     [
       { done: 1, total: 2, stillMinutes: 9 },
-      '1 of 2 batches processed, the same for the 9 min watched so far.',
+      'Batches processed: 1 of 2, the same for the 9 min watched so far.',
     ],
   ])('says what is known of the batches of a job not finished: %o', (batches, said) => {
     const { title, detail } = jobInsightWords(

@@ -57,7 +57,7 @@ describe('reportWords', () => {
     });
     expect(plain(reportWords(i18n.t, run).title)).toBe('Sync : Nightly');
     expect(reportWords(i18n.t, run).summary).toBe(
-      'Échoué · 10 traités, 7 écrits, 3 en échec · lancée par une planification',
+      'Échoué · traités : 10, écrits : 7, en échec : 3 · lancée par une planification',
     );
     expect(reportWords(i18n.t, { ...run, metadata: { module: 'sync' } }).title).toBe(
       "Sync d'une configuration sans nom",

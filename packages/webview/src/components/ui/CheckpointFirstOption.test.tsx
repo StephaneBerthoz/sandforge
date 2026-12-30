@@ -113,7 +113,7 @@ describe('CheckpointFirstOption', () => {
     );
     expect(screen.queryByTestId('option-cost-said')).toBeNull();
     expect(screen.getByTestId('option-estimate-cost')).toHaveTextContent(
-      'At the last simulation: about 7,588 records of Account, Contact, Task, ContentDocument and Attachment, 43 API requests, 22s, 2.2 MB on this machine, kept 7 days.',
+      'At the last simulation: records of Account, Contact, Task, ContentDocument and Attachment, about 7,588, 43 API requests, 22s, 2.2 MB on this machine, kept 7 days.',
     );
     expect(screen.getByTestId('option-estimate-added-Task')).toHaveTextContent(
       "Task · The target's flow 'Welcome task' creates Task records",

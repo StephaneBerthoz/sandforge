@@ -51,7 +51,7 @@ describe('EmptyOutcome', () => {
     const { onStop } = renderOutcome({ state: { ...ended, loading: true } });
     expect(screen.getByTestId('empty-outcome-title')).toHaveTextContent('Emptying dev');
     expect(screen.getByTestId('empty-outcome-step')).toHaveTextContent(
-      'Contact: 10 of about 25 settled',
+      'Contact, settled: 10 of about 25',
     );
     fireEvent.click(screen.getByTestId('empty-outcome-stop'));
     expect(onStop).toHaveBeenCalledTimes(1);
@@ -63,7 +63,7 @@ describe('EmptyOutcome', () => {
     try {
       renderOutcome({ state: { ...ended, loading: true } });
       expect(screen.getByTestId('empty-outcome-step').textContent).toBe(
-        'Contact : 10 traités sur environ 25',
+        'Contact, traités : 10 sur environ 25',
       );
     } finally {
       await i18n.changeLanguage('en');

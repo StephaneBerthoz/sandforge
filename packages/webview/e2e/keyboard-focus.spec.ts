@@ -706,7 +706,7 @@ test.describe('Keyboard and screen reader — the Forge flow', () => {
       },
     });
     await expect(page.getByTestId('forge-discovery-status')).toHaveText(
-      'Discovering… 42 objects scanned, 7 queued',
+      'Discovering… objects scanned: 42, queued: 7',
     );
 
     await answerAll(page, 'forge:discover', 'forge:discover:response', { graph: WIDE_GRAPH });

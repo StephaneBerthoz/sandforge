@@ -221,7 +221,7 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
     answer('seed:scenario:execute', 'seed:execute:response', result({ kind: 'kept' }));
 
     expect(screen.getByTestId('scenario-results-tests').textContent).toContain(
-      '10 of the 10 open cases the tests are about were written.',
+      'Open cases the tests are about that were written: 10 of 10.',
     );
     // The articles' card says why they were skipped: nothing more is said of them.
     expect(screen.queryByTestId('scenario-results-knowledge')).toBeNull();

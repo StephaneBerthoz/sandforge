@@ -388,7 +388,7 @@ describe('AutopilotFitSection', () => {
       'Region__c: 1',
     );
     expect(within(report).getByTestId('step4-fit-report-total').textContent).toContain(
-      '8,585 records in all, about 16.7 MB; 19 requests read to fit it.',
+      'Records in all: 8,585, about 16.7 MB; 19 requests read to fit it.',
     );
     expect(screen.getByRole('button', { name: 'Fit again…' })).toBeTruthy();
 
@@ -545,7 +545,7 @@ describe('fitNotAppliedWords', () => {
 
   it('says a plan that fits as it is, and why nothing fits, from the figures', () => {
     expect(fitNotAppliedWords(fitted({ records: 6, estimateMB: 0.01 }), 'QASandbox', t)).toBe(
-      'The plan fits QASandbox as it is: 6 records, about 0.01 MB. Nothing was cut.',
+      'The plan fits QASandbox as it is, records: 6, about 0.01 MB. Nothing was cut.',
     );
     const words = (cannotFit: AutopilotFitReport['cannotFit']): string =>
       fitNotAppliedWords(fitted({ cannotFit }), 'QASandbox', t);
@@ -596,7 +596,7 @@ describe('AutopilotNodeFit', () => {
       <AutopilotNodeFit objectApiName="Contact" report={fitted()} cutSinceFit={2} />,
     );
     expect(screen.getByTestId('node-fit-kept').textContent).toContain(
-      '5,213 of the 20,045 records in the source kept',
+      'records in the source kept: 5,213 of 20,045',
     );
     expect(screen.getByTestId('node-fit').textContent).toContain(
       'With their Account (AccountId): 14,610',

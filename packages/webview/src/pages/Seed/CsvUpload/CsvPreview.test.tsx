@@ -52,7 +52,7 @@ describe('CsvPreview', () => {
   it('should show row count summary text', () => {
     render(<CsvPreview headers={mockHeaders} rows={mockRows} totalRowCount={100} />);
     expect(screen.getByTestId('csv-preview-count')).toBeDefined();
-    expect(screen.getByText('Showing 3 of 100 rows')).toBeDefined();
+    expect(screen.getByText('Rows shown: 3 of 100')).toBeDefined();
   });
 
   it('should show EmptyState when no data', () => {

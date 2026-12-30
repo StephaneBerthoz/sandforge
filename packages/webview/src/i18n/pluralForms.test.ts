@@ -124,6 +124,107 @@ describe('plural forms', () => {
 });
 
 /**
+ * A number before its noun, in a key with no plural forms: right at any count
+ * but one. The names a bound or a total goes by are never one; the others are
+ * listed with why the page never writes them at one. "1 enregistrements" on
+ * the page that replays a checkpoint was one of a hundred written so.
+ */
+const NEVER_ONE =
+  /^(?:max|limit|most|cap|total|threshold|estimate|remaining|bound|ceiling|allowed|examined|requests|held|capacity|depth|digits|sample|back|of|at|left|about|used|listed|size)$/;
+
+/** Names that hold a word, not a number: "{{object}} records". */
+const A_WORD =
+  /(?:object|objects|apiName|apiNames|parent|parents|child|label|name|names|type|kind|clause|text|status|details|quoted|field|fields|way|from|leftOut|outside|created|relation|org|template|orgs)$/i;
+
+/** Keys whose number before a noun is more than one, or the noun is another word's. */
+const MORE_THAN_ONE: Record<string, readonly string[]> = {
+  'refused or cut because the number passed a limit': [
+    'autopilot.fit.cannotCapsRecords',
+    'autopilot.fit.cannotLeastRecords',
+    'autopilot.fit.fitted',
+    'autopilot.fit.fittedCaps',
+    'autopilot.texts.past',
+    'checkpoint.refused.budget.rewind',
+    'checkpoint.refused.budget.take',
+    'checkpoint.refused.budget.undo',
+    'checkpoint.refused.tooMany',
+    'checkpoint.take.tooManyRecords',
+    'checkpoint.take.tooManyRecordsPastMost',
+    'checkpointNotes.leftOut.pastEveryCheckpoint',
+    'checkpointNotes.leftOut.pastTheLimit',
+    'dataops.dsr.truncated',
+    'dataops.refused.sendsSingle',
+    'dataops.refused.sendsWorkflow',
+    'dataops.refused.tooManySlices',
+    'dataops.refused.wayInSlices',
+    'dataops.refused.wayInSlicesOrCap',
+    'dataopsEmpty.refused.apiBudget',
+    'dataopsEmpty.refused.bulkBatches',
+    'forgeRun.gaps.admin.step.lengthenField',
+    'forgeRun.gate.sampleTooLarge',
+    'frozen.replay.refusal.tooMany',
+    'refusals.apiPast',
+    'refusals.apiPastParts',
+    'refusals.apiReadsPast',
+    'refusals.leftOutMany',
+    'refusals.singleEmails',
+    'refusals.tooManyObjects',
+    'refusals.whereTooLong',
+    'refusals.workflowEmails',
+    'runResults.namesInTexts.past',
+    'schemaIssues.keyTooMany',
+    'seed.csv.wizard.tooManyColumns',
+    'seed.fit.fitted',
+    'stepWords.sync.cut',
+    'stepWords.sync.wouldCut',
+  ],
+  'a constant of the extension': [
+    'dataops.slices.result.stopTooHeavy',
+    'dataops.slices.result.stopTooHeavyFirst',
+    'refusals.deploymentUnread',
+    'refusals.locksNotCounted',
+    'refusals.readsNotCounted',
+    'refusals.retrievalUnread',
+    'stepWords.verify.bound',
+  ],
+  'said of several alone, or of the first of a longer list': [
+    'common.recordErrors.listed',
+    'dataopsEmpty.note.backInDraftMore',
+    'monitor.insight.failuresDetail',
+    'monitor.liveOps.part.sharedKey',
+    'monitor.storage.listed',
+    'runRemoval.sweep.refusalReason.severalUsers',
+    'seed.scenario.knowledge.bodySummary',
+    'stepWords.cron.manyByHand',
+  ],
+};
+
+const COUNTED_NOUN =
+  /\{\{(\w+)\}\} (?:(?!of |in |on |the |and |to |from |by |for |is |has |as |at |with |under |or )[\w-]+ )?(?:records|objects|fields|rows|files|steps|calls|values|users|rules|times|days|jobs|items|columns|components|contacts|links|duplicates|slices|batches|emails|people|entries|characters|lookups|requests)\b/g;
+
+describe('a number before its noun', () => {
+  /** The keys of English with a number that may be one before a plural noun. */
+  const found = [...flatten(en)].flatMap(([key, text]) => {
+    if (/_(?:one|other)$/.test(key) || flatten(en).has(`${key}_one`)) return [];
+    const names = [...text.matchAll(COUNTED_NOUN)].map((match) => match[1]);
+    return names.some((name) => !NEVER_ONE.test(name) && !A_WORD.test(name)) ? [key] : [];
+  });
+
+  it('has its singular, wherever it may be one', () => {
+    const known = new Set(Object.values(MORE_THAN_ONE).flat());
+    expect(found.filter((key) => !known.has(key))).toEqual([]);
+  });
+
+  it('lists no key that stopped needing its reason', () => {
+    expect(
+      Object.values(MORE_THAN_ONE)
+        .flat()
+        .filter((key) => !found.includes(key)),
+    ).toEqual([]);
+  });
+});
+
+/**
  * A count and its noun are one phrase, translated together.
  *
  * `{n} {t('seed.records')}` renders "1 records", and in French "1

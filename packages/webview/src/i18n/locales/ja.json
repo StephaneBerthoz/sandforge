@@ -1935,7 +1935,7 @@
       "outcome": {
         "theOrg": "組織",
         "created_other": "{{org}}に{{formatted}}件のレコードを作成しました。",
-        "createdOf": "{{org}}に{{total}}件中{{created}}件のレコードを作成しました。",
+        "createdOf_other": "{{org}}に{{total}}件中{{created}}件のレコードを作成しました。",
         "nothing": "{{org}}には何も作成されていません。",
         "stopped_other": "{{org}}に{{formatted}}件のレコードを作成したところで停止しました。",
         "stoppedNothing": "停止しました：{{org}}には何も作成されていません。",
@@ -2863,7 +2863,7 @@
     "outcome": {
       "theTarget": "ターゲット組織",
       "synced_other": "{{org}}に{{formatted}}件のレコードを同期しました。",
-      "syncedOf": "{{org}}に{{total}}件中{{written}}件のレコードを同期しました。",
+      "syncedOf_other": "{{org}}に{{total}}件中{{written}}件のレコードを同期しました。",
       "nothing": "{{org}}には何も書き込まれていません。",
       "stopped_other": "{{org}}に{{formatted}}件のレコードを同期したところで停止しました。",
       "stoppedEarly": "途中で停止しました。",
@@ -3767,7 +3767,7 @@
       "records_other": "{{formatted}} 件",
       "stale": "しばらく更新なし",
       "staleUnmeasured": "このオブジェクトには最終更新日がありません。",
-      "staleRecords_other": "過去 {{days}} 日間更新のないレコード {{formatted}} 件。",
+      "staleRecords_other": "過去 {{days}}間更新のないレコード {{formatted}} 件。",
       "orphans": "親のないレコード",
       "orphansRule": "参照項目は、レコードの {{share}} 以上が値を入れていれば業務が頼りにしている項目とみなし、空のままのレコードを一覧に出します。組織が必須とする参照項目は空にならず、ユーザー、キュー、レコードタイプへの参照は親を表しません。",
       "noOrphans": "業務が頼りにしている参照項目を空のままにしているレコードはありません。",
@@ -3781,14 +3781,15 @@
       "delete": "削除…",
       "exportWhat": "エクスポート：{{what}}",
       "deleteWhat": "削除…：{{what}}",
-      "reviewStale": "{{days}} 日間更新のない {{object}} レコードを削除",
+      "reviewStale": "{{days}}間更新のない {{object}} レコードを削除",
       "reviewOrphans": "{{field}} が空の {{object}} レコードを削除",
       "reviewDuplicates": "{{field}} で重複する {{object}} レコードの余分なコピーを削除",
       "reviewing": "レコードと、一緒に削除されるものを数えています…",
       "deleteTruncated": "推奨されるレコードは 1 回の削除で扱える数を超えています。これは最初の {{limit}} 件です。残りは後で再スキャンしてください。",
       "deleteRecords_other": "{{formatted}} 件を削除",
       "confirmTitle_other": "{{formatted}} 件を削除しますか？",
-      "confirmDescription": "レコードは、組織が一緒に削除するものとともに組織のごみ箱に移り、ごみ箱が空になるまで残ります。必要になる可能性があれば、先にエクスポートしてください。"
+      "confirmDescription": "レコードは、組織が一緒に削除するものとともに組織のごみ箱に移り、ごみ箱が空になるまで残ります。必要になる可能性があれば、先にエクスポートしてください。",
+      "days_other": "{{formatted}} 日"
     },
     "preview": {
       "description": "各オブジェクトの最初のレコードを、このウィンドウで適用した場合と同じようにマスクして表示します。何も書き込まれていません。実行時には、前のレコードが先に同じ名前を引いた場合、作成された名前が異なることがあります。",
@@ -7981,7 +7982,7 @@
     "outcome": {
       "theTarget": "ターゲット組織",
       "copied_other": "{{org}}に{{formatted}}件のレコードをコピーしました。",
-      "copiedOf": "{{org}}に{{total}}件中{{written}}件のレコードをコピーしました。",
+      "copiedOf_other": "{{org}}に{{total}}件中{{written}}件のレコードをコピーしました。",
       "nothing": "{{org}}には何も書き込まれていません。",
       "stopped_other": "{{org}}に{{formatted}}件のレコードをコピーしたところで停止しました。",
       "stoppedNothing": "停止しました：{{org}}には何も書き込まれていません。",
@@ -12307,7 +12308,7 @@
     "replay": {
       "open": "組織にリプレイ…",
       "title": "「{{name}}」を組織にリプレイ",
-      "facts": "{{org}} のもの、{{age}}に取得 · {{records}} 件のレコード",
+      "facts_other": "{{org}} のもの、{{age}}に取得 · {{records}} 件のレコード",
       "intro": "リプレイは、このチェックポイントのレコードのコピーを {{target}} に、親から子の順に新しい ID で作成します。{{target}} にあるものは変更も削除もされません。チェックポイントはファイルの内容を保持しないため、ファイルは移りません。リプレイのレコードは後から削除できます。",
       "introNoTarget": "リプレイは、このチェックポイントのレコードのコピーを選んだ組織に、親から子の順に新しい ID で作成します。その組織にあるものは変更も削除もされません。チェックポイントはファイルの内容を保持しないため、ファイルは移りません。リプレイのレコードは後から削除できます。",
       "target": {
@@ -12344,10 +12345,10 @@
         "noRealData": "このチェックポイントは実データを含まない: マスクせずにリプレイする(監査ログに残ります)"
       },
       "keepContactPoints": "メールアドレスと電話番号をそのまま残す(オフなら届かない値にします)",
-      "replace": "{{target}} への前回のリプレイを置き換える: 先にそこで作成した {{records}} 件のレコードを削除し、リンクしたものは残す",
+      "replace_other": "{{target}} への前回のリプレイを置き換える: 先にそこで作成した {{records}} 件のレコードを削除し、リンクしたものは残す",
       "replaceConfirm": {
         "title": "{{target}} への前回のリプレイを置き換える",
-        "description": "このチェックポイントの前回のリプレイが {{target}} に作成した {{records}} 件のレコードを子から親の順に削除し、その後もう一度リプレイします。リプレイがリンクした、{{target}} に元からあるものは残します。"
+        "description_other": "このチェックポイントの前回のリプレイが {{target}} に作成した {{records}} 件のレコードを子から親の順に削除し、その後もう一度リプレイします。リプレイがリンクした、{{target}} に元からあるものは残します。"
       },
       "acceptEmails": "{{target}} がメールを配信する場合でもリプレイする",
       "acceptAutomation": "レコードの投入時に {{target}} が自動化を実行してもリプレイする",
@@ -12392,9 +12393,9 @@
           "excluded": "{{object}} ({{records}}): 指定どおり除外しました。"
         },
         "lookupEmptied": {
-          "objectNotReplayed": "{{field}} を {{records}} 件のレコードで空にします: そのオブジェクトは除外されています。リンクを残すにはチェックしてください。",
-          "objectNotHeld": "{{field}} を {{records}} 件のレコードで空にします: 参照先のレコードはこのチェックポイントにも {{target}} にもありません。",
-          "userNotInTarget": "{{field}} を {{records}} 件のレコードで空にします: そのユーザーは {{target}} にいません。"
+          "objectNotReplayed_other": "{{field}} を {{records}} 件のレコードで空にします: そのオブジェクトは除外されています。リンクを残すにはチェックしてください。",
+          "objectNotHeld_other": "{{field}} を {{records}} 件のレコードで空にします: 参照先のレコードはこのチェックポイントにも {{target}} にもありません。",
+          "userNotInTarget_other": "{{field}} を {{records}} 件のレコードで空にします: そのユーザーは {{target}} にいません。"
         },
         "refused": {
           "requiredLookupMissing": "{{object}} ({{records}}): 書き込み前に拒否します。必須の参照項目が、リプレイせず {{target}} にもないレコードを指しています。",
@@ -12431,7 +12432,7 @@
         "peopleNamedByTarget": "レコードの参照先のうち、{{target}} だけに名前がある人: {{people}}。テキストからは、その組織での名前を探します。すでにマスキングした Sandbox のように架空の名前であるか、その後変わっている場合があり、テキストに本当の名前が残る可能性があります。その人のレコードを含むチェックポイントをリプレイするか、リプレイ後にこれらのテキストを読み直してください。",
         "contactPointsNeutralized": "メールアドレスと電話番号は届かない値にします。",
         "contactPointsKept": "メールアドレスと電話番号はそのまま移ります。",
-        "archived": "アーカイブ済みの ToDo と行動 {{records}} 件をリプレイします。{{target}} では有効なものとして保持されます。",
+        "archived_other": "アーカイブ済みの ToDo と行動 {{records}} 件をリプレイします。{{target}} では有効なものとして保持されます。",
         "degraded": "SandForge 1.81 より前に取得したため、このチェックポイントは{{parts}}を保持していません。そのレコードには {{target}} のデフォルトが入ります。",
         "part": {
           "recordTypes": "レコードタイプ",
@@ -12459,7 +12460,7 @@
       },
       "replays": {
         "title": "このチェックポイントのリプレイ",
-        "inPlace": "{{target}}、{{date}} にリプレイ: {{records}} 件のレコードが残っています。",
+        "inPlace_other": "{{target}}、{{date}} にリプレイ: {{records}} 件のレコードが残っています。",
         "removed": "{{target}}、{{date}} にリプレイ: レコードは削除済み。",
         "nothing": "{{target}}、{{date}} にリプレイ: レコードは残っていません。",
         "notConnected": "この組織は接続されていません。このリプレイのレコードを削除するには、接続してください。",
@@ -12473,7 +12474,7 @@
       "openRefreshed": "リフレッシュ後の {{org}} にリプレイ…",
       "stagingConfirm": {
         "title": "「{{name}}」をステージングとしてマークされた {{target}} にリプレイしますか？",
-        "description": "{{target}} はステージングとしてマークされており、実データを保持している可能性があります。リプレイはシミュレーションで数えたとおり {{records}} 件のレコードを新しい ID で作成します。{{target}} にあるものは変更も削除もされず、リプレイのレコードは後から削除できます。"
+        "description_other": "{{target}} はステージングとしてマークされており、実データを保持している可能性があります。リプレイはシミュレーションで数えたとおり {{records}} 件のレコードを新しい ID で作成します。{{target}} にあるものは変更も削除もされず、リプレイのレコードは後から削除できます。"
       },
       "stagingUnconfirmed": "{{target}} はステージングとしてマークされており、実データを保持している可能性があります。リプレイは組織名を入力して確認した場合だけ入ります。何も読み書きしていません。",
       "since": {

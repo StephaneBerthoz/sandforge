@@ -1542,7 +1542,7 @@ describe('ForgeResults', () => {
       } as typeof mockResult;
       render(<ForgeResults />);
       expect(screen.getByTestId('forge-results-simulation-checkpoint-cost').textContent).toBe(
-        'A real run would take a checkpoint first: about 38 records of Account, 68 API requests, 44s, 2.2 MB on this machine, kept 7 days.',
+        'A real run would take a checkpoint first: records of Account, about 38, 68 API requests, 44s, 2.2 MB on this machine, kept 7 days.',
       );
       expect(
         screen.getByTestId('forge-results-simulation-checkpoint-refusal').textContent,

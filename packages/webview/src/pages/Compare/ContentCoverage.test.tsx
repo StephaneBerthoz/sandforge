@@ -30,7 +30,7 @@ describe('ContentCoverage', () => {
     );
 
     expect(screen.getByTestId('compare-coverage-compared').textContent).toBe(
-      'Content compared for 522 of the 25,430 components both orgs hold.',
+      'Components both orgs hold whose content was compared: 522 of 25,430.',
     );
   });
 
@@ -139,7 +139,7 @@ describe('ContentCoverage', () => {
     render(<ContentCoverage orgNames={ORGS} coverage={coverage({}, 40)} />);
 
     expect(screen.getByTestId('compare-coverage-compared').textContent).toBe(
-      'Content compared for 40 of the 40 components both orgs hold.',
+      'Components both orgs hold whose content was compared: 40 of 40.',
     );
     expect(screen.queryByTestId('compare-coverage-left-out')).toBeNull();
   });

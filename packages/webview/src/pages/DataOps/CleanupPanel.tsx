@@ -275,13 +275,15 @@ export const CleanupPanel: React.FC<CleanupPanelProps> = ({ orgId, orgName, onAc
     if (deleted?.outcome) recount.current(deleted.objectApiName);
   }, [deleted, recount]);
 
+  const daysOf = (days: number): string =>
+    t('dataops.cleanupScan.days', { count: days, formatted: number(days) });
   const recommendationText = (current: Review): string => {
     const { recommendation } = current;
     switch (recommendation.kind) {
       case 'stale':
         return t('dataops.cleanupScan.reviewStale', {
           object: current.label,
-          days: number(recommendation.days),
+          days: daysOf(recommendation.days),
         });
       case 'orphans':
         return t('dataops.cleanupScan.reviewOrphans', {

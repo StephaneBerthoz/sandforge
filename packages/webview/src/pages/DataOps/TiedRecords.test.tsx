@@ -122,7 +122,9 @@ describe('TiedRecordsFound', () => {
     );
 
     const task = screen.getByTestId('masking-verify-tied-Task').textContent;
-    expect(task).toContain('Task: 8 read, 2 still holding a name');
+    expect(task).toContain(
+      'Task: 8 read. Still holding a name, an address or a number the masking took away: 2.',
+    );
     expect(task).toContain("Task.Description holds a person's name on 2 records");
     expect(task).toContain('Task.Subject holds words that may be the name of someone anonymized');
     fireEvent.click(screen.getAllByTestId('masking-verify-open')[0]!);

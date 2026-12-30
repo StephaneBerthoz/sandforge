@@ -1836,7 +1836,7 @@ describe('QuickSeedFlow', () => {
 
       const card = screen.getByRole('region', { name: 'What fits in dev1' });
       expect(within(card).getByTestId('quick-seed-fit-total').textContent).toBe(
-        '60 of 150 records, about 0.12 MB.',
+        'Records: 60 of 150, about 0.12 MB.',
       );
       fireEvent.click(within(card).getByRole('button', { name: 'Seed these counts' }));
       expect(seedFitted).toHaveBeenCalledTimes(1);

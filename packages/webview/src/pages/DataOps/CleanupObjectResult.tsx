@@ -109,7 +109,10 @@ export const CleanupObjectResult: React.FC<CleanupObjectResultProps> = ({
     ? t('dataops.cleanupScan.staleRecords', {
         count: result.stale.records,
         formatted: number(result.stale.records),
-        days: number(staleDays),
+        days: t('dataops.cleanupScan.days', {
+          count: staleDays,
+          formatted: number(staleDays),
+        }),
       })
     : '';
 

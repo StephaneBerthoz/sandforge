@@ -379,10 +379,10 @@ describe('EmptyPreview', () => {
       },
     });
     expect(screen.getByTestId('empty-preview-blocked-Account')).toHaveTextContent(
-      '2 kept by what blocks them: they stay',
+      'kept by what blocks them, and staying: 2',
     );
     expect(screen.getByTestId('empty-preview-along-Opportunity')).toHaveTextContent(
-      '1 more of them block the delete and stay.',
+      'More of them that block the delete and stay: 1.',
     );
     expect(screen.getByTestId('empty-preview-along-may-refuse-Opportunity')).toHaveTextContent(
       'The org may refuse to delete the records they hang from rather than delete these with them: ' +

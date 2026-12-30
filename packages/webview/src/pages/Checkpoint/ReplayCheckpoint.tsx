@@ -223,6 +223,9 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
     if (listOutdated) setSimulated(null);
   }, [listOutdated]);
   const current = simulated !== null && simulated.key === askKey ? simulated : null;
+  /** What the simulation counted: the records the replay creates, and those of the last one it deletes first. */
+  const planned = current ? plannedRecords(current.plan) : 0;
+  const toPurge = current?.plan.perObject.reduce((sum, object) => sum + object.toPurge, 0) ?? 0;
   // What DataOps masked or erased since the checkpoint, as that simulation said it.
   const changedSince = current?.replay?.changedSince ?? {};
   const waitsForSince = sinceWaits(changedSince, acceptsSince);
@@ -382,6 +385,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
         {t('checkpoint.replay.facts', {
           org: orgDisplayName(checkpoint.org),
           age: takenAge ?? t('common.dateUnknown'),
+          count: recordsHeld(checkpoint),
           records: formatNumber(recordsHeld(checkpoint)),
         })}
       </p>
@@ -567,6 +571,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
             <span>
               {t('checkpoint.replay.replace', {
                 target: targetName,
+                count: inPlace?.inPlace ?? 0,
                 records: formatNumber(inPlace?.inPlace ?? 0),
               })}
             </span>
@@ -922,6 +927,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
                       ? t('checkpoint.replay.replays.inPlace', {
                           target: name,
                           date,
+                          count: listed.inPlace,
                           records: formatNumber(listed.inPlace),
                         })
                       : listed.removed
@@ -964,7 +970,8 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
         })}
         description={t('checkpoint.replay.stagingConfirm.description', {
           target: targetName,
-          records: formatNumber(current ? plannedRecords(current.plan) : 0),
+          count: planned,
+          records: formatNumber(planned),
         })}
         confirmText={targetName}
       >
@@ -972,9 +979,8 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
           <p data-testid="checkpoint-replay-staging-replace">
             {t('checkpoint.replay.replaceConfirm.description', {
               target: targetName,
-              records: formatNumber(
-                current?.plan.perObject.reduce((sum, object) => sum + object.toPurge, 0) ?? 0,
-              ),
+              count: toPurge,
+              records: formatNumber(toPurge),
             })}
           </p>
         )}
@@ -991,9 +997,8 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
         title={t('checkpoint.replay.replaceConfirm.title', { target: targetName })}
         description={t('checkpoint.replay.replaceConfirm.description', {
           target: targetName,
-          records: formatNumber(
-            current?.plan.perObject.reduce((sum, object) => sum + object.toPurge, 0) ?? 0,
-          ),
+          count: toPurge,
+          records: formatNumber(toPurge),
         })}
         confirmText={targetName}
       />

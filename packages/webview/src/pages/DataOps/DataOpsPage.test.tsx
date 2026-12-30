@@ -2300,7 +2300,7 @@ describe('DataOpsPage', () => {
 
       expect(screen.getByTestId('backup-status-op-failed').textContent).toBe('Partial');
       expect(screen.getByTestId('backup-partial-op-failed').textContent).toContain(
-        'Contact: 1,000 of 1,234 rows read — the read failed there.',
+        'Contact: rows read, 1,000 of 1,234 — the read failed there.',
       );
       fireEvent.click(screen.getByTestId('restore-btn-op-failed'));
       fireEvent.click(screen.getByTestId('danger-confirm-btn'));
@@ -2547,7 +2547,7 @@ describe('DataOpsPage', () => {
       expect(useNotificationStore.getState().notifications).toEqual([
         expect.objectContaining({
           level: 'success',
-          message: 'Masking in slices finished: 2 of 2 slices gone through, each with its backup.',
+          message: 'Masking in slices finished, each with its backup. Slices gone through: 2 of 2.',
         }),
       ]);
 
@@ -2632,8 +2632,7 @@ describe('DataOpsPage', () => {
           level: 'warning',
           message:
             'Masking in slices went through every record it counted. One check is left, of the ' +
-            'records created while it ran: Resume, on the Masking tab, makes it, in about 23 ' +
-            'requests.',
+            'records created while it ran: Resume, on the Masking tab, makes it (requests: about 23).',
         }),
       ]);
 

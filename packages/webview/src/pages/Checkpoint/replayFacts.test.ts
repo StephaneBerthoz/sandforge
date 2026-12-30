@@ -321,7 +321,7 @@ describe('what a replay says beside its plan', () => {
       'Account (70): refused before anything is written, person accounts are not turned on in QA. Turn them on, or leave Account out.',
     );
     expect(said['fields-Account'].text).toBe('Account: fields QA lacks, left out: Tier__c.');
-    expect(said['custom-settings'].text).toContain('1 rows set up; 2 already in QA');
+    expect(said['custom-settings'].text).toContain('rows set up: 1; already in QA, kept: 2');
     expect(said['currency-GBP']).toMatchObject({
       text:
         'GBP (5): QA has not activated it, and these records are refused before anything is ' +
@@ -564,6 +564,34 @@ describe('what else a replay refused for its fields would be refused for', () =>
       ),
     ).toEqual([]);
     expect(refusedBesideWords(null, t, aliasOf)).toEqual([]);
+  });
+});
+
+describe('one record a replay counts', () => {
+  const line = (over: Partial<CheckpointReplaySummary>, id: string): string | undefined =>
+    replayLines(infoOf(plainSummary(over)), 'QA', t).find((said) => said.id === id)?.text;
+
+  it('is written as one, and several as several', async () => {
+    const emptied = (records: number) =>
+      line(
+        { lookupsEmptied: [{ field: 'Case.OwnerId', records, reason: 'userNotInTarget' }] },
+        'emptied-Case.OwnerId',
+      );
+    expect(emptied(1)).toBe('Case.OwnerId emptied on 1 record: its user is not in QA.');
+    expect(emptied(2)).toBe('Case.OwnerId emptied on 2 records: its user is not in QA.');
+    expect(line({ archivedActivities: 1 }, 'archived')).toBe(
+      '1 archived task or event is replayed, which QA holds live.',
+    );
+
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await i18n.changeLanguage('fr');
+    try {
+      expect(emptied(1)).toBe(
+        "Case.OwnerId vidé sur 1 enregistrement : son utilisateur n'est pas dans QA.",
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 });
 

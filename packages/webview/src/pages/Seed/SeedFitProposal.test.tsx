@@ -171,7 +171,7 @@ describe('SeedFitProposalCard', () => {
       'OpportunityLineItem4,000904',
     ]);
     expect(within(card).getByTestId('seed-fit-total').textContent).toContain(
-      '1,717 of 7,600 records, about 3.58 MB with what the flows create under them.',
+      'Records: 1,717 of 7,600, about 3.58 MB with what the flows create under them.',
     );
     // Minutes, not about a minute: run for real, a Developer Edition still
     // said 5 MB of 5 left a hundred seconds after a load.
@@ -229,7 +229,7 @@ describe('SeedFitProposalCard', () => {
       'No room is kept for what the automation of my-dev-org creates: it could not be read (INVALID_SESSION_ID).',
     );
     expect(screen.getByTestId('seed-fit-total').textContent).toContain(
-      '1,717 of 7,600 records, about 3.58 MB.',
+      'Records: 1,717 of 7,600, about 3.58 MB.',
     );
     expect(screen.queryByTestId('seed-fit-not-counted')).toBeNull();
 
@@ -360,7 +360,7 @@ describe('SeedFitProposalCard', () => {
     );
     expect(screen.getByRole('region', { name: 'Ce qui tient dans my-dev-org' })).toBeTruthy();
     expect(screen.getByTestId('seed-fit-total').textContent).toMatch(
-      /^1\s717 enregistrements sur 7\s600, environ 3,58 Mo avec ce que les Flows créent dessous\.$/,
+      /^Enregistrements : 1\s717 sur 7\s600, environ 3,58 Mo avec ce que les Flows créent dessous\.$/,
     );
     expect(screen.getByRole('button', { name: 'Lancer le seed avec ces nombres' })).toBeTruthy();
   });

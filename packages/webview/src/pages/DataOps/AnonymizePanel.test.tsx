@@ -1682,7 +1682,7 @@ describe('AnonymizePanel', () => {
         />,
       );
       expect(screen.getByTestId('anonymize-progress-step').textContent).toBe(
-        'Masking Contact, slice 2 of about 4: 412 of 1,000 records',
+        'Masking Contact, slice 2 of about 4, records: 412 of 1,000',
       );
 
       rerender(
@@ -1695,7 +1695,7 @@ describe('AnonymizePanel', () => {
         />,
       );
       expect(screen.getByTestId('anonymize-progress-step').textContent).toBe(
-        'Masking Lead: 401 of 831 records',
+        'Masking Lead, records: 401 of 831',
       );
     });
 
@@ -1860,7 +1860,7 @@ describe('AnonymizePanel', () => {
         'Every record the run counted is in a slice it went through. One check is left, of the ' +
           'records created while it ran, which no slice holds: the run stopped after 95,000 ' +
           "requests, before it went past what it was given, or past the share of the org's day " +
-          'it leaves to integrations. Resume makes it, in about 23 requests.',
+          'it leaves to integrations. Resume makes it (requests: about 23).',
       );
       // Said once, and not as a slice to come.
       for (const other of ['budget', 'late-not-counted', 'left']) {

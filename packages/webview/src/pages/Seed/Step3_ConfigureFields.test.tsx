@@ -591,7 +591,7 @@ describe('categorizeObject', () => {
       expect(screen.getByTestId('field-Account-Name')).toBeDefined();
       expect(screen.queryByTestId('field-Account-Field1__c')).toBeNull();
       expect(screen.getByTestId('field-filter-count-Account').textContent).toBe(
-        '1 of 40 fields shown',
+        'Fields shown: 1 of 40',
       );
 
       fireEvent.change(filter, { target: { value: 'field12__C' } });
@@ -644,7 +644,7 @@ describe('categorizeObject', () => {
         'field-Account-Field7__c',
       ]);
       expect(screen.getByTestId('field-filter-count-Account').textContent).toBe(
-        '3 of 40 fields shown',
+        'Fields shown: 3 of 40',
       );
 
       // Required as well: of the three, the ones the org requires.

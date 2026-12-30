@@ -972,7 +972,7 @@ describe('ComparePage', () => {
 
     expect(screen.getByTestId('compare-summary-not-compared').textContent).toBe('?25 not compared');
     expect(screen.getByTestId('compare-coverage-compared').textContent).toBe(
-      'Content compared for 5 of the 30 components both orgs hold.',
+      'Components both orgs hold whose content was compared: 5 of 30.',
     );
     expect(screen.getByTestId('compare-coverage-over-budget')).toBeDefined();
     expect(screen.getByTestId('compare-coverage-unreadable')).toBeDefined();
@@ -984,7 +984,7 @@ describe('ComparePage', () => {
 
     expect(screen.queryByTestId('compare-summary-not-compared')).toBeNull();
     expect(screen.getByTestId('compare-coverage-compared').textContent).toBe(
-      'Content compared for 92 of the 92 components both orgs hold.',
+      'Components both orgs hold whose content was compared: 92 of 92.',
     );
   });
 

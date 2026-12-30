@@ -304,8 +304,8 @@ describe('BackupPanel', () => {
     const note = screen.getByTestId('backup-partial-op-1');
     expect(note.querySelector('p')?.textContent).toBe(en.dataops.backupPartialLead);
     expect([...note.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
-      'Contact: 700 of 1,234 rows read — stopped at the cap (sandforge.backup.maxRecordsPerObject).',
-      'Lead: 300 rows read — the read failed there.',
+      'Contact: rows read, 700 of 1,234 — stopped at the cap (sandforge.backup.maxRecordsPerObject).',
+      'Lead: rows read, 300 — the read failed there.',
       'Account: not read — the backup failed before it reached this object, and holds none of its rows.',
     ]);
     expect(screen.getByTestId('backup-status-op-1').textContent).toBe('Partial');
@@ -339,7 +339,7 @@ describe('BackupPanel', () => {
         (li) => li.textContent,
       ),
     ).toEqual([
-      'Task: 1,000,000 of 3,400,000 rows read — no backup holds more than 1,000,000 rows of one ' +
+      'Task: rows read, 1,000,000 of 3,400,000 — no backup holds more than 1,000,000 rows of one ' +
         'object. Tick “Back up in slices” and back up again: each slice is a backup of its own.',
     ]);
   });

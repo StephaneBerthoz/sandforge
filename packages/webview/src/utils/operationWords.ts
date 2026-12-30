@@ -9,6 +9,8 @@ function said(t: TFunction, { key, params }: RunOperationPart): string {
     // `count` chooses the plural: it stays the number it is.
     held[name] = typeof value === 'number' && name !== 'count' ? formatNumber(value) : value;
   }
+  // A part counts one thing, under `number`: "1 écrit" beside "3 écrits".
+  if (held.count === undefined && typeof params.number === 'number') held.count = params.number;
   return t(key, held);
 }
 

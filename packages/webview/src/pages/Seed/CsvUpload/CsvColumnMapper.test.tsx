@@ -234,7 +234,7 @@ describe('CsvColumnMapper', () => {
       />,
     );
     // 2 of 3 are mapped (name and phone)
-    expect(screen.getByText('2 of 3 columns mapped')).toBeDefined();
+    expect(screen.getByText('Columns mapped: 2 of 3')).toBeDefined();
   });
 
   it('should show green check for mapped fields and warning for unmapped', () => {

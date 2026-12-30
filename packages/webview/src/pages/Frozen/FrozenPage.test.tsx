@@ -2106,8 +2106,8 @@ describe('FrozenPage', () => {
 
     // Counted where the resolved ones are, lookup by lookup as they are.
     expect(screen.getByTestId('frozen-report-postload').textContent).toBe(
-      'Pass 2: 5 cycle links resolved, 5 unresolved — Person contacts: 1 linked, 1 sent as ' +
-        'contacts of their own, 1 not linked',
+      'Pass 2, cycle links resolved: 5, unresolved: 5 — Person contacts, linked: 1, sent as ' +
+        'contacts of their own: 1, not linked: 1',
     );
     const unresolved = screen.getByTestId('frozen-report-unresolved');
     expect(unresolved.textContent).toContain('Links the load left unresolved');
@@ -2160,8 +2160,8 @@ describe('FrozenPage', () => {
     await loadTabShown();
 
     expect(screen.getByTestId('frozen-report-postload').textContent).toBe(
-      'Pass 2: 2 cycle links resolved, 0 unresolved — Person contacts: 1 linked, 0 sent as ' +
-        'contacts of their own, 0 not linked',
+      'Pass 2, cycle links resolved: 2, unresolved: 0 — Person contacts, linked: 1, sent as ' +
+        'contacts of their own: 0, not linked: 0',
     );
     expect(screen.queryByTestId('frozen-report-unresolved')).toBeNull();
   });

@@ -54,6 +54,7 @@ export function seedOutcomeSentence(
       ? t('seed.results.outcome.nothing', { org: where })
       : created < planned
         ? t('seed.results.outcome.createdOf', {
+            count: planned,
             created: formatNumber(created),
             total: formatNumber(planned),
             org: where,

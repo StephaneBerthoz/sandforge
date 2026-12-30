@@ -426,7 +426,7 @@ describe('ReviewControlsTab', () => {
         }),
       );
       expect(screen.getByTestId('controls-checkpoint-first-estimate-cost').textContent).toBe(
-        'At the last simulation: about 38 records of Account, 68 API requests, 44s, 2.2 MB on this machine, kept 7 days.',
+        'At the last simulation: records of Account, about 38, 68 API requests, 44s, 2.2 MB on this machine, kept 7 days.',
       );
     });
   });

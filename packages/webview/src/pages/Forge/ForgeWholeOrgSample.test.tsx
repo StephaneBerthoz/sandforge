@@ -123,7 +123,7 @@ describe('ForgeWholeOrgSample', () => {
     // Weighed against the room the target has, not the MB the sample may
     // take: a smaller sample of the same target sets aside the same roots.
     expect(line('heavy-roots')).toBe(
-      'Records set aside, each of which would have brought in more than a tenth of the room dev has: Account 001000000000001AAA (about 4,100 records through Contact.AccountId).',
+      'Records set aside, each of which would have brought in more than a tenth of the room dev has: Account 001000000000001AAA (records through Contact.AccountId: about 4,100).',
     );
   });
 
@@ -156,7 +156,7 @@ describe('ForgeWholeOrgSample', () => {
     });
 
     expect(line('partial-masters')).toBe(
-      'Masters that keep part of their details: Opportunity, copied whole: 3 of the 4 OpportunityLineItem records (OpportunityLineItem.OpportunityId); 12 Invoice__c records brought in as parents, with only the Line__c records drawn on their own (Line__c.Invoice__c). If such a master totals them, as an opportunity’s amount or a roll-up summary does, that total counts only the details written.',
+      'Masters that keep part of their details: Opportunity, copied whole: OpportunityLineItem records (OpportunityLineItem.OpportunityId), 3 of 4; Invoice__c records brought in as parents, with only the Line__c records drawn on their own (Line__c.Invoice__c): 12. If such a master totals them, as an opportunity’s amount or a roll-up summary does, that total counts only the details written.',
     );
   });
 
