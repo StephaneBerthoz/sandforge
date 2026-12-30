@@ -106,13 +106,101 @@ const ENTITIES: Readonly<Record<string, string>> = {
   thorn: '\u00fe',
   imath: '\u0131',
   inodot: '\u0131',
+  micro: '\u00b5',
+  ordf: '\u00aa',
+  ordm: '\u00ba',
+  // A page shows each of these as a space.
+  tab: ' ',
+  newline: ' ',
+  emsp13: '\u2004',
+  emsp14: '\u2005',
+  thickspace: '\u2005',
+  thinspace: '\u2009',
+  hairspace: '\u200a',
+  verythinspace: '\u200a',
+  nonbreakingspace: '\u00a0',
+  mediumspace: '\u205f',
+  lrm: '\u200e',
+  rlm: '\u200f',
+  // The signs that stand between two words, or beside one.
+  excl: '!',
+  quest: '?',
+  iexcl: '\u00a1',
+  iquest: '\u00bf',
+  ast: '*',
+  midast: '*',
+  equals: '=',
+  percnt: '%',
+  permil: '\u2030',
+  verbar: '|',
+  vert: '|',
+  vbar: '|',
+  brvbar: '\u00a6',
+  lcub: '{',
+  lbrace: '{',
+  rcub: '}',
+  rbrace: '}',
+  hat: '^',
+  grave: '`',
+  acute: '\u00b4',
+  uml: '\u00a8',
+  cedil: '\u00b8',
+  macr: '\u00af',
+  circ: '\u02c6',
+  tilde: '\u02dc',
+  prime: '\u2032',
+  sbquo: '\u201a',
+  bdquo: '\u201e',
+  lsaquo: '\u2039',
+  rsaquo: '\u203a',
+  rsquor: '\u2019',
+  horbar: '\u2015',
+  minus: '\u2212',
+  oline: '\u203e',
+  frasl: '\u2044',
+  bull: '\u2022',
+  bullet: '\u2022',
+  centerdot: '\u00b7',
+  periodcentered: '\u00b7',
+  sdot: '\u22c5',
+  hellip: '\u2026',
+  mldr: '\u2026',
+  dagger: '\u2020',
+  sect: '\u00a7',
+  para: '\u00b6',
+  copy: '\u00a9',
+  reg: '\u00ae',
+  trade: '\u2122',
+  deg: '\u00b0',
+  plusmn: '\u00b1',
+  times: '\u00d7',
+  divide: '\u00f7',
+  not: '\u00ac',
+  frac12: '\u00bd',
+  frac14: '\u00bc',
+  frac34: '\u00be',
+  sup1: '\u00b9',
+  sup2: '\u00b2',
+  sup3: '\u00b3',
+  larr: '\u2190',
+  uarr: '\u2191',
+  rarr: '\u2192',
+  darr: '\u2193',
+  harr: '\u2194',
+  loz: '\u25ca',
+  check: '\u2713',
+  star: '\u2606',
+  starf: '\u2605',
+  phone: '\u260e',
 };
 
-const ENTITY = /&(?:#(\d{1,7});?|#x([\da-f]{1,6});?|([a-z]{2,16});)/gi;
-const AN_ENTITY = /&(?:#\d|#x[\da-f]|[a-z]{2,16};)/i;
+const ENTITY = /&(?:#(\d{1,7});?|#x([\da-f]{1,6});?|([a-z]{2,16}\d{0,2});)/gi;
+const AN_ENTITY = /&(?:#\d|#x[\da-f]|[a-z]{2,16}\d{0,2};)/i;
 
 /** The character an entity gives the code of. */
 function ofCode(code: number): string | undefined {
+  // A tab and the end of a line, which a page shows as a space.
+  if (code === 0x09 || code === 0x0a || code === 0x0d) return ' ';
   if (code < 0x20 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return undefined;
   if (code === 0x27) return ENTITIES.apos;
   return code < 0x100 ? windows1252(code) : String.fromCodePoint(code);
@@ -123,7 +211,7 @@ function ofName(name: string): string | undefined {
   const lower = name.toLowerCase();
   if (Object.hasOwn(ENTITIES, lower)) {
     const char = ENTITIES[lower];
-    return /^\p{Lu}/u.test(name) ? char.toUpperCase() : char;
+    return /^\p{Lu}/u.test(name) && /\p{Ll}/u.test(char) ? char.toUpperCase() : char;
   }
   const accent = lower.slice(1);
   if (!Object.hasOwn(ACCENTS, accent)) return undefined;
@@ -139,9 +227,9 @@ const IN_A_PAGE: Readonly<Record<string, string>> = {
   '"': '&quot;',
 };
 
-/** A text with its entities read; undefined where it holds none. */
-function entitiesRead(text: string): Reading | undefined {
-  if (!text.includes('&')) return undefined;
+/** Each entity of a text, and the character it stands for: a letter, a space or a sign. */
+export function entitiesOf(text: string): Piece[] {
+  if (!text.includes('&')) return [];
   const pieces: Piece[] = [];
   for (const { 0: entity, 1: decimal, 2: hex, 3: name, index } of text.matchAll(ENTITY)) {
     const reads =
@@ -150,12 +238,17 @@ function entitiesRead(text: string): Reading | undefined {
         : ofCode(decimal !== undefined ? parseInt(decimal, 10) : parseInt(hex, 16));
     if (reads !== undefined) pieces.push({ start: index, end: index + entity.length, reads });
   }
-  if (pieces.length === 0) return undefined;
-  return new PiecesRead(text, pieces, (replacement, stretch) =>
-    AN_ENTITY.test(stretch)
-      ? replacement.replace(/[&<>"]/g, (sign) => IN_A_PAGE[sign])
-      : replacement,
-  );
+  return pieces;
+}
+
+/** What replaces a stretch of the text of a page: its signs as entities where that stretch wrote one. */
+export const asThePageWrites = (replacement: string, stretch: string): string =>
+  AN_ENTITY.test(stretch) ? replacement.replace(/[&<>"]/g, (sign) => IN_A_PAGE[sign]) : replacement;
+
+/** A text with its entities read; undefined where it holds none. */
+function entitiesRead(text: string): Reading | undefined {
+  const pieces = entitiesOf(text);
+  return pieces.length === 0 ? undefined : new PiecesRead(text, pieces, asThePageWrites);
 }
 
 const ESCAPES = /(?:%[\da-f]{2})+/gi;

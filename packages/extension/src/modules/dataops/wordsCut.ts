@@ -12,9 +12,10 @@ import { overlapping, PiecesRead, type Change } from './textReading.js';
 
 /**
  * Signs nobody sees: a soft hyphen, a zero-width space, the two joiners, the
- * word joiner, a byte order mark, and the place a rich text lets a word break.
+ * word joiner, a byte order mark, what says which way a text is read, and the
+ * place a rich text lets a word break.
  */
-export const UNSEEN_SIGN = String.raw`[\u00ad\u200b-\u200d\u2060\ufeff]`;
+export const UNSEEN_SIGN = String.raw`[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]`;
 const UNSEEN = String.raw`(?:${UNSEEN_SIGN}|<wbr\s*\/?>)+`;
 
 /** A hyphen at the end of a line, the word going on at the start of the next, one a mail quotes too. */
@@ -26,7 +27,7 @@ const SOFT_END = String.raw`(?<=[^\s=])=[ \t]*\r?\n(?=\S)`;
 const CUT = new RegExp(`${LINE_HYPHEN}|${UNSEEN}|${SOFT_END}`, 'giu');
 
 /** What each of them needs: the text of a record holds none, one time in a hundred. */
-const MAY_BE_CUT = /[\u00ad\u200b-\u200d\u2060\ufeff]|[-\u2010=][ \t]*\r?\n|<wbr/i;
+const MAY_BE_CUT = new RegExp(String.raw`${UNSEEN_SIGN}|[-\u2010=][ \t]*\r?\n|<wbr`, 'i');
 
 /** Whether a text may cut a word: one that does not is not read without its cuts. */
 export const mayBeCut = (text: string): boolean => MAY_BE_CUT.test(text);

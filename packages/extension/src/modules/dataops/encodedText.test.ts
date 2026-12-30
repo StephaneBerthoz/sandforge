@@ -286,6 +286,31 @@ describe('redactText, what a rich text writes with an entity', () => {
     },
   );
 
+  it.each([
+    ...['&Tab;', '&NewLine;', '&#9;', '&#10;', '&#13;', '&emsp13;', '&hairsp;', '&ThickSpace;'],
+    ...['&#8195;', '&#x2003;', '&MediumSpace;', '&NonBreakingSpace;', '&#x3000;'],
+  ])('reads as a space the one a page shows: %s', (space) => {
+    const said = redacted(`<p>vu Astrid${space}Lindqvist hier</p>`);
+    expect(said).not.toMatch(/Astrid|Lindqvist/);
+    expect(said).toMatch(/^<p>vu Rory.*Hale hier<\/p>$/);
+  });
+
+  it.each(['&lrm;', '&rlm;', '&zwnj;', '&shy;', '&#8203;', '&#x200E;'])(
+    'reads a name on over a sign nobody sees: %s',
+    (sign) => {
+      expect(redacted(`<p>vu Quor${sign}vath hier</p>`)).toBe('<p>vu Ashfield hier</p>');
+    },
+  );
+
+  it.each(['&bull;', '&verbar;', '&hellip;', '&horbar;', '&laquo;', '&sect;', '&trade;', '&rarr;'])(
+    'reads a name beside a sign: %s',
+    (sign) => {
+      expect(redacted(`<p>${sign}Zélmirande Quorvath${sign}</p>`)).toBe(
+        `<p>${sign}Grace Ashfield${sign}</p>`,
+      );
+    },
+  );
+
   it('writes what takes its place as a page does, and only there', () => {
     const known = [{ original: 'Société Zélie', masked: 'Hale & Co', field: 'Company' }];
     const text = redactText('<b>Soci&eacute;t&eacute; Z&eacute;lie</b> &eacute;t&eacute;', {
