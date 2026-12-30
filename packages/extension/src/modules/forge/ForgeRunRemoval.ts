@@ -7,6 +7,7 @@ import type {
   ForgeRelationsGivenBack,
   ForgeStampedAtResume,
   ForgeRemovalCount,
+  ForgeRemovalPlan,
   ForgeRemovalSpan,
   ForgeRunObjectRecords,
   ForgeUndoObjectResult,
@@ -5035,6 +5036,26 @@ export function spanDatedOf(
     ...(span.lastModified ? { lastModified: span.lastModified } : {}),
     ...(span.changedAsItWrote ? { changedAsItWrote: span.changedAsItWrote } : {}),
   };
+}
+
+/** What dates a run the target did not. */
+export type UndatedRun = Pick<ForgeRemovalPlan, 'duration' | 'timestamp' | 'changedAsItWrote'>;
+
+/**
+ * A run's span as a removal takes it: as the target dated its writes, or,
+ * for a run it did not date, how long it took and when it was recorded.
+ */
+export function runSpanOf(
+  span: ForgeWrittenBetween | undefined,
+  run: UndatedRun,
+): RunPartAlongside['span'] {
+  return span
+    ? spanDatedOf(span)
+    : {
+        runDurationMs: run.duration,
+        runRecordedAt: new Date(run.timestamp),
+        ...(run.changedAsItWrote ? { changedAsItWrote: run.changedAsItWrote } : {}),
+      };
 }
 
 /**

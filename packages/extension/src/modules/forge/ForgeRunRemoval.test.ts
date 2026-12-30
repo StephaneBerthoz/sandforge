@@ -4,6 +4,7 @@ import type { ForgeRunObjectRecords, ForgeUndoObjectResult } from '@sandforge/sh
 import {
   objectsRemovedOf,
   removeRunRecords,
+  runSpanOf,
   setBackToDraftOf,
   takenAlong,
   type RemovalOrg,
@@ -4405,6 +4406,32 @@ describe('objectsRemovedOf', () => {
     expect(objectsRemovedOf(['Account', 'Contact'])).toEqual(['Account', 'Contact']);
     // Nothing of the run left to remove, no set goes either.
     expect(objectsRemovedOf([], [], { userKept: true })).toEqual([]);
+  });
+});
+
+describe('runSpanOf', () => {
+  const run = {
+    duration: 300_000,
+    timestamp: RUN_ENDED,
+    changedAsItWrote: [id('001', 2)],
+  };
+
+  it('is the one the target dated, with what someone changed meanwhile as it says it', () => {
+    const [first, last] = [RUN_STARTED, RUN_ENDED];
+    const changedAsItWrote = [id('001', 1)];
+    expect(runSpanOf({ first, last, changedAsItWrote }, run)).toEqual({
+      runStartedAt: new Date(first),
+      runEndedAt: new Date(last),
+      changedAsItWrote,
+    });
+  });
+
+  it('is how long the run took and when it was recorded once the target dated nothing', () => {
+    expect(runSpanOf(undefined, run)).toEqual({
+      runDurationMs: 300_000,
+      runRecordedAt: new Date(RUN_ENDED),
+      changedAsItWrote: [id('001', 2)],
+    });
   });
 });
 

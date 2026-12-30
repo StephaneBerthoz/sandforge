@@ -12,7 +12,7 @@
 import type { ForgeExecutionResult, ForgeRemovalPlan } from '@sandforge/shared';
 
 import type { ForgeRunJournal } from './ForgeRunJournal.js';
-import { spanDatedOf, type RunLaterPart } from './ForgeRunRemoval.js';
+import { runSpanOf, spanDatedOf, type RunLaterPart } from './ForgeRunRemoval.js';
 import { relationsFilledIn } from './relationsOfRemoval.js';
 import { laterPartOf, runPartsSaid, type RunPartSaid } from './runParts.js';
 
@@ -83,13 +83,7 @@ function heldByItsEntry(entry: ForgeExecutionResult): RunLaterPart | undefined {
     return undefined;
   }
   return {
-    span: entry.writtenBetween
-      ? spanDatedOf(entry.writtenBetween)
-      : {
-          runDurationMs: entry.duration,
-          runRecordedAt: new Date(entry.timestamp),
-          ...(entry.changedAsItWrote ? { changedAsItWrote: entry.changedAsItWrote } : {}),
-        },
+    span: runSpanOf(entry.writtenBetween, entry),
     ...(wrote.length > 0 ? { wrote } : {}),
     ...(linked.length > 0 ? { linked } : {}),
     ...(found ? { found } : {}),

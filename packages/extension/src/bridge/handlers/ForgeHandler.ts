@@ -290,12 +290,13 @@ import {
   recordsIn,
   removalOrg,
   removeRunRecords,
+  runSpanOf,
   setBackToDraftOf,
-  spanDatedOf,
   type RunLaterPart,
   type RunPartAlongside,
   type RunRecords,
   type RunRemovalOutcome,
+  type UndatedRun,
 } from '../../modules/forge/ForgeRunRemoval.js';
 import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
 import { automationNames } from '../../modules/forge/changedWhileWriting.js';
@@ -1487,26 +1488,6 @@ interface OtherParts {
   /** The parts that took up the run removed: see `laterPartsReader`. */
   laterParts: RunLaterPart[];
   close: () => void;
-}
-
-/** What dates a run the target did not. */
-type UndatedRun = Pick<ForgeRemovalPlan, 'duration' | 'timestamp' | 'changedAsItWrote'>;
-
-/**
- * A run's span as a removal takes it: as the target dated its writes, or,
- * for a run it did not date, how long it took and when it was recorded.
- */
-function runSpanOf(
-  span: ForgeWrittenBetween | undefined,
-  run: UndatedRun,
-): RunPartAlongside['span'] {
-  return span
-    ? spanDatedOf(span)
-    : {
-        runDurationMs: run.duration,
-        runRecordedAt: new Date(run.timestamp),
-        ...(run.changedAsItWrote ? { changedAsItWrote: run.changedAsItWrote } : {}),
-      };
 }
 
 /**
