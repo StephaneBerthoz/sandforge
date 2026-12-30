@@ -25,8 +25,8 @@ import {
 } from '../../core/common/emailTaskLinks.js';
 import type { FirstTasks, TaskToWrite } from '../../core/common/emailTaskLinks.js';
 import { EMAIL_TASK_FIELD, emailsToTie, isTiedTo } from '../../core/common/emailTasks.js';
-import { toSaveOutcomes } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import type { OrgClock } from '../../core/common/orgClock.js';
 import {
   EMAIL_MESSAGE,
   TASK,
@@ -42,7 +42,7 @@ import {
   writtenBefore,
   type PlatformRecordsOrg,
 } from './rewindPlatformRecords.js';
-import type { RemadeValuesOrg } from './remadeValues.js';
+import { giveTasksAsTheyStand, type RemadeValuesOrg } from './remadeValues.js';
 import { SNAPSHOT_CHUNK_IDS, SnapshotIndex, type Recreated } from './snapshotIndex.js';
 import type { IdSpool, RecordKeySet } from './spooledRunRecords.js';
 
@@ -369,10 +369,12 @@ class EmailTaskRecords extends PlatformRecords {
   override async giveValues(
     org: RemadeValuesOrg,
     updateable: readonly string[],
+    _isNew: (id: string) => boolean,
+    clock: OrgClock,
   ): Promise<string[]> {
     const { without } = await giveEmailTasks(this.tasks, this.toGive, {
       updatable: (field) => updateable.includes(field),
-      update: async (records) => toSaveOutcomes(await org.update(TASK, records), TASK),
+      update: (records) => giveTasksAsTheyStand(org, records, clock),
     });
     return without.map(leftWithoutWords);
   }

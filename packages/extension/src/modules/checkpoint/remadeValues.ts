@@ -10,13 +10,16 @@
  * that read (`updateUnlessChanged`): the value someone gave stays.
  */
 
+import { toSaveOutcome, type SaveOutcome } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { OrgClock } from '../../core/common/orgClock.js';
+import { TASK } from '../../core/common/platformRecords.js';
 import {
   CHANGED_EACH_TIME,
   readFrom,
   updateUnlessChanged,
   type RecordRead,
+  type UpdateOutcome,
   type WriteCondition,
 } from '../../core/common/updateUnlessChanged.js';
 import { readRecordsById, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
@@ -104,19 +107,7 @@ export async function giveOwedValues(
   const { refused, kept } = SAID[kind];
   for (let at = 0; at < owed.length; at += RECORDS_PER_CALL) {
     const batch = owed.slice(at, at + RECORDS_PER_CALL);
-    const outcomes = await updateUnlessChanged<OwedValues, unknown, 'given' | 'another'>({
-      rows: batch,
-      clock,
-      readAgain: (rows) => readFrom(() => standing(org, objectApiName, rows)),
-      send: async (rows, condition) => {
-        const answer = await org.update(
-          objectApiName,
-          rows.map(({ id, values }) => ({ ...values, Id: id })),
-          condition,
-        );
-        return Array.isArray(answer) ? answer : [answer];
-      },
-    });
+    const outcomes = await updateAsTheyStand(org, objectApiName, batch, clock);
     for (const one of batch) {
       const outcome = outcomes.get(one);
       if (outcome === undefined) said.push(`${refused}${NO_ANSWER}`);
@@ -134,6 +125,65 @@ export async function giveOwedValues(
     }
   }
   return said;
+}
+
+/** One update of `batch`, 200 records at most, each left where it holds someone's values by then. */
+function updateAsTheyStand(
+  org: RemadeValuesOrg,
+  objectApiName: string,
+  batch: readonly OwedValues[],
+  clock: OrgClock,
+): Promise<Map<OwedValues, UpdateOutcome<unknown, 'given' | 'another'>>> {
+  return updateUnlessChanged<OwedValues, unknown, 'given' | 'another'>({
+    rows: batch,
+    clock,
+    readAgain: (rows) => readFrom(() => standing(org, objectApiName, rows)),
+    send: async (rows, condition) => {
+      const answer = await org.update(
+        objectApiName,
+        rows.map(({ id, values }) => ({ ...values, Id: id })),
+        condition,
+      );
+      return Array.isArray(answer) ? answer : [answer];
+    },
+  });
+}
+
+/**
+ * One update of tasks Salesforce wrote with an email made again, 200 at most,
+ * each left as it is once someone changed it: the org's answer to each, or why
+ * it was not given its values.
+ */
+export async function giveTasksAsTheyStand(
+  org: RemadeValuesOrg,
+  records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  clock: OrgClock,
+): Promise<SaveOutcome[]> {
+  const batch = records.map(({ Id, ...values }): OwedValues => ({ id: String(Id), values }));
+  const outcomes = await updateAsTheyStand(org, TASK, batch, clock);
+  const refusedWith = (error: string): SaveOutcome => ({
+    id: '',
+    success: false,
+    errors: [error],
+    errorDetails: [],
+  });
+  return batch.map((one) => {
+    const outcome = outcomes.get(one);
+    if (outcome === undefined) return refusedWith(NO_ANSWER);
+    if ('failed' in outcome) throw outcome.failed;
+    if ('theirs' in outcome) {
+      return refusedWith(
+        'changed by someone before the rewind gave it the checkpoint’s values, left as it is now',
+      );
+    }
+    if ('changing' in outcome) return refusedWith(CHANGED_EACH_TIME);
+    if ('unread' in outcome) {
+      return refusedWith(
+        `not written, its values not read: ${extractErrorMessage(outcome.unread)}`,
+      );
+    }
+    return toSaveOutcome(outcome.answer, TASK);
+  });
 }
 
 /** What each of `rows` holds now in the fields it is owed: see {@link OwedValues.left}. */

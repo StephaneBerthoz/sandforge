@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  COLLEAGUE,
   SINCE,
   T0,
   clock,
@@ -185,6 +186,35 @@ describe('an email tied to its contacts, made again', () => {
         'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not that note [Notes__c]',
     ]);
     expect(result.status).toBe('partial');
+  });
+});
+
+describe('a task Salesforce wrote with an email made again', () => {
+  it('keeps what a colleague types on it as the rewind is about to give it its own, and is said so', async () => {
+    const t = await emailLost();
+    const update = t.org.update.bind(t.org);
+    let typed: string | undefined;
+    vi.spyOn(t.org, 'update').mockImplementation(async (objectApiName, records, condition) => {
+      const first = records[0]?.Id as string;
+      if (typed === undefined && objectApiName === 'Task') {
+        typed = first;
+        t.org.edit('Task', first, { Notes__c: 'By hand' }, COLLEAGUE);
+      }
+      return update(objectApiName, records, condition);
+    });
+
+    const result = await remade(t);
+
+    expect(typed).toBeDefined();
+    const notes = t.org.all('Task').map(({ Id, Notes__c }) => [Id === typed, Notes__c]);
+    expect(notes).toContainEqual([true, 'By hand']);
+    expect(notes).toContainEqual([false, expect.stringMatching(/^Note \d$/)]);
+    const tasks = result.recreated?.find(({ objectApiName }) => objectApiName === 'Task');
+    expect(tasks?.reasons.join(' ')).toContain('changed by someone before the rewind gave it');
+    expect(result.residual).toContainEqual(
+      expect.objectContaining({ objectApiName: 'Task', reason: 'changedDuringRewind' }),
+    );
+    expect(result.status).toBe('unstable');
   });
 });
 
