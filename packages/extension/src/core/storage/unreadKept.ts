@@ -1,4 +1,6 @@
+import { rename } from 'node:fs/promises';
 import type * as z from 'zod';
+import type { ConfigStore } from './ConfigStore.js';
 
 /** Where a line about a kept file goes: the log of the extension, the errors of a command. */
 type SayLine = (line: string) => void;
@@ -46,6 +48,57 @@ export function sayKept(line: string): void {
   if (said.has(line)) return;
   said.add(line);
   say(line);
+}
+
+/** What the name of a file set aside adds to its own, before a number. */
+export const ASIDE = '.unread-';
+
+/** What the key of an entry of the store set aside opens on, before its own and a number. */
+const KEY_ASIDE = 'unread:';
+
+/** The name `file`, which does not read, is kept under once another is written in its place. */
+export function asideOf(file: string): string {
+  return `${file}${ASIDE}${Date.now()}`;
+}
+
+/** Say, once, that `name` did not read, and where it is kept now that a new one takes its place. */
+export function sayAside(name: string, aside: string, more = ''): void {
+  sayKept(`${name} did not read: it is kept as ${aside}, and a new one takes its place.${more}`);
+}
+
+/** Put a file that does not read out of the way of the one about to be written, and say where. */
+export async function setFileAside(file: string): Promise<void> {
+  const aside = asideOf(file);
+  await rename(file, aside);
+  sayAside(file, aside);
+}
+
+/**
+ * Before another value is written under `key`: keep the one there under a key
+ * of its own when `reads` says it does not read, and say so. That key opens
+ * on none a store lists its own by.
+ *
+ * @param name - What it is, as the line names it.
+ */
+export function setKeyAside(
+  store: Pick<ConfigStore, 'get' | 'set'>,
+  key: string,
+  reads: (value: unknown) => boolean,
+  name: string,
+): void {
+  const value = store.get<unknown>(key);
+  if (value === undefined || reads(value)) return;
+  const aside = `${KEY_ASIDE}${key}:${Date.now()}`;
+  store.set(aside, value, 'unread');
+  sayAside(name, aside);
+}
+
+/** Delete what was set aside of `key`: what it was kept for is deleted. */
+export function deleteKeysAside(
+  store: Pick<ConfigStore, 'getKeysByPrefix' | 'delete'>,
+  key: string,
+): void {
+  for (const aside of store.getKeysByPrefix(`${KEY_ASIDE}${key}:`)) store.delete(aside);
 }
 
 /**
@@ -101,11 +154,15 @@ export interface EachKept<T> {
   unread: unknown[];
 }
 
-/** Each entry of a kept list as `schema` reads it; one that does not is said, and handed back. */
+/**
+ * Each entry of a kept list as `schema` reads it; one that does not is said,
+ * and handed back. So is a value that is no list, as the one entry it holds.
+ */
 export function readEachKept<T>(schema: z.ZodType<T>, value: unknown, name: string): EachKept<T> {
   const each: EachKept<T> = { read: [], unread: [] };
   if (value === undefined) return each;
   if (!Array.isArray(value)) {
+    each.unread.push(value);
     sayUnread(name, 'it is not a list');
     return each;
   }

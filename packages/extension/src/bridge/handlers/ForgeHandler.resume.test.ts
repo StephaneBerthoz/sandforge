@@ -769,6 +769,32 @@ describe('a run taken up where it stopped', () => {
     }
   });
 
+  it('keeps the journal of a run that says nothing of its setup when a line of it does not read, until its plan goes', async () => {
+    const said = vi.fn();
+    sayUnreadThrough(said);
+    try {
+      const later = '{"created":{"Account":2}}\n';
+      const journalPath = await closedUnderARun(
+        (text) => `${text.replace('"resume":{', '"before":{')}${later}`,
+      );
+      const { handler } = windowRunning(async () => DONE, journalOnMemory(files), plansOnMemory());
+      await history(handler);
+      await history(handler);
+
+      expect(olderRuns()).toEqual([
+        expect.objectContaining({ forgeId: path.basename(journalPath, '.ndjson') }),
+      ]);
+      expect(files.get(journalPath)).toContain(later);
+      expect(said).toHaveBeenCalledTimes(1);
+
+      files.delete(PLANS);
+      await history(handler);
+      expect(files.has(journalPath)).toBe(false);
+    } finally {
+      sayUnreadThrough();
+    }
+  });
+
   it('says why a run cannot be taken up from a journal that does not read, never that it was taken up already', async () => {
     const { stopped } = await cancelledRun();
     const { handler, execute } = windowRunning(async () => DONE);

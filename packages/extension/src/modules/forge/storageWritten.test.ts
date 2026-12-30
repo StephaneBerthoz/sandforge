@@ -59,6 +59,21 @@ describe('what runs from this machine wrote to an org that its /limits has not c
     });
   });
 
+  it('keeps the notes it cannot read as it writes its file again without those that no longer count', () => {
+    noteStorageSaid(ORG, 5, { dir, now: at(0) });
+    const key = orgFileKey(ORG) ?? '';
+    const [name = ''] = readdirSync(dir).filter((file) => file.includes(key));
+    const file = join(dir, name);
+    const unread = ['{"at":"2026-11-19T09:00:00.000Z","moved":12}', '{"at":"some day","saidMB":5}'];
+    writeFileSync(file, `${readFileSync(file, 'utf8')}${unread.join('\n')}\n{"at":"2026-\n`);
+    for (let n = 1; n <= 250; n++) noteStorageSaid(ORG, 5 + n / 1000, { dir, now: at(n / 60) });
+
+    const lines = readFileSync(file, 'utf8').trimEnd().split('\n');
+    expect(lines.length).toBeLessThan(220);
+    expect(lines.filter((line) => unread.includes(line))).toEqual(unread);
+    expect(lines).not.toContain('{"at":"2026-');
+  });
+
   it('takes off nothing once /limits has counted what the run wrote', () => {
     noteStorageSaid(ORG, 5, { dir, now: at(0) });
     noteStorageWritten(ORG, { Contact: 998 }, { dir, now: at(2) });

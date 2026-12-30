@@ -1635,6 +1635,37 @@ describe('SasReferenceIdMappingStore', () => {
       ]);
     });
 
+    it('keeps beside the file the journal of the killed load when a line of it is none this version knows', async () => {
+      const dir = makeTmpDir();
+      const store = storeOf(dir);
+      await firstLoad(dir);
+      const killed = killedJournal(dir);
+      const line = '{"at":"2026-09-24T11:00:08.000Z","object":"Contact","merged":["one"]}';
+      const whole = `${fs.readFileSync(killed, 'utf8').trimEnd()}\n${line}\n`;
+      fs.writeFileSync(killed, whole);
+      const next = new Date('2026-09-24T12:00:00.000Z');
+      const persisted = {
+        created: [{ objectApiName: 'Account', referenceIds: ['Account-000009'] }],
+        startedAt: next,
+        earlier: { settled: [] },
+      };
+
+      await store.persist(new Map([['Account-000009', '001XX00000PqRsTAAA']]), persisted);
+
+      expect(fs.existsSync(killed)).toBe(false);
+      const [aside = ''] = fs
+        .readdirSync(dir)
+        .filter((name) => name.startsWith(`${path.basename(killed)}.unread-`));
+      expect(fs.readFileSync(path.join(dir, aside), 'utf8')).toBe(whole);
+      // The file holds the load, once.
+      const loads = await storeOf(dir).recordedLoads();
+      expect(loads.map((load) => load.startedAt)).toEqual([
+        next.toISOString(),
+        KILLED.toISOString(),
+        FIRST.toISOString(),
+      ]);
+    });
+
     it('writes the killed load into the file with what its removal did, and lets its journal go', async () => {
       const dir = makeTmpDir();
       const store = storeOf(dir);

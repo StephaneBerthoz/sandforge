@@ -47,7 +47,7 @@ import {
   makePrivateDir,
   organizationKey,
 } from '../OrgCheckpointStore.js';
-import { readKeptText, sayKept } from '../../../core/storage/unreadKept.js';
+import { readKeptText, setFileAside } from '../../../core/storage/unreadKept.js';
 import { countingContractPath } from '../../frozendataset/CountingContract.js';
 import { loadCreatedRecords, loadRecordsLeft } from '../../frozendataset/loadRecords.js';
 import { SasPathGuard } from '../../frozendataset/SasPathGuard.js';
@@ -224,11 +224,7 @@ export class ReplayStore {
       const at = this.now().toISOString();
       const before = await readRecord(file);
       // Named beside the one that takes its place: it says which replays of other orgs were recorded.
-      if (before === undefined && existsSync(file)) {
-        const aside = `${file}.unread-${Date.now()}`;
-        await rename(file, aside);
-        sayKept(`${file} did not read: it is kept as ${aside}, and a new one takes its place.`);
-      }
+      if (before === undefined && existsSync(file)) await setFileAside(file);
       const kept = before?.targets.find((each) => each.organizationId === targetKey);
       const record: ReplayRecord = {
         version: 1,

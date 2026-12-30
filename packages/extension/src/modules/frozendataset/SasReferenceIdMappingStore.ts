@@ -39,7 +39,12 @@ import type {
   ForgeWrittenBetween,
 } from '@sandforge/shared';
 import { LoadLineRefusedError } from '../../core/engine/callLines.js';
-import { sayUnknownLine, sayUnread, unreadWords } from '../../core/storage/unreadKept.js';
+import {
+  setFileAside,
+  sayUnknownLine,
+  sayUnread,
+  unreadWords,
+} from '../../core/storage/unreadKept.js';
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { SWEEP_MADE_PER_OBJECT } from '../forge/ForgeRemovalPlanStore.js';
 import { CallsOut } from '../sync/callsOut.js';
@@ -183,6 +188,8 @@ interface JournalRead extends CallsUnanswered {
   organizationId?: string;
   /** Absent for a journal that names no record the load created. */
   load?: LoadPayload;
+  /** Whether it holds a whole line this version does not know. */
+  unknownLine?: true;
 }
 
 /**
@@ -223,6 +230,7 @@ function readJournal(text: string): JournalRead | undefined {
   let jobEndedAt: string | undefined;
   let lastWriteAt: string | undefined;
   let loadEnded: string | undefined;
+  let unknownLine = false;
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     let value: unknown;
@@ -268,6 +276,7 @@ function readJournal(text: string): JournalRead | undefined {
     }
     const batch = journalBatchSchema.safeParse(value);
     if (!batch.success) {
+      unknownLine = true;
       sayUnknownLine(`the journal of the load begun ${head.startedAt}`, value);
       continue;
     }
@@ -297,6 +306,7 @@ function readJournal(text: string): JournalRead | undefined {
     ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
     ...(loadEnded !== undefined ? { endedAt: loadEnded } : {}),
     ...(head.organizationId ? { organizationId: head.organizationId } : {}),
+    ...(unknownLine ? { unknownLine } : {}),
     ...unanswered,
   };
   if (last === undefined || Object.keys(mapping).length === 0) return read;
@@ -422,6 +432,19 @@ const MAPPING_WAY_OUT =
   'loads it recorded are then no longer known, and the records they created stay in the org ' +
   'until you delete them or refresh the sandbox.';
 
+/**
+ * The files of sas read, for their loads, without what of them does not read:
+ * each is put aside, rather than written over or deleted, once a mapping holds
+ * the loads it was read for.
+ */
+const READ_WITHOUT = new Set<string>();
+
+/** Delete `file`, or put it aside when something of it was left out as it was read. */
+async function letGo(file: string): Promise<void> {
+  if (READ_WITHOUT.delete(file)) await setFileAside(file);
+  else await fs.rm(file, { force: true });
+}
+
 /** The file as written, or `undefined` when there is none. */
 async function readMappingFile(filePath: string): Promise<MappingFilePayload | undefined> {
   let content: string;
@@ -453,6 +476,7 @@ async function readMappingFile(filePath: string): Promise<MappingFilePayload | u
   // of what a load created, no removal and no reload took it any more.
   const { needed, apart } = partsUnread(payload);
   for (const why of apart) sayUnread(`A part of the mapping of the loads of ${filePath}`, why);
+  if (apart.length > 0) READ_WITHOUT.add(filePath);
   const [unread] = needed;
   if (unread !== undefined) {
     throw new Error(
@@ -1589,6 +1613,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       }
       const read = readJournal(text);
       if (!read || known.has(read.startedAt)) continue;
+      if (read.unknownLine) READ_WITHOUT.add(file);
       const { startedAt, lastWriteAt, endedAt: end } = read;
       const writer = { pid: read.pid, hostStartedAt: startedAt };
       if (writtenElsewhere({ end, writer, startedAt, lastWriteAt }, THIS_HOST, this.writerChecks)) {
@@ -1871,7 +1896,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
 
   /** Let the journals of loads a written mapping now holds go. */
   private async dropJournals(journals: readonly string[]): Promise<void> {
-    for (const file of journals) await fs.rm(file, { force: true }).catch(() => undefined);
+    for (const file of journals) await letGo(file).catch(() => undefined);
   }
 
   /**
@@ -1887,6 +1912,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const pending = `${filePath}.${process.pid}.writing`;
     try {
       await fs.writeFile(pending, `${JSON.stringify(payload, null, 2)}\n`, SAS_FILE_WRITE);
+      if (READ_WITHOUT.delete(filePath)) await setFileAside(filePath);
       await fs.rename(pending, filePath);
     } catch (err: unknown) {
       await fs.rm(pending, { force: true }).catch(() => undefined);
@@ -1895,7 +1921,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const single = this.singleFilePath;
     if (single === undefined) return;
     try {
-      if ((await readMappingFile(single))?.orgId === this.orgId) await fs.rm(single);
+      if ((await readMappingFile(single))?.orgId === this.orgId) await letGo(single);
     } catch {
       // Left in place, it is read for its org no more: the org's own file
       // comes first.

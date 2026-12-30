@@ -62,13 +62,19 @@ const ownWritesSchema = z.object({
   entries: z.array(ownWriteSchema).max(KEPT_PER_CONFIG),
 });
 
+/** What the store keeps under `key`, as a line about it names it. */
+export const ownWritesNamed = (key: string): string => `What the runs of a sync wrote, ${key},`;
+
+/** Whether what a store holds reads as a configuration's writes. */
+export const areOwnWrites = (raw: unknown): boolean => ownWritesSchema.safeParse(raw).success;
+
 /**
  * What a store holds, read as a configuration's writes; anything else is none, and is said.
  *
  * @param key - What the store keeps them under.
  */
 export function readOwnWrites(raw: unknown, key: string): OwnWrite[] {
-  return readKept(ownWritesSchema, raw, `What the runs of a sync wrote, ${key},`)?.entries ?? [];
+  return readKept(ownWritesSchema, raw, ownWritesNamed(key))?.entries ?? [];
 }
 
 /** `entries` with `write` added, the oldest of its object dropped past what is kept. */

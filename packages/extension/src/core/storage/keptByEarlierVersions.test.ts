@@ -15,6 +15,8 @@ import { RewindGrants } from '../../modules/automation/RewindGrants.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import { SubjectRequestLog } from '../../modules/dataops/SubjectRequestLog.js';
 import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
+import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointStore.js';
+import { WithdrawnMaskings } from '../../modules/dataops/withdrawnMaskings.js';
 import {
   ForgeRemovalPlanStore,
   REMOVAL_PLANS_FILE,
@@ -22,7 +24,7 @@ import {
 import { SasPathGuard } from '../../modules/frozendataset/SasPathGuard.js';
 import { SasReferenceIdMappingStore } from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
 import { readAcks } from '../../modules/recovery/recoveryFacts.js';
-import { readSavedTesters } from '../../modules/recovery/recoveryUsers.js';
+import { readSavedTesters, saveTesters } from '../../modules/recovery/recoveryUsers.js';
 import { SeedRunsDropped } from '../../modules/seed/seedRunsDropped.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { nodeSyncIdMap } from '../../modules/sync/SyncIdMap.js';
@@ -232,6 +234,157 @@ describe('what an earlier version kept in the store', () => {
   });
 });
 
+const MASKED = { orgId: 'org-1', templateId: 'tpl-1' };
+
+/** What a store writes under its one key, over a value there it does not read. */
+const WRITTEN_OVER: ReadonlyArray<{
+  what: string;
+  key: string;
+  unread: unknown;
+  write: (store: ConfigStore) => unknown;
+  reads: (store: ConfigStore) => number;
+}> = [
+  {
+    what: 'what the runs of a sync wrote',
+    key: 'sync:writes:sync-1',
+    unread: { version: 2, entries: [{ object: 'Account' }] },
+    write: (store) => {
+      const [write] = new SyncConfigStore(panelStore()).ownWritesStore().load('sync-1') ?? [];
+      new SyncConfigStore(store).ownWritesStore().record('sync-1', write!);
+    },
+    reads: (store) => new SyncConfigStore(store).ownWritesStore().load('sync-1')?.length ?? 0,
+  },
+  {
+    what: 'up to when a sync read its source',
+    key: 'sync:delta:sync-1',
+    unread: { version: 2, entries: 'one' },
+    write: (store) =>
+      new SyncConfigStore(store).recordWatermark('sync-1', {
+        sourceOrgId: 'source-org',
+        targetOrgId: 'target-org',
+        objectApiName: 'Account',
+        watermark: '2026-12-30T08:00:00.000Z',
+        fingerprint: 'f'.repeat(64),
+        recordedAt: '2026-12-30T08:01:00.000Z',
+      }),
+    reads: (store) => {
+      const delta = new SyncConfigStore(store).loadDelta('sync-1');
+      return delta.kind === 'stored' ? delta.state.entries.length : 0;
+    },
+  },
+  {
+    what: 'where a masking stopped',
+    key: 'anonymization:checkpoint:org-1:tpl-1',
+    unread: { ...MASKED, objects: 'two' },
+    write: (store) =>
+      new MaskingCheckpointStore(store).save({
+        ...MASKED,
+        id: 'run-1',
+        fingerprint: 'f'.repeat(64),
+        savedAt: '2026-12-30T08:00:00.000Z',
+        objects: [{ objectApiName: 'Contact', done: false, refused: [] }],
+      }),
+    reads: (store) =>
+      new MaskingCheckpointStore(store).load('org-1', 'tpl-1', 'f'.repeat(64)) ? 1 : 0,
+  },
+  {
+    what: 'the testers of a sandbox',
+    key: 'recoveryTesters:host:target.sandbox.my.salesforce.com',
+    unread: { config: { users: 'all' }, savedAt: '2026-12-30T08:00:00.000Z' },
+    write: (store) => {
+      const key = 'recoveryTesters:host:target.sandbox.my.salesforce.com';
+      const { config } = readSavedTesters(panelStore(), key)!;
+      saveTesters(store, key, config, new Date('2026-12-30T08:00:00.000Z'));
+    },
+    reads: (store) =>
+      readSavedTesters(store, 'recoveryTesters:host:target.sandbox.my.salesforce.com')?.config.users
+        .length ?? 0,
+  },
+];
+
+/** What a store keeps as a list, a value there that is none being the one entry of the next. */
+const LISTS_WRITTEN: ReadonlyArray<{
+  what: string;
+  key: string;
+  write: (store: ConfigStore) => unknown;
+  reads: (store: ConfigStore) => number;
+}> = [
+  {
+    what: 'the log of the requests of data subjects',
+    key: 'dataops:subject-requests',
+    write: (store) =>
+      new SubjectRequestLog(store).record('req-new', ORG, {
+        kind: 'searched',
+        at: '2026-12-30T08:00:00.000Z',
+        searchedBy: ['email'],
+        objects: [],
+      }),
+    reads: (store) => new SubjectRequestLog(store).list().length,
+  },
+  {
+    what: 'the templates an import left',
+    key: 'forge:imported-templates',
+    write: (store) =>
+      recordImportedTemplates(
+        store,
+        '/work/other',
+        [{ id: 'forge-2', name: 'Accounts', objects: [] } as unknown as ForgeTemplate],
+        [],
+      ),
+    reads: (store) => importedTemplatesFor(store, '/work/other')?.templates.length ?? 0,
+  },
+  {
+    what: 'the maskings of an org given up',
+    key: `anonymization:withdrawn:${ORG}`,
+    write: (store) => new WithdrawnMaskings(store).note(ORG, 'run-1', 'givenUp'),
+    reads: (store) => (new WithdrawnMaskings(store).of(ORG, 'run-1') ? 1 : 0),
+  },
+];
+
+describe('what the store keeps and cannot read, once another is written over it', () => {
+  it.each(WRITTEN_OVER)('sets $what aside, and says where', ({ key, unread, write, reads }) => {
+    const store = panelStore();
+    store.set(key, unread, 'of-its-own');
+    write(store);
+    write(store);
+
+    expect(reads(store)).toBeGreaterThan(0);
+    const aside = store.getKeysByPrefix(`unread:${key}:`);
+    expect(aside.map((name) => store.get(name))).toEqual([unread]);
+    expect(lines().at(-1)).toMatch(
+      new RegExp(`${key}.* did not read: it is kept as ${aside[0]}, and a new one takes its place`),
+    );
+  });
+
+  it.each(LISTS_WRITTEN)(
+    'keeps $what beside the next entry, where it is no list',
+    ({ key, write, reads }) => {
+      const store = panelStore();
+      const unread = { version: 2, entries: [{ id: 'one' }] };
+      store.set(key, unread, 'of-its-own');
+      write(store);
+      write(store);
+
+      expect(reads(store)).toBeGreaterThan(0);
+      expect(store.get(key)).toContainEqual(unread);
+      expect(lines()[0]).toMatch(/ is kept, and does not read: it is not a list\. /);
+    },
+  );
+
+  it('deletes with a sync what was set aside of it, and nothing of another', () => {
+    const store = panelStore();
+    for (const id of ['sync-1', 'sync-10']) {
+      store.set(`sync:delta:${id}`, { version: 2 }, 'syncDelta');
+      new SyncConfigStore(store).clearDelta(id);
+    }
+    expect(store.getKeysByPrefix('unread:')).toHaveLength(2);
+    new SyncConfigStore(store).delete('sync-1');
+    expect(store.getKeysByPrefix('unread:')).toEqual([
+      expect.stringMatching(/^unread:sync:delta:sync-10:/),
+    ]);
+  });
+});
+
 /** Put `text`, or the file `from`, at `path` under the folder of the test. */
 function put(path: string, from: { file: string } | { text: string }): string {
   const at = join(dir, ...path.split('/'));
@@ -400,9 +553,20 @@ describe('what an earlier version kept in a file of its own', () => {
     writeFileSync(file, written.replace('"deleted": 10', '"deleted": "ten"'));
     await expect(load()).rejects.toThrow(/removal\.deleted: /);
 
-    writeFileSync(file, written.replace(/"runUserId": "[^"]+"/, '"runUserId": "someone"'));
+    const later = written.replace(/"runUserId": "[^"]+"/, '"runUserId": "someone"');
+    writeFileSync(file, later);
     expect((await load())?.removal?.deleted).toBe(10);
     expect(lines()).toEqual([expect.stringContaining('runUserId')]);
+
+    // The next write of the file, which says nothing of that user, takes the place of this one.
+    await new SasReferenceIdMappingStore(dir, {
+      orgId: ORG,
+      organizationId: ORG,
+      guard: new SasPathGuard(),
+    }).persist(new Map([['Account-000001', '001S00000000001AAA']]));
+    expect(readFileSync(file, 'utf8')).toContain('Account-000001');
+    const kept = /it is kept as (.+), and a new one takes its place\.$/.exec(lines().at(-1) ?? '');
+    expect(readFileSync(kept?.[1] ?? '', 'utf8')).toBe(later);
   });
 
   it('reads a run of the users of an org, and says one it cannot read by its file', async () => {

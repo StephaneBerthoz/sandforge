@@ -1,7 +1,14 @@
 import * as path from 'node:path';
 import * as z from 'zod';
 import type { ForgeRemovalPlan } from '@sandforge/shared';
-import { readEachKept, sayKept, sayUnread, unreadWords } from '../../core/storage/unreadKept.js';
+import {
+  ASIDE,
+  asideOf,
+  readEachKept,
+  sayAside,
+  sayUnread,
+  unreadWords,
+} from '../../core/storage/unreadKept.js';
 import { lastModifiedSchema, removalCountSchema } from './changedWhileWriting.js';
 import { MADE_KEPT_PER_OBJECT, madeKept } from './sweepTies.js';
 
@@ -31,9 +38,6 @@ export const REMOVAL_PLANS_FILE = 'forge-removal-plans.json';
  * (`SweepParts.late`), by run.
  */
 export const SWEEP_MADE_FILE = 'forge-sweep-made.json';
-
-/** What the name of a file set aside adds to its own, before a number. */
-const ASIDE = '.unread-';
 
 /** Runs whose sweeps' finds are kept at most: the newest, as a run's removals come soon after it. */
 export const SWEEP_MADE_RUNS_KEPT = 50;
@@ -428,14 +432,10 @@ export class ForgeRemovalPlanStore {
 
   /** Put a file that does not read out of the way of the one about to be written, and say where. */
   private async setAside(file: string): Promise<void> {
-    const aside = `${file}${ASIDE}${Date.now()}`;
+    const aside = asideOf(file);
     await this.deps.rename(file, aside);
-    sayKept(
-      `${file} did not read: it is kept as ${aside}, and a new one takes its place.` +
-        (file === this.file
-          ? ' While it is there, no journal of a clone that ended is deleted.'
-          : ''),
-    );
+    const held = ' While it is there, no journal of a clone that ended is deleted.';
+    sayAside(file, aside, file === this.file ? held : '');
   }
 
   /** Whether a file of plans that did not read stands aside. */

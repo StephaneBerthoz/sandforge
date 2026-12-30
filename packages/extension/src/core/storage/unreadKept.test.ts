@@ -112,7 +112,10 @@ describe('readEachKept', () => {
   it('says a value that is no list, and nothing of one never kept', () => {
     expect(readEachKept(z.number(), undefined, 'The rows')).toEqual({ read: [], unread: [] });
     expect(lines()).toEqual([]);
-    expect(readEachKept(z.number(), { rows: 1 }, 'The rows')).toEqual({ read: [], unread: [] });
+    expect(readEachKept(z.number(), { rows: 1 }, 'The rows')).toEqual({
+      read: [],
+      unread: [{ rows: 1 }],
+    });
     expect(lines()).toEqual([expect.stringContaining('it is not a list')]);
   });
 });

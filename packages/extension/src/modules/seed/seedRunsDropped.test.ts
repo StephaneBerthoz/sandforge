@@ -102,6 +102,20 @@ describe('the Seed runs the bound on their files dropped', () => {
     expect((await index.find('op-3'))?.runId).toBe('op-3');
   });
 
+  it('keeps past what it keeps a whole line it cannot read, and not one cut short', async () => {
+    const file = join(dir, SEED_RUNS_DROPPED_FILE);
+    const index = new SeedRunsDropped(file, undefined, 2);
+    const unread = '{"runId":"op-0","left":"three accounts"}';
+    writeFileSync(file, `${unread}\n{"runId":"op-cut","le\n`);
+
+    for (const runId of ['op-1', 'op-2', 'op-3', 'op-4']) await index.note(seed(runId));
+
+    const lines = readFileSync(file, 'utf8').trimEnd().split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toBe(unread);
+    expect((await index.all()).map(({ runId }) => runId)).toEqual(['op-3', 'op-4']);
+  });
+
   it('keeps every run dropped at once, each noted in turn', async () => {
     const index = nodeSeedRunsDropped(dir);
 

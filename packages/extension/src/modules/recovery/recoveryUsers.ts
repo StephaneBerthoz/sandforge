@@ -32,7 +32,7 @@ import {
   type UsersRemoveAnswer,
 } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
-import { readKept } from '../../core/storage/unreadKept.js';
+import { readKept, setKeyAside } from '../../core/storage/unreadKept.js';
 import type { UserToRestore } from '../users/usersGates.js';
 import type { UsersRefusal } from '../users/usersPlan.js';
 import {
@@ -110,17 +110,22 @@ export function readSavedTesters(
   configStore: Pick<ConfigStore, 'get'>,
   key: string,
 ): SavedTesters | undefined {
-  return readKept(savedTestersSchema, configStore.get<unknown>(key), `The list of testers ${key}`);
+  return readKept(savedTestersSchema, configStore.get<unknown>(key), testersNamed(key));
 }
 
-/** Keep the testers under `key`, and say when. */
+/** The testers kept under `key`, as a line about them names them. */
+const testersNamed = (key: string): string => `The list of testers ${key}`;
+
+/** Keep the testers under `key`, a list there that does not read set aside, and say when. */
 export function saveTesters(
-  configStore: Pick<ConfigStore, 'set'>,
+  configStore: Pick<ConfigStore, 'get' | 'set'>,
   key: string,
   config: UsersConfig,
   now: Date,
 ): SavedTesters {
   const saved = { config, savedAt: now.toISOString() };
+  const reads = (value: unknown): boolean => savedTestersSchema.safeParse(value).success;
+  setKeyAside(configStore, key, reads, testersNamed(key));
   configStore.set(key, saved, RECOVERY_CATEGORY);
   return saved;
 }

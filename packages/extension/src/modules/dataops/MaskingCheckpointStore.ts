@@ -9,7 +9,7 @@ import type {
 } from '@sandforge/shared';
 import { PERSON_ACCOUNT_FLAG } from '../../core/common/platformRecords.js';
 import { asOneChange, type ConfigStore } from '../../core/storage/ConfigStore.js';
-import { readKept } from '../../core/storage/unreadKept.js';
+import { readKept, setKeyAside } from '../../core/storage/unreadKept.js';
 import { compareIds, idKey } from '../forge/sample/sampleRank.js';
 import { archivesRows } from './archivedActivities.js';
 import { maskingAskedSchema, maskingLineOf } from './maskingLine.js';
@@ -423,6 +423,11 @@ export type UnconfirmedRow = z.infer<typeof unconfirmedSchema>;
 /** Where a masking run that stopped short left off. */
 export type MaskingCheckpoint = z.infer<typeof checkpointSchema>;
 
+const isCheckpoint = (value: unknown): boolean => checkpointSchema.safeParse(value).success;
+
+/** What is kept under `key`, as a line about it names it. */
+const checkpointNamed = (key: string): string => `Where a masking stopped, ${key},`;
+
 /**
  * What a checkpoint is good for: the rules a run applied and the objects it
  * addressed, in that order. A template edited since, a rule's setting changed,
@@ -790,6 +795,7 @@ export class MaskingCheckpointStore {
       if (line === undefined && others.some((point) => point.key === key)) {
         key = this.key(orgId, templateId, checkpoint.fingerprint.slice(0, 32));
       }
+      setKeyAside(this.configStore, key, isCheckpoint, checkpointNamed(key));
       this.configStore.set(key, checkpoint, CHECKPOINT_CATEGORY);
       for (const point of own) if (point.key !== key) this.configStore.delete(point.key);
       this.said(orgId, templateId);
@@ -1253,7 +1259,7 @@ export class MaskingCheckpointStore {
         const checkpoint = readKept(
           checkpointSchema,
           this.configStore.get(key),
-          `Where a masking stopped, ${key},`,
+          checkpointNamed(key),
         );
         if (!checkpoint || checkpoint.orgId !== orgId || checkpoint.templateId !== templateId)
           return [];

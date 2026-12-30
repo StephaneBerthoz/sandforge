@@ -380,6 +380,18 @@ const stampDateSchema = z
   .max(40)
   .refine((value) => Number.isFinite(Date.parse(value)), 'not a date');
 
+/** The record a line of a file of records left names. */
+const idOn = (line: string): string | undefined =>
+  idSchema.safeParse(line).success ? line : undefined;
+
+/** The record a line of a file of stamps names, and its date. */
+function stampOn(line: string): [id: string, date: string] | undefined {
+  const [id, date] = line.split(' ');
+  return idSchema.safeParse(id).success && stampDateSchema.safeParse(date).success
+    ? [id, date]
+    : undefined;
+}
+
 /** Ids written to a file of what removals left at a time. */
 const LEFT_IDS_PER_WRITE = 10_000;
 
@@ -420,6 +432,8 @@ export interface ForgeRunJournalRead {
    * `resume` is then without it, or absent.
    */
   setupUnread?: string;
+  /** Whether a line that says what the run did does not read. */
+  linesUnread?: true;
   /**
    * The user the run writes as, by Salesforce id; absent from a journal kept
    * before runs named it, or of a run that could not read it.
@@ -1182,6 +1196,7 @@ export class ForgeRunJournal {
    */
   async keepLeft(journalId: string, part: number, ids: readonly string[]): Promise<void> {
     const filePath = leftPathOf(this.filePath(journalId), part);
+    const unread = await this.unreadBeside(filePath, idOn);
     await this.deps.rm(filePath);
     for (let at = 0; at < ids.length; at += LEFT_IDS_PER_WRITE) {
       await this.deps.appendFile(
@@ -1190,7 +1205,38 @@ export class ForgeRunJournal {
       );
     }
     // A removal that left none leaves a file that says so.
-    if (ids.length === 0) await this.deps.appendFile(filePath, '');
+    if (ids.length === 0 || unread.length > 0) {
+      await this.deps.appendFile(filePath, unread.map((line) => `${line}\n`).join(''));
+    }
+  }
+
+  /**
+   * What each line of a file beside a journal holds, as `read` reads it; one
+   * it does not read is said, and given to `unread`.
+   */
+  private async *linesBeside<T>(
+    filePath: string,
+    read: (line: string) => T | undefined,
+    unread: string[] = [],
+  ): AsyncGenerator<T> {
+    for await (const text of this.deps.readLines(filePath)) {
+      const line = text.trim();
+      if (line === '') continue;
+      const held = read(line);
+      if (held === undefined) {
+        unread.push(line);
+        sayUnread(`A line of ${filePath}`, 'it names no record');
+      } else yield held;
+    }
+  }
+
+  /** The lines of a file beside a journal that `read` does not read: what is written in its place keeps them. */
+  private async unreadBeside(filePath: string, read: (line: string) => unknown): Promise<string[]> {
+    const unread: string[] = [];
+    if (!(await this.deps.listFiles(this.dir)).includes(path.basename(filePath))) return unread;
+    const lines = this.linesBeside(filePath, read, unread);
+    while (!(await lines.next()).done);
+    return unread;
   }
 
   /**
@@ -1267,10 +1313,7 @@ export class ForgeRunJournal {
     const names = await this.deps.listFiles(this.dir);
     if (!names.includes(path.basename(filePath))) return undefined;
     const keys = new HashedKeys();
-    for await (const line of this.deps.readLines(filePath)) {
-      const id = line.trim();
-      if (idSchema.safeParse(id).success) keys.add(id.slice(0, 15));
-    }
+    for await (const id of this.linesBeside(filePath, idOn)) keys.add(id.slice(0, 15));
     return keys;
   }
 
@@ -1288,9 +1331,10 @@ export class ForgeRunJournal {
     const filePath = leftPathOf(this.filePath(journalId), part);
     const rename = this.deps.rename;
     const written = rename ? `${filePath}.next` : filePath;
+    const unread = await this.unreadBeside(filePath, idOn);
     await this.deps.rm(written);
     // A removal that left none leaves a file that says so.
-    await this.deps.appendFile(written, '');
+    await this.deps.appendFile(written, unread.map((line) => `${line}\n`).join(''));
     const counts = new Map<string, number>();
     for await (const { objectApiName, ids } of pages) {
       if (ids.length === 0) continue;
@@ -1310,19 +1354,14 @@ export class ForgeRunJournal {
    * What the removals of the part `part` left on records they did not delete
    * (`RunRemovalOutcome.stamps`), kept beside the journal by
    * {@link keepStamps}: none when there is no file. A line that is not an id
-   * and a date is left out.
+   * and a date is left out, and said.
    */
   async stampsOf(journalId: string, part: number): Promise<Record<string, string>> {
     const filePath = stampsPathOf(this.filePath(journalId), part);
     const names = await this.deps.listFiles(this.dir);
     if (!names.includes(path.basename(filePath))) return {};
     const stamps: Record<string, string> = {};
-    for await (const line of this.deps.readLines(filePath)) {
-      const [id, date] = line.trim().split(' ');
-      if (idSchema.safeParse(id).success && stampDateSchema.safeParse(date).success) {
-        stamps[id] = date;
-      }
-    }
+    for await (const [id, date] of this.linesBeside(filePath, stampOn)) stamps[id] = date;
     return stamps;
   }
 
@@ -1342,7 +1381,9 @@ export class ForgeRunJournal {
     const all = Object.entries({ ...(await this.stampsOf(journalId, part)), ...stamps });
     const rename = this.deps.rename;
     const written = rename ? `${filePath}.next` : filePath;
+    const unread = await this.unreadBeside(filePath, stampOn);
     await this.deps.rm(written);
+    if (unread.length > 0) await this.deps.appendFile(written, `${unread.join('\n')}\n`);
     for (let at = 0; at < all.length; at += LEFT_IDS_PER_WRITE) {
       const lines = all.slice(at, at + LEFT_IDS_PER_WRITE).map(([id, date]) => `${id} ${date}`);
       await this.deps.appendFile(written, `${lines.join('\n')}\n`);
@@ -1353,17 +1394,14 @@ export class ForgeRunJournal {
   /**
    * The target ids the removals of the part `part` left, as {@link keepLeft}
    * kept them; undefined when no removal left any record of it, or the file
-   * is gone. A line that is not an id is left out.
+   * is gone. A line that is not an id is left out, and said.
    */
   async leftOf(journalId: string, part: number): Promise<string[] | undefined> {
     const filePath = leftPathOf(this.filePath(journalId), part);
     const names = await this.deps.listFiles(this.dir);
     if (!names.includes(path.basename(filePath))) return undefined;
     const ids: string[] = [];
-    for await (const line of this.deps.readLines(filePath)) {
-      const id = line.trim();
-      if (idSchema.safeParse(id).success) ids.push(id);
-    }
+    for await (const id of this.linesBeside(filePath, idOn)) ids.push(id);
     return ids;
   }
 
@@ -1531,6 +1569,7 @@ export class ForgeRunJournal {
     let givenShort: ForgeRelationWrites | undefined;
     /** The roots of a clone from records, the last line that names them. */
     let roots: StoredRoots | undefined;
+    let linesUnread = false;
     const newPart = (): void => {
       parts++;
       endBefore = lastEnd;
@@ -1604,6 +1643,7 @@ export class ForgeRunJournal {
         if (tag !== 'c' && tag !== 'e' && tag !== 'u') continue;
         if (!reading()) continue;
         if (!idSchema.safeParse(sourceId).success || !idSchema.safeParse(targetId).success) {
+          linesUnread = true;
           sayUnread(`A record of the run in ${filePath}`, 'it is named by what is no record Id');
           continue;
         }
@@ -1644,7 +1684,10 @@ export class ForgeRunJournal {
       // The lines of other readers, passed over here, name none of these.
       if (typeof value === 'object' && value !== null) {
         const ours = ['part', 'end', 'created'].some((key) => key in value);
-        if (ours) sayUnknownLine(filePath, value);
+        if (ours) {
+          linesUnread = true;
+          sayUnknownLine(filePath, value);
+        }
       }
     }
     if (!head) return undefined;
@@ -1689,6 +1732,7 @@ export class ForgeRunJournal {
       startedAt: head.startedAt,
       ...(resume ? { resume } : {}),
       ...(setupUnread !== undefined ? { setupUnread } : {}),
+      ...(linesUnread ? { linesUnread } : {}),
       ...(runUserId ? { runUserId } : {}),
       ...(checkpoint ? { checkpoint } : {}),
       ...(roots ? { roots } : {}),

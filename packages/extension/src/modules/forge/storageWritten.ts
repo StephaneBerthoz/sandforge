@@ -314,8 +314,11 @@ interface Gone {
 }
 type Note = Said | Wrote | Begun | Gone;
 
-/** The notes of a file in the order they were added, a line that does not hold passed over, said when it is whole. */
-function notesAdded(file: string): Note[] {
+/**
+ * The notes of a file in the order they were added, a line that does not hold
+ * passed over: a whole one is said, and given to `unread` as it stands.
+ */
+function notesAdded(file: string, unread: string[] = []): Note[] {
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
@@ -332,16 +335,16 @@ function notesAdded(file: string): Note[] {
       continue;
     }
     const read = noteSchema.safeParse(said);
-    if (!read.success) {
+    const time = read.success ? Date.parse(read.data.at) : Number.NaN;
+    const goneBy = read.success && 'goneBy' in read.data ? Date.parse(read.data.goneBy) : 0;
+    if (!read.success || Number.isNaN(time) || Number.isNaN(goneBy)) {
+      unread.push(line);
       sayUnknownLine(file, said);
       continue;
     }
-    const time = Date.parse(read.data.at);
-    if (Number.isNaN(time)) continue;
     const { data } = read;
     if ('goneBy' in data) {
-      const goneBy = Date.parse(data.goneBy);
-      if (!Number.isNaN(goneBy)) notes.push({ at: time, run: data.run, goneBy });
+      notes.push({ at: time, run: data.run, goneBy });
       continue;
     }
     notes.push(
@@ -375,8 +378,8 @@ function notesAdded(file: string): Note[] {
 }
 
 /** The notes of a file in the order they happened: two processes may add theirs out of it. */
-function notesOf(file: string): Note[] {
-  return notesAdded(file).sort((a, b) => a.at - b.at);
+function notesOf(file: string, unread?: string[]): Note[] {
+  return notesAdded(file, unread).sort((a, b) => a.at - b.at);
 }
 
 /**
@@ -464,9 +467,10 @@ function append(orgId: string, note: object, options: StorageWrittenOptions): vo
   }
 }
 
-/** Rewrite an org's file with what still counts, once it holds more lines than it should. */
+/** Rewrite an org's file with what still counts, and what does not read, once it holds more lines than it should. */
 function keepWhatCounts(file: string, now: number): void {
-  const notes = notesOf(file);
+  const unread: string[] = [];
+  const notes = notesOf(file, unread);
   const told = new Set(
     notes.flatMap((note) => ('begunMB' in note && note.action !== undefined ? [note.run] : [])),
   );
@@ -494,8 +498,9 @@ function keepWhatCounts(file: string, now: number): void {
         ? goneLine(note).trimEnd()
         : JSON.stringify({ ...note, at: new Date(note.at).toISOString() }),
     );
+  const lines = [...unread, ...kept];
   const next = `${file}.${process.pid}.tmp`;
-  writeFileSync(next, kept.length > 0 ? `${kept.join('\n')}\n` : '', {
+  writeFileSync(next, lines.length > 0 ? `${lines.join('\n')}\n` : '', {
     encoding: 'utf8',
     mode: FILE_MODE,
   });

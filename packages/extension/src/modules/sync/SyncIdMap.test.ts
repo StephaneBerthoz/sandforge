@@ -135,6 +135,29 @@ describe('SyncIdMap', () => {
     expect([...(await map.load('cfg-1', ORGS)).values()]).toEqual([fakeId('001', 901)]);
   });
 
+  it('keeps a whole line it does not know as it writes a file past its size again', async () => {
+    const map = new SyncIdMap({
+      ...(nodeSyncIdMap(dir) as unknown as { deps: SyncIdMapDeps }).deps,
+      compactBytes: 400,
+    });
+    const file = join(dir, SYNC_LINKS_DIR, 'cfg-1.ndjson');
+    await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', 1), fakeId('001', 901)]]);
+    const unread = '{"s":"src-org","t":"tgt-org","merged":["one","two"]}';
+    writeFileSync(file, `${readFileSync(file, 'utf8')}${unread}\n{"s":"src-org","t":"tg\n`);
+    for (let n = 1; n <= 8; n++) {
+      await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', n), fakeId('001', 910 + n)]]);
+    }
+
+    const written = readFileSync(file, 'utf8').split('\n');
+    // Written again: the line cut short is gone, and the other stands first.
+    expect(written.some((line) => line.endsWith('"tg'))).toBe(false);
+    expect(written.filter((line) => line === unread)).toHaveLength(1);
+    expect(written[0]).toBe(unread);
+    expect((await map.load('cfg-1', ORGS)).get(fakeId('001', 1).slice(0, 15))).toBe(
+      fakeId('001', 911),
+    );
+  });
+
   it('says a file it cannot read, rather than take it for empty', async () => {
     const map = new SyncIdMap({
       ...memoryDeps(),

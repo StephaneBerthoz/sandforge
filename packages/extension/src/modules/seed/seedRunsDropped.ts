@@ -124,7 +124,8 @@ export class SeedRunsDropped {
     return this.read();
   }
 
-  private async read(): Promise<SeedRunDropped[]> {
+  /** @param unread - Given each whole line that does not read, as it stands. */
+  private async read(unread: string[] = []): Promise<SeedRunDropped[]> {
     let text: string;
     try {
       text = await this.files.readFile(this.file);
@@ -143,19 +144,22 @@ export class SeedRunsDropped {
       }
       const entry = readKept(droppedSchema, raw, `A line of ${this.file}`);
       if (entry) entries.push(entry);
+      else unread.push(line);
     }
     return entries;
   }
 
-  /** Add a line; past what is kept, write the file again with the latest alone. */
+  /** Add a line; past what is kept, write the file again with the latest, and what does not read. */
   private async append(entry: SeedRunDropped): Promise<void> {
-    const entries = await this.read();
+    const unread: string[] = [];
+    const entries = await this.read(unread);
     if (entries.length < this.kept) {
       await this.files.appendFile(this.file, `${JSON.stringify(entry)}\n`);
       return;
     }
     const latest = [...entries.slice(entries.length - this.kept + 1), entry];
-    await this.files.writeFile(this.file, latest.map((e) => `${JSON.stringify(e)}\n`).join(''));
+    const lines = [...unread, ...latest.map((e) => JSON.stringify(e))];
+    await this.files.writeFile(this.file, lines.map((line) => `${line}\n`).join(''));
   }
 }
 

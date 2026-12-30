@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/pro
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { ForgeGraph } from '@sandforge/shared';
+import { sayUnreadThrough } from '../../core/storage/unreadKept.js';
 import { writtenBy1951 } from '../../test/writtenBy.js';
 import { foundBeforeLine, leftAfterLine, stampsKeptLine } from './changedAtResume.js';
 import { lastModifiedLine } from './changedWhileWriting.js';
@@ -778,6 +779,50 @@ describe("a run's journal", () => {
 
     await journal.end('run-stamps');
     expect([...files.keys()]).toEqual([]);
+  });
+
+  it('says a line beside a journal that names no record, and keeps it as a later removal writes the file again', async () => {
+    const said: string[] = [];
+    sayUnreadThrough((line) => void said.push(line));
+    try {
+      const { deps, files } = memoryDisk();
+      const journal = new ForgeRunJournal(deps);
+      await runThatWrote(journal, 'run-unread');
+      await journal.keepLeft('run-unread', 0, [NEW_ACCOUNT_A, NEW_ACCOUNT_B]);
+      await journal.keepStamps('run-unread', 0, { [NEW_ACCOUNT_A]: '2026-10-14T10:00:00.000Z' });
+      const later = '{"merged":"one"}';
+      const [left = '', stamps = ''] = ['.left', '.stamps'].map((end) =>
+        [...files.keys()].find((name) => name.endsWith(end)),
+      );
+      for (const file of [left, stamps]) files.set(file, `${later}\n${files.get(file)}`);
+
+      expect(await journal.leftOf('run-unread', 0)).toEqual([NEW_ACCOUNT_A, NEW_ACCOUNT_B]);
+      expect(await journal.stampsOf('run-unread', 0)).toEqual({
+        [NEW_ACCOUNT_A]: '2026-10-14T10:00:00.000Z',
+      });
+      expect(said).toEqual(
+        [left, stamps].map(
+          (file) =>
+            `A line of ${file} is kept, and does not read: it names no record. It is left out.`,
+        ),
+      );
+
+      await journal.keepLeftPages(
+        'run-unread',
+        0,
+        (async function* pages() {
+          yield { objectApiName: 'Account', ids: [NEW_ACCOUNT_B] };
+        })(),
+      );
+      await journal.keepStamps('run-unread', 0, { [NEW_ACCOUNT_B]: '2026-10-14T11:00:00.000Z' });
+      expect(files.get(left)).toBe(`${later}\n${NEW_ACCOUNT_B}\n`);
+      expect(files.get(stamps)?.split('\n')).toHaveLength(4);
+      expect(files.get(stamps)).toContain(later);
+      await journal.keepLeft('run-unread', 0, []);
+      expect(files.get(left)).toBe(`${later}\n`);
+    } finally {
+      sayUnreadThrough();
+    }
   });
 
   it('lists the journals that ended, says which are there, and forgets one by its file', async () => {

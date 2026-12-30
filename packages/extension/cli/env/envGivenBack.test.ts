@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -97,7 +105,7 @@ describe('what the resets of an environment gave back, kept with its state', () 
     expect(withWhatResetsGaveBack(store, WHERE)).toEqual({});
   });
 
-  it('is written anew over one that does not read', async () => {
+  it('is written anew in place of one that does not read, which is kept beside it', async () => {
     rewindLeft(REWIND, line(1, '2026-10-22T09:00:00.000Z', '2026-10-22T10:00:00.000Z'));
     const file = await store.prepareFile(ORG_ID, 'pool', 'given-back.ndjson');
     writeFileSync(file, 'not a list');
@@ -105,6 +113,12 @@ describe('what the resets of an environment gave back, kept with its state', () 
     await keepWhatResetGaveBack(deps(), STATE, CHECKPOINT, { rewindId: REWIND });
 
     expect(kept()).toEqual([['001000000000001', '09', '10']]);
+    const aside = readdirSync(dirname(file)).filter((name) =>
+      name.startsWith('given-back.ndjson.unread-'),
+    );
+    expect(aside.map((name) => readFileSync(join(dirname(file), name), 'utf8'))).toEqual([
+      'not a list',
+    ]);
   });
 
   it('goes once the environment is taken back, and asked to go when there is none says nothing', async () => {

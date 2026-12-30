@@ -444,6 +444,8 @@ interface FileRead {
   personsLooked: Map<string, { orgs: KeptOrgs; c: Set<string> }>;
   /** The orgs its lines name. */
   orgs: OrgsOfFile;
+  /** Its whole lines this version does not know, as they stand. */
+  unread: string[];
 }
 
 /** An owed lookup's key: its orgs' own, its record, its field, a field named in any case. */
@@ -464,9 +466,9 @@ type FileLine =
 /**
  * A line read as one of the kinds a file holds, or undefined for one that
  * does not read: cut short, or whole and of a kind this version does not
- * know, which is said, as one of `file`.
+ * know, which is said, as one of `file`, and given to `unread`.
  */
-function lineOf(text: string, file: string): FileLine | undefined {
+function lineOf(text: string, file: string, unread: string[]): FileLine | undefined {
   if (text.trim() === '') return undefined;
   const value = parseLine(text);
   const pairs = pairsSchema.safeParse(value);
@@ -483,6 +485,7 @@ function lineOf(text: string, file: string): FileLine | undefined {
   if (forget.success) return { kind: 'forget', line: forget.data };
   const met = metSchema.safeParse(value);
   if (met.success) return { kind: 'met', line: met.data };
+  if (value !== undefined) unread.push(text);
   sayUnknownLine(file, value);
   return undefined;
 }
@@ -580,7 +583,8 @@ function readPairs(text: string, file: string): FileRead {
   const kept: FileRead['pairs'] = new Map();
   const owed: FileRead['owed'] = new Map();
   const personsLooked: FileRead['personsLooked'] = new Map();
-  const lines = text.split('\n').flatMap((line) => lineOf(line, file) ?? []);
+  const unread: string[] = [];
+  const lines = text.split('\n').flatMap((line) => lineOf(line, file, unread) ?? []);
   meetLaterIds(lines);
   const orgsOfFile = new OrgsOfFile(lines);
   for (const read of lines) {
@@ -648,7 +652,7 @@ function readPairs(text: string, file: string): FileRead {
       }
     }
   }
-  return { pairs: kept, owed, personsLooked, orgs: orgsOfFile };
+  return { pairs: kept, owed, personsLooked, orgs: orgsOfFile, unread };
 }
 
 /** The pairs a file keeps between `orgs`, by the key of each source record, the last written last. */
@@ -1089,8 +1093,10 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
   /**
    * Write a configuration's file again whole, with what it still says, once
    * it is past its size: the oldest pairs past the most it keeps go, with
-   * what they were owed. Written beside it and renamed over it, so a window
-   * that stops mid-write leaves the file as it was.
+   * what they were owed. A line this version does not know goes first: read
+   * again by the version that knows it, it says nothing over a later one.
+   * Written beside it and renamed over it, so a window that stops mid-write
+   * leaves the file as it was.
    *
    * A file whose content is itself past that size waits until it is twice as
    * large as it was left: read and written whole at each change, a file of a
@@ -1183,8 +1189,9 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
       ...betweenLine(orgs),
       c: [...c],
     }));
-    const content = [...met, ...lines, ...replaced, ...paidBy.values(), ...looked]
-      .map((line) => `${JSON.stringify(line)}\n`)
+    const said = [...met, ...lines, ...replaced, ...paidBy.values(), ...looked];
+    const content = [...read.unread, ...said.map((line) => JSON.stringify(line))]
+      .map((line) => `${line}\n`)
       .join('');
     await this.deps.writeFile(written, content);
     await this.deps.rename(written, file);

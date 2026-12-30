@@ -21,6 +21,7 @@ import {
   GivenBack,
   givenBackOfRewind,
 } from '../../src/modules/checkpoint/givenBack.js';
+import { setFileAside } from '../../src/core/storage/unreadKept.js';
 import { OrgCheckpointStore } from '../../src/modules/checkpoint/OrgCheckpointStore.js';
 import type { RunOptions } from '../scriptRunner.js';
 import { envCheckpointStoreOf } from './envCheckpoints.js';
@@ -58,8 +59,14 @@ export async function keepWhatResetGaveBack(
   const given = await GivenBack.read(givenBackOfRewind(folder, ran.data.rewindId));
   if (given === undefined) return;
   const file = await deps.store.prepareFile(organizationId, state.env, GIVEN_BACK_FILE);
-  // One that does not read is replaced: what it said is told by nothing else.
-  const kept = (await GivenBack.read(file).catch(() => undefined)) ?? new GivenBack();
+  let before: GivenBack | undefined;
+  try {
+    before = await GivenBack.read(file);
+  } catch {
+    // Kept beside the one that takes its place: what it said is told by nothing else.
+    await setFileAside(file);
+  }
+  const kept = before ?? new GivenBack();
   kept.add(given);
   await kept.write(file);
 }

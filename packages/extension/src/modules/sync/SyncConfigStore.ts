@@ -1,4 +1,5 @@
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { deleteKeysAside, setKeyAside } from '../../core/storage/unreadKept.js';
 import type { SyncConfig } from '@sandforge/shared';
 import {
   readDeltaState,
@@ -21,6 +22,8 @@ import { asNamedBy, saidBy, withIdsOf } from './keptBetweenOrgs.js';
 import { withReplacedOrgs, type OrganizationIds } from './replacedOrgs.js';
 import { betweenSameOrgs, mayBeOfRemoval, sameNames, type RunOrgs } from './runOrganization.js';
 import {
+  areOwnWrites,
+  ownWritesNamed,
   readOwnWrites,
   withOwnWrite,
   type SyncOwnWritesStore,
@@ -160,12 +163,12 @@ export class SyncConfigStore {
         if (!this.isSaved(configId)) return null;
         return run ? asNamedBy(read(configId), run) : read(configId);
       },
-      record: (configId, write) =>
-        this.configStore.set(
-          `${SYNC_WRITES_PREFIX}${configId}`,
-          withOwnWrite(read(configId), withIdsOf(write, idsOf(run))),
-          SYNC_WRITES_CATEGORY,
-        ),
+      record: (configId, write) => {
+        const key = `${SYNC_WRITES_PREFIX}${configId}`;
+        const writes = withOwnWrite(read(configId), withIdsOf(write, idsOf(run)));
+        setKeyAside(this.configStore, key, areOwnWrites, ownWritesNamed(key));
+        this.configStore.set(key, writes, SYNC_WRITES_CATEGORY);
+      },
     };
   }
 
@@ -188,7 +191,7 @@ export class SyncConfigStore {
         const said: SyncDeltaState = { ...state, entries: [...entries] };
         delete said.namesAwaited;
         if (names.length > 0) said.awaitedNames = [...names];
-        this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, said, SYNC_DELTA_CATEGORY);
+        this.keepDelta(id, said);
       }
     }
     const files = this.loadFiles(id);
@@ -234,9 +237,10 @@ export class SyncConfigStore {
    * @returns `true` if the entry existed and was removed, `false` otherwise.
    */
   delete(id: string): boolean {
-    this.configStore.delete(`${SYNC_DELTA_PREFIX}${id}`);
-    this.configStore.delete(`${SYNC_FILES_PREFIX}${id}`);
-    this.configStore.delete(`${SYNC_WRITES_PREFIX}${id}`);
+    for (const prefix of [SYNC_DELTA_PREFIX, SYNC_FILES_PREFIX, SYNC_WRITES_PREFIX]) {
+      this.configStore.delete(`${prefix}${id}`);
+      deleteKeysAside(this.configStore, `${prefix}${id}`);
+    }
     return this.configStore.delete(`${SYNC_CONFIG_PREFIX}${id}`);
   }
 
@@ -251,9 +255,17 @@ export class SyncConfigStore {
     return readDeltaState(this.configStore.get<unknown>(`${SYNC_DELTA_PREFIX}${id}`));
   }
 
+  /** Keep the watermarks of a configuration, those there that do not read set aside. */
+  private keepDelta(id: string, state: SyncDeltaState): void {
+    const key = `${SYNC_DELTA_PREFIX}${id}`;
+    const reads = (value: unknown): boolean => readDeltaState(value).kind !== 'unreadable';
+    setKeyAside(this.configStore, key, reads, `Up to when a sync read its source, ${key},`);
+    this.configStore.set(key, state, SYNC_DELTA_CATEGORY);
+  }
+
   /**
    * Record one object's watermark, replacing the one it had for the same pair
-   * of orgs. Stored data that did not read as watermarks is replaced.
+   * of orgs. Stored data that did not read as watermarks is set aside.
    *
    * @param id - The configuration ID.
    * @param watermark - The object's new watermark.
@@ -271,7 +283,7 @@ export class SyncConfigStore {
       version: 1,
       entries: [...kept, watermark],
     };
-    this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, state, SYNC_DELTA_CATEGORY);
+    this.keepDelta(id, state);
   }
 
   /**
@@ -294,7 +306,7 @@ export class SyncConfigStore {
     delete state.namesAwaited;
     state.awaitedNames = awaited.objects.length > 0 ? [...others, awaited] : others;
     if (state.awaitedNames.length === 0) delete state.awaitedNames;
-    this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, state, SYNC_DELTA_CATEGORY);
+    this.keepDelta(id, state);
   }
 
   /**
@@ -315,11 +327,7 @@ export class SyncConfigStore {
       delete written.textsOwed;
       return written;
     });
-    this.configStore.set(
-      `${SYNC_DELTA_PREFIX}${id}`,
-      { ...current.state, entries },
-      SYNC_DELTA_CATEGORY,
-    );
+    this.keepDelta(id, { ...current.state, entries });
   }
 
   /**
@@ -406,7 +414,7 @@ export class SyncConfigStore {
     const met = withReplacedOrgs(current.state, orgs, now, new Date().toISOString());
     if (met.state === current.state) return;
     if (met.targetReplaced) this.forgetWrittenIn(id, orgs.targetOrgId, true);
-    this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, met.state, SYNC_DELTA_CATEGORY);
+    this.keepDelta(id, met.state);
   }
 
   /**
@@ -469,7 +477,7 @@ export class SyncConfigStore {
       );
       if (!concerned) continue;
       const state: SyncDeltaState = { ...delta.state, entries: marked };
-      this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, state, SYNC_DELTA_CATEGORY);
+      this.keepDelta(id, state);
     }
   }
 
@@ -496,7 +504,7 @@ export class SyncConfigStore {
     });
     if (marked.length > 0) {
       const state: SyncDeltaState = { ...current.state, entries };
-      this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, state, SYNC_DELTA_CATEGORY);
+      this.keepDelta(id, state);
     }
     return marked;
   }
@@ -513,7 +521,7 @@ export class SyncConfigStore {
     const current = this.loadDelta(id);
     const cleared = current.kind === 'stored' ? current.state.entries.length : 0;
     const state: SyncDeltaState = { version: 1, entries: [], resetAt: new Date().toISOString() };
-    this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, state, SYNC_DELTA_CATEGORY);
+    this.keepDelta(id, state);
     return cleared;
   }
 }

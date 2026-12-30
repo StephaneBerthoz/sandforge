@@ -6571,7 +6571,8 @@ export class ForgeHandler implements DomainHandler {
       for (const file of unnamed) {
         // Its run is listed by its plan alone, as how it was set up does not read.
         const plan = plans.find(({ forgeId }) => journal.fileNameOf(forgeId) === file);
-        if (plan && (await journal.head(plan.forgeId))?.setupUnread !== undefined) continue;
+        const read = plan && (await journal.read(plan.forgeId));
+        if (read && (read.setupUnread !== undefined || read.linesUnread)) continue;
         await journal.forgetFile(file);
       }
     } catch (err: unknown) {
@@ -6916,9 +6917,9 @@ export class ForgeHandler implements DomainHandler {
           const plan = ForgeRunJournal.planOf(read);
           const store = this.removalPlans;
           if (plan && store) await store.putIfAbsent(plan);
-          if (read.setupUnread !== undefined) {
-            // It says how it was set up, and does not read: kept while it left
-            // something in the org, for the version that reads it.
+          if (read.setupUnread !== undefined || read.linesUnread) {
+            // Part of it does not read: kept while it left something in the
+            // org, for the version that reads it.
             saySetupUnread(journal.pathOf(read.journalId), read);
             if (plan && store) {
               await journal.stop(read.journalId, 'interrupted', plan.forgeId);
