@@ -285,6 +285,94 @@ describe('prepareErasure with the org classification', () => {
   });
 });
 
+describe('an erasure and the fields whose API name alone says they reach or identify a person', () => {
+  /** What an admin added to a contact: `required`, where the org refuses it empty. */
+  const added = (name: string, type: string, required = false) => ({
+    name,
+    label: name.replace(/__c$/, '').replaceAll('_', ' '),
+    type,
+    createable: true,
+    updateable: true,
+    nillable: !required,
+    ...(type === 'double' ? { precision: 18, scale: 0 } : { length: 80 }),
+  });
+  const ofThePerson = [
+    added('Mobile__c', 'double'),
+    added('NIR__c', 'double'),
+    added('Portable__c', 'double', true),
+    added('Tel__c', 'string'),
+    added('SMS_Number__c', 'string', true),
+    added('Courriel__c', 'string'),
+  ];
+  const ofThings = [
+    added('Orders_Mobile__c', 'double'),
+    added('Nb_Portables__c', 'double'),
+    added('Order_Number__c', 'double'),
+    added('Hotel__c', 'string'),
+    added('Celltype__c', 'string'),
+  ];
+  const held = {
+    Mobile__c: 33_612_345_678,
+    NIR__c: 185_057_800_608_436,
+    Portable__c: 33_612_345_678,
+    Tel__c: 'see Mrs Martin',
+    SMS_Number__c: '0612345678',
+    Courriel__c: 'at home',
+    Orders_Mobile__c: 12_345_678,
+    Nb_Portables__c: 3,
+    Order_Number__c: 45_678_901,
+    Hotel__c: 'Bellevue',
+    Celltype__c: 'B',
+  };
+
+  it('overwrites a mobile or a social security number held as a number, and a text named for a phone or an address', async () => {
+    const conn = org({
+      ...contactDescribe,
+      fields: [...contactDescribe.fields, ...ofThePerson, ...ofThings],
+    });
+    conn.query.mockResolvedValue({
+      totalSize: 2,
+      records: [{ ...found[0], ...held }, found[1]],
+    });
+
+    const prepared = await prepareErasure(conn, new PIIDetector(), 'anonymize', targets);
+    const planned = new Map(prepared[0].plan.fields?.map((f) => [f.fieldApiName, f.method]));
+    for (const { name, nillable } of ofThePerson) {
+      expect(planned.get(name), name).toBe(nillable ? 'nullify' : 'fake');
+    }
+    for (const { name } of ofThings) expect(planned.has(name), name).toBe(false);
+
+    await runErasure(conn, new AnonymizationEngine(undefined, 'key'), prepared);
+    const [first, second] = conn.update.mock.calls[0][1];
+    expect(first).toMatchObject({ Mobile__c: null, NIR__c: null, Tel__c: null, Courriel__c: null });
+    // Required: the org refuses them empty.
+    expect(String(first.Portable__c)).toMatch(/^3363998\d{4}$/);
+    expect(first.SMS_Number__c).toMatch(/./);
+    expect(first.SMS_Number__c).not.toContain('612345678');
+    for (const { name } of ofThings) expect(first).not.toHaveProperty(name);
+    // Nothing held, nothing written.
+    for (const { name } of ofThePerson) expect(second).not.toHaveProperty(name);
+  });
+
+  it('keeps, and says so, one the connected user may not write, and leaves a formula alone', async () => {
+    const [contact] = await prepareErasure(
+      org({
+        ...contactDescribe,
+        fields: [
+          ...contactDescribe.fields,
+          { ...added('Mobile__c', 'double'), createable: false, updateable: false },
+          { ...added('Tel__c', 'string'), updateable: false, calculated: true },
+        ],
+      }),
+      new PIIDetector(),
+      'anonymize',
+      targets,
+    );
+    expect(contact.plan.kept).toEqual([{ fieldApiName: 'Mobile__c', label: 'Mobile' }]);
+    expect(contact.plan.fields?.map((f) => f.fieldApiName)).not.toContain('Tel__c');
+  });
+});
+
 describe('an erasure and the checkboxes that say something of a person', () => {
   /** A contact with a declared disability, one an admin classified, an opt-out and a mere check. */
   const describeWithBoxes = {

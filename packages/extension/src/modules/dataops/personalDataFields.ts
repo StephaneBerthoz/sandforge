@@ -1,10 +1,12 @@
-import type {
-  ErasureMethod,
-  HiddenClassifiedField,
-  OrgFieldClassification,
-  PiiClassification,
-  PiiDetectionMethod,
-  SubjectIdentifierKind,
+import {
+  contactPointOf,
+  personalNumberOf,
+  type ErasureMethod,
+  type HiddenClassifiedField,
+  type OrgFieldClassification,
+  type PiiClassification,
+  type PiiDetectionMethod,
+  type SubjectIdentifierKind,
 } from '@sandforge/shared';
 
 import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
@@ -201,6 +203,39 @@ export function withOrgClassification(
     });
   }
   return listed;
+}
+
+/**
+ * The fields the detector names, and after them those the words of an API name
+ * alone give to a person: a text for a phone number or an email address,
+ * `Tel__c`, and a field of numbers that holds a phone or a number identifying
+ * someone, `Mobile__c`, `NIR__c`, by the rules a clone reads them by
+ * (`contactPointOf`, `personalNumberOf`). The detector reads labels, and names
+ * neither: an erasure left both on the record it was asked to erase, and its
+ * plan did not say so. One the detector names by its values alone is said
+ * named: an erasure does not take a run of digits in any text at its word
+ * ({@link planErasure}), and does in `SMS_Number__c`.
+ *
+ * @param detected - What the detector named (`detectPersonalData`).
+ * @param fields - The object's described fields.
+ */
+export function withFieldsNamedForAPerson(
+  detected: readonly PersonalDataField[],
+  fields: readonly DescribedField[],
+): PersonalDataField[] {
+  const named = new Set(
+    detected.filter((d) => d.detectedBy !== 'content').map((d) => d.field.name),
+  );
+  const added = fields.flatMap((field): PersonalDataField[] => {
+    if (named.has(field.name) || !holdsValue(field)) return [];
+    const number = personalNumberOf(field.name, field.type, field);
+    const pattern = number ?? contactPointOf(field.name, field.type);
+    if (pattern === undefined) return [];
+    const classification = number === 'account' ? 'PCI' : 'PII';
+    return [{ field, classification, detectedBy: 'name', pattern }];
+  });
+  const byName = new Set(added.map((d) => d.field.name));
+  return [...detected.filter((d) => !byName.has(d.field.name)), ...added];
 }
 
 /**

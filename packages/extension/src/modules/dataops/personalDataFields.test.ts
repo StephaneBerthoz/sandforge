@@ -11,6 +11,7 @@ import {
   subjectNameField,
   subjectSearchFields,
   hiddenClassifiedFields,
+  withFieldsNamedForAPerson,
   withOrgClassification,
 } from './personalDataFields.js';
 
@@ -214,6 +215,45 @@ describe('personal data fields', () => {
     expect(isFilledValue(null)).toBe(false);
     expect(isFilledValue('x')).toBe(true);
     expect(isFilledValue(0)).toBe(true);
+  });
+});
+
+describe('withFieldsNamedForAPerson', () => {
+  const number = { precision: 18, scale: 0 };
+  const fields = [
+    field('Phone', 'phone'),
+    field('Tel__c', 'string'),
+    field('Cell__c', 'string'),
+    field('Courriel__c', 'textarea'),
+    field('Mobile__c', 'double', number),
+    field('Compte_Bancaire__c', 'double', number),
+    field('Mobile_Usage__c', 'double', number),
+    field('Mobile_Verified__c', 'boolean'),
+    field('Siret__c', 'string'),
+  ];
+
+  it('adds after what the detector names a text named for a phone or an address, and a number of a person', () => {
+    // Its run of digits is named by the detector for what it looks like.
+    const records = [{ Cell__c: '0612345678', Siret__c: '0612345678' }];
+    const detected = detectPersonalData(new PIIDetector(), 'Contact', fields, records);
+    const listed = withFieldsNamedForAPerson(detected, fields);
+
+    expect(listed.map((d) => [d.field.name, d.detectedBy, d.classification])).toEqual([
+      ['Phone', 'name', 'PII'],
+      ['Siret__c', 'content', 'PII'],
+      ['Tel__c', 'name', 'PII'],
+      ['Cell__c', 'name', 'PII'],
+      ['Courriel__c', 'name', 'PII'],
+      ['Mobile__c', 'name', 'PII'],
+      ['Compte_Bancaire__c', 'name', 'PCI'],
+    ]);
+  });
+
+  it('leaves what the detector named as it was said', () => {
+    const named = [field('Email', 'email'), field('Phone', 'phone')];
+    const detected = detectPersonalData(new PIIDetector(), 'Contact', named);
+    expect(detected).toHaveLength(2);
+    expect(withFieldsNamedForAPerson(detected, named)).toEqual(detected);
   });
 });
 

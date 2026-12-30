@@ -38,6 +38,7 @@ import {
   isFilledValue,
   planErasure,
   untickedFieldsOf,
+  withFieldsNamedForAPerson,
   withOrgClassification,
 } from './personalDataFields.js';
 import type { ErasedField } from './personalDataFields.js';
@@ -70,8 +71,9 @@ export interface PreparedErasure {
 /**
  * The plan of an anonymizing erasure of one object: read the records, let the
  * detector name the fields that hold personal data — on these very records,
- * by name, type and value —, add those the org classifies as personal, the
- * checkboxes that say something of the person, and the person's name.
+ * by name, type and value —, add those their API name alone gives to a person,
+ * those the org classifies as personal, the checkboxes that say something of
+ * the person, and the person's name.
  */
 async function prepareAnonymization(
   conn: Pick<OrgSession, 'query'>,
@@ -89,7 +91,10 @@ async function prepareAnonymization(
   const reads = byIdReads((soql, options) => conn.query(soql, options), object.name);
   const records = await readRecordsById(reads, object.name, valueFields, ids);
   const detected = withOrgClassification(
-    detectPersonalData(detector, object.name, object.fields, records),
+    withFieldsNamedForAPerson(
+      detectPersonalData(detector, object.name, object.fields, records),
+      object.fields,
+    ),
     object.fields,
     classification?.fields,
   );

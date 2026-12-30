@@ -2696,12 +2696,16 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   - **Anonymize in place**: the DataOps anonymizer overwrites the fields that
     hold personal data — those the detector names on these very records, by
     name, by type, or by an email address or social security number in their
-    values, and those the org classifies as personal, as the inventory reads
-    them — and the person's name (the name field where it can be written, an
-    account's; else first, middle and last name). The review names the fields
+    values; a text its API name gives to a phone number or an email address,
+    `Tel__c`, and a Number field that holds a person's number, `Mobile__c` or
+    `NIR__c` ([which ones](../forge-reference.md#recognized-personal-fields)),
+    whether the inventory lists it or not; and those the org classifies as
+    personal, as the inventory reads them — and the person's name (the name
+    field where it can be written, an account's; else first, middle and last
+    name). The review names the fields
     it overwrites because the org classifies them, with their groups, and
-    says when the org refused that read: the fields overwritten are then the
-    detector's alone. A field the org classifies that the connected user
+    says when the org refused that read: the fields overwritten are then those
+    SandForge names itself. A field the org classifies that the connected user
     cannot see is named apart in the review, "not read, not overwritten",
     with the way to reach it (Read and Edit access to the field); the
     result counts it as left as it is, and the request log says how many
