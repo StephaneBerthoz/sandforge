@@ -6633,6 +6633,9 @@
       "importNotJson": "This file is not JSON: it holds no template.",
       "importNotTemplate": "This file is not a SandForge template: {{where}} is missing or not valid.",
       "importNotTemplateAtAll": "This file does not hold a template.",
+      "importKeyMeant": "This file has a key no clone reads, {{where}}: write {{meant}} in its place, or take it out.",
+      "importKeyInside": "This file has a key no clone reads where it stands, {{where}}: write it inside {{inside}}, or take it out.",
+      "importKeyUnread": "This file has a key no clone reads, {{where}}: take it out, or start its name with _ to keep it as a note.",
       "importFailed": "The template was not imported: {{message}}",
       "imported": "“{{name}}” imported: it is listed under Your templates."
     },

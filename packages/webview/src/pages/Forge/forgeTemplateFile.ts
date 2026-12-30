@@ -19,12 +19,17 @@ export type TemplateFileRefusal =
   | { reason: 'too_large' }
   | { reason: 'not_json' }
   /** `where` names the first part the schema refused, '' for the file as a whole. */
-  | { reason: 'not_template'; where: string };
+  | { reason: 'not_template'; where: string }
+  /**
+   * A key no clone reads, at `where`, which the schema would drop: with the
+   * one that was meant, or the key it goes inside, when there is one.
+   */
+  | { reason: 'unread_key'; where: string; meant?: string; goesIn?: string };
 
 /** A file read as a template, or why it is not one. */
 export type TemplateFileReading =
   | { ok: true; template: ForgeTemplate }
-  | ({ ok: false } & TemplateFileRefusal);
+  | { ok: false; refusal: TemplateFileRefusal };
 
 /** The name a template's file is offered under: its own name, made safe for a path. */
 export function templateFileName(template: ForgeTemplate): string {

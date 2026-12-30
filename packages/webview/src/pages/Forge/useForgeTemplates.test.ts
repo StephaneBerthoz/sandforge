@@ -246,6 +246,25 @@ describe('useForgeTemplates', () => {
       await once(() => expect(result.current.importRefused).toEqual({ reason: 'not_json' }));
     });
 
+    it('refuses a file with a key no clone reads, keeping the one that was meant, and saves nothing', async () => {
+      const { config, ...rest } = template('b', 'Handed over');
+      const misspelt = { ...rest, config: { ...config, excludeObjects: ['Task'] } };
+      const { result } = mount();
+
+      act(() =>
+        result.current.importTemplateFile(file(JSON.stringify(misspelt)), readTemplateFile),
+      );
+
+      await once(() =>
+        expect(result.current.importRefused).toEqual({
+          reason: 'unread_key',
+          where: 'config.excludeObjects',
+          meant: 'excludedObjects',
+        }),
+      );
+      expect(sent('forge:templates:save')).toEqual([]);
+    });
+
     it('says why the extension did not keep the template a file held', async () => {
       const { result } = mount();
 

@@ -31,10 +31,21 @@ import { syncConfigSchema } from './sync-config.schema.js';
  * they would all come with the page that reads one kind of file alone.
  */
 
-/** A key of a file refused, by where it stands and in words. */
-export interface UnreadKeyIssue {
+/**
+ * A key of a file refused, by where it stands and in words, with what a page
+ * that words it in its reader's language says to do with it.
+ */
+export interface UnreadKeyIssue extends KeyWayOut {
   path: Array<string | number>;
   message: string;
+}
+
+/** What to do with a key nothing reads; it is taken out when neither is known. */
+interface KeyWayOut {
+  /** The key to write in its place. */
+  meant?: string;
+  /** The key of its place whose own object takes it: a rule's `staticValue`, written beside `config`. */
+  goesIn?: string;
 }
 
 /** A key nothing reads, with the keys its place takes. */
@@ -43,7 +54,6 @@ interface UnreadKey {
   at: Array<string | number>;
   key: string;
   takes: readonly string[];
-  /** The key of its place whose own object takes it: a rule's `staticValue`, written beside `config`. */
   goesIn?: string;
 }
 
@@ -142,11 +152,18 @@ function meantKey(key: string, takes: readonly string[]): string | undefined {
 
 const inQuotes = (key: string): string => `"${key}"`;
 
+/** What to do with a key: where it goes, or the one it was `meant` for, when either is known. */
+function wayOutOf(goesIn: string | undefined, meant: string | undefined): KeyWayOut {
+  if (goesIn !== undefined) return { goesIn };
+  return meant !== undefined ? { meant } : {};
+}
+
 /** Why a key is refused: where it is not one, what goes there, and what to do with it. */
 function unreadWords(
-  { key, takes, goesIn }: Pick<UnreadKey, 'key' | 'takes' | 'goesIn'>,
+  key: string,
+  takes: readonly string[],
   place: string,
-  meant: string | undefined = meantKey(key, takes),
+  { goesIn, meant }: KeyWayOut,
 ): string {
   const todo =
     goesIn !== undefined
@@ -194,11 +211,13 @@ function issueOf(
   at: ReadonlyArray<string | number>,
   key: string,
   words: string,
+  wayOut: KeyWayOut = {},
 ): UnreadKeyIssue {
   const subject = subjectOf(file, at);
   return {
     path: [...at, key],
     message: subject === undefined ? words : `${subject}: ${words}`,
+    ...wayOut,
   };
 }
 
@@ -209,9 +228,10 @@ function placeOf(at: ReadonlyArray<string | number>, places: Places): string {
 }
 
 function issuesOf(schema: z.core.$ZodType, file: unknown, places: Places): UnreadKeyIssue[] {
-  return unreadKeysIn(schema, file).map((unread) =>
-    issueOf(file, unread.at, unread.key, unreadWords(unread, placeOf(unread.at, places))),
-  );
+  return unreadKeysIn(schema, file).map(({ at, key, takes, goesIn }) => {
+    const wayOut = wayOutOf(goesIn, meantKey(key, takes));
+    return issueOf(file, at, key, unreadWords(key, takes, placeOf(at, places), wayOut), wayOut);
+  });
 }
 
 // ─── A seed template ─────────────────────────────────────────────────────────
@@ -285,7 +305,8 @@ export function seedTemplateKeyIssues(file: unknown): UnreadKeyIssue[] {
       const type = at.at(-1) === 'config' ? ruleTypeAt(file, at) : undefined;
       if (type === undefined) {
         const place = at.at(-1) === 'config' ? 'a field rule’s config' : placeOf(at, SEED_PLACES);
-        return issueOf(file, at, key, unreadWords({ key, takes, goesIn }, place));
+        const wayOut = wayOutOf(goesIn, meantKey(key, takes));
+        return issueOf(file, at, key, unreadWords(key, takes, place, wayOut), wayOut);
       }
       const own = RULE_KEYS[type];
       // The rule's one key, when the file does not give it: what else would it be?
@@ -295,12 +316,9 @@ export function seedTemplateKeyIssues(file: unknown): UnreadKeyIssue[] {
         meantKey(key, own) ??
         meantKey(key, ['maxLength', 'minLength']) ??
         (alone ? own[0] : undefined);
-      return issueOf(
-        file,
-        at,
-        key,
-        unreadWords({ key, takes: [...own, 'maxLength'] }, `a ${type} rule’s config`, meant),
-      );
+      const wayOut = wayOutOf(undefined, meant);
+      const words = unreadWords(key, [...own, 'maxLength'], `a ${type} rule’s config`, wayOut);
+      return issueOf(file, at, key, words, wayOut);
     },
   );
   return [...unread, ...staticRulesOfAnotherKind(file)];
@@ -427,9 +445,9 @@ export function heldKeyIssues(kind: HeldKind, held: unknown): UnreadKeyIssue[] {
   if (kind === 'seedTemplates') return seedTemplateKeyIssues(held);
   const rules = isKeyed(held) ? held['rules'] : undefined;
   return (Array.isArray(rules) ? rules : []).flatMap((rule: unknown, index) =>
-    maskingRuleKeyIssues(rule).map(({ path, message }) => ({
-      path: ['rules', index, ...path],
-      message,
+    maskingRuleKeyIssues(rule).map((issue) => ({
+      ...issue,
+      path: ['rules', index, ...issue.path],
     })),
   );
 }

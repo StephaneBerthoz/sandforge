@@ -6633,6 +6633,9 @@
       "importNotJson": "Ce fichier n'est pas du JSON : il ne contient aucun modèle.",
       "importNotTemplate": "Ce fichier n'est pas un modèle SandForge : {{where}} manque ou n'est pas valide.",
       "importNotTemplateAtAll": "Ce fichier ne contient pas de modèle.",
+      "importKeyMeant": "Ce fichier a une clé qu'aucun clonage ne lit, {{where}} : écrivez {{meant}} à sa place, ou retirez-la.",
+      "importKeyInside": "Ce fichier a une clé qu'aucun clonage ne lit là où elle se trouve, {{where}} : écrivez-la dans {{inside}}, ou retirez-la.",
+      "importKeyUnread": "Ce fichier a une clé qu'aucun clonage ne lit, {{where}} : retirez-la, ou faites commencer son nom par _ pour la garder comme note.",
       "importFailed": "Le modèle n'a pas été importé : {{message}}",
       "imported": "« {{name}} » importé : il figure dans « Vos modèles »."
     },

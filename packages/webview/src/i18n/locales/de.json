@@ -6633,6 +6633,9 @@
       "importNotJson": "Diese Datei ist kein JSON: Sie enthält keine Vorlage.",
       "importNotTemplate": "Diese Datei ist keine SandForge-Vorlage: {{where}} fehlt oder ist ungültig.",
       "importNotTemplateAtAll": "Diese Datei enthält keine Vorlage.",
+      "importKeyMeant": "Diese Datei enthält einen Schlüssel, den kein Klon liest: {{where}}. Schreiben Sie stattdessen {{meant}} oder entfernen Sie ihn.",
+      "importKeyInside": "Diese Datei enthält einen Schlüssel, den kein Klon an dieser Stelle liest: {{where}}. Schreiben Sie ihn in {{inside}} oder entfernen Sie ihn.",
+      "importKeyUnread": "Diese Datei enthält einen Schlüssel, den kein Klon liest: {{where}}. Entfernen Sie ihn oder lassen Sie seinen Namen mit _ beginnen, um ihn als Notiz zu behalten.",
       "importFailed": "Die Vorlage wurde nicht importiert: {{message}}",
       "imported": "„{{name}}“ importiert: Sie steht unter „Ihre Vorlagen“."
     },

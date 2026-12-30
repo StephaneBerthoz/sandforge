@@ -41,7 +41,7 @@ describe('readTemplateFile', () => {
   });
 
   it('refuses a file that is not JSON', () => {
-    expect(readTemplateFile('id: tpl-1')).toEqual({ ok: false, reason: 'not_json' });
+    expect(readTemplateFile('id: tpl-1')).toEqual({ ok: false, refusal: { reason: 'not_json' } });
   });
 
   it('refuses a template the schema refuses, naming the part it refused', () => {
@@ -49,26 +49,62 @@ describe('readTemplateFile', () => {
 
     expect(readTemplateFile(JSON.stringify(forged))).toEqual({
       ok: false,
-      reason: 'not_template',
-      where: 'config.excludedObjects.0',
+      refusal: { reason: 'not_template', where: 'config.excludedObjects.0' },
     });
-    expect(readTemplateFile('[]')).toEqual({ ok: false, reason: 'not_template', where: '' });
+    expect(readTemplateFile('[]')).toEqual({
+      ok: false,
+      refusal: { reason: 'not_template', where: '' },
+    });
   });
 
-  it('refuses a key no clone reads, naming where it is', () => {
+  it('refuses a key no clone reads, naming where it is and the one that was meant', () => {
     const misspelt = { ...TEMPLATE, config: { ...TEMPLATE.config, excludeObjects: ['Event'] } };
 
     expect(readTemplateFile(JSON.stringify(misspelt))).toEqual({
       ok: false,
-      reason: 'not_template',
-      where: 'config.excludeObjects',
+      refusal: { reason: 'unread_key', where: 'config.excludeObjects', meant: 'excludedObjects' },
+    });
+  });
+
+  it('refuses a key written beside the one it goes inside, naming that one', () => {
+    expect(readTemplateFile(JSON.stringify({ ...TEMPLATE, maxNodes: 20 }))).toEqual({
+      ok: false,
+      refusal: { reason: 'unread_key', where: 'maxNodes', goesIn: 'config' },
+    });
+  });
+
+  it('refuses a key that resembles none by its place alone, and takes a note', () => {
+    const own = { ...TEMPLATE, config: { ...TEMPLATE.config, wzx: 1 } };
+
+    expect(readTemplateFile(JSON.stringify(own))).toEqual({
+      ok: false,
+      refusal: { reason: 'unread_key', where: 'config.wzx' },
+    });
+    expect(readTemplateFile(JSON.stringify({ ...TEMPLATE, _note: 'for the demo' })).ok).toBe(true);
+  });
+
+  it('names the key that was meant before the setting its misspelling leaves missing', () => {
+    const { depth, ...config } = TEMPLATE.config;
+
+    expect(
+      readTemplateFile(JSON.stringify({ ...TEMPLATE, config: { ...config, Depth: depth } })),
+    ).toEqual({
+      ok: false,
+      refusal: { reason: 'unread_key', where: 'config.Depth', meant: 'depth' },
+    });
+  });
+
+  it('says a file of something else is no template, whatever keys it holds', () => {
+    expect(readTemplateFile(JSON.stringify({ wzx: 1, private: true }))).toEqual({
+      ok: false,
+      refusal: { reason: 'not_template', where: 'id' },
     });
   });
 
   it('refuses a file larger than any template', () => {
     expect(readTemplateFile(' '.repeat(TEMPLATE_FILE_MAX_BYTES + 1))).toEqual({
       ok: false,
-      reason: 'too_large',
+      refusal: { reason: 'too_large' },
     });
   });
 });

@@ -181,11 +181,7 @@ export function useForgeTemplates({
         (text) => {
           const reading = read(text);
           if (!reading.ok) {
-            setImportRefused(
-              reading.reason === 'not_template'
-                ? { reason: reading.reason, where: reading.where }
-                : { reason: reading.reason },
-            );
+            setImportRefused(reading.refusal);
             return;
           }
           setImportAsked(true);

@@ -38,6 +38,7 @@ describe('the keys of a seed template no run reads', () => {
         message:
           'Contact.LastName: "value" is not a key of a static rule’s config, which takes ' +
           'staticValue, maxLength. Write staticValue in its place.',
+        meant: 'staticValue',
       },
     ]);
   });
@@ -241,6 +242,13 @@ describe('the keys of a clone template no run reads', () => {
     expect(issue.path).toEqual(['config', 'maxNode']);
     expect(issue.message).toContain('"maxNode" is not a key of a clone template’s config');
     expect(issue.message).toContain('Write maxNodes in its place');
+    expect(issue.meant).toBe('maxNodes');
+  });
+
+  it('names the key one written beside it goes inside, for a page that words it itself', () => {
+    const [issue] = forgeTemplateKeyIssues({ ...template({}), maxNodes: 20 });
+    expect(issue).toMatchObject({ path: ['maxNodes'], goesIn: 'config' });
+    expect(issue.meant).toBeUndefined();
   });
 
   it('takes a template as it is saved, and the orgs of a run copied into one', () => {
@@ -258,6 +266,7 @@ describe('the keys of a masking rule no run reads', () => {
         message:
           '"maskKeepLast" is not a key of a masking rule, which takes fieldPattern, ruleType, ' +
           'config. Write it inside config.',
+        goesIn: 'config',
       },
     ]);
     expect(maskingRuleKeyIssues({ ...rule, hashSalt: 'x' }).map(({ message }) => message)).toEqual([

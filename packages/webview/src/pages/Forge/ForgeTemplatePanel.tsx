@@ -61,6 +61,15 @@ function refusalText(t: TFunction, refusal: TemplateFileRefusal): string {
       return refusal.where
         ? t('forge.savedTemplate.importNotTemplate', { where: refusal.where })
         : t('forge.savedTemplate.importNotTemplateAtAll');
+    case 'unread_key': {
+      const { where, meant, goesIn } = refusal;
+      if (goesIn !== undefined) {
+        return t('forge.savedTemplate.importKeyInside', { where, inside: goesIn });
+      }
+      return meant !== undefined
+        ? t('forge.savedTemplate.importKeyMeant', { where, meant })
+        : t('forge.savedTemplate.importKeyUnread', { where });
+    }
   }
 }
 

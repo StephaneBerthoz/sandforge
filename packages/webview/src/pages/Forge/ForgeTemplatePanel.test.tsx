@@ -5,6 +5,7 @@ import type { ForgeTemplate } from '@sandforge/shared';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { ForgeTemplatePanel } from './ForgeTemplatePanel';
+import type { TemplateFileRefusal } from './forgeTemplateFile';
 import { readTemplateFile } from './forgeTemplateRead';
 import type { ForgeTemplatesManager } from './useForgeTemplates';
 import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
@@ -291,6 +292,30 @@ describe('ForgeTemplatePanel', () => {
       expect(screen.getByTestId('forge-template-import-refused').textContent).toBe(
         'This file does not hold a template.',
       );
+    });
+
+    it.each<
+      [string, Omit<Extract<TemplateFileRefusal, { reason: 'unread_key' }>, 'reason'>, string]
+    >([
+      [
+        'the key that was meant',
+        { where: 'config.excludeObjects', meant: 'excludedObjects' },
+        'This file has a key no clone reads, config.excludeObjects: write excludedObjects in its place, or take it out.',
+      ],
+      [
+        'the key it goes inside',
+        { where: 'maxNodes', goesIn: 'config' },
+        'This file has a key no clone reads where it stands, maxNodes: write it inside config, or take it out.',
+      ],
+      [
+        'the key alone',
+        { where: 'config.wzx' },
+        'This file has a key no clone reads, config.wzx: take it out, or start its name with _ to keep it as a note.',
+      ],
+    ])('says of a key no clone reads what to do with it: %s', (_what, refusal, words) => {
+      renderPanel(manager({ importRefused: { reason: 'unread_key', ...refusal } }));
+
+      expect(screen.getByTestId('forge-template-import-refused').textContent).toBe(words);
     });
 
     it('says a template was imported, or why the extension did not keep it', () => {

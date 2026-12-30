@@ -6633,6 +6633,9 @@
       "importNotJson": "Este archivo no es JSON: no contiene ninguna plantilla.",
       "importNotTemplate": "Este archivo no es una plantilla de SandForge: {{where}} falta o no es válido.",
       "importNotTemplateAtAll": "Este archivo no contiene ninguna plantilla.",
+      "importKeyMeant": "Este archivo tiene una clave que ningún clon lee, {{where}}: escriba {{meant}} en su lugar o quítela.",
+      "importKeyInside": "Este archivo tiene una clave que ningún clon lee en ese lugar, {{where}}: escríbala dentro de {{inside}} o quítela.",
+      "importKeyUnread": "Este archivo tiene una clave que ningún clon lee, {{where}}: quítela o haga que su nombre empiece por _ para conservarla como nota.",
       "importFailed": "La plantilla no se importó: {{message}}",
       "imported": "«{{name}}» importada: aparece en Sus plantillas."
     },
