@@ -2585,10 +2585,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
    * Count a record kept for what stays under it: never sent, nor let go along
    * with the run's record it hangs from, which then holds that record.
    */
-  const keepForItsHolders = (
-    { result: counts }: Pick<ObjectSweep, 'result'>,
-    id: string,
-  ): void => {
+  const keepForItsHolders = ({ result: counts }: Pick<ObjectSweep, 'result'>, id: string): void => {
     counts.keptDependents = (counts.keptDependents ?? 0) + 1;
     if (heldUnread.has(id)) counts.heldUnread = (counts.heldUnread ?? 0) + 1;
     counts.heldBy = [...new Set([...(counts.heldBy ?? []), ...(heldUnder.get(id) ?? [])])];

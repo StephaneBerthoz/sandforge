@@ -1074,6 +1074,12 @@ const PARTS: readonly Said[] = [
     ['succeeded', 'failed', 'heldPrivateContact'],
   ],
   [
+    `${FORGE}/privateContacts.ts`,
+    "'held back, the records that need them not going in'",
+    failed('held back, the records that need them not going in'),
+    ['succeeded', 'failed', 'heldForNobody'],
+  ],
+  [
     CLONE,
     "', excluded from this run'",
     failed('held back for want of Quote, Order, excluded from this run'),
@@ -1150,6 +1156,15 @@ const PARTS: readonly Said[] = [
         'without an account in the target, which refuses it',
     ),
     ['failed', 'everyWithoutParent', 'everyPrivateContact'],
+  ],
+  [
+    `${FORGE}/privateContacts.ts`,
+    "'was read for records that do not go in'",
+    heldBack(
+      'every record points at a parent this run did not write, or was read for records that do ' +
+        'not go in',
+    ),
+    ['failed', 'everyWithoutParent', 'everyForNobody'],
   ],
   [
     CLONE,

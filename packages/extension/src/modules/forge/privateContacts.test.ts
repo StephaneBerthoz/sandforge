@@ -10,6 +10,7 @@ import {
   afterTheRelationsReason,
   everyRecordHeldBack,
   everyRecordOfThePagesHeldBack,
+  FOR_NOBODY,
   heldByTheirWhy,
   heldWithoutAccountReason,
   notWrittenReason,
@@ -1301,6 +1302,25 @@ describe('what a line says of the rows held back', () => {
     expect(everyRecordHeldBack([ofNobody])).toBe(`every record is ${OF_NOBODY_THERE}.`);
     expect(everyRecordOfThePagesHeldBack(['want', OF_NOBODY_THERE])).toBe(
       `every record points at a parent this run did not write, or is ${OF_NOBODY_THERE}.`,
+    );
+  });
+
+  it('counts the parents read for rows that do not go in apart, and says so of a table of them alone', () => {
+    const alone = { ...parent, reason: 'read for a relation held back', forNobody: true as const };
+
+    expect(heldByTheirWhy([alone, parent, relation, ofNobody, alone], 'want')).toEqual([
+      { count: 1, why: 'want' },
+      { count: 1, why: OF_A_PRIVATE_CONTACT },
+      { count: 1, why: OF_NOBODY_THERE },
+      { count: 2, why: FOR_NOBODY },
+    ]);
+    // Said to point at a parent the run did not write, a contact whose account is there.
+    expect(everyRecordHeldBack([alone])).toBe(
+      'every record was read for records that do not go in.',
+    );
+    expect(everyRecordHeldBack([alone, parent])).toBe(
+      'every record points at a parent this run did not write, or was read for records that do ' +
+        'not go in.',
     );
   });
 

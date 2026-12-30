@@ -920,6 +920,15 @@ copies, and the summary names those it created by object
 (`orphanParentsCopied`), counted in `successCount` and in no part of whether the
 run ends `partial` or `failure`.
 
+A parent brought along, read by id or copied one by one, goes in only for a
+record that does: one whose records are all held back is held back with them
+(`parentsForNobody.ts`), and the expansion copies none for a record already
+held. A contact copied for the relation of an account it is not of goes in only
+when its own account is known to come, as Salesforce refuses the relation of a
+contact without one. What cannot be known in time, a refusal that comes once
+the parent is written, is counted as the run ends (`parentsLeftAlone`): the
+parents no record in the target needs, by object, with their ids.
+
 ## Person accounts
 
 The platform writes a person account's contact (`Contact.IsPersonAccount`)

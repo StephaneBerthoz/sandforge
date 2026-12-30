@@ -124,6 +124,26 @@ describe('what a clone reads of its target as it writes', () => {
     expect(await readsOf([naming('Case', 5_000, 'Contact')], { run })).toBe(1 + 4 + 3);
   });
 
+  it('counts the last names it asks of, to tell the contacts it does not bring along for a relation', async () => {
+    const relation: AtTheGate = {
+      ...rows('AccountContactRelation', 1),
+      mayFetch: ['Contact'],
+      parents: 1,
+    };
+    // The relation's own two reads, the contact, its object's three, its last name.
+    expect(await readsOf([relation])).toBe(2 + 1 + 3 + 1);
+
+    // Read by id already: of those whose account the run does not write.
+    const [copied, outside] = ['001000000000001AAA', '001000000000002AAA'];
+    const accounts = rows('Account', 1, { Id: copied });
+    const relations = rows('AccountContactRelation', 1);
+    const withIts = rows('Contact', 1, { AccountId: copied });
+    const without = rows('Contact', 201, { AccountId: outside });
+    expect(await readsOf([accounts, withIts, relations])).toBe(1 + 1 + 2);
+    expect(await readsOf([accounts, without, relations])).toBe(1 + 2 + 2 + 2);
+    expect(await readsOf([accounts, without])).toBe(1 + 2);
+  });
+
   it('looks for the tasks of its emails, when it writes both', async () => {
     expect(await readsOf([rows('Task', 1)])).toBe(1);
     // On a case and tied to nobody, it goes in after its task, which it names.

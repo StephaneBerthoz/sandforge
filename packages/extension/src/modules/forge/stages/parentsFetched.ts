@@ -24,9 +24,22 @@ export interface LookupField {
 /** The object among those given that the record of `id` is of, as the run tells it by the id's prefix. */
 export type ObjectOfId = (id: string, candidates: readonly string[]) => Promise<string | undefined>;
 
-/** The lookups of an object through which a missing parent is copied: those a row may not leave empty. */
-export function lookupsFetchedThrough<F extends LookupField>(fields: readonly F[]): F[] {
-  return fields.filter((f) => f.isReference && f.nillable === false && f.name !== 'RecordTypeId');
+/**
+ * The lookups of an object through which a missing parent is copied: those a
+ * row may not leave empty, and is written with. Copied for one the user left
+ * out of the write (`leftOut`), the parent went in and no row named it.
+ */
+export function lookupsFetchedThrough<F extends LookupField>(
+  fields: readonly F[],
+  leftOut: readonly string[] = [],
+): F[] {
+  return fields.filter(
+    (f) =>
+      f.isReference &&
+      f.nillable === false &&
+      f.name !== 'RecordTypeId' &&
+      !leftOut.includes(f.name),
+  );
 }
 
 /** The objects of `field` a copy writes: see {@link isExcludedFromCopy}. */
@@ -86,7 +99,12 @@ export interface ParentsAtTheGate {
 /** What the run knows as its gate is asked. */
 export interface ParentsOfARun {
   sourceOrgId: string;
-  config: { expandOrphanParents: boolean; maxOrphanParentExpansions: number };
+  config: {
+    expandOrphanParents: boolean;
+    maxOrphanParentExpansions: number;
+    /** The fields the user left out of the write, by object. */
+    fieldExclusions?: Readonly<Record<string, readonly string[]>>;
+  };
   /** The records the target holds of the source's, by their source ids. */
   remapper: { get(sourceId: string): string | undefined };
   /** The rows left to the platform, which nothing is copied for. */
@@ -139,7 +157,8 @@ export async function withParentsFetched<O extends ObjectAtTheGate>(
     const copied = new Map<string, number>();
     const before = missing.size;
     if (counted ? counted.rows > 0 : rows.length > 0) {
-      for (const field of lookupsFetchedThrough(await describeInSource(objectApiName))) {
+      const leftOut = run.config.fieldExclusions?.[objectApiName];
+      for (const field of lookupsFetchedThrough(await describeInSource(objectApiName), leftOut)) {
         if (counted) {
           objectsCopied(field)
             .filter((name) => !heldBack(field, name))

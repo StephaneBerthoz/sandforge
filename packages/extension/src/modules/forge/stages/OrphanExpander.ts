@@ -274,6 +274,19 @@ export interface OrphanExpansionInput {
    * source id, for the rows whose currency is the parent's: the run's.
    */
   currencyChangesById?: Map<string, CurrencyChange>;
+  /**
+   * Of rows, by index, those that will not go, a parent they need having been
+   * refused since: a parent they alone need is not copied. Absent, each is.
+   */
+  heldBack?: (rows: Record<string, unknown>[]) => Promise<{ has(index: number): boolean }>;
+  /**
+   * Of relations of contacts to accounts, those whose contact the target would
+   * hold without an account, which it refuses: nothing is copied for them, and
+   * the run holds them back. Absent, each contact is copied.
+   */
+  refusedRelations?: (
+    rows: readonly Record<string, unknown>[],
+  ) => Promise<ReadonlySet<Record<string, unknown>>>;
   /** Told each parent that did not go in, by its source id, and what refused it when that is known. */
   onRefused?: (sourceId: string, why?: string) => void;
   /** Told each parent the run created, as read and as sent. */
@@ -377,6 +390,22 @@ type ParentCopy =
     }
   | { refused: string[] };
 
+/** A parent to copy, and the rows of the node that cannot be written without it. */
+interface Orphan {
+  readonly object: string;
+  readonly sourceId: string;
+  /** The two, as the caches key them. */
+  readonly cacheKey: string;
+  readonly rows: Set<Record<string, unknown>>;
+}
+
+/** Whether a row needs both parents. */
+function sharesARow(a: Orphan, b: Orphan): boolean {
+  const [few, many] = a.rows.size < b.rows.size ? [a.rows, b.rows] : [b.rows, a.rows];
+  for (const row of few) if (many.has(row)) return true;
+  return false;
+}
+
 /** What the expansion of a parent the platform writes itself comes to: nothing sent, nothing failed. */
 const LEFT_TO_THE_PLATFORM = Symbol('left to the platform');
 
@@ -441,11 +470,18 @@ export class OrphanExpander {
     this.cap = input.maxExpansions;
     const { fieldInfos, records, remapper, scopeCache } = input;
 
-    const requiredOrphans = new Map<string, { object: string; sourceId: string }>();
-    const requiredRefFields = lookupsFetchedThrough(fieldInfos);
-    for (const r of records) {
+    const leftOut = input.fieldExclusions?.[input.node.objectApiName];
+    const requiredRefFields = lookupsFetchedThrough(fieldInfos, leftOut);
+    if (requiredRefFields.length === 0) return;
+    const refused = await input.refusedRelations?.(records);
+    /** Each parent to copy, with the rows that need it, by its object and id. */
+    const eligible = new Map<string, Orphan>();
+    for (const row of records) {
+      if (refused?.has(row)) continue;
+      /** The parents this row lacks that no row before it had copied. */
+      const lacked = new Map<string, Orphan>();
       for (const field of requiredRefFields) {
-        const value = r[field.name];
+        const value = row[field.name];
         if (typeof value !== 'string' || !value) continue;
         if (remapper.get(value)) continue;
         if (input.leftToThePlatform?.has(value)) continue;
@@ -456,44 +492,55 @@ export class OrphanExpander {
           input.objectOf,
         );
         if (!target) continue;
-        const key = `${target}::${value}`;
-        if (!requiredOrphans.has(key)) {
-          requiredOrphans.set(key, { object: target, sourceId: value });
-        }
+        const cacheKey = `${target}::${value}`;
+        if (this.failedOrphans.has(cacheKey)) continue;
+        const known = eligible.get(cacheKey);
+        if (known) known.rows.add(row);
+        else
+          lacked.set(cacheKey, { object: target, sourceId: value, cacheKey, rows: new Set([row]) });
+      }
+      // Within the cap for the whole row, or not at all: one of its two
+      // parents copied as the cap was reached stood alone, the row refused.
+      const room = input.maxExpansions - this.expansionsUsed - eligible.size;
+      for (const [cacheKey, orphan] of lacked) {
+        if (lacked.size > room) this.pastTheCap.set(cacheKey, orphan.object);
+        else eligible.set(cacheKey, orphan);
       }
     }
+    /** The rows that will not go, as far as is told. */
+    let held: { has(index: number): boolean } | undefined;
+    const indexOf = new Map(records.map((row, index) => [row, index]));
+    const goesFor = (orphan: Orphan): boolean =>
+      !held || [...orphan.rows].some((row) => !held?.has(indexOf.get(row) ?? -1));
     // Process orphan expansions in parallel waves. Sequential
     // expansions cost up to 60 round-trips (20 orphans × 3 ops);
     // bounded concurrency 4 cuts that ~4x while staying under
     // jsforce's default 5-conn pool.
     const ORPHAN_CONCURRENCY = 4;
-    const eligible: Array<{ object: string; sourceId: string; cacheKey: string }> = [];
-    for (const [, entry] of requiredOrphans) {
-      const cacheKey = `${entry.object}::${entry.sourceId}`;
-      if (this.failedOrphans.has(cacheKey)) continue;
-      if (remapper.get(entry.sourceId)) continue;
-      if (this.expansionsUsed + eligible.length >= input.maxExpansions) {
-        this.pastTheCap.set(cacheKey, entry.object);
-        continue;
-      }
-      eligible.push({ ...entry, cacheKey });
-    }
     // The contacts after the rest: the contact of a person account copied in
     // the first round is the one the platform wrote with it, linked before
     // the second — never copied on its own.
     const rounds = [
-      eligible.filter((entry) => entry.object !== CONTACT),
-      eligible.filter((entry) => entry.object === CONTACT),
+      [...eligible.values()].filter((entry) => entry.object !== CONTACT),
+      [...eligible.values()].filter((entry) => entry.object === CONTACT),
     ];
     for (const round of rounds) {
       /** The person accounts this round put in the target, whose contacts the platform wrote. */
       const personAccounts: Record<string, unknown>[] = [];
-      for (let i = 0; i < round.length; i += ORPHAN_CONCURRENCY) {
+      for (let left = round; left.length > 0;) {
         // One mapped since it was found an orphan — a person account's
-        // contact — is copied no more.
-        const slice = round
-          .slice(i, i + ORPHAN_CONCURRENCY)
-          .filter((entry) => !remapper.get(entry.sourceId));
+        // contact — is copied no more, nor one no row that goes needs. The
+        // parents of one row go one after the other: refused the first, the
+        // row is held back, and the second is not sent.
+        const slice: Orphan[] = [];
+        const next: Orphan[] = [];
+        for (const entry of left) {
+          if (remapper.get(entry.sourceId) || !goesFor(entry)) continue;
+          const alongside = slice.some((other) => sharesARow(other, entry));
+          (alongside || slice.length === ORPHAN_CONCURRENCY ? next : slice).push(entry);
+        }
+        left = next;
+        const failedBefore = this.failedOrphans.size;
         await Promise.all(
           slice.map(async (entry) => {
             try {
@@ -567,6 +614,7 @@ export class OrphanExpander {
             }
           }),
         );
+        if (this.failedOrphans.size > failedBefore) held = await input.heldBack?.(records);
       }
       // The platform wrote a contact with each person account: what points at
       // the source's — this node's rows, the second round's, the nodes after —

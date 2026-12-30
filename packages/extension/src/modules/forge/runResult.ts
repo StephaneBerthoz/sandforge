@@ -227,6 +227,9 @@ export function forgeRunResult(
     // Those it did copy, among the records it created: of objects, and of
     // people, nobody chose.
     ...(summary.orphanParentsCopied ? { orphanParentsCopied: summary.orphanParentsCopied } : {}),
+    // The parents brought along that stand alone, the records they were for
+    // refused after them.
+    ...(summary.parentsLeftAlone ? { parentsLeftAlone: summary.parentsLeftAlone } : {}),
     // Only a run asked to copy files says what became of them.
     ...(summary.files ? { files: summary.files } : {}),
     ...(summary.fileContentFieldsLeftOut

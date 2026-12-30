@@ -9,6 +9,8 @@
  */
 
 import type { ExecutionSummary } from '../ForgeExecutor.js';
+import type { OrphanExpander } from './OrphanExpander.js';
+import type { ParentsBroughtAlong, RecordsOfARun } from './ParentsBroughtAlong.js';
 
 /** What of a run's state the count is kept in. */
 export interface OrphanParentsTally extends Pick<
@@ -21,8 +23,13 @@ export interface OrphanParentsTally extends Pick<
   readonly simulated: unknown;
 }
 
-/** Count a parent the run just created, or that a simulation would. */
-export function countOrphanParentCopied(state: OrphanParentsTally, objectApiName: string): void {
+/** Count a parent the run just created, or that a simulation would, as read from the source. */
+export function countOrphanParentCopied(
+  state: OrphanParentsTally & { readonly notWritten: { readonly brought: ParentsBroughtAlong } },
+  objectApiName: string,
+  source: Readonly<Record<string, unknown>>,
+): void {
+  state.notWritten.brought.copiedOne(objectApiName, source);
   state.orphanParentsCopied.set(
     objectApiName,
     (state.orphanParentsCopied.get(objectApiName) ?? 0) + 1,
@@ -31,15 +38,28 @@ export function countOrphanParentCopied(state: OrphanParentsTally, objectApiName
   else state.successCount++;
 }
 
-/** The summary's `orphanParentsCopied`; nothing when the run brought none along. */
-export function orphanParentsCopiedOf(
-  state: Pick<OrphanParentsTally, 'orphanParentsCopied'>,
-): Pick<ExecutionSummary, 'orphanParentsCopied'> {
-  if (state.orphanParentsCopied.size === 0) return {};
+/**
+ * What the summary says of the parents the run brought along: those past the
+ * most it copies (`orphanParentsCapped`), those it copied, and those that
+ * ended alone in the target, copied or read by id (`parentsLeftAlone`). Each
+ * absent when there are none.
+ */
+export function parentsBroughtOf(
+  state: Pick<OrphanParentsTally, 'orphanParentsCopied' | 'simulated'> & {
+    readonly orphanExpander: Pick<OrphanExpander, 'capReport'>;
+    readonly notWritten: { readonly brought: Pick<ParentsBroughtAlong, 'alone'> };
+    readonly remapper: RecordsOfARun;
+  },
+): Pick<ExecutionSummary, 'orphanParentsCapped' | 'orphanParentsCopied' | 'parentsLeftAlone'> {
+  const capped = state.orphanExpander.capReport();
+  const alone = state.notWritten.brought.alone(state.remapper, Boolean(state.simulated));
+  const copied = [...state.orphanParentsCopied].map(([objectApiName, rows]) => ({
+    objectApiName,
+    rows,
+  }));
   return {
-    orphanParentsCopied: [...state.orphanParentsCopied].map(([objectApiName, rows]) => ({
-      objectApiName,
-      rows,
-    })),
+    ...(capped ? { orphanParentsCapped: capped } : {}),
+    ...(copied.length > 0 ? { orphanParentsCopied: copied } : {}),
+    ...(alone.length > 0 ? { parentsLeftAlone: alone } : {}),
   };
 }

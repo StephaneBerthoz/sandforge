@@ -12,6 +12,7 @@
 import { PRICEBOOK_ENTRY_PRODUCT_FIELD, isRequiredLookup } from '@sandforge/shared';
 
 import type { FieldInfo } from '../ForgeExecutor.js';
+import { ParentsBroughtAlong } from './ParentsBroughtAlong.js';
 import { REFUSED_EARLIER } from './refusedEarlier.js';
 
 /** The reasons kept: past them, a row held back names its parent's object alone. */
@@ -28,6 +29,8 @@ interface Held {
   reason?: string;
   notInTarget?: true;
   recordType?: unknown;
+  /** Set on a parent read for rows of which none goes in: see `parentsForNobody`. */
+  forNobody?: true;
   /** The record not written the row needs, and why: `Product2 01t…: <the target's words>`. */
   parentRefused?: string;
 }
@@ -43,6 +46,13 @@ export class RecordsNotWritten {
   /** What kept each out, when it is known. */
   private readonly why = new Map<string, string | undefined>();
   private reasons = 0;
+  /** The parents brought along for the rows, told of each row that went in or did not. */
+  readonly brought = new ParentsBroughtAlong();
+  /**
+   * The parents left out of the write, none of the rows they were read for
+   * going in: no row is held back for one, each having its own reason.
+   */
+  readonly forNobody = new Set<string>();
 
   /**
    * @param reasonsOnly - Keep no record without a reason: a clone of the whole
@@ -82,10 +92,11 @@ export class RecordsNotWritten {
     );
   }
 
-  /** Note rows the run was told not to write. */
+  /** Note rows the run was told not to write, or leaves with their object. */
   note(rows: Iterable<Row>): void {
     for (const row of rows) {
       const id = idIn(row);
+      this.brought.saw(row, false);
       if (id !== undefined) this.noteOne(id);
     }
   }
@@ -102,7 +113,9 @@ export class RecordsNotWritten {
   ): void {
     for (const { source } of rounds.flatMap((round) => round.cleaned)) {
       const id = idIn(source);
-      if (id !== undefined && remapper.get(id) === undefined) this.noteOne(id, refused?.get(id));
+      const inTarget = id !== undefined && remapper.get(id) !== undefined;
+      this.brought.saw(source, inTarget);
+      if (id !== undefined && !inTarget) this.noteOne(id, refused?.get(id));
     }
   }
 
@@ -136,7 +149,13 @@ export class RecordsNotWritten {
         why === undefined ? undefined : `${entry.parentObject} ${parent}: ${why}`;
       explained.set(index, parentRefused === undefined ? entry : { ...entry, parentRefused });
       const id = idIn(rows[index]);
-      if (id !== undefined) this.noteOne(id, parentRefused);
+      if (id === undefined) continue;
+      if (entry.forNobody) {
+        this.forNobody.add(id);
+        continue;
+      }
+      this.brought.saw(rows[index], false);
+      this.noteOne(id, parentRefused);
     }
     return explained;
   }
@@ -159,7 +178,7 @@ export function rowsThatNeedOne(input: {
   /** The object's fields in the target, when they could be read. */
   targetFields: readonly FieldInfo[] | undefined;
   rows: readonly Row[];
-  notWritten: RecordsNotWritten;
+  notWritten: Pick<RecordsNotWritten, 'has'>;
   /** The objects more than half of whose rows failed: every row that names one of them is judged. */
   failedInPart: ReadonlySet<string>;
   inTarget: (sourceId: string) => boolean;

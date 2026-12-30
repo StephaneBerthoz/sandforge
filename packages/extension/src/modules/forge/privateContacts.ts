@@ -52,6 +52,7 @@
  */
 
 import { FORGE_ROOTS_MAX, type ForgeGraphNode } from '@sandforge/shared';
+import { ContactsLeftOut, type ContactsOfARun, type OrgsAsked } from './stages/contactsLeftOut.js';
 import type { FoundGap } from './stages/SimulationGaps.js';
 import type { CleanedRecord } from './stages/RecordCleaner.js';
 import type { SimulatedContact } from './stages/DirectRelations.js';
@@ -116,6 +117,22 @@ export function outsideTheCloneReason(accounts: ReadonlySet<string>): string {
     'its contact goes in without its account, outside the clone, and the target refuses the ' +
     `relation of a contact without an account (${PRIVATE_CONTACT_REFUSAL}). Add its ` +
     `${ACCOUNT} to the clone: ${named(accounts)}.`
+  );
+}
+
+/**
+ * The same, of contacts the run left out of the write for it, nothing else
+ * that goes in naming them (`contactsLeftOut`).
+ *
+ * @param read - Whether the run read the accounts, and did not write them.
+ */
+export function contactLeftOutReason(accounts: ReadonlySet<string>, read = false): string {
+  return (
+    'its contact is outside the clone and so is the account of that contact, ' +
+    (read ? 'which this run read and did not write, ' : '') +
+    'and the target refuses the relation of a contact without an account ' +
+    `(${PRIVATE_CONTACT_REFUSAL}): the contact is not written for it. ` +
+    `${read ? '' : `Add its ${ACCOUNT} to the clone: `}${named(accounts)}.`
   );
 }
 
@@ -252,6 +269,12 @@ export function heldWithoutAccountReason(contacts: ReadonlySet<string>): string 
 /** Why a line says the relations of contacts without an account were held back. */
 export const OF_A_PRIVATE_CONTACT = 'held back, their contact without an account in the target';
 
+/** Why a line says the parents read for rows that do not go in were held back. */
+export const FOR_NOBODY = 'held back, the records that need them not going in';
+
+/** The reasons of rows held back that a line says apart from the want of their parent. */
+const APART: ReadonlySet<string> = new Set([OF_A_PRIVATE_CONTACT, OF_NOBODY_THERE, FOR_NOBODY]);
+
 /** A row held back before the write, as the step that holds them back keeps it. */
 export interface HeldRelation {
   field: string;
@@ -259,6 +282,8 @@ export interface HeldRelation {
   reason?: string;
   /** Set on the relation of a contact without an account: said apart on the line. */
   ofAPrivateContact?: true;
+  /** Set on a parent read for rows of which none goes in: said apart too (`parentsForNobody`). */
+  forNobody?: true;
 }
 
 /** Whether a row was held back for a user the target has nobody for (`rowsOfNobodyThere`, a team's member). */
@@ -368,6 +393,10 @@ interface TargetContact {
 export class PrivateContacts {
   /** By the contact's source id, it and the account its row named, which it was sent without. */
   private readonly sentWithout = new Map<string, SentWithout>();
+  /** By the contact's source id, the account of one left out of the write: see `leaveOut`. */
+  private readonly notSent = new Map<string, string>();
+  /** What tells them. */
+  readonly leftOut = new ContactsLeftOut();
   /**
    * Of a simulation, by the contact's source id, the account it went in with,
    * its row naming it: the platform writes its direct relation as it takes
@@ -543,6 +572,31 @@ export class PrivateContacts {
   }
 
   /**
+   * Note contacts the run leaves out of the write rather than bring them along
+   * for a relation the target refuses, with the account each names: their
+   * relations are held back for it.
+   */
+  leaveOut(contacts: ReadonlyMap<string, string>): void {
+    for (const [contact, account] of contacts) this.notSent.set(idKey(contact), account);
+  }
+
+  /**
+   * Of `rows` about to have their missing parents copied, the relations of
+   * contacts not to be, which are left out of the write: see `ContactsLeftOut`.
+   */
+  async withoutTheirContact<T extends Readonly<Record<string, unknown>>>(
+    objectApiName: string,
+    rows: readonly T[],
+    run: ContactsOfARun,
+    orgs: OrgsAsked,
+  ): Promise<ReadonlySet<T>> {
+    if (objectApiName !== ACCOUNT_CONTACT_RELATION) return new Set();
+    const { relations, contacts } = await this.leftOut.relationsRefused(rows, run, orgs);
+    this.leaveOut(contacts);
+    return relations;
+  }
+
+  /**
    * Of `rows`, the relations whose contact the run has not written: it may
    * bring one along for them (`OrphanExpander`), and whether that contact has
    * an account is known only once it has. {@link heldOf} looks at them then.
@@ -620,6 +674,9 @@ export class PrivateContacts {
      */
     const outside = new Map<number, string>();
     const unwritten = new Map<number, string>();
+    /** Those whose contact was left out of the write, by whether the run read its account. */
+    const leftOut = new Map<number, string>();
+    const leftOutRead = new Map<number, string>();
     const afterTheRelations = new Map<number, string>();
     const neverGiven: Record<NeverGiven, Map<number, string>> = {
       notWritten: new Map(),
@@ -672,7 +729,12 @@ export class PrivateContacts {
       const contact = row[CONTACT_OF_A_RELATION];
       if (typeof contact !== 'string' || contact === '') return;
       const copy = remapper.get(contact);
-      if (copy === undefined) return;
+      if (copy === undefined) {
+        const account = this.notSent.get(idKey(contact));
+        if (account === undefined) return;
+        (run.idsRead.has(account) ? leftOutRead : leftOut).set(index, account);
+        return;
+      }
       if (remapper.isCreated(contact)) {
         const sent = this.sentWithout.get(idKey(contact));
         if (sent === undefined || givenFirst(sent)) return;
@@ -728,6 +790,8 @@ export class PrivateContacts {
     }
     this.holdFor(held, outside, outsideTheCloneReason);
     this.holdFor(held, unwritten, notWrittenReason);
+    this.holdFor(held, leftOut, contactLeftOutReason);
+    this.holdFor(held, leftOutRead, (accounts) => contactLeftOutReason(accounts, true));
     // The direct relation of such a contact, to the account it is given, the
     // platform writes as the run gives it: left to it, never counted failed.
     // The others are named with the accounts they name: a clone from records
@@ -756,7 +820,9 @@ export class PrivateContacts {
       this.holdFor(held, neverGiven[cause], (accounts) => neverGivenReason(accounts, cause));
     }
     this.holdFor(held, withoutAccount, heldWithoutAccountReason);
-    for (const account of outside.values()) this.remember(this.toAdd, account);
+    for (const account of [...outside.values(), ...leftOut.values()]) {
+      this.remember(this.toAdd, account);
+    }
     for (const contact of withoutAccount.values()) this.remember(this.ofTheTarget, contact);
     if (held.size > 0) run.gaps?.add(this.gapOf(objectApiName, held.size));
     return held;
@@ -1226,9 +1292,9 @@ export class PrivateContacts {
 
 /**
  * The rows held back for want of their parent, as a line says them: those of
- * contacts without an account apart, and those naming a user the target has
- * nobody for, each reason with how many it holds back. None when there are
- * none.
+ * contacts without an account apart, those naming a user the target has nobody
+ * for, and the parents read for rows that do not go in, each reason with how
+ * many it holds back. None when there are none.
  *
  * @param wantOfTheirParent - How a line says the others.
  */
@@ -1239,8 +1305,10 @@ export function heldByTheirWhy(
   let parents = 0;
   let privateContacts = 0;
   let nobody = 0;
+  let forNobody = 0;
   for (const entry of held) {
     if (entry.ofAPrivateContact === true) privateContacts++;
+    else if (entry.forNobody === true) forNobody++;
     else if (namesNobodyThere(entry)) nobody++;
     else parents++;
   }
@@ -1248,13 +1316,15 @@ export function heldByTheirWhy(
     ...(parents > 0 ? [{ count: parents, why: wantOfTheirParent }] : []),
     ...(privateContacts > 0 ? [{ count: privateContacts, why: OF_A_PRIVATE_CONTACT }] : []),
     ...(nobody > 0 ? [{ count: nobody, why: OF_NOBODY_THERE }] : []),
+    ...(forNobody > 0 ? [{ count: forNobody, why: FOR_NOBODY }] : []),
   ];
 }
 
 /**
  * Why every row of an object was held back before its write, as the line that
  * ends it says it: for want of their parent, as a relation of a contact
- * without an account, for a user the target has nobody for, or several.
+ * without an account, for a user the target has nobody for, as read for rows
+ * that do not go in, or several.
  */
 export function everyRecordHeldBack(held: Iterable<HeldRelation>): string {
   return everyRecordOfThePagesHeldBack(heldByTheirWhy(held, '').map(({ why }) => why));
@@ -1270,14 +1340,14 @@ export function everyRecordHeldBack(held: Iterable<HeldRelation>): string {
 export function everyRecordOfThePagesHeldBack(reasons: Iterable<string>): string {
   const met = new Set(reasons);
   const whys = [
-    ...(met.size === 0 ||
-    [...met].some((why) => why !== OF_A_PRIVATE_CONTACT && why !== OF_NOBODY_THERE)
+    ...(met.size === 0 || [...met].some((why) => !APART.has(why))
       ? ['points at a parent this run did not write']
       : []),
     ...(met.has(OF_A_PRIVATE_CONTACT)
       ? ['is a relation of a contact without an account in the target, which refuses it']
       : []),
     ...(met.has(OF_NOBODY_THERE) ? [`is ${OF_NOBODY_THERE}`] : []),
+    ...(met.has(FOR_NOBODY) ? ['was read for records that do not go in'] : []),
   ];
   return `every record ${whys.join(', or ')}.`;
 }

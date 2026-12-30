@@ -46,7 +46,7 @@ const PROJECT_2 = 'a0P000000000002AAA';
 
 const FIELDS: Record<string, FieldInfo[]> = {
   Account: [idField, text('Name'), lookup('Main_Project__c', 'Project__c')],
-  Contact: [idField, text('Name'), lookup('AccountId', 'Account')],
+  Contact: [idField, text('Name'), text('LastName'), lookup('AccountId', 'Account')],
   Opportunity: [idField, text('Name'), lookup('AccountId', 'Account')],
   OpportunityContactRole: [
     idField,
@@ -81,8 +81,8 @@ function sourceRows(): Record<string, FakeRow[]> {
       { Id: ACCOUNT_B, Name: 'B', Main_Project__c: null },
     ],
     Contact: [
-      { Id: OWN, Name: 'own', AccountId: ACCOUNT_A },
-      { Id: PARTNER, Name: 'partner', AccountId: ACCOUNT_B },
+      { Id: OWN, Name: 'own', LastName: 'Own', AccountId: ACCOUNT_A },
+      { Id: PARTNER, Name: 'partner', LastName: 'Partner', AccountId: ACCOUNT_B },
     ],
     Opportunity: [
       { Id: DEAL, Name: 'deal', AccountId: ACCOUNT_A },
@@ -162,22 +162,27 @@ async function clone(
     tables = sourceRows(),
     refused = () => false,
     refuses = () => false,
+    inTarget = () => [],
   }: {
     tables?: Record<string, FakeRow[]>;
     /** The counts the source refuses. */
     refused?: (soql: string) => boolean;
     /** The rows the target refuses. */
     refuses?: (object: string, row: Record<string, unknown>) => boolean;
+    /** What the target answers a read of its own records. */
+    inTarget?: (soql: string) => FakeRow[];
   } = {},
 ) {
   const inserted: Record<string, Array<Record<string, unknown>>> = {};
+  /** The id each row written got, by the name it went in with. */
+  const given: Record<string, string> = {};
   const asked: string[] = [];
   const said: string[] = [];
   let made = 0;
   const deps: ForgeExecutorDeps = {
     describeFields: async (_org, object) => FIELDS[object] ?? [idField],
     queryRecords: async (org, soql) => {
-      if (org !== 'src') return [];
+      if (org !== 'src') return inTarget(soql);
       asked.push(soql);
       return selectRows(tables, soql);
     },
@@ -188,11 +193,14 @@ async function clone(
     },
     insertRecords: async (_org, object, rows) => {
       (inserted[object] ??= []).push(...rows);
-      return rows.map((row) =>
-        refuses(object, row)
-          ? { id: '', success: false, errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: no'] }
-          : { id: `a00T${String(++made).padStart(11, '0')}AAA`, success: true, errors: [] },
-      );
+      return rows.map((row) => {
+        if (refuses(object, row)) {
+          return { id: '', success: false, errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: no'] };
+        }
+        const id = `a00T${String(++made).padStart(11, '0')}AAA`;
+        given[String(row['Name'])] = id;
+        return { id, success: true, errors: [] };
+      });
     },
     updateRecords: async (_org, _object, rows) =>
       rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
@@ -210,7 +218,7 @@ async function clone(
     summary.errors
       .filter((e) => e.objectApiName === object)
       .flatMap((e) => e.samples.flatMap((s) => s.messages));
-  return { summary, inserted, names, notes, asked, said };
+  return { summary, inserted, given, names, notes, asked, said };
 }
 
 const FROM_THE_DEAL: ExecuteOptions = { rootRecordId: DEAL, rootObjectApiName: 'Opportunity' };
@@ -493,5 +501,201 @@ describe('ForgeExecutor, the parents Auto-fetch parents brings along', () => {
     expect(rows).toBe(4);
     expect(names('Project__c')).toEqual(['P1']);
     expect(summary.orphanParentsCopied).toEqual([{ objectApiName: 'Project__c', rows: 1 }]);
+  });
+});
+
+describe('ForgeExecutor, a parent brought only for records that do not go in', () => {
+  /** The account's assignments name projects no node of the graph holds: read by id for them. */
+  const OUTSIDE = () => graphOf('Account', 'Assignment__c');
+  /** Both parents of an assignment kept out by the filters: Auto-fetch parents copies them. */
+  const BOTH_FETCHED: ExecuteOptions = {
+    rootRecordId: 'a0J000000000001AAA',
+    rootObjectApiName: 'Assignment__c',
+    objectSoqlFilters: { Account: "Name = 'none'", Project__c: "Name = 'none'" },
+    expandOrphanParents: true,
+  };
+  const RELATIONS = () => graphOf('Account', 'AccountContactRelation');
+  /** The account's own contact, and the contact of another account, each named by a relation alone. */
+  const FETCHED_CONTACTS: ExecuteOptions = {
+    ...FROM_THE_ACCOUNT,
+    objectSoqlFilters: { Contact: "Name = 'none'" },
+    expandOrphanParents: true,
+  };
+
+  it('does not write the projects of assignments whose account the target refused, and says why', async () => {
+    const { names, notes, summary, said } = await clone(OUTSIDE(), FROM_THE_ACCOUNT, {
+      refuses: (object) => object === 'Account',
+    });
+
+    expect(names('Project__c')).toEqual([]);
+    expect(notes('Project__c')).toEqual([
+      'Not written: read for the Assignment__c records that cannot be written without it, and ' +
+        'none of them goes in: it would stand in the target for nothing. Their own lines say why.',
+    ]);
+    // The assignments wait for the account alone: no project is blamed for them.
+    expect(notes('Assignment__c')).toEqual([
+      'Not written: its records cannot be written without Account, which failed in this run.',
+    ]);
+    expect(said).toContain(
+      'Completed Project__c: 0 succeeded, 2 failed, 2 of them held back, the records that need ' +
+        'them not going in, 2 read by id for the Assignment__c records that cannot be written ' +
+        'without them',
+    );
+    expect(summary.successCount).toBe(0);
+    expect(summary.failedCount).toBe(5);
+    expect(summary).not.toHaveProperty('parentsLeftAlone');
+    // Two projects in the target told a job that part of the clone was there.
+    expect(finishedRunStatus(summary)).toBe('failure');
+  });
+
+  it('writes the project another record that goes in needs too', async () => {
+    const { names, summary } = await clone(
+      OUTSIDE(),
+      {
+        rootObjectApiName: 'Account',
+        roots: { objectApiName: 'Account', ids: [ACCOUNT_A, ACCOUNT_B], cap: 200 },
+      },
+      { refuses: (object, row) => object === 'Account' && row['Name'] === 'A' },
+    );
+
+    expect(names('Project__c')).toEqual(['P1']);
+    expect(names('Assignment__c')).toEqual(['J3']);
+    expect(summary).not.toHaveProperty('parentsLeftAlone');
+  });
+
+  it('does not write the contact of another account for the role of a deal the target refused', async () => {
+    const { names } = await clone(DEAL_GRAPH(), FROM_THE_DEAL, {
+      refuses: (object) => object === 'Opportunity',
+    });
+
+    // The account's own contact, read under it, goes with it.
+    expect(names('Contact')).toEqual(['own']);
+  });
+
+  it('writes the contact a case that goes in names, though the role it was read for does not', async () => {
+    const tables = sourceRows();
+    tables.Case.push({
+      Id: '500000000000002AAA',
+      Subject: 'case of the deal',
+      ContactId: PARTNER,
+      AccountId: ACCOUNT_A,
+    });
+    FIELDS.Case.push(lookup('AccountId', 'Account'));
+    try {
+      const { names } = await clone(DEAL_GRAPH(), FROM_THE_DEAL, {
+        tables,
+        refuses: (object) => object === 'Opportunity',
+      });
+      expect(names('Case')).toEqual(['case of the deal']);
+      expect(names('Contact')).toEqual(['own', 'partner']);
+    } finally {
+      FIELDS.Case.pop();
+    }
+  });
+
+  it.each([
+    ['read by id for the relation', FROM_THE_ACCOUNT],
+    ['copied by Auto-fetch parents', FETCHED_CONTACTS],
+  ])(
+    'does not write a contact %s when the target would refuse the relation, its account outside the clone',
+    async (_how, options) => {
+      for (const dryRun of [false, true]) {
+        const { names, notes, summary, said } = await clone(RELATIONS(), { ...options, dryRun });
+
+        if (!dryRun) {
+          expect(names('Contact')).toEqual(['own']);
+          expect(names('AccountContactRelation')).toEqual(['R1']);
+        }
+        expect(notes('AccountContactRelation')).toEqual([
+          'Not written: its contact is outside the clone and so is the account of that contact, ' +
+            'and the target refuses the relation of a contact without an account ' +
+            "(INVALID_CROSS_REFERENCE_KEY: You can't associate a private contact with an " +
+            'account): the contact is not written for it. Add its Account to the clone: ' +
+            `${ACCOUNT_B}.`,
+        ]);
+        // The contact's own relation is the platform's: linked, or said so.
+        expect(said.join('\n')).toMatch(
+          /AccountContactRelation: .*, 1 failed, 1 of them held back/,
+        );
+        expect(dryRun ? summary.wouldInsertCount : summary.successCount).toBe(dryRun ? 2 : 3);
+        expect(summary).not.toHaveProperty('parentsLeftAlone');
+      }
+    },
+  );
+
+  it('sends the contact the target may hold already, and names it when it stays there alone', async () => {
+    const { names, given, summary } = await clone(RELATIONS(), FETCHED_CONTACTS, {
+      inTarget: (soql) =>
+        soql.includes('FROM Contact') && soql.includes("'Partner'")
+          ? [{ Id: '003T00000000009AAA', LastName: 'PARTNER' }]
+          : [],
+    });
+
+    expect(names('Contact')).toEqual(['own', 'partner']);
+    expect(names('AccountContactRelation')).toEqual(['R1']);
+    expect(summary.parentsLeftAlone).toEqual([
+      { objectApiName: 'Contact', rows: 1, ids: [given['partner']] },
+    ]);
+  });
+
+  it('copies no parent of a record whose other missing parent the target refused', async () => {
+    const { names, summary } = await clone(
+      graphOf('Assignment__c', 'Account', 'Project__c'),
+      BOTH_FETCHED,
+      { refuses: (object) => object === 'Account' },
+    );
+
+    expect(names('Account')).toEqual(['A']);
+    expect(names('Project__c')).toEqual([]);
+    expect(summary).not.toHaveProperty('orphanParentsCopied');
+    expect(summary).not.toHaveProperty('parentsLeftAlone');
+  });
+
+  it('names the parents that went in before the record they were copied for was refused', async () => {
+    const graph = graphOf('Assignment__c', 'Account', 'Project__c');
+    const refused = await clone(graph, BOTH_FETCHED, {
+      refuses: (object) => object === 'Assignment__c',
+    });
+    expect(refused.summary.parentsLeftAlone).toEqual([
+      { objectApiName: 'Account', rows: 1, ids: [refused.given['A']] },
+      { objectApiName: 'Project__c', rows: 1, ids: [refused.given['P1']] },
+    ]);
+
+    const late = await clone(graph, BOTH_FETCHED, {
+      refuses: (object) => object === 'Project__c',
+    });
+    expect(late.summary.parentsLeftAlone).toEqual([
+      { objectApiName: 'Account', rows: 1, ids: [late.given['A']] },
+    ]);
+
+    const through = await clone(graph, BOTH_FETCHED);
+    expect(through.names('Assignment__c')).toEqual(['J1']);
+    expect(through.summary).not.toHaveProperty('parentsLeftAlone');
+  });
+
+  it('copies no parent for a lookup left out of the write', async () => {
+    const { names, summary } = await clone(graphOf('Assignment__c', 'Account', 'Project__c'), {
+      ...BOTH_FETCHED,
+      fieldExclusions: { Assignment__c: ['Project__c'] },
+    });
+
+    expect(names('Account')).toEqual(['A']);
+    expect(names('Project__c')).toEqual([]);
+    expect(summary.orphanParentsCopied).toEqual([{ objectApiName: 'Account', rows: 1 }]);
+  });
+
+  it('copies both missing parents of a record within its cap, or neither', async () => {
+    const { names, summary } = await clone(graphOf('Assignment__c', 'Account', 'Project__c'), {
+      ...BOTH_FETCHED,
+      maxOrphanParentExpansions: 1,
+    });
+
+    expect(names('Account')).toEqual([]);
+    expect(names('Project__c')).toEqual([]);
+    expect(summary.orphanParentsCapped).toEqual({
+      cap: 1,
+      notCopied: 2,
+      objects: ['Account', 'Project__c'],
+    });
   });
 });

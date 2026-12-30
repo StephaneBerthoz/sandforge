@@ -605,6 +605,7 @@ import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
 import { cloneErrorLines, sayPartialClone } from './clone/errorLines.js';
 import { orphanParentsCopiedLines } from './clone/orphanParentsCopiedLines.js';
+import { parentsLeftAloneLines } from './clone/parentsLeftAloneLines.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
 
 // The reading of the command line, the removal and what every removal says of
@@ -2615,6 +2616,9 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     ...(summary.orphanParentsCapped ? { orphanParentsCapped: summary.orphanParentsCapped } : {}),
     // Those it did copy, by object: counted in successCount, or wouldInsertCount.
     ...(summary.orphanParentsCopied ? { orphanParentsCopied: summary.orphanParentsCopied } : {}),
+    // The parents brought along, those or read by id for the records that
+    // need them, that stand alone: those records were refused after them.
+    ...(summary.parentsLeftAlone ? { parentsLeftAlone: summary.parentsLeftAlone } : {}),
     // Only with --files: what became of the files. The ones copied are in
     // remapTable too, under their document or attachment id.
     ...(summary.files ? { files: summary.files } : {}),
@@ -8547,10 +8551,15 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         summary.callsSentAgain,
         args.target,
       );
+  const leftAlone = parentsLeftAloneLines(summary, {
+    dryRun: args.dryRun,
+    target: args.target,
+    file: args.summary ?? journalPath,
+  });
   if (args.json) {
     process.stdout.write(JSON.stringify(document, null, 2) + '\n');
-    for (const line of [...orphanParentsCopiedLines(summary, args.dryRun), ...pastItsPrice])
-      say(line);
+    const parents = [...orphanParentsCopiedLines(summary, args.dryRun), ...leftAlone];
+    for (const line of [...parents, ...pastItsPrice]) say(line);
     for (const line of orgReactionSaid(
       orgReaction,
       'clone',
@@ -8568,7 +8577,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
     for (const line of historyLeftLines(summary.historyLeft, args.target))
       console.log(saidLine(line));
-    for (const line of pastItsPrice) console.log(saidLine(line));
+    for (const line of [...leftAlone, ...pastItsPrice]) console.log(saidLine(line));
     if (summary.roots) {
       console.log('');
       const at = {

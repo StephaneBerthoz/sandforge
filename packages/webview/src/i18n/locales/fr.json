@@ -914,6 +914,7 @@
         "heldTypeClosed": "dont {{number}} retenus pour un type d'enregistrement fermé à l'utilisateur de l'exécution",
         "heldTypeMissing": "dont {{number}} retenus pour un type d'enregistrement absent de la cible",
         "heldPrivateContact": "dont {{number}} retenus, leur contact n'ayant pas de compte dans la cible",
+        "heldForNobody": "dont {{number}} retenus, les enregistrements qui en ont besoin n'étant pas écrits",
         "heldFor": "dont {{number}} retenus faute de {{apiNames}}",
         "heldNamedOnly": "dont {{number}} retenus, nommés seulement par des enregistrements retenus faute de {{apiNames}}",
         "allHeldFor": "retenus faute de {{apiNames}}",
@@ -929,6 +930,7 @@
         "restNamedByHeld": "les seuls enregistrements qui nomment les autres sont retenus faute de {{apiNames}}",
         "everyWithoutParent": "chaque enregistrement pointe vers un parent que cette exécution n'a pas écrit",
         "everyPrivateContact": "ce sont des relations d'un contact sans compte, que la cible refuse",
+        "everyForNobody": "ils ont été lus pour des enregistrements qui ne sont pas écrits",
         "everyWithTheirAccount": "chaque enregistrement est le contact d'un compte personnel, que la plateforme écrit avec son compte, et l'exécution n'en a aucun dans la cible",
         "neededSkipped": "les objets qui ne peuvent être écrits sans lui seront ignorés",
         "neededHeld": "les enregistrements qui ne peuvent être écrits sans l'un d'eux sont retenus",
@@ -7260,6 +7262,15 @@
       "hint": "Hors de ce que le clone lit : chacun est un enregistrement sans lequel un autre ne peut pas être écrit, copié par « Récupérer les parents automatiquement ». Ils sont comptés dans les totaux d'ici.",
       "records_one": "{{formatted}} enregistrement",
       "records_other": "{{formatted}} enregistrements"
+    },
+    "parentsLeftAlone": {
+      "title": "Restés seuls dans la cible",
+      "would": "Resteraient seuls dans la cible",
+      "hint": "Apportés pour des enregistrements qui ne sont pas entrés : rien de ce que cette exécution a écrit n'en a besoin. « {{remove}} » les supprime, avec le reste de l'exécution.",
+      "wouldHint": "Apportés pour des enregistrements qui n'entreraient pas : rien de ce que l'exécution écrirait n'en a besoin.",
+      "records_one": "{{formatted}} enregistrement : {{ids}}",
+      "records_other": "{{formatted}} enregistrements : {{ids}}",
+      "more": "et {{formatted}} de plus"
     },
     "review": {
       "discoveryCost_one": "La découverte a envoyé {{count}} requête API, avant de lire la moindre ligne : {{source}} à {{sourceOrg}}, {{target}} à {{targetOrg}}.",

@@ -170,6 +170,10 @@ const PARTS: readonly Wording[] = [
     'monitor.liveOps.part.heldPrivateContact',
     '{{number}} of them held back, their contact without an account in the target',
   ),
+  wording(
+    'monitor.liveOps.part.heldForNobody',
+    '{{number}} of them held back, the records that need them not going in',
+  ),
   wording('monitor.liveOps.part.heldFor', '{{number}} of them held back for want of {{apiNames}}'),
   wording(
     'monitor.liveOps.part.heldNamedOnly',
@@ -213,6 +217,10 @@ const PARTS: readonly Wording[] = [
     'monitor.liveOps.part.everyPrivateContact',
     '[every record|or] is a relation of a contact without an account in the target, which ' +
       'refuses it',
+  ),
+  wording(
+    'monitor.liveOps.part.everyForNobody',
+    '[every record|or] was read for records that do not go in',
   ),
   wording(
     'monitor.liveOps.part.everyWithTheirAccount',

@@ -914,6 +914,7 @@
         "heldTypeClosed": "{{number}} of them held back for a record type closed to the user the run writes as",
         "heldTypeMissing": "{{number}} of them held back for a record type the target has none of",
         "heldPrivateContact": "{{number}} of them held back, their contact having no account in the target",
+        "heldForNobody": "{{number}} of them held back, the records that need them not going in",
         "heldFor": "{{number}} of them held back for want of {{apiNames}}",
         "heldNamedOnly": "{{number}} of them held back, named only by records held back for {{apiNames}}",
         "allHeldFor": "held back for want of {{apiNames}}",
@@ -929,6 +930,7 @@
         "restNamedByHeld": "the only records that name the rest are held back for {{apiNames}}",
         "everyWithoutParent": "every record points at a parent this run did not write",
         "everyPrivateContact": "they are relations of a contact without an account, which the target refuses",
+        "everyForNobody": "they were read for records that do not go in",
         "everyWithTheirAccount": "every record is a person account's contact, which the platform writes with its account, and the run has none of them in the target",
         "neededSkipped": "objects that cannot be written without it will be skipped",
         "neededHeld": "records that cannot be written without one of those are held back",
@@ -7260,6 +7262,15 @@
       "hint": "From outside what the clone reads: each is a record another one cannot be written without, copied by Auto-fetch parents. They are counted in the totals here.",
       "records_one": "{{formatted}} record",
       "records_other": "{{formatted}} records"
+    },
+    "parentsLeftAlone": {
+      "title": "Left alone in the target",
+      "would": "Would be left alone in the target",
+      "hint": "Brought along for records that did not go in: nothing this run wrote needs them. “{{remove}}” deletes them, with the rest of the run.",
+      "wouldHint": "Brought along for records that would not go in: nothing the run would write needs them.",
+      "records_one": "{{formatted}} record: {{ids}}",
+      "records_other": "{{formatted}} records: {{ids}}",
+      "more": "and {{formatted}} more"
     },
     "review": {
       "discoveryCost_one": "Discovery sent {{count}} API request, before any row was read: {{source}} to {{sourceOrg}}, {{target}} to {{targetOrg}}.",

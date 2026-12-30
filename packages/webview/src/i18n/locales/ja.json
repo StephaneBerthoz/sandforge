@@ -842,6 +842,7 @@
         "heldTypeClosed": "うち、実行が書き込みに使うユーザーには使えないレコードタイプのため保留 {{number}} 件",
         "heldTypeMissing": "うちターゲットにないレコードタイプのため保留 {{number}} 件",
         "heldPrivateContact": "うち取引先責任者にターゲットの取引先がないため保留 {{number}} 件",
+        "heldForNobody": "うち必要とするレコードが書き込まれないため保留 {{number}} 件",
         "heldFor": "うち {{apiNames}} がないため保留 {{number}} 件",
         "heldNamedOnly": "うち {{apiNames}} がないため保留されたレコードだけが参照するもの {{number}} 件を保留",
         "allHeldFor": "{{apiNames}} がないため保留",
@@ -857,6 +858,7 @@
         "restNamedByHeld": "残りを参照するレコードはすべて {{apiNames}} がないため保留",
         "everyWithoutParent": "どのレコードもこの実行が書き込んでいない親を参照",
         "everyPrivateContact": "取引先のない取引先責任者のリレーションで、ターゲットが拒否",
+        "everyForNobody": "書き込まれないレコードのために読み取ったもの",
         "everyWithTheirAccount": "どのレコードも、プラットフォームが取引先とともに書き込む個人取引先の取引先責任者で、この実行のものはターゲットにありません",
         "neededSkipped": "これなしでは書き込めないオブジェクトはスキップされます",
         "neededHeld": "これらのいずれかがないと書き込めないレコードは保留",
@@ -6641,6 +6643,14 @@
       "would": "不足している親レコードとして一緒にコピーされる見込み",
       "hint": "クローンが読み取る範囲の外にあるレコードです。いずれも、それがないと別のレコードを書き込めないため、「親を自動取得」でコピーされます。ここの合計に含まれます。",
       "records_other": "{{formatted}} 件"
+    },
+    "parentsLeftAlone": {
+      "title": "ターゲットに単独で残ったレコード",
+      "would": "ターゲットに単独で残る見込みのレコード",
+      "hint": "書き込まれなかったレコードのために一緒にコピーされたもので、この実行が書き込んだどのレコードにも必要ありません。「{{remove}}」で、この実行の残りと一緒に削除されます。",
+      "wouldHint": "書き込まれない見込みのレコードのために一緒にコピーされるもので、この実行が書き込むどのレコードにも必要ありません。",
+      "records_other": "{{formatted}} 件: {{ids}}",
+      "more": "ほか {{formatted}} 件"
     },
     "review": {
       "discoveryCost_other": "検出は、行を読み取る前に {{count}} 件の API 要求を送信しました（{{sourceOrg}} に {{source}} 件、{{targetOrg}} に {{target}} 件）。",

@@ -80,6 +80,7 @@ import {
   ForgeOrphanParentsCopied,
   orphanParentsCopiedReportLines,
 } from './ForgeOrphanParentsCopied';
+import { ForgeParentsLeftAlone, parentsLeftAloneReportLines } from './ForgeParentsLeftAlone';
 import { ForgeRefusedEarlier } from './ForgeRefusedEarlier';
 import { ForgeSentAgainForALock, sentAgainReportLines } from './ForgeSentAgainForALock';
 import { ForgeDirectRelations } from './ForgeDirectRelations';
@@ -782,6 +783,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     }
 
     lines.push(...orphanParentsCopiedReportLines(result?.orphanParentsCopied, simulation));
+    lines.push(...parentsLeftAloneReportLines(result?.parentsLeftAlone, simulation));
     lines.push(...sentAgainReportLines(result?.sentAgainForALock));
     lines.push(...directRelationsReportLines(result?.directRelations));
     lines.push(...articlesReportLines(result?.articles, simulation));
@@ -1217,6 +1219,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
               entries={result?.orphanParentsCopied}
               simulation={simulation}
             />
+            <ForgeParentsLeftAlone entries={result?.parentsLeftAlone} simulation={simulation} />
             {/* A read stopped by a bound is not a failure and would otherwise
                 leave the page showing an unqualified success for a partial clone. */}
             {result?.truncatedObjects && result.truncatedObjects.length > 0 && (

@@ -914,6 +914,7 @@
         "heldTypeClosed": "davon {{number}} zurückgehalten wegen eines Datensatztyps, der für den Benutzer des Laufs gesperrt ist",
         "heldTypeMissing": "davon {{number}} zurückgehalten wegen eines Datensatztyps, den das Ziel nicht hat",
         "heldPrivateContact": "davon {{number}} zurückgehalten, weil ihr Kontakt im Ziel keinen Account hat",
+        "heldForNobody": "davon {{number}} zurückgehalten, weil die Datensätze, die sie brauchen, nicht geschrieben werden",
         "heldFor": "davon {{number}} zurückgehalten, weil {{apiNames}} fehlt",
         "heldNamedOnly": "davon {{number}} zurückgehalten, nur von Datensätzen genannt, denen {{apiNames}} fehlt",
         "allHeldFor": "zurückgehalten, weil {{apiNames}} fehlt",
@@ -929,6 +930,7 @@
         "restNamedByHeld": "die einzigen Datensätze, die die übrigen nennen, sind zurückgehalten, weil {{apiNames}} fehlt",
         "everyWithoutParent": "jeder Datensatz verweist auf einen übergeordneten Datensatz, den dieser Lauf nicht geschrieben hat",
         "everyPrivateContact": "es sind Beziehungen eines Kontakts ohne Account, die das Ziel ablehnt",
+        "everyForNobody": "sie wurden für Datensätze gelesen, die nicht geschrieben werden",
         "everyWithTheirAccount": "jeder Datensatz ist der Kontakt eines Personenaccounts, den die Plattform mit dem Account schreibt, und der Lauf hat keinen davon im Ziel",
         "neededSkipped": "Objekte, die ohne es nicht geschrieben werden können, werden übersprungen",
         "neededHeld": "Datensätze, die ohne einen davon nicht geschrieben werden können, werden zurückgehalten",
@@ -7260,6 +7262,15 @@
       "hint": "Von außerhalb dessen, was der Klon liest: Ohne jeden dieser Datensätze kann ein anderer nicht geschrieben werden; „Übergeordnete Datensätze automatisch abrufen“ hat sie kopiert. Die Summen hier zählen sie mit.",
       "records_one": "{{formatted}} Datensatz",
       "records_other": "{{formatted}} Datensätze"
+    },
+    "parentsLeftAlone": {
+      "title": "Allein im Ziel geblieben",
+      "would": "Würden allein im Ziel bleiben",
+      "hint": "Mitgebracht für Datensätze, die nicht angelegt wurden: Nichts, was dieser Lauf geschrieben hat, braucht sie. „{{remove}}“ löscht sie zusammen mit dem Rest des Laufs.",
+      "wouldHint": "Mitgebracht für Datensätze, die nicht angelegt würden: Nichts, was der Lauf schreiben würde, braucht sie.",
+      "records_one": "{{formatted}} Datensatz: {{ids}}",
+      "records_other": "{{formatted}} Datensätze: {{ids}}",
+      "more": "und {{formatted}} weitere"
     },
     "review": {
       "discoveryCost_one": "Die Ermittlung hat {{count}} API-Anfrage gesendet, bevor eine Zeile gelesen wurde: {{source}} an {{sourceOrg}}, {{target}} an {{targetOrg}}.",

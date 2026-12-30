@@ -13,6 +13,7 @@ import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
   ACTIVITY_OF_RELATION,
+  CONTACT,
   EMAIL_MESSAGE,
   OPPORTUNITY_CONTACT_ROLE,
   OPPORTUNITY_SPLIT,
@@ -32,6 +33,7 @@ import type { RecordTypeMapping } from '../sync/RecordTypeMapper.js';
 import { emailTaskRequestsOf, lateTieRequestsOf } from './emailTasksAtTheGate.js';
 import type { FieldInfo, ForgeWriteBoundary } from './ForgeExecutor.js';
 import { ownersNamed } from './ownersInTarget.js';
+import { readsToTellOf } from './stages/contactsLeftOut.js';
 import { targetFieldSetsOf } from './stages/RecordCleaner.js';
 import type { RecordTypePicklistReads } from './stages/RecordTypePicklists.js';
 import { QUOTE_LINE_OBJECT } from './stages/SyncedQuoteLines.js';
@@ -167,6 +169,27 @@ function parentRequestsOf(objects: ObjectsAtTheGate, most: number): number {
   return parents + READS_OF_A_PARENTS_OBJECT * Math.min(names.size, parents);
 }
 
+/**
+ * The last names asked of the target to tell the contacts a relation is not to
+ * bring along (`ContactsLeftOut`): those copied for one, and those read by id
+ * whose account the run does not write.
+ */
+function lastNameReadsOf(objects: ObjectsAtTheGate): number {
+  const relations = objects.filter((object) => object.objectApiName === ACCOUNT_CONTACT_RELATION);
+  if (relations.length === 0) return 0;
+  const toCopy = relations.reduce(
+    (sum, { parents = 0, mayFetch = [] }) => sum + (mayFetch.includes(CONTACT) ? parents : 0),
+    0,
+  );
+  const rowsOfObject = (name: string): ObjectAtTheGate['rows'] =>
+    objects.flatMap(({ objectApiName, rows }) => (objectApiName === name ? rows : []));
+  const accounts = new Set(rowsOfObject(ACCOUNT).map((row) => row['Id']));
+  const without = rowsOfObject(CONTACT).filter(({ AccountId: account }) => {
+    return typeof account === 'string' && account !== '' && !accounts.has(account);
+  });
+  return readsToTellOf(toCopy) + listsOf(without.length);
+}
+
 /** The record types of the target whose picklist values the write of an object reads. */
 async function picklistReadsOf(
   { objectApiName, rows, counted }: ObjectAtTheGate,
@@ -284,6 +307,7 @@ export async function readsOfTheWrite(
   return (
     reads +
     parentRequestsOf(objects, run.config.maxOrphanParentExpansions) +
+    lastNameReadsOf(objects) +
     (names ? 1 : 0) +
     (asked.clock ? CLOCK_READS : 0) +
     (await ownerReadsOf(objects, run, asked))

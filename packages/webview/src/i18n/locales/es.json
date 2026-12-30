@@ -914,6 +914,7 @@
         "heldTypeClosed": "{{number}} de ellos retenidos por un tipo de registro cerrado al usuario de la ejecución",
         "heldTypeMissing": "{{number}} de ellos retenidos por un tipo de registro que el destino no tiene",
         "heldPrivateContact": "{{number}} de ellos retenidos porque su contacto no tiene cuenta en el destino",
+        "heldForNobody": "{{number}} de ellos retenidos porque los registros que los necesitan no se escriben",
         "heldFor": "{{number}} de ellos retenidos por falta de {{apiNames}}",
         "heldNamedOnly": "{{number}} de ellos retenidos, nombrados solo por registros retenidos por falta de {{apiNames}}",
         "allHeldFor": "retenidos por falta de {{apiNames}}",
@@ -929,6 +930,7 @@
         "restNamedByHeld": "los únicos registros que nombran los demás están retenidos por falta de {{apiNames}}",
         "everyWithoutParent": "cada registro apunta a un registro padre que esta ejecución no escribió",
         "everyPrivateContact": "son relaciones de un contacto sin cuenta, que el destino rechaza",
+        "everyForNobody": "se leyeron para registros que no se escriben",
         "everyWithTheirAccount": "cada registro es el contacto de una cuenta personal, que la plataforma escribe con su cuenta, y la ejecución no tiene ninguno en el destino",
         "neededSkipped": "los objetos que no se pueden escribir sin él se omitirán",
         "neededHeld": "los registros que no se pueden escribir sin uno de ellos se retienen",
@@ -7260,6 +7262,15 @@
       "hint": "De fuera de lo que lee el clon: cada uno es un registro sin el que otro no puede escribirse, copiado por Obtener padres automáticamente. Se cuentan en los totales de aquí.",
       "records_one": "{{formatted}} registro",
       "records_other": "{{formatted}} registros"
+    },
+    "parentsLeftAlone": {
+      "title": "Quedaron solos en el destino",
+      "would": "Quedarían solos en el destino",
+      "hint": "Traídos para registros que no entraron: nada de lo que escribió esta ejecución los necesita. «{{remove}}» los elimina, con el resto de la ejecución.",
+      "wouldHint": "Traídos para registros que no entrarían: nada de lo que escribiría la ejecución los necesita.",
+      "records_one": "{{formatted}} registro: {{ids}}",
+      "records_other": "{{formatted}} registros: {{ids}}",
+      "more": "y {{formatted}} más"
     },
     "review": {
       "discoveryCost_one": "El descubrimiento envió {{count}} solicitud de API, antes de leer ninguna fila: {{source}} a {{sourceOrg}}, {{target}} a {{targetOrg}}.",

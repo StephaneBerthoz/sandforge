@@ -3182,6 +3182,19 @@ export interface ForgeOrphanParentsCopied {
 }
 
 /**
+ * The parents a run brought along for rows that cannot be written without
+ * them, and left alone in the target, of one object: each went in, no row it
+ * was brought for did, and no other record of the run is tied to it. The
+ * removal of the run deletes them with the rest it created.
+ */
+export interface ForgeParentsLeftAlone {
+  objectApiName: string;
+  rows: number;
+  /** Their ids in the target, the first of them past twenty; of a simulation, in the source. */
+  ids: readonly string[];
+}
+
+/**
  * The parents a run would have copied from outside it for its rows
  * (`expandOrphanParents`) and did not, the most it copies reached
  * (`maxOrphanParentExpansions`).
@@ -4369,6 +4382,12 @@ export interface ForgeExecutionResult {
    * runs recorded before it was kept.
    */
   orphanParentsCopied?: ForgeOrphanParentsCopied[];
+  /**
+   * The parents the run brought along, copied or read by id, that ended alone
+   * in the target, the rows they were brought for refused after them: by
+   * object. Absent when none did, and from runs recorded before it was kept.
+   */
+  parentsLeftAlone?: ForgeParentsLeftAlone[];
   /**
    * What the run did with the files of the records it cloned. Absent from a
    * run that was not asked to copy them. The files it created are counted

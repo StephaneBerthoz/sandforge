@@ -914,6 +914,7 @@
         "heldTypeClosed": "{{number}} deles retidos por um tipo de registro fechado ao usuário da execução",
         "heldTypeMissing": "{{number}} deles retidos por um tipo de registro que o destino não tem",
         "heldPrivateContact": "{{number}} deles retidos porque seu contato não tem conta no destino",
+        "heldForNobody": "{{number}} deles retidos porque os registros que precisam deles não são gravados",
         "heldFor": "{{number}} deles retidos por falta de {{apiNames}}",
         "heldNamedOnly": "{{number}} deles retidos, citados apenas por registros retidos por falta de {{apiNames}}",
         "allHeldFor": "retidos por falta de {{apiNames}}",
@@ -929,6 +930,7 @@
         "restNamedByHeld": "os únicos registros que citam os demais estão retidos por falta de {{apiNames}}",
         "everyWithoutParent": "cada registro aponta para um registro pai que esta execução não gravou",
         "everyPrivateContact": "são relações de um contato sem conta, que o destino recusa",
+        "everyForNobody": "foram lidos para registros que não são gravados",
         "everyWithTheirAccount": "cada registro é o contato de uma conta pessoal, que a plataforma grava com sua conta, e a execução não tem nenhum no destino",
         "neededSkipped": "os objetos que não podem ser gravados sem ele serão ignorados",
         "neededHeld": "os registros que não podem ser gravados sem um deles são retidos",
@@ -7260,6 +7262,15 @@
       "hint": "De fora do que o clone lê: cada um é um registro sem o qual outro não pode ser gravado, copiado por Buscar pais automaticamente. Eles são contados nos totais daqui.",
       "records_one": "{{formatted}} registro",
       "records_other": "{{formatted}} registros"
+    },
+    "parentsLeftAlone": {
+      "title": "Ficaram sozinhos no destino",
+      "would": "Ficariam sozinhos no destino",
+      "hint": "Trazidos para registros que não entraram: nada do que esta execução gravou precisa deles. “{{remove}}” os exclui, com o resto da execução.",
+      "wouldHint": "Trazidos para registros que não entrariam: nada do que a execução gravaria precisa deles.",
+      "records_one": "{{formatted}} registro: {{ids}}",
+      "records_other": "{{formatted}} registros: {{ids}}",
+      "more": "e mais {{formatted}}"
     },
     "review": {
       "discoveryCost_one": "A descoberta enviou {{count}} solicitação de API, antes de ler qualquer linha: {{source}} para {{sourceOrg}}, {{target}} para {{targetOrg}}.",

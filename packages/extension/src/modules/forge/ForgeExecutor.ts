@@ -22,6 +22,7 @@ import type {
   ForgeNodeStatus,
   ForgeOrphanParentsCapped,
   ForgeOrphanParentsCopied,
+  ForgeParentsLeftAlone,
   ForgeOwnersChoice,
   ForgeOwnersReport,
   ForgePicklistValuesChanged,
@@ -216,7 +217,8 @@ import {
 } from './stages/recordTypeTally.js';
 import type { RecordTypePicklists } from '../../core/metadata/recordTypePicklists.js';
 import { withCurrenciesRead } from './currencyRequests.js';
-import { countOrphanParentCopied, orphanParentsCopiedOf } from './stages/orphanParentsCopied.js';
+import { countOrphanParentCopied, parentsBroughtOf } from './stages/orphanParentsCopied.js';
+import { parentsForNobody } from './stages/parentsForNobody.js';
 import { withParentsFetched } from './stages/parentsFetched.js';
 import { asTheTargetRequires, targetMayRequireMore } from './stages/targetRequiredLookups.js';
 import { singlePassOrder, writeOrderByFields } from './stages/writeOrder.js';
@@ -1923,14 +1925,12 @@ export interface ExecutionSummary extends UnattributedSaid, AnonymizedSaid, Writ
    * anything. Absent when every exclusion names a field.
    */
   fieldExclusionsUnmatched?: ForgeFieldExclusionUnmatched[];
-  /**
-   * The parents from outside the run it did not copy for its rows, the most
-   * it copies reached (`maxOrphanParentExpansions`). Absent when it stopped
-   * short of it.
-   */
+  /** The parents from outside the run past the most it copies (`maxOrphanParentExpansions`). Absent when none. */
   orphanParentsCapped?: ForgeOrphanParentsCapped;
   /** The parents it did copy from outside the run, by object, counted in `successCount` or `wouldInsertCount`. Absent when none. */
   orphanParentsCopied?: ForgeOrphanParentsCopied[];
+  /** The parents brought along, copied or read by id, left alone in the target. Absent when none. */
+  parentsLeftAlone?: ForgeParentsLeftAlone[];
   /**
    * Full source→target ID mapping table produced during execution. Lets
    * the caller audit which source-org record became which target-org
@@ -3624,14 +3624,6 @@ class SampleTooLargeError extends SampleRefusedError {
   ) {
     super('SAMPLE_TOO_LARGE', message);
   }
-}
-
-/** The summary's `orphanParentsCapped`: the parents from outside the run past the most it copies. */
-function orphanParentsCappedOf(
-  state: Pick<ExecutionState, 'orphanExpander'>,
-): Pick<ExecutionSummary, 'orphanParentsCapped'> {
-  const capped = state.orphanExpander.capReport();
-  return capped ? { orphanParentsCapped: capped } : {};
 }
 
 /** The summary's `cappedObjects`: the cap, and the objects a read stopped at it with rows left. */
@@ -6179,6 +6171,7 @@ export class ForgeExecutor {
       skippedCount: 0,
       orphanParentsCopied: new Map<string, number>(),
     };
+    state.notWritten.brought.readById = state.askedForRowsThatNeedThem;
     state.batchWriter.directRelations.goOnFrom(options?.retried);
     state.emailTasks.goOnFrom({
       store,
@@ -11559,6 +11552,7 @@ export class ForgeExecutor {
     }
     state.skippedCount++;
     state.failedObjects.add(node.objectApiName);
+    state.notWritten.note(rowsRead ?? []);
     if (failed.some((parent) => state.cutShort.has(parent))) state.cutShort.add(node.objectApiName);
     // A row the run this one retries wrote is in the target: nothing lost.
     // Skipped before its read, an object a run read page by page counted for
@@ -12188,8 +12182,7 @@ export class ForgeExecutor {
       ...(state.fieldExclusionsUnmatched.length > 0
         ? { fieldExclusionsUnmatched: [...state.fieldExclusionsUnmatched] }
         : {}),
-      ...orphanParentsCappedOf(state),
-      ...orphanParentsCopiedOf(state),
+      ...parentsBroughtOf(state),
       // BA reconciliation: dump the full source→target ID map so callers
       // can audit, export to CSV, or persist as part of a checkpoint.
       // toJSON returns a plain object (Record) so it serializes cleanly
@@ -19387,7 +19380,9 @@ export class ForgeExecutor {
       }
       // And a relation of a contact without an account in the target: see `PrivateContacts`.
       const ofPrivate = await state.privateContacts.held(node.objectApiName, toWrite, state);
-      for (const [index, why] of ofPrivate) {
+      // And a parent read by id for rows of which none goes in.
+      const alone = await parentsForNobody(state, this.deps, node.objectApiName, toWrite);
+      for (const [index, why] of [...ofPrivate, ...alone]) {
         if (!withoutParent.has(index)) withoutParent.set(index, why);
       }
       const heldForParents: ParentNotWritten[] = [];
@@ -19428,7 +19423,7 @@ export class ForgeExecutor {
         if (toWrite.length === 0 && team.linked === 0) {
           if (page) return true;
           // Its last rows held once their contact came along, others left to the platform.
-          if (state.privateContacts.leftAnyToThePlatform()) return false;
+          if (state.privateContacts.leftAnyToThePlatform() || alone.size > 0) return false;
           state.failedObjects.add(node.objectApiName);
           // Ending the node, the line counts the rows an exclusion held back
           // as they were read with these; the emails waiting for their task
@@ -19505,7 +19500,7 @@ export class ForgeExecutor {
         currencyChanges: state.currencyChanges,
         currencyChangesById: state.currencyChangesById,
         onCreated: (name, source, sent) => {
-          countOrphanParentCopied(state, name);
+          countOrphanParentCopied(state, name, source);
           state.privateContacts.noteParent(name, source, sent, state.simulated !== null);
         },
         onWrittenWithoutFields: (objectApiName, written) =>
@@ -19542,6 +19537,10 @@ export class ForgeExecutor {
           this.takenAsBusinessAccounts(state, rows, recordTypeWritten),
         contactOnItsOwn: (sourceId) => state.contactsOnTheirOwn.has(sourceId),
         onRefused: (sourceId, why) => state.notWritten.noteOne(sourceId, why),
+        heldBack: (rows) =>
+          this.rowsWithoutTheirParent(node, state, fieldInfos, rows, targetFields, carried),
+        refusedRelations: (rows) =>
+          privateContacts.withoutTheirContact(node.objectApiName, rows, state, this.deps),
         // Each parent's insert kept before it goes, as the node's own calls are.
         ...(state.store ? { calls: insertCallsIn(state.store) } : {}),
       });
