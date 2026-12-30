@@ -20,6 +20,7 @@ import { typedWord } from '../invocation.js';
 import { loadOrg, makeConn } from '../sfSession.js';
 import { ROWS, rootsSource, sourceConn, sourceId } from '../testing/cloneRootsWorld.js';
 import { endingAs, ranToItsExit, recordWrites } from '../testing/refusalContract.js';
+import { CONTACT_OF_THE_REGION, DENIED, STEWARD, regionConn } from '../testing/regionWorld.js';
 import { HELP } from './args.js';
 import { asApexArgsOf, asApexLines, onThisLineOf } from './asApex.js';
 
@@ -247,6 +248,45 @@ describe('clone --as-apex', () => {
       expect(readFileSync(join(classes(), 'CaseTestSetup.cls'), 'utf8')).toContain(
         '// Personal fields told by their names alone: Account, Case, Contact.',
       );
+    });
+  });
+
+  describe('of a record whose clone meets an object only as it reads its records', () => {
+    const cls = (): string => readFileSync(join(classes(), 'ContactTestSetup.cls'), 'utf8');
+
+    it('asks the org of it then, and writes the field it classifies as no one holds it', async () => {
+      const { conn, asked } = regionConn('personal');
+      vi.mocked(makeConn).mockReturnValue(conn);
+      const run = await play(lineFor(CONTACT_OF_THE_REGION));
+      expect(run.stderr).toBe('');
+      expect(run.code).toBe(0);
+      expect(asked.at(-1)).toEqual(['Region__c']);
+      expect(run.stdout).toContain(
+        'met as the records were read, and asked about then: Region__c\n',
+      );
+      expect(run.stdout).toContain('  Region__c.Origin_Note__c: GDPR\n');
+      expect(cls()).toContain('new Region__c(');
+      expect(cls()).not.toContain(STEWARD);
+      expect(cls()).not.toContain('told by their names alone');
+    });
+
+    it('writes no class while the org does not say it, and one once it is accepted by name', async () => {
+      vi.mocked(makeConn).mockReturnValue(regionConn('refused').conn);
+      const run = await play(lineFor(CONTACT_OF_THE_REGION, classes(), '--json'));
+      expect(run.code).toBe(2);
+      const { refused } = JSON.parse(run.stdout) as { refused: { code: string; message: string } };
+      expect(refused.code).toBe('CLASSIFICATION_UNREAD');
+      expect(refused.message).toContain(DENIED);
+      expect(refused.message).toMatch(
+        /--accept-unread-classification Region__c\. No class was written\.$/,
+      );
+      expect(existsSync(classes())).toBe(false);
+
+      const accepted = await play(
+        lineFor(CONTACT_OF_THE_REGION, classes(), '--accept-unread-classification', 'region__c'),
+      );
+      expect(accepted.code).toBe(0);
+      expect(cls()).toContain('// Personal fields told by their names alone: Region__c.');
     });
   });
 

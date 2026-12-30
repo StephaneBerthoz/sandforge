@@ -32,7 +32,10 @@ import { HELP } from './args.js';
 import { saidLine, saidLines } from '../saidLine.js';
 import { GraphDiscoveryService } from '../../src/modules/forge/GraphDiscoveryService.js';
 import type { ForgeExecutorDeps } from '../../src/modules/forge/ForgeExecutor.js';
-import { forgeClassificationLines } from '../../src/modules/forge/forgeClassification.js';
+import {
+  classificationOfTheMetLines,
+  forgeClassificationLines,
+} from '../../src/modules/forge/forgeClassification.js';
 import { queryAllPages } from '../../src/modules/forge/queryAllPages.js';
 import { PIIDetector, personalFieldsByApiName } from '../../src/core/precheck/PIIDetector.js';
 import {
@@ -407,7 +410,14 @@ export async function asApexMain(argv: string[]): Promise<void> {
   }
   say(`reading what the clone of ${args.record} takes…`);
   const result = await recordAsApexClass(
-    { reads: readsOf(conn, describe), discovery, apiVersion: conn.version },
+    {
+      reads: readsOf(conn, describe),
+      discovery,
+      apiVersion: conn.version,
+      onClassified: (objects, said) => {
+        for (const text of classificationOfTheMetLines(objects, said)) say(text);
+      },
+    },
     plan,
     className,
   );

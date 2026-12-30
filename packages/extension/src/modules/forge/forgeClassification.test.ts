@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification.js';
 import {
   CLASSIFICATION_OBJECTS_PER_READ,
+  classificationOfTheMetLines,
   forgeClassificationLines,
   readForgeClassification,
   type ForgeClassificationDeps,
@@ -271,5 +272,24 @@ describe('forgeClassificationLines', () => {
       `  Contact.Survey_Opt_Out__c: ${said} it says what the person chose, and unticked would say they chose otherwise.`,
       `  Contact.Rounds_At__c: ${said} no method replaces a time.`,
     ]);
+  });
+});
+
+describe('classificationOfTheMetLines', () => {
+  const NOTHING = { objects: [], requests: 1, refused: [] };
+
+  it('names the objects met, then what the org said of them', () => {
+    const read = {
+      ...NOTHING,
+      objects: [{ objectApiName: 'Product2', fields: { Origin_Note__c: gdpr } }],
+    };
+    expect(classificationOfTheMetLines(['PricebookEntry', 'Product2'], read)).toEqual([
+      'met as the records were read, and asked about then: PricebookEntry, Product2',
+      ...forgeClassificationLines(read),
+    ]);
+  });
+
+  it('says nothing of objects the org classifies no field of', () => {
+    expect(classificationOfTheMetLines(['Product2'], NOTHING)).toEqual([]);
   });
 });

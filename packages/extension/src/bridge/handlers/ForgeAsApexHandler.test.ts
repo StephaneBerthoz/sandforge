@@ -263,6 +263,81 @@ describe('ForgeAsApexHandler', () => {
     });
   });
 
+  describe('of a case whose contact is met only as the records are read', () => {
+    /** The objects each read of the classification was for. */
+    let asked: string[][];
+    beforeEach(() => {
+      const { describeFields } = reads;
+      reads.describeFields = async (org, object) =>
+        (await describeFields(org, object)).map((f) =>
+          object === 'Case' && f.name === 'ContactId' ? { ...f, nillable: false } : f,
+        );
+      const nodes = CASE_GRAPH.nodes.filter((node) => node.objectApiName !== 'Contact');
+      graph = { ...CASE_GRAPH, nodes, edges: [] };
+      asked = [];
+      handler.setReads({
+        reads,
+        discovery: {
+          discover,
+          readClassification: async (_org: string, objects: readonly string[]) => {
+            asked.push([...objects]);
+            return {
+              objects: [],
+              requests: 1,
+              refused: objects
+                .filter((name) => name === 'Contact')
+                .map((objectApiName) => ({ objectApiName, message: 'INSUFFICIENT_ACCESS' })),
+            };
+          },
+          personalFields: detect,
+        } as unknown as GraphDiscoveryService,
+        apiVersion: async () => '62.0',
+      });
+    });
+    const answering = (answer: boolean) => {
+      const confirmUnreadClassification = vi.fn(async (_question: unknown) => answer);
+      Object.assign(deps.infraServices!, { confirmUnreadClassification });
+      return confirmUnreadClassification;
+    };
+
+    it('asks on it then, and names it once accepted', async () => {
+      const asks = answering(true);
+      await ask();
+      expect(asked).toEqual([['Case', 'Account'], ['Contact']]);
+      expect(asks.mock.calls).toEqual([
+        [
+          {
+            act: 'apexClass',
+            org: 'DEV',
+            unread: [{ objectApiName: 'Contact', message: 'INSUFFICIENT_ACCESS' }],
+          },
+        ],
+      ]);
+      expect(posted(ERROR)).toEqual([]);
+      expect(posted(RESPONSE)).toEqual([expect.objectContaining({ judgedByName: ['Contact'] })]);
+    });
+
+    it('writes no class once told no, and says it cancelled', async () => {
+      answering(false);
+      await ask();
+      expect(posted(ERROR)).toEqual([]);
+      expect(posted(RESPONSE)).toEqual([{ status: 'cancelled' }]);
+      expect(existsSync(join(root, 'CaseTestSetup.cls'))).toBe(false);
+    });
+
+    it('refuses the class with nobody to ask', async () => {
+      await ask();
+      expect(posted(RESPONSE)).toEqual([]);
+      expect(posted(ERROR)).toEqual([
+        expect.objectContaining({
+          code: 'CLASSIFICATION_UNREAD',
+          message: expect.stringMatching(/^DEV did not say .*Contact.* No class was written\.$/),
+        }),
+      ]);
+      expect(existsSync(join(root, 'CaseTestSetup.cls'))).toBe(false);
+    });
+  });
+
   it('clones as the page asks, from the one org, every personal field to anonymize', async () => {
     await ask({ ...ASKED, depth: 'custom', customDepth: 2, maxRecordsPerObject: 10 });
     expect(discover).toHaveBeenCalledWith(

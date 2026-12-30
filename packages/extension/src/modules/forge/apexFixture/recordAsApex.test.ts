@@ -24,7 +24,7 @@ import {
   lookup,
 } from '../../../test/caseOrg.js';
 import { APEX_TEXT_LITERAL, type ApexTestClassWritten } from './apexTestClass.js';
-import { planRecordAsApex, recordAsApexClass } from './recordAsApex.js';
+import { planRecordAsApex, recordAsApexClass, type RecordAsApexDeps } from './recordAsApex.js';
 
 vi.mock('../../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -43,7 +43,19 @@ const CONFIG: ForgeConfig = {
   batchSize: 'auto',
 };
 
-const DISCOVERY = { personalFields: vi.fn(detect) } as unknown as GraphDiscoveryService;
+/** The org classifies no field of any object. */
+const NOTHING_CLASSIFIED: ForgeClassificationResult = { objects: [], requests: 1, refused: [] };
+
+/** What discovery reads for a class: the fields its names tell, and what `classify` answers. */
+const discoveryWhere = (
+  classify: (objects: readonly string[]) => ForgeClassificationResult | undefined,
+): GraphDiscoveryService =>
+  ({
+    personalFields: vi.fn(detect),
+    readClassification: vi.fn(async (_org: string, objects: readonly string[]) =>
+      classify(objects),
+    ),
+  }) as unknown as GraphDiscoveryService;
 
 /** The class of the case of the org, its graph and its reads as given. */
 async function classOf(
@@ -53,10 +65,16 @@ async function classOf(
     graph?: ForgeGraph;
     classification?: ForgeClassificationResult | null;
     unread?: UnreadClassification[];
+    accepted?: readonly string[];
+    discovery?: GraphDiscoveryService;
+    deps?: Pick<RecordAsApexDeps, 'askUnread' | 'onClassified'>;
   } = {},
 ): ReturnType<typeof recordAsApexClass> {
+  const readsNone = more.classification === null;
+  const discovery =
+    more.discovery ?? discoveryWhere(() => (readsNone ? undefined : NOTHING_CLASSIFIED));
   return recordAsApexClass(
-    { reads, discovery: DISCOVERY, apiVersion: '62.0' },
+    { reads, discovery, apiVersion: '62.0', ...more.deps },
     {
       config: { ...CONFIG, ...more.config },
       graph: more.graph ?? CASE_GRAPH,
@@ -65,6 +83,7 @@ async function classOf(
         ? {}
         : { classification: more.classification ?? { objects: [], requests: 3, refused: [] } }),
       ...(more.unread ? { unread: more.unread } : {}),
+      ...(more.accepted ? { accepted: more.accepted } : {}),
     },
     'CaseTestSetup',
   );
@@ -741,27 +760,31 @@ describe('the Apex test class of an opportunity of an org', () => {
     });
   });
 
+  /** The deal, its lines and its price book: the prices and the products are met as they are read. */
+  const DEAL_GRAPH: ForgeGraph = {
+    ...CASE_GRAPH,
+    nodes: [nodeOf('Opportunity', 0), nodeOf('OpportunityLineItem', 1), nodeOf('Pricebook2', 1)],
+    edges: [
+      {
+        sourceObject: 'Opportunity',
+        targetObject: 'OpportunityLineItem',
+        relationshipName: 'OpportunityLineItems',
+        type: 'master-detail',
+      },
+      {
+        sourceObject: 'Pricebook2',
+        targetObject: 'Opportunity',
+        relationshipName: 'Opportunities',
+        type: 'lookup',
+      },
+    ],
+  };
+
   it('creates the products and prices its line items name, on the price book of a test', async () => {
     const reads = orgOfTheDeal();
-    const graph: ForgeGraph = {
-      ...CASE_GRAPH,
-      nodes: [nodeOf('Opportunity', 0), nodeOf('OpportunityLineItem', 1), nodeOf('Pricebook2', 1)],
-      edges: [
-        {
-          sourceObject: 'Opportunity',
-          targetObject: 'OpportunityLineItem',
-          relationshipName: 'OpportunityLineItems',
-          type: 'master-detail',
-        },
-        {
-          sourceObject: 'Pricebook2',
-          targetObject: 'Opportunity',
-          relationshipName: 'Opportunities',
-          type: 'lookup',
-        },
-      ],
-    };
-    const result = written(await classOf(reads, { graph, config: { recordId: OPPORTUNITY } }));
+    const result = written(
+      await classOf(reads, { graph: DEAL_GRAPH, config: { recordId: OPPORTUNITY } }),
+    );
     expect(result.objects.map((o) => `${o.records} ${o.objectApiName}`)).toEqual([
       '1 Pricebook2',
       '1 Product2',
@@ -772,8 +795,8 @@ describe('the Apex test class of an opportunity of an org', () => {
     expect(result.leftOut).toEqual([
       { objectApiName: 'Opportunity', field: 'OwnerId', records: 1, why: 'user' },
     ]);
-    // Met as the records were read: the org was not asked how it classifies them.
-    expect(result.judgedByName).toEqual(['PricebookEntry', 'Product2']);
+    // Met as the records were read, the org was asked of them then.
+    expect(result.judgedByName).toEqual([]);
     expect(result.cls).toContain("getRecordTypeInfosByDeveloperName().get('Trade_Deal')");
     // The standard price first: the platform takes no other without it.
     const standard = result.cls.indexOf('Pricebook2Id = Test.getStandardPricebookId()');
@@ -786,6 +809,119 @@ describe('the Apex test class of an opportunity of an org', () => {
     for (const rows of Object.values(table)) {
       for (const row of rows) expect(result.cls).not.toContain(String(row['Id']).slice(0, 15));
     }
+  });
+
+  describe('of the products and prices met only as the records are read', () => {
+    const INVENTOR = 'Zelda Quartz';
+    const MET = ['PricebookEntry', 'Product2'];
+    const DENIED = 'INSUFFICIENT_ACCESS: View Setup and Configuration';
+
+    /** The org whose product names its inventor, in a field its name says nothing of. */
+    const orgOfTheInventor = (): ForgeExecutorDeps => {
+      const org = orgOfTheDeal();
+      return {
+        ...org,
+        describeFields: async (orgId, object) => [
+          ...(await org.describeFields(orgId, object)),
+          ...(object === 'Product2' ? [field('Origin_Note__c')] : []),
+        ],
+        queryRecords: async (orgId, soql) =>
+          (await org.queryRecords(orgId, soql)).map((row) =>
+            soql.includes('FROM Product2') ? { ...row, Origin_Note__c: INVENTOR } : row,
+          ),
+      };
+    };
+    const deal = (more: Parameters<typeof classOf>[1]): ReturnType<typeof classOf> =>
+      classOf(orgOfTheInventor(), {
+        graph: DEAL_GRAPH,
+        config: { recordId: OPPORTUNITY },
+        ...more,
+      });
+    const refusing = (...objects: string[]): GraphDiscoveryService =>
+      discoveryWhere((asked) => ({
+        objects: [],
+        requests: 1,
+        refused: asked
+          .filter((objectApiName) => objects.includes(objectApiName))
+          .map((objectApiName) => ({ objectApiName, message: DENIED })),
+      }));
+
+    it('asks the org how it classifies them, once, and anonymizes the field it designates', async () => {
+      const discovery = discoveryWhere((asked) => ({
+        objects: asked.includes('Product2')
+          ? [
+              {
+                objectApiName: 'Product2',
+                fields: { Origin_Note__c: { classification: 'PII', complianceGroups: ['GDPR'] } },
+              },
+            ]
+          : [],
+        requests: 1,
+        refused: [],
+      }));
+      const onClassified = vi.fn();
+      const result = written(await deal({ discovery, deps: { onClassified } }));
+
+      const asked = vi.mocked(discovery.readClassification).mock.calls;
+      expect(asked.map(([org, objects, mode]) => [org, [...objects].sort(), mode])).toEqual([
+        ['dev', MET, 'everything'],
+      ]);
+      expect(onClassified).toHaveBeenCalledTimes(1);
+      expect(result.cls).not.toContain(INVENTOR);
+      expect(result.leftOut).toContainEqual({
+        objectApiName: 'Product2',
+        field: 'Origin_Note__c',
+        records: 1,
+        why: 'personal',
+      });
+      expect(result.judgedByName).toEqual([]);
+    });
+
+    it('writes no class while the org does not say it of one, its name and the answer given', async () => {
+      const result = await deal({ discovery: refusing('Product2') });
+      expect(result).toMatchObject({ ok: false, code: 'CLASSIFICATION_UNREAD' });
+      const message = result.ok ? '' : result.message;
+      expect(message).toContain('Product2');
+      expect(message).toContain(DENIED);
+      expect(message).toContain('--accept-unread-classification Product2');
+      expect(message).toContain('No class was written.');
+      expect(message).not.toContain('PricebookEntry');
+    });
+
+    it('writes the class of one accepted by name, and names it alone as told by its fields names', async () => {
+      const result = written(
+        await deal({ discovery: refusing('Product2'), accepted: ['product2'] }),
+      );
+      expect(result.cls).toContain(INVENTOR);
+      expect(result.judgedByName).toEqual(['Product2']);
+      expect(result.cls).toContain('// Personal fields told by their names alone: Product2.');
+    });
+
+    it('asks where someone is there to answer, and ends on what they said', async () => {
+      const unread = [{ objectApiName: 'Product2', message: DENIED }];
+      const yes = vi.fn(async () => undefined);
+      const taken = await deal({ discovery: refusing('Product2'), deps: { askUnread: yes } });
+      expect(yes.mock.calls).toEqual([[unread]]);
+      expect(written(taken).judgedByName).toEqual(['Product2']);
+
+      const no = { ok: false, code: 'WRITE_DECLINED', message: 'Declined.' } as const;
+      const declined = await deal({
+        discovery: refusing('Product2'),
+        deps: { askUnread: async () => no },
+      });
+      expect(declined).toEqual(no);
+    });
+
+    it('names them all where the session reads no classification', async () => {
+      const result = written(await deal({ classification: null }));
+      expect(result.judgedByName).toEqual([
+        'Opportunity',
+        'OpportunityLineItem',
+        'Pricebook2',
+        'PricebookEntry',
+        'Product2',
+      ]);
+    });
   });
 });
 
@@ -889,6 +1025,8 @@ describe('the clone a class is made of', () => {
       );
     expect((await planned()).unread).toEqual(refused);
     expect((await planned(['case'])).unread).toEqual([refused[1]]);
+    // Kept with the plan: the objects met as the records are read are held to them too.
+    expect((await planned(['case'])).accepted).toEqual(['case']);
     expect(await planned(['Contact', 'Case'])).not.toHaveProperty('unread');
   });
 });

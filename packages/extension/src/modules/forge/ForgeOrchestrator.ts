@@ -38,6 +38,7 @@ import { SchemaCache } from '../../core/metadata/SchemaCache.js';
 import { runDecisionsOf } from './stages/RunDecisions.js';
 import { ForgeRunGateError } from './ForgeRunGate.js';
 import { recordNotThere } from './recordNotThere.js';
+import { anonymizingTheMet, type ClassifyMet } from './objectsMet.js';
 import {
   rootsQueryOf,
   rootsQueryRefusedStop,
@@ -371,6 +372,8 @@ export type ForgeRunOptions = Pick<
     | 'readTotal'
   >;
   anonymizationRules?: ForgeAnonymizationMethods;
+  /** How the source org classifies the objects the run meets as it reads; absent, none is asked about. */
+  classifyMet?: ClassifyMet;
   files?: ForgeFileCopyOption;
   /**
    * The user the run writes as, by Salesforce id, read from the target before
@@ -458,12 +461,17 @@ export function forgeExecuteOptions(
   // through ForgeConfig. The maxRecordsPerObject cap
   // applies to all input modes — it's a safety knob, not scope-only.
   const recordTypeMappings = runOptions?.recordTypeMappings;
-  const anonymization = runAnonymization(
-    config.anonymizePII,
+  const anonymization = anonymizingTheMet(
     graph,
-    runOptions?.anonymizationRules,
-    personalFieldsOf,
-    config.anonymizationMode,
+    (of) =>
+      runAnonymization(
+        config.anonymizePII,
+        of,
+        runOptions?.anonymizationRules,
+        personalFieldsOf,
+        config.anonymizationMode,
+      ),
+    runOptions?.classifyMet,
   );
   const files: ExecuteOptions['files'] = runOptions?.files
     ? {

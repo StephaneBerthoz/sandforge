@@ -10,7 +10,11 @@ import type { ForgeExecutorDeps } from '../../modules/forge/ForgeExecutor.js';
 import type { GraphDiscoveryService } from '../../modules/forge/GraphDiscoveryService.js';
 import type { ApexTestClass } from '../../modules/forge/apexFixture/apexTestClass.js';
 import { validatePayload } from '../validatePayload.js';
-import { unreadClassificationStop } from './unreadClassificationStop.js';
+import type { UnreadClassification } from '../../core/precheck/unreadClassification.js';
+import {
+  unreadClassificationStop,
+  type UnreadClassificationStop,
+} from './unreadClassificationStop.js';
 import {
   buildResponse,
   GUARD_REFUSAL,
@@ -26,6 +30,9 @@ import {
 const AS_APEX_TYPES = new Set(['forge:record-as-apex:request']);
 
 const DESCRIPTION = 'Writing the Apex test class of a record';
+
+/** The code a class is ended under once the user said no to one of its objects. */
+const DECLINED = 'WRITE_DECLINED';
 
 const payloadSchema = z
   .object({
@@ -260,11 +267,16 @@ export class ForgeAsApexHandler implements DomainHandler {
     );
     if (signal.aborted) return undefined;
     const { unread, ...read } = plan;
+    const { sourceOrgId } = asked;
+    const named = orgDisplayName(this.deps.orgManager.getOrg(sourceOrgId), sourceOrgId);
+    const stopOf = async (
+      objects: UnreadClassification[],
+    ): Promise<UnreadClassificationStop | undefined> => {
+      const question = { act: 'apexClass', org: named, unread: objects } as const;
+      return unreadClassificationStop(question, undefined, this.deps.infraServices);
+    };
     if (unread) {
-      const { sourceOrgId } = asked;
-      const named = orgDisplayName(this.deps.orgManager.getOrg(sourceOrgId), sourceOrgId);
-      const question = { act: 'apexClass', org: named, unread } as const;
-      const stop = await unreadClassificationStop(question, undefined, this.deps.infraServices);
+      const stop = await stopOf(unread);
       if (stop?.code === GUARD_REFUSAL.declined || signal.aborted) return undefined;
       if (stop) throw new Refused(stop.code, stop.message);
     }
@@ -272,11 +284,23 @@ export class ForgeAsApexHandler implements DomainHandler {
     const place = await this.askWhere(modules, read.defaultClassName);
     if (!place || signal.aborted) return undefined;
     const made: ApexTestClass = await modules.recordAsApexClass(
-      { reads, discovery, signal, apiVersion: await org.apiVersion(asked.sourceOrgId) },
+      {
+        reads,
+        discovery,
+        signal,
+        apiVersion: await org.apiVersion(sourceOrgId),
+        // Of an object met as the records are read, the products of an opportunity.
+        askUnread: async (objects) => {
+          const stop = await stopOf(objects);
+          if (!stop) return undefined;
+          const { code, message } = stop;
+          return { ok: false, code: code === GUARD_REFUSAL.declined ? DECLINED : code, message };
+        },
+      },
       read,
       place.className,
     );
-    if (signal.aborted) return undefined;
+    if (signal.aborted || (!made.ok && made.code === DECLINED)) return undefined;
     if (!made.ok) throw new Refused(made.code, made.message);
     const { cls } = writtenAt(join(place.dir, `${place.className}.cls`), () =>
       modules.writeApexFiles(place.dir, made, place.replace),

@@ -19,7 +19,6 @@ import {
 } from '../../../core/common/platformRecords.js';
 import { holdsRecordId } from '../../../core/common/salesforceId.js';
 import type { NamespacedRecordType } from '../../../core/metadata/recordTypeNames.js';
-import type { CLASSIFICATION_UNREAD } from '../../../core/precheck/unreadClassification.js';
 import { isNeverCopiedWhenPicked } from '../excludedObjects.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import type { ForgeRunGateErrorCode } from '../ForgeRunGate.js';
@@ -99,7 +98,7 @@ export interface ApexTestClassInput {
   leftOutOfRows?: ReadonlyArray<Omit<ApexLeftOut, 'records'>>;
   /** The records of the clone it does not create, or did not read, per object. */
   notCreated?: readonly ApexNotCreated[];
-  /** The objects whose classification by the org was not read: their personal fields are those named so. */
+  /** The objects the org did not say the classification of: their personal fields are those named so. */
   judgedByName?: readonly string[];
   /** The objects discovery took, when it stopped with others still to look at. */
   stoppedAtObjects?: number;
@@ -205,9 +204,8 @@ export interface ApexTestClassRefused {
     | 'APEX_REQUIRED_RECORD'
     | 'APEX_RECORD_NOT_CREATED'
     | 'APEX_NOT_ANONYMIZED'
-    // The org did not say how it classifies the fields of an object no one accepted.
-    | typeof CLASSIFICATION_UNREAD
-    // The clone itself refused, as any clone of the record would be: `NO_ROOTS`.
+    // The clone itself refused, as any clone of the record would be: `NO_ROOTS`, or
+    // `CLASSIFICATION_UNREAD`, the org not saying how it classifies an object no one accepted.
     | ForgeRunGateErrorCode;
   message: string;
   /**

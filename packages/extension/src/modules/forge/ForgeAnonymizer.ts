@@ -165,6 +165,13 @@ export interface ForgeRunAnonymization {
    * (`keysHolding.ts`). Asked, and named, as they are.
    */
   keyTextsOf?: ForgeRunAnonymization['shortTextsOf'];
+  /**
+   * Asks how the source org classifies the fields of the objects named that
+   * no node of the run's graph held, before a record of theirs is anonymized:
+   * what it designates is in `fields` from then on. Rejects to stop the run
+   * (`anonymizingTheMet`). Absent of a run that asks of none.
+   */
+  meet?: (objectApiNames: Iterable<string>) => Promise<void>;
 }
 
 /**

@@ -205,6 +205,23 @@ export function forgeClassificationLines(
 }
 
 /**
+ * What a clone says of the objects it met only as it read its records, and
+ * asked how the org classifies: nothing while there is nothing to say of them.
+ */
+export function classificationOfTheMetLines(
+  objectApiNames: readonly string[],
+  read: ForgeClassificationResult,
+  leftOut: Readonly<Record<string, readonly string[]>> = {},
+): string[] {
+  const { hidden = [], copied = [], objects, refused } = read;
+  if (objects.length + refused.length + hidden.length + copied.length === 0) return [];
+  return [
+    `met as the records were read, and asked about then: ${objectApiNames.join(', ')}`,
+    ...forgeClassificationLines(read, leftOut),
+  ];
+}
+
+/**
  * The line that names a field the org classifies and the user the source is
  * read as cannot see, and the way to have it read.
  */

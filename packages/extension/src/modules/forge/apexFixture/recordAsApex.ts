@@ -28,6 +28,7 @@ import {
 } from '../../../core/precheck/unreadClassification.js';
 import type { ForgeExecutorDeps } from '../ForgeExecutor.js';
 import { isForgeRunGateError } from '../ForgeRunGate.js';
+import type { ClassifyMet } from '../objectsMet.js';
 import type { GraphDiscoveryService } from '../GraphDiscoveryService.js';
 import { prepareRows } from '../rehearsal/ForgeRehearser.js';
 import { RehearsalWriter, type RehearsedRow } from '../rehearsal/RehearsalWriter.js';
@@ -69,6 +70,17 @@ export interface RecordAsApexDeps {
   signal?: AbortSignal;
   /** Told the object being read. */
   onReading?: (objectApiName: string) => void;
+  /**
+   * Told how the org classifies the fields of the objects the clone met only
+   * as it read its records, the products of an opportunity among them.
+   */
+  onClassified?: (objectApiNames: readonly string[], said: ForgeClassificationResult) => void;
+  /**
+   * Asks whoever is there to answer to accept those of them the org did not
+   * say it of, and answers why no class is written when they do not. Absent,
+   * none is written.
+   */
+  askUnread?: (unread: UnreadClassification[]) => Promise<ApexTestClassRefused | undefined>;
 }
 
 /** The clone a class is made of, discovered and not read yet. */
@@ -85,6 +97,8 @@ export interface RecordAsApexPlan {
    * holds it, so no class is made of them. Absent when none.
    */
   unread?: UnreadClassification[];
+  /** The objects accepted by name, which one met as the records are read may be among. */
+  accepted?: readonly string[];
 }
 
 /**
@@ -126,6 +140,7 @@ export async function planRecordAsApex(
     defaultClassName: defaultApexClassName(discovered.nodes[0]?.objectApiName ?? 'Record'),
     ...(classification ? { classification } : {}),
     ...(unread.length > 0 ? { unread } : {}),
+    ...(asked.acceptUnreadClassification ? { accepted: asked.acceptUnreadClassification } : {}),
   };
 }
 
@@ -268,24 +283,71 @@ function notCreatedOf(run: ForgeExecutionResult): ApexNotCreated[] {
 }
 
 /**
- * The objects created whose personal fields were told by their names alone:
- * the org refused to say how it classifies them, or was not asked, the object
- * being met as the records were read.
+ * How the org classifies the objects the clone meets only as it reads its
+ * records, asked before one of them is anonymized: the class goes into a
+ * repository, and a field the org alone designates went into it as read.
  */
-function judgedByNameOf(
-  { classification, graph }: RecordAsApexPlan,
-  rows: readonly RehearsedRow[],
-): string[] {
-  const refused = new Set(classification?.refused.map((o) => o.objectApiName));
-  const answered = new Set(
-    classification
-      ? graph.nodes.flatMap((n) =>
-          n.included && !refused.has(n.objectApiName) ? [n.objectApiName] : [],
-        )
-      : [],
-  );
-  const created = new Set(rows.map((row) => row.objectApiName));
-  return [...created].filter((name) => !answered.has(name)).sort();
+class ObjectsMet {
+  /** Those the org said it of, met or in the graph. */
+  private readonly answered: Set<string>;
+  /** The fields it designates, per object met. */
+  private readonly designated = new Map<string, readonly string[]>();
+  /** Why no class is written, once the org did not say it of one no one accepted. */
+  refused?: ApexTestClassRefused;
+
+  constructor(
+    private readonly deps: Pick<
+      RecordAsApexDeps,
+      'discovery' | 'signal' | 'onClassified' | 'askUnread'
+    >,
+    private readonly plan: RecordAsApexPlan,
+  ) {
+    const { classification, graph } = plan;
+    const unsaid = new Set(classification?.refused.map((o) => o.objectApiName));
+    const asked = classification ? graph.nodes.filter((node) => node.included) : [];
+    this.answered = new Set(asked.map((n) => n.objectApiName).filter((name) => !unsaid.has(name)));
+  }
+
+  /** See `ForgeRunOptions.classifyMet`: it stops the run for one no one accepts. */
+  readonly classify: ClassifyMet = async (objectApiNames) => {
+    const { config, accepted } = this.plan;
+    const { discovery, signal, onClassified, askUnread } = this.deps;
+    const said = await discovery.readClassification(
+      config.sourceOrgId,
+      objectApiNames,
+      'everything',
+      signal,
+    );
+    if (!said || signal?.aborted) return said;
+    onClassified?.(objectApiNames, said);
+    const unread = unreadNotAccepted(said.refused, accepted);
+    this.refused =
+      unread.length > 0 && askUnread
+        ? await askUnread(unread)
+        : classClassificationRefusal({ config, unread });
+    if (this.refused) throw new Error(this.refused.message);
+    const unsaid = new Set(said.refused.map((o) => o.objectApiName));
+    for (const name of objectApiNames) if (!unsaid.has(name)) this.answered.add(name);
+    for (const { objectApiName, fields } of said.objects) {
+      this.designated.set(objectApiName, Object.keys(fields));
+    }
+    return said;
+  };
+
+  /** The fields the org designates on an object met. */
+  fieldsOf(objectApiName: string): readonly string[] {
+    return this.designated.get(objectApiName) ?? [];
+  }
+
+  /**
+   * The objects created whose personal fields were told by their names alone:
+   * the org did not say how it classifies them, and they were accepted so, or
+   * the session reads no classification.
+   */
+  judgedByName(rows: readonly RehearsedRow[]): string[] {
+    const created = new Set(rows.map((row) => row.objectApiName));
+    return [...created].filter((name) => !this.answered.has(name)).sort();
+  }
 }
 
 /** Why the record the class is made of is not among those the clone creates, when it is not. */
@@ -326,8 +388,9 @@ function namesAnOrgRecord(
  * The Apex test class named `className` of what the clone of `plan` creates,
  * or why none. Refused when the clone did not anonymize — nothing at all, or a
  * personal field of a record it creates —: the class goes into a repository;
- * and, before a record is read, when the org did not say how it classifies an
- * object no one accepted ({@link classClassificationRefusal}).
+ * and when the org did not say how it classifies an object no one accepted,
+ * before a record is read ({@link classClassificationRefusal}) or, for one met
+ * only then, before a row of it is anonymized ({@link ObjectsMet}).
  */
 export async function recordAsApexClass(
   deps: RecordAsApexDeps & { apiVersion: string },
@@ -347,6 +410,7 @@ export async function recordAsApexClass(
     undefined,
     { platform: false },
   );
+  const met = new ObjectsMet(deps, plan);
   // No record type table: one org on both sides, each keeps its own.
   let run: ForgeExecutionResult;
   try {
@@ -356,9 +420,11 @@ export async function recordAsApexClass(
           deps.onReading?.(event.objectApiName);
         }
       },
+      classifyMet: met.classify,
       ...(deps.signal ? { signal: deps.signal } : {}),
     });
   } catch (err: unknown) {
+    if (met.refused) return met.refused;
     // A record that is not there, or that no one there may see: said, not a fault.
     if (!isForgeRunGateError(err)) throw err;
     return { ok: false, code: err.code, message: err.message };
@@ -393,6 +459,7 @@ export async function recordAsApexClass(
     describes.set(objectApiName, facts);
     const named = new Set([
       ...(graph.nodes.find((n) => n.objectApiName === objectApiName)?.anonymizeFields ?? []),
+      ...met.fieldsOf(objectApiName),
       ...personalFieldsOfMode(
         (fields) => deps.discovery.personalFields(fields),
         objectApiName,
@@ -468,7 +535,7 @@ export async function recordAsApexClass(
     keyPrefixes: read.keyPrefixes(),
     anonymized,
     leftOutOfRows,
-    judgedByName: judgedByNameOf(plan, rows),
+    judgedByName: met.judgedByName(rows),
     notCreated: notCreatedOf(run),
     ...(graph.truncated === true ? { stoppedAtObjects: graph.nodes.length } : {}),
     fieldsOf: describes,

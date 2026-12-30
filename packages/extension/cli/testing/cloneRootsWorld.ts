@@ -54,7 +54,7 @@ function described(field: Record<string, unknown>): Record<string, unknown> {
 }
 
 /** An object as both fake orgs describe it, with its creation date and deletion flag. */
-function object(
+export function object(
   name: string,
   keyPrefix: string,
   fields: Array<Record<string, unknown>>,
@@ -75,7 +75,12 @@ function object(
   } as unknown as DescribeSObjectResult;
 }
 
-const lookup = (name: string, to: string, relationshipName: string): Record<string, unknown> => ({
+/** A lookup of an object to another, as both fake orgs describe it. */
+export const lookup = (
+  name: string,
+  to: string,
+  relationshipName: string,
+): Record<string, unknown> => ({
   name,
   type: 'reference',
   referenceTo: [to],

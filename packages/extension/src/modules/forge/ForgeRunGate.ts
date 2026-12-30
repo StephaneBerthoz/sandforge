@@ -94,6 +94,7 @@ import type {
   WriteConfirmation,
   WriteConfirmationStorage,
 } from '../../core/precheck/ProductionGuard.js';
+import type { CLASSIFICATION_UNREAD } from '../../core/precheck/unreadClassification.js';
 import { emailTaskRequestsOfThePlan } from './emailTasksAtTheGate.js';
 import type { ForgeMayBeByThePlatform, ForgeWriteBoundary } from './ForgeExecutor.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -4220,8 +4221,9 @@ export const OWNER_MAP_UNKNOWN = 'OWNER_MAP_UNKNOWN';
 /**
  * The codes a run's gate stops it with: the extension's, the command line's
  * own, those every module's run is refused under — past the target's daily
- * API requests, and for the checkpoint it takes first — and a clone's owner
- * mapping to an inactive user, or to one the target lacks.
+ * API requests, for the checkpoint it takes first, and for an object the
+ * source org did not say the classification of — and a clone's owner mapping
+ * to an inactive user, or to one the target lacks.
  */
 export type ForgeRunGateErrorCode =
   | ForgeRunGateCode
@@ -4235,6 +4237,7 @@ export type ForgeRunGateErrorCode =
   | typeof CHECKPOINT_REFUSED
   | typeof FILES_UNREAD
   | typeof FILE_STORAGE_UNREAD
+  | typeof CLASSIFICATION_UNREAD
   | 'SECOND_COPY_UNCONFIRMED'
   | StagingStopCode;
 

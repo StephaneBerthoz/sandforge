@@ -7,7 +7,7 @@ import type {
 } from '@sandforge/shared';
 import { forgeWriteHeaders } from '@sandforge/shared';
 import { ForgeExecutor, type ForgeExecutorDeps } from '../ForgeExecutor.js';
-import { ForgeOrchestrator } from '../ForgeOrchestrator.js';
+import { ForgeOrchestrator, type ForgeRunOptions } from '../ForgeOrchestrator.js';
 import type { GraphDiscoveryService } from '../GraphDiscoveryService.js';
 import type { ForgeAnonymizationMethods } from '../ForgeAnonymizer.js';
 import type { RecordTypeMapping } from '../../sync/RecordTypeMapper.js';
@@ -163,7 +163,8 @@ export async function prepareRows(
   options: Pick<
     RehearseOptions,
     'recordTypeMappings' | 'anonymizationRules' | 'onProgress' | 'signal'
-  >,
+  > &
+    Pick<ForgeRunOptions, 'classifyMet'>,
 ): Promise<ForgeExecutionResult> {
   const orchestrator = new ForgeOrchestrator({
     discoveryService: deps.discoveryService,
@@ -185,6 +186,7 @@ export async function prepareRows(
       {
         recordTypeMappings: options.recordTypeMappings,
         anonymizationRules: options.anonymizationRules,
+        ...(options.classifyMet ? { classifyMet: options.classifyMet } : {}),
       },
     );
   } catch (err: unknown) {

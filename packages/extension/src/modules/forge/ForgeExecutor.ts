@@ -361,6 +361,8 @@ import {
   type OwnersTally,
 } from './ownersInTarget.js';
 import { NOTHING_WRITTEN, ownerMapRefusalOf } from './ownerMapRefusal.js';
+import { nodeTheRunAdds } from './nodeTheRunAdds.js';
+import { objectsRead, objectsWritten } from './objectsMet.js';
 import {
   PRICEBOOK_ENTRY_OBJECT,
   PRICEBOOK_OBJECT,
@@ -3338,39 +3340,6 @@ interface RunSample {
   readonly reads: Map<string, RunRead>;
   /** The prices of the plan whose standard price is the plan's no more, by their key: held back. */
   readonly withoutStandard: Set<string>;
-}
-
-/**
- * A node the run adds to the graph discovery built, for an object its records
- * cannot be written, or given their status back, without that discovery never
- * reached. Unmeasured: what the run reads of it is what it counts.
- *
- * @param fields - The object's source fields, as far as they were described.
- * @param level - One past the node whose records need it.
- */
-function nodeTheRunAdds(
-  objectApiName: string,
-  fields: readonly FieldInfo[],
-  level: number,
-): ForgeGraphNode {
-  return {
-    objectApiName,
-    recordCount: 0,
-    fieldCount: fields.length,
-    status: 'idle',
-    progress: 0,
-    included: true,
-    piiFields: [],
-    anonymizeFields: [],
-    level,
-    successCount: 0,
-    failureCount: 0,
-    errors: [],
-    createableFieldCount: fields.filter((f) => f.createable).length,
-    estimatedSizeMB: 0,
-    estimatedApiCalls: 0,
-    batchStrategy: 'auto',
-  };
 }
 
 /**
@@ -7002,6 +6971,8 @@ export class ForgeExecutor {
     if (twoPhase) {
       await sayWhatIsLeftOut(state, this.deps.countRecords);
       await sayWhatIsPastTheGraph(state, this.deps);
+      // Before a record of theirs is anonymized: see `ForgeRunAnonymization.meet`.
+      await config.anonymization?.meet?.(objectsRead(state.preread));
       // Whom its texts may name: those it read, and those they point at.
       await state.names?.takeRead(state.preread, this.namesRead(state));
     }
@@ -8972,14 +8943,14 @@ export class ForgeExecutor {
     objects: ForgeWriteBoundary['objects'],
   ): Promise<ForgeWriteBoundary['objects']> {
     const { describeFields } = this.deps;
-    return this.stamps.withDatesRead(
-      await withParentsFetched(
-        await withCurrenciesRead(objects, state, describeFields),
-        state,
-        describeFields,
-        (id, candidates) => this.objectOfSourceId(state, id, candidates),
-      ),
+    const told = await withParentsFetched(
+      await withCurrenciesRead(objects, state, describeFields),
+      state,
+      describeFields,
+      (id, candidates) => this.objectOfSourceId(state, id, candidates),
     );
+    await state.config.anonymization?.meet?.(objectsWritten(told));
+    return this.stamps.withDatesRead(told);
   }
 
   /**
