@@ -165,11 +165,15 @@ export class FrozenDatasetAnonymizer {
         return apart.of(ruleOn(fieldApiName, takes), read, written);
       };
       // A phone held as a number takes another number: the text the generator
-      // writes is no value of the field, and the load was refused for it.
+      // writes is no value of the field, and the load was refused for it. The
+      // rule says it is a phone, `Telefono__c` as `Mobile__c`.
       const phoneNumber: NumberOver = (fieldApiName, read) =>
         apart.personalNumber(
           ruleOn(fieldApiName, { type: 'double', ...held.get(fieldApiName) }),
           read,
+          false,
+          0,
+          'phone',
         ) ?? '';
       const lengths = new Map(
         (options.schema?.get(objectData.objectApiName) ?? [])

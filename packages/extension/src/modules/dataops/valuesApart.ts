@@ -23,7 +23,11 @@
  */
 
 import { createHmac } from 'node:crypto';
-import { personalNumberOf, type DataOpsAnonymizationRule } from '@sandforge/shared';
+import {
+  personalNumberOf,
+  type DataOpsAnonymizationRule,
+  type PersonalNumberKind,
+} from '@sandforge/shared';
 import { DistinctPseudonyms } from '../forge/uniquePersonalFields.js';
 import { holdsNumber, holdsText, type RuleOnItsField } from './fieldTakes.js';
 import { numberInPlaceOf } from './madeUpNumbers.js';
@@ -152,6 +156,8 @@ export class ValuesApart {
    *
    * @param apart - Whether an External ID is kept apart too, as {@link of} reads it.
    * @param attempt - Another number for each, where the org refused the one before.
+   * @param said - What the field holds, where the rule says it itself, whatever
+   *   its name: a phone, under a rule that writes one.
    * @returns Null where no made-up one is left or fits the field, and
    *   undefined for a field whose name gives it to no person's number, or
    *   that holds none.
@@ -161,11 +167,12 @@ export class ValuesApart {
     read: unknown,
     apart = false,
     attempt = 0,
+    said?: PersonalNumberKind,
   ): number | null | undefined {
     const { fieldApiName, takes = {} } = rule;
     if (!holdsSomething(read)) return undefined;
     const held = Number(read);
-    const kind = personalNumberOf(fieldApiName, takes.type ?? '', { digits: takes.digits });
+    const kind = said ?? personalNumberOf(fieldApiName, takes.type ?? '', { digits: takes.digits });
     if (kind === undefined || !Number.isFinite(held)) return undefined;
     if (held === 0) return held;
     const once = takes.unique === true || (apart && takes.externalId === true);

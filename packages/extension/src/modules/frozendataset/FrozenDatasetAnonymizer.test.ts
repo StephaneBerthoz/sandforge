@@ -635,6 +635,37 @@ describe("FrozenDatasetAnonymizer — a person's number held as a number", () =>
     expect(JSON.stringify(refused)).not.toContain(String(NIR));
   });
 
+  it('writes a number kept for fiction where the rule says a phone, under a name no other module reads as one', () => {
+    const names = ['Telefono__c', 'Contact_Num__c', 'Mobile__c'];
+    const given = Object.fromEntries(
+      names.map((name) => [`Contact.${name}`, { generator: 'phoneE164' }]),
+    );
+    const fields = new Map<string, RuleSchemaField[]>([
+      [
+        'Contact',
+        names.map((name) => ({ name, type: 'double', precision: 18, scale: 0, nillable: true })),
+      ],
+    ]);
+    const of = (value: number) => Object.fromEntries(names.map((name) => [name, value]));
+    const { records, report } = frozenWith(
+      holding(of(33_612_345_678), of(33_698_765_432), of(33_612_345_678), of(0)),
+      given,
+      fields,
+    );
+
+    for (const name of names) {
+      const [first, second, again, nobody] = records.map((row) => row[name]);
+      expect(isFictional(first), name).toBe(true);
+      expect(isFictional(second), name).toBe(true);
+      expect(second, name).not.toBe(first);
+      expect(again, name).toBe(first);
+      expect(nobody, name).toBe(0);
+    }
+    // One number, whichever field holds it.
+    expect(new Set(names.map((name) => records[0][name])).size).toBe(1);
+    expect(report.passed).toBe(true);
+  });
+
   it('gives no two records one number of a unique field, and empties one with no room for any', () => {
     const given = {
       'Contact.Mobile__c': { generator: 'phoneE164' },

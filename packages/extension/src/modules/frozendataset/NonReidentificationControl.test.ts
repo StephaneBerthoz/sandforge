@@ -244,6 +244,11 @@ describe('NonReidentificationControl — a phone held as a number', () => {
     return control.run(source, frozenWith({ Mobile__c: written }), ruled, { pseudonymizer });
   }
 
+  it('passes a 0 left a 0, which rings no one, and refuses one written over it', () => {
+    expect(reportOf(0, 0).passed).toBe(true);
+    expect(reportOf(0, 33_698_765_432).passed).toBe(false);
+  });
+
   it('refuses the number left as it was, and another that may ring someone', () => {
     const kept = reportOf(33_612_345_678, 33_612_345_678);
     expect(checkByName(kept, 'substitution')?.passed).toBe(false);

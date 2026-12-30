@@ -250,6 +250,8 @@ export class NonReidentificationControl {
         // person replaced: a text that names no one is the text it was.
         continue;
       }
+      // A 0 in a field of numbers rings no one: the rule leaves it a 0.
+      if (generator === 'phoneE164' && original === 0) continue;
       const anonymized = frozen.fields[field];
       if (valuesEqual(anonymized, original) && !isGeneralFormOf(generator, original, anonymized)) {
         violations.push({
