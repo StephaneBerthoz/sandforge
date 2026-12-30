@@ -4435,7 +4435,9 @@
         "left_other": "{{history}}: {{formatted}} linhas ou publicações ainda citam esta pessoa."
       },
       "notRead": "Não foi possível ler {{apiName}}: {{why}}",
-      "linesNotCounted": "Não foi possível contar suas linhas: {{why}}"
+      "linesNotCounted": "Não foi possível contar suas linhas: {{why}}",
+      "postsNotCounted": "Não foi possível contar suas publicações: {{why}}",
+      "postsCountStopped": "Suas publicações não foram contadas até o fim: a execução parou antes."
     },
     "slices": {
       "column": "Em partes",
@@ -4816,7 +4818,13 @@
       "wayInSlicesOrCap": "Marque “{{inSlices}}” na confirmação: {{names}} é então mascarado em {{number}} partes. Ou aumente sandforge.backup.maxRecordsPerObject nas Configurações, até 1.000.000.",
       "encryptedUnread": "Nada foi mascarado: o SandForge não conseguiu ler se o usuário com que se conecta vê {{names}} sem máscara ({{why}}), e os valores guardados antes poderiam ser a máscara, que uma restauração gravaria sobre o campo. Execute de novo quando a org responder; ou, para mascarar sem volta, desmarque “{{keepValues}}” na confirmação.",
       "encrypted": "Nada foi mascarado: o usuário com que o SandForge se conecta lê {{names}} mascarado, sem a permissão Ver dados criptografados, então os valores guardados antes seriam a máscara, que uma restauração gravaria sobre o campo. Dê essa permissão a esse usuário e execute de novo; ou, para mascarar sem volta, desmarque “{{keepValues}}” na confirmação.",
-      "historyKept": "Nada foi gravado: este usuário não pode excluir o histórico de campos do que a execução grava ({{names}}). Na Configuração, ative “Enable Delete from Field History” (Interface do usuário) e dê ao usuário a permissão “Delete From Field History” em um conjunto de permissões. Ou execute sem excluir o histórico.",
+      "historyKept": "Nada foi gravado: este usuário não pode excluir {{kept}}.",
+      "keptHistory": "o histórico de campos do que a execução grava ({{names}})",
+      "keptFeed": "as publicações do seu feed ({{names}})",
+      "keptElsewhere": "o que outros registros dizem da pessoa apagada ({{names}})",
+      "historyWay": "Na Configuração, ative “Enable Delete from Field History” (Interface do usuário) e dê ao usuário a permissão “Delete From Field History” em um conjunto de permissões.",
+      "feedWay": "As publicações de um feed são excluídas por um usuário com acesso ao Chatter; a de outra pessoa exige a permissão “Modify All Data” ou “Moderate Chatter”.",
+      "historyLeft": "Ou execute sem excluir o histórico.",
       "tooManySlices": "Nada foi mascarado: {{names}} ocuparia mais do que as {{max}} partes que um conjunto contém, a {{number}} registros por parte. Aumente sandforge.backup.maxRecordsPerObject nas Configurações, até 1.000.000, para que uma parte contenha mais.",
       "diskShort": "Nada foi mascarado: os snapshots das partes ocupam cerca de {{needed}}, e {{name}} tem {{free}} livres. Para abrir espaço, exclua os backups que não são mais necessários na aba “{{backupsTab}}”, ou guarde os backups por menos dias (sandforge.backup.maxAgeDays).",
       "otherMasking": "Outro mascaramento desta org está em andamento, iniciado em {{startedAt}} nesta máquina (processo {{pid}}). Dois ao mesmo tempo mascaram duas vezes os mesmos registros, e os valores que um guarda podem ser os que o outro gravou. Nada foi gravado. Espere terminar, ou marque, na confirmação, a caixa que permite mascarar ao mesmo tempo que ele.",

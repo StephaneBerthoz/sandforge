@@ -3941,7 +3941,9 @@
         "left_other": "{{history}}: {{formatted}} 件の行または投稿に、この人の名前がまだ残っています。"
       },
       "notRead": "{{apiName}} を読み取れませんでした: {{why}}",
-      "linesNotCounted": "履歴の行数を数えられませんでした: {{why}}"
+      "linesNotCounted": "履歴の行数を数えられませんでした: {{why}}",
+      "postsNotCounted": "フィードの投稿数を数えられませんでした: {{why}}",
+      "postsCountStopped": "フィードの投稿数は最後まで数えられませんでした。その前に実行が止まりました。"
     },
     "slices": {
       "column": "分割",
@@ -4294,7 +4296,13 @@
       "wayInSlicesOrCap": "確認画面で「{{inSlices}}」をオンにすると、{{names}} が {{number}} 個に分割してマスクされます。または、設定の sandforge.backup.maxRecordsPerObject を最大 1,000,000 まで増やしてください。",
       "encryptedUnread": "何もマスクされませんでした。SandForge が接続に使うユーザーに {{names}} がそのまま見えるかどうかを読み取れませんでした ({{why}})。先に保持した値がマスク後の値で、リストアがそれを項目に書き込むおそれがあります。組織が応答してからもう一度実行するか、元に戻せない形でマスクする場合は確認画面で「{{keepValues}}」をオフにしてください。",
       "encrypted": "何もマスクされませんでした。SandForge が接続に使うユーザーには「暗号化されたデータの参照」(View Encrypted Data) 権限がなく、{{names}} がマスクされて見えます。先に保持した値はマスク後の値になり、リストアがそれを項目に書き込んでしまいます。このユーザーに権限を付与してもう一度実行するか、元に戻せない形でマスクする場合は確認画面で「{{keepValues}}」をオフにしてください。",
-      "historyKept": "何も書き込まれませんでした。このユーザーは、この実行が書き込む項目の履歴を削除できません ({{names}})。［設定］›［ユーザーインターフェース］で「項目履歴からの削除」(Enable Delete from Field History) を有効にし、権限セットでユーザーに「項目履歴からの削除」(Delete From Field History) 権限を付与してください。または、履歴を削除せずに実行してください。",
+      "historyKept": "何も書き込まれませんでした。このユーザーは次のものを削除できません: {{kept}}。",
+      "keptHistory": "この実行が書き込む項目の履歴 ({{names}})",
+      "keptFeed": "そのフィードの投稿 ({{names}})",
+      "keptElsewhere": "消去する人についてほかのレコードが保持している内容 ({{names}})",
+      "historyWay": "[設定] の「ユーザーインターフェース」で「Enable Delete from Field History」を有効にし、権限セットで「Delete From Field History」権限をユーザーに付与してください。",
+      "feedWay": "フィードの投稿を削除できるのは、Chatter にアクセスできるユーザーです。ほかの人の投稿には「Modify All Data」または「Moderate Chatter」権限が必要です。",
+      "historyLeft": "または、履歴を削除せずに実行してください。",
       "tooManySlices": "何もマスクされませんでした。1 分割あたり {{number}} 件とすると、{{names}} はセットの上限 {{max}} 分割を超えます。設定の sandforge.backup.maxRecordsPerObject を最大 1,000,000 まで増やし、1 分割あたりの件数を増やしてください。",
       "diskShort": "何もマスクされませんでした。分割のコピーには約 {{needed}} が必要ですが、{{name}} の空きは {{free}} です。空きを作るには、「{{backupsTab}}」タブで不要なバックアップを削除するか、バックアップの保持日数 (sandforge.backup.maxAgeDays) を減らしてください。",
       "otherMasking": "この組織の別のマスキングが進行中です (開始: {{startedAt}}、このマシンのプロセス {{pid}})。同時に 2 つ実行すると、同じレコードが二重にマスクされ、一方が保持する値がもう一方の書き込んだ値になるおそれがあります。何も書き込まれませんでした。終了を待つか、確認画面で、並行してマスクするためのチェックボックスをオンにしてください。",

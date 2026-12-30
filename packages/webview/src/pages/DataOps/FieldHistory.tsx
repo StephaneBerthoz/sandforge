@@ -3,8 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { MaskingHistoryObject, MaskingHistoryRun } from '@sandforge/shared';
 import { historyHoldsValues } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
-import type { Translate } from '../../utils/refusalSentences';
-import { dataOpsReasonWords } from './dataOpsRefusal';
+import { historyUnreadWords } from './dataOpsRefusal';
 import {
   historyDeletable,
   mayHoldCommentedPosts,
@@ -13,10 +12,6 @@ import {
 } from './fieldHistoryChoice';
 import { NamedElsewhereNotice, NamedElsewhereResult } from './NamedElsewhere';
 import { RecordFeedNotice, RecordFeedResult } from './RecordFeed';
-
-/** What of a field history was not read, and why: in the words of the org where it gave them alone. */
-const unreadWords = (said: string, t: Translate): string =>
-  dataOpsReasonWords(said, t) ?? t('dataops.history.unread', { reason: said });
 
 /** Props for {@link FieldHistoryNotice}. */
 export interface FieldHistoryNoticeProps {
@@ -113,7 +108,9 @@ export const FieldHistoryNotice: React.FC<FieldHistoryNoticeProps> = ({
                 {t('dataops.history.withoutValue', { fields: o.withoutValue.join(', ') })}
               </span>
             )}
-            {o.unread !== undefined && <span className="block">{unreadWords(o.unread, t)}</span>}
+            {o.unread !== undefined && (
+              <span className="block">{historyUnreadWords(o.unread, t)}</span>
+            )}
           </li>
         ))}
       </ul>
@@ -223,7 +220,7 @@ export const FieldHistoryResult: React.FC<FieldHistoryResultProps> = ({ run, tes
               </span>
             )}
             {o.unread !== undefined && (
-              <span className="block text-text-secondary">{unreadWords(o.unread, t)}</span>
+              <span className="block text-text-secondary">{historyUnreadWords(o.unread, t)}</span>
             )}
           </li>
         ))}

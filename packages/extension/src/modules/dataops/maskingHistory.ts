@@ -747,7 +747,7 @@ export function historyNotDeletableMessage(objects: readonly MaskingHistoryObjec
     ...(elsewhere.length > 0
       ? [`what other records say of the person erased (${named(elsewhere)})`]
       : []),
-  ].join(' and ');
+  ].join(' or ');
   return (
     `Nothing was written: this user cannot delete ${what}. ` +
     (lines.length > 0 ? `${HISTORY_SETUP_WAY} ` : '') +

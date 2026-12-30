@@ -4435,7 +4435,9 @@
         "left_other": "{{history}}: {{formatted}} Zeilen oder Beiträge nennen diese Person noch."
       },
       "notRead": "{{apiName}} konnte nicht gelesen werden: {{why}}",
-      "linesNotCounted": "Seine Zeilen konnten nicht gezählt werden: {{why}}"
+      "linesNotCounted": "Seine Zeilen konnten nicht gezählt werden: {{why}}",
+      "postsNotCounted": "Seine Beiträge konnten nicht gezählt werden: {{why}}",
+      "postsCountStopped": "Seine Beiträge wurden nicht bis zum Ende gezählt: Der Lauf wurde vorher gestoppt."
     },
     "slices": {
       "column": "In Abschnitten",
@@ -4816,7 +4818,13 @@
       "wayInSlicesOrCap": "Haken Sie in der Bestätigung „{{inSlices}}“ an: {{names}} wird dann in {{number}} Abschnitten maskiert. Oder erhöhen Sie sandforge.backup.maxRecordsPerObject in den Einstellungen, bis 1.000.000.",
       "encryptedUnread": "Nichts wurde maskiert: SandForge konnte nicht lesen, ob der Benutzer, mit dem es sich verbindet, {{names}} im Klartext sieht ({{why}}), und die vorher aufbewahrten Werte könnten die Maske sein, die eine Wiederherstellung über das Feld schreiben würde. Starten Sie erneut, sobald die Org antwortet; oder entfernen Sie, um ohne Rückweg zu maskieren, in der Bestätigung das Häkchen bei „{{keepValues}}“.",
       "encrypted": "Nichts wurde maskiert: Der Benutzer, mit dem SandForge sich verbindet, liest {{names}} maskiert, ohne die Berechtigung „Verschlüsselte Daten anzeigen“ (View Encrypted Data); die vorher aufbewahrten Werte wären also die Maske, die eine Wiederherstellung über das Feld schreiben würde. Geben Sie diesem Benutzer die Berechtigung und starten Sie erneut; oder entfernen Sie, um ohne Rückweg zu maskieren, in der Bestätigung das Häkchen bei „{{keepValues}}“.",
-      "historyKept": "Nichts wurde geschrieben: Dieser Benutzer kann den Feldverlauf dessen, was der Lauf schreibt, nicht löschen ({{names}}). Aktivieren Sie im Setup „Enable Delete from Field History“ (Benutzeroberfläche), und geben Sie dem Benutzer dann die Berechtigung „Delete From Field History“ in einem Berechtigungssatz. Oder starten Sie, ohne den Verlauf zu löschen.",
+      "historyKept": "Nichts wurde geschrieben: Dieser Benutzer kann Folgendes nicht löschen: {{kept}}.",
+      "keptHistory": "den Feldverlauf dessen, was der Lauf schreibt ({{names}})",
+      "keptFeed": "die Beiträge seines Feeds ({{names}})",
+      "keptElsewhere": "was andere Datensätze über die gelöschte Person sagen ({{names}})",
+      "historyWay": "Aktivieren Sie im Setup „Enable Delete from Field History“ (Benutzeroberfläche), und geben Sie dem Benutzer dann die Berechtigung „Delete From Field History“ in einem Berechtigungssatz.",
+      "feedWay": "Die Beiträge eines Feeds löscht ein Benutzer mit Zugriff auf Chatter; ein Beitrag von jemand anderem erfordert die Berechtigung „Modify All Data“ oder „Moderate Chatter“.",
+      "historyLeft": "Oder starten Sie, ohne den Verlauf zu löschen.",
       "tooManySlices": "Nichts wurde maskiert: {{names}} würde mehr als die {{max}} Abschnitte brauchen, die ein Satz enthält, bei {{number}} Datensätzen pro Abschnitt. Erhöhen Sie sandforge.backup.maxRecordsPerObject in den Einstellungen, bis 1.000.000, damit ein Abschnitt mehr aufnimmt.",
       "diskShort": "Nichts wurde maskiert: Die Snapshots der Abschnitte belegen etwa {{needed}}, und {{name}} hat {{free}} frei. Um Platz zu schaffen, löschen Sie nicht mehr benötigte Sicherungen im Tab „{{backupsTab}}“, oder bewahren Sie Sicherungen weniger Tage auf (sandforge.backup.maxAgeDays).",
       "otherMasking": "Eine andere Maskierung dieser Org läuft, begonnen am {{startedAt}} auf diesem Rechner (Prozess {{pid}}). Zwei zugleich maskieren dieselben Datensätze doppelt, und die Werte, die eine aufbewahrt, können die sein, die die andere geschrieben hat. Nichts wurde geschrieben. Warten Sie ihr Ende ab, oder haken Sie in der Bestätigung das Kästchen an, das neben ihr maskiert.",

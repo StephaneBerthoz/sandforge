@@ -247,9 +247,15 @@ const REFUSALS: readonly Wording[] = [
   ),
   wording(
     'dataops.refused.historyKept',
-    'Nothing was written: the field history of what the run writes cannot be deleted by this ' +
-      `user ({{names}}). ${HISTORY_WAY} Or run it without deleting the history.`,
+    'Nothing was written: this user cannot delete {{kept:kept}}.',
   ),
+  wording('dataops.refused.historyWay', HISTORY_WAY),
+  wording(
+    'dataops.refused.feedWay',
+    'The posts of a feed are deleted by a user who has access to Chatter. Deleting a post ' +
+      'someone else made takes the "Modify All Data" permission, or "Moderate Chatter".',
+  ),
+  wording('dataops.refused.historyLeft', 'Or run it without deleting the history.'),
   wording(
     'dataops.refused.tooManySlices',
     'Nothing was masked: {{names}} would take more than the {{max}} slices a set holds, at ' +
@@ -481,6 +487,11 @@ const REFUSALS: readonly Wording[] = [
   wording('dataops.history.unread', 'which fields its history tracks was not read: {{why}}'),
   wording('dataops.history.notRead', '{{apiName}} was not read: {{why}}'),
   wording('dataops.history.linesNotCounted', 'its lines were not counted: {{why}}'),
+  wording('dataops.history.postsNotCounted', 'its posts were not counted: {{why}}'),
+  wording(
+    'dataops.history.postsCountStopped',
+    'its posts were not counted to the end: the run stopped before.',
+  ),
   // A request the page does not send: a window that kept its page through an update.
   wording('dataops.refused.invalidRequest', 'Invalid payload — {{why}}'),
 ];
@@ -498,6 +509,15 @@ const LISTS: WordingLists = {
     wording(
       'dataops.refused.sendsWorkflow',
       `about {{number}} workflow [email|emails] ${PER_OBJECT}, {{max}} of {{of}} left today`,
+    ),
+  ],
+  /** What a user may not delete of what an act writes over. */
+  kept: [
+    wording('dataops.refused.keptHistory', 'the field history of what the run writes ({{names}})'),
+    wording('dataops.refused.keptFeed', 'the posts of its feed ({{names}})'),
+    wording(
+      'dataops.refused.keptElsewhere',
+      'what other records say of the person erased ({{names}})',
     ),
   ],
   /** What a user may not write, object by object. */

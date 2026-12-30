@@ -26,6 +26,7 @@ import { guardEmpty, hardDeleteRefusal, peopleActiveRefusal } from './empty/empt
 import { encryptedNotKept } from './encryptedMasked.js';
 import { MaskingCalls } from './maskingCallsUnderway.js';
 import { maskingUnderWay } from './maskingElsewhere.js';
+import { historyNotDeletableMessage } from './maskingHistory.js';
 import { recordsGoneRefusal, type GoneAsked, type SnapshotFiles } from './recordsGone.js';
 import type { BackupSet } from './slices/backupSet.js';
 import { restoreOfSet } from './slices/restoreOfSet.js';
@@ -297,6 +298,12 @@ const keysOf = (words: readonly { key: string }[] | undefined): string[] | undef
     ),
   );
 
+/** A history a user may not delete the lines of. */
+const KEPT = {
+  ...{ objectApiName: 'Contact', historyObject: 'ContactHistory' },
+  ...{ trackedFields: ['Email'], deletable: false },
+};
+
 /** Each refusal a function of the extension writes, with the keys the panel says it by. */
 type Written = readonly [string, () => string | Promise<string>, readonly string[]];
 const WRITTEN: readonly Written[] = [
@@ -326,6 +333,16 @@ const WRITTEN: readonly Written[] = [
     'a slice of another host',
     () => goneSaid({ act: 'restore', parts: [PART], set: setOf('closed') }, ['set-1-s0002']),
     ['slicesElsewhere'],
+  ],
+  [
+    'the lines, the posts and the names elsewhere a user may not delete',
+    () =>
+      historyNotDeletableMessage([
+        KEPT,
+        { ...KEPT, historyObject: 'ContactFeed', feed: true, rows: 3 },
+        { ...KEPT, objectApiName: 'Case', historyObject: 'CaseHistory', elsewhere: true, rows: 1 },
+      ]),
+    ['historyKept', 'historyWay', 'feedWay', 'historyLeft'],
   ],
   [
     'a call of the Sync run without its answer',
@@ -691,6 +708,11 @@ const SAMPLES: ReadonlyArray<readonly [string, string[]]> = [
   ['which fields its history tracks was not read: INSUFFICIENT_ACCESS', ['dataops.history.unread']],
   ['ContactHistory was not read: INVALID_TYPE', ['dataops.history.notRead']],
   ['its lines were not counted: QUERY_TIMEOUT', ['dataops.history.linesNotCounted']],
+  ['its posts were not counted: QUERY_TIMEOUT', ['dataops.history.postsNotCounted']],
+  [
+    'its posts were not counted to the end: the run stopped before.',
+    ['dataops.history.postsCountStopped'],
+  ],
   ['PII Detector not available.', ['detectorMissing']],
   ['Invalid payload — orgId: Invalid input', ['invalidRequest']],
 ];
@@ -804,7 +826,7 @@ function thrown(): string[] {
     recursive: true,
     encoding: 'utf8',
   })
-    .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+    .filter((f) => f.endsWith('.ts') && !/\.(?:test|fixtures)\.ts$/.test(f))
     .map((f) => path.join('modules/dataops', f));
   return [...modules, ...HANDLERS].flatMap((f) => {
     const text = readFileSync(path.join(SRC, f), 'utf8')

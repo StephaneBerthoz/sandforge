@@ -4435,7 +4435,9 @@
         "left_other": "{{history}} : {{formatted}} lignes ou publications nomment encore cette personne."
       },
       "notRead": "{{apiName}} n'a pas pu être lu : {{why}}",
-      "linesNotCounted": "Ses lignes n'ont pas pu être comptées : {{why}}"
+      "linesNotCounted": "Ses lignes n'ont pas pu être comptées : {{why}}",
+      "postsNotCounted": "Ses publications n'ont pas pu être comptées : {{why}}",
+      "postsCountStopped": "Ses publications n'ont pas été comptées jusqu'au bout : le run s'est arrêté avant."
     },
     "slices": {
       "column": "Par tranches",
@@ -4816,7 +4818,13 @@
       "wayInSlicesOrCap": "Cochez « {{inSlices}} » dans la confirmation : {{names}} est alors masqué en {{number}} tranches. Ou augmentez sandforge.backup.maxRecordsPerObject dans les Paramètres, jusqu'à 1 000 000.",
       "encryptedUnread": "Rien n'a été masqué : SandForge n'a pas pu lire si l'utilisateur avec lequel il se connecte voit {{names}} en clair ({{why}}), et les valeurs conservées d'abord pourraient être le masque, qu'une restauration écrirait sur le champ. Relancez une fois que l'org répond ; ou, pour masquer sans retour possible, décochez « {{keepValues}} » dans la confirmation.",
       "encrypted": "Rien n'a été masqué : l'utilisateur avec lequel SandForge se connecte lit {{names}} masqué, sans l'autorisation « Afficher les données chiffrées » (View Encrypted Data) : les valeurs conservées d'abord seraient le masque, qu'une restauration écrirait sur le champ. Donnez cette autorisation à cet utilisateur et relancez ; ou, pour masquer sans retour possible, décochez « {{keepValues}} » dans la confirmation.",
-      "historyKept": "Rien n'a été écrit : cet utilisateur ne peut pas supprimer l'historique des champs de ce que l'exécution écrit ({{names}}). Dans la Configuration, activez « Enable Delete from Field History » (Interface utilisateur), puis donnez à l'utilisateur l'autorisation « Delete From Field History » dans un ensemble d'autorisations. Ou lancez sans supprimer l'historique.",
+      "historyKept": "Rien n'a été écrit : cet utilisateur ne peut pas supprimer {{kept}}.",
+      "keptHistory": "l'historique des champs de ce que l'exécution écrit ({{names}})",
+      "keptFeed": "les publications de son fil ({{names}})",
+      "keptElsewhere": "ce que d'autres enregistrements disent de la personne effacée ({{names}})",
+      "historyWay": "Dans la Configuration, activez « Enable Delete from Field History » (Interface utilisateur), puis donnez à l'utilisateur l'autorisation « Delete From Field History » dans un ensemble d'autorisations.",
+      "feedWay": "Les publications d'un fil sont supprimées par un utilisateur qui a accès à Chatter ; celle de quelqu'un d'autre demande l'autorisation « Modify All Data » ou « Moderate Chatter ».",
+      "historyLeft": "Ou lancez sans supprimer l'historique.",
       "tooManySlices": "Rien n'a été masqué : {{names}} demanderait plus que les {{max}} tranches qu'un ensemble peut contenir, à {{number}} enregistrements par tranche. Augmentez sandforge.backup.maxRecordsPerObject dans les Paramètres, jusqu'à 1 000 000, pour qu'une tranche en contienne plus.",
       "diskShort": "Rien n'a été masqué : les copies des tranches prennent environ {{needed}}, et {{name}} a {{free}} de libre. Pour faire de la place, supprimez les sauvegardes devenues inutiles dans l'onglet « {{backupsTab}} », ou gardez les sauvegardes moins de jours (sandforge.backup.maxAgeDays).",
       "otherMasking": "Un autre masquage de cette org est en cours, commencé le {{startedAt}} sur cette machine (processus {{pid}}). Deux à la fois masquent deux fois les mêmes enregistrements, et les valeurs que l'un conserve peuvent être celles que l'autre a écrites. Rien n'a été écrit. Attendez sa fin, ou cochez la case de la confirmation qui masque à côté de lui.",

@@ -48,6 +48,14 @@ function whyWords(why: string, t: Translate): string {
 export const objectReasonWords = (said: string, t: Translate): string =>
   dataOpsReasonWords(said, t) ?? said;
 
+/**
+ * What of a field history, or of the posts of a feed, was not read or done,
+ * and why: in the interface language where SandForge wrote it, else as what
+ * the org said.
+ */
+export const historyUnreadWords = (said: string, t: Translate): string =>
+  dataOpsReasonWords(said, t) ?? t('dataops.history.unread', { reason: said });
+
 /** One refusal among those an act met: by its sentence, or by its code. */
 export function dataOpsRefusedWords(
   refusal: { code?: unknown; message?: unknown },

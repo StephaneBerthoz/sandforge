@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MaskingHistoryObject, MaskingHistoryRunObject } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
+import { historyUnreadWords } from './dataOpsRefusal';
 
 /** Props for {@link RecordFeedNotice}. */
 export interface RecordFeedNoticeProps {
@@ -48,7 +49,7 @@ export const RecordFeedNotice: React.FC<RecordFeedNoticeProps> = ({ feeds, testI
             {(o.withOtherFields ?? 0) > 0 && `${counted('otherFields', o.withOtherFields ?? 0)} `}
             {t('dataops.history.feed.noPost')}
             {o.unread !== undefined && (
-              <span className="block">{t('dataops.history.unread', { reason: o.unread })}</span>
+              <span className="block">{historyUnreadWords(o.unread, t)}</span>
             )}
           </li>
         ))}
@@ -120,9 +121,7 @@ export const RecordFeedResult: React.FC<RecordFeedResultProps> = ({ feeds, testI
               t('dataops.history.feed.leftUnknown', { feed: o.historyObject })
             )}
             {o.unread !== undefined && (
-              <span className="block text-text-secondary">
-                {t('dataops.history.unread', { reason: o.unread })}
-              </span>
+              <span className="block text-text-secondary">{historyUnreadWords(o.unread, t)}</span>
             )}
           </li>
         ))}

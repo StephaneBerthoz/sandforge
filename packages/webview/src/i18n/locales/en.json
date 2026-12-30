@@ -4435,7 +4435,9 @@
         "left_other": "{{history}}: {{formatted}} lines or posts still name this person."
       },
       "notRead": "{{apiName}} could not be read: {{why}}",
-      "linesNotCounted": "Its lines could not be counted: {{why}}"
+      "linesNotCounted": "Its lines could not be counted: {{why}}",
+      "postsNotCounted": "Its posts could not be counted: {{why}}",
+      "postsCountStopped": "Its posts were not counted to the end: the run stopped before."
     },
     "slices": {
       "column": "In slices",
@@ -4816,7 +4818,13 @@
       "wayInSlicesOrCap": "Tick “{{inSlices}}” in the confirmation: {{names}} is then masked in {{number}} slices. Or raise sandforge.backup.maxRecordsPerObject in Settings, up to 1,000,000.",
       "encryptedUnread": "Nothing was masked: SandForge could not read whether the user it connects as sees {{names}} in clear ({{why}}), and the values kept first might be the mask, which a restore would write over the field. Run it again once the org answers; or, to mask without a way back, untick “{{keepValues}}” in the confirmation.",
       "encrypted": "Nothing was masked: the user SandForge connects as reads {{names}} masked, without the View Encrypted Data permission, so the values kept first would be the mask, which a restore would write over the field. Give that user View Encrypted Data and run it again; or, to mask without a way back, untick “{{keepValues}}” in the confirmation.",
-      "historyKept": "Nothing was written: this user cannot delete the field history of what the run writes ({{names}}). In Setup, turn on “Enable Delete from Field History” (User Interface), then give the user the “Delete From Field History” permission in a permission set. Or run it without deleting the history.",
+      "historyKept": "Nothing was written: this user cannot delete {{kept}}.",
+      "keptHistory": "the field history of what the run writes ({{names}})",
+      "keptFeed": "the posts of its feed ({{names}})",
+      "keptElsewhere": "what other records say of the person erased ({{names}})",
+      "historyWay": "In Setup, turn on “Enable Delete from Field History” (User Interface), then give the user the “Delete From Field History” permission in a permission set.",
+      "feedWay": "The posts of a feed are deleted by a user who has access to Chatter; a post someone else made takes the “Modify All Data” or “Moderate Chatter” permission.",
+      "historyLeft": "Or run it without deleting the history.",
       "tooManySlices": "Nothing was masked: {{names}} would take more than the {{max}} slices a set holds, at {{number}} records a slice. Raise sandforge.backup.maxRecordsPerObject in Settings, up to 1,000,000, so that a slice holds more.",
       "diskShort": "Nothing was masked: the slices' snapshots take about {{needed}}, and {{name}} has {{free}} free. To make room, delete the backups no longer needed in the “{{backupsTab}}” tab, or keep backups fewer days (sandforge.backup.maxAgeDays).",
       "otherMasking": "Another masking of this org is under way, begun on {{startedAt}} on this machine (process {{pid}}). Two at once mask the same records twice, and the values one keeps may be those the other wrote. Nothing was written. Wait for it to end, or tick the confirmation's box that masks beside it.",
