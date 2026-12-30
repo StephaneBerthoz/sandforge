@@ -755,9 +755,12 @@ describe('RunNames, the companies a record is tied to', () => {
       expect(read(names, text, record)).toBe('fake_ab12 - renewal, fake_ab12, fake_ab12');
     }
     expect(read(names, text)).toBe(text);
-    // Its capitals say it is the name, or a text all in capitals.
+    // Its capitals say it is the name, or, in a run that anonymizes
+    // everything, a text all in capitals.
     const typed = 'une lumiere fictive, LUMIERE FICTIVE';
-    expect(read(names, typed, { AccountId: ACCOUNT })).toBe('une lumiere fictive, fake_ab12');
+    expect(read(names, typed, { AccountId: ACCOUNT })).toBe(typed);
+    const everything = { names: names.around({ AccountId: ACCOUNT }), digest, machines: true };
+    expect(redactText(typed, everything)).toBe('une lumiere fictive, fake_ab12');
   });
 
   it.each([

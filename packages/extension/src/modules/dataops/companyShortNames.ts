@@ -17,7 +17,8 @@
  *   no "Acme". A word alone after a title, "M. Dupont", is a person;
  * - a name of several words is found all in capitals too, with its accents or
  *   without, as a signature or a subject writes it: "LUMIERE FICTIVE". One of
- *   a word alone is not: in a text in capitals, any word is written so.
+ *   a word alone is not, nor one of ordinary words alone, "Le Monde", "Black
+ *   Box": in a text in capitals, any word is written so.
  *
  * A legal form written after it in a text goes with it, whichever it is:
  * "Lumiere Fictive S.A.S." leaves no "S.A.S." behind the name written there.
@@ -253,9 +254,48 @@ const WORDS_OF_ANY_LINE = `
   yannick yoann yolande yvan yvette yvonne zoe
 `;
 
+/**
+ * Words that make a phrase of any text beside those above, "fast track",
+ * "blue screen", "tout le monde": a company whose every word is such a word is
+ * found by its capitals, and not in a text all in capitals. One alone, the
+ * others its own, or one that is the whole of a short name, names it still.
+ */
+const WORDS_OF_A_PHRASE = `
+  about after again back base before break button cable card chain chair chart class clean clock
+  cold core cover cross cut cycle dark dead deep desk door double down drive drop dry empty end
+  eye face fact fall fill filter finger fix flag flash flat flight floor flow foot force frame
+  front frozen gap gate ground guide half hand hard head heart heat heavy hidden high hit hold
+  hole hot hour hours inside jump keep kick kit large launch layer leader left letter lift limit
+  lock log long loop low lunch machine mail many map mass match memory minute minutes mirror mix
+  near night north nothing only outside over pack page panel pass path peak people pick picture
+  pin place plant plate plug pool port proof push range real red remote reset rest right ring road
+  roll roof room root round run rush scale screen screw search seat section self shape share sharp
+  sheet shelf shift side sign signal silent single size skin slot slow snap soft south space spare
+  speed split spot stand station step stick still stop straight strong super switch table tag talk
+  tape term thick thin thing things tip tire tool top touch track trail tree true tube turn twin
+  under up very wait walk wall warm wash watch wave way weight west wet whole wide wild window
+  wire wood words wrong zero
+  apres arret aucun aucune aujourd avant bas basse bien blocage bout bras bruit cas chaud chaude
+  chemin chose choses cinq cle clef coeur cote coup courant cours court courte debut demain demi
+  depuis dernier derniere deux droite eau ecran encore enfant enfants entree epais etat etoiles
+  facile famille fenetre feuille fil fois fond forme froid froide gauche gens gris grise gros
+  grosse haut haute heure heures hors idee jeune jours leger legere ligne liste longue lourd
+  lourde mains matin meme midi mieux milieu mille moins mort mot mots nord nuit numero ouest
+  ouvert panne papiers personne peu pied plein pleine porte quatre rapide rien sec seche sens seul
+  seule six soir sous sud suite tete toujours tous tout toute toutes trois trop vide vieux vite
+  vitesse vrai vraie
+  alle alles ganze ganzen heute immer jeder kalt kein keine lang leer licht links morgen nacht
+  nicht nichts nur offen rechts rot schnell tage uhr unten viel voll welt weg zeit zwei agua alto
+  bajo casa cada dia dias donde hoy mano mas mejor menos mundo nada noche puerta punto tarde
+  tiempo toda todas todo todos tres acqua alta basso bene dopo fuori giorno mondo notte ogni oggi
+  ora ore porta sempre senza tempo tutta tutte tutti tutto agora hoje mais mesa noite dag deur
+  geen heel hoog niet niets nu tijd wereld
+`;
+
 const setOf = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
 const OF_A_TEXT = setOf(WORDS_OF_A_TEXT);
 const OF_ANY_LINE = setOf(WORDS_OF_ANY_LINE);
+const OF_A_PHRASE = setOf(WORDS_OF_A_PHRASE);
 
 /** Whether a word, without its case nor its accents, is one a sales or a support team writes in any text: "service", "order". */
 export function isAWordOfWork(word: string): boolean {
@@ -284,6 +324,20 @@ export function saysACompany(name: string): boolean {
   if (words.join('').length < FEWEST || A_MEASURE.test(words.join(' '))) return false;
   if (words.length === 1) return !OF_A_TEXT.has(words[0]) && !OF_ANY_LINE.has(words[0]);
   return !words.every((word) => OF_A_TEXT.has(word));
+}
+
+/**
+ * Whether every word of a name is one any text says, "Le Monde", "Black Box",
+ * or a letter alone. A number is its own, "Studio 54".
+ */
+function saysAPhrase(name: string): boolean {
+  return wordsOf(name).every(
+    (word) =>
+      OF_A_TEXT.has(word) ||
+      OF_ANY_LINE.has(word) ||
+      OF_A_PHRASE.has(word) ||
+      /^\p{L}$/u.test(word),
+  );
 }
 
 /** Whether what is left of a name says the company, by its capitals too. */
@@ -345,15 +399,24 @@ const inCapitals = (word: string): string =>
  *
  * @param text - The text, its spaces and hyphens written as such (`withPlainSeparators`).
  * @param short - The company's, by {@link shortNameOf}.
+ * @param capitals - Whether it is found all in capitals too, as a run that
+ *   anonymizes everything reads it.
  */
-export function shortNamesIn(text: string, short: string): Array<[number, number]> {
+export function shortNamesIn(
+  text: string,
+  short: string,
+  capitals = false,
+): Array<[number, number]> {
   const words = short.split(/\s+/);
   const alone = words.length === 1;
   // Its capitals are its own: most texts are told without it by their letters alone.
-  if (!text.includes(words[0]) && (alone || !new RegExp(inCapitals(words[0]), 'u').test(text))) {
-    return [];
-  }
-  const written = [words.map(literal), ...(alone ? [] : [words.map(inCapitals)])];
+  const inThem =
+    capitals &&
+    !alone &&
+    new RegExp(inCapitals(words[0]), 'u').test(text) &&
+    !saysAPhrase(short);
+  if (!inThem && !text.includes(words[0])) return [];
+  const written = [words.map(literal), ...(inThem ? [words.map(inCapitals)] : [])];
   const pattern = new RegExp(
     String.raw`(?<![\p{L}\p{M}\p{N}])(?:${written.map((each) => each.join(String.raw`\s+`)).join('|')})(?![\p{L}\p{M}\p{N}])`,
     'gu',

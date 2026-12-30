@@ -1304,8 +1304,9 @@ mask:
   the run writes on their own record. A company is found by its whole name,
   or, with its capitals, without the legal form at its end: "Lumiere Fictive"
   for an account "Lumiere Fictive SAS", a legal form written after it going
-  with it, and, since 1.96.0, "LUMIERE FICTIVE", all in capitals, where that
-  name has two words or more; by its whole name alone where the rest is short or any text says
+  with it, and, since 1.96.0, in a run that anonymizes everything, "LUMIERE
+  FICTIVE", all in capitals, where that name has two words or more, one of them
+  no word of any text: "TOUT LE MONDE" stays for Le Monde SAS; by its whole name alone where the rest is short or any text says
   it, "Orange SA", "Total SE" or "Air SAS". So is, since 1.96.0, the company of an
   account the run does not copy, which takes a made-up name. One the record is
   not tied to stays: a campaign, which no lookup ties to an account, keeps the

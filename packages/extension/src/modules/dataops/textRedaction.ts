@@ -1001,7 +1001,7 @@ export function namesCompany(
   if (whole.length >= 3 && !isPlaceholder(whole)) {
     for (const { index } of wordsOf(whole).in(text)) if (stands(index)) return true;
   }
-  return short !== undefined && shortNamesIn(text, short).some(([start]) => stands(start));
+  return short !== undefined && shortNamesIn(text, short, encoded).some(([at]) => stands(at));
 }
 
 /** Every match of a global pattern in a text, with where it starts. */
@@ -1561,7 +1561,7 @@ function changesIn(
     add(start, end - start, 1, replacement);
   }
   for (const { short, replacement } of known.shorts) {
-    for (const [start, end] of shortNamesIn(text, short)) {
+    for (const [start, end] of shortNamesIn(text, short, known.encoded)) {
       if (!inLink(start)) add(start, end - start, 1, replacement);
     }
   }

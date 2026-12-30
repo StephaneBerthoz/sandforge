@@ -505,7 +505,7 @@ function provenSpans(
     }
   }
   for (const company of known) {
-    for (const [start, end] of company.short ? shortNamesIn(text, company.short) : []) {
+    for (const [start, end] of company.short ? shortNamesIn(text, company.short, true) : []) {
       add(start, end - start, replacementOf(company));
     }
   }

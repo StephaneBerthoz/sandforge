@@ -6,7 +6,7 @@ function without(text: string, name: string): string {
   const short = shortNameOf(name);
   let written = '';
   let at = 0;
-  for (const [start, end] of short === undefined ? [] : shortNamesIn(text, short)) {
+  for (const [start, end] of short === undefined ? [] : shortNamesIn(text, short, true)) {
     written += `${text.slice(at, start)}X`;
     at = end;
   }
@@ -143,6 +143,11 @@ describe('shortNamesIn', () => {
     expect(without(text, 'Lumiere Fictive SAS')).toBe(text);
   });
 
+  it('finds none in capitals unless asked to', () => {
+    expect(shortNamesIn('DEVIS LUMIERE FICTIVE', 'Lumiere Fictive')).toEqual([]);
+    expect(shortNamesIn('DEVIS LUMIERE FICTIVE', 'Lumiere Fictive', true)).toEqual([[6, 21]]);
+  });
+
   it('finds a name of several words in a text in capitals, its accents there or not', () => {
     for (const [name, text, expected] of [
       ['Lumiere Fictive SAS', 'DEVIS LUMIERE FICTIVE', 'DEVIS X'],
@@ -165,6 +170,22 @@ describe('shortNamesIn', () => {
     ]) {
       expect(without(text, name)).toBe(text);
     }
+  });
+
+  it('leaves in a text in capitals the words any text says, whatever company is named by them', () => {
+    for (const [name, text] of [
+      ['Le Monde SAS', 'TOUT LE MONDE EST LA'],
+      ['Fast Track Ltd', 'FAST TRACK THIS ORDER'],
+      ['Blue Screen Ltd', 'BLUE SCREEN AFTER UPDATE'],
+      ['Black Box SAS', 'BLACK BOX TEST'],
+      ['Grand Large SARL', 'LE GRAND LARGE'],
+    ]) {
+      expect(without(text, name), text).toBe(text);
+    }
+    // With its capitals, it is the company; and one word that is its own is enough.
+    expect(without('Abonnement Le Monde', 'Le Monde SAS')).toBe('Abonnement X');
+    expect(without('BLACK QUORVATH', 'Black Quorvath Ltd')).toBe('X');
+    expect(without('SOIREE STUDIO 54', 'Studio 54 SAS')).toBe('SOIREE X');
   });
 
   it('takes with it no word that only begins as a legal form', () => {
