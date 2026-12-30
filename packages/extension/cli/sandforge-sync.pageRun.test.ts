@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import { MemoryRestoreOrg } from '../src/test/memoryRestoreOrg.js';
 import { keepPageSyncRun } from '../src/test/pageSyncRun.js';
+import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
 import {
   nodeSyncRunCreations,
   syncRemovalPlan,
@@ -235,6 +236,42 @@ describe('sandforge-sync --remove of a run of the Sync page, given its file', ()
 
     await run('--remove', file, '--target', 'TGT', '--json');
     expect(account()).toBe('Before');
+  });
+
+  it('forgets, beside the file, the copies it deleted, and says on the page how the next run copies them again', async () => {
+    const orgs = { sourceOrgId: fakeId('00D', 1), targetOrgId: ORG_ID };
+    const pairs = nodeSyncIdMap(storage);
+    await pairs.record('cfg-1', orgs, 'Contact', [
+      [fakeId('003', 90), MADE],
+      [fakeId('003', 91), fakeId('003', 2)],
+    ]);
+
+    await run('--remove', file, '--target', 'TGT', '--json');
+
+    expect([...(await pairs.load('cfg-1', orgs)).values()]).toEqual([fakeId('003', 2)]);
+    expect(JSON.parse(stdout).result.linksForgotten).toBe(1);
+    expect(stderr).toContain('the configuration Accounts of the Sync page');
+    expect(stderr).toContain('choose Run full next time');
+    // The line has no --store to give: VS Code keeps the configuration.
+    expect(stderr).not.toContain('--store');
+  });
+
+  it('says before it writes that a masking stopped in VS Code is not told, in its preview too', async () => {
+    const said = 'a masking of TGT left stopped in VS Code is not told of the values given back';
+    await run('--remove', file, '--target', 'TGT', '--preview', '--json');
+    expect(JSON.parse(stdout).notes.join('\n')).toContain(said);
+
+    await run('--remove', file, '--target', 'TGT', '--json');
+    expect(stderr.indexOf(said)).toBeGreaterThan(-1);
+    expect(stderr.indexOf(said)).toBeLessThan(stderr.indexOf('removal automation'));
+  });
+
+  it('says to leave out a --store given for a configuration VS Code keeps, before any org', async () => {
+    await run('--remove', file, '--target', 'TGT', '--store', storage);
+
+    expect(exited).toBe(2);
+    expect(stderr).toContain('leave --store out');
+    expect(account()).toBe('After');
   });
 
   it('makes no store of the command for a run of the page', async () => {

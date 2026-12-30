@@ -42,7 +42,8 @@ import { verifiedOrg, type SourceOrg } from '../src/modules/forge/RunVerifier.js
 import { savedText } from './savedText.js';
 import { otherOrgRefusal } from './removal/otherOrgWords.js';
 import { SyncConfigStore } from '../src/modules/sync/SyncConfigStore.js';
-import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
+import { nodeSyncIdMap, type SyncIdMap } from '../src/modules/sync/SyncIdMap.js';
+import { copiesBeside, mappingsUnknownWords } from './removal/pageRunLines.js';
 import { leftAsReadLines, leftAsReadOf, withLeftAsRead } from '../src/modules/sync/keysAsRead.js';
 import { toldByTheRunFile } from '../src/modules/sync/notAsRead.js';
 import { organizationIdOfRun } from '../src/modules/sync/runOrganization.js';
@@ -476,10 +477,19 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
     if ('unknown' in read) configurationUnknown = read.unknown;
     else ({ objects } = read);
   } else if (run.configId !== LINE_RUN) {
+    // The pairs of a run of the page are beside its file.
+    const beside = args.store === undefined ? copiesBeside(file) : undefined;
+    const pairsAt = async (copies: SyncIdMap, where: string): Promise<void> => {
+      try {
+        const pairs = await copies.load(run.configId, configOrgsOf(run));
+        earlierCopies = Object.fromEntries(pairs);
+      } catch (err: unknown) {
+        say(`the pairs ${where} keeps could not be read: ${extractErrorMessage(err)}`);
+      }
+    };
     if (args.store === undefined) {
-      configurationUnknown =
-        `the run was of the saved configuration ${run.configId}, and its store was not given: ` +
-        `give ${ownOptionWords('--store')} to compare its fields through its mappings`;
+      configurationUnknown = mappingsUnknownWords(run, ownOptionWords('--store'));
+      if (beside) await pairsAt(beside, 'VS Code');
     } else {
       const config = new SyncConfigStore(
         fileConfigStore(join(args.store, 'configStore.json')),
@@ -492,12 +502,7 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
       } else {
         configurationUnknown = `${args.store} keeps no configuration ${run.configId}`;
       }
-      try {
-        const pairs = await nodeSyncIdMap(args.store).load(run.configId, configOrgsOf(run));
-        earlierCopies = Object.fromEntries(pairs);
-      } catch (err: unknown) {
-        say(`the pairs ${args.store} keeps could not be read: ${extractErrorMessage(err)}`);
-      }
+      await pairsAt(nodeSyncIdMap(args.store), args.store);
     }
   }
 

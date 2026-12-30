@@ -257,6 +257,12 @@ import {
 } from './syncRemovalLines.js';
 import { settleOwnJobs, unreadJobsLines } from './removal/ownJobsUnread.js';
 import { valuesFromJson, valuesFromLines } from './removal/valuesFrom.js';
+import {
+  configurationUntoldLine,
+  copiesBeside,
+  maskingsUntoldLines,
+  notInStoreLine,
+} from './removal/pageRunLines.js';
 import { undeletedLines } from './removal/undeletedLines.js';
 import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
 import { ownOptionWords, relayTakes } from './relayWords.js';
@@ -4125,10 +4131,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       ? savedConfigStore(args.store)
       : undefined;
     if (!configs?.isSaved(subject.configId)) {
-      process.stderr.write(
-        `${args.store} holds no configuration ${subject.configId}: give the --store the run ` +
-          'was made with.\n',
-      );
+      process.stderr.write(`${notInStoreLine(subject.run, subject.configId, args.store)}\n`);
       process.exit(2);
     }
   }
@@ -4180,6 +4183,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             org: target,
           }),
         changedWords: (objects) => [
+          ...maskingsUntoldLines(run, kept.kept, args.target),
           ...again,
           ...notToldApartLines(subject, { objects }, args, argv.slice(2)),
         ],
@@ -4447,6 +4451,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     org: dates.reading(removalOrg(conn, 'sandforge sync --remove')),
   });
   for (const line of maskingsAheadLines(maskingsAhead, args.target)) say(line);
+  for (const line of maskingsUntoldLines(run, kept.kept, args.target)) say(line);
   if (args.sweep) {
     say(
       "before them, a sweep deletes what the target's automation made for the run, as the " +
@@ -4606,6 +4611,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       });
     mutedAutomation = held.outcome;
   };
+  /** The page's pairs beside the run's file: those of the records it takes are forgotten there. */
+  const copies = copiesBeside(subject.runFile);
   /** What became of the sets its deletes left empty, taken under the lease. */
   let emptied: Awaited<ReturnType<typeof duplicateSets.take>> = {};
   /** Why it stopped for objects its user may not delete, once it did. */
@@ -4631,7 +4638,11 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       signal: stop.signal,
       // The configuration's store, told what the removal took: its
       // watermarks and copied files, and which records its runs wrote.
-      ...(configs && args.store !== undefined ? { configs, links: nodeSyncIdMap(args.store) } : {}),
+      ...(configs && args.store !== undefined
+        ? { configs, links: nodeSyncIdMap(args.store) }
+        : copies
+          ? { links: copies }
+          : {}),
       ...(backups ? { backups } : {}),
       // What it deleted, as the source had deleted them, comes back from the recycle bin.
       undelete: (ids) => conn.soap.undelete(ids),
@@ -4699,12 +4710,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   }
   const took = outcome.result.objects.some((o) => o.deleted + o.alreadyGone > 0);
   if (subject.configId !== undefined && !configs && took) {
-    process.stderr.write(
-      `The run was of the saved configuration ${subject.configId}, and its store was not given: ` +
-        'its next delta run is not told what this removal deleted, and a later run may point a ' +
-        `lookup at a record it deleted. Give ${ownOptionWords('--store')} with the next ` +
-        'removal, or run the configuration full next time.\n',
-    );
+    const untoldStore = configurationUntoldLine(run, subject.configId, ownOptionWords('--store'));
+    if (untoldStore !== undefined) process.stderr.write(`${untoldStore}\n`);
   }
   const { readWhole, filesForgotten } = outcome.result;
   const sweep = parts?.result();

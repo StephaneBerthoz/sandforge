@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   betweenSameOrgs,
   idsBesideNames,
+  isPageRun,
   mayBeOfRemoval,
   organizationIdOfRun,
   sameNames,
@@ -26,6 +27,16 @@ describe('the org a run’s file says the run wrote to', () => {
   it('is unknown of a file that names its org by an alias alone', () => {
     expect(organizationIdOfRun({ targetOrgId: 'TGT' })).toBeUndefined();
     expect(organizationIdOfRun({ targetOrgId: '00D-sandbox' })).toBeUndefined();
+  });
+});
+
+describe('whether a run is one of a page', () => {
+  it('goes by the org its file names: by its Organization Id alone, never by an alias', () => {
+    expect(isPageRun({ targetOrgId: ORG })).toBe(true);
+    // Of the command line: before it kept the Id, and since.
+    expect(isPageRun({ targetOrgId: 'TGT' })).toBe(false);
+    expect(isPageRun({ targetOrgId: ORG, targetAlias: 'TGT' })).toBe(false);
+    expect(isPageRun({ targetOrgId: ORG, configStore: 'store' })).toBe(false);
   });
 });
 

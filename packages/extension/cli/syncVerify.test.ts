@@ -44,6 +44,8 @@ import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAud
 import { wroteToOrg } from '../src/modules/audit/auditTrail.js';
 import { syncVerificationTotals } from '../src/modules/sync/SyncRunVerifier.js';
 import { writtenEarlier } from '../src/test/writtenBy.js';
+import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
+import { keepPageSyncRun } from '../src/test/pageSyncRun.js';
 import { main } from './sandforge-sync';
 import { syncVerificationLines } from './syncVerify';
 
@@ -619,6 +621,31 @@ describe('sandforge-sync --verify', () => {
         "sandbox, refreshed before the run, verify the run on the Sync page's History tab.",
     );
     expect(verifierCalls).toHaveLength(1);
+  });
+
+  it('follows the lookups of a run of the page by the pairs kept beside its file, and sends to the page for its mappings', async () => {
+    // The storage folder of the extension, and not the command's own.
+    const storage = join(dir, 'global-storage');
+    const sourceOrgId = '00D000000000001AAA';
+    const { file: runFile } = await keepPageSyncRun(storage, {
+      runId: 'run-1',
+      sourceOrgId,
+      targetOrgId: TARGET_ORG,
+      created: { Contact: [fakeId('003', 1)] },
+    });
+    await nodeSyncIdMap(storage).record(
+      'cfg-1',
+      { sourceOrgId, targetOrgId: TARGET_ORG },
+      'Account',
+      [[fakeId('001', 1), fakeId('001', 901)]],
+    );
+
+    expect(await run(['--verify', runFile, '--target', 'TGT'])).toBeUndefined();
+
+    const input = verifierCalls[0]?.input;
+    expect(input?.earlierCopies).toEqual({ [fakeId('001', 1).slice(0, 15)]: fakeId('001', 901) });
+    expect(input?.configurationUnknown).toContain('the configuration Accounts of the Sync page');
+    expect(input?.configurationUnknown).not.toContain('--store');
   });
 
   /** The file of a run named `runId`, whose head and lines say what it is given. */

@@ -54,6 +54,23 @@ export function wroteBeforeRefresh(
 }
 
 /**
+ * Whether a run is one of a page, in VS Code: its file names the target by the
+ * registry's id of the org, the Organization Id it was registered with, where
+ * the command line's keep the alias it was given. What VS Code keeps in its
+ * own store — the configuration the run was of, the list of the backups — is
+ * out of every command's reach.
+ */
+export function isPageRun(
+  run: Pick<SyncRunKept, 'targetOrgId' | 'targetAlias' | 'configStore'>,
+): boolean {
+  return (
+    run.targetAlias === undefined &&
+    run.configStore === undefined &&
+    ORGANIZATION_ID.test(run.targetOrgId)
+  );
+}
+
+/**
  * An org as a run, or what is kept of one, names it: an alias, or the id the
  * page's registry knows it by, its Organization Id beside it where known. The
  * registry's id is the Organization Id the org was first registered with, and
