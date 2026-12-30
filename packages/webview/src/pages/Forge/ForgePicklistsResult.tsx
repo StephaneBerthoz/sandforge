@@ -9,6 +9,15 @@ const REASON_KEYS: Record<ForgePicklistRefusal, string> = {
   'controlling-value': 'runResults.picklists.controllingValue',
 };
 
+/** What stands in the place of a value, in the user's words. */
+function replacedKeyOf({ replacement, recordType }: ForgePicklistValuesChanged): string {
+  if (replacement === 'decision') return 'runResults.picklists.replacedDecision';
+  if (replacement !== 'first') return 'runResults.picklists.replacedDefault';
+  return recordType
+    ? 'runResults.picklists.replacedFirst'
+    : 'runResults.picklists.replacedFirstOfList';
+}
+
 /** Props for {@link ForgePicklistsResult}. */
 export interface ForgePicklistsResultProps {
   /** The picklist values the run did not write as it read them. */
@@ -21,8 +30,8 @@ export interface ForgePicklistsResultProps {
  * The picklist values a run did not write as it read them, per object and
  * field: the target would have refused them — not a value of the field there,
  * or not one the record type the rows went in with allows — so each was
- * replaced by the record type's default, by its first value for a required
- * field it sets no default for, or left out. Said with how many rows, and why.
+ * replaced by the record type's default or, for a required field it sets no
+ * default for, by the one the user chose or by its first value, or left out. Said with how many rows, and why.
  * A value that holds an address or a phone number comes left out, and is said so.
  */
 export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({
@@ -77,14 +86,7 @@ export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({
               })}, `}
               {change.replacedBy === undefined
                 ? t('runResults.picklists.leftOut')
-                : t(
-                    change.replacement !== 'first'
-                      ? 'runResults.picklists.replacedDefault'
-                      : recordType
-                        ? 'runResults.picklists.replacedFirst'
-                        : 'runResults.picklists.replacedFirstOfList',
-                    { value: change.replacedBy, recordType },
-                  )}
+                : t(replacedKeyOf(change), { value: change.replacedBy, recordType })}
             </li>
           );
         })}

@@ -227,6 +227,30 @@ describe('ForgeExecutor, a value a list the target requires does not hold', () =
     expect(listed.deps.recordTypePicklists).not.toHaveBeenCalled();
   });
 
+  it('takes the default the user chose for the field over the first of the list, and counts it given', async () => {
+    const { deps, sent } = fakeOrgs(RETIRED);
+
+    const { summary } = await run(deps, {
+      decisions: {
+        defaultValues: [{ object: 'Opportunity', field: 'StageName', value: 'Closed Won' }],
+      },
+    });
+
+    expect(sent[0]).toEqual({ Name: 'Fleet renewal', StageName: 'Closed Won' });
+    expect(summary.picklistValuesChanged).toEqual([
+      { ...CHANGED, replacedBy: 'Closed Won', replacement: 'decision' },
+    ]);
+    expect(summary.decisionsApplied).toEqual([
+      {
+        kind: 'set_default',
+        objectApiName: 'Opportunity',
+        field: 'StageName',
+        to: 'Closed Won',
+        rows: 1,
+      },
+    ]);
+  });
+
   it('counts it written in a simulation too, and offers no decision that would leave the field empty', async () => {
     const { deps } = fakeOrgs(RETIRED);
 

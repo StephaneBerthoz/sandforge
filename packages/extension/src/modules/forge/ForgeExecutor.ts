@@ -18712,13 +18712,15 @@ export class ForgeExecutor {
       [...(rows.recordTypes?.values() ?? [])].map((typed) => [typed.recordType, typed]),
     );
     for (const { picklistChanges = [] } of rows.cleanedRecords) {
-      const found = picklistGapsOf(objectApiName, picklistChanges, (change) => {
+      const allowedOf = (change: (typeof picklistChanges)[number]) => {
         if (change.recordType !== undefined) {
           return typedByName.get(change.recordType)?.picklists.get(change.field)?.values;
         }
         const known = rows.picklistValuesByField?.get(change.field);
         return known ? [...known] : undefined;
-      });
+      };
+      const required = (field: string) => rows.picklistFields?.get(field)?.required ?? false;
+      const found = picklistGapsOf(objectApiName, picklistChanges, allowedOf, required);
       for (const gap of found) gaps.add(gap);
     }
     if (rows.unmapped.size > 0) {
@@ -19834,6 +19836,7 @@ export class ForgeExecutor {
             targetTypes,
             kind,
           ),
+        chosenFor: (field) => config.decisions.defaultOf(node.objectApiName, field),
         ...(currencies || parentCurrencies
           ? { currencyFields: currencyFieldsOf(targetFields ?? []) }
           : {}),
@@ -19858,6 +19861,7 @@ export class ForgeExecutor {
       const currenciesChanged = new CurrencyReplacementTally();
       for (const { picklistChanges = [], currencyChange, source } of cleanedRecords) {
         changed.add(node.objectApiName, picklistChanges);
+        config.decisions.countGiven(node.objectApiName, picklistChanges, state.decisionsApplied);
         state.picklistChanges.add(node.objectApiName, picklistChanges);
         page?.picklists.add(node.objectApiName, picklistChanges);
         currenciesChanged.add(node.objectApiName, currencyChange);

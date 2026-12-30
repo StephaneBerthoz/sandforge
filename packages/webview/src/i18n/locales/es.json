@@ -11590,7 +11590,7 @@
     "targetWords": "Las palabras del destino:",
     "picklists": {
       "title": "Valores de lista de selección no escritos tal como se leyeron",
-      "hint": "La org de destino no incluye estos valores para estos registros. Cada uno se sustituyó por el valor predeterminado del tipo de registro para el campo — en un campo obligatorio sin valor predeterminado, por el primer valor que el tipo de registro permite — o se dejó fuera.",
+      "hint": "La org de destino no incluye estos valores para estos registros. Cada uno se sustituyó por el valor predeterminado del tipo de registro para el campo — en un campo obligatorio sin valor predeterminado, por el que eligió o por el primer valor que el tipo de registro permite — o se dejó fuera.",
       "rows_one": "{{count}} fila",
       "rows_other": "{{count}} filas",
       "notInTarget": "no es un valor del campo en la org de destino",
@@ -11599,10 +11599,11 @@
       "replacedDefault": "sustituido por {{value}}, el valor predeterminado del tipo de registro {{recordType}}",
       "replacedFirst": "sustituido por {{value}}, el primer valor que permite el tipo de registro {{recordType}}: el campo es obligatorio y ese tipo de registro no le asigna un valor predeterminado",
       "replacedFirstOfList": "sustituido por {{value}}, el primer valor de la lista: el campo es obligatorio y allí no tiene un valor predeterminado",
+      "replacedDecision": "sustituido por {{value}}, el valor predeterminado que eligió para el campo",
       "leftOut": "dejado fuera",
       "notShown": "una dirección o un número de teléfono, que no se muestra aquí",
       "plannedTitle": "Valores de lista de selección que esta ejecución no escribirá tal como se leyeron",
-      "plannedHint": "{{target}} no incluye estos valores para estos registros. Cada uno se sustituye por el valor predeterminado del tipo de registro para el campo — en un campo obligatorio sin valor predeterminado, por el primer valor que el tipo de registro permite — o se deja fuera."
+      "plannedHint": "{{target}} no incluye estos valores para estos registros. Cada uno se sustituye por el valor predeterminado del tipo de registro para el campo — en un campo obligatorio sin valor predeterminado, por el que eligió o por el primer valor que el tipo de registro permite — o se deja fuera."
     },
     "deletedSince": {
       "whole": "Los registros que creó esta ejecución se eliminaron el {{date}}: lo que sigue es lo que hizo la ejecución, no lo que contiene la org ahora.",

@@ -11590,7 +11590,7 @@
     "targetWords": "Les mots de la cible :",
     "picklists": {
       "title": "Valeurs de liste de sélection non écrites telles que lues",
-      "hint": "L'org cible ne liste pas ces valeurs pour ces enregistrements. Chacune a été remplacée par la valeur par défaut du type d'enregistrement pour le champ — pour un champ obligatoire sans valeur par défaut, par la première valeur qu'autorise le type d'enregistrement — ou laissée de côté.",
+      "hint": "L'org cible ne liste pas ces valeurs pour ces enregistrements. Chacune a été remplacée par la valeur par défaut du type d'enregistrement pour le champ — pour un champ obligatoire sans valeur par défaut, par celle que vous avez choisie, ou par la première valeur qu'autorise le type d'enregistrement — ou laissée de côté.",
       "rows_one": "{{count}} ligne",
       "rows_other": "{{count}} lignes",
       "notInTarget": "pas une valeur du champ dans l'org cible",
@@ -11599,10 +11599,11 @@
       "replacedDefault": "remplacée par {{value}}, la valeur par défaut du type d'enregistrement {{recordType}}",
       "replacedFirst": "remplacée par {{value}}, la première valeur qu'autorise le type d'enregistrement {{recordType}} : le champ est obligatoire et ce type d'enregistrement ne lui donne pas de valeur par défaut",
       "replacedFirstOfList": "remplacée par {{value}}, la première valeur de la liste : le champ est obligatoire et n'y a pas de valeur par défaut",
+      "replacedDecision": "remplacée par {{value}}, la valeur par défaut que vous avez choisie pour le champ",
       "leftOut": "laissée de côté",
       "notShown": "une adresse ou un numéro de téléphone, non affiché ici",
       "plannedTitle": "Valeurs de liste de sélection que cette exécution n'écrira pas telles que lues",
-      "plannedHint": "{{target}} ne liste pas ces valeurs pour ces enregistrements. Chacune est remplacée par la valeur par défaut du type d'enregistrement pour le champ — pour un champ obligatoire sans valeur par défaut, par la première valeur qu'autorise le type d'enregistrement — ou laissée de côté."
+      "plannedHint": "{{target}} ne liste pas ces valeurs pour ces enregistrements. Chacune est remplacée par la valeur par défaut du type d'enregistrement pour le champ — pour un champ obligatoire sans valeur par défaut, par celle que vous avez choisie, ou par la première valeur qu'autorise le type d'enregistrement — ou laissée de côté."
     },
     "deletedSince": {
       "whole": "Ce que cette exécution avait créé a été supprimé le {{date}} : ce qui suit est ce que l'exécution a fait, et non plus ce que l'org contient.",

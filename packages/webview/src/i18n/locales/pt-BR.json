@@ -11590,7 +11590,7 @@
     "targetWords": "Resposta do destino:",
     "picklists": {
       "title": "Valores de lista de opções não gravados como foram lidos",
-      "hint": "A org de destino não lista estes valores para estes registros. Cada um foi substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo primeiro valor que o tipo de registro permite — ou deixado de fora.",
+      "hint": "A org de destino não lista estes valores para estes registros. Cada um foi substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo que você escolheu ou pelo primeiro valor que o tipo de registro permite — ou deixado de fora.",
       "rows_one": "{{count}} linha",
       "rows_other": "{{count}} linhas",
       "notInTarget": "não é um valor do campo na org de destino",
@@ -11599,10 +11599,11 @@
       "replacedDefault": "substituído por {{value}}, o valor padrão do tipo de registro {{recordType}}",
       "replacedFirst": "substituído por {{value}}, o primeiro valor que o tipo de registro {{recordType}} permite: o campo é obrigatório e esse tipo de registro não lhe atribui um valor padrão",
       "replacedFirstOfList": "substituído por {{value}}, o primeiro valor da lista: o campo é obrigatório e lá não tem um valor padrão",
+      "replacedDecision": "substituído por {{value}}, o valor padrão que você escolheu para o campo",
       "leftOut": "deixado de fora",
       "notShown": "um endereço ou um número de telefone, não exibido aqui",
       "plannedTitle": "Valores de lista de opções que esta execução não gravará como foram lidos",
-      "plannedHint": "{{target}} não lista estes valores para estes registros. Cada um é substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo primeiro valor que o tipo de registro permite — ou deixado de fora."
+      "plannedHint": "{{target}} não lista estes valores para estes registros. Cada um é substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo que você escolheu ou pelo primeiro valor que o tipo de registro permite — ou deixado de fora."
     },
     "deletedSince": {
       "whole": "Os registros que esta execução criou foram excluídos em {{date}}: o que segue é o que a execução fez, não mais o que a org contém.",

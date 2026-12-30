@@ -620,6 +620,36 @@ describe('checkRowPicklists', () => {
     ]);
   });
 
+  it('writes in a required field the value the user gives the rows that leave it empty, when it is taken there', () => {
+    const check = (
+      chosen: string | undefined,
+      field: Partial<PicklistField> = {},
+      picklist?: RecordTypePicklist,
+    ) => {
+      const row: Record<string, unknown> = { Region__c: 'Gone' };
+      const [change] = checkRowPicklists(
+        row,
+        active({ Region__c: ['North', 'South', 'West'] }),
+        new Map([['Region__c', { ...optional, required: true, ...field }]]),
+        picklist && typed({ Region__c: picklist }),
+        new Set(),
+        (name) => (name === 'Region__c' ? chosen : undefined),
+      );
+      return [row['Region__c'], change?.replacement];
+    };
+
+    expect(check('South')).toEqual(['South', 'decision']);
+    expect(check('South', {}, keeps(['North', 'South']))).toEqual(['South', 'decision']);
+    expect(check('South;West', { multi: true })).toEqual(['South;West', 'decision']);
+    // Off the list, or not kept by the record type: the first that is.
+    expect(check('Gone too')).toEqual(['North', 'first']);
+    expect(check('West', {}, keeps(['South', 'North']))).toEqual(['South', 'first']);
+    expect(check('')).toEqual(['North', 'first']);
+    // What the record type sets comes first, and a field that may be empty is left so.
+    expect(check('South', {}, keeps(['North', 'South'], 'North'))).toEqual(['North', 'default']);
+    expect(check('South', { required: false })).toEqual([undefined, undefined]);
+  });
+
   it('writes the first value the record type keeps of a required list of its own, and leaves one the target lists', () => {
     const stages = ['Prospecting', 'Qualification', 'Closed Won'];
     const check = (stage: string, picklist: RecordTypePicklist | undefined) => {
@@ -1132,6 +1162,16 @@ describe('describePicklistChange', () => {
       }),
     ).toBe(
       'Status__c on 2 rows: "Old" not a value of the field in the target, replaced by "North", the first value of its list: the field is required and has no default there',
+    );
+    expect(
+      describePicklistChange({
+        ...base,
+        reason: 'not-in-target',
+        replacedBy: 'South',
+        replacement: 'decision',
+      }),
+    ).toBe(
+      'Status__c on 2 rows: "Old" not a value of the field in the target, replaced by "South", the default you chose for the field',
     );
     expect(
       describePicklistChange({

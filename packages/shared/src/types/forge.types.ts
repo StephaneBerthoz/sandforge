@@ -3536,6 +3536,15 @@ export interface ForgeWrittenWithoutFields {
 export type ForgePicklistRefusal = 'not-in-target' | 'record-type' | 'controlling-value';
 
 /**
+ * How what stands in the place of a picklist value refused was chosen:
+ * `default`, the record type's default for the field; `decision`, the value the
+ * user gives the field where a row leaves it empty; `first`, the first value
+ * the record type allows, or the field's list holds where no record type was
+ * read. The last two for a field the target requires, and sets no default for.
+ */
+export type ForgePicklistReplacement = 'default' | 'decision' | 'first';
+
+/**
  * Picklist values of one field of one object that a run did not write as it
  * read them, for one reason, and what the rows were written with instead.
  */
@@ -3556,13 +3565,8 @@ export interface ForgePicklistValuesChanged {
   controllingField?: string;
   /** What the rows were written with instead; absent when the value was left out. */
   replacedBy?: string;
-  /**
-   * How `replacedBy` was chosen: `default`, the record type's default for the
-   * field; `first`, the first value the record type allows, or the field's
-   * list holds where no record type was read, for a field the target requires
-   * and sets no default for.
-   */
-  replacement?: 'default' | 'first';
+  /** How `replacedBy` was chosen. */
+  replacement?: ForgePicklistReplacement;
 }
 
 /** What a contact point field holds: email addresses, or phone numbers. */

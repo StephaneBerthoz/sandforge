@@ -50,6 +50,15 @@ const CHANGES: ForgePicklistValuesChanged[] = [
     replacedBy: 'North',
     replacement: 'first',
   },
+  {
+    objectApiName: 'Invoice__c',
+    field: 'Stage__c',
+    reason: 'not-in-target',
+    values: ['Old'],
+    rows: 1,
+    replacedBy: 'New',
+    replacement: 'decision',
+  },
 ];
 
 describe('ForgePicklistsResult', () => {
@@ -67,6 +76,7 @@ describe('ForgePicklistsResult', () => {
       'Order__c.Reason__c — 1 row: Late — not allowed with the value of Status__c, left out',
       'Invoice__c.Kind__c — 2 rows: Gone — not a value of the field in the target org, left out',
       'Invoice__c.Zone__c — 1 row: East — not a value of the field in the target org, replaced by North, the first value of its list: the field is required and has no default there',
+      'Invoice__c.Stage__c — 1 row: Old — not a value of the field in the target org, replaced by New, the default you chose for the field',
     ]);
   });
 

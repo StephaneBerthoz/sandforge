@@ -259,11 +259,14 @@ function listed(values: Iterable<string>): string[] {
  *
  * @param allowedOf - The values the target allows of a field, for the row's
  *   record type when it was read.
+ * @param required - Whether the target requires a field: left empty, it would
+ *   cost the rows what is written in its place has go in.
  */
 export function picklistGapsOf(
   objectApiName: string,
   changes: readonly PicklistChange[],
   allowedOf: (change: PicklistChange) => readonly string[] | undefined,
+  required: (field: string) => boolean = () => false,
 ): FoundGap[] {
   const found: FoundGap[] = [];
   for (const change of changes) {
@@ -286,14 +289,17 @@ export function picklistGapsOf(
         },
         // Refused by its controlling value, the value goes in on the rows
         // whose controlling value allows it: holding back every row holding
-        // it would take those too. Left empty, a field the target requires
-        // would cost the rows the first of its list has go in.
+        // it would take those too.
         decisions: decisionsOf('picklist_value_refused').filter(
           (kind) =>
             (kind !== 'skip_rows' || change.reason !== 'controlling-value') &&
-            (kind !== 'leave_empty' || change.replacement !== 'first'),
+            (kind !== 'leave_empty' || !required(change.field)),
         ),
-        defaultDecision: change.replacedBy !== undefined ? 'map_value' : 'leave_empty',
+        ...(change.replacedBy !== undefined
+          ? { defaultDecision: 'map_value' as const }
+          : required(change.field)
+            ? {}
+            : { defaultDecision: 'leave_empty' as const }),
       });
     }
   }

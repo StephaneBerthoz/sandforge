@@ -32,7 +32,7 @@ import type {
   ForgeSkippedRows,
 } from '@sandforge/shared';
 import { forgeGapParts } from '@sandforge/shared';
-import { MASTER_RECORD_TYPE_NAME } from './RecordTypePicklists.js';
+import { MASTER_RECORD_TYPE_NAME, type PicklistChange } from './RecordTypePicklists.js';
 import { leftOutForAccountKind, type AccountKind } from '../../../core/common/platformRecords.js';
 import { withinLength } from '../../dataops/textRedaction.js';
 import type { RecordTypeMapping } from '../../sync/RecordTypeMapper.js';
@@ -339,6 +339,22 @@ export class RunDecisions {
   defaultOf(objectApiName: string, field: string): string | undefined {
     const given = this.defaults.get(objectApiName)?.find((value) => value.field === field);
     return given === undefined ? undefined : String(given.value);
+  }
+
+  /**
+   * Count the defaults given to a row in place of a picklist value the target
+   * does not take ({@link defaultOf}), as those given to the fields it left
+   * empty are ({@link applyToRow}).
+   */
+  countGiven(
+    objectApiName: string,
+    changes: readonly Pick<PicklistChange, 'field' | 'replacedBy' | 'replacement'>[],
+    tally: DecisionTally,
+  ): void {
+    for (const { field, replacedBy, replacement } of changes) {
+      if (replacement !== 'decision' || replacedBy === undefined) continue;
+      tally.add({ kind: 'set_default', objectApiName, field, to: replacedBy });
+    }
   }
 
   /**

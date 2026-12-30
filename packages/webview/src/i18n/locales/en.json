@@ -11590,7 +11590,7 @@
     "targetWords": "The target's words:",
     "picklists": {
       "title": "Picklist values not written as read",
-      "hint": "The target org does not list these values for these records. Each was replaced by the record type's default for the field — for a required field it sets no default for, by the first value it allows — or left out.",
+      "hint": "The target org does not list these values for these records. Each was replaced by the record type's default for the field — for a required field it sets no default for, by the default you chose, or the first value it allows — or left out.",
       "rows_one": "{{count}} row",
       "rows_other": "{{count}} rows",
       "notInTarget": "not a value of the field in the target org",
@@ -11599,10 +11599,11 @@
       "replacedDefault": "replaced by {{value}}, the default of record type {{recordType}}",
       "replacedFirst": "replaced by {{value}}, the first value record type {{recordType}} allows: the field is required and has no default there",
       "replacedFirstOfList": "replaced by {{value}}, the first value of its list: the field is required and has no default there",
+      "replacedDecision": "replaced by {{value}}, the default you chose for the field",
       "leftOut": "left out",
       "notShown": "an address or a phone number, not shown here",
       "plannedTitle": "Picklist values this run will not write as read",
-      "plannedHint": "{{target}} does not list these values for these records. Each is replaced by the record type's default for the field — for a required field it sets no default for, by the first value it allows — or left out."
+      "plannedHint": "{{target}} does not list these values for these records. Each is replaced by the record type's default for the field — for a required field it sets no default for, by the default you chose, or the first value it allows — or left out."
     },
     "deletedSince": {
       "whole": "The records this run created were deleted on {{date}}: what follows is what the run did, no longer what the org holds.",

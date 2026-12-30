@@ -11590,7 +11590,7 @@
     "targetWords": "Die Worte des Ziels:",
     "picklists": {
       "title": "Auswahllistenwerte, die nicht wie gelesen geschrieben wurden",
-      "hint": "Die Ziel-Org führt diese Werte für diese Datensätze nicht auf. Jeder wurde durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen.",
+      "hint": "Die Ziel-Org führt diese Werte für diese Datensätze nicht auf. Jeder wurde durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den von Ihnen gewählten oder den ersten Wert, den der Datensatztyp zulässt — oder weggelassen.",
       "rows_one": "{{count}} Zeile",
       "rows_other": "{{count}} Zeilen",
       "notInTarget": "kein Wert des Felds in der Ziel-Org",
@@ -11599,10 +11599,11 @@
       "replacedDefault": "ersetzt durch {{value}}, den Standardwert des Datensatztyps {{recordType}}",
       "replacedFirst": "ersetzt durch {{value}}, den ersten Wert, den der Datensatztyp {{recordType}} zulässt: Das Feld ist ein Pflichtfeld und hat dort keinen Standardwert",
       "replacedFirstOfList": "ersetzt durch {{value}}, den ersten Wert der Auswahlliste: Das Feld ist ein Pflichtfeld und hat dort keinen Standardwert",
+      "replacedDecision": "ersetzt durch {{value}}, den Standardwert, den Sie für das Feld gewählt haben",
       "leftOut": "weggelassen",
       "notShown": "eine Adresse oder eine Telefonnummer, hier nicht angezeigt",
       "plannedTitle": "Auswahllistenwerte, die dieser Lauf nicht wie gelesen schreibt",
-      "plannedHint": "{{target}} führt diese Werte für diese Datensätze nicht auf. Jeder wird durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen."
+      "plannedHint": "{{target}} führt diese Werte für diese Datensätze nicht auf. Jeder wird durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den von Ihnen gewählten oder den ersten Wert, den der Datensatztyp zulässt — oder weggelassen."
     },
     "deletedSince": {
       "whole": "Die Datensätze, die dieser Lauf erstellt hat, wurden am {{date}} gelöscht: Was folgt, ist, was der Lauf getan hat, nicht mehr, was die Org enthält.",

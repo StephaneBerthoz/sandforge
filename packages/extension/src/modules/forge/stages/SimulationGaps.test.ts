@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { forgeGapId } from '@sandforge/shared';
 import type { FieldInfo } from '../ForgeExecutor.js';
-import type { PicklistField } from './RecordTypePicklists.js';
+import type { PicklistChange, PicklistField } from './RecordTypePicklists.js';
 import type { RecordTypeAvailability } from '../../../core/metadata/recordTypeAvailability.js';
 import {
   SimulationGaps,
@@ -290,6 +290,30 @@ describe('picklistGapsOf', () => {
     );
 
     expect(found?.decisions).toEqual(['map_value', 'leave_empty', 'exclude_object', 'ignore']);
+  });
+
+  it('never offers to leave empty a field the target requires, whatever stands in the place of its value', () => {
+    // Taken at its word, the decision cost the rows the default, the user's
+    // own value or the first of the list has go in.
+    const change = { field: 'Region__c', reason: 'not-in-target', values: ['X'] } as const;
+    const gapsOf = (changes: PicklistChange[], required: boolean) =>
+      picklistGapsOf(
+        'Case',
+        changes,
+        () => undefined,
+        (field) => required && field === 'Region__c',
+      ).map(({ decisions, defaultDecision }) => ({
+        leaves: decisions.includes('leave_empty'),
+        defaultDecision,
+      }));
+
+    for (const replacement of ['default', 'decision', 'first'] as const) {
+      const replaced = [{ ...change, replacedBy: 'North', replacement }];
+      expect(gapsOf(replaced, true)).toEqual([{ leaves: false, defaultDecision: 'map_value' }]);
+      expect(gapsOf(replaced, false)).toEqual([{ leaves: true, defaultDecision: 'map_value' }]);
+    }
+    // Nothing to write in its place: the row is refused, which is no default.
+    expect(gapsOf([change], true)).toEqual([{ leaves: false, defaultDecision: undefined }]);
   });
 
   it('takes the holding back of the rows off a gap one of whose rows its controlling value refused', () => {

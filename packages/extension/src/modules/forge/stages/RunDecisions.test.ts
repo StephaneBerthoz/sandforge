@@ -21,6 +21,30 @@ const recordType = (recordTypeId: string, developerName: string): RecordTypeAvai
   defaultRecordTypeMapping: false,
 });
 
+describe('RunDecisions.countGiven', () => {
+  it('counts a default given in place of a value the target does not take, and none the user did not choose', () => {
+    const decisions = new RunDecisions({
+      defaultValues: [{ object: 'Case', field: 'Region__c', value: 'South' }],
+    });
+    const tally = new DecisionTally();
+    const change = (replacement: 'default' | 'decision' | 'first') => ({
+      field: 'Region__c',
+      replacedBy: 'South',
+      replacement,
+    });
+
+    decisions.countGiven(
+      'Case',
+      [change('default'), change('decision'), change('first'), { field: 'Origin' }],
+      tally,
+    );
+
+    expect(tally.list()).toEqual([
+      { kind: 'set_default', objectApiName: 'Case', field: 'Region__c', to: 'South', rows: 1 },
+    ]);
+  });
+});
+
 describe('RunDecisions.applyToRow', () => {
   it('maps a picklist value for every row when the mapping names no record type', () => {
     const decisions = new RunDecisions({

@@ -20,7 +20,11 @@
  * object and field, with why, for the object's line and the run's result.
  */
 
-import type { ForgePicklistRefusal, ForgePicklistValuesChanged } from '@sandforge/shared';
+import type {
+  ForgePicklistRefusal,
+  ForgePicklistReplacement,
+  ForgePicklistValuesChanged,
+} from '@sandforge/shared';
 import type {
   RecordTypePicklist,
   RecordTypePicklists,
@@ -161,7 +165,7 @@ export interface PicklistChange {
   /** What the row is written with instead; absent when the value was left out. */
   readonly replacedBy?: string;
   /** How `replacedBy` was chosen. */
-  readonly replacement?: 'default' | 'first';
+  readonly replacement?: ForgePicklistReplacement;
 }
 
 /** No field written under a rename. */
@@ -240,19 +244,25 @@ function asSpelled(
 /**
  * What a row takes in a field in place of a value the target does not: the
  * record type's default for it; else, where the target requires the field,
- * the first of the values it takes there — no one chose one for it, and left
- * out it costs the row, which comes first in the order its admin gave them.
+ * the value the user chose for the rows that leave it empty, when it is taken
+ * there; else the first of the values that are — no one chose one, and left
+ * out it costs the row —, which comes first in the order its admin gave them.
  * Nothing when there is none to give, and the value is left out.
  */
 function inItsPlace(
   takes: readonly string[],
   byDefault: string | null,
-  required: boolean,
+  info: Pick<PicklistField, 'required' | 'multi'> | undefined,
+  chosen: string | undefined,
 ): Pick<PicklistChange, 'replacedBy' | 'replacement'> {
   if (byDefault !== null && takes.includes(byDefault)) {
     return { replacedBy: byDefault, replacement: 'default' };
   }
-  return required && takes.length > 0 ? { replacedBy: takes[0], replacement: 'first' } : {};
+  if (!info?.required || takes.length === 0) return {};
+  if (chosen && (info.multi ? chosen.split(';') : [chosen]).every((part) => takes.includes(part))) {
+    return { replacedBy: chosen, replacement: 'decision' };
+  }
+  return { replacedBy: takes[0], replacement: 'first' };
 }
 
 /**
@@ -268,6 +278,7 @@ function checkAgainstRecordType(
   allowed: RecordTypePicklist,
   recordType: string,
   known: ReadonlySet<string> | undefined,
+  chosen: string | undefined,
 ): PicklistChange[] {
   const kept = new Set(allowed.values);
   const parts = asSpelled(row, field, read, [kept, ...(known ? [known] : [])]);
@@ -297,7 +308,7 @@ function checkAgainstRecordType(
     row,
     field,
     info.multi ? rest : [],
-    inItsPlace(takes, allowed.defaultValue, info.required),
+    inItsPlace(takes, allowed.defaultValue, info, chosen),
   );
   return byReason(refused, reasonOf).map(([reason, values]) => ({
     field,
@@ -339,6 +350,7 @@ function checkAgainstTheList(
   info: PicklistField | undefined,
   known: ReadonlySet<string>,
   typed: RecordTypeValues | undefined,
+  chosen: string | undefined,
 ): PicklistChange[] {
   const parts = asSpelled(row, field, read, [known]);
   const refused = parts.filter((part) => !known.has(part));
@@ -351,7 +363,12 @@ function checkAgainstTheList(
     field,
     rest,
     info?.required
-      ? inItsPlace(kept.length > 0 ? kept : [...known], ofItsType?.defaultValue ?? null, true)
+      ? inItsPlace(
+          kept.length > 0 ? kept : [...known],
+          ofItsType?.defaultValue ?? null,
+          info,
+          chosen,
+        )
       : {},
   );
   const saysItsType = kept.length > 0 && instead.replacedBy !== undefined && typed;
@@ -389,6 +406,8 @@ function checkAgainstTheList(
  * @param typed - What the row's record type allows, when it was read.
  * @param renamed - Fields the row is written with under a rename: the field
  *   map's to answer for, never checked.
+ * @param chosenFor - The value the user gives a field a row leaves empty, if
+ *   any: what a required one takes in place of a value refused.
  */
 export function checkRowPicklists(
   row: Record<string, unknown>,
@@ -396,6 +415,7 @@ export function checkRowPicklists(
   fields: ReadonlyMap<string, PicklistField>,
   typed: RecordTypeValues | undefined,
   renamed: ReadonlySet<string> = NONE,
+  chosenFor?: (field: string) => string | undefined,
 ): PicklistChange[] {
   const changes: PicklistChange[] = [];
   for (const field of controllersFirst(Object.keys(row), fields)) {
@@ -411,14 +431,24 @@ export function checkRowPicklists(
       continue;
     }
     const parts = info?.multi ? value.split(';') : [value];
+    const chosen = chosenFor?.(field);
     if (info && allowed && typed) {
       changes.push(
-        ...checkAgainstRecordType(row, field, parts, info, allowed, typed.recordType, known),
+        ...checkAgainstRecordType(
+          row,
+          field,
+          parts,
+          info,
+          allowed,
+          typed.recordType,
+          known,
+          chosen,
+        ),
       );
       continue;
     }
     if (!known || info?.anyValue) continue;
-    changes.push(...checkAgainstTheList(row, field, parts, info, known, typed));
+    changes.push(...checkAgainstTheList(row, field, parts, info, known, typed, chosen));
   }
   return changes;
 }
@@ -828,7 +858,9 @@ export function describePicklistChange(change: ForgePicklistValuesChanged): stri
         ? `replaced by "${change.replacedBy}", the first value ` +
           (change.recordType ? `record type ${change.recordType} allows` : 'of its list') +
           ': the field is required and has no default there'
-        : `replaced by "${change.replacedBy}", the default of record type ${change.recordType ?? ''}`;
+        : change.replacement === 'decision'
+          ? `replaced by "${change.replacedBy}", the default you chose for the field`
+          : `replaced by "${change.replacedBy}", the default of record type ${change.recordType ?? ''}`;
   return `${change.field} on ${rows}: ${values} ${why}, ${outcome}`;
 }
 

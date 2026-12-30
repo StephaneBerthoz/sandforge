@@ -471,6 +471,11 @@ export interface CleanNodeRecordsInput {
     kind: AccountKind,
   ) => void;
   /**
+   * The value the user gives a field a row leaves empty: what a required
+   * picklist takes in place of a value refused, when its list holds it.
+   */
+  chosenFor?: (field: string) => string | undefined;
+  /**
    * Both orgs' currencies, read once a run: a row in a currency the target
    * does not hold active goes in another, its amounts converted
    * (`replaceRowCurrency`). Absent, the currency is checked as any picklist
@@ -572,6 +577,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     contactPoints,
     targetFields,
     decide,
+    chosenFor,
     currencies,
     currencyFields = NO_CURRENCY_FIELDS,
     parentCurrencies,
@@ -1065,6 +1071,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
       targetPicklists,
       recordTypeValuesOf(recordTypeValues, recordTypeId),
       renamed,
+      chosenFor,
     );
     // A lookup the platform fills in itself goes neither now nor in the
     // second pass: an email's task, which it refuses from a copy and creates
