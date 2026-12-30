@@ -1114,9 +1114,9 @@ describe('redactShortText, over the tags of a line', () => {
     redactShortText(text, { known, names: names.around({}), digest });
 
   it.each([
-    ['Vu <b>Astrid</b> Lindqvist hier', 'Vu <b>Nora Keller</b> hier'],
+    ['Vu <b>Astrid</b> Lindqvist hier', 'Vu <b>Nora</b> Keller hier'],
     ['Astrid Lind<i>qvist</i>', 'Nora Keller<i></i>'],
-    ['Mme <b>Lindqvist</b> et Astrid <i>Lindqvist</i>', 'Mme <b>Keller</b> et Nora Keller<i></i>'],
+    ['Mme <b>Lindqvist</b> et Astrid <i>Lindqvist</i>', 'Mme <b>Keller</b> et Nora <i>Keller</i>'],
     ["'<b>Dr</b> Lindqvist' a dit", "'<b>Dr</b> Keller' a dit"],
     ['Lindqvist,.Astrid<br>', 'Keller,.Nora<br>'],
     ['<p><b>Dean</b></p>', '<p><b>Jordan</b></p>'],

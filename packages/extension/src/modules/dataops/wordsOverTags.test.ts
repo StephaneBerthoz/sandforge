@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { cpuTimer } from '../../test/cpuTime.js';
 import { RunNames } from './runNames.js';
 import { linesReadIn, redactText, type KnownValue } from './textRedaction.js';
-import { linesOverTags, withWordsOverTags, type LastBeginning } from './wordsOverTags.js';
+import { changed } from './textReading.js';
+import {
+  isWithinALine,
+  linesOverTags,
+  withWordsOverTags,
+  type LastBeginning,
+} from './wordsOverTags.js';
 
 const digest = (): string => 'a'.repeat(64);
 
@@ -43,8 +50,29 @@ describe('a name the tags of a rich text cut', () => {
       '<span>Nora</span> <span>Keller</span> a dit',
     ],
     ['<b>Lindqvist</b>, <i>Astrid</i>', '<b>Keller</b>, <i>Nora</i>'],
-    ['<b>Jean Pierre</b>&nbsp;Vasseur', '<b>Hugo Marchetti</b>'],
-    ['<b>Jean</b> <i>Pierre</i> Vasseur', '<b>Hugo Marchetti</b><i></i>'],
+    ['<b>Jean Pierre</b>&nbsp;Vasseur', '<b>Hugo</b>&nbsp;Marchetti'],
+    ['<b>Jean</b> <i>Pierre</i> Vasseur', '<b>Hugo</b><i></i> Marchetti'],
+    ['Astrid&nbsp;<strong>Lindqvist</strong>', 'Nora&nbsp;<strong>Keller</strong>'],
+    ['<b>A</b>strid Lindqvist', '<b>Nora</b> Keller'],
+    ['<b>LINDQVIST</b>, <i>Astrid</i>', '<b>Keller</b>, <i>Nora</i>'],
+    ['<b>Astrid</b> <i>Lind&shy;qvist</i>', '<b>Nora</b> <i>Keller</i>'],
+    ['<b>Astrid</b> <i>Lindqv&#105;st</i>', '<b>Nora</b> <i>Keller</i>'],
+    ['<b>Rose</b> <i>Waters</i> a dit', '<b>Ines</b> <i>Ashbury</i> a dit'],
+    [
+      '<b>Rose</b> <a href="https://x.example/a" title="Astrid Lindqvist">Waters</a>',
+      '<b>Ines</b> <a href="https://x.example/a" title="Nora Keller">Ashbury</a>',
+    ],
+    [
+      '<b>Astrid Lindqvist</b> et <b>Rose</b> <i>Waters</i>',
+      '<b>Nora Keller</b> et <b>Ines</b> <i>Ashbury</i>',
+    ],
+    // What nothing shows, and what a mail program puts around a few words.
+    ['Astrid <!-- a --> Lindqvist', 'Nora <!-- a --> Keller'],
+    ['Astrid<!-- a --> <!-- b -->Lindqvist', 'Nora<!-- a --> <!-- b -->Keller'],
+    [
+      '<st1:PersonName>Astrid</st1:PersonName> <o:p>Lindqvist</o:p>',
+      '<st1:PersonName>Nora</st1:PersonName> <o:p>Keller</o:p>',
+    ],
     ['Astrid Lind<b>qvist</b> ok', 'Nora Keller<b></b> ok'],
     [
       '<b>Mme Vasseur</b> Astrid <span class=SpellE>Lindqvist</span>',
@@ -137,6 +165,10 @@ describe('a name the tags of a rich text cut', () => {
   it.each([
     '<td>Astrid</td><td>Lindqvist</td>',
     'Astrid<br>Lindqvist',
+    'Astrid<br/> Lindqvist',
+    '<li>Astrid</li> <li>Lindqvist</li>',
+    'Astrid <img src="x.png"> Lindqvist',
+    '<table><tr><td><b>Astrid</b></td><td><b>Lindqvist</b></td></tr></table>',
     '<p>Astrid</p><p>Lindqvist</p>',
     '<b>Astrid</b> a vu <b>Lindqvist</b>',
     '<p>When <b>rose</b> waters the garden</p>',
@@ -151,9 +183,65 @@ describe('a name the tags of a rich text cut', () => {
     expect(redacted(text)).toBe(text);
   });
 
+  it.each([
+    [
+      '<label>Contact</label><b>Astrid</b> <b>Lindqvist</b><i>Client</i>',
+      '<label>Contact</label><b>Nora</b> <b>Keller</b><i>Client</i>',
+    ],
+    ['<b>Ref12</b><b>Astrid</b> Lindqvist', '<b>Ref12</b><b>Nora</b> Keller'],
+    [
+      '<span>Rose</span> <span>Waters</span><span>06 12 34 56 78</span>',
+      '<span>Ines</span> <span>Ashbury</span><span>+33639981234</span>',
+    ],
+    ['Lindqvist<b>Astrid</b> Lindqvist', 'Keller<b>Nora</b> Keller'],
+    ['Waters<b>Rose Waters</b>', 'Waters<b>Ines Ashbury</b>'],
+    // One a tag cuts, right beside it.
+    ['<b>Contact</b><b>As</b>trid Lindqvist', '<b>Contact</b><b>Nora</b> Keller'],
+    [
+      '<b>Contact</b>Astrid&nbsp;Lind<i>qvi</i>st<b>Tel</b>',
+      '<b>Contact</b>Nora&nbsp;Keller<i></i><b>Tel</b>',
+    ],
+  ])('is found beside a label that a tag alone parts from it: %s', (text, expected) => {
+    expect(redacted(text)).toBe(expected);
+  });
+
+  it.each([
+    ['<b>Contact</b>Mme Lindqvist a dit', '<b>Contact</b>Mme Keller a dit'],
+    [
+      '<b>Contact</b><span>Mme <i>Waters</i></span>',
+      '<b>Contact</b><span>Mme <i>Ashbury</i></span>',
+    ],
+    // A title a tag cuts is one still.
+    ['Contact M<sup>me</sup> Waters', 'Contact M<sup>me</sup> Ashbury'],
+    ['M<sup>me</sup> <b>Waters</b> a dit', 'M<sup>me</sup> <b>Ashbury</b> a dit'],
+  ])('is found alone after a title that a tag parts from a label: %s', (text, expected) => {
+    expect(redacted(text)).toBe(expected);
+  });
+
+  it('is whom the rest of the text names by their first name', () => {
+    expect(redacted('<p>Bonjour <b>Astrid</b> Lindqvist,</p><p>Merci Astrid.</p>')).toBe(
+      '<p>Bonjour <b>Nora</b> Keller,</p><p>Merci Nora.</p>',
+    );
+  });
+
   it('is left as it was by rules someone wrote', () => {
     const text = '<p>Astrid <b>Lindqvist</b>, Qu<b>orvath</b></p>';
     expect(redacted(text, false)).toBe(text);
+  });
+});
+
+describe('isWithinALine', () => {
+  it('ends a line on a block, a cell, a line break and an image, and on no tag of a few words', () => {
+    for (const tag of ['</p>', '<td>', '<br>', '<br/>', '<img src="x">', '<div>', '<li>', '<hr>']) {
+      expect([isWithinALine(tag, true), isWithinALine(tag, false)], tag).toEqual([false, false]);
+    }
+    for (const tag of ['<b>', '</span>', '<a href="x">', '<FONT color="red">']) {
+      expect([isWithinALine(tag, true), isWithinALine(tag, false)], tag).toEqual([true, true]);
+    }
+    // What a run that reads every form a text writes a name in reads as well.
+    for (const tag of ['<!-- x -->', '<label>', '</o:p>', '<st1:PersonName w:st="on">', '<wbr>']) {
+      expect([isWithinALine(tag, true), isWithinALine(tag, false)], tag).toEqual([true, false]);
+    }
   });
 });
 
@@ -161,11 +249,20 @@ describe('linesOverTags', () => {
   const tagsOf = (text: string): Array<{ index: number; found: string }> =>
     [...text.matchAll(/<[^>]*>/g)].map((match) => ({ index: match.index, found: match[0] }));
   const isInline = (tag: string): boolean => !/^<\/?p/.test(tag);
+  const isAda = (word: string): boolean => word === 'Ada';
   const read = (text: string, lastBeginning: LastBeginning = () => 0): string[] =>
-    linesOverTags(text, tagsOf(text), isInline, lastBeginning).map(({ text: said }) => said);
+    linesOverTags(text, tagsOf(text), isInline, lastBeginning, isAda).map(({ text: said }) => said);
 
   it('reads a line without its tags, about each that may cut a name', () => {
     expect(read('<p>Vu <b>Ada</b> Lo hier</p><p>rien</p>')).toEqual(['Vu Ada Lo hier']);
+  });
+
+  it('reads one in both ways where a tag alone stands between two words', () => {
+    expect(read('<p>Nom<b>Ada</b> Lo</p>')).toEqual(['NomAda Lo', 'Nom |||| Ada Lo']);
+    expect(read('<p>Nom</b><b>Ada</b> Lo</p>')).toEqual(['NomAda Lo', 'Nom |||| Ada Lo']);
+    // But for one that cuts a word a name begins with, found among them.
+    expect(read('<p>Nom<b>A</b>da<i>Lo</i></p>')).toEqual(['NomAdaLo', 'Nom |||| Ada |||| Lo']);
+    expect(read('<p>A<b>d</b>a Lo</p>')).toEqual(['Ada Lo']);
   });
 
   it('reads none where nothing goes on over a tag', () => {
@@ -187,18 +284,39 @@ describe('linesOverTags', () => {
     expect(asked).toEqual(['Vu', 'Ada']);
   });
 
-  it('writes what replaces a name in its first tag, and keeps every tag', () => {
+  /** What the only line of a text becomes once `found` is replaced there. */
+  const written = (text: string, start: number, end: number, replacement: string): string => {
+    const [line] = linesOverTags(text, tagsOf(text), isInline, () => 0, isAda);
+    const all = withWordsOverTags(text, [], [{ line, found: [{ start, end, replacement }] }]);
+    return changed(text, all);
+  };
+
+  it('writes each word of what replaces a name where one of its words stands, and keeps every tag', () => {
     const text = '<i>Ada</i> <b>Lo</b>!';
-    const [line] = linesOverTags(text, tagsOf(text), isInline, () => 0);
-    const all = withWordsOverTags(
-      text,
-      [],
-      [{ line, found: [{ start: 0, end: 6, replacement: 'X' }] }],
+    expect(written(text, 0, 6, 'Zoe Ray')).toBe('<i>Zoe</i> <b>Ray</b>!');
+    // The last takes what is left of the name; a word left with nothing goes with its space.
+    expect(written(text, 0, 6, 'Zoe Van Ray')).toBe('<i>Zoe</i> <b>Van Ray</b>!');
+    expect(written(text, 0, 6, 'X')).toBe('<i>X</i><b></b>!');
+    expect(written('<i>Ada</i> <b>May</b> <u>Lo</u>', 0, 10, 'Zoe Ray')).toBe(
+      '<i>Zoe</i><b></b> <u>Ray</u>',
     );
-    expect(all).toEqual([
-      { start: 3, end: 6, replacement: 'X' },
-      { start: 10, end: 11, replacement: '' },
-      { start: 14, end: 16, replacement: '' },
-    ]);
+    expect(written(text, 0, 6, '[CARD NUMBER]')).toBe('<i>[CARD NUMBER]</i><b></b>!');
+  });
+
+  it('costs no more a name however many a line of a million characters holds', () => {
+    const text = '<b>Ada</b> <i>Lo</i> '.repeat(50_000);
+    const tags = tagsOf(text);
+    const worked = cpuTimer();
+    const lines = linesOverTags(text, tags, isInline, () => 0, isAda).map((line) => ({
+      line,
+      found: [...line.text.matchAll(/Ada Lo/g)].map(({ index }) => ({
+        start: index,
+        end: index + 6,
+        replacement: 'Zoe Ray',
+      })),
+    }));
+    const all = withWordsOverTags(text, [], lines);
+    expect(worked()).toBeLessThan(4_000);
+    expect(all).toHaveLength(100_000);
   });
 });

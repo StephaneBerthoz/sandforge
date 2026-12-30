@@ -62,12 +62,13 @@ import {
   isNamedNoCard,
   readsAsACard,
 } from './cardNumbersInText.js';
+import { mayBeACivility } from './civilities.js';
 import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { disguisedAddressesIn, mayHoldADisguised } from './disguisedAddresses.js';
 import { encodedRead, inALink, SPACE_IN_A_LINK } from './encodedText.js';
 import { isTypedByASender } from './everyPersonalField.js';
-import { BESIDE_REACH, saysTheWord } from './firstNameAlone.js';
+import { BESIDE_REACH, folded, saysTheWord } from './firstNameAlone.js';
 import { isFirstNameField, isLastNameField } from './firstNameFields.js';
 import { saysTheirWord } from './lastNameAlone.js';
 import { machineAddressesIn, madeUpMachineAddress } from './machineAddresses.js';
@@ -94,7 +95,9 @@ import { addressesIn, linksOf } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 import { isWithinAWord, joinedRead, mayBeCut, withWordsCut } from './wordsCut.js';
 import {
+  isWithinALine,
   linesOverTags,
+  PARTED,
   readsAs,
   withWordsOverTags,
   type LastBeginning,
@@ -1705,12 +1708,7 @@ function changesIn(
   return changes;
 }
 
-/** A tag that ends no line: what stands before it goes on after it, "Mme <b>Petit</b>". */
-const WITHIN_A_LINE =
-  /^<\/?(?:a|abbr|b|big|cite|code|del|em|font|i|ins|mark|s|small|span|strike|strong|sub|sup|u)(?![a-z0-9])/i;
-
-/** Where a part of a rich text ends, in one read at once: no name goes on over it, and a line ends there. */
-const PARTED = ' |||| ';
+/** Where a line of a rich text ends, in one read at once. */
 const LINE_ENDS = '\n||||\n';
 
 /** Whether two parts of a line run together, a tag alone between them: "Dupont</b>06 00". */
@@ -1753,7 +1751,7 @@ export function linesReadIn(text: string, encoded = false): string[] {
     let last = '';
     for (const { index, found: tag } of [...tags, { index: text.length, found: '' }]) {
       const part = text.slice(at, index);
-      const ends = tag !== '' && !WITHIN_A_LINE.test(tag) ? LINE_ENDS : '';
+      const ends = tag !== '' && !isWithinALine(tag, encoded) ? LINE_ENDS : '';
       lines += (areRunTogether(last, part) ? between : '') + part + ends;
       last = ends || part.slice(-2) || last;
       at = index + tag.length;
@@ -1769,6 +1767,19 @@ const LINE_REACH = 4 * BESIDE_REACH;
 /** The end of a line, as far as a name is read by what stands before it. */
 const lineBefore = (text: string): string => text.slice(-BESIDE_REACH).replace(/^[^]*[\r\n]/, '');
 
+/**
+ * What stands on a line before a part of it, a word of its own where a tag
+ * alone parts the two: "<b>Contact</b>Mme Petit" says a title, which
+ * "ContactMme Petit" does not. But for a title a tag cuts, "M<sup>me</sup> Petit".
+ *
+ * @param encoded - Whether it is read as {@link RedactionOptions.encoded} says.
+ */
+function aheadOf(ahead: string, part: string, encoded: boolean): string {
+  if (!encoded || !areRunTogether(ahead, part)) return ahead;
+  const cut = /\p{L}*$/u.exec(ahead)![0] + /^\p{L}*/u.exec(part)![0];
+  return mayBeACivility(folded(cut)) ? ahead : ahead + PARTED;
+}
+
 /** What stands right after each part of a rich text on its line, as far as a name is read by it, by the tag that ends the part. */
 function behindEach(
   text: string,
@@ -1782,7 +1793,7 @@ function behindEach(
     const next = index + tag.length;
     const part = text.slice(next, Math.min(tags[at + 1]?.index ?? text.length, next + LINE_REACH));
     const line = joinedOnALine(readable(part, encoded).text, behind);
-    behind = WITHIN_A_LINE.test(tag) ? line.slice(0, BESIDE_REACH) : '';
+    behind = isWithinALine(tag, encoded) ? line.slice(0, BESIDE_REACH) : '';
     behinds[at] = behind;
   }
   return behinds;
@@ -1883,7 +1894,7 @@ const tagsOfALine = (text: string): Array<{ index: number; found: string }> =>
   [...matchesOf(MARKUP, text)].filter(
     ({ found }) =>
       found.startsWith('<!--') ||
-      (AFTER_ITS_NAME.test(found) && (WITHIN_A_LINE.test(found) || ENDS_A_LINE.test(found))),
+      (AFTER_ITS_NAME.test(found) && (isWithinALine(found, true) || ENDS_A_LINE.test(found))),
   );
 
 /**
@@ -1897,7 +1908,8 @@ export function withLineEnds(text: string): string {
   const tags = tagsOfALine(text).map(({ index, found }) => ({
     start: index,
     end: index + found.length,
-    ends: !WITHIN_A_LINE.test(found),
+    // A comment is read by itself, and what it stands between by `withTagsLeftOut`.
+    ends: !isWithinALine(found, true) || found.startsWith('<!--'),
   }));
   const isBlank = (from: number, to: number): boolean => text.slice(from, to).trim() === '';
   let first = 0;
@@ -1937,8 +1949,9 @@ export function withTagsLeftOut(
   const lines = linesOverTags(
     text,
     tagsOfALine(text),
-    (tag) => WITHIN_A_LINE.test(tag),
+    (tag) => isWithinALine(tag, true),
     (words) => words.length - 1,
+    () => true,
   );
   if (lines.length === 0) return changes;
   const read = lines.map((line) => ({ line, found: changesOf(line.text) }));
@@ -1984,7 +1997,13 @@ function cutAtItsTags(text: string, known: Known): CutAtItsTags {
     behinds: known.names ? behindEach(text, tags, known.encoded) : [],
     forms: formsOf(text, known.emails, known.encoded),
     lines: known.encoded
-      ? linesOverTags(text, tags, (tag) => WITHIN_A_LINE.test(tag), lastBeginningOf(known))
+      ? linesOverTags(
+          text,
+          tags,
+          (tag) => isWithinALine(tag, true),
+          lastBeginningOf(known),
+          (word) => (known.names?.lastBeginning?.(readable(word, true).text) ?? 0) >= 0,
+        )
       : [],
   };
 }
@@ -2007,12 +2026,13 @@ function changesInRich(
   known.forms = forms;
   for (const [place, { index, found: tag }] of tags.entries()) {
     const part = text.slice(at, index);
+    ahead = aheadOf(ahead, part, known.encoded);
     known.ahead = before(ahead, part);
     known.behind = behinds[place] ?? '';
     for (const change of shifted(changesInPlain(part, known, digest), at)) changes.push(change);
     const parted = known.encoded ? readsAs({ index, found: tag }, text, 0) : '';
     ahead =
-      known.names && WITHIN_A_LINE.test(tag)
+      known.names && isWithinALine(tag, known.encoded)
         ? upTo(ahead + readable(part.slice(-LINE_REACH), known.encoded).text + parted)
         : '';
     known.ahead = '';
@@ -2020,8 +2040,9 @@ function changesInRich(
     for (const change of shifted(changesInTag(tag, known, digest), index)) changes.push(change);
     at = index + tag.length;
   }
-  known.ahead = before(ahead, text.slice(at, at + 2));
-  for (const change of shifted(changesInPlain(text.slice(at), known, digest), at)) {
+  const rest = text.slice(at);
+  known.ahead = before(aheadOf(ahead, rest, known.encoded), rest);
+  for (const change of shifted(changesInPlain(rest, known, digest), at)) {
     changes.push(change);
   }
   known.ahead = '';
