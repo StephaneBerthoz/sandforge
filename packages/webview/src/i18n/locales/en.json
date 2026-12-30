@@ -11094,6 +11094,10 @@
       "noSuchUser": "Not written: {{field}} may not be left empty, and names a user the target has nobody for.",
       "giveTheUser": "Give the target an active user of the same username. In VS Code, Retry failed then writes it. From the command line, delete what the run created with --remove, then run it again.",
       "keepTheOwners": "A run that keeps the owners (--owners same) finds it by username, when the target has an active user of the same one.",
+      "waitsFor": {
+        "refusedEarlier": "{{parent}} {{recordId}}: refused or held back by an earlier part of this run",
+        "personContact": "{{parent}} {{recordId}}: a person account's contact goes in with its account, {{why}}"
+      },
       "leftAside": "Left aside, not written: {{field}} may not be left empty, and names a {{parent}} record {{why}}.",
       "held": {
         "noneInTarget": "the target holds no {{parent}} record of the id it names, outside the run",

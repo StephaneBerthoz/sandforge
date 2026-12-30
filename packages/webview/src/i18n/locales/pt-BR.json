@@ -11094,6 +11094,10 @@
       "noSuchUser": "Não gravado: {{field}} não pode ficar vazio, e nomeia um usuário que não tem equivalente no destino.",
       "giveTheUser": "Crie no destino um usuário ativo com o mesmo nome de usuário. No VS Code, Repetir falhos o grava depois. Na linha de comando, exclua o que a execução criou com --remove e execute-a de novo.",
       "keepTheOwners": "Uma execução que mantém os proprietários (--owners same) o encontra pelo nome de usuário, quando o destino tem um usuário ativo com o mesmo.",
+      "waitsFor": {
+        "refusedEarlier": "{{parent}} {{recordId}}: recusado ou retido por uma parte anterior desta execução",
+        "personContact": "{{parent}} {{recordId}}: o contato de uma conta pessoal entra com a conta dele, {{why}}"
+      },
       "leftAside": "Deixado de lado, não gravado: {{field}} não pode ficar vazio, e nomeia um registro {{parent}} {{why}}.",
       "held": {
         "noneInTarget": "o destino não tem nenhum registro {{parent}} com o Id que ele nomeia, fora da execução",

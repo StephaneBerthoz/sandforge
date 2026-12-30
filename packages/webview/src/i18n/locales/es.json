@@ -11094,6 +11094,10 @@
       "noSuchUser": "No escrito: {{field}} no puede quedar vacío, y nombra un usuario que no tiene equivalente en el destino.",
       "giveTheUser": "Cree en el destino un usuario activo con el mismo nombre de usuario. En VS Code, Reintentar fallidos lo escribe después. En la línea de comandos, elimine lo que creó la ejecución con --remove y ejecútela de nuevo.",
       "keepTheOwners": "Una ejecución que conserva los propietarios (--owners same) lo encuentra por el nombre de usuario, cuando el destino tiene un usuario activo con el mismo.",
+      "waitsFor": {
+        "refusedEarlier": "{{parent}} {{recordId}}: rechazado o retenido por una parte anterior de esta ejecución",
+        "personContact": "{{parent}} {{recordId}}: el contacto de una cuenta personal entra con su cuenta, {{why}}"
+      },
       "leftAside": "Dejado aparte, no escrito: {{field}} no puede quedar vacío, y nombra un registro {{parent}} {{why}}.",
       "held": {
         "noneInTarget": "el destino no tiene ningún registro {{parent}} con el Id que nombra, fuera de la ejecución",

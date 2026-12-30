@@ -261,6 +261,16 @@ const HELD_SENTENCES: readonly Wording[] = [
     'A run that keeps the owners (--owners same) finds it by username, when the target has an ' +
       'active user of the same one.',
   ),
+  // Under a row held back, the record it waits for and what kept that one out.
+  wording(
+    'runNotes.forge.waitsFor.refusedEarlier',
+    '{{parent}} {{recordId}}: refused or held back by an earlier part of this run',
+  ),
+  wording(
+    'runNotes.forge.waitsFor.personContact',
+    "{{parent}} {{recordId}}: a person account's contact goes in with its account, " +
+      '{{why:personAccounts}}',
+  ),
   wording('runNotes.forge.leftAside', `Left aside, not written: ${NAMES_A_RECORD}`),
   wording(
     'runNotes.forge.namedByHeld',

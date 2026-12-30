@@ -11094,6 +11094,10 @@
       "noSuchUser": "Pas écrit : {{field}} ne peut pas rester vide, et nomme un utilisateur qui n'a pas d'équivalent dans la cible.",
       "giveTheUser": "Créez dans la cible un utilisateur actif du même nom d'utilisateur. Dans VS Code, Retenter les échecs l'écrit ensuite. En ligne de commande, supprimez ce que l'exécution a créé avec --remove, puis relancez-la.",
       "keepTheOwners": "Une exécution qui garde les propriétaires (--owners same) le retrouve par nom d'utilisateur, quand la cible a un utilisateur actif du même nom.",
+      "waitsFor": {
+        "refusedEarlier": "{{parent}} {{recordId}} : refusé ou retenu par une partie précédente de cette exécution",
+        "personContact": "{{parent}} {{recordId}} : le contact d'un compte personnel entre avec son compte, {{why}}"
+      },
       "leftAside": "Laissé de côté, pas écrit : {{field}} ne peut pas rester vide, et nomme un enregistrement {{parent}} {{why}}.",
       "held": {
         "noneInTarget": "la cible ne contient aucun enregistrement {{parent}} de l'Id qu'il nomme, hors de l'exécution",

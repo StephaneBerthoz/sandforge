@@ -58,6 +58,7 @@ import {
   RECORDS_NAMED,
   recordsOwing,
 } from '../../modules/forge/stages/lookupsOwed.js';
+import { RecordsNotWritten } from '../../modules/forge/stages/recordsNotWritten.js';
 import { referenceDataUnmatchedSamples } from '../../modules/forge/stages/ReferenceDataReport.js';
 import { lookupsToFillInNote } from '../../modules/forge/stages/RetriedRows.js';
 import { explainRefusedUnread } from '../../modules/forge/stages/UpsertedOver.js';
@@ -115,11 +116,28 @@ const USE: UnavailableRecordTypeUse = {
 };
 const optional = (): boolean => true;
 const required = (): boolean => false;
+/** What a relation held back says of the contact of a person account it waits for. */
+const waitingForAContact = (accountLeftEarlier: boolean): string => {
+  const notWritten = new RecordsNotWritten(
+    false,
+    (object) => accountLeftEarlier && object === 'Account',
+  );
+  notWritten.noteWith(
+    '003000000000001AAA',
+    { objectApiName: 'Account', id: '001000000000001AAA' },
+    "a person account's contact goes in with its account, which this run did not write",
+  );
+  const relation = [{ Id: '07k000000000001AAA', ContactId: '003000000000001AAA' }];
+  const held = new Map([[0, { field: 'ContactId', parentObject: 'Contact' }]]);
+  return String(notWritten.explain(relation, held).get(0)?.parentRefused);
+};
 const FIVE = ['A__c', 'B__c', 'C__c', 'D__c', 'E__c', 'F__c'];
 const LOCKED = { refused: 5, sentAgain: 4, written: 2, stillLocked: 1, notSentAgain: 1 };
 
 /** What a function writes whole, and the keys the panel says it by, one a sentence. */
 const SAID: ReadonlyArray<readonly [said: string, keys: readonly string[]]> = [
+  [waitingForAContact(true), ['forge.waitsFor.refusedEarlier']],
+  [waitingForAContact(false), ['forge.waitsFor.personContact']],
   [fictionalNumberNote(['Phone'], 'other'), ['row.numberOther']],
   [fictionalNumberNote(['Phone', 'Fax'], 'replaced'), ['row.numberReplaced']],
   [fictionalNumberNote(['Phone'], 'nameless'), ['row.numberNameless']],

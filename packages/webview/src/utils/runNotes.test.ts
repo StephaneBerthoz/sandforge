@@ -45,6 +45,35 @@ describe('runNoteText', () => {
     await i18n.changeLanguage('en');
   });
 
+  it.each([
+    [
+      'refused or held back by an earlier part of this run',
+      'Account 001000000000001AAA : refusé ou retenu par une partie précédente de cette exécution',
+    ],
+    [
+      "a person account's contact goes in with its account, which this run did not write",
+      "Account 001000000000001AAA : le contact d'un compte personnel entre avec son compte, que " +
+        "cette exécution n'a pas écrit",
+    ],
+    // The target's own words stay as they came.
+    [
+      'DUPLICATE_VALUE: duplicate value found',
+      'Account 001000000000001AAA: DUPLICATE_VALUE: duplicate value found',
+    ],
+    [
+      'UNABLE_TO_LOCK_ROW: unable to obtain access — sent again 3 times, waiting longer each ' +
+        'time: the target still could not lock a record the write needed.',
+      'Account 001000000000001AAA: UNABLE_TO_LOCK_ROW: unable to obtain access — Renvoyé 3 fois, ' +
+        "après une attente chaque fois plus longue : la cible n'a toujours pas pu verrouiller un " +
+        "enregistrement dont l'écriture avait besoin.",
+    ],
+  ])('says what a row held back waits for: %s', async (why, said) => {
+    await i18n.changeLanguage('fr');
+    expect(
+      runNoteText(i18n.t, `Contact 003000000000001AAA: Account 001000000000001AAA: ${why}`),
+    ).toBe(`Contact 003000000000001AAA: ${said}`);
+  });
+
   it('says why a refused row is linked to none and what has it written, under what the target said', async () => {
     await i18n.changeLanguage('fr');
     expect(
