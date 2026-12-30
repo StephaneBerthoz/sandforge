@@ -1103,11 +1103,13 @@ export class RunNames {
    *
    * @param record - The record it is of, as {@link around} takes it.
    * @param apart - As {@link foundIn} takes it.
+   * @param areTogether - As {@link NamesAround.foundIn} takes it.
    */
   doubtsIn(
     text: string,
     record: Readonly<Record<string, unknown>> = {},
     apart: ReadonlyArray<readonly [number, number]> = [],
+    areTogether = true,
   ): NameFound[] {
     if (this.kept === 0) return [];
     const read = new WordsOfText(text, '', apart);
@@ -1116,7 +1118,7 @@ export class RunNames {
     const wide: NameFound[] = [];
     for (let at = 0; at < read.count; at++) {
       const match =
-        this.matchAt(this.everywhere, read, at, about, { doubtful: true }) ??
+        this.matchAt(this.everywhere, read, at, about, { doubtful: true, areTogether }) ??
         (wrote && this.matchAt(wrote, read, at, about, { doubtful: true })) ??
         matchOf(this.lasts.afterACivility(read, at, lasts, MAYBE)) ??
         read.calledAt(at, called, mayNameThem) ??
@@ -1136,7 +1138,9 @@ export class RunNames {
     }
     if (wide.length === 0) return wide;
     const sure: ReadonlyArray<readonly [number, number]> = [
-      ...this.read(text, apart, around).map(({ start, end }) => [start, end] as const),
+      ...this.read(text, apart, around, [], '', '', areTogether).map(
+        ({ start, end }) => [start, end] as const,
+      ),
       ...apart,
     ];
     return wide.filter(({ start, end }) => !sure.some(([from, to]) => from < end && start < to));

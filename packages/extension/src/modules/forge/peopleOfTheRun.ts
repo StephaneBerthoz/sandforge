@@ -276,7 +276,7 @@ export class PeopleOfTheRun {
     const takeBoth = (words: string): void =>
       take(keysOf(around.foundIn(words, []).filter(isFullName), words));
     for (const lines of this.readingsOf(text)) {
-      const names = around.foundIn(lines, this.apart(lines));
+      const names = around.foundIn(lines, this.apart(lines), [], '', '', this.everyForm);
       take(keysOf(names, lines));
       if (!this.everyForm) continue;
       takeInOrder(withoutThem(lines, this.apart(lines)));
@@ -306,7 +306,7 @@ export class PeopleOfTheRun {
   doubtsIn(text: string, record: Row = {}): Set<string> {
     if (!this.everything) return new Set();
     const doubts = this.readingsOf(text).flatMap((lines) =>
-      keysOf(this.index.doubtsIn(lines, record, this.apart(lines)), lines),
+      keysOf(this.index.doubtsIn(lines, record, this.apart(lines), this.everyForm), lines),
     );
     const links = linksOf(text).map(([start, end]) => text.slice(start, end));
     if (links.length === 0) return new Set(doubts);

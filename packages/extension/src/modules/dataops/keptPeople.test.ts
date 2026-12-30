@@ -298,6 +298,14 @@ describe('KeptPeople.takeFrom', () => {
   });
 });
 
+describe('a masking of rules someone wrote', () => {
+  it('is read as those rules read a text: two names run together are one word, and what a hyphen joins to them a name', () => {
+    const held = people([CONTACT, 'Zelmirande', 'Quorvath']);
+    expect(held.heldIn('ZelmirandeQuorvath-Quorvath called', { Id: CONTACT })).toBe(true);
+    expect(held.heldIn('ZelmirandeQuorvath called', { Id: CONTACT })).toBe(false);
+  });
+});
+
 describe('KeptPeople.lookupsOf', () => {
   it('names the lookups of an object at the people it holds, and no other', () => {
     const described = {
