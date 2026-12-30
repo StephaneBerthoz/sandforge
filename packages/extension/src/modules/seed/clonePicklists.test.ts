@@ -266,15 +266,14 @@ describe('picklistsPreviewed', () => {
     expect(asked).toEqual(['SELECT Tags__c FROM Account WHERE (Tags__c != null)']);
   });
 
-  it('says a value the two orgs write in another case as the run finds it, though a query takes them for one', async () => {
-    const { said, asked } = await previewOf(
-      [list('Tier__c', ['gold'])],
-      [list('Tier__c', ['Gold', 'Silver'])],
-      [{ Tier__c: 'gold' }],
-    );
+  it('says nothing of a value the two orgs write in another case, which goes in as the target spells it', async () => {
+    const gold = [{ Tier__c: 'gold' }];
+    const target = [list('Tier__c', ['Gold', 'Silver'])];
+    const { said, asked } = await previewOf([list('Tier__c', ['gold'])], target, gold);
 
-    expect(asked[0]).toContain("NOT IN ('Silver')");
-    expect(said).toMatchObject({ picklistValuesChanged: [{ values: ['gold'], rows: 1 }] });
+    expect(asked[0]).toContain("NOT IN ('Gold', 'Silver')");
+    expect(said).toBeUndefined();
+    expect(settled('Account', target, gold)).toEqual({ rows: [{ Tier__c: 'Gold' }], said: [] });
   });
 
   it('splits lists too long for one query, and reads a field no query filters by of every record', async () => {

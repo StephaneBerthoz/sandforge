@@ -564,6 +564,56 @@ describe('checkRowPicklists', () => {
     expect(trimmed).toEqual({ Colors__c: 'Red' });
   });
 
+  it('writes a value the target lists in another case as its list spells it, and counts none', () => {
+    // Taken for one the list lacks, `east` was replaced by the first of the
+    // list in a required field, and left out of another.
+    const row: Record<string, unknown> = {
+      Zone__c: 'east',
+      Tier__c: 'GOLD',
+      Colors__c: 'red;Pink;BLUE',
+    };
+    const fields = new Map<string, PicklistField>([
+      ['Zone__c', { ...optional, required: true }],
+      ['Tier__c', optional],
+      ['Colors__c', { ...optional, multi: true }],
+    ]);
+    const values = active({
+      Zone__c: ['North', 'East'],
+      Tier__c: ['Gold'],
+      Colors__c: ['Red', 'Blue'],
+    });
+
+    expect(checkRowPicklists(row, values, fields, undefined)).toEqual([
+      { field: 'Colors__c', reason: 'not-in-target', values: ['Pink'] },
+    ]);
+    expect(row).toEqual({ Zone__c: 'East', Tier__c: 'Gold', Colors__c: 'Red;Blue' });
+  });
+
+  it('writes a value its record type keeps in another case as the target spells it, and checks what hangs from it', () => {
+    const row: Record<string, unknown> = { Region__c: 'europe', City__c: 'PARIS', Tier__c: 'tin' };
+    const fields = new Map<string, PicklistField>([
+      ['Region__c', optional],
+      ['City__c', { ...optional, controllerName: 'Region__c' }],
+      ['Tier__c', optional],
+    ]);
+
+    const changes = checkRowPicklists(
+      row,
+      active({ Region__c: ['Asia', 'Europe'], City__c: ['Paris', 'Tokyo'], Tier__c: ['Tin'] }),
+      fields,
+      typed({
+        Region__c: keeps(['Asia', 'Europe']),
+        City__c: keeps(['Paris', 'Tokyo'], null, { Europe: ['Paris'], Asia: ['Tokyo'] }),
+        Tier__c: keeps(['Gold']),
+      }),
+    );
+
+    expect(row).toEqual({ Region__c: 'Europe', City__c: 'Paris' });
+    expect(changes).toEqual([
+      { field: 'Tier__c', reason: 'record-type', values: ['Tin'], recordType: 'Retail' },
+    ]);
+  });
+
   it('leaves a field written under a rename to the field map', () => {
     const row: Record<string, unknown> = { Status__c: 'Gone' };
 

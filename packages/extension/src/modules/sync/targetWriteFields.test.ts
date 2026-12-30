@@ -169,6 +169,15 @@ describe('the first value of a list the target requires', () => {
     expect(firstOf({ picklistValues: ['High', 'Low'] })).toEqual(new Map([['Kind__c', 'High']]));
   });
 
+  it('comes with the values in use of every restricted list the user may set, required or not', () => {
+    const listed = (field: Partial<typeof list>) =>
+      targetWriteFieldsOf({ name: 'Asset__c', fields: [{ ...list, ...field }] }).listedValues;
+
+    expect(listed({ nillable: true })).toEqual(new Map([['Kind__c', new Set(['Low', 'High'])]]));
+    expect(listed({ restrictedPicklist: false })).toBeUndefined();
+    expect(listed({ createable: false })).toBeUndefined();
+  });
+
   it.each([
     ['may stay empty', { nillable: true }],
     ['the target fills by default', { defaultedOnCreate: true }],

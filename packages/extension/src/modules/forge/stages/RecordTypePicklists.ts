@@ -25,6 +25,7 @@ import type {
   RecordTypePicklists,
 } from '../../../core/metadata/recordTypePicklists.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
+import { asListed } from '../../../core/common/listedSpelling.js';
 import type { RecordTypeMapping } from '../../sync/RecordTypeMapper.js';
 import type { ExecutionErrorSample, FieldInfo } from '../ForgeExecutor.js';
 
@@ -198,19 +199,45 @@ function byReason(
 }
 
 /**
+ * The values of a field as the first of `lists` that holds each spells it, one
+ * no list holds as it was read, and the row written so: a value the two orgs
+ * write in two cases is one the target has.
+ */
+function asSpelled(
+  row: Record<string, unknown>,
+  field: string,
+  read: readonly string[],
+  lists: readonly ReadonlySet<string>[],
+): readonly string[] {
+  const spelled = read.map((part) => {
+    for (const list of lists) {
+      const listed = asListed(part, list);
+      if (listed !== undefined) return listed;
+    }
+    return part;
+  });
+  if (spelled.every((part, i) => part === read[i])) return read;
+  const parts = [...new Set(spelled)];
+  row[field] = parts.join(';');
+  return parts;
+}
+
+/**
  * Check one field of a row against what its record type allows, and replace
- * or leave out what it does not.
+ * or leave out what it does not. A value the target lists in another case is
+ * written as it lists it.
  */
 function checkAgainstRecordType(
   row: Record<string, unknown>,
   field: string,
-  parts: readonly string[],
+  read: readonly string[],
   info: PicklistField,
   allowed: RecordTypePicklist,
   recordType: string,
   known: ReadonlySet<string> | undefined,
 ): PicklistChange[] {
   const kept = new Set(allowed.values);
+  const parts = asSpelled(row, field, read, [kept, ...(known ? [known] : [])]);
   let allows: ReadonlySet<string> = kept;
   let controllingField: string | undefined;
   // A controlling value the UI API names says which of the values it allows;
@@ -274,7 +301,9 @@ function checkAgainstRecordType(
  * does not say whether it is restricted. A picklist the target takes any
  * value of (`PicklistField.anyValue`) keeps the value read: checked against
  * the field's active values, a value the target would have taken was lost. A
- * multi-select value is checked one selection at a time.
+ * multi-select value is checked one selection at a time. A value the target
+ * lists in another case is none of these: it is written as listed, and no
+ * change is said.
  *
  * @param fieldValues - The active values of each picklist field in the target.
  * @param fields - The target's picklist fields.
@@ -310,9 +339,10 @@ export function checkRowPicklists(
       continue;
     }
     if (!known || info?.anyValue) continue;
-    const refused = parts.filter((part) => !known.has(part));
+    const spelled = asSpelled(row, field, parts, [known]);
+    const refused = spelled.filter((part) => !known.has(part));
     if (refused.length === 0) continue;
-    const rest = parts.filter((part) => known.has(part));
+    const rest = spelled.filter((part) => known.has(part));
     if (info?.multi && rest.length > 0) row[field] = rest.join(';');
     else delete row[field];
     changes.push({ field, reason: 'not-in-target', values: [...new Set(refused)] });

@@ -1,5 +1,6 @@
-/** What a default a load asks for is to hold, in the words of its refusal. */
+/** What a default a load asks for is to hold, in the words of its refusal, and what it writes of one. */
 
+import { asListed } from '../../core/common/listedSpelling.js';
 import type { MissingRequiredField } from './loadTypes.js';
 
 /** The most active values of a picklist a gap names. */
@@ -50,4 +51,17 @@ export function defaultValueWords(
     default:
       return 'a value';
   }
+}
+
+/**
+ * The default declared for a field, as the target's list spells it when it
+ * holds it in another case: any other as it is declared.
+ */
+export function defaultAsListed(
+  declared: unknown,
+  { activeValues }: Pick<MissingRequiredField, 'activeValues'>,
+): unknown {
+  return typeof declared === 'string' && activeValues
+    ? (asListed(declared, new Set(activeValues)) ?? declared)
+    : declared;
 }

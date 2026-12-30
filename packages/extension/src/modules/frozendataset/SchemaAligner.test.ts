@@ -311,6 +311,23 @@ describe('SchemaAligner — restricted picklists', () => {
       expect(several.adjustments.map((a) => a.rule.action)).toEqual(['clear', 'replace']);
     });
 
+    it('writes a value its list holds in another case as the list spells it, and lists none', async () => {
+      const twoValues = {
+        ...required,
+        picklistValues: [...(required.picklistValues ?? []), spare],
+      };
+      const result = await align({
+        records: [
+          { referenceId: 'Contact-000001', fields: { Status__c: 'dormant' } },
+          { referenceId: 'Contact-000002', fields: { Status__c: 'ACTIVE' } },
+        ],
+        describe: makeDescribe([twoValues]),
+      });
+
+      expect(written(result)).toEqual(['Dormant', 'Active']);
+      expect(result.adjustments).toEqual([]);
+    });
+
     describe('and that a record of the dataset leaves empty', () => {
       // The extraction empties a value its source no longer lists, on the
       // records that held it: one of them was refused, the others went in.
@@ -362,7 +379,7 @@ describe('SchemaAligner — restricted picklists', () => {
         const listed = await align({
           records: some,
           describe: makeDescribe([twoValues]),
-          defaultFor: () => 'Dormant',
+          defaultFor: () => 'DORMANT',
         });
         const free = await align({
           records: some,

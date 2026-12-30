@@ -347,6 +347,24 @@ describe('DataSync — the run a write is part of', () => {
       rows,
     });
 
+    it('sends a value the list holds in another case as the list spells it, once, and counts none', async () => {
+      const { sent, sync } = into(['Tier__c', REQUIRED]);
+
+      const result = await sync.sync(objectConfig(), [
+        { LastName: 'Roe', Tier__c: 'high', Kind__c: 'HIGH' },
+        { LastName: 'Poe', Kind__c: 'Low' },
+      ]);
+
+      expect(result).toMatchObject({ success: 2, failed: 0, errors: [] });
+      expect(result.writtenWithoutFields).toBeUndefined();
+      expect(sent).toEqual([
+        [
+          { LastName: 'Roe', Tier__c: 'High', Kind__c: 'High' },
+          { LastName: 'Poe', Kind__c: 'Low' },
+        ],
+      ]);
+    });
+
     it('writes the rows without them, though the target names one list of several at a time, and counts each field', async () => {
       const { sent, sync } = into(['Tier__c', 'Level__c', 'Rank__c']);
 

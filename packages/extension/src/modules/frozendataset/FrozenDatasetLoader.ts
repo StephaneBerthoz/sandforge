@@ -162,7 +162,7 @@ import { CLOCK_LEEWAY_MS, takenAlong } from '../forge/ForgeRunRemoval.js';
 import { SasPathGuard } from './SasPathGuard.js';
 import { assertLoadGuards, datasetRecordCount, LoadGuardError } from './LoadGuards.js';
 import { SchemaAligner } from './SchemaAligner.js';
-import { defaultValueWords } from './defaultValueWords.js';
+import { defaultAsListed, defaultValueWords } from './defaultValueWords.js';
 import { LockResentWrites } from './lockResentWrites.js';
 import {
   OPPORTUNITY_OBJECT,
@@ -5355,7 +5355,7 @@ export class FrozenDatasetLoader {
   ): void {
     const key = `${missing.objectApiName}.${missing.field}`;
     // Settled by planRequiredFields: a default is declared for every key here.
-    const value = this.config.requiredFieldDefaults?.[key];
+    const value = defaultAsListed(this.config.requiredFieldDefaults?.[key], missing);
     const perRecord = defaultPerRecord(value, missing.distinct);
     let affected = 0;
     for (const aligned of records) {

@@ -46,6 +46,7 @@ import {
   leftOutForAccountKind,
   type AccountKind,
 } from '../../core/common/platformRecords.js';
+import { asListed } from '../../core/common/listedSpelling.js';
 import { CURRENCY_FIELD } from '../../core/common/recordCurrencies.js';
 import { ENCRYPTED_FIELD_TYPE } from '../sync/encryptedFields.js';
 import { leftEmpty } from './keyedLookup.js';
@@ -129,6 +130,8 @@ function listedOf(fd: TargetFieldDescribe): string[] {
  */
 export class SchemaAligner {
   private readonly uiApiCache = new Map<string, string[] | null>();
+  /** The values of each picklist met, by its describe. */
+  private readonly values = new WeakMap<TargetFieldDescribe, ReadonlySet<string>>();
 
   constructor(private readonly orgAccess: Omit<TargetOrgAccess, 'count'>) {}
 
@@ -323,10 +326,13 @@ export class SchemaAligner {
     uiApiWarnings: string[],
   ): Promise<string> {
     const isMulti = fd.type === 'multipicklist';
-    const components = isMulti ? value.split(';') : [value];
-    const listed = listedOf(fd);
+    const listed = this.valuesOf(fd);
+    // A value the target lists in another case is one it takes: as its list spells it.
+    const components = (isMulti ? value.split(';') : [value]).map(
+      (each) => asListed(each, listed) ?? each,
+    );
 
-    const inactiveGlobal = components.filter((c) => !listed.includes(c));
+    const inactiveGlobal = components.filter((c) => !listed.has(c));
     // RecordType assignment gap — only visible through the UI API, only when the record carries a resolved RecordType.
     // A failed read is conservative: the value is kept, the warning listed.
     const uiValues =
@@ -335,7 +341,7 @@ export class SchemaAligner {
       inactiveGlobal.length > 0
         ? inactiveGlobal
         : components.filter((c) => uiValues !== null && !uiValues.includes(c));
-    if (rejected.length === 0) return value;
+    if (rejected.length === 0) return [...new Set(components)].join(';');
 
     const declared = input.ruleFor(input.objectApiName, fd.name);
     let rule = declared;
@@ -378,8 +384,15 @@ export class SchemaAligner {
     const listed = listedOf(fd);
     const ofItsType = await this.typeTakes(input, fd, record, uiApiWarnings);
     const taken = ofItsType ? listed.filter((each) => ofItsType.includes(each)) : listed;
-    const byDefault = taken.find((each) => each === declared);
+    const byDefault = typeof declared === 'string' ? asListed(declared, new Set(taken)) : undefined;
     return { value: byDefault ?? taken[0], declared: byDefault !== undefined };
+  }
+
+  /** The values a picklist takes, kept from one record to the next. */
+  private valuesOf(fd: TargetFieldDescribe): ReadonlySet<string> {
+    const values = this.values.get(fd) ?? new Set(listedOf(fd));
+    this.values.set(fd, values);
+    return values;
   }
 
   /** Whether an account of `kind` is held to a field: one of a person account's contact, a person's alone. */

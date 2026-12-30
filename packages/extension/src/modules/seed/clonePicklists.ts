@@ -242,15 +242,7 @@ function queriesOf(
       every.push(field.name);
       continue;
     }
-    // A query compares the values in any case, and the rule as they are
-    // written: one the two orgs write otherwise is left to the rule.
-    const otherwise = new Set(
-      (listOf(field) ?? []).flatMap((value) => (known.has(value) ? [] : [value.toLowerCase()])),
-    );
-    const list = [...known]
-      .filter((value) => !otherwise.has(value.toLowerCase()))
-      .map((value) => `'${sanitizeSoqlValue(value)}'`)
-      .join(', ');
+    const list = [...known].map((value) => `'${sanitizeSoqlValue(value)}'`).join(', ');
     if (fields.get(field.name)?.multi || list === '' || list.length > LISTED_PER_QUERY) {
       held.push(field.name);
       continue;

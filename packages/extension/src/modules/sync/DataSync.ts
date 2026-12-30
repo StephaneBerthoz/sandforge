@@ -73,6 +73,7 @@ import { callsAtPlaces } from './callPlaces.js';
 import type { LeavesToTarget } from './lateEdits.js';
 import type { LookupsNotHeld } from './lookupsNotHeld.js';
 import { createOnlyKeptOf, withCreateOnlyKept } from './createOnlyKept.js';
+import { spellAsListed } from '../../core/common/listedSpelling.js';
 import { withListPricesLeftOut } from '../../core/common/orderLineListPrices.js';
 import { uniqueRowLink, type RuledSyncRow } from './ruledRowLink.js';
 import { rowLinksOf } from './uniqueNumberLinks.js';
@@ -543,6 +544,11 @@ export class DataSync {
         prepared.payloads,
         matchedOn,
       );
+    }
+    // A value the target's list holds in another case goes as it spells it.
+    if (target?.listedValues) {
+      const matched = matchedOn === undefined ? [] : [matchedOn].flat();
+      spellAsListed(prepared.payloads, target.listedValues, matched);
     }
     const ownerLeftOut = leaveOutRefusedOwners(prepared.payloads, settled, run);
     /**

@@ -102,6 +102,12 @@ export interface TargetWriteFields {
    * goes in with when the list refuses its own. Absent when there is none.
    */
   firstOfRequiredList?: ReadonlyMap<string, string>;
+  /**
+   * Of each restricted picklist the target may be sent, the values its list
+   * takes: a value it holds in another case is sent as it spells it. Absent
+   * when there is none.
+   */
+  listedValues?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** One field of a describe, as jsforce returns it, reduced to what is read here. */
@@ -169,20 +175,27 @@ function fieldInfoOf(field: DescribedField): FieldInfo {
   };
 }
 
-/** See {@link TargetWriteFields.firstOfRequiredList}. */
-function firstOfRequiredListOf(
+/** See {@link TargetWriteFields.listedValues} and {@link TargetWriteFields.firstOfRequiredList}. */
+function restrictedListsOf(
   fields: readonly DescribedField[],
-): Pick<TargetWriteFields, 'firstOfRequiredList'> {
+): Pick<TargetWriteFields, 'firstOfRequiredList' | 'listedValues'> {
+  const lists = new Map<string, ReadonlySet<string>>();
   const first = new Map<string, string>();
   for (const field of fields) {
-    if (field.restrictedPicklist !== true || field.createable !== true) continue;
-    if (field.nillable !== false || field.defaultedOnCreate === true) continue;
+    if (field.restrictedPicklist !== true) continue;
+    if (field.createable !== true && field.updateable !== true) continue;
     const listed = (field.picklistValues ?? [])
       .filter((each) => typeof each === 'string' || each.active !== false)
       .map((each) => (typeof each === 'string' ? each : each.value));
-    if (listed.length > 0) first.set(field.name, listed[0]);
+    if (listed.length === 0) continue;
+    lists.set(field.name, new Set(listed));
+    if (field.createable !== true || field.nillable !== false) continue;
+    if (field.defaultedOnCreate !== true) first.set(field.name, listed[0]);
   }
-  return first.size > 0 ? { firstOfRequiredList: first } : {};
+  return {
+    ...(lists.size > 0 ? { listedValues: lists } : {}),
+    ...(first.size > 0 ? { firstOfRequiredList: first } : {}),
+  };
 }
 
 /**
@@ -251,7 +264,7 @@ export function targetWriteFieldsOf(described: {
       ? { deletedWith: lookupsThat('cascadeDelete'), heldBy: lookupsThat('restrictedDelete') }
       : {}),
     ...(described.undeletable === false ? { undeletable: false as const } : {}),
-    ...firstOfRequiredListOf(described.fields),
+    ...restrictedListsOf(described.fields),
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultValueWords } from './defaultValueWords.js';
+import { defaultAsListed, defaultValueWords } from './defaultValueWords.js';
 
 describe('defaultValueWords', () => {
   it.each([
@@ -25,5 +25,16 @@ describe('defaultValueWords', () => {
       'one of its active values (1, 2, 3, 4, 5, …)',
     );
     expect(picklist()).toBe('one of its values');
+  });
+});
+
+describe('defaultAsListed', () => {
+  it('writes a default the list of the field holds in another case as the list spells it', () => {
+    const activeValues = ['Prospecting', 'Closed Won'];
+
+    expect(defaultAsListed('closed won', { activeValues })).toBe('Closed Won');
+    expect(defaultAsListed('Of our own', { activeValues })).toBe('Of our own');
+    expect(defaultAsListed('2026-12-31', {})).toBe('2026-12-31');
+    expect(defaultAsListed(12, { activeValues })).toBe(12);
   });
 });
