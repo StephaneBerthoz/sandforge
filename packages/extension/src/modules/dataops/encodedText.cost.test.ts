@@ -100,6 +100,7 @@ describe('redactText, the forms a name is written in', () => {
       'quor-\n',
       '\u00ad',
       'q\u200b',
+      'M\u200bme Quorvath ',
       '<wbr>',
       '<b>q',
       '<b>zelmirande</b> ',

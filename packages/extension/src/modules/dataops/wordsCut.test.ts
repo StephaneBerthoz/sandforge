@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RunNames } from './runNames.js';
 import { redactShortText } from './shortTextRedaction.js';
 import { redactText, type KnownValue } from './textRedaction.js';
 import { isWithinAWord, joinedRead } from './wordsCut.js';
@@ -38,6 +39,22 @@ describe('a word a text cuts in two', () => {
 
   it('is what stands beside it too: a first name without its accents', () => {
     expect(redacted('vu zelmirande quor-\nvath hier')).toBe('vu Grace Ashfield hier');
+  });
+
+  it.each([
+    ['M\u200bme Lindqvist a rappelé', 'M\u200bme Keller a rappelé'],
+    ['Mme \u00adLindqvist a rappelé', 'Mme \u00adKeller a rappelé'],
+    ['Vu M.\u200b Lindqvist', 'Vu M.\u200b Keller'],
+    ['Vu M=\r\nme Lindqvist, astrid lind\u00adqvist', 'Vu M=\r\nme Keller, Nora Keller'],
+  ])('is the civility of someone else, whose name is whole: %j', (text, expected) => {
+    const names = new RunNames();
+    names.addPerson({ id: '003000000000001AAA', first: 'Astrid', last: 'Lindqvist' }, () => ({
+      first: 'Nora',
+      last: 'Keller',
+    }));
+    const options = { names: names.around({}), digest, machines: true };
+    expect(redactText(text, options)).toBe(expected);
+    expect(redactShortText(text, options)).toBe(expected);
   });
 
   it('is replaced alone: what stands around it keeps every byte, its own cuts among it', () => {

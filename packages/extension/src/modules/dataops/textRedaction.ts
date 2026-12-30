@@ -1980,10 +1980,14 @@ function changesInRich(
   let ahead = '';
   // A quote that opens before a tag, "'<b>Dr</b> Rand'", is told by the word in it.
   const upTo = (line: string): string => lineBefore(known.encoded ? asLookedUp(line) : line);
+  const before = (line: string, part: string): string =>
+    known.encoded && /['\u2019]$/.test(line) && /^\p{L}/u.test(part)
+      ? asLookedUp(line + part.charAt(0)).slice(0, -1)
+      : line;
   known.forms = forms;
   for (const [place, { index, found: tag }] of tags.entries()) {
     const part = text.slice(at, index);
-    known.ahead = ahead;
+    known.ahead = before(ahead, part);
     known.behind = behinds[place] ?? '';
     for (const change of shifted(changesInPlain(part, known, digest), at)) changes.push(change);
     const parted = known.encoded ? readsAs({ index, found: tag }, text, 0) : '';
@@ -1996,7 +2000,7 @@ function changesInRich(
     for (const change of shifted(changesInTag(tag, known, digest), index)) changes.push(change);
     at = index + tag.length;
   }
-  known.ahead = ahead;
+  known.ahead = before(ahead, text.slice(at, at + 2));
   for (const change of shifted(changesInPlain(text.slice(at), known, digest), at)) {
     changes.push(change);
   }

@@ -63,7 +63,8 @@ function coverAll(text: string, { start, end }: Change, changes: readonly Change
 
 /**
  * The changes of a text, with those only the words it cuts in two give, read
- * whole, and what stands beside one: "zelmirande Quor-" then "vath".
+ * whole, and what stands beside one: "zelmirande Quor-" then "vath", or a last
+ * name after the civility it cuts.
  *
  * @param changes - Those of the text as it is, in order.
  * @param read - What it reads without its cuts.
@@ -75,8 +76,16 @@ export function withWordsCut(
   read: PiecesRead,
   all: readonly Change[],
 ): readonly Change[] {
-  if (!all.some(({ start, end }) => read.runsOverACut(start, end))) return changes;
   const written = read.back(all);
+  let next = 0;
+  /** Whether one of what it reads stands where the text as it is has none, first to last: "M\u200bme Quorvath". */
+  const isFree = ({ start, end }: Change): boolean => {
+    while (next < changes.length && changes[next].end <= start) next++;
+    return next === changes.length || end <= changes[next].start;
+  };
+  const isOfItsOwn = ({ start, end }: Change, at: number): boolean =>
+    read.runsOverACut(start, end) || isFree(written[at]);
+  if (!all.some(isOfItsOwn)) return changes;
   const taken = new Set(
     written.filter(
       (change, at) =>
