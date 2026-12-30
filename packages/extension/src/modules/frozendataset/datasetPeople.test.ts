@@ -381,3 +381,237 @@ describe('DatasetNames', () => {
     );
   });
 });
+
+describe('the companies of a dataset', () => {
+  const ACCOUNT = idOf('001', 1);
+  const OTHER = idOf('001', 2);
+  const OPPORTUNITY = idOf('006', 1);
+  const LEAD = idOf('00Q', 1);
+  const NAME = 'Quorvath Reliures';
+  const made = String(pseudonymizer.pseudonymize('companyName', NAME));
+  const account = { Id: ACCOUNT, Name: NAME };
+  const COMPANIES = {
+    'Account.Name': { generator: 'companyName' },
+    'Lead.Company': { generator: 'companyName' },
+    'Case.SuppliedCompany': { generator: 'companyName' },
+  };
+  const redacted = (...fields: string[]) =>
+    parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: {
+        ...COMPANIES,
+        ...Object.fromEntries(fields.map((field) => [field, { generator: 'redact' }])),
+      },
+    });
+  const accountsNamed = (...rows: Row[]): PeopleOfADataset => ({
+    named: [{ objectApiName: 'Account', rows }],
+    notRead: [],
+  });
+
+  /** A field of the first record of an object, once frozen, and what the control finds. */
+  function frozenField(extracted: ExtractedDataset, of: string, rules = redacted(of)) {
+    const frozen = new FrozenDatasetAnonymizer().anonymize({
+      extracted,
+      rules,
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+    const [objectApiName, field] = of.split('.');
+    const held = frozen.objects.find((object) => object.objectApiName === objectApiName);
+    const violations = (dataset = frozen) =>
+      new NonReidentificationControl()
+        .run(extracted, dataset, rules, { pseudonymizer })
+        .checks.flatMap((check) => check.violations);
+    return { text: held?.records[0].fields[field], fields: held?.records[0].fields, violations };
+  }
+
+  const mail = (company: string): string =>
+    `<p>Regards,<br><b>${company}</b></p><a href="https://desk.example/?q=${company.replaceAll(' ', '%20')}">file</a>`;
+
+  it.each<[string, (company: string) => string, Row, Row]>([
+    ['Opportunity.Name', (it) => `${it} - presse 2027`, { AccountId: ACCOUNT }, {}],
+    ['Contact.Title', (it) => `Gérante de ${it}`, { AccountId: ACCOUNT }, {}],
+    ['Case.Subject', (it) => `Devis ${it}`, { AccountId: ACCOUNT }, {}],
+    ['Case.Description', (it) => `Seen with ${it}, twice.\n${it}`, { AccountId: ACCOUNT }, {}],
+    ['Contract.Name', (it) => `${it} 2027`, { AccountId: ACCOUNT }, {}],
+    ['Order.Name', (it) => `Order of ${it}`, { AccountId: ACCOUNT }, {}],
+    ['Quote.Name', (it) => `Quote for ${it}`, { OpportunityId: OPPORTUNITY }, {}],
+    ['Task.Subject', (it) => `Call ${it}`, { WhatId: OPPORTUNITY }, {}],
+    ['CaseComment.CommentBody', (it) => `${it} agrees`, { ParentId: CASE }, {}],
+    ['EmailMessage.TextBody', (it) => `Regards,\n${it}`, { ParentId: CASE }, {}],
+    ['EmailMessage.HtmlBody', mail, { ParentId: CASE }, {}],
+    ['Lead.Title', (it) => `Buyer at ${it}`, { Company: NAME }, { Id: LEAD }],
+    ['Case.Subject', (it) => `Site of ${it}`, { SuppliedCompany: NAME }, {}],
+    ['Task.Description', (it) => `Rang ${it}`, { WhoId: LEAD }, {}],
+  ])('%s is written the name the dataset gives that company', (of, said, lookups, more) => {
+    const [objectApiName, field] = of.split('.');
+    const beside: Record<string, Row[]> = {
+      Account: [account],
+      Opportunity: [{ Id: OPPORTUNITY, AccountId: ACCOUNT }],
+      Case: [{ Id: CASE, AccountId: ACCOUNT }],
+      Lead: [{ Id: LEAD, Company: NAME }],
+    };
+    const record = { Id: idOf('999', 1), ...lookups, ...more, [field]: said(NAME) };
+    const extracted = datasetOf({ ...beside, [objectApiName]: [record] });
+
+    const { text, violations } = frozenField(extracted, of);
+
+    expect(text).toBe(said(made));
+    expect(violations()).toEqual([]);
+  });
+
+  it('writes one name for the record of a company and for the texts about it, by its short name too', () => {
+    const extracted = datasetOf({
+      Account: [{ Id: ACCOUNT, Name: `${NAME} SARL`, Description: `${NAME} moved.` }],
+      Opportunity: [{ Id: OPPORTUNITY, AccountId: ACCOUNT, Name: `QUORVATH RELIURES SARL - 2027` }],
+    });
+    const rules = redacted('Opportunity.Name', 'Account.Description');
+
+    const { Name, Description } = frozenField(extracted, 'Account.Description', rules).fields ?? {};
+    const { text, violations } = frozenField(extracted, 'Opportunity.Name', rules);
+
+    expect(Name).toBe(pseudonymizer.pseudonymize('companyName', `${NAME} SARL`));
+    expect(text).toBe(`${String(Name)} - 2027`);
+    expect(Description).not.toMatch(/quorvath/i);
+    expect(violations()).toEqual([]);
+  });
+
+  it('makes one up for an account it does not hold, and takes a cleared one out', () => {
+    const opportunity = { Id: OPPORTUNITY, AccountId: ACCOUNT, Name: `${NAME} - presse` };
+    const apart = datasetOf({ Opportunity: [opportunity] }, accountsNamed(account));
+    expect(frozenField(apart, 'Opportunity.Name').text).toBe(`${made} - presse`);
+
+    const cleared = parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: { 'Opportunity.Name': { generator: 'redact' } },
+    });
+    const held = datasetOf({ Opportunity: [opportunity], Account: [account] });
+    const { text, violations } = frozenField(held, 'Opportunity.Name', cleared);
+    expect(text).toBe('[REDACTED] - presse');
+    expect(violations()).toEqual([]);
+  });
+
+  it('makes one up for a company whose field older rules read as a text', () => {
+    const rules = parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: { 'Lead.Company': { generator: 'redact' }, 'Lead.Title': { generator: 'redact' } },
+    });
+    const lead = { Id: LEAD, Company: NAME, Title: `Buyer at ${NAME}` };
+    const { fields, violations } = frozenField(datasetOf({ Lead: [lead] }), 'Lead.Title', rules);
+
+    expect(fields).toMatchObject({ Company: made, Title: `Buyer at ${made}` });
+    expect(violations()).toEqual([]);
+  });
+
+  it('keeps the name the rules keep, and passes the control with it', () => {
+    const rules = parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: {
+        'Account.Name': { generator: 'keep', approved: true },
+        'Opportunity.Name': { generator: 'redact' },
+      },
+    });
+    const opportunity = { Id: OPPORTUNITY, AccountId: ACCOUNT, Name: `${NAME} - presse` };
+    for (const extracted of [
+      datasetOf({ Opportunity: [opportunity], Account: [account] }),
+      datasetOf({ Opportunity: [opportunity] }, accountsNamed(account)),
+    ]) {
+      const { text, violations } = frozenField(extracted, 'Opportunity.Name', rules);
+      expect(text).toBe(opportunity.Name);
+      expect(violations()).toEqual([]);
+    }
+  });
+
+  it.each<[string, string, Row, Row]>([
+    ['a company of another record', `Same words as ${NAME}`, account, { AccountId: OTHER }],
+    ['no company at all', `Same words as ${NAME}`, account, {}],
+    ['a word of the sentence', 'An orange box', { Id: ACCOUNT, Name: 'Orange SA' }, {}],
+    ['part of a longer word', 'Quorvath Reliuresque', account, {}],
+    ['a person account, which is no company', NAME, { ...account, IsPersonAccount: true }, {}],
+    ['a link that says part of it', 'See https://www.quorvath.example/shop', account, {}],
+  ])('leaves the words of %s, and passes the control', (_, said, row, lookups) => {
+    const tied = row === account && !('AccountId' in lookups) && said.startsWith('Same');
+    const extracted = datasetOf(
+      {
+        Opportunity: [
+          { Id: OPPORTUNITY, ...(tied ? {} : { AccountId: ACCOUNT }), ...lookups, Name: said },
+        ],
+      },
+      accountsNamed(row),
+    );
+    const { text, violations } = frozenField(extracted, 'Opportunity.Name');
+
+    expect(text).toBe(said);
+    expect(violations()).toEqual([]);
+  });
+
+  it('asks for the accounts its records point at and it does not hold, one of a case for its comments', async () => {
+    const lookup = (name: string, ...referenceTo: string[]) => ({ name, referenceTo });
+    const described: Record<string, ReadonlyArray<{ name: string; referenceTo?: string[] }>> = {
+      Opportunity: [lookup('AccountId', 'Account'), { name: 'Name' }],
+      Case: [lookup('AccountId', 'Account')],
+      CaseComment: [lookup('ParentId', 'Case'), { name: 'CommentBody' }],
+      Account: [
+        { name: 'Name' },
+        { name: 'FirstName' },
+        { name: 'LastName' },
+        { name: 'IsPersonAccount' },
+      ],
+    };
+    const person = { Id: OTHER, Name: 'Astrid Lindqvist', LastName: 'Lindqvist' };
+    const rows: Row[] = [
+      { ...account, IsPersonAccount: false },
+      { ...person, FirstName: 'Astrid', IsPersonAccount: true },
+      { Id: idOf('001', 3), Name: 'Zelmira Papeterie', IsPersonAccount: false },
+    ];
+    const soqls: string[] = [];
+    const source: PeopleSource = {
+      describe: async (name) => described[name] ?? [],
+      query: async (soql) => {
+        soqls.push(soql);
+        return / FROM Account /.test(soql)
+          ? rows.filter(({ Id }) => soql.includes(String(Id)))
+          : [];
+      },
+      stopped: () => false,
+    };
+    const extracted = datasetOf({
+      Opportunity: [
+        { Id: OPPORTUNITY, AccountId: ACCOUNT, Name: `${NAME} - presse` },
+        { Id: idOf('006', 2), AccountId: OTHER, Name: 'Astrid Lindqvist, a reliure' },
+      ],
+      Case: [{ Id: CASE, AccountId: idOf('001', 3) }],
+      CaseComment: [{ Id: idOf('00a', 1), ParentId: CASE, CommentBody: 'Zelmira Papeterie rang' }],
+    });
+    const rules = redacted('Opportunity.Name', 'CaseComment.CommentBody');
+
+    const people = await peopleOfADataset(extracted, rules, source);
+
+    expect(people.notRead).toEqual([]);
+    expect(soqls.filter((soql) => / FROM Account /.test(soql))).toHaveLength(2);
+    const frozen = { ...extracted, people };
+    expect(frozenField(frozen, 'Opportunity.Name', rules).text).toBe(`${made} - presse`);
+    expect(frozenField(frozen, 'CaseComment.CommentBody', rules).text).toBe(
+      `${String(pseudonymizer.pseudonymize('companyName', 'Zelmira Papeterie'))} rang`,
+    );
+    expect(frozenField(frozen, 'Opportunity.Name', rules).violations()).toEqual([]);
+  });
+
+  it('counts the accounts the source does not give', async () => {
+    const lookup = { name: 'AccountId', referenceTo: ['Account'] };
+    const source: PeopleSource = {
+      describe: async (name) => (name === 'Opportunity' ? [lookup] : [{ name: 'Name' }]),
+      query: async () => [],
+      stopped: () => false,
+    };
+    const opportunity = { Id: OPPORTUNITY, AccountId: ACCOUNT, Name: `${NAME} - presse` };
+
+    const people = await peopleOfADataset(
+      datasetOf({ Opportunity: [opportunity] }),
+      redacted('Opportunity.Name'),
+      source,
+    );
+
+    expect(people).toEqual({ named: [], notRead: [{ object: 'Account', people: 1 }] });
+  });
+});

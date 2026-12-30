@@ -18,9 +18,10 @@ export function hiddenFromTheSourceLines(hidden: readonly string[] | undefined):
 }
 
 /**
- * Whom the records of a dataset point at and whose name the source did not
- * give an extraction, by object: said once, with whose access gives it; and
- * the objects whose people are more than an extraction reads.
+ * Whom the records of a dataset point at, people and companies, and whose name
+ * the source did not give an extraction, by object: said once, with whose
+ * access gives it; and the objects whose people are more than an extraction
+ * reads.
  */
 export function peopleNotReadByAnExtractionLines(
   people: readonly FrozenPeopleNotRead[] = [],
@@ -32,9 +33,9 @@ export function peopleNotReadByAnExtractionLines(
       each.people ? `${each.people} of ${each.object}` : each.object,
     );
     lines.push(
-      `people its records point at whose name the source did not give: ${of.join(', ')}: a text ` +
-        'of the dataset may still say them. Give the user the source is read as Read access to ' +
-        'them and extract again to have them looked for in the texts',
+      'people and companies its records point at whose name the source did not give: ' +
+        `${of.join(', ')}: a text of the dataset may still say them. Give the user the source ` +
+        'is read as Read access to them and extract again to have them looked for in the texts',
     );
   }
   const [met] = people.flatMap(({ past }) => (past === undefined ? [] : [past]));

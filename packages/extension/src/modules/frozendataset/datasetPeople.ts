@@ -1,7 +1,8 @@
 /**
- * The people the texts of a frozen dataset are read for: those whose records
- * it holds, and those its records point at and it does not hold — the contact
- * of a case extracted without the contacts, the user who handled it.
+ * The people and the companies the texts of a frozen dataset are read for:
+ * those whose records it holds, and those its records point at and it does not
+ * hold — the contact of a case extracted without the contacts, the user who
+ * handled it, the account of an opportunity.
  *
  * A text under `redact` was read for the values of its own record alone: a
  * case's description went into the dataset, which goes into a repository, with
@@ -12,15 +13,20 @@
  * have it: as the rules write it, made up for someone the dataset does not
  * hold. The links of the text are read for them too (`redactText`).
  *
+ * A company is looked for in the texts of the records tied to it alone, as
+ * every run looks for it: an opportunity named after its account went into the
+ * dataset with the account's real name beside the made-up one of its record.
+ *
  * The names stay with the raw extraction, in memory: none is written, logged
  * or told. Those the source did not give are counted, for the dataset to say,
  * and so is an object whose people are more than are kept
  * ({@link RUN_NAMES_MOST}): one account may have a million contacts.
  */
 
+import { everythingKindOf } from '../dataops/everyPersonalField.js';
 import { PEOPLE_OBJECTS, PeoplePointedAt, type PeopleRead } from '../dataops/peoplePointedAt.js';
 import { isOtherFirstNameField } from '../dataops/firstNameFields.js';
-import { RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
+import { idKey, mayBeAnId, RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
 import { isFullName } from '../dataops/namesInLinks.js';
 import { namesReadIn, type NamesAround } from '../dataops/textRedaction.js';
 import type { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
@@ -33,10 +39,13 @@ type Row = Readonly<Record<string, unknown>>;
 export type PeopleSource = Pick<PeopleRead, 'describe' | 'query' | 'stopped'>;
 
 /**
- * Read, in the source, the people the records of a dataset point at, where a
- * record holds a text the rules redact: nothing is asked otherwise.
+ * Read, in the source, the people and the companies the records of a dataset
+ * point at, where a record holds a text the rules redact: nothing is asked
+ * otherwise. The account of the case of a comment is asked for too, a text
+ * being read for the company of the record it is on. There are no more
+ * companies to read than lookups at one in the dataset, which it holds.
  *
- * @param most - The most of them it reads.
+ * @param most - The most people it reads.
  */
 export async function peopleOfADataset(
   { objects }: Pick<ExtractedDataset, 'objects'>,
@@ -56,6 +65,9 @@ export async function peopleOfADataset(
         room -= rows.length;
         named.push({ objectApiName, rows });
       },
+      companies: (rows) => {
+        if (rows.length > 0) named.push({ objectApiName: 'Account', rows });
+      },
       room: () => room,
       leftOut: (objectApiName) => past.add(objectApiName),
       refused: (objectApiName, _err, count) =>
@@ -69,12 +81,25 @@ export async function peopleOfADataset(
       records.map(({ fields }) => fields),
     );
   }
+  /** The records a text's record points at. */
+  const pointedAt = new Set<string>();
   for (const { objectApiName, records } of objects) {
     const rows = records.flatMap(({ fields }) =>
       holdsARedactedText(objectApiName, fields, rules) ? [fields] : [],
     );
+    for (const row of rows) {
+      for (const value of Object.values(row)) if (mayBeAnId(value)) pointedAt.add(idKey(value));
+    }
     if (rows.length > 0) {
       await people.readFor(objectApiName, await source.describe(objectApiName), rows);
+    }
+  }
+  for (const { objectApiName, records } of objects) {
+    const rows = records.flatMap(({ sourceId, fields }) =>
+      pointedAt.has(idKey(sourceId)) ? [fields] : [],
+    );
+    if (rows.length > 0) {
+      await people.readCompaniesFor(await source.describe(objectApiName), rows);
     }
   }
   return {
@@ -115,7 +140,24 @@ const asOneName = (name: string): string =>
     .sort()
     .join(' ');
 
-/** The names of the people of a dataset, as its texts are read for them. */
+/** The field of a record that holds the name of a company, an account's own before the others; undefined for none. */
+function companyFieldOf(
+  objectApiName: string,
+  row: Row,
+  rules: PseudonymRulesFile,
+): string | undefined {
+  // A person account's `Name` is the person's, which the org composes.
+  const isSomeone = row['IsPersonAccount'] === true || Boolean(row['LastName']);
+  if (objectApiName === 'Account') return isSomeone ? undefined : 'Name';
+  const fields = Object.keys(row);
+  return (
+    fields.find(
+      (name) => everythingKindOf(objectApiName, { name, type: 'string' }) === 'company_name',
+    ) ?? fields.find((name) => resolveGenerator(rules, objectApiName, name) === 'companyName')
+  );
+}
+
+/** The names of the people and of the companies of a dataset, as its texts are read for them. */
 export class DatasetNames {
   /** Everyone read: how many is bounded as they are ({@link peopleOfADataset}). */
   private readonly names = new RunNames(Infinity);
@@ -129,12 +171,33 @@ export class DatasetNames {
     private readonly pseudonymizer: DeterministicPseudonymizer,
   ) {
     for (const { objectApiName, records } of objects) {
-      if (!PEOPLE_OBJECTS.includes(objectApiName)) continue;
-      for (const { fields } of records) this.take(objectApiName, fields, true);
+      for (const { fields } of records) {
+        if (PEOPLE_OBJECTS.includes(objectApiName)) this.take(objectApiName, fields, true);
+        this.takeCompany(objectApiName, fields, true);
+      }
     }
     for (const { objectApiName, rows } of people?.named ?? []) {
-      for (const row of rows) this.take(objectApiName, row, false);
+      for (const row of rows) {
+        this.take(objectApiName, row, false);
+        this.takeCompany(objectApiName, row, false);
+      }
     }
+    // The account of a case, for the texts of its comments.
+    for (const { records } of objects) for (const { fields } of records) this.names.tie(fields);
+  }
+
+  /** @param held - Whether the dataset holds the record that names it. */
+  private takeCompany(objectApiName: string, row: Row, held: boolean): void {
+    const { Id: id } = row;
+    const field = companyFieldOf(objectApiName, row, this.rules);
+    if (typeof id !== 'string' || field === undefined) return;
+    this.names.addCompany(id, row[field], () => {
+      const generator = resolveGenerator(this.rules, objectApiName, field);
+      // The name of a company is no text of its own: one under `redact` is what redact replaces.
+      const made = held ? generator !== 'redact' : generator === 'keep';
+      const written = this.pseudonymizer.pseudonymize(made ? generator : 'companyName', row[field]);
+      return typeof written === 'string' && written !== '' ? written : null;
+    });
   }
 
   /** @param held - Whether the dataset holds their record. */

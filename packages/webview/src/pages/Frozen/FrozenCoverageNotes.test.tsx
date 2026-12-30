@@ -17,7 +17,7 @@ describe('FrozenCoverageNotes', () => {
     );
   });
 
-  it('counts the people its records point at whose name the source did not give', () => {
+  it('counts the people and the companies its records point at whose name the source did not give', () => {
     render(
       <FrozenCoverageNotes
         peopleNotRead={[{ object: 'Contact', people: 1200 }, { object: 'CaseContactRole' }]}

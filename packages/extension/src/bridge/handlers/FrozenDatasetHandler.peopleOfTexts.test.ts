@@ -21,22 +21,26 @@ type Row = Record<string, unknown>;
 const CASE = '500000000000001AAA';
 const ASTRID = '003000000000001AAA';
 const GRACE = '005000000000001AAA';
+const COMPANY = '001000000000001AAA';
 const DESCRIPTION =
   'Parcel of Astrid Lindqvist, taken by Grace Okafor. Astrid calls back; the road to Lindqvist Bay is closed.';
 
-/** A case about a contact, handled by a user, whose text says both their names. */
+/** A case about a contact of a company, handled by a user, whose texts say their names. */
 function org(refuses: readonly string[] = []) {
   const rows: Record<string, Row[]> = {
     Case: [
       {
         Id: CASE,
         Origin: 'Phone',
+        Subject: 'Devis Quorvath Reliures - presse',
         Description: DESCRIPTION,
         ContactId: ASTRID,
+        AccountId: COMPANY,
         OwnerId: GRACE,
       },
     ],
     Contact: [{ Id: ASTRID, FirstName: 'Astrid', LastName: 'Lindqvist' }],
+    Account: [{ Id: COMPANY, Name: 'Quorvath Reliures' }],
     User: [{ Id: GRACE, FirstName: 'Grace', LastName: 'Okafor', UserType: 'Standard' }],
   };
   const named = (name: string, ...more: Row[]) => ({
@@ -55,7 +59,15 @@ function org(refuses: readonly string[] = []) {
       fields: [
         { name: 'Id', type: 'id' },
         { name: 'Origin', type: 'picklist', nillable: true },
+        { name: 'Subject', type: 'string', nillable: true, length: 255 },
         { name: 'Description', type: 'textarea', nillable: true, length: 32_000 },
+        {
+          name: 'AccountId',
+          type: 'reference',
+          referenceTo: ['Account'],
+          relationshipName: 'Account',
+          nillable: true,
+        },
         {
           name: 'ContactId',
           type: 'reference',
@@ -73,6 +85,14 @@ function org(refuses: readonly string[] = []) {
       ],
       childRelationships: [],
     },
+    Account: {
+      name: 'Account',
+      fields: [
+        { name: 'Id', type: 'id' },
+        { name: 'Name', type: 'string', nillable: false, length: 255 },
+      ],
+      childRelationships: [],
+    },
     Contact: named('Contact'),
     User: named('User', { name: 'UserType', type: 'picklist', nillable: true }),
   };
@@ -86,6 +106,7 @@ function org(refuses: readonly string[] = []) {
     describeGlobal: async () => ({
       sobjects: [
         { name: 'Case', keyPrefix: '500' },
+        { name: 'Account', keyPrefix: '001' },
         { name: 'Contact', keyPrefix: '003' },
         { name: 'User', keyPrefix: '005' },
       ],
@@ -126,7 +147,13 @@ afterEach(() => {
 async function frozenFrom(
   { conn, soqls }: ReturnType<typeof org>,
   rules: Record<string, unknown> = { 'Case.Description': { generator: 'redact' } },
-): Promise<{ description: string; files: string; coverage: Row; askedAtSelection: string[] }> {
+): Promise<{
+  subject: string;
+  description: string;
+  files: string;
+  coverage: Row;
+  askedAtSelection: string[];
+}> {
   vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
   vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
   const sasDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-frozen-people-'));
@@ -146,7 +173,7 @@ async function frozenFrom(
       },
     ],
     edgeCases: [],
-    excludedObjects: ['Contact'],
+    excludedObjects: ['Contact', 'Account'],
     sasDir,
   };
   const store = new Map<string, unknown>([['frozen:config', config]]);
@@ -196,6 +223,7 @@ async function frozenFrom(
     records: Array<{ fields: Row }>;
   };
   return {
+    subject: String(records[0].fields.Subject),
     description: String(records[0].fields.Description),
     files: written.map((name) => fs.readFileSync(name, 'utf8')).join('\n'),
     coverage,
@@ -227,11 +255,25 @@ describe('FrozenDatasetHandler — the people a text names, whom the dataset doe
     expect(coverage).toMatchObject({ peopleNotRead: [{ object: 'Contact', people: 1 }] });
   });
 
+  it('writes a made-up name for the company left out its record points at', async () => {
+    const redacted = { 'Case.Subject': { generator: 'redact' } };
+    const { subject, files, coverage } = await frozenFrom(org(), redacted);
+
+    expect(subject).toMatch(/^Devis .+ - presse$/);
+    expect(files).not.toMatch(/Quorvath|Reliures/i);
+    expect(coverage).not.toHaveProperty('peopleNotRead');
+
+    // An org that does not give it: the dataset says so.
+    const refused = await frozenFrom(org(['Account']), redacted);
+    expect(refused.subject).toBe('Devis Quorvath Reliures - presse');
+    expect(refused.coverage).toMatchObject({ peopleNotRead: [{ object: 'Account', people: 1 }] });
+  });
+
   it('reads nobody for a dataset that keeps no text', async () => {
     const source = org();
     const { description } = await frozenFrom(source, {});
 
     expect(description).toBe('');
-    expect(source.soqls.join('\n')).not.toMatch(/FirstName/);
+    expect(source.soqls.join('\n')).not.toMatch(/FirstName|Name FROM Account/);
   });
 });

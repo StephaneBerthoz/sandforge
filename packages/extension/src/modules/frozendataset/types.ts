@@ -66,8 +66,9 @@ export interface RecordTypeMapEntry {
 }
 
 /**
- * The people the records of a dataset point at and it does not hold, as the
- * source names them (`peopleOfADataset`): working data, in memory alone.
+ * The people and the companies the records of a dataset point at and it does
+ * not hold, as the source names them (`peopleOfADataset`): working data, in
+ * memory alone.
  */
 export interface PeopleOfADataset {
   /** Their names, by the object they are records of. */
@@ -134,7 +135,7 @@ export interface ExtractedDataset {
    * none is.
    */
   hiddenNames?: string[];
-  /** Whom its texts are read for besides the people it holds. Absent, no one. */
+  /** Whom its texts are read for besides the people and the companies it holds. Absent, no one. */
   people?: PeopleOfADataset;
   /**
    * The tasks and events the source archived, per object the extraction read:

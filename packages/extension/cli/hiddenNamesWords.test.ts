@@ -26,7 +26,7 @@ describe('the names of people hidden from a run', () => {
         { object: 'CaseContactRole' },
       ]),
     ).toEqual([
-      'people its records point at whose name the source did not give: 3 of Contact, ' +
+      'people and companies its records point at whose name the source did not give: 3 of Contact, ' +
         'CaseContactRole: a text of the dataset may still say them. Give the user the source is ' +
         'read as Read access to them and extract again to have them looked for in the texts',
     ]);

@@ -170,6 +170,103 @@ describe('whom the lookups of records point at', () => {
   });
 });
 
+describe('the companies the lookups of records name', () => {
+  const OPPORTUNITY = [field('Id'), field('AccountId', 'Account')];
+  const opportunity = (n: number, account = n): Row => ({
+    Id: id('006', n),
+    AccountId: id('001', account),
+  });
+  const business = (n: number): Row => ({ Id: id('001', n), Name: `Quorvath ${n}` });
+  const reading = (
+    rows: Record<string, Row[]>,
+    more: Partial<PeopleRead> & { fields?: typeof FIELDS; most?: number } = {},
+  ) => {
+    const companies: string[] = [];
+    const read = org(
+      { OpportunityContactRole: [], ...rows },
+      { ...more, companies: (found) => companies.push(...found.map((row) => String(row['Name']))) },
+    );
+    return { ...read, companies };
+  };
+  const ofAccounts = (asked: readonly string[]): string[] =>
+    asked.filter((soql) => soql.includes('FROM Account '));
+
+  it('reads each once, two hundred by request, those the run holds aside', async () => {
+    const rows = Array.from({ length: 450 }, (_, n) => opportunity(n + 1));
+    const { people, asked, companies, told, taken } = reading({
+      Account: rows.map((_, n) => business(n + 1)),
+    });
+    people.hold('Account', [business(450)]);
+    await people.readFor('Opportunity', OPPORTUNITY, rows);
+    await people.readFor('Opportunity', OPPORTUNITY, rows);
+    await people.readCompaniesFor(OPPORTUNITY, rows);
+
+    expect(companies).toHaveLength(449);
+    expect(companies).not.toContain('Quorvath 450');
+    expect(ofAccounts(asked)).toHaveLength(3);
+    expect(taken).toEqual([]);
+    expect(told).toEqual([]);
+  });
+
+  it('asks for a person and a company in one request, and takes neither for the other', async () => {
+    const { people, asked, companies, taken } = reading(
+      {
+        Account: [
+          { ...business(1), IsPersonAccount: false, FirstName: null, LastName: null },
+          {
+            Id: id('001', 2),
+            Name: 'Astrid Lindqvist',
+            FirstName: 'Astrid',
+            LastName: 'Lindqvist',
+            IsPersonAccount: true,
+          },
+        ],
+      },
+      { fields: WITH_PERSONS },
+    );
+    await people.readFor('Opportunity', OPPORTUNITY, [opportunity(1), opportunity(2)]);
+
+    expect(companies).toEqual(['Quorvath 1']);
+    expect(taken).toEqual([['Account', `${id('001', 2)}: Lindqvist`]]);
+    expect(ofAccounts(asked)).toHaveLength(1);
+  });
+
+  it('tells how many the org did not give, and a refusal once', async () => {
+    const some = reading({ Account: [business(1)] });
+    await some.people.readFor('Opportunity', OPPORTUNITY, [opportunity(1), opportunity(2)]);
+    expect(some.companies).toEqual(['Quorvath 1']);
+    expect(some.told).toEqual([['Account', 'RECORD_NOT_VISIBLE', 1]]);
+
+    const none = reading({});
+    await none.people.readFor('Opportunity', OPPORTUNITY, [opportunity(1), opportunity(2)]);
+    await none.people.readFor('Opportunity', OPPORTUNITY, [opportunity(1), opportunity(3)]);
+    expect(none.told).toEqual([
+      ['Account', 'INVALID_TYPE', 2],
+      ['Account', 'INVALID_TYPE', 1],
+    ]);
+    expect(ofAccounts(none.asked)).toHaveLength(1);
+  });
+
+  it('stops at its bound, and says so', async () => {
+    const rows = Array.from({ length: 450 }, (_, n) => opportunity(n + 1));
+    const { people, companies, left } = reading(
+      { Account: rows.map((_, n) => business(n + 1)) },
+      { most: 200 },
+    );
+    await people.readFor('Opportunity', OPPORTUNITY, rows);
+
+    expect(companies).toHaveLength(200);
+    expect(left).toHaveBeenCalledWith('Account');
+  });
+
+  it('asks for none a run does not look for', async () => {
+    const { people, asked } = org({ OpportunityContactRole: [], Account: [business(1)] });
+    await people.readFor('Opportunity', OPPORTUNITY, [opportunity(1)]);
+
+    expect(ofAccounts(asked)).toEqual([]);
+  });
+});
+
 describe('whom relations tie to records', () => {
   const astrid = { Contact: [contact(1), contact(2, { AccountId: id('001', 1) })] };
   it.each([
