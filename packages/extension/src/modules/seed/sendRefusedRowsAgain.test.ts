@@ -3,6 +3,7 @@ import { sendRefusedRowsAgain } from './sendRefusedRowsAgain';
 import type { InsertResult, InsertedRow } from './SeedOrchestrator';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
 import { REFUSALS, REFUSED_VALUES, answersInTurn, ordersOf } from '../../test/refusesInTurn.js';
+import { RequiredLists } from '../forge/stages/requiredLists.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 
 const PHONE_RULE = {
@@ -119,6 +120,92 @@ describe('sendRefusedRowsAgain', () => {
         rows: 1,
       },
     ]);
+  });
+
+  describe('on a value a list refuses in a field the target requires', () => {
+    /** A target whose record type takes `takes` alone there, which its refusal tells. */
+    const listing = (takes: readonly string[]) => {
+      const send = vi.fn(async (rows: Record<string, unknown>[]) =>
+        answer(
+          rows.map(({ Level__c: level }): InsertedRow => {
+            if (level === undefined) {
+              return refused({
+                statusCode: 'REQUIRED_FIELD_MISSING',
+                message: 'Required fields are missing: [Level__c]',
+                fields: ['Level__c'],
+              });
+            }
+            return takes.includes(String(level))
+              ? { id: '003000000000000001' }
+              : refused({
+                  statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+                  message: `bad value for restricted picklist field: ${String(level)}`,
+                  fields: ['Level__c'],
+                });
+          }),
+        ),
+      );
+      const recordTypePicklists = vi.fn(
+        async () => new Map([['Level__c', { values: ['High', 'Top'], defaultValue: null }]]),
+      );
+      const refusals = {
+        objectApiName: 'Order__c',
+        rules: new RefusingRules(),
+        lists: new RequiredLists({ recordTypePicklists }),
+      };
+      const again = async (records: Record<string, unknown>[]) =>
+        sendRefusedRowsAgain(send, records, await send(records), new Set(), () => false, refusals);
+      return { send, again, recordTypePicklists };
+    };
+
+    it('writes the rows with the first value their record type takes, and says which', async () => {
+      const { send, again, recordTypePicklists } = listing(['High', 'Top']);
+
+      const { result, written, unsent } = await again([
+        { Name: 'A', Level__c: 'Low' },
+        { Name: 'B', Level__c: 'Top' },
+        { Name: 'C', Level__c: 'Low' },
+      ]);
+
+      expect(send.mock.calls.slice(1)).toEqual([
+        [[{ Name: 'A' }, { Name: 'C' }]],
+        [
+          [
+            { Name: 'A', Level__c: 'High' },
+            { Name: 'C', Level__c: 'High' },
+          ],
+        ],
+      ]);
+      expect(result).toMatchObject({ errors: [] });
+      expect(result.successIds).toHaveLength(3);
+      expect(written).toEqual({
+        rows: 2,
+        fields: [
+          {
+            field: 'Level__c',
+            refusedBy: 'restricted-picklist',
+            reason:
+              'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Low',
+            replacedWith: 'High',
+            rows: 2,
+          },
+        ],
+      });
+      expect(unsent).toEqual([]);
+      expect(recordTypePicklists.mock.calls).toEqual([['Order__c', undefined]]);
+    });
+
+    it('leaves a row refused when that value is refused too, tried once', async () => {
+      const { send, again } = listing([]);
+
+      const { result, written } = await again([{ Name: 'A', Level__c: 'Low' }]);
+
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(result.errors).toEqual([
+        'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: High',
+      ]);
+      expect(written).toBeUndefined();
+    });
   });
 
   it('goes again a second time for the next field the target names, then no more', async () => {

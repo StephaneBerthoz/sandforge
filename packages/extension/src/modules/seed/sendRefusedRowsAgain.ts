@@ -18,6 +18,9 @@
  * refusal at a time, so a row goes again for each in turn, each time without
  * the fields its last refusal named, each kind of refusal counted apart
  * (`valuesInTurn.ts`); a row refused again keeps the target's last word on it.
+ * One then refused for want of a picklist it went without, which the target
+ * requires, goes once more with the first value its record type takes there
+ * (`requiredLists.ts`), and the result names it.
  *
  * Before an address or a number the seed drew goes, a validation rule
  * refusing it has the row sent again with its next form, as unreachable
@@ -53,6 +56,7 @@ import {
   saidAfter,
   type RefusedRow,
 } from '../forge/stages/refusingRules.js';
+import { asLastLeft, givenIn, isGiven, type RequiredLists } from '../forge/stages/requiredLists.js';
 import type { InsertResult, InsertedRow } from './SeedOrchestrator.js';
 
 /** Of one field, the rows written under another form of what the seed drew, and without it. */
@@ -107,6 +111,8 @@ export interface SeedRefusals {
   readonly rules: RefusingRules;
   /** The fields the org requires of a record, in lower case, read for such a refusal alone. */
   readonly required?: () => Promise<ReadonlySet<string>>;
+  /** What the record types of the target take of its required lists, asked for a refusal alone. */
+  readonly lists?: RequiredLists;
 }
 
 /**
@@ -171,13 +177,37 @@ export async function sendRefusedRowsAgain(
     if ((await refusals.rules.load(refused)) && !required) {
       required = (await refusals.required?.()) ?? new Set();
     }
+    /** What a row goes again with, refused for want of a value a list refused. */
+    const wanted = (row: InsertedRow, index: number) => ({
+      details: row.errorDetails,
+      payload: current[index],
+      left: leftOut[index].flat(),
+    });
+    await refusals.lists?.load(
+      refusals.objectApiName,
+      rows.flatMap((row, index) => (row.id ? [] : [wanted(row, index)])),
+    );
     rows.forEach((row, index) => {
       if (row.id) return;
+      const given = refusals.lists?.inTheirPlace(
+        refusals.objectApiName,
+        wanted(row, index),
+        (field) => records[index][field],
+      );
+      if (given) {
+        at.push(index);
+        again.push({ ...current[index], ...givenIn(given) });
+        named.push(given);
+        formed.push(given.map(({ field }) => field));
+        return;
+      }
       const tries = { tried: formsTried[index], rules: refusals.rules };
       const step = goesAgainWith(asRefused(row, index), {
         named: (details) => {
           const fields = refusedFields(details, current[index], undefined);
-          return fields?.some(({ field }) => keep.has(field)) ? undefined : fields;
+          const stays = (field: string): boolean =>
+            keep.has(field) || isGiven(leftOut[index].flat(), field);
+          return fields?.some(({ field }) => stays(field)) ? undefined : fields;
         },
         ...tries,
       });
@@ -247,7 +277,7 @@ export async function sendRefusedRowsAgain(
     if (left.length === 0) return;
     written = addWrittenWithoutFields(written, {
       rows: 1,
-      fields: left.map((field) => ({ ...field, rows: 1 })),
+      fields: asLastLeft(left).map((field) => ({ ...field, rows: 1 })),
     });
   });
   return {

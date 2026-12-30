@@ -49,6 +49,7 @@ import {
 } from './sendRefusedRowsAgain.js';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
 import type { RefusalReads } from '../forge/stages/refusalReads.js';
+import { RequiredLists } from '../forge/stages/requiredLists.js';
 import {
   pricesWritten,
   seedPricesNotes,
@@ -374,7 +375,9 @@ export interface SeedOrchestratorDependencies {
    * validation rule that did, whose formula says which of the addresses and
    * numbers the seed drew to try in another form, and whether it holds a
    * record with one of them. Without it a row refused at the top of the page
-   * is not sent again for them.
+   * is not sent again for them. And what the row's record type takes of a
+   * picklist it requires, whose list refused the value drawn (`requiredLists.ts`):
+   * without it, the row goes with the first value the object's describe lists.
    */
   refusalReads?: RefusalReads;
   /**
@@ -436,10 +439,13 @@ export class SeedOrchestrator {
 
   /** The validation rules of the target that refused a row without naming a field. */
   private readonly refusingRules: RefusingRules;
+  /** What its record types take of a picklist it requires, of a row a list of it refused. */
+  private readonly requiredLists: RequiredLists;
 
   constructor(deps: SeedOrchestratorDependencies) {
     this.deps = deps;
     this.refusingRules = new RefusingRules(deps.refusalReads);
+    this.requiredLists = new RequiredLists(deps.refusalReads);
   }
 
   /**
@@ -957,6 +963,7 @@ export class SeedOrchestrator {
         objectApiName: obj.objectApiName,
         rules: this.refusingRules,
         required: () => this.requiredOf(obj),
+        lists: this.requiredLists,
       },
     );
     if (priced) ready.prices = pricesWritten(ready.prices, priced, toSend, sent.result);
