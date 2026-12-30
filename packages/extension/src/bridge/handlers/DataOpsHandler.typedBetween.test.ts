@@ -352,6 +352,59 @@ describe('DataOpsHandler — what someone types between the stop of a masking an
       expect(org.row(idOf(2))).toMatchObject({ ...TYPED, FirstName: 'First2' });
     });
 
+    /** What a trigger can write of a masked record on another: a value that shows it was masked, or one like any other. */
+    const COPIED: ReadonlyArray<[string, (org: SlicedOrg) => Record<string, unknown>]> = [
+      ['a phone under its stars', () => ({ Phone: '**********0 01' })],
+      [
+        'a city the run had sent, put in capitals',
+        (org) => ({ MailingCity: String(org.row(idOf(1))?.MailingCity).toUpperCase() }),
+      ],
+    ];
+    it.each(
+      COPIED.flatMap(([what, copy]) => [
+        { what, copy, theirs: 'a field the run does not mask', typed: {} },
+        { what, copy, theirs: 'a last name', typed: { LastName: 'Typed' } },
+      ]),
+    )(
+      'gives the first value back of $what, once a colleague changed $theirs on the record',
+      async ({ copy, typed }) => {
+        const { org, masked } = await takenUpAfter((held) => {
+          types(held, 2, copy(held));
+          types(held, 2, typed, COLLEAGUE);
+        });
+        const [said] = masked.objects as object[];
+        expect(said).toMatchObject({ changedUnsure: 1 });
+        const theirs = Object.keys(typed).length > 0;
+        if (theirs) expect(said).toMatchObject({ changedSince: 1 });
+        else expect(said).not.toHaveProperty('changedSince');
+
+        const back = await restored();
+        expect(back).toMatchObject({ changedSince: { latest: theirs ? 1 : 0, unsure: 1 } });
+        expect(org.row(idOf(2))).toMatchObject({
+          ...{ Phone: '+33 1 00 00 02', MailingCity: 'Example City', FirstName: 'First2' },
+          ...{ LastName: 'Last2', ...typed },
+        });
+      },
+    );
+
+    it('gives the first value back of what the trigger wrote before the page was read, in one run', async () => {
+      let reads = 0;
+      const org: SlicedOrg = orgOf(3, {
+        beforeQuery: (soql) => {
+          if (!/^SELECT Id, .* FROM Contact\b/.test(soql)) return;
+          reads += 1;
+          if (reads !== 2) return;
+          types(org, 2, { Phone: '***********99' });
+          types(org, 2, {}, COLLEAGUE);
+        },
+      });
+      const masked = await processOver().send('dataops:anonymize', MASK, 'run-1');
+      expect(masked).toMatchObject({ status: 'success', objects: [{ changedUnsure: 1 }] });
+      expect((masked.objects as object[])[0]).not.toHaveProperty('changedSince');
+      await restored();
+      expect(org.row(idOf(2))).toMatchObject({ Phone: '+33 1 00 00 02', FirstName: 'First2' });
+    });
+
     it('gives the first value back, and says the other is kept, when the trigger may have written it', async () => {
       const { org, masked } = await takenUpAfter((held) => types(held, 2, TYPED), minutes(0));
       expect(masked).toMatchObject({ objects: [{ changedUnsure: 1 }] });

@@ -15,6 +15,7 @@ import type { SinceLine } from './keptSince.js';
 import type { MaskingCheckpoint } from './MaskingCheckpointStore.js';
 import type { MaskingTally } from './maskingTally.js';
 import type { BackupSlice } from './slices/backupSet.js';
+import { ValuesSent } from './valuesSent.js';
 
 const RUN_USER = '005000000000001AAA';
 const idOf = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
@@ -48,19 +49,32 @@ const TRIGGER: ForgeTargetAutomation = {
 /** A resume over a snapshot of one contact, whose phone someone changed at `at`. */
 async function resumedOver(
   others: Record<string, unknown> = {},
-  options: { automation?: ForgeTargetAutomation; may?: boolean; at?: string } = {},
+  options: {
+    automation?: ForgeTargetAutomation;
+    may?: boolean;
+    at?: string;
+    noted?: boolean;
+  } = {},
 ) {
-  const { at = '2026-12-01T10:00:00.000+0000', may = true } = options;
+  const { at = '2026-12-01T10:00:00.000+0000', may = true, noted = true } = options;
   const last = { Id: idOf(1), LastModifiedById: RUN_USER, LastModifiedDate: at };
   const { conn, asked } = orgOf([{ ...last, LastModifiedBy: { UserType: 'Standard' } }]);
   const kept: SinceLine[] = [];
   const store = new Map<string, unknown>(Object.entries(others));
-  const resumed = { id: 'run-1', savedAt: '2026-12-01T09:05:00.000Z' };
+  const resumed = {
+    ...{ id: 'run-1', savedAt: '2026-12-01T09:05:00.000Z' },
+    objects: [{ objectApiName: 'Account' }, { objectApiName: 'Contact' }],
+  };
+  /** What the run it carries on noted as it wrote its first object. */
+  const line = new ValuesSent({ copied: true }).noting([{ Id: '', Phone: '3' }]);
   const changes = changesOfAMasking({
-    ...{ orgId: 'org-1', conn, resumed: resumed as MaskingCheckpoint },
+    ...{ orgId: 'org-1', conn, resumed: resumed as unknown as MaskingCheckpoint },
     ...{ copies: { snapshotId: 'run-1-snapshot', takenAt: TAKEN }, ...ALONE },
     kept: {
-      since: async () => (async function* () {})(),
+      since: async (_id, name) =>
+        (async function* () {
+          if (noted && name === 'Account') yield [line as unknown as Record<string, unknown>];
+        })(),
       keepSince: async (_id, _object, lines) => void kept.push(...lines),
     },
     config: {
@@ -98,6 +112,12 @@ describe('what a masking knows of who changed its records', () => {
     }
   });
 
+  it('holds them in doubt when the run it carries on noted nothing of what it sent, and asks nothing', async () => {
+    const { kept, asked } = await resumedOver({}, { automation: TRIGGER, noted: false });
+    expect(kept).toEqual([{ Id: idOf(1), unsure: { Phone: '2' } }]);
+    expect(asked).toEqual([]);
+  });
+
   it('holds them in doubt when it has no request left to ask', async () => {
     const { kept, asked } = await resumedOver({}, { automation: TRIGGER, may: false });
     expect(kept).toEqual([{ Id: idOf(1), unsure: { Phone: '2' } }]);
@@ -114,12 +134,32 @@ describe('what a masking knows of who changed its records', () => {
     ['one of another org', { ...other, orgId: 'org-2' }, 'now'],
     ['one taken before', { ...other, timestamp: '2026-12-01T08:00:00.000Z' }, 'now'],
     ['a backup taken by hand', { ...other, masking: undefined }, 'now'],
+    [
+      'one that masks other fields of the object',
+      { ...other, masking: { rules: [{ objectApiName: 'Contact', fieldApiName: 'Fax' }] } },
+      'now',
+    ],
+    [
+      'one that masks this field',
+      { ...other, masking: { rules: [{ objectApiName: 'contact', fieldApiName: 'PHONE' }] } },
+      'unsure',
+    ],
   ] as const)('sees another masking by its snapshot: %s', async (_name, meta, as) => {
     const { kept } = await resumedOver(
       { 'backup:run-2-snapshot': meta, 'backup:run-1-snapshot': other },
       { automation: NOTHING },
     );
     expect(kept).toEqual([{ Id: idOf(1), [as]: { Phone: '2' } }]);
+  });
+
+  it('takes what another masking wrote on any object for what a trigger could copy', async () => {
+    const leads = { ...other, objects: [{ objectApiName: 'Lead' }] };
+    const { kept, asked } = await resumedOver(
+      { 'backup:run-2-snapshot': leads },
+      { automation: TRIGGER },
+    );
+    expect(kept).toEqual([{ Id: idOf(1), unsure: { Phone: '2' } }]);
+    expect(asked).toEqual([]);
   });
 
   it('is told nothing of a run that keeps no value it writes over', () => {

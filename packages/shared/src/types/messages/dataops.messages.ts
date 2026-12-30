@@ -1314,10 +1314,11 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       /** Their Ids, the first 2,000. */
       changedSinceIds?: string[];
       /**
-       * Those that held something else, and nothing tells whether someone
-       * typed it or the org wrote it during a masking: kept with the snapshot
-       * too, whose restore gives the first values back. Absent when there are
-       * none.
+       * Those that held something else in some fields, and nothing tells
+       * whether someone typed it or a masking put it there, itself or through
+       * what the org runs: kept with the snapshot too, whose restore gives
+       * those fields their first values back. A record can be among those
+       * above for its other fields. Absent when there are none.
        */
       changedUnsure?: number;
       createdDuring?: number;

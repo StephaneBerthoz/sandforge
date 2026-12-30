@@ -19,7 +19,7 @@ export interface MaskingObjectNotesSaid {
   leftSince: ReadonlyArray<{ object: string; records: number }>;
   /** Per object, those someone had changed since the backup read them: what they held last is kept with it. */
   changedSince: ReadonlyArray<{ object: string; records: number }>;
-  /** Per object, those that held something else, which nothing tells typed from written by the org. */
+  /** Per object, those that held something else, which nothing tells typed from written by a masking. */
   changedUnsure: ReadonlyArray<{ object: string; records: number }>;
   /** The copies of events in invitees' calendars, which Salesforce writes with the event. */
   copies: number;

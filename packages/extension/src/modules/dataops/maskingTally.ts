@@ -93,7 +93,7 @@ export interface MaskingTally extends ReadBackCount {
   changedSince?: number;
   /** The Ids of those, the first of them. */
   changedSinceIds?: string[];
-  /** Rows changed since that nothing tells the author of: a restore gives their first values back. */
+  /** Rows with fields that nothing tells the author of the change of: a restore gives their first values back. */
   changedUnsure?: number;
   /** Rows the snapshot holds that had left the filter of the run, or the org, when it read them. */
   leftSince?: number;

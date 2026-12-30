@@ -20,8 +20,10 @@ import {
 import type { MaskingCheckpoint } from './MaskingCheckpointStore.js';
 import { sameObject } from './maskedRows.js';
 import { maskingPage } from './maskingPages.js';
+import type { MaskingOfSnapshot } from './maskingVerification.js';
 import { PersonMaskedTwice, type PeopleTwice } from './personMaskedTwice.js';
 import type { BackupSet, BackupSlice } from './slices/backupSet.js';
+import { ValuesSent } from './valuesSent.js';
 
 type Row = Record<string, unknown>;
 
@@ -59,7 +61,7 @@ interface SnapshotKept {
   orgId?: string;
   timestamp?: string;
   setId?: string;
-  masking?: unknown;
+  masking?: Partial<Pick<MaskingOfSnapshot, 'rules'>>;
   objects?: ReadonlyArray<{ objectApiName: string }>;
 }
 
@@ -78,12 +80,17 @@ export function changesOfAMasking(of: MaskingOfChanges): ChangedSinceSnapshot | 
       held: () => (copies ? [{ snapshotId: copies.snapshotId }] : slicesOf(twice.first)),
       carriesOn: resumed !== undefined,
     });
+  // An update of a contact writes its person account, and the other way round.
+  const automated = !!twice || of.automation === undefined || mayWriteOthers(of.automation);
   return new ChangedSinceSnapshot({
     ...(people ? { people } : {}),
     lines: (...asked) => of.kept.since(...asked),
     keep: (...asked) => of.kept.keepSince(...asked),
-    // An update of a contact writes its person account, and the other way round.
-    automated: !!twice || of.automation === undefined || mayWriteOthers(of.automation),
+    automated,
+    sent: new ValuesSent({
+      copied: automated,
+      ...(resumed && !resumed.wroteNothing ? { before: () => linesBefore(of, resumed) } : {}),
+    }),
     runUser: of.runUser,
     startedAt: Date.now(),
     aheadMs: () => clock.aheadMs(),
@@ -108,31 +115,62 @@ export function changesOfAMasking(of: MaskingOfChanges): ChangedSinceSnapshot | 
           resumed: {
             stoppedAt: resumed.savedAt,
             rebuilt: resumed.rebuilt === true,
-            maskedByAnother: (objectApiName) => maskedByAnother(of, resumed, objectApiName),
+            maskedByAnother: (objectApiName) =>
+              maskedByAnother(of, resumed, objectApiName, automated),
           },
         }
       : {}),
   });
 }
 
-/** Whether a snapshot of another masking of the object was taken here since this one's was. */
+/** The lines the runs before kept beside each object they masked, of every snapshot of theirs. */
+async function* linesBefore(
+  { kept, copies, sliceSet }: MaskingOfChanges,
+  resumed: MaskingCheckpoint,
+): AsyncGenerator<readonly Row[]> {
+  const parts = copies
+    ? resumed.objects.map(({ objectApiName }) => ({ ...copies, objectApiName }))
+    : (sliceSet?.objects ?? []).flatMap(({ objectApiName, slices }) =>
+        slices.map(({ snapshotId }) => ({ snapshotId, objectApiName })),
+      );
+  for (const { snapshotId, objectApiName } of parts) {
+    yield* await kept.since(snapshotId, objectApiName);
+  }
+}
+
+/**
+ * The fields of the object another masking may have written, told by the
+ * snapshots taken here since this one's was: those its rules name, or every
+ * one when they are not at hand, or when what it wrote on any object could be
+ * copied on this one.
+ */
 function maskedByAnother(
   of: MaskingOfChanges,
   resumed: MaskingCheckpoint,
   objectApiName: string,
-): boolean {
+  copied: boolean,
+): ReadonlySet<string> | 'every' | undefined {
   const { config, orgId } = of;
   const takenAt = takenAtOf(of);
-  return config.getKeysByPrefix('backup:').some((key) => {
+  const fields = new Set<string>();
+  for (const key of config.getKeysByPrefix('backup:')) {
     const id = key.slice('backup:'.length);
-    if (id.includes(':') || id === `${resumed.id}-snapshot`) return false;
+    if (id.includes(':') || id === `${resumed.id}-snapshot`) continue;
     const other = config.get<SnapshotKept>(key);
-    if (other?.orgId !== orgId) return false;
-    if (other.masking === undefined && other.setId === undefined) return false;
-    if (other.setId !== undefined && other.setId === resumed.setId) return false;
-    if ((other.timestamp ?? '') < (takenAt ?? resumed.savedAt)) return false;
-    return (other.objects ?? []).some((o) => o.objectApiName === objectApiName);
-  });
+    if (other?.orgId !== orgId) continue;
+    if (other.masking === undefined && other.setId === undefined) continue;
+    if (other.setId !== undefined && other.setId === resumed.setId) continue;
+    if ((other.timestamp ?? '') < (takenAt ?? resumed.savedAt)) continue;
+    if (copied) return 'every';
+    if (!(other.objects ?? []).some((o) => sameObject(o.objectApiName, objectApiName))) continue;
+    const rules = other.masking?.rules;
+    if (rules === undefined) return 'every';
+    for (const rule of rules) {
+      if (sameObject(rule.objectApiName, objectApiName))
+        fields.add(rule.fieldApiName.toLowerCase());
+    }
+  }
+  return fields.size > 0 ? fields : undefined;
 }
 
 /** The field that dates the last change of an object's records: of a comment on a post, the system's alone. */

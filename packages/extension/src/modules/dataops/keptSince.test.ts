@@ -39,6 +39,10 @@ describe('what a snapshot keeps of records changed since', () => {
     expect([...kept]).toEqual([[TWO, { Id: TWO, now: { Email: 'c' } }]]);
   });
 
+  it('is nothing of what a run sent on any of them', async () => {
+    expect((await keptOf({ Id: '', made: '0badf00d', whole: true })).size).toBe(0);
+  });
+
   it('is what the last line of a record says of each field, whichever length its Id is written in', async () => {
     const kept = await keptOf(
       { Id: `${ONE}AAA`, now: { Phone: '1', LastName: 'Ash' }, sent: { Email: 'a' } },
@@ -104,7 +108,7 @@ describe('what a snapshot keeps of records changed since', () => {
         'held last',
     );
     expect(latestGivenBack({ latest: 0, unsure: 1 })).toMatch(
-      /^; 1 held other values when they were masked, .*they hold their first ones, and an export/,
+      /^; 1 held other values in some fields when they were masked, .*those fields hold their first ones, and an export/,
     );
   });
 });

@@ -4,7 +4,7 @@
  *
  * Of a masking's snapshot, `objects` holds what a restore gives back: of a
  * record someone changed before it was masked, the values it held last. What
- * it held first, and what nothing tells typed from written by the org, are
+ * it held first, and what nothing tells typed from written by a masking, are
  * then under `changedSince`, by object: nothing the backup keeps is left out.
  */
 

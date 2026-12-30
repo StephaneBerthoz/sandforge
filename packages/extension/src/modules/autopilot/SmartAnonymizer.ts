@@ -318,6 +318,33 @@ export const MADE_UP_COMPANIES: readonly string[] = [
   'Pinnacle LLC',
 ];
 
+/** The streets a persona lives in, after a number. */
+const STREETS: readonly string[] = [
+  'Main St',
+  'Oak Ave',
+  'Elm St',
+  'Park Dr',
+  'Cedar Ln',
+  'Pine Rd',
+  'Maple Way',
+  'Lake Blvd',
+];
+
+/** A surname, a company or an address of a persona, among other words or alone. */
+const MADE_UP_NAME = new RegExp(
+  `(?<![\\p{L}\\p{N}])(?:${[...LAST_NAMES, ...MADE_UP_COMPANIES].join('|')}|` +
+    `\\d{1,3} (?:${STREETS.join('|')}))(?![\\p{L}\\p{N}])`,
+  'iu',
+);
+
+/**
+ * Whether a text names someone, a company or an address as a persona does: a
+ * given name alone, or a city, is as likely a real one.
+ */
+export function holdsMadeUpName(text: string): boolean {
+  return MADE_UP_NAME.test(text);
+}
+
 /** Registry of deterministic fake personas for cross-object coherence. */
 export class PersonaRegistry {
   private readonly personas = new Map<string, AnonymizedPersona>();
@@ -365,17 +392,6 @@ export class PersonaRegistry {
     'Georgetown',
     'Arlington',
     'Salem',
-  ];
-
-  private readonly streets = [
-    'Main St',
-    'Oak Ave',
-    'Elm St',
-    'Park Dr',
-    'Cedar Ln',
-    'Pine Rd',
-    'Maple Way',
-    'Lake Blvd',
   ];
 
   private readonly companies = MADE_UP_COMPANIES;
@@ -439,7 +455,7 @@ export class PersonaRegistry {
       lastName,
       email: this.emailFor(firstName, lastName, before, sourceRecordId),
       phone: `+1-555-${String((hash % 900) + 100).padStart(3, '0')}-${String(((hash >> 4) % 9000) + 1000).padStart(4, '0')}`,
-      address: `${(hash % 999) + 1} ${this.streets[(hash >> 12) % this.streets.length]}`,
+      address: `${(hash % 999) + 1} ${STREETS[(hash >> 12) % STREETS.length]}`,
       city,
       postalCode: String((hash % 90000) + 10000),
       company: this.companies[company % this.companies.length],

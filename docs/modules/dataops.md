@@ -591,7 +591,7 @@ mask:
   to mask. Before it writes over a record, the run compares it with its backup:
   the values it holds then, when someone changed them, are kept with that
   backup, and the record is masked with the rest. **Restore…** gives those back,
-  the last ones typed, and the first values of the fields nobody touched; both
+  the last ones typed, and the first values of every other field; both
   results say of how many records (`changedSince` in `--json`). It holds for a
   record the org had refused, one of a call whose answer never came, one put
   back since, one past where the run stopped, and in slices. A run that never
@@ -600,13 +600,20 @@ mask:
   records changed since that slice was backed up. What the
   run had sent itself is told apart, and never kept as typed.
   Where the org runs a flow, a trigger, a process or a workflow rule, one can
-  write a masked value on another record under the user the run writes as: a
-  value that user wrote as a run was writing, or since another masking of the
-  object, is kept with the backup too, but **Restore…** gives the first one
-  back, and says so (`changedUnsure`, and `unsure` of a restore); an export of
-  the backup lists both, under `changedSince`. One request more, for each page
-  of records changed so, asks who changed them, where such automation runs or
-  another masking of the object ran since, or the run masks person accounts as
+  put a masked value on another record, and whoever saves that record next is
+  the last author of all of it. So each field is judged by itself: a value the
+  run sent, whatever the record, or one that shows it was made up -- stars, an
+  address at `example.invalid`, a number kept for fiction, a name of the lists
+  -- is in doubt, whoever changed the record last. So is any value the user the
+  run writes as left while a run was writing, or while the org will not say who
+  did. It is kept with the backup too, but **Restore…** gives that field its
+  first value back, and what a colleague typed in the others, and says so
+  (`changedUnsure`, and `unsure` of a restore); an export of the backup lists
+  both, under `changedSince`. To tell them after a stop, the run notes beside
+  the backup digests of what it sends, never a value. The fields another masking
+  of the object wrote since are in doubt too, and every one where the org runs
+  something. One request more, for each page of records changed so, asks who
+  changed them, where such automation runs, or the run masks person accounts as
   contacts too. When this machine cannot write its store, the
   run stops before it writes over them
 - **Keep the values first.** Apply's confirmation offers **Keep the values

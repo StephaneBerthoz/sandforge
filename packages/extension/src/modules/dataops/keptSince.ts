@@ -26,7 +26,7 @@ export interface SinceLine {
   Id: string;
   /** The values it held last: those a restore gives back in place of the first ones. */
   now?: Row;
-  /** Values it held then that nothing tells from what the org writes itself: kept, and not given back. */
+  /** Values it held then that nothing tells from what a masking makes up: kept, and not given back. */
   unsure?: Row;
   /** What the run had sent of it, and may have left there. */
   sent?: SentValues;
@@ -38,6 +38,14 @@ export interface SinceLine {
    */
   left?: SentValues;
   refused?: true;
+  /**
+   * Of no record, `Id` being empty: digests of what a run sent on any, for a
+   * value something copied to be told by (`valuesSent.ts`). `whole` when the
+   * lines hold all the masking sent from its first update on, false when a run
+   * noted nothing of what it sent. Nothing else reads them.
+   */
+  made?: string;
+  whole?: boolean;
 }
 
 /** The object under which a snapshot keeps, beside an object's rows, what they held since. */
@@ -118,7 +126,7 @@ export function laidOver<T extends Row>(
 export interface ChangedSinceCount {
   /** Those a restore gives the values they held last. */
   latest: number;
-  /** Those it gives their first values, their later ones kept: nothing tells who wrote them. */
+  /** Those it gives the first value of some fields, the later ones kept: nothing tells who wrote them. */
   unsure?: number;
 }
 
@@ -140,9 +148,9 @@ export function latestGivenBack({ latest, unsure = 0 }: ChangedSinceCount): stri
         'values they held last'
       : '') +
     (unsure > 0
-      ? `; ${unsure} held other values when they were masked, which nothing tells typed from ` +
-        "written by the org's automation: they hold their first ones, and an export of the backup " +
-        'shows the others'
+      ? `; ${unsure} held other values in some fields when they were masked, which nothing tells ` +
+        'typed from written by a masking, itself or through what the org runs: those fields hold ' +
+        'their first ones, and an export of the backup shows the others'
       : '')
   );
 }

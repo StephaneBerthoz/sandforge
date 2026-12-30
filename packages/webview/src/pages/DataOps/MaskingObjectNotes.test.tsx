@@ -82,7 +82,7 @@ describe('MaskingObjectNotes', () => {
     );
     expect(said).toEqual([
       '1,204 Contact records had changed since the backup read them: the values they held last are kept with the backup, and a restore gives those back.',
-      '1 Contact record held other values than the backup, and nothing tells whether someone typed them or the org wrote them: they are kept with the backup, whose export shows them, and a restore gives the first ones back.',
+      '1 Contact record held, in some fields, other values than the backup, and nothing tells whether someone typed them or a masking put them there: they are kept with the backup, whose export shows them, and a restore gives those fields their first values back.',
     ]);
   });
 

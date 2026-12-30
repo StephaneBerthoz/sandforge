@@ -6826,6 +6826,7 @@ export class DataOpsHandler implements DomainHandler {
               rows: Array<Record<string, unknown>>,
               condition?: WriteCondition,
             ): Promise<UpdateAnswer[]> => {
+              await changes?.sends(rows);
               // When it went out: the org's clock, read once the org saved a
               // record of an object a duplicate rule covers, is dated back to
               // it, and what the rule writes from then on is read as the run ends.

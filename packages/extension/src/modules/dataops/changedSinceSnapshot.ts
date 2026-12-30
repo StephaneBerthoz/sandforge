@@ -14,12 +14,14 @@
  * have landed before someone changed one field of the record: the digest of
  * each value sent tells the others apart. And where the org runs automation as
  * records are updated, a masked account can write its new phone on its
- * contacts, signed by the user the run writes as: given back, that would put
- * a made-up number in place of a real one. A change by another person is
- * theirs; one by the run's own user is taken for typed when nothing runs in
- * the org, or when it is dated while no run of the masking was writing: before
- * its first write, or between two of its runs. Otherwise it is in doubt: kept
- * and said, and the first value is given back.
+ * contacts: given back, that would put a made-up number in place of a real
+ * one. Whoever saves such a contact next is the last author of every field of
+ * it, so each field is told apart by itself: a value a masking may have made up
+ * (`valuesSent.ts`) is in doubt, kept and said, and the first one is given
+ * back. Any other is typed when another person changed the record last, or when
+ * the run's own user did while no run of the masking was writing: before its
+ * first write, or between two of its runs. Of the fields another masking of
+ * the object wrote since, nothing is told.
  */
 
 import type { ForgeTargetAutomation } from '@sandforge/shared';
@@ -38,6 +40,7 @@ import {
 import type { MaskingTally } from './maskingTally.js';
 import type { ContactOfPerson, PersonMaskedTwice } from './personMaskedTwice.js';
 import type { BackupSlice } from './slices/backupSet.js';
+import type { ValuesSent } from './valuesSent.js';
 
 type Row = Record<string, unknown>;
 
@@ -59,8 +62,12 @@ export interface ResumedMasking {
    * records it masked again: what they hold is that run's.
    */
   rebuilt: boolean;
-  /** Whether another masking of the object was run from this machine since the snapshot was read. */
-  maskedByAnother: (objectApiName: string) => boolean;
+  /**
+   * The fields of the object, in lower case, another masking run from this
+   * machine since the snapshot was read may have written: `every` when it
+   * cannot be said which, none without one.
+   */
+  maskedByAnother: (objectApiName: string) => ReadonlySet<string> | 'every' | undefined;
 }
 
 /** What {@link ChangedSinceSnapshot} is given of a run. */
@@ -74,6 +81,8 @@ export interface ChangesOfARun {
    * what the org runs, or the run itself, of a person account.
    */
   automated: boolean;
+  /** What the runs of the masking sent. */
+  sent: ValuesSent;
   /** Who last changed these records, by {@link idKey}; undefined when the run may not ask, or the org would not say. */
   lastChanges: (
     objectApiName: string,
@@ -115,8 +124,8 @@ export class ChangedSinceSnapshot {
   private fieldsOf: (row: Row) => readonly string[] = () => [];
   /** The fields the snapshot holds of the object: a rule added since names one it does not. */
   private held: ReadonlySet<string> = new Set();
-  /** Per record, a digest of what the snapshot holds of it: a number, a million of them being held. */
-  private standing = new Map<string, number>();
+  /** Per record, {@link digestOf} of what the snapshot holds of it: a million of them being held. */
+  private standing = new Map<string, number | string>();
   /** The rows of the snapshot known in advance to be read again. */
   private asked = new Map<string, Row | undefined>();
   /** The rows of the batch being written, as they were read. */
@@ -162,7 +171,9 @@ export class ChangedSinceSnapshot {
         if (this.held.size === 0) this.held = new Set(Object.keys(row));
         const key = idKey(String(row.Id));
         if (this.asked.has(key)) this.asked.set(key, row);
-        if (whole) this.standing.set(key, digestOf(row, this.compared(row, this.contactOf(row))));
+        if (!whole) continue;
+        const compared = this.compared(row, this.contactOf(row));
+        this.standing.set(key, digestOf(row, compared, this.run.automated));
       }
     };
   }
@@ -225,15 +236,17 @@ export class ChangedSinceSnapshot {
     const sentOf = new Map(sent.map((row) => [idKey(row.id), row]));
     const changed = rows.flatMap((row) => this.changeOf(row, sentOf.get(idKey(String(row.Id)))));
     const whose = await this.whose(changed.filter(({ fields }) => fields.length > 0));
-    const lines = changed.flatMap(({ row, fields, sent: own }): SinceLine[] => {
-      const left = Object.keys(own).length > 0 ? { sent: own } : {};
-      if (fields.length === 0) return 'sent' in left ? [{ Id: String(row.Id), ...left }] : [];
-      const by = whose(row);
-      const values = Object.fromEntries(fields.map((field) => [field, row[field] ?? null]));
-      this.counted[by].add(idKey(String(row.Id)));
-      return [
-        { Id: String(row.Id), ...(by === 'typed' ? { now: values } : { unsure: values }), ...left },
-      ];
+    const lines = changed.flatMap((one): SinceLine[] => {
+      const { row, sent: own } = one;
+      const heldAs = (as: Whose): Row =>
+        Object.fromEntries(
+          one.fields.flatMap((field) =>
+            whose(one, field) === as ? [[field, row[field] ?? null]] : [],
+          ),
+        );
+      const kept = Object.entries({ now: heldAs('typed'), unsure: heldAs('unsure'), sent: own });
+      const some = kept.filter(([, values]) => Object.keys(values).length > 0);
+      return some.length > 0 ? [{ Id: String(row.Id), ...Object.fromEntries(some) }] : [];
     });
     if (lines.length > 0) await this.write(lines);
     this.count(tally, lines);
@@ -244,6 +257,27 @@ export class ChangedSinceSnapshot {
     }
     await people?.read(snapshotId, objectApiName, rows, (row) => this.compared(row), again);
     for (const row of rows) this.last.set(idKey(String(row.Id)), row);
+  }
+
+  /**
+   * An update of `rows` is about to go: what it sends is noted, for a copy of
+   * it found on another record not to be taken for typed.
+   *
+   * @throws When it could not be noted: nothing is to be sent.
+   */
+  async sends(rows: readonly Row[]): Promise<void> {
+    const line = this.run.sent.noting(rows);
+    if (!line) return;
+    try {
+      await this.run.keep(this.snapshotId, this.objectApiName, [line]);
+    } catch (err: unknown) {
+      throw new Error(
+        `What this masking writes on ${rows.length} ${this.objectApiName} record(s) could not be ` +
+          `noted beside snapshot ${this.snapshotId} (${extractErrorMessage(err)}), and nothing ` +
+          'could tell a copy of it from what someone types: the masking stopped before it wrote ' +
+          'them. Resume it once this machine can write its store again.',
+      );
+    }
   }
 
   /**
@@ -314,8 +348,7 @@ export class ChangedSinceSnapshot {
     const digest = this.standing.get(key);
     const contact = again ? undefined : this.contactOf(row);
     const compared = this.compared(row, contact);
-    // Known by a digest alone, every field is kept: those that did not change say the same.
-    const known = digest === undefined || digest === digestOf(row, compared) ? [] : compared;
+    const known = digest === undefined ? [] : unlike(digest, row, compared);
     const ofPerson = contact
       ? this.compared(row).filter((field) => {
           const left = contact.left(field);
@@ -350,27 +383,40 @@ export class ChangedSinceSnapshot {
     ];
   }
 
-  /** Whose the changes of these rows are, the org asked only when it has to be. */
-  private async whose(changed: readonly Changed[]): Promise<(row: Row) => Whose> {
-    const { automated, resumed } = this.run;
+  /** Whose what each field holds is, the org asked only when it has to be. */
+  private async whose(
+    changed: readonly Changed[],
+  ): Promise<(one: Changed, field: string) => Whose> {
+    const { automated, resumed, sent } = this.run;
     const { objectApiName } = this;
-    const untold = new Set(changed.filter((one) => one.untold).map(({ row }) => row));
-    const elsewhere = resumed?.maskedByAnother(objectApiName) === true;
-    if (changed.length === 0 || (!automated && !elsewhere && resumed?.rebuilt !== true)) {
-      return (row) => (untold.has(row) ? 'unsure' : 'typed');
-    }
-    const ids = changed.map(({ row }) => String(row.Id));
+    const others = changed.length > 0 ? resumed?.maskedByAnother(objectApiName) : undefined;
     // Of a run that reads again what it masked, what a record holds may be its own, whoever changed it.
-    const read = resumed?.rebuilt ? undefined : await this.run.lastChanges(objectApiName, ids);
-    const user = read && (await this.run.runUser());
-    if (!read || user === undefined) return () => 'unsure';
+    if (resumed?.rebuilt || others === 'every') return () => 'unsure';
+    const mayBeTyped = (one: Changed, field: string): boolean =>
+      !one.untold && others?.has(field.toLowerCase()) !== true;
+    if (changed.length === 0 || !automated) {
+      return (one, field) => (mayBeTyped(one, field) ? 'typed' : 'unsure');
+    }
+    await sent.read();
+    const noneMadeUp = (one: Changed, field: string): boolean =>
+      mayBeTyped(one, field) && !sent.mayBe(one.row[field]);
+    const some = changed.filter((one) => one.fields.some((field) => noneMadeUp(one, field)));
+    const typed = await this.changedByAPerson(some.map(({ row }) => String(row.Id)));
+    return (one, field) =>
+      typed(String(one.row.Id)) && noneMadeUp(one, field) ? 'typed' : 'unsure';
+  }
+
+  /** Whether a person changed these records last, not something the org runs as a run writes. */
+  private async changedByAPerson(ids: readonly string[]): Promise<(id: string) => boolean> {
+    const read = ids.length > 0 && (await this.run.lastChanges(this.objectApiName, ids));
+    const user = read ? await this.run.runUser() : undefined;
+    if (!read || user === undefined) return () => false;
     const quiet = await quietOf(this.run);
-    return (row) => {
-      const last = read.get(idKey(String(row.Id)));
-      if (!last || untold.has(row)) return 'unsure';
-      if (last.by !== undefined && !last.platform && idKey(last.by) !== idKey(user)) return 'typed';
-      const between = quiet !== undefined && last.at > quiet.from && last.at < quiet.to;
-      return between && !elsewhere ? 'typed' : 'unsure';
+    return (id) => {
+      const last = read.get(idKey(id));
+      if (!last) return false;
+      if (last.by !== undefined && !last.platform && idKey(last.by) !== idKey(user)) return true;
+      return quiet !== undefined && last.at > quiet.from && last.at < quiet.to;
     };
   }
 
@@ -395,8 +441,13 @@ export class ChangedSinceSnapshot {
 
   private count(tally: MaskingTally, lines: readonly SinceLine[]): void {
     const { typed, unsure } = this.counted;
-    // Told in the end, a record is no longer in doubt.
-    for (const key of typed) unsure.delete(key);
+    for (const { Id, now, unsure: inDoubt } of lines) {
+      const key = idKey(Id);
+      if (now) typed.add(key);
+      if (inDoubt) unsure.add(key);
+      // Told in the end, a field is no longer in doubt.
+      else if (now && !this.noted.get(key)?.unsure) unsure.delete(key);
+    }
     if (typed.size > 0) tally.changedSince = typed.size;
     if (unsure.size > 0) tally.changedUnsure = unsure.size;
     else delete tally.changedUnsure;
@@ -431,9 +482,31 @@ function sentIn(row: UnconfirmedRow | undefined): SentValues {
 
 const same = (a: unknown, b: unknown): boolean => comparable(a) === comparable(b);
 
-/** A digest of what a row holds in `fields`, as a whole number a million of which take little room. */
-function digestOf(row: Row, fields: readonly string[]): number {
-  return Number.parseInt(sentValuesDigest(row, fields).slice(0, 12), 16);
+/** How many characters {@link digestOf} gives a field: four bytes, a character each. */
+const OF_A_FIELD = 4;
+
+/**
+ * A digest of what a row holds in `fields`, a million of which take little
+ * room: a whole number, or, with `each`, a few bytes a field, where the fields
+ * that changed are to be told from the others.
+ */
+function digestOf(row: Row, fields: readonly string[], each: boolean): number | string {
+  if (!each) return Number.parseInt(sentValuesDigest(row, fields).slice(0, 12), 16);
+  const digests = fields.map((field) => valueDigest(row[field])).join('');
+  return Buffer.from(digests, 'hex').toString('latin1');
+}
+
+/** The fields a row holds something else in than the one of this digest: all of them when it does not say which. */
+function unlike(digest: number | string, row: Row, fields: readonly string[]): string[] {
+  const now = digestOf(row, fields, typeof digest === 'string');
+  if (now === digest) return [];
+  if (typeof now === 'number' || typeof digest === 'number' || now.length !== digest.length) {
+    return [...fields];
+  }
+  return fields.filter((_field, i) => {
+    const [from, to] = [i * OF_A_FIELD, (i + 1) * OF_A_FIELD];
+    return now.slice(from, to) !== digest.slice(from, to);
+  });
 }
 
 /** The parts of what the org runs that write records, as the read of it names what it could not read. */
@@ -522,9 +595,10 @@ export function changedSinceSentence(tallies: readonly MaskingTally[], keptIn: s
         'first ones.'
       : '') +
     (unsure.records > 0
-      ? ` ${unsure.records} record(s) hold other values than ${keptIn} read (${unsure.named}), and ` +
-        'nothing tells whether someone typed them or the org wrote them during a masking: those ' +
-        'values are kept with it too, for its export to show, and a restore gives the first ones back.'
+      ? ` ${unsure.records} record(s) hold, in some fields, other values than ${keptIn} read ` +
+        `(${unsure.named}), and nothing tells whether someone typed them or a masking put them ` +
+        'there, itself or through what the org runs: those values are kept with it too, for its ' +
+        'export to show, and a restore gives those fields their first ones back.'
       : '')
   );
 }

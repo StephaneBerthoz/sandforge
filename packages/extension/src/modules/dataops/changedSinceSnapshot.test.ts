@@ -16,6 +16,7 @@ import {
 import type { SinceLine } from './keptSince.js';
 import { unconfirmedRowOf } from './MaskingCheckpointStore.js';
 import type { MaskingTally } from './maskingTally.js';
+import { ValuesSent } from './valuesSent.js';
 
 const RUN_USER = '005000000000001AAA';
 const COLLEAGUE = '005000000000002AAA';
@@ -38,7 +39,7 @@ function tallyOf(objectApiName = 'Contact'): MaskingTally {
 const RESUMED: ResumedMasking = {
   stoppedAt: new Date(STOPPED).toISOString(),
   rebuilt: false,
-  maskedByAnother: () => false,
+  maskedByAnother: () => undefined,
 };
 
 /** The snapshot's rows of three contacts, Phone and LastName masked. */
@@ -57,6 +58,7 @@ async function comparing(
     lines: async () => (async function* () {})(),
     keep: async (_snapshot, _object, lines) => void kept.push(...lines),
     automated: false,
+    sent: new ValuesSent({ copied: run.automated === true }),
     lastChanges,
     runUser: async () => RUN_USER,
     startedAt: STARTED,
@@ -157,7 +159,53 @@ describe('the records of a snapshot that hold something else when they are maske
   ] as const)('where the org runs something as records change, by %s', async (_who, last, as) => {
     const { changes, kept, tally } = await comparing({ automated: true, resumed: RESUMED, last });
     await changes.keep(tally, [{ ...SNAPSHOT[1], Phone: '+1 22' }]);
-    expect(kept).toEqual([{ Id: idOf(2), [as]: { LastName: 'Last2', Phone: '+1 22' } }]);
+    // The field that changed alone, though a digest is all that is held of the others.
+    expect(kept).toEqual([{ Id: idOf(2), [as]: { Phone: '+1 22' } }]);
+  });
+
+  it('where the org runs something, are told field by field from what a masking makes up', async () => {
+    const last = { by: COLLEAGUE, at: STARTED + 5_000 };
+    const { changes, kept, lastChanges, tally } = await comparing({ automated: true, last });
+    await changes.sends([{ Id: idOf(1), LastName: 'Riverside' }]);
+    expect(kept).toEqual([{ Id: '', made: expect.any(String), whole: true }]);
+
+    kept.length = 0;
+    await changes.keep(tally, [
+      { ...SNAPSHOT[1], LastName: 'Typed', Phone: '*******02' },
+      { ...SNAPSHOT[2], LastName: 'RIVERSIDE' },
+    ]);
+    expect(kept).toEqual([
+      { Id: idOf(2), now: { LastName: 'Typed' }, unsure: { Phone: '*******02' } },
+      { Id: idOf(3), unsure: { LastName: 'RIVERSIDE' } },
+    ]);
+    expect(tally).toMatchObject({ changedSince: 1, changedUnsure: 2, changedSinceIds: [idOf(2)] });
+    // Of the record that holds one of its own values alone, there is nothing to ask.
+    expect(lastChanges).toHaveBeenCalledWith('Contact', [idOf(2)]);
+
+    // Typed over since, the phone is no longer in doubt.
+    await changes.keep(tally, [{ ...SNAPSHOT[1], LastName: 'Typed', Phone: '+1 22' }]);
+    expect(tally).toMatchObject({ changedSince: 1, changedUnsure: 1 });
+  });
+
+  it('where the org runs something, are all in doubt when a run before noted nothing of what it sent', async () => {
+    const last = { by: COLLEAGUE, at: STOPPED + 1_000 };
+    const sent = new ValuesSent({ copied: true, before: async function* () {} });
+    const run = { automated: true, resumed: RESUMED, sent, last };
+    const { changes, kept, tally } = await comparing(run);
+    await changes.keep(tally, [{ ...SNAPSHOT[1], LastName: 'Typed' }]);
+    expect(kept).toEqual([{ Id: idOf(2), unsure: { LastName: 'Typed' } }]);
+  });
+
+  it('are not to be written when what goes could not be noted', async () => {
+    const { changes } = await comparing({
+      automated: true,
+      keep: async () => {
+        throw new Error('ENOSPC');
+      },
+    });
+    await expect(changes.sends([{ Id: idOf(2), Phone: '***' }])).rejects.toThrow(
+      'What this masking writes on 1 Contact record(s) could not be noted beside snapshot s-1 (ENOSPC)',
+    );
   });
 
   it.each([
@@ -168,15 +216,26 @@ describe('the records of a snapshot that hold something else when they are maske
   ] as const)('in a run that carries none on, changed %s', async (_who, last, as) => {
     const { changes, kept, tally } = await comparing({ automated: true, ...(last && { last }) });
     await changes.keep(tally, [{ ...SNAPSHOT[1], Phone: '+1 22' }]);
-    expect(kept).toEqual([{ Id: idOf(2), [as]: { LastName: 'Last2', Phone: '+1 22' } }]);
+    expect(kept).toEqual([{ Id: idOf(2), [as]: { Phone: '+1 22' } }]);
     expect(tally).toMatchObject({ [as === 'now' ? 'changedSince' : 'changedUnsure']: 1 });
   });
 
   it('are in doubt when another masking of them ran since, or when the run reads what it masked again', async () => {
-    const last = { by: RUN_USER, at: at('2026-12-01T11:00:00Z') };
-    const other = await comparing({ resumed: { ...RESUMED, maskedByAnother: () => true }, last });
-    await other.changes.keep(other.tally, [{ ...SNAPSHOT[1], Phone: '***2' }]);
-    expect(other.kept).toMatchObject([{ unsure: { Phone: '***2' } }]);
+    const last = { by: COLLEAGUE, at: at('2026-12-01T11:00:00Z') };
+    const changed = { ...SNAPSHOT[1], LastName: 'Typed', Phone: '***2' };
+    const phones = new Set(['phone']);
+    for (const [fields, kept] of [
+      ['every', { unsure: { LastName: 'Typed', Phone: '***2' } }],
+      // It masks the phones alone: the name is of whoever typed it.
+      [phones, { now: { LastName: 'Typed' }, unsure: { Phone: '***2' } }],
+    ] as const) {
+      const other = await comparing({
+        ...{ resumed: { ...RESUMED, maskedByAnother: () => fields }, last, ids: [idOf(2)] },
+      });
+      await other.changes.keep(other.tally, [changed]);
+      expect(other.kept).toEqual([{ Id: idOf(2), ...kept }]);
+      expect(other.lastChanges).not.toHaveBeenCalled();
+    }
 
     const again = await comparing({ resumed: { ...RESUMED, rebuilt: true }, last });
     await again.changes.keep(again.tally, [{ ...SNAPSHOT[1], Phone: '***2' }]);
@@ -260,7 +319,9 @@ describe('what a masking says of them', () => {
     expect(said).toMatch(
       /^ 3 record\(s\) had changed since snapshot s-1 read them \(Contact 2, Lead 1\)/,
     );
-    expect(said).toContain(' 3 record(s) hold other values than snapshot s-1 read (Lead 3)');
+    expect(said).toContain(
+      ' 3 record(s) hold, in some fields, other values than snapshot s-1 read (Lead 3)',
+    );
     expect(changedSinceSentence([tallyOf()], 'snapshot s-1')).toBe('');
     expect(keptWith(undefined, { setId: 'set-1' })).toBe('the snapshots of set set-1');
   });

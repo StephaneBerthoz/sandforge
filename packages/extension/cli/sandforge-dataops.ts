@@ -498,12 +498,12 @@ more than an hour as the run began: stop such a load first. A record someone
 changed once the snapshot had read it, between a run that stopped and its
 --resume above all, is masked with the rest: the values it holds then are kept
 with the snapshot first, and --restore puts those back (changedSince under
---json). Where the org's automation may have written them, or another masking,
-and nothing tells, they are kept too, for an export of the backup to show, and
---restore puts the first ones back (changedUnsure). Of the records left
-so, the run says how many the user it writes as created (createdByRunUser under
---json): most likely a flow or a trigger its updates start made those, and
-another run would leave new ones. --mute-automation keeps quiet what the org has
+--json). In a field where nothing tells what someone typed from what a masking
+put there, itself or through the org's automation, that value is kept too, for
+an export of the backup to show, and --restore puts the first one back
+(changedUnsure). Of the records left so, the run says how many the user it
+writes as created (createdByRunUser under --json): most likely a flow or a
+trigger its updates start made those, and another run would leave new ones. --mute-automation keeps quiet what the org has
 a bypass for; turn off the rest while the masking runs. An object that held
 no record when the run counted it is read again as the run ends: what came
 meanwhile is left and said the same way, and when the org refuses that read the
@@ -1091,7 +1091,7 @@ interface ResultObject {
   leftSince?: number;
   /** Those that had changed since its snapshot read them, whose last values are kept with it. */
   changedSince?: number;
-  /** Those that held other values, which nothing tells typed from written by the org. */
+  /** Those that held other values, which nothing tells typed from written by a masking. */
   changedUnsure?: number;
   /** Of a run that keeps no value, those created too late for it to mask them. */
   createdDuring?: number;
