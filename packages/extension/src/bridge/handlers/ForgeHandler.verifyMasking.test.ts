@@ -85,6 +85,7 @@ function pastRun(overrides: Partial<ForgeExecutionResult> = {}): ForgeExecutionR
     sourceOrgId: 'src-org',
     config: {
       inputMode: 'record',
+      recordId: '003000000000001SRC',
       depth: 'direct',
       anonymizePII: true,
       anonymizationMode: 'everything',
@@ -273,6 +274,22 @@ describe('forge:verify-masking:request', () => {
       expect(clone.ownersKept).toBe(choice === 'same' ? true : undefined);
     },
   );
+
+  it('looks for no user of a run told to keep the same owners that sent no record with one', async () => {
+    const { config } = pastRun();
+    const keptBy = async (change: Partial<ForgeExecutionResult>): Promise<unknown> => {
+      data.set('forge:history', [pastRun(change)]);
+      mockVerifyCloneMasking.mockClear();
+      await handler.handle(request({ forgeId: 'forge-run' }));
+      return mockVerifyCloneMasking.mock.calls[0]![1].ownersKept;
+    };
+
+    expect(await keptBy({ config: { ...config!, owners: 'same' } })).toBe(true);
+    expect(await keptBy({ config: { ...config!, owners: 'me' } })).toBeUndefined();
+    // What it says of its texts, whatever it was started with.
+    const namesInTexts = { people: 0, companies: 0, ownersKept: true as const };
+    expect(await keptBy({ namesInTexts })).toBe(true);
+  });
 
   it('sets against their source what the run anonymized as it wrote, a parent from outside the graph included', async () => {
     // The graph names no field of an object no node knows the fields of,

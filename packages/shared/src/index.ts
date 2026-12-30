@@ -380,8 +380,10 @@ export {
 export { leftOutCosts, type ForgeLeftOutCost } from './utils/forge-left-out-costs.js';
 export {
   keepsOwnersByName,
+  keptOwnersByName,
   readsNamesOfWholeTables,
   type ForgeNamesRun,
+  type OwnersOfARun,
 } from './utils/forge-names-read.js';
 export { peopleNotLookedForWords } from './utils/people-not-looked-for.js';
 export {

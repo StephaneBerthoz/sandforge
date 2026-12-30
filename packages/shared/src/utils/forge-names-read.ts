@@ -1,4 +1,10 @@
-import type { ForgeConfig, ForgeOwnersChoice } from '../types/forge.types.js';
+import type {
+  ForgeConfig,
+  ForgeOwnersChoice,
+  ForgeOwnersReport,
+  NamesInTexts,
+} from '../types/forge.types.js';
+import { isRecordScoped } from './soqlRoot.js';
 
 /** What of a clone says how its rows are read. */
 export interface ForgeNamesRun {
@@ -49,4 +55,26 @@ export function keepsOwnersByName(
   owners: ForgeOwnersChoice = fromRecords ? 'me' : 'same',
 ): boolean {
   return owners === 'same';
+}
+
+/** What a clone's history, or its summary, holds that says whether it kept the owners by name. */
+export interface OwnersOfARun {
+  /** Whose its records went in as: absent from a run that sent none with an owner. */
+  owners?: { choice: string } | Pick<ForgeOwnersReport, 'choice'> | undefined;
+  namesInTexts?: Pick<NamesInTexts, 'ownersKept'> | undefined;
+  /** What it was started with. */
+  config?: Omit<ForgeConfig, 'sourceOrgId' | 'targetOrgId'> | null | undefined;
+}
+
+/**
+ * Whether a clone kept the owners by name, and so looked for no user in its
+ * texts, told once it has run. One that sent no record with an owner has no
+ * report of them: what it says of its texts tells it then, or what it was
+ * started with. By the report alone, a verification of its values counted
+ * every user's name the run had said it leaves as a value left.
+ */
+export function keptOwnersByName({ owners, namesInTexts, config }: OwnersOfARun): boolean {
+  if (owners) return owners.choice === 'same';
+  if (namesInTexts?.ownersKept) return true;
+  return !!config && keepsOwnersByName({ fromRecords: isRecordScoped(config) }, config.owners);
 }

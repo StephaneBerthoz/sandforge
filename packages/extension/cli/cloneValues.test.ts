@@ -153,16 +153,22 @@ describe('valuesOfSummary', () => {
   });
 
   it('reads that the run kept the same owners, by its report of whose the records are', () => {
-    const under = (owners: unknown) =>
+    const under = (owners: unknown, namesInTexts?: unknown) =>
       (
         valuesOfSummary(
-          runSummary({ result: { ...(runSummary().result as object), owners } }),
+          runSummary({ result: { ...(runSummary().result as object), owners, namesInTexts } }),
           'clone-summary.json',
         ) as { values: object }
       ).values;
 
     expect(under({ choice: 'same', kept: 1 })).toHaveProperty('ownersKept', true);
     expect(under({ choice: 'me', kept: 0 })).not.toHaveProperty('ownersKept');
+    // A run that sent no record with an owner says it of its texts alone.
+    expect(under(undefined, { people: 0, companies: 0, ownersKept: true })).toHaveProperty(
+      'ownersKept',
+      true,
+    );
+    expect(under(undefined, { people: 3, companies: 0 })).not.toHaveProperty('ownersKept');
     // Said by no report, or one it cannot read: the users are looked for.
     expect(under(undefined)).not.toHaveProperty('ownersKept');
     expect(under('same')).not.toHaveProperty('ownersKept');

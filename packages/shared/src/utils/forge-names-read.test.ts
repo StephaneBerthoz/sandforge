@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { ForgeConfig } from '../types/forge.types.js';
 import {
   keepsOwnersByName,
+  keptOwnersByName,
   readsNamesOfWholeTables,
   type ForgeNamesRun,
 } from './forge-names-read.js';
@@ -56,6 +58,25 @@ describe('readsNamesOfWholeTables', () => {
     expect(readsNamesOfWholeTables(WHOLE_ORG, { sample: {} })).toBe(false);
     expect(readsNamesOfWholeTables(WHOLE_ORG, { sample: { whole: ['Region__c'] } })).toBe(false);
     expect(readsNamesOfWholeTables(WHOLE_ORG, { sample: { whole: ['Contact'] } })).toBe(true);
+  });
+});
+
+describe('keptOwnersByName', () => {
+  const TABLE = { inputMode: 'manual' } as unknown as ForgeConfig;
+  const RECORD = { inputMode: 'record', recordId: '001000000000001AAA' } as ForgeConfig;
+
+  it('goes by whose the records went in as, where the run sent one with an owner', () => {
+    expect(keptOwnersByName({ owners: { choice: 'same' }, config: RECORD })).toBe(true);
+    expect(keptOwnersByName({ owners: { choice: 'me' }, config: TABLE })).toBe(false);
+  });
+
+  it('goes by what the run said of its texts, or was started with, where it sent none', () => {
+    expect(keptOwnersByName({ namesInTexts: { ownersKept: true } })).toBe(true);
+    expect(keptOwnersByName({ config: TABLE })).toBe(true);
+    expect(keptOwnersByName({ config: { ...TABLE, owners: 'me' } })).toBe(false);
+    expect(keptOwnersByName({ config: RECORD })).toBe(false);
+    expect(keptOwnersByName({ config: { ...RECORD, owners: 'same' } })).toBe(true);
+    expect(keptOwnersByName({})).toBe(false);
   });
 });
 
