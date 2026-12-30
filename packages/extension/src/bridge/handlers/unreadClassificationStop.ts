@@ -17,6 +17,8 @@ import { GUARD_REFUSAL, type InfraServices } from './HandlerTypes.js';
 export interface UnreadClassificationStop {
   code: typeof CLASSIFICATION_UNREAD | typeof GUARD_REFUSAL.declined;
   message: string;
+  /** The objects it stopped for, none of them accepted. */
+  unread: string[];
 }
 
 /**
@@ -38,10 +40,12 @@ export async function unreadClassificationStop(
   const unread = unreadNotAccepted(question.unread, accepted);
   if (unread.length === 0) return undefined;
   const asked = { ...question, unread };
+  const names = unread.map((object) => object.objectApiName);
   if (window?.confirmUnreadClassification === undefined) {
     return {
       code: CLASSIFICATION_UNREAD,
       message: unreadRefusalOfAct(asked, (accepting ?? acceptUnreadFlag)(unread)),
+      unread: names,
     };
   }
   return (await window.confirmUnreadClassification(asked))
@@ -49,5 +53,6 @@ export async function unreadClassificationStop(
     : {
         code: GUARD_REFUSAL.declined,
         message: 'Operation cancelled by user (confirmation declined).',
+        unread: names,
       };
 }

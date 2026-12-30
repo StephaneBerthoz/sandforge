@@ -7,7 +7,6 @@ import type {
   AuditAction,
   AuditOutcome,
   CheckpointReplayAnnex,
-  CheckpointReplayChangedSince,
   CheckpointReplayChoices,
   CheckpointReplayRefusal,
   ForgeAutomationWrite,
@@ -116,6 +115,7 @@ import {
   type OtherModuleRuns,
   type RemovalSweep,
 } from './removalSweep.js';
+import { replayStopOf, type ReplayStops } from './replayStops.js';
 import { unansweredWrite } from '../../modules/forge/runsBesideCalls.js';
 import { runNotRead } from '../../modules/forge/runsNotRead.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
@@ -416,10 +416,7 @@ import {
   type ReplayConversion,
   type ReplayTarget,
 } from '../../modules/checkpoint/replay/checkpointToDataset.js';
-import {
-  replayChangedSince,
-  replaySinceAudit,
-} from '../../modules/checkpoint/replay/replayPredates.js';
+import { replaySinceAudit } from '../../modules/checkpoint/replay/replayPredates.js';
 import {
   COMMAND_LINE_REPLAY_WORDS,
   replayAuditDetails,
@@ -1358,7 +1355,7 @@ interface LoadSource {
 }
 
 /** A checkpoint replayed into the org a request names: see {@link LoadSource}. */
-interface ReplayLoad {
+interface ReplayLoad extends ReplayStops {
   /** The folder of the checkpoint's replays, outside the checkpoint's own. */
   folder: ReplayFolder;
   /** The other org, as it answered once connected. */
@@ -1374,8 +1371,6 @@ interface ReplayLoad {
   choices?: CheckpointReplayChoices;
   /** The checkpoint converted and the other org as read for it, once read. */
   converted?: { conversion: ReplayConversion; target: ReplayTarget };
-  /** What DataOps masked or erased since that it sets up again; none read of a verification. */
-  changedSince?: CheckpointReplayChangedSince;
   /**
    * The other org is a sandbox marked Staging, let in (`LoadGuardInput.stagingReplay`):
    * a load confirmed by its name typed, or what writes nothing into it.
@@ -2805,19 +2800,12 @@ export class FrozenDatasetHandler implements DomainHandler {
       read: async () => {
         replay.converted ??= await this.convertReplay(replay, choices, targetOrgId, config);
         if (reads === 'load' || reads === 'preview') {
-          replay.changedSince ??= await replayChangedSince({
-            folder: kept.folder,
-            checkpoint,
-            choices,
-            target,
-            converted: replay.converted,
-            accepted: request,
-          });
+          const { folder } = kept;
+          const read = { folder, checkpoint, choices, target, converted: replay.converted };
+          const window = this.deps.infraServices;
           // A preview says it; its load goes no further, nothing written yet.
-          const refusal = replay.changedSince?.refusal;
-          if (refusal && reads === 'load') {
-            throw new ReplayRefused(refusal.code, refusal.message, refusal.params);
-          }
+          const stop = await replayStopOf(replay, read, request, reads, window);
+          if (stop) throw new ReplayRefused(stop.code, stop.message, stop.params);
         }
         return { dataset: replay.converted.conversion.dataset, label: checkpoint.name };
       },
@@ -3034,6 +3022,9 @@ export class FrozenDatasetHandler implements DomainHandler {
       })),
       ...(storage ? { storage } : {}),
       ...(replay.changedSince ? { changedSince: replay.changedSince } : {}),
+      ...(replay.classificationRefused
+        ? { classificationRefused: replay.classificationRefused }
+        : {}),
       requests: converted.target.requests,
     };
   }
@@ -5414,8 +5405,9 @@ export class FrozenDatasetHandler implements DomainHandler {
     });
     const { orgId } = input;
     const beside: RefusedBeside[] = [];
-    const predates = replay?.changedSince?.refusal;
-    if (predates) beside.push({ ...predates, orgId });
+    for (const stop of [replay?.changedSince?.refusal, replay?.classificationRefused]) {
+      if (stop) beside.push({ ...stop, orgId });
+    }
     if (automation?.refused) beside.push({ ...automation.refused, orgId, automation });
     if (emails?.refused) beside.push({ ...emails.refused, orgId, emails });
     if (storage?.refusal) {

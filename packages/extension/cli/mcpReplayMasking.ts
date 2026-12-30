@@ -8,6 +8,7 @@
 
 import type { RunAnonymizationMode } from '@sandforge/shared';
 import { z } from 'zod';
+import { ACCEPT_UNREAD_CLASSIFICATION } from '../src/core/precheck/unreadClassification.js';
 import { heldInReplayKeysLines } from '../src/modules/dataops/keysHolding.js';
 import { EVERYTHING_ADDS, replayMaskingWords } from './anonymizationWords.js';
 import { FAILED_EXIT } from './exitCodes.js';
@@ -33,6 +34,7 @@ interface MaskingArgs {
   verify?: true | undefined;
   mask?: boolean | undefined;
   anonymizeEverything?: true | undefined;
+  acceptUnreadClassification?: string[] | undefined;
 }
 
 /** What the `anonymizeEverything` parameter of `checkpoint_replay` says. */
@@ -42,13 +44,43 @@ export const REPLAY_EVERYTHING_WORDS =
 
 /**
  * The flags of a replay's line that say how it masks. A verification takes
- * neither: it reads the choices its replay was made with, and its line is
+ * none: it reads the choices its replay was made with, and its line is
  * refused with one.
  */
 export function replayMaskingFlags(args: MaskingArgs): string[] {
   if (args.verify === true) return [];
-  return [...(args.mask === true ? ['--mask'] : []), ...everythingFlagOf(args)];
+  return [
+    ...(args.mask === true ? ['--mask'] : []),
+    ...everythingFlagOf(args),
+    ...(args.acceptUnreadClassification !== undefined
+      ? [ACCEPT_UNREAD_CLASSIFICATION, args.acceptUnreadClassification.join(',')]
+      : []),
+  ];
 }
+
+/** The parameter of `checkpoint_replay` that answers for objects no org says the classification of. */
+export function acceptReplayUnread(): z.ZodOptional<z.ZodArray<z.ZodString>> {
+  return z
+    .array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/, 'an object API name'))
+    .min(1)
+    .max(500)
+    .optional()
+    .describe(
+      'Of a replay that masks, write these objects, by API name, although neither the checkpoint ' +
+        'nor target says how their fields are classified: a field that classification alone ' +
+        'names as personal goes there as the checkpoint holds it. Only once the person using you ' +
+        'has accepted it for the objects the refusal names; the permission View Setup and ' +
+        'Configuration, given to the user target is reached as, has such a field masked instead.',
+    );
+}
+
+/** What stands, in `checkpoint_replay`, for the flag that accepts such objects. */
+export const REPLAY_UNREAD_NAMED = {
+  [ACCEPT_UNREAD_CLASSIFICATION]:
+    "is this tool's acceptUnreadClassification: those objects, by API name, in a list. Give it " +
+    'only once the person using you has accepted that a field that classification alone names as ' +
+    'personal is written there as the checkpoint holds it.',
+} as const;
 
 /**
  * What a call of `checkpoint_replay` is refused for by its keys alone, never

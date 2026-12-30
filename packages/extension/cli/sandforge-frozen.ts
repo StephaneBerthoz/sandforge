@@ -4038,6 +4038,9 @@ export async function runFrozen(
     // its load refuses.
     const predates = previewed?.changedSince?.refusal;
     if (predates) wouldRefuse({ code: predates.code, message: predates.message });
+    // Then the objects it masks whose classification no org gave.
+    const unread = previewed?.classificationRefused;
+    if (unread) wouldRefuse({ code: unread.code, message: unread.message });
     const tooMany = plan ? loadRecordsRefusal(loadPlanRecords(plan), args.maxTotal) : undefined;
     // MAX_RECORDS, as the load refuses it.
     if (tooMany) wouldRefuse({ code: 'MAX_RECORDS', message: tooMany });

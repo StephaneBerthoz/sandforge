@@ -75,9 +75,18 @@ import {
   replaysInPlaceWords,
   type ReplayEntry,
 } from '../src/modules/checkpoint/replay/replayStore.js';
+import {
+  ACCEPT_UNREAD_CLASSIFICATION,
+  CLASSIFICATION_UNREAD,
+} from '../src/core/precheck/unreadClassification.js';
 import { formatMB, storageCountedWords } from '../src/modules/forge/ForgeRunGate.js';
 import { heldInReplayKeysLines } from '../src/modules/dataops/keysHolding.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
+import {
+  acceptedInTheResource,
+  acceptUnreadClassificationOf,
+  type AcceptUnreadClassificationArgs,
+} from './acceptUnreadClassification.js';
 import { EVERYTHING_ADDS } from './anonymizationWords.js';
 import { lineRunMode } from './anonymizationSetting.js';
 import { CHECKPOINT_FIRST_FLAGS, checkpointFirstArgs } from './beforeRunCheckpoint.js';
@@ -133,6 +142,7 @@ const REPLAY_ALONE = [
   '--accept-emails',
   '--accept-unmask',
   '--accept-erased',
+  ACCEPT_UNREAD_CLASSIFICATION,
   '--max-records',
   ...CHECKPOINT_FIRST_FLAGS.switches,
   ...CHECKPOINT_FIRST_FLAGS.values,
@@ -158,7 +168,7 @@ const REMOVAL_ALONE = [
 export type ReplayAction = 'replay' | 'dryRun' | 'verify' | 'remove';
 
 /** Everything the line of a replay settled. */
-export interface ReplayAsked extends StagingArgs {
+export interface ReplayAsked extends StagingArgs, AcceptUnreadClassificationArgs {
   action: ReplayAction;
   /** `--checkpoint`: its id, its name with `--from`, or `latest` with `--from`. */
   checkpoint?: string;
@@ -444,6 +454,7 @@ export function parseReplay(
     acceptEmails: has('--accept-emails'),
     ...(has('--accept-unmask') ? { acceptUnmask: true } : {}),
     ...(has('--accept-erased') ? { acceptErased: true } : {}),
+    ...acceptUnreadClassificationOf(args),
     ...(checkpointFirst !== undefined ? { checkpointFirst } : {}),
     ...(maxRecords !== undefined ? { maxRecords } : {}),
     preview: has('--preview'),
@@ -916,6 +927,7 @@ function changedSinceLines({ changedSince }: FrozenReplayInfo): string[] {
 /**
  * The codes a replay is refused under before it writes — its checkpoint, the
  * other org, the data it holds, what DataOps masked or erased of it since,
+ * the objects it masks without their classification,
  * its owners, the replays before it that would leave records, the folder it
  * would keep its files in — and those a
  * verification of it cannot run for: each said on its `refused (CODE)` line,
@@ -935,6 +947,7 @@ const REPLAY_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'REPLACE_LEAVES_RECORDS',
   'SAS_PATH_REFUSED',
   'REWIND_PREDATES_ERASURE',
+  CLASSIFICATION_UNREAD,
   'CHECKPOINT_NOT_FOUND',
   'OWNER_MAP_INACTIVE',
   'OWNER_MAP_UNKNOWN',
@@ -974,6 +987,8 @@ export function replayWords(
   switch (code) {
     case 'REWIND_PREDATES_ERASURE':
       return predatesWords(message);
+    case CLASSIFICATION_UNREAD:
+      return acceptedInTheResource(message);
     case 'TARGET_REFRESHED':
       if (/dataset/i.test(message)) {
         return (
@@ -1191,6 +1206,9 @@ export async function runReplay(asked: ReplayAsked, context: ReplayContext): Pro
       ...(asked.config !== undefined ? { config: asked.config } : {}),
       ...(asked.acceptUnmask ? { acceptUnmask: true } : {}),
       ...(asked.acceptErased ? { acceptErased: true } : {}),
+      ...(asked.acceptUnreadClassification !== undefined
+        ? { acceptUnreadClassification: asked.acceptUnreadClassification }
+        : {}),
     },
     stores,
     storeRoot: context.storeRoot,
@@ -1592,6 +1610,9 @@ export function replayFlagsOf(asked: ReplayAsked): string {
     asked.acceptEmails ? ' --accept-emails' : '',
     asked.acceptUnmask ? ' --accept-unmask' : '',
     asked.acceptErased ? ' --accept-erased' : '',
+    asked.acceptUnreadClassification !== undefined
+      ? ` ${ACCEPT_UNREAD_CLASSIFICATION} ${asked.acceptUnreadClassification.join(',')}`
+      : '',
     asked.acceptStaging ? ` ${ACCEPT_STAGING}` : '',
     first !== undefined ? ' --checkpoint-first' : '',
     first?.keepDays !== undefined ? ` --checkpoint-keep-days ${first.keepDays}` : '',

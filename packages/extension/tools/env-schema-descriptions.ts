@@ -837,6 +837,13 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'into an org DataOps erased a person from, as `--accept-erased`: it may still hold them, ' +
     'and the org this resource fills gets their records. Without it, `false` by default, such ' +
     'a replay is blocked at the plan, the objects named.',
+  'resources.<name>{replay}.accept.unreadClassification':
+    'Of a resource with `mask`, the objects it writes, by API name, {maxItems} at most, although ' +
+    'neither the checkpoint nor the org it fills says how it classifies their fields in Setup, ' +
+    'as `--accept-unread-classification`: a field that classification alone names as personal is ' +
+    'then written as the checkpoint holds it. Without it, the resource is refused for them ' +
+    '(`CLASSIFICATION_UNREAD`). None is needed once the user the org is filled as has the ' +
+    'permission View Setup and Configuration.',
   'resources.<name>{replay}.checkpoint':
     'The checkpoint it replays, by one of three forms: `id`, a checkpoint kept on this ' +
     'machine; `name`, the newest of that name taken of this sandbox before its refresh, or of ' +

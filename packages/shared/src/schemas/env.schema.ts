@@ -1342,7 +1342,8 @@ function replayObjectsSchema() {
 
 /**
  * A replay resource's acceptances, reviewed in the file: those every resource
- * takes, and what DataOps masked or erased in the checkpoint's org since,
+ * takes, what DataOps masked or erased in the checkpoint's org since, and the
+ * objects it masks without how their org classifies their fields, each of
  * which the replay is refused for otherwise.
  */
 const replayAcceptSchema = strictObject('accept', {
@@ -1351,6 +1352,8 @@ const replayAcceptSchema = strictObject('accept', {
   unmask: z.boolean().optional(),
   /** `--accept-erased`: the person erased since goes into the org. */
   erased: z.boolean().optional(),
+  /** `--accept-unread-classification`: the objects masked although no org says how it classifies them. */
+  unreadClassification: replayObjectsSchema().optional(),
 });
 
 /**

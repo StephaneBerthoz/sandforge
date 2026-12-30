@@ -4,6 +4,7 @@ import type {
   CheckpointOrgTier,
   CheckpointReplayChangedSince,
   CheckpointReplayChoices,
+  CheckpointReplayRefusal,
   CheckpointReplaySummary,
   RunCheckpointRequest,
 } from '../checkpoint.types.js';
@@ -188,6 +189,15 @@ export interface FrozenReplayRequest extends FrozenReplayRef {
   acceptErased?: boolean;
   /** As `maskedShownAt`, of `acceptErased`: the later of the two erasures the simulation says. */
   erasedShownAt?: string;
+  /**
+   * Of a replay that masks, the objects written although neither the
+   * checkpoint nor the other org says how their fields are classified in
+   * Setup (`--accept-unread-classification`): by name. Without it such a
+   * replay is refused, `CLASSIFICATION_UNREAD`, nothing written; in the
+   * panel it asks. Asked of a preview, it says whether a replay would be
+   * refused.
+   */
+  acceptUnreadClassification?: string[];
 }
 
 /**
@@ -224,6 +234,12 @@ export interface FrozenReplayInfo {
   storage?: FrozenLoadStorageInfo;
   /** What DataOps masked or erased since that the replay sets up again; absent when nothing. */
   changedSince?: CheckpointReplayChangedSince;
+  /**
+   * Of a preview, the refusal a replay asked the same way meets for the
+   * objects whose classification no one gave; absent once they are accepted,
+   * and in the panel, where the replay asks.
+   */
+  classificationRefused?: CheckpointReplayRefusal;
   /** The requests its reads of the other org took, before the load's own. */
   requests: number;
 }

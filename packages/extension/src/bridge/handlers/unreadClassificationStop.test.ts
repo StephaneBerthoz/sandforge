@@ -27,6 +27,7 @@ describe('unreadClassificationStop', () => {
       message: expect.stringMatching(
         /of Contact \(QUERY_TIMEOUT\)\..*: --accept-unread-classification Contact\. Nothing was masked\.$/,
       ),
+      unread: ['Contact'],
     });
     const named = await unreadClassificationStop(QUESTION, undefined, undefined, (unread) =>
       unread.map((o) => `[${o.objectApiName}]`).join(''),
@@ -46,6 +47,7 @@ describe('unreadClassificationStop', () => {
     expect(await unreadClassificationStop(QUESTION, undefined, window)).toEqual({
       code: 'GUARD_DECLINED',
       message: 'Operation cancelled by user (confirmation declined).',
+      unread: ['Contact', 'Lead'],
     });
   });
 });

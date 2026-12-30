@@ -4,14 +4,15 @@
  */
 
 import {
-  acceptUnreadFlag,
   CLASSIFICATION_UNREAD,
   classificationUnreadRefusal,
   unreadNotAccepted,
   type UnreadClassification,
 } from '../../src/core/precheck/unreadClassification.js';
-import type { AcceptUnreadClassificationArgs } from '../acceptUnreadClassification.js';
-import { envWords } from '../relayWords.js';
+import {
+  acceptedInTheResource,
+  type AcceptUnreadClassificationArgs,
+} from '../acceptUnreadClassification.js';
 import type { RunRefusal } from '../runRefused.js';
 
 /**
@@ -25,15 +26,8 @@ export function cloneClassificationRefusal(
 ): RunRefusal | undefined {
   const unread = unreadNotAccepted(read?.refused ?? [], acceptUnreadClassification);
   if (unread.length === 0) return undefined;
-  const names = unread.map((o) => o.objectApiName).join(', ');
   return {
     code: CLASSIFICATION_UNREAD,
-    message: classificationUnreadRefusal(
-      unread,
-      envWords(
-        acceptUnreadFlag(unread),
-        `accept: { unreadClassification: [${names}] } in the resource`,
-      ),
-    ),
+    message: acceptedInTheResource(classificationUnreadRefusal(unread)),
   };
 }

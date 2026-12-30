@@ -1503,11 +1503,22 @@ describe('a replay resource', () => {
   });
 
   it('accepts in the file what DataOps masked or erased since the checkpoint, a replay resource alone', () => {
-    const accept = { automation: true, unmask: true, erased: true };
+    const accept = {
+      automation: true,
+      unmask: true,
+      erased: true,
+      unreadClassification: ['Contact', 'Dossier__c'],
+    };
     expect(refusalsOf(refreshedWith([...replay, 'accept'], accept))).toEqual([]);
     expect(refusalsOf(refreshedWith([...replay, 'accept'], { emails: true })).join('\n')).toContain(
-      '"emails" is not a key of accept, which takes automation, unmask, erased',
+      '"emails" is not a key of accept, which takes automation, unmask, erased, ' +
+        'unreadClassification',
     );
+    // By name, never all at once, and each once.
+    for (const bad of [true, [], ['*'], ['Contact', 'contact']]) {
+      const said = refusalsOf(refreshedWith([...replay, 'accept'], { unreadClassification: bad }));
+      expect(said, JSON.stringify(bad)).not.toEqual([]);
+    }
     // A seed writes what it draws: no value from before a masking to accept.
     expect(
       refusalsOf(exampleWith(['resources', 'accounts', 'accept'], { unmask: true })).join('\n'),

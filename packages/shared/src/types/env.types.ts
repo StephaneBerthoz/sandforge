@@ -116,7 +116,7 @@ export interface EnvForgeAccept extends EnvAccept {
   unreadClassification?: string[];
 }
 
-/** A replay resource's acceptances: those of every resource, and what DataOps changed since. */
+/** A replay resource's acceptances: those of every resource, what DataOps changed since, and what it masks unread. */
 export interface EnvReplayAccept extends EnvAccept {
   /**
    * `--accept-unmask`: replay the values a DataOps masking of the
@@ -125,6 +125,13 @@ export interface EnvReplayAccept extends EnvAccept {
   unmask?: boolean;
   /** `--accept-erased`: replay a person DataOps erased from it since, or from the org it fills. */
   erased?: boolean;
+  /**
+   * `--accept-unread-classification`: of a replay that masks, the objects
+   * written, by API name, although neither the checkpoint nor the org it fills
+   * says how their fields are classified: a field that classification alone
+   * names personal is then written as the checkpoint holds it.
+   */
+  unreadClassification?: string[];
 }
 
 /** A field rule's config in a file, with the `referenceField` an older panel saved. */

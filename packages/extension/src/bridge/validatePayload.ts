@@ -108,6 +108,8 @@ export const sfApiNameSchema = z
  * them, for the read of what they fire: a sweep looks at 300 objects at most.
  */
 export const sweptObjectsSchema = z.array(sfApiNameSchema).max(300);
+/** The objects whose classification in Setup no org gave, accepted by name. */
+export const acceptUnreadClassificationSchema = z.array(sfApiNameSchema).min(1).max(300);
 
 /** Bounded opaque identifier (operation ids, template ids, alert ids, config ids). */
 export const opaqueIdSchema = z.string().min(1).max(200);
@@ -1786,6 +1788,8 @@ const frozenReplayLoadSchema = frozenReplayRefSchema
     maskedShownAt: shownAtSchema.optional(),
     acceptErased: z.boolean().optional(),
     erasedShownAt: shownAtSchema.optional(),
+    // The objects whose classification no org gave, accepted by name.
+    acceptUnreadClassification: acceptUnreadClassificationSchema.optional(),
   })
   .strict();
 

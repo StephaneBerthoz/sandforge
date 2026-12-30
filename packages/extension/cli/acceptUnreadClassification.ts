@@ -7,6 +7,7 @@
 
 import { ACCEPT_UNREAD_CLASSIFICATION } from '../src/core/precheck/unreadClassification.js';
 import { refuseLineFor } from './commandLine.js';
+import { envWords } from './relayWords.js';
 
 /** SObject API name: letter-prefixed, alphanumeric and underscore. */
 const API_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
@@ -36,6 +37,22 @@ export function acceptUnreadClassificationOf(
     );
   }
   return objects.length > 0 ? { acceptUnreadClassification: objects } : {};
+}
+
+/**
+ * A refusal that names the flag, as its reader accepts the objects: with the
+ * flag, or, relayed by an environment, with the key of its file that stands
+ * for it.
+ */
+export function acceptedInTheResource(message: string): string {
+  return message.replace(
+    /--accept-unread-classification (\w+(?:,\w+)*)/,
+    (flag: string, objects: string) =>
+      envWords(
+        flag,
+        `accept: { unreadClassification: [${objects.split(',').join(', ')}] } in the resource`,
+      ),
+  );
 }
 
 /** `config` with the objects the line accepts beside those it accepts itself. */

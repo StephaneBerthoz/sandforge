@@ -4904,6 +4904,50 @@ describe('sandforge-mcp: a checkpoint replayed into another org', () => {
     await c.close();
   });
 
+  it('accepts by acceptUnreadClassification, by name, the objects a masked replay is refused for as no org says their classification', async () => {
+    const message =
+      'a replay would be refused (CLASSIFICATION_UNREAD): The checkpoint keeps no classification ' +
+      'of these objects, and SB did not say how it classifies in Setup the fields of Contact ' +
+      '(INSUFFICIENT_ACCESS). Or accept that such a field is written as the checkpoint holds it: ' +
+      '--accept-unread-classification Contact. Nothing was written.\n';
+    let next: Partial<CommandRun> = { code: 1, stderr: message };
+    const { ran, run } = scripts(() => next);
+    const c = client(run);
+    await c.initialized();
+    const asked = { checkpoint: CHECKPOINT, target: 'SB', mask: true };
+
+    const refused = await c.call('checkpoint_replay', { ...asked, dryRun: true });
+    next = { stdout: '{}' };
+    const accepting = { acceptUnreadClassification: ['Contact', 'Dossier__c'] };
+    await c.call('checkpoint_replay', { ...asked, dryRun: true, ...accepting });
+    const verified = await c.call('checkpoint_replay', {
+      checkpoint: CHECKPOINT,
+      target: 'SB',
+      verify: true,
+      ...accepting,
+    });
+    const all = await c.call('checkpoint_replay', {
+      ...asked,
+      dryRun: true,
+      acceptUnreadClassification: ['*'],
+    });
+
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toContain(
+      "--accept-unread-classification, named above, is this tool's acceptUnreadClassification: " +
+        'those objects, by API name, in a list. Give it only once the person using you has ' +
+        'accepted that a field that classification alone names as personal is written there as ' +
+        'the checkpoint holds it.',
+    );
+    expect(ran.map((line) => line.args.slice(5))).toEqual([
+      ['--dry-run', '--mask', '--json'],
+      ['--dry-run', '--mask', '--accept-unread-classification', 'Contact,Dossier__c', '--json'],
+    ]);
+    expect(textOf(verified)).toContain('acceptUnreadClassification goes with a replay or its dry');
+    expect(all.isError).toBe(true);
+    await c.close();
+  });
+
   it('replays a file a teammate sent with its key read from the variable keyEnv names, and refuses a key given as an argument without repeating it', async () => {
     // A key as an export shows it, and the same with its dashes left out.
     const key = archiveKeyText(Buffer.alloc(32, 7));

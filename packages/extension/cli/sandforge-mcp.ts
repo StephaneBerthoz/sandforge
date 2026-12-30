@@ -119,6 +119,8 @@ import {
 } from './mcpRealData.js';
 import {
   REPLAY_EVERYTHING_WORDS,
+  REPLAY_UNREAD_NAMED,
+  acceptReplayUnread,
   replayMaskingFlags,
   replayMaskingSaid,
   replayRefusedFirst,
@@ -1152,6 +1154,7 @@ interface ReplayArgs extends ReplayValues {
   acceptEmails?: boolean | undefined;
   acceptUnmask?: boolean | undefined;
   acceptErased?: boolean | undefined;
+  acceptUnreadClassification?: string[] | undefined;
   acceptStaging?: boolean | undefined;
   muteAutomation?: boolean | undefined;
   checkpointFirst?: { keepDays?: number | undefined; excluded?: string[] | undefined } | undefined;
@@ -1171,6 +1174,7 @@ const NOT_WITH_VERIFY = [
   'acceptEmails',
   'acceptUnmask',
   'acceptErased',
+  'acceptUnreadClassification',
   'acceptStaging',
   'muteAutomation',
   'checkpointFirst',
@@ -3712,6 +3716,7 @@ export const TOOLS: readonly ServedTool[] = [
           'Replay although DataOps erased a person on this machine, since the checkpoint or from ' +
             'target: their records may go there. Only once the person using you has accepted it.',
         ),
+        acceptUnreadClassification: acceptReplayUnread(),
         acceptStaging: stagingFor('Replay into', 'writes'),
         muteAutomation: muteFor('the replay'),
         checkpointFirst: checkpointFirst('the replay'),
@@ -3748,6 +3753,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--custom-settings': "is this tool's customSettings: true.",
       '--checkpoint-first': "is this tool's checkpointFirst: {} takes it with the defaults.",
       '--replay-config': REPLAY_CONFIG_WORDS,
+      ...REPLAY_UNREAD_NAMED,
       '--key-env':
         "is this tool's keyEnv: the name of a variable of the server's environment that holds " +
         'the key, never the key.',

@@ -1587,6 +1587,20 @@
                     "type": "boolean",
                     "markdownDescription": "`true`: replay a checkpoint taken before a DataOps erasure of a person from its org, or into an org DataOps erased a person from, as `--accept-erased`: it may still hold them, and the org this resource fills gets their records. Without it, `false` by default, such a replay is blocked at the plan, the objects named.",
                     "description": "`true`: replay a checkpoint taken before a DataOps erasure of a person from its org, or into an org DataOps erased a person from, as `--accept-erased`: it may still hold them, and the org this resource fills gets their records. Without it, `false` by default, such a replay is blocked at the plan, the objects named."
+                  },
+                  "unreadClassification": {
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 80,
+                      "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+                      "markdownDescription": "Of a resource with `mask`, the objects it writes, by API name, 500 at most, although neither the checkpoint nor the org it fills says how it classifies their fields in Setup, as `--accept-unread-classification`: a field that classification alone names as personal is then written as the checkpoint holds it. Without it, the resource is refused for them (`CLASSIFICATION_UNREAD`). None is needed once the user the org is filled as has the permission View Setup and Configuration.",
+                      "description": "Of a resource with `mask`, the objects it writes, by API name, 500 at most, although neither the checkpoint nor the org it fills says how it classifies their fields in Setup, as `--accept-unread-classification`: a field that classification alone names as personal is then written as the checkpoint holds it. Without it, the resource is refused for them (`CLASSIFICATION_UNREAD`). None is needed once the user the org is filled as has the permission View Setup and Configuration."
+                    },
+                    "markdownDescription": "Of a resource with `mask`, the objects it writes, by API name, 500 at most, although neither the checkpoint nor the org it fills says how it classifies their fields in Setup, as `--accept-unread-classification`: a field that classification alone names as personal is then written as the checkpoint holds it. Without it, the resource is refused for them (`CLASSIFICATION_UNREAD`). None is needed once the user the org is filled as has the permission View Setup and Configuration.",
+                    "description": "Of a resource with `mask`, the objects it writes, by API name, 500 at most, although neither the checkpoint nor the org it fills says how it classifies their fields in Setup, as `--accept-unread-classification`: a field that classification alone names as personal is then written as the checkpoint holds it. Without it, the resource is refused for them (`CLASSIFICATION_UNREAD`). None is needed once the user the org is filled as has the permission View Setup and Configuration."
                   }
                 },
                 "additionalProperties": false,

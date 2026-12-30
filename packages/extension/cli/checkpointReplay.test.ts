@@ -175,6 +175,9 @@ let deliversEmails = false;
 /** The data storage the other org has left, where a test gives it less than {@link LIMITS}. */
 let storageLeft: { Max: number; Remaining: number } | undefined;
 
+/** Whether the other org refuses to say how it classifies its fields, where a test says so. */
+let refusesClassification = false;
+
 /** A page of rows, as jsforce answers a query. */
 const page = (records: Array<Record<string, unknown>>) => ({
   done: true,
@@ -221,7 +224,14 @@ function connectionOf(target: ReplayTargetOrg) {
     },
     describeGlobal: () => org.describeGlobal(),
     tooling: {
-      query: async () => page([]),
+      query: async (soql: string) => {
+        if (refusesClassification && /\bFROM FieldDefinition\b/.test(soql)) {
+          throw Object.assign(new Error('insufficient access rights on object id'), {
+            errorCode: 'INSUFFICIENT_ACCESS',
+          });
+        }
+        return page([]);
+      },
       queryMore: async () => page([]),
       describeGlobal: async () => ({ sobjects: [] }),
     },
@@ -342,6 +352,7 @@ afterEach(() => {
   writes.target = undefined;
   storageLeft = undefined;
   deliversEmails = false;
+  refusesClassification = false;
   process.exitCode = undefined;
   for (const world of worlds.splice(0)) world.remove();
 });
@@ -1705,6 +1716,65 @@ describe('sandforge checkpoint replay --dry-run, every refusal and the line it h
     expect(await run(world, ...of(world, '--verify'))).toBe(0);
     expect(await run(world, ...of(world, '--remove', '--yes'))).toBe(0);
     expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+  });
+
+  it('refuses a masked replay whose classification no org gives until its objects are accepted by name, in the dry run and the replay: exit 1', async () => {
+    const world = await made();
+    refusesClassification = true;
+    interface Answer {
+      refusalCodes?: string[];
+      refused?: { code: string; message: string };
+    }
+    const flag = '--accept-unread-classification';
+    // It masks nothing: nothing is asked of either org.
+    expect(await run(world, ...of(world, '--dry-run'))).toBe(0);
+
+    expect(await run(world, ...of(world, '--dry-run', '--mask', '--json'))).toBe(1);
+    expect((JSON.parse(stdout) as Answer).refusalCodes).toEqual(['CLASSIFICATION_UNREAD']);
+    expect(stderr).toContain(
+      'a replay would be refused (CLASSIFICATION_UNREAD): The checkpoint keeps no ' +
+        'classification of these objects, and DEV2 did not say how it classifies in Setup the ' +
+        'fields of Account, Contact (INSUFFICIENT_ACCESS: insufficient access rights on object ' +
+        'id). This replay masks, and a field that classification alone names as personal would ' +
+        'be written as the checkpoint holds it. Give the user SandForge connects to DEV2 as the ' +
+        'permission View Setup and Configuration, then run again; or leave them out; or accept ' +
+        `that such a field is written as the checkpoint holds it: ${flag} Account,Contact. ` +
+        'Nothing was written.',
+    );
+    expect(stderr).not.toContain('To replay it:');
+
+    // One accepted says nothing of the other.
+    const half = ['--yes', '--mask', flag, 'Account', '--json'];
+    expect(await run(world, ...of(world, ...half))).toBe(1);
+    const refused = (JSON.parse(stdout) as Answer).refused;
+    expect(refused?.code).toBe('CLASSIFICATION_UNREAD');
+    expect(refused?.message).toContain(`${flag} Contact.`);
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+
+    const accepted = ['--mask', flag, 'account,Contact'];
+    expect(await run(world, ...of(world, '--dry-run', ...accepted))).toBe(0);
+    expect(stdout).toContain('classification not read for Contact: masked by the detector alone');
+    expect(stdout).toContain(`--target DEV2 --mask ${flag} account,Contact`);
+    expect(await run(world, ...of(world, '--yes', ...accepted))).toBe(0);
+    expect(held(world).contacts).toBeGreaterThan(0);
+
+    // A verification and a removal ask nothing of it, and take no word for it.
+    expect(await run(world, ...of(world, '--verify'))).toBe(0);
+    expect(await run(world, ...of(world, '--remove', flag, 'Contact'))).toBe(2);
+  });
+
+  it('says to an environment’s reader the key of its file that accepts the objects no org says the classification of', async () => {
+    const world = await made();
+    refusesClassification = true;
+    vi.stubEnv('SANDFORGE_RELAYED_BY', 'sandforge env plan');
+
+    expect(await run(world, ...of(world, '--dry-run', '--mask'))).toBe(1);
+
+    expect(stdout).toContain(
+      'or accept that such a field is written as the checkpoint holds it: ' +
+        'accept: { unreadClassification: [Account, Contact] } in the resource. Nothing was written.',
+    );
+    expect(stdout).not.toContain('--accept-unread-classification');
   });
 
   it('replays without what DataOps masked since by the ways its refusal names: masked, or its object left out', async () => {

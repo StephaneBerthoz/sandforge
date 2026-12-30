@@ -145,12 +145,12 @@ describe('a replay resource, converted', () => {
     expect(replayObjectsOf(byName)).toEqual([]);
   });
 
-  it('takes from the file what accepts the values DataOps masked and the person it erased since, given to its dry run and its run', () => {
+  it('takes from the file what accepts the values DataOps masked, the person it erased since and the objects no org says the classification of, given to its dry run and its run', () => {
     const checkpoint = { id: 'ck-20261114-090000-aaaa' };
     const converted = replayRunOfResource('test-data', {
       kind: 'replay',
       checkpoint,
-      accept: { unmask: true, erased: true },
+      accept: { unmask: true, erased: true, unreadClassification: ['Contact', 'Dossier__c'] },
     });
     if ('refusals' in converted) throw new Error('refused');
     expect(converted.run).toMatchObject({ acceptUnmask: true, acceptErased: true });
@@ -162,9 +162,14 @@ describe('a replay resource, converted', () => {
       store: '/journal/checkpoints',
       again: false,
     };
-    const accepts = ['--accept-unmask', '--accept-erased'];
-    expect(replayDryRunLine(line).slice(-4)).toEqual([...accepts, '--dry-run', '--json']);
-    expect(replayApplyLine({ ...line, maxRecords: 3 }).slice(-6)).toEqual([
+    const accepts = [
+      '--accept-unmask',
+      '--accept-erased',
+      '--accept-unread-classification',
+      'Contact,Dossier__c',
+    ];
+    expect(replayDryRunLine(line).slice(-6)).toEqual([...accepts, '--dry-run', '--json']);
+    expect(replayApplyLine({ ...line, maxRecords: 3 }).slice(-8)).toEqual([
       ...accepts,
       '--max-records',
       '3',

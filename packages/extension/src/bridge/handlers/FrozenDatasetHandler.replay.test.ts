@@ -133,6 +133,8 @@ interface World {
   toolingAsked: string[];
   /** The fields the other org classifies in GDPR, by object. */
   classified: Record<string, string[]>;
+  /** The objects the other org will not say the classification of to the user who replays. */
+  classificationRefused?: string[];
 }
 
 /** Two accounts and two contacts under each, owned by a user of the checkpoint's org. */
@@ -165,7 +167,7 @@ function accountsAndContacts() {
  */
 function connectionOf(
   world: Pick<World, 'target' | 'asked' | 'described'> &
-    Partial<Pick<World, 'toolingAsked' | 'classified'>>,
+    Partial<Pick<World, 'toolingAsked' | 'classified' | 'classificationRefused'>>,
 ) {
   const { target } = world;
   const org = target.org;
@@ -201,6 +203,13 @@ function connectionOf(
       // `FieldDefinition` answers the fields the org classifies, each row with its object.
       query: async (soql: string) => {
         world.toolingAsked?.push(soql);
+        // An org refuses the statement whole, not the row of one object of it.
+        if (
+          /FROM FieldDefinition/.test(soql) &&
+          world.classificationRefused?.some((object) => soql.includes(`'${object}'`))
+        ) {
+          throw orgError('INSUFFICIENT_ACCESS', 'insufficient access rights on object id');
+        }
         const records = /FROM FieldDefinition/.test(soql)
           ? Object.entries(world.classified ?? {}).flatMap(([object, fields]) =>
               soql.includes(`'${object}'`)
@@ -243,6 +252,8 @@ async function worldOf(
     before181?: boolean;
     /** The checkpoint's records: {@link accountsAndContacts} unless given. */
     objects?: FabricatedObject[];
+    /** The objects whose classification the take kept: none unless given. */
+    classificationKept?: string[];
   } = {},
 ): Promise<World> {
   const dir = mkdtempSync(join(tmpdir(), 'sandforge-frozen-replay-'));
@@ -269,6 +280,17 @@ async function worldOf(
             },
           ],
           queues: [],
+          ...(options.classificationKept
+            ? {
+                classification: {
+                  objects: options.classificationKept.map((objectApiName) => ({
+                    objectApiName,
+                    fields: {},
+                  })),
+                  refused: [],
+                },
+              }
+            : {}),
         },
   });
   const configStore = new ConfigStore(new InMemoryConfigStoreBackend());
@@ -771,6 +793,127 @@ describe('a checkpoint replayed that DataOps masked or erased its org after', ()
       const [response] = answers('frozen:load:preview:response');
       expect((response.payload.replay as FrozenReplayInfo).changedSince).toBeUndefined();
     }
+  });
+});
+
+describe('a checkpoint replayed masked whose classification neither org gives', () => {
+  /** What the other org answered of them. */
+  const ANSWER = 'INSUFFICIENT_ACCESS: insufficient access rights on object id';
+  /** What a refusal of the replay says of `objects`, up to its way through. */
+  const refusalOf = (objects: string) =>
+    'The checkpoint keeps no classification of these objects, and TARGET did not say how it ' +
+    `classifies in Setup the fields of ${objects} (${ANSWER}). `;
+
+  it('writes nothing until its objects are accepted by name, its message naming them, the access that gives it and the flag', async () => {
+    const world = await worldOf();
+    world.classificationRefused = ['Account', 'Contact'];
+    const asked = { replay: replayOf({ mask: true }), maxRecords: 6 };
+
+    const refused = await send(world, 'frozen:load', asked);
+
+    const [error] = refused('frozen:load:error');
+    expect(error.payload.code).toBe('CLASSIFICATION_UNREAD');
+    const message = String(error.payload.message);
+    expect(message).toContain(refusalOf('Account, Contact'));
+    expect(message).toContain('the permission View Setup and Configuration');
+    expect(message).toContain('--accept-unread-classification Account,Contact');
+    expect(message).toMatch(/Nothing was written\.$/);
+    expect(error.payload.params).toEqual({ target: 'TARGET', objects: 'Account, Contact' });
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+    expect(trail(world)).toMatchObject([{ outcome: 'stopped', module: 'checkpoint' }]);
+
+    // Naming one of the two accepts that one alone.
+    const part = await send(world, 'frozen:load', {
+      ...asked,
+      replay: { ...asked.replay, acceptUnreadClassification: ['account'] },
+    });
+    expect(part('frozen:load:error')[0].payload).toMatchObject({
+      code: 'CLASSIFICATION_UNREAD',
+      params: { target: 'TARGET', objects: 'Contact' },
+    });
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+
+    const whole = await send(world, 'frozen:load', {
+      ...asked,
+      replay: { ...asked.replay, acceptUnreadClassification: ['account', 'Contact'] },
+    });
+    expect(whole('frozen:load:error').map((each) => each.payload.message)).toEqual([]);
+    expect(held(world)).toEqual({ accounts: 2, contacts: 4 });
+    // Its report still says whose classification it went without.
+    const replay = whole('frozen:load:response')[0].payload.replay as FrozenReplayInfo;
+    expect(replay.summary.masked.classification?.detectorOnly).toEqual([
+      { object: 'Account', reason: ANSWER },
+      { object: 'Contact', reason: ANSWER },
+    ]);
+    expect(replay.classificationRefused).toBeUndefined();
+  });
+
+  it('says it in its preview, with the refusal its load would meet, and none once its objects are accepted', async () => {
+    const world = await worldOf();
+    world.classificationRefused = ['Account', 'Contact'];
+    const infoOf = async (more: Record<string, unknown>) => {
+      const answers = await send(world, 'frozen:load:preview', {
+        replay: { ...replayOf({ mask: true }), ...more },
+      });
+      return answers('frozen:load:preview:response')[0].payload.replay as FrozenReplayInfo;
+    };
+
+    expect((await infoOf({})).classificationRefused).toMatchObject({
+      code: 'CLASSIFICATION_UNREAD',
+      message: expect.stringContaining(refusalOf('Account, Contact')),
+    });
+    const accepted = await infoOf({ acceptUnreadClassification: ['Account', 'Contact'] });
+    expect(accepted.classificationRefused).toBeUndefined();
+  });
+
+  it('asks in the panel before its first write, once its simulation said it, and writes nothing when told no', async () => {
+    const world = await worldOf();
+    world.classificationRefused = ['Account', 'Contact'];
+    const confirm = vi.fn(async () => false);
+    Object.assign(world.deps.infraServices ?? {}, { confirmUnreadClassification: confirm });
+    const asked = { replay: replayOf({ mask: true }), maxRecords: 6 };
+
+    // Its simulation refuses nothing: the replay asks.
+    const previewed = await send(world, 'frozen:load:preview', { replay: asked.replay });
+    const info = previewed('frozen:load:preview:response')[0].payload.replay as FrozenReplayInfo;
+    expect(info.classificationRefused).toBeUndefined();
+    expect(confirm).not.toHaveBeenCalled();
+
+    const declined = await send(world, 'frozen:load', asked);
+    expect(confirm).toHaveBeenCalledExactlyOnceWith({
+      act: 'replay',
+      org: 'TARGET',
+      unread: ['Account', 'Contact'].map((objectApiName) => ({
+        objectApiName,
+        message: ANSWER,
+      })),
+    });
+    expect(declined('frozen:load:error')[0].payload.code).toBe('GUARD_DECLINED');
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+
+    confirm.mockResolvedValue(true);
+    const gone = await send(world, 'frozen:load', asked);
+    expect(gone('frozen:load:error').map((each) => each.payload.message)).toEqual([]);
+    expect(held(world)).toEqual({ accounts: 2, contacts: 4 });
+  });
+
+  it('is not asked of a replay that does not mask, nor of one whose take kept the classification', async () => {
+    const world = await worldOf();
+    world.classificationRefused = ['Account', 'Contact'];
+
+    const unmasked = await send(world, 'frozen:load', { replay: replayOf(), maxRecords: 6 });
+
+    expect(unmasked('frozen:load:error').map((each) => each.payload.message)).toEqual([]);
+    expect(held(world)).toEqual({ accounts: 2, contacts: 4 });
+
+    const kept = await worldOf({ classificationKept: ['Account', 'Contact'] });
+    kept.classificationRefused = ['Account', 'Contact'];
+    const masked = await send(kept, 'frozen:load', {
+      replay: replayOf({ mask: true }),
+      maxRecords: 6,
+    });
+    expect(masked('frozen:load:error').map((each) => each.payload.message)).toEqual([]);
+    expect(held(kept)).toEqual({ accounts: 2, contacts: 4 });
   });
 });
 

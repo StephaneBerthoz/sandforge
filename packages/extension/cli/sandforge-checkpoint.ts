@@ -181,6 +181,7 @@ import { rewindLeftLines } from './removal/rewindLeftLines.js';
 import { undoLeftLines } from './removal/undoLeftLines.js';
 import { STATUS_LIFECYCLES } from '../src/core/common/platformRecords.js';
 import { OrgUntypedError } from '../src/core/precheck/orgKindLive.js';
+import { ACCEPT_UNREAD_CLASSIFICATION } from '../src/core/precheck/unreadClassification.js';
 import { muteLines, planMute } from '../src/modules/forge/AutomationMuteLease.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { relayedBy } from './relayWords.js';
@@ -486,6 +487,13 @@ replay:
                                  org ended on this machine since it was read, or one was made in
                                  the other org: the checkpoint may still hold the person. Without
                                  it such a replay writes nothing, exit 1 (REWIND_PREDATES_ERASURE)
+  --accept-unread-classification <Object>[,<Object>...]
+                                 of a replay that masks, write these objects although neither the
+                                 checkpoint nor the other org says how their fields are classified
+                                 in Setup: a field that classification alone names as personal is
+                                 written as the checkpoint holds it, and the replay says so.
+                                 Without it such a replay writes nothing, exit 1
+                                 (CLASSIFICATION_UNREAD). Repeatable
   --accept-staging               with --yes, replay into a sandbox marked Staging on this machine,
                                  which may hold real data, or with --remove, delete there; without
                                  it, exit 1 (STAGING_UNCONFIRMED), nothing written, and the dry run
@@ -815,7 +823,8 @@ JSON (--json), one value on stdout:
 replay ends as a Frozen load ends: 0 its dry run said, or the replay done and verified; 1 refused
 before it wrote (REPLAY_SAME_ORG, REPLAY_REAL_DATA, REPLAY_COPY_UNKNOWN, REPLAY_TOO_MANY,
 REPLAY_NOTHING, a target refused, what it runs or sends unanswered, what DataOps masked or erased
-since not accepted: REWIND_PREDATES_ERASURE; with --yes, a sandbox marked Staging without
+since not accepted: REWIND_PREDATES_ERASURE, objects it masks whose classification no org gave:
+CLASSIFICATION_UNREAD; with --yes, a sandbox marked Staging without
 --accept-staging: STAGING_UNCONFIRMED; with --again, records of the replays before it
 someone changed since: REPLACE_LEAVES_RECORDS) or failed; 2 a bad line or a question with no
 terminal; 3 done with records refused or left, or its verification PARTIAL.
@@ -1001,6 +1010,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--link',
       '--replay-config',
       '--max-records',
+      ACCEPT_UNREAD_CLASSIFICATION,
       LOADED_AT,
       ...ACCEPT_FLAGS,
       ...CHECKPOINT_FIRST_FLAGS.values,

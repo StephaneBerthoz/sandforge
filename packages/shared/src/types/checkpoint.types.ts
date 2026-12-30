@@ -885,9 +885,13 @@ export interface CheckpointReplaySummary {
  * - `REPLAY_CHECKPOINT_UNUSABLE`: a take under way, failed, or a file damaged;
  * - `REWIND_PREDATES_ERASURE`: the code of a rewind so refused — DataOps masked
  *   or erased the checkpoint's org since, and the replay would set up what it
- *   took away ({@link CheckpointReplayChangedSince}).
+ *   took away ({@link CheckpointReplayChangedSince});
+ * - `CLASSIFICATION_UNREAD`: of a replay that masks, objects the checkpoint
+ *   keeps no classification of, and the other org did not say it of: a field
+ *   that classification alone names would go as the checkpoint holds it.
  */
 export type CheckpointReplayRefusalCode =
+  | 'CLASSIFICATION_UNREAD'
   | 'REWIND_PREDATES_ERASURE'
   | 'REPLAY_SAME_ORG'
   | 'REPLAY_REAL_DATA'
@@ -907,7 +911,8 @@ export interface CheckpointReplayRefusal {
    * and what the replay goes without the fields by — `masks: 1` when
    * masking covers them, `leaveOut`, their objects, when it has others.
    * `maskedAfterList: 1` and `erasedAfterList: 1` when a list was accepted
-   * and those fields, or those objects, came after it was read.
+   * and those fields, or those objects, came after it was read. Of
+   * `CLASSIFICATION_UNREAD`: `target`, and the `objects` not accepted.
    */
   params?: Readonly<Record<string, string | number>>;
 }
