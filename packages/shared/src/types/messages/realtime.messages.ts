@@ -300,6 +300,8 @@ export interface RealTimeStatusResponse extends BaseMessage {
     /** Where the session is; `disconnected` too while none is held. */
     status: 'disconnected' | 'connecting' | 'syncing' | 'error';
     sessionId?: string;
+    /** When the session started. Absent while no session is held, or before it has. */
+    startedAt?: string;
     watchedObjects: string[];
     refused?: Array<{ objectApiName: string; reason: string }>;
     notes?: string[];

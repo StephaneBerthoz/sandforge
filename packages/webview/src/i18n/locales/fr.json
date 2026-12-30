@@ -2902,6 +2902,8 @@
       },
       "bufferFull": "Mémoire tampon pleine : les événements les plus anciens ont été abandonnés",
       "noEvents": "Aucune modification reçue pour l'instant. Démarrez le flux pour recevoir les modifications de l'org source.",
+      "sessionSince": "Début de session : {{time}}",
+      "sessionRunningSince": "Session en cours, début : {{time}}",
       "changeTypes": {
         "CREATE": "Création",
         "UPDATE": "Mise à jour",

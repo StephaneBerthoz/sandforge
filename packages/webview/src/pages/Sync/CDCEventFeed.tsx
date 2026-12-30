@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type {
@@ -14,7 +14,8 @@ import { Icon } from '../../components/ui/Icon';
 import type { IconName } from '../../components/ui/Icon';
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
 import type { CDCFeedEvent } from '../../stores/useCDCLiveStore';
-import { formatRelativeTime } from '../../utils/formatters';
+import { useNow } from '../../hooks/useNow';
+import { formatRelativeTime, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { withColon } from '../../i18n/typography';
 
 /** Map CDC change type to badge variant color. */
@@ -140,7 +141,11 @@ const EventRecords: React.FC<{ event: CDCFeedEvent }> = ({ event: { recordIds, p
 };
 
 /** Render a single event row in the feed. */
-const EventRow: React.FC<{ event: CDCFeedEvent; index: number }> = ({ event, index }) => {
+const EventRow: React.FC<{ event: CDCFeedEvent; index: number; now: number }> = ({
+  event,
+  index,
+  now,
+}) => {
   const { t } = useTranslation();
   const outcome = outcomeOf(event);
   // A change written without fields the target refused says which, and why;
@@ -163,7 +168,7 @@ const EventRow: React.FC<{ event: CDCFeedEvent; index: number }> = ({ event, ind
     >
       {/* Timestamp */}
       <span className="w-[60px] shrink-0 text-(--sf-text-primary)" title={event.commitTimestamp}>
-        {formatRelativeTime(new Date(event.commitTimestamp))}
+        {formatRelativeTime(new Date(event.commitTimestamp), undefined, now)}
       </span>
 
       {/* Object name */}
@@ -198,6 +203,57 @@ const EventRow: React.FC<{ event: CDCFeedEvent; index: number }> = ({ event, ind
   );
 };
 
+/** A line of the feed: a change, at its place among them, or the head of a session's changes. */
+type FeedLine = { event: CDCFeedEvent; index: number } | { startedAt: string };
+
+/** The changes of the feed, those of each session under its head. */
+function linesOf(events: readonly CDCFeedEvent[]): FeedLine[] {
+  const lines: FeedLine[] = [];
+  let session: string | undefined;
+  events.forEach((event, index) => {
+    const startedAt = event.sessionStartedAt;
+    if (startedAt !== undefined && startedAt !== session) lines.push({ startedAt });
+    session = startedAt;
+    lines.push({ event, index });
+  });
+  return lines;
+}
+
+/** The hour a session started, with its day when it was not today. */
+function sessionHour(startedAt: string, now: number): string {
+  const today = (date: Date): boolean => date.toDateString() === new Date(now).toDateString();
+  return (
+    formatStoredDate(startedAt, (date) =>
+      date.toLocaleString(uiLocale(), {
+        ...(today(date) ? {} : { dateStyle: 'short' }),
+        timeStyle: 'short',
+      }),
+    ) ?? ''
+  );
+}
+
+/** Head of the changes one session received, with the hour it started. */
+const SessionHead: React.FC<{ startedAt: string; now: number }> = ({ startedAt, now }) => {
+  const { t } = useTranslation();
+  const running = useCDCLiveStore(
+    (s) => s.sessionStartedAt === startedAt && (s.status === 'syncing' || s.status === 'paused'),
+  );
+  return (
+    <div
+      className="flex items-center h-full px-2 text-[11px] font-semibold text-(--sf-text-secondary) border-b border-(--sf-border)"
+      data-testid="cdc-session-head"
+    >
+      {t(running ? 'sync.realtime.sessionRunningSince' : 'sync.realtime.sessionSince', {
+        time: sessionHour(startedAt, now),
+      })}
+    </div>
+  );
+};
+
+/** How often the feed reads the time: seconds pass on its lines of the last minute. */
+const FRESH_TICK_MS = 1_000;
+const TICK_MS = 30_000;
+
 /**
  * CDC event feed component: renders a virtual-scrolled list of CDC events.
  * Shows header row with column labels and footer with total event count.
@@ -206,6 +262,11 @@ export const CDCEventFeed: React.FC = () => {
   const { t } = useTranslation();
   const events = useCDCLiveStore((s) => s.events);
   const eventCount = useCDCLiveStore((s) => s.eventCount);
+  const lines = useMemo(() => linesOf(events), [events]);
+  const latest = events.at(-1);
+  const fresh =
+    latest !== undefined && Date.now() - new Date(latest.commitTimestamp).getTime() < 60_000;
+  const now = useNow(latest === undefined ? null : fresh ? FRESH_TICK_MS : TICK_MS);
 
   return (
     <div className="flex flex-col flex-1 min-h-0" data-testid="cdc-event-feed">
@@ -225,11 +286,21 @@ export const CDCEventFeed: React.FC = () => {
         </div>
       ) : (
         <VirtualList
-          items={events}
-          renderItem={(event, index) => <EventRow event={event} index={index} />}
+          items={lines}
+          renderItem={(line) =>
+            'event' in line ? (
+              <EventRow event={line.event} index={line.index} now={now} />
+            ) : (
+              <SessionHead startedAt={line.startedAt} now={now} />
+            )
+          }
           // A replay id counts within its channel, one channel per object: two
-          // objects can each have an event 42.
-          keyExtractor={(event) => `${event.objectApiName}:${event.replayId}`}
+          // objects can each have an event 42, and two sessions the same one.
+          keyExtractor={(line) =>
+            'event' in line
+              ? `${line.event.sessionStartedAt ?? ''}:${line.event.objectApiName}:${line.event.replayId}`
+              : line.startedAt
+          }
           estimatedItemHeight={28}
           maxHeight="100%"
           overscan={10}

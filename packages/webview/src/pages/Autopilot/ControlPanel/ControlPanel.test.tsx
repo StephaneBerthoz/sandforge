@@ -1007,7 +1007,9 @@ describe('ControlPanel progress bars', () => {
     const calls = screen.getByTestId('live-stats-api-calls');
 
     expect(within(calls).getByText('10')).toBeDefined();
-    expect(within(calls).getByText(/^About 50 expected, to read the source and write into the target\./)).toBeDefined();
+    expect(
+      within(calls).getByText(/^About 50 expected, to read the source and write into the target\./),
+    ).toBeDefined();
     expect(calls.textContent).not.toContain('/');
   });
 

@@ -269,12 +269,16 @@ export function formatRelativeTimeI18n(
  * no translation key and ships no word list.
  * @param date - The moment to describe, relative to now.
  * @param locale - BCP-47 locale; defaults to {@link uiLocale}.
+ * @param now - The time it is, epoch milliseconds; read when absent.
  * @returns The relative phrase, or an empty string for an invalid date.
  */
-export function formatRelativeTime(date: Date, locale: string = uiLocale()): string {
+export function formatRelativeTime(
+  date: Date,
+  locale: string = uiLocale(),
+  now: number = Date.now(),
+): string {
   if (!(date instanceof Date) || isNaN(date.getTime())) return '';
 
-  const now = Date.now();
   const diffMs = date.getTime() - now;
   const absDiffMs = Math.abs(diffMs);
 

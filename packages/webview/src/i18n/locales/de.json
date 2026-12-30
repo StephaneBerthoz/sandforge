@@ -2902,6 +2902,8 @@
       },
       "bufferFull": "Puffer voll – älteste Ereignisse verworfen",
       "noEvents": "Noch keine Änderung empfangen. Starten Sie den Stream, um die Änderungen der Quell-Org zu empfangen.",
+      "sessionSince": "Sitzungsbeginn: {{time}}",
+      "sessionRunningSince": "Laufende Sitzung, Beginn: {{time}}",
       "changeTypes": {
         "CREATE": "Erstellen",
         "UPDATE": "Aktualisieren",

@@ -2616,6 +2616,8 @@
       },
       "bufferFull": "バッファが満杯です — 古いイベントから破棄されます",
       "noEvents": "まだ変更を受信していません。ストリームを開始するとソース組織の変更を受信します。",
+      "sessionSince": "セッション開始：{{time}}",
+      "sessionRunningSince": "実行中のセッション、開始：{{time}}",
       "changeTypes": {
         "CREATE": "作成",
         "UPDATE": "更新",

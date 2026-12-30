@@ -306,6 +306,43 @@ describe('useCDCLiveStore', () => {
     expect(useCDCLiveStore.getState().sessionTargetOrgId).toBe('org-tgt');
   });
 
+  it('keeps with each change of the feed when its session started', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-30T14:00:00.000Z') });
+    try {
+      const store = useCDCLiveStore.getState();
+      const starts = (): Array<string | undefined> =>
+        useCDCLiveStore.getState().events.map((event) => event.sessionStartedAt);
+      store.setOrgs('src-org', 'tgt-org');
+      store.startStream();
+      fromHost('realtime:started', { success: true, sessionId: 'session-1' });
+      store.pushEvents([makeMockEvent(1)]);
+      fromHost('realtime:stopped', { sessionId: 'session-1' });
+
+      vi.setSystemTime(Date.parse('2026-12-30T15:00:00.000Z'));
+      store.startStream();
+      // Its first changes can come before the answer that names it.
+      store.pushEvents([makeMockEvent(2)]);
+      fromHost('realtime:started', { success: true, sessionId: 'session-2' });
+      store.pushEvents([makeMockEvent(3)]);
+      expect(starts()).toEqual([
+        '2026-12-30T14:00:00.000Z',
+        '2026-12-30T15:00:00.000Z',
+        '2026-12-30T15:00:00.000Z',
+      ]);
+
+      // Another panel's: the host says when, and its word on this one changes nothing.
+      const status = { status: 'syncing', watchedObjects: [] };
+      const at = '2026-12-30T16:00:00.000Z';
+      fromHost('realtime:status:response', { ...status, sessionId: 'session-2', startedAt: at });
+      store.pushEvents([makeMockEvent(4)]);
+      fromHost('realtime:status:response', { ...status, sessionId: 'session-3', startedAt: at });
+      store.pushEvents([makeMockEvent(5)]);
+      expect(starts().slice(3)).toEqual(['2026-12-30T15:00:00.000Z', at]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('knows no target for a refused start, nor for a session this panel did not start', () => {
     const store = useCDCLiveStore.getState();
     store.setOrgs('org-src', 'org-tgt');

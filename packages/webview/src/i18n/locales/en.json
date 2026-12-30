@@ -2902,6 +2902,8 @@
       },
       "bufferFull": "Buffer full - oldest events dropped",
       "noEvents": "No change received yet. Start the stream to receive the source org's changes.",
+      "sessionSince": "Session started {{time}}",
+      "sessionRunningSince": "Current session, started {{time}}",
       "changeTypes": {
         "CREATE": "Create",
         "UPDATE": "Update",

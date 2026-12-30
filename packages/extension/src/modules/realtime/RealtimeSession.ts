@@ -69,6 +69,8 @@ export type SessionState = 'connecting' | 'syncing' | 'error' | 'disconnected';
 export interface SessionSnapshot {
   status: SessionState;
   sessionId: string;
+  /** When it started, ISO; absent before it has. */
+  startedAt?: string;
   watchedObjects: string[];
   refused: Array<{ objectApiName: string; reason: string }>;
   notes: string[];
@@ -334,6 +336,7 @@ export class RealtimeSession {
     return {
       status: this.state,
       sessionId: this.config.sessionId,
+      ...(this.startedAt > 0 ? { startedAt: new Date(this.startedAt).toISOString() } : {}),
       watchedObjects: this.watched,
       refused: this.refused,
       notes: [...this.notes, ...this.limitNotes, ...this.priceNotes(), ...this.deletionNotes],

@@ -2902,6 +2902,8 @@
       },
       "bufferFull": "Búfer lleno — se descartaron los eventos más antiguos",
       "noEvents": "Aún no se recibió ningún cambio. Inicie el flujo para recibir los cambios de la org de origen.",
+      "sessionSince": "Inicio de la sesión: {{time}}",
+      "sessionRunningSince": "Sesión en curso, inicio: {{time}}",
       "changeTypes": {
         "CREATE": "Crear",
         "UPDATE": "Actualizar",

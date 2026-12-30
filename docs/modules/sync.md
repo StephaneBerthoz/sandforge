@@ -636,6 +636,8 @@ Before execution, the Review step shows:
   closes -- an expired session -- is reopened from the stored points. An org
   that refuses it three times ends the session in error, with its answer; one
   that is not reached is asked again until it is.
+- The feed heads the changes of each session with the hour it started, and says
+  how long ago each was made as time passes.
 - The feed says what became of each change: written, not written (with the
   target's refusal), watched only, target edit kept, held for a decision,
   nothing to write, deletion left alone, a copy of an event or the row of a

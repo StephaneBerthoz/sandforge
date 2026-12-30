@@ -69,6 +69,52 @@ describe('CDCEventFeed', () => {
     expect(screen.getByText(/No change received yet/)).toBeDefined();
   });
 
+  // "14 seconds ago" stayed on a line for as long as no other came.
+  it('says how long ago each change was made as time passes, on one timer', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-30T14:32:10.000Z') });
+    try {
+      const { pushEvents } = useCDCLiveStore.getState();
+      pushEvents([
+        makeMockEvent(1, { commitTimestamp: '2026-12-30T14:32:00.000Z' }),
+        makeMockEvent(2, { commitTimestamp: '2026-12-30T14:32:05.000Z' }),
+      ]);
+      render(<CDCEventFeed />);
+      expect(screen.getByTestId('cdc-event-row-0').textContent).toContain('10 seconds ago');
+      expect(vi.getTimerCount()).toBe(1);
+
+      act(() => vi.advanceTimersByTime(4_000));
+      expect(screen.getByTestId('cdc-event-row-0').textContent).toContain('14 seconds ago');
+      expect(screen.getByTestId('cdc-event-row-1').textContent).toContain('9 seconds ago');
+
+      act(() => vi.advanceTimersByTime(5 * 60_000));
+      expect(screen.getByTestId('cdc-event-row-1').textContent).toContain('5 minutes ago');
+      expect(vi.getTimerCount()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('puts the changes of each session under a head with its hour, the running one said so', () => {
+    const store = useCDCLiveStore.getState();
+    useCDCLiveStore.setState({ sessionStartedAt: new Date(2020, 0, 2, 9, 5).toISOString() });
+    store.pushEvents([makeMockEvent(1), makeMockEvent(2)]);
+    const now = new Date();
+    useCDCLiveStore.setState({ sessionStartedAt: now.toISOString(), status: 'syncing' });
+    // The source numbers its changes on: the new session is sent the last again.
+    store.pushEvents([makeMockEvent(2)]);
+    render(<CDCEventFeed />);
+
+    const lines = screen.getAllByRole('listitem').map((line) => line.textContent ?? '');
+    expect(lines).toHaveLength(5);
+    expect(lines[0]).toMatch(/^Session started 1\/2\/20, 9:05/);
+    expect(lines[3]).toBe(
+      `Current session, started ${now.toLocaleTimeString('en', { timeStyle: 'short' })}`,
+    );
+
+    act(() => useCDCLiveStore.setState({ status: 'disconnected' }));
+    expect(screen.getAllByTestId('cdc-session-head')[1].textContent).toMatch(/^Session started /);
+  });
+
   it('heads the last column Status, in a word', () => {
     // It read "St", which says nothing to anyone.
     render(<CDCEventFeed />);

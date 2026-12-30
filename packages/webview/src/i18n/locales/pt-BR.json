@@ -2902,6 +2902,8 @@
       },
       "bufferFull": "Buffer cheio — eventos mais antigos descartados",
       "noEvents": "Nenhuma alteração recebida ainda. Inicie o stream para receber as alterações da org de origem.",
+      "sessionSince": "Início da sessão: {{time}}",
+      "sessionRunningSince": "Sessão em andamento, início: {{time}}",
       "changeTypes": {
         "CREATE": "Criação",
         "UPDATE": "Atualização",

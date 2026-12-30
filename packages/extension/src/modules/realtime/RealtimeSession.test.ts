@@ -162,6 +162,7 @@ describe('RealtimeSession', () => {
     expect(subject.snapshot()).toEqual({
       status: 'syncing',
       sessionId: 'session-1',
+      startedAt: '2026-09-23T12:00:00.000Z',
       watchedObjects: ['Lead'],
       refused: [
         {

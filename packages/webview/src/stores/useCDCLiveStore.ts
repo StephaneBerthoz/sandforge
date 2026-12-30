@@ -56,6 +56,8 @@ export interface CDCFeedEvent {
   leftOut?: RealTimeFieldLeftOut[];
   /** What became of its records, group by group, when it was not the same of all. */
   parts?: RealTimeEventPart[];
+  /** When the session it came in started: the feed keeps the lines of the ones before. */
+  sessionStartedAt?: string;
 }
 
 /** What a change of the feed came to since it was shown, as the host sends it. */
@@ -116,6 +118,11 @@ export interface CDCLiveState {
    * which stream to close.
    */
   sessionId: string | null;
+  /**
+   * When the session started, as this panel asked for it or as the host says
+   * of another's: kept once it stops, for what it says last. `null` before one.
+   */
+  sessionStartedAt: string | null;
   /**
    * The target org the start request in flight names: what `targetOrgId` was
    * when this panel asked for the session, whatever is picked since.
@@ -305,6 +312,7 @@ const initialState = {
   sourceOrgId: null as string | null,
   targetOrgId: null as string | null,
   sessionId: null as string | null,
+  sessionStartedAt: null as string | null,
   pendingTargetOrgId: null as string | null,
   pendingSourceOrgId: null as string | null,
   sessionSourceOrgId: null as string | null,
@@ -386,8 +394,9 @@ export const useCDCLiveStore = create<CDCLiveState>((set, get) => ({
   },
 
   pushEvents(batch: CDCFeedEvent[]): void {
+    const { sessionStartedAt } = get();
     for (const event of batch) {
-      ringBuffer[writeIndex] = event;
+      ringBuffer[writeIndex] = sessionStartedAt === null ? event : { ...event, sessionStartedAt };
       writeIndex = (writeIndex + 1) % RING_BUFFER_CAPACITY;
       bufferCount = Math.min(bufferCount + 1, RING_BUFFER_CAPACITY);
     }
@@ -454,6 +463,7 @@ export const useCDCLiveStore = create<CDCLiveState>((set, get) => ({
       pendingStartId: id,
       // One that gave up is over: its name would stop the one on its way.
       sessionId: null,
+      sessionStartedAt: new Date().toISOString(),
       pendingSourceOrgId: state.sourceOrgId || null,
       pendingTargetOrgId: state.targetOrgId || null,
     });
@@ -567,6 +577,10 @@ function handleExtensionMessage(event: MessageEvent): void {
         // `realtime:stop` has to name the stream this opened. A refused start
         // opened none, so it leaves no id behind to stop.
         sessionId: named,
+        // One another panel started has only now: its status says when.
+        ...(mine || orgsKept || named === null
+          ? {}
+          : { sessionStartedAt: new Date().toISOString() }),
         // The orgs the start asked for are those the session runs between.
         ...(orgsKept
           ? {}
@@ -658,6 +672,10 @@ function handleExtensionMessage(event: MessageEvent): void {
             autoSyncObjects: autoSyncOf(response.apply),
             keepContactPoints: response.keepContactPoints === true,
           });
+        }
+        const { sessionId: known, sessionStartedAt } = useCDCLiveStore.getState();
+        if (response.startedAt && (response.sessionId !== known || sessionStartedAt === null)) {
+          useCDCLiveStore.setState({ sessionStartedAt: response.startedAt });
         }
         useCDCLiveStore.setState({ sessionId: response.sessionId });
         if (response.watchedObjects?.length > 0) {
