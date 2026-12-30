@@ -456,8 +456,8 @@ or would not say whether it does, it writes only with --accept-emails.
 
 Ctrl-C stops the run between two calls, as the panel's Stop does: the summary
 says what it wrote, which objects it did not, and the records it left with a
-lookup empty or as drafts, and --json names every record it created. Ctrl-C
-again ends the process at once.
+lookup empty or as drafts, and --json names every record it created. It ends
+on the line that deletes them. Ctrl-C again ends the process at once.
 
 A production target is refused before the scan: Autopilot writes to sandboxes
 and Developer Edition orgs only, and --dry-run, which only reads, runs
@@ -2022,14 +2022,18 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     const line = interrupted ? autopilotInterruptedLine(result) : stopCutNothingLine('the run');
     process.stderr.write(`${saidLine(line)}\n`);
   };
-  /** Say, last, what a run that went to its end left out, and why. */
+  /**
+   * Say, last, the line that deletes what a run that ended short created, and
+   * what one that went to its end left out, and why: a stop is said above it.
+   */
   const sayWhatIsMissing = (): void => {
-    if (interrupted) return;
-    // Said as the run begins too, pages of a summary higher.
-    if (status !== 'success' && created.size > 0) {
+    // Said as the run begins too, pages of a summary higher. An object whose
+    // every record was refused is in the map, with no id.
+    if (status !== 'success' && [...created.values()].some((ids) => ids.length > 0)) {
       const line = `to delete what the run created: ${takeBackLine('sync', kept.file, args.target)}`;
       process.stderr.write(`${saidLine(line)}\n`);
     }
+    if (interrupted) return;
     sayPartialRun({ status, exit, leftOut: leftOutOfTheAutopilot(result, validationRules) });
   };
   if (args.json) {
@@ -2070,8 +2074,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   for (const line of outcomeLines(result, validationRules)) log(line);
   for (const line of duplicateRuleLines(rulesOnWritten, args.target, 'run')) log(`  ${line}`);
   sayTheStop();
-  if (interrupted) return;
-  log(`\ndone in ${elapsedMs}ms`);
+  if (!interrupted) log(`\ndone in ${elapsedMs}ms`);
   sayWhatIsMissing();
 }
 

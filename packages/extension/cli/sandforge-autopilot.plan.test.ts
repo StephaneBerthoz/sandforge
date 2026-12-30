@@ -666,6 +666,39 @@ describe('sandforge-autopilot — a run Ctrl-C stops', () => {
     vi.restoreAllMocks();
   });
 
+  it.each([[['--json']], [[]]])(
+    'ends on the line that deletes what it created, with %j as without',
+    async (flags) => {
+      const { create } = orgs(150);
+      create.mockImplementationOnce(async (records: unknown[]) => {
+        process.emit('SIGINT');
+        return records.map((_, i) => ({ id: `new-${i}`, success: true, errors: [] }));
+      });
+
+      await main(argv('--object', 'Lead', '--object', 'Obj004__c', ...flags));
+
+      const said = err.join('').trimEnd().split('\n').filter(Boolean);
+      expect(said.at(-2)).toContain('interrupted: the run stopped before it was through');
+      expect(said.at(-1)).toMatch(
+        /^to delete what the run created: .*sync.* --remove \S+sandforge-autopilot-\S+ --target TGT --preview/,
+      );
+      expect(process.exitCode).toBe(130);
+    },
+  );
+
+  it('gives no line that deletes anything of a run that created no record', async () => {
+    const { create } = orgs(150);
+    create.mockImplementation(async (records: unknown[]) => {
+      if (create.mock.calls.length === 1) process.emit('SIGINT');
+      return records.map(() => ({ success: false, errors: [{ statusCode: 'X', message: 'no' }] }));
+    });
+
+    await main(argv('--object', 'Lead', '--object', 'Obj004__c'));
+
+    expect(err.join('')).toContain('interrupted: the run stopped before it was through, 0 record');
+    expect(err.join('')).not.toContain('to delete what the run created');
+  });
+
   it('stops between two calls, says what it wrote, names the records it created, and exits 130', async () => {
     // Killed outright, a run printed nothing of the records it had created,
     // and nothing could take them back.
