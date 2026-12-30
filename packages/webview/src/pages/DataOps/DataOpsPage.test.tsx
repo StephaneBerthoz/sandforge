@@ -2052,6 +2052,26 @@ describe('DataOpsPage', () => {
 
         expect(screen.getByTestId('restore-kept-changed').textContent).toContain('Account 1');
       });
+
+      it('names what the restore left as it is, changed by someone while the masking was writing', () => {
+        const recordIds = ['003000000000002AAA'];
+        const objects = [{ objectApiName: 'Contact', count: 1 }];
+        mockRollbackMutationState = {
+          ...mockRollbackMutationState,
+          data: {
+            status: 'partial',
+            totalRestored: 4,
+            totalFailed: 0,
+            totalUnchanged: 0,
+            keptChanged: { total: 1, objects, whileMasking: true, recordIds },
+          },
+        };
+        selectBackup();
+
+        expect(screen.getByTestId('restore-kept-changed').textContent).toContain(
+          'while the masking was writing: Contact 1 (003000000000002AAA)',
+        );
+      });
     });
 
     describe('a backup kept before DataOps erased a person', () => {

@@ -216,6 +216,8 @@ const setSchema = z.object({
    */
   recognizedSince: z.array(z.string().max(255)).optional(),
   recognizedSinceUnread: z.literal(true).optional(),
+  /** Of a masking, the records someone changed as it wrote (`changedAsMasked.ts`): a restore leaves them. */
+  changedAsItWrote: z.array(z.string().max(18)).optional(),
   objects: z.array(objectSchema),
 });
 
@@ -397,6 +399,7 @@ export function backupSetSummaryOf(set: BackupSet): BackupSetSummary {
     ...(Object.keys(wheres).length > 0 ? { wheres } : {}),
     ...(notes.length > 0 ? { notes } : {}),
     ...(set.readAs ? { readAs: set.readAs } : {}),
+    ...(set.changedAsItWrote?.length ? { changedAsItWrote: set.changedAsItWrote.length } : {}),
   };
 }
 

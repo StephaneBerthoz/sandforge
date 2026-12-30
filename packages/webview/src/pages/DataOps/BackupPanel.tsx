@@ -53,11 +53,13 @@ export interface RestoreCounts {
   /**
    * Of a Sync run's backup, the records changed or deleted since the run,
    * which the restore left as they are, per object; `runNotKept` when the run
-   * is no longer kept and every record read as changed since.
+   * is no longer kept and every record read as changed since. Of a masking's,
+   * those someone changed while it was writing, `whileMasking`, by their ids.
    */
   keptChanged?: {
     objects: ReadonlyArray<{ objectApiName: string; count: number }>;
     runNotKept?: boolean;
+    whileMasking?: { recordIds: readonly string[] };
   };
   /**
    * Rows written back that the org holds otherwise once read again — its
@@ -109,7 +111,8 @@ export interface RestoreOptions {
   rewriteAll: boolean;
   /**
    * Of a Sync run's backup, restore the records changed or deleted since the
-   * run too, rather than leave them as they are, as removing the run does.
+   * run too, rather than leave them as they are, as removing the run does;
+   * of a masking's, those someone changed while it was writing.
    */
   includeChanged: boolean;
   /**
@@ -119,6 +122,11 @@ export interface RestoreOptions {
    */
   erasedShownAt?: string;
 }
+
+/** How a set's restore writes: the records it leaves are put back too only when asked. */
+export type SetRestoreOptions = Pick<RestoreOptions, 'rewriteAll' | 'erasedShownAt'> & {
+  includeChanged?: true;
+};
 
 /** Rows a REST call writes back: a restore compares, then writes what differs, 200 a call. */
 const RESTORE_BATCH = 200;
@@ -280,14 +288,30 @@ function takenAt(backup: BackupSummary, t: TFunction): string {
 /**
  * What a restore of `backup` writes over: the rows changed since it get its
  * values back whoever changed them, or, of a Sync run's, the records changed
- * since the run are left as they are unless asked.
+ * since the run are left as they are unless asked. Of a masking's, so are
+ * those someone changed while it was writing.
  */
 function restoreSentence(backup: BackupSummary, includeChanged: boolean, t: TFunction): string {
   const date = takenAt(backup, t);
   return backup.origin === 'sync' && !includeChanged
     ? t('dataops.restoreConfirm.syncKept', { date })
-    : t('dataops.restoreConfirm.changed', { date });
+    : withLeft(t('dataops.restoreConfirm.changed', { date }), backup, includeChanged, t);
 }
+
+/** `sentence`, then what a restore of a masking's values leaves as it is, when it leaves some. */
+function withLeft(
+  sentence: string,
+  kept: { changedAsItWrote?: number },
+  includeChanged: boolean,
+  t: TFunction,
+): string {
+  return kept.changedAsItWrote && !includeChanged
+    ? [sentence, t('dataops.restoreConfirm.maskingKept')].join(' ')
+    : sentence;
+}
+
+/** The ids a note names; its answer, and the log, name more of them. */
+const MOST_IDS_NAMED = 10;
 
 /** The slices a restore of a set reaches: those named, or every slice taken not restored yet. */
 function slicesRestored(
@@ -338,7 +362,7 @@ export interface BackupPanelProps {
   onRestoreSet?: (
     setId: string,
     slices: number[] | undefined,
-    options: Pick<RestoreOptions, 'rewriteAll' | 'erasedShownAt'>,
+    options: SetRestoreOptions,
     accord?: DataOpsAutomationAccord,
   ) => void;
   /**
@@ -369,6 +393,11 @@ export interface BackupPanelProps {
    * taken, a connected sandbox, scratch org or Developer Edition.
    */
   onTakeCheckpoint?: () => void;
+}
+
+/** `ids` as a note names them: the first of them. */
+function namedIds(ids: readonly string[]): string {
+  return ids.slice(0, MOST_IDS_NAMED).join(', ') + (ids.length > MOST_IDS_NAMED ? ', …' : '');
 }
 
 /** What a restore's question asks before anything is sent. */
@@ -533,6 +562,20 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
     setAccord(NO_ACCORD);
     setErasedRefused(undefined);
   };
+
+  /** The box that puts back too what the restore of `id` leaves as it is, asked with it. */
+  const includeChangedBox = (id: string, label: string) => (
+    <label className="flex items-start gap-2 text-xs text-text-primary">
+      <input
+        type="checkbox"
+        className="mt-0.5"
+        checked={options.includeChanged}
+        onChange={(e) => setOptions((was) => ({ ...was, includeChanged: e.target.checked }))}
+        data-testid={`restore-include-changed-${id}`}
+      />
+      <span>{label}</span>
+    </label>
+  );
 
   /** The box that writes every row back, asked in a restore's question. */
   const rewriteAllBox = (
@@ -740,11 +783,17 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
       {lastRestore?.keptChanged && !isRestoring && (
         <p className="text-xs text-text-secondary" role="status" data-testid="restore-kept-changed">
           {lastRestore.keptChanged.runNotKept && `${t('dataops.restoreRunNotKept')} `}
-          {t('dataops.restoreKeptChanged', {
-            objects: lastRestore.keptChanged.objects
-              .map((o) => `${o.objectApiName} ${formatNumber(o.count)}`)
-              .join(', '),
-          })}
+          {t(
+            lastRestore.keptChanged.whileMasking
+              ? 'dataops.restoreKeptMaskingChanged'
+              : 'dataops.restoreKeptChanged',
+            {
+              objects: lastRestore.keptChanged.objects
+                .map((o) => `${o.objectApiName} ${formatNumber(o.count)}`)
+                .join(', '),
+              ids: namedIds(lastRestore.keptChanged.whileMasking?.recordIds ?? []),
+            },
+          )}
         </p>
       )}
 
@@ -1108,20 +1157,13 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
           {askedBackup && (
             <div className="flex flex-col gap-2" data-testid="restore-confirm-options">
               {rewriteAllBox}
-              {askedBackup.origin === 'sync' && (
-                <label className="flex items-start gap-2 text-xs text-text-primary">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5"
-                    checked={options.includeChanged}
-                    onChange={(e) =>
-                      setOptions((was) => ({ ...was, includeChanged: e.target.checked }))
-                    }
-                    data-testid={`restore-include-changed-${askedBackup.operationId}`}
-                  />
-                  <span>{t('dataops.restoreIncludeChanged')}</span>
-                </label>
-              )}
+              {(askedBackup.origin === 'sync' || askedBackup.changedAsItWrote !== undefined) &&
+                includeChangedBox(
+                  askedBackup.operationId,
+                  askedBackup.origin === 'sync'
+                    ? t('dataops.restoreIncludeChanged')
+                    : t('dataops.restoreIncludeMaskingChanged'),
+                )}
             </div>
           )}
           {backupErased.box}
@@ -1151,8 +1193,9 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
           onClose={closeQuestion}
           onConfirm={() => {
             const asked = askingSet;
-            const how = {
+            const how: SetRestoreOptions = {
               rewriteAll: options.rewriteAll,
+              ...(options.includeChanged ? { includeChanged: true } : {}),
               ...(options.erasedShownAt !== undefined
                 ? { erasedShownAt: options.erasedShownAt }
                 : {}),
@@ -1182,7 +1225,16 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
                   })
               : ''
           }
-          description={askedSet ? t('dataops.slices.set.confirmDescription') : ''}
+          description={
+            askedSet
+              ? withLeft(
+                  t('dataops.slices.set.confirmDescription'),
+                  askedSet,
+                  options.includeChanged,
+                  t,
+                )
+              : ''
+          }
           confirmLabel={t('dataops.restoreConfirm.confirm', { org: orgName })}
         >
           {askedSet && (
@@ -1207,6 +1259,8 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
             </div>
           )}
           {askedSet && rewriteAllBox}
+          {askedSet?.changedAsItWrote !== undefined &&
+            includeChangedBox(askedSet.setId, t('dataops.restoreIncludeMaskingChanged'))}
           {setErased.box}
           {askedSet && orgId && (
             <DataOpsAutomation

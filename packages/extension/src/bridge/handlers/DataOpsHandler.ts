@@ -142,12 +142,10 @@ import type { AnonymizationEngine } from '../../modules/dataops/AnonymizationEng
 import type { PeopleOfTheRows, PeopleReads } from '../../modules/dataops/peopleOfTheRows.js';
 import {
   NotHeldTally,
-  changedSinceRun,
   heldAfterWrite,
   mergedById,
   rowsPutBack,
   rowsToRestore,
-  withoutRecords,
   type MergedRows,
   type RowsToRestore,
 } from '../../modules/dataops/restoreDiff.js';
@@ -204,7 +202,8 @@ import { LeftAsHeld } from '../../modules/dataops/leftAsHeld.js';
 import { runsPutBackOf } from '../../modules/dataops/maskingsAhead.js';
 import type { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { RestorePrices } from '../../modules/dataops/restorePrices.js';
-import { addKept, RestoreWrites } from '../../modules/dataops/restoreWrites.js';
+import { KeptAsChanged } from '../../modules/dataops/restoreKeptChanged.js';
+import { RestoreWrites } from '../../modules/dataops/restoreWrites.js';
 import {
   maskingsSaid,
   everyMaskingTold,
@@ -322,6 +321,7 @@ import {
   type MaskingTally,
 } from '../../modules/dataops/maskingTally.js';
 import * as endings from '../../modules/dataops/maskingStopped.js';
+import { keepsChangesWith, LeftAsChanged } from '../../modules/dataops/changedAsMasked.js';
 import {
   HeldBySnapshot,
   leftNotKeptSentence,
@@ -952,6 +952,8 @@ interface PartRead {
   batches: AsyncIterable<BackupRecord[]>;
   /** Of a Sync run's backup, its rows merged by record. */
   merged: MergedRows | undefined;
+  /** The records it holds and leaves as they are, changed since the run it is of, or as it wrote. */
+  left: number;
 }
 
 /** A snapshot taken, as its metadata records it. */
@@ -3506,6 +3508,8 @@ export class DataOpsHandler implements DomainHandler {
         backupMeta.origin === 'sync' && payload.includeChanged !== true
           ? await changesSince(ofRun, conn)
           : undefined;
+      // Of a masking's, one someone changed as the masking wrote, unless asked too.
+      const theirs = LeftAsChanged.of(restoreSet ?? backupMeta, payload.includeChanged === true);
       /** Values the org no longer takes: their records go back without them. */
       const notTaken = new ValuesNotPutBack(this.deps.log, since !== undefined);
       leftAsHeld = new LeftAsHeld(notTaken, this.deps.log);
@@ -3527,8 +3531,6 @@ export class DataOpsHandler implements DomainHandler {
         () => dataChangeOrgOfRegistry(this.deps, payload.orgId),
         this.deps.log,
       );
-      /** Per object, the records left as they are, changed since the Sync run. */
-      const keptChanged: Array<{ objectApiName: string; count: number }> = [];
       const restoring = { orgId: payload.orgId, runId: rollbackOpId, by: 'restore' as const };
       const { calls } = this.journals;
       const writes = new RestoreWrites({
@@ -3543,6 +3545,7 @@ export class DataOpsHandler implements DomainHandler {
           return { totalSize: answer.totalSize, records: answer.records };
         },
       };
+      const keptChanged = new KeptAsChanged(orgRows, since, theirs);
       const readMasked = maskedEncryptedFields(
         viewsEncryptedDataOnce(async (soql) => (await orgRows.query(soql)).records),
         describes.describe,
@@ -3565,27 +3568,13 @@ export class DataOpsHandler implements DomainHandler {
         const kept = await this.kept.batches(part.snapshotId, part.objectApiName);
         const merged =
           backupMeta.origin === 'sync' ? mergedById(kept, RESTORE_BATCH_SIZE) : undefined;
-        let batches = merged?.batches ?? kept;
+        const batches = merged?.batches ?? kept;
         let first: BackupRecord | undefined;
         for await (const batch of batches) {
           first = batch[0];
           if (first !== undefined) break;
         }
-        // The records changed, or deleted, since the Sync run are left as
-        // they are, before anything is brought back from the recycle bin or
-        // written; listed with the result.
-        if (since && first !== undefined) {
-          const ids: string[] = [];
-          for await (const batch of batches) {
-            for (const row of batch) if (typeof row.Id === 'string') ids.push(row.Id);
-          }
-          const changed = await changedSinceRun(orgRows, safeObj, ids, since.runEnd, since.of);
-          if (changed.size > 0) {
-            addKept(keptChanged, safeObj, changed.size);
-            batches = withoutRecords(batches, changed);
-          }
-        }
-        return { first, batches, merged };
+        return { first, merged, ...(await keptChanged.leftOutOf(safeObj, batches)) };
       };
       // A record deleted since the snapshot sits in the recycle bin, and an
       // upsert on its Id is refused: "entity is deleted". Run for real, a
@@ -3638,7 +3627,7 @@ export class DataOpsHandler implements DomainHandler {
         const obj = parts[i];
         const safeObj = sanitizeSoqlObjectName(obj.objectApiName);
         failure.objectName = safeObj;
-        const { first, batches, merged } = await readPart(obj);
+        const { first, batches, merged, left: leftHere } = await readPart(obj);
 
         if (first === undefined) {
           rowsRead.set(obj.objectApiName, rowsRead.get(obj.objectApiName) ?? 0);
@@ -3709,7 +3698,7 @@ export class DataOpsHandler implements DomainHandler {
             compare: (rows) => rowsToRestore(orgRows, safeObj, rows),
           });
           const { saved } = wrote;
-          const refused = writes.takeLeft(safeObj, wrote.refused, keptChanged);
+          const refused = writes.takeLeft(safeObj, wrote.refused, keptChanged.objects);
           successCount += saved.length;
           failureCount += refused.length;
           shortCount += wrote.short;
@@ -3736,7 +3725,8 @@ export class DataOpsHandler implements DomainHandler {
         // slices of one object added up.
         rowsRead.set(
           obj.objectApiName,
-          (rowsRead.get(obj.objectApiName) ?? 0) + (merged && !cancelled ? merged.lines() : read),
+          (rowsRead.get(obj.objectApiName) ?? 0) +
+            (merged && !cancelled ? merged.lines() : read + leftHere),
         );
         totalRestored += successCount - notHeldCount;
         totalFailed += failureCount;
@@ -3764,7 +3754,7 @@ export class DataOpsHandler implements DomainHandler {
           });
           // Noted once written back, but for values refused and fields not compared yet; not
           // after a cancel, nor with rows refused or held otherwise: taken up again.
-          if (!cancelled && restoreSet && failureCount + notHeldCount === 0) {
+          if (!cancelled && restoreSet && failureCount + notHeldCount + leftHere === 0) {
             notePutBack(restoreSet, obj.slice, leftAsHeld.putBackBut(obj, shortOf));
             this.sliceSets.save(restoreSet);
           }
@@ -3808,7 +3798,6 @@ export class DataOpsHandler implements DomainHandler {
             })
           : undefined;
 
-      const totalKeptChanged = keptChanged.reduce((sum, object) => sum + object.count, 0);
       const totalBroughtBack = fromTheBin.total;
       const ran = dmlStatus(totalRestored + notHeld.total() + totalBroughtBack, totalFailed);
       // Records left holding the run's values make a restore partial, as they
@@ -3816,7 +3805,7 @@ export class DataOpsHandler implements DomainHandler {
       // again as they were written, and values it no longer takes.
       const all =
         (cancelled && totalFailed === 0) ||
-        ((totalKeptChanged > 0 || notHeld.total() > 0) && ran === 'success')
+        ((keptChanged.total > 0 || notHeld.total() > 0) && ran === 'success')
           ? 'partial'
           : ran;
       const status = notTaken.total() > 0 && all === 'success' ? 'partial' : all;
@@ -3890,13 +3879,7 @@ export class DataOpsHandler implements DomainHandler {
             `and were not written${fromTheBin.unwrittenWords()}`
           : '') +
         copiesLeft.sentence() +
-        (totalKeptChanged > 0
-          ? `; ${totalKeptChanged} changed or deleted since the Sync run were left as they are ` +
-            (since?.runNotKept
-              ? '(the run is no longer kept here, so every record reads as changed since it) '
-              : '') +
-            'unless the restore includes them'
-          : '') +
+        keptChanged.sentence(this.onCommandLine) +
         putBack.sentence(dataOpsVoiceOf(payload), this.onCommandLine);
       const leftMasked =
         restoreSet &&
@@ -3943,15 +3926,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(fromTheBin.atLeast ? { broughtBackAtLeast: true } : {}),
         ...(payload.rewriteAll === true ? { rewriteAll: true } : {}),
         ...(payload.includeChanged === true ? { includeChanged: true } : {}),
-        ...(totalKeptChanged > 0
-          ? {
-              keptChanged: {
-                total: totalKeptChanged,
-                objects: keptChanged,
-                ...(since?.runNotKept ? { runNotKept: true } : {}),
-              },
-            }
-          : {}),
+        ...keptChanged.answer,
         ...(notHeld.answer() ? { notHeld: notHeld.answer() } : {}),
         ...(notHeld.notReadBack() ? { notReadBack: notHeld.notReadBack() } : {}),
         ...(notTaken.answer() ? { valuesRefused: notTaken.answer() } : {}),
@@ -3973,7 +3948,7 @@ export class DataOpsHandler implements DomainHandler {
         totalFailed > 0 ||
         shortfall !== '' ||
         cancelled ||
-        totalKeptChanged > 0 ||
+        keptChanged.total > 0 ||
         notHeld.sentence() !== '' ||
         notTaken.total() > 0 ||
         leftMasked !== undefined ||
@@ -3996,7 +3971,7 @@ export class DataOpsHandler implements DomainHandler {
               errors: refusals.said().errors,
               shortfall: short,
               valuesRefused: notTaken.answer(),
-              leftRecords: totalKeptChanged > 0 || notHeld.sentence() !== '',
+              leftRecords: keptChanged.total > 0 || notHeld.sentence() !== '',
               maskingCounts: (left?.fields.length ?? 0) > 0,
               leftMasked,
               landedLate: since?.landedLate ?? [],
@@ -5064,6 +5039,14 @@ export class DataOpsHandler implements DomainHandler {
      * resumed: each slice's snapshot, how far its masking got, what it left.
      */
     let sliceSet: BackupSet | undefined;
+    /** What someone changes while a call of it waits, kept with those values: a restore leaves it. */
+    const changedMeanwhile = keepsChangesWith({
+      set: () => sliceSet,
+      snapshotId: () => copies?.snapshotId,
+      sets: this.sliceSets,
+      store: this.deps.configStore,
+      log: this.deps.log,
+    });
     /** Requests the set's runs sent before this one. */
     let requestsBefore = 0;
     /** Those sent before the first write: what a resume of the run sends too. */
@@ -6889,6 +6872,9 @@ export class DataOpsHandler implements DomainHandler {
               r.success || mayHoldWhatWasSent(r.errors) ? [String(batch[i]?.Id)] : [],
             );
             watch.wrote(safeObj, wrote);
+            changedMeanwhile.masked(
+              answers.flatMap((r, i) => (r.success ? [String(batch[i]?.Id)] : [])),
+            );
             answers.forEach((r, i) => {
               if (r.success) {
                 tally.masked++;
@@ -7374,6 +7360,7 @@ export class DataOpsHandler implements DomainHandler {
         this.activeOrgOperations.delete(`backup:${payload.orgId}`);
         this.sliceRunsOn.delete(payload.orgId);
       }
+      changedMeanwhile.stop();
       room.close();
       noted.ended();
       // However it ended, what it wrote over is kept for the org's

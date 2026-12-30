@@ -944,6 +944,8 @@ export interface BackupSetSummary {
    * Data: without it, the set holds what that user saw.
    */
   readAs?: ReadAs;
+  /** Of a masking, how many records someone changed as it wrote, as a backup's listing says it. */
+  changedAsItWrote?: number;
 }
 
 /** What a masking run, or a backup, in slices says of its set once it ends. */

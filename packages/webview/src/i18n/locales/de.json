@@ -3936,6 +3936,8 @@
     },
     "restoreIncludeChanged": "Auch die seit dem Lauf geänderten oder gelöschten Datensätze wiederherstellen",
     "restoreKeptChanged": "Unverändert gelassen, seit dem Sync-Lauf geändert oder gelöscht: {{objects}}. Um auch sie wiederherzustellen, „Auch die seit dem Lauf geänderten oder gelöschten Datensätze wiederherstellen“ anhaken und erneut wiederherstellen.",
+    "restoreIncludeMaskingChanged": "Auch die Datensätze wiederherstellen, die jemand geändert hat, während die Maskierung schrieb",
+    "restoreKeptMaskingChanged": "Unverändert gelassen, von jemandem geändert, während die Maskierung schrieb: {{objects}} ({{ids}}). Um auch sie wiederherzustellen, „Auch die Datensätze wiederherstellen, die jemand geändert hat, während die Maskierung schrieb“ anhaken und erneut wiederherstellen.",
     "restoreNotHeld": "Zurückgeschrieben, aber die Org enthält beim erneuten Lesen andere Werte: Ihre Automatisierung (ein Before-Save-Flow, ein Apex-Auslöser, eine Workflow-Feldaktualisierung) hat sie wieder gesetzt. Nicht als wiederhergestellt gezählt: {{objects}}.",
     "restoreValuesRefused": "Die Org hat diese Werte der Sicherung abgelehnt. Die Datensätze unten behalten, was das Feld jetzt enthält, ihre übrigen Felder sind wiederhergestellt. Tragen Sie dort von Hand einen Wert ein, den die Org annimmt: Die Sicherung behält den vorherigen.",
     "restoreValuesLeftOut": "Die Wiederherstellung schreibt diese Felder nicht und lässt sie außer Acht, wenn sie einen Datensatz als bereits wie in der Sicherung zählt: Die folgenden Datensätze behalten dort, was die Org enthält.",
@@ -4786,6 +4788,7 @@
       "title": "Die Sicherung vom {{date}} in {{org}} wiederherstellen?",
       "changed": "Seit dem {{date}} geänderte Zeilen erhalten die Werte der Sicherung zurück, egal wer sie geändert hat.",
       "syncKept": "Die Datensätze, die der Sync-Lauf vom {{date}} überschrieben hat, erhalten ihre Werte von davor zurück; seit dem Lauf geänderte oder gelöschte bleiben, wie sie sind.",
+      "maskingKept": "Datensätze, die jemand geändert hat, während die Maskierung schrieb, bleiben, wie sie sind.",
       "objects": "Was die Sicherung enthält:",
       "confirm": "In {{org}} wiederherstellen",
       "erasedSince": {

@@ -510,6 +510,19 @@ describe('BackupPanel', () => {
       expect(onRestore).toHaveBeenCalledWith('op-9', { rewriteAll: false, includeChanged: true });
     });
 
+    it('says, of a masking’s backup, that what someone changed while it was writing is left as it is, unless its box says otherwise', () => {
+      const onRestore = asked({ backups: [{ ...two, masking: {}, changedAsItWrote: 1 }] });
+      const said = (): string => screen.getByRole('dialog').textContent ?? '';
+      expect(said()).toMatch(/Rows changed since .+ get the backup's values back/);
+      expect(said()).toContain(en.dataops.restoreConfirm.maskingKept);
+
+      fireEvent.click(screen.getByLabelText(en.dataops.restoreIncludeMaskingChanged));
+      expect(said()).not.toContain(en.dataops.restoreConfirm.maskingKept);
+
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+      expect(onRestore).toHaveBeenCalledWith('op-9', { rewriteAll: false, includeChanged: true });
+    });
+
     it('asks, of a backup kept before DataOps erased a person, whether to bring them back, held until its box is ticked', () => {
       // Run for real: the restore of a masking's snapshot brought a contact
       // the panel had erased back from the recycle bin, unasked.
@@ -925,6 +938,31 @@ describe('BackupPanel', () => {
       );
     });
 
+    it('names what the last restore left as it is, changed by someone while the masking was writing', () => {
+      const idOf = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
+      const left = Array.from({ length: 11 }, (_, i) => idOf(i + 1));
+      render(
+        <BackupPanel
+          backups={[kept]}
+          lastRestore={{
+            written: 1,
+            unchanged: 0,
+            failed: 0,
+            keptChanged: {
+              objects: [{ objectApiName: 'Contact', count: 11 }],
+              whileMasking: { recordIds: left },
+            },
+          }}
+        />,
+      );
+
+      expect(screen.getByTestId('restore-kept-changed').textContent).toBe(
+        en.dataops.restoreKeptMaskingChanged
+          .replace('{{objects}}', 'Contact 11')
+          .replace('{{ids}}', `${left.slice(0, 10).join(', ')}, …`),
+      );
+    });
+
     it('names by object and field what the org’s automation set again as the restore wrote it', () => {
       render(
         <BackupPanel
@@ -1013,6 +1051,29 @@ describe('BackupPanel', () => {
         <BackupPanel orgName="dev1" sets={[{ ...backedUp, readAs: { viewAllData: true } }]} />,
       );
       expect(screen.queryByTestId('backup-set-read-as-set-1')).toBeNull();
+    });
+
+    it('leaves out of its restore what someone changed while the masking was writing, unless its box says otherwise', () => {
+      const onRestoreSet = vi.fn();
+      render(
+        <BackupPanel
+          orgName="dev1"
+          sets={[{ ...set, changedAsItWrote: 1 }]}
+          onRestoreSet={onRestoreSet}
+        />,
+      );
+      fireEvent.click(screen.getByTestId('restore-set-set-1-all'));
+      const dialog = screen.getByRole('dialog');
+      expect(dialog.textContent).toContain(en.dataops.restoreConfirm.maskingKept);
+
+      fireEvent.click(screen.getByLabelText(en.dataops.restoreIncludeMaskingChanged));
+      expect(dialog.textContent).not.toContain(en.dataops.restoreConfirm.maskingKept);
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+
+      expect(onRestoreSet).toHaveBeenCalledWith('set-1', undefined, {
+        rewriteAll: false,
+        includeChanged: true,
+      });
     });
 
     it('lists the set beside the backups, and offers nothing empty', () => {

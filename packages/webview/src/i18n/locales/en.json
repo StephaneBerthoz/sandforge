@@ -3936,6 +3936,8 @@
     },
     "restoreIncludeChanged": "Also restore the records changed or deleted since the run",
     "restoreKeptChanged": "Left as they are, changed or deleted since the Sync run: {{objects}}. To put them back too, tick “Also restore the records changed or deleted since the run” and restore again.",
+    "restoreIncludeMaskingChanged": "Also restore the records someone changed while the masking was writing",
+    "restoreKeptMaskingChanged": "Left as they are, changed by someone while the masking was writing: {{objects}} ({{ids}}). To put them back too, tick “Also restore the records someone changed while the masking was writing” and restore again.",
     "restoreNotHeld": "Written back, but the org holds other values once read again: its automation (a before-save Flow, an Apex trigger, a workflow field update) set them again. Not counted as restored: {{objects}}.",
     "restoreValuesRefused": "The org refused these values of the backup. The records below keep what the field holds now, and their other fields are back. Give the field a value the org takes by hand: the backup keeps the one from before.",
     "restoreValuesLeftOut": "The restore does not write these fields, and leaves them out when it counts a record as already as in the backup: the records below keep what the org holds there.",
@@ -4786,6 +4788,7 @@
       "title": "Restore the backup of {{date}} into {{org}}?",
       "changed": "Rows changed since {{date}} get the backup's values back, whoever changed them.",
       "syncKept": "The records the Sync run of {{date}} wrote over get back the values they held before it; those changed or deleted since the run are left as they are.",
+      "maskingKept": "Those someone changed while the masking was writing are left as they are.",
       "objects": "What the backup holds:",
       "confirm": "Restore into {{org}}",
       "erasedSince": {

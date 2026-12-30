@@ -3936,6 +3936,8 @@
     },
     "restoreIncludeChanged": "Restaurar también los registros modificados o eliminados desde la ejecución",
     "restoreKeptChanged": "Sin tocar, modificados o eliminados desde la ejecución de Sync: {{objects}}. También se devuelven al restaurar de nuevo con «Restaurar también los registros modificados o eliminados desde la ejecución» marcado.",
+    "restoreIncludeMaskingChanged": "Restaurar también los registros que alguien modificó mientras el enmascaramiento escribía",
+    "restoreKeptMaskingChanged": "Sin tocar, modificados por alguien mientras el enmascaramiento escribía: {{objects}} ({{ids}}). También se devuelven al restaurar de nuevo con «Restaurar también los registros que alguien modificó mientras el enmascaramiento escribía» marcado.",
     "restoreNotHeld": "Reescritos, pero la org guarda otros valores al volver a leerlos: su automatización (un flujo antes de guardar, un desencadenador de Apex, una actualización de campo de flujo de trabajo) los volvió a poner. No se cuentan como restaurados: {{objects}}.",
     "restoreValuesRefused": "La org rechazó estos valores del respaldo. Los registros de abajo conservan lo que el campo contiene ahora, y sus demás campos están restaurados. Escriba a mano en ese campo un valor que la org acepte: el respaldo conserva el anterior.",
     "restoreValuesLeftOut": "La restauración no escribe estos campos, ni los tiene en cuenta al contar un registro como ya igual que en el respaldo: los registros siguientes conservan ahí lo que tiene la org.",
@@ -4786,6 +4788,7 @@
       "title": "¿Restaurar el respaldo del {{date}} en {{org}}?",
       "changed": "Las filas modificadas desde el {{date}} recuperan los valores del respaldo, quienquiera que las haya cambiado.",
       "syncKept": "Los registros que la ejecución de Sync del {{date}} sobrescribió recuperan los valores que tenían antes; los modificados o eliminados desde la ejecución se quedan como están.",
+      "maskingKept": "Los registros que alguien modificó mientras el enmascaramiento escribía se quedan como están.",
       "objects": "Lo que contiene el respaldo:",
       "confirm": "Restaurar en {{org}}",
       "erasedSince": {

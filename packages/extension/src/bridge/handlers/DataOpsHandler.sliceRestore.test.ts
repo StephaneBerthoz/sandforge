@@ -11,6 +11,7 @@ import type { HandlerDeps } from './HandlerTypes.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
+import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
@@ -513,6 +514,146 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  describe('of a masking someone changed a record of while a call of it waited for the connection', () => {
+    const HAND = '+33 6 12 34 56 78';
+    const asked = {
+      orgId: 'org-1',
+      templateId: 'tpl-gdpr-standard',
+      objects: ['Contact'],
+      snapshot: true,
+    };
+
+    /**
+     * Five contacts, and their org, whose first update is cut: the masking's
+     * own user gives contact 2, which has none, a phone in another window
+     * before it goes again, so the connection leaves that record, says so, and
+     * refuses it.
+     */
+    function cutAsTheyWrite(): { org: SlicedOrg; before: SlicedRow[] } {
+      const rows = contactsOf(5);
+      rows[1].Phone = null;
+      const before = rows.map((row) => ({ ...row }));
+      const org = orgOf(rows);
+      type Calls = { update: (batch: SlicedRow[], options?: unknown) => Promise<unknown> };
+      const sobject = org.connection.sobject as (name: string) => Calls;
+      let cut = true;
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        ...org.connection,
+        sobject: (name: string) => {
+          const calls = sobject(name);
+          return {
+            ...calls,
+            update: async (batch: SlicedRow[], options?: unknown) => {
+              if (cut && batch.some((row) => row.Id === idOf(2))) {
+                cut = false;
+                Object.assign(org.row(idOf(2)) ?? {}, { Phone: HAND });
+                org.refuse.set(idOf(2), 'Someone changed this record since the first send.');
+                changedAsItWrote('Contact', [idOf(2)]);
+              }
+              return calls.update(batch, options);
+            },
+          };
+        },
+      } as never);
+      return { org, before };
+    }
+
+    const restored = (): Record<string, unknown> | undefined =>
+      last('dataops:rollback:response')?.payload;
+
+    it.each([
+      ['its snapshot', {}, 'run-1-snapshot'],
+      ['its set of slices', { slices: true }, 'run-1'],
+    ])(
+      'leaves what they wrote there out of a restore of %s, counts and names it, and puts it back only when asked',
+      async (_of, how, operationId) => {
+        const { org, before } = cutAsTheyWrite();
+        await send('dataops:anonymize', { ...asked, ...how }, 'run-1');
+        expect(org.row(idOf(1))?.Email).not.toBe('person1@example.com');
+        org.refuse.clear();
+        // A set left open for the record the org refused is put back once it is given up.
+        if (operationId === 'run-1') {
+          const giveUp = { templateId: 'tpl-gdpr-standard', abandon: true, abandonRun: 'run-1' };
+          await send('dataops:anonymize', { orgId: 'org-1', ...giveUp }, 'give-up');
+        }
+
+        await send('backup:list', { orgId: 'org-1' }, 'list-1');
+        const listed = last('backup:list:result')?.payload as {
+          backups: Array<{ operationId: string; changedAsItWrote?: number }>;
+          sets?: BackupSetSummary[];
+        };
+        expect(
+          [...listed.backups, ...(listed.sets ?? [])].map((kept) => kept.changedAsItWrote),
+        ).toEqual([1]);
+
+        await send('dataops:rollback', { orgId: 'org-1', operationId }, 'rb-1');
+
+        expect(org.row(idOf(2))?.Phone).toBe(HAND);
+        expect(org.row(idOf(1))?.Email).toBe('person1@example.com');
+        expect(restored()).toMatchObject({
+          status: 'partial',
+          totalRestored: 4,
+          keptChanged: {
+            total: 1,
+            objects: [{ objectApiName: 'Contact', count: 1 }],
+            whileMasking: true,
+            recordIds: [idOf(2)],
+          },
+        });
+        expect(restored()).not.toHaveProperty('shortfall');
+        expect(restored()?.message).toContain(
+          `1 that someone changed while the masking was writing was left as it is (${idOf(2)})`,
+        );
+
+        // The way out its message names: the same restore, asked to include it.
+        await send(
+          'dataops:rollback',
+          { orgId: 'org-1', operationId, includeChanged: true },
+          'rb-2',
+        );
+
+        expect(restored()).toMatchObject({ status: 'success' });
+        expect(restored()).not.toHaveProperty('keptChanged');
+        for (const row of before) expect(valuesOf(org.row(row.Id))).toEqual(valuesOf(row));
+      },
+    );
+
+    it.each([
+      ['its snapshot', {}, 'run-1-snapshot'],
+      ['its set of slices', { slices: true }, 'run-1'],
+    ])(
+      'puts it back with the rest from %s once a resume masked it, nothing of theirs being left in it',
+      async (_of, how, operationId) => {
+        const { org, before } = cutAsTheyWrite();
+        await send('dataops:anonymize', { ...asked, ...how }, 'run-1');
+        org.refuse.clear();
+        // The resume of a whole run takes no snapshot; that of a set takes those of its slices.
+        const resume = { ...asked, ...how, snapshot: 'slices' in how, resumeFrom: 'run-1' };
+        await send('dataops:anonymize', resume, 'run-2');
+        expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+        expect(org.row(idOf(2))?.Phone).not.toBe(HAND);
+
+        await send('dataops:rollback', { orgId: 'org-1', operationId }, 'rb-1');
+
+        expect(restored()).toMatchObject({ status: 'success' });
+        expect(restored()).not.toHaveProperty('keptChanged');
+        for (const row of before) expect(valuesOf(org.row(row.Id))).toEqual(valuesOf(row));
+      },
+    );
+
+    it('puts back over any other change, a restore being asked for that', async () => {
+      const { org, before } = cutAsTheyWrite();
+      await send('dataops:anonymize', asked, 'run-1');
+      org.refuse.clear();
+      Object.assign(org.row(idOf(3)) ?? {}, { Phone: HAND });
+
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'run-1-snapshot' }, 'rb-1');
+
+      expect(org.row(idOf(3))?.Phone).toBe(before[2].Phone);
+      expect(restored()).toMatchObject({ keptChanged: { total: 1, recordIds: [idOf(2)] } });
+    });
   });
 
   describe('of records that held a value the org refuses to write back', () => {

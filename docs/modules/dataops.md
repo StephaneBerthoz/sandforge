@@ -221,6 +221,14 @@ Restore data from a previously saved backup:
   writes is asked there too, each box unticked as the question opens: **Write
   every row of the backup back**, and of a Sync run's backup **Also restore
   the records changed or deleted since the run**
+- A record someone changed while a masking waited for the connection to come
+  back -- the masking says it left it, under `CHANGED_SINCE_SENT` or
+  `MAY_BE_WRITTEN_THEN_CHANGED` -- is left as it is by the restore of that
+  masking's backup, or of its set of slices, whoever changed it, the user the
+  masking writes as included. The restore counts and names it (`keptChanged`,
+  with `whileMasking` and `recordIds`, in `--json`) and is partial, exit code 3. The box **Also restore the records someone changed while the masking was
+  writing**, or `--include-changed`, puts it back too. Once a resume masked it
+  after all, it goes back with the rest
 - A restore puts the whole backup back: there is no choice of records, objects
   or moment in time, only of which backup -- of a set of slices, of every
   slice or one of them (see

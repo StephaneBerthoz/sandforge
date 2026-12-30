@@ -167,6 +167,13 @@ export interface BackupSummary {
    */
   masking?: { templateId?: string; templateName?: string };
   /**
+   * Of that snapshot too, how many of the records it masked someone changed
+   * while the masking waited for the connection to come back: a restore
+   * leaves those as they are, unless it is asked to include them
+   * (`includeChanged`). Absent when there was none.
+   */
+  changedAsItWrote?: number;
+  /**
    * The objects whose records are not on this host, by API name: VS Code
    * lists a backup in the windows of every host, and its records are on the
    * one where it was taken. Absent when every one is here, and when the
@@ -856,7 +863,8 @@ export interface DataOpsRollbackRequest extends BaseMessage {
     /**
      * Of a Sync run's backup, restore the records changed or deleted since
      * the run too. Absent, they are left as they are, as removing the run in
-     * Sync leaves them.
+     * Sync leaves them. Of a masking's, those someone changed while it was
+     * writing, which are left as they are too.
      */
     includeChanged?: boolean;
     /**
@@ -1018,7 +1026,7 @@ export interface DataOpsRollbackResponse extends BaseMessage {
     valuesRefused?: { total: number; nothingElse?: number; fields: ValueRefused[] };
     /** Every row it refused, by object and by reason. Absent when it refused none. */
     refusals?: RefusedRows[];
-    /** Of a Sync run's backup, the restore was asked to include the records changed since the run. */
+    /** The restore was asked to include the records changed since the run, or as the masking wrote. */
     includeChanged?: boolean;
     /** What the restore's mute assigned, kept quiet and left running, when it was asked to mute. */
     mutedAutomation?: MutedAutomation;
@@ -1035,6 +1043,14 @@ export interface DataOpsRollbackResponse extends BaseMessage {
       total: number;
       objects: Array<{ objectApiName: string; count: number }>;
       runNotKept?: true;
+      /**
+       * Of a masking's snapshot or set, whose restore writes over any other
+       * change: those someone changed while the masking waited for the
+       * connection to come back, which it had said it left as they were.
+       */
+      whileMasking?: true;
+      /** The ids of those, up to 2,000 of them. */
+      recordIds?: string[];
     };
     /**
      * Rows the restore wrote and the org said it saved that it holds

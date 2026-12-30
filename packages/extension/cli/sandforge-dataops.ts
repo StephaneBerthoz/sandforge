@@ -371,7 +371,9 @@ Options:
   --include-changed      with --restore of the snapshot a Sync run kept of what
                          it wrote over: put back the records changed or deleted
                          since the run too, which a restore of it otherwise
-                         leaves as they are and counts, as removing the run does
+                         leaves as they are and counts, as removing the run
+                         does; of a masking's, those someone changed as it was
+                         writing
   --accept-erased        with --restore of a snapshot or a set kept before a
                          subject erasure DataOps made on this machine, of an
                          object the restore writes: restore it all the same, the
@@ -611,8 +613,8 @@ with its snapshot what it left, or the
 restore left values as they are (rows the org refused, a value of them it no
 longer takes or a field the user may not write that holds another value, each
 record named by its Id, a snapshot that holds part of the records, or records of
-a Sync run's snapshot changed since the run, held back without
---include-changed); 130 Ctrl-C
+a Sync run's snapshot changed since the run, or of a masking's changed as it was
+writing, held back without --include-changed); 130 Ctrl-C
 stopped the run, 143 a SIGTERM, 129 a SIGHUP; one that comes once every record
 was looked at cuts nothing, and the run ends with the code of its work, unless
 --verify was still to make: the line that makes it is then said.

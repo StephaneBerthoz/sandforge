@@ -173,7 +173,8 @@ Options:
                          included; of a set, every slice, those put back
                          already too
   --include-changed      with --restore of the snapshot a Sync run kept: put
-                         back the records changed or deleted since the run too
+                         back the records changed or deleted since the run too;
+                         of a masking's, those someone changed as it was writing
   --accept-erased        with --restore of a snapshot or a set kept before a
                          subject erasure DataOps made on this machine, of an
                          object the restore writes: restore it all the same,
@@ -215,7 +216,10 @@ found unchanged; --rewrite-all writes them all. Of the snapshot a Sync run
 kept of what it wrote over, the records changed or deleted since the run —
 read against the run's file in SANDFORGE_JOURNAL_DIR — are left as they are
 and counted, as removing the run with sandforge sync leaves them unless it
-is told to include them; --include-changed includes them here.
+is told to include them; --include-changed includes them here. Of a masking's,
+a record someone changed while the masking waited for the connection to come
+back, which it said it left, is left as it is too, named, unless
+--include-changed is given.
 
 Before it asks or writes, a restore says what the org runs as the records are
 brought back from the recycle bin and written back — its record-triggered
@@ -244,7 +248,8 @@ records — a set of slices stopped short among them —, or the restore left
 values as they are (rows the org refused, a value of them it no longer takes or
 a field the user may not write that holds another value, each record named by its
 Id, a snapshot that holds part of the records, or records of a Sync run's
-snapshot changed since the run, held back without --include-changed).
+snapshot changed since the run, or of a masking's changed as it was writing,
+held back without --include-changed).
 `;
 
 /**

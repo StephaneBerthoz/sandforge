@@ -19,6 +19,7 @@ import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointS
 import { writeBackupDocument } from '../../modules/dataops/backupDocument.js';
 import { notesOf } from '../../modules/dataops/backupNotes.js';
 import { backupMaxAgeDays } from '../../modules/dataops/backupRetention.js';
+import { changedAsMaskedListed } from '../../modules/dataops/changedAsMasked.js';
 import { dataChangeOrgOfRegistry } from '../../modules/dataops/dataChangesKept.js';
 import { KeptRows } from '../../modules/dataops/keptRows.js';
 import {
@@ -140,6 +141,8 @@ export interface BackupMeta {
    * of the masking compares and attests. Never a salt.
    */
   masking?: MaskingOfSnapshot;
+  /** Of that snapshot too, the records someone changed as the run wrote (`changedAsMasked.ts`). */
+  changedAsItWrote?: string[];
   /** Whether the user it read the org as held View All Data (`readAs.ts`). */
   readAs?: ReadAs;
 }
@@ -579,6 +582,7 @@ export class DataOpsBackupsHandler implements DomainHandler {
         ...(meta.origin === 'sync' ? { origin: 'sync' as const } : {}),
         // A masking run's, which the Backups tab offers to verify.
         ...maskingListedOf(key.slice('backup:'.length), meta),
+        ...changedAsMaskedListed(meta),
         ...(meta.readAs ? { readAs: meta.readAs } : {}),
         ...notHereListed(gone.get(key.slice('backup:'.length))),
         ...erasedListedOf(

@@ -46,7 +46,7 @@ import { BentoTile } from '../../components/ui/BentoGrid';
 import { fadeIn } from '../../motion/presets';
 import { sayErrorsOf } from '../../utils/channelWords';
 import { DATAOPS_ERRORS, dataOpsErrorWords } from './dataOpsRefusal';
-import type { RestoreCounts, RestoreOptions } from './BackupPanel';
+import type { RestoreCounts, RestoreOptions, SetRestoreOptions } from './BackupPanel';
 import { BackupCreate } from './BackupCreate';
 import {
   AnonymizePanel,
@@ -177,12 +177,13 @@ const DEFAULT_BACKUP_OBJECTS = ['Account', 'Contact'];
 
 /**
  * What a restore of a Sync run's backup left as it is, changed since the run,
+ * or one of a masking's, changed by someone while the masking was writing,
  * as its answer says it (`DataOpsRollbackResponse.keptChanged`); undefined
  * when it left nothing, or the answer does not say it in that shape.
  */
 function keptChangedOf(value: unknown): RestoreCounts['keptChanged'] {
   if (typeof value !== 'object' || value === null) return undefined;
-  const { objects, runNotKept } = value as { objects?: unknown; runNotKept?: unknown };
+  const { objects, runNotKept, whileMasking, recordIds } = value as Record<string, unknown>;
   if (!Array.isArray(objects)) return undefined;
   const counted = objects.flatMap((object: unknown) => {
     const { objectApiName, count } = (object ?? {}) as { objectApiName?: unknown; count?: unknown };
@@ -191,7 +192,14 @@ function keptChangedOf(value: unknown): RestoreCounts['keptChanged'] {
       : [];
   });
   if (counted.length === 0) return undefined;
-  return { objects: counted, ...(runNotKept === true ? { runNotKept: true } : {}) };
+  const ids = Array.isArray(recordIds)
+    ? recordIds.filter((id): id is string => typeof id === 'string')
+    : [];
+  return {
+    objects: counted,
+    ...(runNotKept === true ? { runNotKept: true } : {}),
+    ...(whileMasking === true ? { whileMasking: { recordIds: ids } } : {}),
+  };
 }
 
 /**
@@ -950,7 +958,7 @@ export const DataOpsPage: React.FC = () => {
   const handleRestoreSet = (
     setId: string,
     slices: number[] | undefined,
-    options: Pick<RestoreOptions, 'rewriteAll' | 'erasedShownAt'>,
+    options: SetRestoreOptions,
     accord?: DataOpsAutomationAccord,
   ) => {
     if (!currentOrg) return;
@@ -966,6 +974,7 @@ export const DataOpsPage: React.FC = () => {
       operationId: setId,
       ...(slices ? { slices } : {}),
       ...(options.rewriteAll ? { rewriteAll: true } : {}),
+      ...(options.includeChanged ? { includeChanged: true } : {}),
       ...erasedAcceptedOf(options),
       ...accordPayloadOf(accord),
       ...ASKED_FROM_PAGE,
