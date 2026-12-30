@@ -4903,7 +4903,8 @@ export class SyncOrchestrator {
   /** What the runs kept before one of `config` say of the fields it matches on. */
   private earlierKeysOf(config: SyncConfig): EarlierKeys | undefined {
     const { earlierRuns: runs, queryTargetRows: query } = this.deps;
-    return runs && query ? new EarlierKeys(config, { runs, query }) : undefined;
+    const cancelled = (): boolean => this.deps.signal?.aborted === true;
+    return runs && query ? new EarlierKeys(config, { runs, query, cancelled }) : undefined;
   }
 
   /**

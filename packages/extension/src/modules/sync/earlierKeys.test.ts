@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SyncObjectConfig } from '@sandforge/shared';
+import { cpuCostOf } from '../../test/cpuTime.js';
 import { EarlierKeys } from './earlierKeys.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
+import { MatchKeyReadCancelled } from './syncMatchKeys.js';
 import { targetWriteFieldsOf } from './targetWriteFields.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
@@ -172,6 +174,64 @@ describe('EarlierKeys, an upsert on a field an earlier run anonymized', () => {
     );
     expect(await keys.rewroteKeyOf(opportunity())).toBe(false);
     expect(await keys.matchedBefore([opportunity()])).toEqual(new Map());
+  });
+});
+
+describe('EarlierKeys, a run of many records', () => {
+  const ROWS = 100_000;
+  const source = (n: number): string => fakeId('006', n);
+  const copy = (n: number): string => fakeId('0tg', n);
+  const rows = Array.from({ length: ROWS }, (_, n) => ({ Name: `Contrat ${n}` }));
+  const sources = rows.map((row, n) => ({ ...row, Id: source(n) }));
+  /** Each copy under another name, and as many records beside that hold the source's. */
+  const target = new Map<string, Record<string, unknown>>();
+  rows.forEach((row, n) => {
+    target.set(copy(n), { Id: copy(n), Name: `Dossier ${n}` });
+    target.set(row.Name, { Id: fakeId('0tx', n), Name: row.Name });
+  });
+  const keysAmong = (cancelled?: () => boolean) => {
+    const query = vi.fn(async (soql: string) =>
+      [...soql.split(' WHERE ')[1].matchAll(/'([^']*)'/g)].flatMap(([, value]) => {
+        const row = target.get(value);
+        return row ? [row] : [];
+      }),
+    );
+    const run = kept({
+      copies: Object.fromEntries(rows.map((_, n) => [source(n), copy(n)])),
+    });
+    const keys = new EarlierKeys(
+      { id: 'config-1', sourceOrgId: 'SRC' },
+      {
+        runs: {
+          list: async () => [run],
+          pathOf: (runId) => runId,
+          target: { targetOrgId: 'TGT' },
+          wayOut: (file) => file,
+        },
+        query,
+        ...(cancelled ? { cancelled } : {}),
+      },
+    );
+    return { keys, query };
+  };
+
+  it('is told in a time that grows as its records do', async () => {
+    const { keys } = keysAmong();
+    const { result, worked } = await cpuCostOf(() =>
+      keys.lostAmong(opportunity(), rows, sources, async () => OPPORTUNITY),
+    );
+    expect(result.size).toBe(0);
+    expect(worked).toBeLessThan(30_000);
+  });
+
+  it('stops between two reads of the target once it is cancelled', async () => {
+    for (const reads of [1, Math.ceil(ROWS / 200) + 1]) {
+      const { keys, query } = keysAmong(() => query.mock.calls.length >= reads);
+      await expect(
+        keys.lostAmong(opportunity(), rows, sources, async () => OPPORTUNITY),
+      ).rejects.toThrow(MatchKeyReadCancelled);
+      expect(query).toHaveBeenCalledTimes(reads);
+    }
   });
 });
 

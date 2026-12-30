@@ -35,7 +35,7 @@ import {
   syncRemovalPlan,
   type SyncRunKept,
 } from './SyncRunCreations.js';
-import { keyPartOf } from './syncMatchKeys.js';
+import { MatchKeyReadCancelled, keyPartOf, resolveMatchKeys } from './syncMatchKeys.js';
 import { keyBatches } from './SyncSimulation.js';
 import {
   matchKeyFieldsOf,
@@ -51,6 +51,8 @@ export interface EarlierKeysReads {
   runs: EarlierRuns;
   /** A statement over the target, every page of it. */
   query: (soql: string) => Promise<readonly unknown[]>;
+  /** The run's cancel, asked before each read of the target. */
+  cancelled?: () => boolean;
 }
 
 type Row = Readonly<Record<string, unknown>>;
@@ -87,6 +89,7 @@ function stillWritten(run: SyncRunKept, objectApiName: string): boolean {
 
 /** A row's value of a field, whatever the case it is named in. */
 function valueOf(row: Row, field: string): unknown {
+  if (row[field] !== undefined) return row[field];
   const key = field.toLowerCase();
   const name = Object.keys(row).find((each) => each.toLowerCase() === key);
   return name === undefined ? undefined : row[name];
@@ -231,7 +234,6 @@ export class EarlierKeys {
     const held = await this.held(
       object.objectApiName,
       fields,
-      'Id',
       [...copies.values()].map(({ copy }) => copy),
     );
     const heldById = new Map(held.map((row) => [idKey(String(row.Id)), row]));
@@ -243,23 +245,48 @@ export class EarlierKeys {
         lost.set(source, { ...copy, fields: rewritten.map(({ name }) => name) });
       }
     }
-    if (lost.size === 0) return lost;
-
-    // Another record of the target may hold the row's key: it is the one written over.
-    const text = fields.find(({ kind }) => kind === 'text');
-    if (text) {
-      const values = [...lost.keys()].flatMap((source) => {
-        const value = valueOf(rowOf.get(source) ?? {}, text.name);
-        return typeof value === 'string' && value !== '' ? [value] : [];
-      });
-      const others = await this.held(object.objectApiName, fields, text.name, values);
-      for (const source of [...lost.keys()]) {
-        if (others.some((other) => sameIn(fields, other, rowOf.get(source) ?? {}))) {
-          lost.delete(source);
-        }
-      }
+    for (const source of await this.heldElsewhere(object.objectApiName, fields, lost, rowOf)) {
+      lost.delete(source);
     }
     return lost;
+  }
+
+  /**
+   * Of the source records whose copy lost their key, those another record of
+   * the target holds the key of: it is the one written over, and nothing is
+   * written twice. Found as an upsert matched on fields finds its records, by
+   * key: compared with one another, sixteen thousand rows and as many records
+   * held the processor most of a minute.
+   */
+  private async heldElsewhere(
+    objectApiName: string,
+    fields: readonly MatchKeyField[],
+    lost: ReadonlyMap<string, CopyRewritten>,
+    rowOf: ReadonlyMap<string, Row>,
+  ): Promise<string[]> {
+    /** The records of each key, asked for once however many hold it. */
+    const byKey = new Map<string, { row: Row; sources: string[] }>();
+    for (const source of lost.keys()) {
+      const from = rowOf.get(source) ?? {};
+      const row = Object.fromEntries(fields.map(({ name }) => [name, valueOf(from, name)]));
+      const key = JSON.stringify(
+        fields.map(({ name, kind }) => keyPartOf(kind, row[name])?.compared ?? null),
+      );
+      const same = byKey.get(key);
+      if (same) same.sources.push(source);
+      else byKey.set(key, { row, sources: [source] });
+    }
+    if (byKey.size === 0) return [];
+    const asked = [...byKey.values()];
+    const { query, cancelled } = this.reads;
+    const { rows } = await resolveMatchKeys({
+      objectApiName,
+      fields,
+      rows: asked.map(({ row }) => row),
+      query,
+      ...(cancelled ? { cancelled } : {}),
+    });
+    return asked.flatMap(({ sources }, at) => ('notFound' in rows[at] ? [] : sources));
   }
 
   /**
@@ -287,21 +314,19 @@ export class EarlierKeys {
     return copies;
   }
 
-  /** The target's records whose field holds one of the values, each with its key. */
+  /** The target's records of these ids, each with its key. */
   private async held(
     objectApiName: string,
     fields: readonly MatchKeyField[],
-    by: string,
-    values: readonly string[],
+    ids: readonly string[],
   ): Promise<Row[]> {
     const object = sanitizeSoqlObjectName(objectApiName);
     const names = ['Id', ...fields.map(({ name }) => name)].map(assertSoqlIdentifier).join(', ');
     const rows: Row[] = [];
-    for (const batch of keyBatches([...new Set(values)])) {
+    for (const batch of keyBatches([...new Set(ids)])) {
+      if (this.reads.cancelled?.()) throw new MatchKeyReadCancelled(objectApiName);
       const list = batch.map((value) => `'${sanitizeSoqlValue(value)}'`).join(', ');
-      const answer = await this.reads.query(
-        `SELECT ${names} FROM ${object} WHERE ${assertSoqlIdentifier(by)} IN (${list})`,
-      );
+      const answer = await this.reads.query(`SELECT ${names} FROM ${object} WHERE Id IN (${list})`);
       for (const row of answer) rows.push(row as Row);
     }
     return rows;
