@@ -260,6 +260,28 @@ function besideName(text: string, start: number, end: number, from: number, to: 
   );
 }
 
+/** Whether a first name stands beside one of some names of the record: those in reach of it alone are read. */
+function besideOneOf(
+  text: string,
+  names: ReadonlyArray<readonly [start: number, end: number, ...unknown[]]>,
+): (start: number, end: number) => boolean {
+  if (names.length === 0) return () => false;
+  const inOrder = [...names].sort((a, b) => a[0] - b[0]);
+  const reach = inOrder.reduce((most, [from, to]) => Math.max(most, to - from), BESIDE_REACH) * 2;
+  return (start, end) => {
+    let [at, past] = [0, inOrder.length];
+    while (at < past) {
+      const middle = (at + past) >> 1;
+      if (inOrder[middle][0] < start - reach) at = middle + 1;
+      else past = middle;
+    }
+    for (; at < inOrder.length && inOrder[at][0] <= end + BESIDE_REACH; at++) {
+      if (besideName(text, start, end, inOrder[at][0], inOrder[at][1])) return true;
+    }
+    return false;
+  };
+}
+
 /** Where a name stands, start and end, and whether with the accents of its field, or with none and a capital. */
 type Stretch = [start: number, end: number, isWritten: boolean];
 
@@ -414,39 +436,49 @@ function provenSpans(
           isWritten,
         ])
       : [];
-  const given = givenNames.flatMap((value) => stretchesOf(wordsIn(value)));
+  const isBesideAGivenName = besideOneOf(
+    text,
+    givenNames.flatMap((value) => stretchesOf(wordsIn(value))),
+  );
   for (const value of words) {
     const saysAWord = saysAWordOf(value);
     for (const [start, end, isWritten] of stretchesOf(wordsIn(value))) {
       const isTheirs = isWritten
         ? !saysAWord?.(text, start, end)
-        : saysAWord !== undefined &&
-          given.some(([from, to]) => besideName(text, start, end, from, to));
+        : saysAWord !== undefined && isBesideAGivenName(start, end);
       if (isTheirs) add(start, end - start, isWritten ? undefined : replacementOf(value));
     }
   }
   // A first or a middle name beside another of the record's names, each the
   // other's among them, or where it names the person alone: a common word —
   // "Dean" — took "Dean of Students" for the record's.
-  const others = (givenNames.length > 0 ? names : []).map((other) => ({
-    ...other,
-    found: stretchesOf(wordsOf(other.name)),
-  }));
+  const others = (givenNames.some((value) => wordsIn(value).mayStandIn(plain)) ? names : []).map(
+    (other) => ({
+      ...other,
+      found: stretchesOf(wordsOf(other.name)),
+    }),
+  );
   const isBare = (stretch: string): boolean => stretch.replace(AROUND, '') === '';
   for (const value of givenNames) {
     const name = value.original.trim();
     const own = name.toLowerCase();
-    const readAlone = wordsOfAFirstName(name) !== undefined;
-    const beside = others.flatMap((other) =>
-      other.given && other.name.toLowerCase() === own ? [] : other.found,
-    );
     const stretches = stretchesOf(wordsIn(value));
+    if (stretches.length === 0) continue;
+    const readAlone = wordsOfAFirstName(name) !== undefined;
+    // Where the first letter of the text stands: a name after it is not alone in its field.
+    const firstLetter = text.search(/[^\p{P}\p{S}\s]/u);
+    const isBesideAnother = besideOneOf(
+      text,
+      others.flatMap((other) =>
+        other.given && other.name.toLowerCase() === own ? [] : other.found,
+      ),
+    );
     const theirs = stretches.filter(
       ([start, end, isWritten]) =>
         // A field that holds the name alone, a nickname or a name in use: the
         // person's, whatever the word.
-        (isBare(text.slice(0, start)) && isBare(text.slice(end))) ||
-        beside.some(([from, to]) => besideName(text, start, end, from, to)) ||
+        (start <= firstLetter && isBare(text.slice(end))) ||
+        isBesideAnother(start, end) ||
         (isWritten && readAlone && namesThemAlone(text, start, end)),
     );
     // Named once, they are named again in lower case: "Rémi: the rémi file".
