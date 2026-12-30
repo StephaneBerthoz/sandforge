@@ -9,8 +9,20 @@ import {
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useFileSave } from '../../hooks/useFileSave';
 import { formatNumber } from '../../utils/formatters';
+import { lazyPart } from '../../utils/loadOnce';
 import { Button } from '../../components/ui/Button';
-import { SchemaIssueText } from '../../components/ui/SchemaIssueText';
+import { PartBoundary } from '../../components/ui/PartBoundary';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+
+/*
+ * How a line refused is worded, loaded by the first file refused: the page's
+ * first screen, held to the files it may fetch, draws none.
+ */
+const SchemaIssueText = lazyPart(() =>
+  import('../../components/ui/SchemaIssueText').then((module) => ({
+    default: module.SchemaIssueText,
+  })),
+);
 
 /** The text of a file the user picked. */
 function fileText(file: File): Promise<string> {
@@ -25,15 +37,26 @@ function fileText(file: File): Promise<string> {
 /** Where a file is refused, and why, a line each: the file as a whole when no key is named. */
 const Refusals: React.FC<{ refusals: ReadonlyArray<{ path: string; message: string }> }> = ({
   refusals,
-}) => (
-  <ul className="ml-4 list-disc">
-    {refusals.map(({ path, message }) => (
-      <li key={`${path}: ${message}`}>
-        <SchemaIssueText line={`${path || 'the file'}: ${message}`} />
-      </li>
-    ))}
-  </ul>
-);
+}) => {
+  const lines = refusals.map(({ path, message }) => `${path || 'the file'}: ${message}`);
+  /** The lines, each as `say` words it: as the extension wrote them, while their words come. */
+  const list = (say: (line: string) => React.ReactNode): React.ReactElement => (
+    <ul className="ml-4 list-disc">
+      {lines.map((line) => (
+        <li key={line}>{say(line)}</li>
+      ))}
+    </ul>
+  );
+  return (
+    <PartBoundary>
+      <PartSuspense fallback={list((line) => line)}>
+        {list((line) => (
+          <SchemaIssueText line={line} />
+        ))}
+      </PartSuspense>
+    </PartBoundary>
+  );
+};
 
 /**
  * Export of the saved configuration: the host makes the file — the keys of
