@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eraser, Play, RotateCcw, Trash2 } from 'lucide-react';
 import {
@@ -46,7 +46,7 @@ import {
 } from './ForgeRunRemovalView';
 import { ForgeOtherPartsNote } from './ForgeOtherPartsNote';
 import { relationsToEmptyOf } from './ForgeRelationsRemoval';
-import { removalErrorShown } from './removalRefusalWords';
+import { removalErrorShown, unreadJobLeftWords } from './removalRefusalWords';
 import { ForgeRunSweepMark, useRemovalSweep } from './ForgeRemovalSweep';
 import { percentOf, sampleNumber } from './sampleFigures';
 import { rootsChosenWords } from './sampleRootsWords';
@@ -201,7 +201,7 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
   });
 
   /** The removal as last asked: asked again as it was once its jobs have ended. */
-  const removalAsked = useRef<Record<string, unknown>>({});
+  const [removalAsked, setRemovalAsked] = useState<{ sweep?: true }>({});
 
   // Once a removal answered, its entry carries the mark: read the history again.
   const answered = removal.data;
@@ -287,7 +287,7 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
       ...(againAfter !== null ? { again: true } : {}),
       ...(muteAutomation ? { muteAutomation: true } : {}),
     };
-    removalAsked.current = payload;
+    setRemovalAsked(payload);
     removal.mutate(payload);
     setConfirming(null);
   };
@@ -481,7 +481,12 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
             jobs={removal.errorPayload?.unreadJobs}
             orgName={org ?? ''}
             act="removal"
-            onEnded={(jobs) => removal.mutate({ ...removalAsked.current, acceptUnreadJobs: jobs })}
+            left={unreadJobLeftWords(
+              t,
+              keptPlan ? 'byHand' : removalAsked.sweep ? 'swept' : 'unswept',
+              org ?? '',
+            )}
+            onEnded={(jobs) => removal.mutate({ ...removalAsked, acceptUnreadJobs: jobs })}
           />
         )}
         {answer && (

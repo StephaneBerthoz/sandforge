@@ -107,6 +107,35 @@ describe('removalRefusalWords, on a page in French', () => {
     expect(said).toContain("Rien n'a été supprimé. Attendez la fin du job");
   });
 
+  it('promises nothing of what a job the org would not let be read wrote, and says how long it is waited for', () => {
+    const job = { objectApiName: 'Case', rows: 12, notRead: 'INSUFFICIENT_ACCESS', retryAt: AT };
+    const unread = { ...job, jobId: '750000000000002AAA' };
+    const said = words('JOB_UNDERWAY', { jobsUnread: [unread] });
+    expect(said).toBe(
+      "Le job Bulk API 750000000000002AAA, de 12 lignes Case, n'a pas pu être relu dans DEV et les " +
+        `écrit peut-être encore. À partir du ${on(AT)}, DEV ne garde plus aucun job de ce jour-là, ` +
+        "et une suppression n'attend plus celui-ci. Rien n'a été supprimé.",
+    );
+    // Once a person said it has ended, only the time its size takes is waited for.
+    expect(words('JOB_UNDERWAY', { jobsUnread: [{ ...unread, settled: true }] })).toBe(
+      "Le job Bulk API 750000000000002AAA, de 12 lignes Case, n'a pas pu être relu dans DEV. Vu sa " +
+        `taille, il sera terminé le ${on(AT)} : relancez la suppression à partir de là. Ce qu'il a ` +
+        "écrit reste dans DEV, sauf si « Balayer d'abord » est coché et le trouve. Rien n'a été " +
+        'supprimé.',
+    );
+    // Beside a job the org says is running, whose rows the next removal takes, each is said apart.
+    const both = words('JOB_UNDERWAY', {
+      jobsRunning: [
+        { jobId: '750000000000001AAA', objectApiName: 'Contact', rows: 2, state: 'InProgress' },
+      ],
+      jobsUnread: [unread],
+    });
+    expect(both).toMatch(/^Le job Bulk API 750000000000001AAA, .* n'est pas terminé dans DEV\./);
+    expect(both).toContain('Attendez la fin du job');
+    expect(both).toContain("750000000000002AAA, de 12 lignes Case, n'a pas pu être relu dans DEV");
+    expect(both?.match(/Rien n'a été supprimé/g)).toHaveLength(1);
+  });
+
   it('names the rows of a call the target may still be running, and from when to remove again', () => {
     const said = words('CALL_UNDERWAY', {
       callsRunning: [{ objectApiName: 'Contact', rows: 10, sentAt: AT, until: AT }],

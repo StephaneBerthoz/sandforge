@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { JOBS_SETTLED_FOLDER, settleUnreadJobs } from '../sync/settledJobs.js';
 import { storageWrittenDirOf } from './storageWritten.js';
 import {
+  jobsHeldFacts,
   jobsStillWriting,
   jobsStillWritingWords,
   removalStatusWithJobs,
@@ -105,6 +106,13 @@ describe('a Bulk API job of a run that could not be read back', () => {
       },
     ]);
     expect(unreadJobsIn(jobs)).toEqual({ unreadJobs: [JOB] });
+    // For the page, apart from a job the org says is running, whose rows the next removal takes.
+    expect(jobsHeldFacts([RUNNING, ...jobs])).toEqual({
+      jobsRunning: [RUNNING],
+      jobsUnread: jobs,
+      unreadJobs: [JOB],
+    });
+    expect(jobsHeldFacts(jobs)).toEqual({ jobsUnread: jobs, unreadJobs: [JOB] });
     expect(removalStatusWithJobs('success', jobs)).toBe('partial');
     expect(rowsInJobs({ underway: [RUNNING], jobsNotRead: [NOT_READ] }, SENT + DAY)).toBe(2_700);
     expect(jobsStillWritingWords(jobs, 'run this line again')).toEqual([
@@ -124,6 +132,7 @@ describe('a Bulk API job of a run that could not be read back', () => {
     const early = jobsStillWriting({ jobsNotRead: [gone] }, SENT + 1_000);
     expect(early).toEqual([expect.objectContaining({ jobId: JOB, settled: true })]);
     expect(unreadJobsIn(early)).toEqual({});
+    expect(jobsHeldFacts(early)).toEqual({ jobsUnread: early });
     expect(jobsStillWritingWords(early, 'run this line again')[0]).toMatch(
       /and is priced to have ended by \S+Z: run this line again from then, with the sweep for what it wrote\.$/,
     );

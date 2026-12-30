@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eraser, Trash2 } from 'lucide-react';
 import { forgeRunCountsLeft, forgeRunCreatedSome, orgDisplayName } from '@sandforge/shared';
@@ -18,7 +18,7 @@ import {
 } from './ForgeRunRemovalView';
 import { ForgeOtherPartsOfRun } from './ForgeOtherPartsNote';
 import { relationsToEmptyOf } from './ForgeRelationsRemoval';
-import { removalErrorShown } from './removalRefusalWords';
+import { removalErrorShown, unreadJobLeftWords } from './removalRefusalWords';
 import { ForgeRunSweepMark, useRemovalSweep } from './ForgeRemovalSweep';
 
 /** What `forge:undo` answers. */
@@ -76,7 +76,7 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
     runOutlivesWait: true,
   });
   /** The removal as last asked: asked again as it was once its jobs have ended. */
-  const removalAsked = useRef<Record<string, unknown>>({});
+  const [removalAsked, setRemovalAsked] = useState<{ sweep?: true }>({});
   const history = useBridgeMutation<{ history: ForgeExecutionResult[] }>('forge:history:list', {
     responseType: 'forge:history:list:response',
   });
@@ -131,7 +131,7 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
       ...asked,
       ...(muteAutomation ? { muteAutomation: true } : {}),
     };
-    removalAsked.current = payload;
+    setRemovalAsked(payload);
     removal.mutate(payload);
     setConfirming(false);
   };
@@ -225,7 +225,8 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
         jobs={removal.errorPayload?.unreadJobs}
         orgName={org ?? ''}
         act="removal"
-        onEnded={(jobs) => removal.mutate({ ...removalAsked.current, acceptUnreadJobs: jobs })}
+        left={unreadJobLeftWords(t, removalAsked.sweep ? 'swept' : 'unswept', org ?? '')}
+        onEnded={(jobs) => removal.mutate({ ...removalAsked, acceptUnreadJobs: jobs })}
       />
       {awaitingEntry && history.error && (
         <div className="flex flex-col items-start gap-1.5">

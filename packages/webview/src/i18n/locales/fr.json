@@ -10339,11 +10339,22 @@
       "jobOpen_one": "Le job Bulk API {{job}} est encore ouvert dans {{org}}, avec {{formatted}} ligne {{object}} qu'il peut écrire.",
       "jobOpen_other": "Le job Bulk API {{job}} est encore ouvert dans {{org}}, avec {{formatted}} lignes {{object}} qu'il peut écrire.",
       "jobOpenFrom": "Une suppression lancée à partir du {{from}} l'abandonne, ou supprime ce qu'il a écrit s'il est terminé.",
+      "jobNotRead_one": "Le job Bulk API {{job}}, de {{formatted}} ligne {{object}}, n'a pas pu être relu dans {{org}} et l'écrit peut-être encore.",
+      "jobNotRead_other": "Le job Bulk API {{job}}, de {{formatted}} lignes {{object}}, n'a pas pu être relu dans {{org}} et les écrit peut-être encore.",
+      "jobNotReadFrom": "À partir du {{from}}, {{org}} ne garde plus aucun job de ce jour-là, et une suppression n'attend plus celui-ci.",
+      "jobPriced_one": "Le job Bulk API {{job}}, de {{formatted}} ligne {{object}}, n'a pas pu être relu dans {{org}}. Vu sa taille, il sera terminé le {{from}} : relancez la suppression à partir de là. Ce qu'il a écrit reste dans {{org}}, sauf si « Balayer d'abord » est coché et le trouve.",
+      "jobPriced_other": "Le job Bulk API {{job}}, de {{formatted}} lignes {{object}}, n'a pas pu être relu dans {{org}}. Vu sa taille, il sera terminé le {{from}} : relancez la suppression à partir de là. Ce qu'il a écrit reste dans {{org}}, sauf si « Balayer d'abord » est coché et le trouve.",
+      "nothingDeleted": "Rien n'a été supprimé.",
       "jobUnread_one": "Le job Bulk API {{job}}, de {{formatted}} ligne {{object}}, n'a pas pu être relu : ce qu'il a écrit reste dans {{org}}, sans qu'aucun fichier le nomme, jusqu'à ce qu'une suppression le relise.",
       "jobUnread_other": "Le job Bulk API {{job}}, de {{formatted}} lignes {{object}}, n'a pas pu être relu : ce qu'il a écrit reste dans {{org}}, sans qu'aucun fichier le nomme, jusqu'à ce qu'une suppression le relise.",
       "notReady": "Rien n'a été supprimé : la partie de SandForge qui garde ce que les exécutions ont créé, ou Production Guard, sans lequel rien n'est supprimé, n'était pas prête dans cette fenêtre. Rechargez la fenêtre (Developer: Reload Window), puis relancez la suppression.",
       "orgSaid": "L'org a répondu : {{reason}}.",
       "journalUnwritten": "Ce que l'org contient des appels que l'exécution avait en cours à son arrêt n'a pas pu être gardé dans son journal, {{path}} ({{reason}}). Rien n'a été supprimé. Libérez de la place sur ce disque, ou donnez-vous le droit d'écrire dans ce dossier, puis relancez la suppression."
+    },
+    "unreadJobLeft": {
+      "unswept": "Les autres enregistrements de l'exécution sont alors supprimés. Ce qu'un tel job a écrit reste dans {{org}} : SandForge ne sait pas de quels enregistrements il s'agit. Pour qu'ils soient cherchés aussi, relancez d'abord la suppression en cochant « Balayer d'abord », puis dites ici que le job est terminé.",
+      "swept": "Les autres enregistrements de l'exécution sont alors supprimés, et le balayage coché avec la suppression cherche ce qu'un tel job a écrit. Ce qu'il trouve sans pouvoir le relier à l'exécution, il le liste et le garde, sauf si vous l'avez coché aussi.",
+      "byHand": "Les autres enregistrements de l'exécution sont alors supprimés. Ce qu'un tel job a écrit reste dans {{org}} : aucun balayage n'est proposé pour cette exécution, cherchez donc ces enregistrements dans l'org et supprimez-les là."
     }
   },
   "runReaction": {
@@ -11519,7 +11530,7 @@
         "rewind": "C'est terminé : relancer le retour arrière",
         "undo": "C'est terminé : relancer l'annulation",
         "restore": "C'est terminé : relancer la restauration",
-        "removal": "C'est terminé : relancer le retrait"
+        "removal": "C'est terminé : relancer la suppression"
       }
     },
     "inFlightUnread": {
@@ -11528,7 +11539,7 @@
     },
     "jobUnderway": {
       "explanation": "L'exécution a été arrêtée alors qu'un de ses jobs Bulk API était encore en cours : Salesforce écrit ce job jusqu'au bout, et ce qu'il écrirait après une suppression resterait dans l'org. Rien n'a été supprimé.",
-      "action": "Attendez la fin du job : la Configuration de l'org liste ses jobs Bulk API. Puis relancez la suppression : elle supprime tout ce que le job a écrit. Un job resté ouvert est abandonné par une suppression faite une heure après son ouverture."
+      "action": "Attendez la fin du job : la Configuration de l'org liste ses jobs Bulk API. Puis relancez la suppression : une fois le job relu comme terminé, elle supprime tout ce qu'il a écrit. Un job resté ouvert est abandonné par une suppression faite une heure après son ouverture."
     },
     "runOrgUnregistered": {
       "explanation": "L'org dans laquelle cette exécution a écrit n'est plus enregistrée dans SandForge. Rien n'a été lu.",

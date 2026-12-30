@@ -10339,11 +10339,22 @@
       "jobOpen_one": "O trabalho da Bulk API {{job}} continua aberto em {{org}}, com {{formatted}} linha de {{object}} que ele pode gravar.",
       "jobOpen_other": "O trabalho da Bulk API {{job}} continua aberto em {{org}}, com {{formatted}} linhas de {{object}} que ele pode gravar.",
       "jobOpenFrom": "Uma remoção feita a partir de {{from}} o cancela, ou exclui o que ele gravou se já tiver terminado.",
+      "jobNotRead_one": "O trabalho da Bulk API {{job}}, de {{formatted}} linha de {{object}}, não pôde ser relido em {{org}} e talvez ainda a esteja gravando.",
+      "jobNotRead_other": "O trabalho da Bulk API {{job}}, de {{formatted}} linhas de {{object}}, não pôde ser relido em {{org}} e talvez ainda as esteja gravando.",
+      "jobNotReadFrom": "A partir de {{from}}, {{org}} não guarda mais nenhum trabalho daquele dia, e uma remoção não espera mais por este.",
+      "jobPriced_one": "O trabalho da Bulk API {{job}}, de {{formatted}} linha de {{object}}, não pôde ser relido em {{org}}. Pelo tamanho, ele terá terminado em {{from}}: peça a remoção de novo a partir daí. O que ele gravou fica em {{org}}, a menos que “Varrer primeiro” esteja marcado e o encontre.",
+      "jobPriced_other": "O trabalho da Bulk API {{job}}, de {{formatted}} linhas de {{object}}, não pôde ser relido em {{org}}. Pelo tamanho, ele terá terminado em {{from}}: peça a remoção de novo a partir daí. O que ele gravou fica em {{org}}, a menos que “Varrer primeiro” esteja marcado e o encontre.",
+      "nothingDeleted": "Nada foi excluído.",
       "jobUnread_one": "O trabalho da Bulk API {{job}}, de {{formatted}} linha de {{object}}, não pôde ser relido: o que ele gravou fica em {{org}}, sem que nenhum arquivo o nomeie, até que uma remoção o releia.",
       "jobUnread_other": "O trabalho da Bulk API {{job}}, de {{formatted}} linhas de {{object}}, não pôde ser relido: o que ele gravou fica em {{org}}, sem que nenhum arquivo o nomeie, até que uma remoção o releia.",
       "notReady": "Nada foi excluído: a parte do SandForge que guarda o que as execuções criaram, ou o Production Guard, sem o qual nada é excluído, não estava pronta nesta janela. Recarregue a janela (Developer: Reload Window) e peça a remoção de novo.",
       "orgSaid": "A org respondeu: {{reason}}.",
       "journalUnwritten": "O que a org contém das chamadas que a execução tinha em andamento ao parar não pôde ser guardado no diário dela, {{path}} ({{reason}}). Nada foi excluído. Libere espaço nesse disco, ou dê a si mesmo permissão para gravar nessa pasta, e peça a remoção de novo."
+    },
+    "unreadJobLeft": {
+      "unswept": "A remoção então exclui os outros registros da execução. O que um trabalho assim gravou fica em {{org}}: o SandForge não sabe quais são esses registros. Para que também sejam procurados, primeiro peça a remoção de novo com “Varrer primeiro” marcado e depois diga aqui que o trabalho terminou.",
+      "swept": "A remoção então exclui os outros registros da execução, e a varredura marcada com ela procura o que um trabalho assim gravou. O que ela encontra sem conseguir ligar à execução, ela lista e mantém, a menos que você também tenha marcado isso.",
+      "byHand": "A remoção então exclui os outros registros da execução. O que um trabalho assim gravou fica em {{org}}: nenhuma varredura é oferecida para esta execução, então procure esses registros na org e exclua-os lá."
     }
   },
   "runReaction": {
@@ -11519,7 +11530,7 @@
         "rewind": "Já terminou: retroceder de novo",
         "undo": "Já terminou: desfazer de novo",
         "restore": "Já terminou: restaurar de novo",
-        "removal": "Já terminou: repetir a remoção"
+        "removal": "Já terminou: executar a remoção de novo"
       }
     },
     "inFlightUnread": {
@@ -11528,7 +11539,7 @@
     },
     "jobUnderway": {
       "explanation": "A execução foi interrompida enquanto um trabalho da Bulk API dela ainda estava em andamento: o Salesforce grava esse trabalho até o fim, e o que ele gravar depois de uma remoção ficaria para trás. Nada foi excluído.",
-      "action": "Espere o trabalho terminar: a Configuração da org lista os trabalhos da Bulk API dela. Depois execute a remoção de novo: ela exclui tudo o que o trabalho gravou. Um trabalho deixado aberto é cancelado por uma remoção feita uma hora depois da abertura."
+      "action": "Espere o trabalho terminar: a Configuração da org lista os trabalhos da Bulk API dela. Depois execute a remoção de novo: quando ela lê o trabalho como terminado, exclui tudo o que ele gravou. Um trabalho deixado aberto é cancelado por uma remoção feita uma hora depois da abertura."
     },
     "runOrgUnregistered": {
       "explanation": "A org em que esta execução gravou não está mais registrada no SandForge. Nada foi lido.",

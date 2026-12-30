@@ -10339,11 +10339,22 @@
       "jobOpen_one": "El trabajo de Bulk API {{job}} sigue abierto en {{org}}, con {{formatted}} fila de {{object}} que puede escribir.",
       "jobOpen_other": "El trabajo de Bulk API {{job}} sigue abierto en {{org}}, con {{formatted}} filas de {{object}} que puede escribir.",
       "jobOpenFrom": "Una eliminación hecha a partir del {{from}} lo cancela, o elimina lo que escribió si ha terminado.",
+      "jobNotRead_one": "El trabajo de Bulk API {{job}}, de {{formatted}} fila de {{object}}, no se pudo releer en {{org}} y quizá todavía la esté escribiendo.",
+      "jobNotRead_other": "El trabajo de Bulk API {{job}}, de {{formatted}} filas de {{object}}, no se pudo releer en {{org}} y quizá todavía las esté escribiendo.",
+      "jobNotReadFrom": "A partir del {{from}}, {{org}} ya no conserva ningún trabajo de ese día, y una eliminación deja de esperar a este.",
+      "jobPriced_one": "El trabajo de Bulk API {{job}}, de {{formatted}} fila de {{object}}, no se pudo releer en {{org}}. Por su tamaño, habrá terminado el {{from}}: vuelva a pedir la eliminación a partir de entonces. Lo que escribió se queda en {{org}}, salvo que «Barrer primero» esté marcado y lo encuentre.",
+      "jobPriced_other": "El trabajo de Bulk API {{job}}, de {{formatted}} filas de {{object}}, no se pudo releer en {{org}}. Por su tamaño, habrá terminado el {{from}}: vuelva a pedir la eliminación a partir de entonces. Lo que escribió se queda en {{org}}, salvo que «Barrer primero» esté marcado y lo encuentre.",
+      "nothingDeleted": "No se eliminó nada.",
       "jobUnread_one": "El trabajo de Bulk API {{job}}, de {{formatted}} fila de {{object}}, no se pudo releer: lo que escribió se queda en {{org}}, sin que ningún archivo lo nombre, hasta que una eliminación lo relea.",
       "jobUnread_other": "El trabajo de Bulk API {{job}}, de {{formatted}} filas de {{object}}, no se pudo releer: lo que escribió se queda en {{org}}, sin que ningún archivo lo nombre, hasta que una eliminación lo relea.",
       "notReady": "No se eliminó nada: la parte de SandForge que conserva lo que crearon las ejecuciones, o Production Guard, sin el cual no se elimina nada, no estaba lista en esta ventana. Recargue la ventana (Developer: Reload Window) y vuelva a pedir la eliminación.",
       "orgSaid": "La org respondió: {{reason}}.",
       "journalUnwritten": "Lo que la org contiene de las llamadas que la ejecución tenía en curso al detenerse no se pudo guardar en su diario, {{path}} ({{reason}}). No se eliminó nada. Libere espacio en ese disco, o permita que su usuario escriba en esa carpeta, y vuelva a pedir la eliminación."
+    },
+    "unreadJobLeft": {
+      "unswept": "Entonces se eliminan los demás registros de la ejecución. Lo que escribió un trabajo así se queda en {{org}}: SandForge no sabe qué registros son. Para que también se busquen, vuelva a pedir primero la eliminación con «Barrer primero» marcado y luego indique aquí que el trabajo ha terminado.",
+      "swept": "Entonces se eliminan los demás registros de la ejecución, y el barrido marcado con la eliminación busca lo que escribió un trabajo así. Lo que encuentra sin poder vincularlo a la ejecución lo enumera y lo conserva, salvo que también lo haya marcado.",
+      "byHand": "Entonces se eliminan los demás registros de la ejecución. Lo que escribió un trabajo así se queda en {{org}}: para esta ejecución no se ofrece ningún barrido, así que busque esos registros en la org y elimínelos allí."
     }
   },
   "runReaction": {
@@ -11519,7 +11530,7 @@
         "rewind": "Ya terminó: retroceder de nuevo",
         "undo": "Ya terminó: deshacer de nuevo",
         "restore": "Ya terminó: restaurar de nuevo",
-        "removal": "Ya terminó: repetir la retirada"
+        "removal": "Ya terminó: eliminar de nuevo"
       }
     },
     "inFlightUnread": {
@@ -11528,7 +11539,7 @@
     },
     "jobUnderway": {
       "explanation": "La ejecución se detuvo mientras uno de sus trabajos de Bulk API seguía en curso: Salesforce escribe ese trabajo hasta el final, y lo que escriba después de una eliminación se quedaría. No se eliminó nada.",
-      "action": "Espere a que termine el trabajo: la Configuración de la org muestra sus trabajos de Bulk API. Luego vuelva a lanzar la eliminación: elimina todo lo que escribió el trabajo. Un trabajo que quedó abierto lo cancela una eliminación hecha una hora después de abrirse."
+      "action": "Espere a que termine el trabajo: la Configuración de la org muestra sus trabajos de Bulk API. Luego vuelva a lanzar la eliminación: cuando lee el trabajo como terminado, elimina todo lo que escribió. Un trabajo que quedó abierto lo cancela una eliminación hecha una hora después de abrirse."
     },
     "runOrgUnregistered": {
       "explanation": "La org en la que escribió esta ejecución ya no está registrada en SandForge. No se leyó nada.",

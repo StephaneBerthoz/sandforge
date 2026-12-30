@@ -10339,11 +10339,22 @@
       "jobOpen_one": "Bulk-API-Job {{job}} ist in {{org}} noch offen, mit {{formatted}} {{object}}-Zeile, die er schreiben kann.",
       "jobOpen_other": "Bulk-API-Job {{job}} ist in {{org}} noch offen, mit {{formatted}} {{object}}-Zeilen, die er schreiben kann.",
       "jobOpenFrom": "Ein Entfernen ab {{from}} bricht ihn ab oder löscht, was er geschrieben hat, falls er beendet ist.",
+      "jobNotRead_one": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeile konnte in {{org}} nicht zurückgelesen werden und schreibt sie vielleicht noch.",
+      "jobNotRead_other": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeilen konnte in {{org}} nicht zurückgelesen werden und schreibt sie vielleicht noch.",
+      "jobNotReadFrom": "Ab {{from}} bewahrt {{org}} keinen Job von diesem Tag mehr auf, und ein Entfernen wartet nicht mehr auf diesen.",
+      "jobPriced_one": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeile konnte in {{org}} nicht zurückgelesen werden. Seiner Größe nach ist er bis {{from}} beendet: Starten Sie das Entfernen ab dann erneut. Was er geschrieben hat, bleibt in {{org}}, außer „Zuerst aufräumen“ ist aktiviert und findet es.",
+      "jobPriced_other": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeilen konnte in {{org}} nicht zurückgelesen werden. Seiner Größe nach ist er bis {{from}} beendet: Starten Sie das Entfernen ab dann erneut. Was er geschrieben hat, bleibt in {{org}}, außer „Zuerst aufräumen“ ist aktiviert und findet es.",
+      "nothingDeleted": "Es wurde nichts gelöscht.",
       "jobUnread_one": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeile konnte nicht zurückgelesen werden: Was er geschrieben hat, bleibt in {{org}}, in keiner Datei genannt, bis ein Entfernen ihn zurückliest.",
       "jobUnread_other": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeilen konnte nicht zurückgelesen werden: Was er geschrieben hat, bleibt in {{org}}, in keiner Datei genannt, bis ein Entfernen ihn zurückliest.",
       "notReady": "Es wurde nichts gelöscht: Der Teil von SandForge, der aufbewahrt, was Läufe erstellt haben, oder Production Guard, ohne den nichts gelöscht wird, war in diesem Fenster nicht bereit. Laden Sie das Fenster neu (Developer: Reload Window) und starten Sie das Entfernen dann erneut.",
       "orgSaid": "Die Org hat geantwortet: {{reason}}.",
       "journalUnwritten": "Was die Org von den Aufrufen enthält, die der Lauf bei seinem Anhalten offen hatte, konnte nicht in seinem Journal {{path}} festgehalten werden ({{reason}}). Es wurde nichts gelöscht. Schaffen Sie Platz auf dieser Festplatte oder lassen Sie Ihren Benutzer in diesem Ordner schreiben, und starten Sie das Entfernen dann erneut."
+    },
+    "unreadJobLeft": {
+      "unswept": "Das Entfernen löscht dann die übrigen Datensätze des Laufs. Was ein solcher Job geschrieben hat, bleibt in {{org}}: SandForge weiß nicht, welche Datensätze das sind. Damit auch nach ihnen gesucht wird, starten Sie das Entfernen zuerst erneut mit aktiviertem „Zuerst aufräumen“ und bestätigen Sie dann hier, dass der Job beendet ist.",
+      "swept": "Das Entfernen löscht dann die übrigen Datensätze des Laufs, und das dazu aktivierte Aufräumen sucht nach dem, was ein solcher Job geschrieben hat. Was es findet, aber dem Lauf nicht zuordnen kann, listet es auf und behält es, sofern Sie nicht auch das aktiviert haben.",
+      "byHand": "Das Entfernen löscht dann die übrigen Datensätze des Laufs. Was ein solcher Job geschrieben hat, bleibt in {{org}}: Für diesen Lauf wird kein Aufräumen angeboten; suchen Sie diese Datensätze daher in der Org und löschen Sie sie dort."
     }
   },
   "runReaction": {
@@ -11519,7 +11530,7 @@
         "rewind": "Beendet: erneut zurücksetzen",
         "undo": "Beendet: erneut rückgängig machen",
         "restore": "Beendet: erneut wiederherstellen",
-        "removal": "Beendet: Entfernung erneut starten"
+        "removal": "Beendet: Entfernen erneut starten"
       }
     },
     "inFlightUnread": {
@@ -11528,7 +11539,7 @@
     },
     "jobUnderway": {
       "explanation": "Der Lauf wurde gestoppt, während einer seiner Bulk-API-Jobs noch lief: Salesforce schreibt diesen Job zu Ende, und was er nach einem Entfernen schreibt, bliebe zurück. Es wurde nichts gelöscht.",
-      "action": "Warten Sie, bis der Job beendet ist: Das Setup der Org listet ihre Bulk-API-Jobs auf. Starten Sie das Entfernen dann erneut: Es löscht alles, was der Job geschrieben hat. Ein offen gebliebener Job wird von einem Entfernen eine Stunde nach seinem Öffnen abgebrochen."
+      "action": "Warten Sie, bis der Job beendet ist: Das Setup der Org listet ihre Bulk-API-Jobs auf. Starten Sie das Entfernen dann erneut: Sobald es den Job als beendet liest, löscht es alles, was er geschrieben hat. Ein offen gebliebener Job wird von einem Entfernen eine Stunde nach seinem Öffnen abgebrochen."
     },
     "runOrgUnregistered": {
       "explanation": "Die Org, in die dieser Lauf geschrieben hat, ist nicht mehr in SandForge registriert. Es wurde nichts gelesen.",

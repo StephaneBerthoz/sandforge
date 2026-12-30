@@ -527,8 +527,9 @@ function answerRemoval(type: string, payload: unknown): void {
 }
 
 /** Open the confirmation of the removable run and type the org's name into it. */
-function confirmRemoval(options: { includeChanged?: boolean } = {}): void {
+function confirmRemoval(options: { includeChanged?: boolean; sweep?: true } = {}): void {
   fireEvent.click(screen.getByTestId('forge-history-remove-forge-removable'));
+  if (options.sweep) fireEvent.click(screen.getByTestId('forge-removal-sweep-toggle'));
   if (options.includeChanged) {
     fireEvent.click(screen.getByTestId('forge-removal-include-changed'));
   }
@@ -1024,6 +1025,41 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
       acceptUnreadJobs: ['750000000000001AAA'],
     });
     expect(screen.queryByTestId('unread-jobs')).toBeNull();
+  });
+
+  it('says beside that button that what the job wrote stays, and has it looked for once the sweep is ticked', () => {
+    render(<ForgeHistoryPanel entries={[REMOVABLE_RUN]} error={null} onReuseConfig={vi.fn()} />);
+    const refused = (): void =>
+      answerRemoval('forge:undo:error', {
+        message: 'Bulk API job 750000000000001AAA could not be read back. Nothing was deleted.',
+        code: 'JOB_UNDERWAY',
+        retryable: false,
+        unreadJobs: ['750000000000001AAA'],
+        jobsUnread: [{ jobId: '750000000000001AAA', objectApiName: 'Contact', rows: 2 }],
+      });
+    confirmRemoval();
+    refused();
+    expect(screen.getByTestId('unread-jobs-left').textContent).toContain(
+      'What such a job wrote stays in DEV-SANDBOX',
+    );
+    expect(screen.getByTestId('forge-history-remove-error').textContent).not.toContain(
+      'deletes everything the job wrote',
+    );
+
+    // The way out that sentence names: the removal again, its sweep ticked.
+    mockPostMessage.mockClear();
+    confirmRemoval({ sweep: true });
+    refused();
+    expect(screen.getByTestId('unread-jobs-left').textContent).toContain(
+      'the sweep ticked with it looks for what such a job wrote',
+    );
+    mockPostMessage.mockClear();
+    fireEvent.click(screen.getByTestId('unread-jobs-ended'));
+
+    expect(sent('forge:undo')?.payload).toMatchObject({
+      sweep: true,
+      acceptUnreadJobs: ['750000000000001AAA'],
+    });
   });
 
   it('shows a refusal of the whole removal under the run', () => {
@@ -1602,6 +1638,20 @@ describe('ForgeHistoryPanel — older runs', () => {
         error={null}
         onReuseConfig={vi.fn()}
       />,
+    );
+
+    // Nor names one where a job of it the org would not let be read holds its removal back.
+    fireEvent.click(screen.getByTestId('forge-history-remove-forge-older'));
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    answerRemoval('forge:undo:error', {
+      message: 'Bulk API job 750000000000001AAA could not be read back. Nothing was deleted.',
+      code: 'JOB_UNDERWAY',
+      retryable: false,
+      unreadJobs: ['750000000000001AAA'],
+    });
+    expect(screen.getByTestId('unread-jobs-left').textContent).toContain(
+      'no sweep is offered for this run',
     );
 
     fireEvent.click(screen.getByTestId('forge-history-remove-forge-older'));

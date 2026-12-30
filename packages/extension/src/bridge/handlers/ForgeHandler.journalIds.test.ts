@@ -1564,12 +1564,13 @@ describe('a run whose ids are in its journal', () => {
       const countOf = (counts: ReadonlyArray<{ objectApiName: string; count: number }>) =>
         counts.find(({ objectApiName }) => objectApiName === 'Contact')?.count;
 
-      /** The run's window closes while the job of its two rows alike is under way. */
-      async function closedDuringTheJob(): Promise<ForgeExecutionResult> {
+      /** The run's window closes while the job of its two rows, alike unless told, is under way. */
+      async function closedDuringTheJob(
+        rows: Array<Record<string, unknown>> = [SENT, { ...SENT }],
+      ): Promise<ForgeExecutionResult> {
         execute.mockImplementation(async (_graph: ForgeGraph, _config: ForgeConfig, options) => {
           const store = (options as ExecuteOptions | undefined)?.stream?.store;
           writeTheRun(store, contacts);
-          const rows = [SENT, { ...SENT }];
           const fields = fingerprintFields(rows);
           const keys = jobRowKeys(rows);
           const callId = store?.sent(
@@ -1658,9 +1659,9 @@ describe('a run whose ids are in its journal', () => {
         expect(contactsOf(removals[0])).toEqual(expect.arrayContaining(ALIKE));
       });
 
-      it('removes nothing while the org will not let the job be read, names it, and goes at the word that it has ended', async () => {
+      it('removes nothing while the org will not let the job be read, names it, and at the word that it has ended takes the rest, saying what the job may have left', async () => {
         vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 60 * 60_000 });
-        const entry = await closedDuringTheJob();
+        const entry = await closedDuringTheJob([SENT, { ...SENT, LastName: 'Other' }]);
         vi.useRealTimers();
         vi.mocked(getJsforceConnection).mockImplementation(
           async () =>
@@ -1681,11 +1682,16 @@ describe('a run whose ids are in its journal', () => {
           code: 'JOB_UNDERWAY',
           message: expect.stringMatching(
             new RegExp(
-              `^Bulk API job ${JOB}, .* could not be read back .* Nothing was deleted\\.$`,
+              `^Bulk API job ${JOB}, sent with 2 Contact row\\(s\\), could not be read back .* Nothing was deleted\\.$`,
             ),
           ),
           unreadJobs: [JOB],
+          // Told apart from a job the org says is running, whose rows a later removal takes.
+          jobsUnread: [
+            expect.objectContaining({ jobId: JOB, rows: 2, retryAt: expect.any(String) }),
+          ],
         });
+        expect(answerTo('wv-undo', 'forge:undo:error')).not.toHaveProperty('jobsRunning');
         expect(stored()[0]?.undo).toBeUndefined();
 
         await send('wv-undo-again', 'forge:undo', {
@@ -1699,6 +1705,10 @@ describe('a run whose ids are in its journal', () => {
 
         expect(answerTo('wv-undo-again', 'forge:undo:error')).toBeUndefined();
         expect(contactsOf(removals[0])).toHaveLength(contacts);
+        // Neither deleted nor passed over: the two rows of the job, which no id names.
+        expect(answerTo('wv-undo-again', 'forge:undo:response')?.result).toMatchObject({
+          mayHaveBeenWritten: 2,
+        });
       });
 
       it('tells the sweep those records are the run’s, never its automation’s, and keeps nothing', async () => {

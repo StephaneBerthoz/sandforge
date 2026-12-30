@@ -18,6 +18,29 @@ describe('UnreadJobsEnded', () => {
     expect(onEnded).toHaveBeenCalledWith(JOBS);
   });
 
+  it('says before the button what its page says of what the job wrote', () => {
+    const { rerender } = render(
+      <UnreadJobsEnded jobs={JOBS} orgName="DEV" act="removal" onEnded={vi.fn()} />,
+    );
+    expect(screen.queryByTestId('unread-jobs-left')).toBeNull();
+
+    rerender(
+      <UnreadJobsEnded
+        jobs={JOBS}
+        orgName="DEV"
+        act="removal"
+        left="It stays in DEV."
+        onEnded={vi.fn()}
+      />,
+    );
+    const left = screen.getByTestId('unread-jobs-left');
+    expect(left.textContent).toBe('It stays in DEV.');
+    expect(
+      left.compareDocumentPosition(screen.getByTestId('unread-jobs-ended')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it.each([[undefined], [null], [[]], ['750000000000001AAA'], [[1]]])(
     'is not there for a refusal that names no job (%j)',
     (jobs) => {

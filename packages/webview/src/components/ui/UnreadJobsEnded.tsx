@@ -23,6 +23,8 @@ export interface UnreadJobsEndedProps {
   /** The org, as the page names it. */
   orgName: string;
   act: UnreadJobsAct;
+  /** Of a removal that takes the run's other records alone, what it does of the job's, as its page says it. */
+  left?: string;
   /** Ask again, naming the jobs as ended (`acceptUnreadJobs`). */
   onEnded: (jobs: string[]) => void;
 }
@@ -39,6 +41,7 @@ export const UnreadJobsEnded: React.FC<UnreadJobsEndedProps> = ({
   jobs,
   orgName,
   act,
+  left,
   onEnded,
 }) => {
   const { t } = useTranslation();
@@ -54,6 +57,11 @@ export const UnreadJobsEnded: React.FC<UnreadJobsEndedProps> = ({
       <p className="wrap-break-word">
         {t('errors.unreadJobs.lookUp', { count: ids.length, org: orgName, jobs: ids.join(', ') })}
       </p>
+      {left && (
+        <p className="wrap-break-word" data-testid="unread-jobs-left">
+          {left}
+        </p>
+      )}
       <Button
         variant="secondary"
         size="sm"

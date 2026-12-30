@@ -990,7 +990,10 @@ export interface RunRemovalCall {
 }
 
 /** A Bulk API job of a run, as the refusal of its removal names it. */
-export type RunRemovalJob = Pick<ForgeJobUnderway, 'objectApiName' | 'rows' | 'openUntil'> & {
+export type RunRemovalJob = Pick<
+  ForgeJobUnderway,
+  'objectApiName' | 'rows' | 'openUntil' | 'retryAt' | 'settled'
+> & {
   /** The job, by the id the org gave it; absent of one it gave none. */
   jobId?: string;
   /** `Open` for a job its run never closed, which a removal aborts once its hour is past. */
@@ -1013,7 +1016,11 @@ export interface RunRemovalRefusalFacts {
   call?: { objectApiName: string; rows: number; broke?: true; gone?: number };
   /** The jobs of the run that have not ended in the org, with `JOB_UNDERWAY`. */
   jobsRunning?: RunRemovalJob[];
-  /** The jobs of the run the org did not answer for: what they wrote is in no file. */
+  /**
+   * The jobs of the run the org did not answer for: what they wrote is in no
+   * file. A clone's removal waits for them (`JOB_UNDERWAY`), each until its
+   * `retryAt`, and does not take what they wrote then either.
+   */
   jobsUnread?: RunRemovalJob[];
   /** The calls of a clone its target may still be running, with `CALL_UNDERWAY`. */
   callsRunning?: ForgeCallUnderway[];

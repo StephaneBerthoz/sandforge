@@ -130,8 +130,9 @@ function answer(requestType: string, type: string, payload: unknown): void {
 }
 
 /** Open the confirmation and type the org's name into it. */
-function confirmRemoval(options: { includeChanged?: boolean } = {}): void {
+function confirmRemoval(options: { includeChanged?: boolean; sweep?: true } = {}): void {
   fireEvent.click(screen.getByTestId('forge-results-remove'));
+  if (options.sweep) fireEvent.click(screen.getByTestId('forge-removal-sweep-toggle'));
   if (options.includeChanged) fireEvent.click(screen.getByTestId('forge-removal-include-changed'));
   fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
   fireEvent.click(screen.getByTestId('danger-confirm-btn'));
@@ -390,6 +391,35 @@ describe('ForgeResultsRemoval', () => {
       acceptUnreadJobs: ['750000000000001AAA'],
     });
     expect(screen.queryByTestId('unread-jobs')).toBeNull();
+  });
+
+  it('says beside that button that what the job wrote stays, and has it looked for once the sweep is ticked', () => {
+    render(<ForgeResultsRemoval run={RUN} targetOrgId={DEV.id} />);
+    const refused = (): void =>
+      answer('forge:undo', 'forge:undo:error', {
+        message: 'Bulk API job 750000000000001AAA could not be read back. Nothing was deleted.',
+        code: 'JOB_UNDERWAY',
+        retryable: false,
+        unreadJobs: ['750000000000001AAA'],
+      });
+    confirmRemoval();
+    refused();
+    expect(screen.getByTestId('unread-jobs-left').textContent).toContain(
+      'What such a job wrote stays in DEV-SANDBOX',
+    );
+
+    // The way out that sentence names: the removal again, its sweep ticked.
+    confirmRemoval({ sweep: true });
+    refused();
+    expect(screen.getByTestId('unread-jobs-left').textContent).toContain(
+      'the sweep ticked with it looks for what such a job wrote',
+    );
+    fireEvent.click(screen.getByTestId('unread-jobs-ended'));
+
+    expect(sentAll('forge:undo').at(-1)?.payload).toMatchObject({
+      sweep: true,
+      acceptUnreadJobs: ['750000000000001AAA'],
+    });
   });
 
   it('stops the removal from the card, naming the request the extension runs it under', () => {

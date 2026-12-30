@@ -15,7 +15,7 @@
  * until the org keeps no job of that day, or, once a person says it has ended
  * or the org that it holds no such job, until it is priced to have.
  */
-import type { ForgeJobUnderway, ForgeUndoStatus } from '@sandforge/shared';
+import type { ForgeJobUnderway, ForgeUndoStatus, RunRemovalRefusalFacts } from '@sandforge/shared';
 import { endsAt, LONGEST_CALL_MS } from '../../core/common/callStillRunning.js';
 import { jobPricedEnd } from '../sync/jobPricedEnd.js';
 import { jobSettled } from '../sync/settledJobs.js';
@@ -81,6 +81,23 @@ export function rowsInJobs(reconciled: JobsFound | undefined, now: number = Date
 export function unreadJobsIn(jobs: readonly ForgeJobUnderway[]): { unreadJobs?: string[] } {
   const unread = jobs.filter(({ notRead, settled }) => notRead !== undefined && !settled);
   return unread.length > 0 ? { unreadJobs: unread.map(({ jobId }) => jobId) } : {};
+}
+
+/**
+ * What a removal held back by `jobs` names of them, for the page to say in its
+ * language: those the org says are running, whose rows the next removal
+ * takes, apart from those it would not let be read, whose rows it does not.
+ */
+export function jobsHeldFacts(
+  jobs: readonly ForgeJobUnderway[],
+): RunRemovalRefusalFacts & { unreadJobs?: string[] } {
+  const running = jobs.filter(({ notRead }) => notRead === undefined);
+  const unread = jobs.filter(({ notRead }) => notRead !== undefined);
+  return {
+    ...(running.length > 0 ? { jobsRunning: running } : {}),
+    ...(unread.length > 0 ? { jobsUnread: unread } : {}),
+    ...unreadJobsIn(jobs),
+  };
 }
 
 /** How a removal ended, once the jobs still writing are counted: records of the run come after it. */

@@ -451,7 +451,7 @@ import { CALL_UNDERWAY } from '../../core/common/callStillRunning.js';
 import * as takingUp from '../../modules/forge/anonymizationTakenUp.js';
 import {
   JOB_UNDERWAY,
-  unreadJobsIn,
+  jobsHeldFacts,
   jobsStillWriting,
   removalWaitsForJobs,
 } from '../../modules/forge/jobsUnderway.js';
@@ -6318,10 +6318,7 @@ export class ForgeHandler implements DomainHandler {
         }
         const jobs = jobsStillWriting(reconciled);
         if (jobs.length > 0) {
-          refuse(removalWaitsForJobs(jobs), JOB_UNDERWAY, {
-            jobsRunning: jobs,
-            ...unreadJobsIn(jobs),
-          });
+          refuse(removalWaitsForJobs(jobs), JOB_UNDERWAY, jobsHeldFacts(jobs));
           return;
         }
         const held = heldByItsCalls('removal', reconciled, target, this.deps.orgManager);

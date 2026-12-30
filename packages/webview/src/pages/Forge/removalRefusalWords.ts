@@ -31,6 +31,27 @@ export function callNamedOf(
       });
 }
 
+/**
+ * What becomes of what a job the org would not let be read wrote, once the
+ * removal of a clone goes on without it: left where it is (`unswept`), looked
+ * for by the sweep ticked with the removal (`swept`), or left with no sweep to
+ * look for it (`byHand`).
+ */
+const UNREAD_JOB_LEFT = {
+  unswept: 'runRemoval.unreadJobLeft.unswept',
+  swept: 'runRemoval.unreadJobLeft.swept',
+  byHand: 'runRemoval.unreadJobLeft.byHand',
+} as const;
+
+/** The sentence of {@link UNREAD_JOB_LEFT}, of a removal in `org`. */
+export function unreadJobLeftWords(
+  t: TFunction,
+  left: keyof typeof UNREAD_JOB_LEFT,
+  org: string,
+): string {
+  return t(UNREAD_JOB_LEFT[left], { org });
+}
+
 /** What a removal was refused with, as `useBridgeMutation` holds it. */
 export interface RemovalRefused {
   errorCode: string | null;
@@ -74,6 +95,20 @@ function jobRunningWords(t: TFunction, job: RunRemovalJob, org: string): string[
     ...(job.openUntil === undefined
       ? []
       : [t('runRemoval.refused.jobOpenFrom', { from: on(t, job.openUntil) })]),
+  ];
+}
+
+/**
+ * Of a job the org would not let be read, until when a removal waits for it.
+ * What it wrote no removal takes: said to go with the run once the job had
+ * ended, as of a job the org says is running, it stayed in the org.
+ */
+function jobNotReadWords(t: TFunction, job: RunRemovalJob, org: string): string[] {
+  const from = on(t, job.retryAt);
+  if (job.settled) return [t('runRemoval.refused.jobPriced', { ...jobNamed(job, org), from })];
+  return [
+    t('runRemoval.refused.jobNotRead', jobNamed(job, org)),
+    ...(job.retryAt === undefined ? [] : [t('runRemoval.refused.jobNotReadFrom', { from, org })]),
   ];
 }
 
@@ -143,12 +178,18 @@ export function removalRefusalWords(
         ),
         ...stays,
       ].join(' ');
-    case 'JOB_UNDERWAY':
+    case 'JOB_UNDERWAY': {
+      const unread = (facts.jobsUnread ?? []).flatMap((job) => jobNotReadWords(t, job, org));
+      if (unread.length > 0 && !facts.jobsRunning?.length) {
+        return [...unread, t('runRemoval.refused.nothingDeleted')].join(' ');
+      }
       return [
         ...(facts.jobsRunning ?? []).flatMap((job) => jobRunningWords(t, job, org)),
         t('errors.jobUnderway.explanation'),
         t('errors.jobUnderway.action'),
+        ...unread,
       ].join(' ');
+    }
     case 'CALL_UNDERWAY':
       return callsHoldWords(facts.callsRunning, 'removal', t);
     case 'RUN_NOT_IN_HISTORY':
