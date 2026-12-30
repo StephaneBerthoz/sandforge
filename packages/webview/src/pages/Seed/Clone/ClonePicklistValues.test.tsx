@@ -43,6 +43,32 @@ describe('ClonePicklistValues', () => {
     );
   });
 
+  it('counts together the records whose types take the same value, and apart those given another', () => {
+    const given = (recordType: string, replacedBy: string, rows: number, values: string[]) => ({
+      ...CHANGES[1],
+      recordType,
+      replacedBy,
+      rows,
+      values,
+    });
+    render(
+      <ClonePicklistValues
+        changes={[
+          given('Retail', 'North', 2, ['West']),
+          given('Partner', 'South', 1, ['East']),
+          given('Master', 'North', 3, ['East']),
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getAllByTestId('clone-picklist-values-row').map((row) => row.textContent),
+    ).toEqual([
+      'Account.Zone__c on 5 records: East, West, replaced by North',
+      'Account.Zone__c on 1 record: East, replaced by South',
+    ]);
+  });
+
   it('says a preview’s of records yet to be written', () => {
     render(<ClonePicklistValues changes={CHANGES.slice(0, 1)} planned />);
 

@@ -12,11 +12,36 @@ export interface ClonePicklistValuesProps {
 }
 
 /**
+ * The changes, one per field and value written in the place of those read: the
+ * record types that take the same one are counted together.
+ */
+function byWhatIsWritten(
+  changes: readonly ForgePicklistValuesChanged[],
+): ForgePicklistValuesChanged[] {
+  const lines = new Map<string, ForgePicklistValuesChanged>();
+  for (const change of changes) {
+    const key = [change.objectApiName, change.field, change.replacedBy ?? ''].join('|');
+    const said = lines.get(key);
+    lines.set(
+      key,
+      said
+        ? {
+            ...said,
+            rows: said.rows + change.rows,
+            values: [...new Set([...said.values, ...change.values])].sort(),
+          }
+        : change,
+    );
+  }
+  return [...lines.values()];
+}
+
+/**
  * The picklist values a clone from an org does not write as it read them, the
  * target's list of the field not holding them: per object and field, how many
  * records held one, and whether they go in without it or, in a field the
- * target requires, with the first value of its list. A value that holds an
- * address or a phone number is not shown.
+ * target requires, with the first value their record type takes there. A value
+ * that holds an address or a phone number is not shown.
  */
 export const ClonePicklistValues: React.FC<ClonePicklistValuesProps> = ({
   changes,
@@ -38,7 +63,7 @@ export const ClonePicklistValues: React.FC<ClonePicklistValuesProps> = ({
         {t(planned ? 'seed.clone.picklists.plannedHint' : 'seed.clone.picklists.hint')}
       </p>
       <ul className="mt-1 flex flex-col gap-0.5">
-        {changes.map(({ objectApiName, field, values, rows, replacedBy }) => {
+        {byWhatIsWritten(changes).map(({ objectApiName, field, values, rows, replacedBy }) => {
           const said = {
             field: `${objectApiName}.${field}`,
             values: values.length > 0 ? values.join(', ') : t('seed.clone.picklists.notShown'),
