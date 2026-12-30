@@ -5,6 +5,7 @@ import fr from '../../i18n/locales/fr.json';
 import { loadSchemaIssues } from '../../utils/schemaIssuesLoader';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { MigrationPage } from './MigrationPage';
 
 /* ------------------------------------------------------------------ */
@@ -300,6 +301,18 @@ describe('MigrationPage — the file to import', () => {
     expect(again.className).toContain('whitespace-nowrap');
   });
 
+  it('hands the keyboard of Import, gone with its card, to the line that says what was imported', () => {
+    const { rerender } = render(<MigrationPage />);
+    typePath('/home/user/sfdmu/export.json');
+    pressFromTheKeyboard(screen.getByTestId('migration-import-btn'));
+    importState = { ...mutationState(), loading: true };
+    rerender(<MigrationPage />);
+    expect(keyboardOn()).toBe('migration-import-btn');
+    importState = mutationState({ success: true, config: sfdmuConfig });
+    rerender(<MigrationPage />);
+    expect(keyboardOn()).toBe('migration-imported-from');
+  });
+
   it('names itself SFDMU Import, for what it does: it converts a file and writes nothing', () => {
     // "Migration" promised a move of data, on a page that writes nothing.
     render(<MigrationPage />);
@@ -593,6 +606,17 @@ describe('MigrationPage — saving the import and opening it in Sync', () => {
     expect((screen.getByTestId('migration-save-sync-btn') as HTMLButtonElement).disabled).toBe(
       true,
     );
+  });
+
+  it('hands the keyboard of Save, off once done, to what it was saved as', () => {
+    const { rerender } = render(<MigrationPage />);
+    pickOrgs();
+    fireEvent.change(screen.getByTestId('migration-save-sync-name'), {
+      target: { value: 'Nightly accounts' },
+    });
+    pressFromTheKeyboard(screen.getByTestId('migration-save-sync-btn'));
+    hostSaved(rerender);
+    expect(keyboardOn()).toBe('migration-save-sync-saved');
   });
 
   it('offers no Open in Sync for a configuration changed since it was saved', () => {

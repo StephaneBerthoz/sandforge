@@ -10,6 +10,7 @@ import type {
 import { groupImportNotes, syncConfigSchema, syncMatchKeyRefusal } from '@sandforge/shared';
 import type { SyncObjectConfig } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { actStarted, useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
@@ -462,6 +463,7 @@ export const MigrationPage: React.FC = () => {
 
   const handleImport = (): void => {
     if (!canSubmit || importMutation.loading) return;
+    actStarted();
     importMutation.mutate({ filePath: filePath.trim() });
   };
 
@@ -513,6 +515,7 @@ export const MigrationPage: React.FC = () => {
    */
   const handleSaveAsSync = (): void => {
     if (!workingConfig || !canSaveAsSync) return;
+    actStarted();
     const name = syncConfigName.trim();
     setSavedUnder(name);
     setSavedFor(onScreen);
@@ -539,6 +542,9 @@ export const MigrationPage: React.FC = () => {
    * is another: "Open in Sync" would open what was saved, not what is shown.
    */
   const savedIsOnScreen = saved !== null && savedFor === onScreen;
+  // Import goes with its card, Save turns off: what each did takes the keyboard.
+  const importedLine = useOutcomeFocus<HTMLParagraphElement>(successResult);
+  const savedLine = useOutcomeFocus<HTMLDivElement>(savedIsOnScreen ? saved : null);
 
   /**
    * Sync's execute step, on the configuration saved: its Simulate, its run
@@ -584,7 +590,13 @@ export const MigrationPage: React.FC = () => {
           data-testid="migration-source-card"
         >
           <FileCheck className="w-4 h-4 shrink-0 text-status-success" aria-hidden="true" />
-          <p className="min-w-0 flex-1 truncate text-xs text-text-primary" title={filePath.trim()}>
+          <p
+            ref={importedLine}
+            tabIndex={-1}
+            className="min-w-0 flex-1 truncate text-xs text-text-primary focus:outline-hidden"
+            title={filePath.trim()}
+            data-testid="migration-imported-from"
+          >
             {t('migration.importedFrom', {
               path: filePath.trim() || t('migration.type.sfdmu.title'),
             })}
@@ -827,7 +839,9 @@ export const MigrationPage: React.FC = () => {
                 {saved && savedIsOnScreen && (
                   <div className="flex flex-col gap-(--sf-space-2)">
                     <div
-                      className="text-xs text-status-success"
+                      ref={savedLine}
+                      tabIndex={-1}
+                      className="text-xs text-status-success focus:outline-hidden"
                       role="status"
                       data-testid="migration-save-sync-saved"
                     >
