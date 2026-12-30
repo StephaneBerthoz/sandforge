@@ -5065,6 +5065,7 @@
       "backupKeptPart": "O backup parou antes do fim ({{why}}). Ele mantém os registros lidos antes disso ({{number}}) e aparece na lista como parcial.",
       "goingOnNotKept": "Nada foi mascarado: esta máquina não conseguiu anotar junto ao backup que o mascaramento continua ({{why}}), e uma verificação tomaria por mascarado o que ele deixa. Retome-o (“{{resume}}”) quando esta máquina puder gravar seus arquivos de novo.",
       "changedNotKept": "O mascaramento parou antes de sobrescrever registros alterados desde o backup ({{apiName}}: {{number}}): esta máquina não conseguiu guardar o que eles contêm agora ({{why}}), e nada poderia devolvê-lo. Retome-o (“{{resume}}”) quando esta máquina puder gravar seus arquivos de novo.",
+      "sentNotNoted": "O mascaramento parou antes de sobrescrever registros ({{apiName}}: {{number}}): esta máquina não conseguiu anotar o que ia gravar neles ({{why}}), e um valor inventado que a org copia em outro lugar teria passado por um digitado por alguém. Retome-o (“{{resume}}”) quando esta máquina puder gravar seus arquivos de novo.",
       "runNotNoted": "Nada foi mascarado: esta máquina não conseguiu anotar que a execução grava nesta org ({{why}}), e uma retomada poderia então continuar uma execução anterior por cima do que esta mascara.",
       "pageNotPast": "A org devolveu uma página de registros de {{apiName}} que não vai além da anterior: o mascaramento parou ali em vez de gravar de novo os mesmos registros.",
       "uncounted": "A org não disse quantos registros de {{apiName}} contém.",

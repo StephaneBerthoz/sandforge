@@ -36,8 +36,8 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
 }));
 
-/** What the disk has room for of the next text added to a file; all of it when undefined. */
-const disk = vi.hoisted(() => ({ room: undefined as number | undefined }));
+/** What the disk has room for of the next text added to a file whose name holds `of`; all of it when undefined. */
+const disk = vi.hoisted(() => ({ room: undefined as number | undefined, of: '' }));
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs/promises')>();
@@ -45,7 +45,9 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     ...real,
     // A disk that fills takes what it has room for, and refuses the rest.
     appendFile: async (file: string, content: string, options: { encoding: 'utf8' }) => {
-      if (disk.room === undefined) return real.appendFile(file, content, options);
+      if (disk.room === undefined || !file.includes(disk.of)) {
+        return real.appendFile(file, content, options);
+      }
       await real.appendFile(file, content.slice(0, disk.room), options);
       throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
     },
@@ -1585,30 +1587,37 @@ describe('DataOpsHandler — masking in slices', () => {
     return org.rows.filter((row) => String(row.Email).endsWith('@example.com')).length;
   }
 
-  it('leaves no refused record behind when the disk fills as a resume tries them again', async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'sandforge-full-disk-'));
-    try {
-      handler.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(dir)));
-      const org = await withRefused300();
-      disk.room = 4096;
-      await send('dataops:anonymize', { ...MASK, resumeFrom: await checkpointId() }, 'run-2');
-      disk.room = undefined;
-      expect(String(last('dataops:error')?.payload.message)).toContain('ENOSPC');
-      expect(inClear(org)).toBe(100);
+  it.each([
+    { fills: 'as it lists those left, a first call answered', of: '_refused_', left: 100 },
+    // What it sends is noted before it goes, for a copy of it to be told from what someone types.
+    { fills: 'as it notes what it is about to send', of: '', left: 300 },
+  ])(
+    'leaves no refused record behind when the disk fills as a resume tries them again, $fills',
+    async ({ of, left }) => {
+      const dir = await mkdtemp(path.join(tmpdir(), 'sandforge-full-disk-'));
+      try {
+        handler.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(dir)));
+        const org = await withRefused300();
+        Object.assign(disk, { room: 4096, of });
+        await send('dataops:anonymize', { ...MASK, resumeFrom: await checkpointId() }, 'run-2');
+        disk.room = undefined;
+        expect(String(last('dataops:error')?.payload.message)).toContain('ENOSPC');
+        expect(inClear(org)).toBe(left);
 
-      await send('dataops:anonymize', { ...MASK, resumeFrom: await checkpointId() }, 'run-3');
+        await send('dataops:anonymize', { ...MASK, resumeFrom: await checkpointId() }, 'run-3');
 
-      expect(inClear(org)).toBe(0);
-      expect(last('dataops:anonymize:response')?.payload).toMatchObject({
-        status: 'success',
-        recordsNotMasked: 0,
-      });
-      expect(new BackupSetStore(config).get('run-1')?.state).toBe('done');
-    } finally {
-      disk.room = undefined;
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
+        expect(inClear(org)).toBe(0);
+        expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+          status: 'success',
+          recordsNotMasked: 0,
+        });
+        expect(new BackupSetStore(config).get('run-1')?.state).toBe('done');
+      } finally {
+        disk.room = undefined;
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('keeps for the next resume the refused records of a call the org refuses whole', async () => {
     const org = await withRefused300();

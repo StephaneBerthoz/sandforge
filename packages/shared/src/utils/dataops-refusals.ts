@@ -325,6 +325,13 @@ const REFUSALS: readonly Wording[] = [
       'wrote them. Resume it once this machine can write its store again.',
   ),
   wording(
+    'dataops.refused.sentNotNoted',
+    'What this masking writes on {{number}} {{apiName}} record(s) could not be noted beside ' +
+      'snapshot {{_}} ({{why}}), and nothing could tell a copy of it from what someone types: ' +
+      'the masking stopped before it wrote them. Resume it once this machine can write its store ' +
+      'again.',
+  ),
+  wording(
     'dataops.refused.runNotNoted',
     'Masking run {{_}} wrote nothing: that it writes {{_}} could not be noted before its first ' +
       'write ({{why}}), and without it a resume could carry on a run before it over what this ' +

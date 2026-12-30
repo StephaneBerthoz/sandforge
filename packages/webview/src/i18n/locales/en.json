@@ -5065,6 +5065,7 @@
       "backupKeptPart": "The backup stopped before its end ({{why}}). It keeps the records read before that ({{number}}), listed as partial.",
       "goingOnNotKept": "Nothing was masked: this machine could not note beside the backup that the masking goes on ({{why}}), and a verification would take what it leaves for masked. Take it up (“{{resume}}”) once this machine can write its files again.",
       "changedNotKept": "The masking stopped before it wrote over records changed since the backup ({{apiName}}: {{number}}): this machine could not keep what they hold now ({{why}}), and nothing could have given it back. Take it up (“{{resume}}”) once this machine can write its files again.",
+      "sentNotNoted": "The masking stopped before it wrote over records ({{apiName}}: {{number}}): this machine could not note what it was about to write there ({{why}}), and a made-up value the org copies elsewhere would then have passed for one somebody typed. Take it up (“{{resume}}”) once this machine can write its files again.",
       "runNotNoted": "Nothing was masked: this machine could not note that the run writes to this org ({{why}}), and a resume could then carry on an earlier run over what this one masks.",
       "pageNotPast": "The org answered a page of {{apiName}} records that ends no further than the one before it: the masking stopped there rather than write the same records again.",
       "uncounted": "The org did not say how many {{apiName}} records it holds.",

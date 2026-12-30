@@ -784,6 +784,13 @@ const SAMPLES: ReadonlyArray<readonly [string, string[]]> = [
     ['changedNotKept'],
   ],
   [
+    'What this masking writes on 200 Contact record(s) could not be noted beside snapshot b-1 ' +
+      '(ENOSPC: no space left on device, write), and nothing could tell a copy of it from what ' +
+      'someone types: the masking stopped before it wrote them. Resume it once this machine can ' +
+      'write its store again.',
+    ['sentNotNoted'],
+  ],
+  [
     'Masking run run-1 wrote nothing: that it writes org-1 could not be noted before its first ' +
       'write (EACCES: permission denied), and without it a resume could carry on a run before it ' +
       'over what this one masks. Nothing was masked.',
