@@ -29,7 +29,9 @@
  * - the name of a company the record is tied to, without its legal form where
  *   the rest says no other thing (`shortNameOf`).
  * A no-break, a narrow or a thin space is read as a space, a no-break hyphen
- * as a hyphen: a card pasted from a page stayed in clear. An identifier takes
+ * as a hyphen: a card pasted from a page stayed in clear. What it writes in
+ * another form than its letters, the encoded words of an email's subject, is
+ * read as a long text's is (`encodedText.ts`). An identifier takes
  * the token of what proved it — a card `[CARD NUMBER]`, never `[SSN]` for a
  * test Amex a long text's shapes read again as a social security number
  * without its key —; an address, a phone and a value of the record take what
@@ -59,6 +61,7 @@
 
 import { cardNumbersIn, isNamedAnIban } from './cardNumbersInText.js';
 import { shortNamesIn } from './companyShortNames.js';
+import { encodedRead } from './encodedText.js';
 import { namesThemAgain } from './firstNameAgain.js';
 import { namesThemAlone } from './firstNameAlone.js';
 import { isFirstNameField, isMiddleNameField } from './firstNameFields.js';
@@ -87,7 +90,8 @@ import {
   type NamesAround,
   type RedactionOptions,
 } from './textRedaction.js';
-import { addressesIn } from './webAddresses.js';
+import { changed, type Change } from './textReading.js';
+import { addressesIn, linksOf } from './webAddresses.js';
 import { withoutAccents, type WordsAsWritten } from './wordsAsWritten.js';
 
 /**
@@ -97,9 +101,6 @@ import { withoutAccents, type WordsAsWritten } from './wordsAsWritten.js';
  */
 const NIR_WITH_KEY =
   /(?<![\p{L}\p{N}])[1-478] ?\d{2} ?(?:0[1-9]|1[0-2]|[2-9]\d) ?(?:\d{2}|2[AB]) ?\d{3} ?\d{3} ?\d{2}(?![\p{L}\p{N}])/gu;
-
-/** A link: what it holds is its own. */
-const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
 
 /** A US social security number as it is written. */
 const US_SSN = /^\d{3}-\d{2}-\d{4}$/;
@@ -309,10 +310,7 @@ function provenSpans(
   addresses: readonly KnownValue[],
 ): Span[] {
   const spans: Span[] = [];
-  const links = [...text.matchAll(LINK)].map((match): [number, number] => [
-    match.index,
-    match.index + match[0].length,
-  ]);
+  const links = linksOf(text);
   const inLink = (at: number): boolean => links.some(([start, end]) => at >= start && at < end);
   const add = (start: number, length: number, token?: string): void => {
     if (!inLink(start)) spans.push({ start, end: start + length, ...(token ? { token } : {}) });
@@ -438,35 +436,34 @@ export interface ShortTextOptions extends RedactionOptions {
  */
 export function redactShortText(text: string, options: ShortTextOptions): string {
   if (text.trim() === '') return text;
-  const { names } = options;
+  const { names, encoded = true } = options;
+  const reading = encoded ? encodedRead(text) : undefined;
+  const decoded = reading?.text ?? text;
   const known = lookedFor([...(options.known ?? []), ...(names?.companies ?? [])]);
   // Read with its spaces and hyphens written as such, one character for one:
   // a card or an IBAN pasted with no-break spaces stayed in clear.
   const spans = provenSpans(
-    withPlainSeparators(text),
+    withPlainSeparators(decoded),
     known,
     namesBeside(options.known ?? []),
     options.field,
     names,
     options.addresses ?? [],
   );
-  if (spans.length === 0) return text;
+  if (spans.length === 0 && !reading) return text;
   const { digest, addressOf } = options;
   let numbers: KnownValue[] | undefined;
-  let redacted = '';
-  let at = 0;
-  for (const { start, end, token, digits } of spans) {
-    const read = digits === undefined ? text.slice(start, end) : `+${digits}`;
+  const changes = spans.map(({ start, end, token, digits }): Change => {
+    const read = digits === undefined ? decoded.slice(start, end) : `+${digits}`;
     // The token of what proved it; or what a long text takes there: an
     // address or a number of the run's own, or what the run wrote over the
     // record's value. A number is given the values that hold one alone: every
     // name of the record was looked for in the digits of each phone.
     const values = digits === undefined ? known : (numbers ??= known.filter(holdsANumber));
-    redacted +=
-      text.slice(at, start) + (token ?? redactText(read, { known: values, digest, addressOf }));
-    at = end;
-  }
-  redacted += text.slice(at);
+    const replacement = token ?? redactText(read, { known: values, digest, addressOf });
+    return { start, end, replacement };
+  });
+  const redacted = changed(text, reading?.back(changes) ?? changes);
   const held = withinLength(redacted, options.length);
   return held === text ? text : held;
 }

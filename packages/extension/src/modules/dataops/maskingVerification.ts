@@ -98,7 +98,8 @@ import { SNAPSHOT_DAMAGED, whatComesBack } from './snapshotRows.js';
 import { feedNotFollowed, feedOf } from './maskingFeed.js';
 import { countFeedLeft, countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
-import { linksOf, withPlainSeparators, wordsOf } from './textRedaction.js';
+import { withPlainSeparators, wordsOf } from './textRedaction.js';
+import { linksOf } from './webAddresses.js';
 import type { MaskedAndRead, TiedLook } from './tiedRecordsHeld.js';
 import type { WordsAsWritten } from './wordsAsWritten.js';
 

@@ -40,8 +40,8 @@ import {
   wordsOfAFirstName,
   wordsOfALastName,
 } from '../dataops/runNames.js';
-import { linesReadIn, linksOf, type NameFound } from '../dataops/textRedaction.js';
-import { wordsOfLinks } from '../dataops/webAddresses.js';
+import { linesReadIn, type NameFound } from '../dataops/textRedaction.js';
+import { linksOf, wordsOfLinks } from '../dataops/webAddresses.js';
 
 type Row = Readonly<Record<string, unknown>>;
 

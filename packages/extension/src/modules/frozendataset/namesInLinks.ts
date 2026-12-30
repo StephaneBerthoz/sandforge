@@ -13,7 +13,8 @@
  * in any text redacted.
  */
 
-import { linksOf, type NameFound } from '../dataops/textRedaction.js';
+import type { NameFound } from '../dataops/textRedaction.js';
+import { linksOf } from '../dataops/webAddresses.js';
 
 /** A full name a link holds: where it stands in the text, what takes its place, and its words. */
 export interface NameInALink extends NameFound {

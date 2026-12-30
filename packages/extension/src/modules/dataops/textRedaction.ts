@@ -36,6 +36,12 @@
  * hyphens as by hyphens; and a date, a year range, an amount, a case number
  * or the digits of a link are left alone.
  *
+ * In the mode `everything`, what a text writes in another form than its
+ * letters is read too, and replaced in that form: the encoded words of an
+ * email's headers, which become a token where they cannot be read, and the
+ * bodies a raw message writes in base64 or in quoted-printable
+ * (`encodedText.ts`, `mimeBodies.ts`).
+ *
  * What it does not recognize stays: the name of someone neither the record
  * nor the run holds, a street written in the text. A field that is personal as a whole is
  * masked by another method.
@@ -56,12 +62,22 @@ import {
 } from './cardNumbersInText.js';
 import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
+import { encodedRead } from './encodedText.js';
 import { isTypedByASender } from './everyPersonalField.js';
 import { BESIDE_REACH, saysTheWord } from './firstNameAlone.js';
 import { isFirstNameField, isLastNameField } from './firstNameFields.js';
 import { saysTheirWord } from './lastNameAlone.js';
 import { machineAddressesIn, madeUpMachineAddress } from './machineAddresses.js';
-import { addressesIn } from './webAddresses.js';
+import { partsOfAMessage, type PartOfAMessage } from './mimeBodies.js';
+import {
+  changed,
+  PiecesRead,
+  shifted,
+  type Change,
+  type Piece,
+  type Reading,
+} from './textReading.js';
+import { addressesIn, linksOf } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 
 /** Where every address redact writes goes: `.invalid` never resolves (RFC 6761). */
@@ -215,6 +231,12 @@ export interface RedactionOptions {
    */
   machines?: boolean | undefined;
   /**
+   * Whether what a text writes in another form than its letters is read too:
+   * the encoded words of an email's headers, the bodies of a raw message
+   * (`encodedText.ts`, `mimeBodies.ts`). By default where `machines` is.
+   */
+  encoded?: boolean | undefined;
+  /**
    * The most characters the field it is written to takes, as the describe
    * gives it: the redacted text is held to it ({@link withinLength}).
    * Undefined or zero, no bound.
@@ -321,45 +343,43 @@ function spaceOfEntity(
   return sign !== undefined && /^[ -]$/.test(withPlainSeparators(sign)) ? sign : undefined;
 }
 
-/**
- * A text as redact reads it, and where each character of what it reads stands
- * in what is written. A rich text writes a no-break space as `&nbsp;`: a phone
- * or an IBAN so written stayed in clear. Each such entity is read as the one
- * character it stands for (`decoded`), then each space and hyphen as a space
- * and a hyphen (`text`, {@link withPlainSeparators}): what is found in them
- * is replaced in what is written, from `at` its start to `at` its end.
- */
-function readable(written: string): {
+/** A text with each space and hyphen it writes as an entity read as the one character it stands for. */
+function spacesRead(written: string): Reading | undefined {
+  if (!written.includes('&')) return undefined;
+  const pieces: Piece[] = [];
+  for (const { 0: entity, 1: name, 2: decimal, 3: hex, index } of written.matchAll(SPACE_ENTITY)) {
+    const reads = spaceOfEntity(name, decimal, hex);
+    if (reads !== undefined) pieces.push({ start: index, end: index + entity.length, reads });
+  }
+  return pieces.length === 0 ? undefined : new PiecesRead(written, pieces);
+}
+
+/** A text as redact reads it. */
+interface Read {
+  /** What is written in another form read as its letters; its spaces and hyphens as they are. */
   decoded: string;
+  /** The same, each space and hyphen written as such ({@link withPlainSeparators}): what a text is looked up in. */
   text: string;
-  at: (index: number) => number;
-} {
-  // From each index of what is read on, how many characters more what is written has before it.
-  const shifts: Array<[number, number]> = [];
-  let decoded = '';
-  let from = 0;
-  for (const entity of written.includes('&') ? written.matchAll(SPACE_ENTITY) : []) {
-    const sign = spaceOfEntity(entity[1], entity[2], entity[3]);
-    if (sign === undefined) continue;
-    decoded += written.slice(from, entity.index) + sign;
-    from = entity.index + entity[0].length;
-    shifts.push([decoded.length, from - decoded.length]);
-  }
-  if (shifts.length === 0) {
-    return { decoded: written, text: withPlainSeparators(written), at: (index) => index };
-  }
-  decoded += written.slice(from);
-  const at = (index: number): number => {
-    let low = 0;
-    let high = shifts.length;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (shifts[middle][0] <= index) low = middle + 1;
-      else high = middle;
-    }
-    return index + (low === 0 ? 0 : shifts[low - 1][1]);
+  /** The changes of what it reads, in order, as changes of what is written. */
+  back: (changes: readonly Change[]) => readonly Change[];
+}
+
+/**
+ * A text as redact reads it. A rich text writes a no-break space as `&nbsp;`:
+ * a phone or an IBAN so written stayed in clear. Each such entity is read as
+ * the one character it stands for, and what is found there is replaced where
+ * it is written.
+ *
+ * @param encoded - Whether every other form is read too ({@link RedactionOptions.encoded}).
+ */
+function readable(written: string, encoded: boolean): Read {
+  const reading = encoded ? encodedRead(written) : spacesRead(written);
+  const decoded = reading?.text ?? written;
+  return {
+    decoded,
+    text: withPlainSeparators(decoded),
+    back: (changes) => reading?.back(changes) ?? changes,
   };
-  return { decoded, text: withPlainSeparators(decoded), at };
 }
 
 /**
@@ -403,9 +423,6 @@ const CURRENCY_REACH = 16;
 export function besideItsCurrency(before: string, after: string): boolean {
   return CURRENCY_AFTER.test(after) || CURRENCY_BEFORE.test(before);
 }
-
-/** A link: its digits are its own, never a phone. */
-const LINK_IN_TEXT = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
 
 /** The layouts of a date and of a span of years, which a number of eight digits can be. */
 const DATE_SHAPES: readonly RegExp[] = [
@@ -491,6 +508,8 @@ interface Known {
   addresses: readonly KnownValue[];
   /** Whether the addresses of machines are replaced as such ({@link RedactionOptions.machines}). */
   machines: boolean;
+  /** Whether what is written in another form is read ({@link RedactionOptions.encoded}). */
+  encoded: boolean;
 }
 
 /** What replaces a value of the record: what the run writes, or the token where it writes nothing. */
@@ -786,10 +805,12 @@ function knownOf({
   addresses = [],
   addressOf = (_address, drawn) => drawn,
   machines = false,
+  encoded = machines,
 }: RedactionOptions): Known {
   const known: Known = {
     addressOf,
     machines,
+    encoded,
     emails: new Map(),
     phones: new Map(),
     words: [],
@@ -826,10 +847,16 @@ function knownOf({
  * Whether a text names a company as redact finds one tied to its record: by
  * its whole name, or without its legal form where it has a short one. None in
  * an address or a link, which a one-line text keeps.
+ *
+ * @param encoded - Whether it is read as {@link RedactionOptions.encoded} says.
  */
-export function namesCompany(written: string, { original, short }: KnownValue): boolean {
+export function namesCompany(
+  written: string,
+  { original, short }: KnownValue,
+  encoded = false,
+): boolean {
   const whole = original.trim();
-  const { text } = readable(written);
+  const { text } = readable(written, encoded);
   const apart = linksAndAddressesOf(text);
   const stands = (at: number): boolean => !apart.some(([start, end]) => at >= start && at < end);
   if (whole.length >= 3 && !isPlaceholder(whole)) {
@@ -888,14 +915,6 @@ function numberReplacement(
   if (!written && namesACode(before) && !/^0[1-9]\d{8,9}$/.test(digits)) return undefined;
   const pick = parseInt(digest(`redact:phone:${digits}`).slice(0, 8), 16) % 10_000;
   return `${FICTION_PHONE_PREFIX}${String(pick).padStart(4, '0')}`;
-}
-
-/** Where the links of a text stand, start and end: their digits are their own, never a phone, and so are their words. */
-export function linksOf(text: string): Array<[number, number]> {
-  return [...matchesOf(LINK_IN_TEXT, text)].map(({ index, found }) => [
-    index,
-    index + found.length,
-  ]);
 }
 
 /** Where no name is looked for in a text, start and end: its links and its addresses, in order, none within another. */
@@ -1177,22 +1196,27 @@ function holdsValue(text: string, value: KnownValue): boolean {
  * set aside first: a name made up for one may hold a word of another,
  * "Jean-Pierre" written for "Pierre".
  *
+ * @param encoded - Whether it is read as {@link RedactionOptions.encoded} says.
  * @returns The values left, as given.
  */
-export function knownValuesLeftIn<V extends KnownValue>(text: string, values: readonly V[]): V[] {
-  const plain = withoutPseudonyms(text, values);
+export function knownValuesLeftIn<V extends KnownValue>(
+  text: string,
+  values: readonly V[],
+  encoded = false,
+): V[] {
+  const plain = withoutPseudonyms(text, values, encoded);
   return values.filter((value) => holdsValue(plain, value));
 }
 
 /** A redacted text as redact reads it, what the record's values became taken out. */
-function withoutPseudonyms(text: string, values: readonly KnownValue[]): string {
+function withoutPseudonyms(text: string, values: readonly KnownValue[], encoded: boolean): string {
   let rest = text;
   for (const value of values) {
     if (typeof value.masked === 'string' && value.masked !== '') {
       rest = rest.split(value.masked).join(' ');
     }
   }
-  return readable(rest).text;
+  return readable(rest, encoded).text;
 }
 
 /** A sign no text has, in place of a space written in a link. */
@@ -1211,13 +1235,14 @@ export function asRedactReadIt(
   text: string,
   written: readonly KnownValue[],
   values: readonly KnownValue[] = written,
+  encoded = false,
 ): string {
-  let read = readable(text).text;
+  let read = readable(text, encoded).text;
   for (const each of [RECORD_ID_TOKEN, ...written.map(({ masked }) => masked ?? '')]) {
     if (/\s/.test(each)) read = read.split(each).join(each.replace(/\s/g, SPACE_IN_A_LINK));
   }
   const between = (part: string): string =>
-    withoutPseudonyms(part.replaceAll(SPACE_IN_A_LINK, ' '), values);
+    withoutPseudonyms(part.replaceAll(SPACE_IN_A_LINK, ' '), values, encoded);
   let rest = '';
   let at = 0;
   for (const [start, end] of linksAndAddressesOf(read)) {
@@ -1274,12 +1299,29 @@ function ownWordsIn(
   });
 }
 
-/** Redact a text with no markup in it, or the value of an attribute. */
-function redactPlain(written: string, known: Known, digest: (input: string) => string): string {
-  if (written.trim() === '') return written;
-  // Looked for with its spaces and hyphens written as such, each found where
-  // it stands in what is written.
-  const { decoded, text, at: writtenAt } = readable(written);
+/** What a text with no markup in it, or the value of an attribute, becomes where it is written. */
+function changesInPlain(
+  written: string,
+  known: Known,
+  digest: (input: string) => string,
+): readonly Change[] {
+  if (written.trim() === '') return [];
+  const { decoded, text, back } = readable(written, known.encoded);
+  return back(changesIn(text, decoded, known, digest));
+}
+
+/**
+ * What a text becomes, first to last, none over another.
+ *
+ * @param text - Its spaces and hyphens written as such ({@link withPlainSeparators}).
+ * @param decoded - The same as it is read, the space of an amount among it.
+ */
+function changesIn(
+  text: string,
+  decoded: string,
+  known: Known,
+  digest: (input: string) => string,
+): Change[] {
   const links = linksOf(text);
   const inLink = (index: number): boolean =>
     links.some(([start, end]) => index >= start && index < end);
@@ -1389,20 +1431,18 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
     const phone = known.phones.get(key);
     if (phone) found.push({ start, end, rank: 4, replacement: phone.replacement, starts });
   }
-  if (found.length === 0) return written;
-
   // The first to start wins, the longest of those, then the surest kind: an
   // address holds a name, a number in an IBAN is the IBAN's.
   found.sort((a, b) => a.start - b.start || b.end - a.end || a.rank - b.rank);
-  let redacted = '';
+  const changes: Change[] = [];
   let at = 0;
   for (const each of found) {
     const start = startPast(each, at);
     if (start === undefined) continue;
-    redacted += written.slice(writtenAt(at), writtenAt(start)) + each.replacement;
+    changes.push({ start, end: each.end, replacement: each.replacement });
     at = each.end;
   }
-  return redacted + written.slice(writtenAt(at));
+  return changes;
 }
 
 /** A tag that ends no line: what stands before it goes on after it, "Mme <b>Petit</b>". */
@@ -1427,11 +1467,12 @@ export const joinedOnALine = (one: string, other: string): string =>
  * as redact reads them. What its tags say in their attributes, and its
  * comments, come after its lines, each on one of its own.
  *
+ * @param encoded - Whether it is read as {@link RedactionOptions.encoded} says.
  * @returns The text as it is, where it holds no markup; and one more reading
  *   where a tag stands within a word or between two, "Dupont</b>06 00", which
  *   is one word in the first and two in the other.
  */
-export function linesReadIn(text: string): string[] {
+export function linesReadIn(text: string, encoded = false): string[] {
   if (!/[<&]/.test(text)) return [text];
   const tags = [...matchesOf(MARKUP, text)];
   const said = tags.flatMap(({ found: tag }) => {
@@ -1455,7 +1496,7 @@ export function linesReadIn(text: string): string[] {
       last = ends || part.slice(-2) || last;
       at = index + tag.length;
     }
-    return readable(lines + said.join('')).text;
+    return readable(lines + said.join(''), encoded).text;
   };
   return [...new Set([read(''), read(PARTED)])];
 }
@@ -1467,32 +1508,83 @@ const LINE_REACH = 4 * BESIDE_REACH;
 const lineBefore = (text: string): string => text.slice(-BESIDE_REACH).replace(/^[^]*[\r\n]/, '');
 
 /** What stands right after each part of a rich text on its line, as far as a name is read by it, by the tag that ends the part. */
-function behindEach(text: string, tags: ReadonlyArray<{ index: number; found: string }>): string[] {
+function behindEach(
+  text: string,
+  tags: ReadonlyArray<{ index: number; found: string }>,
+  encoded: boolean,
+): string[] {
   const behinds: string[] = [];
   let behind = '';
   for (let at = tags.length - 1; at >= 0; at--) {
     const { index, found: tag } = tags[at];
     const next = index + tag.length;
     const part = text.slice(next, Math.min(tags[at + 1]?.index ?? text.length, next + LINE_REACH));
-    const line = joinedOnALine(readable(part).text, behind);
+    const line = joinedOnALine(readable(part, encoded).text, behind);
     behind = WITHIN_A_LINE.test(tag) ? line.slice(0, BESIDE_REACH) : '';
     behinds[at] = behind;
   }
   return behinds;
 }
 
-/** A tag with the values of its attributes redacted, its names and its layout kept. */
-function redactTag(tag: string, known: Known, digest: (input: string) => string): string {
+/** What the values of a tag's attributes become, its names and its layout kept. */
+function changesInTag(
+  tag: string,
+  known: Known,
+  digest: (input: string) => string,
+): readonly Change[] {
   if (tag.startsWith('<!--')) {
-    return `<!--${redactPlain(tag.slice(4, -3), known, digest)}-->`;
+    return shifted(changesInPlain(tag.slice(4, -3), known, digest), 4);
   }
-  return tag.replace(
-    ATTRIBUTE_VALUE,
-    (_all, equals: string, doubleQuoted: string | undefined, singleQuoted: string | undefined) =>
-      doubleQuoted !== undefined
-        ? `${equals}"${redactPlain(doubleQuoted, known, digest)}"`
-        : `${equals}'${redactPlain(singleQuoted ?? '', known, digest)}'`,
+  return [...tag.matchAll(ATTRIBUTE_VALUE)].flatMap(
+    ({ 1: equals, 2: doubleQuoted, 3: singleQuoted, index }) =>
+      shifted(
+        changesInPlain(doubleQuoted ?? singleQuoted ?? '', known, digest),
+        index + equals.length + 1,
+      ),
   );
+}
+
+/** A text cut at its tags, read once however many times it is redacted. */
+interface CutAtItsTags {
+  text: string;
+  tags: ReadonlyArray<{ index: number; found: string }>;
+  behinds: readonly string[];
+}
+
+function cutAtItsTags(text: string, known: Known): CutAtItsTags {
+  const tags = [...matchesOf(MARKUP, text)];
+  return { text, tags, behinds: known.names ? behindEach(text, tags, known.encoded) : [] };
+}
+
+/** What a rich text becomes, each part between two tags by itself, and what its tags say. */
+function changesInRich(
+  { text, tags, behinds }: CutAtItsTags,
+  known: Known,
+  digest: (input: string) => string,
+): Change[] {
+  const changes: Change[] = [];
+  let at = 0;
+  let ahead = '';
+  for (const [place, { index, found: tag }] of tags.entries()) {
+    const part = text.slice(at, index);
+    known.ahead = ahead;
+    known.behind = behinds[place] ?? '';
+    for (const change of shifted(changesInPlain(part, known, digest), at)) changes.push(change);
+    ahead =
+      known.names && WITHIN_A_LINE.test(tag)
+        ? lineBefore(ahead + readable(part.slice(-LINE_REACH), known.encoded).text)
+        : '';
+    known.ahead = '';
+    known.behind = '';
+    for (const change of shifted(changesInTag(tag, known, digest), index)) changes.push(change);
+    at = index + tag.length;
+  }
+  known.ahead = ahead;
+  for (const change of shifted(changesInPlain(text.slice(at), known, digest), at)) {
+    changes.push(change);
+  }
+  known.ahead = '';
+  return changes;
 }
 
 /**
@@ -1507,32 +1599,25 @@ function redactTag(tag: string, known: Known, digest: (input: string) => string)
  */
 export function redactText(text: string, options: RedactionOptions): string {
   const known = knownOf(options);
-  const tags = [...matchesOf(MARKUP, text)];
-  const behinds = known.names ? behindEach(text, tags) : [];
-  const read = (): string => {
-    let written = '';
-    let at = 0;
-    let ahead = '';
-    for (const [place, { index, found: tag }] of tags.entries()) {
-      const part = text.slice(at, index);
-      known.ahead = ahead;
-      known.behind = behinds[place] ?? '';
-      written += redactPlain(part, known, options.digest);
-      ahead =
-        known.names && WITHIN_A_LINE.test(tag)
-          ? lineBefore(ahead + readable(part.slice(-LINE_REACH)).text)
-          : '';
-      known.ahead = '';
-      known.behind = '';
-      written += redactTag(tag, known, options.digest);
-      at = index + tag.length;
-    }
-    known.ahead = ahead;
-    return written + redactPlain(text.slice(at), known, options.digest);
-  };
-  let redacted = read();
+  // The bodies a raw message writes encoded, each read by itself.
+  const parts = (known.encoded ? partsOfAMessage(text) : [{ start: 0, written: text }])
+    .filter(({ isAFile }: PartOfAMessage) => !isAFile)
+    .map(({ start, written, reading }: PartOfAMessage) => ({
+      start,
+      reading,
+      read: cutAtItsTags(reading?.text ?? written, known),
+    }));
+  const changes = (): Change[] =>
+    parts.flatMap(({ start, reading, read }) => {
+      const own = changesInRich(read, known, options.digest);
+      return shifted(reading?.back(own) ?? own, start);
+    });
+  let all = changes();
   // Whom one paragraph names, another names again by their first name.
-  if (tags.length > 0 && known.named.length > 0) redacted = read();
+  const isInParts = parts.length > 1 || parts.some(({ read }) => read.tags.length > 0);
+  if (isInParts && known.named.length > 0) all = changes();
+  // The header that says the charset of a body stands before it.
+  const redacted = changed(text, parts.length > 1 ? all.sort((a, b) => a.start - b.start) : all);
   const held = withinLength(redacted, options.length);
   return held === text ? text : held;
 }
@@ -1557,9 +1642,12 @@ export function namesReadIn(text: string, names: NamesAround): NameFound[] {
   return found;
 }
 
+/** An encoded word of an email's headers, which its first half alone says nothing by. */
+const ENCODED_WORD = /=\?[^\s?]+\?[bq]\?[^\s?]*\?=/gi;
+
 /**
- * Where the addresses, the tokens and the tags of a text stand, start and
- * end: a cut never falls within one.
+ * Where the addresses, the encoded words, the tokens and the tags of a text
+ * stand, start and end: a cut never falls within one.
  */
 function wholesOf(text: string): {
   wholes: Array<[number, number]>;
@@ -1574,7 +1662,8 @@ function wholesOf(text: string): {
     }
   }
   const tags = spans(MARKUP);
-  return { wholes: [...spans(EMAIL_IN_TEXT), ...tokens, ...tags], tags };
+  const encoded = text.includes('=?') ? spans(ENCODED_WORD) : [];
+  return { wholes: [...spans(EMAIL_IN_TEXT), ...encoded, ...tokens, ...tags], tags };
 }
 
 /**

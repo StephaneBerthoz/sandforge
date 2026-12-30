@@ -27,8 +27,13 @@ const STARTS = String.raw`(?<![\p{L}\p{N}@._~%/-])`;
 /** What an address goes on by, past its end: a letter, a page, or a sign before one; not the dot of a sentence. */
 const GOES_ON = String.raw`[\p{L}\p{N}_~%@=+$/]|[.?#:-][\p{L}\p{N}_~%=/-]`;
 
-/** A link of a text, as far as it runs. */
+/** A link of a text, as far as it runs: its digits are its own, never a phone, and so are its words. */
 const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+
+/** Where the links of a text stand, start and end. */
+export function linksOf(text: string): Array<[number, number]> {
+  return Array.from(text.matchAll(LINK), ({ 0: link, index }) => [index, index + link.length]);
+}
 
 /** An address without what is written before its host nor its final slash; undefined for a value that is none. */
 function addressOf(value: string): string | undefined {
@@ -49,7 +54,7 @@ export function addressesIn(text: string, value: string): Array<[number, number]
   const goesOn = address.includes('?') ? `${GOES_ON}|&` : GOES_ON;
   const written = address.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(`${STARTS}${BEFORE_HOST}${written}\\/*(?!${goesOn})`, 'giu');
-  const links = [...text.matchAll(LINK)].map((link) => [link.index, link.index + link[0].length]);
+  const links = linksOf(text);
   return [...text.matchAll(pattern)]
     .map((match): [number, number] => [match.index, match.index + match[0].length])
     .filter(([start]) => !links.some(([from, to]) => from < start && start < to));
