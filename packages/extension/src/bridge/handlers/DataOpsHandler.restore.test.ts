@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { BaseMessage } from '@sandforge/shared';
 import { DataOpsHandler } from './DataOpsHandler.js';
@@ -27,7 +27,7 @@ import {
 } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
 import { realDescribe, writeRefusal } from '../../test/realDescribes.js';
-import { callsOutIn } from '../../modules/sync/callsOut.js';
+import { CallsOut, callsOutIn } from '../../modules/sync/callsOut.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -98,6 +98,8 @@ class RestoreOrg {
   afterWrite: () => void = () => undefined;
   /** Whether the user lacks View Encrypted Data, and reads every encrypted field masked. */
   readsMasked = false;
+  /** The code the org refuses the read of a Bulk API job with. */
+  jobRefused = 'NOT_FOUND';
 
   /** Each record in the bin that went there with its parent, and that parent. */
   private readonly wentWith = new Map<string, string>();
@@ -248,6 +250,13 @@ class RestoreOrg {
       describeGlobal: async () => ({
         sobjects: this.objects.map(({ name }) => ({ name, queryable: true, deletable: true })),
       }),
+      bulk2: {
+        job: () => ({
+          check: async () => {
+            throw Object.assign(new Error('no read'), { errorCode: this.jobRefused });
+          },
+        }),
+      },
       sobject: (name: string) => ({
         upsert: (batch: Row[]) => this.write(this.object(name), batch),
         update: (batch: Row[], options?: { headers?: Record<string, string> }) =>
@@ -1302,6 +1311,66 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         totalUnchanged: 3,
       });
       expect(org.sent).toHaveLength(1);
+    });
+
+    describe('over a Bulk API job of another run whose sender is gone, which cannot be read back', () => {
+      const JOB = '750000000000001AAA';
+      const minutesLater = (minutes: number): void => {
+        vi.setSystemTime(Date.now() + minutes * 60_000);
+      };
+      /** Three tasks backed up, then changed, and a job of a Sync left out over them. */
+      async function jobLeft(refused: string) {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        onTestFinished(() => void vi.useRealTimers());
+        const { org, tasks } = await backedUp();
+        for (const task of tasks) task.Subject = 'changed since';
+        org.jobRefused = refused;
+        const run = new CallsOut({ orgId: 'org-1', runId: 'sync-1', by: 'sync' });
+        run.goes({ doing: 'update', objectApiName: 'Task', rows: 3 });
+        run.opened('Task', JOB);
+        return { org, tasks };
+      }
+
+      it('are restored once it is priced to have ended, when the org says it does not hold it', async () => {
+        const { org, tasks } = await jobLeft('NOT_FOUND');
+
+        await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+        expect(last('dataops:error')).toMatchObject({
+          code: 'RESTORE_CALL_UNDERWAY',
+          message: expect.stringMatching(/ask again from/),
+        });
+        expect(last('dataops:error')).not.toHaveProperty('unreadJobs');
+        expect(org.sent).toEqual([]);
+
+        minutesLater(30);
+        await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-2');
+        expect(last('dataops:rollback:response')).toMatchObject({
+          status: 'success',
+          totalRestored: 3,
+        });
+        expect(tasks.map((task) => task.Subject)).toEqual(Array(3).fill('as backed up'));
+      });
+
+      it('are restored once a person says it has ended, when the org refuses to be asked: the refusal names it to the page', async () => {
+        const { org, tasks } = await jobLeft('INSUFFICIENT_ACCESS');
+        minutesLater(24 * 60);
+
+        await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+        expect(last('dataops:error')).toMatchObject({
+          code: 'RESTORE_CALL_UNDERWAY',
+          unreadJobs: [JOB],
+        });
+        // The page has a button for it: no flag is named there.
+        expect(last('dataops:error')?.message).not.toContain('--accept-unread-job');
+        expect(org.sent).toEqual([]);
+
+        await send('dataops:rollback', { operationId: 'bk-1', acceptUnreadJobs: [JOB] }, 'rb-2');
+        expect(last('dataops:rollback:response')).toMatchObject({
+          status: 'success',
+          totalRestored: 3,
+        });
+        expect(tasks.map((task) => task.Subject)).toEqual(Array(3).fill('as backed up'));
+      });
     });
 
     it('are not restored while the org may still be putting back what a restore killed during a call sent, and are once it has', async () => {

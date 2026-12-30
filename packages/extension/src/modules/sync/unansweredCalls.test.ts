@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
+import { settleUnreadJobs } from './settledJobs.js';
 import {
   readUnansweredCalls,
   runCallsNow,
+  unreadJobsOf,
   UnansweredCalls,
   type RunningCallsOrg,
   type UnansweredCall,
@@ -201,28 +203,82 @@ describe('readUnansweredCalls', () => {
     expect(left.aborted()).toBe(1);
   });
 
-  it('takes a job that cannot be read back for running, until the org would keep it no longer', async () => {
-    const lost: IngestJobReading = {
-      bulk2: {
-        job: () => {
-          throw new Error('NOT_FOUND: no such job');
-        },
+  /** An org that answers a read of any job with `error`. */
+  const failingWith = (error: string): IngestJobReading => ({
+    bulk2: {
+      job: () => {
+        throw new Error(error);
       },
-    };
+    },
+  });
+
+  it('takes a job that cannot be read back for running, until the org would keep it no longer', async () => {
+    const lost = failingWith('connect ETIMEDOUT');
     const sent = call({ job: JOB });
     const running = await callsStillRunning([sent], { serverTime, ingestJobs: lost }, { now });
     expect(running).toEqual([
       {
         call: sent,
-        wrote: { from: NOW - 60_000, until: Infinity, unread: 'NOT_FOUND: no such job' },
-        why: expect.stringContaining('could not be read back (NOT_FOUND: no such job)'),
+        unreadJob: JOB,
+        wrote: { from: NOW - 60_000, until: Infinity, unread: 'connect ETIMEDOUT' },
+        why: expect.stringContaining('could not be read back (connect ETIMEDOUT)'),
       },
     ]);
-    expect(running[0].why).toContain('or from 2026-12-08T08:09:00Z');
+    expect(unreadJobsOf([...running, ...running])).toEqual({ unreadJobs: [JOB] });
+    expect(running[0].why).toContain(
+      'or from 2026-12-08T08:09:00Z, when no job of that day is left',
+    );
     expect(await callsStillRunning([sent], { serverTime }, { now })).toHaveLength(1);
     const old = call({ job: JOB, at: minutesAgo(8 * 24 * 60) });
     expect(await callsStillRunning([old], { serverTime, ingestJobs: lost }, { now })).toEqual([]);
   });
+
+  it.each([
+    ['the org says it does not hold', 'NOT_FOUND: no such job', async () => undefined],
+    [
+      'a person said has ended',
+      'connect ETIMEDOUT',
+      async (org: IngestJobReading) => settleUnreadJobs([JOB], org),
+    ],
+  ])(
+    'takes a job %s for ended once it is priced to have, and nothing it names for what it wrote',
+    async (_whose, unread, before) => {
+      const ingestJobs = failingWith(unread);
+      await before(ingestJobs);
+      const read = (at: string, rows?: number) =>
+        readUnansweredCalls(
+          [call({ job: JOB, at, ...(rows === undefined ? {} : { rows }) })],
+          'update',
+          { serverTime, ingestJobs },
+          { now },
+        );
+
+      // Read in error seconds after it went, it may still be queued.
+      const early = await read(minutesAgo(1));
+      expect(early.ended).toEqual([]);
+      expect(early.running).toEqual([
+        expect.objectContaining({
+          retryAt: '2026-12-01T08:01:00Z',
+          why:
+            `Bulk API job ${JOB}, which writes them, could not be read back (${unread}), and is ` +
+            'priced to have ended by 2026-12-01T08:01:00Z: ask again from then',
+        }),
+      ]);
+      expect(unreadJobsOf(early.running)).toEqual({});
+
+      const until = NOW - 2 * 60_000;
+      expect(await read(minutesAgo(4))).toEqual({
+        running: [],
+        ended: [expect.objectContaining({ from: NOW - 4 * 60_000, until, unread })],
+      });
+      // One of many rows is priced to run longer: by their count, its records not named.
+      expect((await read(minutesAgo(4), 60_000)).running).toHaveLength(1);
+      // Without a date, neither can be told.
+      expect((await read('not a date')).running).toEqual([
+        expect.not.objectContaining({ retryAt: expect.anything() }),
+      ]);
+    },
+  );
 
   it('says of a call that writes records over that it writes, and when the last job that ended did', async () => {
     const serving = { serverTime };

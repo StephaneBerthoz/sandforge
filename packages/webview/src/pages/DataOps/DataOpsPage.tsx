@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { m } from 'framer-motion';
 import { AUTO_PERSONAL_TEMPLATE_ID, isDevelopmentOrg, orgDisplayName } from '@sandforge/shared';
@@ -36,6 +36,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { OrgTypeBadge } from '../../components/ui/OrgBadge';
 import { OrgDropdown } from '../../components/ui/OrgDropdown';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { UnreadJobsEnded } from '../../components/ui/UnreadJobsEnded';
 import { BentoTile } from '../../components/ui/BentoGrid';
 import { fadeIn } from '../../motion/presets';
 import { BackupPanel, type RestoreCounts, type RestoreOptions } from './BackupPanel';
@@ -842,15 +843,20 @@ export const DataOpsPage: React.FC = () => {
   // limit checks, progress events — and nothing had ever sent it. The Restore
   // button voided its argument behind a comment saying it "could be extended".
   // How it writes is asked in its question, the boxes there.
+  const askedRestore = useRef<Record<string, unknown>>({});
+  const restore = (asked: Record<string, unknown>): void => {
+    setError(null);
+    askedRestore.current = asked;
+    rollbackMutation.mutate(asked);
+  };
   const handleRestore = (
     operationId: string,
     options: RestoreOptions,
     accord?: DataOpsAutomationAccord,
   ) => {
     if (!currentOrg) return;
-    setError(null);
     setRestoredOrgId(currentOrg.id);
-    rollbackMutation.mutate({
+    restore({
       orgId: currentOrg.id,
       operationId,
       ...(options.rewriteAll ? { rewriteAll: true } : {}),
@@ -871,9 +877,8 @@ export const DataOpsPage: React.FC = () => {
     accord?: DataOpsAutomationAccord,
   ) => {
     if (!currentOrg) return;
-    setError(null);
     setRestoredOrgId(currentOrg.id);
-    rollbackMutation.mutate({
+    restore({
       orgId: currentOrg.id,
       operationId: setId,
       ...(slices ? { slices } : {}),
@@ -1235,6 +1240,17 @@ export const DataOpsPage: React.FC = () => {
           data-testid="dataops-error"
         />
       )}
+      {error !== null &&
+        error === rollbackMutation.error &&
+        askedHere(restoredOrgId) &&
+        orgName && (
+          <UnreadJobsEnded
+            jobs={rollbackMutation.errorPayload?.unreadJobs}
+            orgName={orgName}
+            act="restore"
+            onEnded={(jobs) => restore({ ...askedRestore.current, acceptUnreadJobs: jobs })}
+          />
+        )}
 
       <PageTabs tabs={DATAOPS_TABS} activeTab={activeTab} onTabChange={changeTab} />
 

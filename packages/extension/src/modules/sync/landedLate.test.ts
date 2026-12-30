@@ -72,6 +72,23 @@ describe('landedLate', () => {
     expect(Object.keys(stamps)).toEqual([idOf(1)]);
   });
 
+  it.each([
+    ['still to be read', Number.POSITIVE_INFINITY, true],
+    ['the org no longer holds', Date.parse(minute(12)), false],
+  ])(
+    'keeps what a job %s may have written, and asks again only of one that can be read',
+    async (_which, until, again) => {
+      const org = holding([{ at: 9 }]);
+      const call = { ...ended(1, [idOf(1)]), until, unread: 'no read' };
+      const { stamps, notes } = await landedLate(org, RUN, [call], TIMES);
+      expect(stamps).toEqual({});
+      expect(notes).toEqual([
+        expect.stringMatching(/^1 Contact .* kept as changed since: .* could not be read back/),
+      ]);
+      expect(notes[0].includes('Ask again once the org answers for it.')).toBe(again);
+    },
+  );
+
   it('asks the org nothing of a run whose every update was answered, and takes nothing it cannot read', async () => {
     const org = holding([{ at: 4 }]);
     const query = vi.spyOn(org, 'query');

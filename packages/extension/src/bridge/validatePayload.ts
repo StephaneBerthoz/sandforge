@@ -65,6 +65,7 @@ import {
   isSafeSoqlWhere,
   SOQL_WHERE_RULE,
 } from '../core/common/soqlValidator.js';
+import { BULK_JOB_ID } from '../core/engine/ingestJobRead.js';
 import type { HandlerDeps, InboundRequest } from './handlers/HandlerTypes.js';
 import { AUDIT_TRAIL_LIMIT } from '../modules/audit/auditTrail.js';
 import { sendHandlerError } from './handlers/HandlerTypes.js';
@@ -1088,6 +1089,8 @@ const dataOpsWriteAccordShape = {
   // Of a masking: it goes on beside another of the org under way in another program.
   acceptOtherMasking: z.boolean().optional(),
 };
+/** Bulk API jobs the org cannot be asked about, which a person says have ended. */
+const acceptUnreadJobsSchema = z.array(z.string().regex(BULK_JOB_ID)).min(1).max(100);
 /** Asked from the DataOps page, whose refusals name its confirmation and boxes, not flags. */
 const dataOpsAskedFromShape = { fromPage: z.literal(true).optional() };
 export const dataOpsRollbackPayloadSchema = z.object({
@@ -1107,6 +1110,7 @@ export const dataOpsRollbackPayloadSchema = z.object({
   acceptErased: z.boolean().optional(),
   /** When the last erasure of the list accepted ended; one that ended later refuses the restore. */
   erasedShownAt: z.iso.datetime({ offset: true }).optional(),
+  acceptUnreadJobs: acceptUnreadJobsSchema.optional(),
   ...dataOpsWriteAccordShape,
   ...dataOpsAskedFromShape,
 });
@@ -1948,6 +1952,8 @@ export const checkpointPreviewPayloadSchema = z.object({
   maskedShownAt: shownAtSchema.optional(),
   // Said: an erasure since the checkpoint is no refusal the rewind would meet.
   acceptErased: z.boolean().optional(),
+  // Said: those jobs, which the org cannot be asked about, have ended.
+  acceptUnreadJobs: acceptUnreadJobsSchema.optional(),
 });
 // Each acceptance is said, never assumed: a rewind that deletes what Undo
 // couldn't bring back, makes records again with new Ids, fires the org's
@@ -1971,6 +1977,7 @@ export const checkpointRewindPayloadSchema = z.object({
   maskedShownAt: shownAtSchema.optional(),
   acceptErased: z.boolean().optional(),
   erasedShownAt: shownAtSchema.optional(),
+  acceptUnreadJobs: acceptUnreadJobsSchema.optional(),
   // Sent by the page alone: the command line replays this request and names its flags.
   fromPage: z.literal(true).optional(),
 });
@@ -2013,6 +2020,7 @@ export const checkpointUndoPayloadSchema = z.object({
   maskedShownAt: shownAtSchema.optional(),
   acceptErased: z.boolean().optional(),
   erasedShownAt: shownAtSchema.optional(),
+  acceptUnreadJobs: acceptUnreadJobsSchema.optional(),
   // Sent by the page alone: the command line replays this request and names its flags.
   fromPage: z.literal(true).optional(),
 });

@@ -10456,6 +10456,16 @@
       "explanation": "A Sync run or a masking stopped as it was writing these records, and the org may still be writing them: what it writes after a restore would replace the restored values. Nothing was restored.",
       "action": "Restore again once the time the message gives has passed, or once the Bulk API job it names has ended."
     },
+    "unreadJobs": {
+      "lookUp_one": "SandForge could not read Bulk API job {{jobs}} back from {{org}}: it may have ended long ago. Look it up in {{org}}, under Setup › Bulk Data Load Jobs. Once it shows there as complete, failed or aborted, say so here: SandForge notes it on this machine, and waits for it no longer than such a job takes.",
+      "lookUp_other": "SandForge could not read Bulk API jobs {{jobs}} back from {{org}}: they may have ended long ago. Look them up in {{org}}, under Setup › Bulk Data Load Jobs. Once each shows there as complete, failed or aborted, say so here: SandForge notes it on this machine, and waits for them no longer than such jobs take.",
+      "ended": {
+        "read": "Ended: read the org again",
+        "rewind": "Ended: rewind again",
+        "undo": "Ended: undo again",
+        "restore": "Ended: restore again"
+      }
+    },
     "inFlightUnread": {
       "explanation": "The target could not be read for the insert calls the run had under way when it stopped: a removal without them would leave behind the records those calls wrote. Nothing was deleted.",
       "action": "Reconnect the org on the Organizations page (Try Reconnect on its card) if its session expired, then delete the run's records again: the removal looks for those calls first."

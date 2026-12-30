@@ -10456,6 +10456,16 @@
       "explanation": "Une exécution Sync ou un masquage s'est arrêté pendant qu'il écrivait ces enregistrements, et l'org les écrit peut-être encore : ce qu'elle écrirait après une restauration remplacerait les valeurs restaurées. Rien n'a été restauré.",
       "action": "Relancez la restauration une fois passée l'heure que donne le message, ou une fois terminé le job Bulk API qu'il nomme."
     },
+    "unreadJobs": {
+      "lookUp_one": "SandForge n'a pas pu relire le job Bulk API {{jobs}} dans {{org}} : il est peut-être terminé depuis longtemps. Cherchez-le dans {{org}}, sous Configuration › Tâches de chargement de données en masse (Bulk Data Load Jobs). Une fois qu'il y figure comme terminé, en échec ou abandonné, dites-le ici : SandForge le note sur cette machine et ne l'attend pas plus longtemps que ne dure un tel job.",
+      "lookUp_other": "SandForge n'a pas pu relire les jobs Bulk API {{jobs}} dans {{org}} : ils sont peut-être terminés depuis longtemps. Cherchez-les dans {{org}}, sous Configuration › Tâches de chargement de données en masse (Bulk Data Load Jobs). Une fois que chacun y figure comme terminé, en échec ou abandonné, dites-le ici : SandForge le note sur cette machine et ne les attend pas plus longtemps que ne durent de tels jobs.",
+      "ended": {
+        "read": "C'est terminé : relire l'org",
+        "rewind": "C'est terminé : revenir à ce point de nouveau",
+        "undo": "C'est terminé : relancer l'annulation",
+        "restore": "C'est terminé : relancer la restauration"
+      }
+    },
     "inFlightUnread": {
       "explanation": "L'org cible n'a pas pu être lue pour les appels d'insertion que l'exécution avait en cours à son arrêt : supprimée sans eux, les enregistrements écrits par ces appels resteraient. Rien n'a été supprimé.",
       "action": "Reconnectez l'org depuis la page Organisations (Reconnecter, sur sa carte) si sa session a expiré, puis supprimez de nouveau l'exécution : la suppression cherche d'abord ces appels."

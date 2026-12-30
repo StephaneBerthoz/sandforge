@@ -22,22 +22,21 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { BULK_JOB_ID } from '../src/core/engine/ingestJobRead.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import {
   answerJobsInFlight,
   type IngestJobReading,
   type JobAnswered,
 } from '../src/modules/sync/inFlightJob.js';
+import { jobPricedEnd } from '../src/modules/sync/jobPricedEnd.js';
 import type { SyncRunCreations, SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
-import { ACCEPT_UNREAD_JOB, hourOf, jobLines, jobPricedEnd, jobsJson } from './jobLines.js';
+import { ACCEPT_UNREAD_JOB, hourOf, jobLines, jobsJson } from './jobLines.js';
 import type { AcceptedCall, AcceptedJob } from './inFlightCall.js';
 import type { RunRefusal } from './runRefused.js';
 
 /** The code a job accepted before its priced end is refused under. */
 export const UNREAD_JOB_NOT_ENDED = 'UNREAD_JOB_NOT_ENDED';
-
-/** A Bulk API job's id, as the org gives one: its key prefix, 750. */
-const JOB_ID = /^750[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/;
 
 /** What a removal's line accepts of the run's jobs. */
 export interface AcceptedJobArgs {
@@ -82,7 +81,7 @@ export function acceptedJobArgsOf(args: readonly string[]): AcceptedJobArgs {
   for (let at = 0; at < args.length; at++) {
     if (args[at] !== ACCEPT_UNREAD_JOB) continue;
     const value = args[at + 1];
-    if (value === undefined || !JOB_ID.test(value)) {
+    if (value === undefined || !BULK_JOB_ID.test(value)) {
       badLine(`${ACCEPT_UNREAD_JOB} takes the id of a Bulk API job, 750…, not "${value ?? ''}".`);
     }
     if (!jobs.includes(value)) jobs.push(value);

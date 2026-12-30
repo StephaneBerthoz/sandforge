@@ -20,6 +20,7 @@ import { DEPENDENTS_READ_LIMIT } from '../forge/everyDependent.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import {
   readUnansweredCalls,
+  unreadJobsOf,
   type CallStillRunning,
   type RunningCallsOrg,
   type UnansweredCall,
@@ -73,6 +74,7 @@ export async function rewindUnderway(
     const call: UnansweredCall = {
       objectApiName,
       ids: [],
+      rows,
       at,
       ...(job !== undefined ? { job } : {}),
     };
@@ -96,6 +98,7 @@ export async function rewindUnderway(
     code: 'RUN_WRITING',
     message: `The org may not be through with the rewind of ${rewind.orgName}: ${said}. Undone now, the rewind would write over what its undo put back. ${nothingDone}`,
     ...(last !== undefined ? { retryAt: last } : {}),
+    ...unreadJobsOf(running),
   };
 }
 

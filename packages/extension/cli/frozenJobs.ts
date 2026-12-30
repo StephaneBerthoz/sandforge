@@ -13,7 +13,8 @@ import type {
   SasReferenceIdMappingStore,
   StoppedCall,
 } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
-import { ACCEPT_UNREAD_JOB, hourOf, jobPricedEnd } from './jobLines.js';
+import { jobPricedEnd } from '../src/modules/sync/jobPricedEnd.js';
+import { ACCEPT_UNREAD_JOB, hourOf } from './jobLines.js';
 import type { RunRefusal } from './runRefused.js';
 import { acceptUnreadJobs, type OrgNow } from './unreadJobs.js';
 

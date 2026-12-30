@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -43,6 +43,7 @@ import { fileRunKeys } from '../src/modules/dataops/slices/runKeyStore.js';
 import { main, parseArgs, snapshotTaken, wheresOf } from './sandforge-backup.js';
 import { typedWord } from './invocation.js';
 import { markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
+import { CallsOut } from '../src/modules/sync/callsOut.js';
 import { defaultCheckpointStoreRoot } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 
 /*
@@ -475,6 +476,42 @@ describe('sandforge-backup in slices and filtered', () => {
       const { code, message } = refuse('--org', 'ORG', '--object', 'Contact', '--accept-erased');
       expect(code).toBe(2);
       expect(message).toContain('--accept-erased goes with --restore.');
+    });
+
+    it('names --accept-unread-job for a job of another run the org cannot be asked about, exit 1, and restores once it is given', async () => {
+      const org = new SlicedOrg(contactsOf(5));
+      await run(org, '--org', 'ORG', '--object', 'Contact');
+      const snapshotId = /--restore (\S+) puts them back/.exec(stdout + stderr)?.[1] ?? '';
+      const job = '750000000000001AAA';
+      const left = new CallsOut({ orgId: '00D000000000001AAA', runId: 'sync-1', by: 'sync' });
+      left.goes({ doing: 'update', objectApiName: 'Contact', rows: 5 });
+      left.opened('Contact', job);
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60 * 60_000 });
+      onTestFinished(() => void vi.useRealTimers());
+      const restore = ['--org', 'ORG', '--restore', snapshotId, '--yes'];
+
+      expect(await run(org, ...restore)).toBe(1);
+      expect(stdout).toContain('RESTORE_CALL_UNDERWAY');
+      expect(stdout).toContain(`--accept-unread-job ${job} says so to every command`);
+      const read = org.journal.length;
+
+      expect(await run(org, ...restore, '--accept-unread-job', job)).toBeUndefined();
+      expect(org.journal.length).toBeGreaterThan(read);
+    });
+
+    it('takes --accept-unread-job with --restore alone, and the id of a job, exit 2', () => {
+      const job = ['--accept-unread-job', '750000000000001AAA'];
+      expect(refuse('--org', 'ORG', '--object', 'Contact', ...job)).toMatchObject({
+        code: 2,
+        message: expect.stringContaining('--accept-unread-job goes with --restore.'),
+      });
+      stderr = '';
+      expect(
+        refuse('--org', 'ORG', '--restore', 'set-1', '--accept-unread-job', 'nightly'),
+      ).toMatchObject({ code: 2, message: expect.stringContaining('takes the id of a Bulk API') });
+      expect(parseArgs(argv('--org', 'ORG', '--restore', 'set-1', ...job))).toMatchObject({
+        acceptUnreadJobs: ['750000000000001AAA'],
+      });
     });
   });
 

@@ -65,9 +65,29 @@ describe('syncRunOfBackup', () => {
       () => undefined,
     );
     expect(run?.runId).toBe('run-1');
-    expect(wait).toMatch(
+    expect(wait?.message).toMatch(
       /^The Sync run run-1 stopped as it was writing over records .*Nothing was restored\. 1 Contact record\(s\): their update got no answer: .*ask again from /,
     );
+    expect(wait).not.toHaveProperty('unreadJobs');
+  });
+
+  it('names the job of the run the org cannot be asked about, for a person to say it has ended', async () => {
+    const org = connection(undefined, {
+      check: async () => {
+        throw Object.assign(new Error('insufficient access rights on entity'), {
+          errorCode: 'INSUFFICIENT_ACCESS',
+        });
+      },
+    });
+    const overwritesOpen = [{ objectApiName: 'Contact', ids: [C1], at: ago(300), job: JOB }];
+    const { wait } = await syncRunOfBackup(
+      runsOf({ overwritesOpen }),
+      backupOf('run-1'),
+      org,
+      () => undefined,
+    );
+    expect(wait?.message).toContain('insufficient access rights');
+    expect(wait?.unreadJobs).toEqual([JOB]);
   });
 
   it('dates the run by the end of the job that ran on after it', async () => {

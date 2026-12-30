@@ -23,6 +23,8 @@ import {
 } from '../../core/common/callStillRunning.js';
 import { readJobResults, type IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import { aheadAt, type ClockReading } from './clockReadings.js';
+import { jobPricedEnd } from './jobPricedEnd.js';
+import { jobSettled } from './settledJobs.js';
 
 /** How long the org keeps a Bulk API job it has ended: one it no longer holds past this has ended. */
 export const JOB_KEPT_MS = 7 * 24 * 60 * 60_000;
@@ -32,6 +34,8 @@ export interface UnansweredCall {
   objectApiName: string;
   /** The records it was sent, in their order. */
   ids: string[];
+  /** How many it was sent, where what names it says no more than that. */
+  rows?: number;
   /** When it went, its last try, on the clock of the machine that sent it. */
   at: string;
   /** The Bulk API job it is, once the org opened one. */
@@ -145,6 +149,8 @@ export interface CallStillRunning {
    * could not be read back it is not known, and `unread` says why.
    */
   wrote?: { from: number; until: number; unread?: string };
+  /** The job, when the org cannot be asked about it: a person's word settles it (`settleUnreadJobs`). */
+  unreadJob?: string;
 }
 
 /** A call that has ended, and when the org may have run it, in epoch milliseconds on its clock. */
@@ -152,12 +158,17 @@ export interface CallEnded {
   call: UnansweredCall;
   from: number;
   until: number;
+  /** Why its job could not be read back: nothing it names is taken for what it wrote. */
+  unread?: string;
 }
 
 /** A call that may have written, by now or by its end: see {@link CallStillRunning.wrote}. */
-export interface CallLanding extends CallEnded {
-  /** Why its job could not be read back: nothing it names is taken for what it wrote. */
-  unread?: string;
+export type CallLanding = CallEnded;
+
+/** The jobs among `running` a person's word settles, as a refusal names them; no key when there is none. */
+export function unreadJobsOf(running: readonly CallStillRunning[]): { unreadJobs?: string[] } {
+  const jobs = [...new Set(running.flatMap(({ unreadJob }) => unreadJob ?? []))];
+  return jobs.length > 0 ? { unreadJobs: jobs } : {};
 }
 
 /** What a read of the calls no line answers found. */
@@ -204,7 +215,9 @@ export interface RunningCallsOrg {
  *
  * Asked before the records are read: what a call found ended here has deleted
  * is in the recycle bin by then. A job that cannot be read back is taken for
- * running until the org would keep it no longer ({@link JOB_KEPT_MS}).
+ * running until the org would keep it no longer ({@link JOB_KEPT_MS}); only
+ * until it is priced to have ended once the org says it holds no such job, or
+ * a person that it has ended (`settledJobs.ts`).
  *
  * @param doing - What they do to the records they name.
  * @param options - `clock`, what the run's file says of the org's clock;
@@ -300,9 +313,28 @@ export async function readUnansweredCalls(
     }
     const until = sentAt + JOB_KEPT_MS + LONGEST_CALL_MS;
     if (Number.isFinite(until) && orgNow >= until) continue;
+    const wrote = { from: sentAt, until: Number.POSITIVE_INFINITY, unread: read.reason };
+    const priced = jobPricedEnd({ at: call.at, rows: call.rows ?? call.ids.length }, aheadThen);
+    if (Number.isFinite(priced) && ('gone' in read || jobSettled(call.job))) {
+      if (orgNow >= priced) {
+        endedCalls.push({ call, from: sentAt, until: priced, unread: read.reason });
+        continue;
+      }
+      const retryAt = endsAt(priced - orgNow, now());
+      running.push({
+        call,
+        wrote,
+        retryAt,
+        why:
+          `${job}, which ${words.does} them, could not be read back (${read.reason}), and is ` +
+          `priced to have ended by ${retryAt}: ask again from then`,
+      });
+      continue;
+    }
     running.push({
       call,
-      wrote: { from: sentAt, until: Number.POSITIVE_INFINITY, unread: read.reason },
+      wrote,
+      unreadJob: call.job,
       why:
         `${job}, which ${words.does} them, could not be read back (${read.reason}), and may still be ` +
         'running: ask again once the org answers for it' +

@@ -1321,6 +1321,38 @@ describe('checkpoint:* payloads', () => {
     ).toBe(false);
   });
 
+  it('takes the Bulk API jobs a preview, a rewind, an undo or a restore says have ended, by their ids', () => {
+    const rewind = {
+      checkpointId: CHECKPOINT,
+      previewId: 'pv-20261022-141030-c3d4',
+      acceptAutomation: true,
+      acceptNoUndo: false,
+      acceptRecreate: false,
+      acceptOutside: false,
+      acceptUnseen: false,
+    };
+    const undo = {
+      checkpointId: CHECKPOINT,
+      rewindId: 'rw-20261022-141102-e5f6',
+      acceptAutomation: true,
+    };
+    for (const [schema, payload] of [
+      [checkpointPreviewPayloadSchema, { checkpointId: CHECKPOINT }],
+      [checkpointRewindPayloadSchema, rewind],
+      [checkpointUndoPayloadSchema, undo],
+      [dataOpsRollbackPayloadSchema, { orgId: 'org-1', operationId: 'op-1' }],
+    ] as const) {
+      const job = '750000000000001AAA';
+      expect(schema.parse(payload)).not.toHaveProperty('acceptUnreadJobs');
+      expect(schema.parse({ ...payload, acceptUnreadJobs: [job] })).toMatchObject({
+        acceptUnreadJobs: [job],
+      });
+      for (const other of [[], ['../750000000000001'], ['001000000000001AAA'], job]) {
+        expect(schema.safeParse({ ...payload, acceptUnreadJobs: other }).success).toBe(false);
+      }
+    }
+  });
+
   it('takes whether a rewind or an undo accepts the emails the org delivers, and reads one that does not say as not accepting them', () => {
     const rewind = {
       checkpointId: CHECKPOINT,

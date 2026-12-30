@@ -74,8 +74,9 @@ export async function landedLate(
       kept.push(
         `${late.length} ${object} record(s) the run's user changed after the run's last write ` +
           `are kept as changed since: Bulk API job ${call.job ?? ''}, an update of the run that got no ` +
-          `answer, may have written them, and could not be read back (${unread}). Ask again once ` +
-          'the org answers for it.',
+          `answer, may have written them, and could not be read back (${unread}).` +
+          // One the org no longer holds, or settled at a person's word, is never read.
+          (Number.isFinite(until) ? '' : ' Ask again once the org answers for it.'),
       );
       continue;
     }

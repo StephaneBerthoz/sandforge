@@ -190,6 +190,7 @@ import {
   maskingOfSnapshot,
   type MaskingOfSnapshot,
 } from '../../modules/dataops/maskingVerification.js';
+import { settleUnreadJobs, withUnreadJobFlag } from '../../modules/sync/settledJobs.js';
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import {
   RESTORE_CALL_UNDERWAY,
@@ -397,6 +398,7 @@ import {
   type MuteLeaseOptions,
 } from '../../modules/forge/AutomationMuteLease.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
+import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import {
   PIPELINE_MASKING_REFUSAL,
@@ -4115,17 +4117,19 @@ export class DataOpsHandler implements DomainHandler {
         message: string,
         written: WriteRun,
         alsoRefused: DataOpsAutomationRefusal[] = [],
+        unreadJobs?: string[],
       ): void => {
         recordWriteRun(this.deps, { ...written, outcome: 'stopped', source: undefined, code });
         sendHandlerError(this.deps, 'dataops:rollback', 'dataops:error', msg, new Error(message), {
           code,
-          ...alsoRefusedPayload({ alsoRefused }),
+          ...alsoRefusedPayload({ alsoRefused, unreadJobs }),
         });
         sendOperationFailed(this.deps, rollbackOpId, message, false, {
           context: failure,
           authored: true,
         });
       };
+      await settleUnreadJobs(payload.acceptUnreadJobs, jsforceBulk(conn));
       const ofRun = await syncRunOfBackup(this.syncRuns, backupMeta, conn, this.deps.log);
       const records = {
         parts,
@@ -4135,7 +4139,8 @@ export class DataOpsHandler implements DomainHandler {
       const wait =
         ofRun.wait ?? (await this.journals.calls.waitBefore(payload.orgId, conn, records));
       if (wait !== undefined) {
-        refuseBeforeWrite(RESTORE_CALL_UNDERWAY, wait, run);
+        const { message, unreadJobs } = this.onCommandLine ? withUnreadJobFlag(wait) : wait;
+        refuseBeforeWrite(RESTORE_CALL_UNDERWAY, message, run, [], unreadJobs);
         return;
       }
       // A copy kept before a subject erasure still holds the person. Run for

@@ -221,6 +221,7 @@ export function unansweredCallOf(call: CallOut): UnansweredCall {
   return {
     objectApiName: call.objectApiName,
     ids: (call.sent ?? []).map(({ id }) => id),
+    rows: call.rows,
     at: call.at,
     ...(call.job !== undefined ? { job: call.job } : {}),
   };

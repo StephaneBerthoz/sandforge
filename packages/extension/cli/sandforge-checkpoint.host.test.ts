@@ -137,6 +137,9 @@ class CliTestOrg extends MemoryRestoreOrg {
   ticking = false;
   /** Told of each update, once it is made. */
   afterUpdate?: (objectApiName: string) => void;
+  /** What a read of a Bulk API job by its id answers with. */
+  jobRead = (jobId: string): Promise<unknown> =>
+    Promise.reject(new Error(`No job ${jobId} was sent to this org`));
 
   constructor(
     says: { sandbox?: boolean; edition?: string; children?: Record<string, MemoryChild[]> } = {},
@@ -289,6 +292,9 @@ function connectionOf(org: CliTestOrg, onQuery: (soql: string) => void) {
     describe: (objectApiName: string) => org.describe(objectApiName),
     describeGlobal: () => org.describeGlobal(),
     tooling: { describeGlobal: () => Promise.resolve({ sobjects: [] }) },
+    bulk2: {
+      job: (_type: string, { id: jobId }: { id: string }) => ({ check: () => org.jobRead(jobId) }),
+    },
     sobject: (objectApiName: string) => ({
       create: (records: Array<Record<string, unknown>>) => org.create(objectApiName, records),
       update: (records: Array<Record<string, unknown>>) => org.update(objectApiName, records),
@@ -1718,6 +1724,82 @@ describe('sandforge-checkpoint rewind', () => {
     clock += 11 * 60_000;
     vi.setSystemTime(Date.now() + 11 * 60_000);
     const { code, stderr } = await h.run('rewind', ...line, '--yes', '--accept-automation');
+    expect(code, stderr).toBe(0);
+    expect(stateOf(h.org).live).toEqual(before.live);
+  });
+
+  /** A job a killed Sync closed as it went, whose read back the org answers with `code`. */
+  const jobLeft = (h: Harness, code: string): string => {
+    const job = '750000000000001AAA';
+    const run = new CallsOut({ orgId: ORG_ID, runId: 'sync-1', by: 'sync' });
+    run.goes({ doing: 'update', objectApiName: 'Account', rows: 250 });
+    run.opened('Account', job);
+    h.org.jobRead = () => Promise.reject(Object.assign(new Error('no read'), { errorCode: code }));
+    return job;
+  };
+  /** Both clocks go on, this machine's and the org's. */
+  const minutesLater = (minutes: number): void => {
+    clock += minutes * 60_000;
+    vi.setSystemTime(Date.now() + minutes * 60_000);
+  };
+
+  it('waits for a job the org says it does not hold until it is priced to have ended, not for the days it keeps one', async () => {
+    const h = harness();
+    await taken(h, '--name', 'Before UAT');
+    const before = stateOf(h.org);
+    demo(h);
+    vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] });
+    jobLeft(h, 'NOT_FOUND');
+    const line = ['--org', 'DEV-SB', '--checkpoint', 'Before UAT', '--yes', '--accept-automation'];
+
+    const early = await h.run('rewind', ...line, '--json');
+    expect(early.code).toBe(1);
+    const { refusal } = JSON.parse(early.stdout) as { refusal: Record<string, unknown> };
+    expect(refusal).toMatchObject({
+      code: 'RUN_WRITING',
+      retryAt: expect.stringMatching(/Z$/) as string,
+    });
+    // Nobody's word is asked for.
+    expect(refusal).not.toHaveProperty('unreadJobs');
+    expect(refusal.message).not.toContain('--accept-unread-job');
+
+    minutesLater(30);
+    const { code, stderr } = await h.run('rewind', ...line);
+    expect(code, stderr).toBe(0);
+    expect(stateOf(h.org).live).toEqual(before.live);
+  });
+
+  it('names the flag that says a job the org cannot be asked about has ended, and takes it, as its preview does', async () => {
+    const h = harness();
+    await taken(h, '--name', 'Before UAT');
+    const before = stateOf(h.org);
+    demo(h);
+    vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] });
+    const job = jobLeft(h, 'INSUFFICIENT_ACCESS');
+    const line = ['--org', 'DEV-SB', '--checkpoint', 'Before UAT'];
+    const act = [...line, '--yes', '--accept-automation'];
+    const named = {
+      code: 'RUN_WRITING',
+      message: expect.stringContaining(`--accept-unread-job ${job}`) as string,
+      unreadJobs: [job],
+    };
+
+    minutesLater(24 * 60);
+    const refused = await h.run('rewind', ...act, '--json');
+    expect(refused.code).toBe(1);
+    expect(JSON.parse(refused.stdout)).toMatchObject({ refusal: named });
+    const shown = await h.run('preview', ...line, '--json');
+    expect(JSON.parse(shown.stdout)).toMatchObject({ refusal: named });
+
+    // The word of another job settles nothing of this one.
+    const other = await h.run('rewind', ...act, '--accept-unread-job', '750000000000002AAA');
+    expect(other.code).toBe(1);
+    expect(other.stderr).toContain(`--accept-unread-job ${job}`);
+
+    const accepted = await h.run('preview', ...line, '--accept-unread-job', job, '--json');
+    expect(accepted.stdout).not.toContain('RUN_WRITING');
+    // Kept: the rewind that follows waits for it no more.
+    const { code, stderr } = await h.run('rewind', ...act);
     expect(code, stderr).toBe(0);
     expect(stateOf(h.org).live).toEqual(before.live);
   });

@@ -1376,6 +1376,30 @@ describe('RewindPreview', () => {
     expect(screen.getByTestId('checkpoint-preview-rewind')).toBeDisabled();
   });
 
+  it('reads the org again once a job it would not let be read is said to have ended, and offers it of no other refusal', () => {
+    renderPreview();
+    const refusal = { code: 'RUN_WRITING' as const, message: 'A Sync left a call out in DEV-SB.' };
+    answerPreview({ refusal });
+    expect(screen.queryByTestId('unread-jobs')).toBeNull();
+    cleanup();
+
+    host.current = fakeHost();
+    renderPreview();
+    const job = '750000000000001AAA';
+    answerPreview({ refusal: { ...refusal, unreadJobs: [job] } });
+    expect(host.current?.lastPayload('checkpoint:preview')).not.toHaveProperty('acceptUnreadJobs');
+    fireEvent.click(screen.getByRole('button', { name: 'Ended: read the org again' }));
+
+    expect(host.current?.sent('checkpoint:preview')).toHaveLength(2);
+    expect(host.current?.lastPayload('checkpoint:preview')).toMatchObject({
+      acceptUnreadJobs: [job],
+    });
+    // Not asked again of the answer being replaced.
+    expect(screen.queryByTestId('unread-jobs')).toBeNull();
+    answerPreview({});
+    expect(screen.queryByTestId('checkpoint-preview-refusal')).toBeNull();
+  });
+
   it('says the emails the rewind’s writes make the org send, against what it has left, and holds Rewind past them whatever is ticked (B11, H1)', () => {
     renderPreview();
     answerPreview({

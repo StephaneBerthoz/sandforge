@@ -930,10 +930,14 @@ export function dataOpsStop(
 }
 
 /** What a refusal's error channel carries of the refusals after the first, when there are any. */
-export function alsoRefusedPayload(stop: { alsoRefused: readonly DataOpsAutomationRefusal[] }): {
-  extraPayload?: { alsoRefused: DataOpsAutomationRefusal[] };
-} {
-  return stop.alsoRefused.length > 0
-    ? { extraPayload: { alsoRefused: [...stop.alsoRefused] } }
-    : {};
+export function alsoRefusedPayload(stop: {
+  alsoRefused: readonly DataOpsAutomationRefusal[];
+  /** Of a restore that waits, the Bulk API jobs the org cannot be asked about. */
+  unreadJobs?: string[] | undefined;
+}): { extraPayload?: { alsoRefused?: DataOpsAutomationRefusal[]; unreadJobs?: string[] } } {
+  const extraPayload = {
+    ...(stop.alsoRefused.length > 0 ? { alsoRefused: [...stop.alsoRefused] } : {}),
+    ...(stop.unreadJobs ? { unreadJobs: stop.unreadJobs } : {}),
+  };
+  return Object.keys(extraPayload).length > 0 ? { extraPayload } : {};
 }

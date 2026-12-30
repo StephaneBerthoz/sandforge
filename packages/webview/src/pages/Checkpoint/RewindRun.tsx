@@ -8,6 +8,7 @@ import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { ProgressAnnouncer, ProgressBar } from '../../components/ui/ProgressBar';
+import { UnreadJobsEnded } from '../../components/ui/UnreadJobsEnded';
 import { formatNumber } from '../../utils/formatters';
 import { RewindResult, type RunKind } from './RewindResult';
 import { rewindPhases, type RewindPhase } from './rewindPreviewFacts';
@@ -38,6 +39,8 @@ export interface RunState {
   result: RewindOutcome | null;
   error: string | null;
   errorCode: string | null;
+  /** What the refusal carried beside its code; absent when there is none. */
+  errorPayload?: Record<string, unknown> | null;
 }
 
 /** Props for {@link RewindRun}. */
@@ -57,6 +60,11 @@ export interface RewindRunProps {
   ) => void;
   /** Read the org afresh for another rewind. */
   onRewindAgain: () => void;
+  /**
+   * Ask for the run again as it was confirmed, the Bulk API jobs it was
+   * refused for said to have ended.
+   */
+  onJobsEnded: (jobs: string[]) => void;
   /** The checkpoint stops comparing fields. */
   onIgnored: (checkpoint: OrgCheckpoint) => void;
   /** Back to the org's checkpoints. */
@@ -80,6 +88,7 @@ export const RewindRun: React.FC<RewindRunProps> = ({
   state,
   onUndo,
   onRewindAgain,
+  onJobsEnded,
   onIgnored,
   onDone,
 }) => {
@@ -148,6 +157,12 @@ export const RewindRun: React.FC<RewindRunProps> = ({
             data-testid="checkpoint-run-error"
           />
         )}
+        <UnreadJobsEnded
+          jobs={state.errorPayload?.unreadJobs}
+          orgName={orgName}
+          act={kind}
+          onEnded={onJobsEnded}
+        />
         <div className="flex flex-wrap gap-2">
           {run.kind === 'rewind' && (
             <Button

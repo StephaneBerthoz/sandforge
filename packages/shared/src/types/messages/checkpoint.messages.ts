@@ -155,6 +155,13 @@ export interface CheckpointPreviewRequest extends BaseMessage {
      * `acceptErased`. Absent, the refusal it would meet is that one.
      */
     acceptErased?: boolean;
+    /**
+     * The Bulk API jobs a refusal named (`CheckpointRefusal.unreadJobs`) that the
+     * person says have ended. Kept on this machine, where every act that
+     * waits for them then takes it. One the org answers for is read all the
+     * same, and none is taken for ended before it is priced to have.
+     */
+    acceptUnreadJobs?: string[];
   };
 }
 
@@ -234,6 +241,13 @@ export interface CheckpointRewindRequest extends BaseMessage {
     /** As {@link maskedShownAt}, of {@link acceptErased} and `RewindErasedSince.at`. */
     erasedShownAt?: string;
     /**
+     * The Bulk API jobs a refusal named (`CheckpointRefusal.unreadJobs`) that the
+     * person says have ended. Kept on this machine, where every act that
+     * waits for them then takes it. One the org answers for is read all the
+     * same, and none is taken for ended before it is priced to have.
+     */
+    acceptUnreadJobs?: string[];
+    /**
      * Set by the page, whose way past a refusal for the emails is a box. The
      * command line replays this request, and a refusal then names its flags.
      */
@@ -277,6 +291,13 @@ export interface CheckpointUndoRequest extends BaseMessage {
     acceptErased?: boolean;
     /** As `checkpoint:rewind`'s: the `at` of the erasures the person accepted. */
     erasedShownAt?: string;
+    /**
+     * The Bulk API jobs a refusal named (`CheckpointRefusal.unreadJobs`) that the
+     * person says have ended. Kept on this machine, where every act that
+     * waits for them then takes it. One the org answers for is read all the
+     * same, and none is taken for ended before it is priced to have.
+     */
+    acceptUnreadJobs?: string[];
     /**
      * Mute the target's automation for the run: assign the user it writes as,
      * for its duration, the permission sets holding the bypasses the target's
@@ -639,5 +660,7 @@ export interface CheckpointErrorResponse extends BaseMessage {
     holdingLimit?: number;
     /** Of a refusal that waiting ends, when the same act may go (`CheckpointRefusal.retryAt`). */
     retryAt?: string;
+    /** Of a refusal that waits for Bulk API jobs the org cannot be asked about, those (`CheckpointRefusal.unreadJobs`). */
+    unreadJobs?: string[];
   };
 }

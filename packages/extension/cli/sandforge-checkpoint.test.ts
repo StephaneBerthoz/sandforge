@@ -326,6 +326,22 @@ describe('parseArgs', () => {
     }
   });
 
+  it.each(['preview', 'rewind', 'undo'])(
+    'takes from a %s the jobs said to have ended, each once, and refuses what is no job’s id, exit 2',
+    (command) => {
+      const job = '750000000000001AAA';
+      const flag = '--accept-unread-job';
+      expect(parseArgs(argv(command, '--org', 'DEV-SB', flag, job, flag, job))).toMatchObject({
+        command,
+        acceptUnreadJobs: [job],
+      });
+      expect(parseArgs(argv(command, '--org', 'DEV-SB'))).not.toHaveProperty('acceptUnreadJobs');
+      const none = refused(command, '--org', 'DEV-SB', flag, 'nightly');
+      expect(none.code).toBe(2);
+      expect(none.stderr).toContain('--accept-unread-job takes the id of a Bulk API job, 750…');
+    },
+  );
+
   it('undoes the org’s last rewind unless a checkpoint is named', () => {
     const plain = parseArgs(argv('undo', '--org', 'DEV-SB'));
     expect(plain).toMatchObject({

@@ -182,6 +182,8 @@ import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { rewindVerdict } from './moduleVerdicts.js';
 import { madeUpLines, remadeRequiredLines } from './remadeRequiredLines.js';
 import { lostSessionFirst } from './lostSession.js';
+import { acceptedJobArgsOf, type AcceptedJobArgs } from './unreadJobs.js';
+import { ACCEPT_UNREAD_JOB, withUnreadJobFlag } from '../src/modules/sync/settledJobs.js';
 import { refusedLine } from './runRefused.js';
 import { idsNamed, removalStepsWrites, remadeRefused, valueRefusedOn } from '@sandforge/shared';
 import type { ForgeRedatedByAutomation } from '@sandforge/shared';
@@ -280,6 +282,13 @@ preview, rewind:
                                  the records made since that come back with a record it brings
                                  back, and never adds what the objects named depend on: what it
                                  leaves of them for that is said, with the --object to add
+preview, rewind, undo:
+  --accept-unread-job <id>       say that a Bulk API job has ended: one another run left without an
+                                 answer, and that the org cannot be asked about (RUN_WRITING names
+                                 it), once Bulk Data Load Jobs in the org's Setup shows it ended.
+                                 It is kept on this machine, for every rewind, undo and restore,
+                                 which still wait until the job is priced to have ended. A job the
+                                 org answers for is read, whatever this says. Repeat for more
 preview:
   --fail-on-change               exit 3 when the org differs from the checkpoint
 rewind:
@@ -846,7 +855,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
   preview: {
     words: 1,
     switches: [...COMMON.switches, '--fail-on-change'],
-    values: [...COMMON.values, '--checkpoint', '--object'],
+    values: [...COMMON.values, '--checkpoint', '--object', ACCEPT_UNREAD_JOB],
   },
   rewind: {
     words: 1,
@@ -866,7 +875,14 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--refuse-when-active',
       '--yes',
     ],
-    values: [...COMMON.values, '--checkpoint', '--ignore-field', '--object', '--max-records'],
+    values: [
+      ...COMMON.values,
+      '--checkpoint',
+      '--ignore-field',
+      '--object',
+      '--max-records',
+      ACCEPT_UNREAD_JOB,
+    ],
   },
   undo: {
     words: 1,
@@ -880,7 +896,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-staging',
       '--yes',
     ],
-    values: [...COMMON.values, '--checkpoint'],
+    values: [...COMMON.values, '--checkpoint', ACCEPT_UNREAD_JOB],
   },
   delete: {
     words: 1,
@@ -980,11 +996,18 @@ interface CommonArgs {
   json: boolean;
 }
 
+/** What a preview, a rewind and an undo are given alike. */
+type ActArgs = CommonArgs & AcceptedJobArgs;
+
+/** The jobs a line says have ended, as its requests carry them. */
+const jobsAccepted = ({ acceptUnreadJobs }: AcceptedJobArgs): AcceptedJobArgs =>
+  acceptUnreadJobs ? { acceptUnreadJobs } : {};
+
 /** Everything the command line settled. */
 export type CliArgs =
   | (CommonArgs & { command: 'take'; org: string; take: TakeAsked; estimate: boolean })
   | (CommonArgs & { command: 'list'; org?: string })
-  | (CommonArgs & {
+  | (ActArgs & {
       command: 'preview';
       org: string;
       checkpoint: string;
@@ -992,7 +1015,7 @@ export type CliArgs =
       /** The objects a rewind would be limited to; every object when none. */
       objects: string[];
     })
-  | (CommonArgs & {
+  | (ActArgs & {
       command: 'rewind';
       org: string;
       checkpoint: string;
@@ -1022,7 +1045,7 @@ export type CliArgs =
       ignoreFields: string[];
       yes: boolean;
     })
-  | (CommonArgs & {
+  | (ActArgs & {
       command: 'undo';
       org: string;
       /** Absent: the checkpoint the org's last rewind went back to. */
@@ -1228,6 +1251,7 @@ export function parseArgs(argv: readonly string[], now: Date = new Date()): CliA
         checkpoint: single('--checkpoint') ?? 'latest',
         failOnChange: args.includes('--fail-on-change'),
         objects: objectsNamed(),
+        ...acceptedJobArgsOf(args),
       };
     case 'rewind': {
       const named = orgNamed();
@@ -1265,6 +1289,7 @@ export function parseArgs(argv: readonly string[], now: Date = new Date()): CliA
         ...(maxRecords !== undefined ? { maxRecords } : {}),
         refuseWhenActive: args.includes('--refuse-when-active'),
         ignoreFields,
+        ...acceptedJobArgsOf(args),
         yes: args.includes('--yes'),
       };
     }
@@ -1277,6 +1302,7 @@ export function parseArgs(argv: readonly string[], now: Date = new Date()): CliA
         command,
         org: named,
         ...(checkpoint !== undefined ? { checkpoint } : {}),
+        ...acceptedJobArgsOf(args),
         acceptAutomation: args.includes('--accept-automation'),
         acceptEmails: args.includes('--accept-emails'),
         muteAutomation: args.includes('--mute-automation'),
@@ -1518,6 +1544,8 @@ export interface CheckpointRefusalLike {
   holdingLimit?: number;
   /** Of a refusal that waiting ends, when the same line may go, by this machine's clock. */
   retryAt?: string;
+  /** Of the calls it waits for, the Bulk API jobs the org cannot be asked about. */
+  unreadJobs?: string[];
 }
 
 // ─── Words ───────────────────────────────────────────────────────────────────
@@ -4217,12 +4245,25 @@ function refusalOfAnswer(answer: PanelAnswer, what: string): CheckpointRefusalLi
   const message = typeof payload.message === 'string' ? payload.message : JSON.stringify(payload);
   const code = typeof payload.code === 'string' ? payload.code : answer.outcome.toUpperCase();
   const { holdingLimit: limit, retryAt } = payload;
-  return {
+  return withUnreadJobFlag({
     code,
     message,
     ...(typeof limit === 'number' ? { holdingLimit: limit } : {}),
     ...(typeof retryAt === 'string' ? { retryAt } : {}),
-  };
+    ...jobsNamedIn(payload),
+  });
+}
+
+/** The Bulk API jobs a refusal says the org cannot be asked about. */
+function jobsNamedIn({ unreadJobs }: Record<string, unknown>): { unreadJobs?: string[] } {
+  return Array.isArray(unreadJobs) ? { unreadJobs: unreadJobs.map(String) } : {};
+}
+
+/** A preview as answered, the refusal its rewind would meet in the command line's words. */
+function previewOf(answer: PanelAnswer): PreviewAnswer {
+  const preview = payloadOf(answer) as unknown as PreviewAnswer;
+  const { refusal } = preview;
+  return refusal ? { ...preview, refusal: withUnreadJobFlag(refusal) } : preview;
 }
 
 /**
@@ -4234,8 +4275,11 @@ function alsoRefusedOfAnswer(answer: PanelAnswer): CheckpointRefusalLike[] {
   const also = payloadOf(answer).alsoRefused;
   if (answer.outcome !== 'failed' || !Array.isArray(also)) return [];
   return also.flatMap((each: unknown) => {
-    const { code, message } = (each ?? {}) as Record<string, unknown>;
-    return typeof code === 'string' && typeof message === 'string' ? [{ code, message }] : [];
+    const said = (each ?? {}) as Record<string, unknown>;
+    const { code, message } = said;
+    return typeof code === 'string' && typeof message === 'string'
+      ? [withUnreadJobFlag({ code, message, ...jobsNamedIn(said) })]
+      : [];
   });
 }
 
@@ -4400,13 +4444,14 @@ async function checkpointMain(argv: string[], deps: CheckpointCliDeps): Promise<
             checkpointId: entry.checkpointId,
             ...(objects ? { objects } : {}),
             acceptOutside: false,
+            ...jobsAccepted(args),
           },
           timeoutMs: PREVIEW_TIMEOUT_MS,
         });
         if (answer.outcome !== 'answered') {
           throw new Stop(refusalOfAnswer(answer, 'The preview'));
         }
-        const preview = payloadOf(answer) as unknown as PreviewAnswer;
+        const preview = previewOf(answer);
         const selection = objects
           ? await selectionOf(host, preview.diff, objects, false)
           : undefined;
@@ -5109,11 +5154,12 @@ async function rewind(
       // since given back, an erasure since accepted, as the flags say.
       ...(args.acceptUnmask ? { acceptUnmask: true } : {}),
       ...(args.acceptErased ? { acceptErased: true } : {}),
+      ...jobsAccepted(args),
     },
     timeoutMs: PREVIEW_TIMEOUT_MS,
   });
   if (previewed.outcome !== 'answered') throw new Stop(refusalOfAnswer(previewed, 'The preview'));
-  const whole = payloadOf(previewed) as unknown as PreviewAnswer;
+  const whole = previewOf(previewed);
   // Of a rewind limited to some objects, its own plan: what the gate, the
   // question and the lines count.
   const selection = objects
@@ -5274,6 +5320,7 @@ async function rewind(
           acceptUnseen: args.acceptUnseen,
           ...(unmasks ? { acceptUnmask: true } : {}),
           ...(acceptErased ? { acceptErased: true } : {}),
+          ...jobsAccepted(args),
           // On that word alone, up to the list it was said to.
           ...(unmasks && !args.acceptUnmask && maskedSince
             ? { maskedShownAt: maskedSince.at }
@@ -5481,6 +5528,7 @@ async function undo(
           ...(args.muteAutomation ? { muteAutomation: true } : {}),
           ...(args.acceptUnmask ? { acceptUnmask: true } : {}),
           ...(args.acceptErased ? { acceptErased: true } : {}),
+          ...jobsAccepted(args),
         },
         timeoutMs: WRITE_TIMEOUT_MS,
       }),

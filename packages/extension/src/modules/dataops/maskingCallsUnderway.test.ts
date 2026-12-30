@@ -15,6 +15,8 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { MaskingCheckpointStore, unconfirmedRowOf } from './MaskingCheckpointStore.js';
 import { askedOfMasking } from './maskingLine.js';
+import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
+import { settleUnreadJobs } from '../sync/settledJobs.js';
 import { CALLS_OUT_FOLDER, CallsOut, type CallerKind, type CallGoing } from '../sync/callsOut.js';
 import { MaskingJournals, type MaskingJournalsDeps } from './maskingWriteAhead.js';
 
@@ -56,6 +58,11 @@ const journalsOf = (more: Partial<MaskingJournalsDeps> = {}): MaskingJournals =>
     writtenByOthers: () => [],
     ...more,
   });
+
+/** What a restore that waits is refused with, none when it goes on. */
+const wordsOf = async (
+  waiting: ReturnType<MaskingJournals['calls']['waitBefore']>,
+): Promise<string | undefined> => (await waiting)?.message;
 
 /** An org that holds `rows`, its clock `aheadMs` ahead of this machine's. */
 function orgOf(rows: ReadonlyArray<Record<string, unknown>>, aheadMs = 0) {
@@ -117,7 +124,7 @@ describe('a restore after a masking stopped during a call', () => {
     stopped(2);
     const { conn } = orgOf(ORIGINAL);
 
-    expect(await journalsOf().calls.waitBefore(ORG, conn, backupOf([1, 2, 9]))).toMatch(
+    expect(await wordsOf(journalsOf().calls.waitBefore(ORG, conn, backupOf([1, 2, 9])))).toMatch(
       /^A masking of this org stopped as it was writing over records this backup holds, .*Nothing was restored\. 2 Contact record\(s\): their update got no answer: .*ask again from \S+, in about 8 minute\(s\)$/,
     );
   });
@@ -134,20 +141,20 @@ describe('a restore after a masking stopped during a call', () => {
       objects: [{ objectApiName: 'Lead', done: false, refused: [] }],
     });
 
-    expect(await journalsOf().calls.waitBefore(ORG, orgOf(ORIGINAL).conn, backupOf([1]))).toContain(
-      '1 Contact record(s)',
-    );
+    expect(
+      await wordsOf(journalsOf().calls.waitBefore(ORG, orgOf(ORIGINAL).conn, backupOf([1]))),
+    ).toContain('1 Contact record(s)');
   });
 
   it('goes on once ten minutes have gone by, by the clock of the org', async () => {
     stopped(11);
     expect(
-      await journalsOf().calls.waitBefore(ORG, orgOf(ORIGINAL).conn, backupOf([1, 2])),
+      await wordsOf(journalsOf().calls.waitBefore(ORG, orgOf(ORIGINAL).conn, backupOf([1, 2]))),
     ).toBeUndefined();
     // The date is this machine's, whose clock stands five minutes behind the org's.
     stopped(6);
     const { conn } = orgOf(ORIGINAL, 5 * 60_000);
-    expect(await journalsOf().calls.waitBefore(ORG, conn, backupOf([1, 2]))).toContain(
+    expect(await wordsOf(journalsOf().calls.waitBefore(ORG, conn, backupOf([1, 2])))).toContain(
       'in about 4 minute(s)',
     );
   });
@@ -155,23 +162,25 @@ describe('a restore after a masking stopped during a call', () => {
   it('goes on when the org holds what the call sent in every row of it, and waits when it does in some', async () => {
     stopped(1);
     const calls = journalsOf().calls;
-    expect(await calls.waitBefore(ORG, orgOf(MASKED).conn, backupOf([1, 2, 3]))).toBeUndefined();
+    expect(
+      await wordsOf(calls.waitBefore(ORG, orgOf(MASKED).conn, backupOf([1, 2, 3]))),
+    ).toBeUndefined();
     const some = orgOf([MASKED[0], ...ORIGINAL.slice(1)]);
-    expect(await calls.waitBefore(ORG, some.conn, backupOf([1, 2, 3]))).toContain(
+    expect(await wordsOf(calls.waitBefore(ORG, some.conn, backupOf([1, 2, 3])))).toContain(
       '3 Contact record(s)',
     );
   });
 
   it('goes on when its backup holds none of the records of the call, and asks the org nothing when no masking stopped so', async () => {
     const { conn, query, getServerTimestamp } = orgOf(ORIGINAL);
-    expect(await journalsOf().calls.waitBefore(ORG, conn, backupOf([1]))).toBeUndefined();
+    expect(await wordsOf(journalsOf().calls.waitBefore(ORG, conn, backupOf([1])))).toBeUndefined();
     expect(getServerTimestamp).not.toHaveBeenCalled();
 
     stopped(1);
     const calls = journalsOf().calls;
-    expect(await calls.waitBefore(ORG, conn, backupOf([8, 9]))).toBeUndefined();
-    expect(await calls.waitBefore(ORG, conn, backupOf([1], 'Lead'))).toBeUndefined();
-    expect(await calls.waitBefore('org-2', conn, backupOf([1]))).toBeUndefined();
+    expect(await wordsOf(calls.waitBefore(ORG, conn, backupOf([8, 9])))).toBeUndefined();
+    expect(await wordsOf(calls.waitBefore(ORG, conn, backupOf([1], 'Lead')))).toBeUndefined();
+    expect(await wordsOf(calls.waitBefore('org-2', conn, backupOf([1])))).toBeUndefined();
     expect(query).not.toHaveBeenCalled();
   });
 });
@@ -217,16 +226,18 @@ describe('the calls of a masking', () => {
     const next = journalsOf();
     next.giveUp(ORG, TEMPLATE);
     await next.calls.through(call('run-2'), async () => undefined);
-    expect(await next.calls.waitBefore(ORG, conn, backupOf([1, 2, 3]))).toContain(
+    expect(await wordsOf(next.calls.waitBefore(ORG, conn, backupOf([1, 2, 3])))).toContain(
       '. 3 Contact record(s): their update got no answer: ',
     );
-    expect(await next.calls.waitBefore('org-2', conn, backupOf([1, 2, 3]))).toBeUndefined();
+    expect(
+      await wordsOf(next.calls.waitBefore('org-2', conn, backupOf([1, 2, 3]))),
+    ).toBeUndefined();
 
     // Named by the checkpoint of the run too, the call is counted once.
     stopped(0);
-    expect((await next.calls.waitBefore(ORG, conn, backupOf([1])))?.split('got no')).toHaveLength(
-      2,
-    );
+    expect(
+      (await wordsOf(next.calls.waitBefore(ORG, conn, backupOf([1]))))?.split('got no'),
+    ).toHaveLength(2);
   });
 
   it('are waited for when the note does not read, and forgotten a day after', async () => {
@@ -235,13 +246,13 @@ describe('the calls of a masking', () => {
     writeFileSync(file, 'not a note');
     const { conn } = orgOf(ORIGINAL);
     const { calls } = journalsOf();
-    expect(await calls.waitBefore(ORG, conn, backupOf([1]))).toMatch(
+    expect(await wordsOf(calls.waitBefore(ORG, conn, backupOf([1])))).toMatch(
       /Nothing was restored\. Records not known, the note of the call that names them not read \(.*\): .*ask again from /,
     );
 
     const twoDaysAgo = new Date(Date.now() - 48 * 60 * 60_000);
     utimesSync(file, twoDaysAgo, twoDaysAgo);
-    expect(await calls.waitBefore(ORG, conn, backupOf([1]))).toBeUndefined();
+    expect(await wordsOf(calls.waitBefore(ORG, conn, backupOf([1])))).toBeUndefined();
     killedDuring(journalsOf(), 'run-2');
     expect(notes()).toHaveLength(1);
     expect(readFileSync(path.join(NOTES, notes()[0]), 'utf8')).toContain('Contact');
@@ -261,10 +272,10 @@ describe('the calls of a masking', () => {
 
     const editor = journalsOf({ backups: () => path.join(folder, 'editor', 'backups') });
     const { conn } = orgOf(ORIGINAL);
-    expect(await editor.calls.waitBefore(organizationId, conn, backupOf([1, 2]))).toContain(
-      '. 2 Contact record(s): their update got no answer: ',
-    );
-    expect(await editor.calls.waitBefore(ORG, conn, backupOf([1, 2]))).toBeUndefined();
+    expect(
+      await wordsOf(editor.calls.waitBefore(organizationId, conn, backupOf([1, 2]))),
+    ).toContain('. 2 Contact record(s): their update got no answer: ');
+    expect(await wordsOf(editor.calls.waitBefore(ORG, conn, backupOf([1, 2])))).toBeUndefined();
   });
 
   it('go on where the note cannot be written, which the log says once a run', async () => {
@@ -283,19 +294,21 @@ describe('the calls of a masking', () => {
     void journalsOf().calls.through({ ...restore, rows: values, by: 'restore' }, never);
     const { calls } = journalsOf();
 
-    expect(await calls.waitBefore(ORG, orgOf(MASKED).conn, backupOf([1, 2]))).toMatch(
+    expect(await wordsOf(calls.waitBefore(ORG, orgOf(MASKED).conn, backupOf([1, 2])))).toMatch(
       /^A restore of this org stopped as it was putting back records this backup holds, .* Nothing was restored\. 2 Contact record\(s\): their update got no answer: /,
     );
     // The org put them back: nothing is left to wait for.
-    expect(await calls.waitBefore(ORG, orgOf(values).conn, backupOf([1, 2]))).toBeUndefined();
+    expect(
+      await wordsOf(calls.waitBefore(ORG, orgOf(values).conn, backupOf([1, 2]))),
+    ).toBeUndefined();
 
     void calls.broughtBack({ ...restore, runId: 'rb-2' }, [contact(7), contact(8)], never);
     const back = orgOf([...values, { Id: contact(7) }]);
-    expect(await calls.waitBefore(ORG, back.conn, backupOf([7, 8]))).toContain(
+    expect(await wordsOf(calls.waitBefore(ORG, back.conn, backupOf([7, 8])))).toContain(
       '2 Contact record(s): ',
     );
     const all = orgOf([...values, { Id: contact(7) }, { Id: contact(8) }]);
-    expect(await calls.waitBefore(ORG, all.conn, backupOf([7, 8]))).toBeUndefined();
+    expect(await wordsOf(calls.waitBefore(ORG, all.conn, backupOf([7, 8])))).toBeUndefined();
   });
 
   it('of a masking and of a restore are each said, when both may still run', async () => {
@@ -304,7 +317,7 @@ describe('the calls of a masking', () => {
     const never = () => new Promise<never>(() => undefined);
     void journalsOf().calls.through({ ...restore, rows: ORIGINAL }, never);
 
-    const said = await journalsOf().calls.waitBefore(ORG, orgOf([]).conn, backupOf([1]));
+    const said = await wordsOf(journalsOf().calls.waitBefore(ORG, orgOf([]).conn, backupOf([1])));
     expect(said).toContain('A masking of this org stopped');
     expect(said).toContain('A restore of this org stopped');
     expect(said?.split('Nothing was restored.')).toHaveLength(2);
@@ -324,7 +337,9 @@ describe('a restore after another run left a call without an answer', () => {
   ] as const)('waits for that of a %s, by its object, and names it', async (by, doing, said) => {
     killed(by, { doing });
 
-    const wait = await journalsOf().calls.waitBefore(ORG, orgOf(ORIGINAL).conn, backupOf([1]));
+    const wait = await wordsOf(
+      journalsOf().calls.waitBefore(ORG, orgOf(ORIGINAL).conn, backupOf([1])),
+    );
 
     expect(wait).toMatch(
       /^A run of SandForge got no answer for a call over records of an object this backup holds, and the org may still be running it, which would come after the restored values\. Nothing was restored\. /,
@@ -338,12 +353,14 @@ describe('a restore after another run left a call without an answer', () => {
     killed('sync', {}, 'sync-of-the-backup');
     const { calls } = journalsOf();
     const records = { ...backupOf([1]), notOf: 'sync-of-the-backup' };
-    expect(await calls.waitBefore(ORG, orgOf(ORIGINAL).conn, records)).toBeUndefined();
+    expect(await wordsOf(calls.waitBefore(ORG, orgOf(ORIGINAL).conn, records))).toBeUndefined();
 
     killed('seed');
-    expect(await calls.waitBefore(ORG, orgOf(ORIGINAL).conn, records)).toContain('a Seed run');
+    expect(await wordsOf(calls.waitBefore(ORG, orgOf(ORIGINAL).conn, records))).toContain(
+      'a Seed run',
+    );
     vi.useFakeTimers({ now: Date.now() + 11 * 60_000, toFake: ['Date'] });
-    expect(await calls.waitBefore(ORG, orgOf(ORIGINAL).conn, records)).toBeUndefined();
+    expect(await wordsOf(calls.waitBefore(ORG, orgOf(ORIGINAL).conn, records))).toBeUndefined();
   });
 
   it('asks the org for the Bulk API job it is, and goes on once that has ended', async () => {
@@ -362,11 +379,33 @@ describe('a restore after another run left a call without an answer', () => {
       },
     } as unknown as Parameters<MaskingJournals['calls']['waitBefore']>[1];
 
-    expect(await journalsOf().calls.waitBefore(ORG, conn, backupOf([1]))).toContain(
+    expect(await wordsOf(journalsOf().calls.waitBefore(ORG, conn, backupOf([1])))).toContain(
       `Bulk API job ${job} is still writing them`,
     );
     state = 'JobComplete';
-    expect(await journalsOf().calls.waitBefore(ORG, conn, backupOf([1]))).toBeUndefined();
+    expect(await wordsOf(journalsOf().calls.waitBefore(ORG, conn, backupOf([1])))).toBeUndefined();
     expect(abort).not.toHaveBeenCalled();
+  });
+
+  it('goes on past a Bulk API job the org no longer holds, and names one it cannot be asked about, which a person settles', async () => {
+    const job = '750000000000001AAA';
+    killed('load').opened('Contact', job);
+    let answers = Object.assign(new Error('no such job'), { errorCode: 'NOT_FOUND' }) as Error;
+    const bulk2 = { job: () => ({ check: () => Promise.reject(answers) }) };
+    const { conn } = orgOf(ORIGINAL);
+    const org = { ...conn, bulk2 } as unknown as typeof conn;
+    const asked = () => journalsOf().calls.waitBefore(ORG, org, backupOf([1]));
+
+    // Lately sent, it may be queued still, whatever the org says of it.
+    const early = await asked();
+    expect(early?.message).toContain('could not be read back (NOT_FOUND: no such job), and is');
+    expect(early).not.toHaveProperty('unreadJobs');
+    vi.useFakeTimers({ now: Date.now() + 5 * 60_000, toFake: ['Date'] });
+    expect(await asked()).toBeUndefined();
+
+    answers = new Error('connect ETIMEDOUT');
+    expect(await asked()).toMatchObject({ unreadJobs: [job] });
+    await settleUnreadJobs([job], org as unknown as IngestJobReading);
+    expect(await asked()).toBeUndefined();
   });
 });

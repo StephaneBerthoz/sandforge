@@ -10456,6 +10456,16 @@
       "explanation": "Ein Sync-Lauf oder eine Maskierung wurde angehalten, während diese Datensätze geschrieben wurden, und die Org schreibt sie vielleicht noch: Was sie nach einer Wiederherstellung schreibt, würde die wiederhergestellten Werte ersetzen. Es wurde nichts wiederhergestellt.",
       "action": "Stellen Sie erneut wieder her, sobald die in der Meldung genannte Zeit vorbei ist oder der genannte Bulk-API-Job beendet ist."
     },
+    "unreadJobs": {
+      "lookUp_one": "SandForge konnte den Bulk-API-Job {{jobs}} in {{org}} nicht lesen: Vielleicht ist er längst beendet. Suchen Sie ihn in {{org}} unter Setup › Aufträge zum Laden von Massendaten (Bulk Data Load Jobs). Sobald er dort als abgeschlossen, fehlgeschlagen oder abgebrochen steht, bestätigen Sie es hier: SandForge vermerkt es auf diesem Rechner und wartet nicht länger auf ihn, als ein solcher Job dauert.",
+      "lookUp_other": "SandForge konnte die Bulk-API-Jobs {{jobs}} in {{org}} nicht lesen: Vielleicht sind sie längst beendet. Suchen Sie sie in {{org}} unter Setup › Aufträge zum Laden von Massendaten (Bulk Data Load Jobs). Sobald jeder dort als abgeschlossen, fehlgeschlagen oder abgebrochen steht, bestätigen Sie es hier: SandForge vermerkt es auf diesem Rechner und wartet nicht länger auf sie, als solche Jobs dauern.",
+      "ended": {
+        "read": "Beendet: Org erneut lesen",
+        "rewind": "Beendet: erneut zurücksetzen",
+        "undo": "Beendet: erneut rückgängig machen",
+        "restore": "Beendet: erneut wiederherstellen"
+      }
+    },
     "inFlightUnread": {
       "explanation": "Die Ziel-Org konnte nicht nach den Einfügeaufrufen gelesen werden, die der Lauf beim Stopp offen hatte: Ohne sie entfernt, blieben die Datensätze dieser Aufrufe zurück. Es wurde nichts gelöscht.",
       "action": "Verbinden Sie die Org auf der Seite Organisationen erneut (Erneut verbinden auf ihrer Karte), falls ihre Sitzung abgelaufen ist, und entfernen Sie den Durchlauf dann erneut: Das Entfernen sucht zuerst nach diesen Aufrufen."

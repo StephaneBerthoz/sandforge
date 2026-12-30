@@ -68,6 +68,7 @@ describe('the calls that are out', () => {
     expect(unansweredCallOf(left()[0])).toEqual({
       objectApiName: 'Contact',
       ids: [],
+      rows: CONTACTS.rows,
       at: left()[0].at,
       job: JOB,
     });

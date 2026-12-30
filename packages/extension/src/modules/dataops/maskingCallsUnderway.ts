@@ -32,8 +32,11 @@ import {
   unansweredCallOf,
   type SentRow,
 } from '../sync/callsOut.js';
+import type { RestoreWait } from '../sync/syncRunOfBackup.js';
 import {
   readUnansweredCalls,
+  unreadJobsOf,
+  type CallStillRunning,
   type RunningCallsOrg,
   type UnansweredCall,
 } from '../sync/unansweredCalls.js';
@@ -153,7 +156,7 @@ export class MaskingCalls {
   }
 
   /**
-   * Why a restore must wait, in words, for a call of a masking, or of another
+   * Why a restore must wait for a call of a masking, or of another
    * restore, the org may still be running over records it puts back; undefined
    * when nothing holds it. A call whose every row holds what it sent is over:
    * the org ran it.
@@ -167,14 +170,15 @@ export class MaskingCalls {
         soap: Pick<Connection['soap'], 'getServerTimestamp'>;
       },
     { parts, batches, notOf }: RecordsToPutBack,
-  ): Promise<string | undefined> {
+  ): Promise<RestoreWait | undefined> {
     const org = {
       serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
       ...(conn.bulk2 ? { ingestJobs: jsforceBulk({ bulk2: conn.bulk2 }) } : {}),
     };
     const waits: string[] = [];
     const stopped = new Set<string>();
-    for (const words of await this.ofOtherRuns(orgId, org, parts, notOf)) {
+    const others = await this.ofOtherRuns(orgId, org, parts, notOf);
+    for (const { words } of others) {
       stopped.add(STOPPED.other);
       waits.push(words);
     }
@@ -212,7 +216,10 @@ export class MaskingCalls {
       waits.push(`${held} ${objectApiName} record(s): ${why}`);
     }
     if (waits.length === 0) return undefined;
-    return `${[...stopped].join(' ')} Nothing was restored. ${waits.join('. ')}`;
+    return {
+      message: `${[...stopped].join(' ')} Nothing was restored. ${waits.join('. ')}`,
+      ...unreadJobsOf(others),
+    };
   }
 
   /**
@@ -225,9 +232,9 @@ export class MaskingCalls {
     org: RunningCallsOrg,
     parts: RecordsToPutBack['parts'],
     notOf: string | undefined,
-  ): Promise<string[]> {
+  ): Promise<Array<CallStillRunning & { words: string }>> {
     const held = new Set(parts.map(({ objectApiName }) => objectApiName.toLowerCase()));
-    const waits: string[] = [];
+    const waits: Array<CallStillRunning & { words: string }> = [];
     for (const call of callsOutIn(this.filedUnder(orgId), { notOf })) {
       const { by, doing, objectApiName, rows } = call;
       if (call.unread !== undefined || by === 'masking' || by === 'restore') continue;
@@ -236,10 +243,9 @@ export class MaskingCalls {
         // Another run's job, which a restore ends in no org.
         leaveOpen: true,
       });
-      for (const { why } of running) {
-        waits.push(
-          `${callerWords(call)}, ${rows.toLocaleString('en-US')} ${objectApiName} record(s): ${why}`,
-        );
+      for (const one of running) {
+        const what = `${rows.toLocaleString('en-US')} ${objectApiName} record(s)`;
+        waits.push({ ...one, words: `${callerWords(call)}, ${what}: ${one.why}` });
       }
     }
     return waits;

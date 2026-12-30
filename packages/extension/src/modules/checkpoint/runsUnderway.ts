@@ -20,7 +20,12 @@ import {
   type CallOut,
   type CallsOutOptions,
 } from '../sync/callsOut.js';
-import { readUnansweredCalls, type RunningCallsOrg } from '../sync/unansweredCalls.js';
+import {
+  readUnansweredCalls,
+  unreadJobsOf,
+  type CallStillRunning,
+  type RunningCallsOrg,
+} from '../sync/unansweredCalls.js';
 import { FILE_LINK_OBJECT, FILE_OBJECT, FILE_VERSION_OBJECT } from './checkpointScope.js';
 
 /** What a rewind takes of an org. */
@@ -106,6 +111,7 @@ export async function runsUnderway(input: RunsUnderwayInput): Promise<Checkpoint
   const { org, orgName, nothingDone } = input;
   const now = (): number => (input.now?.() ?? new Date()).getTime();
   const said: Array<{ words: string; retryAt?: string }> = [];
+  const waited: CallStillRunning[] = [];
   let late = false;
   for (const call of calls) {
     const { running, ended } = await readUnansweredCalls(
@@ -122,10 +128,12 @@ export async function runsUnderway(input: RunsUnderwayInput): Promise<Checkpoint
       call.unread === undefined
         ? `${callerWords(call)}, ${call.rows.toLocaleString('en-US')} ${call.objectApiName} record(s)`
         : `a run whose note does not read (${call.unread})`;
-    for (const { why, retryAt } of running) {
+    for (const one of running) {
+      const { why, retryAt } = one;
       // A job no one closed in its hour, and that no one will.
       if (retryAt !== undefined && Date.parse(retryAt) <= now()) continue;
       said.push({ words: `${what}: ${why}`, ...(retryAt !== undefined ? { retryAt } : {}) });
+      waited.push(one);
     }
     if (ended.some(({ until }) => until > Date.parse(input.readAt ?? ''))) late = true;
   }
@@ -140,6 +148,7 @@ export async function runsUnderway(input: RunsUnderwayInput): Promise<Checkpoint
           `${input.act === 'undo' ? 'Undone' : 'Rewound'} now, what they write would come after ` +
           `the ${input.act ?? 'rewind'}. ${nothingDone}`,
         ...(retryAt !== undefined ? { retryAt } : {}),
+        ...unreadJobsOf(waited),
       },
     ];
   }

@@ -18,12 +18,19 @@ import { aheadAt, type ClockedConnection } from './clockReadings.js';
 import type { SyncRunCreations, SyncRunKept } from './SyncRunCreations.js';
 import { landedLate, type LandedLate } from './landedLate.js';
 import { whoChanged, writtenUntil } from './SyncRunRemoval.js';
-import { runCallsNow } from './unansweredCalls.js';
+import { runCallsNow, unreadJobsOf } from './unansweredCalls.js';
 import { runEndOnOrgClock } from './SyncRunRestore.js';
 import type { WrittenOverChanges } from './writtenOverChanges.js';
 
 /** The code of a restore refused while the org may still run a call of the run it takes back. */
 export const RESTORE_CALL_UNDERWAY = 'RESTORE_CALL_UNDERWAY';
+
+/** Why a restore must wait, and until when, in words. */
+export interface RestoreWait {
+  message: string;
+  /** Of what it waits for, the Bulk API jobs the org cannot be asked about: a person's word settles them. */
+  unreadJobs?: string[];
+}
 
 /** What is known of the run: see {@link syncRunOfBackup}. */
 export interface SyncRunOfBackup {
@@ -33,8 +40,8 @@ export interface SyncRunOfBackup {
   late?: LandedLate;
   /** Tells whose the changes made while it was still writing are; absent for a run that wrote over nothing. */
   wroteOver?: WrittenOverChanges;
-  /** Why the restore must wait, and until when, in words; absent when nothing holds it. */
-  wait?: string;
+  /** Why the restore must wait; absent when nothing holds it. */
+  wait?: RestoreWait;
 }
 
 /**
@@ -81,10 +88,13 @@ export async function syncRunOfBackup(
   );
   return {
     run,
-    wait:
-      `The Sync run ${runId} stopped as it was writing over records this backup holds, and the ` +
-      'org may still be writing them, which would put its values back over the restored ones. ' +
-      `Nothing was restored. ${records.join('. ')}`,
+    wait: {
+      message:
+        `The Sync run ${runId} stopped as it was writing over records this backup holds, and the ` +
+        'org may still be writing them, which would put its values back over the restored ones. ' +
+        `Nothing was restored. ${records.join('. ')}`,
+      ...unreadJobsOf(overwriting),
+    },
   };
 }
 

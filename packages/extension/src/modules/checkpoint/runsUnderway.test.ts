@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrgCheckpoint } from '@sandforge/shared';
 
+import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import { CallsOut, type CallerKind, type CallGoing } from '../sync/callsOut.js';
+import { settleUnreadJobs } from '../sync/settledJobs.js';
 import { runsUnderway, type RewindTakes } from './runsUnderway.js';
 
 const ORG = '00D000000000001AAA';
@@ -49,7 +51,7 @@ describe('runsUnderway', () => {
   /** The guard, `after` the call went, on a read of the org begun `readAfter` it. */
   const asked = (
     after: number,
-    more: { readAfter?: number; takes?: RewindTakes; state?: string } = {},
+    more: { readAfter?: number; takes?: RewindTakes; state?: string | Error } = {},
   ): ReturnType<typeof runsUnderway> => {
     vi.setSystemTime(SENT + after);
     serverTime.mockClear();
@@ -61,12 +63,15 @@ describe('runsUnderway', () => {
         ingestJobs: {
           bulk2: {
             job: () => ({
-              check: async () => ({
-                id: JOB,
-                state: more.state ?? 'InProgress',
-                createdDate: new Date(SENT + AHEAD).toISOString(),
-                systemModstamp: new Date(SENT + AHEAD + 20 * MINUTE).toISOString(),
-              }),
+              check: async () => {
+                if (more.state instanceof Error) throw more.state;
+                return {
+                  id: JOB,
+                  state: more.state ?? 'InProgress',
+                  createdDate: new Date(SENT + AHEAD).toISOString(),
+                  systemModstamp: new Date(SENT + AHEAD + 20 * MINUTE).toISOString(),
+                };
+              },
               abort: async () => expect.unreachable('another run’s job is not ended here'),
               getSuccessfulResults: async () => [],
             }),
@@ -131,6 +136,40 @@ describe('runsUnderway', () => {
     const [late] = await asked(25 * MINUTE, { state: 'JobComplete', readAfter: 15 * MINUTE });
     expect(late?.message).toContain('Rewind again: it is read again first');
     expect(await asked(25 * MINUTE, { state: 'JobComplete' })).toEqual([]);
+  });
+
+  it('waits no longer than its priced end for a job the org says it does not hold, then for a read made after it', async () => {
+    killed('sync', { rows: 250 }, JOB);
+    const state = Object.assign(new Error('no such job'), { errorCode: 'NOT_FOUND' });
+
+    const [early, ...others] = await asked(MINUTE, { state });
+    expect(others).toEqual([]);
+    expect(early).toMatchObject({ code: 'RUN_WRITING', retryAt: '2026-10-22T15:01:30Z' });
+    expect(early).not.toHaveProperty('unreadJobs');
+
+    const [late] = await asked(3 * MINUTE, { state, readAfter: MINUTE });
+    expect(late?.message).toContain('Rewind again: it is read again first');
+    expect(await asked(3 * MINUTE, { state })).toEqual([]);
+  });
+
+  it('names a job the org cannot be asked about, and goes on once a person said it has ended', async () => {
+    killed('sync', { rows: 250 }, JOB);
+    const state = new Error('connect ETIMEDOUT');
+
+    expect(await asked(3 * MINUTE, { state })).toEqual([
+      expect.objectContaining({
+        code: 'RUN_WRITING',
+        message: expect.stringContaining('could not be read back (connect ETIMEDOUT)'),
+        unreadJobs: [JOB],
+      }),
+    ]);
+
+    await settleUnreadJobs([JOB], {
+      bulk2: { job: () => ({ check: () => Promise.reject(state) }) },
+    } as unknown as IngestJobReading);
+    expect(await asked(3 * MINUTE, { state })).toEqual([]);
+    // What the org answers of it is read all the same.
+    expect(await asked(3 * MINUTE)).toHaveLength(1);
   });
 
   it('lets go, after its hour, of a job no one closed', async () => {

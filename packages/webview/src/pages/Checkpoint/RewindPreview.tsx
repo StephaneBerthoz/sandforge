@@ -34,6 +34,7 @@ import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { UnreadJobsEnded } from '../../components/ui/UnreadJobsEnded';
 import { muteOffered, type MuteOffer } from '../../utils/muteOffer';
 import { listWords } from '../../utils/listWords';
 import {
@@ -440,6 +441,9 @@ export const RewindPreview: React.FC<RewindPreviewProps> = ({
   // after it is not one it says yes to. Null until the person touches it: the
   // rewind this one takes up may have been asked to give them back.
   const [unmask, setUnmask] = useState<UnmaskAccepted | false | null>(null);
+  // The Bulk API jobs of another run said to have ended, the org not letting
+  // them be read: the preview is read again with them, and keeps them.
+  const [endedJobs, setEndedJobs] = useState<readonly string[]>([]);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   useFocusOnChange(headingRef, checkpoint.checkpointId, { onMount: true });
@@ -458,6 +462,7 @@ export const RewindPreview: React.FC<RewindPreviewProps> = ({
       ...(muteBox && mute ? { muteAutomation: true } : {}),
       ...(unmask ? { acceptUnmask: true, maskedShownAt: unmask.shownAt } : {}),
       ...(unmask === false ? { acceptUnmask: false } : {}),
+      ...(endedJobs.length > 0 ? { acceptUnreadJobs: endedJobs } : {}),
     },
     { timeoutMs: PREVIEW_TIMEOUT_MS },
   );
@@ -516,6 +521,7 @@ export const RewindPreview: React.FC<RewindPreviewProps> = ({
         onMute={setMute}
         unmask={unmask}
         onUnmask={setUnmask}
+        onJobsEnded={(jobs) => setEndedJobs([...endedJobs, ...jobs])}
         {...(limitedTo ? { limitedTo } : {})}
       />
     );
@@ -640,6 +646,8 @@ interface PreviewBodyProps {
    */
   unmask: UnmaskAccepted | false | null;
   onUnmask: (unmask: UnmaskAccepted | false) => void;
+  /** Read again, these Bulk API jobs the refusal names said to have ended. */
+  onJobsEnded: (jobs: string[]) => void;
   limitedTo?: RewindLimit;
 }
 
@@ -658,6 +666,7 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
   onMute,
   unmask,
   onUnmask,
+  onJobsEnded,
   limitedTo,
 }) => {
   const { t } = useTranslation();
@@ -971,6 +980,14 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
         <p role="alert" className="text-sm font-medium" data-testid="checkpoint-preview-refusal">
           {refusal.message}
         </p>
+      )}
+      {!readingAgain && (
+        <UnreadJobsEnded
+          jobs={refusal?.unreadJobs}
+          orgName={orgName}
+          act="read"
+          onEnded={onJobsEnded}
+        />
       )}
       {diff.access.kind === 'perObject' && (
         <p data-testid="checkpoint-preview-per-object">

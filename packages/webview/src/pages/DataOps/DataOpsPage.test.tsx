@@ -1922,6 +1922,29 @@ describe('DataOpsPage', () => {
       });
     });
 
+    it('offers to say a job the org would not let be read has ended, and restores again as it was asked', () => {
+      const { rerender } = render(<DataOpsPage />);
+      openTab('backup');
+      fireEvent.click(screen.getByTestId('restore-btn-op-1'));
+      fireEvent.click(screen.getByTestId('restore-rewrite-all'));
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+      const [asked] = mockRollbackMutate.mock.lastCall as [Record<string, unknown>];
+      expect(screen.queryByTestId('unread-jobs')).toBeNull();
+
+      const job = '750000000000001AAA';
+      mockRollbackMutationState = {
+        ...mockRollbackMutationState,
+        error: 'A Sync of this org stopped without the answer of a call. Nothing was restored.',
+        errorPayload: { code: 'RESTORE_CALL_UNDERWAY', unreadJobs: [job] },
+      } as typeof mockRollbackMutationState;
+      rerender(<DataOpsPage />);
+      expect(screen.getByTestId('unread-jobs').textContent).toContain(job);
+
+      fireEvent.click(screen.getByTestId('unread-jobs-ended'));
+      expect(mockRollbackMutate).toHaveBeenCalledTimes(2);
+      expect(mockRollbackMutate).toHaveBeenLastCalledWith({ ...asked, acceptUnreadJobs: [job] });
+    });
+
     it('sends no rollback when the question is dismissed', () => {
       selectBackup();
 

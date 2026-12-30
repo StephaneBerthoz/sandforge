@@ -91,6 +91,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { RequestTally, tallied, tallyInForce } from '../../core/connection/requestTally.js';
+import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import {
@@ -106,6 +107,7 @@ import {
 } from '../../modules/dataops/maskingsTold.js';
 import { removalAuditObjects } from '../../modules/forge/removalOutcome.js';
 import type { RunAim } from '../../modules/forge/storageWritten.js';
+import { settleUnreadJobs } from '../../modules/sync/settledJobs.js';
 import { withRestoreAudit } from '../../modules/sync/SyncRunRestore.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import type { DetectedSandboxRefresh } from '../../modules/monitor/SandboxRefreshDetector.js';
@@ -273,7 +275,7 @@ function refusedOutcome(
   if (!fromPage) return { done: false, refusal: first, alsoRefused: also };
   return {
     done: false,
-    refusal: { code: first.code, message: saidAtOnce([first, ...also]) },
+    refusal: { ...first, message: saidAtOnce([first, ...also]) },
     alsoRefused: also,
   };
 }
@@ -2468,8 +2470,7 @@ export class CheckpointHandler implements DomainHandler {
   /** Answer `msg` with a failure: a refusal under its code, anything else under `code`. */
   private fail(msg: InboundRequest, err: unknown, code: string, retryable = true): void {
     if (err instanceof Refused) {
-      const holdingLimit = err.refusal?.holdingLimit;
-      const retryAt = err.refusal?.retryAt;
+      const { holdingLimit, retryAt, unreadJobs } = err.refusal ?? {};
       const extraPayload = {
         // Each refusal beside the first, so a caller told of one is not
         // refused next for another it could have been told of at once.
@@ -2478,6 +2479,8 @@ export class CheckpointHandler implements DomainHandler {
         // line names with its flag.
         ...(holdingLimit !== undefined ? { holdingLimit } : {}),
         ...(retryAt !== undefined ? { retryAt } : {}),
+        // What the page offers to take for ended, and the command line names with its flag.
+        ...(unreadJobs !== undefined ? { unreadJobs } : {}),
       };
       sendHandlerError(this.deps, msg.type, 'checkpoint:error', msg, err, {
         code: err.code,
@@ -3234,6 +3237,7 @@ export class CheckpointHandler implements DomainHandler {
       const objects = heldObjectsOf(checkpoint, parsed.objects);
       const org = this.connectedOrgOf(checkpoint, `preview the checkpoint '${checkpoint.name}'`);
       const conn = await this.connect(org);
+      await settleUnreadJobs(parsed.acceptUnreadJobs, jsforceBulk(conn));
       const outcome = await m.previewCheckpoint(
         {
           org: m.takeOrgOf(conn),
@@ -3365,6 +3369,7 @@ export class CheckpointHandler implements DomainHandler {
         `rewind it to the checkpoint '${checkpoint.name}'`,
       );
       const conn = await this.connect(org);
+      await settleUnreadJobs(parsed.acceptUnreadJobs, jsforceBulk(conn));
       const at = this.pageAt(msg);
       await this.askGuard(m, at, 'rewind', org, checkpoint, async () => {
         const read = this.previewReads.get(parsed.previewId);
@@ -3492,6 +3497,7 @@ export class CheckpointHandler implements DomainHandler {
       await this.undoOffered(store, folder, checkpoint, parsed.rewindId);
       const org = this.connectedOrgOf(checkpoint, `undo its rewind to '${checkpoint.name}'`);
       const conn = await this.connect(org);
+      await settleUnreadJobs(parsed.acceptUnreadJobs, jsforceBulk(conn));
       const at = this.pageAt(msg);
       await this.askGuard(m, at, 'undo', org, checkpoint, async () =>
         m.undoWrites(await m.undoCounts(folder, checkpoint, parsed.rewindId)),

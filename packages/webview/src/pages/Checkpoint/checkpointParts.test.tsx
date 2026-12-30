@@ -118,6 +118,7 @@ describe('the parts of the Checkpoints page loaded on demand', () => {
         state={{ loading: true, requestId: 'req-1', result: null, error: null, errorCode: null }}
         onUndo={vi.fn()}
         onRewindAgain={vi.fn()}
+        onJobsEnded={vi.fn()}
         onIgnored={vi.fn()}
         onDone={vi.fn()}
       />,

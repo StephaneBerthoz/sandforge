@@ -134,6 +134,8 @@ beforeEach(() => {
   rmSync(join(journals, 'moved-dates'), { recursive: true, force: true });
   // So are the calls a run left without an answer, which a rewind waits for.
   rmSync(join(journals, 'calls-out'), { recursive: true, force: true });
+  // And the jobs a person said have ended.
+  rmSync(join(journals, 'jobs-settled'), { recursive: true, force: true });
 });
 
 afterAll(() => {

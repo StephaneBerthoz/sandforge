@@ -793,6 +793,13 @@ export interface DataOpsRollbackRequest extends BaseMessage {
      */
     acceptErased?: boolean;
     /**
+     * The Bulk API jobs a refusal named (`DataOpsErrorResponse.unreadJobs`) that the
+     * person says have ended. Kept on this machine, where every act that
+     * waits for them then takes it. One the org answers for is read all the
+     * same, and none is taken for ended before it is priced to have.
+     */
+    acceptUnreadJobs?: string[];
+    /**
      * With {@link acceptErased}, when the last erasure of the list accepted
      * ended (`BackupSummary.erasedSince.at`): the restore is refused, under
      * the same code, once one ended after it. Absent, every erasure ended by
@@ -1575,6 +1582,8 @@ export interface DataOpsErrorResponse extends BaseMessage {
     retryable: boolean;
     /** Of a refusal that waiting ends, when the same act may go (`DataOpsEmptyRefusal.retryAt`). */
     retryAt?: string;
+    /** Of a restore that waits for Bulk API jobs the org cannot be asked about, those. */
+    unreadJobs?: string[];
     /** An erasure refused for several reasons: every one after the first, each under its code. */
     alsoRefused?: DataOpsAutomationRefusal[];
     /** A write that muted and stopped: what its mute assigned, kept quiet and took back. */

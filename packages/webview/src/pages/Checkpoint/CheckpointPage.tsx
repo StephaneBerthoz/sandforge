@@ -74,8 +74,8 @@ type Arrival =
   | { replay: string }
   | null;
 
-/** A rewind or an undo the page started, with the checkpoint it is of. */
-type PageRun = RunShown & { checkpoint: OrgCheckpoint };
+/** A rewind or an undo the page started, with the checkpoint it is of and what it was asked with. */
+type PageRun = RunShown & { checkpoint: OrgCheckpoint; asked: Record<string, unknown> };
 
 /** An undo being confirmed: of which rewind, to which checkpoint, and what it could not bring back, when known. */
 interface UndoAsked {
@@ -368,7 +368,7 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
     )?.undo ?? {};
   const confirmUndo = (): void => {
     if (!undoAsked) return;
-    undoing.mutate({
+    const asked = {
       checkpointId: undoAsked.checkpoint.checkpointId,
       rewindId: undoAsked.rewindId,
       acceptAutomation: undoAcceptsAutomation,
@@ -376,8 +376,9 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
       ...sinceAccepted(undoSince, undoAcceptsSince),
       ...(undoMutesAutomation ? { muteAutomation: true } : {}),
       fromPage: true,
-    });
-    setRun({ kind: 'undo', rewindId: undoAsked.rewindId, checkpoint: undoAsked.checkpoint });
+    };
+    undoing.mutate(asked);
+    setRun({ kind: 'undo', rewindId: undoAsked.rewindId, checkpoint: undoAsked.checkpoint, asked });
     setPreviewing(null);
     setUndoAsked(null);
   };
@@ -489,6 +490,7 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
             result: mutation.data?.result ?? null,
             error: mutation.error,
             errorCode: mutation.errorCode,
+            errorPayload: mutation.errorPayload,
           }}
           onUndo={(rewindId, cannot) => askUndo({ checkpoint: run.checkpoint, rewindId, cannot })}
           onRewindAgain={() => {
@@ -496,6 +498,7 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
             setLeftPreview(undefined);
             setPreviewing(run.checkpoint.checkpointId);
           }}
+          onJobsEnded={(jobs) => mutation.mutate({ ...run.asked, acceptUnreadJobs: jobs })}
           onIgnored={() => refetchList.current()}
           onDone={() => {
             leave();
@@ -516,8 +519,9 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
       : undefined;
   if (previewed) {
     const rewind = (acceptances: RewindAcceptances, diff: RewindDiff): void => {
-      rewinding.mutate({ checkpointId: previewed.checkpointId, ...acceptances, fromPage: true });
-      setRun({ kind: 'rewind', diff, checkpoint: previewed.checkpoint });
+      const asked = { checkpointId: previewed.checkpointId, ...acceptances, fromPage: true };
+      rewinding.mutate(asked);
+      setRun({ kind: 'rewind', diff, checkpoint: previewed.checkpoint, asked });
       setPreviewing(null);
       setMutedArrival(null);
     };

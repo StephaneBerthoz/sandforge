@@ -791,6 +791,43 @@ describe('CheckpointPage', () => {
       });
     });
 
+    it('asks for the rewind, and for the undo, again as each was confirmed once the job it waits for is said to have ended', async () => {
+      const job = '750000000000001AAA';
+      const refusal = {
+        message: 'A Sync left a call without an answer in DEV-SB.',
+        code: 'RUN_WRITING',
+        retryable: false,
+        unreadJobs: [job],
+      };
+      const undo = { rewindId: 'rw-20261022-100000-beef', until: '2026-11-06T10:05:00.000Z' };
+      const list = [listEntry(readyCheckpoint(), { undo })];
+      render(<CheckpointPage />);
+      answerList(list);
+      await rewind();
+      const asked = host.current?.lastPayload('checkpoint:rewind');
+      act(() => host.current?.answer('checkpoint:rewind', 'checkpoint:error', refusal));
+      fireEvent.click(await screen.findByTestId('unread-jobs-ended'));
+      expect(host.current?.sent('checkpoint:rewind')).toHaveLength(2);
+      expect(host.current?.lastPayload('checkpoint:rewind')).toEqual({
+        ...(asked as object),
+        acceptUnreadJobs: [job],
+      });
+
+      act(() => host.current?.answer('checkpoint:rewind', 'checkpoint:error', refusal));
+      fireEvent.click(screen.getByTestId('checkpoint-run-done'));
+      fireEvent.click(await screen.findByTestId(`checkpoint-undo-${ID}`));
+      confirmTyped();
+      act(() => host.current?.answer('checkpoint:undo', 'checkpoint:error', refusal));
+      fireEvent.click(await screen.findByTestId('unread-jobs-ended'));
+      expect(host.current?.lastPayload('checkpoint:undo')).toEqual({
+        fromPage: true,
+        checkpointId: ID,
+        rewindId: undo.rewindId,
+        acceptAutomation: false,
+        acceptUnreadJobs: [job],
+      });
+    });
+
     it('offers no mute on the undo to a user the org says cannot assign permission sets, says why, and undoes unmuted', () => {
       render(<CheckpointPage />);
       answerList([

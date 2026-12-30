@@ -295,7 +295,13 @@ What a restore does, in order:
   masking or a restore the `Id` of each record, the fields, a digest of the
   values sent, no value. The editor and the command line keep
   their notes in that one folder, so a restore asked of one waits for a masking
-  killed in the other; what another machine sent is not known here
+  killed in the other; what another machine sent is not known here. A Bulk API
+  job is read by its `Id`: one the org says it does not hold is waited for only
+  until it is priced to have ended; one the org would not let be read, until you
+  say it has ended. Look it up under **Setup › Bulk Data Load Jobs**, then press
+  **Ended: restore again** under the refusal, or add `--accept-unread-job <id>`,
+  which the refusal names (`unreadJobs` under `--json`), to either command. It is
+  kept on this machine, in `jobs-settled/`, for a rewind and its undo too
 - Passes through Production Guard like every other write path: a blocked
   operation stops, and a write to a production org asks first
 - Asks before writing when the org now answers with another org id than the

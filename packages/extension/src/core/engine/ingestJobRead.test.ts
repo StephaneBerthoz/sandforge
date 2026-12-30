@@ -23,11 +23,12 @@ interface JobAnswer {
 function orgWithJob(
   info: JobAnswer | JobAnswer[],
   results: JsforceIngestJobResults = {},
-  options: { unreadable?: boolean; resultsUnreadable?: boolean } = {},
+  options: { unreadable?: boolean | Error; resultsUnreadable?: boolean } = {},
 ) {
   const asked: string[] = [];
   const states = Array.isArray(info) ? [...info] : [info];
   const check = vi.fn(async (): Promise<JobAnswer> => {
+    if (options.unreadable instanceof Error) throw options.unreadable;
     if (options.unreadable) throw new Error('INVALIDJOB: Unable to find object');
     return (states.length > 1 ? states.shift() : states[0]) ?? { state: 'JobComplete' };
   });
@@ -254,6 +255,26 @@ describe('readJobResults', () => {
       state: 'unread',
       reason: 'socket hang up',
     });
+  });
+
+  it('tells a job the org says it does not hold from one it could not be asked about', async () => {
+    // As jsforce raises the org's `[{"errorCode":"NOT_FOUND","message":"…"}]`.
+    const notHeld = Object.assign(new Error('The requested resource does not exist'), {
+      name: 'NOT_FOUND',
+      errorCode: 'NOT_FOUND',
+    });
+    const none = orgWithJob({ state: 'JobComplete' }, {}, { unreadable: notHeld });
+    expect(await readJobResults(none.conn, JOB)).toEqual({
+      state: 'unread',
+      reason: 'NOT_FOUND: The requested resource does not exist',
+      gone: true,
+    });
+
+    for (const errorCode of ['INSUFFICIENT_ACCESS', 'ERROR_HTTP_404', 'INVALID_SESSION_ID']) {
+      const refused = Object.assign(new Error('NOT_FOUND in its words'), { errorCode });
+      const { conn } = orgWithJob({ state: 'JobComplete' }, {}, { unreadable: refused });
+      expect(await readJobResults(conn, JOB)).not.toHaveProperty('gone');
+    }
   });
 
   it('reads an answer that names no state of an ingest job as unread, and none of its results', async () => {

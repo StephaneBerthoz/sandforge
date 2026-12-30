@@ -175,6 +175,24 @@ describe('rewindUnderway', () => {
     ).toBeUndefined();
   });
 
+  it('names its Bulk API job the org cannot be asked about, by the records it was sent, and goes on past one it does not hold', async () => {
+    await killedDuring((org) => org.bulkDestroy!('Account', ACCOUNTS));
+    const failing = (error: string) => ({
+      bulk2: {
+        job: () => ({ ...jobs('').bulk2.job(), check: () => Promise.reject(new Error(error)) }),
+      },
+    });
+    const after = (ms: number, error: string) =>
+      rewindUnderway(asked(ms, { ingestJobs: failing(error) }), NOTHING);
+
+    expect(await after(20 * 60_000, 'connect ETIMEDOUT')).toMatchObject({
+      code: 'RUN_WRITING',
+      unreadJobs: [JOB],
+    });
+    expect(await after(1_000, 'NOT_FOUND: no such job')).toHaveProperty('retryAt');
+    expect(await after(20 * 60_000, 'NOT_FOUND: no such job')).toBeUndefined();
+  });
+
   it('asks the org nothing of a rewind whose every call was answered, once closed as the last one answered', async () => {
     const serverTime = vi.fn(async () => new Date(machine).toISOString());
     await writing(async () => []).destroy('Account', ACCOUNTS);

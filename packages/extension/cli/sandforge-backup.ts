@@ -88,7 +88,9 @@ import { backupMaxAgeDays } from '../src/modules/dataops/backupRetention.js';
 import { backupSetSummaryOf, type BackupSet } from '../src/modules/dataops/slices/backupSet.js';
 import { fileRunKeys } from '../src/modules/dataops/slices/runKeyStore.js';
 import { isSafeSoqlWhere, SOQL_WHERE_RULE } from '../src/core/common/soqlValidator.js';
+import { ACCEPT_UNREAD_JOB, withUnreadJobFlag } from '../src/modules/sync/settledJobs.js';
 import { nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
+import { acceptedJobArgsOf } from './unreadJobs.js';
 import { journalDirOf } from './sandforge-clone.js';
 import { commandLineGuard } from './commandLineGuard.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
@@ -171,6 +173,14 @@ Options:
                          the person brought back from the recycle bin with the
                          values it holds. Without it, such a restore is refused
                          before anything is written (RESTORE_PREDATES_ERASURE)
+  --accept-unread-job <id>
+                         with --restore: say that a Bulk API job another run
+                         left without an answer has ended, one the org cannot be
+                         asked about (RESTORE_CALL_UNDERWAY names it), once Bulk
+                         Data Load Jobs in the org's Setup shows it ended. It is
+                         kept on this machine, for every rewind, undo and
+                         restore, which still wait until the job is priced to
+                         have ended. Repeat for more
 ${dataOpsAutomationHelp('written back')}${writeOverStagingHelp('a restore')}  --max-age-days <n>     the retention, as sandforge.backup.maxAgeDays sets it:
                          snapshots taken more than <n> days ago are deleted as
                          the command starts, each named on stderr — the one a
@@ -261,6 +271,8 @@ interface CommonArgs extends StagingArgs {
   includeChanged: boolean;
   /** A restore of a copy kept before a subject erasure is made all the same, the person back. */
   acceptErased: boolean;
+  /** Bulk API jobs the org cannot be asked about, said to have ended. */
+  acceptUnreadJobs?: string[];
   /** The retention, in days, when the line sets one; 0 keeps every snapshot. */
   maxAgeDays?: number;
   yes: boolean;
@@ -295,6 +307,7 @@ const FLAGS: CommandFlags = {
     '--store',
     '--max-records',
     '--max-age-days',
+    ACCEPT_UNREAD_JOB,
   ],
 };
 
@@ -437,6 +450,11 @@ export function parseArgs(argv: string[]): CliArgs {
     process.stderr.write('--accept-erased goes with --restore.\n');
     process.exit(2);
   }
+  const acceptedJobs = acceptedJobArgsOf(args);
+  if (acceptedJobs.acceptUnreadJobs && restoreId === undefined) {
+    process.stderr.write(`${ACCEPT_UNREAD_JOB} goes with --restore.\n`);
+    process.exit(2);
+  }
   const maxAgeDays = maxAgeDaysOf(get('--max-age-days'));
   const accord = accordOf(args);
   const given = [ACCEPT_STAGING, ...DATAOPS_AUTOMATION_SWITCHES].filter((flag) =>
@@ -460,6 +478,7 @@ export function parseArgs(argv: string[]): CliArgs {
     rewriteAll,
     includeChanged,
     acceptErased,
+    ...acceptedJobs,
     ...stagingArgsOf(args),
     ...(maxAgeDays !== undefined ? { maxAgeDays } : {}),
     yes: args.includes('--yes'),
@@ -738,6 +757,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         ...(args.includeChanged ? { includeChanged: true } : {}),
         ...(args.restoreSlices ? { slices: args.restoreSlices } : {}),
         ...(args.acceptErased ? { acceptErased: true } : {}),
+        ...(args.acceptUnreadJobs ? { acceptUnreadJobs: args.acceptUnreadJobs } : {}),
         ...args.accord,
       },
     } as never);
@@ -804,7 +824,10 @@ async function handlerOf(
   const handler = new DataOpsHandler({
     log: (message: string) => log(`  ${message}`),
     broker: {
-      postToWebview: (message: Record<string, unknown>) => {
+      postToWebview: (sent: Record<string, unknown>) => {
+        // Its refusal of a job the org cannot be asked about names this line's flag.
+        const said = sent.payload as { message: string; unreadJobs?: string[] } | undefined;
+        const message = said?.unreadJobs ? { ...sent, payload: withUnreadJobFlag(said) } : sent;
         posted.push(message);
         const type = String(message.type ?? '');
         if (type.endsWith(':error') || type.includes('failed')) {

@@ -10456,6 +10456,16 @@
       "explanation": "Una ejecución de Sync o un enmascaramiento se detuvo mientras escribía estos registros, y puede que la org todavía los esté escribiendo: lo que escriba después de una restauración reemplazaría los valores restaurados. No se restauró nada.",
       "action": "Restaure de nuevo cuando pase la hora que indica el mensaje, o cuando termine el trabajo de Bulk API que nombra."
     },
+    "unreadJobs": {
+      "lookUp_one": "SandForge no pudo volver a leer en {{org}} el trabajo de Bulk API {{jobs}}: quizá terminó hace tiempo. Búsquelo en {{org}}, en Configuración › Trabajos de carga de datos masiva (Bulk Data Load Jobs). Cuando figure allí como completado, con error o anulado, indíquelo aquí: SandForge lo anota en este equipo y no lo espera más de lo que dura un trabajo así.",
+      "lookUp_other": "SandForge no pudo volver a leer en {{org}} los trabajos de Bulk API {{jobs}}: quizá terminaron hace tiempo. Búsquelos en {{org}}, en Configuración › Trabajos de carga de datos masiva (Bulk Data Load Jobs). Cuando cada uno figure allí como completado, con error o anulado, indíquelo aquí: SandForge lo anota en este equipo y no los espera más de lo que duran trabajos así.",
+      "ended": {
+        "read": "Ya terminó: leer la org de nuevo",
+        "rewind": "Ya terminó: retroceder de nuevo",
+        "undo": "Ya terminó: deshacer de nuevo",
+        "restore": "Ya terminó: restaurar de nuevo"
+      }
+    },
     "inFlightUnread": {
       "explanation": "No se pudo leer la org de destino para las llamadas de inserción que la ejecución tenía en curso al detenerse: eliminada sin ellas, los registros que escribieron esas llamadas se quedarían. No se eliminó nada.",
       "action": "Vuelva a conectar la org en la página Organizaciones (Intentar reconectar, en su tarjeta) si su sesión expiró, y elimine de nuevo la ejecución: la eliminación busca primero esas llamadas."

@@ -16,27 +16,11 @@
 import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
 import { minuteOf } from './inFlightCall.js';
 import { sweepOptionWords } from './removal/sweepCli.js';
-import { bulkJobSeconds } from '../src/core/engine/bulkJobCost.js';
-import { SWEEP_TRAIL_MS } from '../src/modules/forge/ForgeRunSweep.js';
-import type { SyncRunCall, SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
+import { jobPricedEnd } from '../src/modules/sync/jobPricedEnd.js';
+import { ACCEPT_UNREAD_JOB } from '../src/modules/sync/settledJobs.js';
+import type { SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
 
-/** The flag that settles, at the person's word, a job the org can no longer be asked about (`unreadJobs.ts`). */
-export const ACCEPT_UNREAD_JOB = '--accept-unread-job';
-
-/** How long after its line a Bulk API job is priced to write: its wait and 60 records saved a second. */
-export function jobSpanMs(rows: number): number {
-  return Math.ceil(bulkJobSeconds(rows, 'save') * 1000);
-}
-
-/**
- * When a job is priced to have ended, a minute's trail on, rounded up to the
- * minute: on the org's clock when `ahead` says how far it stands from this
- * machine's, in epoch milliseconds.
- */
-export function jobPricedEnd(job: Pick<SyncRunCall, 'at' | 'rows'>, ahead = 0): number {
-  const ends = Date.parse(job.at) + ahead + jobSpanMs(job.rows) + SWEEP_TRAIL_MS;
-  return Math.ceil(ends / 60_000) * 60_000;
-}
+export { ACCEPT_UNREAD_JOB };
 
 /** `at`, epoch milliseconds or an ISO date, as the hour and minute it says, in UTC. */
 export function hourOf(at: number | string): string {

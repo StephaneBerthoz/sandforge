@@ -19,7 +19,7 @@
  */
 
 import * as z from 'zod';
-import { extractErrorMessage } from '../common/extractErrorMessage.js';
+import { extractErrorCode, extractErrorMessage } from '../common/extractErrorMessage.js';
 import type { JsforceIngestJobResults } from './BulkApiExecutor.js';
 
 /**
@@ -45,6 +45,9 @@ const ingestJobInfoSchema = z.object({
   systemModstamp: z.string().optional(),
   createdDate: z.string().optional(),
 });
+
+/** A Bulk API job's id, as the org gives one: its key prefix, 750. */
+export const BULK_JOB_ID = /^750[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/;
 
 /** What the org says of an ingest job read by its id: the part read here. */
 export type IngestJobInfo = z.infer<typeof ingestJobInfoSchema>;
@@ -124,8 +127,15 @@ export type JobResultsRead =
   | { state: 'running'; info?: IngestJobInfo; openUntil?: string; graceLeftMs?: number }
   /** It was never closed, and wrote nothing: aborted now. */
   | { state: 'never-closed' }
-  /** The org could not be asked, no longer holds the job, or answered no state of one. */
-  | { state: 'unread'; reason: string };
+  /**
+   * The org could not be asked, or answered no state of a job. `gone` when it
+   * says it holds no such job: one deleted since, or past the days it keeps
+   * one. Whether it says so too of a job of another user is not known.
+   */
+  | { state: 'unread'; reason: string; gone?: true };
+
+/** What the org answers of a job it does not hold. */
+const NOT_HELD = 'NOT_FOUND';
 
 /** How a job is read back. */
 interface ReadOptions {
@@ -231,6 +241,8 @@ export async function readJobResults(
     }
     return { state: 'ended', info, results: await job.getAllResults() };
   } catch (err: unknown) {
-    return { state: 'unread', reason: extractErrorMessage(err) };
+    const reason = extractErrorMessage(err);
+    const gone = extractErrorCode(reason) === NOT_HELD;
+    return { state: 'unread', reason, ...(gone ? { gone } : {}) };
   }
 }

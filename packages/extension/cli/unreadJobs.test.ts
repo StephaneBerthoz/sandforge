@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
 import { nodeSyncRunCreations, SyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
-import { jobPricedEnd } from './jobLines.js';
+import { jobPricedEnd } from '../src/modules/sync/jobPricedEnd.js';
 import { acceptedJobArgsOf, acceptUnreadJobs, refuseJobsNotNamed } from './unreadJobs.js';
 
 const JOB = `750${'0'.repeat(11)}1AAA`;

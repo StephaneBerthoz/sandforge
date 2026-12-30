@@ -5,6 +5,7 @@ import {
   AUTOMATION_NOT_ACCEPTED,
   EMAILS_EXCEEDED,
   ORG_UNREACHABLE,
+  alsoRefusedPayload,
   dataOpsAutomationLines,
   dataOpsAutomationRefusal,
   dataOpsSaid,
@@ -977,5 +978,19 @@ describe('whose words a refusal is said in', () => {
     const words = 'Nothing was written. Add --accept-automation to mask all the same.';
     expect(dataOpsSaid(words)).toBe(words);
     expect(dataOpsSaid(words, 'flags')).toBe(words);
+  });
+});
+
+describe('alsoRefusedPayload', () => {
+  it('carries what a refusal names beside its code, and nothing when it names nothing', () => {
+    const also = { code: EMAILS_EXCEEDED, message: 'Too many emails.' };
+    const unreadJobs = ['750000000000001AAA'];
+    expect(alsoRefusedPayload({ alsoRefused: [] })).toEqual({});
+    expect(alsoRefusedPayload({ alsoRefused: [also] })).toEqual({
+      extraPayload: { alsoRefused: [also] },
+    });
+    expect(alsoRefusedPayload({ alsoRefused: [], unreadJobs })).toEqual({
+      extraPayload: { unreadJobs },
+    });
   });
 });

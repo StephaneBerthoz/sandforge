@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../i18n';
 import {
@@ -40,6 +40,7 @@ function renderRun(state: RunState = RUNNING, run: RunShown = REWIND) {
   const spies = {
     onUndo: vi.fn(),
     onRewindAgain: vi.fn(),
+    onJobsEnded: vi.fn(),
     onIgnored: vi.fn(),
     onDone: vi.fn(),
   };
@@ -226,6 +227,27 @@ describe('RewindRun', () => {
     expect(screen.getByTestId('checkpoint-run-error')).toHaveTextContent(
       'A SandForge run is writing to DEV-SB: rewind once it has ended.',
     );
+  });
+
+  it('offers to say a job a rewind or an undo was refused for has ended, when the org would not let it be read', () => {
+    const job = '750000000000001AAA';
+    const refused: RunState = {
+      ...RUNNING,
+      loading: false,
+      error: 'A Sync left a call without an answer in DEV-SB.',
+      errorCode: 'RUN_WRITING',
+    };
+    for (const [run, name] of [
+      [REWIND, 'Ended: rewind again'],
+      [UNDO, 'Ended: undo again'],
+    ] as const) {
+      const { onJobsEnded, rerender } = renderRun(refused, run);
+      expect(screen.queryByTestId('unread-jobs')).toBeNull();
+      rerender({ ...refused, errorPayload: { unreadJobs: [job] } });
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(onJobsEnded).toHaveBeenCalledWith([job]);
+      cleanup();
+    }
   });
 
   it('asks again for an undo the extension refused, so its automation can be accepted', () => {

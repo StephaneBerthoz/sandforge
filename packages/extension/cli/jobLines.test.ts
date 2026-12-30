@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { JobAnswered } from '../src/modules/sync/inFlightJob.js';
 import { minuteOf } from './inFlightCall.js';
-import { jobLines, jobsUnanswered, hourOf, jobPricedEnd, jobsJson } from './jobLines.js';
+import { jobPricedEnd } from '../src/modules/sync/jobPricedEnd.js';
+import { jobLines, jobsUnanswered, hourOf, jobsJson } from './jobLines.js';
 
 const JOB = `750${'0'.repeat(11)}1AAA`;
 const AT = '2026-12-05T13:36:48.904Z';
@@ -146,18 +147,6 @@ describe('jobsUnanswered', () => {
     ).toEqual({
       jobsSettled: [{ job: JOB, objectApiName: 'Task', rows: 250, at: AT, by: 'accepted' }],
     });
-  });
-
-  it('prices a job’s end a minute past its wait and 60 records a second, rounded up to the minute', () => {
-    // 250 rows: the wait, then a little over four seconds, and the minute's trail.
-    const end = jobPricedEnd({ at: '2026-12-05T13:36:48.904Z', rows: 250 });
-    expect(end % 60_000).toBe(0);
-    expect(end).toBeGreaterThan(Date.parse('2026-12-05T13:36:48.904Z') + 60_000 + 4_166);
-    expect(hourOf(end)).toMatch(/^\d{2}:\d{2} UTC$/);
-    // On the org's clock when told how far it stands ahead.
-    expect(jobPricedEnd({ at: '2026-12-05T13:36:48.904Z', rows: 250 }, 120_000)).toBe(
-      end + 120_000,
-    );
   });
 
   it('gives no key once every job is answered', () => {

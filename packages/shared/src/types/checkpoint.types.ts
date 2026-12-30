@@ -1305,6 +1305,12 @@ export interface CheckpointRefusal {
    * machine's clock.
    */
   retryAt?: ISODateString;
+  /**
+   * Of a rewind or an undo refused the same way, the Bulk API jobs it waits
+   * for that the org cannot be asked about, by id: asked again naming them
+   * (`acceptUnreadJobs`), it takes a person's word that they have ended.
+   */
+  unreadJobs?: string[];
 }
 
 // ─── A checkpoint taken before a run (Checkpoint first) ──────────────────────

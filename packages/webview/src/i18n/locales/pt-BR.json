@@ -10456,6 +10456,16 @@
       "explanation": "Uma execução do Sync ou um mascaramento parou enquanto gravava estes registros, e a org talvez ainda os esteja gravando: o que ela gravar depois de uma restauração substituiria os valores restaurados. Nada foi restaurado.",
       "action": "Restaure de novo quando passar o horário que a mensagem indica, ou quando terminar o job da Bulk API que ela nomeia."
     },
+    "unreadJobs": {
+      "lookUp_one": "O SandForge não conseguiu ler de novo em {{org}} o job da Bulk API {{jobs}}: talvez ele tenha terminado há muito tempo. Procure-o em {{org}}, em Configuração › Trabalhos de carregamento de dados em massa (Bulk Data Load Jobs). Quando ele aparecer lá como concluído, com falha ou anulado, diga aqui: o SandForge anota isso neste computador e não espera por ele mais do que dura um job assim.",
+      "lookUp_other": "O SandForge não conseguiu ler de novo em {{org}} os jobs da Bulk API {{jobs}}: talvez eles tenham terminado há muito tempo. Procure-os em {{org}}, em Configuração › Trabalhos de carregamento de dados em massa (Bulk Data Load Jobs). Quando cada um aparecer lá como concluído, com falha ou anulado, diga aqui: o SandForge anota isso neste computador e não espera por eles mais do que duram jobs assim.",
+      "ended": {
+        "read": "Já terminou: ler a org de novo",
+        "rewind": "Já terminou: retroceder de novo",
+        "undo": "Já terminou: desfazer de novo",
+        "restore": "Já terminou: restaurar de novo"
+      }
+    },
     "inFlightUnread": {
       "explanation": "Não foi possível ler a org de destino para as chamadas de inserção que a execução tinha em andamento quando parou: removida sem elas, os registros que essas chamadas gravaram ficariam para trás. Nada foi excluído.",
       "action": "Reconecte a org na página Organizações (Tentar reconectar, no cartão dela) se a sessão expirou, e remova a execução de novo: a remoção procura essas chamadas primeiro."

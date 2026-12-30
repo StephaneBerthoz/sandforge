@@ -6,7 +6,7 @@
  * file, as the run left waiting keeps its Ctrl-C listeners for the rest of
  * the process.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -47,6 +47,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => 
 
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { CallsOut } from '../src/modules/sync/callsOut.js';
 import { filesUnder } from './testing/filesUnder.js';
 import { main } from './sandforge-dataops';
 
@@ -312,6 +313,36 @@ describe('sandforge-dataops anonymize, killed outright and resumed', () => {
     process.exitCode = undefined;
     expect(await run(...restore)).toBeUndefined();
     expect(rows).toEqual(before);
+  });
+
+  it('names the flag that says another run’s job the org cannot be asked about has ended, and restores once it is given', async () => {
+    const rows = contactsOf(20);
+    const before = rows.map((r) => ({ ...r }));
+    orgOf(rows, 0);
+    expect(await run(...LINE, '--yes')).toBeUndefined();
+    const kept = JSON.parse(readFileSync(join(store, 'snapshots.json'), 'utf8')) as object;
+    const [snapshot] = Object.keys(kept).filter((key) => /^backup:[^:]+$/.test(key));
+    const restore = ['anonymize', '--org', 'ORG', '--restore', snapshot.slice(7), '--yes'];
+    const job = '750000000000001AAA';
+    const left = new CallsOut({ orgId: '00D000000000001AAA', runId: 'sync-1', by: 'sync' });
+    left.goes({ doing: 'update', objectApiName: 'Contact', rows: 20 });
+    left.opened('Contact', job);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60 * 60_000 });
+    onTestFinished(() => void vi.useRealTimers());
+
+    process.exitCode = undefined;
+    stdout = '';
+    stderr = '';
+    expect(await run(...restore)).toBe(1);
+    expect(stdout + stderr).toContain('RESTORE_CALL_UNDERWAY');
+    expect(stdout + stderr).toContain(`--accept-unread-job ${job} says so to every command`);
+
+    process.exitCode = undefined;
+    expect(await run(...restore, '--accept-unread-job', job)).toBeUndefined();
+    expect(rows).toEqual(before);
+
+    expect(await run(...LINE, '--yes', '--accept-unread-job', job)).toBe(2);
+    expect(stderr).toContain('--accept-unread-job goes with --restore.');
   });
 
   it('resumes a run whose journal does not read from what the machine still holds of it, says so, and masks every record again', async () => {

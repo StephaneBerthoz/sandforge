@@ -84,6 +84,7 @@ import {
   sliceStateWords,
 } from '../src/modules/dataops/slices/slicesReached.js';
 import { bytesWords, diskNeeded } from '../src/modules/dataops/slices/slicePlan.js';
+import { ACCEPT_UNREAD_JOB } from '../src/modules/sync/settledJobs.js';
 import { nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 import { journalDirOf } from './sandforge-clone.js';
 import { ProductionGuard } from '../src/core/precheck/ProductionGuard.js';
@@ -167,6 +168,7 @@ import {
   historyNotDeletableMessage,
 } from '../src/modules/dataops/maskingHistory.js';
 import { refusalsAnswered } from './dataopsRefused.js';
+import { acceptedJobArgsOf } from './unreadJobs.js';
 import { outOf, verifyAndSay, verifyMain } from './dataopsVerify.js';
 import { commandRequests, countedCommandReadingOnce } from './commandRequests.js';
 import {
@@ -336,6 +338,14 @@ Options:
                          person brought back from the recycle bin with the values
                          it holds. Without it, such a restore is refused before
                          anything is written (RESTORE_PREDATES_ERASURE)
+  --accept-unread-job <id>
+                         with --restore: say that a Bulk API job another run
+                         left without an answer has ended, one the org cannot be
+                         asked about (RESTORE_CALL_UNDERWAY names it), once Bulk
+                         Data Load Jobs in the org's Setup shows it ended. It is
+                         kept on this machine, for every rewind, undo and
+                         restore, which still wait until the job is priced to
+                         have ended. Repeat for more
   --max-age-days <n>     the retention, as sandforge.backup.maxAgeDays sets it:
                          snapshots taken more than <n> days ago are deleted as
                          the command starts, each named on stderr — the one a
@@ -559,6 +569,8 @@ interface CliArgs extends StagingArgs {
   includeChanged: boolean;
   /** With a restore of a copy kept before a subject erasure: restored all the same, the person back. */
   acceptErased: boolean;
+  /** Bulk API jobs the org cannot be asked about, said to have ended. */
+  acceptUnreadJobs?: string[];
   /** The retention, in days, when the line sets one; 0 keeps every snapshot. */
   maxAgeDays?: number;
   storeDir: string;
@@ -617,6 +629,7 @@ const FLAGS: CommandFlags = {
     '--max-requests',
     '--max-age-days',
     '--out',
+    ACCEPT_UNREAD_JOB,
   ],
 };
 
@@ -769,6 +782,10 @@ export function parseArgs(
   }
   const acceptErased = args.includes('--accept-erased');
   if (acceptErased && restoreId === undefined) refuseLine('--accept-erased goes with --restore.');
+  const acceptedJobs = acceptedJobArgsOf(args);
+  if (acceptedJobs.acceptUnreadJobs && restoreId === undefined) {
+    refuseLine(`${ACCEPT_UNREAD_JOB} goes with --restore.`);
+  }
   const maxAgeDays = maxAgeDaysOf(get('--max-age-days'));
   const verify = args.includes('--verify');
   const out = outOf(get('--out'));
@@ -788,6 +805,7 @@ export function parseArgs(
     rewriteAll,
     includeChanged,
     acceptErased,
+    ...acceptedJobs,
     ...(maxAgeDays !== undefined ? { maxAgeDays } : {}),
     storeDir: get('--store') ?? defaultBackupStoreOf(),
     ...(maxRecords !== undefined ? { maxRecords: Number(maxRecords) } : {}),
@@ -2265,6 +2283,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       ...(args.includeChanged ? { includeChanged: true } : {}),
       ...(args.restoreSlices ? { slices: args.restoreSlices } : {}),
       ...(args.acceptErased ? { acceptErased: true } : {}),
+      ...(args.acceptUnreadJobs ? { acceptUnreadJobs: args.acceptUnreadJobs } : {}),
       ...args.accord,
     });
     emit('restore', restoreInterrupted ? {} : refusedJson(refusalsAnswered(answer)));
