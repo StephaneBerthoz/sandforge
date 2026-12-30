@@ -92,7 +92,6 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { atInsertDeps, orderWithinGroup, waveGroupsOf } from '../../core/common/insertionOrder.js';
 import { LookupPatchSet } from '../../core/common/lookupPatches.js';
 import { OrgClock } from '../../core/common/orgClock.js';
-import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { lookupsAtObjectsLeftOut } from '../forge/excludedObjects.js';
