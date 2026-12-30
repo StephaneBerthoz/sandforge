@@ -799,7 +799,9 @@ someone set stays, whatever user they are; the run names it, and it makes no
 run partial. One the target's own automation gave as the record was created,
 nobody having written to it since, gets the run's, as it did. An update that
 goes as a Bulk API job carries no such date: its records are read right before
-the job, and what someone sets on them while it runs is written over.
+the job, and what someone sets on them while it runs is written over. The same
+goes for every write of a run to its own records
+([what someone types while a run writes](forge-reference.md#what-someone-types-while-a-run-writes)).
 
 A field the user excluded is owed nothing: never written, neither at insert
 nor by the second pass, which filled it in once its record came after. A

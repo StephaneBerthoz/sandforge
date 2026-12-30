@@ -3947,8 +3947,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       function statusesGiven(second: number, found: readonly string[]): void {
         const before = found.flatMap((id) => {
           const row = org.all('Order').find(({ Id }) => Id === id);
-          const { LastModifiedDate, LastModifiedById } = row ?? {};
-          return [{ id, at: String(LastModifiedDate), by: String(LastModifiedById) }];
+          return [{ id, at: String(row?.LastModifiedDate), by: String(row?.LastModifiedById) }];
         });
         lines.push(
           JSON.parse(lastModifiedLine([{ objectApiName: 'Order', records: 0, by: [], before }])),
