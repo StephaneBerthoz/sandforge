@@ -16,6 +16,7 @@ import {
 } from '../common/platformRecords.js';
 import {
   CHANGED_EACH_TIME,
+  orgDateOf,
   readFrom,
   updateUnlessChanged,
   type RecordRead,
@@ -272,7 +273,7 @@ export async function putBackStatuses(
         found.flatMap((row) => {
           const record = recordOf(row);
           if (!record) return [];
-          const at = Date.parse(String(row.LastModifiedDate));
+          const at = orgDateOf(row);
           return [
             [record, { at, ...(row.Status === record.draft ? {} : { theirs: 'given another' }) }],
           ];

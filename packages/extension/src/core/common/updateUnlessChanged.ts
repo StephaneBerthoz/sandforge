@@ -81,6 +81,29 @@ export function refusedAsChanged(answer: unknown): boolean {
   );
 }
 
+/** The org's own dates of rows that show an earlier one: see {@link datedByTheOrgAs}. */
+const orgDates = new WeakMap<object, number>();
+
+/**
+ * When the org dates the last change of a record, by its row, in epoch
+ * milliseconds; NaN when the row does not say. Not always the date the row
+ * shows: a removal reads a record another one dated anew by the date it had
+ * before (`asGivenBack`), and held to that one, its update would be refused.
+ */
+export function orgDateOf(row: Readonly<Record<string, unknown>> | undefined): number {
+  return (row && orgDates.get(row)) ?? Date.parse(String(row?.['LastModifiedDate'] ?? ''));
+}
+
+/** `row`, made of `read`, its org's date kept with it whatever date it shows. */
+export function datedByTheOrgAs<T extends object>(
+  row: T,
+  read: Readonly<Record<string, unknown>>,
+): T {
+  const at = orgDateOf(read);
+  if (Number.isFinite(at)) orgDates.set(row, at);
+  return row;
+}
+
 /** A record as last read. */
 export interface RecordRead<K> {
   /** When the org dates its last change, in epoch milliseconds; NaN when it does not say. */

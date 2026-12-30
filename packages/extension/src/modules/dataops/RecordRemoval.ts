@@ -7,7 +7,11 @@ import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlV
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
-import { conditionHeaders, type WriteCondition } from '../../core/common/updateUnlessChanged.js';
+import {
+  conditionHeaders,
+  datedByTheOrgAs,
+  type WriteCondition,
+} from '../../core/common/updateUnlessChanged.js';
 import { askedWithArchived } from './archivedActivities.js';
 import type { DescribedObject } from './DataQualityScanner.js';
 
@@ -285,7 +289,7 @@ export async function readRecordsById(
       if (typeof record !== 'object' || record === null) continue;
       const values: Record<string, unknown> = { ...(record as Record<string, unknown>) };
       delete values.attributes;
-      records.push(values);
+      records.push(datedByTheOrgAs(values, record as Record<string, unknown>));
     }
   }
   return records;

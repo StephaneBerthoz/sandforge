@@ -580,6 +580,34 @@ describe('a run that wrote over, or deleted, what another made', () => {
     });
   });
 
+  it('gives its value back in one call, held to the date the org gives it, where the removal of a run after it dated it anew', async () => {
+    wrote('earlier', 'clone', 0, [['Account', ACCOUNT, { Description: 'Before' }]]);
+    wrote('later', 'sync', LATER, []);
+    org.edit('Account', ACCOUNT, { Description: 'After' });
+    org.touch('Account', ACCOUNT, sec(LATER + 5));
+    const last = wrote('last', 'sync', LATER + 600, [
+      ['Opportunity', OPPORTUNITY, { AccountId: ACCOUNT }],
+    ]);
+    expect(await takenBack(last)).toEqual({});
+    const [{ LastModifiedDate: dated }] = org.all('Account');
+    expect(Date.parse(String(dated))).toBeGreaterThan(Date.parse(sec(LATER + 660)));
+    vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ['Date'] });
+    const update = vi.spyOn(org, 'update');
+
+    const { result } = await removed({
+      overwritten: [{ objectApiName: 'Account', backup: BACKUP, ids: [ACCOUNT] }],
+    });
+
+    expect(result).toMatchObject({ status: 'success', restored: [{ restored: 1 }] });
+    expect(update.mock.calls).toEqual([
+      [
+        'Account',
+        [{ Id: ACCOUNT, Description: 'Before' }],
+        { unmodifiedSince: Date.parse(String(dated)) },
+      ],
+    ]);
+  });
+
   it('keeps it when a person had changed it before the run that wrote over it', async () => {
     const before = wrote('earlier', 'clone', 0, [['Account', ACCOUNT, { Description: 'Before' }]]);
     wrote('later', 'sync', LATER, []);

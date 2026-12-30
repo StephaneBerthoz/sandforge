@@ -27,6 +27,7 @@ import type { OrgClock } from '../../core/common/orgClock.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import {
   CHANGED_EACH_TIME,
+  orgDateOf,
   readFrom,
   updateUnlessChanged,
   type RecordRead,
@@ -328,7 +329,7 @@ function relationRead(
   run: LeftByTheRun,
 ): RecordRead<LeftAsItIs> {
   const now = { at: row['LastModifiedDate'], by: row['LastModifiedById'] };
-  const at = Date.parse(String(now.at));
+  const at = orgDateOf(row);
   if (heldStill(row, [...fields]).length === 0) return { at, theirs: 'empty' };
   if (!run.includeChanged && !leftByTheRun(fills, now, run)) return { at, theirs: 'changed' };
   return { at };

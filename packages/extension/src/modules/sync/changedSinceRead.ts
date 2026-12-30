@@ -11,7 +11,7 @@
  * was changed in it, and that is read again here too.
  */
 
-import type { RecordRead } from '../../core/common/updateUnlessChanged.js';
+import { orgDateOf, type RecordRead } from '../../core/common/updateUnlessChanged.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 
@@ -77,7 +77,7 @@ export async function changedSinceRead(
         by !== keyOf(before.LastModifiedById);
       const theirs = (redated || byAnother) && !(by !== undefined && own.has(by));
       dated.set(keyOf(row.Id), {
-        at,
+        at: orgDateOf(row),
         ...(theirs
           ? {
               theirs: {

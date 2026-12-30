@@ -39,6 +39,7 @@ import { join } from 'node:path';
 import * as z from 'zod';
 import type { ForgeRemovalSpan, OrgCheckpoint } from '@sandforge/shared';
 import { fileLines } from '../../core/common/fileLines.js';
+import { datedByTheOrgAs } from '../../core/common/updateUnlessChanged.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { OrgRow } from './compositeQueries.js';
 import { CHECKPOINT_FILE_MODE, rewindDirOf, type CheckpointFolder } from './OrgCheckpointStore.js';
@@ -239,11 +240,14 @@ export class GivenBack {
     const by = typeof LastModifiedById === 'string' ? LastModifiedById : undefined;
     // The org dates to the second: someone else's write in the rewind's own second is theirs.
     if (by !== undefined && nowBy !== undefined && keyOf(by) !== keyOf(nowBy)) return row;
-    return {
-      ...row,
-      LastModifiedDate: isoOf(dates.was),
-      ...(by !== undefined && wasBy !== undefined ? { LastModifiedById: wasBy } : {}),
-    };
+    return datedByTheOrgAs(
+      {
+        ...row,
+        LastModifiedDate: isoOf(dates.was),
+        ...(by !== undefined && wasBy !== undefined ? { LastModifiedById: wasBy } : {}),
+      },
+      row as Record<string, unknown>,
+    );
   }
 
   /** Keep the list in `file`, written beside and renamed over it: its owner's alone. */

@@ -49,6 +49,7 @@ import { monotonicNow } from '../../core/common/monotonic.js';
 import { OrgClock } from '../../core/common/orgClock.js';
 import {
   CHANGED_EACH_TIME,
+  orgDateOf,
   readFrom,
   updateUnlessChanged,
   type RecordRead,
@@ -383,10 +384,7 @@ function datesRead<T extends { record: ToWrite }>(
   read: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
 ): Map<T, RecordRead<ChangedSince>> {
   return new Map(
-    items.map((item) => {
-      const row = read.get(recordKey(item.record.Id));
-      return [item, { at: Date.parse(String(row?.LastModifiedDate ?? '')) }] as const;
-    }),
+    items.map((item) => [item, { at: orgDateOf(read.get(recordKey(item.record.Id))) }] as const),
   );
 }
 

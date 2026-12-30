@@ -1,8 +1,13 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { relationsLeftOf } from '@sandforge/shared';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
+import { GivenBack, asGivenBack } from '../checkpoint/givenBack.js';
 import { removeRunRecords, type RunRemovalOptions } from './ForgeRunRemoval.js';
 import { relationsGivenBackWords, removalStatusWithRelations } from './relationsGivenBack.js';
 
@@ -73,6 +78,12 @@ const roleOf = (org: MemoryRestoreOrg, n: number): unknown =>
   org.all(RELATION).find((row) => row.Id === id('07k', n))?.['Roles'];
 
 describe('what a run filled of the relations of contacts the target held', () => {
+  let dir: string;
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'sandforge-relations-'));
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
   it('is emptied before the records of the run go, their other fields and the relations themselves left', async () => {
     const org = target([{ n: 1 }, { n: 2 }]);
 
@@ -245,6 +256,21 @@ describe('what a run filled of the relations of contacts the target held', () =>
     const all = options({ relationsFilled: filled(1), includeChanged: true });
     expect((await removeRunRecords(asked, PLAN, all)).relations).toMatchObject({ givenBack: 1 });
     expect(roleOf(asked, 1)).toBeNull();
+  });
+
+  it('is emptied in one call, held to the date the org gives the relation, where the removal of another run dated it anew', async () => {
+    const org = target([{ n: 1, at: SINCE }]);
+    const update = vi.spyOn(org, 'update');
+    const moved = join(dir, 'moved.ndjson');
+    writeFileSync(moved, `${JSON.stringify({ id: id('07k', 1), was: AT_THE_END, now: SINCE })}\n`);
+    const read = asGivenBack(org, () => GivenBack.read(moved));
+
+    const outcome = await removeRunRecords(read, PLAN, options({ relationsFilled: filled(1) }));
+
+    expect(outcome.relations).toMatchObject({ givenBack: 1, keptChanged: 0, refused: 0 });
+    expect(update.mock.calls).toEqual([
+      [RELATION, [{ Id: id('07k', 1), Roles: null }], { unmodifiedSince: Date.parse(SINCE) }],
+    ]);
   });
 
   it('is said refused where the relations cannot be read, and nothing of them is written', async () => {
