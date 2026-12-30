@@ -2037,6 +2037,15 @@
         "heldBackTitle": "Le clonage n'écrira pas ces enregistrements, à cause de leur type d'enregistrement, et ils ne sont pas dans les comptes ci-dessus :",
         "heldBackWhole": "Aucun enregistrement {{object}} n'est écrit d'ici là, quel que soit son type d'enregistrement.",
         "heldBackAgain": "Une fois l'org cible modifiée, refaites l'aperçu : il compte alors les enregistrements qui passent.",
+        "lookupsNotCarried": "Le clonage écrira ces enregistrements sans un champ de référence vers un enregistrement que l'org cible n'a pas : le champ reste vide, ou la plateforme le remplit, le propriétaire avec l'utilisateur sous lequel le clonage écrit.",
+        "heldForLookups": "Retenus, non écrits (champ de référence)",
+        "heldForLookupsTitle": "Le clonage n'écrira pas ces enregistrements, parce que celui dont chacun dépend ne sera pas dans l'org cible, et ils ne sont pas dans les comptes ci-dessus :",
+        "heldForLookupOutside_one": "{{object}}, {{formatted}} enregistrement : l'enregistrement {{of}} dont il dépend ({{field}}) n'est pas parmi ceux à cloner, et l'org cible n'en a aucun sous le même Id.",
+        "heldForLookupOutside_other": "{{object}}, {{formatted}} enregistrements : l'enregistrement {{of}} dont chacun dépend ({{field}}) n'est pas parmi ceux à cloner, et l'org cible n'en a aucun sous le même Id.",
+        "heldForLookupNotWritten_one": "{{object}}, {{formatted}} enregistrement : l'enregistrement {{of}} dont il dépend ({{field}}) est lui-même retenu.",
+        "heldForLookupNotWritten_other": "{{object}}, {{formatted}} enregistrements : l'enregistrement {{of}} dont chacun dépend ({{field}}) est lui-même retenu.",
+        "heldForLookupsHow": "Ajoutez au clonage l'objet dont ils dépendent, avec un filtre qui garde ces enregistrements, puis refaites l'aperçu.",
+        "lookupsUnread": "Les champs de référence de {{object}} n'ont pas pu être lus dans l'org source ({{reason}}) : le clonage interroge l'org cible pour chaque enregistrement au moment de l'écrire, et ses résultats listent les champs de référence laissés de côté et les enregistrements non envoyés.",
         "recordTypesUnread": "Les enregistrements {{object}} n'ont pas pu être comptés par type d'enregistrement ({{reason}}) : certains types ne passent pas dans l'org cible, et l'exécution retiendra, sans les écrire, ceux qui les portent. Refaites l'aperçu pour les compter.",
         "currenciesUnread": "Les enregistrements {{object}} n'ont pas pu être comptés par devise ({{reason}}) : l'org cible n'a pas certaines devises de l'org source actives, et l'exécution écrit les enregistrements concernés dans une autre, leurs montants convertis. Refaites l'aperçu pour les compter.",
         "execute": "Exécuter le clonage",
@@ -12567,11 +12576,11 @@
       "action": "Reconnectez l'org depuis la page Organisations (Reconnecter, sur sa carte), puis relancez."
     },
     "crossReferenceAccess": {
-      "explanation": "L'utilisateur sous lequel l'exécution écrit ne peut pas lire un enregistrement vers lequel celui-ci pointe, ou ne peut pas modifier l'enregistrement principal d'une relation principal-détails.",
-      "action": "Partagez cet enregistrement avec l'utilisateur, donnez-lui « Afficher tout » ou « Modifier tout » sur son objet, ou connectez l'org avec un utilisateur qui a cet accès ; puis relancez.",
+      "explanation": "Un champ de référence de cet enregistrement pointe vers un enregistrement que l'org n'a pas, ou que l'utilisateur sous lequel l'exécution écrit ne peut pas lire ou, pour l'enregistrement principal d'une relation principal-détails, ne peut pas modifier.",
+      "action": "Cherchez cet enregistrement dans l'org. S'il n'y est pas, laissez le champ de référence vide, ou faites-le pointer vers un enregistrement que l'org a. S'il y est, partagez-le avec l'utilisateur, donnez-lui « Afficher tout » ou « Modifier tout » sur son objet, ou connectez l'org avec un utilisateur qui a cet accès. Puis relancez.",
       "forge": {
-        "explanation": "L'utilisateur sous lequel le clone écrit n'a pas accès à un enregistrement vers lequel celui-ci pointe dans l'org cible — en lecture ou, pour le principal d'une relation principal-détails, en modification : un enregistrement que cet utilisateur ne possède pas et qui ne lui est pas partagé, comme un enregistrement que l'org cible avait déjà et que le clone a relié au lieu de l'écrire.",
-        "action": "Dans l'org cible, partagez cet enregistrement avec l'utilisateur, ou donnez-lui « Afficher tout » ou « Modifier tout » sur son objet, ou connectez l'org cible avec un utilisateur qui a cet accès, comme un administrateur ; puis relancez les objets en échec."
+        "explanation": "Un champ de référence de cet enregistrement pointe vers un enregistrement que l'org cible n'a pas, ou auquel l'utilisateur sous lequel le clone écrit n'y a pas accès — en lecture ou, pour le principal d'une relation principal-détails, en modification : un enregistrement que cet utilisateur ne possède pas et qui ne lui est pas partagé, comme un enregistrement que l'org cible avait déjà et que le clone a relié au lieu de l'écrire.",
+        "action": "Cherchez cet enregistrement dans l'org cible. S'il n'y est pas, incluez son objet dans le clone. S'il y est, partagez-le avec l'utilisateur, ou donnez-lui « Afficher tout » ou « Modifier tout » sur son objet, ou connectez l'org cible avec un utilisateur qui a cet accès, comme un administrateur. Puis relancez les objets en échec."
       }
     },
     "numberOutOfRange": {

@@ -40,6 +40,7 @@ const fetcher = vi.hoisted(() => ({
   fetchRecords: vi.fn(),
   countRecords: vi.fn(async () => 1),
   fetchSample: vi.fn(async () => []),
+  fetchColumns: vi.fn(async () => []),
   describe: vi.fn((conn: { describe: (name: string) => Promise<unknown> }, name: string) =>
     conn.describe(name),
   ),

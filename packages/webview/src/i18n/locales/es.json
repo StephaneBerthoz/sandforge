@@ -2037,6 +2037,15 @@
         "heldBackTitle": "La clonación no escribirá estos registros, por el tipo de registro que llevan, y no están en los recuentos de arriba:",
         "heldBackWhole": "Hasta entonces no se escribe ningún registro de {{object}}, sea cual sea su tipo de registro.",
         "heldBackAgain": "Cuando haya cambiado la org de destino, vuelva a pedir la vista previa: entonces cuenta los registros que se escriben.",
+        "lookupsNotCarried": "La clonación escribirá estos registros sin un campo de búsqueda hacia un registro que la org de destino no tiene: el campo queda vacío, o lo rellena la plataforma, el propietario con el usuario con el que escribe la clonación.",
+        "heldForLookups": "Retenidos (campo de búsqueda)",
+        "heldForLookupsTitle": "La clonación no escribirá estos registros, porque el registro al que pertenece cada uno no estará en la org de destino, y no están en los recuentos de arriba:",
+        "heldForLookupOutside_one": "{{object}}, {{formatted}} registro: el registro {{of}} al que pertenece ({{field}}) no está entre los que se van a clonar, y la org de destino no tiene ninguno con el mismo Id.",
+        "heldForLookupOutside_other": "{{object}}, {{formatted}} registros: el registro {{of}} al que pertenece cada uno ({{field}}) no está entre los que se van a clonar, y la org de destino no tiene ninguno con el mismo Id.",
+        "heldForLookupNotWritten_one": "{{object}}, {{formatted}} registro: el registro {{of}} al que pertenece ({{field}}) también se retiene.",
+        "heldForLookupNotWritten_other": "{{object}}, {{formatted}} registros: el registro {{of}} al que pertenece cada uno ({{field}}) también se retiene.",
+        "heldForLookupsHow": "Añada a la clonación el objeto al que pertenecen, con un filtro que conserve esos registros, y vuelva a pedir la vista previa.",
+        "lookupsUnread": "No se pudieron leer los campos de búsqueda de {{object}} en la org de origen ({{reason}}): la clonación consulta a la org de destino por cada registro al escribirlo, y sus resultados indican los campos de búsqueda dejados fuera y los registros no enviados.",
         "recordTypesUnread": "Los registros de {{object}} no se pudieron contar por tipo de registro ({{reason}}): la org de destino no acepta algunos tipos, y la ejecución retendrá los registros que los lleven. Vuelva a pedir la vista previa para contarlos.",
         "currenciesUnread": "Los registros de {{object}} no se pudieron contar por divisa ({{reason}}): la org de destino no tiene activas algunas divisas de la org de origen, y la ejecución escribe los registros que las llevan en otra, con sus importes convertidos. Vuelva a pedir la vista previa para contarlos.",
         "execute": "Ejecutar clonación",
@@ -12567,11 +12576,11 @@
       "action": "Vuelva a conectar la org en la página Organizaciones (Intentar reconectar, en su tarjeta) y vuelva a ejecutar."
     },
     "crossReferenceAccess": {
-      "explanation": "El usuario con el que escribe la ejecución no puede leer un registro al que apunta este, o no puede editar el principal de una relación principal-detalle.",
-      "action": "Comparta ese registro con el usuario, dele Ver todo o Modificar todo en su objeto, o conecte la org con un usuario que tenga ese acceso; luego vuelva a ejecutar.",
+      "explanation": "Un campo de búsqueda de este registro apunta a un registro que la org no tiene, o que el usuario con el que escribe la ejecución no puede leer o, si es el principal de una relación principal-detalle, no puede editar.",
+      "action": "Busque ese registro en la org. Si no está, deje vacío el campo de búsqueda o apúntelo a un registro que la org tenga. Si está, compártalo con el usuario, dele Ver todo o Modificar todo en su objeto, o conecte la org con un usuario que tenga ese acceso. Luego vuelva a ejecutar.",
       "forge": {
-        "explanation": "El usuario con el que escribe el clon no tiene acceso a un registro al que apunta este en la org de destino — de lectura o, para el principal de una relación principal-detalle, de edición: un registro que ese usuario no posee ni tiene compartido, como uno que la org de destino ya tenía y que el clon vinculó en lugar de escribirlo.",
-        "action": "En la org de destino, comparta ese registro con el usuario, o dele Ver todo o Modificar todo en su objeto, o conecte la org de destino con un usuario que tenga ese acceso, como un administrador; luego reintente los objetos fallidos."
+        "explanation": "Un campo de búsqueda de este registro apunta a un registro que la org de destino no tiene, o al que el usuario con el que escribe el clon no tiene acceso allí — de lectura o, para el principal de una relación principal-detalle, de edición: un registro que ese usuario no posee ni tiene compartido, como uno que la org de destino ya tenía y que el clon vinculó en lugar de escribirlo.",
+        "action": "Busque ese registro en la org de destino. Si no está, incluya su objeto en el clon. Si está, compártalo con el usuario, o dele Ver todo o Modificar todo en su objeto, o conecte la org de destino con un usuario que tenga ese acceso, como un administrador. Luego reintente los objetos fallidos."
       }
     },
     "numberOutOfRange": {

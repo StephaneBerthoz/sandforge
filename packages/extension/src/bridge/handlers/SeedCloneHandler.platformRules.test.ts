@@ -40,6 +40,7 @@ const POINTS_AT: Readonly<Record<string, string>> = {
   ParentId: 'Account',
   PersonContactId: 'Contact',
   ContactId: 'Contact',
+  ContractId: 'Contract',
   OpportunityId: 'Opportunity',
   OrderId: 'Order',
   RecordTypeId: 'RecordType',

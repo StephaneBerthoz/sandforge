@@ -2037,6 +2037,15 @@
         "heldBackTitle": "Der Klonvorgang schreibt diese Datensätze wegen ihres Datensatztyps nicht, und sie sind in den Zahlen oben nicht enthalten:",
         "heldBackWhole": "Bis dahin wird kein {{object}}-Datensatz geschrieben, gleich welchen Datensatztyps.",
         "heldBackAgain": "Rufen Sie die Vorschau erneut auf, sobald Sie die Ziel-Org geändert haben: Sie zählt dann die Datensätze, die geschrieben werden.",
+        "lookupsNotCarried": "Der Klonvorgang schreibt diese Datensätze ohne ein Nachschlagefeld auf einen Datensatz, den die Ziel-Org nicht hat: Das Feld bleibt leer, oder die Plattform füllt es, den Inhaber mit dem Benutzer, unter dem der Klonvorgang schreibt.",
+        "heldForLookups": "Zurückgehalten (Nachschlagefeld)",
+        "heldForLookupsTitle": "Der Klonvorgang schreibt diese Datensätze nicht, weil der Datensatz, zu dem jeder gehört, nicht in der Ziel-Org sein wird, und sie sind in den Zahlen oben nicht enthalten:",
+        "heldForLookupOutside_one": "{{object}}, {{formatted}} Datensatz: Der Datensatz {{of}}, zu dem er gehört ({{field}}), gehört nicht zu den zu klonenden, und die Ziel-Org hat keinen unter derselben ID.",
+        "heldForLookupOutside_other": "{{object}}, {{formatted}} Datensätze: Der Datensatz {{of}}, zu dem jeder gehört ({{field}}), gehört nicht zu den zu klonenden, und die Ziel-Org hat keinen unter derselben ID.",
+        "heldForLookupNotWritten_one": "{{object}}, {{formatted}} Datensatz: Der Datensatz {{of}}, zu dem er gehört ({{field}}), wird selbst zurückgehalten.",
+        "heldForLookupNotWritten_other": "{{object}}, {{formatted}} Datensätze: Der Datensatz {{of}}, zu dem jeder gehört ({{field}}), wird selbst zurückgehalten.",
+        "heldForLookupsHow": "Nehmen Sie das Objekt, zu dem sie gehören, in den Klonvorgang auf, mit einem Filter, der diese Datensätze behält, und rufen Sie die Vorschau erneut auf.",
+        "lookupsUnread": "Die Nachschlagefelder von {{object}} konnten in der Quell-Org nicht gelesen werden ({{reason}}): Der Klonvorgang fragt die Ziel-Org bei jedem Datensatz, wenn er ihn schreibt, und seine Ergebnisse nennen die weggelassenen Nachschlagefelder und die nicht gesendeten Datensätze.",
         "recordTypesUnread": "Die {{object}}-Datensätze konnten nicht nach Datensatztyp gezählt werden ({{reason}}): Manche Typen nimmt die Ziel-Org nicht an, und der Lauf hält die Datensätze damit zurück. Rufen Sie die Vorschau erneut auf, um sie zu zählen.",
         "currenciesUnread": "Die {{object}}-Datensätze konnten nicht nach Währung gezählt werden ({{reason}}): Einige Währungen der Quell-Org sind in der Ziel-Org nicht aktiv, und der Lauf schreibt die Datensätze damit in einer anderen, mit umgerechneten Beträgen. Rufen Sie die Vorschau erneut auf, um sie zu zählen.",
         "execute": "Klonen ausführen",
@@ -12567,11 +12576,11 @@
       "action": "Verbinden Sie die Org auf der Seite Organisationen erneut (Erneut verbinden auf ihrer Karte), und starten Sie dann erneut."
     },
     "crossReferenceAccess": {
-      "explanation": "Der Benutzer, unter dem der Lauf schreibt, kann einen Datensatz, auf den dieser verweist, nicht lesen, oder den Master einer Master-Detail-Beziehung nicht bearbeiten.",
-      "action": "Geben Sie diesen Datensatz für den Benutzer frei, geben Sie dem Benutzer „Alle anzeigen“ oder „Alle modifizieren“ für sein Objekt, oder verbinden Sie die Org mit einem Benutzer, der diesen Zugriff hat; starten Sie dann erneut.",
+      "explanation": "Ein Nachschlagefeld dieses Datensatzes verweist auf einen Datensatz, den die Org nicht hat oder den der Benutzer, unter dem der Lauf schreibt, nicht lesen oder, beim Master einer Master-Detail-Beziehung, nicht bearbeiten kann.",
+      "action": "Suchen Sie diesen Datensatz in der Org. Ist er nicht da, lassen Sie das Nachschlagefeld leer oder verweisen Sie auf einen Datensatz, den die Org hat. Ist er da, geben Sie ihn für den Benutzer frei, geben Sie dem Benutzer „Alle anzeigen“ oder „Alle modifizieren“ für sein Objekt, oder verbinden Sie die Org mit einem Benutzer, der diesen Zugriff hat. Starten Sie dann erneut.",
       "forge": {
-        "explanation": "Dem Benutzer, unter dem der Klon schreibt, fehlt der Zugriff auf einen Datensatz, auf den dieser in der Ziel-Org verweist — Lesezugriff oder, beim Master-Datensatz einer Master-Detail-Beziehung, Bearbeitungszugriff: ein Datensatz, den dieser Benutzer weder besitzt noch freigegeben bekommen hat, etwa einer, den die Ziel-Org schon hatte und den der Klon verknüpft statt geschrieben hat.",
-        "action": "Geben Sie diesen Datensatz in der Ziel-Org für den Benutzer frei, oder geben Sie ihm „Alle anzeigen“ oder „Alle modifizieren“ für sein Objekt, oder verbinden Sie die Ziel-Org mit einem Benutzer, der diesen Zugriff hat, etwa einem Administrator; wiederholen Sie dann die fehlgeschlagenen Objekte."
+        "explanation": "Ein Nachschlagefeld dieses Datensatzes verweist auf einen Datensatz, den die Ziel-Org nicht hat oder auf den dem Benutzer, unter dem der Klon schreibt, dort der Zugriff fehlt — Lesezugriff oder, beim Master-Datensatz einer Master-Detail-Beziehung, Bearbeitungszugriff: ein Datensatz, den dieser Benutzer weder besitzt noch freigegeben bekommen hat, etwa einer, den die Ziel-Org schon hatte und den der Klon verknüpft statt geschrieben hat.",
+        "action": "Suchen Sie diesen Datensatz in der Ziel-Org. Ist er nicht da, nehmen Sie sein Objekt in den Klon auf. Ist er da, geben Sie ihn für den Benutzer frei, oder geben Sie ihm „Alle anzeigen“ oder „Alle modifizieren“ für sein Objekt, oder verbinden Sie die Ziel-Org mit einem Benutzer, der diesen Zugriff hat, etwa einem Administrator. Wiederholen Sie dann die fehlgeschlagenen Objekte."
       }
     },
     "numberOutOfRange": {

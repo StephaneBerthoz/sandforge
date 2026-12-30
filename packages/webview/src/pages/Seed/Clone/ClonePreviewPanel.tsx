@@ -13,6 +13,7 @@ import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { KeepContactPointsOption } from '../KeepContactPointsOption';
 import { ClonePicklistValues } from './ClonePicklistValues';
+import { LookupsByObject } from './LookupsByObject';
 import { isCalendarObject, invitesNoUser } from '../../../utils/calendarRows';
 import { formatNumber } from '../../../utils/formatters';
 import { useRunNoteText } from '../../../utils/useRunNotes';
@@ -107,6 +108,18 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
 
   const picklistValues = previewResult.objects.flatMap(
     (object) => object.picklistValuesChanged ?? [],
+  );
+  const lookupsNotCarried = previewResult.objects.flatMap(
+    ({ objectApiName, lookupsNotCarried: lookups = [] }) =>
+      lookups.length > 0 ? [{ objectApiName, lookups }] : [],
+  );
+  const heldForLookups = previewResult.objects.flatMap(({ objectApiName, heldForLookups: held }) =>
+    (held ?? []).map((lookup) => ({ objectApiName, ...lookup })),
+  );
+  const lookupsUnread = previewResult.objects.flatMap((object) =>
+    object.lookupsUnread !== undefined
+      ? [{ object: object.objectApiName, reason: object.lookupsUnread }]
+      : [],
   );
   const picklistsUnread = previewResult.objects.flatMap((object) =>
     object.picklistsUnread !== undefined
@@ -267,6 +280,17 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
                       {t('seed.clone.preview.heldBack')}: {formatNumber(obj.heldBack.records)}
                     </span>
                   )}
+                  {(obj.heldForLookups ?? []).length > 0 && (
+                    <span
+                      className="text-status-warning"
+                      data-testid="clone-preview-held-for-lookups-count"
+                    >
+                      {t('seed.clone.preview.heldForLookups')}:{' '}
+                      {formatNumber(
+                        (obj.heldForLookups ?? []).reduce((sum, { records }) => sum + records, 0),
+                      )}
+                    </span>
+                  )}
                   {obj.relationships.length > 0 && (
                     <Badge variant="info">
                       {t('common.dependencyCount', { count: obj.relationships.length })}
@@ -349,6 +373,58 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
             <li key={unread.object}>{t('seed.clone.picklists.unread', unread)}</li>
           ))}
         </ul>
+      )}
+
+      {/* A lookup at a record the target does not have: the records go in
+          without it, as the results say of the run. */}
+      {lookupsNotCarried.length > 0 && (
+        <LookupsByObject
+          title={t('seed.clone.preview.lookupsNotCarried')}
+          objects={lookupsNotCarried}
+          testId="clone-preview-lookups-not-carried"
+        />
+      )}
+      {lookupsUnread.length > 0 && (
+        <ul
+          className="flex flex-col gap-0.5 rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
+          data-testid="clone-preview-lookups-unread"
+        >
+          {lookupsUnread.map((unread) => (
+            <li key={unread.object}>{t('seed.clone.preview.lookupsUnread', unread)}</li>
+          ))}
+        </ul>
+      )}
+      {/* And one that belongs to a record not to be in the target is not sent. */}
+      {heldForLookups.length > 0 && (
+        <div
+          className="flex flex-col gap-1 rounded-sm border border-status-warning px-3 py-2 text-xs text-status-warning"
+          role="alert"
+          data-testid="clone-preview-held-for-lookups"
+        >
+          <span>{t('seed.clone.preview.heldForLookupsTitle')}</span>
+          <ul className="flex flex-col gap-0.5">
+            {heldForLookups.map(({ objectApiName, field, of, why, records }) => (
+              <li
+                key={`${objectApiName}.${field}.${of}.${why}`}
+                className="text-(--sf-text-primary)"
+              >
+                {t(
+                  why === 'outside'
+                    ? 'seed.clone.preview.heldForLookupOutside'
+                    : 'seed.clone.preview.heldForLookupNotWritten',
+                  {
+                    object: objectApiName,
+                    field,
+                    of,
+                    count: records,
+                    formatted: formatNumber(records),
+                  },
+                )}
+              </li>
+            ))}
+          </ul>
+          <span>{t('seed.clone.preview.heldForLookupsHow')}</span>
+        </div>
       )}
 
       {/* Records of a type the target has none of, or that is closed to the

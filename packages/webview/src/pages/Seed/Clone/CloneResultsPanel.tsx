@@ -22,6 +22,7 @@ import { ClonePicklistValues } from './ClonePicklistValues';
 import { seedOutcomeSentence } from '../SeedOutcome';
 import { RecordErrorGroups } from '../../../components/ui/RecordErrorGroups';
 import { CloneRowsHeldBack, heldBackRowText } from './CloneRowsHeldBack';
+import { LookupsByObject } from './LookupsByObject';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { RunReactionPart } from '../../../components/ui/RunReactionPart';
 import { StatusesGivenShortNote } from '../../../components/ui/StatusesGivenShortNote';
@@ -46,39 +47,6 @@ export interface CloneResultsPanelProps {
   /** Callback when user clicks Done. */
   onDone: () => void;
 }
-
-/** Lookups of the clone's records under one sentence, how many records each, by object. */
-const LookupsByObject: React.FC<{
-  title: string;
-  objects: ReadonlyArray<{
-    objectApiName: string;
-    lookups: ReadonlyArray<{ field: string; records: number }>;
-  }>;
-  testId: string;
-}> = ({ title, objects, testId }) => {
-  const { t } = useTranslation();
-  return (
-    <div
-      className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
-      role="status"
-      data-testid={testId}
-    >
-      <p>{title}</p>
-      <ul className="mt-1 flex flex-col gap-0.5">
-        {objects.map(({ objectApiName, lookups }) => (
-          <li key={objectApiName}>
-            <span className="font-mono text-(--sf-text-primary)">{objectApiName}</span>
-            {` — ${lookups
-              .map(({ field, records }) =>
-                t('seed.clone.results.lookupNotCarried', { field, count: records }),
-              )
-              .join(', ')}`}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-};
 
 /**
  * The results of a copy in the order every run's are read in: one sentence of

@@ -82,6 +82,7 @@ import {
   type WrittenWithoutFields,
 } from '../../core/common/refusedFields.js';
 import { insertCopies } from '../../modules/seed/cloneInsert.js';
+import { lookupsPreviewed } from '../../modules/seed/cloneLookupsPreview.js';
 import {
   CloneParents,
   objectsNamingOthers,
@@ -93,6 +94,7 @@ import {
   recordTypesRead,
   recordTypesWritten,
   rowsHeldBackByRecordType,
+  typesHeldBack,
 } from '../../modules/seed/cloneRecordTypes.js';
 import {
   holdsPersonAccounts,
@@ -995,19 +997,71 @@ export class SeedCloneHandler implements DomainHandler {
           fetcher.columnsStatement(columns, name, copied.get(name), sentUnder(name, condition)),
         log: (line) => this.deps.log(`[WARN] seed:clone:preview ${line}`),
       });
-      const previewObjects: ClonePreviewResult['objects'] = counted.map((object) => ({
-        ...object,
-        ...inAnotherCurrency.get(object.objectApiName),
-        ...inAnotherValue.get(object.objectApiName),
-        relationships: linker.lookupsOf(object.objectApiName, edges),
-      }));
+      // And those that name a record the target will not hold: written
+      // without it, or not at all where they belong to it.
+      const objectSet = new Set(objectNames);
+      const toFillAfter = linker.lookupsFilledAfter(insertOrder, edges);
+      const heldInTarget: SoqlQuery = (soql) => queryAll(withArchivedActivities(targetConn), soql);
+      const books = new ClonePrices(
+        currencyReadsOf(conn).query,
+        currencyReadsOf(targetConn).query,
+        async () => undefined,
+      );
+      const lookupsSaid = await lookupsPreviewed({
+        objects: inOrder,
+        describes,
+        // With what tells the rows' kind, a person account's from a company's.
+        rowsOf: (name, columns) =>
+          fetcher.fetchColumns(
+            conn,
+            name,
+            [
+              ...new Set([
+                ...columns,
+                ...fieldsReadForTheClone(name, sourceDescribes.get(name) ?? { fields: [] }),
+              ]),
+            ],
+            copied.get(name),
+            sendsOf.get(name),
+          ),
+        typeHeldBack: (name) =>
+          counted.some(({ objectApiName, heldBack }) => objectApiName === name && heldBack)
+            ? typesHeldBack(name, sourceDescribes.get(name), describeMap.get(name))
+            : undefined,
+        asSent: async (name, rows) => {
+          const none = new Map<string, string>();
+          const sent = rows.map((row) =>
+            prepareRecordForWrite(name, row, describeMap.get(name), objectSet, none),
+          );
+          await books.matchStandardBook(name, sent, rows);
+          leaveForTheSecondPass(name, rows, sent, toFillAfter, none);
+          return sent;
+        },
+        ask: {
+          holds: new Map(),
+          query: heldInTarget,
+          describeTarget: async (name) =>
+            (await targetConn.describe(name)) as DescribeSObjectResultLike,
+          sourceObjects: async () => (await conn.describeGlobal()).sobjects,
+        },
+        log: (line) => this.deps.log(`[WARN] seed:clone:preview ${line}`),
+      });
+      const previewObjects: ClonePreviewResult['objects'] = counted.map((object) => {
+        const lookups = lookupsSaid.get(object.objectApiName);
+        const held = lookups?.heldForLookups ?? [];
+        return {
+          ...object,
+          recordCount: held.reduce((left, { records }) => left - records, object.recordCount),
+          ...inAnotherCurrency.get(object.objectApiName),
+          ...inAnotherValue.get(object.objectApiName),
+          ...lookups,
+          relationships: linker.lookupsOf(object.objectApiName, edges),
+        };
+      });
       // What the clone writes empty and fills in once the record it names is
       // in, in the order the objects are written: the preview names the
       // lookups that break a cycle before anything is written.
-      const filledAfterInsert = cloneLookups(
-        linker.lookupsFilledAfter(insertOrder, edges),
-        insertOrder,
-      );
+      const filledAfterInsert = cloneLookups(toFillAfter, insertOrder);
       // Read from the source and left out of every record by the run: named
       // before anything is written, as the order no longer goes by them.
       const sourceOnlyLookups = lookupsOnlyTheSourceHas(insertOrder, sourceDescribes, describeMap);
@@ -1061,7 +1115,7 @@ export class SeedCloneHandler implements DomainHandler {
             recordCount + (heldBack?.records ?? 0),
           ]),
         ),
-        new Set(linker.lookupsFilledAfter(insertOrder, edges).map((edge) => edge.to)),
+        new Set(toFillAfter.map((edge) => edge.to)),
         {
           personAccounts: [describeMap, sourceDescribes].every((org) =>
             holdsPersonAccounts(org.get(CONTACT)),

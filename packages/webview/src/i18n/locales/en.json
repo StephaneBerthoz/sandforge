@@ -2037,6 +2037,15 @@
         "heldBackTitle": "The clone will not write these records, for the record type they carry, and they are not in the counts above:",
         "heldBackWhole": "No {{object}} record goes in until then, whatever its record type.",
         "heldBackAgain": "Once you have changed the target org, preview again: the preview then counts the records that go in.",
+        "lookupsNotCarried": "The clone will write these records without a lookup at a record the target org does not have: the field stays empty, or the platform fills it, the owner with the user the clone writes as.",
+        "heldForLookups": "Held back (lookup)",
+        "heldForLookupsTitle": "The clone will not write these records, because the one each belongs to will not be in the target org, and they are not in the counts above:",
+        "heldForLookupOutside_one": "{{object}}, {{formatted}} record: the {{of}} it belongs to ({{field}}) is not among the records to clone, and the target org holds none under the same Id.",
+        "heldForLookupOutside_other": "{{object}}, {{formatted}} records: the {{of}} each belongs to ({{field}}) is not among the records to clone, and the target org holds none under the same Id.",
+        "heldForLookupNotWritten_one": "{{object}}, {{formatted}} record: the {{of}} it belongs to ({{field}}) is held back itself.",
+        "heldForLookupNotWritten_other": "{{object}}, {{formatted}} records: the {{of}} each belongs to ({{field}}) is held back itself.",
+        "heldForLookupsHow": "Add to the clone the object they belong to, with a filter that keeps those records, then preview again.",
+        "lookupsUnread": "What the records of {{object}} name could not be read in the source org ({{reason}}): the clone asks the target org about each record as it writes it, and its results say the lookups left out and the records not sent.",
         "recordTypesUnread": "The records of {{object}} could not be counted per record type ({{reason}}): the target org does not take some of their types, and the run will hold back the records that carry them. Preview again to count them.",
         "currenciesUnread": "The records of {{object}} could not be counted per currency ({{reason}}): the target org does not hold some of the source org's currencies active, and the run writes the records in them in another one, their amounts converted. Preview again to count them.",
         "execute": "Execute Clone",
@@ -12567,11 +12576,11 @@
       "action": "Reconnect the org on the Organizations page (Try Reconnect on its card), then run again."
     },
     "crossReferenceAccess": {
-      "explanation": "The user the run writes as cannot read a record this one points to, or cannot edit the master of a master-detail relationship.",
-      "action": "Share that record with the user, give the user View All or Modify All on its object, or connect the org with a user who has that access; then run again.",
+      "explanation": "This record names, in a lookup, a record the org does not have, or one the user the run writes as cannot read or, for the master of a master-detail relationship, cannot edit.",
+      "action": "Look for that record in the org. If it is not there, leave the lookup empty or name a record the org has. If it is, share it with the user, give the user View All or Modify All on its object, or connect the org with a user who has that access. Then run again.",
       "forge": {
-        "explanation": "The user the clone writes as lacks access to a record this one points at in the target org — read access or, to the master of a master-detail relationship, edit access: a record that user neither owns nor is shared, such as one the target already held, which the clone linked to rather than wrote.",
-        "action": "In the target org, share that record with the user, or give the user View All or Modify All on its object, or connect the target org with a user who has that access, such as an administrator; then retry the failed objects."
+        "explanation": "This record names, in a lookup, a record the target org does not have, or one the user the clone writes as lacks access to there — read access or, to the master of a master-detail relationship, edit access: a record that user neither owns nor is shared, such as one the target already held, which the clone linked to rather than wrote.",
+        "action": "Look for that record in the target org. If it is not there, include its object in the clone. If it is, share it with the user, or give the user View All or Modify All on its object, or connect the target org with a user who has that access, such as an administrator. Then retry the failed objects."
       }
     },
     "numberOutOfRange": {

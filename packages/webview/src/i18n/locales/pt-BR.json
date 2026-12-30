@@ -2037,6 +2037,15 @@
         "heldBackTitle": "A clonagem não gravará estes registros, por causa do tipo de registro que carregam, e eles não estão nas contagens acima:",
         "heldBackWhole": "Até lá, nenhum registro de {{object}} é gravado, seja qual for o seu tipo de registro.",
         "heldBackAgain": "Depois de alterar a org de destino, refaça a pré-visualização: ela então conta os registros que serão gravados.",
+        "lookupsNotCarried": "A clonagem gravará estes registros sem um campo de pesquisa que aponta para um registro que a org de destino não tem: o campo fica vazio, ou a plataforma o preenche, o proprietário com o usuário com o qual a clonagem grava.",
+        "heldForLookups": "Retidos (campo de pesquisa)",
+        "heldForLookupsTitle": "A clonagem não gravará estes registros, porque o registro ao qual cada um pertence não estará na org de destino, e eles não estão nas contagens acima:",
+        "heldForLookupOutside_one": "{{object}}, {{formatted}} registro: o registro {{of}} ao qual pertence ({{field}}) não está entre os que serão clonados, e a org de destino não tem nenhum com o mesmo Id.",
+        "heldForLookupOutside_other": "{{object}}, {{formatted}} registros: o registro {{of}} ao qual cada um pertence ({{field}}) não está entre os que serão clonados, e a org de destino não tem nenhum com o mesmo Id.",
+        "heldForLookupNotWritten_one": "{{object}}, {{formatted}} registro: o registro {{of}} ao qual pertence ({{field}}) também é retido.",
+        "heldForLookupNotWritten_other": "{{object}}, {{formatted}} registros: o registro {{of}} ao qual cada um pertence ({{field}}) também é retido.",
+        "heldForLookupsHow": "Inclua na clonagem o objeto ao qual pertencem, com um filtro que mantenha esses registros, e refaça a pré-visualização.",
+        "lookupsUnread": "Não foi possível ler os campos de pesquisa de {{object}} na org de origem ({{reason}}): a clonagem consulta a org de destino sobre cada registro ao gravá-lo, e seus resultados informam os campos de pesquisa deixados de fora e os registros não enviados.",
         "recordTypesUnread": "Os registros de {{object}} não puderam ser contados por tipo de registro ({{reason}}): a org de destino não aceita alguns tipos, e a execução reterá os registros que os carregam. Refaça a pré-visualização para contá-los.",
         "currenciesUnread": "Os registros de {{object}} não puderam ser contados por moeda ({{reason}}): a org de destino não tem ativas algumas moedas da org de origem, e a execução grava os registros nelas em outra, com os valores convertidos. Refaça a pré-visualização para contá-los.",
         "execute": "Executar clonagem",
@@ -12567,11 +12576,11 @@
       "action": "Reconecte a org na página Organizações (Tentar reconectar, no cartão dela) e execute de novo."
     },
     "crossReferenceAccess": {
-      "explanation": "O usuário com que a execução grava não consegue ler um registro para o qual este aponta, ou não consegue editar o registro mestre de um relacionamento entre mestre e detalhes.",
-      "action": "Compartilhe esse registro com o usuário, dê a ele Ver tudo ou Modificar tudo no objeto, ou conecte a org com um usuário que tenha esse acesso; então execute de novo.",
+      "explanation": "Um campo de pesquisa deste registro aponta para um registro que a org não tem, ou que o usuário com que a execução grava não consegue ler ou, no caso do registro mestre de um relacionamento entre mestre e detalhes, não consegue editar.",
+      "action": "Procure esse registro na org. Se ele não estiver lá, deixe o campo de pesquisa vazio ou aponte-o para um registro que a org tenha. Se estiver, compartilhe-o com o usuário, dê a ele Ver tudo ou Modificar tudo no objeto, ou conecte a org com um usuário que tenha esse acesso. Então execute de novo.",
       "forge": {
-        "explanation": "O usuário com que o clone grava não tem acesso a um registro para o qual este aponta na org de destino — de leitura ou, para o registro mestre de um relacionamento entre mestre e detalhes, de edição: um registro que esse usuário não possui nem tem compartilhado, como um que a org de destino já tinha e que o clone vinculou em vez de gravar.",
-        "action": "Na org de destino, compartilhe esse registro com o usuário, ou dê a ele Ver tudo ou Modificar tudo no objeto dele, ou conecte a org de destino com um usuário que tenha esse acesso, como um administrador; então tente de novo os objetos com falha."
+        "explanation": "Um campo de pesquisa deste registro aponta para um registro que a org de destino não tem, ou ao qual o usuário com que o clone grava não tem acesso lá — de leitura ou, para o registro mestre de um relacionamento entre mestre e detalhes, de edição: um registro que esse usuário não possui nem tem compartilhado, como um que a org de destino já tinha e que o clone vinculou em vez de gravar.",
+        "action": "Procure esse registro na org de destino. Se ele não estiver lá, inclua o objeto dele no clone. Se estiver, compartilhe-o com o usuário, ou dê a ele Ver tudo ou Modificar tudo no objeto, ou conecte a org de destino com um usuário que tenha esse acesso, como um administrador. Então tente de novo os objetos com falha."
       }
     },
     "numberOutOfRange": {

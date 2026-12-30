@@ -65,6 +65,7 @@ vi.mock('../../modules/seed/CloneRecordFetcher.js', () => ({
         conn.describe(name),
       countRecords: async (_conn: unknown, name: string) => SOURCE[name].length,
       fetchSample: async () => [],
+      fetchColumns: async () => [],
       fetchRecords: async (_conn: unknown, name: string) => SOURCE[name].map((row) => ({ ...row })),
     };
   }),

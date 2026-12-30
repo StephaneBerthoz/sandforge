@@ -123,6 +123,70 @@ describe('ClonePreviewPanel', () => {
     expect(said).toContain('Once you have changed the target org, preview again');
   });
 
+  it('says above Execute the lookups the records go in without, and the records held back for one', () => {
+    // Announced among the records to clone, each was refused once the run began.
+    const plain = { sampleRecords: [], relationships: [] };
+    render(
+      <ClonePreviewPanel
+        previewResult={{
+          insertOrder: ['Case', 'OrderItem', 'Task'],
+          objects: [
+            {
+              ...plain,
+              objectApiName: 'Case',
+              recordCount: 7,
+              lookupsNotCarried: [
+                { field: 'ContactId', records: 1 },
+                { field: 'OwnerId', records: 7 },
+              ],
+            },
+            {
+              ...plain,
+              objectApiName: 'OrderItem',
+              recordCount: 0,
+              heldForLookups: [
+                {
+                  field: 'PricebookEntryId',
+                  of: 'PricebookEntry',
+                  why: 'outside',
+                  records: 1200,
+                },
+                { field: 'OrderId', of: 'Order', why: 'notWritten', records: 1 },
+              ],
+            },
+            {
+              ...plain,
+              objectApiName: 'Task',
+              recordCount: 2,
+              lookupsUnread: 'QUERY_TIMEOUT',
+            },
+          ],
+        }}
+        onExecute={vi.fn()}
+        onBack={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('clone-preview-lookups-not-carried').textContent).toContain(
+      'Case — ContactId on 1 record, OwnerId on 7 records',
+    );
+    expect(screen.getByTestId('clone-preview-held-for-lookups-count').textContent).toBe(
+      'Held back (lookup): 1,201',
+    );
+    const held = screen.getByTestId('clone-preview-held-for-lookups').textContent;
+    expect(held).toContain(
+      'OrderItem, 1,200 records: the PricebookEntry each belongs to (PricebookEntryId) is not ' +
+        'among the records to clone, and the target org holds none under the same Id.',
+    );
+    expect(held).toContain(
+      'OrderItem, 1 record: the Order it belongs to (OrderId) is held back itself.',
+    );
+    expect(held).toContain('Add to the clone the object they belong to');
+    expect(screen.getByTestId('clone-preview-lookups-unread').textContent).toContain(
+      'What the records of Task name could not be read in the source org (QUERY_TIMEOUT)',
+    );
+  });
+
   it('says the records that go in another currency, their prices, and an object it could not count', () => {
     // The target refused every one of them, after a preview that counted them.
     const plain = { recordCount: 2, sampleRecords: [], relationships: [] };

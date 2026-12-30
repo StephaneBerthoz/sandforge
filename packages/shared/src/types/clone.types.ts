@@ -407,6 +407,27 @@ export interface ClonePreviewResult {
     picklistValuesChanged?: ForgePicklistValuesChanged[];
     /** Why the source could not say which picklist values its records hold, when it could not. */
     picklistsUnread?: string;
+    /**
+     * Per lookup, the records the clone will write without it, the target
+     * holding no record of the one they name or the clone holding it back: as
+     * its results say of the run, in `lookupsLeftEmpty` and
+     * `lookupsNotCarried`. Absent when there are none.
+     */
+    lookupsNotCarried?: Array<{ field: string; records: number }>;
+    /**
+     * The records the clone will not send for the one they belong to, which
+     * `field` names, of the object `of`: `outside` the clone, the target
+     * holding none under its id; or `notWritten`, held back itself. Not
+     * counted in `recordCount`. Absent when there are none.
+     */
+    heldForLookups?: Array<{
+      field: string;
+      of: string;
+      why: 'outside' | 'notWritten';
+      records: number;
+    }>;
+    /** Why the source could not say what its records name, when it could not. */
+    lookupsUnread?: string;
     /** Sample records from the source org, of those `recordCount` and `heldBack` count */
     sampleRecords: Record<string, unknown>[];
     /**
