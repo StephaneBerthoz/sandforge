@@ -3348,6 +3348,7 @@
       "notReached_other": "{{count}} Datensätze ohne {{fields}} geschrieben: Der Lauf wurde angehalten, bevor es gesetzt wurde.",
       "runAgain": {
         "sets": "Dieselbe Synchronisierung setzt es, wenn sie erneut gestartet wird.",
+        "setsOnceSettled": "Dieselbe Synchronisierung setzt es, wenn sie erneut gestartet wird, sobald der Aufruf ohne Antwort geklärt ist. Bis dahin wird sie abgelehnt, und die Ablehnung sagt, was ihn klärt.",
         "copiesAgain": "Erneut gestartet würde dieselbe Synchronisierung diese Datensätze ein zweites Mal kopieren: Löschen Sie zuerst, was diese erstellt hat, oder setzen Sie es von Hand."
       },
       "setAfter_one": "{{count}} Datensatz hat {{fields}} erhalten, sobald die {{objects}}-Datensätze geschrieben waren: Sie verweisen aufeinander, daher wurde er zunächst ohne geschrieben.",

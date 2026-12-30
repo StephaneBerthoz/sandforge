@@ -24,12 +24,17 @@ export function rowsUnansweredOf(
   return [...byObject].map(([objectApiName, rows]) => ({ objectApiName, rows }));
 }
 
-/** The same, read from the file `runs` keeps of the run; none when it cannot be read. */
-export async function rowsUnansweredIn(
-  runs: { get(runId: string): Promise<SyncRunKept | undefined> } | undefined,
-  runId: string,
-): Promise<UnansweredRows[]> {
-  return rowsUnansweredOf(await runs?.get(runId).catch(() => undefined));
+/** What a command keeps its runs in, a file each; absent of one that keeps none. */
+type RunsKept = { get(runId: string): Promise<SyncRunKept | undefined> } | undefined;
+
+/** The run as its file keeps it; undefined when it has none, or it cannot be read. */
+export async function keptRunIn(runs: RunsKept, runId: string): Promise<SyncRunKept | undefined> {
+  return runs?.get(runId).catch(() => undefined);
+}
+
+/** {@link rowsUnansweredOf} the run {@link keptRunIn} reads. */
+export async function rowsUnansweredIn(runs: RunsKept, runId: string): Promise<UnansweredRows[]> {
+  return rowsUnansweredOf(await keptRunIn(runs, runId));
 }
 
 /**

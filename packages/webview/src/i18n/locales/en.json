@@ -3348,6 +3348,7 @@
       "notReached_other": "{{count}} records written without {{fields}}: the run was stopped before setting it.",
       "runAgain": {
         "sets": "The same sync, run again, sets it.",
+        "setsOnceSettled": "The same sync, run again, sets it once the call that was never answered is settled. Until then it is refused, and the refusal says what settles it.",
         "copiesAgain": "Run again, the same sync would copy these records a second time: delete what this one created first, or set it by hand."
       },
       "setAfter_one": "{{count}} record given {{fields}} once the {{objects}} records were written: they name each other, so it went in first without it.",

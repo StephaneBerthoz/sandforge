@@ -3348,6 +3348,7 @@
       "notReached_other": "{{count}} enregistrements écrits sans {{fields}} : l'exécution a été arrêtée avant de le renseigner.",
       "runAgain": {
         "sets": "La même synchronisation, relancée, le renseigne.",
+        "setsOnceSettled": "La même synchronisation, relancée, le renseigne une fois réglé l'appel resté sans réponse. D'ici là, elle est refusée, et le refus dit ce qui le règle.",
         "copiesAgain": "Relancée, la même synchronisation copierait ces enregistrements une seconde fois : supprimez d'abord ce que celle-ci a créé, ou renseignez-le à la main."
       },
       "setAfter_one": "{{count}} enregistrement a reçu {{fields}} une fois les enregistrements {{objects}} écrits : ils se désignent l'un l'autre, il a donc d'abord été écrit sans.",

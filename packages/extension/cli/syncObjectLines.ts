@@ -101,6 +101,9 @@ const LEFT_OUT_BECAUSE: Readonly<Record<SyncLookupsLeftOut['reason'], string>> =
 /** What sets a lookup a stop left unset, as its line ends. */
 const SET_BY: Readonly<Record<NonNullable<SyncLookupsLeftOut['runAgain']>, string>> = {
   sets: ' The same run made again sets it.',
+  setsOnceSettled:
+    ' The same run made again sets it once the call no answer came for is settled: until then ' +
+    'it is refused.',
   copiesAgain:
     ' The same run made again would copy these records a second time: delete this one first, ' +
     'or set it by hand.',

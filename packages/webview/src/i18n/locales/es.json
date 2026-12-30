@@ -3348,6 +3348,7 @@
       "notReached_other": "{{count}} registros escritos sin {{fields}}: la ejecución se detuvo antes de rellenarlo.",
       "runAgain": {
         "sets": "La misma sincronización, ejecutada de nuevo, lo rellena.",
+        "setsOnceSettled": "La misma sincronización, ejecutada de nuevo, lo rellena una vez resuelta la llamada que quedó sin respuesta. Hasta entonces se rechaza, y el rechazo dice qué la resuelve.",
         "copiesAgain": "Ejecutada de nuevo, la misma sincronización copiaría estos registros por segunda vez: elimine primero lo que creó esta, o rellénelo a mano."
       },
       "setAfter_one": "{{count}} registro recibió {{fields}} una vez escritos los registros de {{objects}}: se apuntan entre sí, así que primero se escribió sin él.",

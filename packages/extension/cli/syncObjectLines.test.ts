@@ -190,7 +190,7 @@ describe('leftOutOfTheSync', () => {
 });
 
 describe('the lookups a stop left unset', () => {
-  const left = (runAgain?: 'sets' | 'copiesAgain') => ({
+  const left = (runAgain?: 'sets' | 'setsOnceSettled' | 'copiesAgain') => ({
     records: 2,
     fields: ['Primary_Contact__c'],
     reason: 'notReached' as const,
@@ -204,6 +204,10 @@ describe('the lookups a stop left unset', () => {
 
     expect(lookupsLeftOutLines({ lookupsLeftOut: [left('sets')] })).toEqual([
       `${why} The same run made again sets it.`,
+    ]);
+    expect(lookupsLeftOutLines({ lookupsLeftOut: [left('setsOnceSettled')] })).toEqual([
+      `${why} The same run made again sets it once the call no answer came for is settled: ` +
+        'until then it is refused.',
     ]);
     expect(lookupsLeftOutLines({ lookupsLeftOut: [left('copiesAgain')] })).toEqual([
       `${why} The same run made again would copy these records a second time: delete this one ` +

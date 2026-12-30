@@ -777,6 +777,80 @@ describe('the file a run of sandforge-sync keeps', () => {
       expect(stderr).toContain(GOES_ON);
     });
 
+    describe('once the call that inserts the accounts broke', () => {
+      const holds = (rest = ''): string => {
+        const file = typedWord(join(runsDir(), runFiles()[0]));
+        return (
+          'stopped before its end: no answer came for 2 Account it sent, and TGT may hold them: ' +
+          `--remove ${file} --sweep-list lists them, deleting nothing, and --remove ${file} ` +
+          `--sweep deletes them${rest}. `
+        );
+      };
+      /** The run's first call of accounts broken once out, `before` it, then what ends the run. */
+      const breaksThen = (end: 'SIGINT' | Error, before: readonly string[] = []): void => {
+        const base = vi.mocked(makeConn).getMockImplementation()?.({} as never) as object;
+        vi.mocked(makeConn).mockReturnValue({
+          ...base,
+          sobject: () => ({
+            create: async () => {
+              throw Object.assign(new Error('request to the org failed, reason: ECONNRESET'), {
+                name: 'FetchError',
+                type: 'system',
+                code: 'ECONNRESET',
+                errno: 'ECONNRESET',
+              });
+            },
+          }),
+        } as unknown as Connection);
+        engine.run = async (deps, config) => {
+          if (before.length > 0) deps.creations?.note('Account', before);
+          const { insert } = (
+            deps.dataSync as unknown as {
+              deps: { insert: (object: string, rows: object[], size: number) => Promise<unknown> };
+            }
+          ).deps;
+          await insert('Account', [{ Name: 'Account 1' }, { Name: 'Account 2' }], 2);
+          if (end !== 'SIGINT') throw new SyncRunFailure(end.message, answered(config), end);
+          process.emit('SIGINT');
+          return answered(config, { status: 'partial', cancelled: true });
+        };
+      };
+
+      it('says that the same configuration is refused until that call is settled, and what settles it', async () => {
+        breaksThen('SIGINT');
+
+        await saved();
+
+        expect(process.exitCode).toBe(130);
+        expect(stdout).toContain(
+          `${holds()}The same run is refused until one of the two settles that call, then writes ` +
+            'what is left and copies nothing twice',
+        );
+        expect(stdout).not.toContain(GOES_ON);
+      });
+
+      it('says under --json that a run of the line may copy those records a second time', async () => {
+        breaksThen('SIGINT', [A1]);
+
+        await run();
+
+        expect(stderr).toContain(
+          `${holds(' with the rest')}The same run made again may copy them a second time, and ` +
+            'would the 1 record(s) it inserted, unless they are deleted first',
+        );
+        expect(stderr).not.toContain(GOES_ON);
+      });
+
+      it('says it of a run an error ended', async () => {
+        breaksThen(new Error('INVALID_SESSION_ID: Session expired or invalid'));
+
+        await expect(saved()).rejects.toThrow('INVALID_SESSION_ID');
+
+        expect(stderr).toContain(`${holds()}The same run is refused until`);
+        expect(stderr).not.toContain(GOES_ON);
+      });
+    });
+
     it('is not said of a run that went to its end', async () => {
       engine.run = async (deps, config) => {
         deps.creations?.note('Account', [A1]);

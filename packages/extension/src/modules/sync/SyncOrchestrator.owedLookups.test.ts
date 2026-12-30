@@ -461,6 +461,34 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       ]);
     });
 
+    it('says that the same configuration sets it once the call that broke is settled, being refused until then', async () => {
+      const target = targetOrg();
+      const stop = new AbortController();
+      // The contacts are written, and the answer that names them is lost.
+      target.state.created = (object) => {
+        if (object !== 'Contact') return;
+        stop.abort();
+        throw Object.assign(new Error('request to the org failed, reason: ECONNRESET'), {
+          name: 'FetchError',
+          type: 'system',
+          code: 'ECONNRESET',
+          errno: 'ECONNRESET',
+        });
+      };
+
+      const stopped = await runOf(target, 'run-1', sourceOrg(), { signal: stop.signal }).execute(
+        CONFIG,
+      );
+      target.state.created = undefined;
+
+      expect(stopped.objectResults[0].lookupsLeftOut).toEqual([
+        { records: 3, fields: [PRIMARY], reason: 'notReached', runAgain: 'setsOnceSettled' },
+      ]);
+      await expect(runOf(target, 'run-2').execute(CONFIG)).rejects.toMatchObject({
+        code: 'SYNC_EARLIER_RUN_OPEN',
+      });
+    });
+
     it('says what the accounts are owed, and that the same configuration sets it, as a read ends the run on an error', async () => {
       const querySource = async (_org: string, objectConfig: SyncObjectConfig) => {
         if (objectConfig.objectApiName === 'Contact') {

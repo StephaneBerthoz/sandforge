@@ -5,6 +5,7 @@
 
 import type { SyncObjectConfig } from '@sandforge/shared';
 import { typedWord } from './invocation.js';
+import { keptRunIn, mayHoldWords, rowsUnansweredOf } from './unansweredRows.js';
 
 /** What a run wrote, for its last lines. */
 export interface SyncEnd {
@@ -42,33 +43,78 @@ export function syncEndLines(end: SyncEnd): string[] {
   return lines;
 }
 
+/** A run stopped before its end, as {@link syncWayOnLine} takes it. */
+export interface StoppedSync {
+  /** What the run created, by object. */
+  created: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>;
+  /** Whether it wrote in the target, for certain: a record created, written over or deleted. */
+  wrote: boolean;
+  /** What the configuration does of each object. */
+  objects: ReadonlyArray<Pick<SyncObjectConfig, 'objectApiName' | 'operation'>>;
+  /** Whether its configuration keeps which record became which. */
+  keepsPairs: boolean;
+  /** The run as its file keeps it: the calls and the jobs of it no answer came for. */
+  run: Parameters<typeof rowsUnansweredOf>[0];
+  /** The target, by the alias the line named. */
+  target: string;
+  /** The run's file. */
+  runFile: string | undefined;
+}
+
 /**
  * The way on of a run stopped before its end once it had written, said beside
  * the line that deletes what it created: the same run made again. A saved
  * configuration keeps which record became which, and an update or an upsert
  * finds the records it wrote: none is copied twice. A run no configuration
  * keeps the pairs of would insert again what this one inserted.
+ *
+ * Nor is a record of an insert no answer came for known to either: the target
+ * may hold it, under an id nothing keeps. The next run of a saved
+ * configuration is refused for such a call until a sweep settles it
+ * (`earlierRunsOpen`), and is not for a Bulk API job; a run of the line never
+ * is, and may copy the record a second time.
+ *
+ * @returns Undefined of a run that wrote nothing and may have inserted
+ *   nothing: there is nothing to go on from.
  */
-export function syncWayOnLine(run: {
-  /** What the run created, by object. */
-  created: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>;
-  /** What the configuration does of each object. */
-  objects: ReadonlyArray<Pick<SyncObjectConfig, 'objectApiName' | 'operation'>>;
-  /** Whether its configuration keeps which record became which. */
-  keepsPairs: boolean;
-}): string {
+export function syncWayOnLine(stop: StoppedSync): string | undefined {
   const inserted = new Set(
-    run.objects
+    stop.objects
       .filter(({ operation }) => operation === 'insert')
       .map(({ objectApiName }) => objectApiName),
   );
-  const twice = run.keepsPairs
+  const isInserted = ({ objectApiName }: { objectApiName: string }): boolean =>
+    inserted.has(objectApiName);
+  const twice = stop.keepsPairs
     ? 0
-    : run.created
-        .filter(({ objectApiName }) => inserted.has(objectApiName))
-        .reduce((sum, { ids }) => sum + ids.length, 0);
+    : stop.created.filter(isInserted).reduce((sum, { ids }) => sum + ids.length, 0);
+  const unanswered = rowsUnansweredOf(stop.run).filter(isInserted);
+  if (unanswered.length > 0) {
+    const refused = stop.keepsPairs && (stop.run?.brokenCalls ?? []).some(isInserted);
+    return (
+      'stopped before its end: ' +
+      mayHoldWords(unanswered, stop.target, stop.runFile, stop.created.length > 0) +
+      (refused
+        ? '. The same run is refused until one of the two settles that call, then writes what ' +
+          'is left and copies nothing twice'
+        : '. The same run made again may copy them a second time' +
+          (twice > 0 ? `, and would the ${twice} record(s) it inserted` : '') +
+          ', unless they are deleted first')
+    );
+  }
+  if (!stop.wrote) return undefined;
   return twice === 0
     ? 'stopped before its end: the same run made again writes what is left, and copies nothing twice'
     : 'stopped before its end: the same run made again would copy a second time the ' +
         `${twice} record(s) it inserted, unless they are deleted first`;
+}
+
+/** {@link syncWayOnLine} of the run `runs` keeps a file of, as the lines the command prints: one, or none. */
+export async function syncWayOnLines(
+  runs: Parameters<typeof keptRunIn>[0],
+  runId: string,
+  stop: Omit<StoppedSync, 'run'>,
+): Promise<string[]> {
+  const line = syncWayOnLine({ ...stop, run: await keptRunIn(runs, runId) });
+  return line === undefined ? [] : [line];
 }

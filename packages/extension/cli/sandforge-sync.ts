@@ -283,7 +283,7 @@ import {
 import { dryRunExit, endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { lostSessionFirst } from './lostSession.js';
 import { syncCreatedJson, syncStoppedLines } from './syncDoneBefore.js';
-import { syncEndLines, syncWayOnLine } from './syncEndLines.js';
+import { syncEndLines, syncWayOnLine, syncWayOnLines } from './syncEndLines.js';
 import { syncForGoodLines } from './syncForGoodLines.js';
 import {
   leftOutOfTheSync,
@@ -3414,8 +3414,15 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   let ending: { status: 'success' | 'partial' | 'failure'; cancelled?: boolean } = {
     status: 'failure',
   };
-  const wayOn = (): string =>
-    syncWayOnLine({ created: kept.created(), objects: config.objects, keepsPairs: !!pairs });
+  const wayOn = (wrote: boolean): Promise<string[]> =>
+    syncWayOnLines(runs, runId, {
+      created: kept.created(),
+      wrote,
+      objects: config.objects,
+      keepsPairs: !!pairs,
+      target: args.target,
+      runFile: runFilePath,
+    });
   /** A line its file refused, which stopped the run before the call it named. */
   let fileStop: RunFileStop<typeof result> | undefined;
   try {
@@ -3468,7 +3475,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       for (const line of stopped) process.stderr.write(`${saidLine(line)}\n`);
       if (stopped.length > 0) {
         const done = err instanceof SyncRunFailure ? err.result.objectResults : [];
-        for (const line of [...leftToSetLines(done), wayOn()])
+        for (const line of [...leftToSetLines(done), ...(await wayOn(true))])
           process.stderr.write(`${saidLine(line)}\n`);
       }
       throw err;
@@ -3546,11 +3553,11 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   const sayWhatIsMissing = (): boolean =>
     cut === undefined &&
     sayPartialRun({ status: ended, exit, leftOut: leftOutOfTheSync(result.objectResults) });
+  const goesOn = (cut ?? fileStop) ? await wayOn(targetOrgId !== undefined) : [];
   // What the target's automation did because of a run that created or wrote
   // over a record, read once its last write is through, its mute given back
   // and its checkpoint settled: said after its summary, kept in its entry and
   // its --json (`orgReactionCli.ts`).
-  const stopped = (cut !== undefined || fileStop !== undefined) && targetOrgId !== undefined;
   const orgReaction =
     targetOrgId !== undefined && [...created, ...overwritten].some(({ ids }) => ids.length > 0)
       ? await syncOrgReaction({
@@ -3628,7 +3635,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       )}\n`,
     );
     for (const line of orgReactionSaid(orgReaction, 'sync', keptInFile, args.target)) say(line);
-    if (stopped) say(wayOn());
+    for (const line of goesOn) say(line);
     if (interrupted && !cut) say(stopCutNothingLine('the run'));
     // A run stopped, or relayed, ends on no such lines: its refusals are said all the same.
     if (!sayWhatIsMissing()) for (const line of refusedLinesOf(result.objectResults)) say(line);
@@ -3722,7 +3729,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     keptInFile,
   }))
     log(line);
-  if (stopped) log(wayOn());
+  for (const line of goesOn) log(line);
   for (const line of orgReactionSaid(orgReaction, 'sync', keptInFile, args.target)) log(line);
   log(`\ndone in ${elapsedMs}ms`);
   if (interrupted && !cut) say(stopCutNothingLine('the run'));

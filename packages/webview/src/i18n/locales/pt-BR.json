@@ -3348,6 +3348,7 @@
       "notReached_other": "{{count}} registros gravados sem {{fields}}: a execução foi interrompida antes de preenchê-lo.",
       "runAgain": {
         "sets": "A mesma sincronização, executada de novo, o preenche.",
+        "setsOnceSettled": "A mesma sincronização, executada de novo, o preenche depois de resolvida a chamada que ficou sem resposta. Até lá ela é recusada, e a recusa diz o que a resolve.",
         "copiesAgain": "Executada de novo, a mesma sincronização copiaria estes registros uma segunda vez: exclua primeiro o que esta criou, ou preencha-o à mão."
       },
       "setAfter_one": "{{count}} registro recebeu {{fields}} depois que os registros de {{objects}} foram gravados: eles apontam um para o outro, então ele foi gravado primeiro sem esse campo.",

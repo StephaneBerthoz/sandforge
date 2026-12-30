@@ -1739,12 +1739,14 @@ export interface SyncLookupsLeftOut {
   /**
    * For `notReached`, what the same run made again does of these records:
    * `sets` the lookups, which a saved configuration's insert keeps owed with
-   * its pairs and an update or an upsert writes with the record; or
+   * its pairs and an update or an upsert writes with the record;
+   * `setsOnceSettled`, the same of a saved configuration one of whose inserts
+   * broke with no answer, its next run refused until that call is settled; or
    * `copiesAgain`, the insert of a run no configuration keeps the pairs of,
    * which knows nothing of what this one copied. Absent of a run kept before
    * it was said.
    */
-  runAgain?: 'sets' | 'copiesAgain';
+  runAgain?: 'sets' | 'setsOnceSettled' | 'copiesAgain';
   /** For `notSet`: the target's words on the first update it refused, or why the update failed. */
   refusal?: string;
 }

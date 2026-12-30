@@ -30,6 +30,7 @@
 
 import { idLists } from '../dataops/RecordRemoval.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { neverAnswered } from '../../core/engine/brokenCall.js';
 import { limitCauseOf } from '@sandforge/shared';
 import type { LookupsSet, PendingLookup, SetLookupsOptions } from './DataSync.js';
 import type { LeavesToTarget } from './lateEdits.js';
@@ -138,12 +139,17 @@ export class LookupsOwedByRun {
  * `results`, each lookup a stop left unset with what the same run made again
  * does of it (`SyncLookupsLeftOut.runAgain`): `keptPairs` when the run's
  * configuration keeps which record became which, so that its insert copies
- * none a second time and sets what it owes.
+ * none a second time and sets what it owes. An insert of that configuration no
+ * answer came for refuses its next run until it is settled (`earlierRunsOpen`).
  */
 export function withWhatRunAgainDoes(
   results: readonly SyncObjectResult[],
   keptPairs: boolean,
 ): SyncObjectResult[] {
+  const refused =
+    keptPairs &&
+    results.some(({ operation, errors }) => operation === 'insert' && errors.some(neverAnswered));
+  const sets = refused ? 'setsOnceSettled' : 'sets';
   return results.map((result) =>
     result.lookupsLeftOut?.some(({ reason }) => reason === 'notReached')
       ? {
@@ -153,9 +159,7 @@ export function withWhatRunAgainDoes(
               ? {
                   ...left,
                   runAgain:
-                    keptPairs || result.operation !== 'insert'
-                      ? ('sets' as const)
-                      : ('copiesAgain' as const),
+                    keptPairs || result.operation !== 'insert' ? sets : ('copiesAgain' as const),
                 }
               : left,
           ),

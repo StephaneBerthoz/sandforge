@@ -8,9 +8,11 @@ import {
   owesLookups,
   owedUpdatesOf,
   payOwedLookups,
+  withWhatRunAgainDoes,
   type OwedLookupsPayment,
 } from './owedLookups.js';
-import type { SyncObjectConfig } from '@sandforge/shared';
+import type { SyncObjectConfig, SyncObjectResult } from '@sandforge/shared';
+import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall.js';
 import type { LookupsSet, PendingLookup, SetLookupsOptions } from './DataSync.js';
 import type { SyncIdMapStore, SyncOwedLookup } from './SyncIdMap.js';
 import { SyncRunLinks } from './syncRowPreparation.js';
@@ -705,5 +707,44 @@ describe('owesLookups', () => {
     expect(await owesLookups(store(['account']), config, async () => false)).toBe(false);
     expect(await owesLookups(store(['account', 'case']), config, async () => true)).toBe(false);
     expect(await owesLookups(store([], new Map()), config, async () => true)).toBe(false);
+  });
+});
+
+describe('withWhatRunAgainDoes', () => {
+  const objectOf = (
+    objectApiName: string,
+    operation: SyncObjectResult['operation'],
+    over: Partial<SyncObjectResult> = {},
+  ): SyncObjectResult => ({
+    objectApiName,
+    operation,
+    processed: 1,
+    success: 1,
+    failed: 0,
+    skipped: 0,
+    conflictCount: 0,
+    errors: [],
+    ...over,
+  });
+  const left = {
+    lookupsLeftOut: [{ records: 1, fields: [PRIMARY], reason: 'notReached' as const }],
+  };
+  const broke = { errors: [mayHaveBeenWrittenWords('socket hang up')] };
+  const saidOf = (results: SyncObjectResult[], keptPairs: boolean) =>
+    withWhatRunAgainDoes(results, keptPairs)[0].lookupsLeftOut?.[0].runAgain;
+
+  it('sets them, once the pairs are kept or for an update, and copies them again otherwise', () => {
+    expect(saidOf([objectOf('Account', 'insert', left)], true)).toBe('sets');
+    expect(saidOf([objectOf('Account', 'update', left)], false)).toBe('sets');
+    expect(saidOf([objectOf('Account', 'insert', left)], false)).toBe('copiesAgain');
+  });
+
+  it('sets them once the insert no answer came for is settled, which refuses the next run of a configuration', () => {
+    const account = objectOf('Account', 'insert', left);
+    expect(saidOf([account, objectOf('Contact', 'insert', broke)], true)).toBe('setsOnceSettled');
+    // An upsert finds the records it wrote, and no run is refused for it.
+    expect(saidOf([account, objectOf('Contact', 'upsert', broke)], true)).toBe('sets');
+    // A run no configuration keeps is refused for no earlier one.
+    expect(saidOf([account, objectOf('Contact', 'insert', broke)], false)).toBe('copiesAgain');
   });
 });
