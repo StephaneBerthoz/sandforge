@@ -297,6 +297,51 @@ describe('SubjectRequestSection', () => {
     );
   });
 
+  it('keeps the keyboard on Review while what keeps a record there is reviewed with it, which goes with the plan', () => {
+    states['dataops:dsr:search'].data = found;
+    states.review.data = {
+      requestId: REQUEST,
+      mode: 'delete',
+      dryRun: true,
+      plan: [
+        {
+          objectApiName: 'Contact',
+          label: 'Contact',
+          records: 2,
+          related: [],
+          uncounted: [],
+          blocking: [
+            {
+              objectApiName: 'Case',
+              label: 'Case',
+              records: 1,
+              how: 'refused',
+              holds: 1,
+              ids: ['500000000000001AAA'],
+            },
+          ],
+          heldBack: 1,
+        },
+      ],
+    };
+    const { rerender } = section();
+    fireEvent.click(screen.getByTestId('dsr-mode-delete'));
+    pressFromTheKeyboard(screen.getByTestId('removal-plan-take-holders'));
+    states.review.data = null;
+    states.review.loading = true;
+    rerender(
+      <SubjectRequestSection
+        orgId="org-1"
+        orgName="dev1"
+        objects={['Contact', 'Account']}
+        onLogged={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId('removal-plan-take-holders')).toBeNull();
+    expect(keyboardOn()).toBe('dsr-review-btn');
+  });
+
   it('names each object of an erasure once, whatever it holds twice', () => {
     expect(
       withHolders(

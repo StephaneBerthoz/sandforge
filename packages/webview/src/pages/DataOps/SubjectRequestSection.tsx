@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   COMPLIANCE_MAX_OBJECTS,
@@ -237,6 +237,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
   });
   useActReport(erase.loading, onActChange);
   const erasingLine = useWorkFocus<HTMLParagraphElement>(erase.loading ? 'erasing' : null);
+  const reviewButton = useRef<HTMLButtonElement>(null);
 
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -412,6 +413,8 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
   const takeHolders = (more: ReturnType<typeof selectedRecords>): void => {
     const all = withHolders(holders, more);
     setHolders(all);
+    // The button that takes them goes with the plan: Review, which reads again, has its keyboard.
+    reviewButton.current?.focus({ preventScroll: true });
     askReview(withHolders(ticked, all));
   };
 
@@ -610,6 +613,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
                 ))}
                 <div>
                   <Button
+                    ref={reviewButton}
                     variant="secondary"
                     size="sm"
                     onClick={requestReview}
