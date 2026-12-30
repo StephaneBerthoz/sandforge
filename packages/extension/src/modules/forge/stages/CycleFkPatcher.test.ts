@@ -86,6 +86,21 @@ describe('patchCycleFkUpdates', () => {
     expect(progress[0].message).toContain('2/2 resolved');
   });
 
+  it('fills a lookup in with the id it was read with where the target holds that record', async () => {
+    const updateRecords = vi
+      .fn<UpdateRecordsFn>()
+      .mockResolvedValue([{ id: '001NEW1', success: true, errors: [] }]);
+
+    const error = await patchCycleFkUpdates(
+      makeInput({ updateRecords, pendingFkUpdates: [makePending({ asRead: true })] }),
+    );
+
+    expect(error).toBeNull();
+    expect(updateRecords.mock.calls[0][2]).toEqual([
+      { Id: '001NEW1', PrimaryContactId: '003OLD1' },
+    ]);
+  });
+
   it('groups updates per object into separate batches', async () => {
     const remapper = new IdRemapper();
     remapper.add('003OLD1', '003NEW1');

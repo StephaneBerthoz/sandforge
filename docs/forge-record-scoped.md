@@ -726,7 +726,11 @@ rather than hold its row back. A lookup at a record of an object the run writes
 is emptied at insert and filled in by the second pass whichever fallback is
 set: kept, a cycle's lookup at a record written after it named the target's own
 record rather than the copy, or nothing, and the platform refused the whole
-row. The plan's cycles say so for either kind of run.
+row. One that can name several objects, at a record the run turns out never to
+have read, as one its filter left out, is asked of the target before that
+pass: filled in with the id it was read with when the target holds the record,
+left empty and said when it does not. The plan's cycles say so for either kind
+of run.
 
 A lookup no write can set — neither createable nor updateable, as a person
 account's `PersonContactId`, a quote's `AccountId` read from its opportunity,

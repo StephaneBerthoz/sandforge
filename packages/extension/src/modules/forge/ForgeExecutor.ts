@@ -285,6 +285,7 @@ import {
   type StatusOrg,
   type StatusOwed,
 } from './stages/DraftStatuses.js';
+import { owedAsRead } from './stages/LookupsAsRead.js';
 import {
   leftOwedIn,
   lookupsNotSetSince,
@@ -336,9 +337,11 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import {
-  idsTheTargetLacks,
   inactiveOwnersOf,
+  whatTheTargetHolds,
   writesInactiveOwnersOnce,
+  type TargetHeldLookup,
+  type TargetHoldsAnswer,
 } from './stages/TargetHolds.js';
 import {
   isHeldOnceRead,
@@ -7142,7 +7145,7 @@ export class ForgeExecutor {
       : await patchCycleFkUpdates({
           pendingFkUpdates: await this.notFilledInSince(
             state,
-            this.sayLookupsOutsideTheClone(state, state.pendingFkUpdates),
+            await this.sayLookupsOutsideTheClone(state, state.pendingFkUpdates),
           ),
           remapper: state.remapper,
           updateRecords: this.deps.updateRecords,
@@ -9965,11 +9968,22 @@ export class ForgeExecutor {
     carried: (field: string) => boolean,
     objectApiName?: string,
   ): Promise<ReadonlySet<string>> {
-    return idsTheTargetLacks({
+    const sent = fieldInfos.filter((field) => field.isReference && carried(field.name));
+    return (await this.whatTheTargetHolds(state, sent, rows, objectApiName)).lacking;
+  }
+
+  /** What the target answers of the ids `rows` carry in `lookups`: see `idsTheTargetLacks`. */
+  private whatTheTargetHolds(
+    state: ExecutionState,
+    lookups: readonly TargetHeldLookup[],
+    rows: readonly Record<string, unknown>[],
+    objectApiName?: string,
+  ): Promise<TargetHoldsAnswer> {
+    return whatTheTargetHolds({
       ...(objectApiName === undefined ? {} : { objectApiName }),
       keyPrefixes: state.sourceKeyPrefixes,
       objectOf: (id, candidates) => this.objectOfSourceId(state, id, candidates),
-      lookups: fieldInfos.filter((field) => field.isReference && carried(field.name)),
+      lookups,
       rows,
       ownerMappings: state.config.ownerMappings,
       outsideTheRun: (name) => this.isOutsideTheRun(state, name),
@@ -18175,27 +18189,30 @@ export class ForgeExecutor {
    * object it points at when the run can tell, and how many rows went in with
    * it empty.
    */
-  private sayLookupsOutsideTheClone(
+  private async sayLookupsOutsideTheClone(
     state: ExecutionState,
     updates: readonly PendingFkUpdate[],
-  ): PendingFkUpdate[] {
+  ): Promise<PendingFkUpdate[]> {
     const leftEmpty: LeftEmptyLookups = new Map();
-    const owed = this.keepLookupsInTheClone(state, updates, leftEmpty);
+    const owed = await this.keepLookupsInTheClone(state, updates, leftEmpty);
     this.sayLeftEmpty(state, leftEmpty);
     return owed;
   }
 
   /**
    * Of `updates`, the lookups the second pass fills in or reports: see
-   * `sayLookupsOutsideTheClone`. Those at a record outside the clone are
-   * counted into `leftEmpty` instead, to be said once every page is through.
+   * `sayLookupsOutsideTheClone`. Of those at a record outside the clone, one
+   * the target holds it for is filled in with it, as the row would have gone
+   * with it had its object been read before ({@link owedAsRead}); the others
+   * are counted into `leftEmpty`, to be said once every page is through.
    */
-  private keepLookupsInTheClone(
+  private async keepLookupsInTheClone(
     state: ExecutionState,
     updates: readonly PendingFkUpdate[],
     leftEmpty: LeftEmptyLookups,
-  ): PendingFkUpdate[] {
+  ): Promise<PendingFkUpdate[]> {
     const owed: PendingFkUpdate[] = [];
+    const outside: PendingFkUpdate[] = [];
     for (const update of updates) {
       if (state.remapper.get(update.sourceRefId) || state.idsRead.has(update.sourceRefId)) {
         owed.push(update);
@@ -18211,6 +18228,19 @@ export class ForgeExecutor {
         owed.push(update);
         continue;
       }
+      outside.push(update);
+    }
+    const asRead = await owedAsRead(outside, {
+      keepsIds: state.config.referenceFallback === 'keep',
+      lookupOf: (update) => this.lookupOwed(state, update),
+      heldOf: async (lookups, rows) => (await this.whatTheTargetHolds(state, lookups, rows)).held,
+    });
+    for (const update of outside) {
+      if (asRead.has(update)) {
+        owed.push({ ...update, asRead: true });
+        continue;
+      }
+      const parent = this.objectPointedAt(state, update);
       const groups = leftEmpty.get(update.objectApiName) ?? new Map();
       const key = `${update.fieldName}|${parent ?? ''}`;
       const group = groups.get(key) ?? { field: update.fieldName, parent, count: 0 };
@@ -18292,8 +18322,8 @@ export class ForgeExecutor {
       part++;
     }
     const heldBack = (update: PendingFkUpdate): boolean => across.spans(update.newId);
-    const toPass = (owed: PendingFkUpdate[]): Promise<PendingFkUpdate[]> =>
-      this.notFilledInSince(state, this.keepLookupsInTheClone(state, owed, leftEmpty));
+    const toPass = async (owed: PendingFkUpdate[]): Promise<PendingFkUpdate[]> =>
+      this.notFilledInSince(state, await this.keepLookupsInTheClone(state, owed, leftEmpty));
     await pass.patch(await toPass(inMemory), heldBack);
     for (const page of store.owedPages(pageSize)) {
       const owed = page
@@ -18349,14 +18379,18 @@ export class ForgeExecutor {
    * prefix stands for as far as the run knows it. Nothing when it cannot tell.
    */
   private objectPointedAt(state: ExecutionState, update: PendingFkUpdate): string | undefined {
-    const rename = state.config.fieldMappings[update.objectApiName] ?? {};
-    const field = state.preread
-      .get(update.objectApiName)
-      ?.fieldInfos.find((f) => f.isReference && (rename[f.name] ?? f.name) === update.fieldName);
-    const targets = field?.referenceTo ?? [];
+    const targets = this.lookupOwed(state, update)?.referenceTo ?? [];
     if (targets.length === 1) return targets[0];
     const prefix = update.sourceRefId.slice(0, 3);
     return targets.find((target) => state.sourceKeyPrefixes.get(target) === prefix);
+  }
+
+  /** The field of the source an owed lookup was read in: a field map may write it under another name. */
+  private lookupOwed(state: ExecutionState, update: PendingFkUpdate): FieldInfo | undefined {
+    const rename = state.config.fieldMappings[update.objectApiName] ?? {};
+    return state.preread
+      .get(update.objectApiName)
+      ?.fieldInfos.find((f) => f.isReference && (rename[f.name] ?? f.name) === update.fieldName);
   }
 
   /**

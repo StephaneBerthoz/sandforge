@@ -10,7 +10,7 @@ import type { ExecutionObjectError } from '../ForgeExecutor.js';
 import type { ForgeRunStore } from '../ForgeRunStore.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
 import type { CycleFkPatchInput } from './CycleFkPatcher.js';
-import { LookupsOwed, recordsOwing } from './lookupsOwed.js';
+import { LookupsOwed, recordToName, recordsOwing } from './lookupsOwed.js';
 import { heldInTheTarget, type LookedAtIn } from './RetriedRows.js';
 
 /** What a second pass tells `store` of the updates it leaves owed; nothing of a run that keeps no journal. */
@@ -69,7 +69,7 @@ export async function lookupsNotSetSince(
     );
     const notSaid = new LookupsOwed();
     for (const update of updates) {
-      const { newId, fieldName, sourceRefId } = update;
+      const { newId, fieldName } = update;
       const key = newId.slice(0, 15);
       if (unread.has(key)) {
         if (later) later.push(update);
@@ -80,7 +80,7 @@ export async function lookupsNotSetSince(
       const value = held.get(key)?.[fieldName];
       if (typeof value !== 'string' || value === '') continue;
       settled.add(update);
-      if (!sameRecord(value, remapper.get(sourceRefId))) {
+      if (!sameRecord(value, recordToName(update, remapper))) {
         setByOthers.add(objectApiName, { Id: newId, [fieldName]: value });
       }
     }

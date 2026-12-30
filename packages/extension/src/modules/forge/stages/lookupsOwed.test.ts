@@ -4,6 +4,7 @@ import {
   lookupsOwedIn,
   lookupsSetSinceIn,
   RECORDS_NAMED,
+  recordToName,
   recordsOwing,
 } from './lookupsOwed.js';
 
@@ -17,6 +18,14 @@ describe('the lookups a run still owes', () => {
       { objectApiName: 'Contact', field: 'AccountId', count: 2, recordIds: ['003A', '003C'] },
       { objectApiName: 'Contact', field: 'ReportsToId', count: 1, recordIds: ['003A'] },
     ]);
+  });
+
+  it('names the record the run wrote for the source’s, or the source’s id where the target holds it so', () => {
+    const remapper = { get: (id: string) => (id === '001S' ? '001T' : undefined) };
+
+    expect(recordToName({ sourceRefId: '001S' }, remapper)).toBe('001T');
+    expect(recordToName({ sourceRefId: '001H' }, remapper)).toBeUndefined();
+    expect(recordToName({ sourceRefId: '001H', asRead: true }, remapper)).toBe('001H');
   });
 
   it('names the first records only, and counts them all', () => {

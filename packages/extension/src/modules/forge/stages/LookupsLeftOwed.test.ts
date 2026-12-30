@@ -49,6 +49,15 @@ describe('the lookups a run left owed, looked at before they are sent again', ()
     expect(of.errors).toEqual([]);
   });
 
+  it('says nothing of the one the lost call set with the id it was read with', async () => {
+    const of = run(CHILD);
+    const queryRecords = vi.fn(async () => [{ Id: CHILD, ParentId: SOURCE_PARENT }]);
+    const owed: PendingFkUpdate[] = [{ ...owing(CHILD), asRead: true }];
+
+    expect(await lookupsNotSetSince({ queryRecords, targetOrgId: 't' }, owed, of)).toEqual([]);
+    expect(of.errors).toEqual([]);
+  });
+
   it('leaves the one someone set to another record since, and says so', async () => {
     const of = run(CHILD);
     const queryRecords = vi.fn(async () => [{ Id: CHILD, ParentId: '001T00000000009AAA' }]);

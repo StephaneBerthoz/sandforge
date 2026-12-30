@@ -87,7 +87,7 @@ import {
 } from './BatchWriter.js';
 import type { LockedRowAnswer, LockedSends } from './lockedSends.js';
 import { notSaidWhy, type lostUpdatesIn } from './LookupsLeftOwed.js';
-import { LookupsOwed, recordsOwing } from './lookupsOwed.js';
+import { LookupsOwed, recordToName, recordsOwing } from './lookupsOwed.js';
 import { UPDATE_SENDS, UpdateResends, refusedForALock } from './UpdateResends.js';
 
 /** Inputs for {@link patchCycleFkUpdates}. */
@@ -543,7 +543,7 @@ export class CycleFkPass {
   private take(upd: PendingFkUpdate, owed: LookupPatchSet): void {
     const { input } = this;
     const { remapper } = input;
-    const newRefId = remapper.get(upd.sourceRefId);
+    const newRefId = recordToName(upd, remapper);
     if (!newRefId) {
       if (input.deferUnresolved) {
         input.stillPending?.push(upd);

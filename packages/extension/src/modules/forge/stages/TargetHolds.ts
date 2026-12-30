@@ -185,6 +185,21 @@ export const KNOWN_IDS_BOUND = 100_000;
 export async function idsTheTargetLacks(
   question: TargetHoldsQuestion,
 ): Promise<ReadonlySet<string>> {
+  return (await whatTheTargetHolds(question)).lacking;
+}
+
+/** Of the ids `rows` carry in a lookup, what the target answered. */
+export interface TargetHoldsAnswer {
+  /** Those it said it holds a record of. One it was not asked about, or did not answer of, is not among them. */
+  readonly held: ReadonlySet<string>;
+  /** Those of {@link idsTheTargetLacks}. */
+  readonly lacking: ReadonlySet<string>;
+}
+
+/** Ask the target once for the ids {@link idsTheTargetLacks} tells of, and those it holds with them. */
+export async function whatTheTargetHolds(
+  question: TargetHoldsQuestion,
+): Promise<TargetHoldsAnswer> {
   const { known, ownerMappings = {}, mapped, refused, inactive, objectApiName = '' } = question;
   const lookups = question.lookups.filter(
     ({ name, referenceTo = [] }) => name !== 'RecordTypeId' && referenceTo.length > 0,
@@ -280,11 +295,15 @@ export async function idsTheTargetLacks(
       inactive.add(id);
     }
   }
+  const held = new Set<string>();
   const lacking = new Set<string>();
-  const held = (id: string): boolean | undefined => answered.get(id) ?? known.get(id);
-  for (const id of carried) if (held(id) === false) lacking.add(id);
-  for (const id of unchecked) if (held(id) !== true) lacking.add(id);
-  return lacking;
+  const saidOf = (id: string): boolean | undefined => answered.get(id) ?? known.get(id);
+  for (const id of carried) {
+    if (saidOf(id) === true) held.add(id);
+    if (saidOf(id) === false) lacking.add(id);
+  }
+  for (const id of unchecked) if (saidOf(id) !== true) lacking.add(id);
+  return { held, lacking };
 }
 
 /**

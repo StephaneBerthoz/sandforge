@@ -3014,13 +3014,14 @@ describe('a run of whole tables, with lookups at objects outside the run', () =>
       expect(dry.summary.errors).toEqual(real.summary.errors);
     });
 
-    it('is filled in once the record is written, and left empty for one the run’s filter leaves out', async () => {
+    it('is filled in once the record is written, and with the record the run’s filter left out when the target holds it, or left empty', async () => {
       const schema: Schema = {
         Event: {
           fields: [text('Subject'), WHAT],
           rows: [
             { Id: sourceId('Event', 1), Subject: 'Kept', WhatId: sourceId('Account', 7) },
             { Id: sourceId('Event', 2), Subject: 'Left out', WhatId: sourceId('Account', 8) },
+            { Id: sourceId('Event', 3), Subject: 'Held', WhatId: HELD },
           ],
         },
         // Read after the events, whose table comes first: the second pass fills them in.
@@ -3029,17 +3030,38 @@ describe('a run of whole tables, with lookups at objects outside the run', () =>
           rows: [{ Id: sourceId('Account', 7), Name: 'Kept' }],
         },
       };
-      const { summary, written } = await runWith(
+      const real = await runWith(schema, { excludedObjects: [] }, { refuse: refuseTies });
+      const dry = await runWith(
         schema,
-        { excludedObjects: [] },
-        { refuse: refuseTies, targetHolds: {} },
+        { excludedObjects: [], dryRun: true },
+        { refuse: refuseTies },
       );
 
-      expect(summary.failedCount).toBe(0);
-      expect(written('Event').map((row) => [row['Subject'], row['WhatId'] ?? null])).toEqual([
+      expect(real.written('Event').map((row) => [row['Subject'], row['WhatId'] ?? null])).toEqual([
         ['Kept', expect.stringMatching(/^001T0/)],
         ['Left out', null],
+        ['Held', HELD],
       ]);
+      // Asked once the accounts are read, of the two the run did not write.
+      const asked = [`SELECT Id FROM Account WHERE Id IN ('${sourceId('Account', 8)}', '${HELD}')`];
+      for (const run of [real, dry]) {
+        expect(run.asked).toEqual(asked);
+        expect(run.summary.failedCount).toBe(0);
+        expect(run.summary.errors).toEqual([
+          expect.objectContaining({
+            objectApiName: 'Event',
+            failedCount: 0,
+            samples: [
+              {
+                recordSummary: 'WhatId → Account (1 record)',
+                messages: [
+                  'Written with the lookup empty: the Account record it points at is not in the clone.',
+                ],
+              },
+            ],
+          }),
+        ]);
+      }
     });
 
     it('of a table copied before, goes for a record the run’s filter left out when the target holds it, and empty when it does not', async () => {

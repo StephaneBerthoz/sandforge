@@ -256,8 +256,9 @@ export class SimulatedSecondPass {
    * the rules that refuse an update or may, and a line that says it.
    *
    * @param inTheClone - Of the lookups whose record is not written, those the
-   *   run counts as left empty: one at a record outside the clone is said
-   *   apart, and counted by neither. An opportunity's contact its primary
+   *   run counts as left empty, or fills in with the record the target holds:
+   *   one at a record outside the clone is said apart, and counted by neither.
+   *   An opportunity's contact its primary
    *   contact role gives it is not, as a run finds it filled in
    *   (`InsertOnlyLookups.ts`).
    * @param leftOut - What the run says of a lookup at a record it did not write.
@@ -265,12 +266,14 @@ export class SimulatedSecondPass {
   async end(
     run: SimulatedRun,
     onProgress: (event: ForgeProgressEvent) => void,
-    inTheClone: (owed: readonly PendingFkUpdate[]) => PendingFkUpdate[],
+    inTheClone: (
+      owed: readonly PendingFkUpdate[],
+    ) => PendingFkUpdate[] | Promise<PendingFkUpdate[]>,
     leftOut?: CycleFkPatchInput['leftOut'],
   ): Promise<void> {
     await this.settle(run);
     if (this.input) Object.assign(this.input, { deferUnresolved: false, leftOut });
-    const left = inTheClone(this.stillPending).filter(
+    const left = (await inTheClone(this.stillPending)).filter(
       ({ objectApiName, fieldName, newId }) =>
         !isPrimaryContact(objectApiName, fieldName) || !this.givenTheirContact.has(newId),
     );

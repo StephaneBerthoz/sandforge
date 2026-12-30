@@ -9,6 +9,15 @@
  * all, was refused to `--resume` as one with nothing to take up.
  */
 import type { ForgeLookupsOwed } from '@sandforge/shared';
+import type { PendingFkUpdate } from './BatchWriter.js';
+
+/** The record of the target an owed lookup is to name; none while the run has written none for it. */
+export function recordToName(
+  { sourceRefId, asRead }: Pick<PendingFkUpdate, 'sourceRefId' | 'asRead'>,
+  remapper: { get(sourceId: string): string | undefined },
+): string | undefined {
+  return asRead ? sourceRefId : remapper.get(sourceRefId);
+}
 
 /** The records a run names of one lookup it owes. */
 export const RECORDS_NAMED = 20;

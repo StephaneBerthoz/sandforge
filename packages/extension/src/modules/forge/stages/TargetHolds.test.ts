@@ -5,6 +5,7 @@ import {
   idsTheTargetLacks,
   inactiveOwnersOf,
   mappedOwnersTheTargetRefuses,
+  whatTheTargetHolds,
   writesInactiveOwners,
   writesInactiveOwnersOnce,
 } from './TargetHolds.js';
@@ -36,6 +37,23 @@ describe('idsTheTargetLacks', () => {
     expect(known.get(TARGET_USER)).toBe(true);
     expect(query).toHaveBeenCalledTimes(1);
     expect(query.mock.calls[0][0]).toMatch(/^SELECT Id FROM User WHERE Id IN \(/);
+  });
+
+  it('tells with them those the target holds, and none it could not be asked about', async () => {
+    const answer = await whatTheTargetHolds({
+      lookups: [
+        { name: 'OwnerId', referenceTo: ['User'] },
+        { name: 'QueueId', referenceTo: ['Group'] },
+      ],
+      rows: [{ OwnerId: SOURCE_USER }, { OwnerId: TARGET_USER, QueueId: QUEUE }],
+      known: new Map(),
+      query: async (soql) => {
+        if (soql.includes('FROM Group')) throw new Error('INVALID_TYPE');
+        return [{ Id: TARGET_USER }];
+      },
+    });
+
+    expect([[...answer.held], [...answer.lacking]]).toEqual([[TARGET_USER], [SOURCE_USER]]);
   });
 
   it('asks each id once a run, of every object its lookup can name', async () => {
