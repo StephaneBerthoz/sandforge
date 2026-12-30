@@ -60,6 +60,7 @@ const storeOf = (more: Partial<NonNullable<RunTakenUp['store']>> = {}) => ({
   statusesOwed: () => new Map(),
   owedPages: function* () {},
   wasPatched: () => false,
+  wasLeftOwed: () => false,
   owesUntold: () => false,
   countsByObject: () => [],
   createdBefore: new Set<string>(),
@@ -148,6 +149,27 @@ describe('what a run taken up sends to finish what the one before left', () => {
     expect(await requestsOf(run, objects, asked())).toBe(1 + 2 * 3);
   });
 
+  it('counts the look at a lookup an earlier part sent and had no answer of, before it goes again', async () => {
+    const pendingFkUpdates = Array.from({ length: 201 }, (_, at) => owed({ newId: id('001', at) }));
+    const of = (store: ReturnType<typeof storeOf>, more: Partial<RunTakenUp> = {}) =>
+      requestsOf(runOf({ pendingFkUpdates, store, ...more }, { '003S': '003T' }), none, asked());
+    const unanswered = storeOf({ wasLeftOwed: (_id, field) => field === 'Main__c' });
+
+    const looked = (await of(unanswered)) - (await of(storeOf()));
+    expect(looked).toBe(2);
+
+    // Read page by page from the journal, as it is held in memory.
+    const inJournal = {
+      owedPages: function* () {
+        yield pendingFkUpdates.map((update) => ({ update, toRowWrittenBefore: false }));
+      },
+    };
+    const more = { pendingFkUpdates: [], secondPassInStore: true };
+    expect(
+      (await of({ ...unanswered, ...inJournal }, more)) - (await of(storeOf(inJournal), more)),
+    ).toBe(2);
+  });
+
   it('counts a read, and no update, of a lookup only an insert sets', async () => {
     const fieldInfos = [
       idField,
@@ -184,7 +206,7 @@ describe('what a run taken up sends to finish what the one before left', () => {
 
     expect(
       await requestsOf(run, none, asked({ targetSetsOf: async () => ({ ok: true, sets }) })),
-    ).toBe(2);
+    ).toBe(2 + 2);
   });
 
   it('counts, of a retry, the read of the lookups the run retried may have left empty, and their update', async () => {
@@ -202,7 +224,8 @@ describe('what a run taken up sends to finish what the one before left', () => {
     };
     const described = asked({ targetSetsOf: async () => ({ ok: true, sets }) });
 
-    expect(await requestsOf(runOf(more, written, false), none, described)).toBe(1 + 1 + 2 * 2);
+    // Read empty, looked at again as the pass begins, then updated.
+    expect(await requestsOf(runOf(more, written, false), none, described)).toBe(1 + 1 + 1 + 2 * 2);
     expect(await requestsOf(runOf(more, written), none, described)).toBe(0);
   });
 

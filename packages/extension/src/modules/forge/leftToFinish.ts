@@ -128,7 +128,7 @@ interface LeftBehind {
   /** Per object, the records written as drafts, still owed their status. */
   statuses: ReadonlyMap<string, number>;
   lookups: ReadonlyMap<string, LookupsLeft>;
-  /** The statements that ask which lookups are empty still. */
+  /** The statements that ask which lookups are empty still, as the write reaches them and as the pass does. */
   lookupsAsked: number;
   /** The relations of contacts with their own accounts, gone over again. */
   relations: number;
@@ -141,7 +141,13 @@ export interface RunTakenUp {
   graph: ForgeGraph;
   store?: Pick<
     ForgeRunStore,
-    'statusesOwed' | 'owedPages' | 'wasPatched' | 'owesUntold' | 'countsByObject' | 'createdBefore'
+    | 'statusesOwed'
+    | 'owedPages'
+    | 'wasPatched'
+    | 'wasLeftOwed'
+    | 'owesUntold'
+    | 'countsByObject'
+    | 'createdBefore'
   >;
   remapper: { get(sourceId: string): string | undefined };
   /** The rows read of each object, those of the run before among them; none of a run read page by page. */
@@ -218,7 +224,12 @@ async function leftByTheRunBefore(
   const owe = (owed: readonly PendingFkUpdate[]): void => {
     const updated = new Set<string>();
     const asked = new Map<string, Set<string>>();
-    for (const { objectApiName, newId, fieldName, sourceRefId, insertOnly } of owed) {
+    const looked = new Map<string, Set<string>>();
+    for (const { objectApiName, newId, fieldName, sourceRefId, insertOnly, leftOwed } of owed) {
+      // Someone may have set it since: the pass looks first (`lookupsNotSetSince`).
+      if (leftOwed || store?.wasLeftOwed(newId, fieldName)) {
+        looked.set(objectApiName, (looked.get(objectApiName) ?? new Set()).add(newId));
+      }
       const copy = remapper.get(sourceRefId);
       // Its record neither there nor to be written, nothing is sent for it.
       if (copy === undefined && !toWrite.has(sourceRefId) && !run.secondPassInStore) continue;
@@ -234,7 +245,7 @@ async function leftByTheRunBefore(
       left.names.set(fieldName, names);
       if (copy !== undefined) for (const name of stamps.objectsOf([copy])) names.add(name);
     }
-    for (const ids of asked.values()) lookupsAsked += callsOf(ids.size);
+    for (const ids of [...asked.values(), ...looked.values()]) lookupsAsked += callsOf(ids.size);
   };
 
   if (run.secondPassInStore && store) {
@@ -285,7 +296,8 @@ async function leftByTheRunBefore(
       creatable: sets.ok ? sets.sets.creatable : null,
       owesUntold: (sourceId) => store?.owesUntold(sourceId) === true,
       filledInByNone,
-      owe: (owed) => inMemory.push(owed),
+      // Read empty now, as the run reads it: owed as `owedToThePass` owes it.
+      owe: (owed) => inMemory.push({ ...owed, leftOwed: true }),
       errors: [],
     });
   }
