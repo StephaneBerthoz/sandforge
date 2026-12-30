@@ -63,7 +63,6 @@ import {
   plannedChildCount,
   relationFor,
   removalStepsBypassesOf,
-  seedLeftToWrite,
   seedObjectNames,
   seedObjectRecords,
   seedObjectsAtCounts,
@@ -3209,8 +3208,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
   }
 
   /** What a stop, or its file, kept it from writing. */
-  const left =
-    interrupted || fileStop ? seedLeftToWrite(template.objects, result.objectResults) : [];
+  const left = result.notSent ?? [];
   /** What it sent that no answer came for: the org may hold it. */
   const unanswered = interrupted || fileStop ? await rowsUnansweredIn(runs, runId) : [];
 
@@ -3322,8 +3320,6 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
             : {}),
           elapsedMs,
           ...(interrupted ? { interrupted: true } : {}),
-          // What it still had to write, by object, once stopped.
-          ...(left.length > 0 ? { leftToWrite: left } : {}),
         },
         null,
         2,

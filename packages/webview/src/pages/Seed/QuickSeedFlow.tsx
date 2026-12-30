@@ -425,11 +425,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                   {/* What the removal below, or History's, took of it since. */}
                   <RunDeletedLine runId={result.operationId} testId="quick-seed-result-deleted" />
                   <SeedStoppedByFile result={result} testId="quick-seed-result-stopped-by-file" />
-                  <SeedLeftToWrite
-                    objects={entries}
-                    result={result}
-                    testId="quick-seed-result-left"
-                  />
+                  <SeedLeftToWrite result={result} testId="quick-seed-result-left" />
                   {/* The counts the run set out with, when they came from a fit. */}
                   {quickSeed.fitApplied && (
                     <SeedFitResultLine

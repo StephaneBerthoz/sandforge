@@ -1,4 +1,4 @@
-import type { SeedObjectConfig, SeedObjectResult } from '../types/seed.types.js';
+import type { SeedObjectConfig } from '../types/seed.types.js';
 
 /*
  * A template may give an object more than once: accounts of one kind, then of
@@ -23,35 +23,6 @@ export function seedObjectRecords(objects: readonly CountedEntry[]): SeedObjectR
     counts.set(objectApiName, (counts.get(objectApiName) ?? 0) + recordCount);
   }
   return [...counts].map(([objectApiName, recordCount]) => ({ objectApiName, recordCount }));
-}
-
-/**
- * What a seed stopped before its end still had to write, by object: the
- * records of each object it never reached, and what is left of the last it
- * did. An object it skipped has none left: it would be skipped again.
- *
- * @param objects - The template's entries.
- * @param results - The objects the seed reached, in the order it wrote them.
- */
-export function seedLeftToWrite(
-  objects: readonly CountedEntry[],
-  results: ReadonlyArray<
-    Pick<SeedObjectResult, 'objectApiName' | 'recordsCreated' | 'recordsFailed' | 'errors'> &
-      Partial<Pick<SeedObjectResult, 'writtenByThePlatform'>>
-  >,
-): SeedObjectRecords[] {
-  const reached = new Set(results.map(({ objectApiName }) => objectApiName));
-  const last = results[results.length - 1];
-  return seedObjectRecords(objects).flatMap(({ objectApiName, recordCount }) => {
-    if (!reached.has(objectApiName)) return [{ objectApiName, recordCount }];
-    if (last?.objectApiName !== objectApiName) return [];
-    const done =
-      last.recordsCreated + last.recordsFailed + (last.writtenByThePlatform?.records ?? 0);
-    const skipped = done === 0 && last.errors.some((why) => why.startsWith('Skipped:'));
-    return skipped || done >= recordCount
-      ? []
-      : [{ objectApiName, recordCount: recordCount - done }];
-  });
 }
 
 /** A template's entries by the object they write, in the order given. */

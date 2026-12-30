@@ -504,14 +504,13 @@ describe('a seed from the command line', () => {
     const summary = JSON.parse(stdout.join('')) as {
       interrupted?: boolean;
       runFile?: string;
-      result: { objectResults: Array<{ createdIds: string[] }> };
-      leftToWrite?: unknown;
+      result: { objectResults: Array<{ createdIds: string[] }>; notSent?: unknown };
     };
     expect(summary.interrupted).toBe(true);
     expect(summary.result.objectResults[0].createdIds).toHaveLength(50);
     expect(summary.runFile).toBeDefined();
     // What it still had to write, and what the same seed made again does.
-    expect(summary.leftToWrite).toEqual([{ objectApiName: 'Asset', recordCount: 100 }]);
+    expect(summary.result.notSent).toEqual([{ objectApiName: 'Asset', recordCount: 100 }]);
     expect(stderr.join('')).toContain(
       'interrupted: the seed stopped before it was through, with 100 Asset still to write; ' +
         `${summary.runFile} keeps what it wrote, and --remove ${typedWord(summary.runFile ?? '')} ` +
@@ -537,11 +536,11 @@ describe('a seed from the command line', () => {
     await main(argv(150, '--batch-size', '50', '--json'));
 
     expect(org.restCalls).toEqual([]);
-    const { runFile: file = '', leftToWrite } = JSON.parse(stdout.join('')) as {
+    const { runFile: file = '', result } = JSON.parse(stdout.join('')) as {
       runFile?: string;
-      leftToWrite?: unknown;
+      result: { notSent?: unknown };
     };
-    expect(leftToWrite).toEqual([{ objectApiName: 'Asset', recordCount: 100 }]);
+    expect(result.notSent).toEqual([{ objectApiName: 'Asset', recordCount: 100 }]);
     const typed = typedWord(file);
     expect(stderr.join('')).toContain(
       'interrupted: the seed stopped before it was through, with 100 Asset still to write; no ' +

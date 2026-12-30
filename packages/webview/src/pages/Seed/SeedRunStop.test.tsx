@@ -53,34 +53,17 @@ describe('SeedStoppedByFile', () => {
 });
 
 describe('SeedLeftToWrite', () => {
-  const objects = [
-    { objectApiName: 'Account', recordCount: 10 },
-    { objectApiName: 'Contact', recordCount: 1600 },
-    { objectApiName: 'Case', recordCount: 12 },
-  ];
   const stopped = {
     cancelled: true,
     totalRecordsCreated: 110,
-    objectResults: [
-      {
-        objectApiName: 'Account',
-        recordsCreated: 10,
-        recordsFailed: 0,
-        createdIds: [],
-        errors: [],
-      },
-      {
-        objectApiName: 'Contact',
-        recordsCreated: 100,
-        recordsFailed: 0,
-        createdIds: [],
-        errors: [],
-      },
+    notSent: [
+      { objectApiName: 'Contact', recordCount: 1500 },
+      { objectApiName: 'Case', recordCount: 12 },
     ],
   };
 
   it('says what a stopped seed still had to write, and that the same seed takes nothing up', () => {
-    render(<SeedLeftToWrite objects={objects} result={stopped} testId="left" />);
+    render(<SeedLeftToWrite result={stopped} testId="left" />);
 
     expect(screen.getByTestId('left').textContent).toBe(
       'Still to write: 1,500 Contact, 12 Case. The same seed, run again, takes nothing up: it ' +
@@ -94,20 +77,11 @@ describe('SeedLeftToWrite', () => {
       'includes. Tick “Sweep first” as you delete: the sweep looks for them and settles the call.';
     const { rerender } = render(
       <SeedLeftToWrite
-        objects={[{ objectApiName: 'Contact', recordCount: 150 }]}
         result={{
           cancelled: true,
           mayHaveWritten: true,
           totalRecordsCreated: 0,
-          objectResults: [
-            {
-              objectApiName: 'Contact',
-              recordsCreated: 0,
-              recordsFailed: 50,
-              createdIds: [],
-              errors: [],
-            },
-          ],
+          notSent: [{ objectApiName: 'Contact', recordCount: 100 }],
         }}
         testId="left"
       />,
@@ -117,8 +91,7 @@ describe('SeedLeftToWrite', () => {
 
     rerender(
       <SeedLeftToWrite
-        objects={[]}
-        result={{ ...stopped, objectResults: [], mayHaveWritten: true }}
+        result={{ cancelled: true, totalRecordsCreated: 110, mayHaveWritten: true }}
         testId="left"
       />,
     );
@@ -129,7 +102,7 @@ describe('SeedLeftToWrite', () => {
     ['went to its end', { ...stopped, cancelled: false }],
     ['had created nothing', { ...stopped, totalRecordsCreated: 0 }],
   ])('says nothing of a seed that %s', (_, result) => {
-    render(<SeedLeftToWrite objects={objects} result={result} testId="left" />);
+    render(<SeedLeftToWrite result={result} testId="left" />);
 
     expect(screen.queryByTestId('left')).toBeNull();
   });

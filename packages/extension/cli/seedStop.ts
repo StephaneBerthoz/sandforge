@@ -6,50 +6,38 @@
  * the first, a second lot of them.
  */
 
-import { seedLeftToWrite, type SeedObjectRecords, type SeedObjectResult } from '@sandforge/shared';
+import {
+  seedObjectRecords,
+  type SeedObjectConfig,
+  type SeedObjectRecords,
+} from '@sandforge/shared';
 import { typedWord } from './invocation.js';
 import { mayHoldWords, type UnansweredRows } from './unansweredRows.js';
 
-/** What a stopped seed left: the line under `leftToWrite` of its JSON, too. */
+/** What a stopped seed never sent, by object: `notSent` of its result. */
 export type SeedLeft = readonly SeedObjectRecords[];
 
 /**
- * What is left of `objects` once a run created `created` and stopped: what it
- * was refused counts with it, and not the rows no answer came for, which the
- * org may hold.
+ * What a seed an error ended, which has no result to give, did not write of
+ * `objects`: what is left of each once the records it created, and those no
+ * answer came for, which the org may hold, are taken off. Those the org
+ * refused are among them: the error took their count with it.
  */
 export function leftOfCreated(
-  objects: Parameters<typeof seedLeftToWrite>[0],
+  objects: ReadonlyArray<Pick<SeedObjectConfig, 'objectApiName' | 'recordCount'>>,
   created: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>,
   unanswered: readonly UnansweredRows[] = [],
 ): SeedLeft {
-  const sent = created.map(({ objectApiName, ids }): [string, number] => [
-    objectApiName,
-    ids.length,
-  ]);
-  // One it only has unanswered rows of goes by its place in the seed: the last
-  // object reached is the one that may be written in part.
-  const placeOf = (name: string | undefined): number =>
-    objects.findIndex(({ objectApiName }) => objectApiName === name);
-  for (const { objectApiName } of unanswered) {
-    if (sent.some(([name]) => name === objectApiName)) continue;
-    if (placeOf(objectApiName) > placeOf(sent.at(-1)?.[0])) sent.push([objectApiName, 0]);
-    else sent.unshift([objectApiName, 0]);
+  const sent = new Map(created.map(({ objectApiName, ids }) => [objectApiName, ids.length]));
+  for (const { objectApiName, rows } of unanswered) {
+    sent.set(objectApiName, (sent.get(objectApiName) ?? 0) + rows);
   }
-  return seedLeftToWrite(
-    objects,
-    sent.map(
-      ([objectApiName, recordsCreated]): Pick<
-        SeedObjectResult,
-        'objectApiName' | 'recordsCreated' | 'recordsFailed' | 'errors'
-      > => ({
-        objectApiName,
-        recordsCreated,
-        recordsFailed: unanswered.find((one) => one.objectApiName === objectApiName)?.rows ?? 0,
-        errors: [],
-      }),
-    ),
-  );
+  return seedObjectRecords(objects)
+    .map(({ objectApiName, recordCount }) => ({
+      objectApiName,
+      recordCount: recordCount - (sent.get(objectApiName) ?? 0),
+    }))
+    .filter(({ recordCount }) => recordCount > 0);
 }
 
 /** `left` in a line: "40 Contact, 12 Case". */

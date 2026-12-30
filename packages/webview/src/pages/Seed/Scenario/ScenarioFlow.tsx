@@ -452,11 +452,7 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
           <RunDeletedLine runId={result.operationId} testId="scenario-result-deleted" />
 
           <SeedStoppedByFile result={result} testId="scenario-result-stopped-by-file" />
-          <SeedLeftToWrite
-            objects={preparation?.objects ?? []}
-            result={result}
-            testId="scenario-result-left"
-          />
+          <SeedLeftToWrite result={result} testId="scenario-result-left" />
 
           {/* What the run muted of the org's automation, when its box was ticked. */}
           <MutedAutomationResult

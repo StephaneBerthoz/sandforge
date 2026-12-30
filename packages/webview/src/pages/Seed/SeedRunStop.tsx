@@ -1,11 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  seedLeftToWrite,
-  type SeedExecutionResult,
-  type SeedObjectConfig,
-  type SeedObjectResult,
-} from '@sandforge/shared';
+import type { SeedExecutionResult, SeedObjectResult } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 import { runFileStopWords } from '../../utils/runFileStop';
 
@@ -54,17 +49,16 @@ export const SeedStoppedByFile: React.FC<{
  * that went to its end, had nothing left, or wrote nothing for certain.
  */
 export const SeedLeftToWrite: React.FC<{
-  objects: ReadonlyArray<Pick<SeedObjectConfig, 'objectApiName' | 'recordCount'>>;
   result: Pick<
     SeedExecutionResult,
-    'cancelled' | 'objectResults' | 'totalRecordsCreated' | 'mayHaveWritten'
+    'cancelled' | 'notSent' | 'totalRecordsCreated' | 'mayHaveWritten'
   >;
   testId: string;
-}> = ({ objects, result, testId }) => {
+}> = ({ result, testId }) => {
   const { t } = useTranslation();
   const mayHold = result.mayHaveWritten === true;
   if (result.cancelled !== true || (result.totalRecordsCreated === 0 && !mayHold)) return null;
-  const left = seedLeftToWrite(objects, result.objectResults)
+  const left = (result.notSent ?? [])
     .map(({ objectApiName, recordCount }) => `${formatNumber(recordCount)} ${objectApiName}`)
     .join(', ');
   const said = [

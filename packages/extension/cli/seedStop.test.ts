@@ -124,4 +124,22 @@ describe('what a seed stopped before its end says last', () => {
     expect(seedLeftLines(left)).toEqual([`not written, or refused: 40 Contact, 12 Case; ${AGAIN}`]);
     expect(seedLeftLines([])).toEqual([]);
   });
+
+  it('counts what the org refused of an object before the last, whatever the order they are written in', () => {
+    expect(
+      leftOfCreated(
+        [
+          { objectApiName: 'Contact', recordCount: 60 },
+          { objectApiName: 'Account', recordCount: 10 },
+        ],
+        [
+          { objectApiName: 'Account', ids: Array<string>(8).fill('001') },
+          { objectApiName: 'Contact', ids: Array<string>(20).fill('003') },
+        ],
+      ),
+    ).toEqual([
+      { objectApiName: 'Contact', recordCount: 40 },
+      { objectApiName: 'Account', recordCount: 2 },
+    ]);
+  });
 });

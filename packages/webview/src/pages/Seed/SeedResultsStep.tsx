@@ -202,11 +202,7 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
               {/* What the removal below, or History's, took of it since. */}
               <RunDeletedLine runId={executionResult.operationId} testId="seed-result-deleted" />
               <SeedStoppedByFile result={executionResult} testId="seed-result-stopped-by-file" />
-              <SeedLeftToWrite
-                objects={template?.objects ?? []}
-                result={executionResult}
-                testId="seed-result-left"
-              />
+              <SeedLeftToWrite result={executionResult} testId="seed-result-left" />
             </>
           }
           refusals={
