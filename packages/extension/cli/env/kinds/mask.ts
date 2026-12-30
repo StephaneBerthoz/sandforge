@@ -102,6 +102,7 @@ import {
 import { tiedSentence } from '../../../src/modules/dataops/tiedWords.js';
 import { VERIFY_MAX_REQUESTS } from '../../../src/modules/dataops/maskingVerification.js';
 import { verificationShort } from '../../maskingRequests.js';
+import { withoutRecordIds } from '../../relayedLines.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import { isMaskingWaiting, maskingsLeftNotes } from './maskingsLeft.js';
 import { isMaskingVerification } from '../../verificationWords.js';
@@ -1009,7 +1010,7 @@ export function maskVerificationOf(verification: MaskingVerification): MaskVerif
 
 /**
  * A run's answer as an apply shows it: its verification as its attestation,
- * which names no record, and the records it left for want of a copy counted.
+ * which names no record, and the records it left or the org refused counted.
  * The page and the command line list the Ids of the records a value is left
  * on, to open or mask them again; an apply's answer reaches a pipeline's logs
  * and an agent.
@@ -1027,29 +1028,28 @@ export function shownMaskAnswer(answer: MaskRunAnswer): MaskRunAnswer {
   };
 }
 
-/** A message's payload, its objects without the Ids of the records the run left. */
-function withoutLeftIds(payload: Record<string, unknown>): Record<string, unknown> {
-  const objects = payload['objects'];
-  if (!Array.isArray(objects)) return payload;
-  const counts = ({
-    notInSnapshotIds: _ids,
-    createdDuringIds: _late,
-    contactPointIds: _points,
-    notAllowed,
-    ...rest
-  }: Record<string, unknown>) => {
-    if (typeof notAllowed !== 'object' || notAllowed === null) return rest;
-    const counted = Object.entries(notAllowed).filter(([key]) => key !== 'ids');
-    return { ...rest, notAllowed: Object.fromEntries(counted) };
-  };
-  return {
-    ...payload,
-    objects: objects.map((object: unknown) =>
-      typeof object === 'object' && object !== null
-        ? counts(object as Record<string, unknown>)
-        : object,
-    ),
-  };
+/** The keys of an answer that hold a sentence: the run's, or the org's as it refused a record. */
+const SENTENCES: ReadonlySet<string> = new Set(['message', 'example', 'said']);
+
+/**
+ * What a message holds without a record's Id: the lists of those the run left
+ * or was refused go, `failedIds` as `ids`, and a sentence that names some says
+ * how many.
+ */
+function withoutLeftIds<T>(held: T): T;
+function withoutLeftIds(held: unknown): unknown {
+  if (Array.isArray(held)) return held.map((one: unknown) => withoutLeftIds(one));
+  if (typeof held !== 'object' || held === null) return held;
+  return Object.fromEntries(
+    Object.entries(held)
+      .filter(([key]) => !/^ids$|Ids$/.test(key))
+      .map(([key, value]: [string, unknown]) => [
+        key,
+        typeof value === 'string' && SENTENCES.has(key)
+          ? withoutRecordIds(value)
+          : withoutLeftIds(value),
+      ]),
+  );
 }
 
 /**

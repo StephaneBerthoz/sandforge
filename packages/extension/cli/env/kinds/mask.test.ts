@@ -1058,6 +1058,60 @@ describe('what the script answers', () => {
     ]);
   });
 
+  it('shows a masking’s answer with no Id of the records it refused, whichever list or sentence names them', () => {
+    const refused = (example: string) => ({
+      objectApiName: 'Contact',
+      records: 1,
+      groups: [{ code: 'DUPLICATE_VALUE', fields: ['Email'], count: 1, example }],
+    });
+    const answer: MaskRunAnswer = {
+      tool: 'sandforge-dataops',
+      command: 'run',
+      org: 'TGT',
+      posted: [
+        {
+          type: 'dataops:anonymize:response',
+          payload: {
+            success: false,
+            message: `Masked 2 of 4 records. Refused: ${LEFT_ID}, ${ELSEWHERE_ID}.`,
+            errors: [{ objectApiName: 'Contact', message: `duplicate value of ${LEFT_ID}` }],
+            refusals: [refused(`duplicate value of ${LEFT_ID}`)],
+            objects: [
+              {
+                objectApiName: 'Contact',
+                total: 4,
+                processed: 2,
+                failed: 1,
+                failedIds: [LEFT_ID],
+                notMasked: 2,
+                keepAValue: 1,
+                keepAValueIds: [ELSEWHERE_ID],
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    const [shown] = shownMaskAnswer(answer).posted;
+    expect(shown?.payload).toEqual({
+      success: false,
+      message: 'Masked 2 of 4 records. Refused: [2 record Ids].',
+      errors: [{ objectApiName: 'Contact', message: 'duplicate value of [1 record Id]' }],
+      refusals: [refused('duplicate value of [1 record Id]')],
+      objects: [
+        {
+          objectApiName: 'Contact',
+          total: 4,
+          processed: 2,
+          failed: 1,
+          notMasked: 2,
+          keepAValue: 1,
+        },
+      ],
+    });
+  });
+
   it('reads that what a masking left could not be kept with its snapshot, and the objects whose people it could not read', () => {
     const answer = (payload: object): MaskRunAnswer => ({
       tool: 'sandforge-dataops',
