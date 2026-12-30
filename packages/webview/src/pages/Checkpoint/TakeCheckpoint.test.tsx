@@ -25,6 +25,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 }));
 
 import { formatNumber } from '../../utils/formatters';
+import { keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 import { TakeCheckpoint } from './TakeCheckpoint';
 
 /** The take of the Developer Edition org, with spies for what it tells its page. */
@@ -733,6 +734,24 @@ describe('TakeCheckpoint', () => {
     } finally {
       await act(() => i18n.changeLanguage('en'));
     }
+  });
+
+  it('keeps the keyboard on the title that names the take while it reads, on Stop once pressed, then on the title above what it kept', () => {
+    renderTake();
+    answerScope();
+    pressFromTheKeyboard(screen.getByTestId('checkpoint-take-start'));
+    const title = screen.getByRole('heading', { level: 2 });
+    expect(document.activeElement).toBe(title);
+    expect(title.textContent).toContain('Taking');
+    pressFromTheKeyboard(screen.getByTestId('checkpoint-take-stop'));
+    expect(keyboardOn()).toBe('checkpoint-take-stop');
+    act(() =>
+      host.current?.answer('checkpoint:take', 'checkpoint:take:response', {
+        checkpoint: taken(),
+        operationId: host.current?.sent('checkpoint:take')[0].id,
+      }),
+    );
+    expect(document.activeElement).toBe(title);
   });
 
   it('says a stopped take kept nothing, and offers the take again', () => {
