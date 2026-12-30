@@ -1602,6 +1602,39 @@ describe('the mode everything of an environment', () => {
     );
   });
 
+  it('keeps a resource an earlier version held to the fields its template lists, names those the org holds as the source does, and stops once it is replaced', async () => {
+    const fields = [{ objectApiName: 'Account', fieldNames: ['Phone'] }];
+    written({ anonymize: { everything: true } }, { anonymize: { rules: {}, fields } });
+    const applied = await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state']);
+    expect(applied.code, applied.said).toBe(0);
+    // What 1.95.1 left of that apply: the names of the accounts as the source holds them.
+    const opened = openEnvStore({ journalDir, fileFolder: project });
+    if (!('store' in opened)) throw new Error(opened.refusal);
+    const at = opened.store.fileOf(ORG_ID, 'clone-flow', 'runs/cloned/1.summary.json');
+    const said = JSON.parse(readFileSync(at, 'utf8')) as Record<string, unknown>;
+    expect(said).toMatchObject({ anonymizationMode: 'everything', personalFieldsCopied: {} });
+    writeFileSync(at, JSON.stringify({ ...said, personalFieldsCopied: { Account: ['Name'] } }));
+
+    const { code, plan: kept, said: lines } = await plan('--fail-on-drift');
+
+    expect(code).toBe(0);
+    expect(kept.actions[0]).toMatchObject({
+      action: 'keep',
+      personalFieldsCopied: { Account: ['Name'] },
+    });
+    expect(lines).toContain('copied these as the source holds them: Account: Name.');
+    expect(lines).toContain(`${commandOf('env')} apply --org TGT --replace cloned deletes`);
+
+    // The way out it names, to its end.
+    const again = await run(['apply', '--org', 'TGT', '--yes', '--replace', 'cloned']);
+    expect(again.code, again.said).toBe(0);
+    expect(world.records('Account')).toHaveLength(2);
+    const { plan: after } = await plan();
+    expect(after.actions[0]).toMatchObject({ action: 'keep' });
+    expect(after.actions[0]).not.toHaveProperty('personalFieldsCopied');
+    expect(after.actions[0]).not.toHaveProperty('notes');
+  });
+
   describe('records of a lower mode someone changed, or added to, since', () => {
     const COLLEAGUE = '005000000000009AAA';
     const LINE = `${commandOf('env')} destroy --org TGT --include-changed`;

@@ -828,6 +828,12 @@ export interface EnvAction {
    * replace; in the org now, of a drifted resource.
    */
   personalDataLeft?: EnvPersonalDataLeft[];
+  /**
+   * Of a forge resource kept or drifted, the personal fields a version before
+   * 1.96.0 copied as the source holds them while it was asked to anonymize
+   * them, by object; none named of an object whose run did not say which.
+   */
+  personalFieldsCopied?: Record<string, string[]>;
   /** What the plan says of it beside why: a production source's data, and what is done to it. */
   notes?: string[];
   /** A users resource's: each user, its address as read, and what applying would change. */

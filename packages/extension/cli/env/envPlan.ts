@@ -95,6 +95,7 @@ import {
   type CheckpointEstimateRead,
 } from './envCheckpoints.js';
 import { appliedFrom, CHANGED_IN_FILE, changedWhys, modeMovedWhy } from './envChangedWhy.js';
+import { fieldsCopiedNote, type FieldsCopied } from './envFieldsCopied.js';
 import type { EnvFileResolved, EnvFileResource } from './envFile.js';
 import {
   leftFreeWords,
@@ -250,6 +251,12 @@ export interface EnvPlanInput {
    * than the resource goes in now left in the org, the plan says.
    */
   runModes?: Readonly<Record<string, RunModes>>;
+  /**
+   * Of each forge resource applied, the personal fields its runs copied as
+   * the source holds them, held by an earlier version to its template
+   * (`fieldsCopiedByRuns`): said of one the plan keeps.
+   */
+  fieldsCopied?: Readonly<Record<string, FieldsCopied>>;
   /** The line that takes the environment back, records changed since included, as this one is typed. */
   destroyLine?: string;
   /** The state of the org before its refresh, kept under its former Id: said where the state is. */
@@ -1519,6 +1526,11 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
     // from production, a masking one-way) on lines of its own.
     const why = `${draft.why}${counted}${dryNotes.length > 0 ? `; ${dryNotes.join('; ')}` : ''}`;
     const resource = input.resolved.resources.find((each) => each.name === draft.resource);
+    // What stays in the org as an earlier version wrote it, where nothing runs again.
+    const copied =
+      draft.action === 'keep' || draft.action === 'drifted'
+        ? input.fieldsCopied?.[draft.resource]
+        : undefined;
     const notes =
       resource !== undefined && RUNS.has(draft.action)
         ? [
@@ -1526,7 +1538,9 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
             ...seedAfterReplayNotes(input.resolved, resource),
             ...(draft.leftNote !== undefined ? [draft.leftNote] : []),
           ]
-        : [];
+        : copied !== undefined
+          ? [fieldsCopiedNote(copied, draft.resource, targetOf(input))]
+          : [];
     return {
       resource: draft.resource,
       kind: draft.kind,
@@ -1541,6 +1555,13 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
         ? { replaceRefusalCodes: draft.replaceRefusalCodes }
         : {}),
       ...(draft.personalDataLeft !== undefined ? { personalDataLeft: draft.personalDataLeft } : {}),
+      ...(copied !== undefined
+        ? {
+            personalFieldsCopied: Object.fromEntries(
+              Object.entries(copied).map(([object, fields]) => [object, [...fields]]),
+            ),
+          }
+        : {}),
       ...(notes.length > 0 ? { notes } : {}),
       ...(users !== undefined ? { users } : {}),
     };

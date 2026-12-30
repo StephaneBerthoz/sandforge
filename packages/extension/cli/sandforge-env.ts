@@ -247,6 +247,7 @@ import {
   type EnvDryRun,
   type EnvRunPreview,
 } from './env/envPlan.js';
+import { fieldsCopiedByRuns } from './env/envFieldsCopied.js';
 import { modesOfState } from './env/envModeLeft.js';
 import { envPlanVerdict } from './env/envPlanVerdict.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
@@ -2007,6 +2008,12 @@ async function planOf(
   };
   const usersUnknown = usersUnknownOf(prepared);
   const replayed = lastReplaysOf(prepared);
+  const fileOf = (path: string): string =>
+    prepared.store.fileOf(
+      prepared.target.organizationId,
+      prepared.resolved.checked.file.name,
+      path,
+    );
   const common = {
     resolved: prepared.resolved,
     org,
@@ -2019,13 +2026,8 @@ async function planOf(
     ...(staging !== undefined ? { staging } : {}),
     ...(Object.keys(usersUnknown).length > 0 ? { usersUnknown } : {}),
     ...(Object.keys(replayed).length > 0 ? { replayed } : {}),
-    runModes: modesOfState(prepared.state, (path) =>
-      prepared.store.fileOf(
-        prepared.target.organizationId,
-        prepared.resolved.checked.file.name,
-        path,
-      ),
-    ),
+    runModes: modesOfState(prepared.state, fileOf),
+    fieldsCopied: fieldsCopiedByRuns(prepared.resolved.resources, prepared.state, fileOf),
     destroyLine: `${envLine('destroy', args)} --include-changed`,
     ...(prepared.refreshed !== undefined ? { refreshed: prepared.refreshed } : {}),
     ...(prepared.noState !== undefined

@@ -1980,6 +1980,8 @@ export const envActionSchema = z.strictObject({
   replaceRefusalCodes: envRefusalCodesSchema.optional(),
   /** What stays with the personal data a lower mode wrote: once replaced, or in the org now. */
   personalDataLeft: envPersonalDataLeftSchema.optional(),
+  /** What a version before 1.96.0 copied as the source holds it, by object, asked to anonymize it. */
+  personalFieldsCopied: z.record(apiNameSchema, z.array(apiNameSchema)).optional(),
   /** What the plan says of it beside why: a production source's data, and what is done to it. */
   notes: z.array(z.string().min(1).max(2_000)).max(20).optional(),
   /** A users resource's: each user, its address as read, and what applying would change. */

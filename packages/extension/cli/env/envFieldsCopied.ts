@@ -1,0 +1,177 @@
+/**
+ * The personal fields the runs of a forge resource copied as its source holds
+ * them, while the resource asked to anonymize them.
+ *
+ * Before 1.96.0, a clone asked for everything was held to the fields its
+ * template lists, and one whose template names none anonymized none. Its
+ * resource is kept while its file does not change, and no plan said so: the
+ * org holds real values under a resource the file says is anonymized.
+ *
+ * What a run copied is read from what it left beside the state: the answer it
+ * printed, kept as its summary, and the template it was given.
+ */
+
+import { readFileSync } from 'node:fs';
+import { forgeTemplateNamesNone } from '@sandforge/shared';
+import type { EnvResourceState, EnvState } from '@sandforge/shared';
+import { z } from 'zod';
+import { PIIDetector, personalFieldsByApiName } from '../../src/core/precheck/PIIDetector.js';
+import { commandOf, typedWord } from '../invocation.js';
+import type { EnvFileResource } from './envFile.js';
+import { runTemplatePathOf } from './envState.js';
+
+/** Personal fields by object; none named of an object whose run did not say which. */
+export type FieldsCopied = Readonly<Record<string, readonly string[]>>;
+
+const mode = z.enum(['standard', 'everything']).default('standard');
+const byObject = z.record(z.string(), z.array(z.string())).optional();
+
+/** What a clone's summary says of what it anonymized. */
+const summarySchema = z.object({
+  anonymize: z.literal(true),
+  anonymizationMode: mode,
+  anonymizedFields: byObject,
+  personalFieldsCopied: byObject,
+});
+
+/** What the template a clone was given says of it. */
+const templateSchema = z.object({
+  config: z.object({ anonymizePII: z.literal(true), anonymizationMode: mode }),
+  anonymization: z
+    .object({
+      fields: z
+        .array(
+          z.object({
+            objectApiName: z.string(),
+            fieldNames: z.array(z.string()),
+            asRead: z.array(z.string()).optional(),
+          }),
+        )
+        .optional(),
+    })
+    .optional(),
+});
+
+/** A file of a run, read by `schema`; undefined when it is not there, or says something else. */
+function fileRead<T>(schema: z.ZodType<T>, file: string): T | undefined {
+  try {
+    const read = schema.safeParse(JSON.parse(readFileSync(file, 'utf8')));
+    return read.success ? read.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+let detector: PIIDetector | undefined;
+
+/** Those of `names` SandForge recognizes in either mode, by their names alone. */
+function recognized(names: readonly string[]): string[] {
+  return personalFieldsByApiName(
+    (detector ??= new PIIDetector()),
+    names.map((name) => ({ name, type: 'string' })),
+  );
+}
+
+/**
+ * What one run copied that its mode replaces: in `everything`, what its
+ * summary names, or the objects of the lists it was held to where it names
+ * none; in `standard`, which copies some by itself, what a template that
+ * names no field SandForge recognizes left on the objects it lists.
+ */
+function copiedByRun(
+  name: string,
+  run: EnvResourceState['runs'][number],
+  fileOf: (relativePath: string) => string,
+): FieldsCopied {
+  const summary =
+    run.summary !== undefined ? fileRead(summarySchema, fileOf(run.summary)) : undefined;
+  const given = fileRead(templateSchema, fileOf(runTemplatePathOf(name, run.n)));
+  const lists = given?.anonymization?.fields ?? [];
+  const copied = summary?.personalFieldsCopied;
+  if ((summary?.anonymizationMode ?? given?.config.anonymizationMode) === 'everything') {
+    if (copied !== undefined) return copied;
+    const held = lists.some(({ asRead }) => asRead === undefined);
+    return held ? Object.fromEntries(lists.map((list) => [list.objectApiName, []])) : {};
+  }
+  if (copied === undefined) return {};
+  const found = lists.map(({ objectApiName, fieldNames }) => ({
+    objectApiName,
+    fieldCount: 1,
+    piiFields: recognized([...fieldNames, ...(copied[objectApiName] ?? [])]),
+  }));
+  // A run of 1.96.0 or later set such lists aside, and anonymized more than they hold.
+  const heldToThem = lists.every(({ objectApiName, fieldNames }) =>
+    (summary?.anonymizedFields?.[objectApiName] ?? []).every((field) => fieldNames.includes(field)),
+  );
+  if (!heldToThem || !forgeTemplateNamesNone(lists, found)) return {};
+  return Object.fromEntries(
+    found.flatMap(({ objectApiName, piiFields }) =>
+      piiFields.length > 0 ? [[objectApiName, piiFields]] : [],
+    ),
+  );
+}
+
+/** The fields the template of a resource says its author left as they are, by object. */
+function leftOnPurpose(resource: EnvFileResource): Map<string, readonly string[]> {
+  const fields = resource.kind === 'forge' ? resource.run.template?.anonymization?.fields : [];
+  return new Map((fields ?? []).map(({ objectApiName, asRead = [] }) => [objectApiName, asRead]));
+}
+
+/**
+ * By resource of the file, the personal fields its runs still in the org
+ * copied as the source holds them, but for those its template leaves on
+ * purpose. Absent of a resource that has none.
+ *
+ * @param fileOf - Where a file of the state's folder is, by the path the state names it with.
+ */
+export function fieldsCopiedByRuns(
+  resources: readonly EnvFileResource[],
+  state: EnvState | undefined,
+  fileOf: (relativePath: string) => string,
+): Record<string, FieldsCopied> {
+  const all: Record<string, FieldsCopied> = {};
+  for (const resource of resources) {
+    const kept = state?.resources[resource.name];
+    if (resource.kind !== 'forge' || kept?.kind !== 'forge') continue;
+    const left = leftOnPurpose(resource);
+    const fields = new Map<string, Set<string>>();
+    for (const run of kept.runs.filter((each) => each.takenBack !== true)) {
+      for (const [object, names] of Object.entries(copiedByRun(resource.name, run, fileOf))) {
+        const more = names.filter((name) => left.get(object)?.includes(name) !== true);
+        // Every one of them left on purpose, the object has nothing to say.
+        if (names.length > 0 && more.length === 0) continue;
+        fields.set(object, new Set([...(fields.get(object) ?? []), ...more]));
+      }
+    }
+    if (fields.size === 0) continue;
+    all[resource.name] = Object.fromEntries(
+      [...fields]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([object, names]) => [object, [...names].sort()]),
+    );
+  }
+  return all;
+}
+
+/** The most objects a note names, and the most fields of each: `--json` names them all. */
+const OBJECTS_NAMED = 5;
+const FIELDS_NAMED = 4;
+
+/** What the plan says of {@link fieldsCopiedByRuns} for a resource it keeps, with the way out. */
+export function fieldsCopiedNote(copied: FieldsCopied, resource: string, org: string): string {
+  const objects = Object.entries(copied);
+  const named = objects.slice(0, OBJECTS_NAMED).map(([object, fields]) => {
+    if (fields.length === 0) return `${object}: fields its template does not list`;
+    const more = fields.length - FIELDS_NAMED;
+    const said = fields.slice(0, FIELDS_NAMED).join(', ');
+    return `${object}: ${said}${more > 0 ? ` and ${more} more` : ''}`;
+  });
+  const others = objects.length - OBJECTS_NAMED;
+  return (
+    'personal data: applied by a version before 1.96.0, which held this clone to the fields of ' +
+    `its template and copied these as the source holds them: ${named.join('; ')}` +
+    `${others > 0 ? `; and ${others} more objects` : ''}. ${commandOf('env')} apply --org ` +
+    `${typedWord(org)} --replace ${typedWord(resource)} deletes its records and clones them ` +
+    'again, those fields anonymized'
+  );
+}
