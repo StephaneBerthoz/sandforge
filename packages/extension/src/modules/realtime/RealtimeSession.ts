@@ -10,7 +10,7 @@ import { inEnglish, type Say } from '../../core/common/say.js';
 import { CdcSubscription, nothingSubscribed, type SubscribeOutcome } from './CdcSubscription.js';
 import { isOwnWrite, type ChangeEvent } from './changeEvent.js';
 import type { CometdTransport } from './cometdTransport.js';
-import { LaterWrites, type WrittenChange } from './laterWrites.js';
+import { heldAfter, LaterWrites, type WrittenChange } from './laterWrites.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
 import { batchOrder, type BatchPart } from './batchOrder.js';
 import type {
@@ -18,6 +18,7 @@ import type {
   EventResult,
   FoundDeletions,
   HeldChange,
+  LeftByDecision,
   RealtimeApplier,
   Resolution,
 } from './RealtimeApplier.js';
@@ -433,24 +434,26 @@ export class RealtimeSession {
         error: this.say(SESSION_TEXTS.laterWritten),
       };
     }
-    const result = await entry.applier.resolve(still.change, resolution, fieldResolutions);
+    const { left, ...result } = await entry.applier.resolve(
+      still.change,
+      resolution,
+      fieldResolutions,
+    );
     if (!result.success) {
       // Edited in the target since it was shown: held on, as it stands now.
       if (result.now) {
-        const { targetValues, targetLastModified } = result.now;
-        const { change } = entry;
-        this.held.set(conflictId, {
-          ...entry,
-          change: {
-            ...change,
-            targetValues: { ...change.targetValues, ...targetValues },
-            targetLastModified,
-          },
-        });
+        const change = {
+          ...entry.change,
+          ...result.now,
+          targetValues: { ...entry.change.targetValues, ...result.now.targetValues },
+        };
+        delete change.targetDeleted;
+        this.held.set(conflictId, { ...entry, change });
       }
       return result;
     }
     this.held.delete(conflictId);
+    if (left) this.showAsLeft(record, left);
     // Written by its decision, it is a later change for an older one of its
     // record still held, as a change written as it came is: with every field it
     // carried, those the decision left alone and those the target refused too,
@@ -463,6 +466,20 @@ export class RealtimeSession {
       });
     }
     return still.overtaken.length > 0 ? { ...result, overtaken: still.overtaken } : result;
+  }
+
+  /**
+   * Hold the other changes of a record as a decision left it, and show each
+   * again: those decided with it are not, their decisions being on their way.
+   */
+  private showAsLeft(record: string, left: LeftByDecision): void {
+    for (const [conflictId, entry] of this.held) {
+      if (recordOf(entry.change) !== record) continue;
+      const change = heldAfter(entry.change, left);
+      if (change === entry.change) continue;
+      this.held.set(conflictId, { ...entry, change });
+      if (!this.deciding.has(conflictId)) this.deps.sink.conflict(change);
+    }
   }
 
   private closeSubscription(): void {

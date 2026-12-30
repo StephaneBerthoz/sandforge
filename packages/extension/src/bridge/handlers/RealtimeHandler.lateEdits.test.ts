@@ -234,10 +234,12 @@ async function running(
       },
     ],
     many = 0,
+    keepContactPoints = true,
   }: {
     held?: Row[];
     /** How many leads more both orgs hold, by {@link manyIn}. */
     many?: number;
+    keepContactPoints?: boolean;
   } = {},
 ) {
   const broker = createMockBroker();
@@ -325,7 +327,7 @@ async function running(
         conflictStrategy: strategy,
         flushIntervalMs: 150,
         maxBatchSize: 100,
-        keepContactPoints: true,
+        keepContactPoints,
       }),
     );
   await starts();
@@ -359,6 +361,15 @@ async function running(
     async decides(conflictId: string, resolution: ConflictStrategy): Promise<Row> {
       await handler.handle(request('realtime:resolve-conflict', { conflictId, resolution }));
       return said('realtime:conflict-resolved').at(-1) ?? {};
+    },
+    /** What each of these changes, decided together, came to. */
+    async decidesAll(conflictIds: string[], resolution: ConflictStrategy): Promise<Row[]> {
+      const answers = handler.handle(
+        request('realtime:resolve-conflicts', { conflictIds, resolution }),
+      );
+      await vi.advanceTimersByTimeAsync(3_000);
+      await answers;
+      return said('realtime:conflict-resolved').slice(-conflictIds.length);
     },
     /** What each change came to, in the order they were written. */
     outcomes: () =>
@@ -878,6 +889,164 @@ describe('RealtimeHandler: what someone types between the reading of a record an
 
       expect(await answer).toMatchObject({ success: true });
       expect(session.target.held(TARGET_LEAD)).toMatchObject({ Title: 'Typed', Phone: '0100' });
+    });
+  });
+
+  describe('once a decision wrote a record other changes are held for', () => {
+    const [first, second] = [`Lead:${SOURCE_LEAD}:1`, `Lead:${SOURCE_LEAD}:2`];
+    /** Two changes of the lead held for a decision, both made before a colleague edited it. */
+    async function holdingTwo(
+      changes: ReadonlyArray<readonly [changeType: string, values: Row]>,
+      options: { keepContactPoints?: boolean } = {},
+    ) {
+      const session = await running('manual', {
+        held: [
+          {
+            Id: TARGET_LEAD,
+            Ext__c: 'K1',
+            Title: 'Old',
+            Phone: null,
+            Company: 'Acme',
+            LastModifiedDate: new Date(HEARD - 1_500).toISOString(),
+            LastModifiedById: COLLEAGUE,
+          },
+        ],
+        ...options,
+      });
+      for (const [changeType, values] of changes) await session.hears(changeType, values);
+      expect(session.outcomes()).toEqual(['held', 'held']);
+      await vi.advanceTimersByTimeAsync(60_000);
+      const decides = async (conflictId: string): Promise<Row> => {
+        const answer = session.decides(conflictId, 'source_wins');
+        await vi.advanceTimersByTimeAsync(3_000);
+        return answer;
+      };
+      return { ...session, decides };
+    }
+    const TITLES = [
+      ['UPDATE', { Title: 'Buyer', Phone: '0100' }],
+      ['UPDATE', { Title: 'Chief', Company: 'Globex' }],
+    ] as const;
+
+    it('has the next one show what that decision wrote, and written in its turn', async () => {
+      const session = await holdingTwo(TITLES);
+
+      expect(await session.decides(first)).toMatchObject({ success: true });
+
+      expect(session.said('realtime:conflict').at(-1)).toEqual(
+        expect.objectContaining({
+          replayId: 2,
+          sourceValues: { Title: 'Chief', Company: 'Globex' },
+          targetValues: { Title: 'Buyer', Company: 'Acme' },
+          targetLastModified: '2026-09-23T10:01:11.000Z',
+        }),
+      );
+      expect(await session.decides(second)).toMatchObject({ success: true });
+      expect(session.target.held(TARGET_LEAD)).toMatchObject({
+        Title: 'Chief',
+        Phone: '0100',
+        Company: 'Globex',
+      });
+    });
+
+    it('writes them all when they are decided together, the newest value left', async () => {
+      const session = await holdingTwo(TITLES);
+
+      const answers = await session.decidesAll([first, second], 'source_wins');
+
+      expect(answers).toMatchObject([
+        { conflictId: first, success: true },
+        { conflictId: second, success: true },
+      ]);
+      expect(session.target.held(TARGET_LEAD)).toMatchObject({
+        Title: 'Chief',
+        Phone: '0100',
+        Company: 'Globex',
+      });
+      // None is offered again: both went.
+      expect(session.said('realtime:conflict')).toHaveLength(2);
+    });
+
+    it('takes the number the session wrote in place of the source’s for its own', async () => {
+      const session = await holdingTwo(
+        [
+          ['UPDATE', { Phone: '+33 1 40 20 50 50' }],
+          ['UPDATE', { Phone: '+33 1 40 20 50 51' }],
+        ],
+        { keepContactPoints: false },
+      );
+
+      const answers = await session.decidesAll([first, second], 'source_wins');
+
+      expect(answers).toMatchObject([{ success: true }, { success: true }]);
+    });
+
+    it.each([
+      ['before the first decision, on a field it does not write', { Company: 'Typed' }, true],
+      ['after it, on one both write', { Title: 'Typed' }, false],
+    ])('writes nothing over what someone typed %s', async (_when, typed, before) => {
+      const session = await holdingTwo(TITLES);
+      if (before) session.target.edit(TARGET_LEAD, typed);
+      expect(await session.decides(first)).toMatchObject({ success: true });
+      if (!before) session.target.edit(TARGET_LEAD, typed);
+
+      expect(await session.decides(second)).toMatchObject({
+        success: false,
+        error: expect.stringMatching(/^Someone edited the record in the target/),
+      });
+
+      expect(session.target.held(TARGET_LEAD)).toMatchObject(typed);
+      expect(session.said('realtime:conflict').at(-1)).toMatchObject({
+        replayId: 2,
+        targetValues: typed,
+      });
+      expect(await session.decides(second)).toMatchObject({ success: true });
+      expect(session.target.held(TARGET_LEAD)).toMatchObject({
+        Title: 'Chief',
+        Company: 'Globex',
+      });
+    });
+
+    it('deletes it by the next decision, unless someone edited it since it was shown', async () => {
+      const changes = [
+        ['UPDATE', { Phone: '0100' }],
+        ['DELETE', {}],
+      ] as const;
+      const untouched = await holdingTwo(changes);
+      await untouched.decides(first);
+      expect(await untouched.decides(second)).toMatchObject({ success: true });
+      expect(untouched.target.rows.size).toBe(0);
+
+      vi.setSystemTime(HEARD);
+      const edited = await holdingTwo(changes);
+      edited.target.edit(TARGET_LEAD, { Title: 'Typed' });
+      await edited.decides(first);
+
+      expect(await edited.decides(second)).toMatchObject({ success: false });
+
+      expect(edited.target.held(TARGET_LEAD)).toMatchObject({ Title: 'Typed', Phone: '0100' });
+      expect(edited.said('realtime:conflict').at(-1)).toMatchObject({
+        replayId: 2,
+        changeType: 'DELETE',
+        targetLastModified: '2026-09-23T10:01:11.000Z',
+      });
+      expect(await edited.decides(second)).toMatchObject({ success: true });
+      expect(edited.target.rows.size).toBe(0);
+    });
+
+    it('makes the record again, by its key, once one deleted it and the next restores it', async () => {
+      const session = await holdingTwo([
+        ['DELETE', {}],
+        ['UNDELETE', { Ext__c: 'K1', Title: 'Buyer', Phone: '0100', Company: 'Globex' }],
+      ]);
+
+      expect(await session.decides(first)).toMatchObject({ success: true });
+      expect(session.target.rows.size).toBe(0);
+      expect(await session.decides(second)).toMatchObject({ success: true });
+
+      expect([...session.target.rows.values()]).toMatchObject([
+        { Ext__c: 'K1', Title: 'Buyer', Phone: '0100', Company: 'Globex' },
+      ]);
     });
   });
 });

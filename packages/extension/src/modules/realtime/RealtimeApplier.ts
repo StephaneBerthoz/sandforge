@@ -276,6 +276,22 @@ export interface HeldChange {
   targetLastModified: string;
   /** Set for a record the plan's key does not find: a decision is written by its own Id. */
   byItsId?: true;
+  /** Set once the decision on a deletion held before it deleted the record, which this change restores. */
+  targetDeleted?: true;
+}
+
+/** What a decision left of the target record, which the other changes held of it are decided on. */
+export interface LeftByDecision {
+  /** Set by a deletion: the target holds the record no more. */
+  deleted?: true;
+  /** The target record. */
+  targetId: string;
+  /** The fields it wrote, as the target holds them since. */
+  values: Readonly<Record<string, unknown>>;
+  /** When its write dated the record; absent when the target did not say, or someone edited it since. */
+  at?: number;
+  /** When someone else had last edited the record it wrote over: 0 when nobody had. */
+  editedAt: number;
 }
 
 /** What resolving a held change did. */
@@ -294,7 +310,9 @@ export interface Resolution {
    * change was shown and the decision wrote nothing for it: what it is to be
    * decided on again.
    */
-  now?: Pick<HeldChange, 'targetValues' | 'targetLastModified'>;
+  now?: Pick<HeldChange, 'targetId' | 'targetValues' | 'targetLastModified'>;
+  /** What it left of the record; absent when it wrote nothing. */
+  left?: LeftByDecision;
 }
 
 /**
@@ -637,9 +655,9 @@ export class RealtimeApplier {
     if (values === null) return { success: true, resolvedValues: {} };
 
     try {
+      const { targetId } = change;
       if (change.kind === 'delete') {
         const { objectApiName } = this.plan;
-        const { targetId } = change;
         const shownAt = parseSalesforceDate(change.targetLastModified);
         const sent = await this.carrier.send(
           new Map([[objectApiName, [targetId]]]),
@@ -648,9 +666,16 @@ export class RealtimeApplier {
         );
         const outcome = sent.answerOf(targetId);
         const since = outcome.success ? undefined : sent.editedAt(targetId);
-        if (since !== undefined) return this.editedSinceShown({}, new Date(since).toISOString());
+        if (since !== undefined) {
+          const targetLastModified = new Date(since).toISOString();
+          return this.editedSinceShown({ targetId, targetValues: {}, targetLastModified });
+        }
         return outcome.success
-          ? { success: true, resolvedValues: { Id: change.targetId } }
+          ? {
+              success: true,
+              resolvedValues: { Id: targetId },
+              left: { deleted: true, targetId, values: {}, editedAt: 0 },
+            }
           : {
               success: false,
               resolvedValues: {},
@@ -660,26 +685,29 @@ export class RealtimeApplier {
       const record = await this.coerced({ ...values, [this.plan.keyField]: keyValue });
       // Decided on what the page showed, minutes or hours ago at times: an
       // edit made since is written over by no decision that did not see it.
+      const madeAgain = change.targetDeleted === true && this.plan.keyField !== 'Id';
       const decided = {
         record,
-        targetId: change.targetId,
-        before: { ...change.targetValues, LastModifiedDate: change.targetLastModified },
+        ...(madeAgain
+          ? {}
+          : {
+              targetId,
+              before: { ...change.targetValues, LastModifiedDate: change.targetLastModified },
+            }),
       };
       const late = new LateChanges('manual', this.plan.keyField, [decided]);
-      const outcome = await this.writeOne(
-        this.byItsId(
-          decided,
-          change.byItsId || this.plan.objectApiName === ACCOUNT_CONTACT_RELATION,
-        ),
-        late.leaves,
-      );
+      const keyed = change.byItsId || this.plan.objectApiName === ACCOUNT_CONTACT_RELATION;
+      const outcome = madeAgain
+        ? await this.writeOne(this.objectConfig, record, late.leaves)
+        : await this.writeOne(this.updateConfig, this.byItsId(decided, keyed), late.leaves);
       const since = late.of(decided)?.held;
       if (since) {
         const shown = Object.keys(change.targetValues).filter((field) => field in since);
-        return this.editedSinceShown(
-          Object.fromEntries(shown.map((field) => [field, since[field] ?? null])),
-          editedAt(since),
-        );
+        return this.editedSinceShown({
+          targetId: String(since['Id']),
+          targetValues: Object.fromEntries(shown.map((field) => [field, since[field] ?? null])),
+          targetLastModified: editedAt(since),
+        });
       }
       if (!outcome.success) {
         return {
@@ -688,10 +716,12 @@ export class RealtimeApplier {
           error: this.refusalOf(outcome) ?? this.say(SESSION_TEXTS.writeRefused),
         };
       }
-      this.noteCopied([[change.recordId, outcome.id ?? change.targetId]]);
+      const id = outcome.id ?? targetId;
+      this.noteCopied([[change.recordId, id]]);
       const found = late.lastHeld(decided);
       const theirs = found ? await this.editedByAnother(found) : 0;
-      await this.rememberWrites(new Map([[outcome.id ?? change.targetId, theirs]]));
+      const fields = Object.keys(record).filter((field) => field !== this.plan.keyField);
+      const [own] = await this.rememberWrites(new Map([[id, theirs]]), fields);
       const written = this.writtenOf(record, outcome, false);
       if (written.outcome === 'failed') {
         return {
@@ -701,9 +731,21 @@ export class RealtimeApplier {
         };
       }
       const out = new Set((written.leftOut ?? []).map(({ field }) => field));
+      const at = own && parseSalesforceDate(own['LastModifiedDate']);
       return {
         success: true,
         resolvedValues: Object.fromEntries(Object.entries(record).filter(([f]) => !out.has(f))),
+        left: {
+          targetId: id,
+          // As the target took them: a number made fictional, a text its automation rewrote.
+          values: Object.fromEntries(
+            fields
+              .filter((field) => !out.has(field))
+              .map((field) => [field, own && field in own ? own[field] : record[field]]),
+          ),
+          ...(at ? { at } : {}),
+          editedAt: theirs,
+        },
       };
     } catch (err: unknown) {
       return { success: false, resolvedValues: {}, error: extractErrorMessage(err) };
@@ -711,15 +753,12 @@ export class RealtimeApplier {
   }
 
   /** A decision that wrote nothing over an edit made since the page showed the record, and what it holds now. */
-  private editedSinceShown(
-    targetValues: Record<string, unknown>,
-    targetLastModified: string,
-  ): Resolution {
+  private editedSinceShown(now: NonNullable<Resolution['now']>): Resolution {
     return {
       success: false,
       resolvedValues: {},
       error: this.say(SESSION_TEXTS.editedSinceShown),
-      now: { targetValues, targetLastModified },
+      now,
     };
   }
 
@@ -825,12 +864,18 @@ export class RealtimeApplier {
     return errors[0] === CHANGED_EACH_TIME ? this.say(SESSION_TEXTS.changedEachTime) : errors[0];
   }
 
+  /** How a record the target holds is written by its own Id. */
+  private get updateConfig(): SyncObjectConfig {
+    return { ...this.objectConfig, operation: 'update', externalIdField: 'Id' };
+  }
+
   private async writeOne(
+    config: SyncObjectConfig,
     record: Record<string, unknown>,
     leaves: LeavesToTarget,
   ): Promise<OperationOutcome> {
     const { outcomes } = await this.deps.write(
-      { ...this.objectConfig, operation: 'update', externalIdField: 'Id', batchSize: 1 },
+      { ...config, batchSize: 1 },
       [record],
       this.contactPoints,
       leaves,
@@ -1062,7 +1107,7 @@ export class RealtimeApplier {
     const byId = writing.filter(updated);
     if (byId.length > 0) {
       const { outcomes } = await this.deps.write(
-        { ...this.objectConfig, operation: 'update', externalIdField: 'Id' },
+        this.updateConfig,
         byId.map((w) => this.byItsId(w, w.direct)),
         this.contactPoints,
         late?.leaves,
@@ -1603,10 +1648,16 @@ export class RealtimeApplier {
    *
    * @param written - The records written, by Id, each with when someone else
    *   had last edited what the write found there: 0 when nobody had.
+   * @param alongside - Fields to read with their dates.
+   * @returns Those the session left as they are, as the target holds them.
    */
-  private async rememberWrites(written: ReadonlyMap<string, number>): Promise<void> {
+  private async rememberWrites(
+    written: ReadonlyMap<string, number>,
+    alongside: readonly string[] = [],
+  ): Promise<Array<Record<string, unknown>>> {
+    const own: Array<Record<string, unknown>> = [];
     const ids = [...written.keys()];
-    if (ids.length === 0) return;
+    if (ids.length === 0) return own;
     const object = sanitizeSoqlObjectName(this.plan.objectApiName);
     try {
       const stamps = stampsAmong((await this.deps.target.describe(object)).fields);
@@ -1615,10 +1666,16 @@ export class RealtimeApplier {
           .slice(i, i + READ_CHUNK)
           .map((id) => `'${sanitizeSoqlValue(id)}'`)
           .join(', ');
-        const rows = await this.deps.target.query(
-          `SELECT Id, ${stamps} FROM ${object} WHERE Id IN (${list})`,
-        );
-        await this.noteOwn(rows, ({ Id: id }) => written.get(String(id)));
+        const read = (names: readonly string[]): Promise<Array<Record<string, unknown>>> =>
+          this.deps.target.query(
+            `SELECT ${['Id', stamps, ...names.map(assertSoqlIdentifier)].join(', ')} ` +
+              `FROM ${object} WHERE Id IN (${list})`,
+          );
+        // One the running user cannot read: the dates alone.
+        const rows = await (alongside.length > 0
+          ? read(alongside).catch(() => read([]))
+          : read([]));
+        own.push(...(await this.noteOwn(rows, ({ Id: id }) => written.get(String(id)))));
       }
       await this.rememberBeside(written);
     } catch {
@@ -1626,6 +1683,7 @@ export class RealtimeApplier {
       // a collision with the session's own write; it is still written or held,
       // never lost.
     }
+    return own;
   }
 
   /**
@@ -1654,17 +1712,21 @@ export class RealtimeApplier {
   /**
    * Note the date of each record, but of one someone else modified since the
    * session wrote it, with when someone had last edited what its write found.
+   *
+   * @returns The records noted.
    */
   private async noteOwn(
     rows: ReadonlyArray<Record<string, unknown>>,
     theirs: (row: Readonly<Record<string, unknown>>) => number | undefined,
-  ): Promise<void> {
+  ): Promise<Array<Record<string, unknown>>> {
+    const noted: Array<Record<string, unknown>> = [];
     for (const row of rows) {
       const edited = parseSalesforceDate(row['LastModifiedDate']);
-      if (edited !== null && !(await this.modifiedByAnother(row))) {
-        this.deps.ownWrites.record(String(row['Id']), edited, theirs(row));
-      }
+      if (edited === null || (await this.modifiedByAnother(row))) continue;
+      this.deps.ownWrites.record(String(row['Id']), edited, theirs(row));
+      noted.push(row);
     }
+    return noted;
   }
 }
 

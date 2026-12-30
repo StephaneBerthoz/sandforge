@@ -862,7 +862,8 @@ describe('RealtimeApplier — what the target refused of a change', () => {
         '(INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value).',
     });
     // What was written is what the target took.
-    expect(both).toEqual({ success: true, resolvedValues: { Title: 'Buyer', Ext__c: 'K1' } });
+    expect(both.success).toBe(true);
+    expect(both.resolvedValues).toEqual({ Title: 'Buyer', Ext__c: 'K1' });
   });
 });
 
@@ -1253,9 +1254,11 @@ describe('RealtimeApplier — deciding a held change', () => {
 
     const resolution = await subject.resolve(change, 'source_wins');
 
-    expect(resolution).toEqual({
-      success: true,
-      resolvedValues: { Title: 'Buyer', NumberOfEmployees: 5, Ext__c: 'K1' },
+    expect(resolution.success).toBe(true);
+    expect(resolution.resolvedValues).toEqual({
+      Title: 'Buyer',
+      NumberOfEmployees: 5,
+      Ext__c: 'K1',
     });
     // Its copy told, as that of a change written at once.
     expect(copied).toHaveBeenCalledWith('Lead', [[sourceLead.Id, targetTwin.Id]]);
@@ -1292,7 +1295,8 @@ describe('RealtimeApplier — deciding a held change', () => {
       Title: { value: 'Buyer', source: 'source' },
       NumberOfEmployees: { value: 3, source: 'target' },
     });
-    expect(mixed).toEqual({ success: true, resolvedValues: { Title: 'Buyer', Ext__c: 'K1' } });
+    expect(mixed.success).toBe(true);
+    expect(mixed.resolvedValues).toEqual({ Title: 'Buyer', Ext__c: 'K1' });
     expect(calls.map((call) => call.records)).toEqual([
       [{ Title: 'Buyer', Id: '00QTARGET0000001AA' }],
     ]);

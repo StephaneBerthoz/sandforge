@@ -7,7 +7,7 @@
  */
 
 import type { ConflictStrategy, FieldResolution } from '@sandforge/shared';
-import type { HeldChange } from './RealtimeApplier.js';
+import type { HeldChange, LeftByDecision } from './RealtimeApplier.js';
 
 /** One record a change wrote, with what it carried. */
 export interface WrittenChange {
@@ -41,6 +41,44 @@ export type StillToWrite =
  */
 export function pickWrites(pick: FieldResolution | undefined): boolean {
   return pick !== undefined && pick.source !== 'target';
+}
+
+/**
+ * A change held of a record a decision on another one wrote, as the record
+ * stands since: what it is decided on. Compared with what the page had shown,
+ * the session's own write read as someone's edit, and the decision on the newer
+ * of two changes was refused, the older one's value left in the target.
+ *
+ * An edit someone made before that write, which the page did not show, still
+ * refuses the next decision: its field is not among those written, and the
+ * change keeps the date it was shown with, by which a deletion tells it.
+ */
+export function heldAfter(change: HeldChange, left: LeftByDecision): HeldChange {
+  const shown = Object.keys(change.targetValues);
+  if (left.deleted) {
+    if (!restores(change)) return change;
+    const none = Object.fromEntries(shown.map((field) => [field, null]));
+    return { ...change, targetValues: none, targetDeleted: true };
+  }
+  const written = shown.filter((field) => field in left.values);
+  const held = {
+    ...change,
+    targetId: left.targetId,
+    targetValues: {
+      ...change.targetValues,
+      ...Object.fromEntries(written.map((field) => [field, left.values[field] ?? null])),
+    },
+  };
+  delete held.targetDeleted;
+  if (left.at !== undefined && left.editedAt <= Date.parse(change.targetLastModified)) {
+    held.targetLastModified = new Date(left.at).toISOString();
+  }
+  return held;
+}
+
+/** Whether a change holds the whole record, which the target is given again once it was deleted there. */
+function restores({ kind, changeType }: HeldChange): boolean {
+  return kind === 'upsert' && /^(GAP_|CREATE$|UNDELETE$)/.test(changeType);
 }
 
 /** The latest change that wrote each field of the records held changes are about. */

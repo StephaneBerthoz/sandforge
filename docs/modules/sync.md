@@ -536,7 +536,9 @@ Before execution, the Review step shows:
   When someone gives a field it writes another value in the target before it is
   written, or edits a record to be deleted, the decision writes nothing, a
   notification says so, and the change is shown again with what the record holds
-  now, to be decided again.
+  now, to be decided again. When several changes of one record are held, each is
+  decided on the record as the decision before left it: whatever the order, or
+  all at once, the newest of the values written stays.
 - **A change that comes twice, late or after a stop** -- The org sends the changes
   of a record in their order. One it sends again is written again with the same
   values, unless someone edited the record since: the strategy then decides, as

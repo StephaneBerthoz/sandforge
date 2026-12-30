@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { LaterWrites } from './laterWrites';
+import { heldAfter, LaterWrites } from './laterWrites';
 import type { HeldChange } from './RealtimeApplier';
 
 const RECORD = 'Lead:00Q000000000001AA';
@@ -16,6 +16,52 @@ const held: HeldChange = {
   targetValues: { Title: 'Old', Company: 'Old Co' },
   targetLastModified: '2026-09-23T11:00:00.000Z',
 };
+
+describe('heldAfter', () => {
+  const at = Date.parse('2026-09-23T12:00:00.000Z');
+  const left = { targetId: held.targetId, values: { Title: 'Written' }, at, editedAt: 0 };
+
+  it('holds of a field the decision wrote what the target holds since, and the date of that write', () => {
+    expect(heldAfter(held, left)).toEqual({
+      ...held,
+      targetValues: { Title: 'Written', Company: 'Old Co' },
+      targetLastModified: '2026-09-23T12:00:00.000Z',
+    });
+    // One the change does not write is none of its concern.
+    expect(heldAfter(held, { ...left, values: { Phone: '1' } }).targetValues).toEqual(
+      held.targetValues,
+    );
+  });
+
+  it('keeps the date the change was shown with where someone edited the record before that write', () => {
+    const edited = Date.parse('2026-09-23T11:30:00.000Z');
+
+    expect(heldAfter(held, { ...left, editedAt: edited }).targetLastModified).toBe(
+      held.targetLastModified,
+    );
+    expect(heldAfter(held, { targetId: left.targetId, values: {}, editedAt: 0 })).toEqual(held);
+  });
+
+  it('has a change that restores a record deleted since make it again, until one did', () => {
+    const deleted = { deleted: true, targetId: held.targetId, values: {}, editedAt: 0 } as const;
+    const restoring = { ...held, changeType: 'UNDELETE' };
+
+    const gone = heldAfter(restoring, deleted);
+    expect(gone).toEqual({
+      ...restoring,
+      targetValues: { Title: null, Company: null },
+      targetDeleted: true,
+    });
+    expect(heldAfter(gone, { ...left, targetId: '00QTARGET0000009AA' })).toEqual({
+      ...restoring,
+      targetId: '00QTARGET0000009AA',
+      targetValues: { Title: 'Written', Company: null },
+      targetLastModified: '2026-09-23T12:00:00.000Z',
+    });
+    // An update carries one field of it: the org says the record is deleted.
+    expect(heldAfter(held, deleted)).toBe(held);
+  });
+});
 
 describe('LaterWrites', () => {
   it('lets a held change go whole over an earlier write, or a write of another record', () => {
