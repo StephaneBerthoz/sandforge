@@ -2410,7 +2410,7 @@ $ echo $?
 1
 ```
 
--- a state a later SandForge wrote (`update it, and plan again`), a state of another org put in this org's folder (`Put it back where it came from`), a summary of a run that wrote to another org, a summary or a seed run file that does not read, two runs kept for one rank (`One rank is one run`), a seed run of a resource neither the file nor the environment's folder has (`it may be another environment's`), and a journal directory that keeps no run of the environment (`there is nothing to rebuild a state from`), which `--accept-no-state` is then for.
+-- a state a later SandForge wrote (`update it, and plan again`), a state of another org put in this org's folder (`Put it back where it came from`), a summary of a run that wrote to another org, a summary, a seed run file or the file that says what a removal of a run deleted that does not read (`Move it aside to have the run read as one no removal deleted anything of`), two runs kept for one rank (`One rank is one run`), a seed run of a resource neither the file nor the environment's folder has (`it may be another environment's`), and a journal directory that keeps no run of the environment (`there is nothing to rebuild a state from`), which `--accept-no-state` is then for.
 
 ## What destroy deletes, and what it leaves
 

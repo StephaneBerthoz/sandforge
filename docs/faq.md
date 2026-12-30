@@ -354,6 +354,18 @@ That look has four limits:
 
 `npx sandforge doctor --org <alias>` makes one call to the org and says which of them it is. A message that says "a web page where the API of Salesforce answers data" and names no proxy comes from Salesforce, or from a proxy that opens encrypted calls to inspect them. `status.salesforce.com` says whether Salesforce is down. If it announces nothing, open the org in a browser on this machine to see whose page it is.
 
+### SandForge says a file it kept does not read
+
+`… is kept, and does not read: …` names a file of this machine, or an entry of one, and what of it does not read. It was cut short, by a full disk or a computer switched off, changed by hand, or written by another version of SandForge. A command says it on standard error, the panel in **View > Output**, **SandForge**, once each, and goes on without it.
+
+SandForge leaves it where it is: an entry stays in its file, beside those written after it, and a file that has to be written again is first kept beside it, its name ending in `.unread-` and a number. What says only that a step was done, or when a schedule starts next, is written anew the next time. The plans and the answers the [MCP server](mcp.md) keeps are the exception: they last a day, whether they read or not.
+
+What says which records a run wrote or deleted is not gone without. Deleting the run, verifying it, taking it up again, loading into the folder of a Frozen Dataset and `sandforge env state recover` then stop before they write anything, and name the file:
+
+1. If a later version of SandForge wrote it, update SandForge, or run the command with that version: `npx sandforge@<version>`
+2. If you have a copy of the file, put it back in its place
+3. Otherwise, move it out of its folder: what it said is then no longer known. A removal of the run reads each record in the org again, and keeps those changed since. The records the loads of a Frozen Dataset created stay in the org until you delete them there
+
 ### Extension not activating
 
 **Symptoms:** SandForge icon does not appear in the Activity Bar, or the WebView panel is blank.

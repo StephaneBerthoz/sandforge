@@ -93,6 +93,11 @@ test('anchor: the command reads the renames and what the run anonymized as it wr
   );
   assert.match(
     VALUES,
+    /personalFieldsCopied: fieldsByObjectSchema[^]*leftAsChosen: z/,
+    'the summary schema no longer reads what a clone of before 1.96.0 copied, and who left it',
+  );
+  assert.match(
+    VALUES,
     /fieldsNotRecorded/,
     'the command no longer counts apart what an older summary leaves unsaid — re-point this gate',
   );
@@ -100,7 +105,12 @@ test('anchor: the command reads the renames and what the run anonymized as it wr
 
 test('the reference says what --values reads of a summary, renames and the detector’s fields included, and what an older summary leaves uncompared', () => {
   const paragraph = valuesParagraph();
-  for (const key of ['`fieldMappings`', '`result.anonymizedAsWritten`']) {
+  for (const key of [
+    '`fieldMappings`',
+    '`result.anonymizedAsWritten`',
+    '`personalFieldsCopied`',
+    '`leftAsChosen`',
+  ]) {
     assert.ok(
       paragraph.includes(key),
       `the reference no longer names ${key} among what --values reads`,

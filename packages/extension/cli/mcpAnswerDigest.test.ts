@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,7 +18,7 @@ import {
   fitsWhole,
   type ToolResult,
 } from './mcpAnswerDigest.js';
-import { readAnswer, runsDirOf, stampedId, type AnswerKept } from './mcpRuns.js';
+import { answerPathOf, readAnswer, runsDirOf, stampedId, type AnswerKept } from './mcpRuns.js';
 
 /*
  * What a call of the MCP server answers, held to what an agent's context
@@ -866,6 +866,16 @@ describe('the whole of an answer cut, and answer_read', () => {
       structuredContent: { refusal: { code: 'PATH_UNKNOWN' } },
     });
     expect(textBytes(nowhere)).toBeLessThan(1_000);
+    expect(unknown.content[0]?.text).toMatch(/^answer_read: no answer "[^"]+" is kept on this/);
+
+    // There, and cut short: never said to be gone.
+    const cut = stampedId('mr');
+    writeFileSync(answerPathOf(dir, cut), '{"answer":');
+    const unread = await answerRead(dir, { answer: cut, path: '' });
+    expect(unread).toMatchObject({ structuredContent: { refusal: { code: 'ANSWER_UNKNOWN' } } });
+    expect(unread.content[0]?.text).toContain(
+      `answer_read: the answer "${cut}" is kept on this machine and does not read. `,
+    );
   });
 });
 

@@ -869,7 +869,11 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          never written again, the lookups and statuses it still
                          owed are given, and the rest is written. The same record, orgs,
                          depth, choices and flags as the run it takes up, or it
-                         is refused; a run that ended is refused too. Every run
+                         is refused; a run that ended is refused too. One begun
+                         before 1.96.0 that anonymizes replaces, in what it has
+                         left to write, the personal fields it had copied as
+                         read, and names by object, before it writes, those the
+                         records already written hold. Every run
                          that writes keeps its journal there (see
                          SANDFORGE_JOURNAL_DIR), and says where as it starts.
                          A run whose journal the disk refuses stops before its
@@ -1270,7 +1274,12 @@ Verify what a run created:
                          was not read or a field not compared, as sandforge
                          dataops verify does; refused, exit 2, for a run that
                          did not anonymize or a summary that does not name
-                         what it anonymized (anonymizedFields). Of a clone that
+                         what it anonymized (anonymizedFields). Of a clone of a
+                         version before 1.96.0, which did not say who had left
+                         them, the personal fields it copied are read too when
+                         it was to anonymize everything (personalFieldsCopied),
+                         and named apart: one that still holds the source's
+                         value is left, exit 1. Of a clone that
                          anonymized everything, it lists too, to read again,
                          the texts that hold a name given on a web form or by
                          an email's sender, that no address given with it says

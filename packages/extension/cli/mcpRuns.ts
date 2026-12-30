@@ -24,6 +24,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { open, readFile, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
 import { uptime } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -188,6 +189,10 @@ export async function keepAnswer(dir: string, kept: AnswerKept): Promise<string>
   await writePrivate(file, `${JSON.stringify(kept)}\n`);
   return file;
 }
+
+/** Whether a file is kept by `handle`, whether it reads or not. */
+export const answerIsKept = (dir: string, handle: string): boolean =>
+  isRunHandle(handle) && existsSync(answerPathOf(dir, handle));
 
 /** The whole answer kept by `handle`: nothing when none is, the handle is not one, or its file does not read, which is said. */
 export async function readAnswer(dir: string, handle: string): Promise<AnswerKept | undefined> {
