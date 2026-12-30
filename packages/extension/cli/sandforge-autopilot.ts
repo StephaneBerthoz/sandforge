@@ -1701,6 +1701,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     const written = writtenWithout(writePlan.objects, requiredInTarget);
     const { atBest } = written;
     const mayCopyNone = atBest !== undefined && written.objects.every(({ count }) => count === 0);
+    const reasons = new Set(requiredInTarget?.fields.map(({ reason }) => reason));
     sayDryRunVerdict(
       {
         target: args.target,
@@ -1722,11 +1723,12 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
           ? {
               asksFirst:
                 `A real run would go without them${mayCopyNone ? ', and may copy none' : ''}, ` +
-                (requiredInTarget?.fields.some(({ reason }) => reason === 'valueNotInTarget')
+                (reasons.has('valueNotInTarget')
                   ? `unless the fields ${args.target} requires, named above, are made optional ` +
                     'there, or their lists take the values they do not.'
-                  : `unless the fields only ${args.target} requires, named above, are made ` +
-                    'optional there.'),
+                  : // A lookup both ways, the source may require as well.
+                    `unless the fields ${reasons.has('requiredCycle') ? '' : 'only '}` +
+                    `${args.target} requires, named above, are made optional there.`),
             }
           : {}),
         refusals: refusedFor,

@@ -88,18 +88,42 @@ const idKey = (id: string): string => id.slice(0, 15);
 const wordsOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /**
+ * Whether each object a lookup may name is written after the record that holds
+ * it: the run sends the record without the lookup, and fills it afterwards.
+ *
+ * @param order - The objects of the plan that hold records, in the order the run writes them.
+ */
+function namesRecordsWrittenLater(
+  objectApiName: string,
+  fieldApiName: string,
+  order: readonly string[],
+  edges: readonly AutopilotEdge[],
+): boolean {
+  const named = edges.filter(
+    (edge) => edge.to === objectApiName && edge.fieldApiName === fieldApiName,
+  );
+  const own = order.indexOf(objectApiName);
+  return named.length > 0 && named.every(({ from }) => order.indexOf(from) > own);
+}
+
+/**
  * The fields of an object the target takes no record without and the run does
  * not write, with how many records it refuses for each.
  *
  * The run sends what the source answers under the target's own names, so a
  * field is written when the source describes one of that name; one the
- * framework empties goes in empty. A person account's field (`…__pc`) is
- * asked of person accounts alone.
+ * framework empties goes in empty, and so does a lookup at records written
+ * later. The run writes first what the target requires, so such a lookup is
+ * left where a cycle requires one the other way too, which no order fills. A
+ * person account's field (`…__pc`) is asked of person accounts alone.
+ *
+ * @param order - The objects of the plan that hold records, in the order the run writes them.
  */
 function missingOf(
   objectApiName: string,
   target: readonly TargetField[],
-  { scan, rules }: RequiredFieldsPlan,
+  { scan, rules, graph }: RequiredFieldsPlan,
+  order: readonly string[],
 ): AutopilotRequiredField[] {
   const records = scan.recordCounts.get(objectApiName) ?? 0;
   const persons = scan.personAccounts.get(ACCOUNT) ?? 0;
@@ -120,7 +144,9 @@ function missingOf(
       ? 'notInSource'
       : emptied.has(field.name)
         ? 'emptied'
-        : undefined;
+        : namesRecordsWrittenLater(objectApiName, field.name, order, graph.edges)
+          ? 'requiredCycle'
+          : undefined;
     if (reason === undefined) return [];
     const personAccountsOnly = objectApiName === ACCOUNT && isPersonAccountField(field.name);
     if (personAccountsOnly && persons === 0) return [];
@@ -168,7 +194,7 @@ export async function readRequiredInTarget(
   await inFlight(
     objects.map((name) => async () => {
       try {
-        const fields = missingOf(name, await reads.targetFields(name), of);
+        const fields = missingOf(name, await reads.targetFields(name), of, objects);
         if (fields.length > 0) missing.set(name, fields);
       } catch (err: unknown) {
         notRead.push({ objectApiName: name, why: wordsOf(err) });
@@ -330,6 +356,9 @@ const REASON_WORDS: Readonly<Record<AutopilotRequiredField['reason'], string>> =
   notInSource: 'the source has no field of that name, or hides it from the user the run reads as',
   emptied: 'the framework empties it',
   valueNotInTarget: 'the records hold a value its list does not take there',
+  requiredCycle:
+    'the records it names cannot go in before: the target requires a lookup the other way too, ' +
+    'and no order writes both',
 };
 
 /**

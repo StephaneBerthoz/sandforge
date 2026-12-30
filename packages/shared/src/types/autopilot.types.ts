@@ -647,10 +647,12 @@ export interface AutopilotRequiredField {
   /**
    * Why the run does not write it: the source describes no field of that name
    * to the user the run reads as (`notInSource`), the plan's framework
-   * empties it (`emptied`), or the records hold a value the target's list does
-   * not take (`valueNotInTarget`), which goes in on none of `records`.
+   * empties it (`emptied`), the records hold a value the target's list does
+   * not take (`valueNotInTarget`), which goes in on none of `records`, or it
+   * names records that cannot be written before these, the target requiring a
+   * lookup the other way too (`requiredCycle`).
    */
-  readonly reason: 'notInSource' | 'emptied' | 'valueNotInTarget';
+  readonly reason: 'notInSource' | 'emptied' | 'valueNotInTarget' | 'requiredCycle';
   /** The records the target refuses for want of it, at most. */
   readonly records: number;
   /** Set on a field the target asks of person accounts alone, which `records` counts. */

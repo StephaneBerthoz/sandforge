@@ -41,7 +41,7 @@ export const RequiredInTarget: React.FC<{
                   {`${objectApiName}.${field}`}
                 </code>
                 <span className="text-status-warning">
-                  {t(`autopilot.required.${reason}`, { formatted: formatNumber(records) })}
+                  {t(`autopilot.required.${reason}`, { formatted: formatNumber(records), target })}
                 </span>
                 {personAccountsOnly && (
                   <span className="text-text-secondary">

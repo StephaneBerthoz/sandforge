@@ -79,6 +79,32 @@ describe('RequiredInTarget', () => {
     );
   });
 
+  it('says a lookup the target requires both ways, which no order of writing fills', () => {
+    render(
+      <RequiredInTarget
+        required={{
+          fields: [
+            {
+              objectApiName: 'Account',
+              field: 'Primary_Contact__c',
+              type: 'reference',
+              reason: 'requiredCycle',
+              records: 2,
+            },
+          ],
+          heldBack: [{ objectApiName: 'Account', records: 2 }],
+        }}
+        target="QA"
+      />,
+    );
+
+    expect(screen.getByTestId('step4-required-field').textContent).toBe(
+      'Account.Primary_Contact__c' +
+        'The records it names cannot be written before: QA requires a lookup the other way too, ' +
+        'and no order writes both.',
+    );
+  });
+
   it('says an object the target would not describe, with no alert of a field', () => {
     render(
       <RequiredInTarget

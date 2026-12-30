@@ -8587,6 +8587,7 @@
       "notInSource": "Die Quelle hat kein Feld dieses Namens oder verbirgt es vor dem Benutzer, mit dem SandForge liest.",
       "emptied": "Das Framework dieses Plans leert es.",
       "valueNotInTarget": "Datensätze mit einem Wert, den die Auswahlliste dort nicht zulässt: {{formatted}}. Nehmen Sie ihn in die Liste auf, sonst bleiben sie außen vor.",
+      "requiredCycle": "Die Datensätze, auf die es verweist, können nicht vorher geschrieben werden: {{target}} verlangt auch eine Nachschlagebeziehung in die Gegenrichtung, und keine Reihenfolge schreibt beide.",
       "personAccounts": "Nur von Personenaccounts verlangt.",
       "leftOut": "Bleiben außerhalb des Laufs",
       "records": "{{object}}: bis zu {{formatted}}",

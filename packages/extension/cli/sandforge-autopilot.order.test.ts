@@ -18,7 +18,8 @@ import { describeOf, type LargeOrgRow } from '../src/test/largeOrg';
 /*
  * Accounts and contacts that point at each other, the source requiring
  * neither lookup and the target taking no account without its contact: a run
- * wrote the accounts first, and the target refused every one of them.
+ * wrote the accounts first, and the target refused every one of them. Where it
+ * takes no contact without its account either, no order writes both.
  */
 
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -40,17 +41,24 @@ const argv = (...rest: string[]) =>
     rest,
   );
 
+/** The lookup of each object at the other. */
+const LOOKUPS: Readonly<Record<string, { field: string; at: string }>> = {
+  Account: { field: 'Primary_Contact__c', at: 'Contact' },
+  Contact: { field: 'AccountId', at: 'Account' },
+};
+
 /**
- * The two orgs, the target requiring an account's contact when
- * `contactRequired`; what it took is given back, in the order it took it.
+ * The two orgs, the target taking no record of the objects `requiredOf` names
+ * without its lookup; what it took is given back, in the order it took it.
  */
-function orgs(contactRequired: boolean): string[] {
+function orgs(requiredOf: readonly string[]): string[] {
   const inTarget = fitOrg({});
-  const account = inTarget.objects.get('Account');
-  if (account) {
-    account.fields = [
-      ...account.fields.filter((field) => field.name !== 'Primary_Contact__c'),
-      lookupField('Primary_Contact__c', ['Contact'], contactRequired),
+  for (const [name, { field: lookup, at }] of Object.entries(LOOKUPS)) {
+    const object = inTarget.objects.get(name);
+    if (!object) continue;
+    object.fields = [
+      ...object.fields.filter((field) => field.name !== lookup),
+      lookupField(lookup, [at], requiredOf.includes(name)),
     ];
   }
   const source = fitConnection(fitOrg(ROWS));
@@ -70,15 +78,16 @@ function orgs(contactRequired: boolean): string[] {
       describe: async () => describeOf(inTarget, name),
       create: async (records: Array<Record<string, unknown>>) =>
         records.map((record) => {
-          if (contactRequired && name === 'Account' && !record['Primary_Contact__c']) {
-            const missing = 'Required fields are missing: [Primary_Contact__c]';
+          const { field } = LOOKUPS[name];
+          if (requiredOf.includes(name) && !record[field]) {
+            const missing = `Required fields are missing: [${field}]`;
             return {
               success: false,
               errors: [
                 {
                   statusCode: 'REQUIRED_FIELD_MISSING',
                   message: missing,
-                  fields: ['Primary_Contact__c'],
+                  fields: [field],
                 },
               ],
             };
@@ -134,8 +143,8 @@ describe('sandforge-autopilot — the order of objects that point at each other'
     (/^ {2}wave 1: (.+)$/m.exec(out.join(''))?.[1] ?? '').split(', ');
 
   it.each([
-    ['alone requires a lookup', true, ['Contact', 'Account']],
-    ['requires no more than the source', false, ['Account', 'Contact']],
+    ['alone requires a lookup', ['Account'], ['Contact', 'Account']],
+    ['requires no more than the source', [], ['Account', 'Contact']],
   ])(
     'is the one the plan shows and the run writes, when the target %s',
     async (_, required, order) => {
@@ -150,4 +159,26 @@ describe('sandforge-autopilot — the order of objects that point at each other'
       expect(out.join('')).toContain('status:  success');
     },
   );
+
+  it('says before the run that no record goes in where the target requires the lookup both ways', async () => {
+    const written = orgs(['Account', 'Contact']);
+
+    await main(argv('--dry-run'));
+
+    const said = out.join('');
+    expect(said).toContain('Account.Primary_Contact__c (reference): ');
+    expect(said).toContain('no order writes both');
+    expect(said).toContain(
+      'left out for them: up to 2 Account records; up to 2 Contact records naming Account',
+    );
+    expect(process.exitCode).toBe(1);
+
+    // As its run ends.
+    out.length = 0;
+    await main(argv());
+
+    expect(written).toEqual([]);
+    expect(out.join('')).toContain('status:  failure');
+    expect(process.exitCode).toBe(1);
+  });
 });

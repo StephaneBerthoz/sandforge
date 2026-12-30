@@ -8587,6 +8587,7 @@
       "notInSource": "El origen no tiene ningún campo con ese nombre, o lo oculta al usuario con el que lee SandForge.",
       "emptied": "El marco de este plan lo vacía.",
       "valueNotInTarget": "Registros con un valor que su lista no admite allí: {{formatted}}. Añádalo a la lista; de lo contrario, quedan fuera.",
+      "requiredCycle": "Los registros a los que apunta no pueden escribirse antes: {{target}} exige también una búsqueda en sentido contrario, y ningún orden escribe los dos.",
       "personAccounts": "Exigido solo a las cuentas personales.",
       "leftOut": "Quedan fuera de la ejecución",
       "records": "{{object}}: hasta {{formatted}}",

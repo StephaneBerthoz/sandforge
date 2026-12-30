@@ -8587,6 +8587,7 @@
       "notInSource": "The source has no field of that name, or hides it from the user SandForge reads as.",
       "emptied": "The framework of this plan empties it.",
       "valueNotInTarget": "The records hold a value its list does not take there: {{formatted}}. Add it to the list, or they stay out.",
+      "requiredCycle": "The records it names cannot be written before: {{target}} requires a lookup the other way too, and no order writes both.",
       "personAccounts": "Asked of person accounts alone.",
       "leftOut": "Left out of the run",
       "records": "{{object}}: up to {{formatted}}",

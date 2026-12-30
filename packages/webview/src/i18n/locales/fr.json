@@ -8587,6 +8587,7 @@
       "notInSource": "La source n'a aucun champ de ce nom, ou le masque à l'utilisateur avec lequel SandForge la lit.",
       "emptied": "Le cadre de conformité de ce plan le vide.",
       "valueNotInTarget": "Les enregistrements portent une valeur que sa liste n'accepte pas dans cette org : {{formatted}}. Ajoutez-la à la liste, sinon ils restent de côté.",
+      "requiredCycle": "Les enregistrements qu'il désigne ne peuvent pas être écrits avant : {{target}} exige aussi une relation dans l'autre sens, et aucun ordre n'écrit les deux.",
       "personAccounts": "Exigé des seuls comptes personnels.",
       "leftOut": "Laissés hors de l'exécution",
       "records": "{{object}} : jusqu'à {{formatted}}",

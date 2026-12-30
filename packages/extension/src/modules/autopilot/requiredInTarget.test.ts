@@ -123,6 +123,51 @@ describe('readRequiredInTarget', () => {
     );
   });
 
+  it('names a lookup the target requires at an object written later, which requires its own record first', async () => {
+    const lookup = (name: string): TargetField => ({ ...ONLY, name, type: 'reference' });
+    const rows = {
+      Account: ACCOUNTS.map((row, i) => ({ ...row, Primary_Contact__c: id('003', i + 1) })),
+      Contact: ACCOUNTS.map(({ Id }, i) => ({ Id: id('003', i + 1), AccountId: Id })),
+    };
+    const edges = [
+      edge('Contact', 'Account', 'Primary_Contact__c'),
+      edge('Account', 'Contact', 'AccountId'),
+      edge('Account', 'Account', 'ParentId'),
+    ];
+    const bothWays = { Account: [lookup('Primary_Contact__c')], Contact: [lookup('AccountId')] };
+
+    const org = planOf(rows, edges);
+    const { list, requests } = await read(org, bothWays);
+
+    expect(list.fields).toEqual([
+      {
+        objectApiName: 'Account',
+        field: 'Primary_Contact__c',
+        type: 'reference',
+        reason: 'requiredCycle',
+        records: 3,
+      },
+    ]);
+    expect(list.heldBack).toEqual([
+      { objectApiName: 'Account', records: 3 },
+      { objectApiName: 'Contact', records: 3, under: ['Account'] },
+    ]);
+    expect(requests).toBe(1);
+    expect(requiredInTargetLines(list, 'TGT')[1]).toBe(
+      '  Account.Primary_Contact__c (reference): the records it names cannot go in before: the ' +
+        'target requires a lookup the other way too, and no order writes both',
+    );
+
+    // Required one way, the contacts are written first, or the accounts: every record goes in.
+    const contactsFirst = planOf({ Contact: rows.Contact, Account: rows.Account }, edges);
+    for (const [plan, requires] of [
+      [contactsFirst, { Account: bothWays.Account }],
+      [org, { Contact: bothWays.Contact }],
+    ] as const) {
+      expect((await read(plan, requires)).list).toEqual({ fields: [], heldBack: [] });
+    }
+  });
+
   it('takes a lookup at several objects for the one whose prefix its id has', async () => {
     const { list } = await read(
       planOf(
