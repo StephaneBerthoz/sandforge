@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { useFileSave } from '../../hooks/useFileSave';
 import { useTranslation } from 'react-i18next';
+import { localDay } from '@sandforge/shared';
 import { ChevronDown, ChevronUp, Download } from 'lucide-react';
 import { cn } from '../../theme';
 import { Card, CardBody } from '../../components/ui/Card';
@@ -185,7 +186,7 @@ export const JobsTable: React.FC<JobsTableProps> = React.memo(({ jobs, className
   const activeCount = jobs.filter((j) => j.status === 'Processing' || j.status === 'Queued').length;
 
   const handleExportCsv = useCallback(() => {
-    const date = new Date().toISOString().slice(0, 10);
+    const date = localDay();
     save(`sandforge-jobs-${date}.csv`, buildJobsCsv(filteredJobs), ['csv']);
   }, [filteredJobs, save]);
 

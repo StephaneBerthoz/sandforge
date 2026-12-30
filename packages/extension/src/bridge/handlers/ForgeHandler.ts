@@ -69,6 +69,7 @@ import {
   isRecordScoped,
   keptOwnersByName,
   leftOutByTheUser,
+  localDay,
   removalStepsWrites,
   removalTookAll,
   runsInItsLine,
@@ -7754,7 +7755,7 @@ export class ForgeHandler implements DomainHandler {
       }
       rows = idMapRows(read.entry);
     }
-    const day = new Date().toISOString().slice(0, 10);
+    const day = localDay();
     try {
       const outcome = await this.saveDialog.saveStream(
         `sandforge-forge-id-map-${day}.csv`,

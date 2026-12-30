@@ -70,7 +70,7 @@ describe('runs_left: what no file counts', () => {
 
     const said = settled.added.join('\n');
     expect(said).toContain(
-      `Bulk API job ${JOB} of 250 Task row(s), 2026-12-01 10:02, not read back: its removal ` +
+      `Bulk API job ${JOB} of 250 Task row(s), 2026-12-01 10:02 UTC, not read back: its removal ` +
         'reads it back by its id first',
     );
     expect(said).toContain('left, count unknown: PermissionSetAssignment');

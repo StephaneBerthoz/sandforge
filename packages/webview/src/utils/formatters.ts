@@ -148,9 +148,12 @@ export function formatStoredDate(
 /**
  * An instant kept in UTC, at the clock of who reads it, as every page writes
  * one — to the minute, or to the second for `medium` — and as it is kept when
- * it is no date.
+ * it is no date. A day alone, `2026-12-29`, is that day everywhere.
  */
 export function localInstant(at: string, timeStyle: 'short' | 'medium' = 'short'): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(at)) {
+    return formatStoredDate(`${at}T00:00:00`, dateTimeFormat({ dateStyle: 'medium' }).format) ?? at;
+  }
   return formatStoredDate(at, dateTimeFormat({ dateStyle: 'medium', timeStyle }).format) ?? at;
 }
 

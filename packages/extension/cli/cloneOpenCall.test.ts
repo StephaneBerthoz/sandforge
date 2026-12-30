@@ -12,7 +12,7 @@ describe('cloneOpenCall', () => {
 
   it('says the call, when it went, and that the removal looks for its rows, never a sweep', () => {
     const words = cloneCallWords(call);
-    expect(words).toContain('stopped during a call of 200 Account row(s), 2026-12-02 09:01');
+    expect(words).toContain('stopped during a call of 200 Account row(s), 2026-12-02 09:01 UTC');
     expect(words).toContain('its removal looks for those rows in the org first');
     expect(words).not.toContain('--sweep');
   });

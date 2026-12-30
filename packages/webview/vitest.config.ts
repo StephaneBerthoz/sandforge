@@ -14,6 +14,13 @@ const OUT_OF_A_VM_CONTEXT = [
   'src/pages/Automation/stepRulesLoader.test.tsx',
 ];
 
+/*
+ * The suite runs at a clock other than UTC, a CI runner's own: an hour a page
+ * cut from an ISO date, in UTC and unsaid, read there as the reader's. Set
+ * before a worker starts, which takes it from here.
+ */
+process.env.TZ = 'Asia/Tokyo';
+
 export default defineConfig({
   /* The loaders of the English namespaces resolve here as in the build. The
      tests start with the whole catalogue (no alias to the panel's), so a

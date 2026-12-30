@@ -1,6 +1,7 @@
 import React, { useEffect, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SubjectRequestEvent, SubjectRequestLogEntry } from '@sandforge/shared';
+import { localDay } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useFileSave } from '../../hooks/useFileSave';
 import { usePanelReturn } from '../../hooks/usePanelReturn';
@@ -109,7 +110,7 @@ export const SubjectRequestLog: React.FC<SubjectRequestLogProps> = ({ orgId, ver
             loading={saving}
             onClick={() =>
               save(
-                `sandforge-subject-request-log-${new Date().toISOString().slice(0, 10)}.json`,
+                `sandforge-subject-request-log-${localDay()}.json`,
                 JSON.stringify({ sandforgeSubjectRequestLogVersion: 1, orgId, entries }, null, 2),
                 ['json'],
               )

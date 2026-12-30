@@ -35,12 +35,23 @@ describe('shareRoundedDown', () => {
 });
 
 describe('localInstant', () => {
+  it('runs at a clock other than UTC, so an hour cut from an ISO date is not the one written here', () => {
+    expect(new Date().getTimezoneOffset()).toBe(-540);
+    expect(localInstant('2026-12-29T15:23:41.000Z').replace(/\u202f/g, ' ')).toBe(
+      'Dec 30, 2026, 12:23 AM',
+    );
+  });
+
   it('writes an instant kept in UTC at the hour of the clock here, its minute or its second', () => {
     const at = '2026-12-29T13:23:41.000Z';
     const here = new Date(at);
     const hour = `${here.getHours() % 12 || 12}:${String(here.getMinutes()).padStart(2, '0')}`;
     expect(localInstant(at)).toMatch(new RegExp(` ${hour}\\s[AP]M$`, 'u'));
     expect(localInstant(at, 'medium')).toContain(`${hour}:41`);
+  });
+
+  it('keeps a day alone that day, with no hour', () => {
+    expect(localInstant('2026-12-29')).toBe('Dec 29, 2026');
   });
 
   it('gives back what is no date as it was kept', () => {

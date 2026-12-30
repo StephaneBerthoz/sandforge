@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button';
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useFileSave } from '../../hooks/useFileSave';
 import type { ApiLimit, TrendData } from '@sandforge/shared';
+import { localDay } from '@sandforge/shared';
 
 /** Export mode: current snapshot or full historical trend data. */
 type ExportMode = 'current' | 'historical';
@@ -87,7 +88,7 @@ export const LimitExportButton: React.FC<LimitExportButtonProps> = ({ limits, tr
   const handleExport = useCallback(() => {
     let csv: string;
     let filename: string;
-    const date = new Date().toISOString().slice(0, 10);
+    const date = localDay();
 
     if (exportMode === 'historical') {
       csv = generateHistoricalCsv(trends ?? {});

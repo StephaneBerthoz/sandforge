@@ -88,7 +88,7 @@ describe('--left: a Frozen load stopped during a call', () => {
 
     expect(out).toContain('left: Account 1');
     expect(out).toContain(
-      'stopped during a call of 150 Contact row(s), 2026-12-01 10:02: what the org took of it is ' +
+      'stopped during a call of 150 Contact row(s), 2026-12-01 10:02 UTC: what the org took of it is ' +
         "in no file; --sweep-list of its removal shows what the run's user created then, and " +
         '--sweep deletes what it ties to the run',
     );
@@ -105,9 +105,9 @@ describe('--left: a Frozen load stopped during a call', () => {
       },
     );
 
-    expect(out).toContain('2026-12-01T10:00:00.000Z  2026-12-01 10:00  stopped as it wrote');
+    expect(out).toContain('2026-12-01T10:00:00.000Z  2026-12-01 10:00 UTC  stopped as it wrote');
     expect(out).toContain(
-      'stopped during a call of 150 Contact row(s), 2026-12-01 10:02, before it named a record ' +
+      'stopped during a call of 150 Contact row(s), 2026-12-01 10:02 UTC, before it named a record ' +
         'it created: what the org took of it is named nowhere, and nothing of the load dates ' +
         "the call's window, which no sweep can check; look for it among the Contact records " +
         "the load's user created from then and in the ten minutes after, the longest a call " +
@@ -138,9 +138,11 @@ describe('--left: a Frozen load stopped during a call', () => {
       },
     );
 
-    expect(out).toContain('2026-12-03T08:00:00.000Z  2026-12-03 07:59 → 2026-12-03 08:00  ended');
     expect(out).toContain(
-      'stopped during a call of 150 Contact row(s), 2026-12-03 07:59, and no record the load ' +
+      '2026-12-03T08:00:00.000Z  2026-12-03 07:59 UTC → 2026-12-03 08:00 UTC  ended',
+    );
+    expect(out).toContain(
+      'stopped during a call of 150 Contact row(s), 2026-12-03 07:59 UTC, and no record the load ' +
         'named is left in the org since: what the org took of it is named nowhere',
     );
     expect(out).toContain('--accept-unread-call Contact@2026-12-03T07:59:30.000Z');
@@ -168,7 +170,7 @@ describe('--left: a Frozen load stopped during a call', () => {
     );
 
     expect(out).toContain(
-      'Bulk API job 750000000000001AAA of 900 Contact row(s), 2026-12-01 10:02, not read back: ' +
+      'Bulk API job 750000000000001AAA of 900 Contact row(s), 2026-12-01 10:02 UTC, not read back: ' +
         'what it wrote is in no file; its removal reads it back by its id first, and deletes ' +
         'what it created; one the org can no longer be asked about is settled by ' +
         '--accept-unread-job 750000000000001AAA of the removal, once you are sure nothing of it ' +

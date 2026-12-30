@@ -13,6 +13,7 @@ import type {
 import { Button } from '../../components/ui/Button';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useMessageListener } from '../../hooks/useMessageBus';
+import { localInstant } from '../../utils/formatters';
 import type { FrozenErrorPayload } from './frozenErrorWords';
 import { useFrozenErrorWords } from './useFrozenBridge';
 
@@ -284,7 +285,7 @@ export const FrozenRulesReview: React.FC<FrozenRulesReviewProps> = ({
                               rule.approvedBy !== undefined ? (
                                 t('frozen.rulesReview.status.approvedBy', {
                                   by: rule.approvedBy,
-                                  at: rule.approvedAt ?? '',
+                                  at: localInstant(rule.approvedAt ?? ''),
                                 })
                               ) : (
                                 t('frozen.rulesReview.status.approved')

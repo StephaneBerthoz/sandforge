@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { useFileSave } from '../../hooks/useFileSave';
 import { useTranslation } from 'react-i18next';
+import { localDay } from '@sandforge/shared';
 import {
   Check,
   Download,
@@ -131,11 +132,7 @@ export const ConfigProfilePanel: React.FC = () => {
     if (!exportMutation.data?.json) return;
     // Saved by the host: a webview is sandboxed without `allow-downloads`, so
     // the detached-anchor click this replaces frequently wrote nothing.
-    save(
-      `sandforge-config-${new Date().toISOString().slice(0, 10)}.json`,
-      exportMutation.data.json,
-      ['json'],
-    );
+    save(`sandforge-config-${localDay()}.json`, exportMutation.data.json, ['json']);
   }, [exportMutation.data, save]);
 
   /** Validate the import JSON. */

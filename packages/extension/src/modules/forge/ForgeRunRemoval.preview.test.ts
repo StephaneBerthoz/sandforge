@@ -370,7 +370,10 @@ describe('a removal asked for a preview, with what hangs from the records', () =
     });
 
     const removed = await removeRunRecords(org, plan, { ...SPAN, includeChanged: false });
-    expect(byObject(removed.objects).Account).toMatchObject({ deleted: 1, keptDependents: 1 });
+    expect(removed.objects.find(({ objectApiName }) => objectApiName === 'Account')).toMatchObject({
+      deleted: 1,
+      keptDependents: 1,
+    });
     const left = org.all('Account').map(({ Id }) => Id);
     expect(left).toContain(ACCOUNTS[0]);
     expect(left).not.toContain(ACCOUNTS[1]);

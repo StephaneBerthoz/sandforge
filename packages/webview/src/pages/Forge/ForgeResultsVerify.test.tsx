@@ -14,6 +14,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
   getVscodeApi: () => stableApi,
 }));
 
+import { atTheClock } from '../../test/atTheClock';
 import { ForgeResultsVerify, ForgeVerificationView } from './ForgeResultsVerify';
 
 /*
@@ -242,7 +243,7 @@ describe('ForgeVerificationView', () => {
       '1 record changed since the run: a removal keeps it unless you also delete the records changed since the run.',
     );
     expect(changed.textContent).toContain(
-      `Account ${rid('001', 1)}: modified 2026-10-01T08:30:00.000+0000`,
+      `Account ${rid('001', 1)}: modified ${atTheClock('2026-10-01T08:30:00.000Z', 'short')}`,
     );
   });
 

@@ -41,7 +41,7 @@ import {
 } from '@sandforge/shared';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
-import { translateError } from '@sandforge/shared';
+import { translateError, localDay } from '@sandforge/shared';
 import type { ErrorHint } from '@sandforge/shared';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { KPICard } from '../../components/ui/KPICard';
@@ -179,7 +179,7 @@ const KPI_COLUMNS = [
 
 /** Today, as an export's file name carries it. */
 function exportDate(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localDay();
 }
 
 /**

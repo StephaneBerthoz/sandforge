@@ -396,7 +396,7 @@ function recordCountsLine(entry: AuditLogEntry): string {
  * org is deduced when it was filed under an alias alone.
  */
 export function runLine(entry: AuditLogEntry): string {
-  const when = entry.timestamp.slice(0, 19).replace('T', ' ');
+  const when = `${entry.timestamp.slice(0, 19).replace('T', ' ')} UTC`;
   const code = typeof entry.details['code'] === 'string' ? ` (${entry.details['code']})` : '';
   return [
     when,
@@ -478,9 +478,9 @@ const STATE_WORDS: Readonly<Record<InventoryRow['state'], string>> = {
   beforeRefresh: 'written before the refresh of the sandbox, which deleted its records',
 };
 
-/** A date to the minute, by this machine's clock. */
+/** A date to the minute, in UTC, which it says. */
 function minute(at: string | undefined): string {
-  return at !== undefined ? at.slice(0, 16).replace('T', ' ') : '-';
+  return at !== undefined ? `${at.slice(0, 16).replace('T', ' ')} UTC` : '-';
 }
 
 /** What a row left, object by object, and what a recount found. */

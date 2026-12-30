@@ -7,7 +7,7 @@ import type {
   ReportsInventoryResponse,
   ReportsLineageResponse,
 } from '@sandforge/shared';
-import { AUDIT_TRAIL_LIMIT, orgDisplayName } from '@sandforge/shared';
+import { AUDIT_TRAIL_LIMIT, localDay, orgDisplayName } from '@sandforge/shared';
 
 import { ReportsPage } from './ReportsPage';
 import type { RunsSummary } from './ReportsPage';
@@ -125,7 +125,7 @@ export const ReportsContainer: React.FC = () => {
       (e) => action === undefined || e.action === action,
     );
     const now = new Date().toISOString();
-    const name = `sandforge-audit-trail-${now.slice(0, 10)}`;
+    const name = `sandforge-audit-trail-${localDay(now)}`;
     if (pending.format === 'csv') save(`${name}.csv`, auditTrailCsv(entries), ['csv']);
     else save(`${name}.json`, auditTrailJson(entries, pending.filter, now), ['json']);
   }, [exportedEntries, save]);
@@ -194,7 +194,7 @@ export const ReportsContainer: React.FC = () => {
           },
           onExport: () => {
             if (!shownInventory) return;
-            const day = shownInventory.inventory.readAt.slice(0, 10);
+            const day = localDay(shownInventory.inventory.readAt);
             save(`sandforge-in-this-org-${day}.md`, shownInventory.markdown, ['md']);
           },
           onOpen: (route) => navigate(route),

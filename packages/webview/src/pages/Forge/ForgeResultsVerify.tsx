@@ -17,7 +17,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { cn } from '../../theme';
 import { useForgeStore } from '../../stores/useForgeStore';
-import { formatNumber, formatStoredDate } from '../../utils/formatters';
+import { formatNumber, formatStoredDate, localInstant } from '../../utils/formatters';
 import { ForgeResultsMasking } from './ForgeResultsMasking';
 
 /**
@@ -250,7 +250,7 @@ export const ForgeVerificationView: React.FC<ForgeVerificationViewProps> = ({ ve
                 {t('forgeRun.verify.changedRecord', {
                   object: change.objectApiName,
                   record: change.recordId,
-                  date: change.modifiedAt,
+                  date: localInstant(change.modifiedAt),
                 })}
               </li>
             ))}

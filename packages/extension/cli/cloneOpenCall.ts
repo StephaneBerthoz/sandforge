@@ -16,7 +16,7 @@ export function isCloneCall(row: { module: string; inFlightCall?: unknown }): bo
 export function cloneCallWords(call: { rows: number; objectApiName: string; at: string }): string {
   return (
     `stopped during a call of ${call.rows} ${call.objectApiName} row(s), ` +
-    `${call.at.slice(0, 16).replace('T', ' ')}, whose answer never came back: its removal looks ` +
+    `${call.at.slice(0, 16).replace('T', ' ')} UTC, whose answer never came back: its removal looks ` +
     'for those rows in the org first, and deletes the ones it finds with the rest'
   );
 }

@@ -7,6 +7,7 @@ import {
   formatDurationSec,
   formatElapsed,
   formatSizeMB,
+  localDay,
 } from './format-utils.js';
 
 describe('formatNumber', () => {
@@ -175,5 +176,17 @@ describe('formatSizeMB', () => {
   it('should return "0 MB" for NaN / negative', () => {
     expect(formatSizeMB(NaN)).toBe('0 MB');
     expect(formatSizeMB(-1)).toBe('0 MB');
+  });
+});
+
+describe('localDay', () => {
+  it('names the day here, on either side of midnight', () => {
+    expect(localDay(new Date(2026, 11, 30, 0, 30))).toBe('2026-12-30');
+    expect(localDay(new Date(2026, 11, 30, 23, 30).toISOString())).toBe('2026-12-30');
+    expect(localDay(new Date(2026, 0, 5, 12))).toBe('2026-01-05');
+  });
+
+  it('names no day for what is no date', () => {
+    expect(localDay('soon')).toBe('');
   });
 });

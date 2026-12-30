@@ -1,5 +1,6 @@
 import React, { memo, useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { localDay } from '@sandforge/shared';
 import { Copy, Download } from 'lucide-react';
 import { cn } from '../../theme';
 import { ProgressAnnouncer } from './ProgressBar';
@@ -234,7 +235,7 @@ export const LogStream: React.FC<LogStreamProps> = ({
                   .join('\n');
                 // Saved by the host: a webview is sandboxed without
                 // `allow-downloads`, so this click frequently wrote nothing.
-                onExport?.(`forge-logs-${new Date().toISOString().slice(0, 10)}.log`, text);
+                onExport?.(`forge-logs-${localDay()}.log`, text);
               }}
               className="flex items-center gap-1 px-2 py-0.5 text-[10px] text-text-secondary hover:text-text-primary transition-colors rounded-sm hover:bg-surface-2"
               title={t('forgeRun.exportLogs')}

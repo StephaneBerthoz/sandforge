@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import * as z from 'zod';
 import type { MaskingAttestationFormat, MaskingVerification } from '@sandforge/shared';
-import { orgDisplayName } from '@sandforge/shared';
+import { localDay, orgDisplayName } from '@sandforge/shared';
 
 import type { DomainHandler, HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { buildResponse, sendHandlerError } from './HandlerTypes.js';
@@ -327,7 +327,7 @@ export class DataOpsVerifyHandler implements DomainHandler {
     }
     const format: MaskingAttestationFormat = parsed.format;
     const { text, sha256 } = attestationJson(verification);
-    const name = `sandforge-masking-attestation-${verification.verifiedAt.slice(0, 10)}`;
+    const name = `sandforge-masking-attestation-${localDay(verification.verifiedAt)}`;
     const saved =
       format === 'json'
         ? await this.saveDialog.save(`${name}.json`, text, ['json'])

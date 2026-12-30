@@ -11,6 +11,7 @@ import fr from '../../i18n/locales/fr.json';
 import ja from '../../i18n/locales/ja.json';
 import type { BridgeMutationState } from '../../hooks/useBridgeMutation';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { atTheClock } from '../../test/atTheClock';
 import { FrozenRulesReview } from './FrozenRulesReview';
 
 /** What each mutation answers, by its request, set by each test; `mutate` records what it is sent. */
@@ -126,7 +127,7 @@ describe('FrozenRulesReview', () => {
     expect(amount.textContent).toContain('Proposed, cleared until approved');
     expect(
       within(opportunity).getByTestId('frozen-rule-Opportunity.Probability').textContent,
-    ).toContain('Approved by reviewer on 2026-12-03T10:00:00.000Z');
+    ).toContain(`Approved by reviewer on ${atTheClock('2026-12-03T10:00:00.000Z', 'short')}`);
     expect(screen.getByTestId('frozen-rule-Contact.Email').textContent).toContain(
       'Named by the detector',
     );

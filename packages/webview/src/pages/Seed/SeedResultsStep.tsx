@@ -5,7 +5,7 @@ import type {
   SeedTemplate,
   SeedTemplateSaveResponse,
 } from '@sandforge/shared';
-import { seedObjectRecords } from '@sandforge/shared';
+import { seedObjectRecords, localDay } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useFileSave } from '../../hooks/useFileSave';
 import { Button } from '../../components/ui/Button';
@@ -141,7 +141,7 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
     const named = {
       ...template,
       id: undefined,
-      name: `${objects} — ${new Date().toISOString().slice(0, 10)}`,
+      name: `${objects} — ${localDay()}`,
       description: template.description,
     };
     saveTemplate.mutate({ template: named as unknown as Record<string, unknown> });
@@ -152,7 +152,7 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
   const { save, saving } = useFileSave();
   const handleExportCsv = useCallback(() => {
     if (!executionResult) return;
-    const date = new Date().toISOString().slice(0, 10);
+    const date = localDay();
     save(`sandforge-seed-results-${date}.csv`, buildSeedResultsCsv(executionResult, template), [
       'csv',
     ]);

@@ -844,9 +844,9 @@ const STATE_WORDS: Readonly<Record<string, string>> = {
   beforeRefresh: 'written before the refresh of the sandbox, which deleted its records',
 };
 
-/** A date to the minute, by this machine's clock, as the audit prints it. */
+/** A date to the minute, in UTC, as the audit prints it. */
 function minute(at: string | undefined): string {
-  return at !== undefined ? at.slice(0, 16).replace('T', ' ') : '-';
+  return at !== undefined ? `${at.slice(0, 16).replace('T', ' ')} UTC` : '-';
 }
 
 /**

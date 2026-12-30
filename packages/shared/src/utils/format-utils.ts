@@ -103,3 +103,17 @@ export function formatSizeMB(mb: number): string {
   if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
   return `${mb.toFixed(1)} MB`;
 }
+
+/**
+ * The day of an instant at the clock of this machine, `2026-12-30`, as the
+ * name of a file carries it: cut from an ISO date, it was the day in UTC, the
+ * day before for whoever saves a file in Paris at half past midnight.
+ * @param at - The instant; now when absent.
+ * @returns `YYYY-MM-DD`, or an empty string for what is no date.
+ */
+export function localDay(at: Date | string | number = new Date()): string {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return '';
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}

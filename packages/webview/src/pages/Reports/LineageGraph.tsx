@@ -7,6 +7,7 @@ import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { localInstant } from '../../utils/formatters';
 
 /** LineageGraph component props. */
 export interface LineageGraphProps {
@@ -86,6 +87,15 @@ const nodeTypeBadgeVariants: Record<NodeType, BadgeVariant> = {
   destination: 'success',
 };
 
+/**
+ * What names a source that is not an org: a restore keeps when its backup was
+ * taken as `2026-12-29 13:21`, in UTC, said here at the clock of who reads it.
+ */
+function sourceLabel(label: string): string {
+  const utc = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/.exec(label);
+  return utc ? localInstant(`${utc[1]}T${utc[2]}:00Z`) : label;
+}
+
 /** Graph visualization of data lineage using React Flow. */
 export const LineageGraph: React.FC<LineageGraphProps> = ({ lineage, className }) => {
   const { t } = useTranslation();
@@ -103,7 +113,7 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({ lineage, className }
     const labelOf = (node: LineageNode): string => {
       if (node.type !== 'source' || !node.origin || node.origin === 'org') return node.label;
       const kind = t(`reports.lineageOrigin.${node.origin}`);
-      return node.label ? `${kind} · ${node.label}` : kind;
+      return node.label ? `${kind} · ${sourceLabel(node.label)}` : kind;
     };
 
     // Columns are counted over the types present, so a run traced as

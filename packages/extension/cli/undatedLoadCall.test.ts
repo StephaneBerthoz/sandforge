@@ -22,7 +22,7 @@ describe('the call of a Frozen load that nothing of the load dates', () => {
     const gone = undatedLoadCallWords(CALL, true);
 
     expect(first).toBe(
-      'stopped during a call of 150 Contact row(s), 2026-12-01 10:02, before it named a record ' +
+      'stopped during a call of 150 Contact row(s), 2026-12-01 10:02 UTC, before it named a record ' +
         'it created: what the org took of it is named nowhere, and nothing of the load dates ' +
         "the call's window, which no sweep can check; look for it among the Contact records the " +
         "load's user created from then and in the ten minutes after, the longest a call runs, and " +
@@ -31,7 +31,7 @@ describe('the call of a Frozen load that nothing of the load dates', () => {
         'nothing',
     );
     expect(gone).toContain(
-      '2026-12-01 10:02, and no record the load named is left in the org since: what the org took',
+      '2026-12-01 10:02 UTC, and no record the load named is left in the org since: what the org took',
     );
     for (const words of [first, gone]) expect(words).not.toContain('--sweep-list');
   });
@@ -39,7 +39,7 @@ describe('the call of a Frozen load that nothing of the load dates', () => {
   it('says a call that broke once it was out as one the load sent, not one it stopped during', () => {
     const words = undatedLoadCallWords({ ...CALL, broke: true }, true);
     expect(words).toContain(
-      'sent a call of 150 Contact row(s) that broke once it was out, 2026-12-01 10:02, and no ' +
+      'sent a call of 150 Contact row(s) that broke once it was out, 2026-12-01 10:02 UTC, and no ' +
         'record the load named is left',
     );
     expect(words).not.toContain('stopped during');
@@ -57,7 +57,7 @@ describe('the call of a Frozen load that nothing of the load dates', () => {
       undatedLoadCallWords(CALL, true, settle),
     ]) {
       expect(words).toBe(
-        'stopped during a call of 150 Contact row(s), 2026-12-01 10:02, and no record it named ' +
+        'stopped during a call of 150 Contact row(s), 2026-12-01 10:02 UTC, and no record it named ' +
           'is left in the org: what the org took of that call is named nowhere; look for it ' +
           "among the Contact records the replay's user created from then and in the ten minutes " +
           `after, the longest a call runs, and once that is done, ${settle} settles it at your ` +

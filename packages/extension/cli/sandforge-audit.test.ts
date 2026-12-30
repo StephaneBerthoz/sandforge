@@ -154,7 +154,7 @@ describe('namesOrg', () => {
 describe('runLine', () => {
   it('says when, from where, what, how it ended and on which org, and its counts summed', () => {
     expect(runLine({ ...entry(), surface: 'mcp' })).toBe(
-      '2026-12-01 10:00:00 mcp      seed_execute       success    TGT   12 created · 1 failed, 2 object(s)',
+      '2026-12-01 10:00:00 UTC mcp      seed_execute       success    TGT   12 created · 1 failed, 2 object(s)',
     );
     expect(countsLine(entry({ objects: [] }))).toBe('nothing written');
   });
@@ -169,7 +169,7 @@ describe('runLine', () => {
       notLooked: 0,
     };
     expect(runLine({ ...entry({ orgReaction }), surface: 'cli' })).toBe(
-      '2026-12-01 10:00:00 cli      seed_execute       success    TGT   12 created · 1 failed, ' +
+      '2026-12-01 10:00:00 UTC cli      seed_execute       success    TGT   12 created · 1 failed, ' +
         '2 object(s) · after: Task: 20 made by automation, 1 Apex job(s) (1 failed)',
     );
     expect(
@@ -214,7 +214,7 @@ describe('runLine', () => {
     const where = 'deployment 0Af000000000002AAA, in Setup > Deployment Status';
 
     expect(runLine({ ...deployment({ outcome: 'unsettled', details }), surface: 'cli' })).toBe(
-      `2026-12-01 10:00:00 cli      metadata_deploy    unsettled  TGT   ${where}`,
+      `2026-12-01 10:00:00 UTC cli      metadata_deploy    unsettled  TGT   ${where}`,
     );
     expect(countsLine(deployment({ details }))).toBe(where);
     expect(
@@ -279,7 +279,8 @@ describe('main', () => {
     expect(lines[0]).toMatch(
       /^2 of the 2 run\(s\) recorded for TGT, as .*trail\.jsonl keeps them, newest first:$/,
     );
-    expect(lines.slice(1).map((line) => line.split(/ +/)[2])).toEqual(['pipeline', 'cli']);
+    expect(lines[1]).toMatch(/^2026-12-02 10:00(?::00)? UTC/);
+    expect(lines.slice(1).map((line) => line.split(/ +/)[3])).toEqual(['pipeline', 'cli']);
   });
 
   it('gives the entries as JSON, a module alone, as many as asked', async () => {
@@ -588,7 +589,7 @@ describe('--left', () => {
     await main(argv('--org', 'TGT', '--left'), deps());
 
     expect(out).toContain(
-      'stopped during a call of 200 Account row(s), 2026-12-02 09:01, whose answer never came ' +
+      'stopped during a call of 200 Account row(s), 2026-12-02 09:01 UTC, whose answer never came ' +
         'back: its removal looks for those rows in the org first',
     );
     expect(out).not.toContain('--sweep-list');
@@ -733,7 +734,7 @@ describe('--left', () => {
     expect(out).toContain('Nothing left in TGT was found in what was read; what was not is below.');
     expect(out).toContain(
       'Not read: Frozen loads into the org are recorded in 1 other sas folder(s), the last on ' +
-        '2026-12-03 08:00, and what they created is not listed: --sas-dir <folder> reads',
+        '2026-12-03 08:00 UTC, and what they created is not listed: --sas-dir <folder> reads',
     );
     expect(out).not.toContain('another sas');
     expect(process.exitCode).toBe(3);
@@ -1068,7 +1069,7 @@ describe('--left --release-mute', () => {
     await main(argv('--org', 'TGT', '--left', '--release-mute'), given);
 
     expect(out).toContain("What the mutes of this machine's runs that ended left assigned in TGT");
-    expect(out).toContain('  killed-run  muted 2026-12-04 11:30: PS_BypassFlow');
+    expect(out).toContain('  killed-run  muted 2026-12-04 11:30 UTC: PS_BypassFlow');
     expect(out).toContain('1 run(s) of this machine mute TGT now: never touched');
     // Said before the question: what this machine does not see.
     expect(out).toContain(
@@ -1252,7 +1253,7 @@ describe('--left --release-mute', () => {
     await main(argv('--org', 'TGT', '--left', '--release-mute'), given);
 
     expect(out).toContain(
-      '  their-run  muted 2026-12-04 11:30: muted as another user: run it with the alias that ' +
+      '  their-run  muted 2026-12-04 11:30 UTC: muted as another user: run it with the alias that ' +
         'signs in as that user',
     );
     expect(given.ask).toHaveBeenCalledTimes(1);
@@ -1380,7 +1381,7 @@ describe('--left: a run stopped during a call', () => {
     });
 
     expect(out).toContain(
-      'stopped during a call of 20 Task row(s), 2026-12-01 10:02: what the org took of it is in ' +
+      'stopped during a call of 20 Task row(s), 2026-12-01 10:02 UTC: what the org took of it is in ' +
         "no file; --sweep-list of its removal shows what the run's user created then, and " +
         '--sweep deletes what it ties to the run',
     );
@@ -1429,7 +1430,7 @@ describe('--left: a run stopped during a call', () => {
     });
 
     expect(out).toContain(
-      `Bulk API job ${job} of 250 Task row(s), 2026-12-01 10:02, not read back: what it wrote is ` +
+      `Bulk API job ${job} of 250 Task row(s), 2026-12-01 10:02 UTC, not read back: what it wrote is ` +
         'in no file; its removal reads it back by its id first, and deletes what it created; one ' +
         `the org can no longer be asked about is settled by --accept-unread-job ${job} of the ` +
         'removal alone, once you are sure nothing of it is left: its --sweep-list looks at Task ' +

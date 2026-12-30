@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import '../../i18n';
 import { LineageGraph } from './LineageGraph';
 import type { DataLineageGraph } from '@sandforge/shared';
+import { atTheClock } from '../../test/atTheClock';
 
 /*
  * Mock ReactFlow since it requires a DOM with specific measurements. It writes
@@ -187,6 +188,21 @@ describe('LineageGraph', () => {
 
       expect(screen.getByTestId('node-source').textContent).toBe('Generated data · Demo accounts');
       expect(screen.getByTestId('node-target').textContent).toBe('target-sandbox');
+    });
+
+    it('names the backup of a restore by when it was taken, at the clock of who reads it', () => {
+      const restore: DataLineageGraph = {
+        ...seedRun,
+        module: 'dataops',
+        nodes: seedRun.nodes.map((node) =>
+          node.id === 'source' ? { ...node, label: '2026-12-29 13:21', origin: 'backup' } : node,
+        ),
+      };
+      render(<LineageGraph lineage={restore} />);
+
+      expect(screen.getByTestId('node-source').textContent).toBe(
+        `Backup · ${atTheClock('2026-12-29T13:21:00.000Z', 'short')}`,
+      );
     });
 
     it('counts the records on the way in, in the reader’s language', () => {
