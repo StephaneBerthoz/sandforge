@@ -28,6 +28,7 @@ import { TargetAutomationReader } from '../src/modules/forge/TargetAutomationRea
 import { SasReferenceIdMappingStore } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import type { LoadJournal } from '../src/modules/frozendataset/types.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
+import { removeLineOf } from './env/envKinds.js';
 import { main } from './sandforge-frozen.js';
 import { makeConn } from './sfSession.js';
 
@@ -227,6 +228,33 @@ describe('sandforge-frozen remove, of a load a call alone is left of', () => {
 
     expect(org.ids('Contact')).toEqual([TYPED]);
     expect(JSON.parse(stdout)).toMatchObject({ inFlightCall: { settled: true, by: 'sweep' } });
+    await expect(store().stoppedCalls()).resolves.toEqual([]);
+  });
+
+  it('settles the call of an environment’s load at the time its destroy gave, through the lines an environment sends', async () => {
+    const destroy = async (sweep: boolean): Promise<number> => {
+      const { args } = removeLineOf('frozen', {
+        target: 'TGT',
+        subject: configPath,
+        includeChanged: false,
+        acceptAutomation: false,
+        sweep,
+      });
+      return remove(...args.slice(args.indexOf('TGT') + 1));
+    };
+    await killedAfterItsAccount();
+    at(MINUTE);
+    expect(await destroy(false)).toBe(3);
+    expect(stderr).toContain('ask again from 2026-10-01T10:10:10Z');
+    callLands(2 * MINUTE);
+
+    at(10 * MINUTE + 10_000);
+    expect(await destroy(false)).toBe(3);
+    expect(stderr).toContain('--sweep-list shows what is left');
+    expect(org.ids('Contact')).toEqual(CONTACTS);
+
+    expect(await destroy(true)).toBe(0);
+    expect(org.ids('Contact')).toEqual([]);
     await expect(store().stoppedCalls()).resolves.toEqual([]);
   });
 

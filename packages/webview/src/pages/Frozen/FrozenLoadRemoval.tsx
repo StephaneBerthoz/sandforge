@@ -60,7 +60,7 @@ import {
 import { removalRefusalWords } from '../Forge/removalRefusalWords';
 import { FrozenReloadRefused } from './FrozenReloadRefused';
 import { frozenErrorWords, type FrozenRun } from './frozenErrorWords';
-import { callsOf, FrozenCalls, useCallWord } from './FrozenLoadCalls';
+import { callsOf, FrozenCalls, FrozenCallsRunning, useCallWord } from './FrozenLoadCalls';
 
 /**
  * How long a removal may keep the page waiting: Production Guard may wait on
@@ -416,6 +416,7 @@ const FrozenRemovalSweep: React.FC<FrozenRemovalSweepProps> = ({
   });
   const { mutate } = read;
   const replayKey = replayKeyOf(replay);
+  const run: FrozenRun = replay ? 'replay' : 'load';
   useEffect(() => {
     mutate({ targetOrgId: orgId, loadedAt, ...replayOfKey(replayKey) });
   }, [orgId, loadedAt, replayKey, mutate]);
@@ -436,20 +437,21 @@ const FrozenRemovalSweep: React.FC<FrozenRemovalSweepProps> = ({
       <p data-testid="frozen-sweep-error" className="text-status-warning">
         {t('frozen.removal.sweepError', {
           org,
-          reason: sweepErrorWords(t, read, org, replay ? 'replay' : 'load') ?? read.error,
+          reason: sweepErrorWords(t, read, org, run) ?? read.error,
         })}
       </p>
     );
   } else if (!listing) {
     body = (
       <p data-testid="frozen-sweep-loading" className="text-text-secondary">
-        {t(RUN_WORDS[replay ? 'replay' : 'load'].sweepLoading, { org })}
+        {t(RUN_WORDS[run].sweepLoading, { org })}
       </p>
     );
   } else {
     body = (
       <>
         <ForgeSweepListingView listing={listing} ticks={ticks} onTicksChange={onTicksChange} />
+        <FrozenCallsRunning calls={answer?.callsRunning} org={org} run={run} />
         {(otherLoads ?? []).map((other) => (
           <div
             key={other.loadedAt}
@@ -467,6 +469,7 @@ const FrozenRemovalSweep: React.FC<FrozenRemovalSweepProps> = ({
               ticks={ticks}
               onTicksChange={onTicksChange}
             />
+            <FrozenCallsRunning calls={other.callsRunning} org={org} run={run} />
           </div>
         ))}
       </>

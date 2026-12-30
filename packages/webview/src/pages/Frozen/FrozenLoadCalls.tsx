@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Check } from 'lucide-react';
 import { ALIAS_PLACEHOLDER } from '@sandforge/shared';
 import type {
+  FrozenCallRunning,
   FrozenLoadCallInfo,
   FrozenLoadCallResult,
   FrozenLoadRecordsInfo,
@@ -172,6 +173,39 @@ function useCallNamed(run: FrozenRun): (call: FrozenLoadCallInfo) => string {
           object: call.objectApiName,
         });
 }
+
+/**
+ * The calls the org may still be running as a removal's sweep is listed, said
+ * under its list, as Sync's and Seed's questions say theirs: what they write
+ * yet is not in it, and from when the removal settles them. The list said
+ * that it had found nothing to delete, and the records came twenty seconds
+ * later.
+ */
+export const FrozenCallsRunning: React.FC<{
+  calls: readonly FrozenCallRunning[] | undefined;
+  org: string;
+  run: FrozenRun;
+}> = ({ calls, org, run }) => {
+  const { t } = useTranslation();
+  const named = useCallNamed(run);
+  return (
+    <>
+      {(calls ?? []).map((call) => (
+        <p
+          key={callKey(call)}
+          data-testid="frozen-sweep-call-running"
+          className="text-status-warning"
+        >
+          {t('frozen.removal.callRunning', {
+            call: named(call),
+            org,
+            at: formatStoredDate(call.retryAt, 'yyyy-MM-dd HH:mm:ss') ?? t('common.dateUnknown'),
+          })}
+        </p>
+      ))}
+    </>
+  );
+};
 
 /**
  * A call of the load no answer came for that nothing settled — the one it was

@@ -18,9 +18,11 @@ import type {
   ForgeSweepListing,
   ForgeSweepResult,
   ForgeUndoStatus,
+  FrozenCallRunning,
   FrozenCallStaysWhy,
   FrozenLoadCallInfo,
   FrozenLoadCallResult,
+  FrozenReloadSweepListing,
   FrozenRemovalResult,
 } from '@sandforge/shared';
 import { CALL_PRINTS, printsOfCall } from '../../core/common/callPrints.js';
@@ -376,6 +378,33 @@ function callInfo(open: StoppedCall, bulkThreshold: number | undefined): FrozenL
     ...(job ? { job: true as const } : {}),
     ...(call.job !== undefined ? { jobId: call.job } : {}),
     ...(call.broke ? { broke: true as const } : {}),
+  };
+}
+
+/**
+ * What the sweep of a load would take, as a removal's confirmation is told
+ * it: its list, and the calls it settles that the org may still be running,
+ * each with from when it can no longer be. What they write yet is in no list,
+ * and a removal confirmed before leaves it: the confirmation said "Nothing
+ * found for the sweep to delete" twenty seconds before the org wrote the
+ * call's records.
+ */
+export function listedLoad(
+  load: LoadWithCalls,
+  listing: ForgeSweepListing,
+  bulkThreshold?: number,
+  now: number = Date.now(),
+): FrozenReloadSweepListing {
+  const callsRunning: FrozenCallRunning[] = openCallsOfLoad(load).flatMap((open) => {
+    const leftMs = callLeftMs(Date.parse(open.call.at), now);
+    return leftMs > 0 && callDatable(open, bulkThreshold)
+      ? [{ ...callInfo(open, bulkThreshold), retryAt: endsAt(leftMs, now) }]
+      : [];
+  });
+  return {
+    loadedAt: load.endedAt,
+    listing,
+    ...(callsRunning.length > 0 ? { callsRunning } : {}),
   };
 }
 

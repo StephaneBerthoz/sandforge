@@ -1305,6 +1305,8 @@ export interface FrozenReloadSweepListing {
   /** When the load replaced wrote its last record (`FrozenLoadRecordsInfo.loadedAt`). */
   loadedAt: string;
   listing: ForgeSweepListing;
+  /** The calls of the load the org may still be running: what they write yet is not listed. */
+  callsRunning?: FrozenCallRunning[];
 }
 
 /**
@@ -1823,6 +1825,12 @@ export interface FrozenLoadCallInfo {
   jobId?: string;
   /** Set for a call that broke once it was out: the load went on, or ended, after it. */
   broke?: true;
+}
+
+/** Such a call that a sweep settles, while the org may still be running it. */
+export interface FrozenCallRunning extends FrozenLoadCallInfo {
+  /** From when it can no longer be, ISO 8601: the removal's sweep settles it from then on. */
+  retryAt: string;
 }
 
 /** Why such a call stays named after the removal of its load: a run's reasons, and a load's own. */

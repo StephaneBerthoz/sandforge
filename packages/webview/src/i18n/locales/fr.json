@@ -10082,6 +10082,7 @@
       "callSettledAtWord": "{{call}} est réglé : rien n’a été supprimé, et plus aucun chargement dans {{org}} n’est refusé pour lui.",
       "callJobEnded": "{{call}} est terminé dans {{org}}. Les enregistrements {{object}} qu’il a créés ({{records}}) comptent maintenant parmi ceux de ce chargement : supprimez-les avec le reste.",
       "callStillNamed": "{{call}} reste signalé, et tout chargement des mêmes données dans {{org}} reste refusé à cause de lui. La ligne ci-dessous dit pourquoi, et ce qui le règle.",
+      "callRunning": "{{call}} est peut-être encore en cours dans {{org}}, qui laisse durer un appel dix minutes au plus : ce qu’il écrit après la lecture de cette liste n’y est pas. À partir du {{at}}, cette suppression supprime ce que l’appel a écrit et le règle : attendez jusque-là, ou supprimez maintenant, puis une fois de plus à ce moment-là.",
       "callRecordsUnread": "Les enregistrements du chargement n’ont pas pu être lus dans le sas, or c’est à eux que l’horloge de l’org est comparée : {{said}}",
       "callJobRunning": "{{org}} n’a pas terminé le job : ce qu’il crée n’est pas encore connu en entier. Une fois le job terminé, la suppression du chargement le relit et supprime ce qu’il a écrit.",
       "callJobEarly": "{{org}} n’a pas pu être interrogée sur ce job : {{said}}. Il est peut-être encore en cours : réglez-le à partir du {{at}}, une fois qu’il a eu le temps de finir.",

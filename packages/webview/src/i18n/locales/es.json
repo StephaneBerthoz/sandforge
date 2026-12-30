@@ -10082,6 +10082,7 @@
       "callSettledAtWord": "{{call}} está resuelta: no se eliminó nada, y ya no se rechaza ninguna carga en {{org}} por ella.",
       "callJobEnded": "{{call}} ha terminado en {{org}}. Los registros de {{object}} que creó ({{records}}) cuentan ahora entre los de esta carga: elimínelos con el resto.",
       "callStillNamed": "{{call}} sigue nombrada, y toda carga de los mismos datos en {{org}} sigue rechazada por ella. La línea de abajo dice por qué, y qué la resuelve.",
+      "callRunning": "{{call}} puede seguir en curso en {{org}}, que deja durar una llamada diez minutos como máximo: lo que escriba después de leerse esta lista no está en ella. A partir del {{at}}, esta eliminación elimina lo que escribió la llamada y la resuelve: espere hasta entonces, o elimine ahora y otra vez entonces.",
       "callRecordsUnread": "No se pudieron leer del sas los registros de la carga, y el reloj de la org se comprueba con ellos: {{said}}",
       "callJobRunning": "{{org}} no ha terminado el trabajo: aún no se conoce todo lo que crea. Cuando haya terminado, la eliminación de la carga lo relee y elimina lo que escribió.",
       "callJobEarly": "No se pudo preguntar a {{org}} por el trabajo: {{said}}. Puede seguir en curso: resuélvalo a partir del {{at}}, cuando haya tenido tiempo de terminar.",

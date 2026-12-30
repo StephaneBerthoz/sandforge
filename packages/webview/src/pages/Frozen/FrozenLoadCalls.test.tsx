@@ -267,6 +267,65 @@ describe('FrozenLoadRemoval, a call its sweep can look for', () => {
   });
 });
 
+describe('FrozenLoadRemoval, asked while the org may still run a call of the load', () => {
+  const RETRY = '2026-09-24T10:15:00Z';
+  const empty = {
+    window: { from: '2026-09-24T10:04:00Z', to: '2026-09-24T10:06:00Z' },
+    looked: ['Contact'],
+    found: [],
+    unread: [],
+    handWork: [],
+  };
+
+  it.each([
+    ['load', {}],
+    ['replay', { replay: { organizationId: '00D000000000001AAA', checkpointId: 'ck-1' } }],
+  ])(
+    'says of a %s that what the call writes yet is not listed, and from when it is',
+    (what, of) => {
+      const load = { ...callAlone(true), created: [{ objectApiName: 'Account', count: 1 }] };
+      render(<FrozenLoadRemoval records={load} onAnswered={vi.fn()} {...of} />);
+      fireEvent.click(screen.getByTestId('frozen-removal-remove'));
+      answer('frozen:remove:sweep', 'frozen:remove:sweep:response', {
+        loadedAt: CALL.at,
+        listing: empty,
+        callsRunning: [{ ...CALL, datable: true, retryAt: RETRY }],
+      });
+
+      const said = screen.getByTestId('frozen-sweep-call-running').textContent;
+      expect(said).toContain(
+        `The call of 150 Contact rows this ${what} stopped during may still be`,
+      );
+      expect(said).toContain('running in DEV-SANDBOX');
+      expect(said).toContain('what it writes after this list was read is not in it');
+      expect(said).toMatch(
+        /From 2026-09-24 \d\d:15:00 on, this removal deletes what the call wrote/,
+      );
+    },
+  );
+
+  it('says so of another load it sweeps, and nothing of it once the call has ended', () => {
+    render(<FrozenLoadRemoval records={callAlone(true)} onAnswered={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('frozen-removal-sweep-alone'));
+    answer('frozen:remove:sweep', 'frozen:remove:sweep:response', {
+      loadedAt: CALL.at,
+      listing: empty,
+      otherLoads: [
+        {
+          loadedAt: '2026-09-24T09:00:00.000Z',
+          listing: empty,
+          callsRunning: [{ ...CALL, objectApiName: 'Case', datable: true, retryAt: RETRY }],
+        },
+      ],
+    });
+
+    const running = screen.getAllByTestId('frozen-sweep-call-running');
+    expect(running).toHaveLength(1);
+    expect(running[0].textContent).toContain('The call of 150 Case rows');
+    expect(screen.getByTestId('frozen-removal-sweep-other-load').contains(running[0])).toBe(true);
+  });
+});
+
 describe('FrozenLoadRemoval, the word on a Bulk API job', () => {
   const JOB = '750000000000001AAA';
   const withItsJob: FrozenLoadRecordsInfo = {

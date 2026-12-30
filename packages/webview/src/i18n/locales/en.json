@@ -10082,6 +10082,7 @@
       "callSettledAtWord": "{{call}} is settled: nothing was deleted, and no load into {{org}} is refused for it any more.",
       "callJobEnded": "{{call}} has ended in {{org}}. The {{object}} records it created ({{records}}) are now among this load's: delete them with the rest of it.",
       "callStillNamed": "{{call}} stays named, and every load of the same data into {{org}} stays refused for it. The line below says why, and what settles it.",
+      "callRunning": "{{call}} may still be running in {{org}}, which lets a call last ten minutes at most: what it writes after this list was read is not in it. From {{at}} on, this removal deletes what the call wrote and settles it: wait until then, or delete now and once more then.",
       "callRecordsUnread": "The records of the load could not be read from the sas, and the org's clock is checked against them: {{said}}",
       "callJobRunning": "{{org}} has not ended the job: what it creates is not all known yet. Once it has ended, removing the load reads it back and deletes what it wrote.",
       "callJobEarly": "{{org}} could not be asked about the job: {{said}}. It may still be running: settle it from {{at}} on, once it has had the time to end.",

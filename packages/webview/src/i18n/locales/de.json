@@ -10082,6 +10082,7 @@
       "callSettledAtWord": "{{call}} ist geklärt: Nichts wurde gelöscht, und kein Ladevorgang in {{org}} wird mehr seinetwegen abgelehnt.",
       "callJobEnded": "{{call}} ist in {{org}} beendet. Die von ihm erstellten {{object}}-Datensätze ({{records}}) gehören jetzt zu diesem Ladevorgang: Löschen Sie sie mit dem Rest.",
       "callStillNamed": "{{call}} bleibt genannt, und jeder Ladevorgang derselben Daten in {{org}} bleibt seinetwegen abgelehnt. Die Zeile unten sagt, warum, und was ihn klärt.",
+      "callRunning": "{{call}} läuft in {{org}} vielleicht noch: Die Org lässt einen Aufruf höchstens zehn Minuten dauern. Was er nach dem Lesen dieser Liste schreibt, steht nicht darin. Ab {{at}} löscht dieses Entfernen, was der Aufruf geschrieben hat, und klärt ihn: Warten Sie bis dahin, oder löschen Sie jetzt und dann noch einmal.",
       "callRecordsUnread": "Die Datensätze des Ladevorgangs konnten nicht aus dem sas-Ordner gelesen werden, und die Uhr der Org wird an ihnen geprüft: {{said}}",
       "callJobRunning": "{{org}} hat den Job nicht beendet: Was er erstellt, ist noch nicht ganz bekannt. Sobald er beendet ist, liest das Entfernen des Ladevorgangs ihn zurück und löscht, was er geschrieben hat.",
       "callJobEarly": "{{org}} konnte zu dem Job nicht befragt werden: {{said}}. Er läuft vielleicht noch: Klären Sie ihn ab {{at}}, wenn er Zeit hatte zu enden.",

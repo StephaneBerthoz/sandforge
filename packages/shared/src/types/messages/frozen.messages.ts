@@ -8,7 +8,7 @@ import type {
   CheckpointReplaySummary,
   RunCheckpointRequest,
 } from '../checkpoint.types.js';
-import type { ForgeSweepListing, ForgeTargetAutomation } from '../forge.types.js';
+import type { ForgeTargetAutomation } from '../forge.types.js';
 import type { ForgeRemovalSteps } from '../../utils/forge-target-automation.js';
 import type {
   FrozenAsCodeResult,
@@ -719,11 +719,7 @@ export interface FrozenRemoveAutomationResponse extends BaseMessage {
 export interface FrozenRemoveSweepResponse extends BaseMessage {
   type: 'frozen:remove:sweep:response';
   payload:
-    | {
-        loadedAt: string;
-        listing: ForgeSweepListing;
-        otherLoads?: FrozenReloadSweepListing[];
-      }
+    | (FrozenReloadSweepListing & { otherLoads?: FrozenReloadSweepListing[] })
     | {
         loadedAt: string;
         reload: true;

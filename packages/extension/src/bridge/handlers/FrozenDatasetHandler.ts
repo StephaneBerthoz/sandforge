@@ -173,6 +173,7 @@ import { ReplayMappingStore } from '../../modules/frozendataset/ReplayMappingSto
 import { targetDescribeOf } from '../../modules/frozendataset/targetDescribe.js';
 import {
   calledOf,
+  listedLoad,
   openCallsOfLoad,
   loadRemovalStatus,
   removalCallsAhead,
@@ -7334,7 +7335,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       // What the removal's sweep takes for each other load it sweeps with
       // this one, listed as that load's own (`loadsSweptWith`).
       const alongside = loadsSweptWith(recorded, load);
-      const { listing, otherLoads } = await new TimeoutManager(SWEEP_LIST_TIMEOUT_MS).withTimeout(
+      const [own, ...otherLoads] = await new TimeoutManager(SWEEP_LIST_TIMEOUT_MS).withTimeout(
         'frozen:remove:sweep',
         async () => {
           const conn = await getJsforceConnection(
@@ -7349,14 +7350,12 @@ export class FrozenDatasetHandler implements DomainHandler {
           );
           const loads = [load, ...alongside];
           const { take } = parsed;
-          const [own, ...others] = await this.listedOf(org, loads, store, sasMark, undefined, take);
-          return { listing: own.listing, otherLoads: others };
+          return this.listedOf(org, loads, store, sasMark, undefined, take);
         },
       );
       this.deps.broker.postToWebview(
         buildResponse(this.deps, msg, 'frozen:remove:sweep:response', {
-          loadedAt: load.endedAt,
-          listing,
+          ...own,
           ...(otherLoads.length > 0 ? { otherLoads } : {}),
         }),
       );
@@ -7494,7 +7493,8 @@ export class FrozenDatasetHandler implements DomainHandler {
       sweeps.push({ input: { ...input, leaves }, removalSpans: load.removalSpans });
     }
     const listings = await listSweeps(org, sweeps, take);
-    return loads.map(({ endedAt }, at) => ({ loadedAt: endedAt, listing: listings[at] }));
+    const { threshold } = robustnessConfigOf(this.deps).bulk;
+    return loads.map((load, at) => listedLoad(load, listings[at], threshold));
   }
 
   /**

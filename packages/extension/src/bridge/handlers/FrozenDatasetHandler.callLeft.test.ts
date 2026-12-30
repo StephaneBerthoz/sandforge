@@ -16,6 +16,7 @@ import type {
   FrozenLoadCallResult,
   FrozenLoadRecordsInfo,
   FrozenProjectConfig,
+  FrozenReloadSweepListing,
   FrozenRemovalResult,
   FrozenStatusInfo,
 } from '@sandforge/shared';
@@ -24,6 +25,7 @@ import { FrozenDatasetHandler } from './FrozenDatasetHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { ReplayStore } from '../../modules/checkpoint/replay/replayStore.js';
 import { refuseOnEarlierLoadOpen } from '../../modules/frozendataset/earlierLoadOpen.js';
 import { SasReferenceIdMappingStore } from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
 import type { LoadJournal } from '../../modules/frozendataset/types.js';
@@ -48,6 +50,13 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
 const TARGET_ORG = 'org-dev';
+/** The Organization Id a replay's files name that org by. */
+const ORGANIZATION = '00D000000000002EAA';
+/** The checkpoint a replay takes, of another org. */
+const CHECKPOINT = {
+  organizationId: '00D000000000001EAA',
+  checkpointId: 'ck-20261110-091400-a1b2',
+};
 const USER = fakeId('005', 1);
 const ACCOUNT = fakeId('001', 1);
 const CONTACTS = [1, 2, 3].map((n) => fakeId('003', n));
@@ -89,6 +98,8 @@ describe('a Frozen load killed during a call, once nothing of it is left to date
   let deps: HandlerDeps;
   let handler: FrozenDatasetHandler;
   let org: TiedTargetOrg;
+  /** Set for a replay of {@link CHECKPOINT}: the replays of this machine. */
+  let replays: ReplayStore | undefined;
 
   const at = (ms: number): void => void vi.setSystemTime(STARTED + ms);
   const last = <T>(type: string): T | undefined =>
@@ -99,9 +110,17 @@ describe('a Frozen load killed during a call, once nothing of it is left to date
       .at(-1)?.payload;
   const send = (type: string, payload: Record<string, unknown> = {}): Promise<unknown> => {
     vi.mocked(deps.broker.postToWebview).mockClear();
-    return handler.handle(buildMsg(type, { targetOrgId: TARGET_ORG, ...payload }));
+    return handler.handle(
+      buildMsg(type, {
+        targetOrgId: TARGET_ORG,
+        ...(replays ? { replay: CHECKPOINT } : {}),
+        ...payload,
+      }),
+    );
   };
-  const store = () => new SasReferenceIdMappingStore(sasDir, { orgId: TARGET_ORG });
+  /** The org as the load's files name it. */
+  const orgKey = (): string => (replays ? ORGANIZATION : TARGET_ORG);
+  const store = () => new SasReferenceIdMappingStore(sasDir, { orgId: orgKey() });
   const loads = async (): Promise<FrozenLoadRecordsInfo[]> => {
     await send('frozen:status');
     return last<{ status: FrozenStatusInfo }>('frozen:status:response')?.status.loadRecords ?? [];
@@ -112,6 +131,13 @@ describe('a Frozen load killed during a call, once nothing of it is left to date
   ): Promise<FrozenRemovalResult | undefined> => {
     await send('frozen:remove', { loadedAt: load?.loadedAt, ...asked });
     return last<{ result: FrozenRemovalResult }>('frozen:remove:response')?.result;
+  };
+  /** What the removal's question lists, its sweep ticked. */
+  const listed = async (
+    load: FrozenLoadRecordsInfo | undefined,
+  ): Promise<FrozenReloadSweepListing | undefined> => {
+    await send('frozen:remove:sweep', { loadedAt: load?.loadedAt });
+    return last<FrozenReloadSweepListing>('frozen:remove:sweep:response');
   };
   const refusal = (type: string) => last<{ code: string; message: string }>(`${type}:error`);
   /** The next load of the same data into the org: refused while a call of this one is open. */
@@ -130,7 +156,7 @@ describe('a Frozen load killed during a call, once nothing of it is left to date
     try {
       at(begun);
       const journal = new SasReferenceIdMappingStore(dir, {
-        orgId: TARGET_ORG,
+        orgId: orgKey(),
         ...(clock ? { serverTime: async () => new Date(Date.now() + AHEAD).toISOString() } : {}),
       }).journal(new Date(STARTED + begun));
       journal.writtenAs(USER);
@@ -173,6 +199,7 @@ describe('a Frozen load killed during a call, once nothing of it is left to date
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers({ toFake: ['Date'] });
+    replays = undefined;
     sasDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-frozen-call-left-'));
     const config: FrozenProjectConfig = { rootObject: 'Account', axes: [], edgeCases: [], sasDir };
     const configStore = new ConfigStore(new InMemoryConfigStoreBackend());
@@ -184,7 +211,7 @@ describe('a Frozen load killed during a call, once nothing of it is left to date
       broker: { postToWebview: vi.fn() } as unknown as HandlerDeps['broker'],
       stateSync: {} as HandlerDeps['stateSync'],
       orgManager: {
-        getOrg: vi.fn().mockReturnValue({ orgType: 'Sandbox', alias: 'DEV' }),
+        getOrg: vi.fn().mockReturnValue({ orgType: 'Sandbox', alias: 'DEV', orgId: ORGANIZATION }),
       } as unknown as HandlerDeps['orgManager'],
       orgRegistry: {} as HandlerDeps['orgRegistry'],
       configStore,
@@ -225,6 +252,11 @@ describe('a Frozen load killed during a call, once nothing of it is left to date
     org.rows.set('Contact', []);
     vi.mocked(getJsforceConnection).mockResolvedValue({
       ...org.conn,
+      // The org says which it is, as a replay asks before it reads what it wrote there.
+      query: async (soql: string, options?: { scanAll?: boolean }) =>
+        / FROM Organization\b/.test(soql)
+          ? { totalSize: 1, done: true, records: [{ Id: ORGANIZATION, IsSandbox: true }] }
+          : org.conn.query(soql, options),
       request: compositeOver((soql, options) => org.conn.query(soql, options)).request,
       soap: {
         ...org.conn.soap,
@@ -269,6 +301,82 @@ describe('a Frozen load killed during a call, once nothing of it is left to date
       expect(fs.readdirSync(sasDir).filter((name) => name.includes('prints'))).toEqual([]);
     },
   );
+
+  it.each([
+    ['whose journal keeps the clock of the org', true],
+    ['whose journal, of an earlier version, keeps none', false],
+  ])(
+    'is settled by one removal at the very time the first gave, of a load %s, its records gone with their account',
+    async (_whose, clock) => {
+      await killedAfterItsAccount({ clock });
+      // The org wrote the contacts under the account before it was deleted, and they went with it.
+      org.add(
+        'Contact',
+        ...CONTACTS.map((id, n) => rec(id, 40_000, { ...ROWS[n], AccountId: ACCOUNT })),
+      );
+      at(97_000);
+      const [first] = await loads();
+      const asked = await listed(first);
+      const early = await remove(first, { sweep: true });
+      expect([org.ids('Account'), org.ids('Contact')]).toEqual([[], []]);
+      const why = early?.inFlightCall?.why;
+      expect(why).toMatchObject({ code: 'stillRunning' });
+      // The question had said it, and from when, before anything was deleted.
+      expect(asked?.callsRunning).toMatchObject([
+        {
+          objectApiName: 'Contact',
+          rows: 3,
+          retryAt: why?.code === 'stillRunning' && why.retryAt,
+        },
+      ]);
+
+      vi.setSystemTime(Date.parse(why?.code === 'stillRunning' ? why.retryAt : ''));
+      const [left] = await loads();
+      expect(left?.inFlightCall).toMatchObject({ datable: true });
+      expect(await listed(left)).not.toHaveProperty('callsRunning');
+      const removed = await remove(left, { sweep: true });
+
+      expect(removed).toMatchObject({ status: 'success', inFlightCall: { settled: true } });
+      await expect(nextLoad()).resolves.toBeUndefined();
+      const [after] = await loads();
+      expect(after).toMatchObject({ created: [], removed: { deleted: 1 } });
+      expect(after).not.toHaveProperty('inFlightCall');
+    },
+  );
+
+  it('of a replay is settled at the time its removal gave too, the question having said it', async () => {
+    const root = sasDir;
+    replays = new ReplayStore({ root });
+    handler.setReplayStores({ checkpoints: () => [], replays });
+    sasDir = replays.folderOf(CHECKPOINT.organizationId, CHECKPOINT.checkpointId).dir;
+    fs.mkdirSync(sasDir, { recursive: true });
+    await killedAfterItsAccount();
+    const replayed = async () => (await store().loadsToTakeBack())[0];
+    const removing = async (type: string, payload: Record<string, unknown> = {}) => {
+      const load = await replayed();
+      await send(type, { loadedAt: load?.endedAt, ...payload });
+      expect(refusal(type)?.message).toBeUndefined();
+    };
+    const RETRY_AT = '2026-10-01T10:10:10Z';
+
+    at(MINUTE);
+    await removing('frozen:remove:sweep');
+    expect(last<FrozenReloadSweepListing>('frozen:remove:sweep:response')?.callsRunning).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', rows: 3, retryAt: RETRY_AT }),
+    ]);
+    await removing('frozen:remove', { sweep: true });
+    expect(last<{ result: FrozenRemovalResult }>('frozen:remove:response')?.result).toMatchObject({
+      inFlightCall: { why: { code: 'stillRunning', retryAt: RETRY_AT } },
+    });
+    callLands(2 * MINUTE);
+
+    vi.setSystemTime(Date.parse(RETRY_AT));
+    await removing('frozen:remove', { sweep: true });
+
+    expect(org.ids('Contact')).toEqual([]);
+    await expect(store().stoppedCalls()).resolves.toEqual([]);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
 
   it('is taken back from the card when its very first call is the one it was killed during', async () => {
     await killedAsItBegan();

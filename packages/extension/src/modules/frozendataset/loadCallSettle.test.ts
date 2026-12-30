@@ -6,6 +6,7 @@ import {
   loadRemovalStatus,
   mayBeAJob,
   jobReadBackWords,
+  listedLoad,
   openCallsOfLoad,
   removalCallsAhead,
   removalCallsOf,
@@ -86,6 +87,38 @@ describe('loadRemovalStatus', () => {
     const left = { objectApiName: 'Contact' };
     expect(loadRemovalStatus('cancelled', [], left)).toBe('cancelled');
     expect(loadRemovalStatus('failure', [{ status: 'partial' }], left)).toBe('failure');
+  });
+});
+
+describe('listedLoad', () => {
+  const MINUTE = 60_000;
+  const LOAD: Parameters<typeof listedLoad>[0] = {
+    startedAt: STOPPED.startedAt,
+    endedAt: CALL.at,
+    created: [{ objectApiName: 'Account', referenceIds: ['Account-000001'] }],
+    mapping: new Map([['Account-000001', ACCOUNT]]),
+    calls: STOPPED.calls!,
+    inFlight: CALL,
+  };
+  const at = (ms: number) => Date.parse(CALL.at) + ms;
+
+  it('says with the list which call the org may still be running, and from when it can no longer', () => {
+    expect(listedLoad(LOAD, COVERING, undefined, at(MINUTE))).toEqual({
+      loadedAt: CALL.at,
+      listing: COVERING,
+      callsRunning: [{ ...CALL, datable: true, retryAt: '2026-10-01T10:10:10Z' }],
+    });
+  });
+
+  it('says nothing of it from that time on, nor of a call no list settles, nor of a load stopped during none', () => {
+    const plain = { loadedAt: CALL.at, listing: COVERING };
+    expect(listedLoad(LOAD, COVERING, undefined, at(10 * MINUTE))).toEqual(plain);
+    // No record of the load answered: nothing dates the call, and no sweep settles it.
+    const alone = { ...LOAD, created: [], mapping: new Map() };
+    expect(listedLoad(alone, COVERING, undefined, at(MINUTE))).toEqual(plain);
+    expect(listedLoad({ ...LOAD, inFlight: undefined }, COVERING, undefined, at(MINUTE))).toEqual(
+      plain,
+    );
   });
 });
 
