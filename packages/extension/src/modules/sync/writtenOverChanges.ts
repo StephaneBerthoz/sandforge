@@ -77,6 +77,11 @@ export interface WrittenOverRun {
   writer: () => Promise<string | undefined>;
   /** What its earlier removals kept of themselves. */
   spans: readonly ForgeRemovalSpan[];
+  /**
+   * Its records someone changed while a call of it waited to go again, as it
+   * kept them (`changedAsItWrote.ts`): a person's, whatever the org says.
+   */
+  changedAsItWrote?: readonly string[];
 }
 
 /** What a run found of the records it wrote over: see `SyncRunKept.heldBefore`. */
@@ -85,7 +90,8 @@ type HeldStamps = NonNullable<SyncRunKept['heldBefore']>;
 /**
  * Whose a change is, when it is not the run's own: the target's automation's
  * by its user; or, `hand`, one a person signed in as the run's user made
- * between two of its calls (`Wrote.pauses`).
+ * between two of its calls (`Wrote.pauses`), or one the run was told of while
+ * a call of it waited to go again ({@link WrittenOverRun.changedAsItWrote}).
  */
 export type ChangeOfRecord =
   | { by: 'someone' }
@@ -113,7 +119,9 @@ export class WrittenOverChanges {
   constructor(
     private readonly org: Pick<OrgSession, 'query'>,
     private readonly run: WrittenOverRun,
-  ) {}
+  ) {
+    for (const id of run.changedAsItWrote ?? []) this.verdicts.set(keyOf(id), { by: 'hand' });
+  }
 
   /**
    * Be handed who had last modified what the run created, as the removal read
@@ -271,6 +279,7 @@ export interface OverwritingRun {
   clock?: readonly ClockReading[];
   realtime?: true;
   pauses?: readonly WritingPause[];
+  changedAsItWrote?: readonly string[];
 }
 
 /**
@@ -339,6 +348,7 @@ export function changesOfOverwritten(
     users: of.runUserId ? [of.runUserId] : [],
     writer: writerOnce(org),
     spans: run.removal?.removalSpans ?? [],
+    ...(run.changedAsItWrote ? { changedAsItWrote: run.changedAsItWrote } : {}),
   });
 }
 

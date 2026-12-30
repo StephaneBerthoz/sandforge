@@ -61,14 +61,9 @@ import {
 } from '../../core/storage/ownerOnlyFiles.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { sayUnknownLine, sayUnread, unreadWords } from '../../core/storage/unreadKept.js';
-import {
-  CALL_PRINTS,
-  CALL_PRINTS_SUFFIX,
-  CallPrintsOfRun,
-  readCallPrints,
-  type WithCallPrints,
-} from '../../core/common/callPrints.js';
+import { CALL_PRINTS, CALL_PRINTS_SUFFIX, CallPrintsOfRun, readCallPrints, type WithCallPrints } from '../../core/common/callPrints.js';
 import type { PrintedRow } from '../../core/common/rowPrints.js';
+import { ChangedAsItWrote } from '../../core/engine/changedAsItWrote.js';
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
 import type { ClockReading, ReadClock } from './clockReadings.js';
@@ -707,6 +702,21 @@ const overwroteSchema = z.object({
 });
 
 /**
+ * A line once the connection found, before it sent a broken call again, that
+ * someone had changed some of its records meanwhile (`changedAsItWrote.ts`):
+ * which. The org dates them within the run, and by its own user when the hand
+ * was that user's: only this line has the run's removal keep them as changed
+ * since. A write of theirs, it dates none of the run's.
+ */
+const changedAsItWroteSchema = z.object({
+  changedAsItWrote: z.object({
+    object: objectSchema,
+    ids: z.array(idSchema).min(1).max(IDS_PER_LINE),
+    at: dateSchema,
+  }),
+});
+
+/**
  * A line once a call wrote, to records the target held, classic encrypted
  * fields whose values from before the run's user reads masked: not kept, so
  * its removal leaves them as the run wrote them, and says why. Field names
@@ -1245,6 +1255,13 @@ export interface SyncRunKept
    */
   heldBefore?: Record<string, { at: string; by?: string }>;
   /**
+   * Of the records it created or wrote over, those someone changed while a
+   * call of it that broke waited to go again (`changedAsItWrote.ts`): what its
+   * removal keeps as changed since the run, whoever the org says made the
+   * change. Absent when none.
+   */
+  changedAsItWrote?: string[];
+  /**
    * The records of the target it deleted, per object in the order it first
    * deleted some, as the source had deleted them: what its removal brings
    * back from the recycle bin. Those of a call it never read the answer of
@@ -1452,6 +1469,8 @@ export function readRunFile(
       if (!heldBefore.has(key)) heldBefore.set(key, { at, ...(by !== undefined ? { by } : {}) });
     }
   };
+  /** Those someone changed as it wrote. */
+  const theirs = new ChangedAsItWrote();
   /** Each source record's copy in the target, by the source record's id. */
   const copies = new Map<string, string>();
   const copiedOf = new Set<string>();
@@ -1516,6 +1535,12 @@ export function readRunFile(
         times.went(`update ${object}`, at);
         openOverwrites.sent(object, at);
       }
+      continue;
+    }
+    const changed = changedAsItWroteSchema.safeParse(value);
+    if (changed.success) {
+      const { object, ids } = changed.data.changedAsItWrote;
+      theirs.tell(object, ids);
       continue;
     }
     const unkept = unkeptSchema.safeParse(value);
@@ -1775,6 +1800,7 @@ export function readRunFile(
     ...(overwritesOpen.length > 0 ? { overwritesOpen } : {}),
     ...(updatesOpen.length > 0 ? { updatesOpen } : {}),
     ...(heldBefore.size > 0 ? { heldBefore: Object.fromEntries(heldBefore) } : {}),
+    ...theirs.kept,
     ...(unkeptByObject.size > 0
       ? {
           unkept: [...unkeptByObject].map(([objectApiName, fields]) => ({
@@ -2046,7 +2072,7 @@ export function asMadeAgain(run: SyncRunKept): SyncRunKept {
   );
   if (made.size === 0) return run;
   const now = (id: string): string => made.get(id.slice(0, 15)) ?? id;
-  const { overwritten, copies, heldBefore, removal } = run;
+  const { overwritten, copies, heldBefore, changedAsItWrote, removal } = run;
   const { removalLeft, restoreLeft } = removal ?? {};
   return {
     ...run,
@@ -2064,6 +2090,7 @@ export function asMadeAgain(run: SyncRunKept): SyncRunKept {
           ),
         }
       : {}),
+    ...(changedAsItWrote ? { changedAsItWrote: changedAsItWrote.map(now) } : {}),
     removal: {
       ...removal,
       ...(removalLeft ? { removalLeft: removalLeft.map(now) } : {}),
@@ -2405,6 +2432,13 @@ export interface SyncCreationRecorder {
    */
   overwriteBroke?(objectApiName: string): void;
   /**
+   * Someone changed `ids` of `objectApiName` while a call of the run waited to
+   * go again: its removal keeps them as changed since. The recorder hears of
+   * it by itself in the run it is made in (`ChangedAsItWrote.heard`); told here of a
+   * write made in another, as a session's is on a click.
+   */
+  changedAsItWrote?(objectApiName: string, ids: readonly string[]): void;
+  /**
    * The run is about to have its writer delete `ids` of `objectApiName`,
    * records of the target the source had deleted, which its removal brings
    * back: each call of them is then named before it goes ({@link deleting}).
@@ -2688,6 +2722,8 @@ export class SyncRunCreations {
       /** When it ended, on this machine's clock; now, unless the run says. */
       at?: string;
     }): Promise<void>;
+    /** Hear no more of what someone changes: the run writes nothing more, its file kept or not. */
+    hearsNoMore(): void;
   } {
     const file = this.runPath(start.runId);
     const host = this.deps.host ?? THIS_HOST;
@@ -2795,6 +2831,18 @@ export class SyncRunCreations {
       written.catch(() => undefined);
       return written;
     };
+    /** The records someone changed as the run writes: never the line that begins the file. */
+    const theirs = ChangedAsItWrote.heard((objectApiName, ids) => {
+      const valid = ids.filter((id) => idSchema.safeParse(id).success);
+      if (!objectSchema.safeParse(objectApiName).success) return;
+      const at = new Date().toISOString();
+      for (let from = 0; from < valid.length; from += IDS_PER_LINE) {
+        const lineIds = valid.slice(from, from + IDS_PER_LINE);
+        const line = { changedAsItWrote: { object: objectApiName, ids: lineIds, at } };
+        if (queued) append(line);
+        else saidBefore.push(line);
+      }
+    });
     /** The ids the calls' answers wrote, until the write they belong to returned. */
     const answeredIds = new Set<string>();
     /** Per object, how many records its calls created that no row names. */
@@ -2959,6 +3007,7 @@ export class SyncRunCreations {
         overwrites.broke(objectApiName);
         append({ overwriteBroke: { object: objectApiName, at: new Date().toISOString() } });
       },
+      changedAsItWrote: theirs.tell,
       toDelete: (objectApiName, ids, held) => {
         if (!objectSchema.safeParse(objectApiName).success) return;
         const keys = new Set(
@@ -3114,7 +3163,9 @@ export class SyncRunCreations {
         await writes;
         return failure;
       },
+      hearsNoMore: theirs.stop,
       end: async (ending) => {
+        theirs.stop();
         await writes;
         if (!begun || failure !== undefined) return;
         append({

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { changedAsItWrote } from '../src/core/engine/changedAsItWrote.js';
 import type { SyncCreationRecorder } from '../src/modules/sync/SyncRunCreations.js';
 import { syncWriterCalls } from '../src/modules/sync/BulkDataWriter.js';
 import { CallsOut } from '../src/modules/sync/callsOut.js';
@@ -213,6 +214,26 @@ describe('the relations a run kept what they hold of', () => {
       backup: 'sync-before-1',
       ids: [RELATION, OTHER],
     });
+  });
+});
+
+describe('the records someone changed as a run wrote', () => {
+  it('are kept by the summary, which hears of them by itself, and told the file', () => {
+    const summary = memoryCreations('run-1');
+    const file: string[] = [];
+    const both = bothRecorders(summary, {
+      ...memoryCreations('run-1'),
+      changedAsItWrote: (name, ids) => void file.push(`${name} ${ids.join(',')}`),
+    });
+    expect(summary.theirs()).toEqual({});
+
+    changedAsItWrote('Account', ['001000000000001AAA']);
+    both.changedAsItWrote?.('Account', ['001000000000001AAA', '001000000000002AAA']);
+
+    expect(summary.theirs()).toEqual({
+      changedAsItWrote: ['001000000000001AAA', '001000000000002AAA'],
+    });
+    expect(file).toEqual(['Account 001000000000001AAA,001000000000002AAA']);
   });
 });
 

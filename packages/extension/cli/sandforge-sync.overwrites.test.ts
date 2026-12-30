@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { SyncConfig, SyncExecutionResult } from '@sandforge/shared';
+import { changedAsItWrote } from '../src/core/engine/changedAsItWrote.js';
 import type { SyncOrchestratorDeps } from '../src/modules/sync/SyncOrchestrator.js';
 import { dataChangesOfOrg, markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
 import { defaultCheckpointStoreRoot } from '../src/modules/checkpoint/OrgCheckpointStore.js';
@@ -259,6 +260,52 @@ describe('what a run of sandforge-sync writes over, kept before it writes and gi
     stdout = '';
     await main(argv('--remove', runId, '--target', 'TGT', '--json'));
     expect(stderr).toContain('what the run created was deleted already');
+  });
+
+  it('leaves as they are the values someone changed as the run wrote, told by its file or by its summary alone', async () => {
+    engine.run = async (deps, config) => {
+      const result = await deps.dataSync.sync(config.objects[0], [
+        { Id: SOURCE_ID, Ext__c: 'K-1', Name: 'After' },
+      ]);
+      // What the connection says as it finds the record changed before it sends a call again.
+      changedAsItWrote('Account', [HELD]);
+      return {
+        configId: config.id,
+        operationId: 'op-1',
+        status: 'partial',
+        objectResults: [result],
+        totalProcessed: 1,
+        totalSuccess: 0,
+        totalFailed: 1,
+        totalSkipped: 0,
+        duration: 10,
+        timestamp: new Date().toISOString(),
+      };
+    };
+    await main(argv('--source', 'SRC', '--target', 'TGT', '--object', 'Account:Ext__c', '--json'));
+    const { created } = JSON.parse(stdout) as { created: Record<string, unknown> };
+    expect(created).toMatchObject({ changedAsItWrote: [HELD] });
+    const runId = String(created['runId']);
+    const summary = join(journal(), 'summary-alone.json');
+    writeFileSync(summary, stdout);
+    target.add('Account', { Id: HELD, Name: null, Ext__c: 'K-1' }, new Date().toISOString());
+    const kept = { restored: [{ planned: 1, restored: 0, keptChanged: 1 }] };
+
+    for (const from of [runId, summary]) {
+      // The second time, nothing on this machine but the summary.
+      if (from === summary) rmSync(runsDir(), { recursive: true, force: true });
+      stdout = '';
+      await expect(main(argv('--remove', from, '--target', 'TGT', '--json'))).rejects.toThrow(
+        'exit 3',
+      );
+      expect(JSON.parse(stdout).result).toMatchObject(kept);
+      expect(target.all('Account')[0]).toMatchObject({ Name: null });
+    }
+
+    stdout = '';
+    await main(argv('--remove', summary, '--target', 'TGT', '--include-changed', '--json'));
+    expect(JSON.parse(stdout).result).toMatchObject({ restored: [{ restored: 1 }] });
+    expect(target.all('Account')[0]).toMatchObject({ Name: 'Before' });
   });
 
   it('says before it deletes anything that the values of a backup the retention took are no longer kept', async () => {

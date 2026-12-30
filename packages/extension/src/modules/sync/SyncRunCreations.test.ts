@@ -4,6 +4,8 @@ import * as path from 'node:path';
 import type { Connection } from 'jsforce';
 import type { BulkApiExecutor } from '../../core/engine/BulkApiExecutor';
 import type { BulkApiManager } from '../../core/engine/BulkApiManager';
+import { changedAsItWrote } from '../../core/engine/changedAsItWrote.js';
+import { inItsOwnRun } from '../../core/engine/runStop.js';
 import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { BulkDataWriter, syncWriterCalls } from './BulkDataWriter';
 import {
@@ -1945,6 +1947,57 @@ describe('SyncRunCreations — who had last modified what a run deleted', () => 
       [GONE[0].slice(0, 15)]: { at: AT },
       [GONE[1].slice(0, 15)]: { at: AT, by: COLLEAGUE },
     });
+  });
+});
+
+describe('SyncRunCreations — the records someone changed as a run wrote', () => {
+  const [OURS, THEIRS] = [fakeId('001', 51), fakeId('001', 52)];
+
+  it('are kept once each, said by the connection within the run, once a line of the run begins its file', async () => {
+    const { deps, files } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    await inItsOwnRun(async () => {
+      const recorder = store.recorder(start('run-1'));
+      changedAsItWrote('Account', [THEIRS]);
+      await recorder.flush();
+      expect(files.size).toBe(0);
+
+      recorder.note('Account', [OURS, THEIRS]);
+      changedAsItWrote('Account', [THEIRS, 'not an id']);
+      await recorder.end({ status: 'success' });
+      changedAsItWrote('Account', [OURS]);
+      await recorder.flush();
+    });
+
+    expect((await store.get('run-1'))?.changedAsItWrote).toEqual([THEIRS]);
+  });
+
+  it('are under their new id once a removal made them again, and none of a run told of none', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    recorder.note('Account', [OURS, THEIRS]);
+    await recorder.flush();
+    expect(await store.get('run-1')).not.toHaveProperty('changedAsItWrote');
+
+    recorder.changedAsItWrote?.('Account', [THEIRS]);
+    await recorder.end({ status: 'success' });
+    const again = fakeId('001', 59);
+    await store.updateRemoval('run-1', () => ({ madeAgain: { [THEIRS]: again } }));
+
+    expect((await store.get('run-1'))?.changedAsItWrote).toEqual([again]);
+  });
+
+  it('take as many lines as they need', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    const ids = Array.from({ length: IDS_PER_LINE + 1 }, (_, n) => fakeId('001', n));
+    recorder.note('Account', ids);
+    recorder.changedAsItWrote?.('Account', ids);
+    await recorder.end({ status: 'success' });
+
+    expect((await store.get('run-1'))?.changedAsItWrote).toHaveLength(ids.length);
   });
 });
 

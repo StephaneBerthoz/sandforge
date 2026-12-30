@@ -70,6 +70,7 @@ import {
   filterInWords,
 } from '@sandforge/shared';
 import { BulkApiManager } from '../src/core/engine/BulkApiManager.js';
+import { ChangedAsItWrote } from '../src/core/engine/changedAsItWrote.js';
 import { RetryableOperation } from '../src/core/engine/RetryableOperation.js';
 import { seedInsert, type SeedInsertConnection } from '../src/modules/seed/seedInsert.js';
 import { seedInsertCalls } from '../src/modules/seed/seedRunCalls.js';
@@ -2748,6 +2749,8 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
     links: seedRunLinksOf(template),
     ...(template.keepContactPoints ? { keepContactPoints: true as const } : {}),
   });
+  /** What someone changes as it writes, which its summary says as its file does: its removal keeps it. */
+  const theirs = ChangedAsItWrote.heard();
   // Who the run writes as, for the sweep of its removal: its file takes it
   // whenever the org says, and nothing waits for it, not even the end of the
   // process, which goes as `main` returns. Its summary says it too, once the
@@ -3271,6 +3274,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
           result: runUserSaid !== undefined ? { ...result, runUserId: runUserSaid } : result,
           // What the target's automation did after the run, as it ended.
           ...orgReactionJson(orgReaction),
+          ...theirs.kept,
           // The run's file, which --remove takes it back from too.
           ...(keptInFile ? { runFile: keptInFile } : {}),
           // A scenario's: what its tests are and where their cases' ids are kept.
@@ -3537,6 +3541,7 @@ const runSummarySchema = z
     // The run's file: where the user the run wrote as is read from when the
     // summary does not say it.
     runFile: z.string().min(1).max(4096).optional(),
+    changedAsItWrote: z.array(z.string().regex(ID)).optional(),
     result: z
       .object({
         operationId: z.string().min(1).max(200).optional(),
@@ -3607,6 +3612,7 @@ export function runOfSummary(summary: SeedRunSummary, removal?: SyncRunRemovalSt
       ...(summary.finishedAt !== undefined ? { finishedAt: summary.finishedAt } : {}),
       status: summary.result.status,
       objectResults: summary.result.objectResults,
+      ...(summary.changedAsItWrote ? { changedAsItWrote: summary.changedAsItWrote } : {}),
     },
     removal,
   );

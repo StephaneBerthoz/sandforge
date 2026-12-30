@@ -366,6 +366,22 @@ describe('sandforge-seed --remove', () => {
     expect(makeConn).not.toHaveBeenCalled();
   });
 
+  it('keeps the record the summary says someone changed as the run wrote, and takes it with --include-changed', async () => {
+    writeFileSync(file, JSON.stringify(summary({ changedAsItWrote: [C1] })));
+    const exit = stubExit();
+
+    await expect(main(argv('--remove', file, '--target', 'TGT', '--json'))).rejects.toThrow(
+      'exit 3',
+    );
+    expect(org.all('Contact').map(({ Id }) => Id)).toEqual([C1]);
+    expect(JSON.parse(stdout).result.objects[0]).toMatchObject({ deleted: 1, keptChanged: 1 });
+    expect(exit.code()).toBe(3);
+
+    stdout = '';
+    await main(argv('--remove', file, '--target', 'TGT', '--include-changed', '--json'));
+    expect(org.all('Contact')).toEqual([]);
+  });
+
   it('stopped part way, exits 3 and says on its last line how many records are left and the line that takes them, which does', async () => {
     const exit = stubExit();
     org.beforeDelete = () => {

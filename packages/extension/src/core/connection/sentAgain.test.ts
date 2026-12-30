@@ -12,6 +12,7 @@ import {
   type Row,
 } from '../../test/droppingOrg.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
+import { listensForChanges } from '../engine/changedAsItWrote.js';
 import { inItsOwnRun, stopsThisRun } from '../engine/runStop.js';
 import { fillingIn, sendUntilAnswered, sentSince } from '../engine/sameSentTwice.js';
 import { mayHoldWhatWasSent } from '../common/changedSinceSent.js';
@@ -101,6 +102,31 @@ describe('an update or a delete the network breaks', () => {
     ]);
     expect([A, B].map((id) => org.records.get(id)?.['Name'])).toEqual(['By hand', 'Masked 2']);
     expect(org.calls.at(-1)).toBe(`PATCH ${B}`);
+  });
+
+  it('tells the run the call is of which record someone changed, and of no other', async () => {
+    const org = new DroppingOrg({ Id: A }, { Id: B });
+    org.drops = ['after', 'after'];
+    org.meanwhile = (records) =>
+      void records.set(B, { ...records.get(B), Name: 'By hand', ...changedOn(LATER) });
+    const conn = await connectedTo(org);
+    const [run, another] = [new Set<string>(), new Set<string>()];
+    const keep = (kept: Set<string>) => (type: string, ids: readonly string[]) =>
+      ids.forEach((id) => kept.add(`${type} ${id}`));
+    inItsOwnRun(() => listensForChanges(keep(another)));
+
+    await inItsOwnRun(async () => {
+      listensForChanges(keep(run));
+      await accounts(conn).update([A, B].map((Id) => ({ Id, Name: 'By the run' })));
+      expect([...run]).toEqual([`Account ${B}`]);
+      run.clear();
+      await accounts(conn)
+        .update({ Id: B, Name: 'Alone' })
+        .catch(() => undefined);
+    });
+
+    expect([...run]).toEqual([`Account ${B}`]);
+    expect([...another]).toEqual([]);
   });
 
   it('refuses one record someone changed, sent alone, under the same codes', async () => {

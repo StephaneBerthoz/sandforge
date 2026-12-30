@@ -1034,6 +1034,13 @@ export interface RunRemovalOptions {
    */
   readWhoChanged?: true;
   /**
+   * Its records someone changed while a call of it waited to go again, as the
+   * run kept them (`changedAsItWrote.ts`): changed since the run, whatever the
+   * org dates them and whoever it names, the run's own user included. Read of
+   * the span of each of its parts (`spanDatedOf`), whichever is removed.
+   */
+  changedAsItWrote?: readonly string[];
+  /**
    * With `readWhoChanged`: the users the run wrote as, given for that alone,
    * where `runUserId` is not: a rewind may be taken up by another user, and
    * what it brought back was created long before, by anyone, which tells
@@ -1225,6 +1232,7 @@ export interface RunPartAlongside {
     | 'writtenUntil'
     | 'foundSince'
     | 'lastModified'
+    | 'changedAsItWrote'
   >;
   /** What its earlier removals stamped: see {@link RunRemovalOptions.removalStamps}. */
   removalStamps?: Readonly<Record<string, string>>;
@@ -1266,7 +1274,12 @@ export interface RunLaterPart {
    */
   span: Pick<
     RunRemovalOptions,
-    'runStartedAt' | 'runEndedAt' | 'runDurationMs' | 'runRecordedAt' | 'runRecordedAheadMs'
+    | 'runStartedAt'
+    | 'runEndedAt'
+    | 'runDurationMs'
+    | 'runRecordedAt'
+    | 'runRecordedAheadMs'
+    | 'changedAsItWrote'
   >;
   /**
    * When the last write it kept the dates of (`stamped`) went, on this
@@ -1344,6 +1357,19 @@ function linkedLaterOf(
     }
   }
   return spans;
+}
+
+/**
+ * The records of a run someone changed as it wrote, by key, whichever of its
+ * parts told it: a part taken up writes to the records of those before it.
+ */
+function changedAsTheyWrote(
+  run: Pick<RunRemovalOptions, 'changedAsItWrote' | 'laterParts' | 'withParts' | 'otherParts'>,
+): Set<string> {
+  const parts = [...(run.withParts ?? []), ...(run.otherParts ?? [])];
+  const later = [run, ...parts].flatMap(({ laterParts }) => laterParts ?? []);
+  const spans = [run, ...[...parts, ...later].map(({ span }) => span)];
+  return new Set(spans.flatMap(({ changedAsItWrote = [] }) => changedAsItWrote.map(recordKey)));
 }
 
 /** The keys of the records of `parts`, as one: see {@link DependentsContext.otherPartRecords}. */
@@ -2585,6 +2611,8 @@ export async function removeRunRecords(
     if (options.includeChanged) return;
     byAutomation.set(objectApiName, redatedAlso(byAutomation.get(objectApiName), modifier, ended));
   };
+  /** Of them all, those the run was told of as it wrote. */
+  const toldChanged = changedAsTheyWrote(options);
   /** By object, those it may keep: see {@link RunRemovalOptions.sayTakenUnderKept}. */
   const mayBeKept = new Map<string, string[]>();
   for (const { objectApiName } of records.objects) {
@@ -2604,9 +2632,18 @@ export async function removeRunRecords(
         if (snapshot.missing.has(key)) continue;
         const part = partOf(key);
         const { end: ownEnd, stoppedAt, landed, pauses } = spans[part];
-        if (modified <= (stampedBefore.get(key) ?? Number.NaN)) continue;
+        const told = toldChanged.has(key);
+        if (!told && modified <= (stampedBefore.get(key) ?? Number.NaN)) continue;
         const change = snapshot.changes?.at(place - 1, modified);
         const wroteAs = wroteUntil(spans[part], ownEnd);
+        if (told) {
+          changed.add(key);
+          modifiedSince?.push(id);
+          const byAnother =
+            change && changes?.whose(change, objectApiName, wroteAs) === 'someone';
+          if (byAnother && modified <= ownEnd) during.add(key);
+          continue;
+        }
         const stoppedBefore =
           stoppedAt !== undefined && modified > stoppedAt && !partOfCopy.has(key);
         // What an automation of the target dates anew right after the run
@@ -3974,6 +4011,7 @@ async function unchangedOfOtherParts(
   asked?: { parents: OtherPartsParents; alone: boolean },
 ): Promise<PartUnchanged[] | undefined> {
   const read: PartUnchanged[] = [];
+  const toldChanged = changedAsTheyWrote({ otherParts: parts });
   for (const part of parts) {
     const records = isRunRecords(part.plan) ? part.plan : runRecordsOf(part.plan);
     // Read without its records' dates, a part asked to end with its last
@@ -4044,7 +4082,7 @@ async function unchangedOfOtherParts(
           page.forEach((id, offset) => {
             const key = recordKey(id);
             const modified = modifiedOf.get(key);
-            if (modified === undefined) return;
+            if (modified === undefined || toldChanged.has(key)) return;
             const stampedByRemoval = modified <= (stamped.get(key) ?? Number.NaN);
             if (reacted.has(key)) unchanged.add(place + offset);
             else if (
@@ -4942,7 +4980,12 @@ export function spanDatedOf(
 ): Required<Pick<RunRemovalOptions, 'runStartedAt' | 'runEndedAt'>> &
   Pick<
     RunRemovalOptions,
-    'runStoppedAt' | 'runRecordedAheadMs' | 'landedLate' | 'statusesSent' | 'lastModified'
+    | 'runStoppedAt'
+    | 'runRecordedAheadMs'
+    | 'landedLate'
+    | 'statusesSent'
+    | 'lastModified'
+    | 'changedAsItWrote'
   > {
   return {
     runStartedAt: new Date(span.first),
@@ -4952,6 +4995,7 @@ export function spanDatedOf(
     ...(span.landedLate ? { landedLate: span.landedLate } : {}),
     ...(span.statusesSent ? { statusesSent: span.statusesSent } : {}),
     ...(span.lastModified ? { lastModified: span.lastModified } : {}),
+    ...(span.changedAsItWrote ? { changedAsItWrote: span.changedAsItWrote } : {}),
   };
 }
 

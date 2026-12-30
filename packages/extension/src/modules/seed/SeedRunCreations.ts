@@ -181,6 +181,8 @@ export interface SeedRunEnded {
   objectResults: ReadonlyArray<{ objectApiName: ApiName; createdIds: readonly string[] }>;
   /** The user it wrote as, by Salesforce id, as its result keeps it (`SeedExecutionResult.runUserId`). */
   runUserId?: string;
+  /** Of what it created, the records someone changed as it wrote (`SyncRunKept.changedAsItWrote`). */
+  changedAsItWrote?: readonly string[];
 }
 
 /**
@@ -205,6 +207,7 @@ export function seedRunKept(run: SeedRunEnded, removal?: SyncRunRemovalState): S
     ...(run.runUserId !== undefined && SF_ID.test(run.runUserId)
       ? { runUserId: run.runUserId }
       : {}),
+    ...(run.changedAsItWrote ? { changedAsItWrote: [...run.changedAsItWrote] } : {}),
     ...(removal ? { removal } : {}),
   });
 }
@@ -433,6 +436,7 @@ export class SeedRunCreations implements SyncRemovalStateStore {
           // A job the org opened that never answered stays: it ran on, and
           // its records are read back from it.
           forgotten = true;
+          recorder.hearsNoMore();
           await recorder.flush();
           await this.runs.forget(start.runId);
           return;

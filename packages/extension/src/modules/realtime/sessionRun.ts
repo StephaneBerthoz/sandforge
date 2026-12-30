@@ -15,6 +15,7 @@
  */
 
 import type { RealTimeSyncMetrics, SyncOperation } from '@sandforge/shared';
+import { listenedTo } from '../../core/engine/changedAsItWrote.js';
 import { createdIds, syncWriterCalls, type WriterCalls } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
@@ -249,7 +250,12 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
         const held = ids.length > 0 ? await stampsBeforeDelete(targetRows, objectApiName, ids) : [];
         // Named in the session's file before each call of the delete goes.
         if (operation === 'delete') recorder.toDelete?.(objectApiName, ids, held);
-        const answer = await inner(config, records, contactPoints, leaves);
+        // Told here too of what someone changed as it wrote: a decision of the
+        // Conflicts tab is written outside of the run the session began in.
+        const answer = await listenedTo(
+          () => inner(config, records, contactPoints, leaves),
+          recorder.changedAsItWrote,
+        );
         noteAnswer(objectApiName, operation, records, answer.outcomes, held);
         return answer;
       }),

@@ -3735,6 +3735,13 @@ export interface ForgeWrittenBetween {
    * version before, one killed, and one of the whole org.
    */
   lastModified?: ForgeLastModified[];
+  /**
+   * The records someone changed while a call of the run waited to go again,
+   * after the connection broke: changed since the run for its removal, though
+   * the target dates them within it and names the run's own user. Absent when
+   * no call told one.
+   */
+  changedAsItWrote?: string[];
 }
 
 /** A status a run sent to give back to a record it wrote as a draft, no answer said. */

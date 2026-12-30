@@ -4,6 +4,8 @@ import type { Connection } from 'jsforce';
 import type { SyncObjectConfig } from '@sandforge/shared';
 import type { BulkApiExecutor } from '../../core/engine/BulkApiExecutor';
 import type { BulkApiManager } from '../../core/engine/BulkApiManager';
+import { changedAsItWrote } from '../../core/engine/changedAsItWrote';
+import { inItsOwnRun } from '../../core/engine/runStop';
 import { BulkDataWriter, type WriterCalls } from '../sync/BulkDataWriter';
 import {
   SYNC_RUNS_DIR,
@@ -430,6 +432,19 @@ describe('openSessionRun — what a Real-Time session writes, kept as a Sync run
     await Promise.all([batch, decided]);
 
     expect(order).toEqual(['start batch', 'end batch', 'start decided', 'end decided']);
+  });
+
+  it('names the record someone changed as a decision made outside of its own run was written', async () => {
+    const { store, run, write } = inItsOwnRun(() => session());
+    await inItsOwnRun(() => write(LEAD, [{ Ext__c: 'K1', Title: 'After' }]));
+    const decided = run.write(async () => {
+      changedAsItWrote('Lead', [HELD]);
+      return { outcomes: [], notes: [] };
+    });
+    await inItsOwnRun(() => decided(LEAD, [{ Ext__c: 'K1', Title: 'decided' }]));
+    await run.end({ status: 'success' });
+
+    expect((await store.get(SESSION))?.changedAsItWrote).toEqual([HELD]);
   });
 
   it('names what its deletions take but the records it created, and sends them in turn with its other writes', async () => {

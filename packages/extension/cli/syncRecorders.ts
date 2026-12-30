@@ -4,6 +4,7 @@
  */
 
 import { bothLines, type CallLine } from '../src/core/engine/callLines.js';
+import { ChangedAsItWrote } from '../src/core/engine/changedAsItWrote.js';
 import type { WriterCalls } from '../src/modules/sync/BulkDataWriter.js';
 import type { SyncExecutionResult } from '@sandforge/shared';
 import {
@@ -35,6 +36,8 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
   pauses(): WritingPause[] | undefined;
   /** What it wrote over, per object, as the run's file reads it back (`SyncRunKept.overwritten`). */
   overwritten(): SyncRunOverwritten[];
+  /** Of its records, those someone changed as it wrote (`SyncRunKept.changedAsItWrote`). */
+  theirs(): Pick<SyncRunKept, 'changedAsItWrote'>;
   /**
    * What it deleted as the source had, per object in the order it first
    * deleted some, each record once, as the run's file reads it back
@@ -58,6 +61,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
 } {
   const byObject = new Map<string, string[]>();
   const overwrites = new OverwritesRead();
+  const theirs = ChangedAsItWrote.heard();
   /** What it deleted, per object, by the first fifteen characters of each id. */
   const deletedByObject = new Map<string, Map<string, string>>();
   /** Of those, the ones Salesforce brings back no more, kept the same way. */
@@ -205,6 +209,8 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
     lastWriteAt: () => lastWrite,
     pauses: () => pausesKept(times, { lastWrittenAt: last, lastWriteAt: lastWrite }),
     overwritten: () => overwrites.read(),
+    changedAsItWrote: theirs.tell,
+    theirs: () => theirs.kept,
     deletions: () => read(deletedByObject),
     broughtBackNoMore: () => read(lostByObject),
     keptRelations: () => keptRelations,
@@ -278,6 +284,10 @@ export function bothRecorders(
     overwriteBroke: (objectApiName) => {
       summary.overwriteBroke?.(objectApiName);
       file.overwriteBroke?.(objectApiName);
+    },
+    changedAsItWrote: (objectApiName, ids) => {
+      summary.changedAsItWrote?.(objectApiName, ids);
+      file.changedAsItWrote?.(objectApiName, ids);
     },
     // Each record a delete is sent, named in the run's file before the call
     // goes: the summary dates the call, and keeps the records once deleted.

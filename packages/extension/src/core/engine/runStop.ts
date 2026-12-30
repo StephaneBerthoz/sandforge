@@ -13,6 +13,7 @@
  * pipeline is a run within the pipeline's: its timeout stops it alone.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { listenedTo } from './changedAsItWrote.js';
 
 /** Whether a run was stopped. */
 export type RunStopped = () => boolean;
@@ -26,9 +27,10 @@ const everyRun: RunStopped[] = [];
 /**
  * Do `work`, which may be a run: what stops it is told as it goes, by
  * {@link stopsThisRun}. What stops the run it is made within stops it too.
+ * What someone changes as it writes is told within it (`changedAsItWrote.ts`).
  */
 export function inItsOwnRun<T>(work: () => T): T {
-  return within.run([...(within.getStore() ?? [])], work);
+  return within.run([...(within.getStore() ?? [])], () => listenedTo(work));
 }
 
 /** Say what stops the run this is called within; nothing outside of one. */

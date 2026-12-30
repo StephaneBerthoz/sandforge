@@ -24,6 +24,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadOrg, makeConn } from './sfSession.js';
+import { changedAsItWrote } from '../src/core/engine/changedAsItWrote.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 import { readRunFile } from '../src/modules/sync/SyncRunCreations.js';
@@ -223,6 +224,18 @@ describe('a seed from the command line', () => {
 
     const summary = JSON.parse(stdout.join('')) as { result: { runUserId?: string } };
     expect(summary.result.runUserId).toBe(user);
+  });
+
+  it('says in its summary, as in its file, the records someone changed as it wrote', async () => {
+    const org = fakeOrg(() => changedAsItWrote('Asset', ['02i000000000000AAA']));
+
+    await main(argv(2, '--json'));
+
+    expect(org.restCalls).toEqual([2]);
+    expect(JSON.parse(stdout.join(''))).toMatchObject({
+      changedAsItWrote: ['02i000000000000AAA'],
+    });
+    expect(runFile()?.changedAsItWrote).toEqual(['02i000000000000AAA']);
   });
 
   it('ends without an answer from an org that does not say who the session is', async () => {

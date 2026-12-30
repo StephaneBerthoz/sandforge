@@ -9,6 +9,7 @@ import {
   seedRunKept,
   type SeedRunEnded,
 } from './SeedRunCreations';
+import { changedAsItWrote } from '../../core/engine/changedAsItWrote';
 import { nodeSyncRunCreations, SyncRunCreations, syncRemovalPlan } from '../sync/SyncRunCreations';
 
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -603,9 +604,23 @@ describe('SeedRunCreations', () => {
       await recorder.end(ENDED);
 
       recorder.runUser?.(fakeId('005', 1));
+      changedAsItWrote('Account', [fakeId('001', 1)]);
       await new Promise((resolve) => setTimeout(resolve, 10));
 
       expect(readdirSync(join(dir, SEED_RUNS_DIR))).toEqual([]);
+    });
+
+    it('keeps the records someone changed as it wrote, as its result says them too', async () => {
+      const [ours, theirs] = [fakeId('001', 1), fakeId('001', 2)];
+      const store = nodeSeedRunCreations(dir);
+      const recorder = store.recorder({ runId: 'op-1', targetOrgId: 'org-target' });
+      recorder.note('Account', [ours, theirs]);
+      changedAsItWrote('Account', [theirs]);
+      await recorder.end(ENDED);
+
+      expect((await store.get('op-1'))?.changedAsItWrote).toEqual([theirs]);
+      const said = seedRunKept(run('op-1', { changedAsItWrote: [theirs] }));
+      expect(said.changedAsItWrote).toEqual([theirs]);
     });
   });
 });

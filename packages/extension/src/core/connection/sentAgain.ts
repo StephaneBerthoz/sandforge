@@ -18,7 +18,8 @@
  * writes over. It is looked at before it goes again: one the org holds as it
  * was sent took the first send, whose answer was lost, and is answered so; one
  * someone changed is left as it is, and its row says it, and whether it may
- * hold what was sent under that change (`changedSince.ts`); the others go. A
+ * hold what was sent under that change (`changedSince.ts`), and what keeps the
+ * run is told of it (`changedAsItWrote.ts`); the others go. A
  * delete and an undelete are looked at so too: `deletedAgain.ts`. What the send
  * whose answer was lost did of the other calls: `doneBefore.ts`.
  */
@@ -27,6 +28,7 @@ import type { Connection } from 'jsforce';
 import { OrgNotReachedError } from '../common/orgNotReached.js';
 import { CHANGED_SINCE_SENT, MAY_BE_WRITTEN_THEN_CHANGED } from '../common/changedSinceSent.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
+import { changedAsItWrote } from '../engine/changedAsItWrote.js';
 import { stoppedFromNow } from '../engine/runStop.js';
 import {
   fillsIn,
@@ -226,6 +228,11 @@ async function settledSince(
     if (emptyOnly && !cameThrough && fillsIn(id)) continue;
     if (!(await own(touched.get(keyOf(id))))) settled.set(at, 'changed');
   }
+  const theirs = [...settled].flatMap(([at, became]) => (became === 'changed' ? [at] : []));
+  changedAsItWrote(
+    type,
+    theirs.map((at) => rows[at].id),
+  );
   return { settled, untouched, mayHaveCome };
 }
 

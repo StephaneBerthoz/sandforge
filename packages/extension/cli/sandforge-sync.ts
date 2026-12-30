@@ -3631,6 +3631,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
             objects: created,
             // What it wrote over, by id, and the backup its values went to.
             ...(overwritten.length > 0 ? { overwritten } : {}),
+            // Of all of them, those someone changed as it wrote: --remove keeps them.
+            ...kept.theirs(),
             // What it deleted as the source had, by id: what --remove brings
             // back from the recycle bin, and which of those it no longer can.
             ...(deleted.length > 0 ? { deleted } : {}),
@@ -3936,6 +3938,7 @@ const runSummarySchema = z
             }),
           )
           .optional(),
+        changedAsItWrote: z.array(z.string().regex(ID)).optional(),
         deleted: deletedIdsSchema.optional(),
         notComingBack: deletedIdsSchema.optional(),
         relationsKept: z
@@ -4006,6 +4009,7 @@ export function runOfSummary(summary: RunSummary, removal?: SyncRunRemovalState)
     ...((created?.overwritten ?? []).some((object) => object.ids.length > 0)
       ? { overwritten: (created?.overwritten ?? []).filter((object) => object.ids.length > 0) }
       : {}),
+    ...(created?.changedAsItWrote ? { changedAsItWrote: created.changedAsItWrote } : {}),
     ...((created?.deleted ?? []).some((object) => object.ids.length > 0)
       ? { deleted: (created?.deleted ?? []).filter((object) => object.ids.length > 0) }
       : {}),
