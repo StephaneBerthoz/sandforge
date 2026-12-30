@@ -112,23 +112,35 @@ describe('a rewind taken up once someone corrected a record it had given back', 
     expect(undo.status).toBe('success');
   });
 
-  it('taken up on the preview it was stopped on, leaves what its own user typed since, and its undo too', async () => {
-    const { t, diff } = await stopped();
-    clock.now += 120_000;
-    t.org.edit('Account', account(1), { Name: 'Typed' }, MEMORY_ORG_USER);
+  it.each([
+    { who: 'a colleague', by: COLLEAGUE },
+    { who: 'its own user', by: MEMORY_ORG_USER },
+  ])(
+    'taken up on the preview it was stopped on, leaves what $who typed since, its undo too, and says none was written over',
+    async ({ by }) => {
+      const { t, diff } = await stopped();
+      clock.now += 120_000;
+      t.org.edit('Account', account(1), { Name: 'Typed' }, by);
 
-    const result = resultOf(await rewound(t, diff.previewId));
+      const again = await rewound(t, diff.previewId);
 
-    expect(nameOf(t, 1)).toBe('Typed');
-    expect(result.residual).toEqual([
-      { objectApiName: 'Account', reason: 'changedSincePreview', count: 1, ids: [account(1)] },
-    ]);
+      const result = resultOf(again);
+      expect(nameOf(t, 1)).toBe('Typed');
+      expect(result.residual).toEqual([
+        { objectApiName: 'Account', reason: 'changedSincePreview', count: 1, ids: [account(1)] },
+      ]);
+      expect(result.typedSinceStop).toBeUndefined();
+      if (!again.rewound) throw new Error('refused');
+      expect(again.notes).not.toContain(KEPT);
 
-    await undone(t, result.rewindId);
+      const undo = await undone(t, result.rewindId);
 
-    expect(nameOf(t, 1)).toBe('Typed');
-    expect(nameOf(t, 2)).toBe('Renamed 2');
-  });
+      expect(nameOf(t, 1)).toBe('Typed');
+      expect(nameOf(t, 2)).toBe('Renamed 2');
+      expect(undo.typedSinceStop).toBeUndefined();
+      expect(undo.notes).not.toContain(GIVEN);
+    },
+  );
 
   it('takes nothing for typed that the automation of the org left as it answered', async () => {
     const { t } = await stopped();

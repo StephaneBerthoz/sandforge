@@ -18,6 +18,11 @@
  * records. The automation of the org writes as the rewind's own user in the
  * same breath as its calls, or as the platform's: what it left is not kept.
  *
+ * A record it leaves as it is, changed since the preview it was confirmed on,
+ * has them kept too: typed by the rewind's own user, nothing else would tell
+ * the undo that it is not the rewind's. It is not one written over, and no one
+ * is told it was.
+ *
  * Kept beside the values from before, in the journal's folder
  * (`BackupRecordStore.keepSince`), which are read with them laid over.
  */
@@ -29,12 +34,13 @@ import type { RewindResult } from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { BackupRecordStore, nodeBackupFiles } from '../dataops/BackupRecordStore.js';
-import { keptSinceIn, type SinceLine } from '../dataops/keptSince.js';
+import type { SinceLine } from '../dataops/keptSince.js';
 import { idLists, RECORDS_PER_CALL, type OrgSession } from '../dataops/RecordRemoval.js';
 import { PERSON_ACCOUNT_FLAG, rowToWriteBack } from './checkpointFields.js';
 import { liveSpoolOf, spooledRows } from './orgStreams.js';
 import { classFileOf } from './rewindDiff.js';
 import type { RewindJournal, RewindJournalRead } from './rewindJournal.js';
+import type { RecordKeySet } from './spooledRunRecords.js';
 
 /** How long after its last write a call of the stopped rewind may still date a record. */
 export const LANDS_WITHIN_MS = 60_000;
@@ -54,6 +60,12 @@ export function typedNotes(act: 'rewind' | 'undo', typed: TypedSinceStop): strin
       : `${count} ${objectApiName} record(s) someone changed while the rewind was stopped, before ` +
         'it was taken up, hold what they typed then, not the values from before the rewind.',
   );
+}
+
+/** What is kept of a record. */
+interface TypedLine extends SinceLine {
+  /** Set when the rewind left the record as they had made it. */
+  untouched?: true;
 }
 
 /** The store of a journal's values, each line it adds flushed to the disk before it answers. */
@@ -106,22 +118,25 @@ export function someonesSince(
  * Keep, as a rewind is taken up and before it writes, what someone typed on
  * the records it had given back: see the module's comment.
  *
- * @param dir - The folder of the read it acts on, which names the fields that
- *   differ and who last changed each record.
- * @returns Per object, how many records it kept some of; nothing where no one typed anything.
+ * @param acting - The folder of the read it acts on, which names the fields that
+ *   differ and who last changed each record, and, per object, the records it
+ *   is about to write.
+ * @returns Per object, how many records it kept some of before it writes over them; nothing where no one typed anything.
  * @throws When the values could not be read or kept: nothing is written then.
  */
 export async function keepTypedSinceStop(
   org: Pick<OrgSession, 'query'>,
   journal: Pick<RewindJournal, 'dir' | 'backup' | 'resumed'>,
   read: Pick<RewindJournalRead, 'head' | 'passes' | 'lastWriteAt' | 'orgAheadMs' | 'did'>,
-  dir: string,
+  acting: { dir: string; written: ReadonlyMap<string, Pick<RecordKeySet, 'has'>> },
 ): Promise<TypedSinceStop> {
   if (!journal.resumed) return [];
+  const { dir } = acting;
   const someones = someonesSince(read);
   const store = valuesOf(journal);
   const typedOn: TypedSinceStop = [];
   for (const { objectApiName, ids } of read.did.givenBack) {
+    const written = acting.written.get(objectApiName);
     const given = new Set(ids.map(keyOf));
     /** The fields that differ on each record it had given back, by key. */
     const differing = new Map<string, { id: string; fields: string[] }>();
@@ -142,7 +157,7 @@ export async function keepTypedSinceStop(
       const page = found.slice(at, at + RECORDS_PER_CALL);
       const fields = [...new Set(page.flatMap((record) => record.fields))];
       const person = objectApiName === 'Account' ? [PERSON_ACCOUNT_FLAG] : [];
-      const lines: SinceLine[] = [];
+      const lines: TypedLine[] = [];
       for (const list of idLists(page.map(({ id }) => id))) {
         const rows = await readColumnsApart(
           `SELECT ${['Id', ...fields, ...person].map(assertSoqlIdentifier).join(', ')} ` +
@@ -155,12 +170,13 @@ export async function keepTypedSinceStop(
           if (!of) continue;
           const now = rowToWriteBack(objectApiName, row, of.fields);
           delete now.Id;
-          if (Object.keys(now).length > 0) lines.push({ Id: of.id, now });
+          if (Object.keys(now).length === 0) continue;
+          lines.push({ Id: of.id, now, ...(written?.has(of.id) ? {} : { untouched: true }) });
         }
       }
       if (lines.length === 0) continue;
       await store.keepSince(journal.backup, objectApiName, lines);
-      kept += lines.length;
+      kept += lines.filter(({ untouched }) => !untouched).length;
     }
     if (kept > 0) typedOn.push({ objectApiName, count: kept });
   }
@@ -169,7 +185,8 @@ export async function keepTypedSinceStop(
 
 /**
  * Per object, how many records an undo gave what someone typed while the
- * rewind was stopped; `gave` tells the records it gave their values back.
+ * rewind was stopped, and the rewind had written over; `gave` tells the
+ * records it gave their values back.
  */
 export async function typedGivenBack(
   { dir, backup }: Pick<RewindJournal, 'dir' | 'backup'>,
@@ -179,9 +196,13 @@ export async function typedGivenBack(
   const store = valuesOf({ dir });
   const typedOn: TypedSinceStop = [];
   for (const { objectApiName } of objects) {
-    const kept = await keptSinceIn(await store.since(backup, objectApiName, RECORDS_PER_CALL));
-    const count = [...kept.values()].filter(({ Id, now }) => now && gave(Id)).length;
-    if (count > 0) typedOn.push({ objectApiName, count });
+    const over = new Set<string>();
+    for await (const lines of (await store.since(backup, objectApiName, RECORDS_PER_CALL)) ?? []) {
+      for (const { Id, untouched } of lines as unknown as readonly TypedLine[]) {
+        if (!untouched && gave(Id)) over.add(keyOf(Id));
+      }
+    }
+    if (over.size > 0) typedOn.push({ objectApiName, count: over.size });
   }
   return typedOn;
 }

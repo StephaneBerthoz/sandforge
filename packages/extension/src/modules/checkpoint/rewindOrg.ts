@@ -2555,8 +2555,6 @@ class Rewind {
     this.org = journal.namingCalls(this.org, () => this.clock.aheadMs());
     this.begun = Date.parse(prior.head.startedAt);
     this.twice.takesUp(prior.did);
-    this.typedSinceStop = await keepTypedSinceStop(this.org, journal, prior, fresh.dir);
-    this.notes.push(...typedNotes('rewind', this.typedSinceStop));
     this.addStamps(prior.rewind.removalStamps ?? {});
     this.spans.push(...(prior.rewind.removalSpans ?? []));
     this.underWrites.takesUp(prior.did.givenBack.map(({ objectApiName }) => objectApiName));
@@ -2568,18 +2566,23 @@ class Rewind {
     // the one Undo reaches.
     const writing = writes(planned.plan);
     let first = planned;
-    if (writing) {
-      const acted = { classes: ACTED, records: planned.acted, shown: this.early?.shown };
-      const { reader } = this.kept;
-      try {
+    try {
+      if (writing) {
+        const acted = { classes: ACTED, records: planned.acted, shown: this.early?.shown };
+        const { reader } = this.kept;
         this.early = await changedBeforeWriting(reader, this.request, fresh, acted, this.signal);
         this.notes.push(...(this.early?.notes() ?? []));
         const confirmedDir = previewDirOf(this.request.folder, this.request.previewId);
         if (this.early?.found === true) first = await this.plan(1, confirmedDir, fresh, tr);
-      } catch (err: unknown) {
-        // Stopped: the pass below ends at once, having sent nothing.
-        if (!(err instanceof OrgReadStopped) && !this.stopped()) throw err;
       }
+      const read = { dir: fresh.dir, written: first.acted };
+      this.typedSinceStop = await keepTypedSinceStop(this.org, journal, prior, read);
+      this.notes.push(...typedNotes('rewind', this.typedSinceStop));
+    } catch (err: unknown) {
+      // Stopped: the pass below ends at once, having sent nothing.
+      if (!(err instanceof OrgReadStopped) && !this.stopped()) throw err;
+    }
+    if (writing) {
       const { org, kept, clock, notes, picked, asked, userId, early, stampOf } = this;
       const own = { asked, userId, stampOf, since: begun, plan: planned.plan };
       const reading = { org, kept, clock, notes, picked, checkpoint, ...own };
