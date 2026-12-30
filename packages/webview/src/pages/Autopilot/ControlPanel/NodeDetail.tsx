@@ -5,7 +5,6 @@ import { translateError } from '@sandforge/shared';
 import { ErrorExplanation } from '../../../components/ui/ErrorExplanation';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
-import { isCalendarObject } from '../../../utils/calendarRows';
 import { uiLocale } from '../../../utils/formatters';
 import { rowNoteText } from '../../../utils/rowNote';
 import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
@@ -17,6 +16,13 @@ import { EmailRelationsUntied } from '../../shared/EmailRelationsUntied';
 import { RecordTypeGivenLine } from '../../shared/RecordTypeGivenLine';
 import { ListPricesLeftOutLine } from '../../shared/ListPricesLeftOutLine';
 import { SentAgainForALockLine } from '../../shared/SentAgainForALockLine';
+
+/**
+ * The objects of utils/calendarRows.ts, whose rows left out are said in words
+ * of their own. Named here: imported, that module is one more file this page
+ * fetches before it paints.
+ */
+const CALENDAR_OBJECTS: ReadonlySet<string> = new Set(['Event', 'Task']);
 
 /**
  * What a refusal means and what to do about it, from the error catalogue: the
@@ -169,7 +175,7 @@ export const NodeDetail: React.FC = () => {
         <div className="flex flex-col gap-0.5 text-xs" data-testid="node-left-to-the-platform">
           <span className="text-text-secondary">
             {t(
-              isCalendarObject(selectedNode.objectApiName)
+              CALENDAR_OBJECTS.has(selectedNode.objectApiName)
                 ? 'autopilot.control.calendarLeftOut'
                 : 'autopilot.control.leftToThePlatform',
             )}
