@@ -173,6 +173,10 @@ const TITLES: readonly Wording[] = [
   wording('runNotes.title.records.lookupAt', `{{field}} → {{noun:nouns}} ${RECORDS}`),
   wording('runNotes.title.records.empty', `{{field}} empty ${RECORDS}`),
   wording('runNotes.title.records.noMatch', `{{field}} with no match in the target ${RECORDS}`),
+  wording(
+    'runNotes.title.records.noAddress',
+    `{{field}} not held by the email in the target ${RECORDS}`,
+  ),
   wording('runNotes.title.records.namedBy', `named by {{field}} ${RECORDS}`),
   wording('runNotes.title.records.of', `{{field}} ${RECORDS}`),
 ];

@@ -298,6 +298,14 @@ const HELD_SENTENCES: readonly Wording[] = [
       'by id, or, when the run keeps the owners (--owners same), by username with an active one.',
   ),
   wording(
+    'runNotes.forge.noAddress',
+    'Not written: the email in the target does not hold the address of the {{noun:nouns}}, and ' +
+      'Salesforce takes no new one on an email already saved. The address (FromAddress, ' +
+      'ToAddress, CcAddress or BccAddress of the email, RelationAddress of the relation) was ' +
+      "left out of the run, the run's user may not read or write it, or the target held that " +
+      'email before. Put that right, delete that email from the target, then run again.',
+  ),
+  wording(
     'runNotes.forge.teamOwnerUnread',
     'Not written: {{field}} names the owner of its opportunity, whose owner in the target could ' +
       'not be read.',
