@@ -2,7 +2,7 @@ import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { usersRemoveAnswerSchema, type UsersConfigUser } from '@sandforge/shared';
 
 import { monotonicNow } from '../../core/common/monotonic.js';
@@ -449,6 +449,90 @@ describe('a removal', () => {
       expect(answer.status).toBe('success');
       expect(userIn(org, ACME.users.paul).profileId).toBe(ACME.profiles.platform);
       expect(profilesSent(org)).toEqual([ACME.users.paul, ACME.users.paul]);
+    });
+
+    /** The org, answering the profile's update in place of `answer`, the read of a user again of `read`. */
+    function answering(
+      org: UsersTestOrg,
+      by: { update?: (rows: Array<Record<string, unknown>>) => unknown; read?: () => unknown },
+    ): UsersTestOrg {
+      const { sobject, query } = org.connection;
+      const connection = {
+        ...org.connection,
+        query: async (soql: string) => {
+          if (by.read && soql.startsWith('SELECT Id, ProfileId, LastModifiedDate')) by.read();
+          return query(soql);
+        },
+        sobject: (name: string) => {
+          const real = sobject(name) as unknown as { update: (...sent: unknown[]) => unknown };
+          return {
+            ...real,
+            update: async (rows: Array<Record<string, unknown>>, options?: unknown) =>
+              by.update && rows.some((row) => row['ProfileId'])
+                ? by.update(rows)
+                : real.update(rows, options),
+          };
+        },
+      };
+      return { ...org, connection: connection as unknown as UsersTestOrg['connection'] };
+    }
+
+    const CHANGED = {
+      success: false,
+      errors: [{ statusCode: 'ENTITY_FAILED_IFLASTMODIFIED_ON_UPDATE', message: 'changed' }],
+    };
+
+    it('says in the org’s own words why it would not take the profile at the last try', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'performance'] });
+      vi.setTimerTickMode('nextTimerAsync');
+      try {
+        const { org, store } = await changedOnItsWay(() => undefined);
+        let sent = 0;
+        const refusing = answering(org, {
+          update: (rows) => {
+            if (++sent < 3) return rows.map(() => CHANGED);
+            throw Object.assign(new Error('An unexpected error occurred. Id 42'), {
+              errorCode: 'UNKNOWN_EXCEPTION',
+            });
+          },
+        });
+
+        const answer = await remove(refusing, store);
+
+        // The first read again, the second it was dated in not over: three calls of the four reads.
+        expect(sent).toBe(3);
+        expect(answer.users[1].kept).toEqual([
+          {
+            change: { what: 'profile', from: 'QA Tester', to: 'Standard Platform User' },
+            why: 'the org refused it: UNKNOWN_EXCEPTION: An unexpected error occurred. Id 42',
+          },
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('says a user changed on the way that could not be read again, its profile as it is', async () => {
+      const { org, store } = await changedOnItsWay(() => undefined);
+      const unread = answering(org, {
+        update: (rows) => rows.map(() => CHANGED),
+        read: () => {
+          throw new Error('Your query request was running for too long.');
+        },
+      });
+
+      const answer = await remove(unread, store);
+
+      expect(answer.users[1].kept).toEqual([
+        {
+          change: { what: 'profile', from: 'QA Tester', to: 'Standard Platform User' },
+          why:
+            'it was changed as its profile was given back, and could not be read again: ' +
+            'Your query request was running for too long.',
+        },
+      ]);
+      const run = await store.read(ACME.organizationId, 1);
+      expect(run?.removals?.at(-1)?.codes).toEqual(['NOT_READ_AGAIN']);
     });
 
     it('reads a user nobody changed no more than once, and writes it once', async () => {

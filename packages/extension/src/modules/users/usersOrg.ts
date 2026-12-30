@@ -121,7 +121,7 @@ export function wordsWithoutAddresses(words: string, kept: readonly string[]): s
 }
 
 /** The code of a thrown error of the org, as jsforce gives it. */
-function codeOf(err: unknown): string {
+export function codeOf(err: unknown): string {
   const coded = err as { errorCode?: unknown; name?: unknown } | undefined;
   if (typeof coded?.errorCode === 'string' && coded.errorCode !== '') return coded.errorCode;
   if (typeof coded?.name === 'string' && /^[A-Z][A-Z_]+$/.test(coded.name)) return coded.name;

@@ -56,6 +56,7 @@ import {
   type RecordRead,
 } from '../../core/common/updateUnlessChanged.js';
 import {
+  codeOf,
   inChunks,
   soqlList,
   USERS_COLLECTION_ROWS,
@@ -473,7 +474,10 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
       change,
       code,
       // A call whose answer never came back was refused by nobody, and may be done.
-      why: `${answer?.broke === true ? '' : 'the org refused it: '}${code} ${words}`,
+      // The words of a call refused whole begin with its code already.
+      why:
+        (answer?.broke === true ? '' : 'the org refused it: ') +
+        (words.startsWith(`${code}: `) ? words : `${code} ${words}`),
     });
   };
 
@@ -641,6 +645,12 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
           else refusedOf(one, change, outcome.answer);
         } else if ('theirs' in outcome) {
           if (outcome.theirs !== 'back') one.undo.kept.push(outcome.theirs);
+        } else if ('failed' in outcome) {
+          refusedOf(one, change, undefined, {
+            code: codeOf(outcome.failed),
+            message: extractErrorMessage(outcome.failed),
+            fields: [],
+          });
         } else {
           const [code, message] =
             'changing' in outcome
@@ -648,7 +658,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
               : [
                   'NOT_READ_AGAIN',
                   'it was changed as its profile was given back, and could not be read again: ' +
-                    extractErrorMessage('failed' in outcome ? outcome.failed : outcome.unread),
+                    extractErrorMessage(outcome.unread),
                 ];
           one.refused.push({ change, code, why: wordsWithoutAddresses(message, usernames) });
         }
