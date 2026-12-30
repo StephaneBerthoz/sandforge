@@ -4870,9 +4870,9 @@ export class SyncOrchestrator {
   /**
    * Why a run is refused before its first write: an upsert that would find
    * none of the copies an earlier run made, which that run wrote with the key
-   * anonymized (`EarlierKeys`). The rows are read as the run reads them, for
-   * the objects the runs' files say so of alone: none, for a configuration
-   * whose key did not change.
+   * anonymized or made unreachable (`EarlierKeys`). The rows are read as the
+   * run reads them, for the objects the runs' files say so of alone: none, for
+   * a configuration whose key did not change.
    */
   private async keysLost(
     config: SyncConfig,
@@ -4882,7 +4882,9 @@ export class SyncOrchestrator {
   ): Promise<string | undefined> {
     const refusals: string[] = [];
     for (const object of objects) {
-      if (this.deps.signal?.aborted || !(await earlierKeys?.rewroteKeyOf(object))) continue;
+      const describe = async () => this.deps.describeTargetFields?.(object.objectApiName);
+      if (this.deps.signal?.aborted) continue;
+      if (!(await earlierKeys?.rewroteKeyOf(object, describe))) continue;
       const { plan } = await this.readPlan(config, object, deltaLoad);
       const changedSince =
         plan?.read === 'delta' ? changedSinceLiteral(plan.since, plan.readAt) : undefined;
@@ -4892,9 +4894,7 @@ export class SyncOrchestrator {
         new RowsLeftToThePlatform(),
         plan ? { changedSince, rows: 0, cut: false } : undefined,
       );
-      const refusal = await earlierKeys?.refusalOf(object, unsettled, sources, async () =>
-        this.deps.describeTargetFields?.(object.objectApiName),
-      );
+      const refusal = await earlierKeys?.refusalOf(object, unsettled, sources, describe);
       if (refusal !== undefined) refusals.push(refusal);
     }
     return refusals.length > 0 ? `${refusals.join(' ')} Nothing was written.` : undefined;

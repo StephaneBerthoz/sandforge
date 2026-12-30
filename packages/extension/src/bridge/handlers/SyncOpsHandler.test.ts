@@ -2075,6 +2075,27 @@ describe('SyncOpsHandler', () => {
       expect((await creations.get('sync-keys-1'))?.matchFields).toEqual({ Account: 'Ext_Id__c' });
     });
 
+    it('says in the run’s file when its configuration keeps the emails and phone numbers as read', async () => {
+      handler.setRunCreations(creations);
+      creatingOrchestrator({});
+      for (const [id, keeps] of [
+        ['sync-contacts-1', {}],
+        ['sync-contacts-2', { keepContactPoints: true }],
+      ] as const) {
+        await handler.handle(
+          inboundRequest({
+            id,
+            type: 'sync:execute',
+            timestamp: Date.now(),
+            payload: { config: { ...validSyncConfig(), ...keeps } },
+          } as BaseMessage),
+        );
+      }
+
+      expect(await creations.get('sync-contacts-1')).not.toHaveProperty('keepContactPoints');
+      expect((await creations.get('sync-contacts-2'))?.keepContactPoints).toBe(true);
+    });
+
     it('keeps, under the run’s id, what a run of a configuration sent with no id created, so its removal finds it', async () => {
       // The bridge takes a configuration with no id, which the page always
       // gives and a host may not: its file was written with no configId, the

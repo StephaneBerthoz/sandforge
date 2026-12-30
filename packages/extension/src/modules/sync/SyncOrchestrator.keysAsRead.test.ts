@@ -442,6 +442,99 @@ describe('SyncOrchestrator, the key of a configuration changed between two runs'
     },
   );
 
+  describe('a run that anonymizes nothing, whose emails and phone numbers are made unreachable', () => {
+    const contact = targetWriteFieldsOf({
+      name: 'Contact',
+      createable: true,
+      updateable: true,
+      fields: [
+        ID,
+        text('LastName'),
+        text('Email', { type: 'email', length: 80, idLookup: true }),
+        text('Phone', { type: 'phone', length: 40 }),
+        KEY,
+      ],
+    });
+    const describeTargetFields = async () => contact;
+    const contacts = (
+      over: Partial<SyncObjectConfig>,
+      of: Partial<SyncConfig> = {},
+    ): SyncConfig => ({ ...config({}, of), objects: [objectConfig('Contact', over)] });
+    const inserted = contacts({});
+    const byEmail = contacts({ operation: 'upsert', externalIdField: 'Email' });
+    /** A run in the default mode, its writes with it. */
+    const plain = (): Partial<SyncOrchestratorDeps> => ({
+      ...standard,
+      describeTargetFields,
+      dataSync: new DataSync({
+        insert: async (object, records) => target.insert(object, records),
+        update: async (object, records) => target.update(object, records),
+        upsert: async (object, key, records) => target.upsert(object, key, records),
+        delete: async () => [],
+        describeTargetFields,
+      }),
+    });
+    const emails = (): unknown[] => target.rows('Contact').map(({ Email }) => Email);
+
+    beforeEach(() => {
+      const marie = { LastName: 'Dupont', Email: 'marie@acme.example', Phone: '+33612345678' };
+      source = {
+        Contact: [{ Id: fakeId('003', 1), ...marie, Ext_Id__c: 'C-1', SystemModstamp: OLD }],
+      };
+    });
+
+    it('is refused an upsert on the email, and its dry run: no contact is made twice', async () => {
+      const first = `run-${count + 1}.ndjson`;
+      await runKept(inserted, plain());
+      expect(emails()).toEqual(['marie@acme.example.invalid']);
+
+      const said =
+        '1 Contact record an earlier run copied with its emails and phone numbers made ' +
+        `unreachable (${first}) no longer holds the source's value in Email: matched on it, it ` +
+        'would be written a second time. Match Contact on a field no run makes unreachable, such ' +
+        `as an External ID; or take back ${first}, then run again. Nothing was written.`;
+      const simulated = await new SyncOrchestrator(
+        deps({ ...keeping(byEmail), ...plain() }),
+      ).simulate(byEmail);
+      expect(simulated).toMatchObject({ error: said, errorCode: SYNC_KEY_ANONYMIZED });
+      await expect(runKept(byEmail, plain())).rejects.toMatchObject({
+        code: SYNC_KEY_ANONYMIZED,
+        message: said,
+      });
+      expect(emails()).toEqual(['marie@acme.example.invalid']);
+
+      // Its two ways out: an External ID, or the run taken back.
+      const byKey = contacts({ operation: 'upsert', externalIdField: 'Ext_Id__c' });
+      expect((await runKept(byKey, plain())).status).toBe('success');
+      expect(target.rows('Contact')).toHaveLength(1);
+      target.held.Contact = [];
+      expect((await runKept(byEmail, plain())).status).toBe('success');
+      expect(emails()).toEqual(['marie@acme.example']);
+    });
+
+    it('is refused one on the phone among the fields of a key', async () => {
+      await runKept(inserted, plain());
+      const byPhone = contacts({ operation: 'upsert', matchKey: ['LastName', 'Phone'] });
+      await expect(runKept(byPhone, plain())).rejects.toMatchObject({
+        code: SYNC_KEY_ANONYMIZED,
+        message: expect.stringContaining("no longer holds the source's value in Phone"),
+      });
+    });
+
+    it('goes on matching on the email it always matched on, or that a run was asked to keep', async () => {
+      await runKept(byEmail, plain());
+      await runKept(byEmail, plain());
+      expect(emails()).toEqual(['marie@acme.example']);
+
+      target = new Org();
+      const keeps = { keepContactPoints: true };
+      await runKept(contacts({}, keeps), plain());
+      expect(emails()).toEqual(['marie@acme.example']);
+      expect((await runKept(byEmail, plain())).status).toBe('success');
+      expect(target.rows('Contact')).toHaveLength(1);
+    });
+  });
+
   it('refuses it on the fields of a key too, and not a name the run replaced nothing in', async () => {
     const byBoth = config({ operation: 'upsert', matchKey: ['Name', 'StageName'] });
     await runKept(config({}));
