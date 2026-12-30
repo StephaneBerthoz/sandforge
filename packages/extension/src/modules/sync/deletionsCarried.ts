@@ -17,17 +17,22 @@
  * What a removal of the run cannot bring back for it is said, and noted in the
  * run's file, as the deletes are answered.
  *
+ * One someone changed in the target while its delete waited to go again is left
+ * as it is, not sent again, and what it hangs from stays with it.
+ *
  * The relations of contacts to other accounts go with them, those a person
  * made too, which no deletion of the source names (`relationsTaken.ts`): what
  * they hold is kept before the first delete, and those gone for good are named
  * in the run's file with what the run deleted, for its removal to make again.
  */
 
+import { leftAsChanged } from '../../core/common/changedSinceSent.js';
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { limitSplitting } from '../../core/common/governorLimit.js';
 import { neverAnswered } from '../../core/engine/brokenCall.js';
 import { freeAccounts } from '../../core/removal/contactRelations.js';
+import { KeptAbove, type AboveOrg } from '../../core/removal/keptAbove.js';
 import type { OperationOutcome } from './DataSync.js';
 import {
   DeletionsGone,
@@ -140,8 +145,11 @@ export class DeletionsCarried {
   private unkeptWhy: string;
   /** Why they could not all be read before they went. */
   private relationsWhy: string | undefined;
+  /** What the records left as someone changed them hang from. */
+  private readonly above: KeptAbove;
 
   constructor(private readonly deps: DeletionsCarriedDeps) {
+    this.above = new KeptAbove(this.aboveOrg());
     this.gone = deps.gone ?? new DeletionsGone();
     this.unkeptWhy = deps.keepRelations
       ? 'they were not read before they went'
@@ -426,8 +434,54 @@ export class DeletionsCarried {
     return this.gone.under(ids, this.left);
   }
 
-  /** Send `ids`, and settle what the org answered, of them and of what goes with them. */
-  private async call(objectApiName: string, ids: readonly string[]): Promise<void> {
+  /** The target as {@link KeptAbove} reads it: by the describes and the queries of the run. */
+  private aboveOrg(): AboveOrg {
+    const { describe, query } = this.deps;
+    return {
+      query: async (soql) => {
+        if (!query) throw new Error('this run reads no record of the target');
+        const records = [...(await query(soql))];
+        return { records, totalSize: records.length };
+      },
+      describe: async (name) => {
+        const { fields, deletedWith = [] } = (await describe?.(name)) ?? {};
+        if (!fields) throw new Error(`the target did not describe ${name}`);
+        return {
+          fields: fields.map(({ name: field, isReference, referenceTo = [] }) => ({
+            name: field,
+            type: isReference ? 'reference' : 'string',
+            referenceTo,
+          })),
+          childRelationships: [...deletedWith].map((lookup) => {
+            const [childSObject, field] = lookup.split('.');
+            return { childSObject, field, cascadeDelete: true };
+          }),
+        };
+      },
+      // Of a lookup to several objects, one this run deletes from is told by its ids.
+      describeGlobal: async () => ({
+        sobjects: [...this.ofObject].flatMap(([name, ids]) =>
+          ids.length > 0 ? [{ name, keyPrefix: ids[0].slice(0, 3) }] : [],
+        ),
+      }),
+    };
+  }
+
+  /** Of `ids`, those to send: what a record left as changed hangs from stays, and says why. */
+  private sendable(ids: readonly string[]): readonly string[] {
+    return ids.filter((id) => {
+      const why = this.above.reasonOf(id);
+      if (why === undefined) return true;
+      this.left.delete(idKey(id));
+      this.stays.delete(idKey(id));
+      this.answers.set(idKey(id), { id, success: false, errors: [why] });
+      return false;
+    });
+  }
+
+  /** Send `asked`, and settle what the org answered, of them and of what goes with them. */
+  private async call(objectApiName: string, asked: readonly string[]): Promise<void> {
+    const ids = this.sendable(asked);
     if (ids.length === 0) return;
     const { creations, whilePaused, signal } = this.deps;
     await whilePaused?.();
@@ -455,6 +509,8 @@ export class DeletionsCarried {
       const { outcomes, notes } = await this.deps.write(objectApiName, ids);
       this.settle(objectApiName, sent, outcomes, taken);
       this.say(objectApiName, ...notes);
+      const changed = ids.filter((_, at) => leftAsChanged(outcomes[at]?.errors));
+      if (changed.length > 0) await this.above.leave(objectApiName, changed);
     } catch (err: unknown) {
       if (err instanceof WriteCancelledError) {
         this.settle(objectApiName, sent, err.written, taken);
@@ -496,7 +552,7 @@ export class DeletionsCarried {
         for (const each of this.gone.went(record.id, below)) lost.push(each);
       } else if (outcome.errors.some(neverAnswered)) {
         unanswered.push(record.id);
-      } else {
+      } else if (!leftAsChanged(outcome.errors)) {
         this.stays.set(key, { record, at: this.gone.now });
       }
     });

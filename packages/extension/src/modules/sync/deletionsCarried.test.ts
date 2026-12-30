@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAY_HAVE_BEEN_WRITTEN } from '../../core/engine/brokenCall.js';
+import { CHANGED_SINCE_SENT } from '../../core/common/changedSinceSent.js';
 import { MemoryRemovalOrg, type MemoryChild } from '../../test/memoryRemovalOrg.js';
 import { fakeId } from '../../test/sampleSource.js';
 import { DeletionsCarried, type DeletionsCarriedDeps } from './deletionsCarried.js';
@@ -607,6 +608,109 @@ describe('the deletions a delta run carries', () => {
     // Their account stays in the target: each comes back on its own.
     expect(carried.answered('Contact')).toMatchObject({ notComingBack: 0, notes: [] });
     expect(carried.answered('Opportunity')).toMatchObject({ notComingBack: 0, notes: [] });
+  });
+
+  describe('when someone changed a record of the target while its delete waited to go again', () => {
+    const CHANGED = `${CHANGED_SINCE_SENT}: it was not deleted`;
+    const KEPT =
+      'Kept: Contact records that stay hang from them, and the org deletes such records along.';
+    /** The describe of the target, the lookups of a contact and of a note named. */
+    const describeLookups = async (name: string) => ({
+      ...(await describeTarget(name)),
+      fields: Object.entries(CHILDREN).flatMap(([parent, children]) =>
+        children.flatMap(({ childSObject, field }) =>
+          childSObject === name
+            ? [
+                {
+                  name: field,
+                  queryable: true,
+                  createable: true,
+                  isReference: true,
+                  referenceTo: [parent],
+                },
+              ]
+            : [],
+        ),
+      ),
+    });
+
+    it('leave it, and never send it again once what hung from it went', async () => {
+      const org = target();
+      org.refuse.set(A1, CHANGED);
+
+      const { carried } = await carry(
+        org,
+        [
+          ['Contact', [C1, C2]],
+          ['Account', [A1, A2]],
+        ],
+        { deps: { describe: describeLookups } },
+      );
+
+      // Its contact, which the source deleted too, goes on its own.
+      expect(sent(org)).toEqual(['Account 2', 'Contact 1']);
+      expect(held(org, 'Account')).toEqual([A1, OTHER]);
+      expect(carried.answerOf(A1)?.errors).toEqual([CHANGED]);
+      expect(successes(carried.answered('Contact').outcomes)).toEqual([true, true]);
+    });
+
+    it('leave the account the contact hangs from, which the org had refused and another contact freed', async () => {
+      const org = target();
+      org.add('Contact', { Id: C4, LastName: 'Four', AccountId: A1 });
+      org.add('Case', { Id: K1, AccountId: A1, ContactId: C4 });
+      org.refuse.set(C1, CHANGED);
+
+      const { carried } = await carry(
+        org,
+        [
+          ['Contact', [C1, C4]],
+          ['Account', [A1]],
+        ],
+        {
+          deps: {
+            describe: describeLookups,
+            onDeleted: (name) => {
+              if (name === 'Contact') org.trash('Case', K1);
+            },
+          },
+        },
+      );
+
+      expect(sent(org)).toEqual(['Account 1', 'Contact 2']);
+      expect(held(org, 'Contact')).toContain(C1);
+      expect(held(org, 'Account')).toContain(A1);
+      expect(carried.answerOf(A1)).toEqual({ id: A1, success: false, errors: [KEPT] });
+      expect(carried.answered('Account')).toMatchObject({ unanswered: false, notComingBack: 0 });
+    });
+
+    it('leave every record still to go when the org does not say what it hangs from', async () => {
+      const org = target();
+      org.refuse.set(C1, CHANGED);
+
+      const { carried } = await carry(
+        org,
+        [
+          ['Contact', [C1]],
+          ['Account', [A1, A2]],
+        ],
+        {
+          deps: {
+            describe: describeLookups,
+            query: async () => {
+              throw new Error("No such column 'AccountId' on entity 'Contact'");
+            },
+          },
+        },
+      );
+
+      expect(sent(org)).toEqual(['Contact 1']);
+      expect(held(org, 'Account')).toEqual([A1, A2, OTHER]);
+      for (const id of [A1, A2]) {
+        expect(carried.answerOf(id)?.errors).toEqual([
+          expect.stringMatching(/^Kept: the org did not say what the Contact records .*AccountId/),
+        ]);
+      }
+    });
   });
 
   it('send each record on its own, and say why, when the org does not say what it hangs from', async () => {

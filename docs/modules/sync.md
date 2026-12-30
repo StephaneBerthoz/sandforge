@@ -778,7 +778,10 @@ Before execution, the Review step shows:
   that change: the refusal says so (`MAY_BE_WRITTEN_THEN_CHANGED`), and the run
   keeps the record among those it wrote over. Its removal counts it as changed
   since, and gives it back its values from before when told to include what
-  changed (`--include-changed`). A removal counts one it was to delete, or to
+  changed (`--include-changed`). Of the deletions a run or a session carries,
+  such a record stays with what it hangs from, which the target would delete it
+  with: that one is counted as refused too, and the reason names what stays.
+  A removal counts one it was to delete, or to
   give its values back, with the records changed since the run
   (`keptChanged`). An insert whose answer was lost goes once: the target may
   hold its records, and each says so. One whose connection failed before it was
