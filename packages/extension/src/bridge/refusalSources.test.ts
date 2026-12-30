@@ -185,8 +185,29 @@ const NOT_WORDED: Readonly<Record<string, string>> = {
   '□ sync cancelled (confirmation declined).': IN_PARTS,
 };
 
-/** What `file` throws or sends as an error, each hole as □. */
-function errorsOf(file: string): string[] {
+/** What a node says when it throws or sends an error, or nothing. */
+function thrownBy(node: ts.Node): ts.Expression | undefined {
+  const thrown =
+    (ts.isNewExpression(node) && /Error$/.test(node.expression.getText())) ||
+    (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.SuperKeyword);
+  return thrown ? node.arguments?.[0] : undefined;
+}
+
+/** What a node of {@link MUTES} says when the mute is refused, or nothing. */
+function muteRefusedBy(node: ts.Node): ts.Expression | undefined {
+  let within: ts.Node | undefined = node;
+  while (within && !(ts.isFunctionDeclaration(within) && MUTES.has(within.name?.text ?? ''))) {
+    within = within.parent;
+  }
+  if (!within) return undefined;
+  if (ts.isPropertyAssignment(node) && node.name.getText() === 'message') return node.initializer;
+  return ts.isCallExpression(node) && /^(?:failed|undo)$/.test(node.expression.getText())
+    ? node.arguments[0]
+    : undefined;
+}
+
+/** What `file` says it refuses, each hole as □: by default, what it throws. */
+function errorsOf(file: string, saidBy = thrownBy): string[] {
   const source = ts.createSourceFile(
     file,
     readFileSync(join(SRC, file), 'utf8'),
@@ -214,10 +235,7 @@ function errorsOf(file: string): string[] {
   };
   const found = new Set<string>();
   const visit = (node: ts.Node): void => {
-    const thrown =
-      (ts.isNewExpression(node) && /Error$/.test(node.expression.getText())) ||
-      (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.SuperKeyword);
-    const said = thrown ? node.arguments?.[0] : undefined;
+    const said = saidBy(node);
     if (said) found.add(read(said));
     ts.forEachChild(node, visit);
   };
@@ -225,6 +243,14 @@ function errorsOf(file: string): string[] {
   // A code, or a sentence another file writes, is no sentence of this one.
   return [...found].filter((text) => /[a-z]{2,} [a-z]/.test(text));
 }
+
+/**
+ * A mute refused is no error where it is told: a `message` beside its code, or
+ * what the lease says it `failed` for, or undid itself for. Read in the
+ * functions a run asks for one by.
+ */
+const MUTE_LEASE = 'modules/forge/AutomationMuteLease.ts';
+const MUTES: ReadonlySet<string> = new Set(['prepareMute', 'acquireMute']);
 
 /** What a hole may hold: a name, a figure, which of the two orgs, what a sync is run by. */
 const HELD = ['Account', '3', '2,000', 'source', 'target'];
@@ -266,8 +292,15 @@ describe('what a module refuses', () => {
     expect(refusalWords(said)).toHaveLength(1);
   });
 
+  it('is worded when what a run asks to mute could not be', () => {
+    const refused = errorsOf(MUTE_LEASE, muteRefusedBy);
+    expect(refused).toContain('The target holds no permission set □: nothing was assigned.');
+    expect(refused.length).toBeGreaterThan(6);
+    expect(refused.filter((said) => !isWorded(said))).toEqual([]);
+  });
+
   it('keeps no reason for an error no file throws any more', () => {
-    const thrown = new Set(SOURCES.flatMap(errorsOf));
+    const thrown = new Set(SOURCES.flatMap((file) => errorsOf(file)));
     expect(Object.keys(NOT_WORDED).filter((said) => !thrown.has(said))).toEqual([]);
   });
 });

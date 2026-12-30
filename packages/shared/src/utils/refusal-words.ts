@@ -656,6 +656,197 @@ const SELECTION: readonly Wording[] = [
   ),
 ];
 
+/** What stops a run before it writes, or part way: sentences its run builds from what it counted. */
+const RUNS: readonly Wording[] = [
+  wording('refusals.nothingWritten', 'Nothing was written.'),
+  wording('refusals.nothingReadWritten', 'Nothing was read or written.'),
+  wording('refusals.runDeclined', 'The sync was cancelled before it wrote anything.'),
+  wording(
+    'refusals.noOneToAsk',
+    'The sync needed a confirmation before it wrote, and there was no one to ask.',
+  ),
+  wording(
+    'refusals.runningInCode',
+    '"{{name}}" is already running into this org: a run in VS Code started at {{until}} (process {{job}} on {{text}}) has not ended, and both would create the same records. Nothing was written. Run this one again once that run ends, or cancel that run first: in Live Operations on the Monitor page.',
+  ),
+  wording(
+    'refusals.runningInShell',
+    '"{{name}}" is already running into this org: a run from the command line started at {{until}} (process {{job}} on {{text}}) has not ended, and both would create the same records. Nothing was written. Run this one again once that run ends, or cancel that run first: with Ctrl+C where it runs.',
+  ),
+  wording(
+    'refusals.earlierUnread',
+    'What earlier runs of this configuration copied could not be read ({{why}}), and {{apiNames}} [is|are] inserted: the records they copied would be copied a second time.',
+  ),
+  wording(
+    'refusals.earlierNotFound',
+    'What earlier runs of this configuration copied could not be looked up in the target ({{why}}), so nothing was written.',
+  ),
+  wording(
+    'refusals.ruleNoField',
+    'The rule[|s] {{text}} name[s|] no field: open the configuration and pick [its field|their fields]. Without one [it|each] would change every field of every record, record types and lookups among them.',
+  ),
+  wording(
+    'refusals.rulePattern',
+    'The rule[|s] {{text}} [has a pattern that is no regular expression|have patterns that are no regular expressions]: open the configuration and correct [it|them], or remove the rule[|s]. Run, [it|each] would stop the run at [that|its] object before any of its records is written.',
+  ),
+  wording('refusals.cancelledBefore', 'Cancelled before {{apiNames}} [was|were] synced.'),
+  wording('refusals.cancelledRun', 'Cancelled.'),
+  wording(
+    'refusals.cancelledPersons',
+    'Cancelled before {{number}} person account[ was|s were] given the fields of [its|their] contact: the next run gives them.',
+  ),
+  wording(
+    'refusals.cancelledFiles',
+    'Cancelled while the files of {{apiName}} were copied: those copied stay in the target, the others are copied by the next run.',
+  ),
+  wording(
+    'refusals.filesPastStorage',
+    'The files to copy take {{total}} and the target has {{left}} of file storage left. Lower the largest file or the most a run copies, or leave the files out.',
+  ),
+  wording(
+    'refusals.uncounted',
+    'The records to write could not be counted ({{why}}), so nothing was written.',
+  ),
+  wording(
+    'refusals.heavyRead',
+    'Salesforce gave up on the count: filter the object on an indexed field (CreatedDate, SystemModstamp, Id, Name or an External ID) or on a narrower range of CreatedDate, then run it again. A user with View All Data reads the source without its sharing, which is what slows such a count most.',
+  ),
+  wording(
+    'refusals.keyRewritten',
+    "{{number}} {{apiName}} record[|s] an earlier run {{how:rewritten}} ({{files}}) [no longer holds|no longer hold|does not hold|do not hold] the source's value in {{apiNames}}: matched on it, [it|each] would be written a second time. Match {{_}} on a field no run {{_}}, such as an External ID; or {{way:way}}, then run again.",
+  ),
+  wording(
+    'refusals.earlierStopped',
+    'An earlier run of this configuration into this org stopped part way, and {{apiNames}} [is|are] inserted: what it left there would be copied a second time.',
+  ),
+  wording(
+    'refusals.earlierBroke',
+    'An earlier run of this configuration into this org ended after a call that broke once it was out, and {{apiNames}} [is|are] inserted: what it left there would be copied a second time.',
+  ),
+  wording(
+    'refusals.earlierBoth',
+    'Earlier runs of this configuration into this org stopped part way, or ended after a call that broke once it was out, and {{apiNames}} [is|are] inserted: what it left there would be copied a second time.',
+  ),
+  wording('refusals.earlierHolds', '{{file}} holds {{held:open}}: {{way:way}}.'),
+  wording(
+    'refusals.unwritableOne',
+    '{{org}} would take no record of one object the sync writes — {{named:unwritable}}.',
+  ),
+  wording(
+    'refusals.unwritable',
+    '{{org}} would take no record of {{number}} objects the sync writes — {{named:unwritable}}.',
+  ),
+  wording('refusals.unwritableHeld', 'Left out, [it holds|they hold] back {{held:heldBack}}.'),
+  wording(
+    'refusals.giveAccess',
+    'Leave [it|them] out of the run, or give the user SandForge writes as access to [it|them] in {{org}}.',
+  ),
+  wording(
+    'refusals.matchElsewhere',
+    'Leave [it|them] out of the run, or match on an External ID field of {{org}} or, in a run that writes one way only, on other fields.',
+  ),
+  wording(
+    'refusals.accessAndMatch',
+    'Leave them out of the run, give the user SandForge writes as access to {{text}} in {{org}}, or match {{label}} on an External ID field of {{_}} or, in a run that writes one way only, on other fields.',
+  ),
+  wording(
+    'refusals.compareDeploys',
+    'Where {{org}} has not {{text}}, Compare deploys [it|them] from the source: on its page, tick Data Model, compare, then Deploy from Diff; on a command line, {{filter}}.',
+  ),
+  wording(
+    'refusals.syncStorage',
+    'The records to write take {{takes:takes}}, and {{room:room}}: leave objects out, narrow their filters, or free data storage in {{org}}.',
+  ),
+  wording(
+    'refusals.sampleThatFits',
+    'To copy a sample of the source that fits {{org}} instead, use Forge with Depth ALL and a sample that fits the target (sandforge clone --depth all --fit share).',
+  ),
+  wording(
+    'refusals.runStorage',
+    'The records to write take {{takes:takes}}, and {{room:room}}: leave objects out, lower the records per object, or free data storage in {{org}}.',
+  ),
+  wording(
+    'refusals.leftStorage',
+    'What the run has left to write takes {{takes:takes}}, and {{room:room}}: free data storage in {{org}}, then take the run up again.',
+  ),
+  wording(
+    'refusals.filesStorage',
+    'The files to copy take about {{mb}} MB of file storage, and {{room:room}}: leave out the objects whose files take it, turn the copy of files off on Review, or free file storage in {{org}}.',
+  ),
+  wording(
+    'refusals.apiPast',
+    'The run takes about {{number}} API requests, and {{org}} has {{left}} of its {{max}} daily requests left: it would stop part way through, its records refused with REQUEST_LIMIT_EXCEEDED.',
+  ),
+  wording(
+    'refusals.apiPastParts',
+    'The run takes about {{number}} API requests ({{parts:parts}}), and {{org}} has {{left}} of its {{max}} daily requests left: it would stop part way through, its records refused with REQUEST_LIMIT_EXCEEDED.',
+  ),
+  wording(
+    'refusals.apiReadsPast',
+    "The run reads the source records in about {{number}} API requests, and {{org}} has {{left}} of its {{max}} daily requests left: the reads would stop part way through, and the org's own integrations with them.",
+  ),
+  wording(
+    'refusals.apiSpare',
+    'Run it once the org has requests to spare — the limit is counted over the last 24 hours — or write fewer records.',
+  ),
+  wording(
+    'refusals.apiSpareObjects',
+    'Run it once the org has requests to spare — the limit is counted over the last 24 hours — or leave objects out.',
+  ),
+  wording(
+    'refusals.locksNotCounted',
+    'Rows the target refuses for a record lock go again on their own, up to {{number}} times each: up to {{_}} more requests for every {{over}} of them, which no estimate made before the write can count.',
+  ),
+  wording(
+    'refusals.readsNotCounted',
+    'A read of the target that fails for a passing reason is sent again whole, up to {{number}} more times: its requests are not counted either.',
+  ),
+  wording(
+    'refusals.deletionsNotCounted',
+    'The requests that delete what was deleted in the source are not counted either.',
+  ),
+  wording(
+    'refusals.emailsPast',
+    "The target's automation would make {{org}} send {{said:emailsPast}}: past them, each record whose flow fails in the save is refused (CANNOT_EXECUTE_FLOW_TRIGGER), and the org's own emails stop for the rest of the day.",
+  ),
+  wording(
+    'refusals.emailsWays',
+    "Assign the user a bypass that keeps what sends quiet — muting the target's automation for the run (--mute-automation on the command line, the Mute box on a page) assigns, for the run alone, those the target's flows test — or write fewer records.",
+  ),
+  wording(
+    'refusals.checkpointGone',
+    'The checkpoint taken before the run was deleted: the run wrote nothing.',
+  ),
+  wording(
+    'refusals.notRunAgain',
+    'It is not run again by itself once the org answers: some of its records may already be in the target. Look at what it wrote before you run it again.',
+  ),
+  wording(
+    'common.refusal.muteProduction',
+    'The target is a production org: its automation is never muted there, whatever the setting says. Nothing was assigned; run without the option.',
+  ),
+  wording(
+    'common.refusal.muteProduction',
+    'The target did not say what org it is ({{_}}), and its automation is muted on no org that cannot be told from a production one. Nothing was assigned.',
+  ),
+  wording(
+    'common.refusal.muteNoRight',
+    "The target's automation cannot be muted: {{_}}. Nothing was assigned: run it without muting the target's automation, or have that user given Assign Permission Sets.",
+  ),
+  wording('refusals.muteUserUnread', 'The target would not say who the run writes as ({{why}}).'),
+  wording('refusals.muteSetsUnread', 'The permission sets to assign could not be read ({{why}}).'),
+  wording(
+    'refusals.muteSetsGone',
+    'The target holds no permission set {{names}}: nothing was assigned.',
+  ),
+  wording(
+    'refusals.muteNotAssigned',
+    '{{apiName}} could not be assigned to the user the run writes as: {{why}}.',
+  ),
+  wording('refusals.muteNotHeld', 'Read back, the user the run writes as does not hold {{names}}.'),
+  wording('refusals.nothingAssigned', 'Nothing was assigned.'),
+];
+
 /** Every wording, a module after another. */
 export const REFUSAL_WORDINGS: readonly Wording[] = [
   ...KNOWLEDGE,
@@ -673,11 +864,212 @@ export const REFUSAL_WORDINGS: readonly Wording[] = [
   ...FROZEN,
   ...STARTED,
   ...SELECTION,
+  ...RUNS,
 ];
 
-/** The tests a scenario leaves out, when none is left to write. */
+/**
+ * The lists a refusal holds, each item said by a key of its own. One that
+ * begins as another does stands before it.
+ */
 const LISTS: WordingLists = {
+  /** The tests a scenario leaves out, when none is left to write. */
   leftOut: AGENT_TESTS.filter(({ said }) => said.endsWith(': the test is left out')),
+  /** What an earlier run did of the field a run finds its records by. */
+  rewritten: [
+    wording('refusals.keyMixed', 'copied with a field left out, anonymized or made unreachable'),
+    wording(
+      'refusals.keyMixed',
+      'copied, anonymized or with its emails and phone numbers made unreachable',
+    ),
+    wording('refusals.keyAnonymized', 'copied and anonymized'),
+    wording('refusals.keyUnreachable', 'copied with its emails and phone numbers made unreachable'),
+    wording('refusals.keyLeftOut', 'copied without that field'),
+  ],
+  /** What an earlier run left open. */
+  open: [
+    wording(
+      'refusals.openCall',
+      'a call of {{number}} {{apiName}} row(s) it stopped during, whose records the target gave no id of',
+    ),
+    wording(
+      'refusals.openBroken',
+      'a call of {{number}} {{apiName}} row(s) that broke once it was out, whose records the target may hold',
+    ),
+    wording(
+      'refusals.openJob',
+      'a Bulk API job of {{number}} {{apiName}} row(s) no line of its file answers',
+    ),
+    wording(
+      'refusals.openUnpaired',
+      '{{number}} {{apiName}} record(s) it created whose source record no pair of the configuration names',
+    ),
+  ],
+  /** How an earlier run is taken back: where, then what settles its call. */
+  way: [
+    wording(
+      'refusals.waySession',
+      'under Earlier sessions, at the bottom of the Real-Time tab, delete what that session created once it has stopped',
+    ),
+    wording(
+      [
+        'refusals.wayUnlisted',
+        'refusals.settlesCall',
+        'refusals.settlesBroken',
+        'refusals.settlesAtYourWord',
+      ],
+      'in History on the Sync page, under "Runs the history does not list", delete what it created with "Sweep first" ticked: a call it stopped during, or that broke once it was out, is settled once that sweep finds nothing of it left in the call\'s window, or its list does, deleting nothing; when nothing the run created is left in the org to date it, or it holds what the call or someone made, the run\'s card names the command that settles the call at your word: the run\'s removal, which undoes the rest of the run',
+    ),
+    wording(
+      ['refusals.wayUnlisted', 'refusals.settlesBroken', 'refusals.settlesAtYourWord'],
+      'in History on the Sync page, under "Runs the history does not list", delete what it created with "Sweep first" ticked: a call that broke once it was out is settled once that sweep finds nothing of it left in the call\'s window, or its list does, deleting nothing; when nothing the run created is left in the org to date it, or it holds what the call or someone made, the run\'s card names the command that settles the call at your word: the run\'s removal, which undoes the rest of the run',
+    ),
+    wording(
+      ['refusals.wayUnlisted', 'refusals.settlesCall', 'refusals.settlesAtYourWord'],
+      'in History on the Sync page, under "Runs the history does not list", delete what it created with "Sweep first" ticked: a call it stopped during is settled once that sweep finds nothing of it left in the call\'s window; when nothing the run created is left in the org to date it, or it holds what the call or someone made, the run\'s card names the command that settles the call at your word: the run\'s removal, which undoes the rest of the run',
+    ),
+    wording(
+      'refusals.wayUnlisted',
+      'in History on the Sync page, under "Runs the history does not list", delete what it created with "Sweep first" ticked',
+    ),
+    wording(
+      [
+        'refusals.wayHistory',
+        'refusals.settlesCall',
+        'refusals.settlesBroken',
+        'refusals.settlesAtYourWord',
+      ],
+      "in History on the Sync page, delete what it created with \"Sweep first\" ticked: a call it stopped during, or that broke once it was out, is settled once that sweep finds nothing of it left in the call's window, or its list does, deleting nothing; when nothing the run created is left in the org to date it, or it holds what the call or someone made, the run's card names the command that settles the call at your word: the run's removal, which undoes the rest of the run",
+    ),
+    wording(
+      ['refusals.wayHistory', 'refusals.settlesBroken', 'refusals.settlesAtYourWord'],
+      "in History on the Sync page, delete what it created with \"Sweep first\" ticked: a call that broke once it was out is settled once that sweep finds nothing of it left in the call's window, or its list does, deleting nothing; when nothing the run created is left in the org to date it, or it holds what the call or someone made, the run's card names the command that settles the call at your word: the run's removal, which undoes the rest of the run",
+    ),
+    wording(
+      ['refusals.wayHistory', 'refusals.settlesCall', 'refusals.settlesAtYourWord'],
+      "in History on the Sync page, delete what it created with \"Sweep first\" ticked: a call it stopped during is settled once that sweep finds nothing of it left in the call's window; when nothing the run created is left in the org to date it, or it holds what the call or someone made, the run's card names the command that settles the call at your word: the run's removal, which undoes the rest of the run",
+    ),
+    wording(
+      'refusals.wayHistory',
+      'in History on the Sync page, delete what it created with "Sweep first" ticked',
+    ),
+  ],
+  /** Why the target takes no record of an object. */
+  unwritable: [
+    wording(
+      'refusals.lacks',
+      '{{apiName}} ({{number}} record[|s]): {{org}} has no such object, or the user the run writes as cannot see it',
+    ),
+    wording(
+      'refusals.noCreate',
+      '{{apiName}} ({{number}} record[|s]): the user the run writes as may not create its records in {{org}}',
+    ),
+    wording(
+      'refusals.noEdit',
+      '{{apiName}} ({{number}} record[|s]): the user the run writes as may not edit its records in {{org}}',
+    ),
+    wording(
+      'refusals.notDescribed',
+      '{{apiName}} ({{number}} record[|s]): {{org}} did not describe it, so what it takes could not be told',
+    ),
+    wording(
+      'refusals.noKey',
+      '{{apiName}} ({{number}} record[|s]): its upsert matches on {{field}}, neither an External ID nor an idLookup field in {{org}}',
+    ),
+    wording(
+      'refusals.noMatch',
+      '{{apiName}} ({{number}} record[|s]): it is matched on {{field}}, which {{org}} cannot find a record by as the run writes it',
+    ),
+  ],
+  /** The records an object left out holds back. */
+  heldBack: [
+    wording(
+      'refusals.heldLeftOut',
+      '{{number}} {{apiName}} record[|s], whose {{field}} names [a|an] {{parent}} record left out',
+    ),
+    wording(
+      'refusals.heldHeldBack',
+      '{{number}} {{apiName}} record[|s], whose {{field}} names [a|an] {{parent}} record held back',
+    ),
+  ],
+  /** What the records take of the storage. */
+  takes: [
+    wording(
+      'refusals.takesAlong',
+      "about {{mb}} MB of data storage, about {{over}} MB of it for what the target's automation creates under them",
+    ),
+    wording('refusals.takes', 'about {{mb}} MB of data storage'),
+  ],
+  /** What an org has left of it. */
+  room: [
+    wording(
+      'refusals.roomCounted',
+      '{{org}} has {{left}} MB left of {{max}} MB ({{counted:counted}})',
+    ),
+    wording('refusals.room', '{{org}} has {{left}} MB left of {{max}} MB'),
+  ],
+  /** What a gate counted off what an org says it has left. */
+  counted: [
+    wording(
+      'refusals.stillWriting',
+      'about {{mb}} MB of it taken by what a run from this machine is still writing to {{_}}, begun {{minutes}} minute(s) ago, which Salesforce has not counted yet',
+    ),
+    wording(
+      'refusals.justWritten',
+      'about {{mb}} MB of it taken by what a run from this machine wrote to {{_}} in the last {{minutes}} minute(s), which Salesforce has not counted yet',
+    ),
+    wording(
+      'refusals.justWritten',
+      'about {{mb}} MB of it taken by what a run from this machine wrote to {{_}} in the last {{minutes}} minute(s), {{_}} of them still writing, which Salesforce has not counted yet',
+    ),
+    wording(
+      'refusals.justWritten',
+      'about {{mb}} MB of it taken by what {{_}} runs from this machine wrote to {{_}} in the last {{minutes}} minute(s), which Salesforce has not counted yet',
+    ),
+    wording(
+      'refusals.justWritten',
+      'about {{mb}} MB of it taken by what {{_}} runs from this machine wrote to {{_}} in the last {{minutes}} minute(s), {{_}} of them still writing, which Salesforce has not counted yet',
+    ),
+    wording(
+      'refusals.rounded',
+      'up to {{mb}} MB of it may be taken already: Salesforce says it to the MB',
+    ),
+  ],
+  /** What a run's requests are for, beside its own writes. */
+  parts: [
+    wording('refusals.partCheckpoint', '{{number}}[| of them] for the checkpoint taken first'),
+    wording(
+      'refusals.partMute',
+      "{{number}}[| of them] to assign and take back the permission sets that mute the target's automation",
+    ),
+    wording(
+      'refusals.partReadBack',
+      '{{number}}[| of them] to read back the record types the target gave',
+    ),
+    wording(
+      'refusals.partDelivers',
+      '{{number}}[| of them] to read whether the target delivers its emails',
+    ),
+    wording('refusals.partFit', '{{number}}[| of them] to fit the run to the storage'),
+    wording(
+      'refusals.partObserve',
+      "{{number}}[| of them] to read what the target's automation did after the run",
+    ),
+    wording(
+      'refusals.partDuplicates',
+      '{{number}}[| of them] at most to send again, each on its own, the records a duplicate rule refuses',
+    ),
+  ],
+  /** The emails of a limit a run would go past. */
+  emailsPast: [
+    wording(
+      'refusals.singleEmails',
+      'about {{number}} single email[|s][| (its email alerts among them, as a Developer Edition counts them)], {{left}} of {{max}} left today',
+    ),
+    wording(
+      'refusals.workflowEmails',
+      'about {{number}} workflow email[|s][| (its email alerts among them, as a Developer Edition counts them)], {{left}} of {{max}} left today',
+    ),
+  ],
 };
 
 /** What a refusal says, sentence by sentence, or nothing when a part of it is not known. */

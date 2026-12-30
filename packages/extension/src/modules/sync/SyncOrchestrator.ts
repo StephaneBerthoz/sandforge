@@ -1417,11 +1417,19 @@ function withAlreadyCopied(
  * copied cannot be read and an object of it inserts: it would copy those
  * records a second time.
  */
-function earlierUnreadRefusal(unread: string, inserts: readonly SyncObjectConfig[]): string {
+export function earlierUnreadRefusal(unread: string, inserts: readonly SyncObjectConfig[]): string {
   return (
     `What earlier runs of this configuration copied could not be read (${unread}), and ` +
     `${inserts.map((o) => o.objectApiName).join(', ')} ${inserts.length === 1 ? 'is' : 'are'} ` +
     'inserted: the records they copied would be copied a second time. Nothing was written.'
+  );
+}
+
+/** Why a run is refused when the target could not be asked for what earlier runs copied. */
+export function earlierNotFoundRefusal(err: unknown): string {
+  return (
+    `What earlier runs of this configuration copied could not be looked up in the target ` +
+    `(${err instanceof Error ? err.message : String(err)}), so nothing was written.`
   );
 }
 
@@ -2081,9 +2089,7 @@ export class SyncOrchestrator {
     try {
       copied = await this.alreadyCopiedOf(config, sortedObjects, earlier.links);
     } catch (err: unknown) {
-      const message =
-        `What earlier runs of this configuration copied could not be looked up in the target ` +
-        `(${err instanceof Error ? err.message : String(err)}), so nothing was written.`;
+      const message = earlierNotFoundRefusal(err);
       throw new SyncRunFailure(
         message,
         { ...buildResult(config.id, operationId, [], startTime, 'failure'), error: message },
@@ -7898,7 +7904,7 @@ function resultOfStopped(
  * that is never `success`, since the objects after the cancel were not synced.
  * `error` names them, for the history entry that says why the run ended early.
  */
-function stoppedResult(
+export function stoppedResult(
   configId: string,
   operationId: string,
   objectResults: SyncObjectResult[],
@@ -7920,7 +7926,7 @@ function stoppedResult(
 }
 
 /** Why a run stopped before it gave person accounts what their contacts hold. */
-function personAccountsNotGiven(count: number): string {
+export function personAccountsNotGiven(count: number): string {
   return (
     `Cancelled before ${count} person account${count === 1 ? ' was' : 's were'} given the fields ` +
     `of ${count === 1 ? 'its' : 'their'} contact: the next run gives them.`
@@ -7928,7 +7934,7 @@ function personAccountsNotGiven(count: number): string {
 }
 
 /** Why a run stopped while the files of an object's records were copied. */
-function filesNotCopied(objectConfig: SyncObjectConfig): string {
+export function filesNotCopied(objectConfig: SyncObjectConfig): string {
   return (
     `Cancelled while the files of ${objectConfig.objectApiName} were copied: those copied stay ` +
     'in the target, the others are copied by the next run.'

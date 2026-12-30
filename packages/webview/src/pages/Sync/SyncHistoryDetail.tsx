@@ -7,7 +7,7 @@ import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Icon } from '../../components/ui/Icon';
 import { formatStoredDate } from '../../utils/formatters';
 import { useRunNoteText } from '../../utils/useRunNotes';
-import { runFileStopWords } from '../../utils/runFileStop';
+import { useRunErrorText } from './useRunErrorText';
 import { SyncDeltaLine } from './SyncDeltaLine';
 import { SyncPricebookLine } from './SyncPricebookLine';
 import { SyncReadCutLine, readCutOf } from './SyncReadCutLine';
@@ -33,7 +33,6 @@ import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { RewoundMark } from '../../components/ui/RewoundMark';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 import type { RewoundMark as RewoundMarkOf, SyncHistoryEntry } from '@sandforge/shared';
-import { useRefusalText } from '../../hooks/useRefusalText';
 
 /** Map sync status to badge variant. */
 const statusVariant: Record<string, BadgeVariant> = {
@@ -65,7 +64,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
   const noteText = useSyncNoteText();
   const runText = useRunNoteText();
   const { selectedEntry, clearSelection, rerun } = useSyncHistoryStore();
-  const why = useRefusalText(selectedEntry?.result.error);
+  const why = useRunErrorText(selectedEntry?.result.error);
 
   if (!selectedEntry) return null;
 
@@ -172,7 +171,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
               {t('sync.history.failureReason')}
             </h5>
             <p className="text-[11px] text-text-primary" data-testid="history-failure-reason">
-              {runText(runFileStopWords(t, why))}
+              {runText(why)}
             </p>
           </CardBody>
         </Card>

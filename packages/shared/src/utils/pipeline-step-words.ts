@@ -10,6 +10,42 @@ import { piecesIn, wording, type TextPieces, type Wording, type WordingLists } f
 const STEP =
   '[Backup|Compare|Pre-check|Notification|Approval|Sync|Seed|Anonymize|Checkpoint|Rewind|Delay|Condition] step "{{name}}"';
 
+/** What a run is called where its emails are told. */
+const A_RUN = '[rewind|masking|sync|seed|clone|load|restore|cleanup|undo|emptying|Autopilot run]';
+
+/** What lets a run send its emails all the same, by who answers for it. */
+const EMAILS_LIFTED: ReadonlyArray<readonly [key: string, said: string]> = [
+  [
+    'stepWords.emails.liftedByApproval',
+    'Approve an Approval step put before this Sync step to sync all the same',
+  ],
+  [
+    'stepWords.emails.liftedOnPage',
+    'Run it from the Sync page, which asks before it writes, to sync all the same',
+  ],
+  [
+    'stepWords.emails.liftedByAsking',
+    'Untick Mute automation to be asked about them and [sync|run it] all the same',
+  ],
+  [
+    'stepWords.emails.liftedByFlag',
+    'Add --accept-emails to [sync|seed|clone|load|restore|delete|empty|mask|rewind|undo|run it] all the same',
+  ],
+];
+
+/** What else keeps those emails from going out. */
+const EMAILS_ELSE: ReadonlyArray<readonly [key: string, said: string]> = [
+  [
+    'stepWords.emails.elseTurnOff',
+    "set the org's deliverability to System email only, or turn off what sends them",
+  ],
+  [
+    'stepWords.emails.elseCheck',
+    'or check Setup > Deliverability: on System email only or No access, none of them goes out',
+  ],
+  ['stepWords.emails.elseAgain', 'or run it again once the lease can assign them'],
+];
+
 /** The lists those wordings hold. */
 const STEP_LISTS: WordingLists = {
   records: [wording('stepWords.count.records', '{{count}} [records|record]')],
@@ -992,29 +1028,30 @@ const STEP_WORDINGS: readonly Wording[] = [
   wording('stepWords.mute.untilLease', 'the assignments stay until the lease ends'),
   wording(
     'checkpoint.refused.emailsDelivered.all',
-    '{{org}} delivers every email its automation sends (Setup > Deliverability: All email), and what still runs as this [rewind|masking] writes its records sends some: {{senders}}',
+    `{{org}} delivers every email its automation sends (Setup > Deliverability: All email), and what still runs as this ${A_RUN} writes its records sends some: {{senders}}`,
   ),
   wording(
     'checkpoint.refused.emailsDelivered.unread',
-    'Whether {{org}} delivers the emails its automation sends could not be read ({{why}}), and what still runs as this [rewind|masking] writes its records sends some: {{senders}}',
+    `Whether {{org}} delivers the emails its automation sends could not be read ({{why}}), and what still runs as this ${A_RUN} writes its records sends some: {{senders}}`,
   ),
   // The emails the org sends as a step writes, which refuse it.
   wording(
     'stepWords.emails.allMaySend',
-    '{{org}} delivers every email its automation sends (Setup > Deliverability: All email), and what runs as this [rewind|masking] writes its records could not all be read ({{cause}}), so it may send some',
+    `{{org}} delivers every email its automation sends (Setup > Deliverability: All email), and what runs as this ${A_RUN} writes its records could not all be read ({{cause}}), so it may send some`,
   ),
   wording(
     'stepWords.emails.unreadMaySend',
-    'Whether {{org}} delivers the emails its automation sends could not be read ({{why}}), and what runs as this [rewind|masking] writes its records could not all be read ({{cause}}), so it may send some',
+    `Whether {{org}} delivers the emails its automation sends could not be read ({{why}}), and what runs as this ${A_RUN} writes its records could not all be read ({{cause}}), so it may send some`,
   ),
+  wording('stepWords.checkpointFirst', 'The checkpoint before the run could not be taken: {{why}}'),
   wording('stepWords.emails.unlisted', 'what could not be read may send more ({{why}})'),
   wording(
     'stepWords.emails.toHeld',
-    "They go to the addresses the records and the alerts name: those of the records this [rewind|masking] writes, as they hold them, the records' owners, the records already in {{_}}, and an address an alert names",
+    `They go to the addresses the records and the alerts name: those of the records this ${A_RUN} writes, as they hold them, the records' owners, the records already in {{_}}, and an address an alert names`,
   ),
   wording(
     'stepWords.emails.toNeutralized',
-    "They go to the addresses the records and the alerts name: those this [rewind|masking] writes are under .invalid, but not the records' owners, the records already in {{_}}, nor an address an alert names",
+    `They go to the addresses the records and the alerts name: those this ${A_RUN} writes are under .invalid, but not the records' owners, the records already in {{_}}, nor an address an alert names`,
   ),
   wording(
     'stepWords.emails.accept',
@@ -1024,6 +1061,14 @@ const STEP_WORDINGS: readonly Wording[] = [
     'stepWords.emails.acceptOrCheck',
     'Turn on acceptEmails in the step [to mask all the same|and confirm it again to rewind all the same], or check Setup > Deliverability: on System email only or No access, none of them goes out',
   ),
+  // Nobody is asked in a step: what lifts it is said for the run, then what else does.
+  ...EMAILS_LIFTED.flatMap(([lift, lifted]) =>
+    EMAILS_ELSE.map(([other, otherwise]) => wording([lift, other], `${lifted}, ${otherwise}`)),
+  ),
+  wording(
+    'stepWords.emails.quietedRun',
+    '--mute-automation keeps quiet {{senders}}, which [tests|test] a bypass a permission set of {{_}} holds',
+  ),
   wording(
     'stepWords.emails.quieted',
     'muteAutomation in the step keeps quiet {{senders}}, which [tests|test] a bypass a permission set of {{_}} holds',
@@ -1031,15 +1076,15 @@ const STEP_WORDINGS: readonly Wording[] = [
   wording('stepWords.emails.notQuieted', 'it cannot quiet {{senders}}'),
   wording(
     'checkpoint.refused.emailsDelivered.notMuted',
-    "The mute's lease does not hold every permission set it was to assign, and what they were to keep quiet still runs for this [rewind|masking]: {{senders}} may send emails, and whether {{_}} delivers them was not read, as nothing that sends one was to run",
+    `The mute's lease does not hold every permission set it was to assign, and what they were to keep quiet still runs for this ${A_RUN}: {{senders}} may send emails, and whether {{_}} delivers them was not read, as nothing that sends one was to run`,
   ),
   wording(
     'checkpoint.refused.emailsDelivered.notMuted',
-    "The mute's lease does not hold every permission set it was to assign, and what they were to keep quiet still runs for this [rewind|masking]: {{senders}} may send emails, and whether {{_}} delivers them could not be read ({{_}})",
+    `The mute's lease does not hold every permission set it was to assign, and what they were to keep quiet still runs for this ${A_RUN}: {{senders}} may send emails, and whether {{_}} delivers them could not be read ({{_}})`,
   ),
   wording(
     'checkpoint.refused.emailsDelivered.notMuted',
-    "The mute's lease does not hold every permission set it was to assign, and what they were to keep quiet still runs for this [rewind|masking]: {{senders}} may send emails, and {{_}} delivers every one of them (All email)",
+    `The mute's lease does not hold every permission set it was to assign, and what they were to keep quiet still runs for this ${A_RUN}: {{senders}} may send emails, and {{_}} delivers every one of them (All email)`,
   ),
   wording('stepWords.emails.notAsked', "The run's question did not ask about them"),
   wording(

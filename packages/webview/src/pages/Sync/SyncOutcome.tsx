@@ -7,11 +7,10 @@ import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import { formatNumber } from '../../utils/formatters';
 import { useRunNoteText } from '../../utils/useRunNotes';
-import { runFileStopWords } from '../../utils/runFileStop';
 import { unansweredSentence } from '../../utils/unansweredRun';
 import { readCutOf } from './SyncReadCutLine';
 import { SyncNoteLines, useSyncNoteText } from './syncNoteParts';
-import { useRefusalText } from '../../hooks/useRefusalText';
+import { useRunErrorText } from './useRunErrorText';
 
 /** The sum of one count over a run's objects. */
 function sumOf(result: SyncExecutionResult, count: (object: SyncObjectResult) => number): number {
@@ -204,7 +203,7 @@ const SyncRunOutcomeLines: React.FC<SyncRunOutcomeLinesProps> = ({ result, org, 
   const short = syncObjectsShort(result);
   const owed = objectsOf(result, deletionsOwed);
   const leftOut = objectsOf(result, leftOutWhole);
-  const why = useRefusalText(result.cancelled ? undefined : result.error);
+  const why = useRunErrorText(result.cancelled ? undefined : result.error);
   const line = (id: string, text: string): React.ReactNode => (
     <p className="text-xs text-text-primary" data-testid={`${testId}-${id}`}>
       {text}
@@ -217,7 +216,7 @@ const SyncRunOutcomeLines: React.FC<SyncRunOutcomeLinesProps> = ({ result, org, 
     short + owed.length + leftOut.length + countsOf(result).failed === 0;
   return (
     <>
-      {why !== undefined && line('why', noteText(runFileStopWords(t, why)))}
+      {why !== undefined && line('why', noteText(why))}
       {owed.length > 0 &&
         line(
           'deletions',

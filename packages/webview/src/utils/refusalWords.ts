@@ -1,26 +1,51 @@
 import { refusalWords, type SyncNoteValue, type SyncNoteWords } from '@sandforge/shared';
 import type { TFunction } from 'i18next';
-import { formatNumber } from './formatters';
+import { formatNumber, localInstant } from './formatters';
 
 /** What holds a figure: the rest is a name, or someone's words. */
-const FIGURES: ReadonlySet<string> = new Set(['number', 'max', 'over', 'objects', 'size']);
+const FIGURES: ReadonlySet<string> = new Set([
+  'number',
+  'max',
+  'over',
+  'objects',
+  'size',
+  'mb',
+  'left',
+  'total',
+]);
+/** A figure, and the unit of a size after it: `12.3 MB`. */
+const A_FIGURE = /^(\d+(?:,\d{3})*(?:\.\d+)?)( [KMGT]?B)?$/;
+
+/** Several of a list, one after another: sentences, or what one sentence holds. */
+function listed(t: TFunction, items: readonly string[]): string {
+  return items.every((item) => /[.。]$/.test(item))
+    ? items.join(' ')
+    : items.reduce((first, next) => t('refusals.listed', { first, next }));
+}
 
 /** What a sentence holds under one name, as the page writes it. */
 function paramWords(t: TFunction, name: string, value: SyncNoteValue): string | number {
-  if (typeof value === 'object') return value.map((each) => sentence(t, each)).join(' ');
+  if (typeof value === 'object') {
+    return listed(
+      t,
+      value.map((each) => sentence(t, each)),
+    );
+  }
   if (typeof value !== 'string') return value;
-  if (FIGURES.has(name)) return formatNumber(Number(value.replace(/,/g, '')));
+  if (FIGURES.has(name)) {
+    const [, figure, unit = ''] = A_FIGURE.exec(value) ?? [];
+    return figure === undefined ? value : formatNumber(Number(figure.replace(/,/g, ''))) + unit;
+  }
   // A reason is the org's own words, or one of SandForge's.
   return name === 'why' ? refusalText(t, value) : value;
 }
 
 function sentence(t: TFunction, { key, params }: SyncNoteWords): string {
-  return t(
-    key,
-    Object.fromEntries(
-      Object.entries(params).map(([name, value]) => [name, paramWords(t, name, value)]),
-    ),
-  );
+  const held: Record<string, string | number> = {};
+  for (const [name, value] of Object.entries(params)) held[name] = paramWords(t, name, value);
+  // When something began is kept in UTC.
+  if (typeof params.until === 'string') held.time = localInstant(params.until, 'medium');
+  return t(key, held);
 }
 
 /** What each line of a list is written after. */

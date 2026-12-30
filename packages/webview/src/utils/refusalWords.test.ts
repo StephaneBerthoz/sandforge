@@ -52,6 +52,43 @@ describe('refusalText', () => {
     );
   });
 
+  it('says what a run went past, with the figures and the units of the language', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      refusalText(
+        i18n.t,
+        "The records to write take about 12.5 MB of data storage, about 0.4 MB of it for what the target's automation creates under them, and UAT has 4 MB left of 1024 MB (about 2.1 MB of it taken by what a run from this machine wrote to UAT in the last 2 minute(s), which Salesforce has not counted yet; up to 0.5 MB of it may be taken already: Salesforce says it to the MB): leave objects out, lower the records per object, or free data storage in UAT.",
+      ),
+    ).toBe(
+      "Les enregistrements à écrire prennent environ 12,5 Mo de stockage de données, dont environ 0,4 Mo pour ce que l'automatisation de la cible crée sous eux, et il reste 4 Mo sur 1\u202f024 Mo à UAT (dont environ 2,1 Mo pris par ce que cette machine a écrit ces 2 dernières minutes, que Salesforce n'a pas encore comptés ; jusqu'à 0,5 Mo sont peut-être déjà pris : Salesforce l'arrondit au Mo). Laissez des objets de côté, baissez le nombre d'enregistrements par objet, ou libérez du stockage de données dans UAT.",
+    );
+  });
+
+  it('says what an earlier run left open, each way out a sentence', async () => {
+    await i18n.changeLanguage('fr');
+    const said = refusalText(
+      i18n.t,
+      'An earlier run of this configuration into this org stopped part way, and Contact is inserted: what it left there would be copied a second time. /runs/run-1.ndjson holds a call of 200 Contact row(s) it stopped during, whose records the target gave no id of, and 3 Contact record(s) it created whose source record no pair of the configuration names: in History on the Sync page, under "Runs the history does not list", delete what it created with "Sweep first" ticked: a call it stopped during is settled once that sweep finds nothing of it left in the call\'s window; when nothing the run created is left in the org to date it, or it holds what the call or someone made, the run\'s card names the command that settles the call at your word: the run\'s removal, which undoes the rest of the run. Nothing was written.',
+    );
+    expect(said).toContain('/runs/run-1.ndjson contient un appel de 200 lignes Contact');
+    expect(said).toContain(
+      "« Balayer d'abord ». L'appel est réglé dès que ce balayage n'en trouve plus rien",
+    );
+    expect(said).toMatch(/Rien n'a été écrit\.$/);
+    expect(said).not.toMatch(/\b(the|run's|delete)\b/);
+  });
+
+  it('gives the hour a run began at the reader’s clock', async () => {
+    await i18n.changeLanguage('fr');
+    const said = refusalText(
+      i18n.t,
+      '"Comptes" is already running into this org: a run in VS Code started at 2026-12-01T20:00:00.000Z (process 4242 on build-01) has not ended, and both would create the same records. Nothing was written. Run this one again once that run ends, or cancel that run first: in Live Operations on the Monitor page.',
+    );
+    // 20:00 UTC, in Tokyo, where these tests run.
+    expect(said).toMatch(/lancée le 2 déc\. 2026.* 05:00/);
+    expect(said).toContain('(processus 4242 sur build-01)');
+  });
+
   it('gives back what an org answered', () => {
     expect(refusalText(i18n.t, 'INVALID_SESSION_ID: Session expired')).toBe(
       'INVALID_SESSION_ID: Session expired',

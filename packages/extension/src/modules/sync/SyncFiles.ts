@@ -246,6 +246,15 @@ export class SyncFilesRefusedError extends Error {
   }
 }
 
+/** What the files to copy take of the target's file storage, past what is left there. */
+export function fileStorageShortfallWords(plannedBytes: number, remainingBytes: number): string {
+  return (
+    `The files to copy take ${formatFileSize(plannedBytes)} and the target has ` +
+    `${formatFileSize(Math.max(0, remainingBytes))} of file storage left. Lower the ` +
+    'largest file or the most a run copies, or leave the files out.'
+  );
+}
+
 /** Why a run is refused when its files do not fit in the target's file storage. */
 export function fileStorageShortfallRefusal(shortfall: string): string {
   return `${shortfall} Nothing was written.`;
@@ -999,10 +1008,7 @@ export async function planRunFiles(input: {
     plannedBytes,
     ...(plannedBytes > remainingBytes
       ? {
-          shortfall:
-            `The files to copy take ${formatFileSize(plannedBytes)} and the target has ` +
-            `${formatFileSize(Math.max(0, remainingBytes))} of file storage left. Lower the ` +
-            'largest file or the most a run copies, or leave the files out.',
+          shortfall: fileStorageShortfallWords(plannedBytes, remainingBytes),
         }
       : {}),
   };

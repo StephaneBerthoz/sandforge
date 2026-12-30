@@ -63,8 +63,20 @@ describe('refusalWords', () => {
   });
 
   it('reads each of its own sentences, whatever stands in it', () => {
+    /** What each name holds; of a list, one item of it. */
     const FILLED: Readonly<Record<string, string>> = {
+      emailsPast: 'about 20 single emails, 5 of 15 left today',
+      heldBack: '9 Contact records, whose AccountId names an Account record left out',
+      open: '3 Contact record(s) it created whose source record no pair of the configuration names',
+      parts: '58 of them for the checkpoint taken first',
+      rewritten: 'copied and anonymized',
+      room: 'Account has 4 MB left of 1024 MB',
+      takes: 'about 12.5 MB of data storage',
+      unwritable:
+        'Contact (3 records): Account did not describe it, so what it takes could not be told',
+      way: 'in History on the Sync page, delete what it created with "Sweep first" ticked',
       number: '3',
+      until: '2026-12-01T10:00:00.000Z',
       max: '2,000',
       over: '4',
       objects: '12',
@@ -73,11 +85,14 @@ describe('refusalWords', () => {
       lookup: 'Contact.AccountId',
       quoted: 'Any',
       _: 'Account',
-      tests: 'The case a the test is about was not written by the run: the test is left out',
+      leftOut: 'The case a the test is about was not written by the run: the test is left out',
     };
     for (const { keys, said } of REFUSAL_WORDINGS) {
       const text = said
-        .replace(/\{\{(\w+)\??(?::\w+)?\}\}/g, (_, name: string) => FILLED[name] ?? 'Account')
+        .replace(
+          /\{\{(\w+)\??(?::(\w+))?\}\}/g,
+          (_, name: string, list?: string) => FILLED[list ?? name] ?? 'Account',
+        )
         .replace(/\[([^|\]]*)\|[^\]]*\]/g, '$1');
       expect({ text, keys: keysOf(text) }).toEqual({ text, keys });
     }

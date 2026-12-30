@@ -256,7 +256,7 @@ const NOTHING_READ = 'Nothing was read.';
  * replay would write again what it wrote, an insert's records twice. Of the
  * call cut, nobody knows whether the org wrote it: none may be there.
  */
-const NOT_REPLAYED_WROTE_WORDS =
+export const NOT_REPLAYED_WROTE_WORDS =
   'It is not run again by itself once the org answers: some of its records may already be in ' +
   'the target. Look at what it wrote before you run it again.';
 
@@ -451,7 +451,7 @@ interface SyncReaders {
  * schedule by no one. A run from the page is asked: only a lease that does not
  * hold what it was to keep quiet refuses it.
  */
-function syncEmailsAnswerOf(policy: SyncGatePolicy): {
+export function syncEmailsAnswerOf(policy: SyncGatePolicy): {
   emailsAccepted?: boolean;
   emailsLiftedBy: string;
 } {
