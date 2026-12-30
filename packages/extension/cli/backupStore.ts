@@ -14,7 +14,7 @@
 
 import { mkdirSync, statSync } from 'node:fs';
 import type { RewindErasedSince } from '@sandforge/shared';
-import type { BackupExpired } from '../src/bridge/handlers/DataOpsHandler.js';
+import type { BackupExpired } from '../src/bridge/handlers/DataOpsBackupsHandler.js';
 import type { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import {
   BackupSetStore,

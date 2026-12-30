@@ -408,7 +408,7 @@ describe('docs/modules/sync.md', () => {
     // deletes nothing; the retention by count leaves them alone.
     const KEEPER = source('packages/extension/src/modules/sync/syncOverwrites.ts');
     const REMOVAL = source('packages/extension/src/modules/sync/SyncRunRemoval.ts');
-    const DATAOPS = source('packages/extension/src/bridge/handlers/DataOpsHandler.ts');
+    const BACKUPS = source('packages/extension/src/bridge/handlers/DataOpsBackupsHandler.ts');
     // The panel's, each told of a call that broke once out beside the run's file.
     expect(SYNC_HANDLER).toContain(
       'const recorded = creations ? progress.over(syncWriterCalls(creations, keeper)) : undefined;',
@@ -425,7 +425,7 @@ describe('docs/modules/sync.md', () => {
     expect(KEEPER).toContain('so none of them was ');
     expect(REMOVAL).toContain('...(beforeDeletes ? { sweep: beforeDeletes } : {}),');
     expect(SYNC_REMOVAL_HANDLER).toContain("operation: plan.length > 0 ? 'delete' : 'update',");
-    expect(DATAOPS).toContain("if (meta.origin === 'sync') continue;");
+    expect(BACKUPS).toContain("if (meta.origin === 'sync') continue;");
 
     expect(DOC).toContain('**What a run writes over**');
     expect(DOC).toContain('keeps them in the DataOps backup store before the call goes');

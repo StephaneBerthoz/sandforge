@@ -11,7 +11,6 @@ import type {
   AuditObjectCounts,
   AutomaticMaskingPlan,
   BackupObjectHeld,
-  BackupSummary,
   DataOpsAct,
   DataOpsAnonymizationRule,
   DataOpsAutomationObject,
@@ -19,7 +18,6 @@ import type {
   DataOpsWriteAccord,
   ForgeTargetAutomation,
   ListedAnonymizationTemplate,
-  LocalCopiesFound,
   MaskingDuplicatesWritten,
   MaskingResumeObject,
   MutedAutomation,
@@ -111,11 +109,7 @@ import { DmlOperationTracker } from '../../core/common/DmlOperationTracker.js';
 import {
   validatePayload,
   dataOpsBackupPayloadSchema,
-  dataOpsBackupListPayloadSchema,
   dataOpsBackupObjectsPayloadSchema,
-  dataOpsBackupExportPayloadSchema,
-  dataOpsBackupDeletePayloadSchema,
-  dataOpsCopiesPayloadSchema,
   dataOpsRollbackPayloadSchema,
   dataOpsAnonymizePayloadSchema,
   dataOpsAutomationPayloadSchema,
@@ -130,16 +124,7 @@ import type { SforceLimitInfo } from '../../core/common/sforceLimitParser.js';
 import { resolveOrgTier, getQueryLimits } from '../../core/common/queryLimits.js';
 import { addNotes, countRows, notesOf, notesWords } from '../../modules/dataops/backupNotes.js';
 import type { BackupRecord, BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
-import { writeBackupDocument } from '../../modules/dataops/backupDocument.js';
-import { UnlistedBackups } from '../../modules/dataops/unlistedBackups.js';
-import { journalRootOf, orgNamesOf, readLocalCopies } from '../../modules/dataops/localCopies.js';
-import {
-  notHereListed,
-  recordsGoneOf,
-  recordsGoneRefusal,
-  slicesGoneOf,
-  slicesNotHereListed,
-} from '../../modules/dataops/recordsGone.js';
+import { recordsGoneRefusal } from '../../modules/dataops/recordsGone.js';
 import type { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
 import type { PeopleOfTheRows, PeopleReads } from '../../modules/dataops/peopleOfTheRows.js';
 import {
@@ -189,7 +174,7 @@ import { runsPutBackOf } from '../../modules/dataops/maskingsAhead.js';
 import type { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { addKept, RestoreWrites } from '../../modules/dataops/restoreWrites.js';
 import { maskingsSaid } from '../../modules/dataops/maskingsTold.js';
-import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
+import { RefusedRows } from '../../modules/dataops/slices/refusedRows.js';
 import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
 import { restoreOfSet, type RestorePart } from '../../modules/dataops/slices/restoreOfSet.js';
 import * as backupStops from '../../modules/dataops/slices/backupStopped.js';
@@ -206,7 +191,6 @@ import {
 } from '../../modules/dataops/slices/restoredInParts.js';
 import { templateInUseMessage } from '../../modules/dataops/slices/templateInUse.js';
 import {
-  maskingListedOf,
   keepMaskedOfSet,
   maskingOfSnapshot,
   type MaskingOfSnapshot,
@@ -397,7 +381,6 @@ import {
 import { RestoreKept } from '../../modules/dataops/restoreKept.js';
 import { maskingRunDetails } from '../../modules/recovery/recoveryRuns.js';
 import {
-  erasedListedOf,
   erasedSinceKept,
   erasuresOf,
   restoreErasureRefusal,
@@ -413,11 +396,17 @@ import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import type { EndCount, LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { ABORTED_BEFORE_START } from '../../modules/audit/auditTrail.js';
-import { answerBackupExport } from './backupExportAnswer.js';
+import {
+  BACKUP_BUSY,
+  DataOpsBackupsHandler,
+  heldOf,
+  RESTORE_BATCH_SIZE,
+  type BackupExpired,
+  type BackupMeta,
+} from './DataOpsBackupsHandler.js';
 import { listLive } from './liveRun.js';
 import type { LiveRun } from './liveRun.js';
 import { payloadText, WritingOrgs } from './writingOrgs.js';
-import { backupMaxAgeDays } from '../../modules/dataops/backupRetention.js';
 import { shortfallSentence, shortObjectsOf } from '../../modules/dataops/backupShortfall.js';
 import {
   alsoRefusedPayload,
@@ -470,7 +459,6 @@ import {
 import { everyRow } from './wholeSnapshot.js';
 import {
   BackupSetStore,
-  backupSetSummaryOf,
   lateRowsOf,
   maskedWhole,
   nextSliceIndex,
@@ -557,11 +545,7 @@ import { updatesOutOfFeed } from '../../modules/dataops/maskingFeed.js';
 /** Message types handled by DataOpsHandler. */
 const DATAOPS_TYPES = new Set([
   'backup:execute',
-  'backup:list',
   'backup:objects',
-  'backup:export',
-  'backup:delete',
-  'dataops:copies',
   'dataops:rollback',
   'dataops:anonymize',
   'dataops:anonymization-templates',
@@ -617,34 +601,6 @@ export function backupCapOf(asked: unknown): number {
   if (typeof asked !== 'number' || !Number.isFinite(asked)) return BACKUP_CAP_DEFAULT;
   return Math.min(BACKUP_CAP_MAX, Math.max(BACKUP_CAP_MIN, Math.floor(asked)));
 }
-
-/** Rows a restore reads of a backup, and upserts, at a time: the most one REST collection takes. */
-const RESTORE_BATCH_SIZE = 200;
-
-/**
- * How long the newest file of a backup with no metadata must have gone
- * unwritten before its files are removed (`BackupRecordStore.sweep`). A
- * backup under way in another window writes a page every few seconds, and
- * the metadata it saves when it ends reaches this window through the state
- * the windows share, after its files: a day leaves both far behind, and a
- * crashed backup's pages go the next day.
- */
-const ORPHAN_BACKUP_AGE_MS = 24 * 60 * 60_000;
-
-/** One day, in milliseconds. */
-const DAY_MS = 24 * 60 * 60_000;
-
-/**
- * When the retention first ran on this machine. A backup taken before is kept
- * until the user deletes it: it is the safety net of a masking run or an
- * erasure they made before the retention existed, and deleting it on the
- * first start after an upgrade would take it away without their asking.
- * Not under `backup:`, whose keys are backups' metadata.
- */
-const BACKUP_RETENTION_SINCE_KEY = 'backupRetention:since';
-
-/** The code a deletion refused while a backup or a restore of the org runs carries. */
-const BACKUP_BUSY = 'BACKUP_BUSY';
 
 /**
  * One object of a snapshot as it is read: the rows written so far, why it
@@ -859,80 +815,6 @@ interface KeptBackup {
   timestamp: string;
   /** Per object, the rows it holds, and whether, and why, it stopped with the object holding more. */
   objects: BackupObjectHeld[];
-}
-
-/** A backup's metadata, as `takeBackup` writes it into the config store, older ones included. */
-/** A backup the retention removed (`DataOpsHandler.setExpiryListener`). */
-export interface BackupExpired {
-  operationId: string;
-  /** The retention it reached, in days. */
-  days: number;
-  takenAt?: string;
-  /** Set for the backup of a Sync run: the run whose removal no longer puts its values back. */
-  syncRunId?: string;
-}
-
-interface BackupMeta {
-  operationId?: string;
-  orgId?: string;
-  /** Absent from backups taken before it was recorded. */
-  organizationId?: string;
-  objects?: BackupObjectHeld[];
-  /** True when any object stopped with the object holding more, or was never read. */
-  partial?: boolean;
-  /** `failed` when the read failed part-way and the backup keeps the rows read before; absent otherwise. */
-  status?: 'failed';
-  /** The cap of rows per object the backup read with; absent from backups taken before it. */
-  cap?: number;
-  /** When its read began; `timestamp`, once it ended. Absent from backups taken before it was kept. */
-  readFrom?: string;
-  timestamp?: string;
-  totalRecords?: number;
-  /**
-   * Set on the backup a Sync run keeps of what it writes over
-   * (`syncOverwrites`), with the run it is of: the values its removal gives
-   * back. `checkpoint` on the snapshot a checkpoint holds, in the
-   * checkpoint's own folder, which lives as long as the checkpoint does:
-   * neither the count of backups per org nor their age removes it. `slice`
-   * on a slice of a set (`setId`), which goes with its set alone, whatever
-   * the count of backups. Absent from a DataOps backup.
-   */
-  origin?: 'sync' | 'checkpoint' | 'slice';
-  runId?: string;
-  /** Of a slice, its set. */
-  setId?: string;
-  /** Of a slice, its number in the set and its bounds. */
-  slice?: { index: number; afterId?: string; lastId?: string; size: number };
-  /**
-   * Of the snapshot a masking run takes before its first write: the run, its
-   * template and each field it masks with the method, what a verification
-   * of the masking compares and attests. Never a salt.
-   */
-  masking?: MaskingOfSnapshot;
-  /** Whether the user it read the org as held View All Data (`readAs.ts`). */
-  readAs?: ReadAs;
-}
-
-/**
- * One object of a backup as its answer, its metadata and the listing all say
- * it: whether it holds fewer rows than the object had, always said — `false`
- * for an object read whole — and why, only when it does.
- *
- * Read with a tool that names every key it is asked for, the answer of a
- * backup of a large sandbox said `truncated: null` and `stoppedAt: null` for
- * an object read whole: the answer left `truncated` out where the metadata
- * said `false`, and a backup kept before the flag was recorded lists none.
- */
-function heldOf(o: BackupObjectHeld): BackupObjectHeld & { truncated: boolean } {
-  return {
-    objectApiName: o.objectApiName,
-    recordCount: o.recordCount,
-    truncated: o.truncated === true,
-    ...(o.orgCount !== undefined ? { orgCount: o.orgCount } : {}),
-    ...(o.stoppedAt ? { stoppedAt: o.stoppedAt } : {}),
-    ...notesOf(o),
-    ...(o.where ? { where: o.where } : {}),
-  };
 }
 
 /** Rows a masking run writes back per update call: the most one REST collection takes. */
@@ -1189,9 +1071,6 @@ export class DataOpsHandler implements DomainHandler {
    */
   private syncRuns?: Pick<SyncRunCreations, 'get'>;
 
-  /** Told of each backup the retention removes: see {@link setExpiryListener}. */
-  private expiryListener?: (expired: BackupExpired) => void;
-
   /** The sweep the store's arrival began: see {@link swept}. */
   private sweeping?: Promise<void>;
 
@@ -1202,12 +1081,6 @@ export class DataOpsHandler implements DomainHandler {
    * Monitor offered a Cancel the list never showed.
    */
   private liveTracker?: LiveOperationTracker;
-
-  /**
-   * The snapshots whose files are on disk and that no list names, one being
-   * taken first: what the sweep goes by.
-   */
-  private readonly unlisted = new UnlistedBackups(() => this.deps.configStore);
 
   /** What the masking runs write ahead of each call, and adopt of a run killed: `maskingWriteAhead.ts`. */
   private readonly journals = new MaskingJournals({
@@ -1279,8 +1152,8 @@ export class DataOpsHandler implements DomainHandler {
    */
   private readonly sliceRunsOn = new Map<string, string>();
 
-  /** Where an export of a backup is written: a file the user picks. */
-  private readonly saveDialog: SaveDialogAdapter;
+  /** The backups once taken: listed, exported, deleted, read back and let go. */
+  private readonly kept: DataOpsBackupsHandler;
 
   /**
    * @param deps - Injected handler dependencies.
@@ -1290,7 +1163,16 @@ export class DataOpsHandler implements DomainHandler {
     private readonly deps: HandlerDeps,
     saveDialog?: SaveDialogAdapter,
   ) {
-    this.saveDialog = saveDialog ?? new SaveDialogAdapter(null, 'home');
+    this.kept = new DataOpsBackupsHandler(
+      deps,
+      {
+        records: () => this.backupRecords,
+        runKeys: () => this.runKeys,
+        busy: (orgId) => this.activeOrgOperations.has(`backup:${orgId}`),
+        busyMessage: (orgId, otherwise) => this.busyMessage(orgId, otherwise),
+      },
+      saveDialog ?? new SaveDialogAdapter(null, 'home'),
+    );
   }
 
   /** The masking templates the user saved, kept in the config store. */
@@ -1657,13 +1539,9 @@ export class DataOpsHandler implements DomainHandler {
     }
   }
 
-  /**
-   * Told of each backup the retention removes, as it removes it: the
-   * command lines say every one on stderr, a Sync run's named, where the
-   * extension's log alone said it.
-   */
+  /** Told of each backup the retention removes, as it removes it. */
   setExpiryListener(listener: (expired: BackupExpired) => void): void {
-    this.expiryListener = listener;
+    this.kept.setExpiryListener(listener);
   }
 
   setBackupRecordStore(store: BackupRecordStore): void {
@@ -1682,36 +1560,9 @@ export class DataOpsHandler implements DomainHandler {
     return this.sweeping ?? Promise.resolve();
   }
 
-  /**
-   * Remove the files of the backups this store began and never listed — a
-   * window closed or crashed in the middle of one — once no window has written
-   * to them for {@link ORPHAN_BACKUP_AGE_MS}. No listing shows them, no restore
-   * reads them, and the retention, which goes by metadata, never removed them.
-   * Those of another store over the same folder are left alone.
-   *
-   * Run when the store is given, as the extension starts, and after each
-   * backup's retention. Housekeeping: a failure is logged, never reported.
-   *
-   * @param now - The time now, in milliseconds since the epoch.
-   */
-  async sweepBackupFiles(now: number = Date.now()): Promise<void> {
-    await this.expireBackups(now);
-    const store = this.backupRecords;
-    if (!store) return;
-    try {
-      const removed = await this.unlisted.sweep(store, ORPHAN_BACKUP_AGE_MS, now);
-      if (removed.length > 0) {
-        this.deps.log(
-          `[INFO] Deleted ${removed.length} backup file(s) whose backup never saved its metadata: ` +
-            removed.join(', '),
-        );
-      }
-    } catch (err: unknown) {
-      this.deps.log(
-        `[WARN] the files of backups that never saved their metadata were not deleted: ` +
-          extractErrorMessage(err),
-      );
-    }
+  /** Let go of the backups past their age, and of the files of those never finished. */
+  sweepBackupFiles(now?: number): Promise<void> {
+    return this.kept.sweep(now);
   }
 
   /**
@@ -1730,26 +1581,16 @@ export class DataOpsHandler implements DomainHandler {
    * @returns `true` if the message was handled, `false` otherwise.
    */
   async handle(msg: InboundRequest): Promise<boolean> {
+    // Told without a wait: a backup takes its org's lock as its message comes.
+    if (this.kept.takes(msg.type)) return this.kept.handle(msg);
     if (!DATAOPS_TYPES.has(msg.type)) return false;
 
     switch (msg.type) {
       case 'backup:execute':
         await this.handleBackup(msg);
         return true;
-      case 'backup:list':
-        await this.handleBackupList(msg);
-        return true;
       case 'backup:objects':
         await this.handleBackupObjects(msg);
-        return true;
-      case 'backup:export':
-        await this.handleBackupExport(msg);
-        return true;
-      case 'backup:delete':
-        await this.handleBackupDelete(msg);
-        return true;
-      case 'dataops:copies':
-        await this.handleLocalCopies(msg);
         return true;
       case 'dataops:rollback':
         await this.writing.during(payloadText(msg, 'orgId'), () => this.handleRollback(msg));
@@ -2154,7 +1995,7 @@ export class DataOpsHandler implements DomainHandler {
             break objects;
           }
           if (taken.lastId === undefined) {
-            await this.removeBackup(`backup:${slice.snapshotId}`);
+            await this.kept.remove(`backup:${slice.snapshotId}`);
             entry.slices = entry.slices.filter((sl) => sl !== slice);
             entry.done = true;
             keep();
@@ -2424,7 +2265,7 @@ export class DataOpsHandler implements DomainHandler {
     const cap = this.backupCap();
     /** Where the pages go as the org answers them. */
     const writer = { ...this.backupWriter(operationId), readFrom: new Date().toISOString() };
-    this.unlisted.begin(operationId);
+    this.kept.unlisted.begin(operationId);
     /** The objects read to their end, or to the cap. */
     const taken: BackupObjectRead[] = [];
     /** The object under way, until it is read: a failure part-way says how far it got. */
@@ -2651,7 +2492,7 @@ export class DataOpsHandler implements DomainHandler {
       // the one they already have; the records are on disk either way and the
       // listing finds them. Only the pruning is lost, and it retries on the
       // next backup of this org.
-      await this.pruneAfterBackup(payload.orgId);
+      await this.kept.pruneAfter(payload.orgId);
 
       sendOperationCompleted(this.deps, operationId, {
         objects: taken.map((r) => ({
@@ -2729,7 +2570,7 @@ export class DataOpsHandler implements DomainHandler {
       signal?.removeEventListener('abort', onAbort);
       settleBackup(backupError);
       if (!slice) this.activeOrgOperations.delete(lockKey);
-      this.unlisted.end(operationId);
+      this.kept.unlisted.end(operationId);
     }
   }
 
@@ -3133,7 +2974,7 @@ export class DataOpsHandler implements DomainHandler {
       const organizationId = conn ? await this.organizationIdOf(conn) : undefined;
       const saved = { ...backup, organizationId, readAs: await readAsOf(conn) };
       const meta = this.saveBackupMeta(saved, objects, writer, true);
-      await this.pruneAfterBackup(backup.orgId);
+      await this.kept.pruneAfter(backup.orgId);
       return { ...meta, objects };
     } catch (err: unknown) {
       this.deps.log(
@@ -3151,487 +2992,6 @@ export class DataOpsHandler implements DomainHandler {
     }
   }
 
-  /**
-   * Remove the backups taken more than `sandforge.backup.maxAgeDays` days ago,
-   * every org's, the files of their records with them; 0 keeps them all. A
-   * backup of an org a backup or a restore is running on is left for the next
-   * sweep, and one whose time is not known is kept.
-   *
-   * Run with the sweep of files left without metadata: as the extension
-   * starts, and after each backup's retention. Housekeeping: a failure is
-   * logged, never reported.
-   */
-  private async expireBackups(now: number): Promise<void> {
-    const days = backupMaxAgeDays(this.deps.services);
-    if (days <= 0) return;
-    const takenBefore = now - days * DAY_MS;
-    const removed = this.backupRecords?.readOnly ? 'A run would delete' : 'Deleted';
-    try {
-      const since = this.retentionSince(now);
-      for (const key of this.backupMetaKeys()) {
-        const meta = this.deps.configStore.get<BackupMeta>(key);
-        const taken = Date.parse(meta?.timestamp ?? '');
-        if (!Number.isFinite(taken) || taken >= takenBefore) continue;
-        if (taken < since) continue;
-        // A checkpoint's snapshot lives as long as its checkpoint, which may
-        // be kept until its owner deletes it. A slice goes with its set, below.
-        if (meta?.origin === 'checkpoint' || meta?.origin === 'slice') continue;
-        if (meta?.orgId !== undefined && this.backupBusy(meta.orgId)) continue;
-        await this.removeBackup(key);
-        // A Sync run's is named: what that run wrote over is no longer put
-        // back by its removal, whose card says so from now on.
-        const ofRun =
-          meta?.origin === 'sync'
-            ? ` — the values the Sync run ${meta.runId ?? '(unknown)'} wrote over, which ` +
-              'the removal of that run no longer puts back'
-            : '';
-        this.deps.log(
-          `[INFO] ${removed} backup ${key}: taken more than ${days} day(s) ago${ofRun}`,
-        );
-        this.expiryListener?.({
-          operationId: key.slice('backup:'.length),
-          days,
-          ...(meta?.timestamp !== undefined ? { takenAt: meta.timestamp } : {}),
-          ...(meta?.origin === 'sync' ? { syncRunId: meta.runId ?? '' } : {}),
-        });
-      }
-      // A set of slices goes whole, by when it last moved: its slices, its
-      // manifest and its key together. One left open goes too — the
-      // retention keeps people's values no longer than it says — and its
-      // run is over: the next resume says there is nothing to resume.
-      for (const set of this.sliceSets.list()) {
-        const moved = Date.parse(set.lastActivityAt);
-        if (!Number.isFinite(moved) || moved >= takenBefore || moved < since) continue;
-        if (this.backupBusy(set.orgId)) continue;
-        await this.removeSliceSet(set);
-        this.deps.log(
-          `[INFO] ${removed} set of slices ${set.setId}: last moved more than ${days} day(s) ago` +
-            (set.state === 'open' ? ', its run left open and now over' : ''),
-        );
-        this.expiryListener?.({ operationId: set.setId, days, takenAt: set.startedAt });
-      }
-    } catch (err: unknown) {
-      this.deps.log(
-        `[WARN] the backups past their age were not deleted: ${extractErrorMessage(err)}`,
-      );
-    }
-  }
-
-  /**
-   * Remove a set of slices: each slice's snapshot and the ids the org
-   * refused beside it, then the manifest, the key, and the checkpoint of a
-   * masking run left open.
-   */
-  private async removeSliceSet(set: BackupSet): Promise<void> {
-    for (const entry of set.objects) {
-      for (const slice of entry.slices) {
-        await this.removeBackup(`backup:${slice.snapshotId}`);
-        const side = refusedSideOf(entry.objectApiName);
-        const refused = await this.backupRecords?.delete(slice.snapshotId, side);
-        if (refused === 'left') this.unlisted.note(slice.snapshotId);
-      }
-    }
-    this.sliceSets.delete(set.setId);
-    if (set.kind === 'masking' && set.state === 'open' && set.templateId !== undefined) {
-      const { orgId, templateId, setId } = set;
-      new MaskingCheckpointStore(this.deps.configStore).clearSet({ orgId, templateId, setId });
-    }
-    await this.runKeys?.delete(set.setId).catch((err: unknown) => {
-      this.deps.log(
-        `[WARN] the key of set ${set.setId} was not deleted: ${extractErrorMessage(err)}`,
-      );
-    });
-  }
-
-  /**
-   * When the retention first ran here, written the first time it runs: the
-   * retention takes only the backups taken since.
-   */
-  private retentionSince(now: number): number {
-    const kept = Date.parse(this.deps.configStore.get<string>(BACKUP_RETENTION_SINCE_KEY) ?? '');
-    if (Number.isFinite(kept)) return kept;
-    this.deps.configStore.set(BACKUP_RETENTION_SINCE_KEY, new Date(now).toISOString());
-    return now;
-  }
-
-  /** The metadata keys of every backup kept: `backup:<id>`, never `backup:<id>:<object>`. */
-  private backupMetaKeys(): string[] {
-    return this.deps.configStore
-      .getKeysByPrefix('backup:')
-      .filter((key) => !key.slice('backup:'.length).includes(':'));
-  }
-
-  /** Whether a backup or a restore of the org is running in this window. */
-  private backupBusy(orgId: string): boolean {
-    return this.activeOrgOperations.has(`backup:${orgId}`);
-  }
-
-  /**
-   * Remove one backup: its record files, or its records in the config store,
-   * as backups were kept before the files; then its metadata. A file that was
-   * not removed here, or was not found here, is noted first: the sweep looks
-   * for it from then on.
-   *
-   * @param metaKey - Its metadata key, `backup:<operationId>`.
-   */
-  private async removeBackup(metaKey: string): Promise<void> {
-    const meta = this.deps.configStore.get<{ objects?: Array<{ objectApiName: string }> }>(metaKey);
-    const objects = meta?.objects ?? [];
-    const operationId = metaKey.slice('backup:'.length);
-    let whole = true;
-    for (const obj of objects) {
-      const inList = this.deps.configStore.delete(`${metaKey}:${obj.objectApiName}`);
-      const removed = await this.backupRecords?.delete(operationId, obj.objectApiName);
-      if (!inList && removed !== 'removed') whole = false;
-    }
-    if (!whole) this.unlisted.note(operationId);
-    this.deps.configStore.delete(metaKey);
-  }
-
-  /**
-   * `backup:delete`: delete the backups of an org the page names, or every one
-   * of them. Nothing in the panel deleted one: a backup taken before a
-   * masking run or a person's erasure kept their values in clear on this
-   * machine until ten newer ones pushed it out, and outlived the org's
-   * disconnection. Refused while a backup or a restore of the org runs, which
-   * reads or writes the files it would delete.
-   */
-  private async handleBackupDelete(msg: InboundRequest): Promise<void> {
-    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const parsed = validatePayload(
-      dataOpsBackupDeletePayloadSchema,
-      msg,
-      'dataops:error',
-      this.deps,
-    );
-    if (!parsed) return;
-    if (this.backupBusy(parsed.orgId)) {
-      sendHandlerError(
-        this.deps,
-        'backup:delete',
-        'dataops:error',
-        msg,
-        new Error(
-          this.busyMessage(
-            parsed.orgId,
-            `A backup or rollback operation is already running for org ${parsed.orgId}. ` +
-              'Delete its backups once it has ended.',
-          ),
-        ),
-        { code: BACKUP_BUSY },
-      );
-      return;
-    }
-    const named = parsed.operationIds ? new Set(parsed.operationIds) : undefined;
-    // A slice is deleted with its set, which holds the way back of each of
-    // its slices: deleted alone, it would leave a set that restores part of
-    // what its run masked, and says it restores it all.
-    for (const operationId of named ?? []) {
-      const meta = this.deps.configStore.get<BackupMeta>(`backup:${operationId}`);
-      if (meta?.origin !== 'slice' || meta.orgId !== parsed.orgId) continue;
-      sendHandlerError(
-        this.deps,
-        'backup:delete',
-        'dataops:error',
-        msg,
-        new Error(
-          `Backup ${operationId} is slice ${meta.slice?.index ?? '?'} of set ${meta.setId ?? '?'}: ` +
-            'a slice is deleted with its set, which holds the way back of every slice. Delete ' +
-            `set ${meta.setId ?? '?'} to delete it. Nothing was deleted.`,
-        ),
-        { code: SLICE_REFUSAL.deleteAlone },
-      );
-      return;
-    }
-    const deleted: string[] = [];
-    try {
-      for (const key of this.backupMetaKeys()) {
-        const meta = this.deps.configStore.get<BackupMeta>(key);
-        if (meta?.orgId !== parsed.orgId) continue;
-        if (meta.origin === 'slice') continue;
-        const operationId = meta.operationId ?? key.slice('backup:'.length);
-        if (named && !named.has(operationId)) continue;
-        await this.removeBackup(key);
-        deleted.push(operationId);
-      }
-      for (const set of this.sliceSets.list(parsed.orgId)) {
-        if (named && !named.has(set.setId)) continue;
-        await this.removeSliceSet(set);
-        deleted.push(set.setId);
-      }
-    } catch (err: unknown) {
-      sendHandlerError(this.deps, 'backup:delete', 'dataops:error', msg, err);
-      return;
-    }
-    this.deps.log(`[INFO] Deleted ${deleted.length} backup(s) of org ${parsed.orgId}`);
-    const response = buildResponse(this.deps, msg, 'backup:delete:result', {
-      orgId: parsed.orgId,
-      deleted,
-    });
-    this.deps.broker.postToWebview(response);
-    this.deps.log(`[TX] ${response.type} id=${response.id} deleted=${deleted.length}`);
-  }
-
-  /** Prune the org's backups past the retention, logging rather than failing a backup kept. */
-  private async pruneAfterBackup(orgId: string): Promise<void> {
-    try {
-      await this.pruneBackups(orgId);
-    } catch (pruneErr: unknown) {
-      this.deps.log(
-        `[WARN] backup retention failed after the snapshot was written: ${extractErrorMessage(pruneErr)}`,
-      );
-    }
-    void this.sweepBackupFiles();
-  }
-
-  /**
-   * Enforce the `sandforge.backup.maxCount` retention policy for an org:
-   * oldest backups (by meta timestamp) beyond the cap are deleted, including
-   * their per-object record payloads.
-   */
-  /**
-   * Answer `backup:list` with the backups persisted for one org.
-   *
-   * The DataOps page has always listened on `backup:list:result`, but the
-   * request type was declared in no Zod member, so the broker rejected the
-   * message before any handler saw it: the list was permanently empty, the KPI
-   * row read 0, Restore had nothing to select, and the query eventually timed
-   * out into an error banner.
-   *
-   * Key partitioning mirrors pruneBackups: meta keys are `backup:<operationId>`,
-   * record keys are `backup:<operationId>:<objectApiName>`.
-   */
-  private async handleBackupList(msg: InboundRequest): Promise<void> {
-    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const parsed = validatePayload(dataOpsBackupListPayloadSchema, msg, 'dataops:error', this.deps);
-    if (!parsed) return;
-
-    // The erasures kept for the org, read once: each backup and set says
-    // those its restore would undo, which its question then asks about.
-    const known = dataChangeOrgOfRegistry(this.deps, parsed.orgId);
-    const erasures = await erasuresOf([known.registered, known.refreshed]).catch((err: unknown) => {
-      this.deps.log(
-        `[WARN] backup:list: the erasures kept for ${parsed.orgId} were not read: ` +
-          extractErrorMessage(err),
-      );
-      return [];
-    });
-    // Listed on every host, its records on the one where it was taken: said of each.
-    const gone = await recordsGoneOf(this.deps.configStore, this.backupRecords);
-    const backups: BackupSummary[] = [];
-    for (const key of this.deps.configStore.getKeysByPrefix('backup:')) {
-      if (key.slice('backup:'.length).includes(':')) continue;
-      const meta = this.deps.configStore.get<BackupMeta>(key);
-      if (!meta || meta.orgId !== parsed.orgId) continue;
-      // A slice is listed with its set, one entry whatever its slices.
-      if (meta.origin === 'slice') continue;
-      backups.push({
-        operationId: meta.operationId ?? key.slice('backup:'.length),
-        orgId: meta.orgId,
-        timestamp: meta.timestamp ?? '',
-        totalRecords: meta.totalRecords ?? 0,
-        // Byte size is not recorded at backup time; reporting 0 is honest,
-        // where a computed guess would not be.
-        totalSize: 0,
-        // A meta record only exists once the backup has been written, so a
-        // listed backup is a completed one — or one whose read failed
-        // part-way, which keeps the rows read before and says it failed.
-        status: meta.status === 'failed' ? 'failed' : 'completed',
-        // Run for real, a backup of 1 220 contacts on a Developer Edition
-        // read 500 and was listed as complete: the snapshot knew, the list
-        // did not say.
-        objectResults: (meta.objects ?? []).map(heldOf),
-        ...(meta.partial ? { partial: true } : {}),
-        // A Sync run's, which the Backups tab says: removing the run gives it back.
-        ...(meta.origin === 'sync' ? { origin: 'sync' as const } : {}),
-        // A masking run's, which the Backups tab offers to verify.
-        ...maskingListedOf(key.slice('backup:'.length), meta),
-        ...(meta.readAs ? { readAs: meta.readAs } : {}),
-        ...notHereListed(gone.get(key.slice('backup:'.length))),
-        ...erasedListedOf(
-          erasures,
-          meta.timestamp,
-          (meta.objects ?? []).map((o) => o.objectApiName),
-        ),
-      });
-    }
-    // Newest first — the list is a history, and the most recent restore point
-    // is the one a user reaches for.
-    backups.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-    const sets = this.sliceSets
-      .list(parsed.orgId)
-      .map((set) => ({
-        ...backupSetSummaryOf(set),
-        ...slicesNotHereListed(slicesGoneOf(set, gone)),
-        ...erasedListedOf(
-          erasures,
-          set.startedAt,
-          set.objects.map((o) => o.objectApiName),
-        ),
-      }))
-      .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
-
-    const response = buildResponse(this.deps, msg, 'backup:list:result', {
-      backups,
-      ...(sets.length > 0 ? { sets } : {}),
-    });
-    this.deps.broker.postToWebview(response);
-    this.deps.log(`[TX] ${response.type} id=${response.id} count=${backups.length}`);
-  }
-
-  /**
-   * `dataops:copies`: what this machine keeps in clear of an org's records —
-   * the panel's backups, the command line's snapshots, an environment's mask
-   * snapshots, the checkpoints and their rewinds' journals — read from its
-   * stores alone, no org asked. An erasure and a verified masking ask it for
-   * the copies taken before them that hold the values they wrote over.
-   */
-  private async handleLocalCopies(msg: InboundRequest): Promise<void> {
-    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const parsed = validatePayload(dataOpsCopiesPayloadSchema, msg, 'dataops:error', this.deps);
-    if (!parsed) return;
-    let found: LocalCopiesFound;
-    // Every Organization Id the org was known by, as the Checkpoints page
-    // lists its checkpoints by: what another org left under its alias is not its.
-    const detector = this.deps.sandboxRefreshes;
-    const refreshed = [
-      detector?.organizationIdOf(parsed.orgId),
-      ...(detector?.refreshesOf(parsed.orgId).map((one) => one.previousOrganizationId) ?? []),
-    ].filter((id): id is string => id !== undefined);
-    try {
-      found = await readLocalCopies(
-        orgNamesOf(parsed.orgId, this.deps.orgManager.getOrg(parsed.orgId), refreshed),
-        {
-          journalRoot: journalRootOf(),
-          window: this.deps.configStore,
-          windowFiles: this.backupRecords,
-        },
-        parsed.before,
-        parsed.holding,
-      );
-    } catch (err: unknown) {
-      sendHandlerError(this.deps, 'dataops:copies', 'dataops:error', msg, err);
-      return;
-    }
-    for (const place of found.unread) {
-      this.deps.log(`[WARN] dataops:copies: ${place.folder} not read (${place.reason})`);
-    }
-    const response = buildResponse(this.deps, msg, 'dataops:copies:response', { ...found });
-    this.deps.broker.postToWebview(response);
-    this.deps.log(`[TX] ${response.type} id=${response.id} count=${found.copies.length}`);
-  }
-
-  /**
-   * Write one backup, records included, to a file the user picks, so it can
-   * leave the machine.
-   *
-   * Nothing here touches the org: it reads what the backup kept and writes
-   * it out {@link RESTORE_BATCH_SIZE} records at a time, as a restore reads
-   * it. The document used to be built whole and posted to the page in one
-   * message, which saved it as one file: every record of every object, up to
-   * the cap of a million rows per object, held at once on both sides of the
-   * bridge. The page now hears where the file went and the records written
-   * per object, or that the dialog was dismissed.
-   *
-   * The document is the one the page saved (`sandforgeBackupVersion` 1):
-   * the backup's id, org, time and record count, then each object's records
-   * as an array, one record to a line.
-   */
-  private async handleBackupExport(msg: InboundRequest): Promise<void> {
-    this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const parsed = validatePayload(
-      dataOpsBackupExportPayloadSchema,
-      msg,
-      'dataops:error',
-      this.deps,
-    );
-    if (!parsed) return;
-
-    const metaKey = `backup:${parsed.operationId}`;
-    const meta = this.deps.configStore.get<{
-      orgId?: string;
-      timestamp?: string;
-      totalRecords?: number;
-      objects?: Array<{ objectApiName: string; recordCount: number }>;
-    }>(metaKey);
-
-    if (!meta || meta.orgId !== parsed.orgId) {
-      sendHandlerError(
-        this.deps,
-        'backup:export',
-        'dataops:error',
-        msg,
-        new Error(`Backup not found: ${parsed.operationId}`),
-        { code: 'BACKUP_NOT_FOUND' },
-      );
-      return;
-    }
-
-    const gone = await recordsGoneRefusal(this.deps.configStore, this.backupRecords, {
-      id: parsed.operationId,
-      act: 'export',
-      parts: (meta.objects ?? []).map((o) => ({ snapshotId: parsed.operationId, ...o })),
-    });
-    if (gone) {
-      sendHandlerError(this.deps, msg.type, 'dataops:error', msg, gone, { code: gone.code });
-      return;
-    }
-
-    const saved = await this.saveDialog.saveStream(
-      `sandforge-backup-${parsed.operationId}.json`,
-      (append) =>
-        writeBackupDocument(parsed, meta, append, (object) =>
-          this.backupBatches(parsed.operationId, object),
-        ),
-      ['json'],
-    );
-    answerBackupExport(this.deps, msg, parsed.operationId, saved);
-  }
-
-  /**
-   * One object's records of a backup, {@link RESTORE_BATCH_SIZE} at a time,
-   * wherever the backup keeps them: its file — one record to a line, or one
-   * array for a backup taken before — or the config store, for a backup taken
-   * before the files. Each pass over the answer reads them from the first.
-   */
-  private async backupBatches(
-    operationId: string,
-    objectApiName: string,
-  ): Promise<AsyncIterable<BackupRecord[]>> {
-    const fromFile = await this.backupRecords?.batches(
-      operationId,
-      objectApiName,
-      RESTORE_BATCH_SIZE,
-    );
-    if (fromFile) return fromFile;
-    const stored: unknown = this.deps.configStore.get(`backup:${operationId}:${objectApiName}`);
-    const held = Array.isArray(stored) ? (stored as BackupRecord[]) : [];
-    return {
-      async *[Symbol.asyncIterator]() {
-        for (let i = 0; i < held.length; i += RESTORE_BATCH_SIZE) {
-          yield held.slice(i, i + RESTORE_BATCH_SIZE);
-        }
-      },
-    };
-  }
-
-  /**
-   * The first record a restore of one object writes, read as the restore reads
-   * them: merged by record for a Sync run's backup. None when it holds none.
-   */
-  private async firstBackupRecord(
-    operationId: string,
-    objectApiName: string,
-    meta: Pick<BackupMeta, 'origin'>,
-  ): Promise<BackupRecord | undefined> {
-    const kept = await this.backupBatches(operationId, objectApiName);
-    const batches = meta.origin === 'sync' ? mergedById(kept, RESTORE_BATCH_SIZE).batches : kept;
-    for await (const batch of batches) {
-      if (batch[0] !== undefined) return batch[0];
-    }
-    return undefined;
-  }
-
   /** The masking runs of an org that stopped part way, for what puts records of it back. */
   runsPutBack(orgId: string): RunsPutBack {
     return runsPutBackOf({
@@ -3641,36 +3001,6 @@ export class DataOpsHandler implements DomainHandler {
       templateRules: (id) => this.findTemplate(id)?.rules,
       ...(this.backupRecords ? { files: this.backupRecords } : {}),
     });
-  }
-
-  private async pruneBackups(orgId: string): Promise<void> {
-    const maxCount = this.deps.services?.getSandforgeSetting?.('backup.maxCount', 10) ?? 10;
-    const metas: Array<{ key: string; timestamp: string }> = [];
-    for (const key of this.deps.configStore.getKeysByPrefix('backup:')) {
-      // Meta keys are `backup:<operationId>`; record keys are
-      // `backup:<operationId>:<objectApiName>` — skip the latter.
-      const rest = key.slice('backup:'.length);
-      if (rest.includes(':')) continue;
-      const meta =
-        this.deps.configStore.get<Pick<BackupMeta, 'orgId' | 'timestamp' | 'origin'>>(key);
-      if (meta?.orgId !== orgId) continue;
-      // What a Sync run wrote over is what its removal gives back: no number
-      // of DataOps backups of the org pushes it out, only its age does.
-      if (meta.origin === 'sync') continue;
-      // A checkpoint's snapshot is no DataOps backup either, and its age is
-      // the checkpoint's own.
-      if (meta.origin === 'checkpoint') continue;
-      // Nor is a slice: the snapshot of a set's eleventh slice took the way
-      // back of its first. A set goes whole, with its age.
-      if (meta.origin === 'slice') continue;
-      metas.push({ key, timestamp: meta.timestamp ?? '' });
-    }
-    if (metas.length <= maxCount) return;
-    metas.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-    for (const { key } of metas.slice(0, metas.length - maxCount)) {
-      await this.removeBackup(key);
-      this.deps.log(`[INFO] Pruned backup ${key} (retention: ${maxCount} per org)`);
-    }
   }
 
   /**
@@ -3902,7 +3232,7 @@ export class DataOpsHandler implements DomainHandler {
       // What the user may write of it, before anything is asked or written.
       const denials = await restoreDenied({
         parts,
-        firstOf: (id, object) => this.firstBackupRecord(id, object, backupMeta),
+        firstOf: (id, object) => this.kept.firstRecord(id, object, backupMeta),
         guard: crudFlsGuard,
         describe: describes.describe,
       });
@@ -3947,7 +3277,7 @@ export class DataOpsHandler implements DomainHandler {
       const ofRun = await syncRunOfBackup(this.syncRuns, backupMeta, conn, this.deps.log);
       const records = {
         parts,
-        batches: this.backupBatches.bind(this),
+        batches: (id: string, object: string) => this.kept.batches(id, object),
         notOf: ofRun.run?.runId,
       };
       const wait =
@@ -4218,7 +3548,7 @@ export class DataOpsHandler implements DomainHandler {
         // memory was what writing it a page at a time stopped doing. A Sync
         // run's keeps a record once per call that wrote over it: its lines
         // are merged by record, as the run's removal merges them.
-        const kept = await this.backupBatches(part.snapshotId, part.objectApiName);
+        const kept = await this.kept.batches(part.snapshotId, part.objectApiName);
         const merged =
           backupMeta.origin === 'sync' ? mergedById(kept, RESTORE_BATCH_SIZE) : undefined;
         let batches = merged?.batches ?? kept;
@@ -4445,7 +3775,7 @@ export class DataOpsHandler implements DomainHandler {
       const inParts =
         restoreSet && !cancelled && totalFailed === 0 && notHeld.allHeld()
           ? await restoredInParts(restoreSet, parts, {
-              batches: (id, object) => this.backupBatches(id, object),
+              batches: (id, object) => this.kept.batches(id, object),
               leftOut: async (object, first) => {
                 const { fields } = await describes.describe(object);
                 return (await fieldsToRestore(crudFlsGuard, object, first, fields)).uncompared;
@@ -4547,7 +3877,7 @@ export class DataOpsHandler implements DomainHandler {
       const leftMasked =
         restoreSet &&
         (await leftMaskedByOrder(restoreSet, parts, (id, object) =>
-          this.firstBackupRecord(id, object, backupMeta),
+          this.kept.firstRecord(id, object, backupMeta),
         ));
       // Short of a value the org no longer takes, all it could give back is back.
       const back = all === 'success' && shortfall === '';
@@ -4849,7 +4179,7 @@ export class DataOpsHandler implements DomainHandler {
 
   /** What the slices of an object give back, held to what they kept. */
   private sliceRowsOf(objectApiName: string, voice: DataOpsVoice | undefined): SliceRows {
-    const batches = (snapshotId: string) => this.backupBatches(snapshotId, objectApiName);
+    const batches = (snapshotId: string) => this.kept.batches(snapshotId, objectApiName);
     return new SliceRows(objectApiName, batches, this.words.ways(voice).abandon);
   }
 
@@ -4858,7 +4188,7 @@ export class DataOpsHandler implements DomainHandler {
     const objects = this.deps.configStore.get<BackupMeta>(`backup:${snapshotId}`)?.objects;
     return {
       kept: (name) => objects?.find((o) => o.objectApiName === name)?.recordCount,
-      batches: (name) => this.backupBatches(snapshotId, name),
+      batches: (name) => this.kept.batches(snapshotId, name),
     };
   }
 
@@ -5444,7 +4774,7 @@ export class DataOpsHandler implements DomainHandler {
     for (const slice of entry.slices) {
       if (slice !== range && slice.lateOf !== range.index) continue;
       if (slice.state === 'pending') continue;
-      for await (const batch of await this.backupBatches(slice.snapshotId, entry.objectApiName)) {
+      for await (const batch of await this.kept.batches(slice.snapshotId, entry.objectApiName)) {
         for (const row of batch) if (typeof row.Id === 'string') held.add(row.Id);
       }
     }
@@ -7182,7 +6512,7 @@ export class DataOpsHandler implements DomainHandler {
             if (taken.lastId === undefined || (behind && taken.rows === 0)) {
               // Nothing past the last slice: the object is in slices whole.
               // Or, of those read again in a range, none its slices do not hold.
-              await this.removeBackup(`backup:${slice.snapshotId}`);
+              await this.kept.remove(`backup:${slice.snapshotId}`);
               entry.slices = entry.slices.filter((s) => s !== slice);
               if (behind) tookLateRows(behind, taken);
               else entry.done = true;
@@ -8613,7 +7943,7 @@ export class DataOpsHandler implements DomainHandler {
 
   /**
    * The newest backup kept for an org, as its metadata records it, or
-   * undefined when none is. Keys as `pruneBackups` reads them.
+   * undefined when none is. Keys as `DataOpsBackupsHandler` reads them.
    */
   private latestBackup(orgId: string): KeptBackup | undefined {
     let latest: KeptBackup | undefined;
