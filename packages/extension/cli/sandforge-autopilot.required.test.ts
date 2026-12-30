@@ -107,7 +107,16 @@ function orgs(
   /** The objects whose lookups the source gives no plan, each read of them timing out. */
   lookupsUnread: readonly string[] = [],
   /** The source: its rows, and the fields it has beside, object by object. */
-  { rows = ROWS, has = {} }: { rows?: typeof ROWS; has?: Record<string, LargeOrgField[]> } = {},
+  {
+    rows = ROWS,
+    has = {},
+    timesOut,
+  }: {
+    rows?: typeof ROWS;
+    has?: Record<string, LargeOrgField[]>;
+    /** The statements it does not answer in time. */
+    timesOut?: RegExp;
+  } = {},
 ) {
   const inSource = fitOrg(rows);
   for (const [name, fields] of Object.entries(has)) {
@@ -116,7 +125,7 @@ function orgs(
   const source = fitConnection(inSource);
   const answered = source.conn.query;
   source.conn.query = async (soql: string) => {
-    if (lookupsUnread.some((name) => READS_LOOKUPS_OF[name]?.test(soql))) {
+    if (timesOut?.test(soql) || lookupsUnread.some((name) => READS_LOOKUPS_OF[name]?.test(soql))) {
       throw new Error('QUERY_TIMEOUT');
     }
     return answered(soql);
@@ -419,6 +428,60 @@ describe('sandforge-autopilot — a field only the target requires', () => {
       totalSuccess: 11,
       totalFailure: 0,
     });
+  });
+
+  /** Both orgs require the field, every account holds a value in it, and the source does not say so in time. */
+  const NOT_READ = {
+    rows: { ...ROWS, Account: ROWS.Account.map((row) => ({ ...row, [ONLY]: 'Held' })) },
+    has: { Account: [REQUIRED] },
+    timesOut: new RegExp(`^SELECT (COUNT\\(\\)|Id, ${ONLY}) FROM Account`),
+  };
+
+  it('says that it could not read which records leave a field empty, never that the source leaves it empty', async () => {
+    orgs({ Account: [REQUIRED] }, [], NOT_READ);
+
+    await main(argv('--dry-run'));
+
+    const printed = out.join('');
+    expect(printed).toContain(
+      'fields TGT requires that records of this run would go without: it refuses each of them, ' +
+        'REQUIRED_FIELD_MISSING, and the run holds back the records that name one\n' +
+        `  Account.${ONLY} (string): the source has it too, and SandForge could not read which ` +
+        'records leave it empty: 2 records at most\n',
+    );
+    expect(printed).toContain('the records of Account were not read (QUERY_TIMEOUT)');
+    expect(printed).not.toContain('leaves it empty');
+    expect(printed.trimEnd().split('\n').slice(-4, -2)).toEqual([
+      'Would copy at least 4 records, and at most 11 in 3 objects (Contact 2 to 5, Case 2 to 4, ' +
+        'Account 0 to 2). At most 7 records would fail, as said above: the records of Account ' +
+        'were not read.',
+      'A real run would go without them, unless the fields TGT requires, named above, are made ' +
+        'optional there, or filled in the source.',
+    ]);
+  });
+
+  it('ends 0 under --fail-on-partial on a field it could not read, as the run whose every record holds one does', async () => {
+    const ended: Array<string | number> = [];
+    for (const dryRun of [['--dry-run'], []]) {
+      orgs({ Account: [REQUIRED] }, [], NOT_READ);
+      process.exitCode = undefined;
+      await main(argv('--fail-on-partial', ...dryRun));
+      ended.push(process.exitCode ?? 0);
+    }
+    expect(ended).toEqual([0, 0]);
+
+    // A record counted without the field is refused for sure, whichever it is.
+    orgs({ Contact: [REQUIRED] }, [], {
+      rows: {
+        ...ROWS,
+        Contact: ROWS.Contact.map((row, n) => ({ ...row, [ONLY]: n ? 'Held' : null })),
+      },
+      has: { Contact: [REQUIRED] },
+      timesOut: new RegExp(`^SELECT Id(, ${ONLY})? FROM Contact`),
+    });
+    process.exitCode = undefined;
+    await main(argv('--fail-on-partial', '--dry-run'));
+    expect(process.exitCode).toBe(3);
   });
 
   it('says nothing, and reads nothing more, once the field is optional or filled in by the org', async () => {

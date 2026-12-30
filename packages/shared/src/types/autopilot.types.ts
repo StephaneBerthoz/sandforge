@@ -664,14 +664,16 @@ export interface AutopilotRequiredField {
    * not take (`valueNotInTarget`), which goes in on none of `records`, it
    * names records that cannot be written before these, the target requiring a
    * lookup the other way too (`requiredCycle`), or the source has it too, and
-   * `records` leave it empty there (`emptyInSource`).
+   * `records` leave it empty there (`emptyInSource`), or it could not be read
+   * how many do, `records` at most and maybe none (`emptyNotRead`).
    */
   readonly reason:
     | 'notInSource'
     | 'emptied'
     | 'valueNotInTarget'
     | 'requiredCycle'
-    | 'emptyInSource';
+    | 'emptyInSource'
+    | 'emptyNotRead';
   /** The records the target refuses for want of it, at most. */
   readonly records: number;
   /** Set on a field the target asks of person accounts alone, which `records` counts. */

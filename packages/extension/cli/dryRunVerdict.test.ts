@@ -103,7 +103,7 @@ describe('the block a dry run ends on', () => {
   });
 
   it('says the least and the most a run would write where it is not known, and gives its line all the same', () => {
-    const unsure = (least: number) =>
+    const unsure = (least: number, failed = 1) =>
       dryRunVerdictLines(
         verdict({
           writes: {
@@ -120,7 +120,7 @@ describe('the block a dry run ends on', () => {
                 { objectApiName: 'Contact', count: least },
                 { objectApiName: 'Case', count: 6 },
               ],
-              failed: 1,
+              failed,
               why: 'the records of Case were not read',
             },
           },
@@ -141,6 +141,10 @@ describe('the block a dry run ends on', () => {
       'A real run would go. To run it:',
       expect.stringContaining('--target DEV'),
     ]);
+    // Nor that one would fail where none may.
+    expect(unsure(2, 0)[0]).toContain(
+      '(Contact 2, Case 0 to 6). At most 7 records would fail, as said above: the records of ',
+    );
   });
 
   it('names the JSON, not lines above, when the dry run said why under --json alone', () => {

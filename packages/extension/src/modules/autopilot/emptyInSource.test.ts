@@ -164,14 +164,14 @@ describe('readEmptyInSource', () => {
       refuses: (soql) => (soql.includes('COUNT()') ? undefined : 'QUERY_TIMEOUT'),
     });
 
-    expect(empty?.fields).toMatchObject([{ records: 3 }]);
+    expect(empty?.fields).toMatchObject([{ reason: 'emptyInSource', records: 3 }]);
     expect(empty?.unread).toEqual({ why: 'QUERY_TIMEOUT', atLeast: 3 });
 
     // Not even counted: any of them, and none for sure.
     const { empty: uncounted } = await read({ Account: ACCOUNTS }, 'Account', [PARENT], {
       refuses: () => 'QUERY_TIMEOUT',
     });
-    expect(uncounted?.fields).toMatchObject([{ records: 5 }]);
+    expect(uncounted?.fields).toMatchObject([{ reason: 'emptyNotRead', records: 5 }]);
     expect(uncounted?.unread).toEqual({ why: 'QUERY_TIMEOUT', atLeast: 0 });
   });
 

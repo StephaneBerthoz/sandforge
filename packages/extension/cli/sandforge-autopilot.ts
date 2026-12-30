@@ -355,9 +355,9 @@ Options:
                          with --json, under wouldBeRefused, the codes under
                          wouldBeRefusedCodes (and under writeGate.refusals
                          and writeGate.refusalCodes). It ends 1 as soon as
-                         there is one, or when the target requires of every
-                         record a field the run does not write; 3 when of
-                         some, with --fail-on-partial; 0 otherwise
+                         there is one, or when every record would go without
+                         a field the target requires; 3 when some would for
+                         sure, with --fail-on-partial; 0 otherwise
   --plan-only            the same as --dry-run, its older name, still read
   --mute-automation      mute the target's automation for the run through
                          its own bypass: assign the user the run writes as,
@@ -1704,7 +1704,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     const { atBest } = written;
     const mayCopyNone = atBest !== undefined && written.objects.every(({ count }) => count === 0);
     const reasons = new Set(requiredInTarget?.fields.map(({ reason }) => reason));
-    const maybeEmpty = reasons.has('emptyInSource');
+    const maybeEmpty = reasons.has('emptyInSource') || reasons.has('emptyNotRead');
     const valueRefused = reasons.has('valueNotInTarget');
     sayDryRunVerdict(
       {
@@ -1742,11 +1742,13 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       },
       log,
     );
-    // As its run would end: 1 when the target requires of every record a
-    // field it does not write, 3 under --fail-on-partial when of some alone.
-    // Of records it could not count, some may be copied: never 1 on those.
-    const copies = (atBest ?? written).objects.some(({ count }) => count > 0);
-    const wouldEnd = written.leftOut === 0 ? 'success' : copies ? 'partial' : 'failure';
+    // As its run would end: 1 when every record goes without a field the
+    // target requires, 3 under --fail-on-partial when some alone do.
+    // Of records it could not count, some may be copied, and none may be
+    // refused: never 1 on those, nor 3 where none is refused for sure.
+    const surely = atBest ?? written;
+    const copies = surely.objects.some(({ count }) => count > 0);
+    const wouldEnd = surely.leftOut === 0 ? 'success' : copies ? 'partial' : 'failure';
     endWith(dryRunExit(refusedFor, runExitCode(wouldEnd, args.failOnPartial)));
     return;
   }

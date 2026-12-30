@@ -375,6 +375,7 @@ const plural = (count: number, word: string): string => `${count} ${word}${count
 const REASON_WORDS: Readonly<Record<AutopilotRequiredField['reason'], string>> = {
   notInSource: 'the source has no field of that name, or hides it from the user the run reads as',
   emptyInSource: 'the source has it too, and leaves it empty',
+  emptyNotRead: 'the source has it too, and SandForge could not read which records leave it empty',
   emptied: 'the framework empties it',
   valueNotInTarget: 'the records hold a value its list does not take there',
   requiredCycle:
@@ -406,7 +407,9 @@ export function requiredInTargetLines(list: AutopilotPlanRequiredFields, target:
             ? `, on ${plural(field.records, 'record')}`
             : field.reason === 'emptyInSource'
               ? `, on up to ${plural(field.records, 'record')}`
-              : ''),
+              : field.reason === 'emptyNotRead'
+                ? `: ${plural(field.records, 'record')} at most`
+                : ''),
       );
     }
     lines.push(
@@ -426,7 +429,7 @@ export function requiredInTargetLines(list: AutopilotPlanRequiredFields, target:
     }
     lines.push(
       `  to keep them, make the field optional in ${target}, ` +
-        (list.fields.some(({ reason }) => reason === 'emptyInSource')
+        (list.fields.some(({ reason }) => reason === 'emptyInSource' || reason === 'emptyNotRead')
           ? 'fill it in the source on the records that leave it empty, '
           : '') +
         (list.fields.some(({ reason }) => reason === 'valueNotInTarget')

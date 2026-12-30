@@ -512,12 +512,30 @@ describe('readRequiredInTarget', () => {
 
     const { list } = await read(org, { Account: [{ ...ONLY, name: 'Territory__c' }] });
 
+    // Counted, three leave it empty for sure: which ones is what was not read.
     expect(list.fields).toMatchObject([{ reason: 'emptyInSource', records: 3 }]);
     expect(list.heldBack).toEqual([
       { objectApiName: 'Account', records: 5, atLeast: 3 },
       { objectApiName: 'Contact', records: 3, atLeast: 0, under: ['Account'] },
     ]);
     expect(list.notCounted).toEqual([{ objectApiName: 'Account', why: 'QUERY_TIMEOUT' }]);
+
+    // Not even counted: that a record leaves it empty is not said.
+    org.source.conn.query = async (soql) => {
+      if (soql.includes('FROM Account')) throw new Error('QUERY_TIMEOUT');
+      return query(soql);
+    };
+    const { list: uncounted } = await read(org, {
+      Account: [{ ...ONLY, name: 'Territory__c', type: 'reference' }],
+    });
+    expect(uncounted.fields).toMatchObject([{ reason: 'emptyNotRead', records: 5 }]);
+    expect(uncounted.heldBack[0]).toEqual({ objectApiName: 'Account', records: 5, atLeast: 0 });
+    expect(requiredInTargetLines(uncounted, 'TGT').slice(0, 2)).toEqual([
+      'fields TGT requires that records of this run would go without: it refuses each of them, ' +
+        'REQUIRED_FIELD_MISSING, and the run holds back the records that name one',
+      '  Account.Territory__c (reference): the source has it too, and SandForge could not read ' +
+        'which records leave it empty: 5 records at most',
+    ]);
   });
 
   it('says the objects the target would not describe, whatever the others require', async () => {

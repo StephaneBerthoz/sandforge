@@ -80,8 +80,12 @@ async function emptyOf(
   const cut = (scan.scope.cutShort ?? []).some((entry) => entry.objectApiName === objectApiName);
   const ids = new Set<string>();
   const counted: AutopilotRequiredField[] = [];
-  const count = (field: FieldToCount, records: number): void => {
-    counted.push({ objectApiName, ...field, reason: 'emptyInSource', records });
+  const count = (
+    field: FieldToCount,
+    records: number,
+    reason: 'emptyInSource' | 'emptyNotRead' = 'emptyInSource',
+  ): void => {
+    counted.push({ objectApiName, ...field, reason, records });
   };
   const keep = (field: FieldToCount, found: readonly string[]): void => {
     if (found.length === 0) return;
@@ -142,7 +146,10 @@ async function emptyOf(
     }
     return counted.length > 0 ? { fields: counted, ids } : undefined;
   } catch (err: unknown) {
-    for (const { field, atMost } of byRow) count(field, atMost);
+    // Not counted either, that a record leaves it empty is not known.
+    for (const { field, atLeast, atMost } of byRow) {
+      count(field, atMost, atLeast > 0 ? 'emptyInSource' : 'emptyNotRead');
+    }
     return {
       fields: counted,
       ids,

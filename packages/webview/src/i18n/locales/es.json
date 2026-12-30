@@ -8657,6 +8657,7 @@
       "intro": "{{target}} rechaza cada registro que carece de uno, y la ejecución retiene los registros que apuntan a uno rechazado.",
       "notInSource": "El origen no tiene ningún campo con ese nombre, o lo oculta al usuario con el que lee SandForge.",
       "emptyInSource": "El origen también tiene este campo. Registros que lo dejan vacío: hasta {{formatted}}. Rellénelo en el origen; de lo contrario, quedan fuera.",
+      "emptyNotRead": "El origen también tiene este campo, y SandForge no pudo leer qué registros lo dejan vacío: {{formatted}} como máximo. Los que lo dejan vacío quedan fuera.",
       "emptied": "El marco de este plan lo vacía.",
       "valueNotInTarget": "Registros con un valor que su lista no admite allí: {{formatted}}. Añádalo a la lista; de lo contrario, quedan fuera.",
       "requiredCycle": "Los registros a los que apunta no pueden escribirse antes: {{target}} exige también un campo de búsqueda en sentido contrario, y ningún orden escribe los dos.",

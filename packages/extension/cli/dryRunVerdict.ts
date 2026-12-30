@@ -142,6 +142,9 @@ function failedWords(
   saidWhere: string,
 ): string {
   if (failed === 0) return '';
+  if (atBest?.failed === 0) {
+    return ` At most ${plural(failed, 'record')} would fail, ${saidWhere}: ${atBest.why}.`;
+  }
   return atBest
     ? ` At least ${plural(atBest.failed, 'record')} would fail, and at most ${failed}, ` +
         `${saidWhere}: ${atBest.why}.`

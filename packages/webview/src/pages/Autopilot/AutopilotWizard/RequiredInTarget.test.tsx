@@ -185,4 +185,29 @@ describe('RequiredInTarget', () => {
       'Case.Level__cThe records hold a value its list does not take there: 2. Add it to the list, or they stay out.',
     ]);
   });
+
+  it('says that which records leave a field empty could not be read, never that the source does', () => {
+    render(
+      <RequiredInTarget
+        required={{
+          fields: [
+            {
+              objectApiName: 'Account',
+              field: 'Region__c',
+              type: 'string',
+              reason: 'emptyNotRead',
+              records: 1300,
+            },
+          ],
+          heldBack: [{ objectApiName: 'Account', records: 1300, atLeast: 0 }],
+          notCounted: [{ objectApiName: 'Account', why: 'QUERY_TIMEOUT' }],
+        }}
+        target="QA"
+      />,
+    );
+
+    expect(screen.getByTestId('step4-required-field').textContent).toBe(
+      'Account.Region__cThe source has this field too, and SandForge could not read which records leave it empty: 1,300 at most. Those that do stay out.',
+    );
+  });
 });
