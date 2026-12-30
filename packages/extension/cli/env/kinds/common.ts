@@ -179,6 +179,18 @@ export interface EnvPreviewRead {
 /** One object of a removal's answer, whichever kind's script answered. */
 export type EnvRemovalObject = z.infer<typeof removalObjectSchema>;
 
+const estimatedSchema = z.object({ estimate: countSchema }).loose();
+
+/**
+ * The API requests a dry run's gate counted of a run, from what its answer
+ * says of them (`apiRequests`); nothing when it gave no estimate, as of a run
+ * refused before its gate, whose requests the plan then says it does not count.
+ */
+export function estimatedRequestsOf(told: unknown): Pick<EnvDryRunCount, 'apiRequests'> {
+  const read = estimatedSchema.safeParse(told);
+  return read.success ? { apiRequests: read.data.estimate } : {};
+}
+
 /** What a dry run counted, read the same way for every kind. */
 export interface EnvDryRunCount {
   /** Per object, the records a run would write. */

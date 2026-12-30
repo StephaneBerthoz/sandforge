@@ -95,6 +95,7 @@ import {
 import {
   codesSaidIn,
   countSchema,
+  estimatedRequestsOf,
   idSchema,
   readAnswer,
   refusalAt,
@@ -1081,6 +1082,8 @@ export const forgeDryRunAnswerSchema = z.object({
   wouldBeRefused: z.array(z.string()).optional(),
   /** The code of each of `wouldBeRefused`, in their order. */
   wouldBeRefusedCodes: z.array(z.string()).optional(),
+  /** What its gate counted of each org: of the org to fill, the requests of a run. */
+  apiRequests: z.object({ target: z.unknown() }).loose().optional().catch(undefined),
   /** What the last clone between the two orgs left of these records; one that does not read is left unsaid. */
   earlierCopies: z
     .object({
@@ -1319,11 +1322,13 @@ export function forgeDryRunCount(answer: ForgeDryRunAnswer): EnvDryRunCount {
   // The clone's own codes, for what it said: the plan's words are its own.
   const codes = codesSaidIn(said, answer.wouldBeRefused, answer.wouldBeRefusedCodes);
   const coded = codes.length > 0 ? { refusalCodes: codes } : {};
+  const requests = estimatedRequestsOf(answer.apiRequests?.target);
   if (plan === undefined) {
     return {
       objects: [],
       total: 0,
       created: 0,
+      ...requests,
       storageBytes: 0,
       emails: [],
       refusal:
@@ -1351,6 +1356,7 @@ export function forgeDryRunCount(answer: ForgeDryRunAnswer): EnvDryRunCount {
     })),
     total: plan.totalRows,
     created: answer.result.wouldInsertCount,
+    ...requests,
     storageBytes: plan.storageBytes,
     emails: plan.emails ?? [],
     ...(refusal !== undefined ? { refusal, ...coded } : {}),

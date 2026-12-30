@@ -265,7 +265,7 @@ state: none on this machine
            not applied to this org yet; it draws its parents from the records claims creates in this apply, which nobody knows before it runs: counted at most as the file gives it
            Contact.AccountId draws its parents from the Account records claims creates first
 totals: 2 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 40, 14000 left; not counted: the requests of the run of claims, which its script does not estimate, what followers draws from the records claims writes first
+API requests: about 50, 14000 left; not counted: what followers draws from the records claims writes first
 data storage: about 0.02 MB, 5 MB left
 warning: this machine keeps no state of claims-flow on pool-1: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
 
@@ -291,7 +291,7 @@ state: none on this machine
            not applied to this org yet; it draws its parents from the records claims creates in this apply, which nobody knows before it runs: counted at most as the file gives it
            Contact.AccountId draws its parents from the Account records claims creates first
 totals: 2 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 40, 14000 left; not counted: the requests of the run of claims, which its script does not estimate, what followers draws from the records claims writes first
+API requests: about 50, 14000 left; not counted: what followers draws from the records claims writes first
 data storage: about 0.02 MB, 5 MB left
 warning: this machine keeps no state of claims-flow on pool-1: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice
 claims: run 1 (create)
@@ -380,7 +380,7 @@ state: kept on this machine, serial 4
            replaced: the resources it depends on run again, with new records: claims; it draws its parents from the records claims creates in this apply, which nobody knows before it runs: counted at most as the file gives it
            Contact.AccountId draws its parents from the Account records claims creates first
 totals: 0 to create, 2 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 48, 14000 left; not counted: the removal of the runs of claims, the requests of the run of claims, which its script does not estimate, the removal of the runs of followers, what followers draws from the records claims writes first
+API requests: about 76, 14000 left; not counted: the removal of the runs of followers, what followers draws from the records claims writes first
 data storage: about 0.02 MB, 5 MB left
 followers: deleting what was created by run 1
 claims: run 2 (replace)
@@ -962,7 +962,7 @@ A resource the file gives another kind under the same name -- a seed turned into
 
 A resource gone from the file stops nothing of the rest: what its removal leaves -- a record changed since, or one someone made under it -- is said, stays in the state for the next apply, and the apply goes on with what the file names, on exit `3` as long as those records are there. So a resource given another name in the file is created under it, beside what the one it was left.
 
-The totals follow, then what the resources take of the org's day: the API requests, the data storage and the emails each dry run counted, added up against what the org has left. Of the data storage, half a MB is off first for the rounding of what Salesforce says, and what runs from this machine wrote to the org in the last 10 minutes, or are still writing, that Salesforce has not counted yet, as each script's own gate counts it: the line says so when it decides, or when what this machine wrote is half a MB or more, and `--json` gives what is counted as left under `storage.left`, what Salesforce says under `storage.said`. Each run of the seed holds itself to what the org has left; together, three that each fit can overrun it, so the plan blocks every write when a sum goes past it. `contacts` is read before `accounts` writes, so its dry run finds no parent: what it draws from them is counted at most as the file gives it, and the plan says so. `--quick` skips the dry runs and the removal previews: no counts, and no word on what the org holds.
+The totals follow, then what the resources take of the org's day: the API requests, the data storage and the emails each dry run counted, added up against what the org has left. A reload's requests count its purge. What no dry run counts of the requests -- a masking, the removal of a run -- the line names after the figure. Of the data storage, half a MB is off first for the rounding of what Salesforce says, and what runs from this machine wrote to the org in the last 10 minutes, or are still writing, that Salesforce has not counted yet, as each script's own gate counts it: the line says so when it decides, or when what this machine wrote is half a MB or more, and `--json` gives what is counted as left under `storage.left`, what Salesforce says under `storage.said`. Each run of the seed holds itself to what the org has left; together, three that each fit can overrun it, so the plan blocks every write when a sum goes past it. `contacts` is read before `accounts` writes, so its dry run finds no parent: what it draws from them is counted at most as the file gives it, and the plan says so. `--quick` skips the dry runs and the removal previews: no counts, and no word on what the org holds.
 
 `--summary <file.md>` writes the plan in Markdown as well, for a pull request to show: a table of the resources, each with its kind, its action and its counts per object, then the totals, the day's budget and what an apply now would do, with the codes of what would refuse it; of a `--quick` plan, that this is not known. It names the environment, the org by the alias the line gave -- `the org` when the line gave its username --, resources, objects and counts — never the Organization Id, a username, a resource's why, a refusal's words or a warning's, which may quote what a record holds: the job's log keeps those. Under GitHub Actions, the same text is appended to the job's step summary (`$GITHUB_STEP_SUMMARY`), shown on the run's page; elsewhere, the file alone is written.
 

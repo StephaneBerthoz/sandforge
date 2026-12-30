@@ -44,7 +44,7 @@ import { refusedLine, refusedSummary } from './runRefused.js';
 import { ORG_UNKNOWN } from './jsonFailure.js';
 import { SfSessionError, doctorSentence } from './sfFailure.js';
 import { loadOrg, makeConn } from './sfSession.js';
-import { EnvWorld } from './testing/envWorld.js';
+import { DEVELOPER_LIMITS, EnvWorld } from './testing/envWorld.js';
 import { runnerWithCheckpoints } from './testing/envCheckpointWorld.js';
 import { openEnvStore } from './env/envState.js';
 import { main, type EnvCliDeps } from './sandforge-env.js';
@@ -338,15 +338,50 @@ describe('plan and apply a forge resource', () => {
         ],
       }),
     ]);
-    // The clone gives no estimate of its requests: the sum says it is short.
-    expect(planned.gates.apiRequests.notCounted).toContain(
-      'the requests of the run of cloned, which its script does not estimate',
-    );
+    // What the clone's gate counted of the org to fill, its reads of it among them.
+    const requests = planned.actions[0]?.gates?.apiRequests;
+    expect(requests).toBeGreaterThan(0);
+    expect(planned.gates.apiRequests).toEqual({
+      estimate: requests,
+      leftToday: 14_000,
+      partial: false,
+    });
     expect(world.records('Account')).toEqual([]);
     expect(world.calls.map((call) => call.args.includes('--dry-run'))).toEqual([true]);
     expect(world.calls[0]?.args).toEqual(
       expect.arrayContaining(['--source', 'SRC', '--target', 'TGT', '--template']),
     );
+  });
+
+  it('refuses two clones the org has not the requests for together, each of which fits alone, and writes nothing', async () => {
+    const { cloned } = file()['resources'] as Record<string, unknown>;
+    writeFileSync(fileOf, JSON.stringify(file({ resources: { cloned, again: cloned } }), null, 2));
+    const ofBoth = (await plan()).plan.gates.apiRequests.estimate;
+    world = new EnvWorld({
+      organizationId: ORG_ID,
+      sandbox: false,
+      edition: 'Developer Edition',
+      source: { alias: 'SRC', organizationId: SOURCE_ID },
+      limits: { ...DEVELOPER_LIMITS, DailyApiRequests: { Max: 15_000, Remaining: ofBoth - 1 } },
+    });
+    seedTheSource();
+
+    const { plan: short } = await plan();
+    const applied = await run(['apply', '--org', 'TGT', '--yes', '--json', '--accept-no-state']);
+
+    expect(short.actions).toHaveLength(2);
+    for (const { action, refusal, gates } of short.actions) {
+      expect(gates?.apiRequests).toBeLessThan(ofBoth - 1);
+      expect(action).toBe('blocked');
+      expect(refusal).toContain(
+        `take about ${String(ofBoth)} API requests, and TGT has ${String(ofBoth - 1)} left today`,
+      );
+    }
+    expect(applied.code).toBe(1);
+    expect(envRunResultSchema.parse(applied.answer).refusalCodes).toEqual([
+      'ENV_API_REQUESTS_EXCEEDED',
+    ]);
+    expect(world.records('Account')).toEqual([]);
   });
 
   it('applies it: the clone held to its dry run’s count, its summary beside the state, what it created verified', async () => {

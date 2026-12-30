@@ -5,6 +5,7 @@ import {
   StepAnswerError,
   canonicalJson,
   codesSaidIn,
+  estimatedRequestsOf,
   pathText,
   readAnswer,
   reasonLineOf,
@@ -93,6 +94,17 @@ describe('why a script stopped, as it said it on stderr', () => {
   it('is nothing when it said nothing there', () => {
     expect(reasonLineOf('')).toBeUndefined();
     expect(reasonLineOf('\n  \nNothing was written.\n')).toBeUndefined();
+  });
+});
+
+describe('estimatedRequestsOf', () => {
+  it('gives the estimate of what a gate counted, and nothing of an answer that holds none', () => {
+    expect(estimatedRequestsOf({ verdict: 'fits', estimate: 40, remaining: 9 })).toEqual({
+      apiRequests: 40,
+    });
+    for (const none of [undefined, null, 'forty', {}, { sent: 12 }, { estimate: -1 }]) {
+      expect(estimatedRequestsOf(none)).toEqual({});
+    }
   });
 });
 

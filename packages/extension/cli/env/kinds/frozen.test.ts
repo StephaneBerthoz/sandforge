@@ -351,9 +351,22 @@ describe('what sandforge-frozen answers, read', () => {
       ],
       total: 4,
       created: 4,
+      apiRequests: expect.any(Number) as number,
       storageBytes: 4 * 2048,
       emails: [],
     });
+  });
+
+  it('reads the API requests a dry run’s gate counted, for the day’s gate to add', async () => {
+    const answer = readFrozenDryRun((await frozen(['load', '--dry-run'])).stdout);
+    const preview = answer.posted.find((m) => m.type === 'frozen:load:preview:response');
+    const plan = (preview?.payload as { plan: Record<string, unknown> }).plan;
+    const { estimate } = plan['apiRequests'] as { estimate: number };
+
+    expect(estimate).toBeGreaterThan(0);
+    expect(frozenDryRunCount(answer).apiRequests).toBe(estimate);
+    delete plan['apiRequests'];
+    expect(frozenDryRunCount(answer)).not.toHaveProperty('apiRequests');
   });
 
   it('reads the emails a dry run’s gate counted, for the day’s gate to add', async () => {

@@ -737,6 +737,10 @@ describe('plan and apply a frozen resource', () => {
       ['claims', 'replace'],
       ['followers', 'replace'],
     ]);
+    // The reload's own estimate counts its purge: nothing of claims is left uncounted.
+    const { notCounted } = applied.result.plan.gates.apiRequests;
+    expect(notCounted).toContain('the removal of the runs of followers');
+    expect(notCounted?.filter((said) => said.includes('of claims'))).toEqual([]);
     const frozenCalls = world.calls
       .slice(from)
       .filter((call) => call.script === 'sandforge-frozen');

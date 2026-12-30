@@ -1337,7 +1337,7 @@ function summedRefusals(gates: EnvPlan['gates'], alias: string): RunRefusal[] {
  * The day's budget, summed across the resources the plan writes, each by
  * the action it was drafted with: a resource blocked still counts what it
  * would write. A removal's requests are not estimated, and are said to be
- * left out.
+ * left out, but for a reload's purge, which its dry run counts.
  */
 function sumGates(
   drafts: readonly EnvActionDraft[],
@@ -1354,19 +1354,25 @@ function sumGates(
   const notCounted: string[] = [...checkpoints.notCounted];
   let people: number | undefined;
   for (const draft of drafts) {
+    const dry = dryRuns?.[draft.resource];
     // A masking is never taken back: its replace runs again, and its delete
     // deletes its store, on this machine. A users resource's replace
-    // converges in one run, nothing taken back first.
+    // converges in one run, nothing taken back first. A frozen resource's is a
+    // reload, whose own estimate counts the purge.
+    const purgeCounted =
+      draft.kind === 'frozen' &&
+      dry !== undefined &&
+      'answer' in dry &&
+      dryRunCountOf(dry.answer).apiRequests !== undefined;
     if (
       (draft.action === 'delete' || draft.action === 'replace') &&
       draft.kind !== 'mask' &&
-      !(draft.action === 'replace' && draft.kind === 'users')
+      !(draft.action === 'replace' && (draft.kind === 'users' || purgeCounted))
     ) {
       notCounted.push(`the removal of the runs of ${draft.resource}`);
     }
     if (!RUNS.has(draft.action)) continue;
     if (draft.kind === 'users') people ??= 0;
-    const dry = dryRuns?.[draft.resource];
     if (dry === undefined || 'failed' in dry) {
       notCounted.push(`the run of ${draft.resource}, not dry-run`);
       continue;

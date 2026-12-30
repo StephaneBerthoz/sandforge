@@ -59,6 +59,7 @@ import { contactPointsKeptNotes, loadNoteLines } from './loadNotes.js';
 import {
   codesSaidIn,
   countSchema,
+  estimatedRequestsOf,
   readAnswer,
   refusalAt,
   removalObjectSchema,
@@ -736,6 +737,8 @@ export function frozenDryRunCount(answer: FrozenDryRunAnswer): EnvDryRunCount {
     })),
     total,
     created: total,
+    // Its gate's, a reload's purge among them.
+    ...estimatedRequestsOf(plan?.['apiRequests']),
     storageBytes: objects.reduce(
       (sum, object) => sum + countedStorageBytes(object.objectApiName, { rows: object.toInsert }),
       0,

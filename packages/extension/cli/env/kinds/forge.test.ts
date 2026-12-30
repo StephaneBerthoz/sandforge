@@ -915,6 +915,7 @@ describe('the answers of sandforge-clone, as a forge resource reads them', () =>
       ],
       total: 4,
       created: 4,
+      apiRequests: expect.any(Number) as number,
       storageBytes: 4 * 2048,
       emails: [],
     });
@@ -969,6 +970,19 @@ describe('what a forge dry run counted, as the plan reads it', () => {
       storageBytes: 6144,
       emails: [{ limit: 'SingleEmail', emails: 2 }],
     });
+  });
+
+  it('counts the API requests its gate priced of the org to fill, never those of the source', () => {
+    const priced = { target: { estimate: 131, sent: 40 }, source: { sent: 22 } };
+
+    expect(forgeDryRunCount(dry({ apiRequests: priced })).apiRequests).toBe(131);
+    expect(forgeDryRunCount(dry({ apiRequests: priced, writePlan: undefined })).apiRequests).toBe(
+      131,
+    );
+    // Refused before its gate priced it: what it sent is no estimate of a run.
+    expect(forgeDryRunCount(dry({ apiRequests: { target: { sent: 12 } } }))).not.toHaveProperty(
+      'apiRequests',
+    );
   });
 
   it('counts each object at most when the dry run links some of the rows its gate counted', () => {

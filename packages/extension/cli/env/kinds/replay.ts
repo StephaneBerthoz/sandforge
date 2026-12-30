@@ -69,6 +69,7 @@ import { REPLAY_EVERYTHING_KEY, askerWords, type EverythingBy } from '../envEver
 import {
   codesSaidIn,
   countSchema,
+  estimatedRequestsOf,
   readAnswer,
   refusalAt,
   removalObjectSchema,
@@ -755,11 +756,6 @@ const replaySummarySchema = z
   })
   .loose();
 
-/** The requests a load's gate estimated, its reads of the org among them, as its plan carries them. */
-const planApiRequestsSchema = z
-  .object({ apiRequests: z.object({ estimate: countSchema }).loose() })
-  .loose();
-
 /**
  * What `sandforge checkpoint replay --dry-run --json` prints: per object what
  * a replay would create, link, not send and purge, as the load it runs
@@ -1058,7 +1054,6 @@ export function replayDryRunCount(answer: ReplayDryRunAnswer): EnvDryRunCount {
     ...picklistsRewrittenNotes(answer.plan, CHOOSE_VALUE.replayOfEnvironment),
     ...defaultsGivenNotes(answer.plan),
   ];
-  const estimated = planApiRequestsSchema.safeParse(answer.plan);
   return {
     objects: objects.map((object) => ({
       object: object.objectApiName,
@@ -1066,7 +1061,8 @@ export function replayDryRunCount(answer: ReplayDryRunAnswer): EnvDryRunCount {
     })),
     total,
     created: total,
-    ...(estimated.success ? { apiRequests: estimated.data.apiRequests.estimate } : {}),
+    // Its gate's, its reads of the org among them.
+    ...estimatedRequestsOf(answer.plan?.['apiRequests']),
     storageBytes: objects.reduce(
       (sum, object) => sum + countedStorageBytes(object.objectApiName, { rows: object.toInsert }),
       0,
