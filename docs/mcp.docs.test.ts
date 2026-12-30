@@ -678,7 +678,7 @@ describe('docs/mcp.md', () => {
     );
     expect(SERVER).toContain('${WRITE_ORGS_FLAG} <aliases>');
     expect(SERVER).toContain('${READ_ONLY_VARIABLE}=1');
-    const barred = SERVER.indexOf('writeRefusalOf(writeOrgs, served, call.writesTo)');
+    const barred = SERVER.indexOf('writeRefusalOf(writeOrgs, writing, call.writesTo)');
     expect(barred).toBeGreaterThan(-1);
     expect(barred).toBeLessThan(SERVER.indexOf("refused('CONFIRM'"));
   });
