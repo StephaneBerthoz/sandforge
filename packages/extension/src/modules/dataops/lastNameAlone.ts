@@ -114,6 +114,13 @@ const DONE_TO_A_THING =
 const NUMBER_AFTER = /^[^\S\r\n]*(?:n[°ºo]\.?[^\S\r\n]*)?[#:.]?[^\S\r\n]*\d/iu;
 const NUMBER_BEFORE = /\d(?:er|st|nd|rd|th|\.)?[^\S\r\n]+(?:de[^\S\r\n]+)?$/iu;
 
+/**
+ * A phone number right after a word, "Petit 06 12 34 56 78", "Long +44 20 7946
+ * 0958": nine digits or more, or eight in groups that are no date nor two years.
+ */
+const PHONE_AFTER =
+  /^[^\S\r\n]*[:,(-]?[^\S\r\n]*\(?(?:\+[^\S\r\n]?\d(?:[ .()/-]{0,2}\d){7}|\d(?:[ .()/-]{0,2}\d){8}|(?!20\d\d[ .-]20)\d{4}[ .-]\d{4}(?!\d)|\d{2}(?:[ .-]\d{2}){3}(?!\d))/u;
+
 /** What stands before a month, a day or a season: "in May", "depuis Mars", "im Mai". */
 const BEFORE_A_DATE =
   /(?<![\p{L}\p{M}])(?:in|by|since|until|till|before|after|during|early|mid|late|next|last|this|every|on|en|depuis|fin|d[ée]but|mi|avant|apr[èe]s|courant|d[èe]s|le|ce|cet|cette|chaque|im|am|seit|bis|ab|vor|nach|n[äa]chste[nr]?|letzte[nr]?|desde|hasta|em|at[ée])[^\S\r\n]+$/iu;
@@ -173,6 +180,7 @@ function wordSays(there: LastNameThere, beside: Beside): SaysThere {
   const name = text.slice(start, end);
   const last = words[words.length - 1];
   const place = isAPlaceToo(last);
+  if (PHONE_AFTER.test(after) && hasItsCapital(name, words)) return 'person';
   if (words.length === 1) {
     if (NUMBER_AFTER.test(after)) return 'word';
     if (isOfTheCalendar(last) && (NUMBER_BEFORE.test(before) || BEFORE_A_DATE.test(before))) {
@@ -202,6 +210,7 @@ function wordSays(there: LastNameThere, beside: Beside): SaysThere {
 function smallWordSays({ text, start, end }: LastNameThere, beside: Beside): SaysThere {
   const { before, after } = beside;
   if (!CAPITAL.test(text.slice(start, end)) || hasNoLowerCase(beside)) return 'word';
+  if (PHONE_AFTER.test(after)) return 'person';
   if (CAPITAL_AFTER.test(after) || NUMBER_AFTER.test(after)) return 'word';
   if (LABEL_OF_SOMEONE.test(before)) return 'person';
   const acts = isSomeoneAfter(after) || DOES.test(after);
