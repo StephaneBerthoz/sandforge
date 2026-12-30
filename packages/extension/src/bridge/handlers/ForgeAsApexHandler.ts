@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import * as z from 'zod';
-import { ALIAS_PLACEHOLDER, aliasWordOf } from '@sandforge/shared';
+import { ALIAS_PLACEHOLDER, aliasWordOf, orgDisplayName } from '@sandforge/shared';
 import type { ForgeRecordAsApexResponse } from '@sandforge/shared';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { SaveRefusedError, saveRefusalOf } from '../../adapters/fs/saveRefusal.js';
@@ -10,8 +10,10 @@ import type { ForgeExecutorDeps } from '../../modules/forge/ForgeExecutor.js';
 import type { GraphDiscoveryService } from '../../modules/forge/GraphDiscoveryService.js';
 import type { ApexTestClass } from '../../modules/forge/apexFixture/apexTestClass.js';
 import { validatePayload } from '../validatePayload.js';
+import { unreadClassificationStop } from './unreadClassificationStop.js';
 import {
   buildResponse,
+  GUARD_REFUSAL,
   sendHandlerError,
   sendOperationCompleted,
   sendOperationStarted,
@@ -257,12 +259,21 @@ export class ForgeAsApexHandler implements DomainHandler {
       },
     );
     if (signal.aborted) return undefined;
+    const { unread, ...read } = plan;
+    if (unread) {
+      const { sourceOrgId } = asked;
+      const named = orgDisplayName(this.deps.orgManager.getOrg(sourceOrgId), sourceOrgId);
+      const question = { act: 'apexClass', org: named, unread } as const;
+      const stop = await unreadClassificationStop(question, undefined, this.deps.infraServices);
+      if (stop?.code === GUARD_REFUSAL.declined || signal.aborted) return undefined;
+      if (stop) throw new Refused(stop.code, stop.message);
+    }
     // Asked before the records are read: the class bears the name of its file.
-    const place = await this.askWhere(modules, plan.defaultClassName);
+    const place = await this.askWhere(modules, read.defaultClassName);
     if (!place || signal.aborted) return undefined;
     const made: ApexTestClass = await modules.recordAsApexClass(
       { reads, discovery, signal, apiVersion: await org.apiVersion(asked.sourceOrgId) },
-      plan,
+      read,
       place.className,
     );
     if (signal.aborted) return undefined;

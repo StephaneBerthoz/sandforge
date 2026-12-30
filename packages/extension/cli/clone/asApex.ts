@@ -15,6 +15,10 @@ import type { ForgeTraversalDepth } from '@sandforge/shared';
 import { loadOrg, makeConn } from '../sfSession.js';
 import { refuseUnreadArguments, SF_ALIAS_RE, type CommandFlags } from '../commandLine.js';
 import { typedWord } from '../invocation.js';
+import {
+  acceptUnreadClassificationOf,
+  type AcceptUnreadClassificationArgs,
+} from '../acceptUnreadClassification.js';
 import { refusedLine } from '../runRefused.js';
 import { noteRefusal, USAGE } from '../jsonFailure.js';
 import { elapsedSince } from '../elapsedSince.js';
@@ -35,6 +39,10 @@ import {
   readOrgClassification,
   toolingReadOf,
 } from '../../src/core/precheck/readOrgClassification.js';
+import {
+  ACCEPT_UNREAD_CLASSIFICATION,
+  CLASSIFICATION_UNREAD,
+} from '../../src/core/precheck/unreadClassification.js';
 import { readRecordTypePicklists } from '../../src/core/metadata/recordTypePicklists.js';
 import {
   apexCheckLine,
@@ -50,6 +58,7 @@ import {
   type ApexFilePaths,
 } from '../../src/modules/forge/apexFixture/apexFiles.js';
 import {
+  classClassificationRefusal,
   planRecordAsApex,
   recordAsApexClass,
 } from '../../src/modules/forge/apexFixture/recordAsApex.js';
@@ -57,11 +66,19 @@ import {
 /** What `--as-apex` reads of its line. */
 export const AS_APEX_FLAGS: CommandFlags = {
   switches: ['--json'],
-  values: ['--as-apex', '--record', '--source', '--depth', '--custom-depth', '--max'],
+  values: [
+    '--as-apex',
+    '--record',
+    '--source',
+    '--depth',
+    '--custom-depth',
+    '--max',
+    ACCEPT_UNREAD_CLASSIFICATION,
+  ],
 };
 
 /** The line of `--as-apex`, read and checked. */
-export interface AsApexArgs {
+export interface AsApexArgs extends AcceptUnreadClassificationArgs {
   dir: string;
   record: string;
   source: string;
@@ -78,6 +95,11 @@ const ON_THIS_LINE: Partial<Record<ApexTestClassRefused['code'], string>> = {
   APEX_REQUIRED_RECORD: '--depth full, or --record <id> with the Id of the record it names',
   APEX_NOT_ANONYMIZED: '--depth direct, or --record <id> with the Id of another record',
 };
+
+/** The refusals the line itself answers, by a flag of it: exit 2, as a clone's. */
+const REFUSED_LINE: ReadonlySet<ApexTestClassRefused['code']> = new Set<
+  ApexTestClassRefused['code']
+>(['APEX_TOO_MANY_RECORDS', CLASSIFICATION_UNREAD]);
 
 /** The flags that do what `refused` says to, on a line that asked for `depth`. */
 export function onThisLineOf(
@@ -183,6 +205,7 @@ export function asApexArgsOf(args: readonly string[]): AsApexArgs | { refused: s
     ...(depth === 'custom' ? { customDepth: (customDepth as number | undefined) ?? 5 } : {}),
     ...(typeof max === 'number' ? { maxRecordsPerObject: max } : {}),
     ...(named !== undefined ? { className: named } : {}),
+    ...acceptUnreadClassificationOf(args),
     json: args.includes('--json'),
   };
 }
@@ -354,8 +377,21 @@ export async function asApexMain(argv: string[]): Promise<void> {
       ...(args.maxRecordsPerObject !== undefined
         ? { maxRecordsPerObject: args.maxRecordsPerObject }
         : {}),
+      ...(args.acceptUnreadClassification !== undefined
+        ? { acceptUnreadClassification: args.acceptUnreadClassification }
+        : {}),
     },
   );
+  /** The end of a line whose class is refused: why, then what to give instead. */
+  const refuse = (refused: ApexTestClassRefused): void => {
+    process.stderr.write(`${refusedLine(refused)}\n`);
+    const onThisLine = onThisLineOf(refused, args.depth);
+    if (onThisLine !== undefined) process.stderr.write(`On this line: ${saidLine(onThisLine)}.\n`);
+    end(REFUSED_LINE.has(refused.code) ? 2 : 1, refused);
+  };
+  // Refused before a record is read; its own lines say what the org answered.
+  const unread = classClassificationRefusal(plan);
+  if (unread) return refuse(unread);
   if (plan.classification) {
     for (const text of forgeClassificationLines(plan.classification)) say(text);
   }
@@ -375,12 +411,7 @@ export async function asApexMain(argv: string[]): Promise<void> {
     plan,
     className,
   );
-  if (!result.ok) {
-    process.stderr.write(`${refusedLine(result)}\n`);
-    const onThisLine = onThisLineOf(result, args.depth);
-    if (onThisLine !== undefined) process.stderr.write(`On this line: ${saidLine(onThisLine)}.\n`);
-    return end(result.code === 'APEX_TOO_MANY_RECORDS' ? 2 : 1, result);
-  }
+  if (!result.ok) return refuse(result);
   const files = writeApexFiles(dir, result);
   for (const text of asApexLines(result, files.cls, args.source)) say(text);
   end(0, result, files);

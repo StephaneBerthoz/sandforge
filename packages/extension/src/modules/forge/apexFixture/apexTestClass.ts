@@ -19,6 +19,7 @@ import {
 } from '../../../core/common/platformRecords.js';
 import { holdsRecordId } from '../../../core/common/salesforceId.js';
 import type { NamespacedRecordType } from '../../../core/metadata/recordTypeNames.js';
+import type { CLASSIFICATION_UNREAD } from '../../../core/precheck/unreadClassification.js';
 import { isNeverCopiedWhenPicked } from '../excludedObjects.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import type { ForgeRunGateErrorCode } from '../ForgeRunGate.js';
@@ -204,6 +205,8 @@ export interface ApexTestClassRefused {
     | 'APEX_REQUIRED_RECORD'
     | 'APEX_RECORD_NOT_CREATED'
     | 'APEX_NOT_ANONYMIZED'
+    // The org did not say how it classifies the fields of an object no one accepted.
+    | typeof CLASSIFICATION_UNREAD
     // The clone itself refused, as any clone of the record would be: `NO_ROOTS`.
     | ForgeRunGateErrorCode;
   message: string;

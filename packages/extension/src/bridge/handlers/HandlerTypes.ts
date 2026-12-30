@@ -42,6 +42,7 @@ import type { PerformanceTracker } from '../../core/engine/PerformanceTracker.js
 import type { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import type { OfflineManager } from '../../core/connection/OfflineManager.js';
 import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import type { UnreadClassificationQuestion } from '../../core/precheck/unreadClassification.js';
 import type { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import type { SandboxRefreshDetector } from '../../modules/monitor/SandboxRefreshDetector.js';
 import type { RecoveryProgressSource } from '../../modules/recovery/recoveryProgress.js';
@@ -84,6 +85,13 @@ export interface InfraServices {
    * nothing removed. Absent, the rest is removed and the result says what stayed.
    */
   confirmRemovalLeavingUndeletable?: (question: UndeletableRemovalQuestion) => Promise<boolean>;
+  /**
+   * Asks the user whether the class of a record, a replay that masks, a
+   * masking or an erasure in place goes on although the org did not say how it
+   * classifies the fields of some objects, each named. Resolves to their
+   * answer. Absent, it is refused (`CLASSIFICATION_UNREAD`): there is nobody to ask.
+   */
+  confirmUnreadClassification?: (question: UnreadClassificationQuestion) => Promise<boolean>;
   /**
    * The window's dialogs a checkpoint's Export… and Import… pick their file
    * in, on the Checkpoints page. Absent, both are refused: there is nowhere

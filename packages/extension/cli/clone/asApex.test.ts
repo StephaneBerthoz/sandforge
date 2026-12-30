@@ -212,6 +212,44 @@ describe('clone --as-apex', () => {
     expect(existsSync(classes())).toBe(false);
   });
 
+  describe('of an org that does not say how it classifies its fields', () => {
+    beforeEach(() => {
+      const conn = recordWrites(sourceConn(rootsSource()), writes) as Connection;
+      conn.tooling.query = (async () => {
+        throw new Error("sObject type 'FieldDefinition' is not supported.");
+      }) as unknown as Connection['tooling']['query'];
+      vi.mocked(makeConn).mockReturnValue(conn);
+    });
+
+    it('writes no class, and says what the org answered, the access to give and the flag that accepts its objects', async () => {
+      const run = await play(lineFor(ROWS.caseOfRetail, classes(), '--json'));
+      expect(run.code).toBe(2);
+      const said = 'refused (CLASSIFICATION_UNREAD): DEV did not say how it classifies in Setup';
+      expect(run.stderr).toContain(said);
+      const { refused } = JSON.parse(run.stdout) as { refused: { code: string; message: string } };
+      expect(refused.code).toBe('CLASSIFICATION_UNREAD');
+      expect(refused.message).toContain("sObject type 'FieldDefinition' is not supported.");
+      expect(refused.message).toContain('the permission View Setup and Configuration');
+      expect(refused.message).toMatch(
+        /--accept-unread-classification Case,Account,Contact\. No class was written\.$/,
+      );
+      expect(existsSync(classes())).toBe(false);
+    });
+
+    it('writes the class once each is accepted by name, and names them in it', async () => {
+      const line = (accepted: string) =>
+        lineFor(ROWS.caseOfRetail, classes(), '--accept-unread-classification', accepted);
+      const part = await play(line('Case,Account'));
+      expect(part.code).toBe(2);
+      expect(part.stderr).toContain('--accept-unread-classification Contact. No class');
+      const run = await play(line('case,Account,Contact'));
+      expect(run.code).toBe(0);
+      expect(readFileSync(join(classes(), 'CaseTestSetup.cls'), 'utf8')).toContain(
+        '// Personal fields told by their names alone: Account, Case, Contact.',
+      );
+    });
+  });
+
   it('refuses a flag it does not read before any org is reached', async () => {
     const run = await play(lineFor(ROWS.caseOfRetail, classes(), '--upsert'));
     expect(run.code).toBe(2);

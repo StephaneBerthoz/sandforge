@@ -20,6 +20,12 @@ import {
   parseNamespacedRecordTypes,
 } from '../../../core/metadata/recordTypeNames.js';
 import { personalFieldsOfMode } from '../../dataops/everyPersonalField.js';
+import {
+  CLASSIFICATION_UNREAD,
+  unreadNotAccepted,
+  unreadRefusalOfAct,
+  type UnreadClassification,
+} from '../../../core/precheck/unreadClassification.js';
 import type { ForgeExecutorDeps } from '../ForgeExecutor.js';
 import { isForgeRunGateError } from '../ForgeRunGate.js';
 import type { GraphDiscoveryService } from '../GraphDiscoveryService.js';
@@ -50,6 +56,8 @@ export interface RecordAsApexAsked {
   depth: ForgeTraversalDepth;
   customDepth?: number;
   maxRecordsPerObject?: number;
+  /** The objects the class may hold although the org does not say how it classifies their fields. */
+  acceptUnreadClassification?: readonly string[];
 }
 
 /** The reads of the org a class is made with. */
@@ -71,6 +79,12 @@ export interface RecordAsApexPlan {
   defaultClassName: string;
   /** How the org classifies the fields of the clone, when the session reads it. */
   classification?: ForgeClassificationResult;
+  /**
+   * The objects the org refused to say it of and no one accepted: a field that
+   * classification alone names as personal would go into the class as the org
+   * holds it, so no class is made of them. Absent when none.
+   */
+  unread?: UnreadClassification[];
 }
 
 /**
@@ -105,11 +119,33 @@ export async function planRecordAsApex(
     'everything',
     deps.signal,
   );
+  const unread = unreadNotAccepted(classification?.refused ?? [], asked.acceptUnreadClassification);
   return {
     config,
     graph: classification ? withForgeClassification(discovered, classification, true) : discovered,
     defaultClassName: defaultApexClassName(discovered.nodes[0]?.objectApiName ?? 'Record'),
     ...(classification ? { classification } : {}),
+    ...(unread.length > 0 ? { unread } : {}),
+  };
+}
+
+/**
+ * Why no class is made of `plan` while the org does not say how it classifies
+ * the fields of an object of it; undefined when it does, or when each is
+ * accepted by name. Asked before a record is read: the class goes into a
+ * repository, where a note at its top does not take a value back.
+ *
+ * @param org - The org, as the user knows it: as the plan names it unless given.
+ */
+export function classClassificationRefusal(
+  { config, unread = [] }: Pick<RecordAsApexPlan, 'config' | 'unread'>,
+  org = config.sourceOrgId,
+): ApexTestClassRefused | undefined {
+  if (unread.length === 0) return undefined;
+  return {
+    ok: false,
+    code: CLASSIFICATION_UNREAD,
+    message: unreadRefusalOfAct({ act: 'apexClass', org, unread }),
   };
 }
 
@@ -289,13 +325,17 @@ function namesAnOrgRecord(
 /**
  * The Apex test class named `className` of what the clone of `plan` creates,
  * or why none. Refused when the clone did not anonymize — nothing at all, or a
- * personal field of a record it creates —: the class goes into a repository.
+ * personal field of a record it creates —: the class goes into a repository;
+ * and, before a record is read, when the org did not say how it classifies an
+ * object no one accepted ({@link classClassificationRefusal}).
  */
 export async function recordAsApexClass(
   deps: RecordAsApexDeps & { apiVersion: string },
   plan: RecordAsApexPlan,
   className: string,
 ): Promise<ApexTestClass> {
+  const unread = classClassificationRefusal(plan);
+  if (unread) return unread;
   const { config, graph } = plan;
   const org = config.sourceOrgId;
   const read = new RecordsRead();

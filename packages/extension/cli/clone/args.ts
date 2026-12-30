@@ -366,7 +366,8 @@ Usage:
     [options]
   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \\
     --record <id> --source <alias> --as-apex <dir> [--depth direct|full|custom]
-      [--custom-depth <n>] [--max <n>] [--json]
+      [--custom-depth <n>] [--max <n>] [--accept-unread-classification <Object,...>]
+      [--json]
   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \\
     --remove <summary.json> --target <alias> [--include-changed] [--accept-automation]
       [--mute-automation] [--leave-undeletable] [--accept-staging] [--accept-not-visible]
@@ -1048,7 +1049,10 @@ Write an Apex test class of a record, in place of --target:
                          and named at the top of the class and under --json
                          (textsAsRead, valuesAsRead): read them before you
                          commit it. A personal field not anonymized, no class
-                         is written (APEX_NOT_ANONYMIZED), exit 1. A lookup to
+                         is written (APEX_NOT_ANONYMIZED), exit 1, nor while
+                         the org does not say how it classifies the fields of an
+                         object of the record (CLASSIFICATION_UNREAD), exit 2,
+                         unless --accept-unread-classification names it. A lookup to
                          a record the class does not create is left out and
                          named at the top of the class, as are the records left
                          out or not read. A member of a case team and a split of

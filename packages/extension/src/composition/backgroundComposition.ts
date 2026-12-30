@@ -45,6 +45,7 @@ import {
   recordsCounted,
 } from './countedWords';
 import { earlierCopiesQuestionLines } from './earlierCopiesLines';
+import { unreadObjectLines } from './unreadClassificationQuestion';
 import type { ConfigStore } from '../core/storage/ConfigStore';
 import type { WebviewStateSync } from '../bridge/WebviewStateSync';
 import type { WebviewPanelManager } from '../providers/WebviewPanelManager';
@@ -1589,21 +1590,11 @@ function classificationNotReadLines(
   refused: NonNullable<WriteConfirmation['classificationNotRead']>,
 ): string[] {
   if (refused.length === 0) return [];
-  const byMessage = new Map<string, string[]>();
-  for (const { objectApiName, message } of refused) {
-    byMessage.set(message, [...(byMessage.get(message) ?? []), objectApiName]);
-  }
   return [
     vscode.l10n.t(
       'How the source org classifies the fields of these objects could not be read. This run anonymizes there only what SandForge recognizes by itself: confirmed, it writes a field the source alone classifies as personal as the source holds it. To have it anonymized, give the user SandForge connects to the source as the View Setup and Configuration permission, then start again:',
     ),
-    ...[...byMessage].map(([message, objects]) => {
-      const named = objects.slice(0, LISTED_IN_A_QUESTION).join(', ');
-      const more = objects.length - LISTED_IN_A_QUESTION;
-      return more > 0
-        ? vscode.l10n.t('• {0} and {1} more: {2}', named, more, message)
-        : `• ${named}: ${message}`;
-    }),
+    ...unreadObjectLines(refused),
   ];
 }
 

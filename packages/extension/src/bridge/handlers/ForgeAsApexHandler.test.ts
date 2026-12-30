@@ -214,10 +214,53 @@ describe('ForgeAsApexHandler', () => {
     ]);
   });
 
-  it('names the objects whose classification the org refused, and not its answer', async () => {
-    classification.refused.push({ objectApiName: 'Case', message: 'INSUFFICIENT_ACCESS' });
-    await ask();
-    expect(posted(RESPONSE)).toEqual([expect.objectContaining({ judgedByName: ['Case'] })]);
+  describe('of an org that does not say how it classifies the fields of an object', () => {
+    beforeEach(() => {
+      classification.refused.push({ objectApiName: 'Case', message: 'INSUFFICIENT_ACCESS' });
+    });
+    /** Whether the user accepts it, asked before anything of the class is. */
+    const answering = (answer: boolean) => {
+      const confirmUnreadClassification = vi.fn(async (_question: unknown) => {
+        expect(opened).toEqual([]);
+        expect(reads.queryRecords).not.toHaveBeenCalled();
+        return answer;
+      });
+      Object.assign(deps.infraServices!, { confirmUnreadClassification });
+      return confirmUnreadClassification;
+    };
+
+    it('asks on the object, before the save dialog, and says the object once accepted, not the answer of the org', async () => {
+      const asks = answering(true);
+      await ask();
+      expect(asks).toHaveBeenCalledWith({
+        act: 'apexClass',
+        org: 'DEV',
+        unread: [{ objectApiName: 'Case', message: 'INSUFFICIENT_ACCESS' }],
+      });
+      expect(posted(ERROR)).toEqual([]);
+      expect(posted(RESPONSE)).toEqual([expect.objectContaining({ judgedByName: ['Case'] })]);
+    });
+
+    it('writes no class and reads no record once told no', async () => {
+      answering(false);
+      await ask();
+      expect(posted(RESPONSE)).toEqual([{ status: 'cancelled' }]);
+      expect(opened).toEqual([]);
+      expect(reads.queryRecords).not.toHaveBeenCalled();
+      expect(existsSync(join(root, 'CaseTestSetup.cls'))).toBe(false);
+    });
+
+    it('refuses the class with nobody to ask', async () => {
+      await ask();
+      expect(posted(RESPONSE)).toEqual([]);
+      expect(posted(ERROR)).toEqual([
+        expect.objectContaining({
+          code: 'CLASSIFICATION_UNREAD',
+          message: expect.stringMatching(/^DEV did not say .* No class was written\.$/),
+        }),
+      ]);
+      expect(opened).toEqual([]);
+    });
   });
 
   it('clones as the page asks, from the one org, every personal field to anonymize', async () => {

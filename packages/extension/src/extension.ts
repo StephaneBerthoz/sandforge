@@ -40,6 +40,7 @@ import {
   wireOfflineNotifications,
   wireOfflineReplay,
 } from './composition/backgroundComposition';
+import { confirmUnreadClassification } from './composition/unreadClassificationQuestion';
 import {
   initForgeComposition,
   registerForgeGraphViewListener,
@@ -409,6 +410,8 @@ export function activate(context: vscode.ExtensionContext): void {
       confirmRestoreIntoReplacedOrg,
       // A removal whose user may not delete some of the run's objects asks first.
       confirmRemovalLeavingUndeletable,
+      // What anonymizes while its org does not say how it classifies its fields asks first.
+      confirmUnreadClassification,
       // Export… and Import… on the Checkpoints page pick their file here.
       checkpointFiles: checkpointFileDialogs(
         (context.extension.packageJSON as { version?: string }).version ?? '0.0.0',

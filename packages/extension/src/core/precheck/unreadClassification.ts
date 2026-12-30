@@ -62,6 +62,32 @@ export function acceptUnreadFlag(unread: readonly UnreadClassification[]): strin
   return `${ACCEPT_UNREAD_CLASSIFICATION} ${unread.map((o) => o.objectApiName).join(',')}`;
 }
 
+/** What a refusal says of one run, where the run is no write into an org of what another holds. */
+interface UnreadRefusalWords {
+  /** The org asked, as the message opens on it: `The source org`. */
+  org: string;
+  /** What the run does of the personal fields: `This run anonymizes`. */
+  what: string;
+  /** What becomes of a field that classification alone names: `written as the source holds it`. */
+  becomes: string;
+  /** Whom to give the access to: `the user the source is read as`. */
+  user: string;
+  /** Whether the objects can be left out of the run. */
+  leaves: boolean;
+  /** What is accepted of such a field: `written as read`. */
+  accepted: string;
+}
+
+/** The words of a run that writes into one org what another holds. */
+const OF_A_RUN: UnreadRefusalWords = {
+  org: 'The source org',
+  what: 'This run anonymizes',
+  becomes: 'written as the source holds it',
+  user: 'the user the source is read as',
+  leaves: true,
+  accepted: 'written as read',
+};
+
 /**
  * Why a run that anonymizes is refused for these objects: the org's answer,
  * what the run would write as read, the access to give, and what lets it
@@ -75,14 +101,87 @@ export function classificationUnreadRefusal(
   unread: readonly UnreadClassification[],
   accepting: string = acceptUnreadFlag(unread),
 ): string {
+  return refusalIn(OF_A_RUN, unread, accepting);
+}
+
+/** {@link classificationUnreadRefusal} in the words of one run. */
+function refusalIn(
+  { org, what, becomes, user, leaves, accepted }: UnreadRefusalWords,
+  unread: readonly UnreadClassification[],
+  accepting: string,
+): string {
   const them = unread.length === 1 ? unread[0].objectApiName : 'them';
   return (
-    'The source org did not say how it classifies in Setup the fields of ' +
-    `${unreadWithReasons(unread)}. This run anonymizes, and a field that classification alone ` +
-    'names as personal would be written as the source holds it. Give the user the source is ' +
-    `read as the permission ${ACCESS}, then run again; or leave ${them} out; or accept that such ` +
-    `a field is written as read: ${accepting}.`
+    `${org} did not say how it classifies in Setup the fields of ${unreadWithReasons(unread)}. ` +
+    `${what}, and a field that classification alone names as personal would be ${becomes}. ` +
+    `Give ${user} the permission ${ACCESS}, then run again; ` +
+    (leaves ? `or leave ${them} out; ` : '') +
+    `or accept that such a field is ${accepted}: ${accepting}.`
   );
+}
+
+/**
+ * What an act that is no run from one org into another asks, or is refused
+ * for, before it goes on without the classification of some objects.
+ */
+export interface UnreadClassificationQuestion {
+  /** What it does: the class of a record, a replay, a masking or an erasure in place. */
+  act: 'apexClass' | 'replay' | 'masking' | 'erasure';
+  /** The org asked, as the user knows it. */
+  org: string;
+  /** The objects, and what the org answered for each. */
+  unread: readonly UnreadClassification[];
+}
+
+/** The words of each act, and what it says it did not do. */
+const OF_AN_ACT: Readonly<
+  Record<
+    UnreadClassificationQuestion['act'],
+    (org: string) => Omit<UnreadRefusalWords, 'user'> & { nothing: string }
+  >
+> = {
+  apexClass: (org) => ({
+    org,
+    what: 'The class is anonymized',
+    becomes: 'written in it as the org holds it',
+    leaves: false,
+    accepted: 'written as read',
+    nothing: 'No class was written.',
+  }),
+  replay: (org) => ({
+    org: `The checkpoint keeps no classification of these objects, and ${org}`,
+    what: 'This replay masks',
+    becomes: 'written as the checkpoint holds it',
+    leaves: true,
+    accepted: 'written as the checkpoint holds it',
+    nothing: 'Nothing was written.',
+  }),
+  masking: (org) => ({
+    org,
+    what: 'This masking writes over personal fields',
+    becomes: 'left as the org holds it',
+    leaves: false,
+    accepted: 'left as it is',
+    nothing: 'Nothing was masked.',
+  }),
+  erasure: (org) => ({
+    org,
+    what: 'This erasure writes over personal fields',
+    becomes: 'left as the org holds it',
+    leaves: false,
+    accepted: 'left as it is',
+    nothing: 'Nothing was erased.',
+  }),
+};
+
+/** {@link classificationUnreadRefusal} of an act that is no run from one org into another. */
+export function unreadRefusalOfAct(
+  { act, org, unread }: UnreadClassificationQuestion,
+  accepting: string = acceptUnreadFlag(unread),
+): string {
+  const { nothing, ...words } = OF_AN_ACT[act](org);
+  const user = `the user SandForge connects to ${org} as`;
+  return `${refusalIn({ ...words, user }, unread, accepting)} ${nothing}`;
 }
 
 /**

@@ -7,6 +7,7 @@ import type {
 } from '@sandforge/shared';
 import { personalFieldsOfMode } from '../../dataops/everyPersonalField.js';
 import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
+import type { UnreadClassification } from '../../../core/precheck/unreadClassification.js';
 import type { GraphDiscoveryService } from '../GraphDiscoveryService.js';
 import {
   ACCOUNT,
@@ -51,6 +52,7 @@ async function classOf(
     config?: Partial<ForgeConfig>;
     graph?: ForgeGraph;
     classification?: ForgeClassificationResult | null;
+    unread?: UnreadClassification[];
   } = {},
 ): ReturnType<typeof recordAsApexClass> {
   return recordAsApexClass(
@@ -62,6 +64,7 @@ async function classOf(
       ...(more.classification === null
         ? {}
         : { classification: more.classification ?? { objects: [], requests: 3, refused: [] } }),
+      ...(more.unread ? { unread: more.unread } : {}),
     },
     'CaseTestSetup',
   );
@@ -412,6 +415,20 @@ describe('the Apex test class of a record of an org', () => {
     const none = written(await classOf(caseOrg()));
     expect(none.judgedByName).toEqual([]);
     expect(none.cls).not.toContain('names alone');
+  });
+
+  it('is refused before a record is read while an object the org did not say it of is not accepted', async () => {
+    const reads = caseOrg();
+    const unread = [{ objectApiName: 'Case', message: 'INSUFFICIENT_ACCESS' }];
+    const result = await classOf(reads, { unread });
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'CLASSIFICATION_UNREAD',
+      message: expect.stringMatching(
+        /^dev did not say .* Case \(INSUFFICIENT_ACCESS\)\..* Case\. No class was written\.$/,
+      ),
+    });
+    expect(reads.queryRecords).not.toHaveBeenCalled();
   });
 
   it('refuses a clone that anonymized nothing', async () => {
@@ -849,5 +866,29 @@ describe('the clone a class is made of', () => {
     });
     expect(plan.defaultClassName).toBe('CaseTestSetup');
     expect(plan.graph.nodes[0].anonymizeFields).toContain('Subject');
+  });
+
+  it('names the objects the org refused to say it of, but for those accepted by name', async () => {
+    const refused = [
+      { objectApiName: 'Case', message: 'INSUFFICIENT_ACCESS' },
+      { objectApiName: 'Contact', message: 'INSUFFICIENT_ACCESS' },
+    ];
+    const discovery = {
+      discover: async () => CASE_GRAPH,
+      readClassification: async () => ({ objects: [], requests: 1, refused }),
+    } as unknown as GraphDiscoveryService;
+    const planned = (acceptUnreadClassification?: string[]) =>
+      planRecordAsApex(
+        { discovery },
+        {
+          orgId: 'dev',
+          recordId: CASE,
+          depth: 'direct',
+          ...(acceptUnreadClassification ? { acceptUnreadClassification } : {}),
+        },
+      );
+    expect((await planned()).unread).toEqual(refused);
+    expect((await planned(['case'])).unread).toEqual([refused[1]]);
+    expect(await planned(['Contact', 'Case'])).not.toHaveProperty('unread');
   });
 });
