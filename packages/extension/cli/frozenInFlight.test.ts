@@ -779,4 +779,34 @@ describe('sasStoreOf', () => {
       rmSync(sas, { recursive: true, force: true });
     }
   });
+
+  it('reads the loads of the page beside its own, of a sas both loaded that sandbox from', async () => {
+    const REGISTERED = '00D000000000001AAA';
+    const NOW = '00D000000000002AAA';
+    const sas = mkdtempSync(join(tmpdir(), 'sandforge-frozen-in-flight-'));
+    try {
+      const load = async (orgId: string, id: string, startedAt: string): Promise<void> => {
+        await new SasReferenceIdMappingStore(sas, {
+          orgId,
+          organizationId: NOW,
+          now: () => new Date(startedAt),
+        }).persist(new Map([['Account-1', id]]), {
+          created: [{ objectApiName: 'Account', referenceIds: ['Account-1'] }],
+          startedAt: new Date(startedAt),
+          earlier: { settled: [] },
+        });
+      };
+      await load(NOW, '001000000000001AAA', '2026-11-12T09:00:00.000Z');
+      await load(REGISTERED, '001000000000002AAA', '2026-11-12T10:00:00.000Z');
+
+      const loads = await sasStoreOf(sas, NOW).recordedLoads();
+
+      expect(loads.map(({ endedAt }) => endedAt)).toEqual([
+        '2026-11-12T10:00:00.000Z',
+        '2026-11-12T09:00:00.000Z',
+      ]);
+    } finally {
+      rmSync(sas, { recursive: true, force: true });
+    }
+  });
 });

@@ -149,13 +149,38 @@ describe('loadsOfStatus', () => {
       guard,
       200,
       { load: (orgId) => (asked.push(orgId), false) },
-      (key) => (key === 'org-now' ? ['org-registered'] : []),
+      (key) => (key === 'org-now' ? [{ orgId: 'org-registered', alsoIn: [] }] : []),
     );
 
     expect(loadRecords.map((load) => load.orgId)).toEqual(['org-registered']);
     expect(loadsCutShort.map((load) => load.orgId)).toEqual(['org-registered']);
     expect(asked).toEqual(['org-registered']);
     expect(since('org-registered', FIRST_ENDED)).toEqual({ loadedSince: KILLED });
+  });
+
+  it('tells the loads two keys hold of one org as those of one', async () => {
+    const dir = makeSas();
+    const organizationId = '00D000000000002AAA';
+    const load = async (orgId: string, id: string, minute: string): Promise<void> => {
+      const now = new Date(`2026-09-24T1${minute}:00.000Z`);
+      const store = { guard, orgId, organizationId, now: () => now };
+      await new SasReferenceIdMappingStore(dir, store).persist(new Map([['Account-1', id]]), {
+        created: [{ objectApiName: 'Account', referenceIds: ['Account-1'] }],
+        startedAt: now,
+        earlier: { settled: [] },
+      });
+    };
+    await load('org-registered', ACCOUNT, '0:00');
+    await load('org-now', OTHER_ACCOUNT, '1:00');
+
+    const { loadRecords } = await loadsOfStatus(dir, guard, 200, undefined, (key) =>
+      key === 'org-registered' ? [{ orgId: 'org-registered', alsoIn: ['org-now'] }] : [],
+    );
+
+    // The last of them is the one a removal takes first.
+    expect(loadRecords).toMatchObject([
+      { orgId: 'org-registered', loadedAt: '2026-09-24T11:00:00.000Z' },
+    ]);
   });
 
   it('names it no more once a removal took it back', async () => {

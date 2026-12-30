@@ -45,7 +45,7 @@ import {
   SasReferenceIdMappingStore,
   type StoppedCall,
 } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
-import { sasOrgKeyOf } from '../src/modules/frozendataset/sasOrgKey.js';
+import { sasFilesOf } from '../src/modules/frozendataset/sasOrgKey.js';
 import type { RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { SWEEP_TRAIL_MS } from '../src/modules/forge/ForgeRunSweep.js';
 import { removalStatus } from '../src/modules/forge/removalOutcome.js';
@@ -648,7 +648,7 @@ export async function earlierLoadOpenOf<S extends EarlierLoadCalls>(
  */
 export function sasStoreOf(sasDir: string, orgId: string): SasReferenceIdMappingStore {
   return new SasReferenceIdMappingStore(sasDir, {
-    orgId: sasOrgKeyOf(sasDir, orgId, orgId),
+    ...sasFilesOf(sasDir, orgId, orgId),
     toldAs: orgId,
     organizationId: orgId,
   });

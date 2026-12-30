@@ -3207,6 +3207,29 @@ describe('FrozenDatasetHandler', () => {
         expect(deps.configStore.get('frozen:lastVerifies')).toBeUndefined();
       });
 
+      it('judges a load of the command line by the contract it wrote, which names a refreshed sandbox by the Id it answers with', async () => {
+        const { sasDir } = await endedLoad();
+        await stoppedLoad(sasDir);
+        writeCountingContract(new SasPathGuard(), sasDir, {
+          version: 1,
+          orgId: '00D000000000002AAA',
+          datasetVersion: '1.0.0',
+          writtenAt: '2026-09-24T11:05:01.000Z',
+          loadStartedAt: STOPPED_STARTED,
+          objects: {
+            Account: { fromFiles: 1, exclusionReasons: {}, excluded: 0, added: 0, expected: 1 },
+          },
+        });
+        vi.mocked(getJsforceConnection).mockResolvedValue({
+          query: async () => ({ records: [], done: true, totalSize: 1 }),
+        } as never);
+
+        await verify();
+
+        expect(posted(deps, 'frozen:verify:error')).toEqual([]);
+        expect(posted(deps, 'frozen:verify:result')).toHaveLength(1);
+      });
+
       it('says the sas changed since the last load, not that the load stopped, when it did', async () => {
         // Pointed at another sas since, the verification read that sas's
         // mapping against the last load's contract, which is where the load's

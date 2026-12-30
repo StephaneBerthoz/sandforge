@@ -338,6 +338,52 @@ describe('frozen:remove', () => {
     expect(org.deletes.flatMap(({ ids }) => ids)).toEqual([CONTACTS[1], CONTACTS[0], ACCOUNT]);
   });
 
+  it('shows and removes one after the other the loads of the page and of the command line, of a sas that holds a file of each', async () => {
+    // The page's own is there: the command line loaded again an hour later,
+    // finding none, and wrote another account.
+    const again = id('001', 2);
+    const endedAt = new Date(Date.parse(LOAD_ENDED) + 3_600_000).toISOString();
+    org.rows
+      .get('Account')
+      ?.push({ Id: again, CreatedDate: DURING_LOAD, LastModifiedDate: DURING_LOAD });
+    await new SasReferenceIdMappingStore(sasDir, {
+      orgId: ORGANIZATION,
+      organizationId: ORGANIZATION,
+      now: () => new Date(endedAt),
+    }).persist(new Map([['Account-000001', again]]), {
+      created: [{ objectApiName: 'Account', referenceIds: ['Account-000001'] }],
+      startedAt: new Date(Date.parse(LOAD_STARTED) + 3_600_000),
+    });
+    Object.assign(deps.orgManager, { getAllOrgs: () => [{ id: TARGET_ORG }] });
+    deps.sandboxRefreshes = {
+      organizationIdOf: () => ORGANIZATION,
+      refreshesOf: () => [],
+    } as unknown as HandlerDeps['sandboxRefreshes'];
+    const shown = async (): Promise<unknown> => {
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      await handler.handle(buildMsg('frozen:status'));
+      const [{ payload }] = posted<BaseMessage & { payload: { status: FrozenStatusInfo } }>(
+        'frozen:status:response',
+      );
+      return payload.status.loadRecords;
+    };
+
+    expect(await shown()).toMatchObject([{ orgId: TARGET_ORG, loadedAt: endedAt }]);
+    await remove({ loadedAt: endedAt });
+    expect(errors()).toEqual([]);
+    expect(org.deletes.flatMap(({ ids }) => ids)).toEqual([again]);
+
+    expect(await shown()).toMatchObject([{ orgId: TARGET_ORG, loadedAt: LOAD_ENDED }]);
+    await remove();
+    expect(errors()).toEqual([]);
+    expect(org.deletes.flatMap(({ ids }) => ids)).toEqual([
+      again,
+      CONTACTS[1],
+      CONTACTS[0],
+      ACCOUNT,
+    ]);
+  });
+
   it('removes the load, and shows it on the page first, from a folder no repository holds', async () => {
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue(sasDir);
     try {

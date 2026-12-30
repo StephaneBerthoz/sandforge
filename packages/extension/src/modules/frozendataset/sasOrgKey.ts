@@ -83,36 +83,47 @@ function keysOf(sasDir: string, guard: SasPathGuard): Map<string, KeyRead> {
   return keys;
 }
 
+/** The files of a sas that hold the loads into one org, as a store of them is bound (`SasReferenceIdMappingStoreOptions`). */
+interface SasOrgFiles {
+  /** The id its own files are named after. */
+  orgId: string;
+  /** The other ids whose files say they are of that org too. */
+  alsoIn: readonly string[];
+}
+
 /**
- * The key of the files that hold the loads into the org known as `orgId`,
- * which answers with `organizationId`: its own, unless they are of the org it
- * was before a refresh, or there are none, and those of another key say they
- * are of the org it is.
+ * The files that hold the loads into the org known as `orgId`, which answers
+ * with `organizationId`: its own, unless they are of the org it was before a
+ * refresh, or there are none, and those of another key say they are of the
+ * org it is. Of a sas the page and the command line both loaded from before
+ * they found each other's files, both are.
  */
-function keyIn(
+function filesIn(
   keys: ReadonlyMap<string, KeyRead>,
   orgId: string,
   organizationId: string | undefined,
-): string {
-  if (organizationId === undefined) return orgId;
+): SasOrgFiles {
+  if (organizationId === undefined) return { orgId, alsoIn: [] };
   const own = keys.get(orgId);
   const isOfIt = ({ organizationId: named }: KeyRead): boolean =>
     named !== undefined && sameOrg(named, organizationId);
-  if (own && (own.organizationId === undefined || isOfIt(own))) return orgId;
-  const [other] = [...keys]
+  const others = [...keys]
     .filter(([key, read]) => key !== orgId && isOfIt(read))
-    .sort(([, a], [, b]) => b.writtenAt - a.writtenAt);
-  return other?.[0] ?? orgId;
+    .sort(([, a], [, b]) => b.writtenAt - a.writtenAt)
+    .map(([key]) => key);
+  if (own && (own.organizationId === undefined || isOfIt(own))) return { orgId, alsoIn: others };
+  const [other = orgId, ...alsoIn] = others;
+  return { orgId: other, alsoIn };
 }
 
-/** {@link keyIn}, read from the sas: what a store of its loads is bound to. */
-export function sasOrgKeyOf(
+/** {@link filesIn}, read from the sas: what a store of its loads is bound to. */
+export function sasFilesOf(
   sasDir: string,
   orgId: string,
   organizationId: string | undefined,
   guard: SasPathGuard = new SasPathGuard(),
-): string {
-  return keyIn(keysOf(sasDir, guard), orgId, organizationId);
+): SasOrgFiles {
+  return filesIn(keysOf(sasDir, guard), orgId, organizationId);
 }
 
 /** The org the last file of `key` written says its loads were into, when it says it. */
@@ -124,22 +135,30 @@ export function organizationIdOfSasKey(
   return keysOf(sasDir, guard).get(key)?.organizationId;
 }
 
+/** An org as its reader knows it, and the other files its loads are in: see {@link SasOrgFiles}. */
+export interface ToldOfKey {
+  orgId: string;
+  alsoIn: readonly string[];
+}
+
 /**
  * The orgs of `orgs` whose loads the files of a key hold, by the id each is
  * known by: the key itself when it is of none of them, and none for the files
- * an org left behind at its refresh, once others hold its loads.
+ * an org left behind at its refresh, once others hold its loads, nor for those
+ * read with the files of another key.
  */
 export function orgsOfSasKeys(
   sasDir: string,
   orgs: ReadonlyArray<{ id: string; organizationId: string | undefined }>,
   guard: SasPathGuard,
-): (key: string) => readonly string[] {
+): (key: string) => readonly ToldOfKey[] {
   const keys = keysOf(sasDir, guard);
-  const held = new Map<string, string[]>();
+  const held = new Map<string, ToldOfKey[]>();
+  const told = new Set(orgs.map(({ id }) => id));
   for (const { id, organizationId } of orgs) {
-    const key = keyIn(keys, id, organizationId);
-    held.set(key, [...(held.get(key) ?? []), id]);
+    const { orgId: key, alsoIn } = filesIn(keys, id, organizationId);
+    held.set(key, [...(held.get(key) ?? []), { orgId: id, alsoIn }]);
+    for (const other of alsoIn) told.add(other);
   }
-  const known = new Set(orgs.map(({ id }) => id));
-  return (key) => held.get(key) ?? (known.has(key) ? [] : [key]);
+  return (key) => held.get(key) ?? (told.has(key) ? [] : [{ orgId: key, alsoIn: [] }]);
 }

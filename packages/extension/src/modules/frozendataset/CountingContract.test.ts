@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
 import {
   contractCountsLoad,
+  contractOfLoad,
   countingContractPath,
   readCountingContract,
   writeCountingContract,
@@ -153,6 +154,41 @@ describe('the counting contract', () => {
           }),
         ).toBe(false);
       });
+    });
+  });
+
+  describe('of a load, among those of its sas', () => {
+    const guard = new SasPathGuard(repoRoot);
+    const FIRST = '2026-09-24T10:00:00.000Z';
+    const SECOND = '2026-09-24T11:00:00.000Z';
+    /** The load that began at `startedAt`, as the mapping names it. */
+    const loadOf = (startedAt: string) => ({ startedAt, endedAt: '2026-09-24T12:00:00.000Z' });
+
+    it('is the one named, or the one another Id of the org names, and none for a load that wrote none', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-contract-test-'));
+      tmpDirs.push(dir);
+      const ofThePage = writeCountingContract(
+        guard,
+        dir,
+        contract({ orgId: 'org-registered', loadStartedAt: FIRST }),
+      );
+      const ofTheCommand = writeCountingContract(
+        guard,
+        dir,
+        contract({ orgId: 'org-now', loadStartedAt: SECOND }),
+      );
+      // Of other orgs: written before contracts named their load, and cut short.
+      writeCountingContract(
+        guard,
+        dir,
+        contract({ orgId: 'org-old', writtenAt: '2026-09-25T10:00:00.000Z' }),
+      );
+      fs.writeFileSync(path.join(dir, 'counting-contract.org-broken.json'), '{"version":1,');
+
+      expect(contractOfLoad(guard, ofThePage, loadOf(FIRST))).toBe(ofThePage);
+      expect(contractOfLoad(guard, ofThePage, loadOf(SECOND))).toBe(ofTheCommand);
+      expect(contractOfLoad(guard, ofTheCommand, loadOf(FIRST))).toBe(ofThePage);
+      expect(contractOfLoad(guard, ofThePage, loadOf('2026-09-24T11:30:00.000Z'))).toBeUndefined();
     });
   });
 });

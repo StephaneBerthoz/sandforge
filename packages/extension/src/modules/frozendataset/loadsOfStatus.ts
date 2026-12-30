@@ -17,6 +17,7 @@ import {
   type LoadCutShort,
   type RecordedLoad,
 } from './SasReferenceIdMappingStore.js';
+import type { ToldOfKey } from './sasOrgKey.js';
 import type { SasPathGuard } from './SasPathGuard.js';
 
 /** What became of a load since it was verified: nothing while its verdict still stands. */
@@ -79,7 +80,7 @@ export async function loadsOfStatus(
   guard: SasPathGuard,
   bulkThreshold: number,
   byFile?: Pick<StoppedByFile, 'load'>,
-  orgsOf: (key: string) => readonly string[] = (key) => [key],
+  orgsOf: (key: string) => readonly ToldOfKey[] = (key) => [{ orgId: key, alsoIn: [] }],
 ): Promise<LoadsOfStatus> {
   const loadRecords: FrozenLoadRecordsInfo[] = [];
   const loadsCutShort: FrozenLoadCutShort[] = [];
@@ -87,11 +88,12 @@ export async function loadsOfStatus(
   try {
     const sas = guard.assertOutsideRepo(sasDir);
     const told = (await mappedOrgIds(sas, guard)).flatMap((key) =>
-      orgsOf(key).map((orgId) => ({ key, orgId })),
+      orgsOf(key).map(({ orgId, alsoIn }) => ({ key, orgId, alsoIn })),
     );
-    for (const { key, orgId } of told) {
+    for (const { key, orgId, alsoIn } of told) {
       try {
-        const store = new SasReferenceIdMappingStore(sas, { guard, orgId: key, toldAs: orgId });
+        const files = { orgId: key, alsoIn, toldAs: orgId };
+        const store = new SasReferenceIdMappingStore(sas, { guard, ...files });
         const { loads, cutShort } = await store.loadsAndCutShort();
         byOrg.set(orgId, { loads, cutShort });
         const load = loadToRemove(loads);

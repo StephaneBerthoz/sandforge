@@ -331,7 +331,7 @@ import { loadEmailsLines } from '../src/modules/frozendataset/loadEmails.js';
 import { loadAutomationLines } from '../src/modules/frozendataset/loadAutomation.js';
 import { alreadyGoneNote } from '../src/modules/frozendataset/purgedRecords.js';
 import { makeSasFolderSync } from '../src/modules/frozendataset/sasFolder.js';
-import { sasOrgKeyOf } from '../src/modules/frozendataset/sasOrgKey.js';
+import { sasFilesOf } from '../src/modules/frozendataset/sasOrgKey.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf } from './invocation.js';
 import {
@@ -3000,8 +3000,8 @@ async function datasetOf(dir: string): Promise<FrozenAnswerDataset | undefined> 
  * the target's loads are read from while it has none of its own.
  */
 function mappingFileOf(sasDir: string, targetOrgId: string): string {
-  const key = sasOrgKeyOf(sasDir, targetOrgId, targetOrgId);
-  const own = join(sasDir, referenceIdMappingFileName(key));
+  const { orgId } = sasFilesOf(sasDir, targetOrgId, targetOrgId);
+  const own = join(sasDir, referenceIdMappingFileName(orgId));
   const single = join(sasDir, 'referenceid-mapping.json');
   return !existsSync(own) && existsSync(single) ? single : own;
 }

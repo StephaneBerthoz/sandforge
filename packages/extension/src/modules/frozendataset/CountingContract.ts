@@ -116,3 +116,34 @@ export function contractCountsLoad(
   const ended = Date.parse(load.endedAt);
   return Number.isFinite(written) && Number.isFinite(ended) && written >= ended;
 }
+
+/**
+ * The contract that counts a load, of those of one sas: `contractPath`, or
+ * the one another Id of its org names. A sandbox refreshed since it was
+ * registered is known to the page by the Id it had and to the command line by
+ * the one it answers with, and each names its contract after its own: the last
+ * load being the other's, a verification said it had stopped part way.
+ *
+ * @returns Undefined when none counts it: a load that stopped part way wrote none.
+ */
+export function contractOfLoad(
+  guard: SasPathGuard,
+  contractPath: string,
+  load: { startedAt?: string; endedAt: string },
+): string | undefined {
+  if (contractCountsLoad(readCountingContract(guard, contractPath), load)) return contractPath;
+  const dir = path.dirname(contractPath);
+  return fs
+    .readdirSync(dir)
+    .filter((name) => /^counting-contract\..+\.json$/.test(name))
+    .map((name) => path.join(dir, name))
+    .find((other) => {
+      try {
+        const { loadStartedAt } = readCountingContract(guard, other);
+        return loadStartedAt !== undefined && loadStartedAt === load.startedAt;
+      } catch {
+        // Another org's, that does not read: it is none of this load.
+        return false;
+      }
+    });
+}

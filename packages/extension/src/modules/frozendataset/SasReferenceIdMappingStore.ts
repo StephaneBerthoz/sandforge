@@ -874,6 +874,70 @@ function endedAtOf(load: LoadPayload): string {
   return load.load?.endedAt ?? load.updatedAt;
 }
 
+/** The loads a file holds, the last one first. */
+function loadsIn(payload: MappingFilePayload): LoadPayload[] {
+  const last = loadPartsOf(payload);
+  return [...(last ? [last] : []), ...earlierOf(payload)];
+}
+
+/** When the last load a file holds wrote its last record. */
+function lastWrittenOf(payload: MappingFilePayload): string {
+  const [last] = loadsIn(payload);
+  return last ? endedAtOf(last) : '';
+}
+
+/**
+ * `own`, the file of the loads kept under `orgId`, with those of `others`
+ * among them, by when each wrote its last record: what one file would hold
+ * had they all been written to it.
+ *
+ * A sas used before 1.96.0 by the page and by the command line, on a sandbox
+ * refreshed since it was registered, holds a file of each. Read apart, a
+ * removal or a reload of one left the loads of the other in the org, and
+ * named none of them. The newest load says which org they are of now, as with
+ * the journals (`readWithJournals`): what a file says of another, one a
+ * refresh replaced, is none of it. A load two of them hold, a write having
+ * been cut short before the other file went, is `own`'s.
+ */
+function foldedIn(
+  orgId: string,
+  own: MappingFilePayload | undefined,
+  others: ReadonlyArray<{ file: string; payload: MappingFilePayload }>,
+): { payload: MappingFilePayload | undefined; folded: string[] } {
+  const payloads = [...(own ? [own] : []), ...others.map(({ payload }) => payload)];
+  const [newest] = payloads
+    .filter(({ organizationId }) => organizationId !== undefined)
+    .sort((a, b) => Date.parse(lastWrittenOf(b)) - Date.parse(lastWrittenOf(a)));
+  const ofIt = ({ organizationId: org }: MappingFilePayload): boolean =>
+    org === undefined || sameOrg(org, newest.organizationId ?? org);
+  const same = others.filter(({ payload }) => ofIt(payload));
+  if (same.length === 0) return { payload: own, folded: [] };
+  const held = payloads.filter(ofIt);
+  const loads = new Map<string, LoadPayload>();
+  for (const load of held.flatMap(loadsIn)) {
+    const key = `${load.load?.startedAt ?? ''} ${endedAtOf(load)}`;
+    if (!loads.has(key)) loads.set(key, load);
+  }
+  const [last, ...earlier] = [...loads.values()].sort(
+    (a, b) => Date.parse(endedAtOf(b)) - Date.parse(endedAtOf(a)),
+  );
+  const deactivated = held.map((read) => headOf(read).deactivated ?? { ids: [], whole: false });
+  return {
+    payload: {
+      version: 1,
+      orgId,
+      ...(newest ? { organizationId: newest.organizationId } : {}),
+      ...last,
+      ...(earlier.length > 0 ? { earlier } : {}),
+      deactivated: {
+        ids: [...new Set(deactivated.flatMap(({ ids }) => ids))],
+        whole: deactivated.every(({ whole }) => whole),
+      },
+    },
+    folded: same.map(({ file }) => file),
+  };
+}
+
 /**
  * The load a mapping file records, as its removal and the module status read
  * it.
@@ -982,8 +1046,14 @@ export interface SasReferenceIdMappingStoreOptions {
    */
   orgId?: string;
   /**
+   * The other ids whose files of the sas hold loads into the same org
+   * (`sasFilesOf`): read with the store's own as one history, and let go once
+   * a file of its own is written that holds them.
+   */
+  alsoIn?: readonly string[];
+  /**
    * The id the reader knows the org by, which the loads read are told by, when
-   * its files are named after another (`sasOrgKeyOf`).
+   * its files are named after another (`sasFilesOf`).
    */
   toldAs?: string;
   /**
@@ -1099,6 +1169,7 @@ function holdsACallOpen(load: LoadPayload): boolean {
 export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   private readonly guard: SasPathGuard;
   private readonly orgId: string;
+  private readonly alsoIn: readonly string[];
   private readonly toldAs: string | undefined;
   private readonly askOrganizationId: () => Promise<string | undefined>;
   private organizationId: Promise<string | undefined> | undefined;
@@ -1111,6 +1182,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   ) {
     this.guard = options?.guard ?? new SasPathGuard();
     this.orgId = options?.orgId ?? '';
+    this.alsoIn = options?.alsoIn ?? [];
     this.toldAs = options?.toldAs;
     const organizationId = options?.organizationId;
     this.askOrganizationId =
@@ -1462,7 +1534,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       );
       return true;
     }
-    const payload = await this.readFile();
+    const { payload, folded } = await this.readFile();
     if (payload === undefined) return false;
     const settlement = { by, settledAt };
     const mark = (entry: unknown): boolean => {
@@ -1480,6 +1552,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const earlier: unknown[] = Array.isArray(payload.earlier) ? payload.earlier : [];
     if (!mark(payload) && !earlier.some(mark)) return false;
     await this.write(payload);
+    await this.letGo(folded);
     return true;
   }
 
@@ -1537,7 +1610,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       );
       return true;
     }
-    const payload = await this.readFile();
+    const { payload, folded } = await this.readFile();
     if (payload === undefined) return false;
     const settlement = { by: 'job' as const, settledAt: this.now().toISOString() };
     const keep = (entry: unknown): boolean => {
@@ -1571,6 +1644,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const earlier: unknown[] = Array.isArray(payload.earlier) ? payload.earlier : [];
     if (!keep(payload) && !earlier.some(keep)) return false;
     await this.write(payload);
+    await this.letGo(folded);
     return true;
   }
 
@@ -1602,13 +1676,15 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
       throw err;
     }
-    const prefix = `${this.journalStem}.load-`;
+    const stems = [
+      this.journalStem,
+      ...this.alsoIn.map((orgId) => referenceIdMappingFileName(orgId).replace(/\.json$/, '')),
+    ];
     const known = new Set(recorded.flatMap((load) => (load.load ? [load.load.startedAt] : [])));
     const stopped: Array<{ file: string; read: JournalRead }> = [];
     for (const name of names) {
-      if (!name.startsWith(prefix) || !/^\d{1,16}\.ndjson$/.test(name.slice(prefix.length))) {
-        continue;
-      }
+      const stem = name.replace(/\.load-\d{1,16}\.ndjson$/, '');
+      if (stem === name || !stems.includes(stem)) continue;
       const file = this.guard.assertOutsideRepo(path.join(this.sasDir, name));
       if (JOURNALS_WRITING.has(file)) continue;
       let text: string;
@@ -1825,14 +1901,38 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     return (await this.readWithJournals()).payload;
   }
 
-  /** The file as written, without the loads that stopped part way: see {@link read}. */
-  private async readFile(): Promise<MappingFilePayload | undefined> {
-    const own = await readMappingFile(this.filePath);
-    if (own !== undefined) return own;
+  /**
+   * The file as written, without the loads that stopped part way: see
+   * {@link read}. With it, the loads the files of the other ids of the org
+   * hold (`alsoIn`), as one file that had kept them all would (`foldedIn`):
+   * each is `folded`, to let go once that file is written.
+   */
+  private async readFile(): Promise<{
+    payload: MappingFilePayload | undefined;
+    folded: string[];
+  }> {
+    const own = (await this.readFileOf(this.orgId))?.payload;
+    const others: Array<{ file: string; payload: MappingFilePayload }> = [];
+    for (const orgId of this.alsoIn) {
+      const other = await this.readFileOf(orgId);
+      if (other) others.push(other);
+    }
+    return foldedIn(this.orgId, own, others);
+  }
+
+  /** The mapping file of the loads kept under `orgId`: its own, or the one file of before when that names it. */
+  private async readFileOf(
+    orgId: string,
+  ): Promise<{ file: string; payload: MappingFilePayload } | undefined> {
+    const inSas = (name: string): string =>
+      this.guard.assertOutsideRepo(path.join(this.sasDir, name));
+    const file = orgId === this.orgId ? this.filePath : inSas(referenceIdMappingFileName(orgId));
+    const own = await readMappingFile(file);
+    if (own !== undefined) return { file, payload: own };
     const single = this.singleFilePath;
     if (single === undefined) return undefined;
     const payload = await readMappingFile(single);
-    return payload?.orgId === this.orgId ? payload : undefined;
+    return payload?.orgId === orgId ? { file: single, payload } : undefined;
   }
 
   /**
@@ -1840,8 +1940,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    * mapping was written, read from their journals (`stoppedJournals`): each
    * among the loads it records by when it wrote its last record, the newest
    * the last. Removed, purged and verified as a load that stopped part way,
-   * as one cancelled is. `journals` names the journals read in: once a
-   * mapping that holds them is written, they go.
+   * as one cancelled is. `takenIn` names the journals read in, and the files
+   * of the other ids of the org: once a mapping that holds them is written,
+   * they go.
    *
    * A refresh gives the sandbox another Organization Id, and erases what every
    * load before it wrote. The newest load says which org the sas is of now —
@@ -1854,11 +1955,11 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     told: Parameters<SasReferenceIdMappingStore['stoppedJournals']>[1] = {},
   ): Promise<{
     payload: MappingFilePayload | undefined;
-    journals: string[];
+    takenIn: string[];
     /** Every journal no process writes any more, read once: loads, and calls of loads that named no record. */
     scanned: Array<{ file: string; read: JournalRead }>;
   }> {
-    const payload = await this.readFile();
+    const { payload, folded } = await this.readFile();
     const recorded = payload ? [loadPartsOf(payload), ...earlierOf(payload)] : [];
     // Read back as the load each was writing (`loadOfJournal`): loads that
     // stopped part way, their process killed before their mapping was
@@ -1871,7 +1972,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const stopped = scanned.flatMap(({ file, read }) =>
       read.load ? [{ file, load: read.load, org: read.organizationId ?? ofFile }] : [],
     );
-    if (stopped.length === 0) return { payload, journals: [], scanned };
+    if (stopped.length === 0) return { payload, takenIn: folded, scanned };
     const loads = [
       ...recorded.flatMap((load) => (load ? [{ load, org: ofFile }] : [])),
       ...stopped,
@@ -1896,14 +1997,14 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
           ? { deactivated: headOf(payload).deactivated }
           : { deactivated: { ids: [], whole: true } }),
       },
-      journals: stopped.map(({ file }) => file),
+      takenIn: [...stopped.map(({ file }) => file), ...folded],
       scanned,
     };
   }
 
-  /** Let the journals of loads a written mapping now holds go. */
-  private async dropJournals(journals: readonly string[]): Promise<void> {
-    for (const file of journals) await letGo(file).catch(() => undefined);
+  /** Let the journals and the files whose loads a written mapping now holds go. */
+  private async letGo(takenIn: readonly string[]): Promise<void> {
+    for (const file of takenIn) await letGo(file).catch(() => undefined);
   }
 
   /**
@@ -1985,7 +2086,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    *   removed from it.
    */
   async persist(mapping: ReadonlyMap<string, string>, load?: PersistedLoad): Promise<void> {
-    const { payload, journals } = await this.readWithJournals();
+    const { payload, takenIn } = await this.readWithJournals();
     const kept = load?.earlier
       ? await this.keptLoads(
           payload,
@@ -2038,7 +2139,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     });
     // Kept with the loads before it, the stopped loads' journals go; kept
     // alone, the file holds none of them, and their journals stay.
-    if (load?.earlier) await this.dropJournals(journals);
+    if (load?.earlier) await this.letGo(takenIn);
     if (load) {
       const own = this.journalPath(load.startedAt);
       const retire = this.retiring.get(own);
@@ -2063,7 +2164,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    * @returns Whether the file still recorded that load, and was written.
    */
   async recordRemoval(endedAt: string, removal: RecordedRemoval): Promise<boolean> {
-    const { payload, journals } = await this.readWithJournals();
+    const { payload, takenIn } = await this.readWithJournals();
     const last = loadPartsOf(payload);
     if (payload === undefined || last === undefined) return false;
     const loads = [last, ...earlierOf(payload)];
@@ -2083,7 +2184,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...(nextEarlier.length > 0 ? { earlier: nextEarlier } : {}),
     });
     // The loads that stopped part way are in the file now, with what went.
-    await this.dropJournals(journals);
+    await this.letGo(takenIn);
     return true;
   }
 
@@ -2119,7 +2220,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     gone: Iterable<string> = [],
     counted?: readonly ForgeLastModified[],
   ): Promise<boolean> {
-    const { payload, journals } = await this.readWithJournals();
+    const { payload, takenIn } = await this.readWithJournals();
     const last = loadPartsOf(payload);
     if (payload === undefined || last === undefined) return false;
     const loads = [last, ...earlierOf(payload)];
@@ -2148,7 +2249,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...nextLast,
       ...(nextEarlier.length > 0 ? { earlier: nextEarlier } : {}),
     });
-    await this.dropJournals(journals);
+    await this.letGo(takenIn);
     return true;
   }
 
@@ -2169,7 +2270,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   async recordWindow(endedAt: string, window: ForgeWrittenBetween): Promise<boolean> {
     const dated = readAs(writtenBetweenSchema, window);
     if (!dated) return false;
-    const { payload, journals } = await this.readWithJournals();
+    const { payload, takenIn } = await this.readWithJournals();
     const last = loadPartsOf(payload);
     if (payload === undefined || last === undefined) return false;
     const loads = [last, ...earlierOf(payload)];
@@ -2183,7 +2284,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...nextLast,
       ...(nextEarlier.length > 0 ? { earlier: nextEarlier } : {}),
     });
-    await this.dropJournals(journals);
+    await this.letGo(takenIn);
     return true;
   }
 
@@ -2202,7 +2303,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    */
   async letSweptGo(swept: readonly string[]): Promise<boolean> {
     if (swept.length === 0) return false;
-    const { payload, journals } = await this.readWithJournals();
+    const { payload, takenIn } = await this.readWithJournals();
     const last = loadPartsOf(payload);
     if (payload === undefined || last === undefined) return false;
     const took = new Set(swept);
@@ -2216,7 +2317,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...last,
       ...(kept.length > 0 ? { earlier: kept } : {}),
     });
-    await this.dropJournals(journals);
+    await this.letGo(takenIn);
     return true;
   }
 
@@ -2240,7 +2341,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    *   file was written.
    */
   async recordStamps(stamps: Readonly<Record<string, string>>): Promise<boolean> {
-    const { payload, journals } = await this.readWithJournals();
+    const { payload, takenIn } = await this.readWithJournals();
     const last = loadPartsOf(payload);
     if (payload === undefined || last === undefined) return false;
     const loads = [last, ...earlierOf(payload)];
@@ -2252,7 +2353,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...nextLast,
       ...(nextEarlier.length > 0 ? { earlier: nextEarlier } : {}),
     });
-    await this.dropJournals(journals);
+    await this.letGo(takenIn);
     return true;
   }
 }

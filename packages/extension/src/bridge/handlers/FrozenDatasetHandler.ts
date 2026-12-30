@@ -166,7 +166,7 @@ import { takenByRemoval } from '../../modules/forge/previewedRemoval.js';
 import { previewedObjects, removalSpanOf } from '../../modules/frozendataset/loadRemovalReads.js';
 import { keepLoadDates, loadWindowOf } from '../../modules/frozendataset/removalWindow.js';
 import { loadsOfStatus } from '../../modules/frozendataset/loadsOfStatus.js';
-import { orgsOfSasKeys, sasOrgKeyOf } from '../../modules/frozendataset/sasOrgKey.js';
+import { orgsOfSasKeys, sasFilesOf } from '../../modules/frozendataset/sasOrgKey.js';
 import { targetDescribeOf } from '../../modules/frozendataset/targetDescribe.js';
 import {
   calledOf,
@@ -295,7 +295,7 @@ import {
   lacksItsWords,
   buildFrozenManifest,
   contactPointsKeptIn,
-  contractCountsLoad,
+  contractOfLoad,
   countingContractPath,
   createBulkDmlWriter,
   datasetRecordCount,
@@ -308,7 +308,6 @@ import {
   loadToRemove,
   loadTokensFromSas,
   parsePseudonymRules,
-  readCountingContract,
   readDiscoveryFromSas,
   readFrozenDataset,
   readWholeDataset,
@@ -2467,9 +2466,8 @@ export class FrozenDatasetHandler implements DomainHandler {
     };
     // Its files, whichever of the page and the command line named them.
     const now = organizationIdNowOf(this.deps, targetOrgId) ?? targetOrgId;
-    const orgId = sasOrgKeyOf(sasDir, targetOrgId, now, guard);
     return new SasReferenceIdMappingStore(sasDir, {
-      orgId,
+      ...sasFilesOf(sasDir, targetOrgId, now, guard),
       toldAs: targetOrgId,
       organizationId,
       guard,
@@ -5820,7 +5818,8 @@ export class FrozenDatasetHandler implements DomainHandler {
       // command line both offer. It said to load the dataset again, and a load
       // that is not a reload writes it again beside what the stopped load
       // wrote, which stays in the org.
-      if (!contractCountsLoad(readCountingContract(guard, contractPath), last)) {
+      const counting = contractOfLoad(guard, contractPath, last);
+      if (counting === undefined) {
         sendHandlerError(
           this.deps,
           'frozen:verify',
@@ -5851,7 +5850,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           : await source.read(guard);
       await this.runVerification(msg, {
         orgId: parsed.targetOrgId,
-        contractPath,
+        contractPath: counting,
         ...(lastRun && !since ? { manifestPath: lastRun.manifestPath } : {}),
         ...(since ? { datasetNotChecked: notCheckedOf(since, last) } : {}),
         dataset,
