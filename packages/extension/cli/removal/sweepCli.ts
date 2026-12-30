@@ -43,6 +43,7 @@ import {
 import { lastModifiedSchema } from '../../src/modules/forge/changedWhileWriting.js';
 import { notesFileOf, storageWrittenDirIn } from '../../src/modules/forge/storageWritten.js';
 import { changedAsItWroteSchema } from '../../src/modules/forge/journalChanges.js';
+import { unansweredShape } from '../../src/modules/forge/updatesSent.js';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
 import { handWorkCounts } from '../../src/modules/forge/handWorkOfCalls.js';
 import { openWritesOfClone } from '../../src/modules/forge/clonesBeside.js';
@@ -314,6 +315,7 @@ const runSummarySchema = z.object({
         // One that does not read tells nothing, and refuses no removal.
         lastModified: lastModifiedSchema.optional().catch(undefined),
         changedAsItWrote: changedAsItWroteSchema.optional().catch(undefined),
+        ...unansweredShape,
       })
       .optional(),
     // Of a run whose dates could not be read back, which says no window.

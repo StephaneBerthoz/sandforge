@@ -35,6 +35,7 @@ import {
 } from '../src/modules/forge/changedWhileWriting.js';
 import { changedAsItWroteLine } from '../src/modules/forge/journalChanges.js';
 import { statusSentLine } from '../src/modules/forge/statusSent.js';
+import { UpdatesKept, UpdatesSentRead, type UpdateKept } from '../src/modules/forge/updatesSent.js';
 import { ResumeStamps } from '../src/modules/forge/resumeStamps.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { readOrgInventory } from '../src/modules/audit/orgInventory.js';
@@ -1633,6 +1634,155 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           });
           expect(removed.exit).toBe(3);
           expect(left()).toMatchObject({ Account: 1, Order: 2 });
+        });
+      });
+
+      describe('while it filled in whom the contacts report to', () => {
+        const CONTACTS = [1, 2, 3, 4].map((n) => copied('003', n));
+        const [MANAGER, ...REPORTS] = CONTACTS;
+        const managed = REPORTS.map(({ target }) => ({
+          Id: target,
+          ReportsToId: MANAGER?.target,
+        }));
+
+        /** What answers the call the clone was killed during, for one it had an answer of. */
+        let answered: UpdateKept | undefined;
+
+        /** The lookups of `rows`, sent at `time`, kept in the journal as they go: what answers them. */
+        function sending(
+          time: string,
+          rows: ReadonlyArray<Record<string, unknown>> = managed,
+        ): UpdateKept {
+          setClock(at(time));
+          const call = `${part}.${++calls}`;
+          const kept = new UpdatesKept((line) => void lines.push(JSON.parse(line)));
+          return kept.goes(call, 'Contact', rows);
+        }
+
+        /** The org ends that call at `time`: each contact holds what it was sent. */
+        const filled = (time: string, value = MANAGER?.target, by = MEMORY_ORG_USER): void => {
+          for (const contact of REPORTS) {
+            edited('Contact', contact, time, { ReportsToId: value }, by);
+          }
+        };
+
+        /** The account and its contacts, then a clone killed as it filled in the lookup of three. */
+        async function killedAsItFilledThem(lands: () => void, takenUp = false): Promise<void> {
+          await begin('10:00:00');
+          await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+          await wrote(
+            'Contact',
+            '10:00:02',
+            CONTACTS.map((contact) => [contact, { AccountId: ACCOUNT.target }] as const),
+          );
+          answered = sending('10:00:03');
+          lands();
+          if (takenUp) {
+            await begin('10:20:00');
+            end('success', '10:20:05');
+          }
+          keepJournal();
+        }
+
+        it.each([
+          ['never taken up, the call landed two seconds after', false, '10:00:05'],
+          ['never taken up, the call landed long after', false, '10:02:43'],
+          ['taken up', true, '10:02:43'],
+        ])('takes them with their account, %s', async (_how, takenUp, landed) => {
+          await killedAsItFilledThem(() => filled(landed), takenUp);
+
+          const removed = await remove('10:30:00');
+
+          expect(counts(removed.objects)).toEqual([
+            ['Contact', 4, 4, 0, 0],
+            ['Account', 1, 1, 0, 0],
+          ]);
+          expect(removed.status).toBe('success');
+          expect(removed.exit).toBeUndefined();
+          expect(left()).toEqual({});
+        });
+
+        it.each<[string, () => void]>([
+          ['who report to someone else since', () => filled('10:02:43', copied('003', 9).target)],
+          ['filled in by a colleague', () => filled('10:02:43', MANAGER?.target, COLLEAGUE)],
+          ['filled in by hand long after that call could last', () => filled('10:15:00')],
+          [
+            'changed by a colleague after it landed',
+            () => {
+              filled('10:02:43');
+              for (const one of REPORTS) {
+                edited('Contact', one, '10:02:50', { Phone: '1' }, COLLEAGUE);
+              }
+            },
+          ],
+        ])('keeps those %s, and their account', async (_what, lands) => {
+          await killedAsItFilledThem(lands);
+
+          const removed = await remove('10:30:00');
+
+          expect(counts(removed.objects)).toEqual([
+            ['Contact', 4, 1, 3, 0],
+            ['Account', 1, 0, 0, 1, 'Contact'],
+          ]);
+          expect(removed.exit).toBe(3);
+          expect(left()).toEqual({ Account: 1, Contact: 3 });
+        });
+
+        it('keeps the one its own user changed by hand once it had landed', async () => {
+          await killedAsItFilledThem(() => {
+            filled('10:02:43');
+            edited('Contact', REPORTS[0] ?? ACCOUNT, '10:05:30', { Phone: '1' });
+          });
+
+          const removed = await remove('10:30:00');
+
+          expect(counts(removed.objects)[0]).toEqual(['Contact', 4, 3, 1, 0]);
+          expect(removed.exit).toBe(3);
+          expect(left()).toEqual({ Account: 1, Contact: 1 });
+        });
+
+        it.each([
+          ['never taken up', false],
+          ['taken up', true],
+        ])(
+          'takes those it had filled in for a minute before that call too, %s',
+          async (_how, takenUp) => {
+            await killedAsItFilledThem(() => {
+              // Answered, a minute on, and followed by the one it was killed during.
+              filled('10:00:50');
+              setClock(at('10:00:51'));
+              answered?.answered(REPORTS.at(-1)?.target);
+              sending('10:01:02', [{ Id: MANAGER?.target ?? '', ReportsToId: null }]);
+              edited('Contact', MANAGER ?? ACCOUNT, '10:01:04', { ReportsToId: null });
+            }, takenUp);
+
+            const removed = await remove('10:30:00');
+
+            expect(counts(removed.objects)).toEqual([
+              ['Contact', 4, 4, 0, 0],
+              ['Account', 1, 1, 0, 0],
+            ]);
+            expect(left()).toEqual({});
+          },
+        );
+
+        it('takes them by the summary of a run that ended, the answer of that call lost', async () => {
+          await killedAsItFilledThem(() => {
+            end('success', '10:00:10');
+            filled('10:02:43');
+          });
+          keepSummary();
+          const window = { first: at('10:00:01'), last: at('10:00:02') };
+          const summary = JSON.parse(readFileSync(given, 'utf8')) as {
+            result: Record<string, unknown>;
+          };
+          const said = new UpdatesSentRead();
+          for (const line of journalText().split('\n')) said.take(line);
+          summary.result.writtenBetween = { ...window, ...said.unanswered };
+          writeFileSync(given, JSON.stringify(summary), 'utf8');
+
+          expect((await remove('10:30:00')).status).toBe('success');
+          expect(left()).toEqual({});
         });
       });
 

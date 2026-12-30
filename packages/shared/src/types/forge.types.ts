@@ -3757,6 +3757,12 @@ export interface ForgeWrittenBetween {
    */
   statusesSent?: ForgeStatusSent[];
   /**
+   * The updates of records whose answer the run never had, killed during one
+   * or its connection broken: a record the org dates after the run for one of
+   * them was changed by the run.
+   */
+  updatesSent?: ForgeUpdateSent[];
+  /**
    * Who was the last to modify the records the run created, counted as it
    * read their dates back: what tells its removal the user an automation of
    * the target works as, who wrote to nearly all of them, from a colleague
@@ -3781,6 +3787,22 @@ export interface ForgeStatusSent {
   status: string;
   /** When its call went, on the clock of the machine that ran it, ISO 8601. */
   at: string;
+}
+
+/** An update a run sent and had no answer of: a lookup its records went in without, filled in since. */
+export interface ForgeUpdateSent {
+  objectApiName: string;
+  /**
+   * The records it wrote, by their Id in the target, each with a digest of
+   * what it was sent for `fields`: never the values.
+   */
+  rows: Array<{ fields: string[]; records: Array<[id: string, digest: string]> }>;
+  /** When its call first went, on the clock of the machine that ran it, ISO 8601. */
+  at: string;
+  /** When it last went, where the network broke it and it was sent again. */
+  lastAt?: string;
+  /** The Bulk API job it went as, once the org had opened it. */
+  job?: string;
 }
 
 /** Of one object's records a run created, who was the last to modify them as it ended. */

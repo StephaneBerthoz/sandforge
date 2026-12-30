@@ -13,6 +13,7 @@ import type {
   ForgeRunObjectRecords,
   ForgeUndoObjectResult,
   ForgeStatusSent,
+  ForgeUpdateSent,
   ForgeWrittenBetween,
 } from '@sandforge/shared';
 import {
@@ -140,6 +141,7 @@ import { TasksGoneWithEmails } from './tasksGoneWithEmails.js';
 import { heldByRefusedOf, heldForRefusals } from './heldByRefusals.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 import { unansweredByRecord, type StatusUnanswered } from './statusSent.js';
+import { updatesLanded, type UpdatesOfPart } from './updatesSent.js';
 import { takenUnder, underKeptRead, type TakenUnderKept, type UnderKept } from './underKept.js';
 import {
   notCountedUnderOthers,
@@ -716,6 +718,11 @@ export interface RunRemovalOptions {
    * for one of them is the run's, not one someone changed.
    */
   statusesSent?: readonly ForgeStatusSent[];
+  /**
+   * The updates the run had no answer of (`ForgeWrittenBetween.updatesSent`):
+   * a record the org dates after its end for one of them is the run's too.
+   */
+  updatesSent?: readonly ForgeUpdateSent[];
   /** How long the run took, for a run whose end the target did not date. */
   runDurationMs?: number;
   /**
@@ -1242,6 +1249,7 @@ export interface RunPartAlongside {
     | 'runStoppedAt'
     | 'landedLate'
     | 'statusesSent'
+    | 'updatesSent'
     | 'runDurationMs'
     | 'runRecordedAt'
     | 'runRecordedAheadMs'
@@ -1332,6 +1340,8 @@ export interface RunLaterPart {
   stamped?: readonly ForgeStampedAtResume[];
   /** The statuses it was giving back when it was killed: see {@link RunRemovalOptions.statusesSent}. */
   statusesSent?: readonly ForgeStatusSent[];
+  /** The updates it had no answer of: see {@link RunRemovalOptions.updatesSent}. */
+  updatesSent?: readonly ForgeUpdateSent[];
   /** What it filled of relations it did not make: of one the part before filled too, no change since. */
   relationsFilled?: RelationsFilled;
 }
@@ -1350,6 +1360,17 @@ function statusesUnanswered(
       ...(part.laterParts ?? []).map(({ statusesSent, span }) => ({ sent: statusesSent, span })),
     ].map(({ sent, span }) => ({ sent, aheadMs: span.runRecordedAheadMs ?? orgAheadMs })),
   );
+}
+
+/** The updates a part and those after it had no answer of, each with how far the org's clock stood ahead. */
+function updatesUnanswered(
+  { span, laterParts = [] }: Pick<RunPartAlongside, 'span' | 'laterParts'>,
+  orgAheadMs: number,
+): UpdatesOfPart[] {
+  return [{ updatesSent: span.updatesSent, span }, ...laterParts].map((part) => ({
+    sent: part.updatesSent,
+    aheadMs: part.span.runRecordedAheadMs ?? orgAheadMs,
+  }));
 }
 
 /** When a later part of the run wrote, and whether it was asked for apart: see {@link RunLaterPart.apart}. */
@@ -2648,6 +2669,14 @@ async function recordsRemoved(
   const whoWrote =
     runUser !== undefined ? { runUser } : options.alongAccepted === true ? {} : { runUserRead };
   const writtenAs = async (): Promise<string | undefined> => runUser ?? (await runUserRead());
+  /** Of each part, what the updates it had no answer of left on its records. */
+  const updated: Array<Awaited<ReturnType<typeof updatesLanded>>> = [];
+  for (const part of taken) {
+    const sent = updatesUnanswered(part, clock.aheadMs);
+    updated.push(
+      await updatesLanded(session, org.ingestJobs, sent, writtenAs, options.previewOnly),
+    );
+  }
   // Whose the last change of each record was as the run wrote, the counts of
   // it read before the first: see `changedWhileWriting`.
   const { changes, counted: countedNow } = options.readWhoChanged
@@ -2760,13 +2789,15 @@ async function recordsRemoved(
         changed.add(key);
         modifiedSince?.push(id);
         const statusSent = statusesSent[part].get(key);
-        if (later[part].length > 0 || landed || statusSent) {
+        const byUpdate = updated[part]?.left(key, modified) === true;
+        if (later[part].length > 0 || landed || statusSent || byUpdate) {
           modifiedLater.push({
             id,
             modified,
             ownEnd,
             landed: landed?.created.get(key),
             later: later[part],
+            byUpdate,
             ...(statusSent ? { statusSent } : {}),
             ...(change && changes
               ? {
@@ -2902,6 +2933,7 @@ async function recordsRemoved(
         writtenAs,
         stopped,
         changes,
+        org.ingestJobs,
         { parents, alone: true },
       );
       if (!read) return untouched();
@@ -2991,6 +3023,7 @@ async function recordsRemoved(
     writtenAs,
     stopped,
     changes,
+    org.ingestJobs,
     parents && { parents, alone: false },
   );
   if (!otherParts) return untouched();
@@ -4097,6 +4130,7 @@ async function unchangedOfOtherParts(
   writtenAs: () => Promise<string | undefined>,
   stopped: () => boolean,
   changes: ChangesWhileWriting | undefined,
+  jobs: RemovalOrg['ingestJobs'],
   asked?: { parents: OtherPartsParents; alone: boolean },
 ): Promise<PartUnchanged[] | undefined> {
   const read: PartUnchanged[] = [];
@@ -4113,6 +4147,8 @@ async function unchangedOfOtherParts(
     const later = laterPartsRead(part.laterParts, orgAheadMs);
     const statusesSent = statusesUnanswered(part, orgAheadMs);
     const landed = await landingAfter(org, part.span.foundSince, end);
+    const sent = updatesUnanswered(part, orgAheadMs);
+    const updated = await updatesLanded(org, jobs, sent, writtenAs, asked?.alone);
     const marks = new Map<string, PlaceMarks>();
     if (!Number.isFinite(end)) {
       for (const { objectApiName } of records.objects) {
@@ -4173,6 +4209,7 @@ async function unchangedOfOtherParts(
             const modified = modifiedOf.get(key);
             if (modified === undefined || toldChanged.has(key)) return;
             const stampedByRemoval = modified <= (stamped.get(key) ?? Number.NaN);
+            const byUpdate = updated?.left(key, modified) === true;
             if (reacted.has(key)) unchanged.add(place + offset);
             else if (
               !stampedByRemoval &&
@@ -4183,7 +4220,7 @@ async function unchangedOfOtherParts(
               onceStopped.push(id);
             } else if (modified <= end || stampedByRemoval) {
               if (!theirs.has(key) || stampedByRemoval) unchanged.add(place + offset);
-            } else if (later.length > 0 || landed || statusesSent.has(key)) {
+            } else if (later.length > 0 || landed || statusesSent.has(key) || byUpdate) {
               const statusSent = statusesSent.get(key);
               modifiedLater.push({
                 id,
@@ -4191,6 +4228,7 @@ async function unchangedOfOtherParts(
                 ownEnd: end,
                 landed: landed?.created.get(key),
                 later,
+                byUpdate,
                 ...(statusSent ? { statusSent } : {}),
               });
             }
@@ -4298,6 +4336,7 @@ export async function underOtherPartsOf(
     // Told by no count, whoever else changed one as its part wrote is someone:
     // the preview then says which of them the target's automation is.
     new ChangesWhileWriting(org, [], { runUser, read }),
+    org.ingestJobs,
     { parents, alone: true },
   );
   if (!alongside) return undefined;
@@ -5096,6 +5135,7 @@ export function spanDatedOf(
     | 'runRecordedAheadMs'
     | 'landedLate'
     | 'statusesSent'
+    | 'updatesSent'
     | 'lastModified'
     | 'changedAsItWrote'
   > {
@@ -5106,6 +5146,7 @@ export function spanDatedOf(
     ...(span.stoppedAheadMs === undefined ? {} : { runRecordedAheadMs: span.stoppedAheadMs }),
     ...(span.landedLate ? { landedLate: span.landedLate } : {}),
     ...(span.statusesSent ? { statusesSent: span.statusesSent } : {}),
+    ...(span.updatesSent ? { updatesSent: span.updatesSent } : {}),
     ...(span.lastModified ? { lastModified: span.lastModified } : {}),
     ...(span.changedAsItWrote ? { changedAsItWrote: span.changedAsItWrote } : {}),
   };

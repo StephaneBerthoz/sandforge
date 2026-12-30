@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   graphEdge,
@@ -9,9 +9,11 @@ import {
   lookupField,
   textField,
 } from '../../test/keptTargetOrg.js';
+import { shortWaits } from '../../test/droppingOrg.js';
 import { CallsOut, callsOutIn, type CallOut } from '../sync/callsOut.js';
 import { ForgeExecutor } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
+import { UpdatesSentRead } from './updatesSent.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -55,6 +57,8 @@ function orgOf(child: 'Contact' | 'Order') {
 }
 
 describe('ForgeExecutor, the calls it notes while they are out', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it.each([
     ['the lookups set once every record is in', 'Contact'],
     ['the statuses given back', 'Order'],
@@ -85,4 +89,54 @@ describe('ForgeExecutor, the calls it notes while they are out', () => {
     ]);
     expect(callsOutIn(TARGET)).toEqual([]);
   });
+
+  it.each([
+    ['answered', false],
+    ['whose answer is lost', true],
+  ])(
+    'keeps the lookups it sets in its journal before they go, for its removal, %s',
+    async (_what, lost) => {
+      vi.stubGlobal('setTimeout', shortWaits());
+      const org = orgOf('Contact');
+      const file = memoryRunFile();
+      const store = ForgeRunStore.open(file);
+      const asSent: unknown[] = [];
+      const deps = {
+        ...org.deps,
+        updateRecords: async (...args: Parameters<typeof org.deps.updateRecords>) => {
+          asSent.push(readUpdates(file.text()).updatesSent);
+          const answer = await org.deps.updateRecords(...args);
+          if (!lost) return answer;
+          throw Object.assign(new Error('The answer is unknown'), { code: 'ETIMEDOUT' });
+        },
+      };
+
+      await new ForgeExecutor(deps).execute(
+        graphOf(
+          [graphNode('Account', 0), graphNode('Contact', 1)],
+          [graphEdge('Account', 'Contact')],
+        ),
+        'src',
+        'tgt',
+        () => undefined,
+        { rootRecordId: ACCOUNT, rootObjectApiName: 'Account', stream: { store } },
+      );
+
+      const update = [
+        expect.objectContaining({
+          objectApiName: 'Contact',
+          rows: [{ fields: ['ReportsToId'], records: [[expect.any(String), expect.any(String)]] }],
+        }),
+      ];
+      expect(asSent[0]).toEqual(update);
+      expect(readUpdates(file.text()).updatesSent).toEqual(lost ? update : undefined);
+    },
+  );
 });
+
+/** The updates the journal `text` keeps no answer of. */
+function readUpdates(text: string): UpdatesSentRead['unanswered'] {
+  const read = new UpdatesSentRead();
+  for (const line of text.split('\n')) read.take(line);
+  return read.unanswered;
+}

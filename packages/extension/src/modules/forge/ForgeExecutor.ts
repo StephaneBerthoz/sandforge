@@ -460,6 +460,7 @@ import { TargetWatch } from './targetWatch.js';
 import { ForgeAbortedError, ForgeJournalRefusedError } from './forgeAborted.js';
 import { requestsOfTheRun, smallerCallsReports } from './callsOfTheRun.js';
 import { UnreachedCalls, UPDATES_ALONE } from './unreachedCalls.js';
+import { windowSaid } from './updatesSent.js';
 import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
 import { changedAsItWroteLine } from './journalChanges.js';
 import { targetClock } from './journalClock.js';
@@ -5951,7 +5952,7 @@ export class ForgeExecutor {
     }
     // 2 000 smaller calls until a gate that read the target's requests allows fewer.
     const splitting = limitSplitting();
-    this.unreached.begin(onProgress, splitting.again, store?.callsOut);
+    this.unreached.begin(onProgress, splitting.again, store?.callsOut, store);
     const bulk = await this.bulkTransportOf(config, targetOrgId);
     const anonymize = config.anonymization ? this.anonymizerForRun() : null;
     const pricesWritten = new PricesOfTheRun();
@@ -12325,9 +12326,7 @@ export class ForgeExecutor {
       ...state.names?.report(),
       ...state.keysAsRead.report(),
       ...ownersOrNothing(ownersReportOf(state, state.ownersSent, state.sameOwners !== undefined)),
-      ...(state.writtenBetween
-        ? { writtenBetween: { ...state.writtenBetween, ...state.theirs.kept } }
-        : state.theirs.kept),
+      ...windowSaid(state.writtenBetween, state.config.stream?.store, state.theirs.kept),
       ...requestsOfTheRun(state, requestsNow),
       ...(simulated ? { dryRun: true as const } : {}),
       ...(state.gaps ? { gaps: state.gaps.list(state.config.decisions.ignoredGaps) } : {}),

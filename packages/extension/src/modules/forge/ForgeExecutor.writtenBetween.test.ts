@@ -4,6 +4,7 @@ import { ForgeExecutor } from './ForgeExecutor.js';
 import type { ExecuteOptions, FieldInfo, ForgeExecutorDeps } from './ForgeExecutor.js';
 import { partialSummaryOf } from './interruptedRun.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+import { shortWaits } from '../../test/droppingOrg.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { clockOf } from './journalClock.js';
@@ -433,6 +434,32 @@ describe('ForgeExecutor, the dates the target gave a clone of the whole org', ()
         ([org, soql]) => org === 'tgt' && / WHERE Id IN /.test(soql),
       ),
     ).toEqual([['tgt', expect.stringMatching(/^SELECT Id, ParentId, .+ IN \('\w+'\)$/)]]);
+  });
+
+  it('names, with its dates, the update whose answer it never had: the org may end it after', async () => {
+    vi.stubGlobal('setTimeout', shortWaits());
+    const { deps, at } = datedOrgs();
+    deps.updateRecords.mockRejectedValue(
+      Object.assign(new Error('The answer is unknown'), { code: 'ETIMEDOUT' }),
+    );
+
+    const summary = await new ForgeExecutor(deps).execute(graph, 'src', 'tgt', () => undefined, {
+      stream: { everything: true, store: ForgeRunStore.open(memoryRunFile()) },
+    });
+    vi.unstubAllGlobals();
+
+    expect(summary.writtenBetween).toEqual({
+      first: at(5),
+      last: at(5),
+      updatesSent: [
+        {
+          objectApiName: 'Account',
+          rows: [{ fields: ['ParentId'], records: [[id('001', 901), expect.any(String)]] }],
+          at: expect.any(String),
+          lastAt: expect.any(String),
+        },
+      ],
+    });
   });
 
   it('dates a part that takes a run up from its own first write, by the org’s clock, and not from what the part before it wrote minutes earlier', async () => {

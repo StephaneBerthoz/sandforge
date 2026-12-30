@@ -11,6 +11,7 @@ import type {
   ForgeRunObjectRecords,
   ForgeStampedAtResume,
   ForgeStatusSent,
+  ForgeUpdateSent,
 } from '@sandforge/shared';
 
 import { foundAtResumeOf, StampsRead, WroteToRead } from './changedAtResume.js';
@@ -20,6 +21,7 @@ import { jobEndedTimesOf, publicationOf } from './ForgeRunStore.js';
 import { changedAsItWroteOf } from './journalChanges.js';
 import { clockOf } from './journalClock.js';
 import { StatusesSentRead } from './statusSent.js';
+import { UpdatesSentRead } from './updatesSent.js';
 import { laterDateOf, RelationsFilledRead } from './journalRecords.js';
 import type { RelationsFilled } from './relationsGivenBack.js';
 import { aheadAt, type ClockReading } from '../sync/clockReadings.js';
@@ -74,6 +76,8 @@ export interface RunPartSaid {
   foundSince?: ForgeRunObjectRecords[];
   /** The statuses it was giving back as it was killed, or whose answer was lost (`statusSent`). */
   statusesSent?: ForgeStatusSent[];
+  /** The updates of records it had no answer of (`updatesSent`). */
+  updatesSent?: ForgeUpdateSent[];
   /** The relations of contacts the target held whose empty fields it filled: see `ForgeRunStore.filled`. */
   relationsFilled?: ForgeRelationFilled[];
   /**
@@ -105,6 +109,7 @@ interface PartLines {
   found?: ForgeFoundAtResume[];
   stamps: StampsRead;
   statuses: StatusesSentRead;
+  updates: UpdatesSentRead;
   filled: RelationsFilledRead;
   lastModified?: ForgeLastModified[];
   changedAsItWrote?: string[];
@@ -119,6 +124,7 @@ const partBegun = (startedAt?: string): PartLines => ({
   wrote: new WroteToRead(),
   stamps: new StampsRead(),
   statuses: new StatusesSentRead(),
+  updates: new UpdatesSentRead(),
   filled: new RelationsFilledRead(),
   foundSince: new Map(),
 });
@@ -160,6 +166,13 @@ export async function runPartsSaid(
     if (!current) continue;
     // Its time dates no end of the part: what someone changed before it is theirs.
     if (current.statuses.take(line)) continue;
+    // Answered, an update does: killed a minute into its second pass, a part
+    // ended ten seconds after its last insert, and what it filled in after
+    // that read as changed since.
+    if (current.updates.take(line)) {
+      later(current, current.updates.answeredAt);
+      continue;
+    }
     if (line.startsWith('{"end":')) {
       try {
         const { end } = JSON.parse(line) as { end?: { status?: unknown; at?: unknown } };
@@ -255,6 +268,7 @@ export async function runPartsSaid(
     ...(said.lastModified ? { lastModified: said.lastModified } : {}),
     ...(said.changedAsItWrote ? { changedAsItWrote: said.changedAsItWrote } : {}),
     ...(said.statuses.unanswered ? { statusesSent: said.statuses.unanswered } : {}),
+    ...said.updates.unanswered,
     ...(clock.length > 0 ? { clock } : {}),
     // Those of a Bulk API job are dated by when it ended.
     ...(said.foundSince.size > 0 && said.jobEndedAt
@@ -316,6 +330,7 @@ export function machineSpanOf(part: RunPartSaid): RunPartAlongside['span'] | und
     ...(part.lastModified ? { lastModified: part.lastModified } : {}),
     ...(part.changedAsItWrote ? { changedAsItWrote: part.changedAsItWrote } : {}),
     ...(part.statusesSent ? { statusesSent: part.statusesSent } : {}),
+    ...(part.updatesSent ? { updatesSent: part.updatesSent } : {}),
   };
 }
 
@@ -350,7 +365,7 @@ function byItsClock({ clock }: RunPartSaid, time: number, as: number): number {
  * wrote then reads as a change.
  */
 export function laterPartOf(part: RunPartSaid): RunLaterPart | undefined {
-  const { wrote, linked, found, stamped, statusesSent } = part;
+  const { wrote, linked, found, stamped, statusesSent, updatesSent } = part;
   const relationsFilled = relationsFilledBy(part);
   if (
     wrote.length === 0 &&
@@ -358,6 +373,7 @@ export function laterPartOf(part: RunPartSaid): RunLaterPart | undefined {
     !found &&
     !stamped &&
     !statusesSent &&
+    !updatesSent &&
     !relationsFilled
   ) {
     return undefined;
@@ -397,6 +413,7 @@ export function laterPartOf(part: RunPartSaid): RunLaterPart | undefined {
     ...(found ? { found } : {}),
     ...(stamped ? { stamped: stamped.map(movedToo) } : {}),
     ...(statusesSent ? { statusesSent } : {}),
+    ...(updatesSent ? { updatesSent } : {}),
     ...(relationsFilled ? { relationsFilled } : {}),
   };
 }

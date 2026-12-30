@@ -7,6 +7,7 @@ import { ForgeJournalRefusedError } from './forgeAborted.js';
 import { HeldRunFile, bytesOf } from './heldRunFile.js';
 import { JournalClock } from './journalClock.js';
 import { statusSentLine } from './statusSent.js';
+import { UpdatesKept, type UpdateKept } from './updatesSent.js';
 import type { PendingFkUpdate } from './stages/BatchWriter.js';
 
 /**
@@ -1428,6 +1429,28 @@ export class ForgeRunStore {
     this.clock?.wrote();
     this.write(statusSentLine(objectApiName, statuses, new Date()));
     this.flush();
+  }
+
+  /** The updates under way, and those no answer closed. */
+  private readonly updates = new UpdatesKept((line, now) => {
+    this.write(line);
+    if (now) this.flush();
+  });
+  private updatesGone = 0;
+
+  /** Keep, at once, that an update of `records` is about to go, until it is answered (`updatesSent`). */
+  updating(
+    objectApiName: string,
+    records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  ): UpdateKept {
+    this.clock?.wrote();
+    const call = `${Math.max(0, this.parts - 1)}.${++this.updatesGone}`;
+    return this.updates.goes(call, objectApiName, records);
+  }
+
+  /** The updates of the run no answer closed so far, as its window keeps them. */
+  get updatesUnanswered(): UpdatesKept['unanswered'] {
+    return this.updates.unanswered;
   }
 
   /** Keep that the org refused to publish `id`: what is written to it since is not the run's. */

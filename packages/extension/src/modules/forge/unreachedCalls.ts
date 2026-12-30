@@ -33,6 +33,7 @@ import { logger } from '../../logger.js';
 import type { CallsOut } from '../sync/callsOut.js';
 import { writesNotedIn } from '../sync/writesOfDeps.js';
 import type { ForgeProgressEvent, UpdateResult } from './ForgeExecutor.js';
+import { updatesKeptIn, type UpdatesJournal } from './updatesSent.js';
 
 /**
  * Times a call is sent again when what it threw proves it never reached the
@@ -123,6 +124,7 @@ export class UnreachedCalls {
   private tell: (event: ForgeProgressEvent) => void = () => undefined;
   private again: CallsSentAgain | undefined;
   private callsOut: CallsOut | undefined;
+  private journal: UpdatesJournal | undefined;
   /** The org whose last call that waited went as many times as it may, the network breaking each, until it answers one. */
   private silent: unknown;
 
@@ -140,16 +142,18 @@ export class UnreachedCalls {
   /**
    * A run begins: `tell` is where it says that it waits, `again` where it
    * counts what it sends again, `callsOut` where its calls are noted while
-   * they are out.
+   * they are out, `journal` where its updates are kept until they are answered.
    */
   begin(
     tell: (event: ForgeProgressEvent) => void,
     again?: CallsSentAgain,
     callsOut?: CallsOut,
+    journal?: UpdatesJournal,
   ): void {
     this.tell = tell;
     this.again = again;
     this.callsOut = callsOut;
+    this.journal = journal;
     this.silent = undefined;
   }
 
@@ -158,10 +162,12 @@ export class UnreachedCalls {
    * three times at most. Once one went so to no answer, those after it go once
    * each until its org answers any call, a read as well: a pass of a thousand
    * calls would wait a quarter of a minute for every one. Those the run's
-   * journal keeps no call of are noted until they are answered, a job too.
+   * journal keeps no call of are noted until they are answered, a job too, and
+   * its updates are kept in that journal first.
    */
   waitingOut<D extends object>(deps: D, writes: ReadonlySet<PropertyKey> = EVERY_WRITE): D {
-    return writesNotedIn(this.sentAgain(deps, writes), () => this.callsOut, inTheJournal);
+    const noted = writesNotedIn(this.sentAgain(deps, writes), () => this.callsOut, inTheJournal);
+    return updatesKeptIn(noted, () => this.journal);
   }
 
   /** `deps`, its `writes` sent again as {@link waitingOut} says. */

@@ -53,6 +53,7 @@ import type { RunRecords } from './ForgeRunRemoval.js';
 import { changedAsItWroteOf } from './journalChanges.js';
 import { clockOf } from './journalClock.js';
 import { StatusesSentRead } from './statusSent.js';
+import { UpdatesSentRead } from './updatesSent.js';
 import type { ClockReading } from '../sync/clockReadings.js';
 import {
   callsInFlight,
@@ -769,6 +770,7 @@ export class ForgeRunJournal {
       const lastModified: ForgeLastModified[] = [];
       const changedAsItWrote: string[] = [];
       const statuses = new StatusesSentRead();
+      const updates = new UpdatesSentRead();
       /** Each object the journal created records of, by the key prefix of their ids. */
       const objectOfPrefix = new Map<string, string>();
       for (const line of journalLines(file)) {
@@ -789,6 +791,12 @@ export class ForgeRunJournal {
         }
         const asked = part === undefined || current === part;
         if (asked && statuses.take(line.text)) continue;
+        if (asked && updates.take(line.text)) {
+          // Some of what the run updates has no line of its own: a task, a relation.
+          const { lastWritten } = updates;
+          if (lastWritten) wroteTo(lastWritten.id, lastWritten.objectApiName);
+          continue;
+        }
         const publication = publicationOf(line.text);
         const sentAt = line.text.startsWith('["x"')
           ? /^\["x","[^"]*","[^"]*","([^"]+)"/.exec(line.text)?.[1]
@@ -868,6 +876,9 @@ export class ForgeRunJournal {
           wroteTo(String(a));
         }
       }
+      // Filled in for longer than the leeway a last line is given, the lookups
+      // of its records dated no write of the run.
+      if (updates.answeredAt) lastAt = Math.max(lastAt, Date.parse(updates.answeredAt));
       const lastUpdated = updated.flatMap(({ id, objectApiName }) => {
         const object = objectApiName ?? objectOfPrefix.get(id.slice(0, 3));
         return object ? [{ objectApiName: object, id }] : [];
@@ -905,6 +916,7 @@ export class ForgeRunJournal {
         ...(lastModified.length > 0 ? { lastModified } : {}),
         ...(changedAsItWrote.length > 0 ? { changedAsItWrote } : {}),
         ...(statuses.unanswered ? { statusesSent: statuses.unanswered } : {}),
+        ...updates.unanswered,
       };
     } finally {
       file.close();

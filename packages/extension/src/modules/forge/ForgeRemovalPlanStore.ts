@@ -12,6 +12,7 @@ import {
 import { lastModifiedSchema, removalCountSchema } from './changedWhileWriting.js';
 import { changedAsItWroteSchema } from './journalChanges.js';
 import { MADE_KEPT_PER_OBJECT, madeKept } from './sweepTies.js';
+import { unansweredShape } from './updatesSent.js';
 
 /**
  * The most the removal plans take on disk, in bytes of JSON: about 200 000
@@ -85,12 +86,7 @@ const planSchema = z.object({
       stoppedAt: dateSchema.optional().catch(undefined),
       stoppedAheadMs: z.number().optional().catch(undefined),
       landedLate: z.array(z.string()).optional().catch(undefined),
-      statusesSent: z
-        .array(
-          z.object({ objectApiName: z.string(), id: idSchema, status: z.string(), at: dateSchema }),
-        )
-        .optional()
-        .catch(undefined),
+      ...unansweredShape,
       lastModified: lastModifiedSchema.optional().catch(undefined),
       changedAsItWrote: changedAsItWroteSchema.optional().catch(undefined),
     })

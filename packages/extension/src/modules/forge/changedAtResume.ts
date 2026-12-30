@@ -288,6 +288,8 @@ export interface ModifiedLater {
   later: readonly LaterPart[];
   /** The statuses the run was giving it back when it was killed, on the org's clock (`statusSent`). */
   statusSent?: readonly StatusUnanswered[];
+  /** Whether an update of the run whose answer it never had left it so (`updatesSent`). */
+  byUpdate?: boolean;
   /**
    * Whether the change a later part found, dated `at` and made by the user of
    * key `by` as the part that created the record wrote, is someone else's
@@ -381,8 +383,10 @@ export async function ownLaterWrites(
   for (const record of records) {
     const left = leftByTheRun(record, runUser);
     if (left === 'theirs') writes.changedBefore.add(keyOf(record.id));
-    else if (left && canHaveLeft(left, record.modified)) dated.add(keyOf(record.id));
-    else if (left && record.statusSent) sent.push({ id: record.id, statusSent: record.statusSent });
+    else if (left && (record.byUpdate || canHaveLeft(left, record.modified))) {
+      dated.add(keyOf(record.id));
+    } else if (left && record.statusSent)
+      sent.push({ id: record.id, statusSent: record.statusSent });
   }
   for (const key of await statusesLanded(org, objectApiName, sent, runUser)) dated.add(key);
   try {

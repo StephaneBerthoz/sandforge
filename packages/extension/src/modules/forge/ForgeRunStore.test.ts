@@ -153,6 +153,10 @@ describe('ForgeRunStore', () => {
       'gives statuses back',
       (store) => store.sendingStatuses('Order', [{ id: tgt('801', 1), status: 'Activated' }]),
     ],
+    [
+      'updates records',
+      (store) => void store.updating('Contact', [{ Id: tgt('003', 1), ReportsToId: null }]),
+    ],
     ['publishes an article', (store) => store.publishing('Knowledge__kav', tgt('ka0', 1))],
   ])('keeps the target’s clock of a part that only %s', async (_what, write) => {
     const { store, file } = freshStore();
