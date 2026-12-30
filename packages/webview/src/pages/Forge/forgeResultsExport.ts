@@ -12,6 +12,7 @@ import type {
 } from '@sandforge/shared';
 import {
   csvCell,
+  filtersInJson,
   forgeRunCreatedRecords,
   parseRecordError,
   peopleNotLookedForWords,
@@ -20,6 +21,15 @@ import {
 /** Rows of cells as CSV text, a line per row. */
 function csv(rows: ReadonlyArray<ReadonlyArray<string | number | undefined>>): string {
   return rows.map((row) => row.map(csvCell).join(',')).join('\n');
+}
+
+/**
+ * The whole result of a run as JSON, for a file or the clipboard: what it was
+ * asked and what it did, its filters without the values they compare with. The
+ * run is done again and taken up from its history, never from this copy.
+ */
+export function resultJson(result: ForgeExecutionResult | null): string {
+  return JSON.stringify(filtersInJson(result), null, 2);
 }
 
 /**

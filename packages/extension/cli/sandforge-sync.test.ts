@@ -441,6 +441,10 @@ describe('parseArgs', () => {
 
   it('refuses a where clause with no object in front of it', () => {
     expect(refuse(...MINIMAL, '--where', 'BillingCity = 42').code).toBe(2);
+    const { code, message } = refuse(...MINIMAL, '--where', "LastName = 'Quorvath'");
+    expect(code).toBe(2);
+    expect(message).toContain("LastName = '…'");
+    expect(message).not.toContain('Quorvath');
   });
 
   it('refuses a batch size outside what a write accepts', () => {

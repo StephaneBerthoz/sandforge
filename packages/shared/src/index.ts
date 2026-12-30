@@ -502,6 +502,14 @@ export {
   type SoqlRootRefusedClause,
 } from './utils/soqlRoot.js';
 export {
+  FILTER_VALUE,
+  filterInWords,
+  refusalWithoutFilterValues,
+  valuesToType,
+  withoutFilterValues,
+} from './utils/filterWords.js';
+export { filtersInJson } from './utils/filtersInJson.js';
+export {
   COMPARE_DIFFERENCE_COUNT,
   conditionDefect,
   conditionSourceDefect,

@@ -334,7 +334,8 @@ describe('sandforge-clone, its refusals and what they name', () => {
       expect(vi.mocked(process.exit)).toHaveBeenCalledWith(2);
       expect(stderr).toBe(
         '--template: the template clones from a query, which the command runs as whole ' +
-          `tables: give --object Account --where "Industry = 'Energy'" with --template, its ` +
+          `tables: give --object Account --where "Industry = '…'", with its own values in the ` +
+          'place of …, with --template, its ' +
           "root under the query's condition, and an --object for each other table to clone; " +
           'or --record to clone one record with its choices.\n',
       );

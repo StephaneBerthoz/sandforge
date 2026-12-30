@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { MaskingWaiting } from '@sandforge/shared';
 
@@ -155,7 +155,7 @@ describe('the maskings that wait, each with its lines', () => {
   it('gives the whole line that carries one on, and the one that gives it up', () => {
     const [named, rest, giveUp] = waitingLines([WAITS], { org: 'ORG', store: '/my store' });
     expect(named).toBe(
-      `  run run-1, stopped at ${SAVED}: Contact where ${FILTER}, with GDPR, 5 record(s) left`,
+      `  run run-1, stopped at ${SAVED}: Contact where LastName = '…', with GDPR, 5 record(s) left`,
     );
     expect(rest).toContain(
       ` anonymize --org ORG --template tpl-1 --object Contact --where ${typedWord(FILTER)} ` +
@@ -164,6 +164,23 @@ describe('the maskings that wait, each with its lines', () => {
     expect(giveUp).toContain(
       ` anonymize --org ORG --abandon run-1 --store ${typedWord('/my store')}`,
     );
+  });
+
+  it('gives that line without whom its filter names, relayed into the log of a job', () => {
+    vi.stubEnv('SANDFORGE_RELAYED_BY', 'sandforge env apply');
+    try {
+      const [, rest] = waitingLines([WAITS], { org: 'ORG' });
+      expect(rest).toContain(
+        ` --object Contact --where ${typedWord("LastName = '…'")} --resume, with its own values ` +
+          'in the place of …',
+      );
+      const [, whole] = waitingLines([{ ...WAITS, resume: { objects: ['Contact'] } }], {
+        org: 'ORG',
+      });
+      expect(whole).toMatch(/ --object Contact --resume$/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('says of one that masked every record what its resume deletes, and no rest to mask', () => {
@@ -226,7 +243,7 @@ describe('the maskings that wait, each with its lines', () => {
       /its filter not kept[^]*its own line, with --resume/,
     );
     expect(of({ goesOn: true })).toEqual([
-      `  run run-1 goes on: Contact where ${FILTER}, with GDPR, 5 record(s) left`,
+      "  run run-1 goes on: Contact where LastName = '…', with GDPR, 5 record(s) left",
     ]);
   });
 

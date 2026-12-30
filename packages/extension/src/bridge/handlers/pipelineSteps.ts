@@ -37,6 +37,7 @@ import {
   pipelineRewindStepConfigSchema,
   pipelineSeedStepConfigSchema,
   pipelineWriteVerdict,
+  filterInWords,
 } from '@sandforge/shared';
 import * as z from 'zod';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -1685,7 +1686,8 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       orgId,
       templateId,
       ...(object !== undefined ? { object } : {}),
-      ...(where !== undefined ? { where } : {}),
+      // The history keeps it; the pipeline holds it whole, for the next run.
+      ...(where !== undefined ? { where: filterInWords(where) } : {}),
       operationId: outcome.operationId,
       status: result.status,
       recordsProcessed: result.recordsProcessed,
@@ -1771,7 +1773,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
     const scope =
       object !== undefined
         ? where !== undefined
-          ? `the ${object} rows where ${where}`
+          ? `the ${object} rows where ${filterInWords(where)}`
           : `every ${object} row`
         : `every row of ${result.objects.map((entry) => entry.objectApiName).join(', ')}`;
     const masked = `Masked ${recordsMasked} in ${org}, ${scope}${nothingWords}; ${kept}.`;

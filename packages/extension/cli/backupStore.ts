@@ -15,6 +15,7 @@
 import { mkdirSync, statSync } from 'node:fs';
 import type { RewindErasedSince } from '@sandforge/shared';
 import type { BackupExpired } from '../src/bridge/handlers/DataOpsBackupsHandler.js';
+import { filterInWords } from '@sandforge/shared';
 import type { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import {
   BackupSetStore,
@@ -502,7 +503,7 @@ export function setLine(set: BackupSet, days: number): string {
     .map(
       (o) =>
         `${o.objectApiName}${listedNotes(o)}` +
-        (o.where !== undefined ? ` (where ${o.where})` : ''),
+        (o.where !== undefined ? ` (where ${filterInWords(o.where)})` : ''),
     )
     .join(', ');
   const expires = setExpiresAt(set, days);

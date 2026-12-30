@@ -38,6 +38,7 @@ import {
   type WholeOrgSampleBudget,
   type WholeOrgSampleResult,
   type WholeOrgSampleRoots,
+  filterInWords,
 } from '@sandforge/shared';
 import { ACCOUNT, CONTACT } from '../../../core/common/platformRecords.js';
 import {
@@ -584,7 +585,9 @@ function drawEmptyOf(
 ): ForgeRunGateError {
   const chosen = [
     ...(roots.window ? [windowWordsOf(roots.window)] : []),
-    ...roots.where.map(({ objectApiName, where }) => `${objectApiName} where ${where}`),
+    ...roots.where.map(
+      ({ objectApiName, where }) => `${objectApiName} where ${filterInWords(where)}`,
+    ),
   ];
   // A count a lookup of several objects tests on the rows read selects rows
   // that may not be roots: said as the most it may hold. Said as roots, an

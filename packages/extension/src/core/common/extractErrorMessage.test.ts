@@ -37,6 +37,21 @@ describe('extractErrorMessage', () => {
     expect(extractErrorMessage({ key: 'value' })).toBe('[object Object]');
   });
 
+  it('leaves out whom a filter names, in the query the org quotes and in the address that did not answer', () => {
+    const quoting = (value: string): string =>
+      `INVALID_FIELD: \nContact WHERE LastNme = '${value}'\n${' '.repeat(14)}^\n` +
+      "ERROR at Row:1:Column:30\nNo such column 'LastNme' on entity 'Contact'.";
+    expect(extractErrorMessage(new Error(quoting('Quorvath')))).toBe(quoting('…'));
+    expect(
+      extractErrorMessage(
+        new Error(
+          'request to https://acme.my.salesforce.com/services/data/v66.0/query?q=' +
+            "SELECT%20Id%20FROM%20Contact%20WHERE%20LastName%20%3D%20'Quorvath' failed",
+        ),
+      ),
+    ).toBe('request to https://acme.my.salesforce.com/services/data/v66.0/query?q=… failed');
+  });
+
   it('leaves out the access token of an address the error quotes, wherever it holds it', () => {
     // Made up, as those of withoutSecrets.test.ts are.
     const address =

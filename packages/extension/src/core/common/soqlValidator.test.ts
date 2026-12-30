@@ -296,4 +296,10 @@ describe('assertSoqlWhere', () => {
   it('throws with the offending clause in the message', () => {
     expect(() => assertSoqlWhere('Id != null LIMIT 1')).toThrow('"Id != null LIMIT 1"');
   });
+
+  it('names no one the refused clause names', () => {
+    expect(() => assertSoqlWhere("LastName = 'Quorvath' LIMIT 1")).toThrow(
+      /^Invalid SOQL WHERE clause: "LastName = '…' LIMIT 1"\. /,
+    );
+  });
 });

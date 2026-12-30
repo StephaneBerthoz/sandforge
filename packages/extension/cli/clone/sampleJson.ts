@@ -1,6 +1,7 @@
 /** What `--json` gives of a sample of the whole org: of its draw, then of a run of it. */
 
 import type { WholeOrgSample, WholeOrgSampleResult } from '@sandforge/shared';
+import { filterInWords } from '@sandforge/shared';
 
 /** Whether a sample was held to bytes: what the target says it has left, or the MB asked. */
 export function heldToBytes(budget: WholeOrgSample['budget']): boolean {
@@ -95,7 +96,7 @@ export function sampleJson(sample: WholeOrgSample) {
               ? {
                   where: sample.roots.where.map(({ objectApiName, where }) => ({
                     objectApiName,
-                    where,
+                    where: filterInWords(where),
                   })),
                 }
               : {}),

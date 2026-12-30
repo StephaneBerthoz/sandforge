@@ -46,8 +46,9 @@ describe('what every kind shares', () => {
   it('puts no value on a line that the script would read as a flag', () => {
     expect(valueOf('--where', "Name = 'a-b'")).toBe("Name = 'a-b'");
     expect(() => valueOf('--where', '-1 < Amount')).toThrow(
-      '--where cannot be "-1 < Amount": a value that starts with "-" reads as a flag.',
+      '--where cannot be "… < …": a value that starts with "-" reads as a flag.',
     );
+    expect(() => valueOf('--target', '-prod')).toThrow('--target cannot be "-prod"');
     expect(() => valueOf('--target', '')).toThrow('--target cannot be ""');
   });
 

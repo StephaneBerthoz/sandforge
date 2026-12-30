@@ -586,7 +586,7 @@ describe('choicesLines', () => {
       `choices from --config ${join(dir, 'clone.json')}, the flags over it:`,
       '  fields left out: Account.Description',
       '  objects left out: Task',
-      "  filter Case: Status = 'Open'",
+      "  filter Case: Status = '…'",
       '  filter Contact: Email != null',
       '  owners mapped: 1',
       '  renamed: Account.Region__c → Area__c',

@@ -128,6 +128,8 @@ import {
   MAX_SLICES_PER_SET,
   orgTypeOf,
   SLICE_REFUSAL,
+  filterInWords,
+  filtersInJson,
 } from '@sandforge/shared';
 import {
   ACCEPT_STAGING,
@@ -1010,7 +1012,7 @@ export function parseArgs(
 
   const where = get('--where')?.trim();
   if (where !== undefined && (where === '' || !isSafeSoqlWhere(where))) {
-    refuseLine(`Not a filter --where can take: "${where}". ${SOQL_WHERE_RULE}`);
+    refuseLine(`Not a filter --where can take: "${filterInWords(where)}". ${SOQL_WHERE_RULE}`);
   }
   // A filter is written for one object's fields, as the panel takes it.
   if (where !== undefined && object === undefined) {
@@ -2260,7 +2262,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     if (args.json) {
       process.stdout.write(
         `${JSON.stringify(
-          {
+          filtersInJson({
             tool: 'sandforge-dataops',
             command,
             org: args.org,
@@ -2280,7 +2282,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
             ...(args.purgeCommentedPosts ? { purgeCommentedPosts: true } : {}),
             posted: withoutOriginals(posted),
             ...extra,
-          },
+          }),
           null,
           2,
         )}\n`,
@@ -2624,7 +2626,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
         : automaticRun
           ? 'objects: those the other templates mask, Task, Event and those the org classifies'
           : 'objects: every object the template masks') +
-      (args.where !== undefined ? `  where: ${args.where}` : '') +
+      (args.where !== undefined ? `  where: ${filterInWords(args.where)}` : '') +
       (args.slices ? '  in slices' : ''),
   );
 

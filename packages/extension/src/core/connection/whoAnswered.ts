@@ -21,6 +21,9 @@
  * answer cut short: the run that made the call waited with it, and the timer
  * jsforce sets on each call kept a command from ending for half an hour.
  *
+ * A query the org refuses comes back quoted, its filter among it: what it
+ * compares with is hidden here (`filterWords.ts`).
+ *
  * An update or a delete that broke so goes again, and so does any call lost
  * before it was sent (`sentAgain.ts`).
  */
@@ -41,6 +44,7 @@ import {
   type NamedProxy,
   type ProxyRefusedError,
 } from '../common/orgNotReached.js';
+import { refusalWithoutFilterValues } from '@sandforge/shared';
 import { holdsWebPage, refusedWithoutAnAnswer } from '../common/webPage.js';
 import { holdsNoEarlierAnswer, onceItLeaves, type CallMade } from './freshConnection.js';
 import { goesAgainUnsent, goesTwice, sendingAgain } from './sentAgain.js';
@@ -141,12 +145,18 @@ function isWebPage(type: string, body: string): boolean {
   return /^text\/html\b/i.test(type) || holdsWebPage(body);
 }
 
-/** `answer`, its web page or its silence replaced by the sentence that says it, when it refuses the call. */
+/**
+ * `answer`, when it refuses the call: its web page or its silence replaced by
+ * the sentence that says it, and the values of the query it quotes hidden, a
+ * filter naming people there as often as not. What reads the error, a log, a
+ * run's file or a report, never has them.
+ */
 function saidInWords(answer: Answer): Answer {
   const { statusCode, headers, body } = answer;
   if (statusCode < 400) return answer;
   if (body.trim() !== '' && !isWebPage(String(headers?.['content-type'] ?? ''), body)) {
-    return answer;
+    const said = refusalWithoutFilterValues(body);
+    return said === body ? answer : { ...answer, body: said };
   }
   return {
     ...answer,

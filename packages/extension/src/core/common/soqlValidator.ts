@@ -6,6 +6,8 @@
  * in dynamically built SOQL queries.
  */
 
+import { filterInWords } from '@sandforge/shared';
+
 /**
  * Pattern for valid Salesforce API names.
  * Must start with a letter, contain only alphanumeric characters and underscores,
@@ -239,7 +241,8 @@ export function isSafeSoqlWhere(clause: string): boolean {
  *
  * @param clause - The WHERE clause to validate.
  * @returns The validated clause, unchanged.
- * @throws {Error} If the clause does more than filter.
+ * @throws {Error} If the clause does more than filter: quoted without the
+ *   values it compares with, since it may name a person.
  *
  * @example
  * ```ts
@@ -248,7 +251,7 @@ export function isSafeSoqlWhere(clause: string): boolean {
  */
 export function assertSoqlWhere(clause: string): string {
   if (!isSafeSoqlWhere(clause)) {
-    throw new Error(`Invalid SOQL WHERE clause: "${clause}". ${SOQL_WHERE_RULE}`);
+    throw new Error(`Invalid SOQL WHERE clause: "${filterInWords(clause)}". ${SOQL_WHERE_RULE}`);
   }
   return clause;
 }

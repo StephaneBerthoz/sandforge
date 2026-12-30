@@ -849,6 +849,15 @@ describe('SfdmuImporter', () => {
       expect(refusal.message).toMatch(/^Nothing was imported: no object can be read/);
     });
 
+    it('names no one the filter of such an entry names', async () => {
+      const refusal = await refusalOf(
+        JSON.stringify({ objects: [{ query: "SELECT Id WHERE LastName = 'Quorvath'" }] }),
+      );
+
+      expect(refusal.objects).toEqual(["objects[0] (SELECT Id WHERE LastName = '…')"]);
+      expect(refusal.message).not.toContain('Quorvath');
+    });
+
     it('refuses a file that is not JSON, naming the file', async () => {
       const refusal = await refusalOf('not json');
 

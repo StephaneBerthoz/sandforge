@@ -123,18 +123,23 @@ describe('copiedAsHeldLine', () => {
     );
   });
 
-  it('gives a clone command that runs as it stands: the run’s orgs, its objects and its filters', () => {
-    const where = "Industry = 'Tech'";
+  it('gives a clone command with the run’s orgs, its objects and its filters, and that a filter lacks its values', () => {
     const said = copiedAsHeldLine(run, [
-      { objectApiName: 'Account', where },
+      { objectApiName: 'Account', where: "Industry = 'Tech'" },
       { objectApiName: 'Contact' },
     ]);
 
-    // It named the command alone, with no org and no object: copied as it
-    // stood, it did not run.
+    // Said of every run, the line stays in the log of a job: whom a filter
+    // names is typed again.
     expect(said).toContain(
       `A copy that anonymizes: ${commandOf('clone')} --source SRC --target TGT ` +
-        `--object Account --where ${typedWord(where)} --object Contact --anonymize-everything;`,
+        `--object Account --where ${typedWord("Industry = '…'")} --object Contact ` +
+        '--anonymize-everything, with its own values in the place of …;',
+    );
+    expect(said).not.toContain('Tech');
+    // With none to hide, it runs as it stands.
+    expect(copiedAsHeldLine(run, [{ objectApiName: 'Contact', where: 'Email != null' }])).toContain(
+      `--object Contact --where ${typedWord('Email != null')} --anonymize-everything;`,
     );
     expect(said).toContain(
       `or mask the target afterwards: ${commandOf('dataops')} anonymize --org TGT ` +

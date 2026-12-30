@@ -102,6 +102,7 @@ import {
   objectResultsCsv,
   parentsNotCopiedOf,
   reportCell,
+  resultJson,
   rootCopyOf,
   rootsCsv,
   runErrorsReportLines,
@@ -819,8 +820,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
 
   /** Serialize result to JSON and copy to clipboard. */
   const handleExportJson = useCallback(async () => {
-    const json = JSON.stringify(result, null, 2);
-    await navigator.clipboard.writeText(json);
+    await navigator.clipboard.writeText(resultJson(result));
     addNotification({
       level: 'success',
       title: t('forgeRun.exportJson'),
@@ -995,7 +995,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
 
   /** The whole result as a JSON file, as the clipboard copy holds it. */
   const handleSaveResultJson = useCallback(() => {
-    save(`sandforge-forge-result-${exportDate()}.json`, JSON.stringify(result, null, 2), ['json']);
+    save(`sandforge-forge-result-${exportDate()}.json`, resultJson(result), ['json']);
   }, [result, save]);
 
   /* ---- Open a created record in the target ---- */

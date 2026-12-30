@@ -27,6 +27,7 @@ import {
   seedEntriesByObject,
   seedSharesOf,
   seedsStandardPricebook,
+  filterInWords,
 } from '@sandforge/shared';
 import { mayHaveWrittenOf } from '../../core/engine/brokenCall.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -797,7 +798,7 @@ export class SeedOrchestrator {
       const none =
         relation.parents.kind === 'generated'
           ? `${parent} wrote no records`
-          : `no ${parent} record in the org matches ${where ? `"${where}"` : 'the relation'}`;
+          : `no ${parent} record in the org matches ${where ? `"${filterInWords(where)}"` : 'the relation'}`;
       return { skipped: `Skipped: ${none}, so there is nothing for ${child} to point at.` };
     }
 

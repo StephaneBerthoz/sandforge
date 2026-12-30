@@ -209,6 +209,34 @@ describe('SyncHistoryStore', () => {
       expect(parsed.map((e) => e.id)).toContain('json-a');
       expect(parsed.map((e) => e.id)).toContain('json-c');
     });
+
+    it('names no one a filter names, in the file alone: the entry is run again as it was', () => {
+      const entry = createHistoryEntry('json-named', '2026-03-01T00:00:00Z');
+      const where = "LastName = 'Quorvath' AND Active__c = true";
+      entry.configSnapshot.objects = [
+        {
+          objectApiName: 'Contact',
+          operation: 'upsert',
+          fieldMappings: [],
+          transformRules: [],
+          excludedFields: [],
+          addOnFields: [],
+          batchSize: 200,
+          insertOrder: 0,
+          where,
+        },
+      ];
+      store.save(entry);
+
+      const json = store.exportAsJson();
+      const [exported] = JSON.parse(json) as SyncHistoryEntry[];
+
+      expect(json).not.toContain('Quorvath');
+      expect(exported?.configSnapshot.objects[0]?.where).toBe(
+        "LastName = '…' AND Active__c = true",
+      );
+      expect(store.load('json-named')?.configSnapshot.objects[0]?.where).toBe(where);
+    });
   });
 
   describe('clear', () => {

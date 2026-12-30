@@ -47,6 +47,7 @@ const validateConnection = vi.hoisted(() => vi.fn());
 
 import { typedWord } from './invocation.js';
 import { loadOrg } from './sfSession.js';
+import { filterInWords } from '@sandforge/shared';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { storageWrittenDirOf } from '../src/modules/forge/storageWritten.js';
 import { openMasking } from '../src/test/openMasking.js';
@@ -384,7 +385,13 @@ describe('sandforge-dataops with several maskings stopped on one org', () => {
     it('resumes it after the same template masked another object, and another filter that stopped', async () => {
       expect(await run(...over('Lead', LEADS, '--yes'))).toBeUndefined();
       expect(stdout).toContain('Another masking of ORG stopped before its end, and waits:');
-      expect(stdout).toContain(`Contact where ${CONTACTS_A}, with Recognized personal fields`);
+      expect(stdout).toContain(
+        `Contact where ${filterInWords(CONTACTS_A)}, with Recognized personal fields`,
+      );
+      // Whole on the line that takes it up alone, refused under any other filter.
+      expect(stdout.split('\n').filter((line) => line.includes('GroupA%'))).toEqual([
+        expect.stringMatching(/^ {4}to mask the rest: .*--resume$/),
+      ]);
       await stopped(CONTACTS_B, FIRST_B.Id);
 
       expect(await run(...over('Contact', CONTACTS_A, '--resume', '--yes'))).toBeUndefined();

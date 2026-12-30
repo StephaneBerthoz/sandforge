@@ -345,13 +345,13 @@ describe('the source of a forge resource, read at the plan', () => {
   it('refuses a query that answers no row, or more than one, with the count', async () => {
     expect(await readForgeSource(sourceOf([]).conn, byQuery(), 'uat', 'SRC')).toEqual({
       refusal:
-        "its record query finds no Case in the uat org (SRC) (WHERE CaseNumber = '1'): a record named by a query is one its source answers with exactly one row",
+        "its record query finds no Case in the uat org (SRC) (WHERE CaseNumber = '…'): a record named by a query is one its source answers with exactly one row",
     });
     expect(
       await readForgeSource(sourceOf([{ Id: 'a' }, { Id: 'b' }], 7).conn, byQuery(), 'uat', 'SRC'),
     ).toEqual({
       refusal:
-        "its record query finds 7 Case records in the uat org (SRC) (WHERE CaseNumber = '1'), not one: narrow the where to one row, or name the record by its id",
+        "its record query finds 7 Case records in the uat org (SRC) (WHERE CaseNumber = '…'), not one: narrow the where to one row, or name the record by its id",
     });
   });
 
@@ -1620,9 +1620,10 @@ describe('a forge resource of records, the records a query chooses', () => {
     );
     expect(await readForgeSource(sourceOf([]).conn, converted(energy), 'uat', 'SRC')).toEqual({
       refusal:
-        "its records query chooses no Account in the uat org (SRC) (WHERE Industry = 'Energy'): " +
+        "its records query chooses no Account in the uat org (SRC) (WHERE Industry = '…'): " +
         'there is nothing to clone. Count what it chooses there with sf data query -o SRC -q ' +
-        `"SELECT COUNT() FROM Account WHERE Industry = 'Energy'", and check its where`,
+        `"SELECT COUNT() FROM Account WHERE Industry = '…'", with its own values in the place of …, ` +
+        'and check its where',
     });
   });
 

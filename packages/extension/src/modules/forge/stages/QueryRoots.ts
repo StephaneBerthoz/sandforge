@@ -37,6 +37,8 @@ import {
   type ForgeRootsQuery,
   type RootsGatePlanRefusal,
   type SoqlRootIssue,
+  filterInWords,
+  valuesToType,
 } from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { sameOrg } from '../../sync/runOrganization.js';
@@ -400,7 +402,7 @@ export function noRootsStop(
   query: ForgeRootsQuery | undefined,
   cap: number,
 ): ForgeGateStop {
-  const where = query?.where !== undefined ? ` WHERE ${query.where}` : '';
+  const where = query?.where !== undefined ? ` WHERE ${filterInWords(query.where)}` : '';
   return {
     code: 'NO_ROOTS',
     message:
@@ -409,7 +411,8 @@ export function noRootsStop(
           `clone. ${NOTHING_WRITTEN}`
         : `The query chooses no ${objectApiName} record of the source org: there is nothing to ` +
           `clone. Count what it chooses there with sf data query -q "SELECT COUNT() FROM ` +
-          `${objectApiName}${where}", and check its WHERE. ${NOTHING_WRITTEN}`,
+          `${objectApiName}${where}"${valuesToType(query.where ?? '')}, and check its WHERE. ` +
+          NOTHING_WRITTEN,
     ...rootsOf(objectApiName, { cap }),
   };
 }

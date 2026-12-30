@@ -1,5 +1,6 @@
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { SyncHistoryEntry } from '@sandforge/shared';
+import { filtersInJson } from '@sandforge/shared';
 
 /** Storage key for the entire sync history array. */
 const SYNC_HISTORY_KEY = 'sync:history:all';
@@ -88,14 +89,16 @@ export class SyncHistoryStore {
   }
 
   /**
-   * Export history entries as a JSON string.
+   * Export history entries as a JSON string: the file is sent and attached,
+   * so each filter of a configuration goes without the values it compares
+   * with. The entry kept here holds it whole, which `Run again` needs.
    *
    * @param entryIds - Optional list of entry IDs to include. If omitted, all entries are exported.
    * @returns A formatted JSON string of the selected entries.
    */
   exportAsJson(entryIds?: string[]): string {
     const entries = this.getFilteredEntries(entryIds);
-    return JSON.stringify(entries, null, 2);
+    return JSON.stringify(filtersInJson(entries), null, 2);
   }
 
   /**

@@ -1,7 +1,7 @@
 /** Re-exported from the central AI types module (single source of truth). */
 export type { AIProvider } from './types.js';
 import type { AIProvider } from './types.js';
-import { ErrorResolutionReplySchema, parseModelJson } from '@sandforge/shared';
+import { ErrorResolutionReplySchema, parseModelJson, withoutFilterValues } from '@sandforge/shared';
 import { wrapAsUserData } from '../../adapters/ai/safety/index.js';
 import { ERROR_RESOLVE_SYSTEM_PROMPT } from '../../adapters/ai/systemPrompts/index.js';
 import { withoutSecrets } from '../../core/common/withoutSecrets.js';
@@ -75,7 +75,8 @@ export function normalizeErrorMessage(message: string): string {
 /**
  * An error message as it leaves for the model, and the form its answer is
  * remembered under: its tokens (`withoutSecrets`), its Salesforce Ids, then
- * its email addresses and phone numbers (`withoutContactPoints`) taken out.
+ * its email addresses and phone numbers (`withoutContactPoints`) taken out,
+ * and the values of a filter in the query it quotes (`withoutFilterValues`).
  * Salesforce quotes record values in its messages, and only the Ids left: a
  * failed run sent the address and the number it was refused on. The tokens
  * go first, an org's id being part of a session's; the Ids before the
@@ -83,7 +84,7 @@ export function normalizeErrorMessage(message: string): string {
  * any other value in the text stays.
  */
 export function messageForTheModel(message: string): string {
-  return withoutContactPoints(normalizeErrorMessage(withoutSecrets(message)));
+  return withoutContactPoints(normalizeErrorMessage(withoutFilterValues(withoutSecrets(message))));
 }
 
 /** A model answer in flight or settled, and when it stops being reused. */

@@ -67,6 +67,7 @@ import {
   seedObjectRecords,
   seedObjectsAtCounts,
   seedTemplateKeyIssues,
+  filterInWords,
 } from '@sandforge/shared';
 import { BulkApiManager } from '../src/core/engine/BulkApiManager.js';
 import { RetryableOperation } from '../src/core/engine/RetryableOperation.js';
@@ -2201,7 +2202,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
         : relation.parents.kind === 'records'
           ? `the ${relation.parents.ids.length} ${relation.parentObject} records named by id`
           : `at most ${relation.parents.limit} ${relation.parentObject} records already in the org` +
-            (relation.parents.where ? ` where ${relation.parents.where}` : '');
+            (relation.parents.where ? ` where ${filterInWords(relation.parents.where)}` : '');
     const count = seedObjectRecords(args.objects).find(
       (o) => o.objectApiName === relation.childObject,
     )?.recordCount;

@@ -117,6 +117,7 @@ import { idsBesideNames } from '../src/modules/sync/runOrganization.js';
 import { earlierCopiesLines } from '../src/modules/sync/earlierRunCopies.js';
 import { owedLookupsLines, owesLookups } from '../src/modules/sync/owedLookups.js';
 import { elapsedSince } from './elapsedSince.js';
+import { valueShown } from './filterFlags.js';
 import { cliEarlierRuns } from './syncEarlierRuns.js';
 import { orgsOfLine, storeKnowsOrgs, type LeftAside } from './syncStoreOrgs.js';
 import { asCountRefusal, countRefusal } from './syncUncounted.js';
@@ -1262,7 +1263,9 @@ export function parseArgs(
     // filter on an object called "Name " and is quietly applied to nothing.
     const objectApiName = at > 0 ? pair.slice(0, at) : '';
     if (!API_NAME_RE.test(objectApiName)) {
-      process.stderr.write(`--where wants "Object=clause", not "${pair}".\n`);
+      process.stderr.write(
+        `--where wants "Object=clause", not "${valueShown('--where', pair)}".\n`,
+      );
       process.exit(2);
     }
     where[objectApiName] = pair.slice(at + 1);

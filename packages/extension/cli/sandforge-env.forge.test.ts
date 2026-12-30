@@ -223,7 +223,7 @@ describe('validate a forge resource', () => {
 
     expect(code).toBe(0);
     expect(stdout.join('')).toContain(
-      `  cloned: cloned from the uat org: tables Account WHERE Name = '${MARK}', Contact WHERE LastName = '${MARK}'`,
+      "  cloned: cloned from the uat org: tables Account WHERE Name = '…', Contact WHERE LastName = '…'",
     );
   });
 });
@@ -776,11 +776,11 @@ describe('a forge resource of one record', () => {
 
     expect(none.plan.actions[0]).toMatchObject({ action: 'blocked' });
     expect(none.plan.actions[0]?.refusal).toBe(
-      "its record query finds no Account in the uat org (SRC) (WHERE Name = 'Nobody'): a record " +
+      "its record query finds no Account in the uat org (SRC) (WHERE Name = '…'): a record " +
         'named by a query is one its source answers with exactly one row',
     );
     expect(two.plan.actions[0]?.refusal).toBe(
-      `its record query finds 2 Account records in the uat org (SRC) (WHERE Name = '${MARK}'), not ` +
+      "its record query finds 2 Account records in the uat org (SRC) (WHERE Name = '…'), not " +
         'one: narrow the where to one row, or name the record by its id',
     );
     expect(world.calls.filter((call) => call.args.includes('--dry-run'))).toEqual([]);
@@ -1460,9 +1460,10 @@ describe('a forge resource of records, the records a query chooses', () => {
 
     expect(planned.plan.actions[0]).toMatchObject({ action: 'blocked' });
     expect(planned.plan.actions[0]?.refusal).toBe(
-      "its records query chooses no Account in the uat org (SRC) (WHERE Name = 'Nobody'): " +
+      "its records query chooses no Account in the uat org (SRC) (WHERE Name = '…'): " +
         'there is nothing to clone. Count what it chooses there with sf data query -o SRC -q ' +
-        `"SELECT COUNT() FROM Account WHERE Name = 'Nobody'", and check its where`,
+        `"SELECT COUNT() FROM Account WHERE Name = '…'", with its own values in the place of …, ` +
+        'and check its where',
     );
     expect(world.calls.filter((call) => call.args.includes('--dry-run'))).toEqual([]);
   });

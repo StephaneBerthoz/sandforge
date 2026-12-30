@@ -269,7 +269,7 @@ describe('sandforge-backup in slices and filtered', () => {
       );
     });
 
-    it('backs up the records a filter selects, keeps the filter, and lists it', async () => {
+    it('backs up the records a filter selects, and says and lists the filter without whom it names', async () => {
       const org = new SlicedOrg(contactsOf(250));
 
       const code = await run(
@@ -289,12 +289,19 @@ describe('sandforge-backup in slices and filtered', () => {
         (call) => call.kind === 'query' && call.soql?.includes('FROM Contact'),
       );
       expect(read?.soql).toContain("(LastName LIKE 'Last1%')");
+      expect(stdout).toContain("snapshot ORG: Contact (where LastName LIKE '…')");
+      expect(stdout + stderr).not.toContain('Last1%');
 
       await run(undefined, '--list');
 
-      expect(stdout).toMatch(
-        /ORG {2}111 record\(s\) {2}Contact:111\(where LastName LIKE 'Last1%'\)/,
-      );
+      expect(stdout).toMatch(/ORG {2}111 record\(s\) {2}Contact:111\(where LastName LIKE '…'\)/);
+
+      await run(undefined, '--list', '--json');
+
+      expect(JSON.parse(stdout)).toMatchObject({
+        snapshots: [{ objects: [{ objectApiName: 'Contact', where: "LastName LIKE '…'" }] }],
+      });
+      expect(stdout).not.toContain('Last1%');
     });
 
     it('lists a set of slices in one line, with when the retention removes it, and its slices nowhere else', async () => {

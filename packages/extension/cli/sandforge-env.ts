@@ -75,6 +75,7 @@ import type {
   EnvStateList,
   EnvValidation,
 } from '@sandforge/shared';
+import { filterInWords } from '@sandforge/shared';
 import { typeTarget, type TypedTarget } from '../src/core/precheck/orgKindLive.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import {
@@ -2278,7 +2279,7 @@ function validatedLine(run: EnvKindRun): string {
         : `the template ${run.source.template}`;
     const what =
       run.object !== undefined
-        ? `${run.object}${run.where !== undefined ? ` WHERE ${run.where}` : ''}`
+        ? `${run.object}${run.where !== undefined ? ` WHERE ${filterInWords(run.where)}` : ''}`
         : `every object its rules mask (${objectsOfRun(run)
             .map((o) => o.object)
             .join(', ')})`;
@@ -2296,7 +2297,7 @@ function validatedLine(run: EnvKindRun): string {
         : `a replay of the checkpoint file ${typeof file === 'string' ? file : `$${file?.env ?? ''}`}`;
   }
   const where = (object: string, condition: string | undefined): string =>
-    condition !== undefined ? `${object} WHERE ${condition}` : object;
+    condition !== undefined ? `${object} WHERE ${filterInWords(condition)}` : object;
   const fit = run.wholeOrg?.fit;
   const what = run.wholeOrg
     ? fit !== undefined
@@ -2307,7 +2308,8 @@ function validatedLine(run: EnvKindRun): string {
       : run.records !== undefined
         ? // The records its query chooses, read at each plan: said as the one
           // record of a record resource, it named no object at all.
-          `the ${run.records.object} records ${forgeRecordsQueryOf(run.records)} chooses, ` +
+          `the ${run.records.object} records ` +
+          `${filterInWords(forgeRecordsQueryOf(run.records))} chooses, ` +
           'with what each reaches'
         : run.record?.id !== undefined
           ? `record ${run.record.id}`

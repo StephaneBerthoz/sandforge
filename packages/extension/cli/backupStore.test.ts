@@ -225,7 +225,7 @@ describe('what a restore and a listing read of a set of slices, from the store a
     const set = setIn(scratch());
 
     expect(setLine(set, 30)).toBe(
-      "set-1  2026-11-01T08:00:00.000Z  ORG  Contact (where LastName LIKE 'S%')  4 slice(s) of up " +
+      "set-1  2026-11-01T08:00:00.000Z  ORG  Contact (where LastName LIKE '…')  4 slice(s) of up " +
         'to 100  240 record(s)  masking, done  expires 2026-12-02',
     );
     expect(setLine(set, 0)).toMatch(/kept \(--max-age-days 0\)$/);

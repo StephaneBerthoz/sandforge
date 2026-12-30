@@ -373,7 +373,7 @@ describe('a clone from the records a query chooses', () => {
       roots: { objectApiName: 'Account', cap: 200 },
     });
     expect((none.error as Error).message).toContain(
-      `sf data query -q "SELECT COUNT() FROM Account WHERE Industry = 'Mining'"`,
+      `sf data query -q "SELECT COUNT() FROM Account WHERE Industry = '…'", with its own values`,
     );
   });
 

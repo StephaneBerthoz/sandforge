@@ -1,3 +1,4 @@
+import { withoutFilterValues } from '@sandforge/shared';
 import { onOneLine } from './onOneLine.js';
 import { withoutEntities } from './refusalWords.js';
 import { withoutSecrets } from './withoutSecrets.js';
@@ -157,13 +158,14 @@ export function messageThrown(err: unknown): string {
  * in the panel, printed in the log of a CI job, or kept in a run's file, and
  * an error of the network quotes the address it failed on, whatever is in it.
  * Nor does the markup of a web page answered in the place of the API
- * ({@link withoutWebPage}).
+ * ({@link withoutWebPage}), nor the values of a filter in the query the org
+ * quotes as it refuses it ({@link withoutFilterValues}).
  *
  * @param err - The caught error value (may be anything).
  * @returns A string message suitable for logging or user-facing display.
  */
 export function extractErrorMessage(err: unknown): string {
-  return withoutSecrets(withoutWebPage(errorText(err)));
+  return withoutSecrets(withoutFilterValues(withoutWebPage(errorText(err))));
 }
 
 /** A line that points, by a caret alone, at a word of the query above it. */

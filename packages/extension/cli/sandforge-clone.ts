@@ -160,6 +160,9 @@ import {
   readsNamesOfWholeTables,
   removalRisksOf,
   type RunAnonymizationMode,
+  filtersInJson,
+  filterInWords,
+  valuesToType,
 } from '@sandforge/shared';
 import {
   DEFAULT_MAX_NODES,
@@ -888,17 +891,21 @@ export function tablesExecuteOptions(
 /**
  * The run's first line names what it clones: its record, the records it
  * names or the query that chooses them, each table under its condition, or
- * the whole org.
+ * the whole org. A query and a condition go without the values they compare
+ * with (`filterInWords`): the log of a job keeps the line, and whoever typed
+ * it has them.
  */
 export function cloneInputLine(
   args: Pick<CliArgs, 'record' | 'tables'> & Partial<Pick<CliArgs, 'depth' | 'roots'>>,
 ): string {
   if (args.depth === 'all') return 'the whole org';
-  if (args.roots?.query) return `query=${args.roots.query.soql}`;
+  if (args.roots?.query) return `query=${filterInWords(args.roots.query.soql)}`;
   if (args.roots?.ids) return `records=${args.roots.ids.join(', ')}`;
   if (!args.tables) return `record=${args.record ?? ''}`;
   return `tables=${args.tables
-    .map((table) => (table.where ? `${table.objectApiName} (${table.where})` : table.objectApiName))
+    .map(({ objectApiName, where }) =>
+      where ? `${objectApiName} (${filterInWords(where)})` : objectApiName,
+    )
     .join(', ')}`;
 }
 
@@ -2172,7 +2179,8 @@ export function summaryLines(
 
 /**
  * What a clone from records was asked, as its summary says it: the object
- * of its roots, whether a query chose them — and which — or the line named
+ * of its roots, whether a query chose them — and which, the values it
+ * compares with left out (`filterInWords`) — or the line named
  * them, the most it takes, and the plan it was given or kept. Exported so it
  * can be tested.
  */
@@ -2192,7 +2200,7 @@ export function rootsAskedJson(
   return {
     objectApiName: root?.objectApiName ?? roots.query?.objectApiName ?? '',
     from: roots.query ? 'query' : 'records',
-    ...(roots.query ? { query: roots.query.soql } : { ids: [...(roots.ids ?? [])] }),
+    ...(roots.query ? { query: filterInWords(roots.query.soql) } : { ids: [...(roots.ids ?? [])] }),
     cap: roots.cap,
     ...(roots.plan !== undefined ? { plan: roots.plan } : {}),
     ...(roots.readTotal !== undefined ? { readTotal: roots.readTotal } : {}),
@@ -2400,7 +2408,7 @@ export function choicesLines(
     lines.push(`  objects left out: ${args.excludedObjects.join(', ')}`);
   }
   for (const [object, where] of Object.entries(args.objectSoqlFilters)) {
-    lines.push(`  filter ${object}: ${where}`);
+    lines.push(`  filter ${object}: ${filterInWords(where)}`);
   }
   const owners = Object.keys(args.ownerMappings).length;
   if (owners > 0) lines.push(`  owners mapped: ${owners}`);
@@ -2713,7 +2721,7 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     // requests reading what they reach sent the source; per object, in
     // readByObject, how its rows came in (`origin`) and what they were read
     // under (`readUnder`).
-    ...(summary.roots ? { roots: summary.roots } : {}),
+    ...(summary.roots ? { roots: filtersInJson(summary.roots) } : {}),
     ...(summary.reads ? { reads: summary.reads } : {}),
   };
 }
@@ -3293,8 +3301,10 @@ export function fewerRootsWords(roots: FewerRoots): string | undefined {
   if (!query) return `${taken}: name ${fits} of them at most`;
   const newest =
     query.orderBy === undefined ? `the newest ${fits}` : `the first ${fits} in its order`;
+  const thatFits = rootsQueryWithLimit(objectApiName, query, fits);
+  const values = valuesToType(thatFits);
   return (
-    `${taken}: ${ownOptionWords('--query')} "${rootsQueryWithLimit(objectApiName, query, fits)}" ` +
+    `${taken}: ${ownOptionWords('--query')} "${filterInWords(thatFits)}"${values && `${values},`} ` +
     `clones ${newest}, its dry run first, or narrow its WHERE`
   );
 }
@@ -3530,7 +3540,7 @@ function windowWords(window: ForgeSampleWindow): string {
 
 /**
  * How a sample chose its roots, as its lines and its question say it: the
- * window, the filter on each object's roots in the user's own words, and the
+ * window, the filter on each object's roots without the values it compares with, and the
  * objects stratified, each with its field and the values it was counted to
  * hold. Nothing of a draw among every root.
  */
@@ -3541,7 +3551,9 @@ function rootsChosenWords(roots: {
 }): string[] {
   return [
     ...(roots.window ? [windowWords(roots.window)] : []),
-    ...(roots.where ?? []).map(({ objectApiName, where }) => `${objectApiName} where ${where}`),
+    ...(roots.where ?? []).map(
+      ({ objectApiName, where }) => `${objectApiName} where ${filterInWords(where)}`,
+    ),
     ...(roots.strata ?? []).map(
       ({ objectApiName, field, values }) =>
         `${objectApiName} stratified by ${field} (${values} value(s))`,
@@ -7762,7 +7774,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // The record it cloned from, or the tables it read, each under its
     // condition, or the whole org.
     ...(args.tables
-      ? { objects: args.tables }
+      ? { objects: filtersInJson(args.tables) }
       : wholeOrg
         ? { wholeOrg: true as const }
         : args.roots

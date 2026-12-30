@@ -287,7 +287,10 @@ describe('the refusals of a run from roots', () => {
 
   it('give the count to run when a query chooses none', () => {
     expect(noRootsStop('Case', { where: "Status = 'New'" }, 200).message).toContain(
-      `sf data query -q "SELECT COUNT() FROM Case WHERE Status = 'New'"`,
+      `sf data query -q "SELECT COUNT() FROM Case WHERE Status = '…'", with its own values in the place of …, and check its WHERE.`,
+    );
+    expect(noRootsStop('Case', { where: 'IsClosed = false' }, 200).message).toContain(
+      '"SELECT COUNT() FROM Case WHERE IsClosed = false", and check its WHERE.',
     );
   });
 

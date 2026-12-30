@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { EnvDocumentPath, EnvEmailLimit } from '@sandforge/shared';
 import type { RunnableScript } from '../../scriptRunner.js';
+import { valueShown } from '../../filterFlags.js';
 import { nameOf } from '../../invocation.js';
 
 // ─── The file ────────────────────────────────────────────────────────────────
@@ -87,7 +88,9 @@ export const ANSWER_EXCERPT_CHARS = 200;
  */
 export function valueOf(flag: string, value: string): string {
   if (value === '' || value.startsWith('-')) {
-    throw new Error(`${flag} cannot be "${value}": a value that starts with "-" reads as a flag.`);
+    throw new Error(
+      `${flag} cannot be "${valueShown(flag, value)}": a value that starts with "-" reads as a flag.`,
+    );
   }
   return value;
 }

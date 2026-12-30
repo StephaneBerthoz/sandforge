@@ -356,6 +356,14 @@ describe('messageForTheModel', () => {
     );
   });
 
+  it('takes out whom the filter of the query it quotes names', () => {
+    const quoting = (value: string): string =>
+      `MALFORMED_QUERY: \nFROM Contact WHERE LastName = '${value}' AND\n${' '.repeat(28)}^\n` +
+      'ERROR at Row:1:Column:58\nunexpected token: <EOF>';
+    expect(messageForTheModel(quoting('Quorvath'))).not.toContain('Quorvath');
+    expect(messageForTheModel(quoting('Quorvath'))).toContain("FROM Contact WHERE LastName = '…'");
+  });
+
   it('leaves a message that quotes no value as it is', () => {
     const message = 'Required fields are missing: [LastName] on Contact';
     expect(messageForTheModel(message)).toBe(message);

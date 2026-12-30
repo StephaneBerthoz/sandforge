@@ -2225,6 +2225,40 @@ describe('ForgeResults', () => {
       expect(JSON.parse(file.content)).toEqual(mockResult);
     });
 
+    it('names no one a filter of the run names, in the file as in what it copies', async () => {
+      mockResult = Object.assign(makeMockResult(), {
+        config: {
+          ...RUN_CONFIG,
+          soqlQuery: "SELECT Id FROM Contact WHERE LastName = 'Quorvath' LIMIT 20",
+          objectSoqlFilters: { Case: "SuppliedName = 'Quorvath'" },
+        },
+      });
+      const writeText = vi.fn((_text: string) => Promise.resolve());
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText },
+        configurable: true,
+        writable: true,
+      });
+      try {
+        render(<ForgeResults />);
+        fireEvent.click(screen.getByTestId('forge-save-result-json'));
+        await act(async () => {
+          fireEvent.click(screen.getByTestId('forge-export-json'));
+        });
+
+        const { content } = saved();
+        expect(content).not.toContain('Quorvath');
+        expect((JSON.parse(content) as { config: unknown }).config).toMatchObject({
+          soqlQuery: "SELECT Id FROM Contact WHERE LastName = '…' LIMIT 20",
+          objectSoqlFilters: { Case: "SuppliedName = '…'" },
+        });
+        expect(writeText.mock.calls[0]?.[0]).toBe(content);
+      } finally {
+        Reflect.deleteProperty(navigator, 'clipboard');
+        useNotificationStore.setState({ notifications: [] });
+      }
+    });
+
     describe('of a run whose ids are in its journal', () => {
       /** A run past the bound: its counts, and none of its ids. */
       function runInTheJournal(overrides: Record<string, unknown> = {}): void {

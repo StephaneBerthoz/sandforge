@@ -17,7 +17,12 @@ import type {
   SyncConfig,
   WrittenOverHistoryLeft,
 } from '@sandforge/shared';
-import { ANONYMIZATION_ENV, ANONYMIZE_EVERYTHING_FLAG } from '@sandforge/shared';
+import {
+  ANONYMIZATION_ENV,
+  ANONYMIZE_EVERYTHING_FLAG,
+  filterInWords,
+  valuesToType,
+} from '@sandforge/shared';
 import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
 import {
   commandLineSaltKeeper,
@@ -145,11 +150,17 @@ export function copiedAsHeldLine(
 ): string | undefined {
   if (args.anonymizationMode !== 'everything' || anonymizes) return undefined;
   const typed = (words: readonly string[]): string => words.map((w) => typedWord(w)).join(' ');
+  // The line is said of every run, and a job's log keeps it: a filter may name a person.
+  const inWords = objects.map(({ objectApiName, where }) => ({
+    objectApiName,
+    ...(where !== undefined ? { where: filterInWords(where) } : {}),
+  }));
+  const [values = ''] = objects.map(({ where = '' }) => valuesToType(where)).filter(Boolean);
   return (
     `anonymize everything: the configuration says anonymize: false, and Sync copies the ` +
     `personal data as ${args.source} holds it (emails and phone numbers neutralized unless ` +
     `kept). A copy that ` +
-    `anonymizes: ${commandOf('clone')} ${typed(anonymizedCopyArgs(args, objects))}; or mask ` +
+    `anonymizes: ${commandOf('clone')} ${typed(anonymizedCopyArgs(args, inWords))}${values}; or mask ` +
     `the target afterwards: ${commandOf('dataops')} ` +
     `${typed(['anonymize', '--org', args.target, ANONYMIZE_EVERYTHING_FLAG])}.`
   );

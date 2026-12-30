@@ -227,7 +227,7 @@ describe('noNamedRootStop and recordNotThereStop', () => {
   it('says several records in the plural, under the filter given', () => {
     expect(noNamedRootStop('Account', 2, "Industry = 'Energy'").message).toBe(
       'None of the 2 Account records to clone is in the source org, or the run’s filter on Account ' +
-        "(Industry = 'Energy') leaves them out: there is nothing to clone. Take that filter off, " +
+        "(Industry = '…') leaves them out: there is nothing to clone. Take that filter off, " +
         'or check their ids. Nothing was written.',
     );
   });
@@ -237,7 +237,7 @@ describe('noNamedRootStop and recordNotThereStop', () => {
 
     expect(recordNotThereStop(node, {})?.code).toBe('NO_ROOTS');
     expect(recordNotThereStop(node, { account: "Name = 'x'" })?.message).toContain(
-      "filter on Account (Name = 'x') leaves it out",
+      "filter on Account (Name = '…') leaves it out",
     );
     expect(recordNotThereStop({ ...node, recordCountUnknown: true }, {})).toBeUndefined();
     expect(recordNotThereStop({ ...node, recordCount: 1 }, {})).toBeUndefined();

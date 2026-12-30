@@ -9,6 +9,7 @@
  * run said success.
  */
 import type { ForgeGraphNode, ForgeRootsFrom, ForgeRootsQuery } from '@sandforge/shared';
+import { filterInWords } from '@sandforge/shared';
 import { asId18 } from '../../../core/common/salesforceId.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { ForgeRunGateError, type ForgeGateStop } from '../ForgeRunGate.js';
@@ -65,7 +66,7 @@ export function noNamedRootStop(
     : `None of the ${count} ${objectApiName} records to clone is in the source org`;
   const [id, them] = one ? ['its id', 'it'] : ['their ids', 'them'];
   const message = filter
-    ? `${notThere}, or the run’s filter on ${objectApiName} (${filter}) leaves ${them} out: ` +
+    ? `${notThere}, or the run’s filter on ${objectApiName} (${filterInWords(filter)}) leaves ${them} out: ` +
       `there is nothing to clone. Take that filter off, or check ${id}.`
     : `${notThere}, or the user connected there cannot see ${them}: there is nothing to clone. ` +
       `Check ${id}, and which org the run reads.`;

@@ -38,6 +38,17 @@ describe('the words a command line reads', () => {
     );
   });
 
+  it('names no one a filter names, refusing the flag it was given under', () => {
+    const flags = { ...FLAGS, values: [...FLAGS.values, '--where'] };
+    expect(unreadArgument(["--where=LastName = 'Quorvath'"], flags)).toBe(
+      `"--where=LastName = '…'" is not read: give its value after a space, as --where LastName = '…'. ` +
+        'Nothing was run.',
+    );
+    expect(unreadArgument(["--were=LastName = 'Quorvath'"], flags)).toBe(
+      `"--were=LastName = '…'" is not a flag this command reads; did you mean --where? Nothing was run.`,
+    );
+  });
+
   it('refuses a flag it does not know, a misspelt switch among them, and names the flag it is near', () => {
     expect(unreadArgument(['--target', 'TGT', '--dryrun'], FLAGS)).toBe(
       '"--dryrun" is not a flag this command reads; did you mean --dry-run? Nothing was run.',

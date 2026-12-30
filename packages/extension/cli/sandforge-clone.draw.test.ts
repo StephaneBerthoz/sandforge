@@ -515,13 +515,14 @@ describe('the flags that choose the roots of a sample', () => {
     [['--fit-window', 'modified:-3d'], '--fit-window takes created or modified'],
     [['--fit-window', 'created:1d', '--fit-window', 'created:2d'], '--fit-window is given twice'],
     [['--fit-where', 'Account'], 'Invalid --fit-where value "Account": it takes <Object>=<WHERE>'],
-    [['--fit-where', '=Name = 1'], 'Invalid --fit-where value "=Name = 1"'],
+    [['--fit-where', '=Name = 1'], 'Invalid --fit-where value "=Name = …"'],
     [['--fit-where', 'Account='], 'Invalid --fit-where value "Account="'],
     [['--fit-where', 'Account=  '], 'Invalid --fit-where value "Account=  "'],
     [
       ['--fit-where', 'Not-An-Object=Name = 1'],
-      'Invalid --fit-where value "Not-An-Object=Name = 1"',
+      'Invalid --fit-where value "Not-An-Object=Name = …"',
     ],
+    [['--fit-where', "LastName = 'Quorvath'"], `Invalid --fit-where value "LastName = '…'"`],
     [['--fit-where', 'Account=Name = 1 -- all'], 'contains forbidden tokens'],
     [['--fit-where', 'Account=Name = 1;'], 'contains forbidden tokens'],
     [['--fit-where', `Account=Name = '${'x'.repeat(520)}'`], 'exceeds 512 chars'],
@@ -739,7 +740,7 @@ describe('what a sample says of the roots it chose', () => {
     expect(lines[0]).toContain(
       'object(s): 0.41 % of the roots in the draw of each object (the oldest by creation ' +
         'date; roots created from 2025-01-01T00:00:00Z to before 2025-07-01T00:00:00Z; ' +
-        "Account where BillingCountry = 'France'; Account stratified by RecordTypeId (5 " +
+        "Account where BillingCountry = '…'; Account stratified by RecordTypeId (5 " +
         'value(s))), with the records they reach and name;',
     );
     expect(lines[0]).not.toContain('seed');
@@ -839,7 +840,10 @@ describe('what a sample says of the roots it chose', () => {
   it('gives the roots chosen as JSON, beside the counts of each object restricted', () => {
     const json = sampleJson(chosenSample());
 
-    expect(json.roots).toEqual(chosenSample().roots);
+    expect(json.roots).toEqual({
+      ...chosenSample().roots,
+      where: [{ objectApiName: 'Account', where: "BillingCountry = '…'" }],
+    });
     expect(json.objects[0]).toMatchObject({ rootsInTheSource: 2_100_000, rootsInTheDraw: 440_000 });
     expect(json.objects[1]).not.toHaveProperty('rootsInTheSource');
     expect(json.objects[1]).toMatchObject({ rootsInTheDraw: 12_400 });
@@ -921,7 +925,7 @@ describe('what a sample says of the roots it chose', () => {
 
     expect(wholeOrgQuestionWords(question, plan, 'TGT', chosenSample())).toContain(
       '; the oldest by creation date; roots created from 2025-01-01T00:00:00Z; Account where ' +
-        "BillingCountry = 'France'; Account stratified by RecordTypeId (2 value(s)), 0.41 % of " +
+        "BillingCountry = '…'; Account stratified by RecordTypeId (2 value(s)), 0.41 % of " +
         'the roots in the draw; drawn at 2026-11-14T10:00:00.000Z by a dry run;',
     );
     // Strata alone: the share is of every root.
@@ -1100,9 +1104,7 @@ describe('sandforge-clone --depth all --fit share choosing its roots, run whole'
     ).toBeUndefined();
 
     const sample = (JSON.parse(stdout.join('')) as DryRunJson).wholeOrg.sample;
-    expect(sample.roots?.where).toEqual([
-      { objectApiName: 'Account', where: "Industry = 'Energy'" },
-    ]);
+    expect(sample.roots?.where).toEqual([{ objectApiName: 'Account', where: "Industry = '…'" }]);
     expect(sample.objects.find((o) => o.objectApiName === 'Account')).toMatchObject({
       rootsInTheSource: 150,
       rootsInTheDraw: 50,
@@ -1116,7 +1118,7 @@ describe('sandforge-clone --depth all --fit share choosing its roots, run whole'
     expect(sample.objects.find((o) => o.objectApiName === 'Ticket__c')).not.toHaveProperty(
       'rootsInTheDraw',
     );
-    expect(stderr.join('')).toContain("Account where Industry = 'Energy'");
+    expect(stderr.join('')).toContain("Account where Industry = '…'");
   });
 
   it('keeps the share of each value of a stratum, and says them value by value', async () => {

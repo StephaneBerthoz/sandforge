@@ -672,7 +672,7 @@ describe('sandforge dataops verify', () => {
     expect(await run('verify', '--org', 'ORG', '--backup', snapshot, '--json')).toBeUndefined();
     const said = JSON.parse(stdout) as { waiting: Array<{ id: string; objects: string[] }> };
     expect(said.waiting).toEqual([
-      expect.objectContaining({ id: 'run-stopped', objects: ['Lead'], where: "LastName = 'A'" }),
+      expect.objectContaining({ id: 'run-stopped', objects: ['Lead'], where: "LastName = '…'" }),
     ]);
   });
 

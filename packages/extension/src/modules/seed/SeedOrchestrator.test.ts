@@ -1192,7 +1192,7 @@ describe('SeedOrchestrator — relations', () => {
     }).execute(template, 'org-1');
 
     expect(org.insert).not.toHaveBeenCalled();
-    expect(result.objectResults[0].errors[0]).toContain(`"Industry = 'Mining'"`);
+    expect(result.objectResults[0].errors[0]).toContain(`"Industry = '…'"`);
   });
 
   it('calls a run whose relation wrote no child partial, not a success', async () => {

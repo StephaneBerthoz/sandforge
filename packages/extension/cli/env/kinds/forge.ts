@@ -74,6 +74,9 @@ import {
   type EnvForgeTable,
   type ForgeTemplateInput,
   type RunAnonymizationMode,
+  filterInWords,
+  valuesToType,
+  withoutFilterValues,
 } from '@sandforge/shared';
 import { rootsSha256, rootsStatement } from '../../../src/modules/forge/stages/QueryRoots.js';
 import { rootsDirOf } from '../../../src/modules/forge/roots/rootPlanStore.js';
@@ -728,13 +731,13 @@ export async function readForgeSource(
       const rows = (await conn.query<{ Id?: string }>(forgeRecordsQueryOf(records))).records;
       const ids = rows.flatMap((row) => (typeof row.Id === 'string' ? [row.Id] : []));
       if (ids.length === 0) {
-        const where = records.where !== undefined ? ` WHERE ${records.where}` : '';
+        const where = records.where !== undefined ? ` WHERE ${filterInWords(records.where)}` : '';
         return {
           refusal:
             `its records query chooses no ${records.object} in ${what}` +
             `${where !== '' ? ` (${where.trim()})` : ''}: there is nothing to clone. Count what ` +
             `it chooses there with sf data query -o ${alias} -q "SELECT COUNT() FROM ` +
-            `${records.object}${where}", and check its where`,
+            `${records.object}${where}"${valuesToType(records.where ?? '')}, and check its where`,
         };
       }
       return { ...read, roots: { count: ids.length, sha256: rootsSha256(ids) } };
@@ -745,6 +748,7 @@ export async function readForgeSource(
   const record = run.record;
   if (record?.object === undefined || record.where === undefined) return read;
   const where = `${record.object} WHERE ${record.where}`;
+  const said = filterInWords(record.where);
   try {
     const rows = (await conn.query<{ Id?: string }>(`SELECT Id FROM ${where} LIMIT 2`)).records;
     if (rows.length === 1 && typeof rows[0]?.Id === 'string') {
@@ -753,15 +757,15 @@ export async function readForgeSource(
     if (rows.length === 0) {
       return {
         refusal:
-          `its record query finds no ${record.object} in ${what} (WHERE ${record.where}): a ` +
+          `its record query finds no ${record.object} in ${what} (WHERE ${said}): a ` +
           'record named by a query is one its source answers with exactly one row',
       };
     }
     const counted = (await conn.query(`SELECT COUNT() FROM ${where}`)).totalSize;
     return {
       refusal:
-        `its record query finds ${counted} ${record.object} records in ${what} (WHERE ` +
-        `${record.where}), not one: narrow the where to one row, or name the record by its id`,
+        `its record query finds ${counted} ${record.object} records in ${what} (WHERE ${said}), ` +
+        'not one: narrow the where to one row, or name the record by its id',
     };
   } catch (err: unknown) {
     return { refusal: `its record query could not be read in ${what}: ${messageOf(err)}` };
@@ -1481,5 +1485,5 @@ export function verificationBesidesOf(
 }
 
 function messageOf(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+  return withoutFilterValues(err instanceof Error ? err.message : String(err));
 }

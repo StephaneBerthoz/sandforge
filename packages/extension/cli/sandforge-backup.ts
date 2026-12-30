@@ -57,7 +57,12 @@ import type {
   ReadAs,
   SliceSetResult,
 } from '@sandforge/shared';
-import { BACKUP_MAX_RECORDS_PER_OBJECT, orgTypeOf } from '@sandforge/shared';
+import {
+  BACKUP_MAX_RECORDS_PER_OBJECT,
+  orgTypeOf,
+  filtersInJson,
+  filterInWords,
+} from '@sandforge/shared';
 import {
   accordOf,
   dataOpsAutomationHelp,
@@ -76,6 +81,7 @@ import {
 } from './stagingGate.js';
 import { readOrgRecord } from './targetKind.js';
 import { fileConfigStore } from './fileConfigStore.js';
+import { valueShown } from './filterFlags.js';
 import {
   goneWords,
   recordsGoneOf,
@@ -339,7 +345,7 @@ export function wheresOf(
     const clause = colon > 0 ? value.slice(colon + 1).trim() : '';
     if (!API_NAME_RE.test(named) || clause === '') {
       refuseLine(
-        `Not a filter --where can take: "${value}". Give the object, a colon and the ` +
+        `Not a filter --where can take: "${valueShown('--where', value)}". Give the object, a colon and the ` +
           'condition, as --where "Contact:CreatedDate >= 2025-01-01T00:00:00Z".',
       );
     }
@@ -353,7 +359,7 @@ export function wheresOf(
       refuseLine(`Give one --where per object: ${object} is given two.`);
     }
     if (!isSafeSoqlWhere(clause)) {
-      refuseLine(`Not a filter --where can take: "${clause}". ${SOQL_WHERE_RULE}`);
+      refuseLine(`Not a filter --where can take: "${filterInWords(clause)}". ${SOQL_WHERE_RULE}`);
     }
     wheres[object] = clause;
   }
@@ -534,7 +540,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // a pipeline could not read which snapshot to restore.
     if (args.json) {
       process.stdout.write(
-        `${JSON.stringify(snapshotListing(snapshots, sets, days, gone), null, 2)}\n`,
+        `${JSON.stringify(filtersInJson(snapshotListing(snapshots, sets, days, gone)), null, 2)}\n`,
       );
       return;
     }
@@ -599,7 +605,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       deleted.push(...gone.filter((each) => operationIds.includes(each)));
     }
     if (args.json) {
-      process.stdout.write(`${JSON.stringify({ tool: 'sandforge-backup', posted }, null, 2)}\n`);
+      process.stdout.write(
+        `${JSON.stringify(filtersInJson({ tool: 'sandforge-backup', posted }), null, 2)}\n`,
+      );
     }
     for (const each of deleted) log(`deleted ${each}`);
     if (refused.length > 0) process.exitCode = 1;
@@ -640,7 +648,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       process.exitCode = 1;
       if (args.json) {
         process.stdout.write(
-          `${JSON.stringify({ tool: 'sandforge-backup', posted, ...refusedJson([refusal]) }, null, 2)}\n`,
+          `${JSON.stringify(filtersInJson({ tool: 'sandforge-backup', posted, ...refusedJson([refusal]) }), null, 2)}\n`,
         );
       }
       return;
@@ -700,7 +708,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       process.exitCode = 1;
       if (args.json) {
         process.stdout.write(
-          `${JSON.stringify({ tool: 'sandforge-backup', posted, refusal }, null, 2)}\n`,
+          `${JSON.stringify(filtersInJson({ tool: 'sandforge-backup', posted, refusal }), null, 2)}\n`,
         );
       }
       return;
@@ -726,7 +734,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       process.exitCode = 1;
       if (args.json) {
         process.stdout.write(
-          `${JSON.stringify({ tool: 'sandforge-backup', posted, ...refusedJson(refusals) }, null, 2)}\n`,
+          `${JSON.stringify(filtersInJson({ tool: 'sandforge-backup', posted, ...refusedJson(refusals) }), null, 2)}\n`,
         );
       }
     };
@@ -794,7 +802,10 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   } else {
     log(
       `snapshot ${args.org}: ${args.objects
-        .map((o) => `${o}${args.wheres?.[o] !== undefined ? ` (where ${args.wheres[o]})` : ''}`)
+        .map((o) => {
+          const where = args.wheres?.[o];
+          return `${o}${where !== undefined ? ` (where ${filterInWords(where)})` : ''}`;
+        })
         .join(', ')}${args.slices ? ', in slices' : ''}`,
     );
     await handler.handle({
@@ -819,7 +830,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   }
 
   if (args.json) {
-    process.stdout.write(`${JSON.stringify({ tool: 'sandforge-backup', posted }, null, 2)}\n`);
+    process.stdout.write(
+      `${JSON.stringify(filtersInJson({ tool: 'sandforge-backup', posted }), null, 2)}\n`,
+    );
     return;
   }
   const last = posted[posted.length - 1];
@@ -950,7 +963,7 @@ function snapshotLine(meta: ListedSnapshot, gone: ReadonlyMap<string, RecordsGon
       `${o.objectApiName}:${o.recordCount}` +
       (o.stoppedAt !== undefined ? `/${o.orgCount ?? '?'}(${o.stoppedAt})` : '') +
       listedNotes(o) +
-      (o.where !== undefined ? `(where ${o.where})` : ''),
+      (o.where !== undefined ? `(where ${filterInWords(o.where)})` : ''),
   );
   const bound = readAsListed(meta.readAs);
   const missing = gone.get(meta.operationId);

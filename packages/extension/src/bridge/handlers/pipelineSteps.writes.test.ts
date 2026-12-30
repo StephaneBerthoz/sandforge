@@ -437,6 +437,21 @@ describe('the Anonymize step', () => {
     });
   });
 
+  it('masks under its condition, and names no one it names in what the history keeps', async () => {
+    const flows = runners();
+    const where = "LastName = 'Quorvath' AND Active__c = true";
+    const result = await executorWith(flows).execute(
+      step('anonymize', { ...MASK, object: 'Contact', where }),
+      context([approval(true)]),
+    );
+    expect(vi.mocked(flows.anonymize!).mock.calls[0][0]).toMatchObject({ where });
+    expect(result.summary).toContain(
+      "Masked 6 records in dev, the Contact rows where LastName = '…' AND Active__c = true;",
+    );
+    expect(result.output).toMatchObject({ where: "LastName = '…' AND Active__c = true" });
+    expect(JSON.stringify(result)).not.toContain('Quorvath');
+  });
+
   it('counts the rows that held nothing to mask apart from those it masked', async () => {
     const objects = [
       {

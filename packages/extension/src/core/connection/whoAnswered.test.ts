@@ -163,6 +163,18 @@ describe('a call the org refuses', () => {
     }
   });
 
+  it('hides whom a filter names in the query the org quotes as it refuses it', async () => {
+    const refused = (value: string): string =>
+      `\nSELECT Id FROM Contact WHERE LastNme = '${value}'\n${' '.repeat(29)}^\n` +
+      "ERROR at Row:1:Column:30\nNo such column 'LastNme' on entity 'Contact'.";
+    const body = JSON.stringify([{ errorCode: 'INVALID_FIELD', message: refused('Quorvath') }]);
+    for (const err of await refusedByTheOrg(400, 'application/json;charset=UTF-8', body)) {
+      expect(err.message).toBe(refused('…'));
+      expect(err['errorCode']).toBe('INVALID_FIELD');
+      expect(JSON.stringify(err['data'] ?? null)).not.toContain('Quorvath');
+    }
+  });
+
   /** What the API says of a text too long, which quotes it, a page's markup among it. */
   const TOO_LONG = {
     message: 'Description: data value too large: <html><body>Hi</body></html> (max length=10)',

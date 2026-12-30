@@ -11,6 +11,8 @@ import {
   type DataOpsAnonymizeCoverageResponse,
   type MaskingUnanswered,
   type MaskingWaiting,
+  filterInWords,
+  valuesToType,
 } from '@sandforge/shared';
 
 import {
@@ -24,6 +26,7 @@ import { setReached } from '../src/modules/dataops/slices/backupSet.js';
 import { slicesReachedWords } from '../src/modules/dataops/slices/slicesReached.js';
 import { unansweredAside, unansweredSentence } from '../src/modules/dataops/unansweredMasking.js';
 import { commandOf, typedWord } from './invocation.js';
+import { relayedBy } from './relayWords.js';
 import type { RunRefusal } from './runRefused.js';
 
 /** What a coverage says of the last run, and of the set of slices left open. */
@@ -120,12 +123,15 @@ export interface WaitingOf {
   store?: string;
 }
 
-/** The records a masking addresses and left, in a line. */
+/**
+ * The records a masking addresses and left, in a line: its filter without the
+ * values it compares with, which the line that carries it on holds whole.
+ */
 function waitingWords(one: MaskingWaiting): string {
   const objects = one.objects.join(', ') || 'objects not kept';
   const filter =
     one.where !== undefined
-      ? ` where ${one.where}`
+      ? ` where ${filterInWords(one.where)}`
       : one.filterUnknown
         ? ', its filter not kept'
         : '';
@@ -174,12 +180,17 @@ export function waitingLines(waiting: readonly MaskingWaiting[], of: WaitingOf):
         : ` --template ${typedWord(one.templateId)}`;
     // The line takes one object: one of several, named by a pipeline's step, has none.
     const typed = resume && (resume.objects === undefined || resume.objects.length === 1);
+    // Relayed into the log of a job, the line is not typed from there.
+    const relayed = relayedBy() !== undefined;
+    const where = resume?.where;
     const carriedOn = typed
       ? start +
         template +
         (resume.objects ? ` --object ${typedWord(resume.objects[0] ?? '')}` : '') +
-        (resume.where !== undefined ? ` --where ${typedWord(resume.where)}` : '') +
-        `${store} --resume`
+        (where !== undefined
+          ? ` --where ${typedWord(relayed ? filterInWords(where) : where)}`
+          : '') +
+        `${store} --resume${relayed ? valuesToType(where ?? '') : ''}`
       : noLineWords(one);
     return [
       `  ${name}${when !== undefined ? `, stopped ${when}` : ''}: ${waitingWords(one)}`,

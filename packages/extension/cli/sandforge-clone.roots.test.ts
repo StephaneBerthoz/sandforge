@@ -271,7 +271,10 @@ describe('the command line of a clone from records', () => {
       queryScope: 'records',
       maxRoots: 200,
     });
-    expect(cloneInputLine(args)).toBe(`query=${ENERGY} ORDER BY CreatedDate DESC LIMIT 50`);
+    // The log keeps this line, and a filter may name a person.
+    expect(cloneInputLine(args)).toBe(
+      "query=SELECT Id FROM Account WHERE Industry = '…' ORDER BY CreatedDate DESC LIMIT 50",
+    );
     // Its WHERE chooses the roots, and filters no read of their object.
     expect(args.objectSoqlFilters).toEqual({});
     expect(askSf).not.toHaveBeenCalled();
@@ -623,9 +626,10 @@ describe('a clone from records, run against the orgs', () => {
     expect(document.roots).toEqual({
       objectApiName: 'Account',
       from: 'query',
-      query: ENERGY,
+      query: "SELECT Id FROM Account WHERE Industry = '…'",
       cap: 200,
     });
+    expect(stdout.join('')).not.toContain('Energy');
     expect(document.result.roots).toMatchObject({
       objectApiName: 'Account',
       from: 'query',
@@ -658,7 +662,11 @@ describe('a clone from records, run against the orgs', () => {
     expect(await run(argv(ENERGY, '--dry-run'))).toBeUndefined();
 
     const said = printed.join('\n');
-    expect(said).toContain(`query=${ENERGY}`);
+    expect(said).toContain("query=SELECT Id FROM Account WHERE Industry = '…'");
+    // Whole on the line to type alone, which would clone nothing without it.
+    expect(said.split('\n').filter((line) => line.includes('Energy'))).toEqual([
+      expect.stringMatching(/^ {2}\S.* --query /),
+    ]);
     expect(said).toContain('roots: 2 Account records the query returns (ORDER BY Id; at most 200)');
     expect(said).toMatch(/read: \d+ records of \d+ objects, \d+ requests of SRC/);
     expect(said).toContain("  Contact: 3 under the clone's records (read under Account)");
@@ -868,7 +876,7 @@ describe('a clone from records, run against the orgs', () => {
       stderr.length = 0;
       await run(argv(undefined, '--record', ROWS.energyOne, ...RETAIL_ONLY));
       expect(stderr.join('')).toContain(
-        "or the run’s filter on Account (Industry = 'Retail') leaves it out: there is nothing to " +
+        "or the run’s filter on Account (Industry = '…') leaves it out: there is nothing to " +
           'clone. Take that filter off, or check its id.',
       );
     });
@@ -1243,8 +1251,8 @@ describe('a clone from records weighed before it writes', () => {
       ),
     ).toBe(1);
     expect(wouldBeRefusedFor(json<GateJson>(), 'MAX_TOTAL_EXCEEDED')).toContain(
-      `--query "SELECT Id FROM Account WHERE Industry = 'Energy' ORDER BY Name ASC LIMIT 3" ` +
-        'clones the first 3 in its order',
+      `--query "SELECT Id FROM Account WHERE Industry = '…' ORDER BY Name ASC LIMIT 3", with ` +
+        'its own values in the place of …, clones the first 3 in its order',
     );
 
     stdout = [];

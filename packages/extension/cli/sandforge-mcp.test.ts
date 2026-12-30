@@ -4118,7 +4118,7 @@ describe('sandforge-mcp: the records a query chooses (clone_records)', () => {
 
     // Relayed as the clone said it, then read for this tool.
     expect(storage).toContain(
-      `this script's own --query "SELECT Id FROM Account WHERE Industry = 'Energy' ORDER BY ` +
+      `this script's own --query "SELECT Id FROM Account WHERE Industry = '…' ORDER BY ` +
         `CreatedDate DESC, Id DESC LIMIT 3"`,
     );
     expect(storage).toContain(

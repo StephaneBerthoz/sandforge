@@ -12,6 +12,7 @@
 
 import { nearestWord } from '@sandforge/shared';
 
+import { valueShown } from './filterFlags.js';
 import { noteRefusal, USAGE } from './jsonFailure.js';
 
 /** What a command reads of its line. */
@@ -124,15 +125,17 @@ export function unreadArgument(args: readonly string[], flags: CommandFlags): st
       );
     }
     if (arg.startsWith('-') && at > 0 && values.has(flag)) {
+      const said = valueShown(flag, arg.slice(at + 1));
       return (
-        `"${arg}" is not read: give its value after a space, as ${flag} ${arg.slice(at + 1)}. ` +
+        `"${flag}=${said}" is not read: give its value after a space, as ${flag} ${said}. ` +
         'Nothing was run.'
       );
     }
     if (arg.startsWith('-')) {
       const near = nearestFlag(flag, [...switches, ...values]);
+      const given = at > 0 ? `${flag}=${valueShown(near ?? flag, arg.slice(at + 1))}` : arg;
       return (
-        `"${arg}" is not a flag this command reads` +
+        `"${given}" is not a flag this command reads` +
         (near !== undefined ? `; did you mean ${near}? ` : '. ') +
         'Nothing was run.'
       );

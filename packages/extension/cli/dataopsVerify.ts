@@ -19,7 +19,7 @@ import { writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 
 import type { MaskingVerification, MaskingWaiting } from '@sandforge/shared';
-import { orgTypeOf } from '@sandforge/shared';
+import { orgTypeOf, filtersInJson } from '@sandforge/shared';
 
 import { defaultBackupStoreOf, openBackupStore } from './backupStore.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
@@ -193,7 +193,7 @@ export async function verifyAndSay(
       verification,
       ...(waiting.length > 0 ? { waiting } : {}),
     };
-    process.stdout.write(`${JSON.stringify(answer, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(filtersInJson(answer), null, 2)}\n`);
   }
   return { code: verificationExitCode(verification), verification };
 }

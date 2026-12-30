@@ -11,6 +11,7 @@ import type {
   TransformRule,
   MappingType,
 } from '@sandforge/shared';
+import { filterInWords } from '@sandforge/shared';
 import {
   isSafeSoqlOrderBy,
   isSafeSoqlWhere,
@@ -332,7 +333,9 @@ function readEntries(script: SfdmuExport): ReadEntry[] {
   ];
   const unnamed = placed
     .filter(({ entry }) => objectNameOf(entry) === undefined)
-    .map(({ entry, place }) => (entry.query ? `${place} (${entry.query.slice(0, 80)})` : place));
+    .map(({ entry, place }) =>
+      entry.query ? `${place} (${filterInWords(entry.query).slice(0, 80)})` : place,
+    );
   if (unnamed.length > 0) {
     throw new SfdmuRefusal(
       'OBJECT_NOT_NAMED',

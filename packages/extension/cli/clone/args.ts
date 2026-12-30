@@ -57,6 +57,8 @@ import {
   ANONYMIZE_EVERYTHING_FLAG,
   ANONYMIZATION_ENV,
   type RunAnonymizationMode,
+  filterInWords,
+  valuesToType,
 } from '@sandforge/shared';
 import type { ForgeAnonymizationMethods } from '../../src/modules/forge/ForgeAnonymizer.js';
 import {
@@ -70,6 +72,7 @@ import {
   checkpointFirstArgs,
   checkpointFirstHelp,
 } from '../beforeRunCheckpoint.js';
+import { valueShown } from '../filterFlags.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
 import {
   FORGE_ANONYMIZATION_CHOICES_KEY,
@@ -1504,7 +1507,10 @@ export function templateWithoutInputWords(
   }
   const table =
     queryRoot !== undefined
-      ? `--object ${queryRoot}${queryWhere !== undefined ? ` --where "${queryWhere}"` : ''}`
+      ? `--object ${queryRoot}` +
+        (queryWhere !== undefined
+          ? ` --where "${filterInWords(queryWhere)}"${valuesToType(queryWhere)},`
+          : '')
       : '--object <ApiName> --where <condition>';
   return (
     '--template: the template clones from a query, which the command runs as whole tables: ' +
@@ -1908,7 +1914,7 @@ function sampleRootWhereOf(
     if (!API_NAME_RE.test(object) || condition.trim() === '') {
       return {
         refusal:
-          `Invalid --fit-where value "${raw}": it takes <Object>=<WHERE>, the condition the ` +
+          `Invalid --fit-where value "${valueShown('--fit-where', raw)}": it takes <Object>=<WHERE>, the condition the ` +
           "roots of Object are drawn among, as Account=BillingCountry = 'France'.",
       };
     }
@@ -2639,7 +2645,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   for (const raw of collectRepeated('--filter')) {
     const eqIdx = raw.indexOf('=');
     if (eqIdx <= 0 || eqIdx === raw.length - 1) {
-      process.stderr.write(`Invalid --filter value "${raw}" (expected Object=where-clause)\n`);
+      process.stderr.write(
+        `Invalid --filter value "${valueShown('--filter', raw)}" (expected Object=where-clause)\n`,
+      );
       process.exit(2);
     }
     const obj = raw.slice(0, eqIdx);

@@ -321,7 +321,7 @@ describe('sandforge-clone of whole tables', () => {
         `SELECT Id FROM Account WHERE AccountNumber = '${MARK}'`,
       );
       expect(cloneInputLine(args)).toBe(
-        `tables=Account (AccountNumber = '${MARK}'), Contact (Department = '${MARK}'), Case`,
+        "tables=Account (AccountNumber = '…'), Contact (Department = '…'), Case",
       );
     });
 
@@ -619,11 +619,12 @@ describe('sandforge-clone of whole tables', () => {
       const summary = JSON.parse(stdout.join('')) as Record<string, unknown>;
       expect(summary).toMatchObject({
         objects: [
-          { objectApiName: 'Account', where: `AccountNumber = '${MARK}'` },
-          { objectApiName: 'Contact', where: `Department = '${MARK}'` },
+          { objectApiName: 'Account', where: "AccountNumber = '…'" },
+          { objectApiName: 'Contact', where: "Department = '…'" },
         ],
         result: { successCount: 5, failedCount: 0 },
       });
+      expect(stdout.join('') + stderr.join('')).not.toContain(MARK);
       expect(summary).not.toHaveProperty('record');
       expect(stderr.join('')).toContain('executing… (REAL, WHOLE TABLES, READ IN PAGES OF 1)');
     });
