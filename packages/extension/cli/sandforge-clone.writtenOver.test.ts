@@ -108,20 +108,20 @@ describe('sandforge clone --upsert, onto records its target holds under real nam
     ]);
 
   it('makes no post of the real name it writes over, and says the line of history and the older post that hold it', async () => {
-    const change = { FieldName: 'Contact.LastName', OldValue: 'Ada', NewValue: 'Hazelgate 1' };
+    const change = { FieldName: 'Contact.LastName', OldValue: 'Ada', NewValue: 'Quillhaven 1' };
     orgs.followed.post({ ParentId: contactId(1), changes: [change] });
 
     await clone('--upsert', '--anonymize-everything');
 
     expect(orgs.held.size).toBe(1);
-    expect(orgs.held.get(contactId(1))?.LastName).not.toMatch(/Hazelgate|Doe/);
+    expect(orgs.held.get(contactId(1))?.LastName).not.toMatch(/Quillhaven|Doe/);
     expect(orgs.followed.posts).toHaveLength(1);
     expect(said).toContain('Contact: 1 line(s) of ContactHistory hold a value of a field');
     expect(said).toContain('Contact: 1 post(s) of ContactFeed hold a value of a field');
     expect(said).toMatch(
       /anonymize --org TGT --object Contact --anonymize-everything --purge-history\n/,
     );
-    expect(said).not.toMatch(/Hazelgate|Ada/);
+    expect(said).not.toMatch(/Quillhaven|Ada/);
   });
 
   it('names them in --json', async () => {

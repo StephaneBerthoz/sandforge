@@ -120,7 +120,7 @@ describe('a Sync run that anonymizes, over records its target holds under real n
 
       const names = [...orgs.held.values()].map((contact) => String(contact.LastName));
       expect(names).toHaveLength(3);
-      expect(names.filter((name) => /Hazelgate|Doe/.test(name))).toEqual([]);
+      expect(names.filter((name) => /Quillhaven|Doe/.test(name))).toEqual([]);
       expect(orgs.followed.posts).toEqual([]);
       expect(ran.anonymization?.historyLeft).toEqual([
         { objectApiName: 'Contact', historyObject: 'ContactHistory', left: 3 },
@@ -131,7 +131,7 @@ describe('a Sync run that anonymizes, over records its target holds under real n
   it('says the posts of before, those people commented on apart, and never what they hold', async () => {
     const orgs = writtenOverOrgs();
     const [first, second] = [...orgs.held.keys()];
-    const change = { FieldName: 'Contact.LastName', OldValue: 'Ada', NewValue: 'Hazelgate' };
+    const change = { FieldName: 'Contact.LastName', OldValue: 'Ada', NewValue: 'Quillhaven' };
     orgs.followed.post({ ParentId: first, changes: [change] });
     orgs.followed.post({ ParentId: second, changes: [change], CommentCount: 2 });
 
@@ -141,7 +141,7 @@ describe('a Sync run that anonymizes, over records its target holds under real n
       ...{ objectApiName: 'Contact', historyObject: 'ContactFeed', feed: true },
       ...{ left: 2, commented: 1 },
     });
-    expect(JSON.stringify(ran)).not.toMatch(/Hazelgate|Ada/);
+    expect(JSON.stringify(ran)).not.toMatch(/Quillhaven|Ada/);
     // It deletes none of them: only a masking asked to does.
     expect(orgs.followed.posts).toHaveLength(2);
   });

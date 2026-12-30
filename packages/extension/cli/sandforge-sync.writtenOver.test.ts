@@ -83,7 +83,7 @@ describe('sandforge sync, over records its target holds under real names', () =>
     argv('--source', 'SRC', '--target', 'TGT', '--object', 'Contact:Key__c', ...more);
 
   it('makes no post of what it writes over, and says the lines of history that keep it with the line that deletes them', async () => {
-    const change = { FieldName: 'Contact.LastName', OldValue: 'Ada', NewValue: 'Hazelgate 1' };
+    const change = { FieldName: 'Contact.LastName', OldValue: 'Ada', NewValue: 'Quillhaven 1' };
     orgs.followed.post({ ParentId: [...orgs.held.keys()][0], changes: [change] });
 
     await main(line('--anonymize-everything'));
@@ -95,7 +95,7 @@ describe('sandforge sync, over records its target holds under real names', () =>
     expect(said).toMatch(
       /anonymize --org TGT --object Contact --anonymize-everything --purge-history\n/,
     );
-    expect(said).not.toMatch(/Hazelgate|Ada/);
+    expect(said).not.toMatch(/Quillhaven|Ada/);
   });
 
   it('names them in --json, and says none of a run that writes the values of its source', async () => {
