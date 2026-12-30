@@ -1090,7 +1090,7 @@ describe('contactPointLines', () => {
       }),
     ).toEqual([
       'emails and phone numbers: none to neutralize',
-      expect.stringContaining('refused under the first form by a validation rule'),
+      expect.stringContaining('refused by the target under the first form'),
       '    Contact.Email  6 under .test, 0 without it',
     ]);
     expect(contactPointLines({ neutralized: false, fields: [], values: 0 })).toEqual([
