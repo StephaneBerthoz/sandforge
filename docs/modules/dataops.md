@@ -181,7 +181,10 @@ is often shared:
   in files only your user can read. It is kept until ten newer ones of the org
   push it out (`sandforge.backup.maxCount`), or for
   `sandforge.backup.maxAgeDays` days, 30 unless you set it (0 keeps them),
-  deleted as SandForge starts and after each backup. A Sync run keeps here,
+  deleted as SandForge starts and after each backup. The ten are counted under
+  each alias a command line gave the org, and leave out the backups of the org
+  that name reached before, a sandbox refreshed since, which only their age
+  deletes. A Sync run keeps here,
   listed as a backup of the org it wrote to, the values it wrote over, which
   removing the run gives back: only their age deletes those, and the run's card
   says until when. `sandforge backup` and `sandforge dataops` apply the same

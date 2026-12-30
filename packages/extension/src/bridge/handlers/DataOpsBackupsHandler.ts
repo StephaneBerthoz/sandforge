@@ -14,6 +14,7 @@ import {
 import type { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { BackupRecord, BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
+import { sameAuditOrg } from '../../modules/audit/auditOrgKeys.js';
 import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { writeBackupDocument } from '../../modules/dataops/backupDocument.js';
 import { notesOf } from '../../modules/dataops/backupNotes.js';
@@ -748,18 +749,19 @@ export class DataOpsBackupsHandler implements DomainHandler {
   /**
    * Enforce the `sandforge.backup.maxCount` retention policy for an org:
    * oldest backups (by meta timestamp) beyond the cap are deleted, including
-   * their per-object record payloads.
+   * their per-object record payloads. The org is the one the newest was taken
+   * of: ten backups of another org, signed in under the same alias since,
+   * deleted the way back of the one before. Those go by their age.
    */
   private async prune(orgId: string): Promise<void> {
     const maxCount = this.deps.services?.getSandforgeSetting?.('backup.maxCount', 10) ?? 10;
-    const metas: Array<{ key: string; timestamp: string }> = [];
+    const taken: Array<{ key: string; timestamp: string; organizationId?: string }> = [];
     for (const key of this.deps.configStore.getKeysByPrefix('backup:')) {
       // Meta keys are `backup:<operationId>`; record keys are
       // `backup:<operationId>:<objectApiName>` — skip the latter.
       const rest = key.slice('backup:'.length);
       if (rest.includes(':')) continue;
-      const meta =
-        this.deps.configStore.get<Pick<BackupMeta, 'orgId' | 'timestamp' | 'origin'>>(key);
+      const meta = this.deps.configStore.get<BackupMeta>(key);
       if (meta?.orgId !== orgId) continue;
       // What a Sync run wrote over is what its removal gives back: no number
       // of DataOps backups of the org pushes it out, only its age does.
@@ -770,10 +772,18 @@ export class DataOpsBackupsHandler implements DomainHandler {
       // Nor is a slice: the snapshot of a set's eleventh slice took the way
       // back of its first. A set goes whole, with its age.
       if (meta.origin === 'slice') continue;
-      metas.push({ key, timestamp: meta.timestamp ?? '' });
+      taken.push({
+        key,
+        timestamp: meta.timestamp ?? '',
+        organizationId: meta.organizationId,
+      });
     }
+    taken.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    const org = taken.at(-1)?.organizationId;
+    const metas = taken.filter(
+      ({ organizationId: of }) => of === undefined || org === undefined || sameAuditOrg(of, org),
+    );
     if (metas.length <= maxCount) return;
-    metas.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
     for (const { key } of metas.slice(0, metas.length - maxCount)) {
       await this.remove(key);
       this.deps.log(`[INFO] Pruned backup ${key} (retention: ${maxCount} per org)`);

@@ -213,6 +213,26 @@ describe('the backups kept', () => {
     ]);
   });
 
+  it('go by the number of their org alone, those of another one its name reached before left to their age', async () => {
+    const [ORG, BEFORE] = ['00D000000000001AAA', '00D000000000002AAA'];
+    keep('before-1', 30 * DAY, { organizationId: BEFORE });
+    keep('before-2', 29 * DAY, { organizationId: BEFORE });
+    keep('of-no-org-said', 28 * DAY);
+    for (let i = 1; i <= 10; i++) {
+      // A session may say an id in its fifteen characters.
+      const organizationId = i % 2 === 0 ? ORG : ORG.slice(0, 15);
+      keep(`b${String(i).padStart(2, '0')}`, (20 - i) * DAY, { organizationId });
+    }
+
+    await kept.pruneAfter('org-1');
+
+    expect(ids()).toEqual([
+      ...Array.from({ length: 10 }, (_, i) => `b${String(i + 1).padStart(2, '0')}`),
+      'before-1',
+      'before-2',
+    ]);
+  });
+
   it('go by age, said one by one to whoever listens, but those of an org a run holds', async () => {
     config.set('backupRetention:since', new Date(Date.now() - 500 * DAY).toISOString());
     keep('old', 31 * DAY);
