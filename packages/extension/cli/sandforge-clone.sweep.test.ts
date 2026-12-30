@@ -248,8 +248,9 @@ describe('otherRunsOf', () => {
     from: string,
     to: string,
     created: Array<[string, string]>,
+    home: string = dir,
   ): void {
-    mkdirSync(join(dir, folder), { recursive: true });
+    mkdirSync(join(home, folder), { recursive: true });
     const lines = [
       {
         run: {
@@ -266,7 +267,7 @@ describe('otherRunsOf', () => {
       { end: { at: to, status: 'success' } },
     ];
     writeFileSync(
-      join(dir, folder, `${runId}.ndjson`),
+      join(home, folder, `${runId}.ndjson`),
       `${lines.map((value) => JSON.stringify(value)).join('\n')}\n`,
     );
   }
@@ -325,6 +326,33 @@ describe('otherRunsOf', () => {
         journalDir: dir,
       }),
     ).toEqual([{ ids: [fakeId('001', 7)] }]);
+  });
+
+  it("names the records of the runs beside the file or the journal of the run removed, a page's in the extension's storage", async () => {
+    const storage = join(dir, 'global-storage');
+    const pageOrg = { alias: ORG };
+    const [from, to] = ['2026-10-15T09:02:00Z', '2026-10-15T09:03:00Z'];
+    runFileOf(
+      'seed-runs',
+      'seed-page',
+      pageOrg,
+      from,
+      to,
+      [['Contact', fakeId('003', 7)]],
+      storage,
+    );
+    runFileOf('sync-runs', 'sync-page', pageOrg, from, to, [['Case', fakeId('500', 7)]], storage);
+    const asked = { organizationId: ORG, alias: 'TGT', span: SPAN, journalDir: dir };
+
+    // Of the command's own run, it reads its own folder alone.
+    expect(await otherRunsOf({ ...asked, own: OWN })).toEqual([]);
+
+    const runFile = join(storage, 'sync-runs', 'own.ndjson');
+    expect(await otherRunsOf({ ...asked, own: { ...OWN, runFile } })).toEqual(
+      expect.arrayContaining([{ ids: [fakeId('003', 7)] }, { ids: [fakeId('500', 7)] }]),
+    );
+    const journal = join(storage, 'forge-runs', 'own.ndjson');
+    expect(await otherRunsOf({ ...asked, own: { ...OWN, journal } })).toHaveLength(2);
   });
 
   it('leaves out the run itself, the runs of another org, and those outside the window but for its minute after', async () => {

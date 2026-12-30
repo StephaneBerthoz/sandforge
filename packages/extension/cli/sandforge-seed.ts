@@ -3669,7 +3669,7 @@ async function seedRemovalSweepInput(
   target: string,
   organizationId: string,
   run: SyncRunKept,
-  subject: Pick<RemovalSubject, 'earlier' | 'muted' | 'runUserId'>,
+  subject: Pick<RemovalSubject, 'earlier' | 'muted' | 'runUserId' | 'runFile'>,
   clock: OrgClock,
   signal?: AbortSignal,
 ): Promise<SweepInput> {
@@ -3688,7 +3688,11 @@ async function seedRemovalSweepInput(
       organizationId,
       alias: target,
       span: syncRunSpanOf(run),
-      own: { runId: run.runId, ids: run.created.flatMap((object) => object.ids) },
+      own: {
+        runId: run.runId,
+        ...(subject.runFile !== undefined ? { runFile: subject.runFile } : {}),
+        ids: run.created.flatMap((object) => object.ids),
+      },
     }),
     ...(subject.muted ? { muted: subject.muted } : {}),
     ...(earlier?.removalSpans ? { removalSpans: earlier.removalSpans } : {}),

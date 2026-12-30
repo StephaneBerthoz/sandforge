@@ -85,6 +85,7 @@ import { headOrSaid, saySetupUnread } from '../../src/modules/forge/journalUnrea
 import { heardAnswersOf, type HeardAnswers } from '../../src/modules/forge/ForgeInFlight.js';
 import { createdTogether, unattributedTogether } from '../../src/modules/forge/idsTogether.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
+import { homeOfRunFile } from '../homeOfRunFile.js';
 import type { AuditAction, MutedAutomation } from '@sandforge/shared';
 import { refusalOfSummary, refusedSummaryWords } from '../runRefused.js';
 import { commandOf } from '../invocation.js';
@@ -1648,6 +1649,8 @@ export interface OwnRun {
   journal?: string;
   /** Its run id, for a Sync or a Seed run. */
   runId?: string;
+  /** Its file, for a Sync or a Seed run: the runs kept beside it are read as its journal's are. */
+  runFile?: string;
   /**
    * The actions of the audit trail its caller tells itself of, its own among
    * them: a Frozen load's or a replay's, which the sas each wrote to tells
@@ -1716,9 +1719,11 @@ function sameOrgId(a: string | undefined, b: string): boolean {
  * every session writes to as one user, two runs a minute apart, or the
  * resources of one environment applied back to back, swept each other's
  * records. Bounded to the window alone, a seed made minutes later under the
- * run's records was deleted as what the run's automation made late. A run of
- * the extension, kept in the editor's storage, counts without its records
- * (`notedRunsOn`); the runs of another machine or of a CI are not seen. Each run is told by the span this machine's clock
+ * run's records was deleted as what the run's automation made late. The runs beside
+ * the file or the journal of the run removed are read too: given one of the
+ * extension, those of the extension's storage, whose records a sweep would
+ * have taken as made for it. Without it, a run of the extension counts
+ * without its records (`notedRunsOn`); the runs of another machine or of a CI are not seen. Each run is told by the span this machine's clock
  * gave it. A file that does not read is passed over. Exported so it can be
  * tested.
  */
@@ -1754,17 +1759,25 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     others.push({ ids, ...(outside(from, to) ? { outsideWindow: true } : {}) });
   };
 
+  // Where the runs are kept: this folder, and the one the run removed is in.
+  const ownFile = input.own.journal ?? input.own.runFile;
+  const beside = ownFile === undefined ? undefined : homeOfRunFile(ownFile);
+  const homes = [...new Set([resolvePath(dir), ...(beside !== undefined ? [beside] : [])])];
+
   // The clones, each by its journal.
-  const forgeRuns = joinPath(dir, 'forge-runs');
-  let names: string[] = [];
-  try {
-    names = readdirSync(forgeRuns).filter((name) => name.endsWith('.ndjson'));
-  } catch {
-    // No clone kept a journal here.
-  }
   const journals = nodeRunJournal(dir);
-  for (const name of names) {
-    const path = joinPath(forgeRuns, name);
+  const paths = homes.flatMap((home) => {
+    const forgeRuns = joinPath(home, 'forge-runs');
+    try {
+      return readdirSync(forgeRuns)
+        .filter((name) => name.endsWith('.ndjson'))
+        .map((name) => joinPath(forgeRuns, name));
+    } catch {
+      // No clone kept a journal here.
+      return [];
+    }
+  });
+  for (const path of paths) {
     if (input.own.journal !== undefined && resolvePath(input.own.journal) === resolvePath(path)) {
       continue;
     }
@@ -1797,7 +1810,10 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
   }
 
   // The Sync and Seed runs, each by its file.
-  for (const runs of [nodeSyncRunCreations(dir), nodeSyncRunCreations(dir, SEED_RUNS_DIR)]) {
+  for (const runs of homes.flatMap((home) => [
+    nodeSyncRunCreations(home),
+    nodeSyncRunCreations(home, SEED_RUNS_DIR),
+  ])) {
     let listed: SyncRunKept[] = [];
     try {
       listed = await runs.list();
