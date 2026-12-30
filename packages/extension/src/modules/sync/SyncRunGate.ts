@@ -1639,7 +1639,11 @@ export function unwritableRefusal(
     .join('; ');
   // An object the target has not is deployed from the source, which no
   // access gives it: the refusal named only the access and leaving it out.
-  const absent = unwritable.filter(({ why }) => why === 'notInTarget');
+  // Nor does a deployment make an object of Salesforce's own, which a feature
+  // of the org gives: none is named for it.
+  const absent = unwritable.filter(
+    ({ objectApiName, why }) => why === 'notInTarget' && /__\w+$/.test(objectApiName),
+  );
   const flags = absent.map(({ objectApiName }) => ` --deploy CustomObject:${objectApiName}`);
   const deploy =
     absent.length > 0

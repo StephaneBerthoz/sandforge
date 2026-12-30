@@ -594,6 +594,22 @@ describe('unwritableRefusal', () => {
     );
   });
 
+  it('names no deploy of an object of Salesforce’s own, which none makes', () => {
+    const said = unwritableRefusal(
+      [
+        { objectApiName: 'Quote', rows: 2, why: 'notInTarget' },
+        { objectApiName: 'Invoice__c', rows: 1, why: 'notInTarget' },
+      ],
+      'TGT',
+    );
+
+    expect(said).toContain('Where TGT has not Invoice__c, Compare deploys it from the source');
+    expect(said).not.toContain('CustomObject:Quote');
+    expect(
+      unwritableRefusal([{ objectApiName: 'Quote', rows: 2, why: 'notInTarget' }], 'TGT'),
+    ).not.toContain('Compare');
+  });
+
   it('names no deploy where the target holds every object', () => {
     const said = unwritableRefusal(
       [{ objectApiName: 'Case', rows: 4, why: 'notCreateable' }],
