@@ -253,6 +253,117 @@ describe('what a masking in slices sends its org', () => {
     });
   });
 
+  describe('of contacts created minutes before, as a refresh that loads them and then masks them leaves them', () => {
+    /** 250 of them, in three slices: the last check goes through each. */
+    const loaded = (count = 250): ReturnType<typeof orgOf> => {
+      const made = orgOf(count);
+      const at = new Date(Date.now() - 60_000).toISOString();
+      for (const row of made.held.rows) row.CreatedDate = at;
+      return made;
+    };
+
+    it('ends on the number its dry run says, its verification in what that gives it', async () => {
+      const { org, held } = loaded();
+      const { plan } = await run(org, '--dry-run');
+      const both = plan!.requests + plan!.verify!;
+
+      const { code, counted, set, verification } = await run(
+        org,
+        ...['--yes', '--verify', '--max-requests', String(both)],
+      );
+
+      expect({ code, state: set?.state }).toEqual({ code: undefined, state: 'done' });
+      expect(verification).toMatchObject({ verdict: 'clean', totals: { verified: 250 } });
+      expect(inClear(held)).toBe(0);
+      expect(counted).toBeLessThanOrEqual(both);
+      expect(plan!.requests - set!.requestsSpent).toBeLessThanOrEqual(4);
+    });
+
+    it('says, wherever its bound stops it past its last slice, the number a resume makes its last check in', async () => {
+      const { plan } = await run(loaded().org, '--dry-run');
+      let past = 0;
+      for (let most = plan!.requests; most > 0; most--) {
+        rmSync(store, { recursive: true, force: true });
+        const { org, held } = loaded();
+        // One the org refuses as it is masked: a resume sends it again before its check.
+        held.refuse.set(idOf('003', 7), 'Ask the owner.');
+        const stopped = await run(org, '--yes', '--max-requests', String(most));
+        // The one refused, and a slice left once the bound stops it before its last.
+        if (inClear(held) > 1) break;
+        if (stopped.set!.lateNotCounted === undefined) continue;
+        past++;
+        const { requests } = stopped.set!.lastCheckLeft!;
+        expect(stderr).toContain(`then makes it, in about ${requests} request(s)`);
+
+        const dry = await run(org, '--dry-run', '--resume');
+        const low = await run(
+          org,
+          ...['--yes', '--resume', '--max-requests', String(dry.plan!.firstSlice! - 1)],
+        );
+        expect(low.refused?.message).toContain(`: ${dry.plan!.firstSlice} are needed`);
+        held.refuse.clear();
+        const resumed = await run(
+          org,
+          ...['--yes', '--resume', '--max-requests', String(requests)],
+        );
+
+        expect({ most, state: resumed.set?.state, code: resumed.code }).toEqual({
+          most,
+          state: 'done',
+          code: undefined,
+        });
+        expect(resumed.counted).toBeLessThanOrEqual(requests);
+      }
+      expect(past).toBeGreaterThan(2);
+    });
+  });
+
+  it('says the number of the next line too when what came as it went takes its last check past its bound', async () => {
+    /** An org where someone creates a contact in the first range, once the last slice was read. */
+    const orgWritten = (): ReturnType<typeof orgOf> => {
+      let updates = 0;
+      const made = orgOf(
+        250,
+        {},
+        {
+          afterUpdate: () => {
+            if (++updates !== 3) return;
+            made.held.insert({
+              ...contactsOf(1)[0]!,
+              Id: '003000000000050AAB',
+              CreatedDate: undefined,
+            });
+          },
+        },
+      );
+      return made;
+    };
+    const whole = await run(orgWritten().org, '--yes');
+    expect(whole.set).toMatchObject({ lateRecords: 1 });
+
+    let cut = 0;
+    // One request less at a time, until a slice is left: the check comes between
+    // the slices and the counts of the records tied to those masked.
+    for (let most = whole.counted - 1; most > 0; most--) {
+      rmSync(store, { recursive: true, force: true });
+      const { org, held } = orgWritten();
+      const { set, counted } = await run(org, '--yes', '--max-requests', String(most));
+      if (inClear(held) > 1) break;
+      expect(counted).toBeLessThanOrEqual(most);
+      if (set!.lateNotCounted === undefined) continue;
+      cut++;
+      expect({ most, left: set!.lastCheckLeft }).toEqual({
+        most,
+        left: { requests: expect.any(Number) },
+      });
+      expect(stderr).toContain(
+        `The same line with --resume makes it, in about ${set!.lastCheckLeft!.requests} request(s)`,
+      );
+      expect(stderr).not.toContain('could not be read for Contact');
+    }
+    expect(cut).toBeGreaterThan(3);
+  });
+
   it('holds --max-requests over all it sends, whatever it is, and a resume to its own', async () => {
     const whole = await run(orgOf(450, { duplicateRules: ['Contact'] }).org, '--yes');
     const { plan } = await run(orgOf(450, { duplicateRules: ['Contact'] }).org, '--dry-run');
