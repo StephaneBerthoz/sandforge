@@ -713,8 +713,9 @@ journal of every run that writes (`--resume`).
 `'keep'` holds for the records the run does not write, whose ids a sandbox
 refreshed from the same production can share with the source, and that the
 target holds: before the write, in a simulation too, the target is asked which
-of the ids of its lookups it holds, 200 ids a read, each asked once a run, of
-the object its key prefix names, and counted among the run's calls. A row
+of the ids of its lookups it holds, the tasks and events it archived among
+them, 200 ids a read, each asked once a run, of the object its key prefix
+names, and counted among the run's calls. A row
 naming one it holds none of goes without the lookup, said on the object's line
 and among the run's errors, or, when it may not leave the lookup empty, is held
 back for want of its parent before anything is written for it; between two

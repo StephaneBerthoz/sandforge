@@ -3,6 +3,7 @@ import {
   inPagesOf,
   pagesOfStatement,
   readingInColumnGroups,
+  rowsHeldBy,
   rowsOfStatement,
   type PagedReadDeps,
   type SourceRow,
@@ -97,6 +98,34 @@ describe('the pages of a read', () => {
     );
     expect(pages.map((page) => page.length)).toEqual([2, 2, 1]);
     expect(onTruncated).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the rows an org holds', () => {
+  const tasks = "SELECT Id FROM Task WHERE Id IN ('00T000000000001AAA')";
+  const accounts = "SELECT Id FROM Account WHERE Id IN ('001000000000001AAA')";
+
+  it('are the archived tasks too, never the deleted ones, and every other object is read as before', async () => {
+    const queryRecords = vi.fn(async () => rows(1));
+    const queryPages = vi.fn((_org: string, _soql: string, _how?: { all?: true }) =>
+      from([rows(2), rows(1, 2)]),
+    );
+    const held = rowsHeldBy({ queryRecords, queryPages }, 'tgt');
+
+    expect(await held(tasks)).toEqual(rows(3));
+    expect(queryPages.mock.calls).toEqual([
+      ['tgt', `${tasks.replace('WHERE ', 'WHERE (')}) AND IsDeleted = false`, { all: true }],
+    ]);
+    expect(await held(accounts)).toEqual(rows(1));
+    expect(queryRecords.mock.calls).toEqual([['tgt', accounts]]);
+    expect(queryPages).toHaveBeenCalledTimes(1);
+  });
+
+  it('are those a query answers where no cursor reads the archived ones', async () => {
+    const queryRecords = vi.fn(async () => rows(1));
+
+    expect(await rowsHeldBy({ queryRecords }, 'tgt')(tasks)).toEqual(rows(1));
+    expect(queryRecords.mock.calls).toEqual([['tgt', tasks]]);
   });
 });
 

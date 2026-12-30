@@ -185,6 +185,7 @@ import {
   inPagesOf,
   pagesOfStatement,
   readingInColumnGroups,
+  rowsHeldBy,
   rowsOfStatement,
 } from './stages/PagedRows.js';
 import { explainRefusedUnread, fitToTheRecordsHeld, sayHeldUnread } from './stages/UpsertedOver.js';
@@ -9978,7 +9979,7 @@ export class ForgeExecutor {
       // Asked of every call, so that no user the run keeps an answer for was
       // asked without its `IsActive`: see `inactiveOwnersToLeaveOut`.
       inactive: state.inactiveUsers,
-      query: (soql) => this.deps.queryRecords(state.targetOrgId, soql),
+      query: rowsHeldBy(this.deps, state.targetOrgId),
       neverCopied: (name) => neverCopiedIn(state, name),
     });
   }

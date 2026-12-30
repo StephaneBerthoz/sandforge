@@ -63,6 +63,7 @@ const KEY_PREFIX: Record<string, string> = {
   ContentVersion: '068',
   ContentDocumentLink: '06A',
   Attachment: '00P',
+  FeedItem: '0D5',
   User: '005',
   Pricebook2: '01s',
   Product2: '01t',
@@ -181,6 +182,8 @@ interface FakeOrgOptions {
   upserts?: boolean;
   /** Records the target holds before the run, by object. */
   targetHolds?: Record<string, Row[]>;
+  /** Of those, the ids of the tasks and events it archived: only its `queryAll` answers them. */
+  archivedThere?: readonly string[];
 }
 
 /** The rows of `object` per record type, as `SELECT RecordTypeId, COUNT(Id) n … GROUP BY RecordTypeId` answers. */
@@ -254,9 +257,11 @@ function fakeOrgs(schema: Schema, options: FakeOrgOptions = {}) {
    * answers one: an id of either length matches by its first fifteen
    * characters, and comes back with eighteen; an id of another object matches
    * nothing; a value that is no id is refused, as is an object neither org
-   * has. Any other statement is not one: undefined.
+   * has. What it archived is answered through its `queryAll` alone (`all`).
+   * Any other statement is not one: undefined.
    */
-  const heldById = (soql: string): Row[] | undefined => {
+  const heldById = (statement: string, all = false): Row[] | undefined => {
+    const soql = statement.replace(/\((Id IN \(.*\))\) AND IsDeleted = false$/, '$1');
     const asked = /^SELECT Id FROM (\w+) WHERE Id IN \((.*)\)$/.exec(soql);
     if (!asked) return undefined;
     const [, object, list] = asked;
@@ -268,10 +273,9 @@ function fakeOrgs(schema: Schema, options: FakeOrgOptions = {}) {
     if (schema[object] === undefined && !target.has(object)) {
       throw new Error(`INVALID_TYPE: sObject type '${object}' is not supported.`);
     }
-    const rows = [...(target.get(object) ?? new Map<string, Row>())].map(([id, row]) => ({
-      ...row,
-      Id: id,
-    }));
+    const rows = [...(target.get(object) ?? new Map<string, Row>())]
+      .filter(([id]) => all || options.archivedThere?.includes(id) !== true)
+      .map(([id, row]) => ({ ...row, Id: id }));
     return selectFrom(rows, parseSoql(soql)).map((row) => ({ Id: row['Id'] }));
   };
 
@@ -309,9 +313,12 @@ function fakeOrgs(schema: Schema, options: FakeOrgOptions = {}) {
     ...(options.noCursor
       ? {}
       : {
-          queryPages: (org: string, soql: string) =>
+          queryPages: (org: string, soql: string, how?: { all?: true }) =>
             (async function* cursor(): AsyncGenerator<Row[]> {
-              if (org !== 'src') return;
+              if (org !== 'src') {
+                yield heldById(soql, how?.all === true) ?? [];
+                return;
+              }
               const rows = select(soql);
               const size = options.cursorPage ?? 5;
               if (rows.length === 0) yield [];
@@ -3108,25 +3115,86 @@ describe('a run of whole tables, with lookups at objects outside the run', () =>
       }
     });
 
-    it('never sends an email with a task the target does not say it holds', async () => {
+    describe('of an email or a post at a task', () => {
       const TASK = sourceId('Task', 1);
-      const schema: Schema = {
+      const CASE = sourceId('Case', 1);
+      const outsideThem = { excludedObjects: ['Task', 'Case'] };
+      const emails: Schema = {
         EmailMessage: {
-          fields: [text('Subject'), several('ActivityId', ['Task'])],
-          rows: [{ Id: sourceId('EmailMessage', 1), Subject: 'Hello', ActivityId: TASK }],
+          fields: [
+            text('Subject'),
+            lookup('ParentId', 'Case', true),
+            lookup('ActivityId', 'Task', true),
+          ],
+          rows: [
+            {
+              Id: sourceId('EmailMessage', 1),
+              Subject: 'Hello',
+              ParentId: CASE,
+              ActivityId: TASK,
+            },
+          ],
         },
       };
-      // The target takes such an email, which nobody can delete afterwards:
-      // it answers no read of the tasks here, neither org having them.
-      const { summary, written, asked } = await runWith(
-        schema,
-        { excludedObjects: ['Task'] },
-        { refuse: () => undefined },
-      );
+      /** A target that holds the case, takes any task an email names, and has archived the task it holds. */
+      const archived: FakeOrgOptions = {
+        refuse: () => undefined,
+        targetHolds: { Case: [{ Id: CASE }], Task: [{ Id: TASK }] },
+        archivedThere: [TASK],
+      };
 
-      expect(asked).toEqual([`SELECT Id FROM Task WHERE Id IN ('${TASK}')`]);
-      expect(summary.successCount).toBe(1);
-      expect(written('EmailMessage')).toEqual([{ Subject: 'Hello' }]);
+      it('never sends an email with a task the target does not say it holds', async () => {
+        const schema: Schema = {
+          EmailMessage: {
+            fields: [text('Subject'), several('ActivityId', ['Task'])],
+            rows: [{ Id: sourceId('EmailMessage', 1), Subject: 'Hello', ActivityId: TASK }],
+          },
+        };
+        // The target takes such an email, which nobody can delete afterwards:
+        // it answers no read of the tasks here, neither org having them.
+        const { summary, written } = await runWith(
+          schema,
+          { excludedObjects: ['Task'] },
+          { refuse: () => undefined },
+        );
+
+        expect(summary.successCount).toBe(1);
+        expect(written('EmailMessage')).toEqual([{ Subject: 'Hello' }]);
+      });
+
+      it('sends an email with a task the target holds archived, and says nothing of it', async () => {
+        const real = await runWith(emails, outsideThem, archived);
+        const dry = await runWith(emails, { ...outsideThem, dryRun: true }, archived);
+
+        expect(real.written('EmailMessage')).toEqual([
+          { Subject: 'Hello', ParentId: CASE, ActivityId: TASK },
+        ]);
+        for (const { summary } of [real, dry]) expect(summary.errors).toEqual([]);
+      });
+
+      it('writes a row that may not go without the task it names, which the target holds archived', async () => {
+        const posts: Schema = {
+          FeedItem: {
+            fields: [text('Body'), several('ParentId', ['Account', 'Case', 'Task'], false)],
+            rows: [
+              { Id: sourceId('FeedItem', 1), Body: 'On the case', ParentId: CASE },
+              { Id: sourceId('FeedItem', 2), Body: 'On the task', ParentId: TASK },
+            ],
+          },
+        };
+        const real = await runWith(posts, outsideThem, archived);
+        const dry = await runWith(posts, { ...outsideThem, dryRun: true }, archived);
+
+        expect(real.written('FeedItem').map((row) => [row['Body'], row['ParentId']])).toEqual([
+          ['On the case', CASE],
+          ['On the task', TASK],
+        ]);
+        expect(dry.summary.wouldInsertCount).toBe(2);
+        for (const { summary } of [real, dry]) {
+          expect(summary.failedCount).toBe(0);
+          expect(summary.errors).toEqual([]);
+        }
+      });
     });
   });
 

@@ -16,6 +16,7 @@ import {
   readOtherColumnsAtOneStamp,
   wideStatement,
 } from '../../../core/common/wideRead.js';
+import { askedWithArchived } from '../../dataops/archivedActivities.js';
 
 /** A row as the source org answers it. */
 export type SourceRow = Record<string, unknown>;
@@ -118,6 +119,25 @@ export function rowsOfStatement(
   onTruncated?: () => void,
 ): Promise<SourceRow[]> {
   return everyRowOf(pagesOfStatement(deps, orgId, soql, undefined, onTruncated));
+}
+
+/**
+ * What reads the rows an org holds, the tasks and the events it archived among
+ * them: a plain query leaves those out, and a target asked so for the task an
+ * email names said it held none. They are read through the org's cursor, which
+ * alone has a `queryAll`; without one, as a plain query answers.
+ */
+export function rowsHeldBy(
+  deps: PagedReadDeps,
+  orgId: string,
+): (soql: string) => Promise<SourceRow[]> {
+  const plain = (soql: string): Promise<SourceRow[]> => deps.queryRecords(orgId, soql);
+  if (!deps.queryPages) return plain;
+  return askedWithArchived((soql, options) =>
+    options?.scanAll
+      ? everyRowOf(pagesOfStatement(deps, orgId, soql, undefined, undefined, { all: true }))
+      : plain(soql),
+  );
 }
 
 /**
