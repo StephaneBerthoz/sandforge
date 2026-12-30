@@ -1514,7 +1514,7 @@ export function invalidRefusal(entry: CheckpointListEntry): CheckpointRefusalLik
       return {
         code: 'OTHER_ORG',
         message:
-          `This sandbox was refreshed${entry.refreshedAt ? ` on ${entry.refreshedAt.slice(0, 10)}` : ''}: ` +
+          `This sandbox was refreshed${entry.refreshedAt ? ` on ${when(entry.refreshedAt)}` : ''}: ` +
           `it is another org now, and the checkpoint ${name} is of the org before it. It no ` +
           `longer rewinds. ${replayWords(entry)}`,
       };
@@ -1748,7 +1748,7 @@ export function listLines(
     if (!entry.valid) {
       const refreshed =
         entry.why === 'refreshed' && entry.refreshedAt
-          ? `refreshed on ${entry.refreshedAt.slice(0, 10)}: `
+          ? `refreshed on ${when(entry.refreshedAt)}: `
           : '';
       lines.push(`  ${refreshed}${WHY_WORDS[entry.why ?? ''] ?? 'it cannot be previewed'}`);
       if (replaysOnly(entry)) {
@@ -1776,7 +1776,7 @@ export function listLines(
     }
     if (entry.binReachSince) {
       lines.push(
-        `  records deleted before ${entry.binReachSince.slice(0, 10)} can't come back with their ` +
+        `  records deleted before ${when(entry.binReachSince)} can't come back with their ` +
           'Id (recycle bin), sooner if the bin fills: a rewind makes them again, with new Ids',
       );
     }

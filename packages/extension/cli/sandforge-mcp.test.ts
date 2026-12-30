@@ -5641,7 +5641,7 @@ describe('sandforge-mcp: the plan of a pipeline', () => {
     const { run } = scripts(() => ({
       code: 2,
       stdout: JSON.stringify(answer),
-      stderr: 'Pipeline "Nightly" (2 steps), exported from SandForge 1.81.0 on 2026-11-20.\n',
+      stderr: 'Pipeline "Nightly" (2 steps), exported from SandForge 1.81.0 on 2026-11-20 UTC.\n',
     }));
     const c = client(run);
     await c.initialized();

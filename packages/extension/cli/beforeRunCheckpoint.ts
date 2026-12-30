@@ -540,7 +540,9 @@ export function checkpointStopWords(stop: CheckpointFirstStop): string {
 
 /** When a checkpoint goes from this machine, as a line says it: its day, or never on its own. */
 function keptUntil(expiresAt: string | null): string {
-  return expiresAt === null ? 'kept until it is deleted' : `kept until ${expiresAt.slice(0, 10)}`;
+  return expiresAt === null
+    ? 'kept until it is deleted'
+    : `kept until ${expiresAt.slice(0, 10)} UTC`;
 }
 
 /**

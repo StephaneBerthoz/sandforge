@@ -106,7 +106,7 @@ export function stillToDoLines(
       if (job.status === 'gone') {
         lines.push(
           `   - ${code(job.name)} (${plain(job.type)}) was scheduled in the inventory of ` +
-            `${schedules.against?.savedAt.slice(0, 10) ?? '?'}, and is not now.`,
+            `${schedules.against ? `${schedules.against.savedAt.slice(0, 10)} UTC` : '?'}, and is not now.`,
         );
       } else if (job.status === 'frozen' || job.status === 'inactive') {
         lines.push(

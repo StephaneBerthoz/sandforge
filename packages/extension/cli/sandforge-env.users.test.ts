@@ -1621,7 +1621,7 @@ describe('a sandbox listed by its My Domain', () => {
     expect(ran.said).toContain(
       'state: none for this Organization Id; TGT was refreshed since the last apply, which this ' +
         `machine kept under ${planned.state.refreshed?.organizationId ?? ''} (serial 1, ` +
-        '2026-11-18): the refresh deleted what it held, and this apply starts anew. That state ' +
+        '2026-11-18 UTC): the refresh deleted what it held, and this apply starts anew. That state ' +
         `is set aside, kept: ${setAside}\n`,
     );
 

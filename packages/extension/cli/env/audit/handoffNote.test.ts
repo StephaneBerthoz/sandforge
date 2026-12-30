@@ -571,7 +571,7 @@ describe('the handoff note', () => {
     expect(at('3. Automations that send emails')).toBeGreaterThan(at('2. Scheduled jobs'));
     expect(at('4. Deliverability.')).toBeGreaterThan(at('3. Automations'));
     expect(note).toContain(
-      '   - `Nightly ERP sync` (Scheduled Apex) was scheduled in the inventory of 2026-11-18, and is not now.',
+      '   - `Nightly ERP sync` (Scheduled Apex) was scheduled in the inventory of 2026-11-18 UTC, and is not now.',
     );
     expect(note).toContain(
       '   - `Weekly digest` (Scheduled Apex) runs as `ops.batch@acme.com.uat`, who is frozen: its next run fails.',

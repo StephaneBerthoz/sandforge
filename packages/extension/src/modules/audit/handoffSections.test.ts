@@ -110,7 +110,7 @@ describe('what is left to do', () => {
       '   - Named Credential `ERP_API` names `erp.acme.com`, a production host the file lists.',
     );
     expect(lines).toContain(
-      '   - `Nightly ERP sync` (Scheduled Apex) was scheduled in the inventory of 2026-11-18, and is not now.',
+      '   - `Nightly ERP sync` (Scheduled Apex) was scheduled in the inventory of 2026-11-18 UTC, and is not now.',
     );
     expect(lines).toContain(
       '   - `Weekly digest` (Scheduled Apex) runs as `ops.batch@acme.com.uat`, who is frozen: its next run fails.',

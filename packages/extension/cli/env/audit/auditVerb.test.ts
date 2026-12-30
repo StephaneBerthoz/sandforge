@@ -245,7 +245,7 @@ describe('env audit the morning after a refresh', () => {
       `audit of uat (sandbox acme--uat, ${AFTER}), 2026-11-20T08:14:49Z, 11 API requests`,
       'deliverability: closed — System email only or No access: what runs there emails nobody. ' +
         'Which of the two, no API says.',
-      `scheduled jobs: 5 now, against the inventory saved on 2026-11-18 from ${BEFORE}, this ` +
+      `scheduled jobs: 5 now, against the inventory saved on 2026-11-18 UTC from ${BEFORE}, this ` +
         'sandbox before its refresh',
       '  gone     Nightly ERP sync (Scheduled Apex, 0 0 2 * * ?): scheduled before the refresh, not since',
       '  frozen   Weekly digest (Scheduled Apex) runs as ops.batch@acme.com.uat, who is frozen: its ' +
@@ -476,7 +476,7 @@ describe('--save', () => {
     const again = await run(uat(), dir);
     if (!('result' in again.outcome)) throw new Error(again.outcome.refusal.message);
     expect(again.outcome.lines).toContain(
-      `scheduled jobs: 5 now, against the inventory saved on 2026-11-20 from ${AFTER}, this sandbox: no refresh since`,
+      `scheduled jobs: 5 now, against the inventory saved on 2026-11-20 UTC from ${AFTER}, this sandbox: no refresh since`,
     );
   });
 

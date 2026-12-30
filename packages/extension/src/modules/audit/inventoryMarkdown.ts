@@ -220,7 +220,7 @@ export function inventoryMarkdownOf(inventory: OrgInventory, org: string): strin
       '',
       ...inventory.unread.map((store) =>
         store.loads
-          ? `- ${store.store}: ${loadsElsewhereWords(store.loads, store.loads.lastAt.slice(0, 10))}`
+          ? `- ${store.store}: ${loadsElsewhereWords(store.loads, `${store.loads.lastAt.slice(0, 10)} UTC`)}`
           : `- ${store.store}: ${store.reason}`,
       ),
       '',

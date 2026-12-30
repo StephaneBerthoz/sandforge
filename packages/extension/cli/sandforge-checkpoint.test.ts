@@ -717,7 +717,7 @@ describe('invalidRefusal', () => {
     ).toEqual({
       code: 'OTHER_ORG',
       message:
-        'This sandbox was refreshed on 2026-11-12: it is another org now, and the checkpoint ' +
+        'This sandbox was refreshed on 2026-11-12 08:00 UTC: it is another org now, and the checkpoint ' +
         "'Before UAT' is of the org before it. It no longer rewinds. A checkpoint returns the org " +
         'it was taken of to a moment; replayed in another org, it sets its records up there ' +
         'again, with new Ids, without its own org: pnpm exec tsx ' +
@@ -757,7 +757,7 @@ describe('listLines', () => {
         'whatever --keep-days said, and still replay into another org',
     );
     expect(lines).toContain(
-      '  refreshed on 2026-11-12: of the org before its refresh: it no longer rewinds, and ' +
+      '  refreshed on 2026-11-12 08:00 UTC: of the org before its refresh: it no longer rewinds, and ' +
         'replays into another org',
     );
     expect(lines).toContain(

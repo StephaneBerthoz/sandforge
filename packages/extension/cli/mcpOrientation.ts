@@ -1153,7 +1153,7 @@ export function runsLeftSettled(
     ),
     ...(inventory.unread ?? []).map((store) =>
       store.loads
-        ? `Not read: ${loadsElsewhereWords(store.loads, store.loads.lastAt.slice(0, 10))}. No tool ` +
+        ? `Not read: ${loadsElsewhereWords(store.loads, `${store.loads.lastAt.slice(0, 10)} UTC`)}. No tool ` +
           `reads another sas: in a terminal, ${commandOf('audit')} --org ${typedWord(org)} --left ` +
           '--sas-dir <folder> does, the folder the one its load was given, or the --store of the ' +
           'checkpoint a replay is of.'

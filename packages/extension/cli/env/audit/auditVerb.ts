@@ -148,7 +148,7 @@ export function auditLines(
     } else {
       lines.push(
         `scheduled jobs: ${schedules.now} now, against the inventory saved on ` +
-          `${against.savedAt.slice(0, 10)} from ${against.organizationId}, ` +
+          `${against.savedAt.slice(0, 10)} UTC from ${against.organizationId}, ` +
           (against.refreshed ? `${sandbox} before its refresh` : `${sandbox}: no refresh since`),
       );
     }
@@ -164,7 +164,7 @@ export function auditLines(
           `${label}${job.name} (${of}): ` +
             (against?.refreshed === true
               ? 'scheduled before the refresh, not since'
-              : `in the inventory of ${against?.savedAt.slice(0, 10) ?? '?'}, not since`),
+              : `in the inventory of ${against ? `${against.savedAt.slice(0, 10)} UTC` : '?'}, not since`),
         );
       } else if (job.status === 'frozen' || job.status === 'inactive') {
         lines.push(runs(job.status));

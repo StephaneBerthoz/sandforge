@@ -51,7 +51,7 @@ describe('the Frozen loads of a sas the inventory does not read', () => {
       {
         store: 'sas',
         folder: 'elsewhere',
-        reason: '3 other folder(s), the last load on 2026-12-02',
+        reason: '3 other folder(s), the last load on 2026-12-02 UTC',
         loads: { folders: 3, lastAt: '2026-12-02T10:00:00.000Z' },
       },
     ]);

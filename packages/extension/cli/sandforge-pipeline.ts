@@ -1200,7 +1200,7 @@ export function planLines(
   const { file } = planned;
   const lines = [
     `Pipeline "${file.pipeline.name}" (${file.pipeline.steps.length} ${file.pipeline.steps.length === 1 ? 'step' : 'steps'}), ` +
-      `exported from ${file.exportedBy} on ${file.exportedAt.slice(0, 10)}.`,
+      `exported from ${file.exportedBy} on ${file.exportedAt.slice(0, 10)} UTC.`,
   ];
   if (!planned.digestMatches) {
     lines.push(

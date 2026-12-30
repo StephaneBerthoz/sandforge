@@ -1217,7 +1217,7 @@ describe('the lines of a plan', () => {
 
     expect(lines[1]).toBe(
       'state: none for this Organization Id; uat was refreshed since the last apply, which this ' +
-        'machine kept under 00D000000000001AAA (serial 9, 2026-11-14): the refresh deleted what ' +
+        'machine kept under 00D000000000001AAA (serial 9, 2026-11-14 UTC): the refresh deleted what ' +
         'it held, and this apply starts anew. That state is set aside, kept: ' +
         '/home/dev/.sandforge/env/00D000000000001AAA/uat-after-refresh',
     );

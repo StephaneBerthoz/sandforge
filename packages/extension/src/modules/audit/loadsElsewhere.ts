@@ -59,7 +59,7 @@ export function loadsElsewhere(recorded: LoadsRecorded): InventoryUnread[] {
     {
       store: 'sas',
       folder: 'elsewhere',
-      reason: `${folders} other folder(s), the last load on ${last.slice(0, 10)}`,
+      reason: `${folders} other folder(s), the last load on ${last.slice(0, 10)} UTC`,
       loads: { folders, lastAt: last },
     },
   ];

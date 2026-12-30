@@ -532,7 +532,7 @@ describe('what the command says of its checkpoint', () => {
   it('names the checkpoint taken, until when it is kept, the command that rewinds to it, muting as the run muted, and what it does not hold', () => {
     expect(checkpointTakenLines(TAKEN, 'TGT', false)).toEqual([
       "checkpoint before the run: ck-20261030-214000-a1b2 'Before Forge run 2026-10-30 21:40 UTC', " +
-        '3 object(s), 1074 record(s), kept until 2026-11-06',
+        '3 object(s), 1074 record(s), kept until 2026-11-06 UTC',
       '  rewind to it: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts rewind --org TGT --checkpoint ck-20261030-214000-a1b2',
       '  not in the checkpoint: FeedItem — Chatter posts. A rewind leaves its records as they are.',
     ]);

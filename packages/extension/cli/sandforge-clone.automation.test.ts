@@ -2734,7 +2734,7 @@ describe('sandforge-clone target automation', () => {
       // Said before the first write, with the command that rewinds to it, muting as the run did.
       expect(errored).toContain(
         "checkpoint before the run: ck-20261101-100000-a1b2 'Before Forge run 2026-11-01 10:00 " +
-          "UTC', 2 object(s), 2 record(s), kept until 2026-11-08",
+          "UTC', 2 object(s), 2 record(s), kept until 2026-11-08 UTC",
       );
       expect(errored).toContain(
         '  rewind to it: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts rewind --org TGT --checkpoint ' +

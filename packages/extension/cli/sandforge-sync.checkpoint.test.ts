@@ -421,7 +421,7 @@ describe('sandforge-sync --checkpoint-first', () => {
     expect(summary.checkpoint).toEqual(TAKEN);
     expect(err.join('')).toContain(
       `checkpoint before the run: ${TAKEN.checkpointId} '${TAKEN.name}', 1 object(s), 30 ` +
-        'record(s), kept until 2026-11-08',
+        'record(s), kept until 2026-11-08 UTC',
     );
     expect(err.join('')).toContain(
       `  rewind to it: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts rewind --org TGT --checkpoint ${TAKEN.checkpointId} ` +

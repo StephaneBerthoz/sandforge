@@ -510,7 +510,7 @@ export function setLine(set: BackupSet, days: number): string {
   return (
     `${set.setId}  ${set.startedAt}  ${set.orgId}  ${objects}  ${slices.length} slice(s) of up ` +
     `to ${set.size}  ${records} record(s)  ${set.kind}, ${listedSetStateOf(set)}  ` +
-    (expires !== undefined ? `expires ${expires}` : 'kept (--max-age-days 0)')
+    (expires !== undefined ? `expires ${expires} UTC` : 'kept (--max-age-days 0)')
   );
 }
 

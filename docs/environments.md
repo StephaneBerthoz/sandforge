@@ -1625,7 +1625,7 @@ customers: dry run
 test-data: dry run
 checkpoint: estimating what a take of the org costs
 plan of uat-after-refresh on uat (sandbox acme--uat, 00Dxx0000002AbCEAU)
-state: none for this Organization Id; uat was refreshed since the last apply, which this machine kept under 00Dxx0000001gPLEAY (serial 5, 2026-10-25): the refresh deleted what it held, and this apply starts anew. That state is set aside, kept: /home/dev/.sandforge/env/00Dxx0000001gPLEAY/uat-after-refresh
+state: none for this Organization Id; uat was refreshed since the last apply, which this machine kept under 00Dxx0000001gPLEAY (serial 5, 2026-10-25 UTC): the refresh deleted what it held, and this apply starts anew. That state is set aside, kept: /home/dev/.sandforge/env/00Dxx0000001gPLEAY/uat-after-refresh
   create   testers  User 3 to set up
            not applied to this org yet; Salesforce Platform: 2 of 3 used, 1 more taken by the activations and the profiles
            jane.qa@acme.com.uat: unfrozen, permission set QA_Tools added, group QA_Team joined, address asked back, awaiting its owner’s confirmation
@@ -1662,7 +1662,7 @@ customers: dry run
 test-data: dry run
 checkpoint: estimating what a take of the org costs
 plan of uat-after-refresh on uat (sandbox acme--uat, 00Dxx0000002AbCEAU)
-state: none for this Organization Id; uat was refreshed since the last apply, which this machine kept under 00Dxx0000001gPLEAY (serial 5, 2026-10-25): the refresh deleted what it held, and this apply starts anew. That state is set aside, kept: /home/dev/.sandforge/env/00Dxx0000001gPLEAY/uat-after-refresh
+state: none for this Organization Id; uat was refreshed since the last apply, which this machine kept under 00Dxx0000001gPLEAY (serial 5, 2026-10-25 UTC): the refresh deleted what it held, and this apply starts anew. That state is set aside, kept: /home/dev/.sandforge/env/00Dxx0000001gPLEAY/uat-after-refresh
   create   testers  User 3 to set up
            not applied to this org yet; Salesforce Platform: 2 of 3 used, 1 more taken by the activations and the profiles
            jane.qa@acme.com.uat: unfrozen, permission set QA_Tools added, group QA_Team joined, address asked back, awaiting its owner’s confirmation
@@ -1700,7 +1700,7 @@ handoff note: /home/dev/.sandforge/handoff/uat-after-refresh/20261026T210600000Z
 apply: success; state serial 7
 audit of uat (sandbox acme--uat, 00Dxx0000002AbCEAU), 2026-10-26T21:06:00Z, 10 API requests
 deliverability: closed — System email only or No access: what runs there emails nobody. Which of the two, no API says.
-scheduled jobs: 1 now, against the inventory saved on 2026-10-25 from 00Dxx0000001gPLEAY, this sandbox before its refresh
+scheduled jobs: 1 now, against the inventory saved on 2026-10-25 UTC from 00Dxx0000001gPLEAY, this sandbox before its refresh
   gone     Nightly ERP sync (Scheduled Apex, 0 0 2 * * ?): scheduled before the refresh, not since
   frozen   Weekly digest (Scheduled Apex) runs as erp.integration@acme.com.uat, who is frozen: its next run, 2026-10-31T06:00:00Z, fails
   kept     0
@@ -1754,7 +1754,7 @@ SandForge resets no password: a user without one sets it by **Forgot your passwo
    - Remote Site `SF_Prod` names `acme.my.salesforce.com`, production's My Domain.
    - Outbound message `Order.Order_To_ERP` names `erp.acme.com`, a production host the file lists.
 2. Scheduled jobs: schedule again those gone, and give those stuck a user who can run them.
-   - `Nightly ERP sync` (Scheduled Apex) was scheduled in the inventory of 2026-10-25, and is not now.
+   - `Nightly ERP sync` (Scheduled Apex) was scheduled in the inventory of 2026-10-25 UTC, and is not now.
    - `Weekly digest` (Scheduled Apex) runs as `erp.integration@acme.com.uat`, who is frozen: its next run fails.
 3. Automations that send emails — flows, workflow rules, Apex —: turn them on last, once the addresses and the masking are as the testers need them.
 4. Deliverability.
@@ -1894,7 +1894,7 @@ SandForge changes none of what the audits find: Setup, `sf` or the project's dep
 $ sandforge env audit --file ../uat/sandforge.yaml --org uat --fail-on-findings
 audit of uat (sandbox acme--uat, 00Dxx0000002AbCEAU), 2026-10-26T21:11:00Z, 10 API requests
 deliverability: closed — System email only or No access: what runs there emails nobody. Which of the two, no API says.
-scheduled jobs: 1 now, against the inventory saved on 2026-10-25 from 00Dxx0000001gPLEAY, this sandbox before its refresh
+scheduled jobs: 1 now, against the inventory saved on 2026-10-25 UTC from 00Dxx0000001gPLEAY, this sandbox before its refresh
   gone     Nightly ERP sync (Scheduled Apex, 0 0 2 * * ?): scheduled before the refresh, not since
   frozen   Weekly digest (Scheduled Apex) runs as erp.integration@acme.com.uat, who is frozen: its next run, 2026-10-31T06:00:00Z, fails
   kept     0

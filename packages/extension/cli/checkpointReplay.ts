@@ -1354,7 +1354,7 @@ function originOf(entry: CheckpointListEntry): string | undefined {
   if (org === undefined) return undefined;
   const name = org.alias ?? org.username;
   if (entry.why === 'refreshed') {
-    return `${name} before its refresh${entry.refreshedAt ? ` on ${entry.refreshedAt.slice(0, 10)}` : ''}`;
+    return `${name} before its refresh${entry.refreshedAt ? ` on ${when(entry.refreshedAt)}` : ''}`;
   }
   if (entry.why === 'scratchExpired') return `${name}, a scratch org expired since`;
   return name;
