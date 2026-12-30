@@ -95,15 +95,10 @@ function valueOf(row: Row, field: string): unknown {
   return name === undefined ? undefined : row[name];
 }
 
-/**
- * Whether two rows hold the same value in each of the fields, as the org
- * compares it. A lookup says nothing here: the target's names its own record,
- * the row's still the source's.
- */
+/** Whether two rows hold the same value in each of the fields, as the org compares it. */
 function sameIn(fields: readonly MatchKeyField[], a: Row, b: Row): boolean {
   return fields.every(
     ({ name, kind }) =>
-      kind === 'reference' ||
       keyPartOf(kind, valueOf(a, name))?.compared === keyPartOf(kind, valueOf(b, name))?.compared,
   );
 }
@@ -246,7 +241,10 @@ export class EarlierKeys {
     for (const [source, copy] of asked) {
       const there = heldById.get(idKey(copy.copy));
       const row = rowOf.get(source) ?? {};
-      const rewritten = fields.filter(({ name }) => copy.fields.includes(name.toLowerCase()));
+      // A lookup says nothing: the target's names its own record, the row's still the source's.
+      const rewritten = fields.filter(
+        ({ name, kind }) => kind !== 'reference' && copy.fields.includes(name.toLowerCase()),
+      );
       if (there && !sameIn(rewritten, there, row)) {
         lost.set(source, { ...copy, fields: rewritten.map(({ name }) => name) });
       }
@@ -263,6 +261,11 @@ export class EarlierKeys {
    * written twice. Found as an upsert matched on fields finds its records, by
    * key: compared with one another, sixteen thousand rows and as many records
    * held the processor most of a minute.
+   *
+   * A lookup of the key is asked for as the write sends it, by the copy of the
+   * record it names. One no run copied is asked for as it is, which only a
+   * target that holds that very record answers: a record of the same name
+   * under another parent is not the row's.
    */
   private async heldElsewhere(
     objectApiName: string,
@@ -272,9 +275,19 @@ export class EarlierKeys {
   ): Promise<string[]> {
     /** The records of each key, asked for once however many hold it. */
     const byKey = new Map<string, { row: Row; sources: string[] }>();
+    const copyOf = fields.some(({ kind }) => kind === 'reference')
+      ? await this.copyByRecord()
+      : new Map<string, string>();
     for (const source of lost.keys()) {
       const from = rowOf.get(source) ?? {};
-      const row = Object.fromEntries(fields.map(({ name }) => [name, valueOf(from, name)]));
+      const row = Object.fromEntries(
+        fields.map(({ name, kind }) => {
+          const value = valueOf(from, name);
+          const copy =
+            kind === 'reference' && typeof value === 'string' && copyOf.get(idKey(value));
+          return [name, copy || value];
+        }),
+      );
       const key = JSON.stringify(
         fields.map(({ name, kind }) => keyPartOf(kind, row[name])?.compared ?? null),
       );
@@ -293,6 +306,16 @@ export class EarlierKeys {
       ...(cancelled ? { cancelled } : {}),
     });
     return asked.flatMap(({ sources }, at) => ('notFound' in rows[at] ? [] : sources));
+  }
+
+  /** Every record the runs copied, by its source id, with the copy the last of them wrote. */
+  private async copyByRecord(): Promise<ReadonlyMap<string, string>> {
+    const copyOf = new Map<string, string>();
+    for (const run of await this.runs()) {
+      for (const [source, copy] of Object.entries(run.copies ?? {}))
+        copyOf.set(idKey(source), copy);
+    }
+    return copyOf;
   }
 
   /**

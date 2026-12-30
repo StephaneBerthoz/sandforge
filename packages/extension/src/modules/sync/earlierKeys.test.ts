@@ -146,6 +146,27 @@ describe('EarlierKeys, an upsert on a field an earlier run anonymized', () => {
     expect(await refusal()).toBeUndefined();
   });
 
+  it('is refused still when the record that holds the value is under another parent', async () => {
+    const both = opportunity({ externalIdField: undefined, matchKey: ['Name', 'AccountId'] });
+    const parent = (n: number) => fakeId('001', n);
+    const parentCopy = (n: number) => fakeId('0ta', n);
+    const row = { Name: 'Contrat Marie Dupont', AccountId: parent(1) };
+    const pairs = { [SOURCE]: COPY, [parent(1)]: parentCopy(1), [parent(2)]: parentCopy(2) };
+    const beside = (AccountId: string) => [
+      { Id: COPY, Name: 'Contrat Rosa Vega', AccountId: parentCopy(1) },
+      { Id: fakeId('0tg', 2), Name: row.Name, AccountId },
+    ];
+    const refusal = (copies: Record<string, string>, AccountId: string) =>
+      keysOf([kept({ copies })], beside(AccountId)).refusal(both, row);
+
+    expect(await refusal(pairs, parentCopy(2))).toContain('in Name: matched on it');
+    expect(await refusal(pairs, parentCopy(1))).toBeUndefined();
+    // No run kept a copy of its parent: another record of that name says nothing.
+    expect(await refusal({ [SOURCE]: COPY }, parentCopy(1))).toContain('in Name: matched on it');
+    // Unless the two orgs hold the parent under one id.
+    expect(await refusal({ [SOURCE]: COPY }, parent(1))).toBeUndefined();
+  });
+
   it('goes by the last run that wrote the record, whichever order they are listed in', async () => {
     const later = matchedOnName({ runId: 'run-2', startedAt: '2026-12-02T10:00:00.000Z' });
     expect(await keysOf([later, kept()]).refusal()).toBeUndefined();
