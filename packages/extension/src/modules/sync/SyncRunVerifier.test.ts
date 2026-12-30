@@ -471,6 +471,37 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     ]);
   });
 
+  it('compares no field the run fills from an encrypted one, which a user may read masked and the run then leaves out', async () => {
+    const contact: SyncObjectConfig = {
+      objectApiName: 'Contact',
+      operation: 'insert',
+      fieldMappings: [{ sourceField: 'Title', targetField: 'Department', type: 'rename' }],
+      transformRules: [],
+      excludedFields: [],
+      addOnFields: [],
+      batchSize: 200,
+      insertOrder: 1,
+    };
+    const { source, target } = orgs({ [C1.t]: { Department: null, LastName: 'Set by a flow' } });
+    source.describe = async (name) => ({
+      name,
+      fields: FIELDS[name].map((field) => ({
+        ...field,
+        type: field.name === 'Title' ? 'encryptedstring' : field.type,
+      })),
+    });
+
+    const { rewritten } = await new SyncRunVerifier({ target, source }).verify(
+      { run: runKept(), objects: [contact] },
+      NO_WAIT,
+    );
+
+    // It was said rewritten by the target, on every record the run left it out of.
+    expect(rewritten.find((o) => o.objectApiName === 'Contact')?.fields).toEqual([
+      { field: 'LastName', records: 1 },
+    ]);
+  });
+
   it('compares the fields an imported export names alone, and expects no lookup it leaves out', async () => {
     // Every other field was said rewritten by the target, and the account of
     // each contact a lookup that did not hold: the run had written neither.

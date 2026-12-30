@@ -9,6 +9,7 @@ import { SyncOrchestrator, type SyncOrchestratorDeps } from './SyncOrchestrator.
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import { ConflictResolver } from './ConflictResolver.js';
+import { targetWriteFieldsOf } from './targetWriteFields.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -161,6 +162,73 @@ describe('SyncOrchestrator, of an encrypted field the source user reads masked',
     expect(simulated).toMatchObject(said);
     expect(ran).toMatchObject(said);
     expect(written[0][0]).not.toHaveProperty('Tax_Id__c');
+  });
+
+  it('says it read or anonymized no field it left out, on the run, in its file and on the simulation', async () => {
+    const text = { type: 'string', length: 80, createable: true, updateable: true };
+    const encrypted = { ...text, type: 'encryptedstring' };
+    const described = targetWriteFieldsOf({
+      name: 'Contact',
+      createable: true,
+      updateable: true,
+      fields: [
+        { name: 'LastName', ...text },
+        { name: 'Badge__c', ...text },
+        // One read for the personal data it holds, under another name in the target; one personal.
+        { name: 'Vault_Note__c', ...encrypted },
+        { name: 'Birth_City__c', ...encrypted },
+        { name: 'Ext_Id__c', ...text, externalId: true },
+      ],
+    });
+    const read = [
+      { ...READ()[0], Note__c: '****', Birth_City__c: '****', Badge__c: 'Badge of Roe' },
+    ];
+    const asked = config({
+      objects: [
+        objectConfig({
+          fieldMappings: [{ sourceField: 'Note__c', targetField: 'Vault_Note__c', type: 'direct' }],
+          excludedFields: ['Tax_Id__c'],
+        }),
+      ],
+    });
+    const reported = async (masked: readonly string[]) => {
+      const { orchestratorDeps, written } = deps(masked);
+      const notAsRead = vi.fn();
+      const orchestrator = new SyncOrchestrator({
+        ...orchestratorDeps,
+        querySource: async () => read.map((row) => ({ ...row })),
+        describeTargetFields: async () => described,
+        anonymization: { mode: 'everything' },
+        creations: {
+          runId: 'run-1',
+          note: vi.fn(),
+          flush: async () => undefined,
+          notAsRead,
+        } as unknown as NonNullable<SyncOrchestratorDeps['creations']>,
+      });
+      const [simulated, ran] = [
+        await orchestrator.simulate(asked),
+        await orchestrator.execute(asked),
+      ];
+      const [, said] = notAsRead.mock.calls[0] as [string, Record<string, string[]>];
+      return { reports: [simulated.anonymization, ran.anonymization], said, sent: written[0][0] };
+    };
+
+    const clear = await reported([]);
+    expect(clear.said).toMatchObject({
+      anonymized: expect.arrayContaining(['Birth_City__c']),
+      shortTexts: ['Badge__c', 'Vault_Note__c'],
+    });
+    const { reports, said, sent } = await reported(['Note__c', 'Birth_City__c']);
+    expect(sent).not.toHaveProperty('Vault_Note__c');
+    expect(sent).not.toHaveProperty('Birth_City__c');
+    expect(said).toMatchObject({ anonymized: ['LastName'], shortTexts: ['Badge__c'] });
+    for (const report of reports) {
+      expect(report).toMatchObject({
+        fields: { Contact: ['LastName'] },
+        shortTexts: { Contact: ['Badge__c'] },
+      });
+    }
   });
 
   it('names none of a field the read did not carry, and asks nothing of an object that read no record', async () => {

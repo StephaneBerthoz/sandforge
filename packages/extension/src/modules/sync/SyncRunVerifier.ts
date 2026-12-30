@@ -674,7 +674,11 @@ export class SyncRunVerifier {
         updated: byName(target.filter((f) => writes(f) && compared(f) && f.updateable === true)),
       },
       contactPoints,
-      sourceRead: (read ?? []).filter((f) => !UNREAD_TYPES.has(f.type)).map((f) => f.name),
+      // Nor from an encrypted field: the run leaves it out where its user reads
+      // it masked, and so may the user of the verification.
+      sourceRead: (read ?? [])
+        .filter((f) => !UNREAD_TYPES.has(f.type) && f.type.toLowerCase() !== 'encryptedstring')
+        .map((f) => f.name),
       currency: { source: has(read, CURRENCY_FIELD), target: has(target, CURRENCY_FIELD) },
       modified: { source: has(read, MODIFIED), target: has(target, MODIFIED) },
     };
