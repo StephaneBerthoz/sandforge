@@ -52,5 +52,12 @@ export function deltaLine(delta: SyncDeltaOutcome, simulated = false): string {
       'record being edited: a record that came under it that way was not read, run the ' +
       'configuration in full to copy it'
     : '';
-  return `${read}${deletions}${mark}${owed}${filter}`;
+  const since = delta.fieldsSince;
+  const fields = since
+    ? `; it writes ${since.fields.join(', ')}, which it did not when it last read the object in ` +
+      `full: ${since.records !== undefined ? `${since.records} record(s)` : 'records'} not ` +
+      `changed since ${since.records !== undefined ? 'hold' : 'may hold'} a value there that no ` +
+      'delta run writes, run the configuration in full to copy it'
+    : '';
+  return `${read}${deletions}${mark}${owed}${filter}${fields}`;
 }

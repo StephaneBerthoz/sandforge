@@ -665,6 +665,24 @@ describe('orgDeltaReads', () => {
     ]);
   });
 
+  it('counts the records of the source under a condition, and says when it answers no count', async () => {
+    const asked: string[] = [];
+    const source = {
+      query: async (soql: string) => {
+        asked.push(soql);
+        return { done: true, records: [], ...(asked.length === 1 ? { totalSize: 7 } : {}) };
+      },
+      queryMore: vi.fn(),
+    };
+    const reads = orgDeltaReads(source, connection(() => []).conn);
+
+    await expect(reads.countInSource?.('Account', 'Region__c != null')).resolves.toBe(7);
+    await expect(reads.countInSource?.('Account', 'Region__c != null')).rejects.toThrow(
+      'no count of Account',
+    );
+    expect(asked[0]).toBe('SELECT COUNT() FROM Account WHERE Region__c != null');
+  });
+
   it('asks the target, never the source, for one record of the object to tell it holds none', async () => {
     const source = connection(() => []);
     const empty = connection(() => []);

@@ -159,6 +159,10 @@ function mockOrgs(source: SourceRow[]) {
         return { done: true, records: [{ PermissionsViewAllData: true }] };
       }
       if (orgId === 'tgt-org') {
+        // One record of the object, or none: whether the table was emptied.
+        if (soql.endsWith(' LIMIT 1')) {
+          return { done: true, records: [...target.values()].slice(0, 1) };
+        }
         const keys = [...soql.matchAll(/'([^']+)'/g)].map((m) => m[1]);
         return {
           done: true,

@@ -2995,6 +2995,9 @@
       "deleteFailed_other": "{{count}} deletions refused by the target",
       "deletionsNotCarried": "The source's deletions were not all carried: the notes of this object say why.",
       "filterNotFollowed": "The filter reads {{reads}}, which can change without the record being edited: a record that came under it that way was not read. Run full next time, on the Saved tab, has a run read them all.",
+      "fieldsSince_one": "This run writes {{fields}}, which was not there for it when it last read this object in full. {{count}} record the source has not changed since holds a value there that no delta run writes: Run full next time, on the Saved tab, has a run read them all.",
+      "fieldsSince_other": "This run writes {{fields}}, which was not there for it when it last read this object in full. {{count}} records the source has not changed since hold a value there that no delta run writes: Run full next time, on the Saved tab, has a run read them all.",
+      "fieldsSinceUncounted": "This run writes {{fields}}, which was not there for it when it last read this object in full. Records the source has not changed since may hold a value there that no delta run writes: Run full next time, on the Saved tab, has a run read them all.",
       "textsOwed": "Some texts of this object are not written since {{time}}, as the names of {{names}} could not be read, and a delta run reads only what changed. Give the user read access to {{names}}, to their fields and to their records, then use Run full next time, on the Saved tab.",
       "deletionsNotLooked": {
         "noPoint": "Deletions were not looked for: no earlier run of this object says since when. A record the source deleted before this run stays in the target.",

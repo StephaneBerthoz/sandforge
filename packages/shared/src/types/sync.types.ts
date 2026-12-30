@@ -405,6 +405,20 @@ export interface SyncTextsOwed {
 }
 
 /**
+ * Fields a delta run writes that its object was not last read whole with: one
+ * deployed to the target since, or given to the user to read or to edit.
+ */
+export interface SyncFieldsSince {
+  /** The fields of the target, some of whose values it lacks. */
+  fields: string[];
+  /**
+   * The source records a delta read passes over that hold a value in one of
+   * them. Absent when the source could not count them: some may.
+   */
+  records?: number;
+}
+
+/**
  * How an object of a delta configuration was read and what came of it.
  * Absent on an object of a full configuration.
  */
@@ -435,6 +449,12 @@ export interface SyncDeltaOutcome {
    * Absent when there is none.
    */
   filterNotFollowed?: string[];
+  /**
+   * On a delta read: the fields that came since the object was last read
+   * whole, and the records it passed over that hold a value there. Absent when
+   * none does.
+   */
+  fieldsSince?: SyncFieldsSince;
   /** Rows the source read returned: on a delta read, the records changed since `since`. */
   changed: number;
   /**

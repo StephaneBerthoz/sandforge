@@ -78,6 +78,20 @@ export const SyncDeltaLine: React.FC<SyncDeltaLineProps> = ({ delta, simulated, 
           {t('sync.delta.filterNotFollowed', { reads: delta.filterNotFollowed.join(', ') })}
         </p>
       )}
+      {/* A field deployed, or given to the user, since: the runs after it
+          wrote it for the records changed from then on, and said success. */}
+      {delta.fieldsSince !== undefined && (
+        <p className="text-status-warning" data-testid={testId ? `${testId}-fields` : undefined}>
+          {delta.fieldsSince.records !== undefined
+            ? t('sync.delta.fieldsSince', {
+                count: delta.fieldsSince.records,
+                fields: delta.fieldsSince.fields.join(', '),
+              })
+            : t('sync.delta.fieldsSinceUncounted', {
+                fields: delta.fieldsSince.fields.join(', '),
+              })}
+        </p>
+      )}
       {/* Said by the run that left them out, then by none: each later one
           read past them and ended in success. */}
       {delta.textsOwed !== undefined && (

@@ -2995,6 +2995,9 @@
       "deleteFailed_other": "{{count}} exclusões recusadas pelo destino",
       "deletionsNotCarried": "Nem todas as exclusões da origem foram aplicadas: as notas deste objeto dizem por quê.",
       "filterNotFollowed": "O filtro lê {{reads}}, que pode mudar sem que o registro seja editado: um registro que entrou assim no filtro não foi lido. \"Executar completo na próxima vez\", na aba Salvas, faz uma execução ler todos.",
+      "fieldsSince_one": "Esta execução grava {{fields}}, que não estava ao alcance dela na última vez que leu este objeto por completo. {{count}} registro que a origem não alterou desde então tem ali um valor que nenhuma execução delta grava: \"Executar completo na próxima vez\", na aba Salvas, faz uma execução ler todos.",
+      "fieldsSince_other": "Esta execução grava {{fields}}, que não estava ao alcance dela na última vez que leu este objeto por completo. {{count}} registros que a origem não alterou desde então têm ali um valor que nenhuma execução delta grava: \"Executar completo na próxima vez\", na aba Salvas, faz uma execução ler todos.",
+      "fieldsSinceUncounted": "Esta execução grava {{fields}}, que não estava ao alcance dela na última vez que leu este objeto por completo. Registros que a origem não alterou desde então podem ter ali um valor que nenhuma execução delta grava: \"Executar completo na próxima vez\", na aba Salvas, faz uma execução ler todos.",
       "textsOwed": "Alguns textos deste objeto não são gravados desde {{time}}, porque os nomes de {{names}} não puderam ser lidos, e uma execução delta lê apenas o que mudou. Dê ao usuário acesso de leitura a {{names}}, aos seus campos e aos seus registros e use \"Executar completo na próxima vez\", na aba Salvas.",
       "deletionsNotLooked": {
         "noPoint": "As exclusões não foram procuradas: nenhuma execução anterior deste objeto diz desde quando. Um registro que a origem excluiu antes desta execução permanece no destino.",

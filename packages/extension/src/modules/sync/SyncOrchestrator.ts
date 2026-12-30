@@ -5,6 +5,7 @@ import type {
   SyncConflictsSettled,
   SyncDeltaOutcome,
   SyncExecutionResult,
+  SyncFieldsSince,
   SyncObjectConfig,
   SyncLinkedToCopies,
   SyncObjectResult,
@@ -278,6 +279,7 @@ import {
   deletionNotes,
   deletionsFrom,
   deltaOutcomeOf,
+  fieldsKept,
   planObjectRead,
   wholeWhereEmptied,
   sourceReadWhere,
@@ -319,6 +321,7 @@ import {
 } from './SyncFiles.js';
 import { leavesRowsOut, rowsLeftOutOf } from './rowsLeftOut.js';
 import { filterNotFollowed, type FilterField } from './filterNotFollowed.js';
+import { fieldsSent, fieldsSinceWhole, type SourceField } from './fieldsSince.js';
 import { linksWithMatched, matchParents, type MatchedParents } from './matchedParents.js';
 import { RelatedDeletions } from './relatedDeletions.js';
 import {
@@ -423,7 +426,9 @@ export interface SyncOrchestratorDeps {
    * filter names (`filterNotFollowed`). Without it, or where it fails, the
    * filter is told from its words alone.
    */
-  sourceFields?: (objectApiName: string) => Promise<{ fields: readonly FilterField[] }>;
+  sourceFields?: (
+    objectApiName: string,
+  ) => Promise<{ fields: ReadonlyArray<FilterField & SourceField> }>;
   grappeConfig?: GrappeConfig;
   onGrappeEvent?: (event: SyncGrappeEvent) => void;
   /**
@@ -711,6 +716,14 @@ interface DeltaRun {
   orgs?: OrganizationIds;
   /** By object, whether the target holds no record of it: asked once, before the run writes it. */
   emptied: Map<string, Promise<boolean>>;
+  /** By object, the fields the run writes, and those of them that came since it was read whole. */
+  fields: Map<string, Promise<FieldsNow>>;
+}
+
+/** The fields a delta run writes of an object, when both orgs describe it. */
+interface FieldsNow {
+  sent?: string[];
+  since?: SyncFieldsSince;
 }
 
 /**
@@ -3318,6 +3331,7 @@ export class SyncOrchestrator {
         lookupsOwed === 0 &&
         result.personContacts?.refusal === undefined &&
         awaited?.holds !== true;
+      let fields: readonly string[] | undefined;
       /** The object's watermark, recorded: its value, or nothing when it could not be saved. */
       const recordMark = (
         watermark: string,
@@ -3343,6 +3357,7 @@ export class SyncOrchestrator {
             fingerprint,
             recordedAt,
             ...(textsOwed ? { textsOwed } : {}),
+            ...(fields ? { fields: fieldsKept(fields) } : {}),
             ...(filesSeen !== undefined ? { filesSeen } : {}),
             ...(readAt !== undefined ? { readAt } : {}),
             ...(deltaLoad?.orgs?.source ? { sourceOrganizationId: deltaLoad.orgs.source } : {}),
@@ -3356,7 +3371,11 @@ export class SyncOrchestrator {
         }
       };
       let recorded: string | undefined;
-      if (plan && mark !== null && clean) {
+      if (plan && mark !== null && clean && deltaLoad) {
+        // The fields its next runs name what comes after: those of its last
+        // whole read, as long as values that came since are left or untold.
+        const now = await this.fieldsNowOf(objectConfig, plan, deltaLoad);
+        fields = plan.read === 'delta' && (now.since || !now.sent) ? plan.fields : now.sent;
         // Its records wait for lookups at an object written after it, in a
         // cycle, or for the source's deletions: the watermark waits with them
         // (`settleCycle`, `carryWaitingDeletions`).
@@ -4135,6 +4154,7 @@ export class SyncOrchestrator {
     const anonymizedWith = anonymizedWithOf(anonymizer);
     const run = {
       emptied: new Map<string, Promise<boolean>>(),
+      fields: new Map<string, Promise<FieldsNow>>(),
       ...(anonymizedWith !== undefined ? { anonymizedWith } : {}),
     };
     if (!this.deps.deltaStore || !this.deps.deltaReads) return { stored: null, ...run };
@@ -4201,7 +4221,10 @@ export class SyncOrchestrator {
   ): Promise<{ plan: ObjectReadPlan | null; mark: string | null }> {
     if (load === undefined) return { plan: null, mark: null };
     const plan = await this.planOf(config, objectConfig, load);
-    if (plan.read === 'delta') plan.notFollowed = await this.notFollowedOf(objectConfig);
+    if (plan.read === 'delta') {
+      plan.notFollowed = await this.notFollowedOf(objectConfig);
+      plan.fieldsSince = (await this.fieldsNowOf(objectConfig, plan, load)).since;
+    }
     const reads = this.deps.deltaReads;
     if (!reads || (plan.read === 'full' && plan.reason === 'not_saved')) {
       return { plan, mark: null };
@@ -4224,6 +4247,45 @@ export class SyncOrchestrator {
         },
         mark: null,
       };
+    }
+  }
+
+  /** The fields a delta run writes of an object, read once: those that came since are said, never a refusal. */
+  private fieldsNowOf(
+    objectConfig: SyncObjectConfig,
+    plan: ObjectReadPlan,
+    load: DeltaRun,
+  ): Promise<FieldsNow> {
+    const { objectApiName } = objectConfig;
+    const asked = load.fields.get(objectApiName) ?? this.readFieldsNow(objectConfig, plan);
+    load.fields.set(objectApiName, asked);
+    return asked;
+  }
+
+  private async readFieldsNow(
+    objectConfig: SyncObjectConfig,
+    plan: ObjectReadPlan,
+  ): Promise<FieldsNow> {
+    const { deltaReads, describeTargetFields, maskedSourceFields, sourceFields } = this.deps;
+    const { objectApiName } = objectConfig;
+    try {
+      const source = await sourceFields?.(objectApiName);
+      const target = await describeTargetFields?.(objectApiName);
+      if (!source || !target) return {};
+      const masked = await maskedSourceFields?.(objectApiName);
+      const sent = fieldsSent(objectConfig, source.fields, target.creatable, masked);
+      if (plan.read !== 'delta' || !plan.fields || !deltaReads?.countInSource) return { sent };
+      const since = await fieldsSinceWhole(
+        objectConfig,
+        plan.fields,
+        sent,
+        source.fields,
+        changedSinceLiteral(plan.since, plan.readAt),
+        async (where) => (await deltaReads.countInSource?.(objectApiName, where)) ?? Number.NaN,
+      );
+      return { sent, ...(since ? { since } : {}) };
+    } catch {
+      return {};
     }
   }
 

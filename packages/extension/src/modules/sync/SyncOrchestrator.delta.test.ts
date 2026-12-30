@@ -52,6 +52,9 @@ class OrgPair {
   noModstamp = false;
   /** Set when the recycle bin read fails. */
   recycleBinFails = false;
+  /** What the source was asked to count under, and whether it refuses to. */
+  counted: string[] = [];
+  countFails = false;
   /** Set when the target does not say whether it holds a record of the object. */
   targetSilent = false;
   /** The Organization Id each org answers, asked by a run that reads watermarks. */
@@ -116,6 +119,17 @@ class OrgPair {
           .map((r) => String(r.Ext_Id__c).toLowerCase())
           .filter((k) => wanted.includes(k)),
       );
+    }),
+    countInSource: vi.fn(async (_o: string, where: string) => {
+      this.counted.push(where);
+      if (this.countFails) throw new Error('QUERY_TIMEOUT');
+      const upTo = toIso(/SystemModstamp <= (\S+)/.exec(where)![1]);
+      const held = [...where.matchAll(/(\w+) != null/g)].map((found) => found[1]);
+      return this.live().filter(
+        (r) =>
+          r.SystemModstamp <= upTo &&
+          held.some((name) => (r as unknown as Row)[name] !== undefined),
+      ).length;
     }),
     targetHoldsNone: vi.fn(async () => {
       if (this.targetSilent) throw new Error('INSUFFICIENT_ACCESS');
@@ -463,6 +477,136 @@ describe('SyncOrchestrator — delta runs', () => {
       orgs.targetSilent = true;
       const silent = await orchestrator().execute(config);
       expect(silent.objectResults[0].delta).toMatchObject({ read: 'delta' });
+    });
+  });
+
+  describe('a field that came to the object since it was last read whole', () => {
+    const described =
+      (names: readonly string[], more: Record<string, object> = {}) =>
+      async () => ({ fields: names.map((name) => ({ name, type: 'string', ...more[name] })) });
+    const target = (names: readonly string[]) => async () =>
+      targetWriteFieldsOf({
+        name: 'Account',
+        fields: names.map((name) => ({
+          name,
+          type: 'string',
+          createable: true,
+          updateable: true,
+        })),
+      });
+    const BEFORE = ['Ext_Id__c', 'Name'];
+    const source = described([...BEFORE, 'Type']);
+
+    beforeEach(() => {
+      for (const id of ['001S1', '001S2']) {
+        const record = orgs.source.find((r) => r.Id === id);
+        if (record) record.Type = 'Customer';
+      }
+    });
+
+    it('is named with the records a delta read passes over that hold a value there, until a run reads them', async () => {
+      const config = deltaConfig();
+      store.save(config);
+      await orchestrator({
+        sourceFields: source,
+        describeTargetFields: target(BEFORE),
+      }).execute(config);
+      // Deployed to the target since: the source changed no record for it.
+      const after = { sourceFields: source, describeTargetFields: target([...BEFORE, 'Type']) };
+
+      const dry = await orchestrator({ ...after, findInTarget: async () => new Map() }).simulate(
+        config,
+      );
+      const run = await orchestrator(after).execute(config);
+      const next = await orchestrator(after).execute(config);
+
+      // Each said success, and nothing of the values the target lacks.
+      const said = { fields: ['Type'], records: 2 };
+      expect(dry.objects[0].delta).toMatchObject({ read: 'delta', fieldsSince: said });
+      expect(run.objectResults[0].delta).toMatchObject({ read: 'delta', fieldsSince: said });
+      expect(next.objectResults[0].delta).toMatchObject({ read: 'delta', fieldsSince: said });
+
+      store.clearDelta(config.id);
+      await orchestrator(after).execute(config);
+      expect(orgs.targetByKey('K-1')[0].Type).toBe('Customer');
+      const whole = await orchestrator(after).execute(config);
+      expect(whole.objectResults[0].delta).toMatchObject({ read: 'delta' });
+      expect(whole.objectResults[0].delta).not.toHaveProperty('fieldsSince');
+    });
+
+    it('is told as well of one the user was given to read in the source since', async () => {
+      const config = deltaConfig();
+      store.save(config);
+      const describeTargetFields = target([...BEFORE, 'Type']);
+      await orchestrator({ sourceFields: described(BEFORE), describeTargetFields }).execute(config);
+
+      const run = await orchestrator({ sourceFields: source, describeTargetFields }).execute(
+        config,
+      );
+
+      expect(run.objectResults[0].delta?.fieldsSince).toEqual({ fields: ['Type'], records: 2 });
+    });
+
+    it('is not told of when no record passed over holds a value there, and is counted once', async () => {
+      for (const record of orgs.source) delete record.Type;
+      const config = deltaConfig();
+      store.save(config);
+      await orchestrator({
+        sourceFields: source,
+        describeTargetFields: target(BEFORE),
+      }).execute(config);
+      const after = { sourceFields: source, describeTargetFields: target([...BEFORE, 'Type']) };
+
+      const run = await orchestrator(after).execute(config);
+      await orchestrator(after).execute(config);
+
+      expect(run.objectResults[0].delta).not.toHaveProperty('fieldsSince');
+      expect(orgs.counted).toHaveLength(1);
+    });
+
+    it('is still told of after a run that could not read the fields', async () => {
+      const config = deltaConfig();
+      store.save(config);
+      await orchestrator({
+        sourceFields: source,
+        describeTargetFields: target(BEFORE),
+      }).execute(config);
+      const describeTargetFields = target([...BEFORE, 'Type']);
+      const sourceFields = async () => {
+        throw new Error('ETIMEDOUT');
+      };
+
+      const unread = await orchestrator({ sourceFields, describeTargetFields }).execute(config);
+      const run = await orchestrator({ sourceFields: source, describeTargetFields }).execute(
+        config,
+      );
+
+      expect(unread.objectResults[0].delta).toMatchObject({ read: 'delta' });
+      expect(unread.objectResults[0].delta).not.toHaveProperty('fieldsSince');
+      expect(run.objectResults[0].delta?.fieldsSince).toEqual({ fields: ['Type'], records: 2 });
+    });
+
+    it('is named without a number when the source cannot count it', async () => {
+      const config = deltaConfig();
+      store.save(config);
+      await orchestrator({
+        sourceFields: source,
+        describeTargetFields: target(BEFORE),
+      }).execute(config);
+      const describeTargetFields = target([...BEFORE, 'Type']);
+
+      const notes = described([...BEFORE, 'Type'], { Type: { filterable: false } });
+      const long = await orchestrator({ sourceFields: notes, describeTargetFields }).execute(
+        config,
+      );
+      expect(orgs.counted).toEqual([]);
+      orgs.countFails = true;
+      const refused = await orchestrator({ sourceFields: source, describeTargetFields }).execute(
+        config,
+      );
+
+      expect(long.objectResults[0].delta?.fieldsSince).toEqual({ fields: ['Type'] });
+      expect(refused.objectResults[0].delta?.fieldsSince).toEqual({ fields: ['Type'] });
     });
   });
 

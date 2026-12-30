@@ -89,6 +89,18 @@ describe('SyncDeltaLine', () => {
     expect(said).toContain('Run full next time');
   });
 
+  it('says the fields that came since the last full read, with the records whose values stay behind', () => {
+    lineText(outcome({ fieldsSince: { fields: ['Region__c', 'Tier__c'], records: 12 } }));
+    const said = screen.getByTestId('line-fields').textContent;
+    expect(said).toContain('This run writes Region__c, Tier__c');
+    expect(said).toContain('12 records the source has not changed since hold a value there');
+    expect(said).toContain('Run full next time');
+    cleanup();
+
+    lineText(outcome({ fieldsSince: { fields: ['Notes__c'] } }));
+    expect(screen.getByTestId('line-fields').textContent).toContain('may hold a value there');
+  });
+
   it('says a full read with its reason', () => {
     expect(lineText(outcome({ read: 'full', since: undefined, reason: 'scope_changed' }))).toMatch(
       /^Full read \(filter, fields, key, mapping or files changed\) · 3 changed/,
@@ -105,6 +117,7 @@ describe('SyncDeltaLine', () => {
     expect(lineText(outcome({ read: 'full', reason: 'target_emptied' }))).toMatch(
       /^Full read \(the target holds no record of this object\) · 3 changed/,
     );
+    cleanup();
     expect(
       lineText(outcome({ read: 'full', reason: 'no_modstamp', otherReasons: ['target_emptied'] })),
     ).toContain('also: the target holds no record of this object');

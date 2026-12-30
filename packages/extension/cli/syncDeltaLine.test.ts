@@ -66,6 +66,27 @@ describe('the line of an object a delta configuration read', () => {
     );
   });
 
+  it('says the fields that came since the last full read, and how many records keep values behind', () => {
+    const read = {
+      read: 'delta' as const,
+      since: '2026-10-14T08:00:00.000Z',
+      changed: 0,
+      deletionsChecked: false,
+      deleted: 0,
+      deleteFailed: 0,
+      recorded: '2026-10-14T09:00:00.000Z',
+    };
+    expect(deltaLine({ ...read, fieldsSince: { fields: ['Region__c'], records: 12 } })).toBe(
+      'delta: 0 record(s) changed since 2026-10-14T08:00:00.000Z; watermark recorded; it writes ' +
+        'Region__c, which it did not when it last read the object in full: 12 record(s) not ' +
+        'changed since hold a value there that no delta run writes, run the configuration in ' +
+        'full to copy it',
+    );
+    expect(deltaLine({ ...read, fieldsSince: { fields: ['Notes__c'] } })).toContain(
+      'records not changed since may hold a value there',
+    );
+  });
+
   it('says the point a delta read started from, and the watermark it is earlier than', () => {
     const read = {
       read: 'delta' as const,

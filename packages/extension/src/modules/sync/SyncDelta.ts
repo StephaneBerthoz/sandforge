@@ -42,6 +42,7 @@ import * as z from 'zod';
 import type {
   SyncConfig,
   SyncDeltaOutcome,
+  SyncFieldsSince,
   SyncTextsOwed,
   SyncFullReadReason,
   SyncObjectConfig,
@@ -59,6 +60,10 @@ export const DELTA_OVERLAP_MS = 5 * 60_000;
 
 /** Most watermarks one configuration keeps: one per object, and a run takes at most this many. */
 const MAX_WATERMARKS = 500;
+
+/** Most fields of an object a watermark keeps: past what an object can have. */
+const MAX_FIELDS = 2_000;
+const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]{0,99}$/;
 
 /** One object's watermark, as stored beside its configuration. */
 export const syncWatermarkSchema = z.object({
@@ -119,6 +124,12 @@ export const syncWatermarkSchema = z.object({
     .regex(/^(?:run|[0-9a-f]{12})(?:\+[a-z]+)?$/)
     .optional(),
   /**
+   * The fields the object was last read whole with, for the next runs to name
+   * those that came since (`fieldsSince`). Absent from a watermark recorded
+   * before 1.96.0: the next run records those it writes.
+   */
+  fields: z.array(z.string().regex(FIELD_NAME)).max(MAX_FIELDS).optional(),
+  /**
    * The texts runs left out of the object's records, the watermark moved past
    * them, since when and for the names of which objects: see `textsOwed`. A
    * run that reads the object whole and leaves none out records over it.
@@ -130,6 +141,11 @@ export const syncWatermarkSchema = z.object({
     })
     .optional(),
 });
+
+/** The fields as a watermark keeps them: names it reads back, and no more than it takes. */
+export function fieldsKept(fields: readonly string[]): string[] {
+  return fields.filter((name) => FIELD_NAME.test(name)).slice(0, MAX_FIELDS);
+}
 
 /** The objects whose names the next run between two orgs is awaited to read. */
 const awaitedNamesSchema = z.object({
@@ -288,6 +304,9 @@ export type ObjectReadPlan =
       textsOwed?: SyncTextsOwed;
       /** What the object's filter reads that this read does not follow (`filterNotFollowed`). */
       notFollowed?: string[];
+      /** The fields the object was last read whole with, and what this read leaves of the others. */
+      fields?: readonly string[];
+      fieldsSince?: SyncFieldsSince;
     }
   | {
       read: 'full';
@@ -435,6 +454,7 @@ export function planObjectRead(
     ...(entry.filesSeen !== undefined ? { filesSeen: entry.filesSeen } : {}),
     ...(entry.readAt !== undefined ? { readAt: entry.readAt } : {}),
     ...(entry.textsOwed !== undefined ? { textsOwed: entry.textsOwed } : {}),
+    ...(entry.fields !== undefined ? { fields: entry.fields } : {}),
   };
 }
 
@@ -567,6 +587,8 @@ export interface SyncDeltaReads {
    * read would write by upsert. Absent, or failing, it is taken to hold some.
    */
   targetHoldsNone?(objectApiName: string): Promise<boolean>;
+  /** The source's records of the object under `where`, counted. */
+  countInSource?(objectApiName: string, where: string): Promise<number>;
   /**
    * The rows of the object the source deleted that `where` selects — the
    * recycle bin, read with `queryAll` — with their `Id`, `SystemModstamp` and
@@ -673,6 +695,17 @@ export function orgDeltaReads(
         throw new Error(`${object} answered a SystemModstamp that is not a date.`);
       }
       return stamp;
+    },
+
+    async countInSource(objectApiName, where) {
+      const object = sanitizeSoqlObjectName(objectApiName);
+      const page: QueryPage<Record<string, unknown>> & { totalSize?: number } = await live.query(
+        `SELECT COUNT() FROM ${object} WHERE ${assertSoqlWhere(where)}`,
+      );
+      if (typeof page.totalSize !== 'number') {
+        throw new Error(`The source answered no count of ${object}.`);
+      }
+      return page.totalSize;
     },
 
     async targetHoldsNone(objectApiName) {
@@ -993,6 +1026,7 @@ export function deltaOutcomeOf(
           ...(plan.notFollowed && plan.notFollowed.length > 0
             ? { filterNotFollowed: plan.notFollowed }
             : {}),
+          ...(plan.fieldsSince ? { fieldsSince: plan.fieldsSince } : {}),
           ...(plan.textsOwed ? { textsOwed: plan.textsOwed } : {}),
         }
       : {
