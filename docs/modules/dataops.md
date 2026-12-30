@@ -1149,7 +1149,7 @@ mask:
   among them, or before one in Japanese, 田中様, it is that of anyone whose
   name the run holds, in any text. Without a title it is looked for in the
   texts of the person's own record and of those that point at them, in any
-  case, "Dupont called", "dupont called" or "J. Dupont". One that is a common
+  case, "Dupont called", "dupont called", "Duponts Vertrag" or "J. Dupont". One that is a common
   word too, "Long", "Petit" or "Rosa", stays there where the sentence may say
   the word, "a long call", "Petit colis perdu" or "una luz rosa", and is
   replaced where a title or the sentence says someone, "Mr Long" or "Long

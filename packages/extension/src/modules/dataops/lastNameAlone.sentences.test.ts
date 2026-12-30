@@ -172,6 +172,25 @@ describe('a last name alone, in every sentence', () => {
     expect(failing(NAMES, IN_ANY_CASE, [...HANDS, lower], [HER])).toEqual([]);
   });
 
+  it('is replaced after a civility with the "s" of a possession, whatever word it is', () => {
+    const owned = [
+      ...['Frau *s Paket', 'Herr *s hat', 'Dr. *s Vertrag ist da', 'Mrs. *s order', 'Mr *s'],
+      ...['<p>Frau <b>*s</b> Paket</p>'],
+    ];
+    const wrong: string[] = [];
+    // One that ends with an "s" takes no other: "Herr Thomas"
+    for (const last of ['Martin', 'Klein', 'Long', 'Petit', 'Rose', 'Berger', 'Winter']) {
+      for (const sentence of owned) {
+        for (const name of [last, last.toUpperCase()]) {
+          const text = sentence.replace('*', name);
+          const written = read(last, text, HER);
+          if (written !== sentence.replace('*', 'Zz')) wrong.push(`${text} -> ${written}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
   it('stays without a civility in a text about someone else, or about no one', () => {
     const sentences = [...WITHOUT_ONE, ...IN_ANY_CASE];
     const about = [OTHER, undefined];

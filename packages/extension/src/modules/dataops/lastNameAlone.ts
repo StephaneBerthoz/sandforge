@@ -30,7 +30,13 @@
 
 import type { SaysThere } from './besideAWordName.js';
 import { civilityBefore, isHonorificAfter, type Civility } from './civilities.js';
-import { isAWordOfWork, isOfTheCalendar, readsAs, type ReadsAs } from './commonLastNames.js';
+import {
+  isAGermanWord,
+  isAWordOfWork,
+  isOfTheCalendar,
+  readsAs,
+  type ReadsAs,
+} from './commonLastNames.js';
 import { isAPlaceToo, isFirstNameToo, isKnownByBoth, isNoVerb } from './commonWordNames.js';
 import {
   BESIDE_REACH,
@@ -53,6 +59,8 @@ export interface LastNameThere {
   words: readonly string[];
   /** Whether these are some of its words alone, "Tour" of "de la Tour". */
   part?: boolean;
+  /** Whether the "s" of a possession stands right after it: "Longs" of Mr Long. */
+  isOwned?: boolean;
   /** What stood right before the text, of a rich text cut at its tags: "Mme " before "<b>Petit</b>". */
   ahead?: string;
 }
@@ -278,6 +286,10 @@ export function saysInTheirText(there: LastNameThere): SaysThere {
   if (isAPartOfNoOnes(there, beside)) return 'word';
   if (reads === 'name') return 'person';
   if (HYPHEN_BEFORE.test(beside.before) || HYPHEN_AFTER.test(beside.after)) {
+    return hasItsCapital(text.slice(start, end), words) ? 'either' : 'word';
+  }
+  if (there.isOwned && !isAGermanWord(words[words.length - 1])) {
+    // "Prices" and "Petits" are more of a thing: a German noun alone takes the "s" of its person.
     return hasItsCapital(text.slice(start, end), words) ? 'either' : 'word';
   }
   return reads === 'small' ? smallWordSays(there, beside) : wordSays(there, beside);

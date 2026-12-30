@@ -76,7 +76,7 @@ describe('the last name alone of whoever a text is about', () => {
     const names = naming('Astrid', 'Martin');
     for (const text of [
       'la rue Saint-Martin, 12 rue Martin',
-      'Martinez, Martins, StMartin',
+      'Martinez, StMartin',
       'https://example.com/martin?for=Martin',
       "O'Martin",
     ]) {
@@ -198,6 +198,39 @@ describe('a last name that is a word as well, in a text about its person', () =>
     // What the sentence says as a word is in no doubt.
     expect(doubts(naming('Astrid', 'Long'), 'It took a long time. Better')).toEqual([]);
     expect(doubts(naming('Astrid', 'Page'), 'Voir Page 3')).toEqual([]);
+  });
+});
+
+describe('a last name with the "s" of a possession, in a text about its person', () => {
+  it('is theirs, a first name as well or not, and a word after a title alone', () => {
+    for (const [last, text, expected] of [
+      ['Martin', 'Martins Paket fehlt', 'Ashfields Paket fehlt'],
+      ['Martin', 'Frau Martins Paket', 'Frau Ashfields Paket'],
+      ['Long', 'Herr Longs Vertrag', 'Herr Ashfields Vertrag'],
+      ['Wu', 'Frau Wus Paket', 'Frau Ashfields Paket'],
+      ['Thomas', 'Herr Thomas ruft an', 'Herr Ashfield ruft an'],
+      // Another word of a sentence, and not theirs.
+      [
+        'Price',
+        'New Prices from Monday, prices to check',
+        'New Prices from Monday, prices to check',
+      ],
+      ['Petit', 'Petits colis perdus, les petits colis', 'Petits colis perdus, les petits colis'],
+      ['Ba', 'là bas', 'là bas'],
+    ]) {
+      expect(read(naming('Astrid', last), text), text).toBe(expected);
+    }
+    expect(doubts(naming('Astrid', 'Price'), 'New Prices from Monday')).toEqual(['Price']);
+  });
+
+  it('is that of someone else the run holds, or of no one it holds', () => {
+    const names = naming('Astrid', 'Martin');
+    expect(read(names, 'Frau Martins ruft an', { ContactId: OTHER })).toBe('Frau Martins ruft an');
+    names.addPerson({ id: OTHER, first: 'Ana', last: 'Martins' }, () => ({
+      first: 'Eve',
+      last: 'Birch',
+    }));
+    expect(read(names, 'Frau Martins ruft an')).toBe('Frau Birch ruft an');
   });
 });
 

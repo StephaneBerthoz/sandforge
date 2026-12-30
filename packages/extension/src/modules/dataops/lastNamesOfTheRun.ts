@@ -191,7 +191,16 @@ export class LastNamesOfTheRun {
     accepts: Accepts,
   ): LastNameFound | undefined {
     if (!mayBeCalledByTheirName(read, at)) return undefined;
-    const theirs = longestAt(read, at, about, (there) => accepts(saysAfterACivility(there, true)));
+    const theirs = longestAt(
+      read,
+      at,
+      about,
+      (there) =>
+        // "Frau Martins", on Mr Martin's case, where the run holds a Mrs Martins.
+        !(there.isOwned && this.byName.has(`${there.words.join(' ')}s`)) &&
+        accepts(saysAfterACivility(there, true)),
+      'titled',
+    );
     if (theirs) return theirs;
     for (let length = Math.min(MOST_WORDS, read.count - at); length > 0; length--) {
       const name = read.name(at, length);
@@ -232,11 +241,21 @@ function mayBeCalledByTheirName(read: TextRead, at: number): boolean {
   return at > 1 && isAFirstName(words[at - 1]) && mayBeACivility(words[at - 2]);
 }
 
-/** A last name without the "s" of a possession; none for a short one, or one that another last name is made from, "Martins". */
-function stemOf(name: string): string | undefined {
-  if (!name.endsWith('s') || name.length <= STEM_FEWEST) return undefined;
+/** Whose last name is looked for: anyone's, that of someone the text is about, or theirs after a civility. */
+type Whose = 'anyone' | 'theirs' | 'titled';
+
+/**
+ * A last name without the "s" of a possession. Of anyone's, none for a short
+ * one, a word, or one that another last name is made from, "Martins"; in a
+ * text about its person it is theirs, "Martins Paket", and after a civility
+ * whatever word it is, "Frau Longs Paket".
+ */
+function stemOf(name: string, whose: Whose = 'anyone'): string | undefined {
+  if (!name.endsWith('s') || name.endsWith('ss')) return undefined;
   const stem = name.slice(0, -1);
-  if (isFirstNameToo(stem) || stem.endsWith('s')) return undefined;
+  if (whose !== 'titled' && name.length <= STEM_FEWEST) return undefined;
+  if (whose !== 'anyone') return stem;
+  if (isFirstNameToo(stem)) return undefined;
   const last = stem.slice(stem.lastIndexOf(' ') + 1);
   return readsAs(last) === 'name' || isAGermanWord(last) ? stem : undefined;
 }
@@ -247,11 +266,17 @@ function thereOf(read: TextRead, at: number, { of, end, until }: LastNameFound):
   const name = words.slice(at, end);
   if (until < read.ends[end - 1]) name[name.length - 1] = name[name.length - 1].slice(0, -1);
   const part = name.length < of.last.split(' ').length;
-  return { text: plain, start: starts[at], end: until, words: name, part, ahead };
+  const isOwned = until < read.ends[end - 1];
+  return { text: plain, start: starts[at], end: until, words: name, part, ahead, isOwned };
 }
 
 /** Where a last name looked for ends, when it stands at a word. */
-function endOf(read: TextRead, at: number, { words, of }: Looked): LastNameFound | undefined {
+function endOf(
+  read: TextRead,
+  at: number,
+  { words, of }: Looked,
+  whose: Whose,
+): LastNameFound | undefined {
   const { length } = words;
   const name = read.name(at, length);
   if (name === undefined) return undefined;
@@ -265,10 +290,11 @@ function endOf(read: TextRead, at: number, { words, of }: Looked): LastNameFound
     }
     return { of, end, until: read.ends[end - 1] };
   }
-  const stem = stemOf(name);
+  const stem = stemOf(name, whose);
   if (stem === undefined || stem !== words.join(' ')) return undefined;
   // "Kleins Paket" with its capital alone: "kleins" is no word of a sentence, nor a name.
   if (
+    whose !== 'titled' &&
     readsAs(words[length - 1]) !== 'name' &&
     !CAPITAL.test(read.plain.slice(read.starts[at], read.ends[at]))
   ) {
@@ -283,6 +309,7 @@ function longestAt(
   at: number,
   looked: LastNamesLooked,
   accepts: (there: LastNameThere, of: LastName) => boolean,
+  whose: Whose = 'anyone',
 ): LastNameFound | undefined {
   if (looked.size === 0) return undefined;
   const word = read.words[at];
@@ -291,7 +318,7 @@ function longestAt(
   if (!same && !stem) return undefined;
   let best: LastNameFound | undefined;
   for (const one of [...(same ?? []), ...(stem ?? [])]) {
-    const found = endOf(read, at, one);
+    const found = endOf(read, at, one, whose);
     if (!found || (best && found.end <= best.end)) continue;
     if (accepts(thereOf(read, at, found), one.of)) best = found;
   }
@@ -306,13 +333,14 @@ export function lastNameAloneAt(
   accepts: Accepts,
 ): LastNameFound | undefined {
   if (about.size === 0 || read.isCutBefore(at)) return undefined;
-  return longestAt(read, at, about, (there, { titled, initials = '' }) => {
+  const isTheirs = (there: LastNameThere, { titled, initials = '' }: LastName): boolean => {
     if (titled) return false;
     // "J. Young signs": beside their initial, the word is their name, whatever it says elsewhere.
     const { text, start, end } = there;
-    const isTheirs = initialBeside(text, start, end, initials) !== undefined;
-    return accepts(isTheirs ? 'person' : saysInTheirText(there));
-  });
+    const isSigned = initialBeside(text, start, end, initials) !== undefined;
+    return accepts(isSigned ? 'person' : saysInTheirText(there));
+  };
+  return longestAt(read, at, about, isTheirs, 'theirs');
 }
 
 /**
