@@ -816,8 +816,8 @@ done; 2 a bad command line, a --checkpoint name several checkpoints
 have, an --object the checkpoint does not hold,
 rewind or undo with --yes and no checkpoint named, or a question with no terminal (give
 --yes; import's key: --key-env); 3 partial (rewind and undo: records still differ, each said
-with why; rewind --dry-run: the rewind is known to leave some, said last; undo: records someone
-changed before it wrote them, kept as they made them; with
+with why; rewind --dry-run: the rewind is known to leave some, said last;
+undo: records someone changed before it wrote them, kept as they made them; with
 --fail-on-change, the org differs: records to delete, give back, bring back or make again,
 links between files and records to remove, put back or give their sharing back, records the rewind
 cannot undo or the checkpoint does not hold although they are dated before it, files added or
