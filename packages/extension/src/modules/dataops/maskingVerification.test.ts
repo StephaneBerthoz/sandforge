@@ -678,6 +678,15 @@ describe('verifyMasking', () => {
       expect((await verifyMasking(composed, ofCases(), OPTIONS)).verdict).toBe('clean');
     });
 
+    it('counts half their name left beside a made-up half, and nothing where both were replaced', async () => {
+      const verdictOf = async (text: string) =>
+        (await verifyMasking(casesOf(text), ofCases(), OPTIONS)).verdict;
+      expect(BEFORE).toContain('Jeanne Martinez');
+      expect(await verdictOf(BEFORE.replace('Jeanne Martinez', 'Jeanne Vance'))).toBe('left');
+      expect(await verdictOf(BEFORE.replace('Jeanne Martinez', 'Noor Martinez'))).toBe('left');
+      expect(await verdictOf(BEFORE.replace('Jeanne Martinez', 'Noor Vance'))).toBe('clean');
+    });
+
     it('takes a last name made up in place of theirs for no one’s, and counts one that came besides', async () => {
       const verified = async (before: string, now: string) => {
         const org = casesOf(now);

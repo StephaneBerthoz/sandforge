@@ -70,6 +70,21 @@ describe('PeopleAMaskingLeft', () => {
     expect(people.heldIn('please mark stone as delivered', about(ASTRID))).toBe('words');
   });
 
+  it('finds half the name a text the masking wrote held whole', async () => {
+    const { people, about } = reading();
+    await people.readFor('Case', DESCRIBED.Case, [about(ASTRID), { ...about(MARK), Id: MARK }]);
+
+    const text = '<p>Bonjour Astrid Lindqvist,</p>';
+    for (const record of [about(ASTRID), about(MARK)]) {
+      expect(people.leftIn('<p>Bonjour Astrid Hale,</p>', record, text)).toBe('name');
+      expect(people.leftIn('<p>Bonjour Noor Lindqvist,</p>', record, text)).toBe('name');
+      expect(people.leftIn('<p>Bonjour Noor Hale,</p>', record, text)).toBeUndefined();
+    }
+    const word = 'Please mark it for Mark Stone';
+    expect(people.leftIn('Please mark it for Noor Hale', about(ASTRID), word)).toBeUndefined();
+    expect(people.leftIn('Please mark it for Mark Hale', about(ASTRID), word)).toBeDefined();
+  });
+
   it('counts those a text held and no longer holds, where a made-up name stands for each', async () => {
     const { people, about } = reading();
     const text = 'Mme Lindqvist, puis Mark Stone';

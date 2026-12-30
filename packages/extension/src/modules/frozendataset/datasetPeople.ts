@@ -29,6 +29,8 @@ import { saysACompany } from '../dataops/companyShortNames.js';
 import { everythingKindOf } from '../dataops/everyPersonalField.js';
 import { PEOPLE_OBJECTS, PeoplePointedAt, type PeopleRead } from '../dataops/peoplePointedAt.js';
 import { isOtherFirstNameField } from '../dataops/firstNameFields.js';
+import { halfNamesIn, isLeft } from '../dataops/halfNames.js';
+import { withOwnNames } from '../dataops/ownNames.js';
 import {
   idKey,
   mayBeAnId,
@@ -37,7 +39,12 @@ import {
   type NamesOfARun,
 } from '../dataops/runNames.js';
 import { isFullName } from '../dataops/namesInLinks.js';
-import { namesCompany, namesReadIn, type NamesAround } from '../dataops/textRedaction.js';
+import {
+  namesCompany,
+  namesReadIn,
+  type KnownValue,
+  type NamesAround,
+} from '../dataops/textRedaction.js';
 import type { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import type { ExtractedDataset, PeopleOfADataset } from './types.js';
@@ -318,4 +325,31 @@ export class DatasetNames {
     const said = new Set(full(source));
     return said.size > 0 && full(redacted).some((name) => said.has(name) && !this.drawn.has(name));
   }
+
+  /** Whether a full name is one the dataset writes for someone it was read for. */
+  wrote(name: string): boolean {
+    return this.drawn.has(asOneName(name));
+  }
+}
+
+/**
+ * Whether a redacted text says half of a full name its source said, of the
+ * record's own people or of another, "Bonjour Isaure Perrin" where it said
+ * "Bonjour Isaure Quillfeather" (`halfNames.ts`).
+ *
+ * @param known - The record's values, each with what the dataset holds in its place.
+ * @param names - The people its texts were read for, when the caller has them.
+ */
+export function holdsHalfAName(
+  { fields, source, redacted }: { fields: Row; source: string; redacted: string },
+  known: readonly KnownValue[],
+  names: DatasetNames | undefined,
+): boolean {
+  const around = withOwnNames(known, names?.around(fields));
+  if (!around || source === redacted) return false;
+  return halfNamesIn(source, redacted, {
+    namesIn: (lines, apart) => around.foundIn(lines, apart),
+    written: [...known, ...around.companies].map(({ masked }) => masked),
+    everyForm: true,
+  }).some((half) => isLeft(half, (name) => names?.wrote(name) === true));
 }

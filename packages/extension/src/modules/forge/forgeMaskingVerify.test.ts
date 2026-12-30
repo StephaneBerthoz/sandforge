@@ -1566,6 +1566,41 @@ describe('verifyCloneMasking', () => {
       });
     });
 
+    it('counts half a full name left beside the made-up half, and lists one the run may have written to read again', async () => {
+      const text = '<p>Bonjour Jeanne Martinez,</p>';
+      for (const now of ['Jeanne Lane', 'Avery Martinez', 'Jeanne']) {
+        for (const who of [SOURCE_1, SOURCE_2, null]) {
+          const found = await verified(text, `<p>Bonjour ${now},</p>`, { who });
+          expect(found, `${now} ${who}`).toMatchObject({ elsewhere: left, verdict: 'left' });
+        }
+      }
+      expect(await verified(text, '<p>Bonjour Avery Lane,</p>', { who: null })).toEqual({
+        elsewhere: [],
+        toReadAgain: undefined,
+        verdict: 'clean',
+      });
+
+      // A word the text says besides the name, and it in front of a made-up last name.
+      const was: Texts['was'] = [{ FirstName: 'Robin' }, {}];
+      const word = 'Jeanne bleu, pour Robin Martinez';
+      expect(await verified(word, 'Jeanne bleu, pour Avery Lane', { was, who: null })).toEqual({
+        elsewhere: [],
+        toReadAgain: undefined,
+        verdict: 'clean',
+      });
+      expect(
+        await verified(word, 'Jeanne bleu, pour Robin Lane', { was, who: null }),
+      ).toMatchObject({
+        elsewhere: [],
+        toReadAgain: [{ fieldApiName: 'Subject', as: 'words', records: 1 }],
+        verdict: 'clean',
+      });
+      // The mode standard reads no text for the names of the run's other records.
+      expect(await verify(text, 'Bonjour Jeanne Lane', { mode: 'standard', who: null })).toEqual(
+        [],
+      );
+    });
+
     it('counts after a civility the last name of anyone the run copied, and without one of no one else', async () => {
       const ofPaul = { who: SOURCE_2 };
       const ofNoOne = { who: null };

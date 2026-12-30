@@ -248,6 +248,17 @@ const LAST_NAMES = [
   ),
 );
 
+/** Both, as {@link nameKey} compares them. */
+const DRAWN_NAMES: ReadonlySet<string> = new Set([...FIRST_NAMES, ...LAST_NAMES].map(nameKey));
+
+/** Whether a word is a first or a last name a persona may be given. */
+export const mayBeDrawn = (word: string): boolean => DRAWN_NAMES.has(nameKey(word));
+
+const DRAWN_LAST_NAMES: ReadonlySet<string> = new Set(LAST_NAMES.map(nameKey));
+
+/** Whether it is a last name one may be given, which no given name is. */
+export const mayBeDrawnAsLast = (word: string): boolean => DRAWN_LAST_NAMES.has(nameKey(word));
+
 /**
  * How many times a persona draws again when its name is one the registry
  * already gave. Past ten thousand records the names run out, and a name is

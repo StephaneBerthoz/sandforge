@@ -15,7 +15,8 @@
  *      what the org classifies or the detector names (`knownValuesOf`) —, nor
  *      the full name of the people the dataset holds or its records point at,
  *      where its source said it, in its links too, nor that of a company its
- *      record is tied to (`DatasetNames`);
+ *      record is tied to (`DatasetNames`), nor half of one, a real first name
+ *      in front of a made-up last one (`holdsHalfAName`);
  *   2. **clear-empty** — fields under the `clear` generator hold zero
  *      residue (present values must be `''`; absence/null are acceptable
  *      because tree exports omit null fields), and a field kept without a
@@ -37,7 +38,7 @@ import type {
   DeterministicPseudonymizer,
   PseudonymGenerator,
 } from './DeterministicPseudonymizer.js';
-import { DatasetNames } from './datasetPeople.js';
+import { DatasetNames, holdsHalfAName } from './datasetPeople.js';
 import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
 import { isKeptForFiction } from '../dataops/madeUpNumbers.js';
 import { ownNamesLeftIn } from '../dataops/ownNames.js';
@@ -328,13 +329,25 @@ export class NonReidentificationControl {
         });
       }
       const said = source.fields[field];
-      if (typeof said === 'string' && names?.isLeftIn(source.fields, said, text)) {
+      if (typeof said !== 'string') continue;
+      if (names?.isLeftIn(source.fields, said, text)) {
         violations.push({
           check: 'substitution',
           objectApiName,
           referenceId: source.referenceId,
           field,
           detail: `transversal leak: the name of someone the dataset holds or points at left in the redacted text "${field}"`,
+        });
+      } else if (
+        left.size === 0 &&
+        holdsHalfAName({ fields: source.fields, source: said, redacted: text }, known, names)
+      ) {
+        violations.push({
+          check: 'substitution',
+          objectApiName,
+          referenceId: source.referenceId,
+          field,
+          detail: `transversal leak: a first or a last name, of a full name its source says, left in the redacted text "${field}"`,
         });
       }
       if (typeof said === 'string' && names?.isACompanyLeftIn(source.fields, said, text)) {

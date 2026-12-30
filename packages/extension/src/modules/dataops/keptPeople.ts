@@ -18,7 +18,9 @@
  *   name after a civility, "Mme Lindqvist", in every text. Anywhere else,
  *   anyone named so is nobody of the masking's.
  * The words that may be one of their names or a sentence's are said apart, for
- * someone to read ({@link KeptPeople.doubtsIn}).
+ * someone to read ({@link KeptPeople.doubtsIn}). And a text the masking wrote
+ * is read beside what it kept of it for the half of a name: a real first name
+ * in front of a made-up last one is a name left (`halfNames.ts`).
  *
  * A sandbox masked before holds made-up names, and the masking verified gives
  * those one record held to another: "Robin Hale" in the subject of a case read
@@ -32,6 +34,7 @@
 
 import {
   aloneKeyOf,
+  halvesSay,
   isALastKey,
   lastKeyOf,
   lastKeysOfWhole,
@@ -39,8 +42,9 @@ import {
 } from '../forge/peopleOfTheRun.js';
 import { namesSomeoneWhole } from './everyPersonalField.js';
 import { fullNameOf, nameKeyOf } from './runFullNames.js';
-import { idKey, mayBeAnId, RUN_NAMES_MOST } from './runNames.js';
+import { idKey, mayBeAnId, nameWordsOf, RUN_NAMES_MOST } from './runNames.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
+import type { HalfName } from './halfNames.js';
 import { LastNamesGiven } from './lastNamesGiven.js';
 import { linksAndAddressesOf } from './textRedaction.js';
 
@@ -86,6 +90,8 @@ export interface NamesFound {
   wrote: boolean;
   /** The records it points at, by the first fifteen characters of their ids. */
   about: readonly string[];
+  /** The words of a full name it held that may stand there alone, "Bonjour Isaure Perrin". */
+  halves: readonly HalfName[];
 }
 
 /** The keys a person is looked for by: their two names together, and each alone. */
@@ -219,7 +225,27 @@ export class KeptPeople {
    * @param record - The record as read back, its Id and its lookups among it.
    */
   foundIn(text: string, record: Row, read: TextRead = {}): NamesFound | undefined {
-    return this.namesIn(this.people.foundIn(text, record), record, read);
+    const { before, asWritten } = read;
+    const halves =
+      typeof before === 'string' ? this.halvesIn(text, before, record, asWritten) : undefined;
+    return this.namesIn(this.people.foundIn(text, record), record, read, halves);
+  }
+
+  /** The halves of their names, but for the words of the name the record holds now, or that its rules write as it was. */
+  private halvesIn(
+    text: string,
+    before: string,
+    record: Row,
+    asWritten: TextRead['asWritten'],
+  ): HalfName[] {
+    const halves = this.people.halvesIn(text, before, record);
+    if (halves.length === 0) return halves;
+    const its = [valueOf(record, 'FirstName'), valueOf(record, 'LastName')];
+    const names = [...its, asWritten?.first, asWritten?.last];
+    const words = new Set(
+      names.flatMap((name) => (typeof name === 'string' ? nameWordsOf(name).split(' ') : [])),
+    );
+    return halves.filter(({ word }) => !words.has(nameWordsOf(word)));
   }
 
   /**
@@ -239,15 +265,20 @@ export class KeptPeople {
   }
 
   /** What tells whether the names found in a text were left there, those set aside that it holds now. */
-  private namesIn(found: Set<string>, record: Row, read: TextRead): NamesFound | undefined {
-    if (found.size === 0) return undefined;
+  private namesIn(
+    found: Set<string>,
+    record: Row,
+    read: TextRead,
+    halves: readonly HalfName[] = [],
+  ): NamesFound | undefined {
+    if (found.size === 0 && halves.length === 0) return undefined;
     const now = new Set(found);
     for (const key of namesOf(record)) found.delete(key);
     const { asWritten } = read;
     if (asWritten) {
       for (const key of keysOfAPerson(asWritten.first, asWritten.last)) found.delete(key);
     }
-    if (found.size === 0) return undefined;
+    if (found.size === 0 && halves.length === 0) return undefined;
     const wrote = typeof read.before === 'string';
     const before = wrote ? (read.before as string) : '';
     const held = wrote
@@ -261,6 +292,7 @@ export class KeptPeople {
       gone: [...held].filter((key) => !now.has(key)),
       wrote,
       about: Object.values(record).filter(mayBeAnId).map(idKey),
+      halves,
     };
   }
 
@@ -268,11 +300,12 @@ export class KeptPeople {
    * Whether one of the names found in a text was left there: one it held
    * before the masking; or one it did not that is neither the name written on
    * a person its record points at nor, in a text the masking wrote, a name it
-   * wrote anywhere. One it held that the masking may have written there, over
-   * a name now gone, may be left ({@link mayBeLeft}).
+   * wrote anywhere; or half of one. One it held that the masking may have
+   * written there, over a name now gone, may be left ({@link mayBeLeft}).
    */
-  isLeft({ since, before, gone, wrote, about }: NamesFound): boolean {
+  isLeft({ since, before, gone, wrote, about, halves }: NamesFound): boolean {
     if (before.some((key) => !this.lasts.isGivenFor(key, gone))) return true;
+    if (this.halvesSay(halves) === 'name') return true;
     return since.some(
       (key) => !(wrote && this.given.has(key)) && !about.some((id) => this.now.get(id)?.has(key)),
     );
@@ -281,10 +314,18 @@ export class KeptPeople {
   /**
    * Whether one of them may have been left there, or is the last name the
    * masking gave someone else the text named: "Mme Hale et M. Roy", where Roy
-   * became Hale.
+   * became Hale; or half of one is a word the masking may have written.
    */
-  mayBeLeft({ before, gone }: NamesFound): boolean {
-    return before.some((key) => isALastKey(key) && this.lasts.isGivenFor(key, gone));
+  mayBeLeft({ before, gone, halves }: NamesFound): boolean {
+    return (
+      this.halvesSay(halves) === 'words' ||
+      before.some((key) => isALastKey(key) && this.lasts.isGivenFor(key, gone))
+    );
+  }
+
+  /** What the halves of names in a text say of it, as far as the people read back tell: see `halvesSay`. */
+  halvesSay(halves: readonly HalfName[]): 'name' | 'words' | undefined {
+    return halves.length === 0 ? undefined : halvesSay(halves, (key) => this.given.has(key));
   }
 
   /** Whether a text holds a name left there, as far as the people read back tell. */

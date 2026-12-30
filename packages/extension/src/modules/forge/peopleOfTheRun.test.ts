@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { nameKeyOf } from '../dataops/runFullNames.js';
 import {
   aloneKeyOf,
+  halvesSay,
   isALastKey,
   lastKeyOf,
   lastKeysOfWhole,
@@ -151,6 +152,35 @@ describe('PeopleOfTheRun', () => {
     const link = 'https://social.example/?of=will müller';
     expect([...run.foundIn(link)]).toEqual([key('Will Müller')]);
     expect(run.doubtsIn(link).size).toBe(0);
+  });
+
+  it('finds the half of a full name the run left, and tells it from a word a made-up name has', () => {
+    const run = new PeopleOfTheRun(true);
+    run.addPerson(CONTACT, 'Isaure', 'Quillfeather');
+    run.addPerson(OTHER, 'Rose', 'Ferrancourt');
+    const wrote = new Set([key('Xavier Perrin'), key('Hugo Marchand')]);
+    const said = (before: string, text: string): string | undefined =>
+      halvesSay(run.halvesIn(text, before), (name) => wrote.has(name));
+
+    const mail = '<p>Bonjour Isaure Quillfeather,</p>';
+    expect(said(mail, '<p>Bonjour Isaure Perrin,</p>')).toBe('name');
+    expect(said(mail, '<p>Bonjour Xavier Quillfeather,</p>')).toBe('name');
+    expect(said(mail, '<p>Bonjour Isaure,</p>')).toBe('name');
+    expect(said(mail, '<p>Bonjour Xavier Perrin,</p>')).toBeUndefined();
+    expect(said(mail, mail)).toBeUndefined();
+    const word = 'Rose pâle pour Rose Ferrancourt';
+    expect(said(word, 'Rose pâle pour Hugo Marchand')).toBeUndefined();
+    expect(said(word, 'Rose pâle pour Rose Marchand')).toBeDefined();
+    // Read by no run of the mode standard, which leaves the names of others.
+    expect(people(false).halvesIn('Will Perrin called', 'Will Müller called')).toEqual([]);
+  });
+
+  it('gives apart half a name whose word is one the run draws too', () => {
+    const run = new PeopleOfTheRun(true);
+    run.addPerson(CONTACT, 'Robin', 'Quillfeather');
+    const halves = run.halvesIn('Seen with Robin Hale', 'Seen with Robin Quillfeather');
+    expect(halvesSay(halves, () => false)).toBe('words');
+    expect(halvesSay(halves, (name) => name === key('Robin Hale'))).toBeUndefined();
   });
 
   it('looks in a run of the mode standard for a full name as it is written alone, and doubts nothing', () => {

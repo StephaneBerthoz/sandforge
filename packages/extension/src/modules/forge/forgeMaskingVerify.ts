@@ -116,7 +116,7 @@ import { fieldsSomeoneWrites, holdsFullName } from '../dataops/runFullNames.js';
 import { isFirstNameField, isOtherFirstNameField } from '../dataops/firstNameFields.js';
 import { CompaniesOfTheRun } from './companiesOfTheRun.js';
 import { LastNamesGiven } from '../dataops/lastNamesGiven.js';
-import { aloneKeyOf, lastKeyOf, PeopleOfTheRun } from './peopleOfTheRun.js';
+import { aloneKeyOf, halvesSay, lastKeyOf, PeopleOfTheRun } from './peopleOfTheRun.js';
 import { PeopleOfTheCopies } from './peopleOfTheCopies.js';
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
 import { holdsWhatARedactionReplaces, type FieldsNoNodeNamed } from './fieldsNoNodeNamed.js';
@@ -1128,7 +1128,9 @@ async function verifyValues(
    * text and a copy of the run holds: the run wrote it there, the name it
    * gave the copy of whoever the text named. A last name the source's text did
    * hold may be written there too, over another the text no longer holds, and
-   * is for someone to read ({@link LastNamesGiven}). A company its record is tied to
+   * is for someone to read ({@link LastNamesGiven}). Half a name it held is one
+   * left, a real first name in front of a made-up last one ({@link halvesSay}).
+   * A company its record is tied to
    * is looked for in the texts the run redacted alone.
    */
   const namesIn = (plan: ObjectPlan, id: string, row: Record<string, unknown>): void => {
@@ -1152,6 +1154,14 @@ async function verifyValues(
       const inText = names.foundIn(value, record);
       const found = new Set(inText);
       for (const name of pseudonym) found.delete(name);
+      const halves = read === undefined ? [] : names.halvesIn(value, read, record);
+      if (halves.length > 0) {
+        doubts.push(() => {
+          const said = halvesSay(halves, (name) => carried.has(name));
+          if (said === 'name') countName(plan, id, field, 'name');
+          else if (said) countText(plan.toReadAgain, id, field, 'words');
+        });
+      }
       if (found.size === 0) words();
       if (found.size === 0 || (own !== undefined && found.has(own) && holdsFullName(value, own))) {
         continue;

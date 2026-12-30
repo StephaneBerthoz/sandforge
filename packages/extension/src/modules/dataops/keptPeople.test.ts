@@ -71,6 +71,28 @@ describe('KeptPeople.heldIn', () => {
     expect([held.holds('Contact'), held.holds('Lead')]).toEqual([true, true]);
   });
 
+  it('finds half a full name in a text the masking wrote, and gives apart one it may have written', () => {
+    const held = people([CONTACT, 'Isaure', 'Quillfeather'], [OTHER, 'Robin', 'Ferrancourt']);
+    held.readBack('Contact', { Id: CONTACT, FirstName: 'Noor', LastName: 'Vance' }, NAMES, {
+      FirstName: 'Isaure',
+      LastName: 'Quillfeather',
+    });
+    const about = { Id: CASE, ContactId: null };
+    const said = (text: string, before: string, record: Record<string, unknown> = about) => {
+      const found = held.foundIn(text, record, { before });
+      return found ? [held.isLeft(found), held.mayBeLeft(found)] : undefined;
+    };
+    const mail = '<p>Bonjour Isaure Quillfeather,</p>';
+    expect(said('<p>Bonjour Isaure Vance,</p>', mail)).toEqual([true, false]);
+    expect(said('<p>Bonjour Isaure,</p>', mail)).toEqual([true, false]);
+    expect(said('<p>Bonjour Noor Vance,</p>', mail)).toBeUndefined();
+    // Drawn by a masking too, which this one may have written there.
+    expect(said('Vu avec Robin Hale', 'Vu avec Robin Ferrancourt')).toEqual([false, true]);
+    // The first name the record itself holds now, and a text the masking kept no value of.
+    expect(said('Bonjour Isaure', mail, { ...about, FirstName: 'Isaure' })).toBeUndefined();
+    expect(held.foundIn('Bonjour Isaure Vance', about)).toBeUndefined();
+  });
+
   it('sets aside the last name written on a person, and gives apart one that may be theirs or one left', () => {
     // A sandbox masked before: Mrs Roy is now a Hale, and the Hale of before a Park.
     const held = people([CONTACT, 'Jeanne', 'Roy'], [OTHER, 'Robin', 'Hale']);

@@ -408,6 +408,66 @@ describe('DatasetNames', () => {
     expect(JSON.stringify(report)).not.toMatch(/Astrid|Lindqvist/i);
   });
 
+  describe('the half of a full name', () => {
+    /** What the control says of a dataset whose text became `now`, and the text the dataset holds. */
+    const controlOf = (said: string, now: (written: string) => string) => {
+      const extracted = datasetOf({ Case: [aCase(said)] }, LEFT_OUT);
+      const { frozen, text } = descriptionOf(extracted);
+      frozen.objects[0].records[0].fields.Description = now(text);
+      const report = new NonReidentificationControl().run(extracted, frozen, rulesOf(), {
+        pseudonymizer,
+      });
+      return { report, violations: report.checks.flatMap(({ violations }) => violations) };
+    };
+    const [first, last] = ['Astrid', 'Lindqvist'].map((name, at) =>
+      String(pseudonymizer.pseudonymize(at === 0 ? 'firstName' : 'lastName', name)),
+    ) as [string, string];
+
+    it.each([
+      ['the first name before a made-up last one', () => [first, 'Astrid'] as const],
+      ['the last name after a made-up first one', () => [last, 'Lindqvist'] as const],
+      ['the first name alone', () => [`${first} ${last}`, 'Astrid'] as const],
+    ])('fails the control on %s, and says none of it', (_, change) => {
+      const [from, to] = change();
+      const { report, violations } = controlOf(
+        '<p>Bonjour Astrid Lindqvist,</p><p>Votre colis est parti.</p>',
+        (text) => {
+          expect(text).toContain(`Bonjour ${first} ${last},`);
+          return text.replace(from, to);
+        },
+      );
+      expect(report.passed).toBe(false);
+      expect(violations.map(({ field, detail }) => [field, detail])).toEqual([
+        [
+          'Description',
+          'transversal leak: a first or a last name, of a full name its source says, left in the redacted text "Description"',
+        ],
+      ]);
+      expect(JSON.stringify(report)).not.toMatch(/Astrid|Lindqvist/i);
+    });
+
+    it.each([
+      'Astrid et Astrid Lindqvist.',
+      'Astrid Lindqvist. Astrid est absente.',
+      'LINDQVIST ASTRID / Astrid Lindqvist',
+    ])('passes the control on what the dataset wrote: %s', (said) => {
+      expect(controlOf(said, (text) => text).violations).toEqual([]);
+    });
+
+    it('passes the control on a word that is the first name of someone else it holds', () => {
+      const rose = { Id: ROSE, FirstName: 'Rose', LastName: 'Quillfeather' };
+      const people: PeopleOfADataset = {
+        named: [{ objectApiName: 'Contact', rows: [ASTRID_ROW, rose] }],
+        notRead: [],
+      };
+      const said = 'Rose pâle, livrée à Rose Quillfeather. Pierre bleue.';
+      const { text, report } = descriptionOf(datasetOf({ Case: [aCase(said)] }, people));
+      expect(text).toMatch(/^Rose pâle, livrée à /);
+      expect(text).not.toMatch(/à Rose|Quillfeather/);
+      expect(report.passed).toBe(true);
+    });
+  });
+
   it('passes the control where the name made up for one is the name of another', () => {
     const first = String(pseudonymizer.pseudonymize('firstName', 'Astrid'));
     const last = String(pseudonymizer.pseudonymize('lastName', 'Lindqvist'));

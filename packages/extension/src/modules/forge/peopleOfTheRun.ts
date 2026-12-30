@@ -8,7 +8,8 @@
  * words any sentence says, "luz roja", with a capital to each. What the run
  * leaves on purpose is no name left: a verification that looked for less
  * missed "DUPONT Marie", and one that looked for more counted the name of a
- * tool in a request to install it.
+ * tool in a request to install it. And the half of a full name, where the text
+ * the run read held it whole ({@link PeopleOfTheRun.halvesIn}).
  *
  * A name the run looks for nowhere, "Customer Service", is found all the same
  * by its words in their order (`RunFullNames`), as is any name of a run in the
@@ -35,6 +36,8 @@ import {
   isTypedByASender,
   recordsOfTheMessage,
 } from '../dataops/everyPersonalField.js';
+import { mayBeDrawn, mayBeDrawnAsLast } from '../autopilot/SmartAnonymizer.js';
+import { halfNamesIn, isLeft, type HalfName } from '../dataops/halfNames.js';
 import { fullNameOf, nameKeyOf, RunFullNames } from '../dataops/runFullNames.js';
 import {
   idKey,
@@ -100,6 +103,26 @@ export function lastKeysOfWhole(name: unknown): string[] {
 
 /** Whether a key is that of a last name found alone. */
 export const isALastKey = (key: string): boolean => key.startsWith(LAST);
+
+/**
+ * What the halves of names a text may hold ({@link PeopleOfTheRun.halvesIn})
+ * say of it once the names the run wrote are known: that a name was left; that
+ * its words are for someone to read, where a word of one is also a name the
+ * run draws; or nothing.
+ *
+ * @param isWritten - Whether the run wrote a name, by its key: a full one, or one of the two alone.
+ */
+export function halvesSay(
+  halves: readonly HalfName[],
+  isWritten: (key: string) => boolean,
+): 'name' | 'words' | undefined {
+  const isGiven = (key: string | undefined): boolean => key !== undefined && isWritten(key);
+  const left = halves.filter((half) => isLeft(half, (name) => isGiven(nameKeyOf(name))));
+  if (left.length === 0) return undefined;
+  const isDrawn = ({ word }: HalfName): boolean =>
+    mayBeDrawn(word) || isGiven(aloneKeyOf(word)) || isGiven(lastKeyOf(word));
+  return left.every(isDrawn) ? 'words' : 'name';
+}
 
 /**
  * The keys of the names found in a text: a last name alone by the words that
@@ -292,6 +315,28 @@ export class PeopleOfTheRun {
       }
     }
     return found;
+  }
+
+  /**
+   * The words of their full names a text held that may stand alone in what
+   * the run made of it, "Bonjour Isaure Perrin" for Isaure Quillfeather
+   * (`halfNames.ts`): {@link halvesSay} tells which were left. None of a run
+   * that read no text for the names of its other records.
+   *
+   * @param before - The text as the run read it.
+   * @param record - As {@link foundIn} takes it.
+   */
+  halvesIn(text: string, before: string, record: Row = {}): HalfName[] {
+    if (!this.everything || text === before) return [];
+    const { everyForm } = this;
+    const { foundIn } = this.index.around(record);
+    return halfNamesIn(before, text, {
+      // What the index writes for a name is its key, and no name of the text's.
+      namesIn: (lines, apart) =>
+        foundIn(lines, apart, [], '', '', everyForm).map((name) => ({ ...name, replacement: '' })),
+      mayBeWritten: mayBeDrawnAsLast,
+      everyForm,
+    });
   }
 
   /**

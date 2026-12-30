@@ -9,7 +9,8 @@
  * They are read in the org as the verification of a clone reads those of its
  * source (`PeopleOfTheCopies`), and looked for in every text someone writes.
  * In one the masking kept and wrote, a name it held before and still holds was
- * left there; one that came since was typed after, and is no value left. In
+ * left there, and so is the half of one, "Bonjour Isaure Perrin" for Isaure
+ * Quillfeather; one that came since was typed after, and is no value left. In
  * one it wrote nothing in, nothing says what it held before: the name it holds
  * is left. Read in the texts of its rules alone, an email whose subject no
  * rule named kept a real name there, and was said to hold no value left.
@@ -83,7 +84,10 @@ export class PeopleAMaskingLeft {
    */
   leftIn(text: string, record: Row, before: unknown): 'name' | 'words' | undefined {
     if (typeof before !== 'string' || this.names.empty) return undefined;
-    if (this.names.foundIn(text, record, { before })?.before.length) return 'name';
+    const found = this.names.foundIn(text, record, { before });
+    const half = this.names.halvesSay(found?.halves ?? []);
+    if (found?.before.length || half === 'name') return 'name';
+    if (half) return half;
     return this.names.doubtsIn(text, record, { before })?.before.length ? 'words' : undefined;
   }
 
