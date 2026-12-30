@@ -3371,10 +3371,10 @@ export class SyncOrchestrator {
         }
       };
       let recorded: string | undefined;
-      if (plan && mark !== null && clean && deltaLoad) {
+      if (plan && mark !== null && clean) {
         // The fields its next runs name what comes after: those of its last
         // whole read, as long as values that came since are left or untold.
-        const now = await this.fieldsNowOf(objectConfig, plan, deltaLoad);
+        const now = deltaLoad ? await this.fieldsNowOf(objectConfig, plan, deltaLoad) : {};
         fields = plan.read === 'delta' && (now.since || !now.sent) ? plan.fields : now.sent;
         // Its records wait for lookups at an object written after it, in a
         // cycle, or for the source's deletions: the watermark waits with them
