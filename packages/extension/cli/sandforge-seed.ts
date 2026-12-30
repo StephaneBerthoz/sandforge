@@ -591,8 +591,9 @@ Delete what a run created:
                          user may not delete them; what the target runs as
                          it deletes, and what a removal would be refused for,
                          each under the code it is refused with: a removal
-                         would be refused (CODE): ..., with --json the codes
-                         under "refusalCodes", in the order of "refusals".
+                         would be refused (CODE): ..., on stderr with --json,
+                         which gives the codes under "refusalCodes", in the
+                         order of "refusals".
                          It writes nothing, to the org or beside the summary,
                          and asks nothing; it exits 1 as soon as the removal
                          would be refused, 3 while a call of the run would

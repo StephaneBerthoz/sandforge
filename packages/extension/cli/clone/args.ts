@@ -1108,8 +1108,8 @@ ${REMOVAL_STAGING_HELP}  --accept-not-visible   settle as gone, at your word, th
                          which, those it could not see, and what a removal run
                          now would be refused for, each under the code it is
                          refused with: a removal would be refused (CODE): ...,
-                         with --json the codes under "refusalCodes", in the
-                         order of "refusals". It reads the records and what
+                         on stderr with --json, which gives the codes under
+                         "refusalCodes", in the order of "refusals". It reads the records and what
                          hangs from them, as the removal reads them, and
                          writes nothing: not to the org, not beside the
                          summary. It exits 1 as soon as the removal would be

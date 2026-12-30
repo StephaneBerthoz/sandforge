@@ -513,6 +513,8 @@ export async function previewRemoval(
     if ((back?.bringBack.length ?? 0) > 0) notes.push(PREVIEW_BACK_UNREAD);
     notes.push(PREVIEW_UNREAD);
     if (args.json) {
+      // Said on stderr too: it exited 1 there with nothing said of why.
+      for (const refusal of refusals) say(wouldBeRefusedLine(refusal, 'a removal'));
       process.stdout.write(
         removalPreviewJson({
           tool: command.tool,

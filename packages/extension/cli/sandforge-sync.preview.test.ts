@@ -731,6 +731,7 @@ describe('sandforge-sync --remove --preview', () => {
     expect(answer.refusalCodes).toEqual(['PRODUCTION_TARGET']);
     expect(process.exitCode).toBe(1);
     expect(answer.refusals[0]).toContain('TGT is a production org');
+    expect(stderr).toContain('a removal would be refused (PRODUCTION_TARGET): TGT is a production');
     expect(target.all('Account')).toHaveLength(2);
   });
 

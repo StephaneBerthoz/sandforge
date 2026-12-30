@@ -2677,6 +2677,8 @@ async function previewRemoval(
     endWith(dryRunExit(refusals, leaves ? RECORDS_LEFT_EXIT : DONE_EXIT));
     notes.push(PREVIEW_UNREAD);
     if (args.json) {
+      // Said on stderr too: it exited 1 there with nothing said of why.
+      for (const refusal of refusals) say(wouldBeRefusedLine(refusal, 'a removal'));
       process.stdout.write(
         clonePreviewJson({
           summary: args.summaryPath,

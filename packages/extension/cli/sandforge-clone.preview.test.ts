@@ -434,6 +434,7 @@ describe('sandforge-clone --remove --preview', () => {
   });
 
   it('reads a production org and says the refusal a removal would meet there, deleting nothing', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { session, writes } = readOnly(org);
     vi.mocked(removalOrg).mockReturnValue(session);
     vi.mocked(makeConn).mockReturnValue(targetConn({ Id: ORG_ID, IsSandbox: false }));
@@ -445,6 +446,10 @@ describe('sandforge-clone --remove --preview', () => {
     // Beside the words, the code a removal is refused with: the words alone,
     // a pipeline could not tell one refusal from another.
     expect(answer.refusalCodes).toEqual(['PRODUCTION_TARGET']);
+    // On stderr too, where nothing said why it exited 1.
+    expect(said.mock.calls.flat().join('\n')).toContain(
+      'a removal would be refused (PRODUCTION_TARGET): TGT is a production org',
+    );
     expect(writes.destroy).not.toHaveBeenCalled();
   });
 

@@ -723,6 +723,13 @@ describe('sandforge-seed --remove --preview', () => {
     });
     // The lines a removal says before its first delete, on stderr with --json.
     expect(stderr).toContain('  Account: before delete: Apex trigger AccountCleanup');
+    // And each refusal, with what answers it: they were in the JSON alone.
+    for (const [index, code] of (answer.refusalCodes ?? []).entries()) {
+      expect(stderr).toContain(
+        `a removal would be refused (${code}): ${answer.refusals[index].slice(0, 40)}`,
+      );
+    }
+    expect(stderr).toContain('unless given --leave-undeletable');
     expect(org.deletes).toEqual([]);
   });
 
