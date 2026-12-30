@@ -443,6 +443,9 @@ export class ContactPointNeutralizer {
         if (neutralized === value) {
           if (!reachesNoOne(point, value)) continue;
           const asRead = this.unreachableAsRead.get(row) ?? [];
+          // A row may come twice: counted already, or made so the first time.
+          const made = this.made.get(row) ?? [];
+          if (asRead.includes(point.name) || made.some((m) => m.field === point.name)) continue;
           asRead.push(point.name);
           this.unreachableAsRead.set(row, asRead);
           continue;

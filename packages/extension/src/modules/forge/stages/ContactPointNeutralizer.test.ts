@@ -733,6 +733,19 @@ describe('ContactPointNeutralizer', () => {
       });
     });
 
+    it('counts a value once of a row made unreachable twice, as the one it was read as', () => {
+      // The relations of emails are, to be looked for in the target, then to be written.
+      const neutralizer = new ContactPointNeutralizer('salt');
+      const row = { Email: 'jane@acme.com', Phone: '+33 6 39 98 12 34' };
+      const neutralize = neutralizer.forObject('Contact', FIELDS);
+      neutralize?.(row);
+      neutralize?.(row);
+
+      neutralizer.wrote('Contact', row);
+
+      expect(neutralizer.report()).toMatchObject({ values: 1, alreadyUnreachable: 1 });
+    });
+
     it('counts a value a rule refused in every form with the field it went without', () => {
       const neutralizer = new ContactPointNeutralizer('salt');
       const row = madeBy(neutralizer);
