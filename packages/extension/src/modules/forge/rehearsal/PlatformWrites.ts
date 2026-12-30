@@ -279,7 +279,12 @@ export class PlatformWrites {
     }
   }
 
-  /** An email: a relation to each address it carries, and, on another record than a case, its task. */
+  /**
+   * An email: a relation to each address it carries, and, related to a record
+   * other than a case, its task. The platform writes none for an email that
+   * goes in related to nothing, its record left out of the clone: the run
+   * sends that task (`emailWriteEdges`).
+   */
   private email(id: string, fields: Row): void {
     const email = this.held[EMAIL_MESSAGE].add({ ...madeNow(), ...fields, Id: id });
     for (const type of ADDRESSES) {
@@ -296,7 +301,7 @@ export class PlatformWrites {
       fields,
       (related) => this.ask.objectOf(related) ?? (related.startsWith('500') ? 'Case' : undefined),
     );
-    if (!onACase) this.writeTask(email, undefined);
+    if (!onACase && filled(fields['RelatedToId'])) this.writeTask(email, undefined);
   }
 
   /**

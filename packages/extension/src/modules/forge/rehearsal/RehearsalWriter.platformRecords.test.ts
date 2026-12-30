@@ -411,6 +411,33 @@ describe('a rehearsal sends the rows a run sends, and none the platform writes i
     },
   );
 
+  it('sends the task of an email related to a record the clone leaves out, which the platform writes none for', async () => {
+    const [EMAIL, TASK] = ['02sSRC000000009AAA', '00TSRC000000009AAA'];
+    const { ran, run, rehearsed, rehearsal } = await runAndRehearsal(
+      {
+        Account: [{ Id: ACCOUNT, Name: 'Acme' }],
+        Task: [{ Id: TASK, TaskSubtype: 'Email', Subject: 'Email: Offer', WhatId: ACCOUNT }],
+        EmailMessage: [
+          {
+            Id: EMAIL,
+            Subject: 'Offer',
+            ToAddress: 'kim@example.com',
+            RelatedToId: '0Q0SRC000000009AAA',
+            ActivityId: TASK,
+          },
+        ],
+      },
+      graphOf('Account', 'Task', 'EmailMessage'),
+      ['Account', ACCOUNT],
+    );
+
+    expect(run.failedCount).toBe(0);
+    expect(ran).toEqual({ Account: 1, EmailMessage: 1, Task: 1 });
+    expect(rehearsed).toEqual(ran);
+    expect(run).not.toHaveProperty('writtenByThePlatform');
+    expect(rehearsal).not.toHaveProperty('writtenByThePlatform');
+  });
+
   it('sends no line of a quote that syncs with its opportunity, and gives its copy what the sync leaves out', async () => {
     const [QUOTE, PRODUCT, LINE] = ['0Q0SRC', '00kSRC', '0QLSRC'].map(
       (start) => `${start}000000001AAA`,
