@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ForgeVerificationObject } from '@sandforge/shared';
-import { leavesPartial, PARTIAL_REASONS } from './partialReasons.js';
+import { leavesPartial, moreByTypeSaid, PARTIAL_REASONS } from './partialReasons.js';
 
 /** An object read back whole. */
 const WHOLE: ForgeVerificationObject = {
@@ -43,5 +43,14 @@ describe('leavesPartial', () => {
     expect(leavesPartial({ ...WHOLE, recycleBinUnread: 'no right', linksSetByAutomation: 1 })).toBe(
       false,
     );
+  });
+});
+
+describe('moreByTypeSaid', () => {
+  it('says each type with its count, and nothing where the target said none', () => {
+    expect(moreByTypeSaid({ moreInTheWindowByType: { CallLogPost: 1, TextPost: 2 } })).toBe(
+      ' (1 CallLogPost, 2 TextPost)',
+    );
+    expect(moreByTypeSaid({})).toBe('');
   });
 });

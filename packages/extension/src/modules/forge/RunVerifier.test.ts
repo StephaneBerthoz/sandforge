@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ForgeRunVerification } from '@sandforge/shared';
+import { lookup, readBackOrg } from '../../test/readBackOrg.js';
 import {
   lookupsLeftEmptyByTheRun,
   RunVerifier,
@@ -1872,6 +1873,170 @@ describe('RunVerifier — what the platform posted of the records the run create
       present: 2,
       withTheirRecord: 3,
       moreInTheWindow: 1,
+    });
+    expect(verification.verdict).toBe('partial');
+  });
+});
+
+/**
+ * A clone of a case, its two contacts and their two emails, every record
+ * right: Salesforce wrote a task for each person an email is tied to, named
+ * the second of one of them, and posted each email to the feed of its case.
+ * Run on a real org, its verification ended partial for both.
+ */
+describe('RunVerifier — emails of a case, whose tasks and posts the platform writes', () => {
+  const DURING = '2026-10-01T09:55:00.000+0000';
+  const stamps = (by = RUN_USER, at = DURING) => ({
+    CreatedById: by,
+    CreatedDate: at,
+    LastModifiedDate: at,
+    LastModifiedById: by,
+    SystemModstamp: at,
+  });
+  const both = (prefix: string, n: number) => ({ s: sid(prefix, n), t: tid(prefix, n) });
+  const CASE = both('500', 1);
+  const [KIM, LEE] = [both('003', 1), both('003', 2)];
+  const EMAILS = [both('02s', 1), both('02s', 2)];
+  /** Per email, the task of each contact. */
+  const TASKS = EMAILS.map((_email, n) => [both('00T', 2 * n + 1), both('00T', 2 * n + 2)]);
+  const SOURCE_POST = both('0D5', 1);
+  const LOOKUPS = {
+    Case: [],
+    Contact: [],
+    EmailMessage: [lookup('ParentId', 'Case'), lookup('ActivityId', 'Task')],
+    Task: [lookup('WhoId', 'Contact', 'Lead'), lookup('WhatId', 'Case')],
+    FeedItem: [lookup('ParentId', 'Case')],
+  };
+
+  /** @param change - Takes the tables of the target before they are read. */
+  function clone(
+    change: (target: Record<string, Array<Record<string, unknown>>>) => void = () => {},
+  ) {
+    const rows = (side: 's' | 't', named: (email: number) => number) => ({
+      Case: [{ Id: CASE[side], ...stamps() }],
+      Contact: [KIM, LEE].map((who) => ({ Id: who[side], ...stamps() })),
+      EmailMessage: EMAILS.map((email, n) => ({
+        Id: email[side],
+        ParentId: CASE[side],
+        ActivityId: TASKS[n][named(n)][side],
+        ...stamps(),
+      })),
+      EmailMessageRelation: EMAILS.flatMap((email, n) =>
+        [KIM, LEE].map((who, m) => ({
+          Id: both('0CZ', 2 * n + m)[side],
+          EmailMessageId: email[side],
+          RelationId: who[side],
+          ...stamps(),
+        })),
+      ),
+      Task: TASKS.flatMap((tasks, n) =>
+        tasks.map((task, m) => ({
+          Id: task[side],
+          WhoId: [KIM, LEE][m][side],
+          WhatId: CASE[side],
+          Subject: `Email: message ${n}`,
+          TaskSubtype: 'Email',
+          ...stamps(),
+        })),
+      ),
+      FeedItem: [
+        {
+          Id: SOURCE_POST[side],
+          ParentId: CASE[side],
+          Type: 'TextPost',
+          ...stamps(RUN_USER, '2026-08-12T14:00:00.000+0000'),
+        },
+      ],
+    });
+    const target: Record<string, Array<Record<string, unknown>>> = rows('t', (email) =>
+      // Salesforce names the second contact's task of the first email.
+      email === 0 ? 1 : 0,
+    );
+    target['FeedItem'].push(
+      ...['CreateRecordEvent', 'EmailMessageEvent', 'EmailMessageEvent'].map((Type, n) => ({
+        Id: tid('0D5', 10 + n),
+        ParentId: CASE.t,
+        Type,
+        ...stamps(),
+      })),
+    );
+    change(target);
+    const all = [CASE, KIM, LEE, ...EMAILS, ...TASKS.flat(), SOURCE_POST];
+    const run: RunToVerify = {
+      records: [
+        { objectApiName: 'FeedItem', ids: [SOURCE_POST.t] },
+        // The tasks Salesforce wrote, which the run took for its source's.
+        { objectApiName: 'Task', ids: TASKS.flat().map(({ t }) => t) },
+        { objectApiName: 'EmailMessage', ids: EMAILS.map(({ t }) => t) },
+        { objectApiName: 'Contact', ids: [KIM.t, LEE.t] },
+        { objectApiName: 'Case', ids: [CASE.t] },
+      ],
+      remapTable: Object.fromEntries(all.map(({ s, t }) => [s, t])),
+      runStartedAt: new Date('2026-10-01T09:50:00.000Z'),
+      runEndedAt: new Date(RUN_END),
+    };
+    return {
+      run,
+      verifier: new RunVerifier({
+        source: readBackOrg({ tables: rows('s', () => 0), lookups: LOOKUPS }),
+        target: readBackOrg({ tables: target, lookups: LOOKUPS }),
+      }),
+    };
+  }
+
+  it('is verified, whichever task of an email the platform names, with a post of each email', async () => {
+    const { verifier, run } = clone();
+
+    const verification = await verifier.verify(run, NO_WAIT);
+
+    expect(objectOf(verification, 'EmailMessage')).toMatchObject({
+      linksChecked: 4,
+      linksBroken: 0,
+      brokenLinks: [],
+    });
+    expect(objectOf(verification, 'EmailMessage').explainedLinks).toBeUndefined();
+    const feed = objectOf(verification, 'FeedItem');
+    expect(feed).toMatchObject({ present: 1, withTheirRecord: 3 });
+    expect(feed.moreInTheWindow).toBeUndefined();
+    expect(verification.verdict).toBe('verified');
+  });
+
+  it('still says a lookup broke of an email at the task of another', async () => {
+    const { verifier, run } = clone((target) => {
+      target['EmailMessage'][0]['ActivityId'] = TASKS[1][0].t;
+    });
+
+    const verification = await verifier.verify(run, NO_WAIT);
+
+    expect(objectOf(verification, 'EmailMessage').brokenLinks).toEqual([
+      {
+        recordId: EMAILS[0].t,
+        field: 'ActivityId',
+        expected: TASKS[0][0].t,
+        found: TASKS[1][0].t,
+      },
+    ]);
+    expect(verification.verdict).toBe('partial');
+  });
+
+  it('still counts a post past one an email, and what a person posted, each by its type', async () => {
+    const { verifier, run } = clone((target) => {
+      target['FeedItem'].push(
+        ...['EmailMessageEvent', 'CallLogPost'].map((Type, n) => ({
+          Id: tid('0D5', 20 + n),
+          ParentId: CASE.t,
+          Type,
+          ...stamps(),
+        })),
+      );
+    });
+
+    const verification = await verifier.verify(run, NO_WAIT);
+
+    expect(objectOf(verification, 'FeedItem')).toMatchObject({
+      withTheirRecord: 3,
+      moreInTheWindow: 2,
+      moreInTheWindowByType: { EmailMessageEvent: 1, CallLogPost: 1 },
     });
     expect(verification.verdict).toBe('partial');
   });

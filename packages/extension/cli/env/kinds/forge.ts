@@ -78,7 +78,7 @@ import {
   valuesToType,
   withoutFilterValues,
 } from '@sandforge/shared';
-import { createdUnreadWords } from '../../../src/modules/forge/partialReasons.js';
+import { createdUnreadWords, moreByTypeSaid } from '../../../src/modules/forge/partialReasons.js';
 import { rootsSha256, rootsStatement } from '../../../src/modules/forge/stages/QueryRoots.js';
 import { rootsDirOf } from '../../../src/modules/forge/roots/rootPlanStore.js';
 import {
@@ -1243,6 +1243,7 @@ export const forgeVerifyAnswerSchema = z.object({
         linksUnchecked: z.string().optional(),
         moreInTheWindow: countSchema.optional(),
         createdUnread: z.string().optional(),
+        moreInTheWindowByType: z.record(z.string(), countSchema).optional(),
       }),
     ),
     linksUnchecked: z.string().optional(),
@@ -1494,7 +1495,8 @@ export function verificationBesidesOf(
         : []),
       ...((object.moreInTheWindow ?? 0) > 0
         ? [
-            `${object.objectApiName} ${object.moreInTheWindow} more record(s) created during ` +
+            `${object.objectApiName} ${object.moreInTheWindow} more record(s)` +
+              `${moreByTypeSaid(object)} created during ` +
               "the run by the run's user than the run wrote",
           ]
         : []),

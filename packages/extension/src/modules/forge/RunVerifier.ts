@@ -52,7 +52,9 @@ import { LIVE_ROWS, archivesRows, byIdReadsOf } from '../dataops/archivedActivit
 import { idLists, orgSession, readRecordsById } from '../dataops/RecordRemoval.js';
 import {
   ACTIVITY_OF_RELATION,
+  CONTACT,
   RECORD_CREATED_POST,
+  TASK,
   lookupsThePlatformFills,
   rowsNotThePlatforms,
 } from '../../core/common/platformRecords.js';
@@ -63,6 +65,14 @@ import { emailsOwnTasks, namesATask } from './emailsOwnTasks.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
 import { evenlyKept } from './fitBudget.js';
 import { leavesPartial } from './partialReasons.js';
+import {
+  CREATED_BY,
+  CREATED_DATE,
+  companionsAmong,
+  createdInTheWindow,
+  createdInTheWindowSoql,
+  recordKey,
+} from './platformCompanions.js';
 import { ownValueReplaced } from './stages/mappedNames.js';
 import { OPPORTUNITY_OBJECT, SYNCED_QUOTE_FIELD } from './stages/SyncedQuoteLines.js';
 
@@ -370,6 +380,10 @@ interface ObjectReading {
    * past those the run wrote itself ({@link RECORD_CREATED_POST}).
    */
   postedWithTheirRecord?: number;
+  /** What else the platform wrote with the run's, of the records left to explain ({@link companionsAmong}). */
+  alsoWithTheirRecord?: number;
+  /** Of feed items, those still left, by type. */
+  moreByType?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -388,12 +402,6 @@ const DATE_COLUMNS: readonly { modified?: string; by?: string; created?: true }[
   {},
 ];
 
-/** Who created a record: on the run's own records, the user the run wrote as. */
-const CREATED_BY = 'CreatedById';
-
-/** When a record was created, by the org's clock. */
-const CREATED_DATE = 'CreatedDate';
-
 /** The objects of `describeGlobal`, as far as a verification reads them: each by its key prefix. */
 const globalObjectsSchema = z
   .object({
@@ -404,10 +412,11 @@ const globalObjectsSchema = z
 const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A record by its first fifteen characters: the same record, whichever length its id is written in. */
-function recordKey(id: string): string {
-  return id.slice(0, 15);
-}
+/**
+ * The key prefix of the objects whose records of the platform's a run links to
+ * its own, every org's alike: their own records hang from those too.
+ */
+const LINKED_BY_PREFIX: Readonly<Record<string, string>> = { [CONTACT]: '003', [TASK]: '00T' };
 
 /** The key prefix of a record's id, which every record of its object shares. */
 function prefixOf(id: string): string {
@@ -424,32 +433,6 @@ function prefixOf(id: string): string {
 export function linkSampleOf(ids: readonly string[], size: number): string[] {
   if (ids.length === 0 || size < 1) return [];
   return [ids[0], ...evenlyKept(ids.length - 1, size - 1).map((at) => ids[at + 1])];
-}
-
-/** An instant as a SOQL date-time literal, to the second, as the org compares its dates. */
-function soqlSecond(epoch: number): string {
-  return new Date(epoch).toISOString().replace(/\.\d{3}Z$/, 'Z');
-}
-
-/**
- * Whether the target dated `row` as created by `user` within `window`, as a
- * count of it compares the dates: to the second. Undefined when the row says
- * neither who created it nor when.
- */
-function createdInTheWindow(
-  row: Record<string, unknown>,
-  user: string,
-  window: { from: number; to: number },
-): boolean | undefined {
-  const by = row[CREATED_BY];
-  const at = epochOf(row[CREATED_DATE]);
-  if (typeof by !== 'string' || !Number.isFinite(at)) return undefined;
-  const second = (epoch: number): number => Math.floor(epoch / 1_000) * 1_000;
-  return (
-    recordKey(by) === recordKey(user) &&
-    second(at) >= second(window.from) &&
-    second(at) <= second(window.to)
-  );
 }
 
 /** A date the org wrote, in epoch milliseconds; NaN when there is none to read. */
@@ -547,7 +530,7 @@ export class RunVerifier {
         );
       }
       for (const object of ofThePlatform) {
-        last.push(await this.readWrittenByThePlatform(object, explaining, user));
+        last.push(await this.readWrittenByThePlatform(run, object, explaining, user));
       }
       const serialized = stableSerialize(last);
       if (previous !== null && serialized === previous) {
@@ -1084,8 +1067,8 @@ export class RunVerifier {
     const all = archivesRows(objectApiName);
     try {
       const count =
-        `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)} WHERE ${CREATED_BY} = '${user}' ` +
-        `AND ${CREATED_DATE} >= ${soqlSecond(window.from)} AND ${CREATED_DATE} <= ${soqlSecond(window.to)}` +
+        `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)} ` +
+        `WHERE ${createdInTheWindowSoql(user, window)}` +
         (only ? ` AND ${assertSoqlIdentifier(only.field)} = '${only.value}'` : '') +
         (ACTIVITY_OF_RELATION[objectApiName] === undefined && objectApiName !== EVENT
           ? ''
@@ -1204,6 +1187,7 @@ export class RunVerifier {
    * user created of it in the run's window, which more than those are.
    */
   private async readWrittenByThePlatform(
+    run: RunToVerify,
     object: { objectApiName: string; prefix: string },
     explaining: Explaining,
     user?: string,
@@ -1232,9 +1216,54 @@ export class RunVerifier {
         explaining.counted,
         reading,
       );
-      if (counted !== undefined) reading.createdInTheWindow = counted;
+      if (counted !== undefined) {
+        reading.createdInTheWindow = counted;
+        await this.explainMore(run, reading, explaining, user);
+      }
     }
     return reading;
+  }
+
+  /**
+   * Of the records its user created during the run past those known to be the
+   * run's, those the platform wrote with them, added to the reading: asked
+   * only where some are left, so that a run whose counts agree reads nothing
+   * more.
+   */
+  private async explainMore(
+    run: RunToVerify,
+    reading: ObjectReading,
+    explaining: Explaining,
+    user: string,
+    ownPosts?: ReadonlyMap<string, number>,
+  ): Promise<void> {
+    const window = explaining.counted;
+    if (!window || reading.createdInTheWindow === undefined || reading.createdUnread !== undefined)
+      return;
+    const ofTheRun = (objectApiName: string): string[] => {
+      const prefix = LINKED_BY_PREFIX[objectApiName];
+      return [
+        ...new Set([
+          ...run.records.flatMap((o) => (o.objectApiName === objectApiName ? o.ids : [])),
+          ...explaining.withTheirRecord.filter((id) => prefixOf(id) === prefix),
+        ]),
+      ];
+    };
+    const { records, moreByType, unread } = await companionsAmong(this.deps.target, {
+      objectApiName: reading.objectApiName,
+      more: reading.createdInTheWindow - ofTheRunIn(reading),
+      user,
+      window,
+      ofTheRun,
+      everyRecord: () => run.records.flatMap((o) => o.ids),
+      known: new Set(
+        [...run.records.flatMap((o) => o.ids), ...explaining.withTheirRecord].map(recordKey),
+      ),
+      ...(ownPosts ? { ownPosts } : {}),
+    });
+    if (records > 0) reading.alsoWithTheirRecord = records;
+    if (moreByType) reading.moreByType = moreByType;
+    if (unread !== undefined) reading.createdUnread = unread;
   }
 
   /** One reading of one object's records in the target. */
@@ -1320,20 +1349,24 @@ export class RunVerifier {
         // posted, and the other 75 read as written past the run. A record
         // whose row says neither is taken to be in it, as before.
         let own = archived;
-        let ownPosts = 0;
+        const byType = new Map<string, number>();
         for (const row of read.values()) {
           if (createdInTheWindow(row, user, window) === false) continue;
           own++;
-          if (posted && row[posted.field] === posted.value) ownPosts++;
+          if (!posted) continue;
+          const type = String(row[posted.field]);
+          byType.set(type, (byType.get(type) ?? 0) + 1);
         }
         reading.ofTheRunInTheWindow = own;
         // What the platform posted of the records created in the window, the
         // run's among them: written with its record, as the user created it.
         if (posted) {
           const posts = await this.countInTheWindow(name, user, window, reading, posted);
+          const ownPosts = byType.get(posted.value) ?? 0;
           if (posts !== undefined && posts > ownPosts)
             reading.postedWithTheirRecord = posts - ownPosts;
         }
+        await this.explainMore(run, reading, explaining, user, posted ? byType : undefined);
       }
     }
 
@@ -1496,17 +1529,28 @@ function rootsInTheTarget(
   return { inTarget, of };
 }
 
-function objectResult(reading: ObjectReading): ForgeVerificationObject {
-  const leftByTheRun = reading.explained.filter((l) => l.cause === 'run').length;
-  // What the platform wrote with the run's records is the run's, as created
-  // by its user in its window as the records it wrote, and so are the
-  // records' creations it posted: each counted by what the window holds.
-  const posted = reading.postedWithTheirRecord ?? 0;
-  const withTheirRecord = reading.withTheirRecord + posted;
-  const ofTheRun =
+/**
+ * How many of the records its user created in the run's window are the run's:
+ * those it wrote, and what the platform wrote with them, created by its user
+ * in its window as they were, the posts of their creation among it: each
+ * counted by what the window holds.
+ */
+function ofTheRunIn(reading: ObjectReading): number {
+  return (
     (reading.ofTheRunInTheWindow ?? reading.present) +
     (reading.withTheirRecordInTheWindow ?? reading.withTheirRecord) +
-    posted;
+    (reading.postedWithTheirRecord ?? 0) +
+    (reading.alsoWithTheirRecord ?? 0)
+  );
+}
+
+function objectResult(reading: ObjectReading): ForgeVerificationObject {
+  const leftByTheRun = reading.explained.filter((l) => l.cause === 'run').length;
+  const withTheirRecord =
+    reading.withTheirRecord +
+    (reading.postedWithTheirRecord ?? 0) +
+    (reading.alsoWithTheirRecord ?? 0);
+  const ofTheRun = ofTheRunIn(reading);
   return {
     objectApiName: reading.objectApiName,
     expected: reading.expected,
@@ -1540,7 +1584,10 @@ function objectResult(reading: ObjectReading): ForgeVerificationObject {
     ...(reading.createdUnread === undefined &&
     reading.createdInTheWindow !== undefined &&
     reading.createdInTheWindow > ofTheRun
-      ? { moreInTheWindow: reading.createdInTheWindow - ofTheRun }
+      ? {
+          moreInTheWindow: reading.createdInTheWindow - ofTheRun,
+          ...(reading.moreByType ? { moreInTheWindowByType: { ...reading.moreByType } } : {}),
+        }
       : {}),
     ...(reading.createdUnread !== undefined ? { createdUnread: reading.createdUnread } : {}),
   };

@@ -44,6 +44,28 @@ export function createdUnreadWords(reason: string): string {
   );
 }
 
+/**
+ * The types of an object's records more than the run wrote, in parentheses:
+ * ` (1 CallLogPost, 2 TextPost)`; empty when the target said none. What a
+ * person posted during the run is told by it from what a flow did.
+ */
+export function moreByTypeSaid(
+  object: Pick<ForgeVerificationObject, 'moreInTheWindowByType'>,
+): string {
+  const types = Object.entries(object.moreInTheWindowByType ?? {});
+  return types.length > 0 ? ` (${types.map(([type, n]) => `${n} ${type}`).join(', ')})` : '';
+}
+
+/** The line of an object the target holds more records of than the run wrote. */
+export function moreThanTheRunWrote(object: ForgeVerificationObject, target: string): string {
+  return (
+    `${object.moreInTheWindow} more ${object.objectApiName} record(s)${moreByTypeSaid(object)} ` +
+    `were created in ${target} during the run by the run's user than the run wrote` +
+    ((object.withTheirRecord ?? 0) > 0 ? ' and the platform wrote with its records' : '') +
+    ": the target's automation, another session writing as that user, or a call written twice"
+  );
+}
+
 /** Whether what was read of an object leaves the run short of verified. */
 export function leavesPartial(object: ForgeVerificationObject): boolean {
   return PARTIAL_REASONS.some((reason) => reason.holds(object));

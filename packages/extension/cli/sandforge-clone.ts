@@ -447,7 +447,7 @@ import {
 } from '../src/modules/forge/firingPastTheGraph.js';
 import type { RunWrites } from '../src/modules/forge/writesOfTheRows.js';
 import { partialSummaryOf } from '../src/modules/forge/interruptedRun.js';
-import { createdUnreadWords } from '../src/modules/forge/partialReasons.js';
+import { createdUnreadWords, moreThanTheRunWrote } from '../src/modules/forge/partialReasons.js';
 import {
   ForgeRunJournal,
   SUMMARY_IDS_BOUND,
@@ -4689,14 +4689,7 @@ export function verificationLines(verification: ForgeRunVerification, target: st
     if (o.recycleBinUnread !== undefined) {
       lines.push(`      the recycle bin could not be read (${o.recycleBinUnread})`);
     }
-    if ((o.moreInTheWindow ?? 0) > 0) {
-      lines.push(
-        `      ${o.moreInTheWindow} more ${o.objectApiName} record(s) were created in ${target} ` +
-          "during the run by the run's user than the run wrote" +
-          (withTheirRecord > 0 ? ' and the platform wrote with its records' : '') +
-          ": the target's automation, another session writing as that user, or a call written twice",
-      );
-    }
+    if ((o.moreInTheWindow ?? 0) > 0) lines.push(`      ${moreThanTheRunWrote(o, target)}`);
     if (o.createdUnread !== undefined) lines.push(`      ${createdUnreadWords(o.createdUnread)}`);
     for (const change of o.changedRecords) {
       changed.push(

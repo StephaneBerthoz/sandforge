@@ -3959,7 +3959,10 @@ export interface ForgeVerificationObject {
    * in its window. Each goes with its record, judged among the run's own: one
    * not read back lowers nothing. Of feed items, the records' creations the
    * platform posted in the run's window as its user, past those the run
-   * wrote, are counted here too. Absent when none was read back.
+   * wrote, are counted here too, as the posts it adds for a record of the run
+   * — one an email of a case —, and so are the records it writes with one of
+   * the run's that the run did not link to: a contact's direct relation to
+   * its account. Absent when none was read back.
    */
   withTheirRecord?: number;
   /**
@@ -3973,6 +3976,12 @@ export interface ForgeVerificationObject {
    * or when the run's window or user is not known.
    */
   moreInTheWindow?: number;
+  /**
+   * Of feed items, those of `moreInTheWindow` by the type the target gives
+   * each (`CallLogPost`, `TextPost`): what tells a post someone wrote from
+   * one the target made. Absent when the target does not say.
+   */
+  moreInTheWindowByType?: Record<string, number>;
   /**
    * Why the records the run's user created in the run's window could not be
    * counted, the org not having answered: whether it holds more than the run

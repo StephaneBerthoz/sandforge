@@ -1186,6 +1186,11 @@ describe('what an apply says of a verification that ended partial', () => {
       'Contact: whether more were created during the run than it wrote could not be read ' +
         '(socket hang up): verify it again once the org answers',
     ],
+    [
+      { moreInTheWindow: 1, moreInTheWindowByType: { TextPost: 1 } },
+      undefined,
+      "Contact 1 more record(s) (1 TextPost) created during the run by the run's user than the run wrote",
+    ],
   ];
 
   it.each(CASES)('says it, none dropped without a word: %o', (found, short, besides) => {

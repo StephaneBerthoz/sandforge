@@ -883,6 +883,7 @@ describe('clone_org', () => {
                     linksBroken: 0,
                     withTheirRecord: 2072,
                     moreInTheWindow: 1400,
+                    moreInTheWindowByType: { TextPost: 1400 },
                   },
                   {
                     objectApiName: 'Contact',
@@ -913,6 +914,7 @@ describe('clone_org', () => {
           present: 1,
           withTheirRecord: 2072,
           moreInTheWindow: 1400,
+          moreInTheWindowByType: { TextPost: 1400 },
         },
       ],
     });

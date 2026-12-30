@@ -49,7 +49,9 @@ function org(tables: Record<string, Row[]>, refused: string[] = []): VerifiedOrg
     const soql = statement.replace(/ AND IsDeleted = false$/, '');
     const count = /^SELECT COUNT\(\) FROM (\w+) /.exec(soql);
     if (count) return { totalSize: 0, records: [] };
-    const read = /^SELECT (.+) FROM (\w+) WHERE (Id|EmailMessageId) IN \((.*)\)$/.exec(soql);
+    const read = /^SELECT (.+) FROM (\w+) WHERE (Id|EmailMessageId|ActivityId) IN \((.*)\)$/.exec(
+      soql,
+    );
     if (!read) throw new Error(`unexpected query: ${soql}`);
     const [, columns, object, by, list] = read;
     if (refused.includes(object)) {
@@ -90,12 +92,14 @@ const ofTheRun = {
 
 /**
  * A case, two contacts, and an email to both with a task each. In the source
- * the email names the first contact's task; in the target, `named`.
+ * the email names the first contact's task; in the target, `named`. `other`
+ * is one more email of the target, tied to the same two.
  */
 function emailToTwo({
   named = t('00T', 2) as string | null,
   email = {} as Row,
   tied = true,
+  other = undefined as Row | undefined,
   refused = [] as string[],
 } = {}) {
   const source = org({
@@ -116,6 +120,7 @@ function emailToTwo({
     {
       EmailMessage: [
         { Id: t('02s', 1), ParentId: t('500', 1), ActivityId: named, ...ofTheRun, ...email },
+        ...(other ? [{ Id: t('02s', 2), ParentId: t('500', 1), ...ofTheRun, ...other }] : []),
       ],
       EmailMessageRelation: tied
         ? [1, 2].map((n) => ({
@@ -210,6 +215,15 @@ describe('emailsOwnTasks', () => {
       expect(nameTheirs.size).toBe(0);
       expect(tied).toEqual(new Set([email]));
     }
+  });
+
+  it('says so of no task another email names, whoever it is of', async () => {
+    const of = (task: string) =>
+      emailsOwnTasks(emailToTwo({ other: { ActivityId: task } }).target, [
+        { email: t('02s', 1), task: t('00T', 2) },
+      ]);
+    expect((await of(t('00T', 2))).nameTheirs.size).toBe(0);
+    expect((await of(t('00T', 1))).nameTheirs).toEqual(new Set([email]));
   });
 
   it('says nothing of an email tied to nobody', async () => {

@@ -774,6 +774,41 @@ describe('sandforge-clone verification lines', () => {
     ]);
   });
 
+  it('names the feed items more than the run wrote by their types, when the target says them', () => {
+    const lines = verificationLines(
+      {
+        verdict: 'partial',
+        verifiedAt: '2026-10-01T11:00:00.000Z',
+        attempts: 2,
+        objects: [
+          {
+            objectApiName: 'FeedItem',
+            expected: 1,
+            present: 1,
+            deleted: 0,
+            notVisible: 0,
+            changed: 0,
+            changedRecords: [],
+            deletedIds: [],
+            notVisibleIds: [],
+            linksChecked: 1,
+            linksBroken: 0,
+            brokenLinks: [],
+            withTheirRecord: 7,
+            moreInTheWindow: 3,
+            moreInTheWindowByType: { CallLogPost: 1, TextPost: 2 },
+          },
+        ],
+      },
+      'TGT',
+    );
+    expect(lines.at(-1)).toBe(
+      '      3 more FeedItem record(s) (1 CallLogPost, 2 TextPost) were created in TGT during the ' +
+        "run by the run's user than the run wrote and the platform wrote with its records: the " +
+        "target's automation, another session writing as that user, or a call written twice",
+    );
+  });
+
   it('counts the lookups the target explains apart from those that do not hold, and names each with why', () => {
     const lines = verificationLines(
       {

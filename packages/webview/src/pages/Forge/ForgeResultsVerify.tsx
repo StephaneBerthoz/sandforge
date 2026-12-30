@@ -55,6 +55,16 @@ function counted(
   return t(key, { count, formatted: formatNumber(count), ...extra });
 }
 
+/**
+ * How many records more than the run wrote its user created during it, and,
+ * of feed items, of which types: what a person posted is told by its own.
+ */
+function moreThanTheRun(t: TFunction, object: ForgeVerificationObject, more: number): string {
+  const types = Object.entries(object.moreInTheWindowByType ?? {});
+  const said = types.map(([type, count]) => `${type} ${formatNumber(count)}`).join(', ');
+  return counted(t, 'forgeRun.verify.moreInTheWindow', more) + (said ? ` (${said})` : '');
+}
+
 /** What became of one object's records, in reading order: there, not there, changed, its lookups. */
 function objectParts(t: TFunction, object: ForgeVerificationObject): string[] {
   if (object.error !== undefined)
@@ -68,7 +78,7 @@ function objectParts(t: TFunction, object: ForgeVerificationObject): string[] {
     return [
       t('forgeRun.verify.noneByTheRun'),
       counted(t, 'forgeRun.verify.withTheirRecordAlone', object.withTheirRecord ?? 0),
-      ...(more > 0 ? [counted(t, 'forgeRun.verify.moreInTheWindow', more)] : []),
+      ...(more > 0 ? [moreThanTheRun(t, object, more)] : []),
     ];
   }
   const parts = [
@@ -88,7 +98,7 @@ function objectParts(t: TFunction, object: ForgeVerificationObject): string[] {
   if (object.changed > 0) parts.push(counted(t, 'forgeRun.verify.changed', object.changed));
   // More records of the object than the run wrote, by its user in its window.
   const more = object.moreInTheWindow ?? 0;
-  if (more > 0) parts.push(counted(t, 'forgeRun.verify.moreInTheWindow', more));
+  if (more > 0) parts.push(moreThanTheRun(t, object, more));
   // The lookups the run or the target explains: counted apart, never as broken.
   const byTheRun = object.linksLeftEmptyByTheRun ?? 0;
   const leftEmpty = object.linksLeftEmptyByFilter ?? 0;

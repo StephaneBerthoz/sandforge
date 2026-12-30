@@ -236,6 +236,29 @@ describe('ForgeVerificationView', () => {
     );
   });
 
+  it('names the feed items more than the run wrote by their types', () => {
+    const [contact] = PARTIAL.objects;
+    render(
+      <ForgeVerificationView
+        verification={{
+          ...PARTIAL,
+          objects: [
+            {
+              ...contact,
+              objectApiName: 'FeedItem',
+              moreInTheWindow: 1202,
+              moreInTheWindowByType: { CallLogPost: 2, TextPost: 1200 },
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-verification-FeedItem').textContent).toContain(
+      'or a call written twice (CallLogPost 2, TextPost 1,200)',
+    );
+  });
+
   it('lists the records changed since the run, which a removal keeps', () => {
     render(<ForgeVerificationView verification={PARTIAL} />);
     const changed = screen.getByTestId('forge-verification-changed');

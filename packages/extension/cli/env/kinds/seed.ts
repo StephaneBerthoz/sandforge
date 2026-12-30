@@ -894,6 +894,7 @@ export const seedVerifyAnswerSchema = z.object({
         linksUnchecked: z.string().optional(),
         moreInTheWindow: countSchema.optional(),
         createdUnread: z.string().optional(),
+        moreInTheWindowByType: z.record(z.string(), countSchema).optional(),
       }),
     ),
     createdUnread: z.string().optional(),

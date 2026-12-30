@@ -2219,6 +2219,7 @@ async function verifyTheRun(
                 ...((numberOf(o.moreInTheWindow) ?? 0) > 0
                   ? { moreInTheWindow: o.moreInTheWindow }
                   : {}),
+                moreInTheWindowByType: o.moreInTheWindowByType,
                 ...Object.fromEntries(
                   UNCHECKED_PARTS.flatMap((part) =>
                     stringOf(o[part]) !== undefined ? [[part, o[part]]] : [],

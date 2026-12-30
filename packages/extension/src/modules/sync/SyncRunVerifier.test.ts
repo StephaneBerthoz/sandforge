@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SyncObjectConfig, SyncRunVerification } from '@sandforge/shared';
+import { lookup, readBackOrg } from '../../test/readBackOrg.js';
 import type { SourceOrg, VerifiedOrg } from '../forge/RunVerifier.js';
 import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
@@ -1147,5 +1148,114 @@ describe('heldAsWritten — a value as the org keeps it', () => {
     expect(heldAsWritten(field('string'), 'Acme', 'Globex')).toBe(false);
     expect(heldAsWritten(field('boolean'), false, true)).toBe(false);
     expect(heldAsWritten(field('string'), 'Acme', null)).toBe(false);
+  });
+});
+
+/**
+ * What the platform writes with the records of a Sync: the direct relation of
+ * a contact it created, beside the one it wrote with another account, and an
+ * email's task and post on its case.
+ */
+describe('SyncRunVerifier, what the platform wrote with the records', () => {
+  const both = (prefix: string, n: number) => ({ s: sid(prefix, n), t: tid(prefix, n) });
+  const [HOME, OTHER_ACCOUNT, CONTACT] = [both('001', 1), both('001', 2), both('003', 1)];
+  const [CASE, EMAIL, TASK, RELATION] = [
+    both('500', 1),
+    both('02s', 1),
+    both('00T', 1),
+    both('07k', 1),
+  ];
+  const TASK_OF_SALESFORCE = tid('00T', 2);
+  const LOOKUPS = {
+    Account: [],
+    Contact: [lookup('AccountId', 'Account')],
+    AccountContactRelation: [lookup('AccountId', 'Account'), lookup('ContactId', 'Contact')],
+    Case: [],
+    EmailMessage: [lookup('ParentId', 'Case'), lookup('ActivityId', 'Task')],
+    Task: [lookup('WhoId', 'Contact', 'Lead'), lookup('WhatId', 'Case')],
+    FeedItem: [lookup('ParentId', 'Case')],
+  };
+  const rows = (side: 's' | 't', task: string): Record<string, Array<Record<string, unknown>>> => ({
+    Account: [HOME, OTHER_ACCOUNT].map((account) => ({ Id: account[side], ...byTheRun })),
+    Contact: [{ Id: CONTACT[side], AccountId: HOME[side], ...byTheRun }],
+    AccountContactRelation: [
+      {
+        Id: RELATION[side],
+        AccountId: OTHER_ACCOUNT[side],
+        ContactId: CONTACT[side],
+        IsDirect: false,
+        ...byTheRun,
+      },
+    ],
+    Case: [{ Id: CASE[side], ...byTheRun }],
+    EmailMessage: [{ Id: EMAIL[side], ParentId: CASE[side], ActivityId: task, ...byTheRun }],
+    EmailMessageRelation: [
+      {
+        Id: both('0CZ', 1)[side],
+        EmailMessageId: EMAIL[side],
+        RelationId: CONTACT[side],
+        ...byTheRun,
+      },
+    ],
+    Task: [
+      {
+        Id: TASK[side],
+        WhoId: side === 's' ? CONTACT.s : null,
+        WhatId: CASE[side],
+        Subject: 'Email: hello',
+        TaskSubtype: 'Email',
+        ...byTheRun,
+      },
+    ],
+    FeedItem: [],
+  });
+
+  it('counts them with the run’s own, and holds the email at the task of the person it is tied to', async () => {
+    const target = rows('t', TASK_OF_SALESFORCE);
+    target['AccountContactRelation'].push({
+      Id: tid('07k', 9),
+      AccountId: HOME.t,
+      ContactId: CONTACT.t,
+      IsDirect: true,
+      ...byTheRun,
+    });
+    target['Task'].push({
+      Id: TASK_OF_SALESFORCE,
+      WhoId: CONTACT.t,
+      WhatId: CASE.t,
+      Subject: 'Email: hello',
+      TaskSubtype: 'Email',
+      ...byTheRun,
+    });
+
+    const verification = await new SyncRunVerifier({
+      source: readBackOrg({ tables: rows('s', TASK.s), lookups: LOOKUPS }),
+      target: readBackOrg({ tables: target, lookups: LOOKUPS }),
+    }).verify(
+      {
+        run: runKept({
+          created: [
+            { objectApiName: 'Account', ids: [HOME.t, OTHER_ACCOUNT.t] },
+            { objectApiName: 'Contact', ids: [CONTACT.t] },
+            { objectApiName: 'AccountContactRelation', ids: [RELATION.t] },
+            { objectApiName: 'Case', ids: [CASE.t] },
+            { objectApiName: 'EmailMessage', ids: [EMAIL.t] },
+            { objectApiName: 'Task', ids: [TASK.t] },
+          ],
+          overwritten: [],
+          copies: Object.fromEntries(
+            [HOME, OTHER_ACCOUNT, CONTACT, RELATION, CASE, EMAIL, TASK].map(({ s, t }) => [s, t]),
+          ),
+        }),
+      },
+      NO_WAIT,
+    );
+
+    const of = (name: string) => verification.objects.find((o) => o.objectApiName === name);
+    expect(of('AccountContactRelation')).toMatchObject({ present: 1, withTheirRecord: 1 });
+    expect(of('AccountContactRelation')?.moreInTheWindow).toBeUndefined();
+    expect(of('Task')).toMatchObject({ present: 1, withTheirRecord: 1 });
+    expect(of('Task')?.moreInTheWindow).toBeUndefined();
+    expect(of('EmailMessage')).toMatchObject({ linksChecked: 2, linksBroken: 0 });
   });
 });
