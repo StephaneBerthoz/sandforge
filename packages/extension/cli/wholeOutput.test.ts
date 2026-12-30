@@ -55,10 +55,12 @@ async function leftInThePipe(): Promise<number> {
     [...process.execArgv, PROBE, 'loose', String(PAST_EVERY_BUFFER)],
     { cwd: __dirname, stdio: ['ignore', 'pipe', 'inherit'] },
   );
-  const [code] = (await once(child, 'exit')) as [number | null];
-  expect(code).toBe(0);
   let length = 0;
-  for await (const chunk of child.stdout) length += (chunk as Buffer).length;
+  const closed = once(child, 'close');
+  // As it is told of the end, not after: Node then empties a stream nobody reads.
+  child.once('exit', () => child.stdout.on('data', (chunk: Buffer) => (length += chunk.length)));
+  const [code] = (await closed) as [number | null];
+  expect(code).toBe(0);
   return length;
 }
 
