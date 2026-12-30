@@ -47,6 +47,7 @@
  */
 
 import {
+  contactPointOf,
   countsOrMeasures,
   holdsRecipients,
   personalNumberOf,
@@ -477,6 +478,18 @@ const KIND_PATTERN: Readonly<Record<EveryPersonalFieldKind, string>> = {
   account_number: 'bank_account',
 };
 
+/**
+ * The detector's pattern of a text its API name alone gives to a phone number
+ * or an email address, `Tel__c`, `SMS_Number__c`, by the rule the other
+ * modules read it by. The detector names such a field by the numbers a sample
+ * of its records shows: one that showed none, or words, was left unsaid.
+ */
+function contactPatternOf(field: EverythingCandidate): string | undefined {
+  if (!SHORT_TEXT_TYPES.has(field.type.toLowerCase()) || !writtenByPeople(field)) return undefined;
+  if (field.calculated === true || field.autoNumber === true) return undefined;
+  return contactPointOf(field.name, field.type);
+}
+
 /** The objects whose `Subject` is a line typed about whoever the record is with. */
 const ABOUT_SOMEONE: ReadonlySet<string> = new Set(['task', 'event', 'case']);
 
@@ -539,8 +552,9 @@ export function isOnlyACount(
 /**
  * Every personal field of an object in the mode `everything`: what the
  * detector or the org's classification named (`named`, as the inventory
- * lists it), then each field {@link everythingKindOf} adds, and the subject
- * of an activity or a case, in the order of the describe. A field named
+ * lists it), then each field {@link everythingKindOf} adds, a text named for
+ * a phone or an address, and the subject of an activity or a case, in the
+ * order of the describe. A field named
  * already keeps what was said of it, a person's number held as a number said
  * so besides; a count the detector took for what it counts is none.
  *
@@ -580,14 +594,15 @@ export function everyPersonalField(
       : saysWhatItIsAbout(objectApiName, field)
         ? 'free_text'
         : everythingKindOf(objectApiName, field);
-    if (kind === undefined) continue;
+    const pattern = kind === undefined ? contactPatternOf(field) : KIND_PATTERN[kind];
+    if (pattern === undefined) continue;
     listed.add(field.name.toLowerCase());
     all.push(
       checkbox ?? {
         field,
         classification: kind === 'account_number' ? 'PCI' : 'PII',
         detectedBy: 'name',
-        pattern: KIND_PATTERN[kind],
+        pattern,
         ...(isPersonalNumber(kind) ? { personalNumber: true as const } : {}),
       },
     );

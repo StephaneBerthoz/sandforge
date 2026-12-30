@@ -1400,7 +1400,9 @@ mask:
   every part of
   an address (street, city, state, postal code, country, its coordinates),
   a birthdate under another name, the long texts and, since 1.96.0, the subject
-  of a task, an event or a case, and a phone, a social security, a passport, a
+  of a task, an event or a case, a text its API name gives to a phone or an
+  email address (`Tel__c`, `SMS_Number__c`), whatever the last records show in
+  it, and a phone, a social security, a passport, a
   card or a bank account number held in a Number field ([which
   fields](../forge-reference.md#recognized-personal-fields)). Each field gets the
   method the product gives a personal field, the one a template drawn from the

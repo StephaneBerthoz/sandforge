@@ -510,6 +510,50 @@ describe('everyPersonalField', () => {
   });
 });
 
+describe('everyPersonalField on a text named for a phone or an email address', () => {
+  const texts = (...names: string[]) =>
+    names.map((name): DescribedField => ({
+      name,
+      label: name.replace(/__c$/, '').replaceAll('_', ' '),
+      type: 'string',
+      length: 80,
+      createable: true,
+      updateable: true,
+      nillable: true,
+    }));
+
+  it('names it, which no word of the detector does, with the rule a phone or an address takes', () => {
+    const all = everyPersonalField(
+      'Contact',
+      texts('Tel__c', 'SMS_Number__c', 'Portable_perso__c', 'Courriel__c', 'Tel_First_Name__c'),
+      [],
+    );
+    expect(all.map((d) => [d.field.name, d.pattern, suggestMaskingRule(d)?.ruleType])).toEqual([
+      ['Tel__c', 'phone', 'preserve_format'],
+      ['SMS_Number__c', 'phone', 'preserve_format'],
+      ['Portable_perso__c', 'phone', 'preserve_format'],
+      ['Courriel__c', 'email', 'fake'],
+      // A name, whatever it stands beside.
+      ['Tel_First_Name__c', 'person_name', 'fake'],
+    ]);
+  });
+
+  it('leaves the texts their names give to neither, a list, a checkbox and what the org writes', () => {
+    const [list, box, formula] = texts('Phone_Type__c', 'Email_Verified__c', 'Tel_Link__c');
+    const all = everyPersonalField(
+      'Contact',
+      [
+        ...texts('Hotel__c', 'Cellar__c', 'Faxon_Code__c', 'Blackmail_Case__c', 'Telemetry__c'),
+        { ...list, type: 'picklist' },
+        { ...box, type: 'boolean' },
+        { ...formula, calculated: true, createable: false, updateable: false },
+      ],
+      [],
+    );
+    expect(all.map((d) => d.field.name)).toEqual([]);
+  });
+});
+
 describe("everyPersonalField on a person's numbers held as numbers", () => {
   /** Labelled as Setup labels a new field, which the detector reads too. */
   const described = (fields: readonly NumberField[]) =>
