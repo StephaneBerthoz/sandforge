@@ -23,8 +23,9 @@
  * whether it is one of fields. An approval and a guided action have an object
  * named as a history is, `ProcessInstanceHistory` and `RecordActionHistory`,
  * which lists their steps: every org has both, and refuses to be asked of
- * their fields. What people wrote on the steps of an approval is not read; the
- * page says so.
+ * their fields. An opportunity has two, `OpportunityHistory` for its stages and
+ * `OpportunityFieldHistory` for its fields: the second is read. What people
+ * wrote on the steps of an approval is not read; the page says so.
  *
  * Counts, object and field names only: never a value a line or a post holds.
  */
@@ -105,7 +106,6 @@ interface Found {
 
 const historyShapeSchema = z
   .object({
-    queryable: z.boolean().optional(),
     deletable: z.boolean().optional(),
     fields: z.array(z.object({ name: z.string() }).loose()).optional(),
   })
@@ -118,28 +118,30 @@ interface HistoryShape {
 }
 
 /**
- * The shape of `historyObject`, that of the fields of `objectApiName`;
- * undefined for one that holds no change of a field, or that no statement
- * reads. A describe that lists no field is one the org says nothing in: the
- * object is read as every history is.
+ * The shape of a history of `objectApiName`; undefined for one that holds no
+ * change of a field. A describe that lists no field is one the org says
+ * nothing in: the object is read as every history is. One that holds the
+ * changes of fields is read whatever else its describe says, that no statement
+ * reads it or no column known of its record: the org then refuses the read,
+ * which is said.
  */
 function shapeOf(described: unknown, objectApiName: string): HistoryShape | undefined {
-  const { queryable, deletable, fields = [] } = historyShapeSchema.parse(described);
+  const { deletable, fields = [] } = historyShapeSchema.parse(described);
   const names = new Set(fields.map(({ name }) => name));
+  if (names.size > 0 && !['Field', 'OldValue', 'NewValue'].every((name) => names.has(name))) {
+    return undefined;
+  }
   const own = objectApiName.endsWith('__c') ? 'ParentId' : `${objectApiName}Id`;
-  const shape = { deletable: deletable === true, parent: own };
-  if (names.size === 0) return shape;
-  if (queryable === false) return undefined;
-  if (!['Field', 'OldValue', 'NewValue'].every((name) => names.has(name))) return undefined;
-  const parent = [own, 'ParentId'].find((name) => names.has(name));
-  return parent === undefined ? undefined : { ...shape, parent };
+  const parent = !names.has(own) && names.has('ParentId') ? 'ParentId' : own;
+  return { deletable: deletable === true, parent };
 }
 
 /** One object whose lookups may have pointed at a person of the erasure. */
 interface Pointing {
   objectApiName: string;
   lookups: string[];
-  historyObject?: string;
+  /** The objects named as a history of it is, the one that is to hold its fields first. */
+  histories: string[];
   feed?: string;
 }
 
@@ -216,17 +218,11 @@ async function pointingAt(
     if (!own) return [];
     // `X__c` keeps its own as `X__History` and `X__Feed`; an opportunity, as `OpportunityFieldHistory`.
     const stem = objectApiName.replace(/__c$/, '__');
-    const historyObject = [`${stem}History`, `${stem}FieldHistory`].find((name) => there.has(name));
+    const histories = [`${stem}FieldHistory`, `${stem}History`].filter((name) => there.has(name));
     const feed = `${stem}Feed`;
     const followed = own.feedEnabled === true && there.has(feed);
-    if (historyObject === undefined && !followed) return [];
-    return [
-      {
-        ...{ objectApiName, lookups: fields },
-        ...(historyObject !== undefined ? { historyObject } : {}),
-        ...(followed ? { feed } : {}),
-      },
-    ];
+    if (histories.length === 0 && !followed) return [];
+    return [{ objectApiName, lookups: fields, histories, ...(followed ? { feed } : {}) }];
   });
 }
 
@@ -339,22 +335,30 @@ async function postsNaming(
   return { naming, fields, atLeast: true };
 }
 
+/** What is said of one history object, or of one feed, before it is read. */
+function saidOf(of: Pointing, historyObject: string): MaskingHistoryObject {
+  return {
+    ...{ objectApiName: of.objectApiName, historyObject, elsewhere: true },
+    ...(historyObject === of.feed ? { feed: true as const } : {}),
+    ...{ trackedFields: of.lookups, deletable: false },
+  };
+}
+
+/** One the org would not read, with what it said. */
+const notRead = (of: Pointing, historyObject: string, err: unknown): Found => ({
+  said: { ...saidOf(of, historyObject), unread: extractErrorMessage(err) },
+  naming: [],
+});
+
 /** What one history object, or one feed, holds of the people; nothing when it holds none of them. */
 async function foundIn(
   org: ElsewhereOrg,
   of: Pointing,
-  where: { historyObject: string; feed: boolean },
+  /** A history with its shape; a feed has none. */
+  { historyObject, shape }: { historyObject: string; shape?: HistoryShape },
   people: People,
 ): Promise<Found[]> {
-  const { historyObject, feed } = where;
-  const said: MaskingHistoryObject = {
-    ...{ objectApiName: of.objectApiName, historyObject, elsewhere: true },
-    ...(feed ? { feed: true as const } : {}),
-    ...{ trackedFields: of.lookups, deletable: false },
-  };
   try {
-    const shape = feed ? undefined : shapeOf(await org.describe(historyObject), of.objectApiName);
-    if (!feed && shape === undefined) return [];
     const { naming, fields, atLeast } = shape
       ? await linesNaming(org, of, { historyObject, parent: shape.parent }, people)
       : await postsNaming(org, of, historyObject, people);
@@ -367,7 +371,7 @@ async function foundIn(
     return [
       {
         said: {
-          ...said,
+          ...saidOf(of, historyObject),
           ...{ trackedFields: fields, rows: naming.length },
           ...(atLeast ? { atLeast: true as const } : {}),
           ...(commented > 0 ? { commented } : {}),
@@ -378,8 +382,27 @@ async function foundIn(
       },
     ];
   } catch (err: unknown) {
-    return [{ said: { ...said, unread: extractErrorMessage(err) }, naming: [] }];
+    return [notRead(of, historyObject, err)];
   }
+}
+
+/**
+ * What the history of the fields of an object holds of the people. Of the
+ * objects named as one is, the first whose describe holds the changes of a
+ * field is read; the others list something else, and are not named. One the
+ * org would not describe is said as not read.
+ */
+async function foundInHistory(org: ElsewhereOrg, of: Pointing, people: People): Promise<Found[]> {
+  const unread: Found[] = [];
+  for (const historyObject of of.histories) {
+    try {
+      const shape = shapeOf(await org.describe(historyObject), of.objectApiName);
+      if (shape) return [...unread, ...(await foundIn(org, of, { historyObject, shape }, people))];
+    } catch (err: unknown) {
+      unread.push(notRead(of, historyObject, err));
+    }
+  }
+  return unread;
 }
 
 const deleteAnswerSchema = z.array(
@@ -433,16 +456,13 @@ export class PersonNamedElsewhere {
     const { people, lookups } = await peopleOf(org, prepared);
     if (people.ids.size === 0 || lookups.size === 0) return new PersonNamedElsewhere(org, []);
     const found = await inPool(
-      (await pointingAt(org, lookups)).flatMap((of) =>
-        [
-          { historyObject: of.historyObject, feed: false },
-          { historyObject: of.feed, feed: true },
-        ].flatMap(({ historyObject, feed }) =>
-          historyObject === undefined
-            ? []
-            : [() => foundIn(org, of, { historyObject, feed }, people)],
-        ),
-      ),
+      (await pointingAt(org, lookups)).flatMap((of) => {
+        const { feed } = of;
+        return [
+          () => foundInHistory(org, of, people),
+          ...(feed === undefined ? [] : [() => foundIn(org, of, { historyObject: feed }, people)]),
+        ];
+      }),
       OBJECTS_AT_ONCE,
     );
     return new PersonNamedElsewhere(org, found.flat());

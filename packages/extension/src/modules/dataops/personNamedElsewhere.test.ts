@@ -365,6 +365,92 @@ describe('PersonNamedElsewhere', () => {
     expect(soql.join('\n')).not.toMatch(/ProcessInstance|RecordAction/);
   });
 
+  describe('of an opportunity, whose stages have a history beside that of its fields', () => {
+    const stages = columns('Id', 'OpportunityId', 'StageName', 'Amount', 'CreatedDate');
+    const changes = columns('Id', 'OpportunityId', 'Field', 'OldValue', 'NewValue', 'CreatedDate');
+    /** An org that lists both, in this order, `fields` the describe of the second. */
+    const listingBoth = (fields: () => Row[]) => {
+      const pointed = { childSObject: 'Opportunity', field: 'ContactId' };
+      const built = orgOf(
+        {
+          Contact: PEOPLE,
+          OpportunityFieldHistory: moved({ OpportunityId: 'o' }, 'Contact', [JANE, JOHN]),
+        },
+        {
+          describes: {
+            Contact: { ...CONTACT, childRelationships: [pointed] },
+            OpportunityHistory: { name: 'OpportunityHistory', deletable: false, fields: stages },
+          },
+          refuses: { OpportunityHistory: "INVALID_FIELD: No such column 'Field' on entity" },
+        },
+      );
+      const describeOf = built.org.describe;
+      built.org.describe = async (name) =>
+        name === 'OpportunityFieldHistory'
+          ? { name, queryable: true, deletable: true, fields: fields() }
+          : describeOf(name);
+      vi.mocked(built.org.describeGlobal).mockResolvedValue({
+        sobjects: ['Opportunity', 'OpportunityHistory', 'OpportunityFieldHistory'].map((name) => ({
+          name,
+        })),
+      });
+      return built;
+    };
+
+    it('finds and deletes the lines of its fields that name the person', async () => {
+      const { org, soql, tables } = listingBoth(() => changes);
+
+      const elsewhere = await PersonNamedElsewhere.read(org, [deleted()]);
+      expect(elsewhere.said).toEqual([
+        {
+          ...{ objectApiName: 'Opportunity', historyObject: 'OpportunityFieldHistory' },
+          ...{ elsewhere: true, trackedFields: ['ContactId'], rows: 2, deletable: true },
+        },
+      ]);
+      expect(soql.join('\n')).not.toContain('FROM OpportunityHistory');
+
+      elsewhere.add('Contact', [JANE]);
+      await elsewhere.delete(never);
+      expect(tables.OpportunityFieldHistory).toEqual([]);
+      expect(elsewhere.result()).toMatchObject([{ deleted: 2, refused: 0, left: 0 }]);
+    });
+
+    it('says the history of its fields was not read when the org would not describe it', async () => {
+      const { org } = listingBoth(() => {
+        throw new Error('SERVER_UNAVAILABLE');
+      });
+      const elsewhere = await PersonNamedElsewhere.read(org, [deleted()]);
+      expect(elsewhere.said).toMatchObject([
+        { historyObject: 'OpportunityFieldHistory', unread: 'SERVER_UNAVAILABLE' },
+      ]);
+    });
+  });
+
+  it.each([
+    [
+      'the org reads in no statement',
+      { queryable: false, fields: ['CaseId', 'Field', 'OldValue', 'NewValue'] },
+      'INVALID_TYPE_FOR_OPERATION: entity type CaseHistory does not support query',
+    ],
+    [
+      'names its record by a column of another name',
+      { queryable: true, fields: ['RecordKey', 'Field', 'OldValue', 'NewValue'] },
+      "INVALID_FIELD: No such column 'CaseId' on entity 'CaseHistory'",
+    ],
+  ])('says a history of fields that %s was not read', async (_, { queryable, fields }, refusal) => {
+    const { org } = orgOf(
+      { Contact: PEOPLE },
+      {
+        describes: {
+          CaseHistory: { name: 'CaseHistory', queryable, fields: columns('Id', ...fields) },
+        },
+        refuses: { CaseHistory: refusal },
+      },
+    );
+    const elsewhere = await PersonNamedElsewhere.read(org, [deleted()]);
+    expect(elsewhere.said).toMatchObject([{ historyObject: 'CaseHistory', unread: refusal }]);
+  });
+
   it('reads a history by the column its describe gives its record', async () => {
     const { org, soql } = orgOf(
       {
