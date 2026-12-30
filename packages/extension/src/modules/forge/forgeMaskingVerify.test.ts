@@ -1313,6 +1313,15 @@ describe('verifyCloneMasking', () => {
       });
     });
 
+    it('counts a last name left beside one the run wrote over another', async () => {
+      // Paul Okafor stays named, and "Hale", which the source did not hold there, is on no copy.
+      const text = 'Mme Martinez avec M. Okafor';
+      expect(await verified(text, 'Mme Hale avec M. Okafor')).toMatchObject({
+        elsewhere: left,
+        verdict: 'left',
+      });
+    });
+
     it('counts after a civility the last name of anyone the run copied, and without one of no one else', async () => {
       const ofPaul = { who: SOURCE_2 };
       const ofNoOne = { who: null };

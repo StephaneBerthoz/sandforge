@@ -542,6 +542,63 @@ describe('verifyMasking', () => {
     expect((await verified('https://social.example/in/someone-else')).toReadAgain).toBeUndefined();
   });
 
+  it('lists to read again a last name that may be the one written over another in the same text', async () => {
+    const CASE_1 = '500000000000001AAA';
+    // A sandbox masked before: Mrs Roy is now a Hale, and the Hale of before a Park.
+    const kept: BackupRecord[] = [
+      { ...KEPT[0]!, FirstName: 'Jeanne', LastName: 'Roy' },
+      { ...KEPT[1]!, FirstName: 'Sam', LastName: 'Hale' },
+    ];
+    const rows = maskedRows();
+    rows[CASE_1] = { Id: CASE_1, Subject: '' };
+    rows[ID_1] = { ...rows[ID_1]!, LastName: 'Hale', Name: 'Avery Hale' };
+    rows[ID_2] = { ...rows[ID_2]!, LastName: 'Park', Name: 'Robin Park' };
+    const verified = async (before: string, now: string) => {
+      rows[CASE_1]!.Subject = now;
+      const org = orgOf(rows, {
+        'run-1-snapshot': kept,
+        cases: [{ Id: CASE_1, Subject: before }],
+      });
+      const describeOf = org.describe;
+      org.describe = async (name) =>
+        name === 'Case'
+          ? {
+              fields: [
+                { name: 'Id', type: 'id' },
+                { name: 'Subject', type: 'string' },
+              ],
+            }
+          : describeOf(name);
+      const { objects, verdict, totals } = await verifyMasking(
+        org,
+        {
+          ...snapshotOf(kept, [
+            ...RULES,
+            { objectApiName: 'Case', fieldApiName: 'Subject', method: 'redact', config: {} },
+          ]),
+          parts: [
+            { objectApiName: 'Contact', snapshotId: 'run-1-snapshot', records: 2 },
+            { objectApiName: 'Case', snapshotId: 'cases', records: 1 },
+          ],
+        },
+        OPTIONS,
+      );
+      const { elsewhere, toReadAgain } = objects.find((o) => o.objectApiName === 'Case')!;
+      return { elsewhere, toReadAgain, verdict, again: totals.toReadAgain };
+    };
+    expect(await verified('Mme Roy et M. Hale', 'Mme Hale et M. Park')).toEqual({
+      elsewhere: [],
+      toReadAgain: [{ fieldApiName: 'Subject', as: 'words', records: 1, ids: [CASE_1] }],
+      verdict: 'clean',
+      again: 1,
+    });
+    // Nothing of the source's is gone: the masking left it.
+    expect(await verified('Mme Hale appelle', 'Mme Hale appelle')).toMatchObject({
+      elsewhere: [{ fieldApiName: 'Subject', as: 'name', records: 1, ids: [CASE_1] }],
+      verdict: 'left',
+    });
+  });
+
   it('counts no name the second masking of a sandbox wrote, and still counts one it left', async () => {
     const CASE_1 = '500000000000001AAA';
     const CASE_2 = '500000000000002AAA';
