@@ -604,11 +604,14 @@ describe('what goes with a last name found alone', () => {
     ]) {
       expect(read(names, text), text).toBe(expected);
     }
-    // Of someone else, it is another name: nothing says it is theirs.
+    // Of someone else, it is another name where no first name says it is theirs.
     const other = { ContactId: OTHER };
-    for (const text of ['Mme Müller-Dupont', 'Will Müller-Dupont']) {
-      expect(read(names, text, other)).toBe(text);
-    }
+    expect(read(names, 'Mme Müller-Dupont', other)).toBe('Mme Müller-Dupont');
+    const around = names.around(other);
+    const text = 'Will Müller-Dupont';
+    expect(redactText(text, { names: around, digest, machines: true })).toBe('Grace Ashfield');
+    expect(redactShortText(text, { names: around, digest })).toBe('Grace Ashfield');
+    expect(redactText(text, { names: around, digest })).toBe(text);
     expect(read(names, 'Will Müller-Vertrag', other)).toBe('Grace Ashfield-Vertrag');
   });
 

@@ -94,3 +94,71 @@ describe('a whole name typed as a last name, the first name empty', () => {
     expect(found(text)).toEqual([]);
   });
 });
+
+describe('a first name beside a last name shorter or longer than the one held', () => {
+  const { read, found, doubts } = running([
+    ['Lucía', 'Ferrándiz Oquendo'],
+    ['Otis', 'Brannock Jr.'],
+    ['Paula', 'Wexforde (left company)'],
+    ['Lionel', 'Trevanion - DO NOT CALL'],
+    ['Hélène', 'Marchadier née Poulain'],
+    ['Johannes', 'van der Hoeven'],
+    ['Zélie', 'de La Tour-Kervran'],
+    ['Robert', 'Kesselring'],
+  ]);
+
+  it.each([
+    ['Llamada de Lucía Ferrándiz esta mañana.', 'Llamada de Alex Ashbury esta mañana.'],
+    ['OQUENDO Lucía', 'Ashbury Alex'],
+    ['Otis Brannock called.', 'Blair Birchwood called.'],
+    ['Paula Wexforde called.', 'Casey Cranmore called.'],
+    ['Lionel Trevanion called', 'Drew Dunmere called'],
+    ['Hélène Marchadier, puis Hélène Poulain', 'Emery Eastlake, puis Emery Eastlake'],
+    ['RE: Johannes Hoeven', 'RE: Flynn Fairburn'],
+    ['Johannes vd Hoeven called', 'Flynn Fairburn called'],
+    ['Johannes v.d. Hoeven called', 'Flynn Fairburn called'],
+    ['zélie kervran a rappelé', 'Gale Garrick a rappelé'],
+    ['Vu Zélie La Tour', 'Vu Gale Garrick'],
+    ['Robert Kesselring-Hahn called', 'Harper Holloway called'],
+    ['First name: Lucía\nLast name: Ferrándiz', 'First name: Alex\nLast name: Ashbury'],
+    ['https://people.example/in/johannes-hoeven', 'https://people.example/in/Flynn-Fairburn'],
+  ])('is replaced in the text of another record, and found there: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  it('is left to be read again where its words are those of a sentence', () => {
+    expect(read('demander à zélie tour et détour')).toBe('demander à zélie tour et détour');
+    expect(doubts('demander à zélie tour et détour')).not.toEqual([]);
+  });
+
+  it.each([
+    'Paula left company in May',
+    'Ferrándiz called, Hoeven too',
+    'Order for Lucía, Oquendo street',
+    'Robert Kesselmann called',
+    'Mrs Poulain called',
+  ])('leaves the last name alone, and any other: %s', (text) => {
+    expect(read(text)).toBe(text.replace('Mrs Poulain', 'Mrs Eastlake'));
+  });
+
+  it('takes whom the text is about, of two people who may be written alike', () => {
+    const two = running([
+      ['Lucía', 'Ferrándiz Oquendo'],
+      ['Lucía', 'Ferrándiz Marín'],
+    ]);
+    expect(two.read('Lucía Ferrándiz called', 1)).toBe('Blair Birchwood called');
+    expect(two.read('Lucía Ferrándiz called')).toBe('Alex Ashbury called');
+  });
+
+  it('is read as it always was by the rules someone wrote', () => {
+    const names = new RunNames();
+    names.addPerson({ id: idOf(0), first: 'Lucía', last: 'Ferrándiz Oquendo' }, () => ({
+      first: 'Alex',
+      last: 'Ashbury',
+    }));
+    const text = 'Lucía Ferrándiz called';
+    expect(redactText(text, { names: names.around({}), digest })).toBe(text);
+  });
+});
