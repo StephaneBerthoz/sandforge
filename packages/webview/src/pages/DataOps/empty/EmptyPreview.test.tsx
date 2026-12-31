@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import '../../../i18n';
+import i18n from '../../../i18n';
+import fr from '../../../i18n/locales/fr.json';
 import { EmptyPreview, type EmptyPreviewProps } from './EmptyPreview';
 import { NO_BOXES } from './emptyFacts';
 import { previewAnswer } from './testing/emptyAnswers';
@@ -51,6 +52,41 @@ describe('EmptyPreview', () => {
     expect(screen.getByTestId('empty-preview-cost-requests')).toHaveTextContent(
       'About 31 API requests, 99,000 of 100,000 left today.',
     );
+  });
+
+  it('agrees in French with one record, and says its figures as French writes them', async () => {
+    // It read "1 enregistrement de 1 objet sont supprimés", "1 Pricebook2 …
+    // jamais supprimés", "Environ 42s." and "Compté à 12 nov. 2026".
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      const answer = previewAnswer();
+      renderPreview({
+        answer: {
+          ...answer,
+          preview: {
+            ...answer.preview,
+            total: { ...answer.preview.total, records: 1, objects: 1 },
+            refusals: [
+              { code: 'standardPriceBook', objectApiName: 'Pricebook2', records: { records: 1 } },
+            ],
+            cost: { ...answer.preview.cost, seconds: 42, binRecords: 1 },
+          },
+        },
+      });
+      const said = (testId: string): string =>
+        screen.getByTestId(testId).textContent.replace(/\s/g, ' ');
+      expect(said('empty-preview-summary')).toMatch(
+        /^1 enregistrement de 1 objet est supprimé : il va dans la corbeille\. Compté le \d/,
+      );
+      expect(said('empty-preview-likely-standardPriceBook')).toBe(
+        '1 Pricebook2 dans le catalogue de prix standard : jamais supprimé',
+      );
+      expect(said('empty-preview-cost-time')).toBe('Environ 42 s.');
+      expect(said('empty-preview-cost-bin')).toBe('1 enregistrement va dans la corbeille.');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('says the relations of contacts to other accounts Undo would not bring back', () => {
@@ -392,7 +428,7 @@ describe('EmptyPreview', () => {
       'What blocks stays, and so do the records it names',
     );
     expect(screen.getByTestId('empty-preview-blocker-Opportunity')).toHaveTextContent(
-      'They keep 1 Account, which stay too.',
+      'That keeps 1 Account, which stays too.',
     );
   });
 

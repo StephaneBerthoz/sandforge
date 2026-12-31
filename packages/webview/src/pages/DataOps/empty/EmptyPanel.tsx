@@ -804,10 +804,12 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
           description={
             hardAsked
               ? t('dataopsEmpty.confirm.descriptionHard', {
+                  count: answer.preview.total.records,
                   records: recordsWords(t, answer.preview.total.records),
                   objects: objectsWords(t, answer.preview.total.objects),
                 })
               : t('dataopsEmpty.confirm.description', {
+                  count: answer.preview.total.records,
                   records: recordsWords(t, answer.preview.total.records),
                   objects: objectsWords(t, answer.preview.total.objects),
                 })
@@ -823,7 +825,10 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
             )}
             {blockedRecords > 0 && (
               <li className="text-status-error" data-testid="empty-confirm-blockers">
-                {t('dataopsEmpty.confirm.blockers', { records: recordsWords(t, blockedRecords) })}
+                {t('dataopsEmpty.confirm.blockers', {
+                  count: blockedRecords,
+                  records: recordsWords(t, blockedRecords),
+                })}
               </li>
             )}
             <li>{t('dataopsEmpty.confirm.automation', { org: orgName })}</li>

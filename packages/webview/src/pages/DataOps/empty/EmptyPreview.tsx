@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
   firedOnRemovalStepsOf,
-  formatDurationSec,
   mutePlanOf,
   removalStepsBypassesOf,
   removalStepsWrites,
@@ -27,7 +26,12 @@ import {
   type RemovalAutomationWords,
 } from '../../Forge/ForgeRemovalAutomation';
 import { RunDeliverabilityLine } from '../../shared/RunDeliverabilityLine';
-import { dateTimeFormat, formatNumber, formatStoredDate } from '../../../utils/formatters';
+import {
+  dateTimeFormat,
+  formatDurationSec,
+  formatNumber,
+  formatStoredDate,
+} from '../../../utils/formatters';
 import {
   asksBox,
   countShown,
@@ -134,6 +138,9 @@ export function countWords(t: TFunction, counted: DataOpsEmptyCounted): string {
   }
 }
 
+/** What a sentence on `counted` agrees with: a count the org did not give is no single record. */
+export const agreesWith = (counted: DataOpsEmptyCounted): number => counted.records ?? 0;
+
 /** "48,213 records", in the page's language, the count its plural. */
 export function recordsWords(t: TFunction, records: number): string {
   return t('dataopsEmpty.size.records', { count: records, formatted: formatNumber(records) });
@@ -182,12 +189,14 @@ function budgetLine(
   const estimate = formatNumber(check.estimate);
   if (check.verdict === 'unread') {
     return t(BUDGET_KEYS[kind].unread, {
+      count: check.estimate,
       estimate,
       org,
       reason: emptyReasonText(check.unread ?? '', t),
     });
   }
   return t(BUDGET_KEYS[kind].read, {
+    count: check.estimate,
     estimate,
     remaining: formatNumber(check.remaining),
     max: formatNumber(check.max),
@@ -322,6 +331,7 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
         {nothing
           ? t('dataopsEmpty.preview.nothing', { org })
           : t(hard ? 'dataopsEmpty.preview.summaryHard' : 'dataopsEmpty.preview.summary', {
+              count: size.records,
               records: recordsWords(t, size.records),
               objects: objectsWords(t, size.objects),
             })}{' '}
@@ -561,6 +571,7 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
                 data-testid={`empty-preview-likely-${refusal.code}`}
               >
                 {t(LIKELY_KEYS[refusal.code], {
+                  count: agreesWith(refusal.records),
                   records: countWords(t, refusal.records),
                   object: refusal.objectApiName,
                 })}
@@ -581,6 +592,7 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
                 data-testid={`empty-preview-blocker-${blocker.objectApiName}`}
               >
                 {t('dataopsEmpty.preview.blocker', {
+                  count: agreesWith(blocker.records),
                   records: countWords(t, blocker.records),
                   object: blocker.objectApiName,
                   field: blocker.field,
@@ -590,6 +602,7 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
                   <>
                     {' '}
                     {t('dataopsEmpty.preview.blockerKeeps', {
+                      count: agreesWith(blocker.keeps),
                       records: countWords(t, blocker.keeps),
                       parent: blocker.parent,
                     })}
@@ -626,6 +639,7 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
             {undoLost.map((lost) => (
               <li key={`${lost.objectApiName}.${lost.field ?? ''}.${lost.reason}`}>
                 {t(UNDO_LOST_KEYS[lost.reason], {
+                  count: agreesWith(lost.records),
                   records: countWords(t, lost.records),
                   object: lost.objectApiName,
                   parent: lost.parent ?? '',
@@ -744,6 +758,7 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
             {hard || preview.cost.binRecords === 0
               ? t('dataopsEmpty.preview.cost.binNone')
               : t('dataopsEmpty.preview.cost.bin', {
+                  count: preview.cost.binRecords,
                   records: recordsWords(t, preview.cost.binRecords),
                 })}
             {preview.cost.bin?.past && (

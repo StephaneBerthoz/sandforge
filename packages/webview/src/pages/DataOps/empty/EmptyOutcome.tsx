@@ -19,7 +19,7 @@ import { UnreadJobsEnded } from '../../../components/ui/UnreadJobsEnded';
 import { formatNumber } from '../../../utils/formatters';
 import { colon } from '../../../i18n/typography';
 import { holdsRecords } from './emptyFacts';
-import { countWords, UNDO_LOST_KEYS } from './EmptyPreview';
+import { agreesWith, countWords, UNDO_LOST_KEYS } from './EmptyPreview';
 import { emptyNotesWords, emptyReasonText } from './emptyNotes';
 
 /** The code a run or an undo stopped before its first delete or undelete comes back with. */
@@ -460,6 +460,7 @@ const UndoResult: React.FC<{
             {lost.map((each) => (
               <li key={`${each.objectApiName}.${each.field ?? ''}.${each.reason}`}>
                 {t(UNDO_LOST_KEYS[each.reason], {
+                  count: agreesWith(each.records),
                   records: countWords(t, each.records),
                   object: each.objectApiName,
                   parent: each.parent ?? '',

@@ -147,6 +147,24 @@ describe('a label and its colon, a figure and its unit', () => {
     expect(found).toEqual([]);
   });
 
+  it('take each figure from the formatters of the page, which know its language', () => {
+    // Those of the shared package write English unless told otherwise: the cost
+    // of emptying an org read "42s", and a checkpoint "2.1 MB", in French.
+    const english = sourceFiles(SRC)
+      .filter((file) => !file.endsWith(join('utils', 'formatters.ts')))
+      .filter((file) =>
+        [
+          ...readFileSync(file, 'utf8').matchAll(/import \{([^}]*)\} from '@sandforge\/shared'/g),
+        ].some(([, names]) =>
+          /\b(?:withUnit|format(?:Duration|DurationSec|FileSize|Number|Percent|Seconds|SizeMB))\b/.test(
+            names,
+          ),
+        ),
+      )
+      .map((file) => relative(SRC, file).split(sep).join('/'));
+    expect(english).toEqual([]);
+  });
+
   it('are excused in files that exist, and that write one', () => {
     const idle = Object.keys(NOT_A_PAGE).filter((name) => {
       const file = join(SRC, name);

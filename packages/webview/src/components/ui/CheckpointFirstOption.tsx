@@ -2,8 +2,6 @@ import React, { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { History } from 'lucide-react';
 import {
-  formatDurationSec,
-  formatFileSize,
   isDevelopmentOrg,
   type RunCheckpointEstimate,
   type RunCheckpointObjectNote,
@@ -11,7 +9,7 @@ import {
 } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { cn } from '../../theme';
-import { formatNumber } from '../../utils/formatters';
+import { formatDurationSec, formatFileSize, formatNumber } from '../../utils/formatters';
 import { checkpointRefusalWords } from '../../utils/runCheckpoint';
 import { runNoteWords } from '../../utils/checkpointNotes';
 import { namedObjects } from './RewindBeforeRun';
