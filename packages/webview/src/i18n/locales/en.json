@@ -1577,6 +1577,7 @@
     "deploy": "Deploy from Diff",
     "overview": "Org overview",
     "overviewNeeds": "Pick a source and a different target org: this tab reads their objects, permission sets and profiles, and five Organization settings, with no comparison to run.",
+    "overviewEmpty": "The answer to this section held nothing to compare. Open the Org overview tab again to ask the two orgs again.",
     "deployNeedsRun": "Deploy from Diff deploys what a comparison finds: pick categories, then click Run Comparison.",
     "readAt": "Read at {{at}}",
     "categoryCount_one": "{{count}} category",

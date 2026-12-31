@@ -945,7 +945,9 @@ describe('ComparePage', () => {
 
     // "No drift detected" would be a claim about two orgs nothing compared.
     expect(screen.getByTestId('compare-drift-error')).toBeDefined();
-    expect(screen.getByText('compare:drift returned no settings to compare')).toBeDefined();
+    expect(screen.getByTestId('compare-drift-error').textContent).toContain(
+      'The answer to this section held nothing to compare.',
+    );
     expect(screen.queryByTestId('settings-drift')).toBeNull();
     expect(screen.queryByText('No drift detected')).toBeNull();
   });

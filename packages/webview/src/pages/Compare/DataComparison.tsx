@@ -453,7 +453,7 @@ export const DataComparison: React.FC<DataComparisonProps> = ({
             </>
           ) : (
             <ErrorBanner
-              message={query.error ?? 'compare:data returned no comparison of the data'}
+              message={query.error ?? t('compare.overviewEmpty')}
               data-testid="compare-data-error"
             />
           )}

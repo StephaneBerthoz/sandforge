@@ -211,7 +211,7 @@ describe('DataComparison', () => {
     renderSection();
     fireEvent.click(screen.getByTestId('data-compare-run'));
     expect(screen.getByTestId('compare-data-error').textContent).toContain(
-      'compare:data returned no comparison of the data',
+      'The answer to this section held nothing to compare.',
     );
   });
 

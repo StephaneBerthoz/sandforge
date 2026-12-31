@@ -911,7 +911,7 @@ test.describe('Compare panel — Org overview, with no comparison run', () => {
 
     const banner = page.getByTestId('compare-drift-error');
     await expect(banner).toBeVisible({ timeout: 10_000 });
-    await expect(banner).toContainText('compare:drift returned no settings to compare');
+    await expect(banner).toContainText('The answer to this section held nothing to compare.');
     await expect(page.getByTestId('settings-drift')).toHaveCount(0);
     await expect(page.getByTestId('compare-page')).not.toContainText('No drift detected');
     await expect(page.getByTestId('compare-page')).toBeVisible();

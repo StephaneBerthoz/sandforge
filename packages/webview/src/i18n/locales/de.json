@@ -1577,6 +1577,7 @@
     "deploy": "Aus Diff bereitstellen",
     "overview": "Org-Übersicht",
     "overviewNeeds": "Wählen Sie eine Quell-Org und eine andere Ziel-Org: Dieser Tab liest ihre Objekte, ihre Berechtigungssätze und Profile sowie fünf Einstellungen der Organisation, ohne dass ein Vergleich laufen muss.",
+    "overviewEmpty": "Die Antwort für diesen Abschnitt enthielt nichts zu vergleichen. Öffnen Sie den Tab „Org-Übersicht“ erneut, um die beiden Orgs noch einmal abzufragen.",
     "deployNeedsRun": "„Aus Diff bereitstellen“ stellt bereit, was ein Vergleich findet: Wählen Sie Kategorien und klicken Sie dann auf „Vergleich starten“.",
     "readAt": "Gelesen am {{at}}",
     "categoryCount_one": "{{count}} Kategorie",

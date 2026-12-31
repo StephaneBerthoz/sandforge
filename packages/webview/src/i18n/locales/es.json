@@ -1577,6 +1577,7 @@
     "deploy": "Desplegar diferencias",
     "overview": "Resumen de las orgs",
     "overviewNeeds": "Elija una org de origen y una org de destino distinta: esta pestaña lee sus objetos, sus conjuntos de permisos y perfiles, y cinco ajustes de la organización, sin ejecutar ninguna comparación.",
+    "overviewEmpty": "La respuesta de esta sección no traía nada que comparar. Vuelva a abrir la pestaña «Resumen de las orgs» para consultar de nuevo las dos orgs.",
     "deployNeedsRun": "Desplegar diferencias despliega lo que encuentra una comparación: elija categorías y luego haga clic en Ejecutar comparación.",
     "readAt": "Leído el {{at}}",
     "categoryCount_one": "{{count}} categoría",

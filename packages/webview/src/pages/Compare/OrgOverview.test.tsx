@@ -65,10 +65,10 @@ describe('OrgOverview', () => {
       'INVALID_SESSION_ID: Session expired or invalid',
     );
     expect(screen.getByTestId('compare-permissions-error').textContent).toContain(
-      'compare:permissions returned no permission data',
+      'The answer to this section held nothing to compare.',
     );
     expect(screen.getByTestId('compare-drift-error').textContent).toContain(
-      'compare:drift returned no settings to compare',
+      'The answer to this section held nothing to compare.',
     );
   });
 });

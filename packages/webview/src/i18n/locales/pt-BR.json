@@ -1577,6 +1577,7 @@
     "deploy": "Implantar a partir do diff",
     "overview": "Visão geral das orgs",
     "overviewNeeds": "Escolha uma org de origem e uma org de destino diferente: esta aba lê os objetos, os conjuntos de permissões e perfis e cinco configurações da organização das duas, sem executar nenhuma comparação.",
+    "overviewEmpty": "A resposta desta seção não trouxe nada para comparar. Abra de novo a aba “Visão geral das orgs” para consultar as duas orgs outra vez.",
     "deployNeedsRun": "Implantar a partir do diff implanta o que uma comparação encontra: escolha categorias e clique em Executar comparação.",
     "readAt": "Lido em {{at}}",
     "categoryCount_one": "{{count}} categoria",
