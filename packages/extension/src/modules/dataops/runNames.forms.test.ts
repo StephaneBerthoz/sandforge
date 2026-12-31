@@ -705,6 +705,68 @@ describe('a name with the ending of its role in the sentence, or a letter joined
   });
 });
 
+describe('a name of Poland where the text writes no letter of its own', () => {
+  const { read, found, doubts } = running([
+    ['Jan', 'Nowak'],
+    ['Piotr', 'Mazur'],
+    ['Anna', 'Nowak'],
+    ['Martin', 'Ross'],
+    ['Krzysztof', 'Duda'],
+  ]);
+
+  it.each([
+    ['Umowa dla Jana Nowaka', 'Umowa dla Alex Ashbury'],
+    ['Rozmowa z Janem Nowakiem o zwrocie', 'Rozmowa z Alex Ashbury o zwrocie'],
+    [
+      'Faktura dla Piotra Mazura, prosze o kontakt',
+      'Faktura dla Blair Birchwood, prosze o kontakt',
+    ],
+    // Nothing else says the language: the two halves do, ended alike.
+    ['RE: Janem Nowakiem', 'RE: Alex Ashbury'],
+    ['Call back about Piotra Mazura', 'Call back about Blair Birchwood'],
+    ['Nowaka Jana', 'Ashbury Alex'],
+    ['Zwrot od Krzysztofa Dudy', 'Zwrot od Emery Eastlake'],
+  ])('is replaced in the text of anyone: %s', (text, expected) => {
+    expect(read(text)).toBe(expected);
+    expect(read(text, 3)).toBe(expected);
+    expect(found(text)).not.toEqual([]);
+    expect(found(expected)).toEqual([]);
+  });
+
+  it('is replaced on their own record as well', () => {
+    expect(read('Umowa dla Jana Nowaka', 0)).toBe('Umowa dla Alex Ashbury');
+    expect(read('Umowa Nowaka', 0)).toBe('Umowa Ashbury');
+  });
+
+  it.each([
+    // Of someone else, whom no ending makes of Martin Ross nor of Jan Nowak.
+    'Martina Rossa called',
+    'Jana Nowak called',
+    'Jana Hahn and Nowak',
+    'jana nowaka',
+    'Der Nowak war nie da, Jana',
+  ])('stays where it may be the name of another: %s', (text) => {
+    expect(read(text)).toBe(text);
+    expect(found(text)).toEqual([]);
+    expect(doubts(text)).toEqual([]);
+  });
+
+  it.each([
+    ['Anne Nowak called', undefined],
+    ['Call Nowaka back', 0],
+  ])('is listed to be read again where one half alone is ended: %s', (text, nth) => {
+    expect(read(text, nth)).toBe(text);
+    expect(found(text, nth)).toEqual([]);
+    expect(doubts(text, nth)).not.toEqual([]);
+  });
+
+  it('is not looked for so in a run that holds no one of Poland', () => {
+    const { read: other, doubts: left } = running([['Martin', 'Ross']]);
+    expect(other('Umowa dla Martina Rossa')).toBe('Umowa dla Martina Rossa');
+    expect(left('Umowa dla Martina Rossa')).toEqual([]);
+  });
+});
+
 describe('the last name of anyone after a title', () => {
   const { read, found, doubts } = running([
     ['Robert', 'Kesselring'],

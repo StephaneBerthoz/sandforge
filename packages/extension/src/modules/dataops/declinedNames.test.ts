@@ -121,15 +121,37 @@ describe('the language of a text', () => {
     expect(decliningIn('zadzwonić')).toBe('polish');
     expect(decliningIn('Umowa dla Marka Nowaka')).toBe('polish');
     expect(decliningIn('Umowa dla Marka Nowaka', false)).toBeUndefined();
-    for (const text of ['Call Paula Martina', 'Rappeler Zoé à midi', 'Señora Peña', '田中']) {
+    expect(decliningIn('Rozmowa z klientem')).toBe('polish');
+    for (const text of [
+      'Das war nie da',
+      'A pan and a lid',
+      'Call Paula Martina',
+      'Rappeler Zoé à midi',
+      'Señora Peña',
+      '田中',
+    ]) {
       expect(decliningIn(text), text).toBeUndefined();
       expect(mayDecline(text), text).toBe(false);
     }
   });
 
   it('is asked of a run that holds someone of Poland', () => {
-    expect(['Wiśniewski', 'Kowalska', 'Sienkiewicz', 'Zając'].every(isOfPoland)).toBe(true);
-    expect(['Martin', 'Lindqvist', 'Franck', 'Nowak'].some(isOfPoland)).toBe(false);
+    for (const last of [
+      'Wiśniewski',
+      'Kowalska',
+      'Sienkiewicz',
+      'Zając',
+      'Nowak',
+      'MAZUR',
+      'Wojcik',
+    ]) {
+      expect(isOfPoland(last), last).toBe(true);
+    }
+    for (const last of ['Martin', 'Lindqvist', 'Franck', 'Hahn', '']) {
+      expect(isOfPoland(last), last).toBe(false);
+    }
+    expect(isOfPoland('Hahn', 'Grzegorz')).toBe(true);
+    expect(isOfPoland('Hahn', 'Robert')).toBe(false);
   });
 });
 

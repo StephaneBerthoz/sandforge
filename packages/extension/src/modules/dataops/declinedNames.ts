@@ -33,13 +33,52 @@ const SAYS_ITS_LANGUAGE =
 /** Whether a text may hold a name with an ending or a letter joined to it, by its letters. */
 export const mayDecline = (text: string): boolean => SAYS_ITS_LANGUAGE.test(text);
 
-/** A last name of Poland: a run that holds none reads no text for the words of its language. */
+/** What a last name of Poland is written with, or ends with. */
 const OF_POLAND = /[ąćęłńśźż]|(?:sk|ck|dzk)[iay]$|(?:wicz|czyk|czak|[ií]ak|owna)$/iu;
-export const isOfPoland = (last: string): boolean => OF_POLAND.test(last);
 
-/** Words of Polish a text that writes no accent still says it by. */
+const setOf = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
+
+/** The most common of those that none of it tells, and the first names of the country, without their accents. */
+const LASTS_OF_POLAND = setOf(`
+  adamek banach banas bak baran bednarek bednarz bielak brzoza chmiel cichy cieslak cieslik czajka
+  czech domagala duda dudek gajda gawron golab grabarz grzelak janik jurek kaczmarek kaczor kania
+  kasprzak klimek kolodziej konieczna konieczny kopec kot kowal kowalik kozak krol kruk
+  krupa kucharz kula kurek lis madej majchrzak malek mazur mazurek michalak michalik
+  milczarek mroz musial nowak olejnik owczarek pajak pawlak pawlik piatek pietrzak polak
+  ratajczak rogala rybak sikora skiba smolen sobczak socha sowa sroka stachura stepien szczepaniak
+  szczepanik szewczyk szulc szymczak tkacz tomczak tomczyk urban wieczorek wilk witek wnuk wojcik
+  wojtas wrobel wrona zajac zieba
+`);
+const FIRSTS_OF_POLAND = setOf(`
+  agnieszka aleksandra andrzej arkadiusz bartlomiej bartosz beata boguslaw bozena czeslaw dariusz
+  elzbieta ewa ewelina grazyna grzegorz halina henryk iwona jacek jadwiga jakub jan janina janusz
+  jaroslaw jerzy joanna jozef justyna kacper kamil karol katarzyna kazimierz krystyna krzysztof
+  lech leszek lucyna lukasz maciej malgorzata marcin marek mariusz marzena mateusz michal
+  mieczyslaw miroslaw monika pawel piotr przemyslaw radoslaw rafal roman ryszard slawomir
+  stanislaw stefania szymon tadeusz tomasz urszula waldemar wieslaw witold wladyslaw wojciech
+  zbigniew zdzislaw zenon zofia zuzanna zygmunt
+`);
+
+const withoutAccents = (name: string): string =>
+  name
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]+/g, '')
+    .replaceAll('ł', 'l');
+
+/**
+ * Whether someone is of Poland, by their last name or by their first one: a
+ * run that holds no one of it reads no text for the endings of its language
+ * but one that writes its letters.
+ */
+export const isOfPoland = (last: string, first = ''): boolean =>
+  OF_POLAND.test(last) ||
+  LASTS_OF_POLAND.has(withoutAccents(last)) ||
+  FIRSTS_OF_POLAND.has(withoutAccents(first));
+
+/** Words of Polish a text that writes no accent still says it by; "nie" is one of German, and "pan" of English. */
 const POLISH_WORD =
-  /(?<![\p{L}\p{M}])(?:dla|umowa|pan[aiu]?|panem|klient(?:a|ka|ki|em|owi)?|sprawa|faktura|zam[oó]wienie|przez|dzwoni[lł]a?|jest|nie|oraz|prosz[eę])(?![\p{L}\p{M}])/iu;
+  /(?<![\p{L}\p{M}])(?:dla|umow[aye]|rozmow[aye]|pan[aiu]|panem|klient(?:a|ka|ki|em|owi)|spraw[aye]|faktur[aye]|zam[oó]wieni[ea]|zg[lł]oszeni[ea]|przez|dzwoni[lł]a?|jest|oraz|prosz[eę]|dotyczy|witam|pozdrawiam|spotkani[ea])(?![\p{L}\p{M}])/iu;
 
 /**
  * Which language a text ends its names in; undefined for one that does not.
@@ -241,6 +280,13 @@ export function standTogether(first: FormOfAName, last: FormOfAName): boolean {
     NEVER_ENDED.test(last.name) || (A_WOMAN.test(first.name) && NOT_OF_A_WOMAN.test(last.name))
   );
 }
+
+/**
+ * The same where the text says no language, as "RE: Janem Nowakiem": both
+ * halves end otherwise than the name does, and alike.
+ */
+export const areEndedAlike = (first: FormOfAName, last: FormOfAName): boolean =>
+  ((first.roles | last.roles) & ITSELF) === 0 && (first.roles & last.roles) !== 0;
 
 /** The name of someone's father between their two names, with its ending: "Владимира Ивановича Зуева". */
 const OF_A_FATHER =

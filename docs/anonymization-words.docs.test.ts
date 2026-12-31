@@ -752,6 +752,7 @@ describe('what the page says of the names read in a text, row by row', () => {
     ['Green', 'Field'],
     ['Nancy', 'Kesselring'],
     ['Jan', 'Novák'],
+    ['Jan', 'Nowak'],
   ];
   const names = new RunNames();
   const verified = new PeopleOfTheRun(true);

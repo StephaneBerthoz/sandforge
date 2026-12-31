@@ -79,6 +79,7 @@ import { mayNameThem, namesNoOther, namesThemAgain } from './firstNameAgain.js';
 import { isAParticle, isNoOnesName, readsAs } from './commonLastNames.js';
 import { isSomeoneBeside, namesThemAlone, saysWillThere } from './firstNameAlone.js';
 import {
+  areEndedAlike,
   decliningIn,
   formsOf,
   isAttachedByAHyphen,
@@ -409,8 +410,8 @@ interface LookedAround {
   readonly called: ByFirstWord;
   readonly lasts: readonly LastName[];
   readonly looked: LastNamesLooked;
-  /** Whether one of them is of Poland, whose texts without accents are told by their words. */
-  readonly areOfPoland: boolean;
+  /** Whether a word is of someone of Poland, whose texts without accents are told by their words; absent for no one. */
+  readonly isAPoles: IsOfAName | undefined;
   /** Whom each text named so far, by the list its caller holds. */
   readonly named: WeakMap<NamedInText[], NamedSoFar>;
 }
@@ -432,6 +433,9 @@ interface Match {
   /** Of two names a note stands between, its words, and each of the two as written. */
   around?: { from: number; to: number; first: string; last: string };
 }
+
+/** Whether a word, folded, is of a name looked for. */
+type IsOfAName = (word: string) => boolean;
 
 /** Whether no name was found yet between two places of a text. */
 type IsFree = (start: number, end: number) => boolean;
@@ -781,8 +785,8 @@ export class RunNames {
 
   private kept = 0;
 
-  /** Whether it holds someone of Poland, by their last name. */
-  holdsAPole = false;
+  /** The words of the names of those of Poland it holds, by either of the two. */
+  private readonly poles = new Set<string>();
 
   /** How many times someone was taken, or looked for in more texts. */
   private taken = 0;
@@ -1223,7 +1227,9 @@ export class RunNames {
       called: byFirstWord([...(own?.calledAbout(about) ?? []), ...this.calledAbout(about)]),
       lasts,
       looked: lookedUp(lasts),
-      areOfPoland: held.some(({ holdsAPole }) => holdsAPole),
+      isAPoles: held.some(({ poles }) => poles.size > 0)
+        ? (word) => held.some(({ poles }) => poles.has(word))
+        : undefined,
       named: new WeakMap(),
     };
   }
@@ -1315,7 +1321,9 @@ export class RunNames {
     const kept = make();
     if (!kept) return;
     this.kept++;
-    this.holdsAPole ||= isOfPoland(read.last ?? '');
+    if (isOfPoland(read.last ?? '', read.firsts[0])) {
+      for (const word of [...read.firsts, ...read.lasts]) this.poles.add(word);
+    }
     if (isPastTheSame) return;
     if (last) last.next = kept;
     else this.everywhere.people.set(key, kept);
@@ -1508,7 +1516,7 @@ export class RunNames {
     const { about, held, lasts, called } = around;
     const looked = this.lookedForIn(around);
     const isOfAName = this.isOfANameFor(around);
-    const read = new WordsOfText(text, this.fold, '', [], '', true, isOfAName, around.areOfPoland);
+    const read = new WordsOfText(text, this.fold, '', [], '', true, isOfAName, around.isAPoles);
     const whole = (last: LastName, isAbout: boolean): HeldThere => ({
       replacement: last.written || REDACTED_VALUE_TOKEN,
       isAbout,
@@ -1645,7 +1653,7 @@ export class RunNames {
       behind,
       everyForm,
       this.isOfANameFor(around),
-      around.areOfPoland,
+      around.isAPoles,
     );
     const declined = read.asDeclined();
     const { about, own, held, wrote, called, looked: lasts } = around;
@@ -1886,9 +1894,9 @@ export class RunNames {
     if (this.kept === 0) return [];
     const around = this.lookedAround(this.aboutOf(record));
     const isOfAName = this.isOfANameFor(around);
-    const { areOfPoland } = around;
-    const read = new WordsOfText(text, this.fold, '', apart, '', everyForm, isOfAName, areOfPoland);
-    const declined = read.asDeclined();
+    const { isAPoles } = around;
+    const read = new WordsOfText(text, this.fold, '', apart, '', everyForm, isOfAName, isAPoles);
+    const declined = read.asDeclined(true);
     const { about, wrote, called, looked: lasts } = around;
     const wide: NameFound[] = [];
     for (let at = 0; at < read.count; at++) {
@@ -2447,7 +2455,7 @@ export class RunNames {
       end: number,
       isTurned: boolean,
     ): Match | undefined => {
-      if (first.name === own.name || !(doubtful || standTogether(first, own))) return undefined;
+      if (first.name === own.name || !read.areOfOne(first, own, doubtful)) return undefined;
       const kept = person(looked, `${first.name}|${own.name}`, about);
       if (!kept || kept.isNoOne) return undefined;
       const [one, other] = isTurned ? [kept.last, kept.first] : [kept.first, kept.last];
@@ -2893,6 +2901,8 @@ class WordsOfText {
 
   /** The names each word may be a form of, of those looked for (`declinedNames.ts`). */
   private forms?: Map<number, readonly FormOfAName[]>;
+  /** Whether no word nor letter of the text says its language: only what both halves of a name of Poland end alike by does. */
+  private readonly saysNoLanguage: boolean = false;
 
   /**
    * @param fold - How its words are compared to those of a name.
@@ -2903,7 +2913,7 @@ class WordsOfText {
    *   apostrophe and a space close a quote or a plural, "'Invoice 45' Marie
    *   Dupont", which rules someone wrote read as within a name.
    * @param isOfAName - Whether a word, folded, is of a name looked for, by which words run together are told apart.
-   * @param areOfPoland - Whether a text of Polish is told by its words too.
+   * @param isAPoles - Whether a word is of someone of Poland: a text of Polish is told by its words too.
    */
   constructor(
     private readonly text: string,
@@ -2912,8 +2922,8 @@ class WordsOfText {
     apart: ReadonlyArray<readonly [number, number]> = [],
     behind = '',
     readonly everyForm = true,
-    isOfAName?: (word: string) => boolean,
-    areOfPoland = false,
+    isOfAName?: IsOfAName,
+    isAPoles?: IsOfAName,
   ) {
     this.plain = withPlainSeparators(text);
     const upToItsEnd = joinedOnALine(ahead, this.plain);
@@ -2958,11 +2968,13 @@ class WordsOfText {
     for (const [start, end] of apart) {
       (this.edges ??= new Set()).add(this.wordsBefore(start) - 1).add(this.wordsBefore(end) - 1);
     }
-    const language =
-      hasEndings || (everyForm && isOfAName !== undefined && areOfPoland)
-        ? decliningIn(this.plain, areOfPoland)
-        : undefined;
-    if (language !== undefined && isOfAName) this.readForms(language, isOfAName);
+    if (!isOfAName || !(hasEndings || (everyForm && isAPoles))) return;
+    const language = decliningIn(this.plain, isAPoles !== undefined);
+    if (language !== undefined) this.readForms(language, isOfAName);
+    else if (isAPoles) {
+      this.saysNoLanguage = true;
+      this.readForms('polish', (word) => isAPoles(word) && isOfAName(word));
+    }
   }
 
   /** Whether a number run together with a name looked for is the mark of a note, which another name follows: no word of the text. */
@@ -3003,8 +3015,9 @@ class WordsOfText {
   }
 
   /** Note the names each word may be a form of, itself among them. */
-  private readForms(language: Declining, isOfAName: (word: string) => boolean): void {
+  private readForms(language: Declining, isOfAName: IsOfAName): void {
     for (const [at, word] of this.words.entries()) {
+      if (this.saysNoLanguage && !this.isCapital(at)) continue;
       const forms = formsOf(word, language).filter(({ name }) => isOfAName(name));
       if (isOfAName(word)) forms.unshift(itself(word, language));
       if (forms.length > 0) (this.forms ??= new Map()).set(at, forms);
@@ -3016,9 +3029,20 @@ class WordsOfText {
     return this.forms?.get(at) ?? NO_FORM;
   }
 
-  /** The same text, each word that is no name looked for as the one it may be a form of; undefined where none is. */
-  asDeclined(): WordsOfText | undefined {
-    if (this.forms === undefined) return undefined;
+  /** Whether two words side by side, or what may be them, are the two halves of one name. */
+  areOfOne(first: FormOfAName, last: FormOfAName, doubtful: boolean): boolean {
+    if (!this.saysNoLanguage) return doubtful || standTogether(first, last);
+    return doubtful ? standTogether(first, last) : areEndedAlike(first, last);
+  }
+
+  /**
+   * The same text, each word that is no name looked for as the one it may be a
+   * form of; undefined where none is, or where nothing says its language.
+   *
+   * @param doubtful - Whether that is for someone to read again, which a word alone always is there.
+   */
+  asDeclined(doubtful = false): WordsOfText | undefined {
+    if (this.forms === undefined || (this.saysNoLanguage && !doubtful)) return undefined;
     const words = [...this.words];
     let isOther = false;
     for (const [at, [form]] of this.forms) {
