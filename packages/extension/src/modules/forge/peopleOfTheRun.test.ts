@@ -102,6 +102,35 @@ describe('PeopleOfTheRun', () => {
     expect(byRules.doubtsIn('<td>Astrid</td><td>Lindqvist</td>').size).toBe(0);
   });
 
+  it('gives apart someone whose names other words are joined to, spelled a letter at a time or said for two people', () => {
+    const run = new PeopleOfTheRun(true);
+    run.addPerson(CONTACT, 'Astrid', 'Lindqvist');
+    const both = [key('Astrid Lindqvist')];
+    for (const text of [
+      'CV-Astrid-Lindqvist.pdf',
+      'Scan in /docs/Astrid/Lindqvist',
+      'Astrid and Paul Lindqvist',
+      'A S T R I D  L I N D Q V I S T',
+    ]) {
+      expect(run.foundIn(text).size, text).toBe(0);
+      expect([...run.doubtsIn(text)], text).toEqual(both);
+    }
+    // A last name alone is no more read of anyone else spelled so than written so.
+    expect(run.doubtsIn('L I N D Q V I S T').size).toBe(0);
+    expect([...run.doubtsIn('L I N D Q V I S T', { ContactId: CONTACT })]).toEqual([
+      lastKeyOf('Lindqvist'),
+    ]);
+    for (const text of [
+      'Anna-Astrid Lindberg',
+      'SKU-LINDQVIST-4417',
+      'Astrid and the Lindqvist file',
+      'Astrid and Paul Lindberg',
+      'Lindqvist-Dahl-Astrid',
+    ]) {
+      expect(run.doubtsIn(text).size, text).toBe(0);
+    }
+  });
+
   it('finds the two names of someone in a link, and gives apart a last name alone, which the run leaves', () => {
     const run = new PeopleOfTheRun(true);
     run.addPerson(CONTACT, 'Jörg', 'Lindqvist');

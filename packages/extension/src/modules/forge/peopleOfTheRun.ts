@@ -51,6 +51,7 @@ import {
 import { cutShortLeftIn } from '../dataops/namesCutShort.js';
 import { isFullName } from '../dataops/namesInLinks.js';
 import { loginsIn } from '../dataops/namesRunTogether.js';
+import { spelledApartIn } from '../dataops/namesSpelledApart.js';
 import { readingsOf, wordsJoined } from '../dataops/textAsRead.js';
 import {
   linesReadIn,
@@ -383,7 +384,8 @@ export class PeopleOfTheRun {
    * else as well and the run leaves them (`RunNames.doubtsIn`), and those its
    * links hold, a last name alone among them; with someone's two names each in
    * its cell or on its line of a page, "<td>Robert</td><td>Kesselring</td>",
-   * two people as often. None of a run that read no text for the names of its other
+   * two people as often, and those a text writes in a way the run leaves
+   * (`spelledApartIn`). None of a run that read no text for the names of its other
    * records: each full name is looked for there as it is written, whatever its
    * words say.
    *
@@ -397,11 +399,24 @@ export class PeopleOfTheRun {
     const doubts = readings.flatMap((lines) =>
       keysOf(this.index.doubtsIn(lines, record, this.apart(lines), this.everyForm), lines),
     );
+    for (const key of this.spelledApart(text, record)) doubts.push(key);
     const links = linksOf(text).map(([start, end]) => text.slice(start, end));
     if (links.length === 0) return new Set(doubts);
     const words = wordsOfLinks(links);
     const inLinks = keysOf(around.foundIn(words, []), words);
     return new Set([...doubts, ...inLinks, ...this.inOrder.foundIn(words)]);
+  }
+
+  /**
+   * The names a text may write joined to other words, a letter at a time or for
+   * two people at once: both names of anyone, and of whoever the record is
+   * about a last name alone where its letters stand apart.
+   */
+  private spelledApart(text: string, record: Row): Set<string> {
+    const read = this.everyForm ? spelledApartIn(text) : undefined;
+    if (!read) return new Set();
+    const both = read.both.flatMap((words) => [...this.foundIn(words)]);
+    return new Set([...both, ...this.foundIn(read.whole.join(' '), record)]);
   }
 
   /**
